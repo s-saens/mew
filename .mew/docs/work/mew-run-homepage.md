@@ -1,8 +1,8 @@
 ---
 title: "Mew.run homepage and Mewlink subdomain work"
-description: "Records the design-first homepage and Mewlink origin split, production verification, and local verification of the curl-first setup guide, Mewlink steps, and theme switch. Includes remaining authenticated-login, host-runtime, and native-device limits."
+description: "Records the design-first homepage and Mewlink origin split, production verification, and local verification of the curl-first setup guide, Mewlink steps, and theme switch. Records the public-main demo build and its production verification. Includes remaining authenticated-login, host-runtime, and native-device limits."
 created: "2026-11-11"
-updated: "2026-11-25"
+updated: "2026-11-26"
 ---
 
 # Mew.run homepage and Mewlink subdomain work
@@ -100,3 +100,12 @@ Cloudflare production version: `48d8d26e-95c8-404e-bcae-1371a113bf70`, receiving
 The live browser receives the existing Cloudflare Insights beacon injected by the provider. An initial smoke assertion counting every DOM script therefore failed; inspection identified that provider beacon. The site ships no application or account script, and the corrected live check distinguishes provider injection from application bundles without weakening CSP or changing analytics settings.
 
 Signed-in root redirection and private-dashboard authorization were verified by automated Worker tests, not by logging into a real user account. Actual provider login, external-network P2P, and iOS runtime/release checks remain unperformed. Host address and agent-context server modules require the normal separately authorized host application/restart procedure to load; this central deployment does not restart local Mew. Repository guidance/configuration is saved for subsequent context reads.
+
+
+## 2026-11-26 public-main demo deployment
+
+The old demo revision was unavailable from the public Git repository and blocked the central deploy before upload. The demo build now fetches public `main` and generates the index, initial copy, and verified file bodies from one commit. The build uses the increased gzip budgets in the [demo contract](../development/demo.md#full-file-list-and-on-demand-body-loading) and records the revision in `repository-revision.json`.
+
+The host and demo builds passed. The isolated central type check and 37 focused tests passed across the snapshot, distribution, central routing, homepage, and deployment helpers. Lint passed with warnings. The documentation check passed description validation and reported 39 existing link errors, including one in an unrelated untracked task.
+
+The documented deploy workflow ran from temporary source exports with unrelated working-tree changes excluded. It applied the pending D1 migration `0009_account_mfa.sql` and published Worker version `3a0646d7-3f21-467b-909c-2453d422768b`. The saved signing-key state matched before and after deployment. Chromium opened the live homepage, loaded its screenshot, and reached the demo editor through the Mewlink frame. HTTPS checks verified the homepage HEAD response, anonymous account endpoint, apex demo redirect, published revision `a8cbe6456155767cc65215caef74287bbb6a4796`, and the content hash of a lazily served demo file. Authenticated and native-device flows were outside this check.

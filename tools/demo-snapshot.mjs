@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -7,9 +7,9 @@ import { gzipSync } from 'node:zlib'
 import { parseDocument } from 'yaml'
 
 export const MAX_SNAPSHOT_BYTES = 768 * 1024
-export const MAX_SNAPSHOT_GZIP_BYTES = 160 * 1024
+export const MAX_SNAPSHOT_GZIP_BYTES = 224 * 1024
 export const MAX_REPOSITORY_INDEX_BYTES = 512 * 1024
-export const MAX_REPOSITORY_INDEX_GZIP_BYTES = 128 * 1024
+export const MAX_REPOSITORY_INDEX_GZIP_BYTES = 192 * 1024
 const root = path.resolve(import.meta.dirname, '..')
 const entrypoints = new Set([
   'README.md', 'LICENSE', 'docs/operations/security.md', 'package.json', 'tsconfig.app.json',
@@ -66,6 +66,17 @@ export function includeDemoRepositorySource(filename) {
 
 function repositoryGit(repository) {
   return (args, options = {}) => execFileSync('git', args, { cwd: repository, maxBuffer: 16 * 1024 * 1024, ...options })
+}
+
+export function fetchPublicDemoRevision(repository, remote) {
+  const git = repositoryGit(repository)
+  const ref = `refs/mew/demo-build/${randomUUID()}`
+  git(['fetch', '--no-tags', '--no-recurse-submodules', '--no-write-fetch-head', '--', remote, `refs/heads/main:${ref}`])
+  try {
+    return git(['rev-parse', '--verify', `${ref}^{commit}`]).toString().trim()
+  } finally {
+    git(['update-ref', '-d', ref])
+  }
 }
 
 function committedTree(repository, ref) {

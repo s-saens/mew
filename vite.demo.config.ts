@@ -17,7 +17,7 @@ export default defineConfig({
         })
       },
     },
-    react(), tailwindcss(), pdfAssetsPlugin(), demoRepositoryPlugin(),
+    react(), tailwindcss(), pdfAssetsPlugin(), demoRepositoryPlugin({ publicRepository: 'https://github.com/s-saens/mew.git' }),
   ],
   server: { host: '127.0.0.1', port: 4998, strictPort: true, open: '/demo/', watch: { ignored: ['**/.worktrees/**'] } },
   build: { outDir: 'dist-demo', rolldownOptions: { input: 'demo.html' } },

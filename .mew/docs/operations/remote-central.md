@@ -1,6 +1,6 @@
 ---
 title: "mewlink Cloudflare Deployment"
-description: "Maintainer runbook for the apex homepage and link.mew.run entry, request-authorized Custom Domain rollout, independent central Git repository, deployment, secrets, two-factor authentication recovery, revocation, verification, and rollback. Retains historical port-preview DNS/TLS guidance."
+description: "Maintainer runbook for the apex homepage and link.mew.run entry, request-authorized Custom Domain rollout, independent central Git repository, deployment and demo revision verification, secrets, two-factor authentication recovery, revocation, verification, and rollback. Retains historical port-preview DNS/TLS guidance."
 created: "2026-10-07"
 updated: "2026-11-11"
 ---
@@ -20,7 +20,7 @@ The operator can use **Publish Mew.run and Mewlink** in Mew's results/publishing
 3. Build and test the matching parent and central sources. Apply host-side changes through the operator's normal lifecycle workflow. Ship updated native iOS origin handling before depending on it; older clients reject the new hostname.
    The deployment script builds the current local working tree, including pending source changes; committing this task does not select an isolated release snapshot. Review both checkouts before publishing.
 4. Run the central deployment as operator or as an explicitly authorized agent. If Custom Domain provisioning is separate, attach `link.mew.run` to the same production `mewlink` service only after compatible code is active. MCP's Worker domain API can perform this attachment; a DNS CNAME alone is not equivalent. Check binding and certificate status afterward.
-5. Verify apex GET/HEAD, public asset loading, Mewlink login and signed-in root redirect, private owner dashboard, old device/share URL redirects, retained OAuth callbacks, and a new-origin browser connecting to each supported legacy host origin. Inspect external-network and native-device behavior separately.
+5. Compare `https://app.mew.run/demo/repository-revision.json` with `dist-demo/repository-revision.json` from the deployed build. Verify apex GET/HEAD, public asset loading, Mewlink login and signed-in root redirect, private owner dashboard, old device/share URL redirects, retained OAuth callbacks, and a new-origin browser connecting to each supported legacy host origin. Inspect external-network and native-device behavior separately.
 
 Expect fresh management login at the new host. Host-only cookies and origin-scoped trusted-device keys do not transfer automatically; never move raw bearers in query parameters or expand cookies to `.mew.run`. The apex `/central/*` and `/auth/*` endpoints remain compatible for saved hosts and callbacks. The homepage's exact assets are selected before legacy redirects, without intercepting a user's ordinary device paths. Old `/demo` links redirect to the canonical demo.
 

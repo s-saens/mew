@@ -64,10 +64,11 @@ async function repositoryFixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-demo-index-'))
   t.after(() => fs.rm(root, { recursive: true, force: true }))
   const git = args => execFileSync('git', args, { cwd: root, stdio: 'pipe' })
-  git(['init', '-q'])
+  git(['init', '-qb', 'main'])
   const binary = Buffer.from([137, 80, 78, 71, 13, 10, 0, 255, 254])
   const contents = {
     'README.md': '# Committed Mew\n',
+    'LICENSE': 'Fixture license\n',
     'src/main.tsx': 'export const source = "committed"\n',
     'src/large.ts': 'x'.repeat(100 * 1024),
     'src/bom.ts': '\ufeffexport const bom = true\n',
@@ -215,4 +216,29 @@ test('repository plugin emits verified independent objects and serves only reque
   await fs.writeFile(path.join(root, 'src/demo/repository-index.json'), JSON.stringify(corrupt))
   assert.equal(request(`/demo/repository/${text.oid}.json`).statusCode, 500)
   assert.throws(() => plugin.generateBundle.call({ emitFile() {} }), /기준 목록과 다릅니다/)
+})
+
+test('public demo builds use the latest fetch and keep the index, snapshot and bodies on one revision', async t => {
+  const { root: remote, git, commit } = await repositoryFixture(t)
+  const { root } = await repositoryFixture(t)
+  const filename = path.join(root, 'src/demo/repository-index.json')
+  const plugin = demoRepositoryPlugin({ root, publicRepository: remote })
+  const index = JSON.parse(plugin.load(filename))
+  await fs.writeFile(path.join(remote, 'README.md'), '# New public revision\n')
+  git(['add', 'README.md'])
+  commit()
+  await fs.writeFile(path.join(root, 'README.md'), '# Private working copy\n')
+  const snapshot = JSON.parse(plugin.load(path.join(root, 'src/demo/repository-snapshot.json')))
+  assert.equal(snapshot.revision, index.revision)
+  assert.equal(snapshot.files['README.md'], '# Committed Mew\n')
+  const assets = new Map()
+  plugin.generateBundle.call({ emitFile(asset) { assets.set(asset.fileName, asset.source) } })
+  assert.deepEqual(JSON.parse(assets.get('repository-revision.json')), { revision: index.revision })
+  assert.deepEqual(JSON.parse(assets.get(`repository/${index.files['README.md'].oid}.json`)), { content: snapshot.files['README.md'] })
+
+  const next = demoRepositoryPlugin({ root, publicRepository: remote })
+  const nextSnapshot = JSON.parse(next.load(path.join(root, 'src/demo/repository-snapshot.json')))
+  assert.notEqual(nextSnapshot.revision, index.revision)
+  assert.equal(nextSnapshot.files['README.md'], '# New public revision\n')
+  assert.equal(await fs.readFile(filename, 'utf8'), 'EXCLUDED_RECURSIVE_VALUE')
 })

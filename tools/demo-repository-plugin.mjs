@@ -1,11 +1,21 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { createDemoRepositorySource, DEMO_RAW_RESOURCE_EXTENSIONS, demoRepositoryContentType } from './demo-snapshot.mjs'
+import { createDemoRepositoryIndex, createDemoRepositorySource, createDemoSnapshot, fetchPublicDemoRevision, DEMO_RAW_RESOURCE_EXTENSIONS, demoRepositoryContentType } from './demo-snapshot.mjs'
 
 /** Deliver committed files independently so browsing the tree never downloads their contents. */
-export function demoRepositoryPlugin({ root = path.resolve(import.meta.dirname, '..') } = {}) {
-  let cachedJson, cachedSource
+export function demoRepositoryPlugin({ root = path.resolve(import.meta.dirname, '..'), publicRepository } = {}) {
+  let cachedJson, cachedSource, generated
+  function publicSnapshot() {
+    if (!generated) {
+      const revision = fetchPublicDemoRevision(root, publicRepository)
+      const { index, json } = createDemoRepositoryIndex(root, revision)
+      const { json: snapshotJson } = createDemoSnapshot(root, revision)
+      generated = { revision, json, snapshotJson, source: createDemoRepositorySource(index, root) }
+    }
+    return generated
+  }
   function source() {
+    if (publicRepository) return publicSnapshot().source
     const json = fs.readFileSync(path.join(root, 'src/demo/repository-index.json'), 'utf8')
     if (json !== cachedJson) {
       const index = JSON.parse(json)
@@ -16,7 +26,13 @@ export function demoRepositoryPlugin({ root = path.resolve(import.meta.dirname, 
   }
   return {
     name: 'mew-demo-repository',
+    enforce: 'pre',
     configResolved(config) { root = config.root },
+    load(id) {
+      if (!publicRepository) return
+      if (id === path.join(root, 'src/demo/repository-index.json')) return publicSnapshot().json
+      if (id === path.join(root, 'src/demo/repository-snapshot.json')) return publicSnapshot().snapshotJson
+    },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const pathname = (req.url ?? '').split('?')[0]
@@ -48,6 +64,7 @@ export function demoRepositoryPlugin({ root = path.resolve(import.meta.dirname, 
     },
     generateBundle() {
       const repository = source()
+      if (publicRepository) this.emitFile({ type: 'asset', fileName: 'repository-revision.json', source: JSON.stringify({ revision: publicSnapshot().revision }) + '\n' })
       for (const [oid, payload] of repository.objects()) {
         this.emitFile({ type: 'asset', fileName: `repository/${oid}.json`, source: payload })
         const bytes = repository.loadRaw(oid).bytes

@@ -1,6 +1,6 @@
 ---
 title: "Browser demo using the shared UI"
-description: "Defines the browser demo using Mew's shared UI, pinned public file catalog, lazy body loading, size budgets, virtual projects, host fixtures, and in-memory memo tabs. Covers transport/CSP boundaries, removed Android and member-chat fixtures, automated checks, and request-authorized build/deployment and separate server lifecycle procedures."
+description: "Defines the browser demo using Mew's shared UI, build-time public main file catalog, lazy body loading, size budgets, virtual projects, host fixtures, and in-memory memo tabs. Covers transport/CSP boundaries, removed Android and member-chat fixtures, automated checks, and request-authorized build/deployment and separate server lifecycle procedures."
 created: "2026-10-19"
 updated: "2026-11-25"
 ---
@@ -61,13 +61,13 @@ Remote device registration shows only example addresses and does not issue actua
 
 ### Full file list and on-demand body loading
 
-The explorer shows files from a pinned public Mew commit. The initial screen is prepared with paths, sizes, types, and body identifiers from `src/demo/repository-index.json` and a small text copy from `repository-snapshot.json`. `fixtures.ts` adds the demo guide `docs/welcome.md` to this copy. File and folder listings and filename searches use only the index and do not download bodies. The rationale is recorded in [ADR 0027](../decisions/0027-demo-lazy-repository.md).
+The explorer shows files from the public Mew `main` commit selected at the start of each Vite build or development session. The initial screen is prepared with paths, sizes, types, and body identifiers from `src/demo/repository-index.json` and a small text copy from `repository-snapshot.json`. `fixtures.ts` adds the demo guide `docs/welcome.md` to this copy. File and folder listings and filename searches use only the index and do not download bodies. The rationale is recorded in [ADR 0027](../decisions/0027-demo-lazy-repository.md).
 
 The small copy contains files needed to start the existing demo immediately, including the README, [security canonical source](../../../docs/operations/security.md), usage guides, features, tasks, and shared code. Other text, images, and attachments are loaded when opened from `/demo/repository/` static files on the same demo origin. Text bodies are served as JSON identified by SHA-256, and media is served as separate static resources readable by existing viewers. It does not access GitHub, actual Mew APIs, or the host file system. The welcome document displays the reference commit, explains on-demand loading of additional bodies, and states that changes are not saved permanently.
 
 `tools/demo-snapshot.mjs` reads the file list and blobs from the specified Git commit to update the index and copy. It does not read or modify content in the working tree, staging area, or untracked files. It includes public code, documents, media, and committed hidden settings, history, research, and vendor files. It excludes actual secret settings, personal data, private central code, runtime-generated data, dependencies, build artifacts, and the generated index itself. Task assignee accounts are removed before bodies are served; other properties and bodies are preserved. Local files not tracked by Git are also excluded from the index.
 
-The initial text copy is limited to 768KiB uncompressed and 160KiB gzipped; the full file index is limited to 512KiB uncompressed and 128KiB gzipped. Feature documents are limited to 16KiB per file, tasks to 8KiB, and specified entry files and similar files to at most 48KiB. Files are not truncated, and generation fails if a budget is exceeded. The body sizes of all files are not added to the initial transfer size. Index and copy sizes are distinguished from the transfer size of the entire actual app bundle.
+The initial text copy is limited to 768 KiB uncompressed and 224 KiB gzipped; the full file index is limited to 512 KiB uncompressed and 192 KiB gzipped. Feature documents are limited to 16KiB per file, tasks to 8KiB, and specified entry files and similar files to at most 48KiB. Files are not truncated, and generation fails if a budget is exceeded. The body sizes of all files are not added to the initial transfer size. Index and copy sizes are distinguished from the transfer size of the entire actual app bundle.
 
 Generation from commit `a7bae991` produced an initial copy of 111 files, 545,068 bytes of JSON, and 159,640 bytes gzipped, and an index of 2,003 files, 286,318 bytes of JSON, and 104,419 bytes gzipped. All bodies total about 30.1MB but are not downloaded together on initial entry. The index includes verification data such as SHA-256 in addition to paths and sizes, adding about 102KiB gzipped. These values are compressed sizes of the generated JSON, not measurements of actual deployment bundles or browser transfers.
 
@@ -79,9 +79,9 @@ Full-content search and folder downloads request files within the user-selected 
 
 Downloads of individual files referencing static originals use static URLs directly without adding content to the app's body cache. Downloads of the initial copy, edited files, and folder ZIPs create Blob URLs at download time and revoke them 1 second after download starts. URLs that miss the post-start revocation path also expire 60 seconds after creation, and reset or exit cleans up all remaining URLs and timers.
 
-The feature panel and its dedicated APIs and execution substitutes are not provided, in accordance with the [removal decision](../decisions/0065-remove-feature-panel.md). The index's gzip limit was adjusted to 128KiB to reflect growth in the current public file list. To maintain the initial copy's compression budget, the selection-field implementation example is provided through on-demand original-content loading.
+The feature panel and its dedicated APIs and execution substitutes are not provided, in accordance with the [removal decision](../decisions/0065-remove-feature-panel.md). To maintain the initial copy's compression budget, the selection-field implementation example is provided through on-demand original-content loading.
 
-Update the index and copy with the following commands. They do not build the app, run a server, or deploy. Before deployment, review the reference commit, exclusions, sizes, and changes, and commit the generated files together.
+The checked-in index and initial copy serve as fixed test fixtures. To refresh them deliberately, generate both from a reviewed public commit and update the fixture expectations together. Normal demo builds generate both in memory.
 
 ```bash
 node tools/demo-snapshot.mjs
@@ -108,7 +108,7 @@ The public central route `https://mew.run/demo` opens the demo app at `APP_ORIGI
 
 The public `shared/mewlink-demo.ts` owns routing, static paths, CSP, and reserved-name checks. The Git-excluded central `mewlink/src/worker.ts` and `username.ts` connect it, while `scripts/deploy.mjs` and `package.json` connect the demo deployment flow. These private integrations must also be preserved when moving the central copy. Do not include central source files or patches in public repository commits.
 
-`vite.demo.config.ts` builds the shared UI's demo entry point into `dist-demo/` without normal server plugins. `tools/demo-repository-plugin.mjs` reads original objects from the index's pinned commit and includes per-file static artifacts. It fails if original hashes, sizes, or types differ from the index. The development server uses the same generator and does not substitute working-tree files.
+`vite.demo.config.ts` builds the shared UI's demo entry point into `dist-demo/` without normal server plugins. `tools/demo-repository-plugin.mjs` fetches `refs/heads/main` directly from the public GitHub repository and uses the resulting commit for the file index, initial copy, and original objects. It fails if the fetch fails or if original hashes, sizes, or types differ from the generated index. The development server uses the same generator. Fixture JSON, local edits, and unpublished commits cannot enter the example project through this build path. The build emits `repository-revision.json` with the selected commit for deployment verification.
 
 Central deployment copies demo artifacts to the central `dist/demo/` and renames `demo.html` to `index.html`. `tools/demo-distribution.mjs` checks source hashes before and after the build and the artifact manifest, including original-content files. Deployment fails for stale or modified artifacts. After modifying the Mew UI, central demo deployment must also be completed to update the public screen.
 
