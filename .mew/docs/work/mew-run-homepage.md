@@ -1,6 +1,6 @@
 ---
 title: "Mew.run homepage and Mewlink subdomain work"
-description: "Records the homepage and Mewlink origin split, demo link, installer availability, and platform and connection guides above the static screenshot gallery. Includes local and production verification and remaining account and native-device checks."
+description: "Records the homepage and Mewlink origin split, setup-first screenshot gallery, and repair for cached carousel markup receiving current styles. Distinguishes local verification from production rollout and account and native-device checks."
 created: "2026-11-11"
 updated: "2026-11-26"
 ---
@@ -156,3 +156,13 @@ The host and central builds, central type check, three Worker tests, and four Ch
 The documented deployment workflow published Worker version `fc0eb20e-96c9-4556-841d-1aaf9ff4e38b` from isolated committed-source exports. The release includes the previously committed setup guidance. D1 had no pending migrations, and the saved signing-key fingerprint stayed the same.
 
 Live Chromium verified the guide order, screenshot layout, image loading, and absence of horizontal overflow at 390 and 1440 px. It also verified the install tab and command copy. The public stylesheet, script, and Mewlink entry returned HTTP 200. Public signing keys matched the saved fingerprint, and the demo still reported revision `a8cbe6456155767cc65215caef74287bbb6a4796`. These checks covered public browser access.
+
+## 2026-11-26 cached screenshot layout correction
+
+A reported Android Brave capture showed the older “Try in browser” page with screenshots above setup and images extending beyond the viewport. The previous verification covered fresh markup. Combining the earlier carousel HTML with the current aliased stylesheet reproduced a 2592 px image and a 2608 px document at a 390 px viewport. The stylesheet had removed the selectors that constrained images in the older markup.
+
+The updated styles support both markup versions, constrain every workspace image, and place setup before screenshots even with scripts disabled. The local script restores document order for older markup when scripts run. HTML and mutable CSS/script aliases now require cache revalidation. The gallery uses one tinted frame with the desktop capture beside two mobile captures on wide screens, and the desktop capture above the mobile pair on narrow screens. The [homepage contract](../features/mew-run-homepage.md) owns these behaviors.
+
+The host and central builds, central type check, three Worker tests, and five Chromium tests passed. The cached-markup regression failed before the fix and passed with scripts enabled and disabled at 320, 390, and 1440 px. Fresh-layout checks passed at 320, 390, 768, and 1440 px. The script-enabled check also verified document order. Lint passed with existing warnings, and focused lint for the changed central scripts and tests passed. Documentation metadata passed with 39 existing broken links.
+
+Verification is local. Deployment was disabled for this request. The current build includes a standalone `mewlink/dist/homepage-preview.html` for review. Physical Android Brave verification remains pending.

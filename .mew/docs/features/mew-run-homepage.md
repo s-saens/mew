@@ -1,6 +1,6 @@
 ---
 title: "Mew.run homepage and Mewlink entry"
-description: "Design and implementation contract for the Mew homepage, including its Try demo link, platform prerequisites and installer availability, connection instructions, responsive screenshot gallery, command copying, themes, and accessibility."
+description: "Design and delivery contract for the setup-first Mew homepage, responsive screenshot composition, cached-markup compatibility, revalidation, platform guides, command copying, themes, and accessibility."
 created: "2026-11-11"
 updated: "2026-11-26"
 ---
@@ -33,7 +33,7 @@ Use a neutral canvas and defined surfaces in both themes. Let the product screen
 1. **Navigation.** Mew wordmark, Mewlink entry, Get started, and the theme switch. A divider separates navigation from the introduction. The footer links to the source. On narrow screens, retain clear access to Mewlink and getting started without a JavaScript menu.
 2. **Hero.** Use the heading “A workspace for your files.” Introduce the browser workspace and explain that files remain on the user's machine. Offer Get started for installation and Try demo to open the sample workspace.
 3. **Setup guide.** Stack two independent tab groups. Windows shows Ubuntu setup, the WSL curl command, and the pending native PowerShell and signed WSL installers. Mac and Linux show the prerequisites and curl command for their terminals. Android shows the experimental [Termux installer](../../../docs/guides/getting-started-en.md#termux-on-android) and its verification and browser limits. Below the tabs, explain first-owner setup, npm publication status, and the source installation route. The connection group offers Mewlink, Tailscale, and Cloudflare Tunnel. Explain the distinction between Mewlink registration and local login, and include Tailscale's same-tailnet, actual-port, HTTPS, WSL, and mobile requirements. The [installation and remote access guide](../../../docs/guides/getting-started-en.md#remote-access) owns the full procedures and the [release procedure](../operations/cli-release.md) owns availability. Copy controls apply to published commands. Preserve `#start` and `#mewlink` as direct links.
-4. **Workspace gallery.** Show the tracked desktop workspace, mobile document, and mobile agent captures from the [screenshot tour](../../../docs/guides/overview.md). Use the full gallery width for the desktop capture, then center the two mobile captures side by side at equal widths. Give each figure a caption and each image descriptive alt text and intrinsic dimensions. Preserve the captures' natural aspect ratios.
+4. **Workspace gallery.** Show the tracked desktop workspace, mobile document, and mobile agent captures from the [screenshot tour](../../../docs/guides/overview.md) within one lightly tinted frame. At viewport widths of 1000 px and above, place the large desktop capture beside the two smaller, equally sized mobile captures. On narrower screens, use the full inner width for the desktop capture, then center the two mobile captures side by side below it. Give each figure a caption and each image descriptive alt text and intrinsic dimensions. Preserve the captures' natural aspect ratios.
 5. **Workflow.** Explain document editing beside code, terminals and AI agents, and Git review in one short paragraph each.
 6. **Footer.** Include documentation, source, license, and Mewlink links.
 
@@ -54,7 +54,7 @@ The homepage serves the same content to everyone. Its requests cover the page an
 
 A local script shows the selected setup panel, handles arrow keys, Home and End, and copies each command as written. Each copy icon has a descriptive accessible name. The page announces the copy result. All setup instructions and gallery figures remain visible with JavaScript disabled.
 
-Revision-specific CSS and script URLs keep new homepage markup from reusing older cached assets. See [ADR 0216](../decisions/0216-homepage-local-controls.md).
+Homepage HTML, CSS, and script responses require cache revalidation. Revision-specific CSS and script URLs identify the current markup, while older aliases continue to resolve to the maintained assets. Styles support both the previous carousel markup and the current gallery so cached HTML keeps images within the viewport and presents the setup guide first. The local script also restores that document order for keyboard navigation when an older page is loaded. See [ADR 0216](../decisions/0216-homepage-local-controls.md).
 
 ## Responsive and accessibility requirements
 
@@ -85,5 +85,5 @@ Configure Mew build/deploy actions only against existing scripts. A configured a
 - Existing device, share, dashboard, registration, OAuth, and signaling paths retain the compatibility defined by the domain decision.
 - Existing registration origins, signing keys, immutable identities, D1 bindings, and Durable Object namespaces remain intact.
 - Native iOS origin validation and saved links follow the new canonical entry; physical-device validation remains an explicit release gate.
-- Browser checks cover desktop and mobile layout, theme switching and persistence, keyboard access, exact clipboard text from icon buttons, guide placement, gallery layout and image loading with and without JavaScript, links, and absent management requests. Worker tests cover host routing and migration.
+- Browser checks cover desktop and mobile layout, theme switching and persistence, keyboard access, exact clipboard text from icon buttons, guide placement, gallery layout and image loading with and without JavaScript, links, and absent management requests. Include cached carousel markup paired with the current assets. Worker tests cover host routing, cache revalidation, and migration.
 - Required parent build, applicable central build/type/tests/lint, and documentation checks pass, or actual blockers are recorded.
