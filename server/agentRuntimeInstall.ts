@@ -207,7 +207,7 @@ export async function uninstallRuntime(id: string): Promise<{ status: RuntimeSta
   statusVersion++
   installations.delete(id)
   try {
-    const spec = runtime.uninstall()
+    const spec = await runtime.uninstall()
     const result = await run(spec.cmd, spec.args, { cwd: path.resolve(import.meta.dirname, '..'), env: { ...process.env, ...spec.env }, timeout: 10 * 60_000, maxBuffer: 2 * 1024 * 1024 })
     return { status: { ...runtimeStatuses().find((item) => item.id === id)!, installing: false }, output: `${result.stdout ?? ''}\n${result.stderr ?? ''}`.trim().slice(-12_000) }
   } catch (err) {

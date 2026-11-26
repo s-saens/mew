@@ -4,11 +4,11 @@ parent: "mew-agents"
 title: "AI runtime installation, authentication, and execution settings"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-25"
+updated: "2026-11-26"
 status_hash: "ce50d3fa70fce93520dfd200e419db9b718cebd2b370a52a9250e624fc80aed1"
 files: ["src/components/RuntimeInstallProgress.tsx", "src/components/runtime-update-actions.tsx", "src/components/runtime-issue-tip.tsx", "src/hooks/use-runtime-install.ts", "src/components/AgentPanel.tsx", "src/components/RuntimeSettingsModal.tsx", "src/components/RuntimeLaunchSettings.tsx", "src/components/agentRuntimes.tsx", "server/agentRuntimes.ts", "server/agentRuntimeInstall.ts", "server/agentDefaults.ts"]
 commits: []
-description: "Defines runtime picker warnings and errors, terminal actions during installation and update, and removal of the update terminal action on success. Covers failed attempts, provider-specific installers, runtime settings, and session defaults."
+description: "Defines runtime picker warnings, installation and update terminal actions, runtime settings, and session defaults. Covers provider-specific installers and automatic removal of uv-managed Hermes executables."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -45,6 +45,7 @@ description: "Defines runtime picker warnings and errors, terminal actions durin
 - Runtime settings open on **Overview**, which shows installation status and available actions to install the runtime and access its provider account. Codex and Claude distinguish the bundled connector from the CLI that runs sessions. Supported account queries show the identity and plan directly. Login and logout actions reflect the reported authentication state.
 - **Advanced execution settings** holds editable launch options. Switching tabs preserves edits while the dialog is open. Save becomes available after an edit and applies changes to new sessions. Clearing an executable or arguments restores the default. Removing an environment variable preserves the other masked values.
 - **Management** provides separate confirmations for resetting execution settings and uninstalling the runtime. Reset clears account-scoped launch options and preserves model defaults and provider login. Unsupported removal stays disabled with guidance for manual removal.
+- Before removing Hermes, Mew verifies that the selected executable belongs to the registered `hermes-agent` package in uv's tool directory. For an external executable, the removal request directs the user to the original installation method. See the [runtime guide](../../../../docs/configuration/agent-runtimes.md#installation-login-and-subscriptions).
 - The runtime settings dialog appears above the list through the shared `DialogFrame` body portal, and interactions inside it do not close the dropdown behind it.
 
 - The input field's Save icon is centered in a transparent container with the same height as the adjacent dropdown. It now manages [saved prompt drafts](agent-input-mentions-skills-and-attachments.md#saved-prompt-drafts). Existing runtime defaults and their API remain available to session initialization.

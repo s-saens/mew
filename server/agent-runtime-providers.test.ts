@@ -13,6 +13,7 @@ const {
 } = await import('./agentRuntimes.ts')
 const { cursorInstallDirectories, cursorInstallSpec, cursorUpdateSpec } = await import('./cursorCliInstall.ts')
 const { execHostFile } = await import('./platform/process.ts')
+const { uninstallRuntime } = await import('./agentRuntimeInstall.ts')
 const { codexInstallSteps, installNpmAgentRuntime } = await import('./installNpmAgentRuntime.ts')
 after(() => fs.rmSync(fixtures, { recursive: true, force: true }))
 
@@ -25,7 +26,7 @@ function isolatedPath(t: TestContext, directory: string) {
   })
 }
 
-test('managed npm executable is usable with a service PATH containing a broken entry', t => {
+test('managed npm executable is usable with a service PATH containing a broken entry', async t => {
   const serviceBin = path.join(fixtures, 'system bin')
   isolatedPath(t, serviceBin)
   const unusable = executableCandidates('kimi')[0]
@@ -40,9 +41,49 @@ test('managed npm executable is usable with a service PATH containing a broken e
   assert.equal(resolvedSpec('kimi')?.cmd, command)
   assert.equal(runtimeLoginSpec('kimi').cmd, command)
   assert.equal(resolvedSpec('kimi')?.env?.PATH?.split(path.delimiter)[0], path.dirname(process.execPath))
-  assert.deepEqual(RUNTIMES.kimi.uninstall?.().args, ['uninstall', '-g', '--prefix', runtimeNpmPrefix('kimi'), '@moonshot-ai/kimi-code'])
+  assert.deepEqual((await RUNTIMES.kimi.uninstall?.())?.args, ['uninstall', '-g', '--prefix', runtimeNpmPrefix('kimi'), '@moonshot-ai/kimi-code'])
   assert.notEqual(runtimeNpmPrefix('kimi'), runtimeNpmPrefix('opencode'))
   assert.equal(runtimeNpmPackageRoot(runtimeNpmPrefix('kimi')), path.join(runtimeNpmPrefix('kimi'), ...(process.platform === 'win32' ? [] : ['lib']), 'node_modules'))
+})
+
+test('Hermes removal checks that uv owns the selected executable', { skip: process.platform === 'win32' }, async t => {
+  const root = path.join(fixtures, 'hermes-removal')
+  const tools = path.join(root, 'uv-tools')
+  const packageDir = path.join(tools, 'hermes-agent')
+  const managedEntry = path.join(packageDir, 'bin', 'hermes')
+  const sourceEntry = path.join(root, 'source', 'hermes')
+  const bin = path.join(root, 'bin')
+  const launcher = path.join(bin, 'hermes')
+  const removeMarker = path.join(root, 'removed')
+  fs.mkdirSync(path.dirname(managedEntry), { recursive: true })
+  fs.mkdirSync(path.dirname(sourceEntry), { recursive: true })
+  fs.mkdirSync(bin, { recursive: true })
+  fs.writeFileSync(managedEntry, 'managed', { mode: 0o700 })
+  fs.writeFileSync(sourceEntry, 'source', { mode: 0o700 })
+  fs.writeFileSync(path.join(packageDir, 'uv-receipt.toml'), '[tool]\n')
+  fs.writeFileSync(path.join(bin, 'uv'), `#!${process.execPath}
+const fs = require('node:fs')
+const args = process.argv.slice(2).join(' ')
+if (args === 'tool dir') console.log(${JSON.stringify(tools)})
+else if (args === 'tool uninstall hermes-agent') fs.writeFileSync(${JSON.stringify(removeMarker)}, '')
+else process.exitCode = 1
+`, { mode: 0o700 })
+  isolatedPath(t, bin)
+  const previous = process.env.MEW_AGENT_HERMES_CMD
+  process.env.MEW_AGENT_HERMES_CMD = launcher
+  t.after(() => {
+    if (previous === undefined) delete process.env.MEW_AGENT_HERMES_CMD
+    else process.env.MEW_AGENT_HERMES_CMD = previous
+  })
+
+  fs.symlinkSync(sourceEntry, launcher)
+  await assert.rejects(uninstallRuntime('hermes'), /처음 설치할 때 사용한 방법/)
+  assert.equal(fs.existsSync(removeMarker), false, 'do not remove a different uv installation')
+  fs.unlinkSync(launcher)
+  fs.symlinkSync(managedEntry, launcher)
+  await uninstallRuntime('hermes')
+  assert.equal(fs.existsSync(removeMarker), true)
+  assert.equal(fs.readFileSync(sourceEntry, 'utf8'), 'source')
 })
 
 test('Codex repair installs only missing default host and adapter components', t => {
@@ -80,7 +121,7 @@ test('npm update command retains the selected package and prefix and rejects mis
   await assert.rejects(installNpmAgentRuntime('opencode', prefix, 'unregistered-name'), /등록되지 않은/)
 })
 
-test('OpenCode removal respects the npm package referenced by a Windows command shim', t => {
+test('OpenCode removal respects the npm package referenced by a Windows command shim', async t => {
   const original = process.env.MEW_AGENT_OPENCODE_CMD
   const shim = path.join(fixtures, 'opencode.cmd')
   process.env.MEW_AGENT_OPENCODE_CMD = shim
@@ -89,9 +130,9 @@ test('OpenCode removal respects the npm package referenced by a Windows command 
     else process.env.MEW_AGENT_OPENCODE_CMD = original
   })
   fs.writeFileSync(shim, '@"%dp0%\\node_modules\\@opencode\\cli\\bin\\opencode.exe" %*\n', { mode: 0o700 })
-  assert.deepEqual(RUNTIMES.opencode.uninstall?.().args, ['uninstall', '-g', '@opencode/cli'])
+  assert.deepEqual((await RUNTIMES.opencode.uninstall?.())?.args, ['uninstall', '-g', '@opencode/cli'])
   fs.writeFileSync(shim, '@"%dp0%\\node_modules\\opencode-ai\\bin\\opencode.exe" %*\n')
-  assert.deepEqual(RUNTIMES.opencode.uninstall?.().args, ['uninstall', '-g', 'opencode-ai'])
+  assert.deepEqual((await RUNTIMES.opencode.uninstall?.())?.args, ['uninstall', '-g', 'opencode-ai'])
 })
 
 test('the native Cursor installer preserves existing files and allows a clean retry', t => {

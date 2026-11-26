@@ -1,6 +1,6 @@
 ---
 title: "Agent runtime settings improvements"
-description: "Records runtime settings, picker and update actions, and recovery from a Kimi Code launch override and repeated browser sign-in status failures."
+description: "Records runtime settings, picker and update actions, Kimi Code sign-in recovery, and ownership checks for Hermes removal."
 created: "2026-11-17"
 updated: "2026-11-26"
 ---
@@ -44,3 +44,9 @@ The follow-up removes the picker terminal action on update success. An open popu
 Kimi Code 2.7.3 rejected a saved `--debug` launch argument. Removing the argument restored ACP initialization. The new session requested authentication, and independent CLI checks obtained device authorization URLs for both regions. The account holder still needs to approve the login.
 
 The [agent login screen](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#login-screen) now restores the sign-in choices after consecutive status request failures. The focused suite passed 11 checks, including a mobile Chromium regression for retry and provider error display. The wider browser suite reproduced a tab-switching assertion failure on both the previous and changed versions. The project build passed, lint completed with warnings, and the documentation checker validated descriptions and reported 39 existing broken links. No server restart or deployment was performed.
+
+## Hermes removal ownership on 2026-11-26
+
+Mew reported an executable from a Hermes source installation as installed, then called uv to remove a package outside uv's tool store. The removal action now checks ownership before running uv. It directs users of external installations to the original installation method. See the [runtime guide](../../../docs/configuration/agent-runtimes.md#installation-login-and-subscriptions).
+
+The build and all 16 focused tests passed with isolated data. A local uv smoke test installed and removed a synthetic package in a temporary tool store. The host's source executable returned the intended guidance, and the provider's dry run identified service and shell changes. The host installation and active gateway were preserved. The Windows launcher comparison was unverified on a native host. Lint passed with warnings, and documentation validation reported existing broken links. Server rollout remains pending.

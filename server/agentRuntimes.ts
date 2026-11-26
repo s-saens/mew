@@ -10,6 +10,7 @@ import { readAgentSetting } from './agentSettings.ts'
 import { antigravityCommand, antigravityInstallSupported } from './antigravityAcp.ts'
 import { cursorInstallDirectories, cursorInstallSpec } from './cursorCliInstall.ts'
 import { DATA_DIR } from './dataDir.ts'
+import { execHostFile } from './platform/process.ts'
 import { selectedRuntimePrompt } from '../shared/selected-runtime-prompt.ts'
 export { selectedRuntimePrompt } from '../shared/selected-runtime-prompt.ts'
 
@@ -98,7 +99,7 @@ export interface AgentRuntime {
   /** UI 설치 버튼이 실행하는 고정 명령. 요청 값을 인자에 섞지 않는다. */
   install?: () => SpawnSpec
   /** 설치를 되돌리는 고정 명령. 선언하지 않으면 UI가 임의 파일 삭제를 하지 않는다. */
-  uninstall?: () => SpawnSpec
+  uninstall?: () => SpawnSpec | Promise<SpawnSpec>
   /** 설치와 별개인 ACP 인증 계약. terminal 표면은 공식 TUI 안의 로그인을 그대로 쓴다. */
   auth: RuntimeAuthentication
   /** 공급자 CLI가 보장하는 비대화형 로그아웃 명령. */
@@ -368,10 +369,30 @@ function primeInstallSpec(): SpawnSpec {
       }
 }
 
-function hermesToolSpec(args: string[]): SpawnSpec {
+async function hermesUninstallSpec(): Promise<SpawnSpec> {
+  const executable = findRuntimeExecutable('hermes', runtimeInstallationCommand('hermes'))
+  const externalInstall = '현재 Hermes 실행 파일은 uv 도구 설치로 확인되지 않았습니다. 처음 설치할 때 사용한 방법으로 제거하세요.'
   const uv = findRuntimeExecutable('hermes', 'uv')
-  if (!uv) throw new Error('Hermes 설치 및 제거에는 uv가 필요합니다. https://docs.astral.sh/uv/getting-started/installation/ 에서 호스트에 uv를 설치하고 다시 시도하세요.')
-  return { cmd: uv, args: ['tool', ...args] }
+  if (!executable || !uv) throw new Error(externalInstall)
+  const { stdout } = await execHostFile(uv, ['tool', 'dir'], {
+    cwd: path.resolve(here, '..'), timeout: 5_000, maxBuffer: 16 * 1024,
+  }).catch(() => { throw new Error('uv 도구 설치 경로를 확인할 수 없습니다. 호스트에서 uv tool dir 명령을 확인하세요.') })
+  const tools = stdout.trim()
+  if (!path.isAbsolute(tools)) throw new Error(externalInstall)
+  const packageDir = path.join(tools, 'hermes-agent')
+  const windows = process.platform === 'win32'
+  const managedEntry = path.join(packageDir, ...(windows ? ['Scripts', 'hermes.exe'] : ['bin', 'hermes']))
+  const owned = await (async () => {
+    if (!(await fs.promises.stat(path.join(packageDir, 'uv-receipt.toml'))).isFile()) return false
+    const [actual, expected] = await Promise.all([fs.promises.realpath(executable), fs.promises.realpath(managedEntry)])
+    if (path.relative(actual, expected) === '') return true
+    // uv copies executable launchers on Windows and symlinks them on Unix.
+    if (!windows) return false
+    const [installed, managed] = await Promise.all([fs.promises.readFile(actual), fs.promises.readFile(expected)])
+    return installed.equals(managed)
+  })().catch(() => false)
+  if (!owned) throw new Error(externalInstall)
+  return { cmd: uv, args: ['tool', 'uninstall', 'hermes-agent'] }
 }
 
 const login = (
@@ -433,7 +454,7 @@ export const RUNTIMES: Record<string, AgentRuntime> = {
   hermes: {
     id: 'hermes', label: 'Hermes', surface: 'acp', spec: hermesSpawnSpec,
     install: () => ({ cmd: process.execPath, args: [path.join(here, 'installHermes.ts')] }),
-    uninstall: () => hermesToolSpec(['uninstall', 'hermes-agent']),
+    uninstall: hermesUninstallSpec,
     auth: {
       methods: () => [login(RUNTIME_LOGIN_METHOD_ID, hermesSpawnSpec(), ['acp', '--setup'], 'Hermes 로그인/설정', '사용할 모델과 계정을 선택하세요.')],
       replaceMethodIds: ['hermes-setup'],
