@@ -1,8 +1,8 @@
 ---
 title: "Mew.run homepage and Mewlink subdomain work"
-description: "Records the homepage and Mewlink origin split, setup-first screenshot gallery, and repair for cached carousel markup receiving current styles. Distinguishes local verification from production rollout and account and native-device checks."
+description: "Records the homepage and Mewlink origin split, setup-first screenshot gallery, cached layout repair, and Cloudflare Tunnel tab label layout, with local and production verification."
 created: "2026-11-11"
-updated: "2026-11-26"
+updated: "2026-11-27"
 ---
 
 # Mew.run homepage and Mewlink subdomain work
@@ -166,3 +166,7 @@ The updated styles support both markup versions, constrain every workspace image
 The host and central builds, central type check, three Worker tests, and five Chromium tests passed. The cached-markup regression failed before the fix and passed with scripts enabled and disabled at 320, 390, and 1440 px. Fresh-layout checks passed at 320, 390, 768, and 1440 px. The script-enabled check also verified document order. Lint passed with existing warnings, and focused lint for the changed central scripts and tests passed. Documentation metadata passed with 39 existing broken links.
 
 Verification is local. Deployment was disabled for this request. The current build includes a standalone `mewlink/dist/homepage-preview.html` for review. Physical Android Brave verification remains pending.
+
+## 2026-11-27 Cloudflare Tunnel tab label
+
+The connection tab centers “Cloudflare” and “Tunnel” on separate lines. Chromium verified the rendered line positions at 390 and 1440 px and selected the tab by its full accessible name. Both builds, the central type check, the homepage browser and Worker tests, and lint passed locally. Deployment was disabled.
