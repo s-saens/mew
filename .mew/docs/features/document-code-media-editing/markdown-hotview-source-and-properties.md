@@ -8,7 +8,7 @@ updated: "2026-11-11"
 status_hash: "2741d359b18c61eecb53b8ce0ba2862f0f42c088d7d02cf55c88a23d1d44a98e"
 files: ["packages/editor/src/editor/FrontmatterSelect.tsx", "server/frontmatter-options.ts", "src/hooks/useTabs.ts", "src/components/EditorPane.tsx", "src/components/markdown-error-boundary.tsx", "packages/editor/src/Editor.tsx", "packages/editor/src/editor/FrontmatterPanel.tsx", "src/components/TableOfContents.tsx"]
 commits: []
-description: "Markdown Hotview and Plain editing contract covering document properties including titleless YAML, source saving, copying, recorded audio, reviewed speech-to-text and drawing insertion, editor navigation, performance, and mobile input."
+description: "Markdown Hotview and Plain editing contract covering document properties, source saving, copying, media insertion, parent and backlink navigation, performance, and mobile input."
 상위파일:
   - "MOC.md"
   - "_document-code-media-editing.md"
@@ -27,8 +27,7 @@ description: "Markdown Hotview and Plain editing contract covering document prop
 - Typing `[] ` or `[ ] ` at the beginning of a line creates a checkbox line. Click to toggle completion, press Enter to continue the list, or return to a normal paragraph from an empty item.
 - Provides frontmatter property editing, a document table of contents, and list indentation.
 - A block-style YAML mapping at the start of a document is shown as properties even without `title`. Body and property edits preserve the absence of `title` until a title is entered; the empty title control has no source line number.
-- The diagonal arrow to the right of the frontmatter title opens a list of referencing documents and navigates to the selected document. The list includes permitted documents from external projects and excludes the current document's `상위파일`.
-- `상위파일` is hidden from regular property rows and opened through the ↑ button beside the title. If one parent can be opened, navigation is direct; if multiple parents can be opened, choose one. The source frontmatter is preserved and edited in source mode.
+- The editor's upper-left floating navigation shows Back, Forward, Parent File when declared, and Backlinks in that order. These controls are available in Markdown Hotview and Plain. Parent metadata stays in source frontmatter and stays hidden from regular property rows.
 - Date properties use the same shared calendar as the task panel to select or clear a single date. Direct year and month changes and keyboard navigation are supported, and stored values retain `YYYY-MM-DD`.
 - The shared date picker calendar switches months with horizontal touch swipes while retaining the selected value. Vertical scrolling and date tapping remain supported.
 - The frontmatter title and each property row also display their Markdown source line numbers.
@@ -94,7 +93,7 @@ The [editor package contract](../../development/packages.md#editor-package) owns
 
 - The Parent File ↑ button reuses the `parents` paths and titles returned by backlink analysis. It can also open permitted external parents and excludes missing or unreadable files from navigation. It provides direct opening for a single parent, list selection for multiple parents, and loading, empty, failure, and retry states.
 
-- Backlinks beside the title use a shared popup to provide a list of titles and paths, plus loading, empty list, failure, and retry states. The popup can also open in read-only mode and cancels pending requests when switching documents. It queries through the host's optional `EditorApi.fetchBacklinks` and uses existing file link handling to open documents outside the project. It shares the analysis cache with the graph, counts only body links, and excludes frontmatter and parent files. Navigation scope, permissions, and reverse indexing follow the [Graph and Backlink Engine](../../development/document-graph.md#backlinks).
+- The Backlinks button in the floating navigation uses a shared popup to list titles and paths. It queries through the host's optional `EditorApi.fetchBacklinks` and uses the editor's file link handling. Navigation scope, permissions, state handling, and reverse indexing follow the [Graph and Backlink Engine](../../development/document-graph.md#backlinks).
 
 - Read YAML block and inline arrays/objects and multiline strings in frontmatter as complete properties. When saving the body or other properties, preserve unchanged original YAML and comments to prevent task tags and assignee lists from being reset. Apply explicit changes to values, keys, and types and field deletions as requested. The detailed save contract follows the [Editor Package](../../development/packages.md).
 

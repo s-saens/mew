@@ -1,4 +1,3 @@
-import { DocumentBacklinks } from './DocumentBacklinks'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
@@ -12,7 +11,7 @@ import { featureReferences, isFeatureDocument } from '../utils/feature-frontmatt
 import type { FileLinkContext } from './file-link'
 
 // Properties live outside TipTap so editing a value cannot break the YAML structure.
-export function FrontmatterPanel({ data, lineNumbers, onChange, readOnly, docPath = '', fileLinkContext, onOpenLink, optionsApi, fetchBacklinks, databaseApi }: {
+export function FrontmatterPanel({ data, lineNumbers, onChange, readOnly, docPath = '', fileLinkContext, onOpenLink, optionsApi, databaseApi }: {
   data: FrontmatterData
   lineNumbers?: { title?: number; fields: number[] }
   onChange: (next: FrontmatterData) => void
@@ -22,7 +21,6 @@ export function FrontmatterPanel({ data, lineNumbers, onChange, readOnly, docPat
   onOpenLink?: EditorOpenLink
   optionsApi?: FrontmatterOptionsApi
   databaseApi?: EditorApi['db']
-  fetchBacklinks?: EditorApi['fetchBacklinks']
 }) {
   useUiLocale()
   const rows = useRef(new Map<number, HTMLDivElement>())
@@ -200,10 +198,6 @@ export function FrontmatterPanel({ data, lineNumbers, onChange, readOnly, docPat
       <input value={data.title} onChange={event => onChange({ ...data, title: event.target.value })} readOnly={readOnly}
         placeholder={uiText('제목')} aria-label={uiText('제목')}
         className="min-w-0 flex-1 border-none bg-transparent text-3xl leading-tight font-bold text-ink-bright outline-none placeholder:text-ink-faint" />
-      {fetchBacklinks && onOpenLink && docPath && <>
-        {data.fields.some(field => field.key === '상위파일') && <DocumentBacklinks mode="parents" path={docPath} fetchBacklinks={fetchBacklinks} onOpenLink={onOpenLink} />}
-        <DocumentBacklinks path={docPath} fetchBacklinks={fetchBacklinks} onOpenLink={onOpenLink} />
-      </>}
     </div>
     <div className="mt-3 flex flex-col gap-1">
       {data.fields.map((rawField, i) => { if (rawField.key === '상위파일' || rawField.key === '_mew_database' || rawField.key === '_mew_row') return null; const field = effectiveField(rawField); const references = isFeatureDocument(fileLinkContext) ? featureReferences(field) : null; return <div key={i} ref={el => { if (el) rows.current.set(i, el); else rows.current.delete(i) }}

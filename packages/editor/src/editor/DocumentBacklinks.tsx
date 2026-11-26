@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
+import { ArrowUp, ArrowUpRight } from 'iconoir-react'
 import { uiText } from '@mew/ui/i18n-core'
 import { FrontmatterPopover } from './FrontmatterPopover'
 import type { EditorApi, DocumentBacklinksData, EditorOpenLink, EditorOpenLinkOptions } from '../types'
 
-export function DocumentBacklinks({ path, fetchBacklinks, onOpenLink, mode = 'backlinks' }: {
+export function DocumentBacklinks({ path, fetchBacklinks, onOpenLink, className, mode = 'backlinks' }: {
   path: string
   fetchBacklinks: NonNullable<EditorApi['fetchBacklinks']>
   onOpenLink: EditorOpenLink
+  className: string
   mode?: 'backlinks' | 'parents'
 }) {
   const isParent = mode === 'parents'
+  const Icon = isParent ? ArrowUp : ArrowUpRight
   const label = uiText(isParent ? '상위파일' : '백링크')
   const openLink = useRef(onOpenLink)
   openLink.current = onOpenLink
@@ -47,9 +50,9 @@ export function DocumentBacklinks({ path, fetchBacklinks, onOpenLink, mode = 'ba
   const documents = result && (isParent ? result.parents : result.documents)
   return <>
     <button type="button" aria-label={label} data-tip={label} aria-haspopup="dialog" aria-expanded={!!anchor}
-      className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+      className={className}
       onClick={event => { openedPath.current = path; openOptions.current = { newTab: event.ctrlKey || event.metaKey }; setAnchor(anchor ? null : event.currentTarget) }}>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={isParent ? 'M12 19V5M5 12l7-7 7 7' : 'M6 18 18 6M6 6h12v12'} /></svg>
+      <Icon width={14} height={14} aria-hidden="true" />
     </button>
     {anchor && openedPath.current === path && <FrontmatterPopover ignoreAnchor anchor={anchor} label={label} onClose={close}>
       <div ref={list} tabIndex={-1} className="w-80 max-w-[calc(100vw-24px)] outline-none">

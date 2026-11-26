@@ -9,6 +9,7 @@
     "./context-target": "./src/editor/contextTarget.ts",
     "./fuzzy": "./src/utils/fuzzy.ts",
     "./frontmatter": "./src/utils/frontmatter.ts",
+    "./document-backlinks": "./src/editor/DocumentBacklinks.tsx",
     "./annotation-source": "./src/editor/annotationSource.ts",
     "./annotation-popover": "./src/editor/AnnotationPopover.tsx",
     "./comment-anchor": "./src/utils/commentAnchor.ts",

@@ -2,7 +2,7 @@
 title: "Documents Link Graph and Backlink Engine"
 created: 2026-10-02
 updated: 2026-11-25
-description: "Defines the shared Markdown analysis and reverse index for the Documents graph and the backlink and parent-file arrows beside the title, including persistent SQLite analyses, cross-project references, parent navigation, permission filtering, and verification."
+description: "Defines the shared Markdown analysis and reverse index for the Documents graph and floating parent and backlink navigation, including persistent SQLite analyses, cross-project references, permission filtering, and verification."
 상위파일:
   - "MOC.md"
   - "../features/projects-files-search/documents-and-document-map-management.md"
@@ -29,9 +29,9 @@ If a file exceeds 8 MiB or encounters a read error, the document is excluded and
 
 ## Backlinks
 
-Clicking the diagonal arrow to the right of the frontmatter `title` opens a list of documents referencing the current document. Each item shows its title and absolute path; selecting it opens the document through the existing file-opening flow. Documents outside the current project can also be opened. Navigation is available in read-only mode, with states for loading, an empty list, failure and retry, and partial document exclusions. Esc, Back, clicking outside, or clicking the arrow again closes the popup and restores focus. Requests are canceled when switching documents or closing the popup.
+The Backlinks button in the editor's upper-left floating navigation opens a list of documents referencing the current document. Each item shows its title and absolute path; selecting it opens the document through the existing file-opening flow. Documents outside the current project can also be opened. Navigation is available in read-only mode, with states for loading, an empty list, failure and retry, and partial document exclusions. Esc, Back, clicking outside, or clicking the arrow again closes the popup and restores focus. Requests are canceled when switching documents or closing the popup.
 
-The frontmatter `상위파일` is hidden from regular property rows and navigated through the ↑ button beside the title. It uses the same parent paths and titles resolved by backlink analysis. If one parent can be opened, it opens immediately; if there are multiple, the same popup lets the user choose. If none exist or access is denied, an empty state is shown. YAML values remain in the file and are edited in source mode. Parents remain excluded from the backlink list as before.
+The Parent File button uses the parent paths and titles resolved by backlink analysis. A single accessible parent opens immediately. For multiple parents, the popup lets the user choose. A declared parent without an accessible target produces an empty state. Parents are excluded from the backlink list.
 
 `GET /api/docs/backlinks?project=...&path=...` returns `{ documents: [{ path, title }], parents: [{ path, title }], skipped }` with `no-store`. A relative `path` is project-relative, and absolute paths require `serverFiles` permission. Reference source discovery covers the current workspace and its connected Documents. Accounts with `serverFiles` permission also include registered root projects and their respective connected Documents. Opening an external target document does not add its parent directory as a new discovery scope.
 

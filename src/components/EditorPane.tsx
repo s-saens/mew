@@ -14,6 +14,7 @@ import { AnnotationPopover } from '@mew/editor/annotation-popover'
 import { readSourceAnnotations } from '@mew/editor/annotation-source'
 import { relativeLinkPath } from '@mew/editor/fuzzy'
 import { splitFrontmatter } from '@mew/editor/frontmatter'
+import { DocumentBacklinks } from '@mew/editor/document-backlinks'
 import { deferredComponent } from './deferred-component'
 import type { DatabaseLink } from '../utils/database-links'
 import type { CodePaneHandle } from './CodePane'
@@ -44,6 +45,7 @@ import { useI18n } from '../i18n'
 import { DeferredDrawingEditor } from './drawing/deferred-drawing-editor'
 import { SpeechInputButton } from '../speech/SpeechInputButton'
 import { speechText } from '../speech/labels'
+const editorNavigationButton = 'rounded border border-edge-strong bg-surface-raised p-1.5 text-ink-muted shadow-sm enabled:hover:bg-surface-hover disabled:cursor-default disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent'
 
 const DatabaseListModal = deferredComponent(async () => ({ default: (await import('./DatabaseListModal')).DatabaseListModal }), null, { suspend: false })
 
@@ -256,15 +258,20 @@ export function EditorPane({
       if (isExternalTabPath(target)) return fetchExternalFile(externalAbsolutePath(target))
       const file = editorFile(target, tabProject)
       return fetchFile(file.path, file.project)
+  const markdownPath = activePath && !loading && !fileLoadFailed && externalAbsolutePath(activePath).endsWith('.md') ? externalAbsolutePath(activePath) : null
+  const fields = useMemo(() => markdownPath && activeContent !== undefined
+    ? splitFrontmatter(activeContent).frontmatter?.fields
+    : undefined, [markdownPath, activeContent])
+  const hasParent = fields?.some(field => field.key === '상위파일' && field.value.trim() && field.value !== '[]')
+  const fetchBacklinks = editorApi.fetchBacklinks
     },
   }), [project, file.path, workspace, tabProject, createEditorApi, fetchExternalFile, fetchFile, resourceUrl])
   const databasePage = useMemo(() => {
-    if (activeContent === undefined || loading || revalidating || !activePath?.endsWith('.md') || isExternalTabPath(activePath)) return null
-    const fields = splitFrontmatter(activeContent).frontmatter?.fields
+    if (revalidating || !activePath || isExternalTabPath(activePath)) return null
     const dbId = fields?.find(field => field.key === '_mew_database')?.value
     const rowId = fields?.find(field => field.key === '_mew_row')?.value
     return dbId && rowId ? { dbId, rowId } : null
-  }, [activeContent, activePath, loading, revalidating])
+  }, [fields, activePath, revalidating])
   const databaseId = databasePage?.dbId, databaseRowId = databasePage?.rowId
   useEffect(() => {
     if (!databaseId || !databaseRowId) return
@@ -861,7 +868,7 @@ export function EditorPane({
                     type="button"
                     onClick={() => onNavigateTab?.(-1)}
                     disabled={!onNavigateTab || !canGoBack || loading}
-                    className="rounded border border-edge-strong bg-surface-raised p-1.5 text-ink-muted shadow-sm enabled:hover:bg-surface-hover disabled:cursor-default disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent"
+                    className={editorNavigationButton}
                     aria-label={uiText('뒤로가기')}
                     data-tip={uiText('뒤로가기')}
                   >
@@ -871,9 +878,13 @@ export function EditorPane({
                     type="button"
                     onClick={() => onNavigateTab?.(1)}
                     disabled={!onNavigateTab || !canGoForward || loading}
-                    className="rounded border border-edge-strong bg-surface-raised p-1.5 text-ink-muted shadow-sm enabled:hover:bg-surface-hover disabled:cursor-default disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent"
+                    className={editorNavigationButton}
                     aria-label={uiText('앞으로가기')}
                     data-tip={uiText('앞으로가기')}
+                  {markdownPath && fetchBacklinks && <>
+                    {hasParent && <DocumentBacklinks key={`${project}:${markdownPath}:parent`} mode="parents" path={markdownPath} fetchBacklinks={fetchBacklinks} onOpenLink={onOpenLink} className={editorNavigationButton} />}
+                    <DocumentBacklinks key={`${project}:${markdownPath}:backlinks`} path={markdownPath} fetchBacklinks={fetchBacklinks} onOpenLink={onOpenLink} className={editorNavigationButton} />
+                  </>}
                   >
                     <ArrowRight width={14} height={14} aria-hidden="true" />
                   </button>

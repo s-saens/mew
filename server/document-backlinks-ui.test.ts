@@ -6,25 +6,30 @@ import { build } from 'rolldown'
 import { compile } from '@tailwindcss/node'
 import { connectTestBrowser } from './test-browser.ts'
 
-test('title backlinks popup supports desktop/touch, themes, failures, cancellation and external document opening', { timeout: 45_000 }, async () => {
+test('document navigation popups support desktop/touch, themes, failures, cancellation and external document opening', { timeout: 45_000 }, async () => {
   const root = path.resolve(import.meta.dirname, '..')
   const source = `
 import React from ${JSON.stringify(import.meta.resolve('react'))};
 import {createRoot} from ${JSON.stringify(import.meta.resolve('react-dom/client'))};
 import {I18nProvider} from ${JSON.stringify(path.join(root, 'src/i18n.tsx'))};
 import {FrontmatterPanel} from ${JSON.stringify(path.join(root, 'packages/editor/src/editor/FrontmatterPanel.tsx'))};
+import {DocumentBacklinks} from ${JSON.stringify(path.join(root, 'packages/editor/src/editor/DocumentBacklinks.tsx'))};
 import {useTabs} from ${JSON.stringify(path.join(root, 'src/hooks/useTabs.ts'))};
 import {createEditorApi} from ${JSON.stringify(path.join(root, 'src/api/client.ts'))};
 import {editorLinkTabPath} from ${JSON.stringify(path.join(root, 'src/utils/editor-files.ts'))};
 const noop=()=>{}, api=createEditorApi('docs'), workspace={path:'/projects/current',docsPath:'/projects/current/docs'};
 function Fixture(){const [docPath,setDocPath]=React.useState('target.md');window.changePath=setDocPath;
 const tabs=useTabs('.workspace',noop,noop,'/projects/current');window.tabs=tabs;
-return <div style={{height:650}}>{tabs.activeTab&&!tabs.activeTab.loading&&<pre>{tabs.activeTab.content}</pre>}<div className="editor-root"><FrontmatterPanel data={{title:'Current document',fields:[{key:'상위파일',value:'parent.md'},{key:'related',value:'[Related](source.md)'}]}} docPath={docPath} readOnly onChange={noop} fetchBacklinks={api.fetchBacklinks} onOpenLink={(p,options)=>{window.openIntent={path:p,options};tabs.openFile(editorLinkTabPath('docs',p,workspace),{preview:false})}}/></div></div>}
+const open=(p,options)=>{window.openIntent={path:p,options};tabs.openFile(editorLinkTabPath('docs',p,workspace),{preview:false})};
+const links={path:docPath,fetchBacklinks:api.fetchBacklinks,onOpenLink:open,className:'rounded border p-1.5'};
+return <div style={{height:650}}>{tabs.activeTab&&!tabs.activeTab.loading&&<pre>{tabs.activeTab.content}</pre>}<div className="editor-root">
+<div data-editor-navigation><DocumentBacklinks mode="parents" {...links}/><DocumentBacklinks {...links}/></div>
+<FrontmatterPanel data={{title:'Current document',fields:[{key:'상위파일',value:'parent.md'},{key:'related',value:'[Related](source.md)'}]}} docPath={docPath} readOnly onChange={noop} onOpenLink={open}/></div></div>}
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
   const bundle = await build({ input: 'virtual:backlinks.tsx', write: false, platform: 'browser', output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{ name: 'fixture', resolveId(id) { if (id === 'virtual:backlinks.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' }, load(id) { if (id === 'virtual:backlinks.tsx') return source; if (id === 'virtual:style') return '' } }] })
   const compiler = await compile(await fs.readFile(path.join(root, 'src/index.css'), 'utf8'), { base: path.join(root, 'src'), onDependency() {} })
   const candidates = await Promise.all(['packages/editor/src/editor/FrontmatterPanel.tsx', 'packages/editor/src/editor/FrontmatterPopover.tsx', 'packages/editor/src/editor/DocumentBacklinks.tsx'].map(file => fs.readFile(path.join(root, file), 'utf8')))
-  const css = compiler.build([...new Set(candidates.join('\n').match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))]) + await fs.readFile(path.join(root, 'packages/editor/src/editor/editor.css'), 'utf8')
+  const css = compiler.build([...new Set((source + candidates.join('\n')).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))]) + await fs.readFile(path.join(root, 'packages/editor/src/editor/editor.css'), 'utf8')
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const browser = await connectTestBrowser()
   try {
@@ -56,8 +61,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       const arrow = page.getByRole('button', { name: '백링크', exact: true }), popup = page.getByRole('dialog', { name: '백링크', exact: true })
       assert.equal(await page.getByRole('textbox', { name: '제목' }).getAttribute('readonly'), '')
       assert.equal(await page.locator('input[value="상위파일"]').count(), 0, 'parent metadata is hidden from property rows')
-      const titleBox = (await page.getByRole('textbox', { name: '제목' }).boundingBox())!, arrowBox = (await arrow.boundingBox())!
-      assert.ok(arrowBox.x >= titleBox.x + titleBox.width && arrowBox.y < titleBox.y + titleBox.height)
+      assert.equal(await page.locator('.frontmatter-panel').getByRole('button', { name: '백링크', exact: true }).count(), 0)
       for (const theme of ['dark', 'light']) {
         await page.locator('html').evaluate((el, theme) => { el.className = theme }, theme)
         await arrow.click()

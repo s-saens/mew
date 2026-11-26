@@ -1,8 +1,8 @@
 ---
 title: "Editor Navigation at the Left Edge"
-description: "Records the 2026-11-01 move of editor Back/Forward buttons from the right-hand file toolbar to the upper-left body edge, explorer-button separation, regression checks, and runtime verification limits."
+description: "Records the upper-left placement of editor Back, Forward, Parent File, and Backlinks, with browser regression checks and verification limits."
 created: "2026-11-01"
-updated: "2026-11-01"
+updated: "2026-11-27"
 ---
 
 ## Purpose and behavior
@@ -20,3 +20,9 @@ The current contracts are [editor document navigation](../development/ui-editor-
 ## Application boundary
 
 Browser verification used isolated fixtures with mocked file APIs. No deployment, launcher execution, or server lifecycle operation was performed. Physical-device verification remains outside this task.
+
+## Parent and backlink navigation on 2026-11-27
+
+The [Markdown editor](../features/document-code-media-editing/markdown-hotview-source-and-properties.md) places Parent File and Backlinks after Forward. The title row now contains the title field. Markdown documents without parent metadata still show Backlinks.
+
+Three focused tests passed. Chromium checks at 1280px and 390px verified navigation order, parent visibility, same-tab parent navigation, history traversal, popup placement and dismissal, and cross-project targets with mocked APIs. The build passed, and lint completed with warnings. The browser checks used test-owned Chromium and the server lifecycle was untouched.

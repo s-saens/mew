@@ -13,7 +13,7 @@ test('editor floating navigation follows tab-local links and modified clicks ope
     'two.md': '# Two', 'three.md': '# Three',
     'nested/four.md': '# Four\n\n[Five](./five.md)\n\n[Branch](./branch.md)\n\n[Origin](../one.md)',
     'nested/five.md': '# Five', 'nested/branch.md': '# Branch',
-    'children/Child/_Child.md': '# Child\n\n[Six](../../six.md)', 'six.md': '# Six',
+    'children/Child/_Child.md': '---\ntitle: Child\n상위파일: ../../one.md\n---\n\n# Child\n\n[Six](../../six.md)', 'six.md': '# Six',
   }
   const source = `import React from 'react';import {createRoot} from 'react-dom/client';
 import {EditorPane} from '${root}/src/components/EditorPane.tsx';
@@ -60,6 +60,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.addInitScript("localStorage.setItem('mew:locale','ko')")
       await page.route('http://mew-editor-navigation.test/**', async route => {
         const url = new URL(route.request().url())
+        if (url.pathname === '/api/docs/backlinks') {
+          const child = url.searchParams.get('path') === 'children/Child/_Child.md'
+          return route.fulfill({ json: { parents: child ? [{ path: 'one.md', title: 'One' }] : [], documents: child ? [{ path: 'two.md', title: 'Two' }] : [], skipped: 0 } })
+        }
         if (url.pathname === '/api/file') {
           if (route.request().method() === 'PUT') {
             const body = route.request().postDataJSON()
@@ -77,9 +81,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       })
       await page.goto('http://mew-editor-navigation.test/')
       const back = page.getByRole('button', { name: '뒤로가기', exact: true }), forward = page.getByRole('button', { name: '앞으로가기', exact: true })
+      const navigation = page.locator('[data-editor-navigation]')
+      const parent = navigation.getByRole('button', { name: '상위파일', exact: true })
+      const backlinks = navigation.getByRole('button', { name: '백링크', exact: true })
       const heading = async (name: string) => {
         try {
-          const target = Object.entries(files).find(([, content]) => content.startsWith(`# ${name}\n`) || content === `# ${name}`)![0]
+          const target = Object.entries(files).find(([, content]) => content.split('\n').includes(`# ${name}`))![0]
           await page.waitForFunction(`window.tabs?.activePath === ${JSON.stringify(target)} && !window.tabs.activeTab.loading`)
           await page.locator('.ProseMirror').filter({ hasText: name }).waitFor()
         }
@@ -87,10 +94,13 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       }
       const paths = () => page.evaluate<string[]>('window.tabs.tabs.map(tab=>tab.path)')
       await heading('One')
+      assert.equal(await page.getByRole('button', { name: '음성 인식', exact: true }).count(), 0)
+      assert.equal(await parent.count(), 0)
+      await backlinks.waitFor()
       assert.equal(await back.isDisabled(), true)
       assert.equal(await forward.isDisabled(), true)
       assert.equal(await page.locator('[data-editor-tools] [data-editor-navigation]').count(), 0, 'navigation is separate from the right-hand tools')
-      const a = (await back.boundingBox())!, b = (await forward.boundingBox())!, c = (await page.getByRole('button', { name: '히스토리', exact: true }).boundingBox())!
+      const a = (await back.boundingBox())!, b = (await forward.boundingBox())!, c = (await page.getByRole('button', { name: width < 768 ? '에디터 메뉴' : '히스토리', exact: true }).boundingBox())!
       assert.equal(a.x, 12, 'Back stays at the left edge of the editor body')
       assert.ok(a.x + a.width < b.x && b.x + b.width < c.x)
       assert.equal(a.y, c.y); assert.equal(a.height, c.height)
@@ -128,6 +138,17 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         assert.equal(await page.evaluate('window.tabs.activePath'), 'one.md', 'closing a linked tab returns to its origin rather than its neighbor')
       }
       await page.getByRole('link', { name: 'Child', exact: true }).click(); await heading('Child')
+      assert.deepEqual(await navigation.getByRole('button').allTextContents(), ['', '', '', ''])
+      assert.deepEqual(await navigation.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))), ['뒤로가기', '앞으로가기', '상위파일', '백링크'])
+      assert.equal(await page.locator('.frontmatter-panel').getByRole('button', { name: /상위파일|백링크/ }).count(), 0)
+      await backlinks.click()
+      const references = page.getByRole('dialog', { name: '백링크' })
+      await references.getByRole('button', { name: /Two/ }).waitFor()
+      await page.keyboard.press('Escape')
+      await references.waitFor({ state: 'detached' })
+      await parent.click(); await heading('One')
+      assert.equal(await parent.count(), 0)
+      await back.click(); await heading('Child')
       assert.equal((await paths()).length, 3, 'child documents replace the active document')
       await page.getByRole('link', { name: 'Six', exact: true }).click(); await heading('Six')
       await back.click(); await heading('Child'); await back.click(); await heading('One')

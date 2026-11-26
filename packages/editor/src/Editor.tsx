@@ -2259,7 +2259,6 @@ export const Editor = forwardRef<
           fileLinkContext={fileLinkContext}
           optionsApi={frontmatter.fields.some(field => field.key === '_mew_database') ? undefined : api.frontmatterOptions}
           databaseApi={api.db}
-          fetchBacklinks={api.fetchBacklinks}
           onOpenLink={onOpenLink}
         />
       )}
