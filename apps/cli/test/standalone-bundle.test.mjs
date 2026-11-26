@@ -104,7 +104,7 @@ test('the real standalone CLI opens help without npm or the source checkout', as
   assert.match(result.stdout, /curl installer supplies Node.js/)
 })
 
-test('release workflow verifies all six assets and rejects replacement bytes or incomplete releases', { skip: process.platform === 'win32' }, async t => {
+test('release workflow verifies all assets and rejects replacement bytes or incomplete releases', { skip: process.platform === 'win32' }, async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-release-fixture-'))
   t.after(() => fs.rm(root, { recursive: true, force: true }))
   const fakeBin = path.join(root, 'bin'), published = path.join(root, 'published')
@@ -129,7 +129,7 @@ case "$1 $2" in
   *) echo 'Unexpected GitHub operation in fixture' >&2; exit 1 ;;
 esac
 `, { mode: 0o755 })
-  const assets = ['mew-runtime-linux-x64.tar.gz', 'mew-runtime-linux-arm64.tar.gz', 'mew-runtime-darwin-x64.tar.gz', 'mew-runtime-darwin-arm64.tar.gz', 'mew-cli-standalone.tar.gz', 'install.sh']
+  const assets = ['mew-runtime-linux-x64.tar.gz', 'mew-runtime-linux-arm64.tar.gz', 'mew-runtime-darwin-x64.tar.gz', 'mew-runtime-darwin-arm64.tar.gz', 'mew-runtime-win32-x64.tar.gz', 'mew-cli-standalone.tar.gz', 'install.sh']
   for (const file of assets) await fs.writeFile(path.join(published, file), `release fixture ${file}\n`)
   const manifest = async directory => {
     const checksums = await Promise.all(assets.map(async file => `${createHash('sha256').update(await fs.readFile(path.join(directory, file))).digest('hex')}  ${file}\n`))

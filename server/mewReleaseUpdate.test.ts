@@ -91,6 +91,8 @@ test('npm compares the installed version to the registry and recovers from faile
   assert.match(first.updateInstruction!, /npx mew-ide@latest/)
   assert.equal(first.updateUrl, null)
   assert.deepEqual(await packagedMewUpdate(install, false), first)
+  assert.match((await packagedMewUpdate(install, false, 'win32')).updateInstruction!, /npx mew-ide@latest --native-windows/)
+  assert.doesNotMatch((await packagedMewUpdate(install, false, 'linux')).updateInstruction!, /--native-windows/)
   assert.equal(request.mock.callCount(), 1)
 
   failed = true

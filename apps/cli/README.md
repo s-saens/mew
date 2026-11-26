@@ -27,6 +27,12 @@ login startup. Run it again to reopen Mew. `npx mew-ide status` checks readiness
 Use `--foreground` for terminal-owned execution and `--no-autostart` to omit
 login registration. Windows uses the managed installation's launcher.
 
+For the Windows x64 preview, run `npx mew-ide --native-windows` from CMD or
+PowerShell after publication of the matching Windows runtime and npm package.
+Use x64 Node.js 24 and press Ctrl+C to stop Mew. Mew runs directly on Windows
+in that terminal. Document databases require an existing PostgreSQL connection
+through `DATABASE_URL`. See the [preview guide](https://github.com/s-saens/mew/blob/main/docs/guides/getting-started-en.md#run-natively-on-windows-preview).
+
 After administrator creation, the remote-access popup presents Mewlink,
 Tailscale, and Cloudflare Tunnel. Return through **Menu → Mewlink**. Provider
 login remains a browser action; installation does not register remote accounts.

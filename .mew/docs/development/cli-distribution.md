@@ -1,7 +1,7 @@
 ---
 title: "Single-Command Execution and Prebuilt Distribution"
-description: "Defines unattended mew-ide execution for npm and curl installations, managed Postgres, private control sockets, background/login startup, Windows WSL, browser-first administrator setup, and runtime distribution. Covers installation identity for update checks, publication, and clean-platform acceptance."
-updated: "2026-11-23"
+description: "Defines mew-ide and curl installation, managed Postgres, private control sockets, background/login startup, Windows WSL, and the native Windows x64 CLI preview. Covers browser-first administrator setup, runtime distribution, and update channel identity."
+updated: "2026-11-26"
 상위파일:
   - "architecture.md"
   - "../operations/cli-release.md"
@@ -11,7 +11,7 @@ updated: "2026-11-23"
 
 After the first release and npm package are published, run `npx mew-ide` from a working folder on a computer with Node.js 24 and npm installed. Installation uses defaults without asking for a workspace, port, or database connection. The launcher downloads the versioned server, UI, dependencies, and terminal binaries, prepares browser prerequisites, and provisions [managed Postgres](managed-postgres.md). Cloning the repository, building the app, installing Docker, and compiling native dependencies are not part of the user flow. Git operations still require Git; external AI providers retain their installation and authentication requirements.
 
-The normal POSIX entry installs a durable copy of the CLI and its dependencies, registers login startup, and starts Mew in the background. The first browser opens when the host is ready. `--foreground` retains terminal-owned execution; `--no-autostart` omits login registration. Windows CMD/PowerShell uses the [managed WSL installation](windows-installer.md). Maintainers verify the experimental native Windows host in a separate manual workflow.
+The normal POSIX entry installs a durable copy of the CLI and its dependencies, registers login startup, and starts Mew in the background. The first browser opens when the host is ready. `--foreground` retains terminal-owned execution. `--no-autostart` omits login registration. Windows CMD/PowerShell defaults to the [managed WSL installation](windows-installer.md). Select `--native-windows` for the [Windows x64 preview](windows-native.md#execution-updates-and-scheduling).
 
 The [curl bootstrap](shell-installation.md) supplies a pinned private Node and
 standalone CLI without host npm, then uses this same execution contract. Inside
@@ -31,13 +31,13 @@ Only `apps/cli` is the published npm package, named `mew-ide`, with `mew-ide` an
 | Item | Boundary |
 | --- | --- |
 | npm package | `apps/cli/`, `mew-ide`, executables `mew-ide` and `mew`, version matched to the release tag |
-| Supported runtime | Pinned to Node.js major 24. Linux glibc 2.35 or later and macOS 15 or later, each on x64/arm64. Windows installation uses the Linux archive in managed WSL 2 or an existing WSL 2 distribution. [Windows installer](windows-installer.md) |
+| Supported runtime | Node.js major 24. Linux glibc 2.35 or later and macOS 15 or later, each on x64/arm64. Windows uses the Linux archive in WSL 2 by default. The native Windows preview selects the win32 x64 archive. |
 | Executable distribution | `mew-cli-v<버전>` releases in GitHub `s-saens/mew`, `mew-runtime-<platform>-<arch>.tar.gz` |
 | Default working folder | The current folder where the command is run. Change with `--workspace` |
-| Configuration | Reads existing XDG `mew/config.env`, with CLI options and explicit environment variables taking precedence. Uses the folder for this run as the working folder instead of the previous `MEW_WORKSPACE` |
-| Persistent data | Precedence: `--data-dir` → explicit `MEW_DATA_DIR` → existing config.env → XDG data `mew/`. Not stored in the app cache |
+| Configuration | Reads XDG `mew/config.env` on POSIX or `%LOCALAPPDATA%/mew/config/config.env` on native Windows. CLI options and explicit environment variables take precedence. The working folder comes from the current run. |
+| Persistent data | Precedence: `--data-dir` → explicit `MEW_DATA_DIR` → existing config.env → the platform data directory. The default is XDG data `mew/` on POSIX or `%LOCALAPPDATA%/mew/data` on native Windows. |
 | Runtime storage | A durable sibling `<data-dir>.runtimes/<version>-<OS>-<arch>-node24`, outside account storage and temporary npx downloads. Override with `--cache-dir` |
-| Database storage | Private sibling `<data-dir>.postgres`; explicit `DATABASE_URL` retains the external database instead |
+| Database storage | Private sibling `<data-dir>.postgres` for managed Postgres. An explicit `DATABASE_URL` uses the external database. Native Windows uses an external connection if configured and otherwise starts without document databases. |
 | Local access | Loopback `127.0.0.1`, default port 5000 with automatic fallback through 5019. Explicit ports fail on conflict; `--port 0` selects an available port |
 | First owner | Browser creation through a locally armed one-time link. Explicit `--owner-email` retains temporary-password automation; ordinary HTTP cannot enable enrollment |
 | Multiple existing owners | Select an existing owner with `--owner-email`. If unspecified, uses the first owner in the existing account list |

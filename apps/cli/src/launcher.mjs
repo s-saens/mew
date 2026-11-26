@@ -40,7 +40,7 @@ export function runtimeEnvironment(runtime, options, env = process.env) {
     MEW_DATA_DIR: options.dataDir,
     MEW_TEAM_PORT: String(options.port),
     MEW_BIND: '127.0.0.1',
-    ...(options.databaseUrl ? { DATABASE_URL: options.databaseUrl } : {}),
+    ...(options.databaseUrl || options.nativeWindows ? { DATABASE_URL: options.databaseUrl || '' } : {}),
     MEW_MULTIPLEXER: path.join(runtime, 'bin', process.platform === 'win32' ? 'psmux.exe' : 'tmux'),
     ...(process.platform === 'win32' ? { MEW_WINDOWS_PROCESS_HOST: path.join(runtime, 'native', 'windows', 'process-host.exe') } : {}),
     PATH: [path.join(runtime, 'bin'), path.dirname(process.execPath), path.join(runtime, 'node_modules', '.bin'), env.PATH || env.Path].filter(Boolean).join(path.delimiter),
@@ -193,8 +193,10 @@ export async function launch({ prepare, options, version, target, prepareBrowser
     await control?.start()
     const runtime = await prepare({ cacheDir: options.cacheDir, version, target, log: options.installer ? console.error : console.log })
     await prepareBrowsers(runtime, { env: runtimeEnvironment(runtime, options), installer: options.installer, checkOnly: options.service })
-    database = await prepareDatabase(runtime, { dataDir: options.dataDir, databaseUrl: options.databaseUrl, env: runtimeEnvironment(runtime, options) })
-    return await host(runtime, { ...options, installVersion: version, databaseUrl: database.databaseUrl, databaseFailure: database.failure })
+    if (!options.nativeWindows || options.databaseUrl?.trim()) {
+      database = await prepareDatabase(runtime, { dataDir: options.dataDir, databaseUrl: options.databaseUrl, env: runtimeEnvironment(runtime, options) })
+    }
+    return await host(runtime, { ...options, installVersion: version, databaseUrl: database?.databaseUrl, databaseFailure: database?.failure })
   } finally {
     try { await database?.stop() } finally { try { await control?.close() } finally { await unlock() } }
   }

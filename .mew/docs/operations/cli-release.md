@@ -1,7 +1,7 @@
 ---
 title: "CLI Releases and npm Publishing"
-description: "Release procedure for the mew-ide npm package, curl installer, and platform runtime archives. Covers the public 0.1.5 GitHub assets, update-channel checks, separate native Windows CI, and installation acceptance."
-updated: "2026-11-23"
+description: "Release procedure for mew-ide, the curl installer, platform archives, and the Windows setup wizard. Covers immutable assets, the native Windows x64 preview gate, manual ARM64 verification, npm publishing, and clean-host acceptance."
+updated: "2026-11-26"
 상위파일:
   - "../../../docs/deployment/native.md"
   - "../development/cli-distribution.md"
@@ -11,7 +11,7 @@ updated: "2026-11-23"
 
 Usage follows the [CLI Distribution Contract](../development/cli-distribution.md). GitHub executables are published to `s-saens/mew`. Publish **only `apps/cli/`**, the unscoped `mew-ide` package; the root source workspace has the same name but is not the executable distribution. An npm organization named `mew-ide` does not reserve the unscoped package. The publisher must verify current package-name availability and account permissions before initial publication. Runtime tag names remain `mew-cli-v<version>` and do not change with the npm name.
 
-The npm package must contain the Windows bootstrap payload generated from the existing installer sources. Inspect a real `npm pack --dry-run` after its preparation step; `--ignore-scripts` alone does not generate missing payload files. Check that the pinned Linux runtime version and checksum match the CLI version. Windows npm installation prepares the Linux runtime in managed WSL.
+The npm package must contain the Windows bootstrap payload generated from the existing installer sources. Inspect a real `npm pack --dry-run` after its preparation step. Check that the pinned Linux runtime version and checksum match the CLI version. The default Windows entry prepares managed WSL, and `--native-windows` selects the Windows x64 runtime.
 
 The [shell installation](../development/shell-installation.md) uses the same
 release without npm. Run `node apps/cli/tools/bundle-standalone.mjs --output artifacts`
@@ -21,7 +21,7 @@ contains the CLI and complete production dependency closure; preserve licenses
 and notices. The script's default version must equal the CLI package version.
 Review its pinned official Node archives and hashes when updating Node.
 
-Runtime production dependencies include the pinned embedded Postgres distribution and its platform binary package. Preserve their bundled licenses and notices. Verify executable version checks and a fresh private cluster on each release host, alongside relaunch/data preservation and explicit external `DATABASE_URL` use. The [managed Postgres contract](../development/managed-postgres.md) owns storage and lifecycle.
+Runtime production dependencies include the pinned embedded Postgres distribution and its platform binary package where available. Preserve their bundled licenses and notices. Verify executable version checks and a fresh private cluster on hosts that provision managed Postgres. Verify relaunch, data preservation, and explicit external `DATABASE_URL` use. The native Windows preview uses an external connection for document databases. The [managed Postgres contract](../development/managed-postgres.md) owns storage and lifecycle.
 
 `server/release-runtime.ts` prepares the prebuilt `dist/`, server, shared sources, and workspace packages in a separate temporary directory. It converts TypeScript to JS and adjusts relative imports, child worker paths, package exports, and JSON import attributes. After separately installing production dependencies, it actually loads node-pty and node-datachannel and checks the tmux helper and shared package imports. oxlint is a production dependency because the server's code checking feature uses it.
 
@@ -69,11 +69,11 @@ Before publishing, verify that the full texts of the root `LICENSE` and `apps/cl
 `.github/workflows/cli-release.yml` runs in the following order.
 
 1. Match the version in `apps/cli/package.json` to the `mew-cli-v<version>` tag.
-2. Build four Node.js 24 runtimes on Ubuntu 22.04 and macOS 15, each on x64 and arm64. Each job installs locked dependencies, tests the runtime, CLI, and [release update checks](../features/appearance-accounts-operations/application-updates-and-operations.md#mew-version-checks-by-installation-method), builds the app, and packages its archive and checksum. A fifth job tests and packages the standalone CLI and shell installer.
-3. After all five jobs succeed, a tag run can publish through the protected `cli-release` environment. The release contains four runtime archives, `mew-cli-standalone.tar.gz`, `install.sh`, and the `SHA256SUMS` manifest covering those six files. Repeated runs verify existing files against the manifest. Publish a new version if the bytes change. Update the public `main/install.sh` entry after accepting its matching runtime release.
-4. For subsequent npm publications, dispatch the workflow on the same tag with `publish_npm=true`. The job downloads the published files, checks all six entries, and publishes through the protected `npm-publish` environment.
+2. Build four Node.js 24 runtimes on Ubuntu 22.04 and macOS 15, each on x64 and ARM64. The release also calls the Windows workflow for the x64 runtime. Jobs install locked dependencies, run their checks, and package archives and checksums. A separate job tests and packages the standalone CLI and shell installer.
+3. After all runtime and installer jobs succeed, a tag run can publish through the protected `cli-release` environment. The release contains five runtime archives, including `mew-runtime-win32-x64.tar.gz`, plus `mew-cli-standalone.tar.gz`, `install.sh`, and the `SHA256SUMS` manifest covering those seven files. Repeated runs verify existing files against the manifest. Use a new version and tag for the first release containing the Windows archive. Update the public `main/install.sh` entry after accepting its matching runtime release.
+4. For subsequent npm publications, dispatch the workflow on the same tag with `publish_npm=true`. The job downloads the published files, checks all seven entries, and publishes through the protected `npm-publish` environment.
 
-For native Windows verification, manually dispatch `.github/workflows/windows-native-check.yml`. Its x64 and arm64 runners build with MSVC, package the experimental runtime, run `release-windows-verify.ts`, and upload successful builds as Actions artifacts. The Windows npm bootstrap and signed setup wizard use the Linux runtime in WSL. [Windows native contract](../development/windows-native.md) · [ADR 0190](../decisions/0190-cli-release-platforms.md).
+Manually dispatch `.github/workflows/windows-native-check.yml` to verify x64 and experimental ARM64. Both runners build with MSVC, package the runtime, run `release-windows-verify.ts`, and upload successful builds as Actions artifacts. The x64 fixture starts the actual CLI from a verified archive cache and checks local owner setup, UI responses, and shutdown. It uses browser executable overrides. ARM64 checks the packaged host and remains a maintainer artifact. [Windows native contract](../development/windows-native.md) · [ADR 0219](../decisions/0219-windows-native-cli-preview.md).
 
 Assign reviewers for `cli-release`, `npm-publish`, `desktop-release`, and the separate `windows-installer-release` environment in the repository settings. The workflow uses the current repository through `${{ github.repository }}`. After a transfer, follow the [Repository Transfer Checks](repository-maintenance.md#transferring-github-ownership) to verify reviewers, allowed tags, protection rules, and settings previously supplied by the organization for every release environment. The [agent execution rules](../development/getting-started.md) require a build after implementation changes and prohibit deployment and server lifecycle operations; agents do not push tags, run workflows, or deploy on the user's behalf.
 
@@ -100,7 +100,8 @@ For the next version, update the CLI package version, its lockfile, and `install
 
 ## Publishing Gates
 
-- Pass native module imports, `tmux -V`, and runtime import and link checks on each of the four release platforms. Native Windows verification covers Job Objects, the CMD shim, psmux attach, output save/cancel, and the compiled host in its separate workflow.
+- Pass native module imports, `tmux -V`, and runtime import and link checks on the four POSIX releases. Pass the Windows x64 job for Job Objects, the CMD shim, psmux attach, output save/cancel, and compiled host startup.
+- On a clean Windows x64 host with Node.js 24 and npm, run the native preview without WSL. Verify browser setup, editing a Windows project, terminal access, Ctrl+C shutdown, relaunch with the same data, and optional external PostgreSQL.
 - Verify the required browser-installer manifest entry and file, preparation before host startup, cancellation, missing/invalid overrides, and a clean-host preparation on each supported platform. Browser download time must not consume the host readiness timeout.
 - Verify that distribution files contain no personal data, secrets, or private central service sources and include native component redistribution notices and corresponding sources.
 - In an empty working directory on each supported OS, perform hands-on checks of browser first-owner creation, one-time setup closure, explicit temporary-password automation, editing, terminal use, relaunching, and preservation of account/device registrations. Fixture verification for the current implementation work does not replace these hands-on checks.

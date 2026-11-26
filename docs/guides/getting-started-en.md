@@ -44,6 +44,16 @@ Linux uses glibc 2.35+, and macOS requires 15+, on x64/arm64. Browser preparatio
 
 For existing source data on POSIX, stop the old server and pass `--data-dir /path/to/old/mew/.data`. The managed Windows installation owns separate paths and does not adopt another WSL environment. [Runtime and data contract](../../.mew/docs/development/cli-distribution.md) · [Release procedure](../../.mew/docs/operations/cli-release.md)
 
+#### Run natively on Windows (preview)
+
+After a release publishes the Windows x64 runtime and matching npm package, open PowerShell or CMD in your project folder on Windows with x64 Node.js 24 and npm. Run:
+
+```powershell
+npx mew-ide --native-windows
+```
+
+The CLI downloads the Windows runtime and opens Mew in your browser. Leave the terminal open while you work and press Ctrl+C to stop Mew. Accounts and conversations default to `%LOCALAPPDATA%\mew\data`. The preview runs directly on Windows without WSL. Browser desktop streaming and agent sign-in that requires that desktop remain Linux/WSL features. To use document databases, set `DATABASE_URL` for an existing PostgreSQL database. [Preview scope and release status](../../.mew/docs/development/windows-native.md#execution-updates-and-scheduling).
+
 ### Install with curl (after the first release)
 
 Open your existing **WSL 2 Ubuntu terminal**, a Linux terminal, or macOS Terminal and run:
@@ -343,6 +353,7 @@ Open **Menu → Updates → Check Again** to compare your running version with t
 | Cloned the Git repository and ran `./mew setup` | Use **Update** in Mew when the built-in launcher manages it, or run `./mew update` from the clone. For systemd or another supervisor, use the [deployment procedure](../deployment/native.md#4-updates-backups-and-failure-checks). |
 | Ran the curl installer | Stop Mew with `mew-ide stop`, then run the release installer shown in **Updates** from the same terminal environment you used to install Mew. |
 | Ran `npx mew-ide` | Stop Mew with `npx mew-ide stop`, then run `npx mew-ide@latest`. On Windows, use CMD or PowerShell. |
+| Ran `npx mew-ide --native-windows` | Press Ctrl+C in the running terminal, then run `npx mew-ide@latest --native-windows`. |
 | Ran the Windows setup wizard | Download and run the newer setup EXE from the release shown in **Updates**. If Mew was already running, sign out of Windows, sign back in, and reopen Mew to start the new version. |
 | Ran the Termux installer | Run `mew stop`, then run the newer Termux installer shown in **Updates**. |
 

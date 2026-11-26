@@ -78,6 +78,13 @@ jobs:
           path: artifacts/*
           if-no-files-found: error
 
+  windows-native:
+    if: inputs.publish_npm != true
+    needs: metadata
+    uses: ./.github/workflows/windows-native-check.yml
+    with:
+      x64_only: true
+
   standalone:
     if: inputs.publish_npm != true
     needs: metadata
@@ -97,8 +104,8 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: always() && github.ref_type == 'tag' && needs.metadata.result == 'success' && ((needs.runtime.result == 'success' && needs.standalone.result == 'success') || inputs.publish_npm == true)
-    needs: [metadata, runtime, standalone]
+    if: always() && github.ref_type == 'tag' && needs.metadata.result == 'success' && ((needs.runtime.result == 'success' && needs.windows-native.result == 'success' && needs.standalone.result == 'success') || inputs.publish_npm == true)
+    needs: [metadata, runtime, windows-native, standalone]
     runs-on: ubuntu-22.04
     environment: cli-release
     permissions:
@@ -121,6 +128,7 @@ jobs:
           assets=(
             mew-runtime-linux-x64.tar.gz mew-runtime-linux-arm64.tar.gz
             mew-runtime-darwin-x64.tar.gz mew-runtime-darwin-arm64.tar.gz
+            mew-runtime-win32-x64.tar.gz
             mew-cli-standalone.tar.gz install.sh
           )
           printf '%s\n' "${assets[@]}" | LC_ALL=C sort > expected-assets

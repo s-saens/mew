@@ -46,3 +46,46 @@ test('unattended defaults preserve external database settings and separate durab
   assert.equal(parseOptions(['--service']).autostart, false)
   assert.equal(parseOptions(['--installer']).foreground, true)
 })
+
+test('native Windows requires x64 Node and runs only a terminal-owned start', () => {
+  const windows = { platform: 'win32', arch: 'x64' }
+  const args = ['--native-windows']
+  const options = parseOptions(args, windows)
+  assert.equal(options.nativeWindows, true)
+  assert.equal(options.foreground, true)
+  assert.equal(options.autostart, false)
+  assert.equal(parseOptions([], windows).nativeWindows, undefined)
+  assert.throws(() => parseOptions(args, { ...windows, arch: 'arm64' }), /requires Windows with x64/)
+  assert.throws(() => parseOptions(args, { ...windows, platform: 'linux' }), /requires Windows with x64/)
+  for (const command of ['stop', 'status', 'disable-autostart', '--installer', '--service']) {
+    assert.throws(() => parseOptions([command, ...args], windows), /Press Ctrl\+C/)
+  }
+})
+
+for (const databaseUrl of ['', 'postgresql://localhost/mew']) {
+  test(`native Windows launch provisions no managed database (external URL: ${Boolean(databaseUrl)})`, async t => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-native-launch-'))
+    t.after(() => fs.rm(root, { recursive: true, force: true }))
+    const options = {
+      workspace: root, dataDir: path.join(root, 'accounts'), legacyPidfile: path.join(root, 'none'),
+      port: 0, nativeWindows: true, databaseUrl,
+    }
+    const calls = []
+    const result = await launch({
+      options, version: '0.1.6', target: { platform: 'win32', arch: 'x64', nodeMajor: 24 },
+      prepare: async () => root,
+      prepareBrowsers: async () => {},
+      prepareDatabase: async (_runtime, database) => {
+        assert.equal(database.databaseUrl, databaseUrl)
+        calls.push('external')
+        return { databaseUrl, stop: async () => {} }
+      },
+      host: async (_runtime, settings) => {
+        assert.equal(runtimeEnvironment(root, settings, {}).DATABASE_URL, databaseUrl)
+        return 0
+      },
+    })
+    assert.equal(result, 0)
+    assert.deepEqual(calls, databaseUrl ? ['external'] : [])
+  })
+}

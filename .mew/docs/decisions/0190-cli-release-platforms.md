@@ -1,11 +1,13 @@
 ---
 title: "0190: Publish CLI runtimes for Linux and macOS"
-description: "Separates native Windows verification from the CLI release matrix and retains Windows installation through WSL. Supersedes the platform count in ADR 0180."
+description: "Records the decision to release Linux and macOS runtimes and move native Windows verification to manual CI. ADR 0219 extends the matrix with a Windows x64 preview."
 status: accepted
 date: "2026-11-18"
 ---
 
 # Publish CLI runtimes for Linux and macOS
+
+[ADR 0219](0219-windows-native-cli-preview.md) extends this matrix with the Windows x64 preview. ARM64 remains in manual Windows CI.
 
 ## Context
 

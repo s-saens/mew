@@ -2,26 +2,30 @@ name: Windows native runtime check
 
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      x64_only:
+        description: Build only the x64 runtime for CLI releases
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   native:
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.arch == 'x64' && 'windows-2025' || 'windows-11-arm' }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: windows-2025
-            arch: x64
-          - runner: windows-11-arm
-            arch: arm64
+        arch: ${{ fromJSON(inputs.x64_only && '["x64"]' || '["x64", "arm64"]') }}
     steps:
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+          architecture: ${{ matrix.arch }}
           cache: npm
       - uses: ilammy/msvc-dev-cmd@v1
         with:

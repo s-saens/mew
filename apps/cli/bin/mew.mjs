@@ -20,6 +20,7 @@ Usage: mew-ide [start|status|stop|disable-autostart] [options]
   --cache-dir <path>   Versioned runtime directory
   --port <number>     Local port (default: 5000, 0: available port)
   --foreground        Keep Mew attached to this terminal
+  --native-windows    Run the x64 Windows preview in this terminal without WSL
   --no-autostart      Do not register login startup
   --no-open           Do not open the browser
   --owner-email <mail> Explicit legacy account automation
@@ -28,7 +29,7 @@ Usage: mew-ide [start|status|stop|disable-autostart] [options]
   -v, --version       Show version
 
 The npm entry requires Node.js 24 and npm; the curl installer supplies Node.js.
-Mew prepares local Postgres automatically.
+Mew prepares local Postgres automatically on the default installation path.
 Windows CMD/PowerShell prepares a dedicated WSL environment.
 Run again to reopen Mew. Use stop to stop it without deleting data.
 Existing source data: --data-dir <existing-installation>/.data`
@@ -36,7 +37,7 @@ Existing source data: --data-dir <existing-installation>/.data`
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 async function execute(options) {
-  if (process.platform === 'win32') {
+  if (process.platform === 'win32' && !options.nativeWindows) {
     if (options.action === 'start') runtimeTarget()
     const result = await bootstrapWindows({ version, packageRoot, options })
     return result.exitCode ?? 0
@@ -47,7 +48,7 @@ async function execute(options) {
     return 0
   }
   if (options.service && await requestDaemon(options, 'status')) return 0
-  if (!options.installer && !options.service) {
+  if (!options.installer && !options.service && !options.nativeWindows) {
     const running = await requestDaemon(options, options.action === 'start' ? 'open' : options.action)
     if (running) {
       if (running.url && options.open) openBrowser(running.url)

@@ -129,14 +129,15 @@ async function checkedVersion(channel: ReleaseChannel, refresh: boolean): Promis
 
 export const ORIGINAL_INSTALLER_MESSAGE = '실행 중인 Mew를 중지한 뒤 처음 설치할 때 사용한 설치기를 다시 실행하세요. npm은 npx mew-ide@latest, curl은 해당 버전의 설치 스크립트를 사용하세요.'
 
-function updateInstruction(channel: ReleaseChannel): string {
+function updateInstruction(channel: ReleaseChannel, platform: NodeJS.Platform): string {
+  if (channel === 'npm' && platform === 'win32') return 'Mew를 실행한 터미널에서 Ctrl+C로 종료한 뒤 npx mew-ide@latest --native-windows를 실행하세요.'
   if (channel === 'npm') return 'Mew를 중지한 뒤 설치했던 터미널에서 npx mew-ide@latest를 실행하세요.'
   if (channel === 'windows') return '릴리스 페이지에서 mew-windows-setup-x64.exe를 실행하세요. Mew가 실행 중이었다면 Windows에 다시 로그인한 뒤 Mew를 여세요.'
   if (channel === 'termux') return 'mew stop을 실행한 뒤 릴리스 페이지의 install-termux.sh를 실행하세요.'
   return 'Mew를 중지한 뒤 릴리스 페이지의 install.sh를 실행하세요.'
 }
 
-export async function packagedMewUpdate(install: PackagedInstall, refresh: boolean) {
+export async function packagedMewUpdate(install: PackagedInstall, refresh: boolean, platform = process.platform) {
   const { channel, version } = install
   const base = {
     installChannel: channel,
@@ -149,10 +150,10 @@ export async function packagedMewUpdate(install: PackagedInstall, refresh: boole
     error: null as string | null,
   }
   if (channel === 'unknown' || !version) {
-    const updateInstruction = channel === 'termux'
+    const instruction = channel === 'termux'
       ? 'mew stop을 실행한 뒤 사용하던 Termux 설치 스크립트로 업데이트하세요.'
-      : ORIGINAL_INSTALLER_MESSAGE
-    return { ...base, error: '이 설치의 업데이트 정보를 확인할 수 없습니다.', updateInstruction }
+      : channel === 'npm' && platform === 'win32' ? updateInstruction(channel, platform) : ORIGINAL_INSTALLER_MESSAGE
+    return { ...base, error: '이 설치의 업데이트 정보를 확인할 수 없습니다.', updateInstruction: instruction }
   }
   try {
     const latest = await checkedVersion(channel, refresh)
@@ -160,7 +161,7 @@ export async function packagedMewUpdate(install: PackagedInstall, refresh: boole
     return {
       ...base, supported: true, available,
       latestVersion: latest,
-      updateInstruction: available ? updateInstruction(channel) : null,
+      updateInstruction: available ? updateInstruction(channel, platform) : null,
       updateUrl: available && channel !== 'npm' ? `${RELEASE_PAGE}/${releaseTags[channel]}${latest}` : null,
     }
   } catch (error) {

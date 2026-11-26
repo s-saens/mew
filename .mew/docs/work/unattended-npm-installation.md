@@ -1,7 +1,7 @@
 ---
 title: "Unattended npm installation and remote onboarding"
-description: "Records implementation of the mew-ide npm entry, managed Postgres, background startup, Windows WSL bootstrap, and remote onboarding. Covers release preparation and verification of the public 0.1.5 GitHub assets."
-updated: "2026-11-18"
+description: "Records implementation and verification of the npm installer, managed Postgres, background startup, Windows WSL bootstrap, the 0.1.5 release, and the native Windows x64 CLI preview."
+updated: "2026-11-26"
 ---
 
 # Unattended npm installation and remote onboarding
@@ -83,6 +83,14 @@ Moved the native Windows x64 and arm64 builds into a manually dispatched verific
 On Linux with Node.js 24.16.0, the build and lint passed. All 24 host, lock, and release tests passed. The CLI suite passed 78 tests and skipped the opt-in live PostgreSQL test. The release tests exercised the upload list and rejected incomplete manifests and changed assets. The documentation check passed all 865 descriptions and reported 39 existing broken links outside the changed documents.
 
 The [0.1.5 tag run](https://github.com/s-saens/mew/actions/runs/44251423119) passed all four runtime jobs and the standalone job. After protected environment approval, GitHub published the [0.1.5 release](https://github.com/s-saens/mew/releases/tag/mew-cli-v0.1.5). An anonymous download verified the installer and standalone archive against `SHA256SUMS`. GitHub's asset digests matched the manifest for all six payloads. The npm job was skipped.
+
+## Native Windows x64 CLI preview
+
+On November 26, 2026, the npm CLI gained `--native-windows` for a Windows foreground session without WSL. It uses an existing PostgreSQL connection if configured. The release workflow now requires the verified Windows x64 archive. Manual CI retains ARM64. [CLI behavior](../development/windows-native.md#execution-updates-and-scheduling) · [Publication procedure](../operations/cli-release.md#automated-releases).
+
+On Linux with Node.js 24.16.0, `npm run build`, `npm run lint`, targeted lint, the npm package dry run, and 28 server checks passed. The CLI suite passed 83 tests and skipped the opt-in managed PostgreSQL binary test. The documentation check passed all 794 descriptions and reported 39 link errors. A comparison against the prior commit attributed 38 errors to links already committed and one to an unrelated local task file. No changed links caused errors.
+
+The Windows x64 CI fixture exercises the CLI against a verified local archive and checks fresh setup, HTTP responses, and shutdown. This work did not run Windows CI or clean-host acceptance, publish packages or runtime archives, or start the local application. The preview first ships on a new versioned release.
 
 ## Remaining gates
 

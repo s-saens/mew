@@ -1,14 +1,14 @@
 ---
 title: "Windows installation wizard"
-description: "Defines Windows x64 preparation through the npm CLI and native wizard: an owned WSL 2 environment, pinned runtime, reboot resume, login startup, private launch/stop control, and data-preserving repair. Separates implementation from publication and clean-Windows acceptance."
-updated: "2026-11-17"
+description: "Defines the default Windows npm and x64 wizard route through managed WSL 2, including runtime preparation, reboot resume, login startup, private control, and data-preserving repair. Links the native Windows CLI preview and records wizard release gates."
+updated: "2026-11-26"
 ---
 
 # Windows installation wizard
 
 The wizard delivers one `mew-windows-setup-x64.exe`. It prepares the computer, installs Mew, and opens the first-administrator page in the Windows browser. Users do not enter WSL, package-manager, Node, or compiler commands. Administrator approval and a Windows restart remain visible when Windows requires them.
 
-The npm entry point also uses this preparation engine. With Windows Node.js 24 and npm installed, `npx mew-ide` stages a persistent launcher, prepares Mew's dedicated WSL environment, and opens the Windows browser. It does not ask for Linux commands, database credentials, a workspace, or a port. Windows may still require its own administrator approval and restart. The [CLI distribution contract](cli-distribution.md) owns managed Postgres and the shared account flow.
+The default npm entry point also uses this preparation engine. With Windows Node.js 24 and npm installed, `npx mew-ide` stages a persistent launcher, prepares Mew's dedicated WSL environment, and opens the Windows browser. It does not ask for Linux commands, database credentials, a workspace, or a port. Windows may still require its own administrator approval and restart. The [CLI distribution contract](cli-distribution.md) owns managed Postgres and the shared account flow. The [native CLI preview](windows-native.md#execution-updates-and-scheduling) runs directly on Windows when the user passes `--native-windows`.
 
 **Publication status:** the installer source and release path are implemented; no signed installer has been published or accepted on a clean Windows machine. The [release procedure](../operations/cli-release.md#windows-installation-wizard) owns publication gates. Until those gates pass, the [manual Windows guide](../../../docs/guides/getting-started-en.md#windows-wsl-2) remains the usable installation route.
 

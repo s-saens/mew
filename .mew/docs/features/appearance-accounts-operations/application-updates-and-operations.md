@@ -4,11 +4,11 @@ parent: "mew-settings"
 title: "App updates and operations access"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-23"
+updated: "2026-11-26"
 status_hash: "24b9ec9b4721cf44a384c60d727d8f59e62a1ffb0c0e48aad1304d2d19c99816"
 files: ["server/mewUpdate.ts", "server/mewReleaseUpdate.ts", "server/runMewUpdate.ts", "server/updates.ts", "server/updateSessions.ts", "server/runUpdates.ts", "server/updateProcess.ts", "src/components/updates-modal.tsx", "shared/updates.ts"]
 commits: []
-description: "Defines the update screen, Mew version checks by Git, curl, npm, Windows wizard, and Termux installation channel, and preserved source update jobs. Covers standalone agent and system-tool updates, notifications, and manual installer guidance."
+description: "Defines the update screen, version checks for Git, curl, npm, the Windows wizard and Termux, and update instructions for the native Windows CLI preview. Covers source update jobs, agent and tool updates, notifications, and manual installer guidance."
 상위파일:
   - "MOC.md"
   - "_appearance-accounts-operations.md"
@@ -55,6 +55,8 @@ The Mew row checks the channel that supplied the running app. Git installations 
 | Termux installer | Published `mew-termux-vX.Y.Z` releases with the installer script and source archive, including releases marked as prerelease |
 
 The app compares release version numbers within each channel. When it finds a newer version, it shows both versions in **Updates**, notifies the user through Mewcat, and gives instructions for the original installer. For curl, the instructions point to the exact release installer. Users start the packaged update themselves. The browser excludes these updates from **Update All**. The server blocks the Git update job for packaged installations and also blocks build and restart jobs for prebuilt runtimes.
+
+An npm release running directly on Windows uses the npm registry and asks the user to stop Mew with Ctrl+C, then run `npx mew-ide@latest --native-windows`. [Native Windows CLI preview](../../development/windows-native.md#execution-updates-and-scheduling).
 
 If installation metadata is missing or a lookup fails, the screen shows that the check is unavailable. An unrecognized packaged installation keeps the original-installer guidance. The check stays outside the Git repository and its source update state. [Installation channel decision](../../decisions/0212-installation-channel-updates.md)
 

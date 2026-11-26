@@ -1,7 +1,7 @@
 ---
 title: "OS execution layer and Windows native support"
-description: "Owns Windows native execution contracts for psmux, Job Objects, private ACLs, authenticated named pipes, runtime installers, and manual x64/arm64 CI. Covers the WSL installation route and native Windows acceptance limits."
-updated: "2026-11-18"
+description: "Owns the Windows native x64 foreground CLI preview and its psmux, Job Object, ACL, named-pipe, and scheduling contracts. Covers WSL defaults, release CI, and Windows acceptance limits."
+updated: "2026-11-26"
 상위파일:
   - "architecture.md"
   - "../operations/cli-release.md"
@@ -27,7 +27,7 @@ packages/tmux-term/src/server/backends/  tmux·psmux
 apps/cli/src/platform/            OS 경로·브라우저 열기
 ```
 
-The default npm path, `npx mew-ide` from Windows CMD or PowerShell, now uses the [managed WSL preparation engine](windows-installer.md). The native setup wizard shares that engine. Both prioritize compatibility with existing Linux-only login-desktop and provider installation features. This does not remove the native Windows implementation described here or restore the retired Mewnager management UI. [ADR 0143](../decisions/0143-windows-installation-wizard.md) owns the original managed-environment choice; the CLI distribution contract owns the unattended npm entry point.
+The default npm path, `npx mew-ide` from Windows CMD or PowerShell, and the setup wizard use the [managed WSL preparation engine](windows-installer.md). That path retains access to the Linux browser desktop and provider installers. The same npm CLI offers a native preview through an explicit flag. [ADR 0219](../decisions/0219-windows-native-cli-preview.md) records the delivery choice.
 
 ## OS-specific contracts
 
@@ -56,11 +56,13 @@ Windows file boundaries normalize drives and case according to `path.win32.relat
 
 ## Execution, updates, and scheduling
 
-Experimental Windows build targets are Node.js 24 on x64/arm64 and Windows 10 1809 or later and Windows 11. Git features require Git for Windows on PATH. User working folders, accounts/conversations/device registrations in `%LOCALAPPDATA%/mew/data`, and runtimes in `%LOCALAPPDATA%/mew/cache/runtimes` are kept separate. Locations specified through CLI options or `MEW_DATA_DIR` take precedence.
+Native preview targets x64 Node.js 24 on Windows 10 version 1809 or later and Windows 11. Git features require Git for Windows on PATH. User working folders, accounts, conversations, device registrations, and runtime archives stay separate. Data defaults to `%LOCALAPPDATA%/mew/data`. Runtimes unpack into a sibling `<data-dir>.runtimes` directory. CLI path options and `MEW_DATA_DIR` retain their normal precedence.
 
-The Windows npm installer and x64 setup wizard prepare the Linux runtime in managed WSL. Maintainers can run `windows-native-check.yml` manually to package a native runtime and test its adapters. Successful runs upload native archives as Actions artifacts. Public native Windows delivery is deferred. [CLI release procedure](../operations/cli-release.md#automated-releases).
+Run `npx mew-ide --native-windows` from CMD or PowerShell after publication of the matching npm package and Windows runtime. The launcher selects `mew-runtime-win32-x64.tar.gz`, uses the Windows working folder, and runs in the current terminal until Ctrl+C. It bypasses WSL setup, background daemon control, and login registration. Document databases require an existing PostgreSQL connection set through `DATABASE_URL`. The Browser desktop and sign-in flows that require it still depend on [Linux/WSL desktop services](browser-desktop.md).
 
-Native execution uses the existing owner setup flow, loopback server, browser opening, and Mewlink device registration. Windows shutdown requests graceful termination through IPC, then forcibly terminates after the timeout. The CLI does not clone, pull, or rebuild a prebuilt runtime. For source development, a separate Windows release build in an MSVC environment must prepare the process host.
+Native execution uses the existing owner setup flow, loopback server, browser opening, and Mewlink device registration. Windows shutdown requests graceful termination through IPC, then forcibly terminates after the timeout. For source development, a separate Windows release build in an MSVC environment must prepare the process host.
+
+The next CLI release requires the Windows x64 check and archive. Maintainers can also dispatch `windows-native-check.yml` for x64 and experimental ARM64 artifacts. ARM64 stays outside the public preview. The currently published 0.1.5 release predates this change. [CLI release procedure](../operations/cli-release.md#automated-releases).
 
 Recurring tasks run every minute through a single Task Scheduler entry for the current user with standard privileges, identified by a hash of the state path. The private `windows-schedules.cron` uses 5-field cron expressions supporting numbers, ranges, lists, steps, and month/day-of-week aliases, along with PowerShell commands, evaluated in OS local time. A file stamp prevents duplicates within the same minute, and saving an empty configuration removes only mew's task. When the server starts from a new runtime, it updates the runner path for saved schedules. Existing Windows Task Scheduler entries are not modified. The task has a 1-minute limit, and each control call has a 30-second limit; long-running agent tasks run in separate psmux sessions. Tasks run while logged in, with no contract to retroactively run tasks missed during logout or sleep.
 
@@ -79,6 +81,6 @@ On 2026-10-14, the shared/OS execution layers, Windows CLI, releases, scheduling
 - Passed 17 of 18 CLI and OS fixtures on actual Windows with Node.js 24.21.0 and PowerShell. Skipped 1 Unix legacy PID check. Verified named pipe behavior with correct keys, incorrect keys, and role replay; current SID/SYSTEM ACLs; junctions without administrator privileges; Korean/emoji; and explicit exit codes. The actual mew server and user workspaces were not run.
 - Verified the original `.crate` checksums and license selection availability for 247 psmux registry dependencies. Release packaging itself was not run.
 
-Job Object descendant/parent termination, CMD argv, actual psmux creation/input/capture/attach, ConPTY resize, and command archive/exit/cancellation in `server/windows-native.test.ts` were connected to Windows x64/arm64 CI. There are still no results from running MSVC compilation, the full native fixtures, or compiled mew host startup. Actual Task Scheduler registration/permissions, logon/sleep/DST, native dependency installation on both architectures, actual provider authentication, Git credentials, DAP, and external-network/mobile access are also tests on actual machines required before public support.
+Windows CI covers Job Object descendant and parent termination, CMD argv, psmux creation, input, capture and attach, ConPTY resize, command archive, exit and cancellation, and compiled-host startup. This repository has no recorded results for the complete Windows CI checks. Clean-host acceptance, provider authentication, Task Scheduler behavior, Git credentials, DAP, and external-network/mobile access still require Windows testing.
 
 The first npm/GitHub release and actual external-network verification follow the existing contracts. Implementation and partial verification in a real environment must not be described as an already published runtime or full compatibility with all providers. Agents follow the [required implementation build](getting-started.md) and must not start, stop, or restart the server.
