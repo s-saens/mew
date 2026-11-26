@@ -14,9 +14,11 @@ async function composerValue(input: Locator): Promise<string> {
   return (await input.locator('.cm-line').allTextContents()).join('\n')
 }
 
-for (const replyOnly of [true, false]) test(replyOnly
+for (const mode of ['reply', 'sign-in', 'connection']) test(mode === 'reply'
   ? 'agent reply previews preserve the draft and send a compact reference that opens the original bubble'
-  : 'agent loading and clear feedback cover connection, history and startup queues, preserve drafts and respect reduced motion', { timeout: 60_000 }, async () => {
+  : mode === 'sign-in' ? 'agent browser sign-in allows retry after repeated status errors'
+    : 'agent loading and clear feedback cover connection, history and startup queues, preserve drafts and respect reduced motion', { timeout: 60_000 }, async () => {
+  const replyOnly = mode === 'reply'
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {AgentPanel} from '${root}/src/components/AgentPanel.tsx';
@@ -75,7 +77,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     + await fs.readFile(`${root}/packages/ui/src/loading-indicator.css`, 'utf8')
   const browser = await connectTestBrowser()
   try {
-    for (const width of [1100, 390]) for (const dark of [true, false]) {
+    for (const width of mode === 'sign-in' ? [390] : [1100, 390]) for (const dark of mode === 'sign-in' ? [true] : [true, false]) {
       const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: replyOnly && width === 390 })
       page.setDefaultTimeout(4000)
       await page.addInitScript(`(() => {
@@ -90,6 +92,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       page.on('pageerror', error => errors.push(error.message))
       let fresh = false
       let failCommands = false
+      let signInStarts = 0
+      let failedStatusChecks = 0
       let releaseTabs!: () => void
       const tabsReady = new Promise<void>(resolve => { releaseTabs = resolve })
       await page.route('http://mew-connection.test/**', async route => {
@@ -99,6 +103,17 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         if (pathname === '/api/user-ui/agent-tabs') await tabsReady
         if (pathname === '/api/user-ui/agent-tabs') return route.fulfill({ json: { state: { tabs: (fresh ? ['fresh'] : ['first', 'second']).map(id => ({ id, label: id, renamed: true, runtime: 'codex', cwd: '/workspace', ...(!fresh ? { sessionIds: { [JSON.stringify(['codex', '/workspace'])]: id } } : {}) })), activeId: fresh ? 'fresh' : 'first' }, claims: [] } })
         if (pathname === '/api/agent/commands' && failCommands) return route.abort()
+        if (pathname === '/api/agent-runtimes/codex/auth/browser-fixture/run') {
+          signInStarts += 1
+          return route.fulfill({ json: { session: 'fixture-sign-in', label: 'Sign-in', state: 'running' } })
+        }
+        if (pathname === '/api/agent-runtimes/codex/auth/browser-fixture/status') {
+          if (signInStarts === 1) {
+            failedStatusChecks += 1
+            return route.fulfill({ status: 503, json: { error: 'Temporarily unavailable' } })
+          }
+          return route.fulfill({ json: { state: 'failed', exitCode: 1, errorMessage: 'Provider refused the sign-in' } })
+        }
         if (pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
         if (pathname === '/api/projects') return route.fulfill({ json: [] })
         if (pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, skills: [], jobs: [], commands: [], runtimes: [] } })
@@ -111,6 +126,24 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       releaseTabs()
       const overlay = page.locator('[data-agent-loading]:visible')
       await overlay.waitFor().catch(error => { throw new Error(`${error.message}\n${JSON.stringify(errors)}`) })
+      if (mode === 'sign-in') {
+        await page.waitForFunction('!!window.sockets.first')
+        await page.evaluate(`window.sockets.first.open(false);
+          window.sockets.first.emit({type:'auth',methods:[{id:'browser-fixture',name:'Device login',kind:'terminal',surface:'browser'}],authenticating:false,error:null})`)
+        const login = page.getByRole('button', { name: 'Device login' })
+        await login.click()
+        await page.getByText('로그인 준비 중…').waitFor()
+        assert.equal(await login.isDisabled(), true)
+        await page.getByText('로그인 상태를 확인하지 못했습니다. 다시 시도하세요.').waitFor()
+        assert.equal(failedStatusChecks, 3)
+        assert.equal(await login.isEnabled(), true)
+        await login.click()
+        await page.getByText('Provider refused the sign-in').waitFor()
+        assert.equal(signInStarts, 2)
+        assert.equal(await login.isEnabled(), true)
+        await page.close()
+        continue
+      }
       assert.equal(await overlay.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', 'loading overlay lets the panel background show through')
       assert.equal(await overlay.getByRole('status').getAttribute('aria-label'), '불러오는 중…')
       assert.equal(await overlay.locator('.mew-loading-dot').count(), 3)

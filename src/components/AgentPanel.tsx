@@ -3382,6 +3382,8 @@ function AgentSessionView({
     const terminal = authTerminal
     let cancelled = false
     let timer: number | undefined
+    const controller = new AbortController()
+    let statusFailures = 0
     const finish = async () => {
       closeAuthBrowser()
       await killTmuxSession(terminal.session).catch(() => {})
@@ -3392,8 +3394,10 @@ function AgentSessionView({
     }
     const poll = async () => {
       try {
-        const status = await fetchAgentAuthTerminalStatus(runtime, tabId, terminal.methodId)
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)])
+        const status = await fetchAgentAuthTerminalStatus(runtime, tabId, terminal.methodId, signal)
         if (cancelled) return
+        statusFailures = 0
         if (terminal.surface === 'browser' && status.verificationUrl) {
           if (!authBrowserDismissedRef.current && !authBrowserRef.current && !authBrowserOpeningRef.current && !terminal.errorMessage && status.state === 'running') {
             authBrowserOpeningRef.current = true
@@ -3421,7 +3425,18 @@ function AgentSessionView({
         }
         setAuthTerminal((current) => current?.session === terminal.session ? { ...current, ...status } : current)
       } catch {
-        // 잠깐의 HTTP 단절은 WS처럼 다음 poll에서 복구한다. 로그인 프로세스는 건드리지 않는다.
+        if (cancelled) return
+        if (terminal.surface === 'browser' && ++statusFailures >= 3) {
+          closeAuthBrowser()
+          setAuthTerminal((current) => current?.session === terminal.session ? {
+            ...current,
+            state: 'interrupted',
+            verificationUrl: null,
+            verificationCode: null,
+            errorMessage: uiText("로그인 상태를 확인하지 못했습니다. 다시 시도하세요."),
+          } : current)
+          return
+        }
       }
       timer = window.setTimeout(poll, 750)
     }
@@ -3429,6 +3444,7 @@ function AgentSessionView({
     else timer = window.setTimeout(poll, 400)
     return () => {
       cancelled = true
+      controller.abort()
       if (timer) clearTimeout(timer)
     }
   }, [authTerminal, closeAuthBrowser, runtime, send, tabId, killTmuxSession, fetchAgentAuthTerminalStatus, openAgentAuthServerBrowser])
@@ -4255,7 +4271,7 @@ function AgentSessionView({
           browserLoginError={authTerminal?.surface === 'browser' && authTerminal.state === 'failed'
             ? authTerminal.errorMessage ?? uiText("로그인하지 못했습니다. 다시 시도하세요.")
             : authTerminal?.surface === 'browser' && authTerminal.state === 'interrupted'
-              ? uiText("로그인이 중단됐습니다. 다시 시도하세요.")
+              ? authTerminal.errorMessage ?? uiText("로그인이 중단됐습니다. 다시 시도하세요.")
               : authTerminal?.surface === 'browser' ? authTerminal.errorMessage : null}
           onOpenBrowserLogin={() => {
             const url = authTerminal?.verificationUrl

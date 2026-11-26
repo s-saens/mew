@@ -1262,10 +1262,12 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     runtime: string,
     tab: string,
     methodId: string,
+    signal?: AbortSignal,
   ): Promise<AgentAuthTerminalStatus> {
     const query = new URLSearchParams({ tab })
     return mewFetch(
       `/api/agent-runtimes/${encodeURIComponent(runtime)}/auth/${encodeURIComponent(methodId)}/status?${query}`,
+      { cache: 'no-store', signal },
     ).then(json<AgentAuthTerminalStatus>)
   }
 

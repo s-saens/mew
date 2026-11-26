@@ -4,11 +4,11 @@ parent: "mew-agents"
 title: "Agent Conversations, Queues, and Restoration"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-18"
+updated: "2026-11-26"
 status_hash: "b325d279cf16e291b2bcddda7cc0d70268647e336403acba780cb1081da44668"
 files: ["src/components/AgentPanel.tsx", "src/components/agent-startup-queue.tsx", "src/utils/agent-startup-queue.ts", "src/hooks/use-agent-event-state.ts", "src/hooks/use-agent-work-history.ts", "src/utils/agent-work-loader.ts", "src/hooks/use-agent-tab-previews.ts", "src/hooks/use-agent-session-previews.ts", "src/utils/agent-tab-previews.ts", "src/utils/agentFold.ts", "src/hooks/useGridDrag.ts", "server/agentHost.ts", "server/agentWs.ts", "server/agentTranscript.ts", "server/agent-history-preview.ts", "server/agent-tab-preview.ts", "server/user-ui-routes.ts", "server/agent-session-search-service.ts", "server/agent-transcript-search.ts", "server/agent-runtime-history-search.ts"]
 commits: []
-description: "Agent conversations, bubble controls and question spacing, linked replies, composer feedback, queues, drafts, history search, and session restoration. Covers navigation to reply sources and project or server file links, keyboard behavior, session conflicts, recovery indicators, and relay liveness."
+description: "Agent conversations, bubble controls and question spacing, linked replies, composer feedback, queues, drafts, history search, and session restoration. Covers login retry, navigation to reply sources and file links, keyboard behavior, session conflicts, recovery indicators, and relay liveness."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -211,6 +211,8 @@ Display `<에이전트 이름> 로그인` as the title. Provide login methods as
 Do not display explanations of internal behavior, such as where the server runs, CLI credential management, session reconnection, or how authentication codes are stored. Also remove the authentication browser's `SERVER OAUTH` badge and repeated guidance at the bottom. Do not add this explanatory text again. Maintain implementation information in [runtime settings](../../../../docs/configuration/agent-runtimes.md).
 
 Show progress, authorization codes and copying, `로그인 계속하기`, code input, errors, and retry guidance only in states that require them. Retain the login site's host and provider-requested guidance, and do not list long OAuth URLs in the body. Briefly explain steps users must perform themselves, such as entering Prime's `/login`. Preserve login method, authentication task, and browser connection contracts.
+
+Browser sign-in status requests bypass the browser cache and time out after ten seconds. Three consecutive request failures stop polling, clear the displayed verification link and code, and re-enable the sign-in choices. A retry checks the server's current sign-in job. Provider failures continue to display the available error and allow a retry.
 
 Lay out content at a maximum width of 24rem. In short panels, users must be able to scroll upward to access Back and input fields. Buttons and inputs display keyboard focus; announce progress with `status` and errors with `alert`.
 

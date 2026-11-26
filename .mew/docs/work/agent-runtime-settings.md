@@ -1,8 +1,8 @@
 ---
 title: "Agent runtime settings improvements"
-description: "Records the runtime settings redesign, launch overrides, management actions, inline picker notices, and removal of the terminal action after update success, with verification."
+description: "Records runtime settings, picker and update actions, and recovery from a Kimi Code launch override and repeated browser sign-in status failures."
 created: "2026-11-17"
-updated: "2026-11-25"
+updated: "2026-11-26"
 ---
 
 # Agent runtime settings improvements
@@ -38,3 +38,9 @@ An isolated copy of committed main with the task changes passed `npm run build`,
 The running Mew instance at `127.0.0.1:5000` served the new UI entry point and the reachable agent panel and runtime settings bundles. All returned HTTP 200 and matched local `dist` assets by SHA-256. The server process stayed running throughout the check. Provider installations and physical-device checks remain unverified.
 
 The follow-up removes the picker terminal action on update success. An open popup shows the result, and the Updates screen retains access to the session. Six Chromium tests passed across the picker, installation, and Updates screen with mocked APIs. TypeScript and the production build passed. Lint reported existing warnings. The documentation checker validated descriptions and reported 39 existing link errors. The running instance served the new entry assets and AgentPanel bundle with HTTP 200 and matching SHA-256 checksums. No provider update was run for verification.
+
+## Kimi Code sign-in recovery on 2026-11-26
+
+Kimi Code 2.7.3 rejected a saved `--debug` launch argument. Removing the argument restored ACP initialization. The new session requested authentication, and independent CLI checks obtained device authorization URLs for both regions. The account holder still needs to approve the login.
+
+The [agent login screen](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#login-screen) now restores the sign-in choices after consecutive status request failures. The focused suite passed 11 checks, including a mobile Chromium regression for retry and provider error display. The wider browser suite reproduced a tab-switching assertion failure on both the previous and changed versions. The project build passed, lint completed with warnings, and the documentation checker validated descriptions and reported 39 existing broken links. No server restart or deployment was performed.

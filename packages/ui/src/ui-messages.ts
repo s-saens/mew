@@ -1490,6 +1490,7 @@ export const uiMessages = {
   "API 키": ["API key","API 密钥","API キー"],
   "연결": ["Connect","连接","接続"],
   "로그인 준비 중…": ["Preparing sign-in…","正在准备登录…","ログインを準備中…"],
+  "로그인 상태를 확인하지 못했습니다. 다시 시도하세요.": ["Could not check sign-in status. Try again.","无法检查登录状态，请重试。","ログイン状態を確認できませんでした。再試行してください。"],
   "승인 코드": ["Authorization code","授权码","承認コード"],
   "브라우저에 표시된 인증 코드": ["Verification code shown in the browser","浏览器中显示的验证码","ブラウザーに表示された認証コード"],
   "인증 코드 붙여넣기": ["Paste verification code","粘贴验证码","認証コードを貼り付け"],
