@@ -1,6 +1,6 @@
 ---
 title: "Mew.run homepage and Mewlink subdomain work"
-description: "Records the homepage and Mewlink origin split, demo and screenshot changes, curl-first platform tabs, and production and local verification. Includes the Try demo label, installer availability and connection guidance, and remaining authenticated-login and native-device limits."
+description: "Records the homepage and Mewlink origin split, demo link, installer availability, and platform and connection guides above the static screenshot gallery. Includes local and production verification and remaining account and native-device checks."
 created: "2026-11-11"
 updated: "2026-11-26"
 ---
@@ -146,3 +146,13 @@ Both builds, the central type check, and seven focused Worker and Chromium tests
 A public homepage fetch showed that curl, Termux, Mewlink, and Tailscale already had setup panels. The updated source adds platform prerequisites, first-owner setup, and publication status for native Windows and npm. Mewlink now distinguishes host registration from visitor login. Tailscale explains the host's actual port, the HTTPS prompt, and mobile client support. The [homepage contract](../features/mew-run-homepage.md#page-composition-and-copy) links the full procedures.
 
 The host and central builds, central type check, four Chromium tests, three Worker tests, and lint passed. The documentation check passed metadata validation and reported 39 existing link errors. The central build produced the standalone homepage preview. Verification used local fixtures and did not publish the homepage or run any Mew installer.
+
+## 2026-11-26 setup guide placement and screenshot gallery
+
+The install and connection guides now follow the introduction so visitors reach setup before the screenshots. The screenshot gallery shows the desktop workspace across the first row and centers the mobile document and agent views side by side below it. All three figures keep their captions and natural image proportions. [Homepage contract](../features/mew-run-homepage.md#page-composition-and-copy).
+
+The host and central builds, central type check, three Worker tests, and four Chromium tests passed. The gallery regression failed on the previous section order and passed at 320, 390, 768, and 1440 px. The browser suite also checked image loading with JavaScript disabled, the standalone preview, and the setup tabs and copy controls. Lint passed with warnings. Documentation metadata passed, with 39 existing broken links reported by the link checker.
+
+The documented deployment workflow published Worker version `fc0eb20e-96c9-4556-841d-1aaf9ff4e38b` from isolated committed-source exports. The release includes the previously committed setup guidance. D1 had no pending migrations, and the saved signing-key fingerprint stayed the same.
+
+Live Chromium verified the guide order, screenshot layout, image loading, and absence of horizontal overflow at 390 and 1440 px. It also verified the install tab and command copy. The public stylesheet, script, and Mewlink entry returned HTTP 200. Public signing keys matched the saved fingerprint, and the demo still reported revision `a8cbe6456155767cc65215caef74287bbb6a4796`. These checks covered public browser access.

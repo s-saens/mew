@@ -1,6 +1,6 @@
 ---
 title: "Mew.run homepage and Mewlink entry"
-description: "Design and implementation contract for the Mew homepage, including its Try demo link, workspace carousel, platform prerequisites and installer availability, Mewlink and Tailscale connection instructions, command copying, themes, and accessibility."
+description: "Design and implementation contract for the Mew homepage, including its Try demo link, platform prerequisites and installer availability, connection instructions, responsive screenshot gallery, command copying, themes, and accessibility."
 created: "2026-11-11"
 updated: "2026-11-26"
 ---
@@ -24,17 +24,16 @@ Use a neutral canvas and defined surfaces in both themes. Let the product screen
 | Element | Design |
 | --- | --- |
 | Canvas | Cool gray `#f4f5f7` in light mode and dark slate `#13181f` in dark mode |
-| Surfaces | A flat header with a divider, a bordered screenshot stage, and compact setup panels |
+| Surfaces | A flat header with a divider, compact setup panels, and bordered screenshot frames |
 | Typography | Local IBM Plex Sans and Mono, with a bold headline and distinct monospace commands |
-| Layout | A 1040 px content limit, a compact introduction, and a screenshot carousel that fits narrow screens |
-| Motion | Users control every carousel advance. The page uses standard scroll behavior and visible focus. |
+| Layout | A 1040 px content limit, a compact introduction, and a gallery that fits narrow screens |
 
 ## Page composition and copy
 
 1. **Navigation.** Mew wordmark, Mewlink entry, Get started, and the theme switch. A divider separates navigation from the introduction. The footer links to the source. On narrow screens, retain clear access to Mewlink and getting started without a JavaScript menu.
 2. **Hero.** Use the heading “A workspace for your files.” Introduce the browser workspace and explain that files remain on the user's machine. Offer Get started for installation and Try demo to open the sample workspace.
-3. **Workspace carousel.** Show the tracked desktop workspace, mobile document, and mobile agent captures from the [screenshot tour](../../../docs/guides/overview.md). Name each view and give every image descriptive alt text and intrinsic dimensions. Show each capture at its natural aspect ratio. Start with the mobile document on viewports up to 700px and the desktop workspace on wider viewports.
-4. **Setup guide.** Stack two independent tab groups. Windows shows Ubuntu setup, the WSL curl command, and the pending native PowerShell and signed WSL installers. Mac and Linux show the prerequisites and curl command for their terminals. Android shows the experimental [Termux installer](../../../docs/guides/getting-started-en.md#termux-on-android) and its verification and browser limits. Below the tabs, explain first-owner setup, npm publication status, and the source installation route. The connection group offers Mewlink, Tailscale, and Cloudflare Tunnel. Explain the distinction between Mewlink registration and local login, and include Tailscale's same-tailnet, actual-port, HTTPS, WSL, and mobile requirements. The [installation and remote access guide](../../../docs/guides/getting-started-en.md#remote-access) owns the full procedures and the [release procedure](../operations/cli-release.md) owns availability. Copy controls apply to published commands. Preserve `#start` and `#mewlink` as direct links.
+3. **Setup guide.** Stack two independent tab groups. Windows shows Ubuntu setup, the WSL curl command, and the pending native PowerShell and signed WSL installers. Mac and Linux show the prerequisites and curl command for their terminals. Android shows the experimental [Termux installer](../../../docs/guides/getting-started-en.md#termux-on-android) and its verification and browser limits. Below the tabs, explain first-owner setup, npm publication status, and the source installation route. The connection group offers Mewlink, Tailscale, and Cloudflare Tunnel. Explain the distinction between Mewlink registration and local login, and include Tailscale's same-tailnet, actual-port, HTTPS, WSL, and mobile requirements. The [installation and remote access guide](../../../docs/guides/getting-started-en.md#remote-access) owns the full procedures and the [release procedure](../operations/cli-release.md) owns availability. Copy controls apply to published commands. Preserve `#start` and `#mewlink` as direct links.
+4. **Workspace gallery.** Show the tracked desktop workspace, mobile document, and mobile agent captures from the [screenshot tour](../../../docs/guides/overview.md). Use the full gallery width for the desktop capture, then center the two mobile captures side by side at equal widths. Give each figure a caption and each image descriptive alt text and intrinsic dimensions. Preserve the captures' natural aspect ratios.
 5. **Workflow.** Explain document editing beside code, terminals and AI agents, and Git review in one short paragraph each.
 6. **Footer.** Include documentation, source, license, and Mewlink links.
 
@@ -53,13 +52,13 @@ Use English homepage copy initially, matching the public README. Keep UI text se
 
 The homepage serves the same content to everyone. Its requests cover the page and public assets. Standard links and selectable commands work with JavaScript disabled. The page follows the device theme initially. The header switch stores the visitor's choice in the browser.
 
-A local script shows the selected setup panel, handles arrow keys, Home and End, and copies each command as written. Each copy icon has a descriptive accessible name. The page announces the copy result. The carousel uses native horizontal scrolling with snap points. Use a swipe, the Previous and Next buttons, or the left and right arrow keys to change slides. Slides advance only in response to visitor input. Without scripts, all setup instructions stay readable and visitors can scroll through the captures.
+A local script shows the selected setup panel, handles arrow keys, Home and End, and copies each command as written. Each copy icon has a descriptive accessible name. The page announces the copy result. All setup instructions and gallery figures remain visible with JavaScript disabled.
 
 Revision-specific CSS and script URLs keep new homepage markup from reusing older cached assets. See [ADR 0216](../decisions/0216-homepage-local-controls.md).
 
 ## Responsive and accessibility requirements
 
-Arrange the introduction, setup controls, and carousel for narrow screens first. Check 320px and 390px viewports for clipped content and horizontal page overflow. Keep primary touch targets at least 44px. At wider widths, cap the line length of supporting text and use the available width for screenshots.
+Arrange the introduction, setup controls, and screenshot gallery for narrow screens first. Check 320px and 390px viewports for clipped content and horizontal page overflow. Keep primary touch targets at least 44px. At wider widths, cap the line length of supporting text and keep the mobile figures centered.
 
 Provide a skip link, semantic landmarks, one H1, sequential headings, descriptive link text, visible keyboard focus, and sufficient contrast. Keep browser zoom available and provide intrinsic image dimensions and font fallbacks.
 
@@ -71,7 +70,7 @@ Retain the existing Mewlink Workers + Static Assets deployment, D1 database, and
 
 The private `mewlink/` Git repository owns homepage source, packaged public assets, and Worker routing. The public parent repository owns host integration and these canonical documents. Version changes in each repository separately. Do not include existing notification or other unrelated edits in task commits.
 
-The static page lives in `mewlink/public/homepage/index.html` and `styles.css`. The local `controls.js` handles theme selection, guide tabs, command copying, and screenshot navigation. `mewlink/src/homepage.ts` selects the exact homepage and asset routes before legacy redirects. `mewlink/scripts/homepage-assets.mjs` copies the tracked `split.png`, `mobile.png`, and `mobile-agent.png` files from `docs/assets/screenshots/` and the IBM Plex Mono font into the central build. The launcher build provides Sans fonts, the favicon, and font licenses.
+The static page lives in `mewlink/public/homepage/index.html` and `styles.css`. The local `controls.js` handles theme selection, guide tabs, and command copying. `mewlink/src/homepage.ts` selects the exact homepage and asset routes before legacy redirects. `mewlink/scripts/homepage-assets.mjs` copies the tracked `split.png`, `mobile.png`, and `mobile-agent.png` files from `docs/assets/screenshots/` and the IBM Plex Mono font into the central build. The launcher build provides Sans fonts, the favicon, and font licenses.
 
 The parent `.mew/project-actions.json` exposes **Build Mew workspace**, **Build homepage and Mewlink**, and **Publish homepage and Mewlink**. The central build emits `mewlink/dist/homepage-preview.html` as a downloadable single-file preview with inline controls, styles, screenshots, fonts, and font license. It opens without an asset server and uses the published navigation destinations. `.mew/project-pipelines.json` saves the operator's **Publish Mew.run and Mewlink** flow with the live destination URL. The deploy script includes its own builds.
 
@@ -86,5 +85,5 @@ Configure Mew build/deploy actions only against existing scripts. A configured a
 - Existing device, share, dashboard, registration, OAuth, and signaling paths retain the compatibility defined by the domain decision.
 - Existing registration origins, signing keys, immutable identities, D1 bindings, and Durable Object namespaces remain intact.
 - Native iOS origin validation and saved links follow the new canonical entry; physical-device validation remains an explicit release gate.
-- Browser checks cover desktop and mobile layout, theme switching and persistence, keyboard access, exact clipboard text from icon buttons, carousel navigation and image loading, links, and absent management requests. Worker tests cover host routing and migration.
+- Browser checks cover desktop and mobile layout, theme switching and persistence, keyboard access, exact clipboard text from icon buttons, guide placement, gallery layout and image loading with and without JavaScript, links, and absent management requests. Worker tests cover host routing and migration.
 - Required parent build, applicable central build/type/tests/lint, and documentation checks pass, or actual blockers are recorded.
