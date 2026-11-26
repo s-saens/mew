@@ -1,6 +1,6 @@
 ---
 title: "Mew.run homepage and Mewlink entry"
-description: "Design and implementation contract for the Mew homepage, including platform install tabs, Mewlink, Tailscale and Cloudflare Tunnel tabs, light and dark themes, accessibility, and the separate link.mew.run sign-in entry."
+description: "Design and implementation contract for the Mew homepage, including platform install tabs with Android Termux, Mewlink, Tailscale and Cloudflare Tunnel tabs, light and dark themes, accessibility, and the separate link.mew.run sign-in entry."
 created: "2026-11-11"
 updated: "2026-11-26"
 ---
@@ -38,7 +38,7 @@ Use a solid translucent fallback when backdrop filtering is unavailable. Avoid n
 
 1. **Navigation.** Mew wordmark, Mewlink entry, Get started, and the theme switch. The navigation is a small floating glass surface. Source links remain in the workflow and footer. On narrow screens, retain clear access to Mewlink and getting started without a JavaScript menu.
 2. **Hero.** Headline: “Make room for your work.” Supporting text: “Documents, code, and AI agents. Together in a browser workspace, with your files on your own machine.” Primary action: Get started. Secondary action: Try in browser. Supporting platform text: “Linux · macOS · Windows via WSL 2.” A small offset glass note introduces the relationship between files, writing, and implementation.
-3. **Setup guide.** Stack two independent tab groups. Install Mew offers Windows, Mac, and Linux (WSL). Windows shows the PowerShell command for Ubuntu setup and the separate curl command for Ubuntu. Mac and Linux (WSL) show the curl command for their own terminal. The connection group offers Mewlink, Tailscale, and Cloudflare Tunnel. Follow the [installation and remote access guide](../../../docs/guides/getting-started-en.md#remote-access) for provider commands and requirements. Retain the curl release preview label and source-install link. Preserve `#start` and `#mewlink` as direct links.
+3. **Setup guide.** Stack two independent tab groups. Install Mew offers Windows, Mac, Linux (WSL), and Android (Termux). Windows shows the PowerShell command for Ubuntu setup and the separate curl command for Ubuntu. Mac and Linux (WSL) show the curl command for their own terminal. Android shows the experimental [Termux installer](../../../docs/guides/getting-started-en.md#termux-on-android) and explains how to open the private first-owner link. The connection group offers Mewlink, Tailscale, and Cloudflare Tunnel. Follow the [installation and remote access guide](../../../docs/guides/getting-started-en.md#remote-access) for provider commands and requirements. Retain the curl release preview label and source-install link. Preserve `#start` and `#mewlink` as direct links.
 4. **Product evidence.** Show a real, repository-owned workspace screenshot at its natural aspect ratio. Reuse an existing tracked screenshot; keep the source path explicit in the asset preparation script. Do not fabricate an application screen or add a second browser frame around an image that already includes one. Provide descriptive alt text, intrinsic dimensions, and a compact caption.
 5. **Workflow.** Three numbered editorial rows: “Write it down.”, “Build beside it.”, and “Review what changed.” Explain document editing beside code, terminals and AI agents, and Git review in one short paragraph each. Use rules and typography rather than repeating equal cards.
 6. **Footer.** Include documentation, source, license, and Mewlink links.
@@ -64,7 +64,7 @@ At 390px, stack the hero and offset note, preserve 44px primary touch targets, a
 
 Provide a skip link, semantic landmarks, one H1, sequential headings, descriptive link text, visible keyboard focus, sufficient contrast, and reduced-motion support. Page zoom remains available. Images have intrinsic dimensions to prevent layout shifts; fonts have fallbacks. Decorative surfaces and diagrams are hidden from assistive technology.
 
-The navigation logo contrasts with the active glass surface in both themes. The browser tab icon follows the browser’s color scheme. The two tab groups stack on all widths. The three tabs in each group fit a 320 px viewport, and commands wrap within their own blocks.
+The navigation logo contrasts with the active glass surface in both themes. The browser tab icon follows the browser’s color scheme. The two tab groups stack on all widths. All tabs in each group fit a 320 px viewport, and commands wrap within their own blocks.
 
 ## Delivery and project ownership
 

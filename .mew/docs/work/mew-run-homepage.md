@@ -117,3 +117,11 @@ The installation and connection guides now use two independent tab groups. The p
 The host build, isolated central build and type check, and six focused Worker and Chromium tests passed. Chromium covered 320 px layout, command wrapping, keyboard tabs, exact clipboard text, and the script-free fallback. Lint passed with existing warnings. The documentation check passed metadata validation and reported 39 existing link errors.
 
 The central deployment used temporary source exports and published Worker version `d30b0512-70ca-4524-8ed2-0029dbc473a0`. Live mobile Chromium verified all six tabs, command wrapping and copying, the Mewlink deep link, and versioned asset responses on `mew.run`. Android Brave itself was outside the check.
+
+## 2026-11-26 Android Termux tab
+
+The platform guide now includes Android (Termux), with the published experimental installer command and a link to the Termux instructions. The four platform tabs fit one row at 320 px. The homepage uses a new stylesheet URL for this layout.
+
+The host and isolated central builds, central type check, lint, and six focused Worker and Chromium tests passed. Documentation metadata validation passed, with 39 existing link errors. The installer download returned HTTP 200.
+
+Production Worker version `fe3b34f7-b4e9-4dee-965a-0fa80a7f8f02` served the new stylesheet. Mobile Chromium verified the tab row, command wrapping and exact clipboard text, and the `#android` deep link. The installer was not run on an Android device.
