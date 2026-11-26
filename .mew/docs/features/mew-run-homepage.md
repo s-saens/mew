@@ -1,13 +1,13 @@
 ---
 title: "Mew.run homepage and Mewlink entry"
-description: "Design and implementation contract for the Mew homepage, including the curl-first quickstart, Mewlink setup, light and dark themes, accessibility, and the separate link.mew.run sign-in entry."
+description: "Design and implementation contract for the Mew homepage, including platform install tabs, Mewlink, Tailscale and Cloudflare Tunnel tabs, light and dark themes, accessibility, and the separate link.mew.run sign-in entry."
 created: "2026-11-11"
-updated: "2026-11-25"
+updated: "2026-11-26"
 ---
 
 # Mew.run homepage and Mewlink entry
 
-The original homepage deployed on 2026-11-11. The current setup guide and theme switch have been verified locally. The [work record](../work/mew-run-homepage.md#2026-11-11-authorized-production-deployment) records production verification and remaining account/native-device gates. Future application follows the request authorization in the [execution rules](../development/getting-started.md#execution-and-verification).
+The [work record](../work/mew-run-homepage.md) records production verification and remaining account and native-device checks. Future application follows the request authorization in the [execution rules](../development/getting-started.md#execution-and-verification).
 
 ## Purpose and scope
 
@@ -38,7 +38,7 @@ Use a solid translucent fallback when backdrop filtering is unavailable. Avoid n
 
 1. **Navigation.** Mew wordmark, Mewlink entry, Get started, and the theme switch. The navigation is a small floating glass surface. Source links remain in the workflow and footer. On narrow screens, retain clear access to Mewlink and getting started without a JavaScript menu.
 2. **Hero.** Headline: “Make room for your work.” Supporting text: “Documents, code, and AI agents. Together in a browser workspace, with your files on your own machine.” Primary action: Get started. Secondary action: Try in browser. Supporting platform text: “Linux · macOS · Windows via WSL 2.” A small offset glass note introduces the relationship between files, writing, and implementation.
-3. **Setup guide.** Place the curl command first in a selectable code block with a copy button. Use a published, versioned installer and label its preview status. Link to the source installation instructions for regular setup. Alongside it, show how to register the host, copy its address, and sign in from another device with the host’s local Mew credentials. Preserve `#start` and `#mewlink` as direct links.
+3. **Setup guide.** Stack two independent tab groups. Install Mew offers Windows, Mac, and Linux (WSL). Windows shows the PowerShell command for Ubuntu setup and the separate curl command for Ubuntu. Mac and Linux (WSL) show the curl command for their own terminal. The connection group offers Mewlink, Tailscale, and Cloudflare Tunnel. Follow the [installation and remote access guide](../../../docs/guides/getting-started-en.md#remote-access) for provider commands and requirements. Retain the curl release preview label and source-install link. Preserve `#start` and `#mewlink` as direct links.
 4. **Product evidence.** Show a real, repository-owned workspace screenshot at its natural aspect ratio. Reuse an existing tracked screenshot; keep the source path explicit in the asset preparation script. Do not fabricate an application screen or add a second browser frame around an image that already includes one. Provide descriptive alt text, intrinsic dimensions, and a compact caption.
 5. **Workflow.** Three numbered editorial rows: “Write it down.”, “Build beside it.”, and “Review what changed.” Explain document editing beside code, terminals and AI agents, and Git review in one short paragraph each. Use rules and typography rather than repeating equal cards.
 6. **Footer.** Include documentation, source, license, and Mewlink links.
@@ -56,7 +56,7 @@ Use English homepage copy initially, matching the public README. Keep UI text se
 | Open Mewlink | `https://link.mew.run/` |
 | Documentation | `https://github.com/s-saens/mew/tree/main/docs` |
 
-The homepage performs no central account request and loads no dashboard, connection, or installed-workspace bundle. Standard links and the selectable install command work with JavaScript disabled. The page follows the device theme initially. The header switch stores the visitor’s choice in the browser. A local script also copies the install command when clipboard access is available. See [ADR 0216](../decisions/0216-homepage-local-controls.md). It does not show a login form or redirect signed-in visitors away from the homepage.
+The homepage performs no central account request and loads no dashboard, connection, or installed-workspace bundle. Standard links and the selectable install command work with JavaScript disabled. The page follows the device theme initially. The header switch stores the visitor’s choice in the browser. A local script shows the selected panel, handles arrow keys, Home and End, and copies each command as written. Without scripts, all platform and connection instructions stay readable. Revision-specific CSS and script URLs keep new homepage markup from reusing older cached assets. See [ADR 0216](../decisions/0216-homepage-local-controls.md). It does not show a login form or redirect signed-in visitors away from the homepage.
 
 ## Responsive and accessibility requirements
 
@@ -64,7 +64,7 @@ At 390px, stack the hero and offset note, preserve 44px primary touch targets, a
 
 Provide a skip link, semantic landmarks, one H1, sequential headings, descriptive link text, visible keyboard focus, sufficient contrast, and reduced-motion support. Page zoom remains available. Images have intrinsic dimensions to prevent layout shifts; fonts have fallbacks. Decorative surfaces and diagrams are hidden from assistive technology.
 
-The navigation logo contrasts with the active glass surface in both themes. The browser tab icon follows the browser’s color scheme. The setup panels stack on phones, and the command wraps within its block.
+The navigation logo contrasts with the active glass surface in both themes. The browser tab icon follows the browser’s color scheme. The two tab groups stack on all widths. The three tabs in each group fit a 320 px viewport, and commands wrap within their own blocks.
 
 ## Delivery and project ownership
 

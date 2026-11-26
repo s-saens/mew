@@ -1,6 +1,6 @@
 ---
 title: "Mew.run homepage and Mewlink subdomain work"
-description: "Records the design-first homepage and Mewlink origin split, production verification, and local verification of the curl-first setup guide, Mewlink steps, and theme switch. Records the public-main demo build and its production verification. Includes remaining authenticated-login, host-runtime, and native-device limits."
+description: "Records the design-first homepage and Mewlink origin split, production verification, and local verification of the curl-first setup guide, Mewlink steps, and theme switch. Records production verification for the public-main demo build and platform and connection tabs. Includes remaining authenticated-login, host-runtime, and native-device limits."
 created: "2026-11-11"
 updated: "2026-11-26"
 ---
@@ -109,3 +109,11 @@ The old demo revision was unavailable from the public Git repository and blocked
 The host and demo builds passed. The isolated central type check and 37 focused tests passed across the snapshot, distribution, central routing, homepage, and deployment helpers. Lint passed with warnings. The documentation check passed description validation and reported 39 existing link errors, including one in an unrelated untracked task.
 
 The documented deploy workflow ran from temporary source exports with unrelated working-tree changes excluded. It applied the pending D1 migration `0009_account_mfa.sql` and published Worker version `3a0646d7-3f21-467b-909c-2453d422768b`. The saved signing-key state matched before and after deployment. Chromium opened the live homepage, loaded its screenshot, and reached the demo editor through the Mewlink frame. HTTPS checks verified the homepage HEAD response, anonymous account endpoint, apex demo redirect, published revision `a8cbe6456155767cc65215caef74287bbb6a4796`, and the content hash of a lazily served demo file. Authenticated and native-device flows were outside this check.
+
+## 2026-11-26 platform and connection tabs
+
+The installation and connection guides now use two independent tab groups. The platform guide shows the relevant terminal and commands. The connection guide shows the selected provider’s instructions. The homepage requests versioned CSS and controls to prevent new markup from using older cached assets. Previous asset paths remain available for cached pages.
+
+The host build, isolated central build and type check, and six focused Worker and Chromium tests passed. Chromium covered 320 px layout, command wrapping, keyboard tabs, exact clipboard text, and the script-free fallback. Lint passed with existing warnings. The documentation check passed metadata validation and reported 39 existing link errors.
+
+The central deployment used temporary source exports and published Worker version `d30b0512-70ca-4524-8ed2-0029dbc473a0`. Live mobile Chromium verified all six tabs, command wrapping and copying, the Mewlink deep link, and versioned asset responses on `mew.run`. Android Brave itself was outside the check.
