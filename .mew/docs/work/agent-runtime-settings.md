@@ -1,6 +1,6 @@
 ---
 title: "Agent runtime settings improvements"
-description: "Records runtime settings, picker and update actions, Kimi Code sign-in recovery, and ownership checks for Hermes removal."
+description: "Records runtime settings, picker and update actions, Kimi Code sign-in recovery, Hermes removal ownership checks, and user-browser agent sign-in verification."
 created: "2026-11-17"
 updated: "2026-11-26"
 ---
@@ -50,3 +50,12 @@ The [agent login screen](../features/terminals-agents-automation/agent-conversat
 Mew reported an executable from a Hermes source installation as installed, then called uv to remove a package outside uv's tool store. The removal action now checks ownership before running uv. It directs users of external installations to the original installation method. See the [runtime guide](../../../docs/configuration/agent-runtimes.md#installation-login-and-subscriptions).
 
 The build and all 16 focused tests passed with isolated data. A local uv smoke test installed and removed a synthetic package in a temporary tool store. The host's source executable returned the intended guidance, and the provider's dry run identified service and shell changes. The host installation and active gateway were preserved. The Windows launcher comparison was unverified on a native host. Lint passed with warnings, and documentation validation reported existing broken links. Server rollout remains pending.
+
+
+## User-browser agent sign-in on 2026-11-26
+
+Reviewed all entries in the runtime registry. Codex, Claude Code, both Kimi Code regions, and Cursor now default to the user's browser. Codex and Claude also offer a host-browser path. The pinned Antigravity ACP 1.1.1 advertised Google OAuth, Enterprise, API key, and Agent Platform in an isolated initialize probe. Google OAuth remains on the host browser. Hermes, OpenCode, OpenClaw, and Prime keep their provider-directed terminal flows. The tmux entry opens a shell. The [runtime guide](../../../docs/configuration/agent-runtimes.md) lists the paths, and [ADR 0221](../decisions/0221-agent-sign-in-in-user-browser.md) records the decision.
+
+The 55 focused server checks and the narrow Chromium login scenario passed. They covered allowlisted links and codes, duplicate starts, account and project scope, cancellation, the live Claude code prompt in an isolated tmux pane, interrupted terminal jobs, and host-viewer cleanup. The mobile-size browser fixture covered retry, code entry, approval status, and continuing after a host-browser error. Registry and ACP checks also passed with isolated runtime settings and executable discovery. The production build passed, including TypeScript. Lint completed with warnings. The docs check found zero description errors and the same 39 unresolved links as before the change.
+
+Provider documentation, local CLI inspection and fixtures established the available methods. Live provider account approvals and native Windows login remain unverified. The existing Mew server process was not restarted or deployed.

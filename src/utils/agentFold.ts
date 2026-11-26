@@ -64,6 +64,7 @@ export type AgentAuthMethod = {
   description?: string | null
   kind: 'agent' | 'api-key' | 'terminal'
   surface?: 'browser' | 'terminal'
+  browserTarget?: 'external' | 'host'
   browserInput?: 'authorization-code'
   serverBrowser?: boolean
 }

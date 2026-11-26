@@ -1,16 +1,16 @@
 ---
 title: "Native Chrome browser desktop"
-description: "Defines the shared Chrome H.264/WebRTC runtime for sign-in and the internal Browser. Covers Linux/WSL dependency readiness, private X11 displays, account profiles, nativeBrowser permission, terminal browser requests, connection settings, and session lifetimes."
+description: "Defines the shared Chrome H.264/WebRTC runtime for host-browser sign-in and the internal Browser. Covers Linux/WSL dependency readiness, private X11 displays, account profiles, nativeBrowser permission, terminal browser requests, connection settings, and session lifetimes."
 created: "2026-11-05"
 updated: "2026-11-26"
 ---
 
 ## Scope and entry points
 
-Login screens and the Browser panel use the same `BrowserDesktopPanel`, WebRTC peer, native input, `BrowserDesktopSession`, and headed Google Chrome runtime on a private Xvfb display. Chrome retains its native address bar, navigation controls, tabs, and page rendering. The panel receives encoded video rather than DOM replay or repeated image frames. A new general browser starts at exactly `about:blank`; an existing account browser retains its page when the dock reattaches.
+Host-browser login screens and the Browser panel use the same `BrowserDesktopPanel`, WebRTC peer, native input, `BrowserDesktopSession`, and headed Google Chrome runtime on a private Xvfb display. Chrome retains its native address bar, navigation controls, tabs, and page rendering. The panel receives encoded video rather than DOM replay or repeated image frames. A new general browser starts at exactly `about:blank`; an existing account browser retains its page when the dock reattaches.
 
 
-The [login job contract](login-desktop.md) selects initial authorization URLs in this same browser. `LoginDesktopViewer` is only an embedded wrapper around `BrowserDesktopPanel`; it has no separate renderer, JPEG transport, or profile. [Playwright UI automation](browser-testing.md) continues to use managed Chromium; this change does not move automation into the native Chrome panel. The earlier experimental [browser lab](browser-lab.md) is independent of this production panel.
+Agent methods that open a host viewer select initial authorization URLs here. See the [login job contract](login-desktop.md) for methods that open the user's browser. `LoginDesktopViewer` is only an embedded wrapper around `BrowserDesktopPanel`; it has no separate renderer, JPEG transport, or profile. [Playwright UI automation](browser-testing.md) continues to use managed Chromium; this change does not move automation into the native Chrome panel. The earlier experimental [browser lab](browser-lab.md) is independent of this production panel.
 
 | Owner | Responsibility |
 | --- | --- |

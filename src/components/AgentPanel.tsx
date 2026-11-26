@@ -54,7 +54,8 @@ import { createAgentNoticeTracker } from '../utils/mewcat-notification-rules'
 import { publishMewcatNotice, resolveMewcatNotice } from '../utils/mewcat-notifications'
 import { DockBody, DockGrip, DockInlineBody, DockPanel, useDock, useDockBodyVisible } from './DockWorkspace'
 import { writeBrowserStorage } from '@mew/ui/browser-storage'
-import { LoginDesktopViewer } from './LoginDesktopViewer'
+import { AgentAuthPanel, AgentAuthServerBrowser } from './agent-auth-panel'
+import { CopyButton } from './copy-button'
 // 터미널•에이전트패널 — ACP 채팅과 탭별 tmux TUI·셸을 한 탭 체계에서 연다.
 // **탭 하나가 세션 하나**다: 탭마다 자기 WS·자기 대화·서버 쪽 자식 프로세스를 하나씩 가진다.
 // 대화 화면은 서버 이벤트에서 파생한다(접는 규칙은 utils/agentFold.ts). 브라우저 재진입 첫 화면은
@@ -108,7 +109,7 @@ import {
 } from '../utils/agentEventCache'
 import { DEFAULT_RUNTIME_ID, RUNTIMES, isTerminalRuntime, runtimeOf } from './agentRuntimes'
 import { TerminalPicker } from './TerminalPicker'
-import { type fetchAgentTabs, type WorkspaceClient, type AgentRuntimeStatus, type AgentSessionClaim, type AgentCwdSuggestions, type ProjectInfo, type AgentSet, type AgentScheduledPrompt, type SkillSummary } from '../api/client'
+import { type fetchAgentTabs, type WorkspaceClient, type AgentRuntimeStatus, type AgentAuthTerminalStatus, type AgentSessionClaim, type AgentCwdSuggestions, type ProjectInfo, type AgentSet, type AgentScheduledPrompt, type SkillSummary } from '../api/client'
 import type { MentionInputHandle } from './agent-composer-input'
 import { MentionTextarea, type MentionOption, type TriggerOptionSet } from './MentionTextarea'
 import { agentInputMentionOptions } from '../utils/agentInputMentions'
@@ -2334,7 +2335,7 @@ function AgentSessionView({
   onToggleInfo: () => void
 }) {
   const api = useWorkspaceApi()
-  const { closeLoginDesktop, killTmuxSession, fetchAgentAuthTerminalStatus, openAgentAuthServerBrowser, uploadInto, scheduleAgentPrompt, cancelAgentScheduledPrompt, updateAgentScheduledPrompt, fetchSkills, fetchProjects, fetchFullTree, openLoginDesktop, submitAgentAuthBrowserInput, runAgentAuthTerminal, rawUrl, openSocket } = api
+  const { closeLoginDesktop, cancelAgentAuthTerminal, fetchAgentAuthTerminalStatus, openAgentAuthServerBrowser, uploadInto, scheduleAgentPrompt, cancelAgentScheduledPrompt, updateAgentScheduledPrompt, fetchSkills, fetchProjects, fetchFullTree, openLoginDesktop, submitAgentAuthBrowserInput, runAgentAuthTerminal, rawUrl, openSocket } = api
   const fileWorkspace = api.scope?.workspacePath ?? workingWorkspace
   const inputScope = useMemo(() => ({ account: cacheAccount,
     projectPath: api.scope?.projectPath ?? notificationWorkspace,
@@ -2430,21 +2431,18 @@ function AgentSessionView({
     label: string
     methodId: string
     surface: 'browser' | 'terminal'
-    verificationUrl: string | null
-    verificationCode: string | null
-    errorMessage: string | null
-    state: 'running' | 'succeeded' | 'failed' | 'interrupted'
-    exitCode: number | null
-  } | null>(null)
+  } & AgentAuthTerminalStatus | null>(null)
+  const [authActionPending, setAuthActionPending] = useState(false)
+  const authActionPendingRef = useRef(false)
+  const [authActionError, setAuthActionError] = useState<string | null>(null)
   const [authBrowser, setAuthBrowser] = useState<{ methodId: string | null; loginSessionId?: string; url: string; streamUrl: string } | null>(null)
   const authBrowserRef = useRef<typeof authBrowser>(null)
-  const authBrowserOpeningRef = useRef(false)
+  const authBrowserOpeningRef = useRef<symbol | null>(null)
   const [authTerminalOpen, setAuthTerminalOpen] = useState(false)
   const [loadingSession, setLoadingSession] = useState<string | null>(null)
   const [newConversationPending, setNewConversationPending] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const wsRef = useRef<WebSocket | null>(null)
-  const authBrowserDismissedRef = useRef(false)
   const pendingAcpUrlRef = useRef<string | null>(null)
   const acpLoginSessionsRef = useRef(new Set<string>())
   const closeAcpLoginSessions = useCallback(() => {
@@ -2453,8 +2451,7 @@ function AgentSessionView({
     acpLoginSessionsRef.current.clear()
   }, [closeLoginDesktop])
   const closeAuthBrowser = useCallback(() => {
-    authBrowserDismissedRef.current = true
-    authBrowserOpeningRef.current = false
+    authBrowserOpeningRef.current = null
     const current = authBrowserRef.current
     if (current) {
       const query = new URL(current.streamUrl, location.href).searchParams
@@ -2849,6 +2846,7 @@ function AgentSessionView({
     setAuthUrl(null)
     setAuthTerminal(null)
     setAuthTerminalOpen(false)
+    setAuthActionError(null)
     setConnected(false)
     setConnectionFailed(false)
     setStartupReady(false)
@@ -3221,6 +3219,7 @@ function AgentSessionView({
       document.removeEventListener('visibilitychange', reconnectAfterRemoteRecovery)
       ws?.close()
       wsRef.current = null
+      closeAuthBrowser()
       resetWorkDetails()
     }
     // 런타임을 바꾸면 저쪽 세션으로 갈아탄다 — 이쪽 세션은 서버에 그대로 남아 돌아오면 이어진다
@@ -3375,60 +3374,38 @@ function AgentSessionView({
     send({ type: 'list_sessions', ...request })
   }, [send])
 
-  // 인증 명령의 exit code나 등록된 완료 파일 변경을 본다. 성공했을 때만 tmux를 닫고 ACP를 복구한다.
-  // 내부 브라우저를 닫아도 로그인 명령과 감시는 계속된다.
+  const authJobSession = authTerminal?.session
+  const authJobMethod = authTerminal?.methodId
+  const authJobSurface = authTerminal?.surface
+  const authJobState = authTerminal?.state
   useEffect(() => {
-    if (!authTerminal || authTerminal.state === 'failed' || authTerminal.state === 'interrupted') return
-    const terminal = authTerminal
-    let cancelled = false
+    if (!authJobSession || !authJobMethod || authJobState === 'failed' || authJobState === 'interrupted') return
     let timer: number | undefined
-    const controller = new AbortController()
     let statusFailures = 0
-    const finish = async () => {
-      closeAuthBrowser()
-      await killTmuxSession(terminal.session).catch(() => {})
-      if (cancelled) return
-      setAuthTerminalOpen(false)
-      setAuthTerminal(null)
-      send({ type: 'retry_auth', methodId: terminal.methodId })
-    }
+    const controller = new AbortController()
     const poll = async () => {
       try {
         const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)])
-        const status = await fetchAgentAuthTerminalStatus(runtime, tabId, terminal.methodId, signal)
-        if (cancelled) return
+        const status = await fetchAgentAuthTerminalStatus(runtime, tabId, authJobMethod, signal)
+        if (controller.signal.aborted) return
         statusFailures = 0
-        if (terminal.surface === 'browser' && status.verificationUrl) {
-          if (!authBrowserDismissedRef.current && !authBrowserRef.current && !authBrowserOpeningRef.current && !terminal.errorMessage && status.state === 'running') {
-            authBrowserOpeningRef.current = true
-            try {
-              const page = await openAgentAuthServerBrowser(runtime, tabId, terminal.methodId)
-              if (cancelled) return
-              const next = { methodId: terminal.methodId, ...page }
-              authBrowserRef.current = next
-              setAuthBrowser(next)
-            } catch (error) {
-              if (cancelled) return
-              setAuthTerminal((current) => current?.session === terminal.session
-                ? { ...current, errorMessage: error instanceof Error ? error.message : String(error) } : current)
-            } finally { authBrowserOpeningRef.current = false }
-          }
-        }
-        if (status.state === 'succeeded') {
-          await finish()
+        if (!authActionPendingRef.current && status.state === 'succeeded' && send({ type: 'retry_auth', methodId: authJobMethod })) {
+          closeAuthBrowser()
+          setAuthTerminalOpen(false)
+          setAuthTerminal(null)
+          void cancelAgentAuthTerminal(runtime, tabId, authJobMethod).catch(() => {})
           return
         }
+        setAuthTerminal(current => current?.session === authJobSession ? { ...current, ...status } : current)
         if (status.state === 'failed' || status.state === 'interrupted') {
           closeAuthBrowser()
-          setAuthTerminal((current) => current?.session === terminal.session ? { ...current, ...status } : current)
           return
         }
-        setAuthTerminal((current) => current?.session === terminal.session ? { ...current, ...status } : current)
       } catch {
-        if (cancelled) return
-        if (terminal.surface === 'browser' && ++statusFailures >= 3) {
+        if (controller.signal.aborted) return
+        if (authJobSurface === 'browser' && ++statusFailures >= 3) {
           closeAuthBrowser()
-          setAuthTerminal((current) => current?.session === terminal.session ? {
+          setAuthTerminal(current => current?.session === authJobSession ? {
             ...current,
             state: 'interrupted',
             verificationUrl: null,
@@ -3440,14 +3417,66 @@ function AgentSessionView({
       }
       timer = window.setTimeout(poll, 750)
     }
-    if (terminal.state === 'succeeded') void finish()
-    else timer = window.setTimeout(poll, 400)
+    timer = window.setTimeout(poll, 400)
     return () => {
-      cancelled = true
       controller.abort()
-      if (timer) clearTimeout(timer)
+      window.clearTimeout(timer)
     }
-  }, [authTerminal, closeAuthBrowser, runtime, send, tabId, killTmuxSession, fetchAgentAuthTerminalStatus, openAgentAuthServerBrowser])
+  }, [authJobSession, authJobMethod, authJobSurface, authJobState, cancelAgentAuthTerminal, closeAuthBrowser, runtime, send, tabId, fetchAgentAuthTerminalStatus])
+
+  const openAuthHostBrowser = async (methodId: string) => {
+    if (authBrowserOpeningRef.current) return
+    const request = Symbol()
+    authBrowserOpeningRef.current = request
+    setAuthActionError(null)
+    try {
+      const page = await openAgentAuthServerBrowser(runtime, tabId, methodId)
+      if (authBrowserOpeningRef.current !== request) {
+        const id = new URL(page.streamUrl, location.href).searchParams.get('login')
+        if (id) void closeLoginDesktop(id).catch(() => {})
+        return
+      }
+      const next = { methodId, ...page }
+      authBrowserRef.current = next
+      setAuthBrowser(next)
+      setAuthTerminalOpen(false)
+    } catch (error) {
+      if (authBrowserOpeningRef.current === request) setAuthActionError(error instanceof Error ? error.message : String(error))
+    } finally {
+      if (authBrowserOpeningRef.current === request) authBrowserOpeningRef.current = null
+    }
+  }
+
+  const changeAuthJob = async (action: () => Promise<void>) => {
+    if (authActionPendingRef.current) return
+    authActionPendingRef.current = true
+    setAuthActionPending(true)
+    setAuthActionError(null)
+    try { await action() }
+    catch (error) { setAuthActionError(error instanceof Error ? error.message : String(error)) }
+    finally {
+      authActionPendingRef.current = false
+      setAuthActionPending(false)
+    }
+  }
+
+  const cancelAuthJob = async () => {
+    if (authTerminal) await cancelAgentAuthTerminal(runtime, tabId, authTerminal.methodId)
+    closeAuthBrowser()
+    setAuthTerminalOpen(false)
+    setAuthTerminal(null)
+  }
+
+  const startAuthJob = (methodId: string, surface: 'browser' | 'terminal') => {
+    void changeAuthJob(async () => {
+      if (authTerminal?.methodId !== methodId) await cancelAuthJob()
+      const { session, label, state, exitCode } = await runAgentAuthTerminal(runtime, tabId, cwd, methodId)
+      // Read the status endpoint even after an immediate browser command failure.
+      setAuthTerminal({ session, label, methodId, surface, verificationUrl: null, verificationCode: null,
+        errorMessage: null, state: surface === 'browser' ? 'running' : state, exitCode })
+      setAuthTerminalOpen(surface === 'terminal')
+    })
+  }
 
   // 에이전트 화면 종료 때 ACP 인증용 서버 탭을 정리한다.
   useEffect(() => closeAcpLoginSessions, [closeAcpLoginSessions])
@@ -4246,81 +4275,39 @@ function AgentSessionView({
           onAuthenticate={(methodId, secret) => send({ type: 'authenticate', methodId, ...(secret ? { secret } : {}) })}
           onOpenUrl={(request) => {
             if (authBrowserOpeningRef.current) return
-            authBrowserOpeningRef.current = true
+            const opening = Symbol()
+            authBrowserOpeningRef.current = opening
             pendingAcpUrlRef.current = request.id
             void openLoginDesktop(request.url).then((page) => {
               if (pendingAcpUrlRef.current !== request.id) { void closeLoginDesktop(page.id).catch(() => {}); return }
               acpLoginSessionsRef.current.add(page.id)
               const next = { methodId: null, loginSessionId: page.id, url: page.url, streamUrl: page.streamUrl }
-              authBrowserDismissedRef.current = false
               authBrowserRef.current = next
               setAuthBrowser(next)
             }).catch((error: unknown) => setErrorDetail({ title: uiText("로그인 페이지를 열지 못했습니다"), detail: error instanceof Error ? error.message : String(error) }))
-              .finally(() => { authBrowserOpeningRef.current = false })
+              .finally(() => { if (authBrowserOpeningRef.current === opening) authBrowserOpeningRef.current = null })
           }}
           onCancelUrl={(id) => { pendingAcpUrlRef.current = null; closeAcpLoginSessions(); send({ type: 'auth_url_response', id, action: 'cancel' }) }}
           onBackToPicker={() => {
-            closeAuthBrowser()
-            closeAcpLoginSessions()
-            onBackToPicker()
+            if (authActionPendingRef.current) return
+            if (!authTerminal) { closeAcpLoginSessions(); onBackToPicker(); return }
+            void changeAuthJob(async () => {
+              await cancelAuthJob()
+              closeAcpLoginSessions()
+              onBackToPicker()
+            })
           }}
-          browserLoginUrl={authTerminal?.verificationUrl ?? null}
-          browserLoginCode={authTerminal?.verificationCode ?? null}
-          browserLoginInput={auth.methods.find((method) => method.id === authTerminal?.methodId)?.browserInput ?? null}
-          browserLoginPreparing={authTerminal?.surface === 'browser' && authTerminal.state === 'running' && !authTerminal.verificationUrl}
-          browserLoginError={authTerminal?.surface === 'browser' && authTerminal.state === 'failed'
-            ? authTerminal.errorMessage ?? uiText("로그인하지 못했습니다. 다시 시도하세요.")
-            : authTerminal?.surface === 'browser' && authTerminal.state === 'interrupted'
-              ? authTerminal.errorMessage ?? uiText("로그인이 중단됐습니다. 다시 시도하세요.")
-              : authTerminal?.surface === 'browser' ? authTerminal.errorMessage : null}
-          onOpenBrowserLogin={() => {
-            const url = authTerminal?.verificationUrl
-            if (!url || !authTerminal) return
-            authBrowserDismissedRef.current = false
-            authBrowserOpeningRef.current = true
-            void openAgentAuthServerBrowser(runtime, tabId, authTerminal.methodId)
-              .then((page) => {
-                const next = { methodId: authTerminal.methodId, ...page }
-                authBrowserRef.current = next
-                setAuthBrowser(next)
-                setAuthTerminal((current) => current ? { ...current, errorMessage: null } : current)
-              })
-              .catch((error: unknown) => setAuthTerminal((current) => current
-                ? { ...current, errorMessage: error instanceof Error ? error.message : String(error) }
-                : current))
-              .finally(() => { authBrowserOpeningRef.current = false })
-          }}
+          browserJob={authTerminal?.surface === 'browser' ? authTerminal : null}
+          authActionPending={authActionPending}
+          authActionError={authActionError}
+          onCancelBrowserLogin={() => void changeAuthJob(cancelAuthJob)}
+          onOpenBrowserLogin={() => { if (authTerminal) void openAuthHostBrowser(authTerminal.methodId) }}
           onSubmitBrowserLoginInput={(input) => {
             if (!authTerminal) return Promise.reject(new Error(uiText("진행 중인 로그인 작업이 없습니다")))
             return submitAgentAuthBrowserInput(runtime, tabId, authTerminal.methodId, input).then(() => undefined)
           }}
-          onOpenTerminal={(methodId) => {
-            void runAgentAuthTerminal(runtime, tabId, cwd, methodId)
-              .then(({ session, label, state, exitCode }) => {
-                setAuthTerminal({ session, label, methodId, surface: 'terminal', verificationUrl: null, verificationCode: null, errorMessage: null, state, exitCode })
-                setAuthTerminalOpen(true)
-              })
-              .catch((err: unknown) => setErrorDetail({
-                title: uiText("로그인 터미널을 열지 못했습니다"),
-                detail: err instanceof Error ? err.message : String(err),
-              }))
-          }}
-          onStartBrowserLogin={(methodId) => {
-            closeAuthBrowser()
-            authBrowserDismissedRef.current = false
-            void runAgentAuthTerminal(runtime, tabId, cwd, methodId)
-              .then(({ session, label }) => {
-                // 명령이 즉시 실패해 POST 응답이 이미 failed여도 상태 endpoint를 한 번 읽어야
-                // 터미널을 숨긴 브라우저형 로그인에서 공급자의 안전한 실패 이유를 보여 줄 수 있다.
-                setAuthTerminal({ session, label, methodId, surface: 'browser', verificationUrl: null, verificationCode: null, errorMessage: null, state: 'running', exitCode: null })
-              })
-              .catch((err: unknown) => {
-                setErrorDetail({
-                  title: uiText("브라우저 로그인을 시작하지 못했습니다"),
-                  detail: err instanceof Error ? err.message : String(err),
-                })
-              })
-          }}
+          onOpenTerminal={methodId => startAuthJob(methodId, 'terminal')}
+          onStartBrowserLogin={methodId => startAuthJob(methodId, 'browser')}
         />
       ) : (
         <>
@@ -4896,14 +4883,8 @@ function AgentSessionView({
                 ? uiText("로그인이 중단됐습니다. 닫은 뒤 다시 시도하세요.")
                 : uiText("연결 중…")}
           statusTone={authTerminal.state === 'failed' || authTerminal.state === 'interrupted' ? 'danger' : 'muted'}
-          browserLoginUrl={authTerminal.verificationUrl}
-          onOpenBrowserLogin={() => {
-            if (!authTerminal.verificationUrl) return
-            void openAgentAuthServerBrowser(runtime, tabId, authTerminal.methodId).then((page) => {
-              const next = { methodId: authTerminal.methodId, ...page }
-              authBrowserRef.current = next; setAuthBrowser(next); setAuthTerminalOpen(false)
-            }).catch((error: unknown) => setErrorDetail({ title: uiText("로그인 페이지를 열지 못했습니다"), detail: String(error) }))
-          }}
+          browserLoginUrl={authTerminal.browserTarget === 'external' ? null : authTerminal.verificationUrl}
+          onOpenBrowserLogin={() => void openAuthHostBrowser(authTerminal.methodId)}
           onRun={() => runAgentAuthTerminal(runtime, tabId, cwd, authTerminal.methodId)}
           onClose={() => setAuthTerminalOpen(false)}
           onChanged={() => {}}
@@ -4911,249 +4892,6 @@ function AgentSessionView({
       )}
     </div>
   )
-}
-
-function AgentAuthServerBrowser({
-  runtime,
-  page,
-  reopen,
-  verificationCode,
-  onReady,
-  onClose,
-}: {
-  runtime: string
-  verificationCode: string | null
-  onReady: () => void
-  page: { methodId: string | null; url: string; streamUrl: string }
-  reopen: () => Promise<string>
-  onClose: () => void
-}) {
-  useUiLocale()
-  let host = uiText("인증 서버")
-  try { host = new URL(page.url).hostname } catch { /* 서버가 이미 검증한 URL */ }
-  return (
-    <section className="flex min-h-0 flex-1 flex-col bg-surface-deep" aria-label={uiText("{p0} 로그인 브라우저", { p0: runtime })}>
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-edge bg-surface px-2">
-        <span className="h-1.5 w-1.5 rounded-full bg-success" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate font-mono text-xs text-ink-secondary">{host}</span>
-        <button
-          type="button"
-          onClick={onClose}
-          className="flex h-6 w-6 items-center justify-center rounded text-ink-secondary hover:bg-surface-raised hover:text-ink"
-          aria-label={uiText("로그인 브라우저 닫기")}
-          title={uiText("로그인 화면으로 돌아가기")}
-        >
-          ×
-        </button>
-      </div>
-      {verificationCode && <div className="flex shrink-0 items-center gap-2 border-b border-edge bg-surface px-3 py-2 text-sm text-ink">
-        <span className="shrink-0">{uiText("승인 코드:")}</span>
-        <code className="min-w-0 select-all break-all font-mono">{verificationCode}</code>
-        <CopyButton key={verificationCode} text={verificationCode} label={uiText("승인 코드 복사")} />
-      </div>}
-      <LoginDesktopViewer key={page.streamUrl} streamUrl={page.streamUrl} reopen={reopen} onReady={onReady} />
-    </section>
-  )
-}
-
-function AgentAuthPanel({
-  runtime,
-  state,
-  urlRequest,
-  onAuthenticate,
-  onOpenUrl,
-  onCancelUrl,
-  onBackToPicker,
-  browserLoginUrl,
-  browserLoginCode,
-  browserLoginInput,
-  browserLoginPreparing,
-  browserLoginError,
-  onOpenBrowserLogin,
-  onSubmitBrowserLoginInput,
-  onOpenTerminal,
-  onStartBrowserLogin,
-}: {
-  runtime: string
-  state: AgentAuthState
-  urlRequest: AgentAuthUrl | null
-  onAuthenticate: (methodId: string, secret?: string) => void
-  onOpenUrl: (request: AgentAuthUrl) => void
-  onCancelUrl: (id: string) => void
-  onBackToPicker: () => void
-  browserLoginUrl: string | null
-  browserLoginCode: string | null
-  browserLoginInput: 'authorization-code' | null
-  browserLoginPreparing: boolean
-  browserLoginError: string | null
-  onOpenBrowserLogin: () => void
-  onSubmitBrowserLoginInput: (input: string) => Promise<void>
-  onOpenTerminal: (methodId: string) => void
-  onStartBrowserLogin: (methodId: string) => void
-}) {
-  useUiLocale()
-  const [apiKeys, setApiKeys] = useState<Record<string, string>>({})
-  const [browserInputValue, setBrowserInputValue] = useState('')
-  const [browserInputSubmitting, setBrowserInputSubmitting] = useState(false)
-  const [browserInputError, setBrowserInputError] = useState<string | null>(null)
-  const browserInputId = useId()
-  const actionClass = 'min-h-10 shrink-0 rounded-md bg-accent px-3 py-2 text-sm text-ink-on-accent hover:bg-accent-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40'
-  const inputClass = 'min-h-10 min-w-0 flex-1 rounded-md border border-edge-strong bg-surface-deep px-3 py-2 text-sm text-ink placeholder:text-ink-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent'
-  const backToPicker = () => {
-    // URL 인증 요청을 열린 채로 두면 ACP 쪽이 사용자 응답을 계속 기다린다.
-    if (urlRequest) onCancelUrl(urlRequest.id)
-    onBackToPicker()
-  }
-
-  if (urlRequest) {
-    let host = urlRequest.url
-    try { host = new URL(urlRequest.url).host } catch { /* 서버가 이미 검사했다 */ }
-    return (
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
-        <button type="button" onClick={backToPicker} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-surface-raised hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent" aria-label={uiText("에이전트 목록으로 돌아가기")} title={uiText("에이전트 목록으로 돌아가기")}><BackChevron /></button>
-        <div className="mx-auto my-auto w-full max-w-sm py-6">
-          <h2 className="text-base font-semibold text-ink">{runtime} {uiText(" 로그인")}</h2>
-          <p className="mt-2 break-all text-sm text-ink-secondary">{host}</p>
-          {urlRequest.message && <p className="mt-3 whitespace-pre-wrap break-words text-sm text-ink-secondary">{urlRequest.message}</p>}
-          <div className="mt-5 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => onCancelUrl(urlRequest.id)}
-              className="min-h-10 rounded-md border border-edge-strong px-3 py-2 text-sm text-ink-secondary hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
-            >
-              {uiText("취소")}</button>
-            <button
-              type="button"
-              onClick={() => onOpenUrl(urlRequest)}
-              className={actionClass}
-            >
-              {uiText("로그인 페이지 열기")}</button>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
-      <button type="button" onClick={backToPicker} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-surface-raised hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent" aria-label={uiText("에이전트 목록으로 돌아가기")} title={uiText("에이전트 목록으로 돌아가기")}><BackChevron /></button>
-      <div className="mx-auto my-auto w-full max-w-sm py-6">
-        <h2 className="mb-5 text-base font-semibold text-ink">{runtime} {uiText(" 로그인")}</h2>
-        <div className="space-y-3">
-          {state.methods.map((method) => (
-            <div key={method.id}>
-              {method.kind !== 'api-key' ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => method.kind === 'agent' ? onAuthenticate(method.id) : method.surface === 'browser' ? onStartBrowserLogin(method.id) : onOpenTerminal(method.id)}
-                    disabled={state.authenticating || browserLoginPreparing}
-                    className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md border border-edge-strong bg-surface px-3 py-2.5 text-left text-sm text-ink hover:border-edge-bright hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40"
-                  >
-                    <span className="min-w-0 break-words">{method.name}</span>
-                    <span className="shrink-0 rotate-180 text-ink-secondary"><BackChevron /></span>
-                  </button>
-                  {method.kind === 'terminal' && method.surface !== 'browser' && method.description && <p className="mt-2 text-xs text-ink-secondary">{method.description}</p>}
-                </>
-              ) : (
-                <form
-                  className="space-y-2"
-                  onSubmit={(event) => {
-                    event.preventDefault()
-                    const value = apiKeys[method.id]?.trim()
-                    if (!value) return
-                    onAuthenticate(method.id, value)
-                    setApiKeys((current) => ({ ...current, [method.id]: '' }))
-                  }}
-                >
-                  <label htmlFor={`${browserInputId}-${method.id}`} className="block text-sm text-ink">{method.name}</label>
-                  <div className="flex gap-2">
-                    <input
-                      id={`${browserInputId}-${method.id}`}
-                      type="password"
-                      value={apiKeys[method.id] ?? ''}
-                      onChange={(event) => setApiKeys((current) => ({ ...current, [method.id]: event.target.value }))}
-                      autoComplete="off"
-                      placeholder={uiText("API 키")}
-                      className={inputClass}
-                    />
-                    <button
-                      type="submit"
-                      disabled={state.authenticating || !apiKeys[method.id]?.trim()}
-                      className={actionClass}
-                    >
-                      {uiText("연결")}</button>
-                  </div>
-                </form>
-              )}
-            </div>
-          ))}
-        </div>
-        {browserLoginPreparing && (
-          <p className="mt-4 text-sm text-ink-secondary" role="status">{uiText("로그인 준비 중…")}</p>
-        )}
-        {browserLoginUrl && (
-          <div className="mt-5 space-y-3 border-t border-edge pt-4">
-            {browserLoginCode && (
-              <div className="flex flex-wrap items-center gap-2 text-sm text-ink">
-                <span className="text-ink-secondary">{uiText("승인 코드")}</span>
-                <code className="min-w-0 select-all break-all font-mono font-semibold">{browserLoginCode}</code>
-                <CopyButton key={browserLoginCode} text={browserLoginCode} label={uiText("승인 코드 복사")} />
-              </div>
-            )}
-            <button type="button" onClick={onOpenBrowserLogin} className={actionClass + ' w-full'}>{uiText("로그인 계속하기")}</button>
-          </div>
-        )}
-        {browserLoginUrl && browserLoginInput === 'authorization-code' && (
-          <form
-            className="mt-4"
-            onSubmit={(event) => {
-              event.preventDefault()
-              const input = browserInputValue.trim()
-              if (!input || browserInputSubmitting) return
-              setBrowserInputSubmitting(true)
-              setBrowserInputError(null)
-              void onSubmitBrowserLoginInput(input)
-                .then(() => setBrowserInputValue(''))
-                .catch((err: unknown) => setBrowserInputError(err instanceof Error ? err.message : String(err)))
-                .finally(() => setBrowserInputSubmitting(false))
-            }}
-          >
-            <label className="text-xs text-ink-secondary" htmlFor={browserInputId}>{uiText("브라우저에 표시된 인증 코드")}</label>
-            <div className="mt-1.5 flex gap-2">
-              <input
-                id={browserInputId}
-                type="password"
-                value={browserInputValue}
-                onChange={(event) => setBrowserInputValue(event.target.value)}
-                autoComplete="off"
-                placeholder={uiText("인증 코드 붙여넣기")}
-                className={inputClass}
-              />
-              <button
-                type="submit"
-                disabled={!browserInputValue.trim() || browserInputSubmitting}
-                className={actionClass}
-              >
-                {browserInputSubmitting ? uiText("전송 중…") : uiText("코드 전송")}
-              </button>
-            </div>
-            {browserInputError && <p className="mt-2 text-sm text-danger-ink" role="alert">{browserInputError}</p>}
-          </form>
-        )}
-        {browserLoginError && (
-          <p className="mt-4 break-words text-sm text-danger-ink" role="alert">{browserLoginError}</p>
-        )}
-        {state.authenticating && !browserLoginPreparing && <p className="mt-4 text-sm text-ink-secondary" role="status">{uiText("로그인 확인 중…")}</p>}
-        {state.error && <p className="mt-4 whitespace-pre-wrap break-words text-sm text-danger-ink" role="alert">{state.error}</p>}
-      </div>
-    </div>
-  )
-}
-
-function BackChevron() {
-  useUiLocale()
-  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
 }
 
 /** 접기·펼치기와 드롭다운 화살표를 하나로 — dir만 바꿔 돌려 쓴다 */
@@ -5478,49 +5216,6 @@ function AgentErrorDialog({ title, detail, onClose }: { title: string; detail: s
         </div>
         <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words p-3 text-xs text-ink-secondary">{detail}</pre>
     </DialogFrame>
-  )
-}
-
-/** 버블 텍스트를 통째로 클립보드에 넣는다 — 끌어 고르지 않고 한 번에 가져가는 길 */
-function CopyButton({ text, label, className = 'm-1.5 size-6' }: { text: string; label: string; className?: string }) {
-  useUiLocale()
-  const [done, setDone] = useState(false)
-  useEffect(() => {
-    if (!done) return
-    const timer = setTimeout(() => setDone(false), 1200)
-    return () => clearTimeout(timer)
-  }, [done])
-  if (!text.trim()) return null
-  return (
-    <button
-      type="button"
-      onClick={() => void copyText(text).then((ok) => ok && setDone(true))}
-      className={`flex shrink-0 items-center justify-center rounded text-ink-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ink ${className}`}
-      aria-label={label}
-      title={label}
-      data-tip={label}
-    >
-      {done ? <CheckGlyph /> : <CopyGlyph />}
-    </button>
-  )
-}
-
-function CopyGlyph() {
-  useUiLocale()
-  return (
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect width="13" height="13" x="9" y="9" rx="2" />
-      <path d="M5 15c-1.1 0-2-.9-2-2V5c0-1.1.9-2 2-2h8c1.1 0 2 .9 2 2" />
-    </svg>
-  )
-}
-
-function CheckGlyph() {
-  useUiLocale()
-  return (
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="m4 12 5 5L20 6" />
-    </svg>
   )
 }
 

@@ -1,15 +1,21 @@
 ---
 title: "Browser login jobs"
-description: "Defines login-job URL selection and cleanup in the same Chrome H.264/WebRTC component, account profile, and nativeBrowser permission as the internal Browser. Covers HTTP entry checks, opaque job ownership, shared-session takeover, workflow completion, and retired JPEG transport."
+description: "Defines login-job URL selection and cleanup in the same Chrome H.264/WebRTC component, account profile, and nativeBrowser permission as the internal Browser. Covers host-browser sign-in, external agent approval, HTTP entry checks, job ownership, cleanup, and retired JPEG transport."
 created: "2026-10-20"
-updated: "2026-11-06"
+updated: "2026-11-26"
 ---
 
-## Shared browser
+## Agent sign-in
 
-Login screens and the internal Browser use the same `BrowserDesktopPanel`, WebRTC peer, native input, `BrowserDesktopSession`, and Chrome runtime. `LoginDesktopViewer` is a thin embedded wrapper around that panel. It adds no image decoder, capture loop, alternate transport, or separate browser profile. The [native browser contract](browser-desktop.md) owns H.264 encoding, Chrome selection, virtual X11 isolation, input, the persistent account profile, and runtime lifetimes.
+The runtime registry chooses the user browser, host browser, ACP, or an interactive terminal for each method. See the [runtime matrix](../../../docs/configuration/agent-runtimes.md#model-and-permission-defaults-and-runtime-selection). User-browser approval uses the same CLI credential storage and can run without a host display. The host browser remains available for methods that require or explicitly allow it. [ADR 0221](../decisions/0221-agent-sign-in-in-user-browser.md) records the decision.
 
-Both entry points require the same **Browser** (`nativeBrowser`) permission in Account Management. `agent`, `git`, `filesWrite`, `desktop`, and `portPreview` do not independently grant browser access. The agent and GitHub workflows retain their own permissions for starting and inspecting their jobs; opening those jobs in Chrome additionally checks `nativeBrowser`. The general login-page API requires browser permission without requiring an agent grant. Cleanup remains available to a job's authenticated owner after browser access is revoked.
+`server/agent-auth-routes.ts` scopes each CLI job to its Mew account, workspace, project, agent tab, runtime, and method. It validates method and tab identifiers and serializes requests for the same job. Browser sign-in starts a fixed command in a hidden pane. The status endpoint returns only allowlisted HTTPS URLs and recognized one-time codes while the job runs. Status responses use `private, no-store`. For manual code entry, the matching registered method must still be running and show its authorization-code prompt. The code is sent directly to that pane. Mew stores the exit status, and the provider CLI stores its own credentials. Ending the job clears its status and closes its associated host viewer.
+
+## Shared host browser
+
+Host-browser login screens and the internal Browser use the same `BrowserDesktopPanel`, WebRTC peer, native input, `BrowserDesktopSession`, and Chrome runtime. `LoginDesktopViewer` is a thin embedded wrapper around that panel. It adds no image decoder, capture loop, alternate transport, or separate browser profile. The [native browser contract](browser-desktop.md) owns H.264 encoding, Chrome selection, virtual X11 isolation, input, the persistent account profile, and runtime lifetimes.
+
+Both host-browser entry points require the same **Browser** (`nativeBrowser`) permission in Account Management. `agent`, `git`, `filesWrite`, `desktop`, and `portPreview` do not independently grant browser access. The agent and GitHub workflows retain their own permissions for starting and inspecting their jobs; opening those jobs in Chrome additionally checks `nativeBrowser`. The general login-page API requires browser permission without requiring an agent grant. Cleanup remains available to a job's authenticated owner after browser access is revoked.
 
 The shared account profile is `DATA_DIR/browser/profiles/<sha256("browser-desktop:<account>")>`. Login cookies and ordinary browsing cookies persist in that same browser-only profile. Other accounts and the host user's personal Chrome profile use different namespaces. The old login-only profile is no longer selected; its cookies are not automatically merged or deleted. Browser permission grants ordinary host Chrome access, including native address-bar navigation under the server OS user's rights; a profile namespace does not sandbox host files or network access.
 
@@ -17,8 +23,8 @@ The shared account profile is `DATA_DIR/browser/profiles/<sha256("browser-deskto
 
 | Entry | Checks and result |
 | --- | --- |
-| `POST /api/login-desktop` | Current `nativeBrowser`; accepts a registered provider's HTTPS login/account URL and returns `{id, job, url, streamUrl}` |
-| `POST /api/agent-runtimes/:id/auth/:method/browser` | Existing `agent` and current `nativeBrowser`; selects the registered URL from the active official CLI job |
+| `POST /api/login-desktop` | Current `nativeBrowser` permission. Accepts a registered provider's HTTPS login/account URL and returns `{id, job, url, streamUrl}` |
+| `POST /api/agent-runtimes/:id/auth/:method/browser` | Existing `agent` and current `nativeBrowser`. Opens the registered URL from the active, owned CLI job when its method offers a host viewer. |
 | `POST /api/git/github-auth/:id/browser` | Existing `git` or `filesWrite`, plus current `nativeBrowser`; selects the owned GitHub device job |
 | Shared MCP authorization callback | Existing connection-job authority; checks current browser permission only when OAuth actually needs Chrome, leaving stdio and already-authenticated probes available |
 | `DELETE /api/login-desktop/:id` | Authenticated job owner; removes the binding and closes its viewer if it still owns the account browser |

@@ -15,7 +15,7 @@ const { AgentSession, disposeSession, modelsByRuntime, probeModels, reapOrphanAg
   './agentAcp.ts'
 )
 const { writeAgentDefault } = await import('./agentDefaults.ts')
-const { RUNTIMES } = await import('./agentRuntimes.ts')
+const { CODEX_BROWSER_LOGIN_METHOD_ID, RUNTIMES, RUNTIME_LOGIN_METHOD_ID } = await import('./agentRuntimes.ts')
 type AgentEvent = import('./agentAcp.ts').AgentEvent
 
 test('인증 전에 ACP가 종료되어도 등록표의 모든 로그인 방법과 표면을 내보낸다', () => {
@@ -28,14 +28,43 @@ test('인증 전에 ACP가 종료되어도 등록표의 모든 로그인 방법�
   ])
 })
 
-test('Codex 기본 OAuth는 서버 브라우저 표면을 공개한다', () => {
+test('Codex publishes device login before the host browser fallback without exposing commands', () => {
   const event = runtimeLoginAuthEvent('codex', 'not logged in')
   assert.equal(event.type, 'auth')
   if (event.type !== 'auth') return
-  assert.equal(event.methods[0]?.serverBrowser, true)
+  assert.deepEqual(event.methods.map(({ id, surface, browserTarget, serverBrowser }) => [id, surface, browserTarget, serverBrowser]), [
+    [RUNTIME_LOGIN_METHOD_ID, 'browser', 'external', false],
+    [CODEX_BROWSER_LOGIN_METHOD_ID, 'browser', 'host', true],
+  ])
+  for (const method of event.methods) assert.equal('terminal' in method, false)
 })
 
 const sdkUrl = import.meta.resolve('@agentclientprotocol/sdk')
+
+test('Codex replaces the adapter device method with the host CLI methods after ACP initializes', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-codex-auth-'))
+  const stub = path.join(dir, 'adapter.mjs')
+  fs.writeFileSync(stub, `
+import {AgentSideConnection,ndJsonStream,PROTOCOL_VERSION,RequestError} from ${JSON.stringify(sdkUrl)};
+import {Readable,Writable} from 'node:stream';
+new AgentSideConnection(() => ({
+  initialize: async () => ({protocolVersion: PROTOCOL_VERSION, authMethods: [
+    {id: 'chat-gpt-device-code', name: 'Adapter device login', _meta: {'terminal-auth': {command: 'unused', args: []}}},
+  ]}),
+  newSession: async () => { throw RequestError.authRequired() },
+}), ndJsonStream(Writable.toWeb(process.stdout), Readable.toWeb(process.stdin)));
+`)
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const session = await AgentSession.start('codex', { cmd: process.execPath, args: [stub] }, workspace)
+  t.after(() => session.disposeAndWait())
+  const events: AgentEvent[] = []
+  const detach = session.attach(event => events.push(event))
+  t.after(detach)
+  const auth = events.find(event => event.type === 'auth')
+  assert.deepEqual(auth?.methods.map(method => method.id), [RUNTIME_LOGIN_METHOD_ID, CODEX_BROWSER_LOGIN_METHOD_ID])
+  assert.deepEqual(session.terminalAuthSpec(RUNTIME_LOGIN_METHOD_ID).args, ['login', '--device-auth'])
+  assert.deepEqual(session.terminalAuthSpec(CODEX_BROWSER_LOGIN_METHOD_ID).args, ['login'])
+})
 
 test('Claude config options supply and update model, effort and permission controls', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-claude-config-'))

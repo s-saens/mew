@@ -193,6 +193,7 @@ export type AgentAuthMethod = {
   kind: 'agent' | 'api-key' | 'terminal'
   surface?: 'browser' | 'terminal'
   browserInput?: 'authorization-code'
+  browserTarget?: 'external' | 'host'
   serverBrowser?: boolean
 }
 
@@ -286,13 +287,14 @@ function recordOf(value: unknown): Record<string, unknown> | null {
 function runtimeLoginMethods(runtime: string): AuthMethodInternal[] {
   const entry = RUNTIMES[runtime]
   if (!entry) return []
-  return entry.auth.methods().map(({ id, cmd, args, env, label, name, description, surface, browserInput, serverBrowser, completionFile }) => ({
+  return entry.auth.methods().map(({ id, cmd, args, env, label, name, description, surface, browserInput, browserTarget, serverBrowser, completionFile }) => ({
     id,
     name,
     description,
     kind: 'terminal' as const,
     surface,
     browserInput,
+    browserTarget,
     serverBrowser,
     terminal: { cmd, args, env, label, completionFile },
   }))
@@ -302,8 +304,12 @@ function runtimeLoginMethods(runtime: string): AuthMethodInternal[] {
 export function runtimeLoginAuthEvent(runtime: string, error: string | null, authenticating = false): AgentEvent {
   const accessIssue = accessIssueFromError(error)
   if (accessIssue) return { type: 'error', message: error!, accessIssue }
-  const methods = runtimeLoginMethods(runtime).map(({ id, name, description, kind, surface, browserInput, serverBrowser }) => ({ id, name, description, kind, surface, browserInput, serverBrowser }))
+  const methods = runtimeLoginMethods(runtime).map(publicAuthMethod)
   return { type: 'auth', methods, authenticating, error }
+}
+
+function publicAuthMethod({ id, name, description, kind, surface, browserInput, browserTarget, serverBrowser }: AuthMethodInternal): AgentAuthMethod {
+  return { id, name, description, kind, surface, browserInput, browserTarget, serverBrowser }
 }
 
 /**
@@ -669,7 +675,7 @@ export class AgentSession {
   }
 
   #publicAuthMethods(): AgentAuthMethod[] {
-    return this.#authMethods.map(({ id, name, description, kind, surface, browserInput, serverBrowser }) => ({ id, name, description, kind, surface, browserInput, serverBrowser }))
+    return this.#authMethods.map(publicAuthMethod)
   }
 
   #authEvent(): AgentEvent {

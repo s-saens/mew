@@ -101,7 +101,7 @@ import {
   resolveExistingPath,
   writeExternalFile,
 } from './fsBrowse.ts'
-import { createLoginDesktopAuthSession, createLoginDesktopRoutes, closeLoginDesktopJob } from './login-desktop.ts'
+import { createLoginDesktopRoutes } from './login-desktop.ts'
 import { createTodo, deleteTodo, listTodos, TodoError, updateTodo, type TodoChange } from './todos.ts'
 import { currentWorkspace, switchDocsRoot, switchWorkspace, switchWorktree, WorkspaceError } from './workspace.ts'
 import { collectSystemStats } from './sysStats.ts'
@@ -118,10 +118,8 @@ import { AgentSetError, readSets, writeSets } from './agentSets.ts'
 import { readTaskBindings, writeTaskBindings } from './agent-task-bindings.ts'
 import { GitAiCommitStore } from './git-ai-commit.ts'
 import { createGitAiCommitRouter } from './git-ai-commit-routes.ts'
-import { acpRuntimeList, agentSetRuntimeList, isRuntime, probeModels, thinkingByRuntime } from './agentAcp.ts'
-import { isRuntimeLoginMethod, runtimeLoginSpec } from './agentRuntimes.ts'
-import { terminalAuthFromHost } from './agentHost.ts'
-import { authFailureMessageFromOutput, browserLoginDetailsFromOutput, prepareAgentAuthTerminal, readAgentAuthTerminalStatus } from './agentAuthTerminal.ts'
+import { acpRuntimeList, agentSetRuntimeList, probeModels, thinkingByRuntime } from './agentAcp.ts'
+import { createAgentAuthRouter } from './agent-auth-routes.ts'
 import { resolveWorkspaceLink } from './workspaceLinks.ts'
 import { installRuntime, logoutRuntime, runtimeInstallResult, runtimeStatusesAsync, RuntimeInstallError, uninstallRuntime } from './agentRuntimeInstall.ts'
 import { readRuntimeAccount } from './agentAccount.ts'
@@ -187,7 +185,6 @@ function commandButtonStates(project: string, directory: string, buttons: Return
   })
 }
 
-const AGENT_TAB_ID = /^[A-Za-z0-9_-]{1,64}$/
 const ANCHOR_PREVIEW_MIN_BYTES = 512 * 1024
 const DEFAULT_ANCHOR_CHUNK_LINES = 400
 const MAX_ANCHOR_CHUNK_LINES = 2_000
@@ -2414,138 +2411,7 @@ export function createApiApp() {
     try { res.json(await logoutRuntime(String(req.params.id))) } catch (err) { handleError(res, err) }
   })
 
-  // terminal auth는 사용자가 브라우저 안 tmux에서 직접 조작한다. 요청은 런타임·탭·노출된 method id만
-  // 받고, 실제 실행 파일·인자는 ACP 세션 또는 런타임 등록표가 보관한 고정 spec에서 꺼낸다.
-  app.post('/agent-runtimes/:id/auth/:method/run', requireFeature('agent'), async (req, res) => {
-    try {
-      const id = String(req.params.id)
-      const methodId = String(req.params.method)
-      const tab = typeof req.body?.tab === 'string' ? req.body.tab : ''
-      const cwd = resolveAgentCwd(req.body?.cwd ?? '', workspacePaths.root)
-      if (!isRuntime(id) || !AGENT_TAB_ID.test(tab) || !methodId || methodId.length > 100) {
-        res.status(400).json({ error: '로그인 요청이 올바르지 않습니다' })
-        return
-      }
-      const spec = await terminalAuthFromHost(id, tab, cwd, methodId)
-      const session = commandSessionName('agent-auth', `${id}:${tab}:${methodId}`)
-      let running = (await tmuxManager.list()).some((item) => item.name === session)
-      const previous = readAgentAuthTerminalStatus(id, tab, methodId, running, spec.completionFile)
-      if (!running || previous.state !== 'running') {
-        // 끝난 로그인 셸을 재사용하면 capture-pane에 남은 만료 URL을 새 로그인 주소로 오인한다.
-        // 실패·성공한 세션은 새로 만들어 상태 파일과 화면 출력을 함께 초기화한다.
-        if (running) await tmuxManager.kill(session)
-        const command = prepareAgentAuthTerminal(id, tab, methodId, spec)
-        await tmuxManager.runCommand(session, command, workspacePaths.root)
-        running = true
-      }
-      const status = readAgentAuthTerminalStatus(id, tab, methodId, running, spec.completionFile)
-      res.json({ ok: true, session, label: spec.label, running, ...status })
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
-      res.status(400).json({ error: message })
-    }
-  })
-
-  app.get('/agent-runtimes/:id/auth/:method/status', requireFeature('agent'), async (req, res) => {
-    try {
-      const id = String(req.params.id)
-      const methodId = String(req.params.method)
-      const tab = typeof req.query.tab === 'string' ? req.query.tab : ''
-      if (!isRuntime(id) || !AGENT_TAB_ID.test(tab) || !methodId || methodId.length > 100) {
-        res.status(400).json({ error: '로그인 상태 요청이 올바르지 않습니다' })
-        return
-      }
-      const session = commandSessionName('agent-auth', `${id}:${tab}:${methodId}`)
-      const running = (await tmuxManager.list()).some((item) => item.name === session)
-      const registered = isRuntimeLoginMethod(id, methodId) ? runtimeLoginSpec(id, methodId) : null
-      const status = readAgentAuthTerminalStatus(id, tab, methodId, running, registered?.completionFile)
-      if (registered?.surface === 'browser' && ['succeeded', 'failed', 'interrupted'].includes(status.state)) {
-        await closeLoginDesktopJob(authOf(req).email ?? '', session)
-      }
-      const output = running ? await tmuxManager.capture(session, 120) : ''
-      const details = registered?.surface === 'browser' && registered.verificationHosts
-        ? browserLoginDetailsFromOutput(output, registered.verificationHosts)
-        : { verificationUrl: null, verificationCode: null }
-      // 수동 승인 코드는 pane에 echo될 수 있다. 그 작업은 원문에서 실패 한 줄도 브라우저로 돌려주지 않는다.
-      const errorMessage = status.state === 'failed' && !registered?.browserInput ? authFailureMessageFromOutput(output) : null
-      res.json({ ...status, ...details, errorMessage })
-    } catch (err) {
-      handleError(res, err)
-    }
-  })
-
-  app.post('/agent-runtimes/:id/auth/:method/browser', requireFeature('agent'), requireFeature('nativeBrowser'), async (req, res) => {
-    try {
-      const id = String(req.params.id)
-      const methodId = String(req.params.method)
-      const tab = typeof req.body?.tab === 'string' ? req.body.tab : ''
-      if (!isRuntime(id) || !AGENT_TAB_ID.test(tab) || !methodId || methodId.length > 100) {
-        res.status(400).json({ error: '로그인 브라우저 요청이 올바르지 않습니다' })
-        return
-      }
-      const registered = isRuntimeLoginMethod(id, methodId) ? runtimeLoginSpec(id, methodId) : null
-      if (registered?.surface !== 'browser' || !registered.verificationHosts) {
-        res.status(400).json({ error: '이 로그인 방법은 로그인 화면을 사용하지 않습니다' })
-        return
-      }
-      const session = commandSessionName('agent-auth', `${id}:${tab}:${methodId}`)
-      const running = (await tmuxManager.list()).some((item) => item.name === session)
-      if (!running) {
-        res.status(409).json({ error: '진행 중인 로그인 작업이 없습니다' })
-        return
-      }
-      const output = await tmuxManager.capture(session, 120)
-      const details = browserLoginDetailsFromOutput(output, registered.verificationHosts)
-      if (!details.verificationUrl) {
-        res.status(409).json({ error: '로그인 링크가 아직 준비되지 않았습니다' })
-        return
-      }
-      res.json({
-        url: details.verificationUrl,
-        streamUrl: await createLoginDesktopAuthSession(authOf(req).email ?? '', session, details.verificationUrl),
-      })
-    } catch (err) {
-      handleError(res, err)
-    }
-  })
-
-  // 브라우저 OAuth가 돌려준 일회용 코드를 해당 고정 로그인 작업의 TTY에만 전달한다.
-  // 값은 상태 파일·로그·이벤트·전사 어느 곳에도 저장하지 않는다.
-  app.post('/agent-runtimes/:id/auth/:method/input', requireFeature('agent'), async (req, res) => {
-    try {
-      const id = String(req.params.id)
-      const methodId = String(req.params.method)
-      const tab = typeof req.body?.tab === 'string' ? req.body.tab : ''
-      const input = typeof req.body?.input === 'string' ? req.body.input.trim() : ''
-      if (!isRuntime(id) || !AGENT_TAB_ID.test(tab) || !methodId || methodId.length > 100) {
-        res.status(400).json({ error: '로그인 입력 요청이 올바르지 않습니다' })
-        return
-      }
-      const registered = isRuntimeLoginMethod(id, methodId) ? runtimeLoginSpec(id, methodId) : null
-      if (registered?.surface !== 'browser' || registered.browserInput !== 'authorization-code') {
-        res.status(400).json({ error: '이 로그인 방법은 브라우저 입력을 받지 않습니다' })
-        return
-      }
-      const hasControlCharacter = [...input].some((character) => {
-        const code = character.charCodeAt(0)
-        return code < 32 || code === 127
-      })
-      if (!input || input.length > 4096 || hasControlCharacter) {
-        res.status(400).json({ error: '올바른 인증 코드를 입력하세요' })
-        return
-      }
-      const session = commandSessionName('agent-auth', `${id}:${tab}:${methodId}`)
-      const running = (await tmuxManager.list()).some((item) => item.name === session)
-      if (!running) {
-        res.status(409).json({ error: '진행 중인 로그인 작업이 없습니다' })
-        return
-      }
-      await tmuxManager.sendInput(session, input)
-      res.json({ ok: true })
-    } catch (err) {
-      handleError(res, err)
-    }
-  })
+  app.use('/agent-runtimes', createAgentAuthRouter(tmuxManager))
 
   // 에이전트 창에서 고른 모델·권한을 런타임별 기본값으로 영속화한다. 저장 위치는 DATA_DIR이고,
   // 다음 session/new·session/load부터 공통 AgentSession 경로가 적용한다.

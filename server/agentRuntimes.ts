@@ -38,6 +38,7 @@ const runtimeCommandNames: Readonly<Record<string, string>> = {
 
 /** ACP가 인증 전에 뜨지 못해도 브라우저 터미널에서 실행할 수 있는 공통 로그인 method id. */
 export const RUNTIME_LOGIN_METHOD_ID = 'mew-runtime-login'
+export const CODEX_BROWSER_LOGIN_METHOD_ID = 'mew-codex-browser-login'
 /** Kimi Code의 글로벌(.ai) OAuth는 기본 mainland-cn(.com) 로그인과 별도 리전으로 실행한다. */
 export const KIMI_GLOBAL_LOGIN_METHOD_ID = 'mew-kimi-global-login'
 export const CLAUDE_CONSOLE_LOGIN_METHOD_ID = 'mew-claude-console-login'
@@ -62,7 +63,9 @@ export interface RuntimeLoginSpec extends SpawnSpec {
   label: string
   surface: 'browser' | 'terminal'
   verificationHosts?: string[]
-  /** browser 표면은 공통 내부 서버 브라우저를 사용한다. */
+  /** Browser the user should open first. */
+  browserTarget?: 'external' | 'host'
+  /** Whether this method also supports the shared host browser. */
   serverBrowser?: boolean
   /** 브라우저 승인 뒤 CLI가 돌려받아야 하는 짧은 일회용 입력. */
   browserInput?: 'authorization-code'
@@ -401,13 +404,19 @@ const login = (
   args: string[],
   name: string,
   description: string,
-  label = name,
-  surface: RuntimeLoginSpec['surface'] = 'terminal',
-  verificationHosts?: string[],
-  browserInput?: RuntimeLoginSpec['browserInput'],
-  completionFile?: string,
-  acpMethodId?: string,
-): RuntimeLoginSpec => ({ id, cmd: spec.cmd, args, env: spec.env, name, description, label, surface, verificationHosts, serverBrowser: surface === 'browser', browserInput, completionFile, acpMethodId })
+  browser?: Required<Pick<RuntimeLoginSpec, 'verificationHosts' | 'browserTarget' | 'serverBrowser'>> & Pick<RuntimeLoginSpec, 'browserInput'>,
+): RuntimeLoginSpec => ({
+  id,
+  cmd: spec.cmd,
+  args,
+  env: spec.env,
+  name,
+  description,
+  label: name,
+  surface: browser ? 'browser' : 'terminal',
+  serverBrowser: false,
+  ...browser,
+})
 
 export const RUNTIMES: Record<string, AgentRuntime> = {
   claude: {
@@ -419,8 +428,12 @@ export const RUNTIMES: Record<string, AgentRuntime> = {
       methods: () => {
         const method = (id: string, kind: '--claudeai' | '--console', name: string, description: string) => {
           const spec = claudeCliSpec(['auth', 'login', kind])
-          return login(id, { ...spec, env: { ...spec.env, NO_BROWSER: '1' } }, spec.args, name, description,
-            undefined, 'browser', ['claude.ai', 'claude.com', 'platform.claude.com', 'console.anthropic.com'], 'authorization-code')
+          return login(id, { ...spec, env: { ...spec.env, NO_BROWSER: '1' } }, spec.args, name, description, {
+            verificationHosts: ['claude.ai', 'claude.com', 'platform.claude.com', 'console.anthropic.com'],
+            browserTarget: 'external',
+            serverBrowser: true,
+            browserInput: 'authorization-code',
+          })
         }
         return [
           method(RUNTIME_LOGIN_METHOD_ID, '--claudeai', 'Claude 계정으로 로그인', '공식 Claude 로그인에서 본인 계정으로 인증합니다.'),
@@ -437,17 +450,25 @@ export const RUNTIMES: Record<string, AgentRuntime> = {
     install: () => npmAgentInstallSpec('codex'),
     logout: () => ({ cmd: hostCodexCliCommand(), args: ['logout'] }),
     auth: {
-      methods: () => [login(
-        RUNTIME_LOGIN_METHOD_ID,
-        { cmd: hostCodexCliCommand(), args: [], env: codexSpawnSpec().env },
-        ['login'],
-        'Codex 로그인',
-        '내장 브라우저에서 ChatGPT OAuth를 완료합니다.',
-        undefined,
-        'browser',
-        ['auth.openai.com'],
-      )],
-      // ACP의 device-code 항목은 기본 OAuth 작업 하나로 치환한다.
+      methods: () => {
+        const spec = { cmd: hostCodexCliCommand(), args: [], env: codexSpawnSpec().env }
+        const verificationHosts = ['auth.openai.com']
+        return [
+          login(
+            RUNTIME_LOGIN_METHOD_ID, spec, ['login', '--device-auth'],
+            'ChatGPT 기기 코드로 로그인',
+            'ChatGPT에서 기기 코드 로그인을 허용한 뒤 내 브라우저에서 승인합니다.',
+            { verificationHosts, browserTarget: 'external', serverBrowser: false },
+          ),
+          login(
+            CODEX_BROWSER_LOGIN_METHOD_ID, spec, ['login'],
+            '서버 브라우저로 Codex 로그인',
+            '기기 코드 로그인을 사용할 수 없을 때 선택하세요.',
+            { verificationHosts, browserTarget: 'host', serverBrowser: true },
+          ),
+        ]
+      },
+      // Keep both login methods on the configured host CLI.
       replaceMethodIds: ['chat-gpt-device-code'],
     },
   },
@@ -471,20 +492,16 @@ export const RUNTIMES: Record<string, AgentRuntime> = {
           kimiSpawnSpec(),
           ['login'],
           'Kimi Code 로그인 (.com)',
-          '내장 브라우저에서 Kimi.com 기기 코드 로그인을 진행합니다.',
-          undefined,
-          'browser',
-          ['auth.kimi.com', 'kimi.com', 'www.kimi.com'],
+          '내 브라우저에서 Kimi.com 기기 코드 로그인을 완료합니다.',
+          { verificationHosts: ['auth.kimi.com', 'kimi.com', 'www.kimi.com'], browserTarget: 'external', serverBrowser: false },
         ),
         login(
           KIMI_GLOBAL_LOGIN_METHOD_ID,
           kimiSpawnSpec(),
           ['login', '--region', 'global'],
           'Kimi Code 로그인 (.ai)',
-          '내장 브라우저에서 Kimi.ai 글로벌 기기 코드 로그인을 진행합니다.',
-          undefined,
-          'browser',
-          ['auth.kimi.ai', 'kimi.ai', 'www.kimi.ai'],
+          '내 브라우저에서 Kimi.ai 글로벌 기기 코드 로그인을 완료합니다.',
+          { verificationHosts: ['auth.kimi.ai', 'kimi.ai', 'www.kimi.ai'], browserTarget: 'external', serverBrowser: false },
         ),
       ],
       replaceMethodIds: ['login'],
@@ -526,10 +543,8 @@ export const RUNTIMES: Record<string, AgentRuntime> = {
         cursorSpawnSpec(),
         ['login'],
         'Cursor CLI 로그인',
-        '내장 브라우저에서 Cursor 계정으로 로그인합니다.',
-        undefined,
-        'browser',
-        ['cursor.com', 'www.cursor.com'],
+        '내 브라우저에서 Cursor 계정으로 로그인합니다.',
+        { verificationHosts: ['cursor.com', 'www.cursor.com'], browserTarget: 'external', serverBrowser: false },
       )],
       replaceMethodIds: ['cursor_login'],
     },

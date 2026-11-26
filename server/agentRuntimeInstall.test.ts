@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { installRuntime, runtimeStatuses, RuntimeInstallError } from './agentRuntimeInstall.ts'
-import { CLAUDE_CONSOLE_LOGIN_METHOD_ID, KIMI_GLOBAL_LOGIN_METHOD_ID, RUNTIMES, RUNTIME_LOGIN_METHOD_ID, resolvedTerminalSpec, runtimeLoginSpec } from './agentRuntimes.ts'
+import { CLAUDE_CONSOLE_LOGIN_METHOD_ID, CODEX_BROWSER_LOGIN_METHOD_ID, KIMI_GLOBAL_LOGIN_METHOD_ID, RUNTIMES, RUNTIME_LOGIN_METHOD_ID, resolvedTerminalSpec, runtimeLoginSpec } from './agentRuntimes.ts'
 
 test('런타임 상태는 서버 등록표 전체를 설치 여부와 함께 내려준다', () => {
   const statuses = runtimeStatuses()
@@ -42,13 +42,14 @@ test('등록된 런타임은 표면별로 공식 CLI 또는 고정 ACP 인증 �
     assert.equal(RUNTIMES.tmux.surface, 'terminal')
     assert.equal(RUNTIMES.tmux.terminalLaunch, 'shell')
     assert.equal(path.basename(resolvedTerminalSpec('tmux')?.cmd ?? ''), 'tmux')
-    assert.deepEqual(runtimeLoginSpec('codex').args, ['login'])
+    assert.deepEqual(runtimeLoginSpec('codex').args, ['login', '--device-auth'])
+    assert.deepEqual(runtimeLoginSpec('codex', CODEX_BROWSER_LOGIN_METHOD_ID).args, ['login'])
     const codexCli = RUNTIMES.codex.spec?.().env?.CODEX_PATH
     assert.ok(codexCli && path.isAbsolute(codexCli))
     assert.equal(codexCli.includes('/mew/node_modules/'), false)
     assert.equal(runtimeLoginSpec('codex').cmd, codexCli)
+    assert.equal(runtimeLoginSpec('codex', CODEX_BROWSER_LOGIN_METHOD_ID).cmd, codexCli)
     assert.equal(RUNTIMES.codex.logout?.().cmd, codexCli)
-    assert.equal(runtimeLoginSpec('codex').serverBrowser, true)
     assert.equal(runtimeLoginSpec('codex').surface, 'browser')
     assert.deepEqual(runtimeLoginSpec('codex').verificationHosts, ['auth.openai.com'])
     assert.deepEqual(runtimeLoginSpec('hermes').args, ['acp', '--setup'])
@@ -82,6 +83,7 @@ test('Codex ACP 엔진과 인증은 같은 호스트 CLI override를 쓴다', ()
   try {
     assert.equal(RUNTIMES.codex.spec?.().env?.CODEX_PATH, '/opt/codex/bin/codex')
     assert.equal(runtimeLoginSpec('codex').cmd, '/opt/codex/bin/codex')
+    assert.equal(runtimeLoginSpec('codex', CODEX_BROWSER_LOGIN_METHOD_ID).cmd, '/opt/codex/bin/codex')
     assert.equal(RUNTIMES.codex.logout?.().cmd, '/opt/codex/bin/codex')
   } finally {
     if (previous === undefined) delete process.env.MEW_AGENT_CODEX_CLI_CMD
@@ -128,15 +130,17 @@ test('ACP 런타임 인증 방법 id는 각각 고유하고 browser 표면은 ho
   }
 })
 
-// Browser authentication is a registry invariant, including newly added methods.
-test('모든 browser 인증은 내부 서버 브라우저를 선언하고 초기 URL 호스트를 검증한다', () => {
-  const browserMethods = Object.values(RUNTIMES).flatMap((runtime) => runtime.auth?.methods().filter((method) => method.surface === 'browser').map((method) => ({ runtime: runtime.id, method })) ?? [])
-  assert.deepEqual(browserMethods.map(({ runtime, method }) => `${runtime}:${method.id}`), [
-    `claude:${RUNTIME_LOGIN_METHOD_ID}`, `claude:${CLAUDE_CONSOLE_LOGIN_METHOD_ID}`,
-    `codex:${RUNTIME_LOGIN_METHOD_ID}`, `kimi:${RUNTIME_LOGIN_METHOD_ID}`, `kimi:${KIMI_GLOBAL_LOGIN_METHOD_ID}`, `cursor:${RUNTIME_LOGIN_METHOD_ID}`,
+test('browser sign-in declares the default browser and any host fallback per method', () => {
+  const browserMethods = Object.values(RUNTIMES).flatMap((runtime) => runtime.auth.methods()
+    .filter((method) => method.surface === 'browser')
+    .map(({ id, browserTarget, serverBrowser, browserInput }) => [runtime.id, id, browserTarget, serverBrowser, browserInput]))
+  assert.deepEqual(browserMethods, [
+    ['claude', RUNTIME_LOGIN_METHOD_ID, 'external', true, 'authorization-code'],
+    ['claude', CLAUDE_CONSOLE_LOGIN_METHOD_ID, 'external', true, 'authorization-code'],
+    ['codex', RUNTIME_LOGIN_METHOD_ID, 'external', false, undefined],
+    ['codex', CODEX_BROWSER_LOGIN_METHOD_ID, 'host', true, undefined],
+    ['kimi', RUNTIME_LOGIN_METHOD_ID, 'external', false, undefined],
+    ['kimi', KIMI_GLOBAL_LOGIN_METHOD_ID, 'external', false, undefined],
+    ['cursor', RUNTIME_LOGIN_METHOD_ID, 'external', false, undefined],
   ])
-  for (const { method } of browserMethods) {
-    assert.equal(method.serverBrowser, true)
-    assert.ok(method.verificationHosts?.length)
-  }
 })

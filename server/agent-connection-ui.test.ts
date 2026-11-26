@@ -16,7 +16,7 @@ async function composerValue(input: Locator): Promise<string> {
 
 for (const mode of ['reply', 'sign-in', 'connection']) test(mode === 'reply'
   ? 'agent reply previews preserve the draft and send a compact reference that opens the original bubble'
-  : mode === 'sign-in' ? 'agent browser sign-in allows retry after repeated status errors'
+  : mode === 'sign-in' ? 'agent browser sign-in supports retry, external approval, code entry, and cancellation'
     : 'agent loading and clear feedback cover connection, history and startup queues, preserve drafts and respect reduced motion', { timeout: 60_000 }, async () => {
   const replyOnly = mode === 'reply'
   const source = `import React from '${root}/node_modules/react/index.js';
@@ -72,7 +72,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
-  const content = (await Promise.all(['src/components/AgentPanel.tsx', 'src/components/agent-reply-preview.tsx', 'src/components/MentionTextarea.tsx', 'src/components/DockWorkspace.tsx', 'packages/ui/src/panel-notice.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
+  const content = (await Promise.all(['src/components/AgentPanel.tsx', 'src/components/agent-auth-panel.tsx', 'src/components/agent-reply-preview.tsx', 'src/components/MentionTextarea.tsx', 'src/components/DockWorkspace.tsx', 'packages/ui/src/panel-notice.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
     + await fs.readFile(`${root}/packages/ui/src/loading-indicator.css`, 'utf8')
   const browser = await connectTestBrowser()
@@ -94,6 +94,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       let failCommands = false
       let signInStarts = 0
       let failedStatusChecks = 0
+      let cancelledSignIns = 0
+      let hostBrowserRequests = 0
+      let manualPromptReady = false
+      let submittedCode: string | undefined
       let releaseTabs!: () => void
       const tabsReady = new Promise<void>(resolve => { releaseTabs = resolve })
       await page.route('http://mew-connection.test/**', async route => {
@@ -103,6 +107,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         if (pathname === '/api/user-ui/agent-tabs') await tabsReady
         if (pathname === '/api/user-ui/agent-tabs') return route.fulfill({ json: { state: { tabs: (fresh ? ['fresh'] : ['first', 'second']).map(id => ({ id, label: id, renamed: true, runtime: 'codex', cwd: '/workspace', ...(!fresh ? { sessionIds: { [JSON.stringify(['codex', '/workspace'])]: id } } : {}) })), activeId: fresh ? 'fresh' : 'first' }, claims: [] } })
         if (pathname === '/api/agent/commands' && failCommands) return route.abort()
+        if (/^\/api\/agent-runtimes\/codex\/auth\/(browser|manual)-fixture\/run$/.test(pathname) && route.request().method() === 'DELETE') {
+          cancelledSignIns += 1
+          return route.fulfill({ json: { ok: true } })
+        }
         if (pathname === '/api/agent-runtimes/codex/auth/browser-fixture/run') {
           signInStarts += 1
           return route.fulfill({ json: { session: 'fixture-sign-in', label: 'Sign-in', state: 'running' } })
@@ -112,7 +120,28 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
             failedStatusChecks += 1
             return route.fulfill({ status: 503, json: { error: 'Temporarily unavailable' } })
           }
-          return route.fulfill({ json: { state: 'failed', exitCode: 1, errorMessage: 'Provider refused the sign-in' } })
+          if (signInStarts === 2) return route.fulfill({ json: { state: 'failed', exitCode: 1, errorMessage: 'Provider refused the sign-in' } })
+          return route.fulfill({ json: {
+            state: 'running', browserTarget: 'external', verificationUrl: 'https://auth.openai.com/codex/device',
+            verificationCode: 'ABCD-EFGHI',
+          } })
+        }
+        if (pathname === '/api/agent-runtimes/codex/auth/manual-fixture/run') {
+          return route.fulfill({ json: { session: 'fixture-manual', label: 'Manual code', state: 'running' } })
+        }
+        if (pathname === '/api/agent-runtimes/codex/auth/manual-fixture/status') {
+          return route.fulfill({ json: submittedCode ? { state: 'succeeded' } : {
+            state: 'running', browserTarget: 'external', verificationUrl: 'https://claude.ai/oauth/authorize?state=fixture',
+            acceptsCode: manualPromptReady,
+          } })
+        }
+        if (pathname === '/api/agent-runtimes/codex/auth/manual-fixture/input') {
+          submittedCode = route.request().postDataJSON().input
+          return route.fulfill({ json: { ok: true } })
+        }
+        if (pathname.endsWith('/browser')) {
+          hostBrowserRequests += 1
+          return route.fulfill({ status: 403, json: { error: 'Server browser unavailable' } })
         }
         if (pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
         if (pathname === '/api/projects') return route.fulfill({ json: [] })
@@ -129,7 +158,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       if (mode === 'sign-in') {
         await page.waitForFunction('!!window.sockets.first')
         await page.evaluate(`window.sockets.first.open(false);
-          window.sockets.first.emit({type:'auth',methods:[{id:'browser-fixture',name:'Device login',kind:'terminal',surface:'browser'}],authenticating:false,error:null})`)
+          window.sockets.first.emit({type:'auth',methods:[
+            {id:'browser-fixture',name:'Device login',kind:'terminal',surface:'browser',browserTarget:'external'},
+            {id:'manual-fixture',name:'Manual code login',kind:'terminal',surface:'browser',browserTarget:'external',serverBrowser:true,browserInput:'authorization-code'},
+          ],authenticating:false,error:null})`)
         const login = page.getByRole('button', { name: 'Device login' })
         await login.click()
         await page.getByText('로그인 준비 중…').waitFor()
@@ -141,6 +173,34 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         await page.getByText('Provider refused the sign-in').waitFor()
         assert.equal(signInStarts, 2)
         assert.equal(await login.isEnabled(), true)
+        await login.click()
+        const external = page.getByRole('link', { name: '내 브라우저에서 로그인' })
+        await external.waitFor()
+        assert.equal(await external.getAttribute('href'), 'https://auth.openai.com/codex/device')
+        assert.equal(await external.getAttribute('target'), '_blank')
+        assert.equal(await external.getAttribute('rel'), 'noopener noreferrer')
+        assert.equal(await page.getByText('ABCD-EFGHI', { exact: true }).isVisible(), true)
+        assert.equal(await page.getByRole('button', { name: '서버 브라우저에서 로그인' }).count(), 0)
+        assert.equal(hostBrowserRequests, 0)
+        await page.getByRole('button', { name: '로그인 취소' }).click()
+        await external.waitFor({ state: 'detached' })
+        assert.equal(cancelledSignIns, 1)
+
+        await page.getByRole('button', { name: 'Manual code login' }).click()
+        await external.waitFor()
+        assert.equal(await page.getByLabel('브라우저에 표시된 인증 코드').count(), 0)
+        assert.equal(hostBrowserRequests, 0)
+        await page.getByRole('button', { name: '서버 브라우저에서 로그인' }).click()
+        await page.getByText('Server browser unavailable').waitFor()
+        assert.equal(hostBrowserRequests, 1)
+        manualPromptReady = true
+        await page.getByLabel('브라우저에 표시된 인증 코드').fill('fixture-manual-code#state')
+        await page.getByRole('button', { name: '코드 전송' }).click()
+        await page.waitForFunction("window.messages.some(message => message.type === 'retry_auth' && message.methodId === 'manual-fixture')")
+        assert.equal(submittedCode, 'fixture-manual-code#state')
+        await external.waitFor({ state: 'detached' })
+        assert.equal(await page.getByLabel('브라우저에 표시된 인증 코드').count(), 0)
+        assert.equal(await page.evaluate("window.messages.filter(message => message.type === 'retry_auth').length"), 1)
         await page.close()
         continue
       }

@@ -44,21 +44,28 @@ export function browserLoginDetailsFromOutput(output: string, verificationHosts:
   }
   for (const raw of plain.match(/https:\/\/[^\s<>"']+/g) ?? []) {
     if (verificationUrl) break
+    if (raw.length > 8192) continue
     try {
       const url = new URL(raw.replace(/[),.;\]]+$/, ''))
-      if (allowed.has(url.hostname.toLowerCase())) verificationUrl = url.toString()
+      if (!url.username && !url.password && !url.port && allowed.has(url.hostname.toLowerCase())) verificationUrl = url.toString()
     } catch { /* 다음 URL 후보 */ }
   }
-  let verificationCode: string | null = null
-  if (verificationUrl) {
-    try { verificationCode = new URL(verificationUrl).searchParams.get('user_code') } catch { /* 이미 URL 검증을 통과했다 */ }
-  }
-  verificationCode ??= plain.match(/(?:one[- ]time|device|verification|user)\s+code(?:\s+is)?\s*[:\n]\s*([A-Z0-9]{4}(?:-[A-Z0-9]{4})?)/i)?.[1]?.toUpperCase() ?? null
+  if (!verificationUrl) return { verificationUrl: null, verificationCode: null }
+  const url = new URL(verificationUrl)
+  const queryCode = url.searchParams.get('user_code')
+  const printedCode = plain.match(/(?:one[- ]time|device|verification|user)\s+code(?:\s+is)?(?:[ \t]+\(expires in [^\r\n()]+\))?[ \t]*[:\r\n]+\s*([A-Z0-9]{4}(?:-[A-Z0-9]{4,5})?)(?=\s|$)/i)?.[1]
+  const verificationCode = queryCode && /^[A-Z0-9]{4}(?:-[A-Z0-9]{4,5})?$/i.test(queryCode)
+    ? queryCode
+    : printedCode?.toUpperCase() ?? null
   return { verificationUrl, verificationCode }
 }
 
 export function browserLoginUrlFromOutput(output: string, verificationHosts: readonly string[]): string | null {
   return browserLoginDetailsFromOutput(output, verificationHosts).verificationUrl
+}
+
+export function authorizationCodePromptReady(output: string): boolean {
+  return /(?:^|\r?\n)\s*Paste code here if prompted\s*[>:]?[ \t]*$/i.test(plainOutput(output).trimEnd())
 }
 
 /** 브라우저형 인증에서 터미널을 안 열어도 알 수 있게, 비밀값을 제거한 실패 한 줄만 돌려준다. */
@@ -67,11 +74,11 @@ export function authFailureMessageFromOutput(output: string): string | null {
   const candidate = lines.reverse().find((line) => /\b(?:error|failed|failure|denied|expired|cancelled|canceled|timed? out)\b/i.test(line))
   if (!candidate) return null
   return candidate
-    .replaceAll(/https:\/\/[^\s<>"']+/g, '[인증 URL]')
+    .replaceAll(/https?:\/\/[^\s<>"']+/g, '[인증 URL]')
     .replaceAll(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer [비밀값]')
     .replaceAll(/((?:api[-_ ]?key|access[-_ ]?token|refresh[-_ ]?token|token|secret|code)\s*["']?\s*[:=]\s*["']?)[^\s,"';}]+/gi, '$1[비밀값]')
     .replaceAll(/\b(?:sk|key|token|secret|code)[-_A-Za-z0-9]{8,}\b/gi, '[비밀값]')
-    .replaceAll(/\b[A-Z0-9]{4}-[A-Z0-9]{4}\b/g, '[일회용 코드]')
+    .replaceAll(/\b[A-Z0-9]{4}-[A-Z0-9]{4,5}\b/g, '[일회용 코드]')
     .slice(0, 300)
 }
 
@@ -90,6 +97,11 @@ function filesFor(runtime: string, tab: string, methodId: string) {
 
 type CompletionStamp = { mtimeMs: number; ctimeMs: number; size: number } | null
 
+export function clearAgentAuthTerminalStatus(runtime: string, tab: string, methodId: string): void {
+  const files = filesFor(runtime, tab, methodId)
+  for (const file of Object.values(files)) fs.rmSync(file, { force: true })
+}
+
 function completionStamp(file: string): CompletionStamp {
   try {
     const stat = fs.statSync(file)
@@ -105,16 +117,18 @@ export function prepareAgentAuthTerminal(
   tab: string,
   methodId: string,
   spec: TerminalAuthSpec,
+  retainOutput = false,
 ): string {
   protectDirectory(STATUS_DIR)
   const files = filesFor(runtime, tab, methodId)
-  fs.rmSync(files.status, { force: true })
-  fs.rmSync(files.temporary, { force: true })
-  fs.rmSync(files.completionBaseline, { force: true })
+  clearAgentAuthTerminalStatus(runtime, tab, methodId)
   if (spec.completionFile) {
     fs.writeFileSync(files.completionBaseline, JSON.stringify(completionStamp(spec.completionFile)), { mode: 0o600 })
   }
-  if (process.platform === 'win32') return windowsAuthCommand(spawnSpecCommand(spec), files.temporary, files.status)
+  if (process.platform === 'win32') {
+    const command = windowsAuthCommand(spawnSpecCommand(spec), files.temporary, files.status)
+    return retainOutput ? command + '; Start-Sleep -Seconds 60' : command
+  }
   // 로그인 명령은 TTY를 그대로 물려받은 subshell에서 돈다. Ctrl-C/실패도 부모 셸이 exit code를 기록한다.
   return [
     `(${spawnSpecCommand(spec)})`,
@@ -122,6 +136,8 @@ export function prepareAgentAuthTerminal(
     'umask 077',
     `printf '%s\\n' "$mew_auth_exit" > ${shellArg(files.temporary)}`,
     `mv -f ${shellArg(files.temporary)} ${shellArg(files.status)}`,
+    // A fixed pane can retain failure output briefly without ever starting an interactive shell.
+    ...(retainOutput ? ['exec sleep 60'] : []),
   ].join('; ')
 }
 

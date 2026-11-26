@@ -282,6 +282,8 @@ export interface AgentAuthTerminalStatus {
   verificationUrl: string | null
   verificationCode: string | null
   errorMessage: string | null
+  browserTarget?: 'external' | 'host'
+  acceptsCode?: boolean
 }
 
 export interface AgentRuntimeDefault {
@@ -1258,6 +1260,14 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
       .then(({ session, label, running, state, exitCode }) => ({ session, label, running, state, exitCode }))
   }
 
+  function cancelAgentAuthTerminal(runtime: string, tab: string, methodId: string): Promise<{ ok: true }> {
+    return mewFetch(`/api/agent-runtimes/${encodeURIComponent(runtime)}/auth/${encodeURIComponent(methodId)}/run`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tab }),
+    }).then(json<{ ok: true }>)
+  }
+
   function fetchAgentAuthTerminalStatus(
     runtime: string,
     tab: string,
@@ -2230,6 +2240,7 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     deleteAgentRuntimeSetting,
     fetchAgentRuntimeAccount,
     runAgentAuthTerminal,
+    cancelAgentAuthTerminal,
     fetchAgentAuthTerminalStatus,
     openAgentAuthServerBrowser,
     submitAgentAuthBrowserInput,
@@ -2440,6 +2451,7 @@ export const {
   deleteAgentRuntimeSetting,
   fetchAgentRuntimeAccount,
   runAgentAuthTerminal,
+  cancelAgentAuthTerminal,
   fetchAgentAuthTerminalStatus,
   openAgentAuthServerBrowser,
   submitAgentAuthBrowserInput,
