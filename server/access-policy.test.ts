@@ -59,6 +59,11 @@ test('account capabilities and canonical file rules are enforced across HTTP and
     for (const [route, method] of [['/android/status', 'GET'], ['/android-url?url=http://localhost:8080', 'GET'], ['/android/commands/emulator/run', 'POST']]) {
       assert.equal((await request(route, method, undefined, 'owner')).status, 404, route)
     }
+    for (const [route, method] of [
+      ['/speech', 'GET'], ['/speech/config', 'PUT'], ['/speech/test', 'POST'], ['/speech/transcribe', 'POST'], ['/speech/install', 'POST'],
+    ]) {
+      assert.equal((await request(route, method, undefined, 'owner')).status, 404, route)
+    }
     const chatFile = path.join(DATA_DIR, 'chat.json')
     const legacyChat = JSON.stringify({
       version: 2, messages: [{ id: 'old-message', author: owner.email, time: 1, text: 'Historical message' }], reads: {},

@@ -158,6 +158,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
 
       const ignoreData = hold('/api/ignore')
       await page.getByRole('button', { name: 'Open settings', exact: true }).click()
+      assert.equal(await settings.getByRole('button', { name: 'Speech recognition', exact: true }).count(), 0)
       await settings.getByRole('navigation').getByRole('button', { name: 'Ignore list', exact: true }).click()
       await ignoreData.started
       assert.equal(await settings.getByRole('button', { name: 'Close', exact: true }).last().isVisible(), true)

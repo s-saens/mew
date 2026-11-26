@@ -1,14 +1,14 @@
 ---
 title: "0166 — External speech engines through adapters"
-description: "Accepts user-selected external speech engines behind a final-transcription adapter, optional managed faster-whisper installation, separate model consent, and reviewed insertion. Records alternatives, host authority, and license boundaries."
+description: "Superseded by ADR 0222. Records the former choice of user-selected external speech engines behind a final-transcription adapter, optional managed faster-whisper installation, separate model consent, and reviewed insertion. Records alternatives, host authority, and license boundaries."
 created: "2026-11-11"
-updated: "2026-11-11"
-status: "accepted"
+updated: "2026-11-27"
+status: "superseded"
 ---
 
 ## Status
 
-Accepted for implementation. The [work record](../work/speech-input.md) owns actual implementation and verification status. This decision authorizes no deployment or application server lifecycle operation.
+Superseded by [ADR 0222](0222-remove-speech-recognition.md) on 2026-11-27. The [work record](../work/speech-input.md) owns actual implementation and verification status. This decision authorizes no deployment or application server lifecycle operation.
 
 ## Context
 
@@ -30,7 +30,7 @@ Offer runtime installation progress and model source/license links in settings. 
 
 Capture audio in the browser, normalize it to 16 kHz mono WAV, and send it to the Mew host for adapter dispatch. Show where processing happens before upload. Keep audio temporary and bounded. Cancel capture and pending work when the dialog or target closes, and ignore late results.
 
-Show an editable final transcript before insertion. Insertion requires an explicit user action and a still-valid writable target. Agent speech creates a draft and never submits a prompt automatically. The [implementation contract](../development/speech-input.md) owns route, storage, audio, permission, and insertion details.
+Show an editable final transcript before insertion. Insertion requires an explicit user action and a still-valid writable target. Agent speech creates a draft and never submits a prompt automatically. The [implementation contract](../history/speech-input-adapters.md) owns route, storage, audio, permission, and insertion details.
 
 ## Alternatives and rationale
 
@@ -53,4 +53,4 @@ The first setup may require Python, network access, disk capacity, and a model d
 
 Privileged HTTP endpoints can access loopback/private services from the host. Local inference uses the server OS account. Initial role and terminal restrictions make this comparable to existing server-control features; document file rules alone do not sandbox it. Broader member access would require a separate policy decision.
 
-Streaming partial text, automatic model selection, performance comparisons, GPU provisioning, arbitrary installation recipes, and model redistribution remain outside this decision. The [configuration guide](../../../docs/configuration/speech-input.md) owns current user instructions, and the work record separates fixture verification from real-device and real-engine acceptance.
+Streaming partial text, automatic model selection, performance comparisons, GPU provisioning, arbitrary installation recipes, and model redistribution remain outside this decision. The [configuration guide](../history/speech-input-configuration.md) preserves the former user instructions, and the work record separates fixture verification from real-device and real-engine acceptance.

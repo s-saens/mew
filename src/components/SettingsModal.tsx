@@ -17,12 +17,10 @@ import { MewcatSkinSettings } from './mewcat-skin-settings'
 import { MewcatSizeSettings } from './mewcat-size-settings'
 import { MewcatNotificationSettings } from './mewcat-notifications'
 import { MewcatBreakSettings } from './mewcat-break'
-import { SpeechSettings } from '../speech/SpeechSettings'
-import { speechLabels } from '../speech/labels'
 
 const DebuggerSettings = lazy(() => import('./debugger-settings'))
 
-type Section = 'debugger' | 'appearance' | 'notifications' | 'dock' | 'mewcat' | 'shortcuts' | 'ignore' | 'speech'
+type Section = 'debugger' | 'appearance' | 'notifications' | 'dock' | 'mewcat' | 'shortcuts' | 'ignore'
 
 interface SettingsModalProps {
   mewcatHostRef?: Ref<HTMLDivElement>
@@ -42,7 +40,7 @@ interface SettingsModalProps {
   onClose: () => void
 }
 
-const SECTION_LABEL: Record<Exclude<Section, 'speech'>, TranslationKey> = {
+const SECTION_LABEL: Record<Section, TranslationKey> = {
   debugger: 'settings.debugger',
   appearance: 'settings.appearance',
   dock: 'settings.dock',
@@ -59,8 +57,8 @@ export function SettingsModal({ mewcatHostRef, mewcatRequest, initialDebugger, d
   const [section, setSection] = useState<Section>(mewcatRequest ? 'mewcat' : debuggerRoot && initialDebugger ? 'debugger' : 'appearance')
   // Mobile begins with the category list; the selected panel is a second screen.
   const [mobileSection, setMobileSection] = useState<Section | null>(section === 'debugger' || mewcatRequest ? section : null)
-  const { t, locale } = useI18n()
-  const sectionLabel = (id: Section) => id === 'speech' ? speechLabels(locale).title : t(SECTION_LABEL[id])
+  const { t } = useI18n()
+  const sectionLabel = (id: Section) => t(SECTION_LABEL[id])
   const [previousMewcatRequest, setPreviousMewcatRequest] = useState(mewcatRequest)
   if (previousMewcatRequest !== mewcatRequest) {
     setPreviousMewcatRequest(mewcatRequest)
@@ -87,7 +85,6 @@ export function SettingsModal({ mewcatHostRef, mewcatRequest, initialDebugger, d
     ...(debuggerRoot ? (['debugger'] as Section[]) : []),
     'mewcat',
     'shortcuts',
-    ...(canEditIgnore ? (['speech'] as Section[]) : []),
     ...(canEditIgnore ? (['ignore'] as Section[]) : []),
   ]
 
@@ -164,7 +161,6 @@ export function SettingsModal({ mewcatHostRef, mewcatRequest, initialDebugger, d
             {section === 'mewcat' && <><MewcatSkinSettings skin={mewcatSkin} onChange={onMewcatSkinChange} /><MewcatSizeSettings /><MewcatBreakSettings /></>}
             {section === 'shortcuts' && <ShortcutsPanel />}
             {section === 'ignore' && <IgnorePanel />}
-            {section === 'speech' && <SpeechSettings portalContainer={portalContainer} />}
           </div>
         </div>
       </div>

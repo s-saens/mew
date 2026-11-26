@@ -2,7 +2,7 @@
 title: "Mewlink device registration and locally authenticated P2P access contract"
 description: "Defines the link.mew.run entry, Mewlink registration, central two-factor authentication, browser trust, UI resources, signaling, and transport limits. Covers the shared Mewlink, Tailscale, and Cloudflare Tunnel popup shown after first-owner agent setup and from the owner menu, with separate host/central verification boundaries."
 created: 2026-10-07
-updated: "2026-11-17"
+updated: "2026-11-27"
 ---
 
 [Work and release criteria](<../work/remote-access.md>) · [Central service installation](../operations/remote-central.md) · [ADR 0195](../history/decisions/0195-mew-account-based-p2p-remote-access.md) · [Follow-up ADR 0203](../history/decisions/0203-mewlink-workers-p2p-ui.md) · [Local authentication ADR 0207](../history/decisions/0207-mewlink-device-access-local-auth.md) · [Permissions](access-control.md)
@@ -38,7 +38,7 @@ This central **source contract** does not establish a live `mew.run` change. Hos
 
 ## Microphone permission
 
-Hotview voice recording and [speech input](speech-input.md) use the connecting browser's microphone. The direct host's `server/security-headers.ts` permits `microphone=(self)` while retaining camera, geolocation, and payment denial. Browser permission and a secure context (HTTPS or a browser-trusted loopback origin) remain required.
+Hotview voice recording uses the connecting browser's microphone. The direct host's `server/security-headers.ts` permits `microphone=(self)` while retaining camera, geolocation, and payment denial. Browser permission and a secure context (HTTPS or a browser-trusted loopback origin) remain required.
 
 The Mewlink connection page delegates `microphone 'src'` to its configured app-origin iframe. Both the prepared frame (`mewlink/src/connection-frame.ts`) and fallback frame (`connection-parent.ts`) set this policy. The app launcher (`app-launcher.ts`) delegates the same permission to the installed UI frame. This permits the configured frame origins without granting unrelated origins or camera access. See [ADR 0131](../decisions/0131-hotview-voice-recording.md).
 

@@ -249,6 +249,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.evaluate('window.sockets.first.open()')
       await overlay.waitFor({ state: 'hidden' })
       if (replyOnly) {
+        assert.equal(await session.getByRole('button', { name: '음성 인식', exact: true }).count(), 0)
         const original = session.getByText('Saved conversation', { exact: true })
         await original.waitFor()
         const preview = session.locator('[data-agent-reply-preview]')

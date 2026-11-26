@@ -363,7 +363,6 @@ export function revokeAccountCredentials(accountId: string): void {
   const key = normalizeEmail(accountId)
   for (const provider of gitProviders) gitConnections.remove(key, provider.id, provider.host)
   removeReleaseProviderAccount(key)
-  fs.rmSync(path.join(DATA_DIR, 'speech-accounts', crypto.createHash('sha256').update(key).digest('hex')), { recursive: true, force: true })
   revokeUserSessions(key)
 }
 

@@ -1,15 +1,17 @@
 ---
 title: "Configure speech input"
-description: "Explains connecting an OpenAI-compatible or whisper.cpp speech server, installing the optional faster-whisper runtime, model-download consent, and reviewing dictated text before insertion. Identifies host processing, permissions, and acceptance limits."
+description: "Historical setup guide, retired on 2026-11-27, for connecting an OpenAI-compatible or whisper.cpp speech server, installing the optional faster-whisper runtime, model-download consent, and reviewing dictated text before insertion. Identifies host processing, permissions, and acceptance limits."
 created: "2026-11-11"
 updated: "2026-11-11"
 ---
 
 # Configure speech input
 
+Retired on 2026-11-27 by [ADR 0222](../decisions/0222-remove-speech-recognition.md). The following instructions describe the removed feature.
+
 Speech input turns a recording into editable text for a document or agent draft. You choose the engine. Mew does not include a speech model, and it sends no agent message when transcription finishes.
 
-The [work record](../../.mew/docs/work/speech-input.md) records local checks and the remaining real-engine, device, and native-client acceptance gates.
+The [work record](../work/speech-input.md) records local checks and the remaining real-engine, device, and native-client acceptance gates.
 
 ## Before you start
 
