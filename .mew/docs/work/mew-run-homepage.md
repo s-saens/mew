@@ -1,6 +1,6 @@
 ---
 title: "Mew.run homepage and Mewlink subdomain work"
-description: "Records the design-first homepage and Mewlink origin split, production verification, and local verification of the curl-first setup guide, Mewlink steps, and theme switch. Records production verification for the public-main demo build and platform and connection tabs, and the screenshot carousel and compact copy controls. Includes local verification of the Try demo label and remaining authenticated-login, host-runtime, and native-device limits."
+description: "Records the homepage and Mewlink origin split, demo and screenshot changes, curl-first platform tabs, and production and local verification. Includes the Try demo label, installer availability and connection guidance, and remaining authenticated-login and native-device limits."
 created: "2026-11-11"
 updated: "2026-11-26"
 ---
@@ -140,3 +140,9 @@ Production Worker version `82a6105c-d837-4c99-b5aa-500a4537c3ea` served the refr
 The homepage hero labels the link **Try demo** so visitors can identify the sample workspace before opening it. The [homepage contract](../features/mew-run-homepage.md#interaction-and-destinations) lists the destination.
 
 Both builds, the central type check, and seven focused Worker and Chromium tests passed. Chromium checked the exact link name and destination at four viewport widths. Lint passed with warnings. The documentation check passed metadata validation and reported 39 existing link errors. Verification was local.
+
+## 2026-11-26 installation and connection guidance
+
+A public homepage fetch showed that curl, Termux, Mewlink, and Tailscale already had setup panels. The updated source adds platform prerequisites, first-owner setup, and publication status for native Windows and npm. Mewlink now distinguishes host registration from visitor login. Tailscale explains the host's actual port, the HTTPS prompt, and mobile client support. The [homepage contract](../features/mew-run-homepage.md#page-composition-and-copy) links the full procedures.
+
+The host and central builds, central type check, four Chromium tests, three Worker tests, and lint passed. The documentation check passed metadata validation and reported 39 existing link errors. The central build produced the standalone homepage preview. Verification used local fixtures and did not publish the homepage or run any Mew installer.
