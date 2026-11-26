@@ -1,6 +1,6 @@
 ---
 title: "UI editor input, navigation, and shortcuts"
-description: "Shared editor focus, external-keyboard autofocus on touch devices, mobile keyboard and auxiliary key placement including Hotview Attach above Esc, text selection, loading, tab navigation, and shortcuts. Covers context menus and editing-state boundaries across document and file editors."
+description: "Shared editor focus, external-keyboard autofocus on touch devices, mobile keyboard and bottom-aligned auxiliary keys with Hotview Attach above Esc, text selection, loading, tab navigation, and shortcuts. Covers context menus and editing-state boundaries across document and file editors."
 created: "2026-11-03"
 updated: "2026-11-05"
 상위파일: "ui-contracts.md"
@@ -45,7 +45,7 @@ In fixed editor placement, `MobileKeyBar` has a transparent layout wrapper witho
 
 Esc, Tab, Ctrl, Shift, host-provided keys, and optional editing actions form one bottom-aligned row. The four arrows sit at the far right in a separate three-column, two-row grid: Up above Down, with Left, Down, and Right on the lower row. The editor keeps rendering behind the full two-row wrapper. Hotview adds the measured wrapper height to trailing body padding so the last line can scroll above Up; Plain/code retain their existing trailing space. Cursor visibility uses the key bar's top edge, resolving the bar within the owning editor body even when it is a sibling of the CodeMirror scroller. Empty wrapper areas pass pointer events through to the document; individual buttons receive input. Terminal in-flow placement retains its single row, original key order, 10px equal-width `stretch` keys, solid background, themed top border, and existing spacing.
 
-Editable Hotview places the **Attach file** paperclip directly above Esc in the same two-row layout. It opens the native file picker and follows the [attachment insertion contract](../features/document-code-media-editing/links-file-references-and-attachments.md) without requesting editor focus.
+Editable Hotview places the **Attach file** paperclip directly above Esc. Tab, Ctrl, Shift, and editing actions align with Esc and Left, Down, and Right on the lower row. The paperclip opens the native file picker and follows the [attachment insertion contract](../features/document-code-media-editing/links-file-references-and-attachments.md) without requesting editor focus.
 
 Ctrl and Shift retain `aria-pressed` and the theme accent for enabled modifiers. All keys share pressed feedback and an inset keyboard-focus outline. Mouse-down prevention preserves the editor's focus and selection. Optional editing actions appear only when their callbacks are available. Non-arrow keyboard dispatch and swipes starting on ordinary key buttons retain their existing behavior; gestures starting in the transparent gaps belong to the document underneath.
 

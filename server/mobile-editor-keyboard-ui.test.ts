@@ -92,6 +92,11 @@ function Fixture(){const [state,setState]=React.useState(defaults);const handle=
       assert.equal(attachBox.width, escBox.width)
       assert.ok(attachBox.y + attachBox.height <= escBox.y)
       assert.ok(attachBox.width >= 24 && attachBox.height >= 32)
+      const lowerRow = page.locator('[data-mobile-key-bar] button:not([aria-label="파일 첨부"]):not([data-mobile-arrow="up"])')
+      const misalignedKeys = await lowerRow.evaluateAll((keys, bottom) => keys
+        .filter(key => Math.abs(key.getBoundingClientRect().bottom - bottom) >= 0.5)
+        .map(key => key.getAttribute('aria-label')), escBox.y + escBox.height)
+      assert.deepEqual(misalignedKeys, [], 'editor actions and the lower arrows align with Esc when Attach is present')
       await page.evaluate('window.bodyFocusRequests=[]')
       const [picker] = await Promise.all([page.waitForEvent('filechooser'), attach.tap()])
       await picker.setFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('attachment') })

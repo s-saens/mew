@@ -129,7 +129,7 @@ export function MobileKeyBar({
       <div ref={barRef} data-mobile-key-bar data-keep-keyboard={floating ? undefined : ''} className={floating
         ? 'pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end gap-1.5 px-1.5 py-1.5 max-[360px]:gap-1 max-[360px]:px-1'
         : 'relative z-20 flex shrink-0 items-center gap-0.5 overflow-x-auto border-t border-edge bg-surface-deep px-1.5 py-1 max-[360px]:gap-0 max-[360px]:px-1'}>
-        <div className={floating ? 'flex min-w-0 flex-1 items-center gap-0.5 min-[400px]:gap-1' : 'contents'}>
+        <div className={floating ? 'flex min-w-0 flex-1 items-end gap-0.5 min-[400px]:gap-1' : 'contents'}>
           {floating && onAttach ? (
             <div className="grid min-w-6 max-w-10 flex-1 gap-0.5">
               <KeyButton floating label={uiText("파일 첨부")} onClick={onAttach}>

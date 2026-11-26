@@ -1,6 +1,6 @@
 ---
 title: "Editor auxiliary key bar polish"
-description: "Records floating auxiliary keys, arrow gestures, editor focus preservation, and the mobile Hotview attachment button above Esc. Covers media embedding through both file picker entry points, browser regressions, terminal compatibility, and physical-device verification limits."
+description: "Records floating auxiliary keys, arrow gestures, editor focus preservation, and bottom-row alignment with the mobile Hotview attachment button above Esc. Covers media embedding through both file picker entry points, browser regressions, terminal compatibility, and physical-device verification limits."
 created: "2026-10-30"
 updated: "2026-11-22"
 ---
@@ -75,3 +75,9 @@ Added a paperclip above Esc so users can pick a file from editable mobile Hotvie
 In isolated Chromium, the editor keyboard fixture verified placement, native picker invocation, upload, link insertion, and focus at 320px and 390px. It also checked visibility by editor mode, edit access, and desktop width. The editor viewport, shared keys, arrow gestures, and terminal key fixtures passed. The build and scoped lint completed without errors. The repository documentation check reported 39 broken links outside the changed documents. Physical-device verification and deployment were outside this run.
 
 The attachment button and slash-menu upload now share the editor's media-aware insertion path. The browser regression reproduced the link-only behavior and then verified image, video, and audio elements and their saved Markdown from both pickers, plus text-file links from the button. The browser fixture used mocked uploads and verified the presence of media controls. The Markdown, inline audio, and relative-image regression suite passed 32 tests.
+
+## Bottom-row alignment with the attachment button
+
+On 2026-11-26, aligned the floating editor actions with Esc and the lower arrows. The attachment stack had centered the adjacent action keys between its two rows.
+
+The new Hotview assertion reproduced the misalignment before the fix and verified the lower row at 320px and 390px after it. All four isolated Chromium tests passed, covering Hotview, shared key geometry, editor viewport behavior, and terminal keys. The local build, including TypeScript, and scoped lint passed. The documentation check passed metadata validation and reported 39 existing link errors outside the changed documents. Verification used headless Chromium and a local build. Physical-device verification remains pending.
