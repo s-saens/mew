@@ -178,10 +178,19 @@ test('runtime update keeps the failed terminal action and hides it on success', 
       const installTerminal = row.getByRole('button', { name: 'Cursor CLI · 설치 · 터미널 세션 보기', exact: true })
       assert.equal(await installTerminal.count(), 0, 'a finished install terminal is also hidden when an update is available')
       const updateBounds = await update.boundingBox()
+      const updateTextRight = await update.evaluate(el => {
+        const range = el.ownerDocument.createRange()
+        range.selectNodeContents(el)
+        return range.getBoundingClientRect().right
+      })
       await update.click()
       await terminal.waitFor()
       assert.equal(await terminal.isDisabled(), true)
       assert.deepEqual(await terminal.boundingBox(), updateBounds, 'starting retains the update button slot')
+      const terminalIconBounds = await terminal.locator('svg').boundingBox()
+      assert.ok(terminalIconBounds)
+      assert.ok(Math.abs(terminalIconBounds.x + terminalIconBounds.width - updateTextRight) <= 0.5,
+        'the terminal icon aligns with the update label’s right edge')
       const launch = page.waitForResponse(response => response.url().endsWith('/api/updates/run'))
       const queued = page.waitForRequest(request => request.url().endsWith('/api/updates/status'))
       release()

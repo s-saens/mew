@@ -89,7 +89,7 @@ export function RuntimeUpdateAction({ runtimeId, runtimeLabel, installed, canVie
         }}
       >{showTerminal ? <>
         <span aria-hidden="true" className="invisible col-start-1 row-start-1">{uiText('업데이트')}</span>
-        <Terminal aria-hidden="true" width={16} height={16} className="col-start-1 row-start-1" />
+        <Terminal aria-hidden="true" width={16} height={16} className="col-start-1 row-start-1 justify-self-end" />
       </> : running ? uiText('업데이트 중…') : actionText}</button>
       {showTerminal && canUpdate && !running && <button type="button" disabled={busy} className={actionClass} onClick={() => updates.start(id)}>{actionText}</button>}
     </HoverTipLayer>}

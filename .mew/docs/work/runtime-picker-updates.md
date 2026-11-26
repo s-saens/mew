@@ -1,8 +1,8 @@
 ---
 title: "Runtime picker installation and update actions"
-description: "Records lazy update discovery, live install and update output from the picker, provider executable discovery, the standalone Codex update fix, and local verification and rollout limits."
+description: "Records lazy update discovery, live install and update output, provider executable discovery, standalone Codex update detection, terminal icon alignment, and local verification and rollout limits."
 created: "2026-11-18"
-updated: "2026-11-18"
+updated: "2026-11-27"
 ---
 
 The runtime picker now renders its installed runtimes before update discovery finishes. Available, automatically supported updates appear on installed rows and use the existing individual update jobs. Codex and Claude refer to their host CLIs. The [runtime contract](../features/terminals-agents-automation/ai-runtime-installation-authentication-and-settings.md) and [user guide](../../../docs/configuration/agent-runtimes.md) describe the behavior and permission boundary.
@@ -20,3 +20,9 @@ Local verification passed 65 tests for installation, provider fixtures, update j
 On 2026-11-18, the host ran standalone Codex CLI 0.169.0. The picker hid its update action because the catalog had no update command for that installation. The [update contract](../features/appearance-accounts-operations/application-updates-and-operations.md#implementation-details) now covers how Mew discovers and updates official standalone installations.
 
 A read-only check with the host CLI reported 0.170.0 as available and actionable. The catalog regression and update browser tests passed all 13 cases. The build and lint passed with warnings. The documentation checker validated descriptions and reported 39 existing broken links. Applying the server change and installing the Codex update remain pending.
+
+## Update terminal icon alignment
+
+On 2026-11-27, the update terminal icon appeared too far from the runtime shortcut because it was centered over the invisible update label that preserves the button width. The icon now aligns with that label's right edge, as defined in the [runtime contract](../features/terminals-agents-automation/ai-runtime-installation-authentication-and-settings.md#implementation-details). The button dimensions and right padding remain unchanged.
+
+The Chromium regression measures the visible update text before the action changes and compares its right edge with the terminal icon afterward at 1100px and 390px widths. The new assertion failed against the centered implementation. After the correction, all three tests in `server/runtime-update-actions-ui.test.ts` passed, including button-size preservation, terminal output, retry, permissions, and installation actions. `npm run build` passed, including TypeScript; `npm run lint` passed with warnings. `npm run check:docs` validated 798 descriptions and reported 39 link errors outside the changed documents. `git diff --check` passed. Physical-device presentation remains unverified. No provider update, deployment, launcher, or server lifecycle operation was performed; the build refreshed `dist` client assets.
