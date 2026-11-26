@@ -30,11 +30,13 @@ async function fixture(t) {
   await fs.writeFile(path.join(transitive, 'index.js'), "module.exports = 'standalone dependency closure works'\n")
   const installerPath = path.join(root, 'install.sh')
   await fs.writeFile(installerPath, '#!/bin/bash\nMEW_INSTALL_VERSION_DEFAULT="1.2.3"\n')
-  return { root, packageRoot, dependency, transitive, installerPath }
+  const windowsInstallerPath = path.join(root, 'install.ps1')
+  await fs.writeFile(windowsInstallerPath, '\uFEFF# PowerShell fixture\r\n')
+  return { root, packageRoot, dependency, transitive, installerPath, windowsInstallerPath }
 }
 
 test('standalone archive includes executable and complete dependencies with licenses, excluding private and test files', async t => {
-  const { root, packageRoot, dependency, installerPath } = await fixture(t)
+  const { root, packageRoot, dependency, installerPath, windowsInstallerPath } = await fixture(t)
   for (const name of ['.env', '.data/account.json', 'test/secret.test.mjs', 'windows-assets/private.txt', 'src/example.test.mjs', 'src/.env']) {
     await fs.mkdir(path.dirname(path.join(packageRoot, name)), { recursive: true })
     await fs.writeFile(path.join(packageRoot, name), 'private fixture data')
@@ -42,13 +44,17 @@ test('standalone archive includes executable and complete dependencies with lice
   await fs.mkdir(path.join(dependency, 'test'))
   await fs.writeFile(path.join(dependency, 'test/private.json'), 'private dependency fixture')
   const output = path.join(root, 'artifacts')
-  const artifact = await bundleStandalone({ packageRoot, output, installerPath })
+  const artifact = await bundleStandalone({ packageRoot, output, installerPath, windowsInstallerPath })
   const bytes = await fs.readFile(artifact.archive)
   assert.equal(artifact.checksum, createHash('sha256').update(bytes).digest('hex'))
   assert.equal(await fs.readFile(`${artifact.archive}.sha256`, 'utf8'), `${artifact.checksum}  mew-cli-standalone.tar.gz\n`)
-  assert.equal(await fs.readFile(path.join(output, 'install.sh'), 'utf8'), await fs.readFile(installerPath, 'utf8'))
-  const installerChecksum = createHash('sha256').update(await fs.readFile(installerPath)).digest('hex')
-  assert.equal(await fs.readFile(path.join(output, 'install.sh.sha256'), 'utf8'), `${installerChecksum}  install.sh\n`)
+  for (const source of [installerPath, windowsInstallerPath]) {
+    const name = path.basename(source)
+    const original = await fs.readFile(source)
+    assert.deepEqual(await fs.readFile(path.join(output, name)), original)
+    const installerChecksum = createHash('sha256').update(original).digest('hex')
+    assert.equal(await fs.readFile(path.join(output, `${name}.sha256`), 'utf8'), `${installerChecksum}  ${name}\n`)
+  }
   const entries = []
   await tar.t({ file: artifact.archive, onReadEntry: entry => entries.push({ path: entry.path, type: entry.type }) })
   assert.ok(entries.every(entry => !path.posix.isAbsolute(entry.path) && !entry.path.split('/').includes('..') && ['File', 'Directory'].includes(entry.type)))
@@ -64,32 +70,40 @@ test('standalone archive includes executable and complete dependencies with lice
 })
 
 test('standalone archive bytes do not depend on source mtimes or temporary build paths', async t => {
-  const { root, packageRoot, installerPath } = await fixture(t)
-  const first = await bundleStandalone({ packageRoot, installerPath, output: path.join(root, 'first') })
+  const { root, packageRoot, installerPath, windowsInstallerPath } = await fixture(t)
+  const first = await bundleStandalone({ packageRoot, installerPath, windowsInstallerPath, output: path.join(root, 'first') })
   await fs.utimes(path.join(packageRoot, 'bin/mew.mjs'), new Date(), new Date())
-  const second = await bundleStandalone({ packageRoot, installerPath, output: path.join(root, 'second') })
+  const second = await bundleStandalone({ packageRoot, installerPath, windowsInstallerPath, output: path.join(root, 'second') })
   assert.equal(first.checksum, second.checksum)
 })
 
 test('standalone packaging fails for missing required dependencies without leaving release artifacts', async t => {
-  const { root, packageRoot, transitive, installerPath } = await fixture(t)
+  const { root, packageRoot, transitive, installerPath, windowsInstallerPath } = await fixture(t)
   await fs.rm(transitive, { recursive: true })
   const output = path.join(root, 'artifacts')
-  await assert.rejects(bundleStandalone({ packageRoot, output, installerPath }), /Standalone dependency fixture-transitive-dep is unavailable/)
+  await assert.rejects(bundleStandalone({ packageRoot, output, installerPath, windowsInstallerPath }), /Standalone dependency fixture-transitive-dep is unavailable/)
   await assert.rejects(fs.access(output), { code: 'ENOENT' })
 })
 
 test('standalone packaging rejects symlinks instead of including files outside its package', { skip: process.platform === 'win32' }, async t => {
-  const { root, packageRoot, installerPath } = await fixture(t)
+  const { root, packageRoot, installerPath, windowsInstallerPath } = await fixture(t)
   await fs.writeFile(path.join(root, 'private.txt'), 'private fixture')
   await fs.symlink(path.join(root, 'private.txt'), path.join(packageRoot, 'src/private.mjs'))
-  await assert.rejects(bundleStandalone({ packageRoot, installerPath, output: path.join(root, 'artifacts') }), /Unsupported standalone input/)
+  await assert.rejects(bundleStandalone({ packageRoot, installerPath, windowsInstallerPath, output: path.join(root, 'artifacts') }), /Unsupported standalone input/)
 })
 
 test('release assets reject a bootstrap pinned to a different package version', async t => {
-  const { root, packageRoot, installerPath } = await fixture(t)
+  const { root, packageRoot, installerPath, windowsInstallerPath } = await fixture(t)
   await fs.writeFile(installerPath, '#!/bin/bash\nMEW_INSTALL_VERSION_DEFAULT="4.5.6"\n')
-  await assert.rejects(bundleStandalone({ packageRoot, installerPath, output: path.join(root, 'artifacts') }), /install.sh must pin/)
+  await assert.rejects(bundleStandalone({ packageRoot, installerPath, windowsInstallerPath, output: path.join(root, 'artifacts') }), /install.sh must pin/)
+})
+
+test('standalone packaging requires the PowerShell installer before writing assets', async t => {
+  const { root, packageRoot, installerPath, windowsInstallerPath } = await fixture(t)
+  const output = path.join(root, 'artifacts')
+  await fs.rm(windowsInstallerPath)
+  await assert.rejects(bundleStandalone({ packageRoot, output, installerPath, windowsInstallerPath }), { code: 'ENOENT', path: windowsInstallerPath })
+  await assert.rejects(fs.access(output), { code: 'ENOENT' })
 })
 
 test('the real standalone CLI opens help without npm or the source checkout', async t => {
@@ -129,7 +143,7 @@ case "$1 $2" in
   *) echo 'Unexpected GitHub operation in fixture' >&2; exit 1 ;;
 esac
 `, { mode: 0o755 })
-  const assets = ['mew-runtime-linux-x64.tar.gz', 'mew-runtime-linux-arm64.tar.gz', 'mew-runtime-darwin-x64.tar.gz', 'mew-runtime-darwin-arm64.tar.gz', 'mew-runtime-win32-x64.tar.gz', 'mew-cli-standalone.tar.gz', 'install.sh']
+  const assets = ['mew-runtime-linux-x64.tar.gz', 'mew-runtime-linux-arm64.tar.gz', 'mew-runtime-darwin-x64.tar.gz', 'mew-runtime-darwin-arm64.tar.gz', 'mew-runtime-win32-x64.tar.gz', 'mew-cli-standalone.tar.gz', 'install.sh', 'install.ps1']
   for (const file of assets) await fs.writeFile(path.join(published, file), `release fixture ${file}\n`)
   const manifest = async directory => {
     const checksums = await Promise.all(assets.map(async file => `${createHash('sha256').update(await fs.readFile(path.join(directory, file))).digest('hex')}  ${file}\n`))
@@ -161,5 +175,9 @@ esac
   await assert.rejects(execute('missing-standalone', async output => {
     await fs.rm(path.join(output, 'mew-cli-standalone.tar.gz'))
     await fs.rm(path.join(output, 'mew-cli-standalone.tar.gz.sha256'))
+  }))
+  await assert.rejects(execute('missing-powershell-installer', async output => {
+    await fs.rm(path.join(output, 'install.ps1'))
+    await fs.rm(path.join(output, 'install.ps1.sha256'))
   }))
 })

@@ -33,6 +33,10 @@ jobs:
       - run: npm ci
       - run: npm ci --prefix apps/cli
       - run: npm test --prefix apps/cli
+      - name: Test the native PowerShell bootstrap
+        if: matrix.arch == 'x64'
+        shell: powershell
+        run: ./apps/cli/test/install-windows.test.ps1
       - run: npm run build
       - run: node server/release-runtime.ts --output artifacts
       - name: Validate Windows native runtime fixtures

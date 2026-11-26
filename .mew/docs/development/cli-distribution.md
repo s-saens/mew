@@ -1,6 +1,6 @@
 ---
 title: "Single-Command Execution and Prebuilt Distribution"
-description: "Defines mew-ide and curl installation, managed Postgres, private control sockets, background/login startup, Windows WSL, and the native Windows x64 CLI preview. Covers browser-first administrator setup, runtime distribution, and update channel identity."
+description: "Defines mew-ide, curl and PowerShell installation, managed Postgres, private control sockets, background/login startup, Windows WSL, and the native Windows x64 CLI preview. Covers browser-first administrator setup, runtime distribution, and update channel identity."
 updated: "2026-11-26"
 상위파일:
   - "architecture.md"
@@ -19,6 +19,8 @@ existing WSL 2, login registration uses a per-user Windows task for the current
 distribution and Linux user, and browser opening uses Windows interop. Native
 Linux retains user systemd; macOS retains launchd. Source `./mew setup` remains
 the separate local-build route.
+
+The [PowerShell bootstrap](shell-installation.md#windows-powershell-bootstrap) supplies private Windows Node and the standalone CLI. It selects the same native Windows mode and identifies its release channel as `powershell`.
 
 On a fresh installation, choose the administrator email and password in the browser. The [first-administrator contract](first-owner-setup.md) retains the private, locally armed setup capability; ordinary HTTP cannot enable enrollment. After successful creation, agent setup opens first; closing it opens a popup with **Mewlink**, **Tailscale**, and **Cloudflare Tunnel**. Owners can reopen agent setup from **Menu → Agent Set**. The same popup opens from **Menu → Mewlink**. Provider accounts, network permissions, and external sign-in remain under the user's control; installation does not silently register a remote account or expose the host publicly. [Remote access](remote-access.md) owns the provider controls and limits.
 

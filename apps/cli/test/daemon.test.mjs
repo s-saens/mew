@@ -83,6 +83,9 @@ test('installation identity uses curl and Windows payload markers', async t => {
   assert.equal(detectInstallChannel(workspace, true), undefined)
   await fs.writeFile(path.join(workspace, '.mew-archive-sha256'), 'a'.repeat(64) + '\n')
   assert.equal(detectInstallChannel(workspace, false), 'curl')
+  await fs.writeFile(path.join(workspace, '.mew-install-channel'), 'powershell\n')
+  assert.equal(detectInstallChannel(workspace, false), 'powershell')
+  assert.equal(detectInstallChannel(workspace, true), undefined)
   for (const channel of ['npm', 'windows', 'unknown']) {
     await fs.writeFile(path.join(workspace, '.mew-install-channel'), channel + '\n')
     assert.equal(detectInstallChannel(workspace, true), channel === 'unknown' ? undefined : channel)

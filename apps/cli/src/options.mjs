@@ -4,13 +4,14 @@ import { parseEnv } from 'node:util'
 import { hostPaths } from './platform/index.mjs'
 
 export function detectInstallChannel(packageRoot, installer) {
+  const marker = path.join(packageRoot, '.mew-install-channel')
   if (installer) {
-    const marker = path.join(packageRoot, '.mew-install-channel')
     if (!fs.existsSync(marker)) return undefined
     const channel = fs.readFileSync(marker, 'utf8').trim()
     return channel === 'npm' || channel === 'windows' ? channel : undefined
   }
-  return fs.existsSync(path.join(packageRoot, '.mew-archive-sha256')) ? 'curl' : 'npm'
+  if (!fs.existsSync(path.join(packageRoot, '.mew-archive-sha256'))) return 'npm'
+  return fs.existsSync(marker) && fs.readFileSync(marker, 'utf8').trim() === 'powershell' ? 'powershell' : 'curl'
 }
 
 export function parseOptions(args, { env = process.env, cwd = process.cwd(), platform = process.platform, arch = process.arch } = {}) {

@@ -1,6 +1,6 @@
 ---
 title: "OS execution layer and Windows native support"
-description: "Owns the Windows native x64 foreground CLI preview and its psmux, Job Object, ACL, named-pipe, and scheduling contracts. Covers WSL defaults, release CI, and Windows acceptance limits."
+description: "Owns the Windows native x64 foreground CLI preview for npm and PowerShell and its psmux, Job Object, ACL, named-pipe, and scheduling contracts. Covers WSL defaults, release CI, and Windows acceptance limits."
 updated: "2026-11-26"
 상위파일:
   - "architecture.md"
@@ -59,6 +59,8 @@ Windows file boundaries normalize drives and case according to `path.win32.relat
 Native preview targets x64 Node.js 24 on Windows 10 version 1809 or later and Windows 11. Git features require Git for Windows on PATH. User working folders, accounts, conversations, device registrations, and runtime archives stay separate. Data defaults to `%LOCALAPPDATA%/mew/data`. Runtimes unpack into a sibling `<data-dir>.runtimes` directory. CLI path options and `MEW_DATA_DIR` retain their normal precedence.
 
 Run `npx mew-ide --native-windows` from CMD or PowerShell after publication of the matching npm package and Windows runtime. The launcher selects `mew-runtime-win32-x64.tar.gz`, uses the Windows working folder, and runs in the current terminal until Ctrl+C. It bypasses WSL setup, background daemon control, and login registration. Document databases require an existing PostgreSQL connection set through `DATABASE_URL`. The Browser desktop and sign-in flows that require it still depend on [Linux/WSL desktop services](browser-desktop.md).
+
+The [PowerShell bootstrap](shell-installation.md#windows-powershell-bootstrap) supplies its own Node and CLI, then selects the same native runtime. Its releases and updates use GitHub release assets.
 
 Native execution uses the existing owner setup flow, loopback server, browser opening, and Mewlink device registration. Windows shutdown requests graceful termination through IPC, then forcibly terminates after the timeout. For source development, a separate Windows release build in an MSVC environment must prepare the process host.
 

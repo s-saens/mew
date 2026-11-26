@@ -1,7 +1,7 @@
 ---
 title: "Shell bootstrap installation"
-description: "Defines the curl installer for existing WSL 2, Linux, and macOS: pinned private Node, standalone CLI release assets, integrity and preservation checks, login startup, and reuse of automatic Postgres and browser enrollment. Includes macOS Bash compatibility, supported-host requirements and release boundaries."
-updated: "2026-11-18"
+description: "Defines the curl installer for WSL 2, Linux, and macOS and the native Windows x64 PowerShell installer. Covers pinned private Node, standalone CLI releases, integrity and preservation checks, and host-specific launch behavior."
+updated: "2026-11-26"
 ---
 
 # Shell bootstrap installation
@@ -13,9 +13,7 @@ belongs to the [installation guide](../../../docs/guides/getting-started-en.md#i
 curl -fsSL https://raw.githubusercontent.com/s-saens/mew/main/install.sh | bash
 ```
 
-The script is implemented in `install.sh`. Publication of that source and the
-matching GitHub assets is separate from implementation. The initial assets are
-not published; source setup remains available.
+The script is implemented in `install.sh`. The [release procedure](../operations/cli-release.md#initial-publication-and-subsequent-versions) records published curl assets. The Windows installer becomes available with the first CLI release that includes `install.ps1` and the Windows x64 runtime.
 
 ## Host and bootstrap contract
 
@@ -114,11 +112,19 @@ instance and rerun a newer published shell installer; login startup never
 downloads or selects a newer release. A running instance is reopened rather
 than replaced.
 
+## Windows PowerShell bootstrap
+
+The [PowerShell install command](../../../docs/guides/getting-started-en.md#install-with-powershell-windows-x64-preview) runs `install.ps1` in 64-bit PowerShell on Windows x64. It selects the highest stable `mew-cli-v<version>` release with the installer, standalone CLI, checksum manifest, and Windows x64 runtime. Pass `-Version` or set `MEW_INSTALL_VERSION` to select a version.
+
+The script checks the standalone CLI against the release SHA-256 manifest and verifies the pinned Windows Node executable against the [official Node checksum](https://nodejs.org/dist/v24.21.0/SHASUMS256.txt). The Windows system tar extracts only regular files and directories within the CLI package layout. The script checks package identity and publishes complete versions into `%LOCALAPPDATA%/mew-bootstrap`. A per-user file lock serializes staging. Failed updates retain the previous launcher. The launcher uses relative paths inside the bootstrap directory. It leaves PATH and login registration untouched.
+
+The installer and its `mew-ide.cmd` launcher call the [native Windows CLI](windows-native.md#execution-updates-and-scheduling). The CLI downloads the app runtime, prepares browsers, owns first-run account setup, and runs in the foreground. `-InstallOnly` stages the private Node and launcher. It defers application download to the first launch. A marker identifies the PowerShell update channel. [ADR 0220](../decisions/0220-windows-powershell-bootstrap.md) records this design.
+
 ## Packaging and verification
 
 `node apps/cli/tools/bundle-standalone.mjs --output <directory>` produces the
-standalone archive, its checksum, a version-matched `install.sh`, and the
-script checksum. It packages from a whitelist, rejects unsupported inputs,
+standalone archive, a version-matched `install.sh`, and `install.ps1`, each with a
+checksum. It packages from a whitelist, rejects unsupported inputs,
 retains transitive dependencies, and uses stable archive metadata. The
 [release procedure](../operations/cli-release.md) owns publication and gates.
 

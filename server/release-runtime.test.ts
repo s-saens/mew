@@ -208,9 +208,11 @@ test('CLI releases require the verified Windows x64 runtime and retain manual AR
   assert.deepEqual(native.permissions, { contents: 'read' })
   const job = native.jobs.native
   assert.match(job.strategy.matrix.arch, /inputs\.x64_only && '\["x64"\]' \|\| '\["x64", "arm64"\]'/)
+  const bootstrapTest = job.steps.findIndex((step: { run?: string }) => step.run?.includes('install-windows.test.ps1'))
   const verify = job.steps.findIndex((step: { run?: string }) => step.run?.includes('release-windows-verify.ts'))
   const upload = job.steps.findIndex((step: { uses?: string }) => step.uses?.startsWith('actions/upload-artifact@'))
-  assert.ok(verify >= 0 && upload > verify)
+  assert.ok(bootstrapTest >= 0 && verify > bootstrapTest && upload > verify)
+  assert.equal(job.steps[bootstrapTest].shell, 'powershell')
 })
 
 test('npm-only workflow skips runtime builds and verifies the complete existing release', async () => fixture(async (root, output) => {
@@ -223,7 +225,7 @@ test('npm-only workflow skips runtime builds and verifies the complete existing 
   assert.equal(workflow.jobs.npm.environment, 'npm-publish')
   assert.equal(workflow.jobs.npm.permissions['id-token'], 'write')
   const releaseStep = workflow.jobs.release.steps.find((step: { run?: string }) => step.run)
-  const files = ['mew-runtime-linux-x64.tar.gz', 'mew-runtime-linux-arm64.tar.gz', 'mew-runtime-darwin-x64.tar.gz', 'mew-runtime-darwin-arm64.tar.gz', 'mew-runtime-win32-x64.tar.gz', 'mew-cli-standalone.tar.gz', 'install.sh']
+  const files = ['mew-runtime-linux-x64.tar.gz', 'mew-runtime-linux-arm64.tar.gz', 'mew-runtime-darwin-x64.tar.gz', 'mew-runtime-darwin-arm64.tar.gz', 'mew-runtime-win32-x64.tar.gz', 'mew-cli-standalone.tar.gz', 'install.sh', 'install.ps1']
   const fakeRelease = path.join(root, 'published')
   const sums = []
   for (const file of files) {
@@ -234,10 +236,15 @@ test('npm-only workflow skips runtime builds and verifies the complete existing 
   const gh = path.join(root, 'bin', 'gh')
   await write(root, 'bin/gh', `#!/usr/bin/env node
 const fs = require('node:fs');
+const path = require('node:path');
 const args = process.argv.slice(2);
 if (args[1] === 'view') process.exit(process.env.FAKE_MISSING === 'true' ? 1 : 0);
 if (args[1] !== 'download') { console.error('Unexpected release mutation'); process.exit(1); }
-fs.cpSync(process.env.FAKE_RELEASE, args[args.indexOf('--dir') + 1], {recursive: true});
+const output = args[args.indexOf('--dir') + 1];
+const patterns = args.flatMap((arg, index) => arg === '--pattern' ? [args[index + 1]] : []);
+for (const name of fs.readdirSync(process.env.FAKE_RELEASE)) {
+  if (patterns.some(pattern => path.matchesGlob(name, pattern))) fs.copyFileSync(path.join(process.env.FAKE_RELEASE, name), path.join(output, name));
+}
 `)
   await fs.chmod(gh, 0o755)
   await write(root, 'bin/sha256sum', `#!/usr/bin/env node
@@ -256,6 +263,8 @@ for (const line of lines) {
     return exec('/bin/bash', ['-e', '-c', releaseStep.run], { cwd, env: { ...env, ...additional } })
   }
   await run('complete')
+  await write(fakeRelease, 'SHA256SUMS', sums.filter(line => !line.endsWith('install.ps1')).join('\n') + '\n')
+  await assert.rejects(run('missing-powershell-installer'), /Command failed/)
   await write(fakeRelease, 'SHA256SUMS', sums.filter(line => !line.endsWith('mew-runtime-win32-x64.tar.gz')).join('\n') + '\n')
   await assert.rejects(run('missing-native-runtime'), /Command failed/)
   await write(fakeRelease, 'SHA256SUMS', sums.slice(0, 5).join('\n') + '\n')

@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { newer } from './update-policy.ts'
 
-type ReleaseChannel = 'curl' | 'npm' | 'windows' | 'termux'
+type ReleaseChannel = 'curl' | 'npm' | 'powershell' | 'windows' | 'termux'
 export type MewInstallChannel = 'git' | ReleaseChannel | 'unknown'
 type PackagedInstall = { channel: ReleaseChannel | 'unknown'; version: string | null }
 
@@ -16,6 +16,7 @@ const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[\da-zA-Z-]+(?:\.[
 type GitHubChannel = Exclude<ReleaseChannel, 'npm'>
 const releaseTags: Record<GitHubChannel, string> = {
   curl: 'mew-cli-v',
+  powershell: 'mew-cli-v',
   windows: 'mew-windows-v',
   termux: 'mew-termux-v',
 }
@@ -36,7 +37,7 @@ export function packagedMewInstall(root: string, env = process.env): PackagedIns
   if (env.MEW_DISTRIBUTION === 'release' || fs.existsSync(path.join(root, 'mew-runtime.json'))) {
     const channel = env.MEW_INSTALL_CHANNEL
     return {
-      channel: channel === 'curl' || channel === 'npm' || channel === 'windows' ? channel : 'unknown',
+      channel: channel === 'curl' || channel === 'npm' || channel === 'powershell' || channel === 'windows' ? channel : 'unknown',
       version: versionFrom(env.MEW_INSTALL_VERSION),
     }
   }
@@ -49,6 +50,7 @@ export function packagedMewInstall(root: string, env = process.env): PackagedIns
 function requiredAssets(channel: GitHubChannel, platform: string, arch: string): string[] {
   switch (channel) {
     case 'curl': return ['install.sh', 'SHA256SUMS', 'mew-cli-standalone.tar.gz', `mew-runtime-${platform}-${arch}.tar.gz`]
+    case 'powershell': return ['install.ps1', 'SHA256SUMS', 'mew-cli-standalone.tar.gz', 'mew-runtime-win32-x64.tar.gz']
     case 'windows': return ['mew-windows-setup-x64.exe', 'mew-windows-setup-x64.exe.sha256']
     case 'termux': return ['install-termux.sh', 'mew-source.tar.gz']
   }
@@ -132,6 +134,7 @@ export const ORIGINAL_INSTALLER_MESSAGE = '실행 중인 Mew를 중지한 뒤 �
 function updateInstruction(channel: ReleaseChannel, platform: NodeJS.Platform): string {
   if (channel === 'npm' && platform === 'win32') return 'Mew를 실행한 터미널에서 Ctrl+C로 종료한 뒤 npx mew-ide@latest --native-windows를 실행하세요.'
   if (channel === 'npm') return 'Mew를 중지한 뒤 설치했던 터미널에서 npx mew-ide@latest를 실행하세요.'
+  if (channel === 'powershell') return 'Ctrl+C로 Mew를 종료한 뒤 릴리스 페이지의 install.ps1을 PowerShell에서 실행하세요.'
   if (channel === 'windows') return '릴리스 페이지에서 mew-windows-setup-x64.exe를 실행하세요. Mew가 실행 중이었다면 Windows에 다시 로그인한 뒤 Mew를 여세요.'
   if (channel === 'termux') return 'mew stop을 실행한 뒤 릴리스 페이지의 install-termux.sh를 실행하세요.'
   return 'Mew를 중지한 뒤 릴리스 페이지의 install.sh를 실행하세요.'
@@ -152,7 +155,7 @@ export async function packagedMewUpdate(install: PackagedInstall, refresh: boole
   if (channel === 'unknown' || !version) {
     const instruction = channel === 'termux'
       ? 'mew stop을 실행한 뒤 사용하던 Termux 설치 스크립트로 업데이트하세요.'
-      : channel === 'npm' && platform === 'win32' ? updateInstruction(channel, platform) : ORIGINAL_INSTALLER_MESSAGE
+      : channel === 'powershell' || channel === 'npm' && platform === 'win32' ? updateInstruction(channel, platform) : ORIGINAL_INSTALLER_MESSAGE
     return { ...base, error: '이 설치의 업데이트 정보를 확인할 수 없습니다.', updateInstruction: instruction }
   }
   try {

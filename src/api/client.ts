@@ -213,7 +213,7 @@ export interface MewUpdateStatus {
   branch: string | null
   localHash: string | null
   remoteHash: string | null
-  installChannel?: 'git' | 'curl' | 'npm' | 'windows' | 'termux' | 'unknown'
+  installChannel?: 'git' | 'curl' | 'npm' | 'powershell' | 'windows' | 'termux' | 'unknown'
   currentVersion?: string | null
   latestVersion?: string | null
   updateInstruction?: string | null

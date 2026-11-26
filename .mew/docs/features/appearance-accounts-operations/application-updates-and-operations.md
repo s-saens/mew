@@ -8,7 +8,7 @@ updated: "2026-11-26"
 status_hash: "24b9ec9b4721cf44a384c60d727d8f59e62a1ffb0c0e48aad1304d2d19c99816"
 files: ["server/mewUpdate.ts", "server/mewReleaseUpdate.ts", "server/runMewUpdate.ts", "server/updates.ts", "server/updateSessions.ts", "server/runUpdates.ts", "server/updateProcess.ts", "src/components/updates-modal.tsx", "shared/updates.ts"]
 commits: []
-description: "Defines the update screen, version checks for Git, curl, npm, the Windows wizard and Termux, and update instructions for the native Windows CLI preview. Covers source update jobs, agent and tool updates, notifications, and manual installer guidance."
+description: "Defines the update screen, version checks for Git, curl, npm, PowerShell, the Windows wizard and Termux, and manual installer guidance. Covers source update jobs, agent and tool updates, and notifications."
 상위파일:
   - "MOC.md"
   - "_appearance-accounts-operations.md"
@@ -51,6 +51,7 @@ The Mew row checks the channel that supplied the running app. Git installations 
 | --- | --- |
 | curl, including curl inside WSL | Published stable `mew-cli-vX.Y.Z` releases with the installer, standalone launcher, checksum manifest, and the runtime archive for the host |
 | npm, including npm on Windows | The npm registry's `mew-ide@latest` |
+| Native PowerShell installer | Published stable `mew-cli-vX.Y.Z` releases with `install.ps1`, the standalone CLI, Windows x64 runtime, and checksum manifest |
 | Windows setup wizard | Published stable `mew-windows-vX.Y.Z` releases with the installer EXE and its checksum |
 | Termux installer | Published `mew-termux-vX.Y.Z` releases with the installer script and source archive, including releases marked as prerelease |
 

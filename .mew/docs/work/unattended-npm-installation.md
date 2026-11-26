@@ -1,6 +1,6 @@
 ---
 title: "Unattended npm installation and remote onboarding"
-description: "Records implementation and verification of the npm installer, managed Postgres, background startup, Windows WSL bootstrap, the 0.1.5 release, and the native Windows x64 CLI preview."
+description: "Records implementation and verification of the npm installer, managed Postgres, background startup, Windows WSL bootstrap, the 0.1.5 release, and native Windows x64 installation through npm and PowerShell."
 updated: "2026-11-26"
 ---
 
@@ -91,6 +91,14 @@ On November 26, 2026, the npm CLI gained `--native-windows` for a Windows foregr
 On Linux with Node.js 24.16.0, `npm run build`, `npm run lint`, targeted lint, the npm package dry run, and 28 server checks passed. The CLI suite passed 83 tests and skipped the opt-in managed PostgreSQL binary test. The documentation check passed all 794 descriptions and reported 39 link errors. A comparison against the prior commit attributed 38 errors to links already committed and one to an unrelated local task file. No changed links caused errors.
 
 The Windows x64 CI fixture exercises the CLI against a verified local archive and checks fresh setup, HTTP responses, and shutdown. This work did not run Windows CI or clean-host acceptance, publish packages or runtime archives, or start the local application. The preview first ships on a new versioned release.
+
+### Standalone PowerShell installer
+
+On November 26, 2026, `install.ps1` added one-command native Windows x64 setup without a system Node.js or npm install. It selects a complete stable GitHub release, checks and installs private Node and the standalone CLI, and calls the native preview. The release now includes the script and its checksum. [Shell bootstrap contract](../development/shell-installation.md#windows-powershell-bootstrap) · [PowerShell user guide](../../../docs/guides/getting-started-en.md#install-with-powershell-windows-x64-preview).
+
+Windows PowerShell 5.1 passed isolated tests for release selection, checksum and archive rejection, paths with spaces, repeated staging, and preservation after a failed update. An install-only check in a temporary Windows profile used the official Node 24.21.0 executable and the real standalone bundle with release downloads replaced by local fixtures. It verified the staged Node version and CLI entry file. The check did not launch Mew.
+
+On Linux with Node.js 24.16.0, the app build and lint passed. The CLI suite passed 84 tests and skipped the opt-in PostgreSQL test. All 16 server, release, and update checks passed. The documentation check passed 795 descriptions and reported the same 39 unrelated link errors. Windows end-to-end launch, the GitHub workflow, and public release remain pending.
 
 ## Remaining gates
 

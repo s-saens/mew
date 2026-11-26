@@ -129,7 +129,7 @@ jobs:
             mew-runtime-linux-x64.tar.gz mew-runtime-linux-arm64.tar.gz
             mew-runtime-darwin-x64.tar.gz mew-runtime-darwin-arm64.tar.gz
             mew-runtime-win32-x64.tar.gz
-            mew-cli-standalone.tar.gz install.sh
+            mew-cli-standalone.tar.gz install.sh install.ps1
           )
           printf '%s\n' "${assets[@]}" | LC_ALL=C sort > expected-assets
           expected_assets="$(pwd)/expected-assets"
@@ -147,7 +147,7 @@ jobs:
           fi
           if gh release view "$RELEASE_TAG" --repo "$REPOSITORY" > /dev/null 2>&1; then
             mkdir published
-            gh release download "$RELEASE_TAG" --repo "$REPOSITORY" --pattern 'mew-runtime-*.tar.gz' --pattern mew-cli-standalone.tar.gz --pattern install.sh --pattern SHA256SUMS --dir published
+            gh release download "$RELEASE_TAG" --repo "$REPOSITORY" --pattern 'mew-runtime-*.tar.gz' --pattern mew-cli-standalone.tar.gz --pattern install.sh --pattern install.ps1 --pattern SHA256SUMS --dir published
             verify_assets published
             if [ "$PUBLISH_NPM" != 'true' ]; then
               cmp SHA256SUMS published/SHA256SUMS || { echo 'This release version already contains different asset bytes. Bump the CLI version.' >&2; exit 1; }

@@ -8,6 +8,7 @@ import { latestMewRelease, packagedMewInstall, packagedMewUpdate } from './mewRe
 const cliAssets = ['install.sh', 'SHA256SUMS', 'mew-cli-standalone.tar.gz', 'mew-runtime-linux-arm64.tar.gz']
 const termuxAssets = ['install-termux.sh', 'mew-source.tar.gz']
 const windowsAssets = ['mew-windows-setup-x64.exe', 'mew-windows-setup-x64.exe.sha256']
+const powershellAssets = ['install.ps1', 'SHA256SUMS', 'mew-cli-standalone.tar.gz', 'mew-runtime-win32-x64.tar.gz']
 
 const release = (tag: string, assets: string[], options = {}) => ({
   tag_name: tag, draft: false, prerelease: false,
@@ -20,7 +21,7 @@ test('the application root identifies source installs, CLI launchers, and Termux
   t.after(() => fs.rm(root, { force: true, recursive: true }))
 
   assert.equal(packagedMewInstall(root, {}), null)
-  for (const channel of ['curl', 'npm', 'windows']) {
+  for (const channel of ['curl', 'npm', 'windows', 'powershell']) {
     assert.deepEqual(packagedMewInstall(root, {
       MEW_DISTRIBUTION: 'release', MEW_INSTALL_CHANNEL: channel, MEW_INSTALL_VERSION: '0.2.1',
     }), { channel, version: '0.2.1' })
@@ -48,6 +49,8 @@ test('GitHub checks only discover complete releases for their channel and platfo
       assets: cliAssets.map(name => ({ name, state: 'new' })),
     }),
     release('mew-cli-v0.15.0', [...cliAssets.slice(0, -1), 'mew-runtime-darwin-arm64.tar.gz']),
+    release('mew-cli-v0.16.0', powershellAssets),
+    release('mew-cli-v0.17.0', powershellAssets.slice(0, -1)),
     release('mew-windows-v0.8.0', windowsAssets),
     release('mew-windows-v0.9.0', windowsAssets.slice(0, -1)),
     release('mew-termux-v0.7.0', termuxAssets, { prerelease: true }),
@@ -57,8 +60,17 @@ test('GitHub checks only discover complete releases for their channel and platfo
   assert.equal(await latestMewRelease('curl', { fetchRelease, platform: 'linux', arch: 'arm64' }), '0.10.0')
   assert.equal(await latestMewRelease('curl', { fetchRelease, platform: 'darwin', arch: 'arm64' }), '0.15.0')
   assert.equal(await latestMewRelease('windows', { fetchRelease }), '0.8.0')
+  assert.equal(await latestMewRelease('powershell', { fetchRelease }), '0.16.0')
   assert.equal(await latestMewRelease('termux', { fetchRelease }), '0.7.0')
   await assert.rejects(() => latestMewRelease('curl', { fetchRelease, platform: 'linux', arch: 'x64' }), /최신 배포 버전/)
+})
+
+test('PowerShell installations update through the matching GitHub installer', async t => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json([release('mew-cli-v0.2.0', powershellAssets)]))
+  const status = await packagedMewUpdate({ channel: 'powershell', version: '0.1.6' }, true)
+  assert.equal(status.available, true)
+  assert.match(status.updateInstruction!, /install\.ps1/)
+  assert.equal(status.updateUrl, 'https://github.com/s-saens/mew/releases/tag/mew-cli-v0.2.0')
 })
 
 test('release lookup follows pagination and stops on the final page', async () => {

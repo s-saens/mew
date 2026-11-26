@@ -8,6 +8,7 @@ import * as tar from 'tar'
 
 const cliRoot = fileURLToPath(new URL('../', import.meta.url))
 const defaultInstallerPath = fileURLToPath(new URL('../../../install.sh', import.meta.url))
+const defaultWindowsInstallerPath = fileURLToPath(new URL('../../../install.ps1', import.meta.url))
 const assetName = 'mew-cli-standalone.tar.gz'
 const excluded = name => name.startsWith('.') || ['node_modules', 'test', 'tests', '__tests__', 'fixtures'].includes(name) || /\.(?:test|spec)\.[^.]+$/.test(name)
 
@@ -67,13 +68,14 @@ async function archiveEntries(directory, prefix = '') {
   return entries
 }
 
-export async function bundleStandalone({ packageRoot = cliRoot, output, installerPath = defaultInstallerPath } = {}) {
+export async function bundleStandalone({ packageRoot = cliRoot, output, installerPath = defaultInstallerPath, windowsInstallerPath = defaultWindowsInstallerPath } = {}) {
   if (!output) throw new Error('Specify the standalone output directory with --output <directory>.')
   const metadata = JSON.parse(await fs.readFile(path.join(packageRoot, 'package.json'), 'utf8'))
   if (metadata.name !== 'mew-ide' || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(metadata.version)) throw new Error('Invalid standalone CLI package identity.')
   const installer = await fs.readFile(installerPath, 'utf8')
   const installedVersion = /^MEW_INSTALL_VERSION_DEFAULT=["']?([\w.-]+)["']?\s*$/m.exec(installer)?.[1]
   if (installedVersion !== metadata.version) throw new Error('install.sh must pin the standalone CLI package version.')
+  const windowsInstaller = await fs.readFile(windowsInstallerPath)
   const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-standalone-'))
   try {
     const directory = path.join(temporary, 'cli')
@@ -89,9 +91,11 @@ export async function bundleStandalone({ packageRoot = cliRoot, output, installe
     const target = path.resolve(output, assetName)
     await fs.copyFile(archive, target)
     await fs.writeFile(`${target}.sha256`, `${checksum}  ${assetName}\n`)
-    await fs.writeFile(path.join(output, 'install.sh'), installer, { mode: 0o755 })
-    const installerChecksum = createHash('sha256').update(installer).digest('hex')
-    await fs.writeFile(path.join(output, 'install.sh.sha256'), `${installerChecksum}  install.sh\n`)
+    for (const [name, bytes, mode] of [['install.sh', installer, 0o755], ['install.ps1', windowsInstaller, 0o644]]) {
+      await fs.writeFile(path.join(output, name), bytes, { mode })
+      const installerChecksum = createHash('sha256').update(bytes).digest('hex')
+      await fs.writeFile(path.join(output, `${name}.sha256`), `${installerChecksum}  ${name}\n`)
+    }
     return { archive: target, checksum, version: metadata.version }
   } finally { await fs.rm(temporary, { recursive: true, force: true }) }
 }

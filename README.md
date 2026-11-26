@@ -89,7 +89,7 @@ Source setup installs dependencies, asks for configuration, then builds and star
 
 > **Windows installer:** A separate single-file x64 wizard is implemented in source. Its first signed EXE and clean-Windows acceptance are pending. [Release status](.mew/docs/operations/cli-release.md#windows-installation-wizard).
 
-> **Windows without WSL:** The x64 CLI preview is ready for verification in the next release pipeline. It will use `npx mew-ide --native-windows` once the matching runtime and npm package are published. [Windows native preview](docs/guides/getting-started-en.md#run-natively-on-windows-preview).
+> **Windows without WSL:** The x64 preview has a PowerShell installer that supplies its own Node.js. It becomes available with the first release containing the Windows runtime and `install.ps1`. [PowerShell installation](docs/guides/getting-started-en.md#install-with-powershell-windows-x64-preview).
 
 ## Open it from another device
 
