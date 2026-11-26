@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -29,7 +29,7 @@ INSTALLED=0
 ${body}`
   return spawnSync('bash', ['-c', script], {
     encoding: 'utf8',
-    env: { ...process.env, PREFIX: env.prefix ?? '/data/data/com.termux/files/usr', AVAILABLE: env.available ?? 'pkg' },
+    env: { ...process.env, MEW_NODE: '', PREFIX: env.prefix ?? '/data/data/com.termux/files/usr', AVAILABLE: env.available ?? 'pkg' },
   })
 }
 
@@ -60,6 +60,56 @@ test('existing valid Node is left alone', () => {
   const result = run('need_node', { nodeOk: '1' })
   assert.equal(result.status, 0, result.stderr)
   assert.doesNotMatch(result.stdout, /PKG/)
+})
+
+test('source setup pins the active nvm Node and preserves it when the shell changes', t => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'mew-node-pin-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const config = path.join(directory, 'config.env')
+  const nvmBin = path.join(directory, 'nvm bin')
+  const otherBin = path.join(directory, 'other')
+  for (const bin of [nvmBin, otherBin]) {
+    mkdirSync(bin)
+    writeFileSync(path.join(bin, 'node'), `#!/bin/sh
+case "$2" in
+  process.versions.node) echo 24.16.0 ;;
+  process.execPath) printf '%s\\n' "$0" ;;
+esac
+`, { mode: 0o700 })
+  }
+  writeFileSync(config, 'MEW_WORKSPACE=/fixture\n')
+  const setup = source.slice(source.indexOf('cmd_setup() {'), source.indexOf('prepare_source_browsers() {'))
+  const configHelpers = source.slice(source.indexOf('set_config() {'), source.indexOf('url() {'))
+  const script = `set -euo pipefail
+say(){ :; }; die(){ printf '%s\\n' "$*" >&2; exit 1; }
+${configHelpers}
+${requirements}
+${setup}
+need_build_tools(){ :; }; is_termux(){ return 1; }
+npm(){ command -v node; }; prepare_source_browsers(){ :; }
+create_first_owner(){ :; }; start_server(){ printf '%s\\n' "$MEW_NODE"; }
+print_first_owner_link(){ :; }; url(){ :; }
+unattended=true
+cmd_setup
+`
+  const setupWith = (currentNvmBin: string) => spawnSync('bash', ['-c', script], {
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${otherBin}:${process.env.PATH}`, CONFIG: config, CONFIG_DIR: directory, NVM_BIN: currentNvmBin, MEW_NODE: '' },
+  })
+  for (const currentNvmBin of [nvmBin, otherBin]) {
+    const result = setupWith(currentNvmBin)
+    assert.equal(result.status, 0, result.stderr)
+    assert.deepEqual(result.stdout.trim().split('\n'), Array(3).fill(path.join(nvmBin, 'node')))
+  }
+  assert.match(readFileSync(config, 'utf8'), /^MEW_WORKSPACE=\/fixture\nMEW_NODE=.*nvm\\ bin\/node\n$/)
+  writeFileSync(config, 'MEW_WORKSPACE=/fixture\n')
+  const pathNode = setupWith('')
+  assert.equal(pathNode.status, 0, pathNode.stderr)
+  assert.deepEqual(pathNode.stdout.trim().split('\n'), Array(3).fill(path.join(otherBin, 'node')))
+  writeFileSync(config, 'MEW_NODE=/nonexistent/mew-test-node\n')
+  const invalid = setupWith(nvmBin)
+  assert.equal(invalid.status, 1)
+  assert.match(invalid.stderr, /invalid MEW_NODE/)
 })
 
 test('Termux reports an unusable Node after package installation', () => {

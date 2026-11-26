@@ -217,6 +217,8 @@ The first administrator is created in the browser after setup, rather than throu
 
 Setup installs npm dependencies, prepares ordinary Google Chrome and Playwright Chromium, builds the app, and starts the server. On Debian and Ubuntu, including Ubuntu on WSL, browser preparation also installs missing system packages for the Browser panel and agent sign-in. Run setup from an interactive terminal with network access and permission to install system packages. The first download can take a few minutes.
 
+Source setup saves the selected Node executable as `MEW_NODE` in `~/.config/mew/config.env`. It uses the configured Node if present, then a compatible Node in the active nvm environment, then a compatible Node on `PATH`. The source launcher puts that executable's directory first on `PATH` for its npm commands and uses the saved executable for the server. Update `MEW_NODE` before removing its Node version. Existing source installations can set an absolute Node path in the same file.
+
 On a fresh installation, open the **private setup link** printed by setup, enter your email, choose a password, and confirm it. Mew creates the administrator and signs you in. Existing installations keep their accounts and show ordinary login. Use **+** in the header to open a project folder, then select a file in the File explorer. [Account setup and recovery](../configuration/accounts.md#first-administrator).
 
 For this source installation, after a reboot open Ubuntu or Terminal and start Mew from its installation folder:

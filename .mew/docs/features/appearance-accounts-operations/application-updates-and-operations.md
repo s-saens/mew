@@ -8,7 +8,7 @@ updated: "2026-11-26"
 status_hash: "24b9ec9b4721cf44a384c60d727d8f59e62a1ffb0c0e48aad1304d2d19c99816"
 files: ["server/mewUpdate.ts", "server/mewReleaseUpdate.ts", "server/runMewUpdate.ts", "server/updates.ts", "server/updateSessions.ts", "server/runUpdates.ts", "server/updateProcess.ts", "src/components/updates-modal.tsx", "shared/updates.ts"]
 commits: []
-description: "Defines the update screen, version checks for Git, curl, npm, PowerShell, the Windows wizard and Termux, and manual installer guidance. Covers source update jobs, agent and tool updates, and notifications."
+description: "Defines the update screen, version checks for Git, curl, npm, PowerShell, the Windows wizard and Termux, and manual installer guidance. Covers source update jobs, the saved Node executable, agent and tool updates, and notifications."
 상위파일:
   - "MOC.md"
   - "_appearance-accounts-operations.md"
@@ -112,7 +112,7 @@ If installation metadata is missing or a lookup fails, the screen shows that the
 
 ### Node Runtime and Notification Dismissal (2026-10-06)
 
-Update jobs use the server's `process.execPath` and run scripts with Bash. The same runtime is also prepended to PATH for installation and builds and passed through `MEW_NODE` for restarts, avoiding effects from a different Node version in tmux or script execution permissions. The user runs the actual update.
+The update worker starts with the running server's `process.execPath` and passes it to the Bash launcher as a fallback. Source setup saves the selected executable in `MEW_NODE`. The launcher loads that setting before an update and puts the Node directory first on `PATH` for dependency installation and builds. It validates the executable before stopping the server for a restart. See the [source setup guide](../../../../docs/guides/getting-started-en.md#finish-setup).
 
 The X, Clear All, and Open Updates actions in Mewcat update notifications store the displayed app remote hash or channel and release version, along with the latest tool versions. The browser suppresses dismissed versions on reconnect and reports newly discovered versions. A shorter list after an update does not trigger a notification. The update screen remains accessible from the menu.
 

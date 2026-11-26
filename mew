@@ -48,9 +48,9 @@ set_config() {
   touch "$CONFIG"; chmod 600 "$CONFIG"
   if grep -q "^${key}=" "$CONFIG"; then
     tmp="${CONFIG}.tmp.$$"
-    awk -v key="$key" -v value="$value" '
+    MEW_CONFIG_VALUE="$value" awk -v key="$key" '
       BEGIN { prefix = key "=" }
-      index($0, prefix) == 1 { $0 = prefix value }
+      index($0, prefix) == 1 { $0 = prefix ENVIRON["MEW_CONFIG_VALUE"] }
       { print }
     ' "$CONFIG" >"$tmp"
     mv "$tmp" "$CONFIG"
@@ -96,7 +96,7 @@ unattended=false
 # Node runs the server's TypeScript directly, which needs type stripping on by default (22.18+).
 node_version_ok() {
   local v major minor
-  v=$(node -p 'process.versions.node' 2>/dev/null) || return 1
+  v=$("${1:-node}" -p 'process.versions.node' 2>/dev/null) || return 1
   major=${v%%.*}; minor=${v#*.}; minor=${minor%%.*}
   [ "$major" -ge 24 ] && return 0
   [ "$major" -eq 22 ] && [ "$minor" -ge 18 ]
@@ -127,6 +127,27 @@ need_node() {
   else
     die "install Node 24 (https://nodejs.org) and run ./mew setup again"
   fi
+}
+
+use_configured_node() {
+  [ -n "${MEW_NODE:-}" ] || return 0
+  node_version_ok "$MEW_NODE" || die "invalid MEW_NODE: $MEW_NODE — select a Node 22.18+ or 24+ executable in $CONFIG"
+  MEW_NODE=$("$MEW_NODE" -p 'process.execPath') || die "could not resolve the configured Node executable"
+  export MEW_NODE
+  export PATH="${MEW_NODE%/*}:$PATH"
+  hash -r
+}
+
+select_setup_node() {
+  if [ -z "${MEW_NODE:-}" ]; then
+    if [ -n "${NVM_BIN:-}" ] && node_version_ok "$NVM_BIN/node"; then
+      MEW_NODE="$NVM_BIN/node"
+    else
+      need_node
+      MEW_NODE=node
+    fi
+  fi
+  use_configured_node
 }
 
 # The terminal panel is built from source (node-pty has no prebuilt), so npm needs a compiler.
@@ -280,6 +301,7 @@ print_first_owner_link() {
 cmd_setup_link() {
   is_termux || die "setup-link is available on native Termux"
   load_config
+  use_configured_node
   local pid
   pid=$(running_pid) || die "Mew is not running. Start it with: bash $APP/mew start"
   wait_for_termux_http "$pid"
@@ -311,7 +333,8 @@ cmd_setup() {
     is_termux || die "Termux defaults require native Termux"
     unattended=true
   fi
-  need_node
+  load_config
+  select_setup_node
   need_build_tools
 
   if [ -f "$CONFIG" ]; then
@@ -338,6 +361,7 @@ cmd_setup() {
     fi
     say "settings written to $CONFIG"
   fi
+  set_config MEW_NODE "$(printf '%q' "$MEW_NODE")"
   load_config
   if is_termux && [ -z "${DATABASE_URL:-}" ]; then
     command -v pg_ctl >/dev/null 2>&1 || pkg install -y postgresql
@@ -364,6 +388,7 @@ prepare_source_browsers() {
 
 cmd_update() {
   load_config
+  use_configured_node
   git pull --ff-only origin main || die "git pull failed — commit or stash your local changes first"
   say "installing dependencies..."
   npm ci --no-audit --no-fund || die "dependency installation failed — update failed"
@@ -414,11 +439,11 @@ case "${1:-setup}" in
   remote-access) load_config; remote_access_guide "${2:-account}" ;;
   update) cmd_update ;;
   status) cmd_status ;;
-  start) load_config; start_server; say "$(url)" ;;
+  start) load_config; use_configured_node; start_server; say "$(url)" ;;
   stop) if is_termux; then load_config; fi; stop_server ;;
-  restart) load_config; prepare_source_browsers check || die "browser dependencies are incomplete — run: npm run browsers:install"; stop_server; start_server; say "$(url)" ;;
+  restart) load_config; use_configured_node; prepare_source_browsers check || die "browser dependencies are incomplete — run: npm run browsers:install"; stop_server; start_server; say "$(url)" ;;
   logs) mkdir -p "$STATE_DIR"; touch "$LOG"; tail -f -n 100 "$LOG" ;;
-  users) shift; load_config; node server/usersCli.ts "$@" ;;
+  users) shift; load_config; use_configured_node; "${MEW_NODE:-node}" server/usersCli.ts "$@" ;;
   help | -h | --help) usage ;;
   *) usage; exit 1 ;;
 esac

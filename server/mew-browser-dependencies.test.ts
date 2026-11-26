@@ -15,7 +15,8 @@ test('setup installs browser dependencies before building and aborts when prepar
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-setup-browser-'))
   t.after(() => fs.rm(directory, { recursive: true, force: true }))
   const script = `set -euo pipefail
-    say(){ :; }; need_node(){ :; }; need_build_tools(){ :; }; load_config(){ :; }
+    say(){ :; }; select_setup_node(){ MEW_NODE=node; }; set_config(){ :; }
+    need_build_tools(){ :; }; load_config(){ :; }
     start_server(){ echo start; }
     create_first_owner(){ :; }; print_first_owner_link(){ :; }; url(){ :; }
     unattended=true
@@ -61,7 +62,7 @@ test('restart rejects missing dependencies before calling stop or start', async 
   const restart = source.split('\n').find(line => line.trim().startsWith('restart)'))
   assert.ok(restart)
   const script = `set -euo pipefail
-    load_config(){ :; }; die(){ echo "$*" >&2; exit 1; }
+    load_config(){ :; }; use_configured_node(){ :; }; die(){ echo "$*" >&2; exit 1; }
     npm(){ echo "$*"; return 1; }
     stop_server(){ echo stop; }; start_server(){ echo start; }; say(){ :; }; url(){ :; }
     ${browserPreparation}
