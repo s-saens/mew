@@ -1,6 +1,6 @@
 ---
 title: "Mew.run homepage and Mewlink entry"
-description: "Design and implementation contract for the Mew homepage, including its workspace screenshot carousel, platform install and remote-access tabs, icon-only command copying, themes, accessibility, and the link.mew.run sign-in entry."
+description: "Design and implementation contract for the Mew homepage, including its Try demo link, workspace screenshot carousel, platform install and remote-access tabs, icon-only command copying, themes, accessibility, and the link.mew.run sign-in entry."
 created: "2026-11-11"
 updated: "2026-11-26"
 ---
@@ -32,7 +32,7 @@ Use a neutral canvas and defined surfaces in both themes. Let the product screen
 ## Page composition and copy
 
 1. **Navigation.** Mew wordmark, Mewlink entry, Get started, and the theme switch. A divider separates navigation from the introduction. The footer links to the source. On narrow screens, retain clear access to Mewlink and getting started without a JavaScript menu.
-2. **Hero.** Use the heading “A workspace for your files.” Introduce the browser workspace and explain that files remain on the user's machine. Give visitors two actions, Get started and Try in browser.
+2. **Hero.** Use the heading “A workspace for your files.” Introduce the browser workspace and explain that files remain on the user's machine. Offer Get started for installation and Try demo to open the sample workspace.
 3. **Workspace carousel.** Show the tracked desktop workspace, mobile document, and mobile agent captures from the [screenshot tour](../../../docs/guides/overview.md). Name each view and give every image descriptive alt text and intrinsic dimensions. Show each capture at its natural aspect ratio. Start with the mobile document on viewports up to 700px and the desktop workspace on wider viewports.
 4. **Setup guide.** Stack two independent tab groups. Install Mew offers Windows, Mac, Linux (WSL), and Android (Termux). Windows shows the PowerShell command for Ubuntu setup and the separate curl command for Ubuntu. Mac and Linux (WSL) show the curl command for their own terminal. Android shows the experimental [Termux installer](../../../docs/guides/getting-started-en.md#termux-on-android) and explains how to open the private first-owner link. The connection group offers Mewlink, Tailscale, and Cloudflare Tunnel. Follow the [installation and remote access guide](../../../docs/guides/getting-started-en.md#remote-access) for provider commands and requirements. Put a compact copy icon beside each command. Retain the curl release preview label and source-install link. Preserve `#start` and `#mewlink` as direct links.
 5. **Workflow.** Explain document editing beside code, terminals and AI agents, and Git review in one short paragraph each.
@@ -47,7 +47,7 @@ Use English homepage copy initially, matching the public README. Keep UI text se
 | Get started | `#start` |
 | Full installation guide | `https://github.com/s-saens/mew/blob/main/docs/guides/getting-started-en.md` |
 | Source | `https://github.com/s-saens/mew` |
-| Try in browser | `https://link.mew.run/demo` |
+| Try demo | `https://link.mew.run/demo` |
 | Open Mewlink | `https://link.mew.run/` |
 | Documentation | `https://github.com/s-saens/mew/tree/main/docs` |
 

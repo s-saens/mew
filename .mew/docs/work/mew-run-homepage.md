@@ -1,6 +1,6 @@
 ---
 title: "Mew.run homepage and Mewlink subdomain work"
-description: "Records the design-first homepage and Mewlink origin split, production verification, and local verification of the curl-first setup guide, Mewlink steps, and theme switch. Records production verification for the public-main demo build and platform and connection tabs, and the screenshot carousel and compact copy controls. Includes remaining authenticated-login, host-runtime, and native-device limits."
+description: "Records the design-first homepage and Mewlink origin split, production verification, and local verification of the curl-first setup guide, Mewlink steps, and theme switch. Records production verification for the public-main demo build and platform and connection tabs, and the screenshot carousel and compact copy controls. Includes local verification of the Try demo label and remaining authenticated-login, host-runtime, and native-device limits."
 created: "2026-11-11"
 updated: "2026-11-26"
 ---
@@ -134,3 +134,9 @@ The homepage now leads with a shorter introduction and three tracked product scr
 The host and central builds, central type check, lint, and seven focused Worker and browser tests passed. Tests covered script-free fallback, offline preview, exact clipboard text, keyboard and button navigation, and the absence of autoplay. The documentation check passed metadata validation and reported 39 existing link errors.
 
 Production Worker version `82a6105c-d837-4c99-b5aa-500a4537c3ea` served the refreshed homepage. Live Chromium checks at 390 px and 1440 px verified the screenshot assets, emulated touch swipe, keyboard and button navigation, and icon copying. Physical Android Brave was outside these checks.
+
+## 2026-11-26 demo link label
+
+The homepage hero labels the link **Try demo** so visitors can identify the sample workspace before opening it. The [homepage contract](../features/mew-run-homepage.md#interaction-and-destinations) lists the destination.
+
+Both builds, the central type check, and seven focused Worker and Chromium tests passed. Chromium checked the exact link name and destination at four viewport widths. Lint passed with warnings. The documentation check passed metadata validation and reported 39 existing link errors. Verification was local.
