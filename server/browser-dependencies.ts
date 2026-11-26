@@ -97,6 +97,51 @@ async function pinnedPaths(env: NodeJS.ProcessEnv, runner: Runner): Promise<Pinn
   return { chromium: paths.chromium, headlessShell: paths.headlessShell }
 }
 
+async function prepareLinuxBrowserDesktop(install: boolean, env: NodeJS.ProcessEnv, run: Runner) {
+  const probe = async (command: string, args: string[], expected?: RegExp) => {
+    try {
+      const result = await run(command, args, { env })
+      return result.code === 0 && (!expected || expected.test(result.stdout))
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
+      throw error
+    }
+  }
+  const missingPackages = async () => {
+    const missing: string[] = []
+    if (!await probe('Xvfb', ['-help'])) missing.push('xvfb')
+    if (!await probe('ffmpeg', ['-hide_banner', '-devices'], /\bx11grab\b/)
+      || !await probe('ffmpeg', ['-hide_banner', '-encoders'], /^\s*V\S*\s+libx264\s/m)) missing.push('ffmpeg with x11grab and libx264')
+    if (await probe('python3', ['--version'])) {
+      for (const [library, pkg] of [['libX11.so.6', 'libx11-6'], ['libXtst.so.6', 'libxtst6']] as const) {
+        if (!await probe('python3', ['-c', 'import ctypes, sys; ctypes.CDLL(sys.argv[1])', library])) missing.push(pkg)
+      }
+    } else missing.push('python3')
+    return missing
+  }
+  const repair = 'Install xvfb, ffmpeg with x11grab and libx264, python3, libX11 and libXtst on the Mew host, then retry.'
+  let missing = await missingPackages()
+  if (missing.length && install && await probe('apt-get', ['--version'])) {
+    // Install the complete set since a missing Python also prevents library probes.
+    const command = process.getuid?.() === 0 ? 'apt-get' : 'sudo'
+    const prefix = command === 'sudo' ? ['apt-get'] : []
+    try {
+      for (const args of [['update'], ['install', '-y', 'xvfb', 'ffmpeg', 'python3', 'libx11-6', 'libxtst6']]) {
+        const result = await run(command, [...prefix, ...args], { env, inheritOutput: true })
+        if (result.code !== 0) throw new Error(`apt-get ${args[0]} exited with code ${result.code}`)
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') throw error
+      throw new Error(`Cannot install native Browser/login dependencies: ${missing.join(', ')}. Check network access and root or sudo permissions. ${repair}`, { cause: error })
+    }
+    missing = await missingPackages()
+  }
+  if (missing.length) throw new Error(`Missing native Browser/login dependencies: ${missing.join(', ')}. ${repair}`)
+  if (!await probe(process.execPath, ['-e', "require('node:module').createRequire(process.argv[1])('node-datachannel')", import.meta.filename])) {
+    throw new Error('The native Browser/login WebRTC addon (node-datachannel) could not load. Reinstall Mew dependencies for this platform and Node version, then retry.')
+  }
+}
+
 /** Install missing browser prerequisites, or check them without changing the host. */
 export async function ensureBrowserDependencies({
   install = true, env = process.env, platform = process.platform, arch = process.arch, dependencies = {},
@@ -159,6 +204,7 @@ export async function ensureBrowserDependencies({
       missing = await missingLibraries()
     }
     if (missing.length) throw new Error(`Missing browser native libraries: ${missing.join(', ')}. Run npm run browsers:install with administrator/sudo access, or install these libraries manually.`)
+    await prepareLinuxBrowserDesktop(install, env, services.run)
   }
   return { chrome, chromium }
 }
@@ -172,7 +218,9 @@ if (import.meta.main) {
     try {
       loadConfigEnvironment()
       await ensureBrowserDependencies({ install: !args.includes('--check') })
-      process.stdout.write('Browser dependencies ready: Playwright Chromium and Google Chrome.\n')
+      process.stdout.write(process.platform === 'linux'
+        ? 'Browser dependencies ready: Playwright Chromium, Google Chrome, and native Browser/login prerequisites.\n'
+        : 'Browser dependencies ready: Playwright Chromium and Google Chrome.\n')
     } catch (error) {
       process.stderr.write(`${error instanceof Error ? error.message : 'Browser dependency check failed.'}\n`)
       process.exitCode = error instanceof Error && 'signal' in error && error.signal === 'SIGINT' ? 130

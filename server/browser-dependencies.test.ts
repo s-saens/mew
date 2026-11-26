@@ -12,7 +12,10 @@ import { configFiles, loadConfigEnvironment } from './config-environment.ts'
 
 type Services = NonNullable<BrowserDependencyOptions['dependencies']>
 
-function fixture(options: { chrome?: boolean; chromium?: boolean; shell?: boolean; missingLibraries?: boolean; persistentMissing?: boolean; failInstall?: boolean } = {}) {
+function fixture(options: {
+  chrome?: boolean; chromium?: boolean; shell?: boolean; missingLibraries?: boolean; persistentMissing?: boolean; failInstall?: boolean
+  missingDesktop?: boolean; incompatibleFfmpeg?: boolean; aptAvailable?: boolean; brokenWebRtc?: boolean
+} = {}) {
   const env = { PLAYWRIGHT_BROWSERS_PATH: '/fixture/custom-playwright' }
   const paths = { chrome: '/fixture/google/chrome', chromium: '/fixture/custom-playwright/chromium', headlessShell: '/fixture/custom-playwright/headless-shell' }
   const available = new Set<string>()
@@ -20,6 +23,7 @@ function fixture(options: { chrome?: boolean; chromium?: boolean; shell?: boolea
   if (options.chromium ?? true) available.add(paths.chromium)
   if (options.shell ?? true) available.add(paths.headlessShell)
   let missing = options.missingLibraries ?? false
+  let missingDesktop = options.missingDesktop ?? false
   const calls: { command: string; args: string[]; options: { env: NodeJS.ProcessEnv; inheritOutput?: boolean } }[] = []
   const dependencies: Services = {
     resolveChrome: () => available.has(paths.chrome) ? paths.chrome : undefined,
@@ -31,6 +35,21 @@ function fixture(options: { chrome?: boolean; chromium?: boolean; shell?: boolea
       calls.push({ command, args, options: runOptions })
       assert.equal(runOptions.env, env, 'every subprocess receives the supplied environment')
       if (command === 'ldd') return { code: 0, stdout: missing ? ' libnss3.so => not found\n' : 'libc.so.6 => /lib/libc.so.6\n', stderr: '' }
+      if (command === 'Xvfb' || command === 'ffmpeg' || command === 'python3') {
+        if (missingDesktop) throw Object.assign(new Error(`${command} is missing`), { code: 'ENOENT' })
+        const stdout = options.incompatibleFfmpeg ? ' D  x11grab X11 capture\n' : ' D  x11grab X11 capture\n V....D libx264 H.264\n'
+        return { code: 0, stdout, stderr: '' }
+      }
+      if (command === 'apt-get' && args[0] === '--version') {
+        if (options.aptAvailable === false) throw Object.assign(new Error('apt-get is missing'), { code: 'ENOENT' })
+        return { code: 0, stdout: '', stderr: '' }
+      }
+      if (command === 'apt-get' || command === 'sudo') {
+        assert.equal(runOptions.inheritOutput, true)
+        if (args.includes('install')) missingDesktop = false
+        return { code: 0, stdout: '', stderr: '' }
+      }
+      if (command === process.execPath && args[0] === '-e') return { code: options.brokenWebRtc ? 1 : 0, stdout: '', stderr: '' }
       assert.equal(command, process.execPath)
       assert.match(args[0]!, /playwright-core[/\\]cli\.js$/)
       assert.equal(runOptions.inheritOutput, true)
@@ -45,7 +64,7 @@ function fixture(options: { chrome?: boolean; chromium?: boolean; shell?: boolea
   return { ensure, env, paths, calls, available, dependencies }
 }
 
-const installers = (calls: ReturnType<typeof fixture>['calls']) => calls.filter(call => call.command !== 'ldd')
+const installers = (calls: ReturnType<typeof fixture>['calls']) => calls.filter(call => call.options.inheritOutput)
 
 test('ready browsers pass read-only checks and repeated setup without running installers', async () => {
   const f = fixture()
@@ -114,6 +133,39 @@ test('missing Linux native libraries trigger one dependency install and are rech
 test('read-only checks report missing native libraries without apt or installers', async () => {
   const f = fixture({ missingLibraries: true })
   await assert.rejects(f.ensure({ install: false }), /libnss3\.so.*browsers:install/)
+  assert.equal(installers(f.calls).length, 0)
+})
+
+test('installed browsers still require the Linux virtual desktop stack', async () => {
+  const f = fixture({ missingDesktop: true })
+  await assert.rejects(f.ensure({ install: false }), /xvfb.*ffmpeg.*python3/)
+  assert.equal(installers(f.calls).length, 0)
+  await f.ensure()
+  await f.ensure({ install: false })
+  await f.ensure()
+  const root = process.getuid?.() === 0
+  const apt = installers(f.calls)
+  assert.deepEqual(apt.map(call => [call.command, ...call.args]), [
+    [...(root ? [] : ['sudo']), 'apt-get', 'update'],
+    [...(root ? [] : ['sudo']), 'apt-get', 'install', '-y', 'xvfb', 'ffmpeg', 'python3', 'libx11-6', 'libxtst6'],
+  ])
+})
+
+test('Linux desktop preparation rejects an FFmpeg without libx264 even after apt repair', async () => {
+  const f = fixture({ incompatibleFfmpeg: true })
+  await assert.rejects(f.ensure(), /ffmpeg with x11grab and libx264/)
+  assert.equal(installers(f.calls).length, 2)
+})
+
+test('Linux desktop preparation gives manual package guidance without apt', async () => {
+  const f = fixture({ missingDesktop: true, aptAvailable: false })
+  await assert.rejects(f.ensure(), /Missing native Browser\/login.*Install xvfb/)
+  assert.equal(installers(f.calls).length, 0)
+})
+
+test('an unloadable WebRTC addon fails readiness without package installation', async () => {
+  const f = fixture({ brokenWebRtc: true })
+  await assert.rejects(f.ensure(), /node-datachannel.*Reinstall Mew dependencies/)
   assert.equal(installers(f.calls).length, 0)
 })
 

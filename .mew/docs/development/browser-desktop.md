@@ -1,8 +1,8 @@
 ---
 title: "Native Chrome browser desktop"
-description: "Defines the single Chrome H.264/WebRTC component and runtime used by login and the internal Browser, with one account browser profile and nativeBrowser permission. Covers virtual X11 isolation, native input, login bindings, terminal browser requests, viewer ICE configuration, extension isolation, session takeover, Mew Port removal, and host/central application limits."
+description: "Defines the shared Chrome H.264/WebRTC runtime for sign-in and the internal Browser. Covers Linux/WSL dependency readiness, private X11 displays, account profiles, nativeBrowser permission, terminal browser requests, connection settings, and session lifetimes."
 created: "2026-11-05"
-updated: "2026-11-06"
+updated: "2026-11-26"
 ---
 
 ## Scope and entry points
@@ -58,7 +58,7 @@ New Linux/WSL terminal sessions can forward `BROWSER` requests to the account's 
 
 ## Runtime and connection prerequisites
 
-The host implementation supports Linux and WSL. It requires ordinary Google Chrome selected through the [browser dependency contract](browser-dependencies.md), Xvfb, FFmpeg with `x11grab` and `libx264`, Python 3, libX11, libXtst, and the root `node-datachannel` runtime. Managed browser readiness alone does not prove these display and media prerequisites. macOS and native Windows support are not established by this implementation.
+The host implementation supports Linux and WSL. The [browser dependency preflight](browser-dependencies.md) checks ordinary Google Chrome and the display, input, capture, and WebRTC dependencies. Each session launches its private display and negotiates media with its viewer at runtime.
 
 The browser desktop uses `MEW_DESKTOP_ICE_SERVERS` and `MEW_DESKTOP_AUTO_NAT` for shared RTC settings, retaining the existing names for compatibility. Configuration lives in `server/rtc-config.ts` and transport helpers in `server/rtc/`. The shared Windows NAT route lookup uses the root `koffi` dependency to access the system IP Helper API; Mewlink uses the same helper. The host includes configured STUN addresses in the offer for the viewer to gather its own candidates; credentials and URLs containing user information or query data are not sent. Older offers without this field retain the previous empty viewer ICE configuration. Authenticated STUN configurations may not work for viewers. Direct connectivity, UDP permissions, and network support remain necessary; TURN media relay is not introduced. The standalone video helper defaults automatic NAT to false unless its caller explicitly enables it.
 

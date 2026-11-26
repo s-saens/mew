@@ -9,6 +9,7 @@ import { promisify } from 'node:util'
 const exec = promisify(execFile)
 const source = await fs.readFile(new URL('../mew', import.meta.url), 'utf8')
 const extract = (name: string) => `${name}() {${source.split(`${name}() {`)[1].split('\n}\n')[0]}\n}\n`
+const browserPreparation = `is_termux(){ return 1; }; ${extract('prepare_source_browsers')}`
 
 test('setup installs browser dependencies before building and aborts when preparation fails', async t => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-setup-browser-'))
@@ -16,15 +17,17 @@ test('setup installs browser dependencies before building and aborts when prepar
   const script = `set -euo pipefail
     say(){ :; }; need_node(){ :; }; need_build_tools(){ :; }; load_config(){ :; }
     start_server(){ echo start; }
-    create_first_owner(){ :; }; url(){ :; }
+    create_first_owner(){ :; }; print_first_owner_link(){ :; }; url(){ :; }
+    unattended=true
     npm(){ echo "$*"; if [ "$*" = 'run browsers:install' ]; then return "$TEST_FAILURE"; fi; }
+    ${browserPreparation}
     ${extract('cmd_setup')}
     cmd_setup
   `
   for (const failure of [0, 1]) {
     const result = await exec('bash', ['-c', script], { env: { ...process.env, CONFIG: path.resolve(import.meta.dirname, '../mew'), TEST_FAILURE: String(failure) }, cwd: directory })
       .then(value => ({ ...value, code: 0 }), error => ({ stdout: error.stdout as string, stderr: error.stderr as string, code: error.code as number }))
-    assert.equal(result.code, failure)
+    assert.equal(result.code, failure, result.stderr)
     assert.deepEqual(result.stdout.trim().split('\n'), failure
       ? ['ci --no-audit --no-fund', 'run browsers:install']
       : ['ci --no-audit --no-fund', 'run browsers:install', 'run build', 'start'])
@@ -40,6 +43,7 @@ test('start performs a read-only prerequisite check before creating state or pro
     say(){ :; }; running_pid(){ return 1; }
     die(){ echo "$*" >&2; exit 1; }
     npm(){ echo "$*"; return 1; }
+    ${browserPreparation}
     ${extract('start_server')}
     start_server
   `
@@ -60,6 +64,7 @@ test('restart rejects missing dependencies before calling stop or start', async 
     load_config(){ :; }; die(){ echo "$*" >&2; exit 1; }
     npm(){ echo "$*"; return 1; }
     stop_server(){ echo stop; }; start_server(){ echo start; }; say(){ :; }; url(){ :; }
+    ${browserPreparation}
     case restart in
     ${restart}
     esac

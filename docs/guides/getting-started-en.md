@@ -189,7 +189,7 @@ For source installation with `./mew setup`, enter:
 
 The first administrator is created in the browser after setup, rather than through a terminal email prompt.
 
-Setup installs npm dependencies, prepares ordinary Google Chrome and Playwright Chromium, builds the app, and starts the server. Browser preparation may need network access and sudo on Linux/WSL; run setup from an interactive terminal with permission to install system packages. The first download can take a few minutes.
+Setup installs npm dependencies, prepares ordinary Google Chrome and Playwright Chromium, builds the app, and starts the server. On Debian and Ubuntu, including Ubuntu on WSL, browser preparation also installs missing system packages for the Browser panel and agent sign-in. Run setup from an interactive terminal with network access and permission to install system packages. The first download can take a few minutes.
 
 On a fresh installation, open the **private setup link** printed by setup, enter your email, choose a password, and confirm it. Mew creates the administrator and signs you in. Existing installations keep their accounts and show ordinary login. Use **+** in the header to open a project folder, then select a file in the File explorer. [Account setup and recovery](../configuration/accounts.md#first-administrator).
 
@@ -357,7 +357,7 @@ npm run browsers:install
 npm run browsers:check
 ```
 
-An existing ordinary Chrome is reused. Chromium follows Mew's pinned Playwright version. Override paths, Linux arm64 limits, and separate native-login prerequisites follow the [browser dependency contract](../../.mew/docs/development/browser-dependencies.md).
+Mew reuses an existing ordinary Chrome. Chromium follows Mew's pinned Playwright version. See the [browser dependency contract](../../.mew/docs/development/browser-dependencies.md) for executable overrides, Linux arm64, and virtual desktop requirements.
 
 ```bash
 ./mew start                    # Start the server

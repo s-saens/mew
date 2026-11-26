@@ -180,8 +180,14 @@ test('repository source graph stages without missing imports or optional helper 
   // Execute only the compiled read-only prerequisite checker, with a fixture
   // executable for each role. This never starts the packaged host or a browser.
   await fs.symlink(path.join(repository, 'node_modules'), path.join(output, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir')
+  const bin = path.join(root, 'bin')
+  await fs.mkdir(bin)
+  if (process.platform === 'linux') {
+    for (const command of ['Xvfb', 'python3']) await fs.writeFile(path.join(bin, command), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+    await fs.writeFile(path.join(bin, 'ffmpeg'), '#!/bin/sh\nprintf "%s\\n" " D  x11grab X11 capture" " V....D libx264 H.264"\n', { mode: 0o755 })
+  }
   const { stdout } = await exec(process.execPath, [path.join(output, 'server/browser-dependencies.js'), '--check'], {
-    env: { ...process.env, XDG_CONFIG_HOME: path.join(root, 'config'), LOCALAPPDATA: path.join(root, 'local'), MEW_CHROME_EXECUTABLE: process.execPath, MEW_CHROMIUM_EXECUTABLE: process.execPath },
+    env: { ...process.env, PATH: [bin, process.env.PATH].join(path.delimiter), XDG_CONFIG_HOME: path.join(root, 'config'), LOCALAPPDATA: path.join(root, 'local'), MEW_CHROME_EXECUTABLE: process.execPath, MEW_CHROMIUM_EXECUTABLE: process.execPath },
     timeout: 30_000,
   })
   assert.match(stdout, /Browser dependencies ready/)
