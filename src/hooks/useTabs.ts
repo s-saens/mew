@@ -22,7 +22,7 @@ import { registerTaskDocumentSync, type TaskDocumentChange } from '../utils/task
 import { rebaseDatabasePageBody, splitFrontmatter } from '@mew/editor/frontmatter'
 import { alignEditorPaneSlots, normalizeStoredTabs, reconcileEditorTabs, storedEditorTabs, type EditorTabState, type StoredTabs } from '../utils/editor-tab-state.ts'
 export type { StoredTabs } from '../utils/editor-tab-state.ts'
-import { clearTitlePreviews, documentAbsolutePath, previewDatabaseDocumentTitle, previewDocumentTitle, remapTitlePreviews, subscribeTitlePreviews, titlePreviews, withDocumentTitle } from '../utils/document-title-preview'
+import { clearTitlePreviews, finishRowTitlePreview, documentAbsolutePath, previewDatabaseDocumentTitle, previewDocumentTitle, remapTitlePreviews, subscribeTitlePreviews, titlePreviews, withDocumentTitle } from '../utils/document-title-preview'
 
 function savedBuffer(current: string, submitted: string, saved: string): string {
   if (saved === submitted) return current
@@ -161,7 +161,7 @@ export function useTabs(
   desktopPaneIds?: string[],
   desktopFocusedPaneId?: string,
 ) {
-  const { externalRawUrl, rawUrl, fetchFileAnchorPreview, fetchFile, fetchExternalFile, fetchRules, saveExternalFile, saveFile, isArchivedPath, mutateDocumentPage,
+  const { externalRawUrl, rawUrl, fetchFileAnchorPreview, fetchFile, fetchExternalFile, fetchRules, saveExternalFile, saveFile: writeFile, isArchivedPath, mutateDocumentPage,
     cache, fetch: mewFetch, registerDatabasePageMutations, scope: requestScope } = useWorkspaceApi()
   const { dropCachedFile, getCachedFile, loadCachedFile, putCachedFile } = cache
   const desktopPaneIdsRef = useRef(desktopPaneIds)
@@ -174,6 +174,19 @@ export function useTabs(
   if (workspaceRequestRef.current.scope !== workspaceScope || workspaceRequestRef.current.account !== accountScope) {
     workspaceRequestRef.current = { scope: workspaceScope, account: accountScope, epoch: workspaceRequestRef.current.epoch + 1 }
   }
+  const saveFile = useCallback(async (path: string, content: string, commit: boolean, fileProject: string, expected: string, workspace?: string) => {
+    const absolute = workspace && documentAbsolutePath(workspace, workspaceDocsPath, fileProject, path)
+    const preview = absolute ? titlePreviews()[absolute] : undefined
+    const result = await writeFile(path, content, commit, fileProject, expected, workspace)
+    if (absolute && preview?.source === 'editor' && titlePreviews()[absolute] === preview) {
+      const header = splitFrontmatter(content).frontmatter
+      if (header?.title === preview.title && ['_mew_database', '_mew_row'].every(key => header.fields.some(field => field.key === key && field.value.trim()))) {
+        const saved = result.content ? splitFrontmatter(result.content).frontmatter?.title : undefined
+        finishRowTitlePreview(absolute, saved ?? preview.title)
+      }
+    }
+    return result
+  }, [workspaceDocsPath, writeFile])
   // 콜백 identity가 바뀌어도 openFileIn 등의 useCallback을 다시 만들지 않도록 ref로 든다
   const onNoticeRef = useRef(onNotice)
   onNoticeRef.current = onNotice

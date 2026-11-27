@@ -1,8 +1,8 @@
 ---
 title: "Database row titles rename linked documents"
-description: "Records the 2026-10-30 implementation of immediate database page-title previews and confirmed filename changes, preservation and rollback checks, local verification, and remaining integration limitations."
+description: "Records the 2026-10-30 implementation of immediate database page-title previews and confirmed filename changes, preservation and rollback checks, local verification, and remaining integration limitations. Includes the November 27 fix for saved Wiki labels on unchanged paths."
 created: "2026-10-30"
-updated: "2026-10-30"
+updated: "2026-11-27"
 ---
 
 Page-type primary values previously updated frontmatter while preserving their original filenames. Added Task-style title previews for the explorer and open tabs and confirmed file renames within the page's current directory. The [database feature contract](../features/document-databases/document-databases-and-catalog.md), [document page contract](../development/database-row-pages.md#database-row-subpages), and [database guide](../../../docs/guides/database.md#opening-rows-as-subpages) own current behavior. [0093](../decisions/0093-database-row-title-renames.md) supersedes 0026's title-change path stability choice.
@@ -20,3 +20,13 @@ The optional editor host preview hook uses the shared title store. Completion fo
 The existing `server/document-title-sync-ui.test.ts` timed out at its Task body selection/scroll restoration assertion. A separate temporary fixture using the unchanged HEAD versions of the modified title store, tab hook, DB mutation helper, and client failed at the same assertion. That temporary fixture was removed; no passing result is claimed for this existing test.
 
 No app build, deployment, server launch, or restart was performed. Browser fixtures use mocked file/DB responses; a live Postgres instance, physical mobile device, and cross-user tab path migration were not verified. The user builds and applies the changes to the running instance.
+
+## November 27, 2026 · Saved Wiki row titles
+
+The Wiki tree previously fell back to filenames after title previews ended. The directory API now reads titles from linked page headers, including readable folder representatives. The tree shows the confirmed title while the directory refresh is pending. A content-only save also notifies connected explorers through the file watcher. The [row-page contract](../development/database-row-pages.md#immediate-title-previews) describes how labels and paths interact.
+
+The focused run passed 44 tests covering title previews, path mutations, tree listings, and watcher behavior. The Postgres integration suite skipped because no isolated database URL was configured. The HTTP test used temporary files and a real presence WebSocket. It received a directory change signal after an in-place edit and retrieved the new label without opening the DB. The Chromium fixture used mocked file and DB responses to check frontmatter edits, collapsed representatives, save acknowledgements, remote changes, and newer local drafts.
+
+The directory-cache restoration test passed with a saved row title. The full cache suite also reproduced an unrelated scroll restoration failure on the original revision: the happy-dom fixture rejects a CustomEvent from a different JavaScript realm. The Documents page browser test passed. The separate Task title synchronization fixture timed out waiting for the editor after a single click. The same assertion failed on the unmodified source at `5647cfc`.
+
+The application build and lint passed locally with warnings. The repository documentation check validated 798 descriptions and reported 39 link errors, all outside the three changed documents. No deployment or physical-device test was performed.

@@ -19,12 +19,13 @@ import {I18nProvider} from '${root}/src/i18n.tsx';
 import {titlePreviews} from '${root}/src/utils/document-title-preview.ts';
 const noop=()=>{},callbacks=Object.fromEntries(['registerHandle','registerElement','registerTabBar','onOpenHistory','onSetTocOpen','onOpenSidebar','onTabDragMove','onTabDrop'].map(k=>[k,noop]));
 function Fixture(){
- const tabs=useTabs('docs',noop,noop,'/fixture',undefined,undefined,true,'/fixture/.mew/docs');
+ const [tree,setTree]=React.useState([]),[revision,setRevision]=React.useState(0);
+ const refreshTree=React.useCallback(async()=>{const r=await fetch('/api/tree');setTree((await r.json()).entries);setRevision(n=>n+1)},[]);
+ const tabs=useTabs('docs',refreshTree,noop,'/fixture',undefined,undefined,true,'/fixture/.mew/docs');
  const api=React.useMemo(()=>({...createEditorApi('docs').db,subscribe:(_,listener)=>{window.emitDatabaseEvent=listener;return()=>{}}}),[]);
  const ctrl=useDatabaseView(api,'database');
- const [tree,setTree]=React.useState([]),[revision,setRevision]=React.useState(0);
- React.useEffect(()=>{fetch('/api/tree').then(r=>r.json()).then(r=>{setTree(r.entries);setRevision(n=>n+1)})},[ctrl.view?.rows[0]?.pagePath]);
- window.tabs=tabs;window.database=ctrl;window.titlePreviews=titlePreviews;
+ React.useEffect(()=>{void refreshTree()},[ctrl.view?.rows[0]?.pagePath,refreshTree]);
+ window.tabs=tabs;window.database=ctrl;window.titlePreviews=titlePreviews;window.refreshTree=refreshTree;
  return <div style={{display:'flex',gap:12}}>
   <aside style={{width:250}}><FileTree tree={tree} project="docs" documentPages stateKey="database-title" workspacePath="/fixture" documentsPath="/fixture/.mew/docs"
    selectedPath={tabs.activePath} readOnly={false} presence={{}} searchFocusSignal={0} newFileSignal={{n:0,parentPath:null}} revealSignal={0}
@@ -53,14 +54,16 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   const browser = await connectTestBrowser()
   const page = await browser.newPage({ viewport: { width: 1300, height: 850 } })
   page.setDefaultTimeout(6000)
-  let currentPath = 'Old.md', currentTitle = 'Old', holdSave = true, holdRead = true, holdFailure = true
+  let currentPath = 'Old.md', currentTitle = 'Saved diary entry', holdSave = true, holdRead = true, holdFailure = true
+  let parentTitle = 'Saved parent title'
   let releaseSave!: () => void, releaseRead!: () => void, markSave!: () => void, markRead!: () => void
   let releaseFailure!: () => void, markFailure!: () => void
   const saveStarted = new Promise<void>(resolve => { markSave = resolve })
   const readStarted = new Promise<void>(resolve => { markRead = resolve })
   const failureStarted = new Promise<void>(resolve => { markFailure = resolve })
-  const pageHeader = '---\n# Row-page metadata\ntitle: Old\ndescription: Custom\n_mew_database: database\n_mew_row: row\ndone: false # mew:field {"type":"text"}\n---\n'
+  const pageHeader = `---\n# Row-page metadata\ntitle: ${currentTitle}\ndescription: Custom\n_mew_database: database\n_mew_row: row\ndone: false # mew:field {"type":"text"}\n---\n`
   const disk = new Map([['Old.md', pageHeader + 'Original body\n']])
+  const diskTitle = () => parse(disk.get(currentPath)!.split('---\n')[1]).title
   const errors: string[] = [], writes: string[] = []
   t.after(async () => { releaseSave?.(); releaseRead?.(); releaseFailure?.(); await page.unrouteAll({ behavior: 'wait' }); await browser.close() })
   page.on('pageerror', error => errors.push(error.message))
@@ -68,8 +71,14 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   await page.route('http://mew-database-title.test/**', async route => {
     const request = route.request(), url = new URL(request.url()), method = request.method()
     const view = () => ({ id: 'database', title: 'Projects', kind: 'managed', editable: true,
-      columns: [{ id: 'title', name: 'Name', type: 'page', primary: true }], rows: [{ id: 'row', pos: 0, cells: { title: currentTitle }, pagePath: currentPath }] })
-    if (url.pathname === '/api/tree') return route.fulfill({ json: { entries: [...disk.keys()].map(file => ({ name: file, path: file, type: 'file' })), state: 'ready', version: Date.now() } })
+      columns: [{ id: 'title', name: 'Name', type: 'page', primary: true }], rows: [
+        { id: 'row', pos: 0, cells: { title: currentTitle }, pagePath: currentPath },
+        { id: 'parent', pos: 1, cells: { title: parentTitle }, pagePath: 'Archive/MOC.md' },
+      ] })
+    if (url.pathname === '/api/tree') return route.fulfill({ json: { entries: [
+      { name: currentPath, path: currentPath, type: 'file', rowPage: { path: currentPath, title: diskTitle() } },
+      { name: 'Archive', path: 'Archive', type: 'dir', rowPage: { path: 'Archive/MOC.md', title: parentTitle } },
+    ], state: 'ready', version: Date.now() } })
     if (url.pathname === '/api/db/database') return route.fulfill({ json: view() })
     if (url.pathname === '/api/db/database/rows/row') {
       const { value } = request.postDataJSON() as { value: string }
@@ -101,6 +110,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     return route.fulfill(url.pathname === '/app.js' ? { contentType: 'text/javascript', body: script } : { contentType: 'text/html', body: '<!doctype html><html><div id="root"></div><script type="module" src="/app.js"></script></html>' })
   })
   await page.goto('http://mew-database-title.test/')
+  assert.equal(await page.locator('[data-path="Old.md"]').innerText(), currentTitle, 'the initial Wiki label uses the saved title even when the path differs')
+  const parentPage = page.locator('[data-path="Archive"]')
+  assert.equal(await parentPage.innerText(), 'Saved parent title')
   await page.locator('[data-path="Old.md"]').dblclick()
   const titleInput = page.getByRole('textbox', { name: 'Title', exact: true })
   await titleInput.waitFor()
@@ -112,7 +124,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   const savedPage = disk.get('Old.md')!
   assert.equal(/^---\n[\s\S]*?\n---\n/.exec(savedPage)?.[0], pageHeader, 'body autosave retains the exact linked-page YAML and comments')
   const originalTabId = await page.evaluate<string>('window.tabs.activeTab.id')
-  const cell = page.getByRole('region', { name: 'Database' }).getByRole('textbox', { name: 'Name', exact: true })
+  const cells = page.getByRole('region', { name: 'Database' }).getByRole('textbox', { name: 'Name', exact: true })
+  const cell = cells.first()
   await cell.fill('First')
   assert.match(await page.locator('[data-path="Old.md"]').innerText(), /First/)
   assert.equal(await titleInput.inputValue(), 'First')
@@ -158,6 +171,26 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   assert.equal(await page.evaluate('Object.keys(window.titlePreviews()).length'), 0)
   assert.equal(await page.evaluate('window.tabs.activeTab.id'), originalTabId)
   assert.equal(writes.at(-1), 'Fourth.md')
+  await titleInput.fill('Edited in frontmatter')
+  const leaf = page.locator('[data-path="Fourth.md"]')
+  assert.equal(await leaf.innerText(), 'Edited in frontmatter')
+  await page.waitForFunction('window.tabs.activeTab.savedContent.includes("Edited in frontmatter")')
+  assert.equal(currentPath, 'Fourth.md')
+  assert.equal(diskTitle(), 'Edited in frontmatter')
+  assert.equal(await leaf.innerText(), 'Edited in frontmatter', 'acknowledgement keeps the label while the directory refresh is pending')
+  await page.evaluate('window.refreshTree()')
+  await page.waitForFunction('Object.keys(window.titlePreviews()).length === 0')
+  assert.equal(await leaf.innerText(), 'Edited in frontmatter')
+  disk.set(currentPath, disk.get(currentPath)!.replace('Edited in frontmatter', 'Edited remotely'))
+  await page.evaluate('window.refreshTree()')
+  await leaf.getByText('Edited remotely', { exact: true }).waitFor()
+  await cells.nth(1).fill('Editing parent')
+  assert.equal(await parentPage.innerText(), 'Editing parent', 'a collapsed row page previews its representative title without loading its children')
+  parentTitle = 'Another parent title'
+  disk.set(currentPath, disk.get(currentPath)!.replace('Edited remotely', 'Latest remote edit'))
+  await page.evaluate('window.refreshTree()')
+  await leaf.getByText('Latest remote edit', { exact: true }).waitFor()
+  assert.equal(await parentPage.innerText(), 'Editing parent', 'an incoming saved title preserves newer typing')
   assert.deepEqual(errors, [])
 })
 

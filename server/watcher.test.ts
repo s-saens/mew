@@ -7,8 +7,15 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { EventEmitter } from 'node:events'
-import { collectWatchDirs, collectWatchDirsAsync, resetTreeWatchers, watchProjectTree } from './watcher.ts'
+import { collectWatchDirs, collectWatchDirsAsync, resetTreeWatchers, watchProjectTree, wikiLabelParents } from './watcher.ts'
 import { WORKSPACE_PROJECT, WORKSPACE_ROOT, setWorkspaceRoot } from './paths.ts'
+
+test('content-only Wiki edits refresh leaf listings and the listings that display representative titles', () => {
+  assert.deepEqual([...wikiLabelParents(['Diary/old.md', 'Diary/Body.md', 'Diary/photo.png'])], ['Diary'])
+  assert.deepEqual([...wikiLabelParents(['Home/Diary/_Diary.md', 'Home/Diary/_MOC.md'])], ['Home/Diary', 'Home'])
+  assert.deepEqual([...wikiLabelParents(['Home/MOC.md', 'leaf.md'])], ['Home', ''])
+  assert.deepEqual([...wikiLabelParents(['photo.png'])], [])
+})
 
 function withTree(fn: (root: string) => void) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-watch-'))

@@ -4,11 +4,11 @@ parent: "mew-database"
 title: "Document Databases·Full List"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-07"
+updated: "2026-11-27"
 status_hash: "ea759314baf1dca2105e78500c7277302e925451b58b01f45479cf00db9e02ad"
 files: ["src/components/explorer-database-button.tsx", "src/components/DatabaseListModal.tsx", "packages/editor/src/database/DatabaseTable.tsx", "packages/editor/src/database/databaseNavigation.ts", "packages/editor/src/database/DatabaseCollection.tsx", "packages/editor/src/database/DatabaseBoard.tsx", "packages/editor/src/database/DatabaseCalendar.tsx", "packages/editor/src/database/DatabaseGantt.tsx", "packages/editor/src/database/DatabaseRowDialog.tsx", "packages/editor/src/database/databaseLayout.ts", "packages/editor/src/database/databaseSchema.ts", "server/db/databaseService.ts", "server/db/documentReferences.ts", "server/db/documentReferenceIntegration.ts", "server/db/rowPages.ts", "server/db/routes.ts"]
 commits: []
-description: "Defines the explorer toolbar and floating editor entry points, persisted project/file/line references, last-reference deletion, Postgres document DB editing, Markdown table conversion, larger table cells and titles, compact calendar days, rounded field grids with icon-only addition bars, and calendar and Gantt date ranges. Also covers keyboard navigation with immediate input focus, header type menus, queries, search, grouping, linked-page title previews and filename renames, synchronization, access boundaries, and separation from tasks."
+description: "Defines the explorer toolbar and floating editor entry points, persisted project/file/line references, last-reference deletion, Postgres document DB editing, Markdown table conversion, larger table cells and titles, compact calendar days, rounded field grids with icon-only addition bars, and calendar and Gantt date ranges. Also covers keyboard navigation with immediate input focus, header type menus, queries, search, grouping, live and saved Wiki labels for linked pages and filename renames, synchronization, access boundaries, and separation from tasks."
 상위파일:
   - "MOC.md"
   - "_document-databases.md"
@@ -216,6 +216,7 @@ The column-header menu changes an entire column's type, even with no rows.
 Changing the primary column to page creates `<대표열 값>.md` for each row directly under the source document.
 
 - A single-file source becomes a primary file under normal child-document rules; no separate DB document or UUID folder is created. Existing UUID files migrate with bodies and row links intact.
+- The Wiki explorer displays a linked row's saved frontmatter title even when its filename differs. This applies to leaf pages and folders whose representative is a readable row page. Opening the entry uses its actual path. Editing the DB cell or the page title previews the new label while typing. Connected explorers refresh the saved label even when the path stays the same.
 - Primary-title edits immediately preview names in the explorer/open tabs; confirmed saves rename files in their current directory. Parent folder and representative rename together, retaining children and attachments. Supported links, tabs, drafts, and nested DB bindings follow the [database row-page contract](../../development/database-row-pages.md#database-row-subpages) and [0093](../../decisions/0093-database-row-title-renames.md). Collisions use safe numbered names; unrelated synchronization preserves manually selected paths.
 - The primary value shares frontmatter `title`; other columns use display names as field names. Numbers, checkboxes, and multi-select retain YAML number, boolean, and array types. Regular column names exclude `title`, `_mew_database`, `_mew_row`, and `상위파일`.
 

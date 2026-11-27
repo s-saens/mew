@@ -40,7 +40,8 @@ import { createProject, deleteProject, ProjectNameError, renameProject } from '.
 import { projectRegistry, ProjectRegistryError } from './project-registry.ts'
 import { prepareDeletedProjectWorkspaces } from './userUiState.ts'
 import { projectGit } from './project-git.ts'
-import { buildTree, buildTreeAsync, isPathVisible } from './tree.ts'
+import { buildTree, buildTreeAsync, createPathVisibility, isPathVisible } from './tree.ts'
+import { addRowPageTitles } from './tree-row-page-titles.ts'
 import { flattenTextFiles, replaceInFile, searchInProject, searchInProjectProgressively } from './search.ts'
 import { requiredSearchLiteral } from './search-pattern.ts'
 import {
@@ -1351,6 +1352,7 @@ export function createApiApp() {
   app.get('/tree', async (req, res) => {
     try {
       const project = projectOf(req)
+      const root = projectRoot(project)
       const role = authOf(req).role
       const requestedPath = typeof req.query.path === 'string' ? req.query.path : null
       // owner·manager는 걸러내지 않은 트리를 받는다 — 숨김 목록도 확장자 필터도 없다(seesEveryFile)
@@ -1373,6 +1375,13 @@ export function createApiApp() {
       if (role !== 'guest') watchProjectTree(project)
       const filtered = decoratePublicShares(project, filterTreeForAccess(authOf(req), project, tree))
       const entries = requestedPath !== null && !unrestrictedFiles(authOf(req), project) ? childrenAt(filtered, requestedPath) : filtered
+      if (project === DEFAULT_PROJECT && requestedPath !== null) {
+        const visible = createPathVisibility(project, { showAll: seesEveryFile(role) })
+        await addRowPageTitles(root, entries, file => visible(file, 'file') && fileAccess(authOf(req), project, file).view)
+        // Restricted listings use descendants for access filtering. The v1 directory response is shallow.
+        if (req.query.v === '1') for (const entry of entries) delete entry.children
+      }
+      if (projectRoot(project) !== root) { res.status(409).json({ error: '프로젝트가 변경되었습니다. 다시 시도하세요.' }); return }
       if (req.query.v === '1') res.json({ version: catalogVersion, state: catalogState, entries })
       else res.json(entries)
     } catch (err) {

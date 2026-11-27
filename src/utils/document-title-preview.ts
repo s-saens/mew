@@ -5,14 +5,15 @@ import { remapPagePath, type DocumentPageMove } from '../../shared/document-page
 type Preview = { title: string; source: 'editor' | 'task' | 'database' }
 let previews: Readonly<Record<string, Preview>> = {}
 const databasePreviewOrigins = new Map<string, Preview>()
-const listeners = new Set<() => void>()
+type PreviewListener = (confirmation?: { path: string; title: string }) => void
+const listeners = new Set<PreviewListener>()
 export const titlePreviews = () => previews
-export const subscribeTitlePreviews = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }
-const publish = (next: typeof previews) => {
+export const subscribeTitlePreviews = (listener: PreviewListener) => { listeners.add(listener); return () => { listeners.delete(listener) } }
+const publish = (next: typeof previews, confirmation?: { path: string; title: string }) => {
   previews = next
   const retained = new Set(Object.values(next))
   for (const [path, preview] of databasePreviewOrigins) if (!retained.has(preview)) databasePreviewOrigins.delete(path)
-  for (const listener of listeners) listener()
+  for (const listener of listeners) listener(confirmation)
 }
 export const useTitlePreviews = () => useSyncExternalStore(subscribeTitlePreviews, titlePreviews, titlePreviews)
 
@@ -34,10 +35,14 @@ export function previewDatabaseDocumentTitle(path: string, title: string): (conf
     if (!current) return
     const [currentPath] = current
     if (confirmedTitle !== undefined && confirmedTitle !== title) publish({ ...previews, [currentPath]: { title: confirmedTitle, source: 'database' } })
-    const next = { ...previews }
-    delete next[currentPath]
-    publish(next)
+    finishRowTitlePreview(currentPath, confirmedTitle)
   }
+}
+
+export function finishRowTitlePreview(path: string, title?: string): void {
+  const next = { ...previews }
+  delete next[path]
+  publish(next, title === undefined ? undefined : { path, title })
 }
 
 export function remapTitlePreviews(moves: DocumentPageMove[]): void {

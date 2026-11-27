@@ -24,6 +24,9 @@ function normalizeTreeNode(value: unknown): TreeNode | null {
   if (node.type !== 'file' && node.type !== 'dir') return null
 
   const normalized: TreeNode = { name: node.name, path: node.path, type: node.type }
+  const rowPage = node.rowPage
+  if (rowPage && typeof rowPage === 'object' && 'path' in rowPage && typeof rowPage.path === 'string'
+      && 'title' in rowPage && typeof rowPage.title === 'string') normalized.rowPage = { path: rowPage.path, title: rowPage.title }
   if (node.project === true) normalized.project = true
   if (node.git === true) normalized.git = true
   if (node.guestAccess && typeof node.guestAccess === 'object' && !Array.isArray(node.guestAccess)) {

@@ -3,7 +3,7 @@ import { scopedBrowserStorage } from '@mew/ui/browser-storage-scope'
 import { ArrowUpRight, Download } from 'iconoir-react'
 import { useI18n } from '../i18n'
 import { pageRepresentative, documentPageLabel, documentPageTarget, remapPagePath, type DocumentPageMutation } from '../../shared/document-pages'
-import { documentAbsolutePath, useTitlePreviews } from '../utils/document-title-preview'
+import { documentAbsolutePath, subscribeTitlePreviews, useTitlePreviews } from '../utils/document-title-preview'
 import { uiText } from '@mew/ui/i18n-core'
 import { canAutoFocusInput } from '@mew/ui'
 import { useUiLocale } from '@mew/ui/i18n'
@@ -64,6 +64,7 @@ interface NodeCtx {
   project: string
   workspacePath?: string | null
   documentTitles: Readonly<Record<string, string>>
+  confirmedRowTitles: WeakMap<TreeNode, string>
   documentPages: boolean
   openPage: (node: TreeNode, opts?: TreeOpenOptions) => void
   selectedPath: string | null
@@ -393,10 +394,11 @@ function Node({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: NodeCt
     const children = all.filter(child => child !== representative && !isMocNode(child))
     const hasChildren = folder && (loadedChildren === undefined || children.length > 0)
     const open = hasChildren && ctx.openDirs.has(node.path)
-    const pageFile = representative?.path ?? (folder && ctx.selectedPath && documentPageTarget(ctx.selectedPath) === node.path ? ctx.selectedPath : undefined)
+    const pageFile = representative?.path ?? node.rowPage?.path ?? (folder && ctx.selectedPath && documentPageTarget(ctx.selectedPath) === node.path ? ctx.selectedPath : undefined)
       ?? (folder ? Array.from(ctx.openPaths ?? []).find(path => documentPageTarget(path) === node.path) : undefined)
     const preview = ctx.documentTitles[pageFile ?? node.path] ?? ctx.documentTitles[node.path]
-    const label = preview !== undefined ? preview || uiText('제목 없음') : documentPageLabel(folder ? node.path : node.name) || (folder ? node.name : node.name.replace(/\.md$/i, ''))
+    const title = preview ?? ctx.confirmedRowTitles.get(node) ?? node.rowPage?.title ?? representative?.rowPage?.title
+    const label = title !== undefined ? title || uiText('제목 없음') : documentPageLabel(folder ? node.path : node.name) || (folder ? node.name : node.name.replace(/\.md$/i, ''))
     const active = node.path === ctx.selectedPath || pageFile === ctx.selectedPath
     const creating = ctx.editing?.mode === 'create-file' && ctx.editing.parentPath === node.path ? ctx.editing : null
     return <div className="group/page isolate" data-document-page={node.path}
@@ -1062,7 +1064,9 @@ export function FileTree({
     if (treeInvalidation.n === lastTreeInvalidationRef.current) return
     lastTreeInvalidationRef.current = treeInvalidation.n
     const visible = visibleOpenDirectories(tree, openDirs, directoryChildrenRef.current)
-    const parents = treeInvalidation.parents.includes('') ? visible : treeInvalidation.parents
+    const refreshAll = treeInvalidation.parents.includes('')
+    if (refreshAll) revalidatedRestoredChildrenRef.current.clear()
+    const parents = refreshAll ? visible : treeInvalidation.parents
     for (const parent of parents) {
       revalidatedRestoredChildrenRef.current.delete(parent)
       if (visible.includes(parent)) void requestDir(parent, true)
@@ -1074,6 +1078,7 @@ export function FileTree({
   useEffect(() => {
     if (lastRefreshSignalRef.current === refreshSignal) return
     lastRefreshSignalRef.current = refreshSignal
+    revalidatedRestoredChildrenRef.current.clear()
     for (const path of visibleOpenDirectories(tree, openDirs, directoryChildrenRef.current)) {
       void requestDir(path, true)
     }
@@ -1584,6 +1589,18 @@ export function FileTree({
     visit(rootNodes)
     return result
   }, [rootMoc, rootNodes, displayedOpenDirs, directoryChildren, documentPages, documentsFolder])
+  // Bridge save acknowledgement to the next authoritative directory listing.
+  // A refreshed node has its own saved title and drops this temporary label.
+  const confirmedRowTitles = useMemo(() => new WeakMap<TreeNode, string>(), [])
+  useLayoutEffect(() => {
+    if (!documentPages || !titleRoot) return
+    return subscribeTitlePreviews(confirmed => {
+      if (!confirmed?.path.startsWith(titleRoot)) return
+      const file = confirmed.path.slice(titleRoot.length)
+      const page = visibleNodes.get(documentPageTarget(file))
+      if (page?.rowPage?.path === file) confirmedRowTitles.set(page, confirmed.title)
+    })
+  }, [documentPages, titleRoot, visibleNodes, confirmedRowTitles])
   const visibleItems = useMemo(() => [...visibleNodes.values()].map(({ path, type, editable }) => ({ path, type, editable })), [visibleNodes])
   const selectedItems = visibleItems.filter(item => selection.paths.has(item.path))
   const selectionWritable = !readOnly && selectedItems.length > 0 && selectedItems.every(item => item.editable !== false)
@@ -1606,6 +1623,7 @@ export function FileTree({
     project,
     workspacePath,
     documentTitles,
+    confirmedRowTitles,
     documentPages,
     openPage: (node, opts) => {
       const matchedPath = searchTree?.matched.get(node.path)

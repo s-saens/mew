@@ -4,7 +4,9 @@ import { DEFAULT_PROJECT, projectRoot, UnknownProjectError, workspacePaths } fro
 import { readIgnoreSet } from './ignoreList.ts'
 import { isTreeExcludedSegment } from './tree.ts'
 import { broadcastTree } from './presence.ts'
+import { documentPageTarget } from '../shared/document-pages.ts'
 import {
+  catalogParentOf,
   fileCatalogStatus,
   noteFileContentChanged,
   readyFileCatalog,
@@ -17,6 +19,19 @@ import { resetSearchIndex } from './searchCatalog.ts'
 import { measure } from './perfMarks.ts'
 import { refreshDatabaseRowPages } from './db/rowPageIntegration.ts'
 import { refreshDocumentDatabaseReferences } from './db/documentReferenceIntegration.ts'
+
+/** A Wiki label can change on a content-only write. A representative also labels
+ * its folder in the listing one level above it. */
+export function wikiLabelParents(paths: readonly string[]): Set<string> {
+  const parents = new Set<string>()
+  for (const file of paths) {
+    if (!/\.md$/i.test(file)) continue
+    for (const target of [file, documentPageTarget(file)]) {
+      if (target) parents.add(catalogParentOf(target))
+    }
+  }
+  return parents
+}
 
 // 감시할 때 내려가지 않는 디렉터리. 트리에 안 보이는 것(숨김 목록)과 접근 차단 세그먼트(node_modules·.git·.data)에
 // 더해 build까지 제외한다 — node_modules를 통째로 inotify로 걸면 감시 수천 개가 되어 한계(ENOSPC)에 걸리고,
@@ -209,19 +224,19 @@ class TreeWatcher {
         await refreshDocumentDatabaseReferences(this.project, content)
         await refreshDatabaseRowPages(this.project, content)
         for (const relPath of content) noteFileContentChanged(this.project, relPath)
-        const changedParents: string[] = []
+        const changedParents = this.project === DEFAULT_PROJECT ? wikiLabelParents(content) : new Set<string>()
         if (fullSync) {
-          if (await reconcileFileCatalog(this.project)) changedParents.push('')
+          if (await reconcileFileCatalog(this.project) || this.project === DEFAULT_PROJECT) changedParents.add('')
           await this.sync()
         } else {
           for (const parent of parents) {
-            if (await refreshFileCatalogParent(this.project, parent)) changedParents.push(parent)
+            if (await refreshFileCatalogParent(this.project, parent)) changedParents.add(parent)
           }
           for (const target of watchTargets) await this.syncTarget(target)
         }
-        if (changedParents.length) {
+        if (changedParents.size) {
           const status = fileCatalogStatus(this.project)
-          broadcastTree({ type: 'tree', project: this.project, version: status.version, parents: changedParents })
+          broadcastTree({ type: 'tree', project: this.project, version: status.version, parents: [...changedParents] })
         }
       } while (this.refreshAgain && !this.closed)
     } finally {

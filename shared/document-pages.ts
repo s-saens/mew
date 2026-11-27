@@ -2,9 +2,9 @@ export type DocumentPageMove = { from: string; to: string; directory?: boolean }
 export type DocumentPageMutation = { path: string; moves: DocumentPageMove[]; changed: string[]; removed?: { path: string; directory: boolean } }
 
 export function representativeName(directory: string): string { return `_${directory.split('/').pop()}.md` }
+export function representativeNames(directory: string): string[] { return [representativeName(directory), '_MOC.md', 'MOC.md'] }
 export function pageRepresentative<T extends { name: string; type: string }>(directory: string, children: readonly T[]): T | undefined {
-  const names = [representativeName(directory), '_MOC.md', 'MOC.md']
-  for (const name of names) { const found = children.find(node => node.type === 'file' && node.name === name); if (found) return found }
+  for (const name of representativeNames(directory)) { const found = children.find(node => node.type === 'file' && node.name === name); if (found) return found }
 }
 export function documentPageTarget(file: string): string {
   const parts = file.split('/'), name = parts.pop()!, directory = parts.join('/')

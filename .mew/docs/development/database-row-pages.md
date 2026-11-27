@@ -1,6 +1,6 @@
 ---
 title: "Database row pages and field synchronization"
-description: "Defines row-page paths, navigation to the owning document, title renames, UUID migration, shared fields, and save permissions. Covers multi-project body saves, structural mutations, recovery, and live updates."
+description: "Defines row-page paths, navigation to the owning document, saved Wiki labels, title renames, UUID migration, shared fields, and save permissions. Covers multi-project body saves, structural mutations, recovery, and live updates."
 created: "2026-11-03"
 updated: "2026-11-27"
 상위파일: "document-pages.md"
@@ -17,6 +17,8 @@ Filenames retain Korean characters and spaces, while path separators and OS-rese
 ### Immediate title previews
 
 Primary page title input publishes the same immediate explorer and open-tab previews as Task titles. Until confirmation, opening a page uses its existing path. `EditorDbApi.previewPageTitle` is an optional synchronous host hook; the Mew host resolves scoped absolute paths and publishes the preview. Completion follows the preview through confirmed path remapping and removes only the matching draft. A failed save restores the confirmed title while retaining newer input. After a primary title save or row event, the table refreshes linked page paths without replacing newer local title drafts.
+
+Wiki directory listings read the saved frontmatter title of each readable DB row page, including a folder's representative. A row with a manually chosen, older, or collision-adjusted filename therefore shows the same title after reopening the Wiki. Content changes invalidate the containing directory. When a representative changes, its folder label in the parent directory also refreshes. The Files explorer continues to list filenames.
 
 ### Legacy paths and structural mutations
 

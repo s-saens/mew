@@ -17,6 +17,7 @@ import { readIgnoreSet } from './ignoreList.ts'
 export interface TreeNode {
   publicShare?: import('../shared/public-share.ts').PublicShareMode
   editable?: boolean
+  rowPage?: { path: string; title: string }
   name: string
   path: string
   type: 'file' | 'dir'

@@ -21,6 +21,7 @@ const cache = {
     { name: 'App.tsx', path: 'src/App.tsx', type: 'file' as const },
   ],
   'src/components': [
+    { name: '2026-11-24.md', path: 'src/components/2026-11-24.md', type: 'file' as const, rowPage: { path: 'src/components/2026-11-24.md', title: 'Diary entry' } },
     { name: 'FileTree.tsx', path: 'src/components/FileTree.tsx', type: 'file' as const },
   ],
   closed: [{ name: 'old.txt', path: 'closed/old.txt', type: 'file' as const }],
