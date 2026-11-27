@@ -7,28 +7,31 @@ import type { EditorApi, DocumentBacklinksData, EditorOpenLink } from '../types'
 
 type DocumentLinkButtonProps = {
   path: string
-  fetchBacklinks: NonNullable<EditorApi['fetchBacklinks']>
   onOpenLink: EditorOpenLink
   className: string
 }
 
-export function ParentDocumentButton({ path, fetchBacklinks, onOpenLink, className }: DocumentLinkButtonProps) {
+type ParentDocumentButtonProps = DocumentLinkButtonProps & {
+  fetchParent: NonNullable<EditorApi['fetchParent']>
+  rowOwner?: string
+}
+
+export function ParentDocumentButton({ path, rowOwner, fetchParent, onOpenLink, className }: ParentDocumentButtonProps) {
   const request = useRef<AbortController | null>(null)
   const { toast, showToast } = useToast()
   useLayoutEffect(() => () => {
     request.current?.abort()
     request.current = null
-  }, [path, fetchBacklinks])
+  }, [path, rowOwner, fetchParent])
 
   const openParent = async (newTab: boolean) => {
     if (request.current) return
     const controller = new AbortController()
     request.current = controller
     try {
-      const { parents } = await fetchBacklinks(path, controller.signal)
+      const parent = await fetchParent(path, rowOwner, controller.signal)
       if (controller.signal.aborted) return
-      const parent = parents[0]
-      if (parent) onOpenLink(parent.path, { newTab })
+      if (parent) onOpenLink(parent, { newTab })
       else showToast(uiText('열 수 있는 상위파일이 없습니다'))
     } catch {
       if (!controller.signal.aborted) showToast(uiText('상위파일을 불러오지 못했습니다'))
@@ -46,7 +49,7 @@ export function ParentDocumentButton({ path, fetchBacklinks, onOpenLink, classNa
   </>
 }
 
-export function DocumentBacklinks({ path, fetchBacklinks, onOpenLink, className }: DocumentLinkButtonProps) {
+export function DocumentBacklinks({ path, fetchBacklinks, onOpenLink, className }: DocumentLinkButtonProps & { fetchBacklinks: NonNullable<EditorApi['fetchBacklinks']> }) {
   const label = uiText('백링크')
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
   const [result, setResult] = useState<DocumentBacklinksData | null>(null)

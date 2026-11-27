@@ -23,7 +23,7 @@ const tabs=useTabs('.workspace',noop,noop,'/projects/current');window.tabs=tabs;
 const open=(p,options)=>{window.openIntent={path:p,options};tabs.openFile(editorLinkTabPath('docs',p,workspace),{preview:false})};
 const links={path:docPath,fetchBacklinks:api.fetchBacklinks,onOpenLink:open,className:'rounded border p-1.5'};
 return <div style={{height:650}}>{tabs.activeTab&&!tabs.activeTab.loading&&<pre>{tabs.activeTab.content}</pre>}<div className="editor-root">
-<div data-editor-navigation><ParentDocumentButton {...links}/><DocumentBacklinks {...links}/></div>
+<div data-editor-navigation><ParentDocumentButton {...links} fetchParent={api.fetchParent}/><DocumentBacklinks {...links}/></div>
 <FrontmatterPanel data={{title:'Current document',fields:[{key:'상위파일',value:'parent.md'},{key:'related',value:'[Related](source.md)'}]}} docPath={docPath} readOnly onChange={noop} onOpenLink={open}/></div></div>}
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
   const bundle = await build({ input: 'virtual:backlinks.tsx', write: false, platform: 'browser', output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{ name: 'fixture', resolveId(id) { if (id === 'virtual:backlinks.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' }, load(id) { if (id === 'virtual:backlinks.tsx') return source; if (id === 'virtual:style') return '' } }] })

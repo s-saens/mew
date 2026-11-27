@@ -1,8 +1,8 @@
 ---
 title: "Documents Link Graph and Backlink Engine"
 created: 2026-10-02
-updated: 2026-11-25
-description: "Defines the shared Markdown analysis and reverse index for the Documents graph, direct parent navigation, and backlink popups. Covers persistent SQLite analyses, cross-project references, permission filtering, and verification."
+updated: 2026-11-27
+description: "Defines the shared Markdown analysis and reverse index for the Documents graph, direct parent navigation, database row owners, and backlink popups. Covers persistent SQLite analyses, cross-project references, permission filtering, and verification."
 상위파일:
   - "MOC.md"
   - "../features/projects-files-search/documents-and-document-map-management.md"
@@ -31,7 +31,7 @@ If a file exceeds 8 MiB or encounters a read error, the document is excluded and
 
 The Backlinks button in the editor's upper-left floating navigation opens a list of documents referencing the current document. Each item shows its title and absolute path; selecting it opens the document through the existing file-opening flow. Documents outside the current project can also be opened. Navigation is available in read-only mode, with states for loading, an empty list, failure and retry, and partial document exclusions. Esc, Back, clicking outside, or clicking the arrow again closes the popup and restores focus. Requests are canceled when switching documents or closing the popup.
 
-The Parent File button opens the first accessible parent in declaration order. It looks up the target without a tooltip or dialog. When the lookup fails or finds no accessible parent, a brief notice explains the outcome. Switching documents cancels a pending lookup. Parents are excluded from the backlink list.
+The Parent File button opens the first accessible parent in declaration order. It looks up the target without a tooltip or dialog. When the lookup fails or finds no accessible parent, a brief notice explains the outcome. Switching documents cancels a pending lookup. Project [database row pages](database-row-pages.md#shared-fields-and-save-baselines) can open their recorded owner without scanning the backlink index. Parents are excluded from the backlink list.
 
 `GET /api/docs/backlinks?project=...&path=...` returns `{ documents: [{ path, title }], parents: [{ path, title }], skipped }` with `no-store`. A relative `path` is project-relative, and absolute paths require `serverFiles` permission. Reference source discovery covers the current workspace and its connected Documents. Accounts with `serverFiles` permission also include registered root projects and their respective connected Documents. Opening an external target document does not add its parent directory as a new discovery scope.
 

@@ -39,6 +39,10 @@ export const handleDemoFiles: DemoHttpHandler = async ({ store, request, url, bo
     const entries = store.tree(project, path, !url.searchParams.has('path') && url.searchParams.get('v') !== '1')
     return demoJson(url.searchParams.get('v') === '1' ? { version: store.revision, state: 'ready', entries } : entries)
   }
+  if (route === '/api/raw' && method === 'HEAD') {
+    const { size } = store.fileInfo(path, project)
+    return new Response(null, { headers: { 'Content-Length': String(size) } })
+  }
   if (route === '/api/file' || route === '/api/fs/file') {
     requireMethod(request, 'GET', 'PUT', 'DELETE')
     const scope = route === '/api/fs/file' ? '.workspace' : project

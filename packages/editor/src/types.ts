@@ -128,6 +128,7 @@ export interface DocumentBacklinksData {
 export interface EditorApi {
   resolveImageUrl?: (src: string, documentPath: string) => string
   fetchFileCandidates?: (signal?: AbortSignal) => Promise<string[]>
+  fetchParent?: (path: string, rowOwner: string | undefined, signal: AbortSignal) => Promise<string | undefined>
   fetchBacklinks?: (path: string, signal?: AbortSignal) => Promise<DocumentBacklinksData>
   fetchFile: (path: string) => Promise<{ path: string; content: string; editable: boolean }>
   uploadAsset: (file: File, onProgress?: (percent: number) => void) => Promise<{ url: string; name: string; mimetype: string }>

@@ -1,8 +1,8 @@
 ---
 title: "Database row pages and field synchronization"
-description: "Defines row-page paths, title renames, UUID migration, wiki-scoped descriptions, shared fields, permissions, and save baselines. Covers body saves in multi-project mode, structural mutations, recovery, detaching, and live row and schema updates."
+description: "Defines row-page paths, navigation to the owning document, title renames, UUID migration, shared fields, and save permissions. Covers multi-project body saves, structural mutations, recovery, and live updates."
 created: "2026-11-03"
-updated: "2026-11-23"
+updated: "2026-11-27"
 상위파일: "document-pages.md"
 ---
 
@@ -26,7 +26,9 @@ DB REST responses also return `documentPageMutations` when paths change. The hos
 
 ### Shared fields and save baselines
 
-Frontmatter `title` is shared with the primary column, and other columns use their display names as field names. Numbers, booleans, and multiple selections are stored as YAML numbers, booleans, and string arrays. Selection types and options are passed to the Hotview property editor through existing `mew:field` comments and are not mixed with same-named fields or options in regular documents. `_mew_database` and `_mew_row` are linkage identifiers and are hidden from the property view. `상위파일` points to the DB folder representative. `created` and `updated` are not forcibly created, and body edits on DB pages do not automatically update an existing `updated` either.
+Frontmatter `title` is shared with the primary column, and other columns use their display names as field names. Numbers, booleans, and multiple selections are stored as YAML numbers, booleans, and string arrays. Selection types and options are passed to the Hotview property editor through existing `mew:field` comments and are not mixed with same-named fields or options in regular documents. `_mew_database` and `_mew_row` are linkage identifiers and are hidden from the property view. `상위파일` stores the path from the row page to the document that owns the DB. `created` and `updated` are not forcibly created, and body edits on DB pages do not automatically update an existing `updated` either.
+
+In a project row page, **Parent File** resolves the stored owner path relative to the current file. The editor checks read access with a scoped `HEAD /api/raw` request and opens the owner in the same tab. This also works when the row is in a different folder. A missing or inaccessible owner leaves the row open.
 
 `server/db/rowPages.ts` compares paths, last shared values, and column names in `mew.row_pages` to apply only fields changed in frontmatter to the DB. The baseline's `pathTitle` records the last filename-synchronized title separately from the current shared values. Older baselines fall back to their stored primary value. Row-page autosaves and background file-watcher refreshes update shared fields while retaining `pathTitle`; a subsequent ordinary query or edit performs any deferred rename. Background refreshes cannot deliver mutations to a requesting browser, so they must leave structural changes for that request. DB changes write the corresponding fields back to the file while preserving the body and other properties. Renaming a column removes the old frontmatter key. All values to be changed are validated, and if the DB transaction fails, files and renames are rolled back too. This recovery handles runtime exceptions; it is not a persistent file transaction that recovers from forced process termination.
 

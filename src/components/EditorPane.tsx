@@ -262,17 +262,18 @@ export function EditorPane({
   const fields = useMemo(() => markdownPath && activeContent !== undefined
     ? splitFrontmatter(activeContent).frontmatter?.fields
     : undefined, [markdownPath, activeContent])
-  const hasParent = fields?.some(field => field.key === '상위파일' && field.value.trim() && field.value !== '[]')
-  const fetchBacklinks = editorApi.fetchBacklinks
+  const parentValue = fields?.find(field => field.key === '상위파일')?.value
+  const hasParent = !!parentValue?.trim() && parentValue !== '[]'
+  const { fetchBacklinks, fetchParent } = editorApi
   const databasePage = useMemo(() => {
-    if (revalidating || !activePath || isExternalTabPath(activePath)) return null
+    if (!activePath || isExternalTabPath(activePath)) return null
     const dbId = fields?.find(field => field.key === '_mew_database')?.value
     const rowId = fields?.find(field => field.key === '_mew_row')?.value
     return dbId && rowId ? { dbId, rowId } : null
-  }, [fields, activePath, revalidating])
+  }, [fields, activePath])
   const databaseId = databasePage?.dbId, databaseRowId = databasePage?.rowId
   useEffect(() => {
-    if (!databaseId || !databaseRowId) return
+    if (revalidating || !databaseId || !databaseRowId) return
     let cancelled = false, request = 0
     const refresh = () => {
       const current = ++request
@@ -289,7 +290,7 @@ export function EditorPane({
     })
     refresh()
     return () => { cancelled = true; unsubscribe() }
-  }, [databaseId, databaseRowId, editorApi.db, file.path, project, fetchFile, api.scope?.workspacePath, workspace?.path, api])
+  }, [revalidating, databaseId, databaseRowId, editorApi.db, file.path, project, fetchFile, api.scope?.workspacePath, workspace?.path, api])
   const unsupportedFile = !!activeTab && !canOpenEditorFile(activeTab.path)
   const editorRef = useRef<EditorHandle>(null)
   const codePaneRef = useRef<CodePaneHandle>(null)
@@ -881,10 +882,8 @@ export function EditorPane({
                   >
                     <ArrowRight width={14} height={14} aria-hidden="true" />
                   </button>
-                  {markdownPath && fetchBacklinks && <>
-                    {hasParent && <ParentDocumentButton key={`${project}:${markdownPath}:parent`} path={markdownPath} fetchBacklinks={fetchBacklinks} onOpenLink={onOpenLink} className={editorNavigationButton} />}
-                    <DocumentBacklinks key={`${project}:${markdownPath}:backlinks`} path={markdownPath} fetchBacklinks={fetchBacklinks} onOpenLink={onOpenLink} className={editorNavigationButton} />
-                  </>}
+                  {markdownPath && hasParent && fetchParent && <ParentDocumentButton key={`${project}:${markdownPath}:parent`} path={markdownPath} rowOwner={databasePage ? parentValue : undefined} fetchParent={fetchParent} onOpenLink={onOpenLink} className={editorNavigationButton} />}
+                  {markdownPath && fetchBacklinks && <DocumentBacklinks key={`${project}:${markdownPath}:backlinks`} path={markdownPath} fetchBacklinks={fetchBacklinks} onOpenLink={onOpenLink} className={editorNavigationButton} />}
                 </div>
                 {showSidebarButton && <SidebarOpenButton onClick={onOpenSidebar} />}
               </div>

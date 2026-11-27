@@ -138,7 +138,7 @@ export function splitFrontmatter(content: string): { frontmatter: FrontmatterDat
     if (!parsed.errors.length) {
       const values = parsed.toJS() as Record<string, unknown>
       for (const field of fields) {
-        if (!field.type) continue
+        if (!field.type && field.key !== '상위파일') continue
         const value = values[field.key]
         field.value = typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value)
         if (field.source) field.source.value = field.value

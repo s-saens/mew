@@ -168,6 +168,7 @@ title: 송상훈
 상태: 초안 # mew:field {"type":"select","options":["초안","진행"]}
 코드: "007" # mew:field {"type":"text"}
 마감: 2026-10-20 # mew:field {"type":"date"}
+상위파일: '../_기록 #100%.md'
 _mew_database: database-id
 _mew_row: row-id
 ---
@@ -182,6 +183,7 @@ Body`
     assert.equal(yaml.상태, '초안')
     assert.equal(yaml.코드, '007')
     assert.equal(yaml.마감, '2026-10-20')
+    assert.equal(yaml.상위파일, '../_기록 #100%.md')
     assert.equal(yaml._mew_database, 'database-id')
     assert.equal(yaml._mew_row, 'row-id')
   }

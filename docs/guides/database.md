@@ -90,6 +90,8 @@ New rows start with a unique `제목 없음` value. When an existing table is fi
 
 Changing the primary column's type to **Page** creates a subpage for each row, using its value as the title. Open the document from a page cell to edit its body and properties. Pages are saved by name directly beneath the document containing the DB. For example, the `송상훈` row in the `Books` document becomes `Books/송상훈.md`. If a document with the same name exists, a number is appended. Opening the DB also moves existing UUID files into this structure while preserving their bodies.
 
+From a row page, click **↑ Parent File** beside **Forward** to open the document containing the DB. **Back** returns to the row.
+
 Editing a page-type primary value immediately updates its displayed name in the explorer and open tabs, like editing a Task title. After saving, the linked file is renamed to match, and the page button uses its confirmed new path. Existing bodies, supported links, and open drafts are retained. If the page has children, its folder and representative file are renamed together. A page moved elsewhere stays in that location; later title edits rename it there. Failed saves restore the confirmed title without overwriting newer input.
 
 In multi-project mode, open the existing subpage as a file to edit and save its body. Mew keeps the page's on-disk properties and linkage. Use single-project mode to edit its properties or the table. Edits that synchronize with the table require the database feature and permission to modify all project files.

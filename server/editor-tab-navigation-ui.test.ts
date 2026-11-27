@@ -8,12 +8,16 @@ import { connectTestBrowser } from './test-browser.ts'
 
 test('editor floating navigation follows tab-local links and modified clicks open fresh tabs', { timeout: 60_000 }, async () => {
   const root = path.resolve(import.meta.dirname, '..')
+  const owner = '일기 #100%/_일기 #100%.md'
+  const row = '일기 #100%/이전 글/하루.md'
   const files: Record<string, string> = {
     'one.md': '# One\n\n[Four](./nested/four.md)\n\n[Child](./children/Child/_Child.md)',
     'two.md': '# Two', 'three.md': '# Three',
     'nested/four.md': '# Four\n\n[Five](./five.md)\n\n[Branch](./branch.md)\n\n[Origin](../one.md)',
     'nested/five.md': '# Five', 'nested/branch.md': '# Branch',
     'children/Child/_Child.md': '---\ntitle: Child\n상위파일: ../../one.md\n---\n\n# Child\n\n[Six](../../six.md)', 'six.md': '# Six',
+    [owner]: '# Journal\n\n<div data-mew-db="11111111-1111-4111-8111-111111111111"></div>',
+    [row]: "---\ntitle: 하루\n_mew_database: 11111111-1111-4111-8111-111111111111\n_mew_row: 22222222-2222-4222-8222-222222222222\n상위파일: '../_일기 #100%.md'\n---\n\n# Entry",
   }
   const source = `import React from 'react';import {createRoot} from 'react-dom/client';
 import {EditorPane} from '${root}/src/components/EditorPane.tsx';
@@ -53,16 +57,28 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   const browser = await connectTestBrowser()
   try {
     for (const { width, dark } of [{ width: 1280, dark: true }, { width: 390, dark: false }]) {
-      const page = await browser.newPage({ viewport: { width, height: 844 } })
+      const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: width < 768 })
       page.setDefaultTimeout(6000)
       const errors: string[] = []
+      const checkedOwners: string[] = []
+      let rowBacklinkRequests = 0
+      let ownerStatus = 403
       page.on('pageerror', error => errors.push(error.message))
       await page.addInitScript("localStorage.setItem('mew:locale','ko')")
       await page.route('http://mew-editor-navigation.test/**', async route => {
         const url = new URL(route.request().url())
         if (url.pathname === '/api/docs/backlinks') {
+          if (url.searchParams.get('path') === row) rowBacklinkRequests++
           const child = url.searchParams.get('path') === 'children/Child/_Child.md'
           return route.fulfill({ json: { parents: child ? [{ path: 'one.md', title: 'One' }] : [], documents: child ? [{ path: 'two.md', title: 'Two' }] : [], skipped: 0 } })
+        }
+        if (url.pathname === '/api/raw' && route.request().method() === 'HEAD') {
+          checkedOwners.push(url.searchParams.get('path')!)
+          assert.equal(url.searchParams.get('project'), 'docs')
+          return route.fulfill({ status: ownerStatus })
+        }
+        if (url.pathname === '/api/db/11111111-1111-4111-8111-111111111111') {
+          return route.fulfill({ json: { id: '11111111-1111-4111-8111-111111111111', title: '일기', kind: 'managed', editable: false, columns: [{ id: 'title', name: '글', type: 'page' }], rows: [{ id: '22222222-2222-4222-8222-222222222222', cells: { title: '하루' }, pagePath: row }] } })
         }
         if (url.pathname === '/api/file') {
           if (route.request().method() === 'PUT') {
@@ -173,6 +189,22 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         await fs.mkdir(process.env.MEW_EDITOR_NAVIGATION_SCREENSHOTS, { recursive: true })
         await page.screenshot({ path: path.join(process.env.MEW_EDITOR_NAVIGATION_SCREENSHOTS, `navigation-${width}-${dark ? 'dark' : 'light'}.png`) })
       }
+      await page.evaluate(`window.tabs.openFile(${JSON.stringify(owner)})`)
+      await heading('Journal')
+      await page.getByRole('button', { name: '하루 페이지 열기', exact: true }).click()
+      await heading('Entry')
+      const rowTab = await page.evaluate('window.tabs.activeTab.id')
+      const pressParent = () => width < 768 ? parent.tap() : parent.click()
+      await pressParent()
+      await page.getByRole('status').getByText('열 수 있는 상위파일이 없습니다').waitFor()
+      await heading('Entry')
+      ownerStatus = 200
+      await pressParent()
+      await heading('Journal')
+      assert.equal(await page.evaluate('window.tabs.activeTab.id'), rowTab)
+      assert.deepEqual(checkedOwners, [owner, owner], 'only the declared owner is checked, including literal filename characters')
+      assert.equal(rowBacklinkRequests, 0, 'opening the owner does not scan workspace backlinks')
+      await back.click(); await heading('Entry')
       assert.deepEqual(await page.evaluate('window.notices'), []); assert.deepEqual(errors, [])
       await page.close()
     }

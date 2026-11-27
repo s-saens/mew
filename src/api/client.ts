@@ -25,7 +25,7 @@ import type { FileVersion } from '../../shared/file-version'
 export type { FileVersion } from '../../shared/file-version'
 import type { MissingDirectory } from '../../shared/external-path'
 import type { EditorApi, EditorDbApi, DbColumn, DbColumnType, DbRow, DbSummary, DbView, TableWidths } from '@mew/editor'
-import { flattenFiles } from '@mew/editor/fuzzy'
+import { flattenFiles, resolveRelativePath } from '@mew/editor/fuzzy'
 import type { TmuxPanelApi, TmuxSession } from '@mew/tmux-term'
 import { isHiddenTmuxSession } from '@mew/tmux-term/command-session'
 import { createDbSubscriptions } from './dbSocket'
@@ -2097,10 +2097,25 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
 
   /** Capture a pane's file scope so background callbacks cannot follow another pane's focus. */
   function createEditorApi(project: string, ownerPath?: string): EditorApi {
+    const fetchBacklinks: NonNullable<EditorApi['fetchBacklinks']> = (path, signal) =>
+      mewFetch(`/api/docs/backlinks?path=${encodeURIComponent(path)}&${projectQs(project)}`, { signal })
+        .then(json<import('@mew/editor').DocumentBacklinksData>)
     return {
       fetchFileCandidates: signal => fetchFullTree(project, signal).then(flattenFiles),
-      fetchBacklinks: (path, signal) => mewFetch(`/api/docs/backlinks?path=${encodeURIComponent(path)}&${projectQs(project)}`, { signal })
-        .then(json<import('@mew/editor').DocumentBacklinksData>),
+      fetchBacklinks,
+      async fetchParent(path, rowOwner, signal) {
+        // Row synchronization stores a literal path relative to the row file.
+        if (rowOwner && /\.md$/i.test(rowOwner) && !rowOwner.startsWith('/') && !path.startsWith('/')) {
+          const target = resolveRelativePath(path, rowOwner.split('/').map(encodeURIComponent).join('/'))
+          if (!target.startsWith('../') && target !== path) {
+            const result = await mewFetch(`/api/raw?path=${encodeURIComponent(target)}&${projectQs(project)}`, { method: 'HEAD', signal })
+            if (result.ok) return target
+            if (result.status === 403 || result.status === 404) return undefined
+            return json<never>(result)
+          }
+        }
+        return (await fetchBacklinks(path, signal)).parents[0]?.path
+      },
       fetchFile: path => fetchFile(path, project),
       uploadAsset: (file, onProgress) => uploadAsset(file, project, onProgress),
       fetchLinkPreview,

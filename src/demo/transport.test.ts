@@ -38,6 +38,11 @@ test('account themes migrate once, notify presence and stay in the visitor memor
 test('file saves, version revalidation, search and Git agree through HTTP', async () => {
   const store = new DemoWorkspaceStore()
   const initial = await data(store, '/api/file?project=docs&path=welcome.md')
+  const head = await demoFetch(store, '/api/raw?project=docs&path=welcome.md', { method: 'HEAD' })
+  assert.equal(head.status, 200)
+  assert.equal(head.body, null)
+  assert.equal(Number(head.headers.get('Content-Length')), Buffer.byteLength(initial.content))
+  assert.equal((await demoFetch(store, '/api/raw?project=docs&path=missing.md', { method: 'HEAD' })).status, 404)
   const unchanged = await data(store, `/api/file?project=docs&path=welcome.md&version=${initial.version.tag}`)
   assert.equal(unchanged.unchanged, true)
   assert.equal(unchanged.content, undefined)
