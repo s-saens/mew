@@ -1,6 +1,6 @@
 ---
 title: "Mew.run homepage and Mewlink subdomain work"
-description: "Records the homepage and Mewlink origin split, setup-first screenshot gallery, cached layout repair, and Cloudflare Tunnel tab label layout, with local and production verification."
+description: "Records the homepage and Mewlink origin split, setup-first screenshot gallery, cached layout repair, and Windows installer and connection tab changes, with local and production verification."
 created: "2026-11-11"
 updated: "2026-11-27"
 ---
@@ -170,3 +170,9 @@ Verification is local. Deployment was disabled for this request. The current bui
 ## 2026-11-27 Cloudflare Tunnel tab label
 
 The connection tab centers “Cloudflare” and “Tunnel” on separate lines. Chromium verified the rendered line positions at 390 and 1440 px and selected the tab by its full accessible name. Both builds, the central type check, the homepage browser and Worker tests, and lint passed locally. Deployment was disabled.
+
+## 2026-11-27 Native Windows installer placement
+
+The Windows tab leads with the PowerShell preview and a download of the repository's script, followed by the WSL 2 instructions. The GitHub release asset list showed no published CLI release with the PowerShell script and Windows x64 runtime. The page identifies that runtime requirement beside the download.
+
+Both builds, the central type check, lint, five browser tests, and three Worker tests passed locally. Checks compared the routed attachment and the offline preview payload with the source file. Deployment was disabled, and installation on Windows was not tested.
