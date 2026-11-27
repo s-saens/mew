@@ -1,8 +1,8 @@
 ---
 title: "Agent runtime settings improvements"
-description: "Records runtime settings, picker and update actions, Kimi Code sign-in recovery, Hermes removal ownership checks, and user-browser agent sign-in verification."
+description: "Records runtime settings, picker and update actions, Kimi Code sign-in recovery, Hermes removal ownership checks, user-browser agent sign-in verification, and Claude authentication before session startup."
 created: "2026-11-17"
-updated: "2026-11-26"
+updated: "2026-11-27"
 ---
 
 # Agent runtime settings improvements
@@ -59,3 +59,14 @@ Reviewed all entries in the runtime registry. Codex, Claude Code, both Kimi Code
 The 55 focused server checks and the narrow Chromium login scenario passed. They covered allowlisted links and codes, duplicate starts, account and project scope, cancellation, the live Claude code prompt in an isolated tmux pane, interrupted terminal jobs, and host-viewer cleanup. The mobile-size browser fixture covered retry, code entry, approval status, and continuing after a host-browser error. Registry and ACP checks also passed with isolated runtime settings and executable discovery. The production build passed, including TypeScript. Lint completed with warnings. The docs check found zero description errors and the same 39 unresolved links as before the change.
 
 Provider documentation, local CLI inspection and fixtures established the available methods. Live provider account approvals and native Windows login remain unverified. The existing Mew server process was not restarted or deployed.
+
+
+## Claude authentication before conversation startup on 2026-11-27
+
+Claude's ACP adapter can create an empty session while signed out and reject the first prompt with Authentication required. Opening a fresh Claude tab now checks the official CLI's authentication status before creating a session. Explicit signed-out status opens the existing login choices without sending a prompt. The UI shows a sign-in status indicator and hides the fresh conversation and composer until authentication and session preparation complete.
+
+The status query uses the session's selected CLI, environment, and cwd, accepts the CLI's signed-out exit code, and has a three-second deadline. The startup probe requests neither model output nor subscription usage. API-key and cloud authentication follow the CLI's reported status. Failed or unsupported status queries retain the ACP authentication fallback. A stored conversation that needs login keeps its original restoration target and resumes it after authentication. See the [session contract](../development/agent-sessions.md#cli-tools-and-process-environment) and [login display contract](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#login-screen).
+
+Local verification passed 23 server tests and two focused browser scenarios. The server fixtures allow unauthenticated session creation to reproduce the reported adapter behavior, then verify that Mew opens login before any session or prompt request, permits authenticated/API-key/cloud sessions, handles unsupported status, and restores the saved conversation after login. Browser checks at 390px and 1100px in both themes verify the hidden composer, login choices without a sent message, and waiting for session readiness after authentication. The second scenario verifies the existing external-browser sign-in flow.
+
+The production build passed, including TypeScript, and lint completed with warnings. Documentation metadata validation passed and link checking reported the same 39 baseline errors. The checks used isolated CLI/ACP and browser fixtures. Live account approval, deployment, and server restart were outside the verification.

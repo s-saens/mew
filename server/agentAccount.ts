@@ -1,6 +1,6 @@
 import { agentSettingsAccount } from './agent-account-settings.ts'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
-import { spawnHostProcess } from './platform/process.ts'
+import { spawnHostProcess, stopProcessGroup } from './platform/process.ts'
 import { createInterface } from 'node:readline'
 import { RUNTIMES, claudeCliSpec, resolvedSpec, resolvedTerminalSpec, type SpawnSpec } from './agentRuntimes.ts'
 import { accessIssueFromError, SUBSCRIPTION_URLS, type RuntimeAccount } from '../shared/agent-access.ts'
@@ -83,25 +83,47 @@ export function runtimeAccountSpec(runtime: string): SpawnSpec | null {
   return null
 }
 
-const children = new Set<ChildProcessWithoutNullStreams>()
-process.once('exit', () => { for (const child of children) child.kill('SIGTERM') })
+export async function readClaudeLoginStatus(sessionSpec: SpawnSpec, cwd: string): Promise<RuntimeAccount['authentication']> {
+  try {
+    const status = await probe('claude', claudeCliSpec(['auth', 'status', '--json'], sessionSpec), { cwd, timeout: 3_000 })
+    return status.authentication
+  } catch {
+    return 'unknown'
+  }
+}
 
-async function probe(runtime: string, spec: SpawnSpec, claudeUsage = false): Promise<RuntimeAccount> {
-  const child = spawnHostProcess(spec.cmd, spec.args, { env: { ...process.env, ...spec.env }, stdio: 'pipe' }) as ChildProcessWithoutNullStreams
-  children.add(child)
+const children = new Map<ChildProcessWithoutNullStreams, () => void>()
+process.once('exit', () => { for (const stop of children.values()) stop() })
+
+async function probe(runtime: string, spec: SpawnSpec, { claudeUsage = false, cwd, timeout = 20_000 }: {
+  claudeUsage?: boolean; cwd?: string; timeout?: number
+} = {}): Promise<RuntimeAccount> {
+  const claudeStatus = runtime === 'claude' && !claudeUsage
+  const env = { ...process.env, ...spec.env }
+  if (claudeStatus) delete env.CLAUDECODE
+  const child = spawnHostProcess(spec.cmd, spec.args, {
+    cwd, env, stdio: 'pipe', detached: claudeStatus && process.platform !== 'win32',
+  }) as ChildProcessWithoutNullStreams
+  const stopChild = () => {
+    // The bundled adapter delegates --cli to a child. A timed-out probe must stop both.
+    if (claudeStatus && child.pid) stopProcessGroup(child.pid, 'SIGKILL')
+    else child.kill('SIGTERM')
+  }
+  children.set(child, stopChild)
   let exited = false
-  const exit = new Promise<void>((resolve) => {
-    const done = () => { exited = true; children.delete(child); resolve() }
-    child.once('exit', done); child.once('error', done)
+  const exit = new Promise<number | null>((resolve) => {
+    const done = (code: number | null) => { exited = true; children.delete(child); resolve(code) }
+    child.once(claudeStatus ? 'close' : 'exit', done)
+    child.once('error', () => done(null))
   })
   const controller = new AbortController()
   const lines = createInterface({ input: child.stdout })
   let size = 0
   child.stdout.on('data', (chunk: Buffer) => { size += chunk.length; if (size > 256 * 1024) controller.abort() })
   child.stderr.resume()
-  const stop = () => { child.kill('SIGTERM'); lines.close() }
+  const stop = () => { if (!exited) stopChild(); lines.close() }
   controller.signal.addEventListener('abort', stop, { once: true })
-  const timer = setTimeout(() => controller.abort(), 20_000)
+  const timer = setTimeout(() => controller.abort(), timeout)
   const rpc = (id: number | null, method: string, params?: unknown) => child.stdin.write(JSON.stringify({ ...(id === null ? {} : { id }), method, ...(params === undefined ? {} : { params }) }) + '\n')
   const control = (request_id: string, subtype: string) => child.stdin.write(JSON.stringify({ type: 'control_request', request_id, request: { subtype, ...(subtype === 'get_usage' ? { skip_behaviors: true } : {}) } }) + '\n')
   // A failed stdin must not emit an unhandled EPIPE if an older CLI exits early.
@@ -159,12 +181,12 @@ async function probe(runtime: string, spec: SpawnSpec, claudeUsage = false): Pro
       } else output += line + '\n'
     }
     if (runtime !== 'kimi' && runtime !== 'codex' && !controller.signal.aborted && !claudeUsage) {
-      const result = parseRuntimeAccount(runtime, JSON.parse(output))
-      if (runtime === 'claude' && result.authentication === 'connected') {
-        const usage = await probe(runtime, claudeCliSpec(['--print', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--no-session-persistence', '--setting-sources', '', '--settings', '{"disableAllHooks":true}', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--tools', '']), true).catch(() => null)
-        result.quota = usage?.quota ?? []
+      if (claudeStatus) {
+        const code = await exit
+        // Claude exits with code 1 for a valid signed-out report.
+        if (controller.signal.aborted || (code !== 0 && code !== 1)) throw new Error('account status unavailable')
       }
-      return result
+      return parseRuntimeAccount(runtime, JSON.parse(output))
     }
     throw new Error('account status unavailable')
   } finally {
@@ -180,6 +202,16 @@ async function probe(runtime: string, spec: SpawnSpec, claudeUsage = false): Pro
   }
 }
 
+async function probeRuntimeAccount(runtime: string, spec: SpawnSpec): Promise<RuntimeAccount> {
+  if (runtime !== 'claude') return probe(runtime, spec)
+  const result = await probe(runtime, spec)
+  if (result.authentication === 'connected') {
+    const usage = await probe(runtime, claudeCliSpec(['--print', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--no-session-persistence', '--setting-sources', '', '--settings', '{"disableAllHooks":true}', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--tools', '']), { claudeUsage: true }).catch(() => null)
+    result.quota = usage?.quota ?? []
+  }
+  return result
+}
+
 // Only coalesce in-flight reads. No persistent account data or stale quota cache.
 const pending = new Map<string, Promise<RuntimeAccount>>()
 export function readRuntimeAccount(runtime: string): Promise<RuntimeAccount> {
@@ -189,7 +221,7 @@ export function readRuntimeAccount(runtime: string): Promise<RuntimeAccount> {
   if (existing) return existing
   const spec = runtimeAccountSpec(runtime)
   if (!spec) return Promise.resolve({ ...base(runtime), note: '이 런타임은 계정·구독 자동 조회를 제공하지 않습니다.' })
-  const result = probe(runtime, spec).catch(() => ({ ...base(runtime), note: '계정 상태를 확인하지 못했습니다. CLI 설치·로그인 상태를 확인하거나 구독 페이지를 열어 주세요.' })).finally(() => pending.delete(key))
+  const result = probeRuntimeAccount(runtime, spec).catch(() => ({ ...base(runtime), note: '계정 상태를 확인하지 못했습니다. CLI 설치·로그인 상태를 확인하거나 구독 페이지를 열어 주세요.' })).finally(() => pending.delete(key))
   pending.set(key, result)
   return result
 }

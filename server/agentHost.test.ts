@@ -100,6 +100,7 @@ new AgentSideConnection(
 )
 process.env.MEW_AGENT_CMD = process.execPath
 process.env.MEW_AGENT_ARGS = `${stubPath} ${finishedFile} ${writerLockFile}`
+process.env.MEW_AGENT_CLAUDE_CLI_CMD = path.join(stubDir, 'unavailable-claude-status')
 process.env.MEW_AGENT_CODEX_CMD = process.execPath
 process.env.MEW_AGENT_CODEX_ARGS = `${stubPath} ${finishedFile} ${writerLockFile}`
 

@@ -3543,7 +3543,8 @@ function AgentSessionView({
   const draftAttachments = cliMode ? [] : filesInDraft(draft, attachments)
   const composerAttaching = (editingQueued ? attachingQueued : attaching) || /\[\[mew-upload:/.test(composerDraft)
   const composerCliMode = !editingQueued && cliMode
-  const canQueueStartup = !meta?.sessionId && !auth && !loadingSession && !historyPreview && !restoreFailureRef.current
+  const checkingAuthentication = runtime === 'claude' && !meta?.sessionId && !auth && !historyPreview && !hasError && !connectionFailed
+  const canQueueStartup = !checkingAuthentication && !meta?.sessionId && !auth && !loadingSession && !historyPreview && !restoreFailureRef.current
     && (!resumeSessionIdRef.current || newConversationPending || startupPrompts.length > 0)
   const openDrawing = () => {
     if (composerCliMode || composerAttaching) return
@@ -3690,7 +3691,7 @@ function AgentSessionView({
       ? [{ path: attachment.relPath, mimeType: attachment.image.mimeType }]
       : [])
     const text = draft.trim()
-    if (!text || !connected && !canQueueStartup || loadingSession || attaching || /\[\[mew-upload:/.test(text)) return
+    if (checkingAuthentication || !text || !connected && !canQueueStartup || loadingSession || attaching || /\[\[mew-upload:/.test(text)) return
     // CLI 슬래시 명령으로 넘기면 런타임은 세션을 비워도 Mew가 전사·캐시를 새 세션으로 바꿨다는
     // 사실을 알 수 없다. 서버 큐의 세션 경계로 처리해 뒤 메시지는 새 대화에서 실행한다.
     if (!replyTarget && written === '/clear' && draftAttachments.length === 0) {
@@ -4305,6 +4306,10 @@ function AgentSessionView({
           onOpenTerminal={methodId => startAuthJob(methodId, 'terminal')}
           onStartBrowserLogin={methodId => startAuthJob(methodId, 'browser')}
         />
+      ) : checkingAuthentication ? (
+        <div data-agent-loading data-agent-auth-check className="relative min-h-0 flex-1 overflow-hidden">
+          <AgentLoadingBubbles label={uiText("로그인 상태를 확인하는 중…")} active={visible} />
+        </div>
       ) : (
         <>
       <div data-agent-conversation data-agent-history-preview={historyPreview ? '' : undefined} aria-busy={conversationLoading || !!historyPreview} className="relative isolate flex min-h-0 flex-1 flex-col">
@@ -4576,7 +4581,7 @@ function AgentSessionView({
       </div>
       </div>
 
-      {!auth && (<>
+      {!auth && !checkingAuthentication && (<>
       {/* 키보드를 쥐어도 되는 유일한 자리 — 전송 버튼을 눌러도 이어 쓰도록 포커스를 뺏지 않는다 */}
       <div
         ref={composerRef}

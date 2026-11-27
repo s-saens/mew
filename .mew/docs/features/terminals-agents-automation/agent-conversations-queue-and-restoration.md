@@ -4,11 +4,11 @@ parent: "mew-agents"
 title: "Agent Conversations, Queues, and Restoration"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-26"
+updated: "2026-11-27"
 status_hash: "b325d279cf16e291b2bcddda7cc0d70268647e336403acba780cb1081da44668"
 files: ["src/components/AgentPanel.tsx", "src/components/agent-auth-panel.tsx", "src/components/agent-startup-queue.tsx", "src/utils/agent-startup-queue.ts", "src/hooks/use-agent-event-state.ts", "src/hooks/use-agent-work-history.ts", "src/utils/agent-work-loader.ts", "src/hooks/use-agent-tab-previews.ts", "src/hooks/use-agent-session-previews.ts", "src/utils/agent-tab-previews.ts", "src/utils/agentFold.ts", "src/hooks/useGridDrag.ts", "server/agentHost.ts", "server/agentWs.ts", "server/agentTranscript.ts", "server/agent-history-preview.ts", "server/agent-tab-preview.ts", "server/user-ui-routes.ts", "server/agent-session-search-service.ts", "server/agent-transcript-search.ts", "server/agent-runtime-history-search.ts"]
 commits: []
-description: "Agent conversations, bubble controls and question spacing, linked replies, composer feedback, queues, drafts, history search, and session restoration. Covers user-browser agent sign-in, code entry, cancellation, retry, navigation to reply sources and file links, keyboard behavior, session conflicts, recovery indicators, and relay liveness."
+description: "Agent conversations, bubble controls and question spacing, linked replies, composer feedback, queues, drafts, history search, and session restoration. Covers Claude startup authentication, user-browser agent sign-in, code entry, cancellation, retry, navigation to reply sources and file links, keyboard behavior, session conflicts, recovery indicators, and relay liveness."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -206,6 +206,8 @@ When changing models, retain the current effort level if supported; otherwise, s
 
 ### Login screen
 
+Claude shows a sign-in status indicator while its initial authentication and session are being prepared. Keep the empty conversation and composer hidden until an authenticated session is available. An explicit signed-out status opens the login choices before any message is sent. Completing login continues to show preparation until the session is ready.
+
 Display `<에이전트 이름> 로그인` as the title. Provide login methods as buttons clickable across the entire row instead of explanatory cards, and retain distinctions needed for selection in their names, such as Kimi's `.com` and `.ai`. For API keys, use an input with an associated label and a `연결` button.
 
 Do not display explanations of internal behavior, such as where the server runs, CLI credential management, session reconnection, or how authentication codes are stored. Also remove the authentication browser's `SERVER OAUTH` badge and repeated guidance at the bottom. Do not add this explanatory text again. Maintain implementation information in [runtime settings](../../../../docs/configuration/agent-runtimes.md).
@@ -218,9 +220,9 @@ Lay out content at a maximum width of 24rem. In short panels, users must be able
 
 ### Empty conversation
 
-A new ACP tab without a session ID to restore immediately displays an empty conversation and input without waiting for connection or process readiness. Also skip conversation and queue cache lookups and the existing-session transcript-cache wait of up to 25ms. Supervisor and agent startup, communication initialization, empty session creation (including MCP), and application of default settings continue in the background.
+Except while Claude checks its initial authentication, a new ACP tab without a session ID to restore immediately displays an empty conversation and input without waiting for connection or process readiness. Also skip conversation and queue cache lookups and the existing-session transcript-cache wait of up to 25ms. Supervisor and agent startup, communication initialization, empty session creation (including MCP), and application of default settings continue in the background.
 
-The Send button and `Ctrl+Enter` remain available for regular messages during preparation. Clear the input, display the body and attachments in the `대기 중` list, and automatically send them in submission order once preparation completes. List bodies can be expanded for reading, and the X button cancels items before sending. Confirm termination when closing a tab with pending items as well. Preserve restrictions on actions requiring a session ID, such as CLI execution and scheduling, and the block on sending while reconnecting an existing conversation.
+For runtimes that offer the initialization queue, the Send button and `Ctrl+Enter` remain available for regular messages during preparation. Clear the input, display the body and attachments in the `대기 중` list, and automatically send them in submission order once preparation completes. List bodies can be expanded for reading, and the X button cancels items before sending. Confirm termination when closing a tab with pending items as well. Preserve restrictions on actions requiring a session ID, such as CLI execution and scheduling, and the block on sending while reconnecting an existing conversation.
 
 Retain pending items and allow cancellation during login, initialization errors, and disconnection. Send them only after confirming actual session readiness, rather than merely receiving a connection or login completion signal. Do not resend already sent items on reconnection. This list resides in the current tab's memory, and recovery after refresh or tab closure is not guaranteed. Detailed conditions, setting preservation, and scope switching follow the [session contract](../../development/agent-sessions.md#messages-reconnection-and-queues).
 

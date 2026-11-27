@@ -33,6 +33,7 @@ new AgentSideConnection(conn => ({
 `)
 process.env.MEW_AGENT_CLAUDE_CMD = process.execPath
 process.env.MEW_AGENT_CLAUDE_ARGS = stub
+process.env.MEW_AGENT_CLAUDE_CLI_CMD = path.join(root, 'unavailable-claude-status')
 
 const { AGENT_WS_PATH, attachAgentWebSocket } = await import('./agentWs.ts')
 const { shutdownAgentHostsForWorkspace } = await import('./agentHost.ts')

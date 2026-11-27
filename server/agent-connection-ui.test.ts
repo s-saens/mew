@@ -14,11 +14,13 @@ async function composerValue(input: Locator): Promise<string> {
   return (await input.locator('.cm-line').allTextContents()).join('\n')
 }
 
-for (const mode of ['reply', 'sign-in', 'connection']) test(mode === 'reply'
+for (const mode of ['reply', 'sign-in', 'claude-auth', 'connection']) test(mode === 'reply'
   ? 'agent reply previews preserve the draft and send a compact reference that opens the original bubble'
   : mode === 'sign-in' ? 'agent browser sign-in supports retry, external approval, code entry, and cancellation'
+    : mode === 'claude-auth' ? 'Claude waits for authentication before showing the composer and opens sign-in before any prompt'
     : 'agent loading and clear feedback cover connection, history and startup queues, preserve drafts and respect reduced motion', { timeout: 60_000 }, async () => {
   const replyOnly = mode === 'reply'
+  const runtime = mode === 'claude-auth' ? 'claude' : 'codex'
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {AgentPanel} from '${root}/src/components/AgentPanel.tsx';
@@ -31,10 +33,10 @@ import {useMobilePanelSwipe} from '${root}/src/hooks/use-mobile-panel-swipe.ts';
 window.setNoticePreferences=setNotificationPreferences;
 localStorage.setItem('mew:locale','ko');window.messages=[];window.clearTabs=[];window.notices=[];window.sockets={};window.socketAttempts={};window.fail=false;window.outsideClicks=0;window.panelSwipes=[];
 const fresh=new URLSearchParams(location.search).has('fresh');
-const tabs=(fresh?['fresh']:['first','second']).map(id=>({id,label:id,renamed:true,runtime:'codex',cwd:'/workspace'}));
+const tabs=(fresh?['fresh']:['first','second']).map(id=>({id,label:id,renamed:true,runtime:'${runtime}',cwd:'/workspace'}));
 localStorage.setItem('mew:agent-tabs:'+JSON.stringify('/workspace'),JSON.stringify(tabs));
 localStorage.setItem('mew:agent-active-tab:'+JSON.stringify('/workspace'),tabs[0].id);
-if(!fresh)writeAgentEventCache('codex','first','/workspace',{sessionId:'first',events:[{type:'update',update:{sessionUpdate:'user_message_chunk',content:{type:'text',text:'Cached text must not flash'}}}]});
+if(!fresh && '${runtime}' !== 'claude')writeAgentEventCache('codex','first','/workspace',{sessionId:'first',events:[{type:'update',update:{sessionUpdate:'user_message_chunk',content:{type:'text',text:'Cached text must not flash'}}}]});
 onMewcatNotice(notice=>window.notices.push(notice));
 class Socket {
  static OPEN=1;static CLOSED=3;readyState=0;bufferedAmount=0;
@@ -105,7 +107,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
         if (pathname === '/api/upload-into') return route.fulfill({ json: { relPath: '.mew/assets/startup.png' } })
         if (pathname === '/api/user-ui/agent-tabs') await tabsReady
-        if (pathname === '/api/user-ui/agent-tabs') return route.fulfill({ json: { state: { tabs: (fresh ? ['fresh'] : ['first', 'second']).map(id => ({ id, label: id, renamed: true, runtime: 'codex', cwd: '/workspace', ...(!fresh ? { sessionIds: { [JSON.stringify(['codex', '/workspace'])]: id } } : {}) })), activeId: fresh ? 'fresh' : 'first' }, claims: [] } })
+        if (pathname === '/api/user-ui/agent-tabs') return route.fulfill({ json: { state: { tabs: (fresh ? ['fresh'] : ['first', 'second']).map(id => ({ id, label: id, renamed: true, runtime, cwd: '/workspace', ...(!fresh && mode !== 'claude-auth' ? { sessionIds: { [JSON.stringify(['codex', '/workspace'])]: id } } : {}) })), activeId: fresh ? 'fresh' : 'first' }, claims: [] } })
         if (pathname === '/api/agent/commands' && failCommands) return route.abort()
         if (/^\/api\/agent-runtimes\/codex\/auth\/(browser|manual)-fixture\/run$/.test(pathname) && route.request().method() === 'DELETE') {
           cancelledSignIns += 1
@@ -155,6 +157,37 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       releaseTabs()
       const overlay = page.locator('[data-agent-loading]:visible')
       await overlay.waitFor().catch(error => { throw new Error(`${error.message}\n${JSON.stringify(errors)}`) })
+      if (mode === 'claude-auth') {
+        const session = page.locator('[data-agent-session]:visible')
+        const composer = session.locator('[data-agent-input]')
+        await session.locator('[data-agent-auth-check]').waitFor()
+        assert.equal(await composer.count(), 0)
+        assert.equal(await session.getByText('채팅을 시작하세요', { exact: true }).count(), 0)
+        await page.waitForFunction('!!window.sockets.first')
+        await page.evaluate(`window.sockets.first.open(false);
+          window.sockets.first.emit({type:'ready',cwd:'/workspace'})`)
+        assert.equal(await composer.count(), 0, 'connection readiness does not imply authentication')
+        await page.evaluate(`window.sockets.first.emit({type:'auth',methods:[
+          {id:'mew-runtime-login',name:'Claude 계정으로 로그인',kind:'terminal',surface:'browser',browserTarget:'external',browserInput:'authorization-code'},
+          {id:'mew-claude-console-login',name:'Anthropic Console로 로그인',kind:'terminal',surface:'browser',browserTarget:'external',browserInput:'authorization-code'},
+        ],authenticating:false,error:null})`)
+        await session.getByRole('button', { name: 'Claude 계정으로 로그인', exact: true }).waitFor()
+        assert.equal(await session.getByRole('button', { name: 'Anthropic Console로 로그인', exact: true }).isVisible(), true)
+        assert.equal(await composer.count(), 0)
+        assert.equal(await session.getByText('Authentication required', { exact: true }).count(), 0)
+        assert.equal(await page.evaluate("window.messages.filter(message => message.type === 'prompt').length"), 0)
+
+        await page.evaluate("window.sockets.first.emit({type:'auth_complete'})")
+        await session.locator('[data-agent-auth-check]').waitFor()
+        assert.equal(await composer.count(), 0, 'wait for the authenticated session after login completes')
+        await page.evaluate(`window.sockets.first.emit({type:'meta',meta:{sessionId:'signed-in',busy:false,queued:[],canLoad:true,canList:true}})`)
+        await composer.waitFor()
+        assert.equal(await session.getByRole('button', { name: 'Claude 계정으로 로그인', exact: true }).count(), 0)
+        assert.equal(await page.evaluate("window.messages.filter(message => message.type === 'prompt').length"), 0)
+        assert.deepEqual(errors, [])
+        await page.close()
+        continue
+      }
       if (mode === 'sign-in') {
         await page.waitForFunction('!!window.sockets.first')
         await page.evaluate(`window.sockets.first.open(false);

@@ -283,8 +283,7 @@ function claudeSpawnSpec(): SpawnSpec {
 }
 
 /** 인증·계정 조회도 ACP와 동일한 공식 CLI 엔진/환경을 사용한다. */
-export function claudeCliSpec(args: string[]): SpawnSpec {
-  const spec = resolvedSpec('claude')!
+export function claudeCliSpec(args: string[], spec = resolvedSpec('claude')!): SpawnSpec {
   const executable = spec.env?.CLAUDE_CODE_EXECUTABLE
   return executable
     ? { cmd: executable, args, env: spec.env }

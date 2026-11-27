@@ -35,6 +35,7 @@ import { currentSkillPolicy, skillLibraryPrompt, skillRuntimeEnvironment, skillR
 import type { AgentContextBinding } from '../shared/project-agent-context.ts'
 import { antigravityAuthUrl } from './antigravityAcp.ts'
 import { accessIssueFromError, type AccessIssue } from '../shared/agent-access.ts'
+import { readClaudeLoginStatus } from './agentAccount.ts'
 import { readAgentCapacityRetrySettings } from './agent-guidance.ts'
 import { capacityContinuationPrompt, isModelCapacityError, terminalCapacityMessage, waitForCapacityRetry } from './agent-capacity.ts'
 import {
@@ -271,6 +272,10 @@ export function describeError(err: unknown): string {
     return `${head}\n${JSON.stringify(err, null, 2)}`
   }
   return String(err)
+}
+
+class ClaudeSignInRequired extends Error {
+  constructor() { super('Authentication required') }
 }
 
 function isAuthRequiredError(err: unknown): boolean {
@@ -609,6 +614,10 @@ export class AgentSession {
     return this.#sessionId
   }
 
+  get requiresAuthentication(): boolean {
+    return this.#authRequired
+  }
+
   /** 감독 프로세스가 세션의 유휴 종료를 자기 수명 종료로 이어 붙이는 손잡이. */
   onDispose(listener: () => void): () => void {
     if (this.#disposed) {
@@ -647,14 +656,18 @@ export class AgentSession {
   }
 
   async #createSession() {
+    await this.#checkSessionAuthentication()
     const prepared = this.#prepareSessionMcpServers()
     const created = await measureAgentPhase(this.runtime, 'session/new', () => this.#conn.newSession({ cwd: this.cwd, mcpServers: prepared.mcpServers, ...skillRuntimeSessionOptions(this.runtime) }))
     this.#boundSharedMcpServers = prepared.sharedNames
     this.#adopt(created.sessionId, created.models ?? null, created.modes ?? null, created.configOptions)
-    this.#authRequired = false
-    this.#authenticating = false
-    this.#authError = null
     await measureAgentPhase(this.runtime, 'defaults', () => this.#applyDefaults())
+  }
+
+  async #checkSessionAuthentication() {
+    if (this.runtime === 'claude' && await readClaudeLoginStatus(this.#spec, this.cwd) === 'signed_out') {
+      throw new ClaudeSignInRequired()
+    }
   }
 
   #enterAuth(err?: unknown) {
@@ -692,6 +705,9 @@ export class AgentSession {
     this.#context = restoreAgentContext(this.runtime, this.cwd, sessionId) ?? refreshAgentContext(this.#context)
     saveAgentContext(this.runtime, this.cwd, sessionId, this.#context)
     this.#sessionId = sessionId
+    this.#authRequired = false
+    this.#authenticating = false
+    this.#authError = null
     this.#clearFailed = false
     this.#accessIssue = null
     this.#capacityPaused = false
@@ -1465,6 +1481,7 @@ export class AgentSession {
     let replay: AgentEvent[]
     const prepared = this.#prepareSessionMcpServers()
     try {
+      await this.#checkSessionAuthentication()
       loaded = await measureAgentPhase(this.runtime, 'session/load', () => this.#conn.loadSession({ sessionId, cwd: this.cwd, mcpServers: prepared.mcpServers, ...skillRuntimeSessionOptions(this.runtime) }))
       replay = assignAgentBubbleIds(reconcileAgentTranscript(readAgentTranscript(this.runtime, this.cwd, sessionId), this.#loadingEvents))
     } catch (err) {
@@ -1472,6 +1489,7 @@ export class AgentSession {
       this.#models = previousModels
       this.#modes = previousModes
       this.#thinking = previousThinking
+      if (err instanceof ClaudeSignInRequired && this.#authMethods.length > 0) this.#enterAuth()
       throw err
     } finally {
       this.#loadingEvents = null

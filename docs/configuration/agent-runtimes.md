@@ -1,7 +1,7 @@
 ---
 title: "Agent Runtime Settings"
 description: "Guides users through runtime installation, row warnings and errors, update terminals, provider sign-in, execution settings, and runtime removal. Covers provider prerequisites, subscriptions, and session defaults."
-updated: "2026-11-26"
+updated: "2026-11-27"
 상위파일:
   - "../../.mew/docs/MOC.md"
   - "MOC.md"
@@ -29,6 +29,8 @@ The runtime picker loads independently of update checks. Updates require system 
 On a new host, Mew installs the Codex CLI, Kimi, OpenClaw, and OpenCode in writable runtime-specific npm directories under `DATA_DIR/runtimes/npm/`. Mew can find these executables without changes to a shell profile. New OpenCode installs use the v2 package. Existing v1 installs keep their package when updated. Kimi requires Node.js 22.19.0 or later. OpenClaw selects an already installed [compatible Node.js](https://docs.openclaw.ai/install/node) available to the server. Hermes uses an existing uv or prepares one in Mew's data directory with the [Astral installer](https://docs.astral.sh/uv/reference/installer/). Antigravity needs `unzip` on the host and checks for it before downloading the archive.
 
 On native Windows, Mew locates `.exe` and `.cmd` files and uses the Windows process layer. Cursor uses the official PowerShell installer when its installation directory is fresh. Prime uses its official PowerShell installer on x64. Antigravity's pinned distribution supports Linux x64 and arm64 and macOS arm64. See the [native Windows contract](../../.mew/docs/development/windows-native.md).
+
+- Claude checks sign-in status when its conversation opens. If signed out, it shows login choices immediately. After approval, wait for the conversation to finish preparing before typing.
 
 - For Codex, check both **Connector** and **Codex CLI** on **Overview**. Both must be installed before sign-in. Claude uses its included CLI when no host CLI is selected.
 - **Sign in from the runtime's conversation.** Choose a method, then follow the prompt in Mew. For Codex device login, enable device-code sign-in in your ChatGPT security settings or ask your workspace admin to enable it. Copy the code, choose **Sign in in my browser**, and enter the code on the provider's page. Kimi Code uses the same approval flow, with separate choices for `.com` and `.ai`. Cursor opens an approval link. For Claude Code, choose a Claude account or Anthropic Console, then paste the browser's authorization code into Mew if prompted. Mew confirms completion and reconnects the agent. See the [runtime matrix](#model-and-permission-defaults-and-runtime-selection) for host-browser and terminal methods.

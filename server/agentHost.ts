@@ -222,13 +222,16 @@ async function runHost(runtime: string, tab: string, cwd: string, resumeSessionI
   let switchSession: (sessionId: string, peer: Peer) => Promise<void>
   let armStartupIdle: () => void
   let stop: (code?: number) => void
+  const awaitingClaudeLogin = (current: AgentSession) => runtime === 'claude' && current.requiresAuthentication
 
   const attachPeer = (peer: Peer, restored = false) => {
     if (preparing) { previewPeer(peer); return }
     if (!session || peer.socket.destroyed || !peer.subscribed) return
     peer.detach?.()
-    if (peer.history) sendLine(peer.socket, { type: 'history', page: session.historyPage(peer.history), ...(restoreFailure ? { restoreFailure } : {}) })
-    else sendLine(peer.socket, { type: 'replay', events: session.snapshot(), ...(restored ? { restored: true } : {}), ...(restoreFailure ? { restoreFailure } : {}) })
+    if (!initialResumeSessionId || !awaitingClaudeLogin(session)) {
+      if (peer.history) sendLine(peer.socket, { type: 'history', page: session.historyPage(peer.history), ...(restoreFailure ? { restoreFailure } : {}) })
+      else sendLine(peer.socket, { type: 'replay', events: session.snapshot(), ...(restored ? { restored: true } : {}), ...(restoreFailure ? { restoreFailure } : {}) })
+    }
     const attached = session
     peer.detach = attached.attach(event => sendLine(peer.socket, {
       type: 'event', event, ...(peer.history ? { position: attached.historyPosition(event) } : {}),
@@ -362,20 +365,23 @@ async function runHost(runtime: string, tab: string, cwd: string, resumeSessionI
       })
       if (acpMethodId) await started.retryAuthentication(acpMethodId)
       const wantedSessionId = initialResumeSessionId
-      initialResumeSessionId = null
       let restored = false
-      if (wantedSessionId && started.canLoadSession) {
+      if (wantedSessionId && started.canLoadSession && !awaitingClaudeLogin(started)) {
         try {
           await started.loadSession(wantedSessionId)
           restored = true
         } catch (err) {
-          // 삭제·손상된 백엔드 기록 하나가 탭 전체를 못 열게 하지 않는다.
-          console.error(`[mew:agent-host:${runtime}] 세션 ${wantedSessionId} 자동 복원 실패:`, err)
-          restoreFailure = { sessionId: wantedSessionId, message: describeError(err) }
-          await started.disposeAndWait()
-          started = await AgentSession.start(runtime, undefined, cwd, undefined, undefined, undefined, { mcpServers })
+          if (!awaitingClaudeLogin(started)) {
+            // 삭제·손상된 백엔드 기록 하나가 탭 전체를 못 열게 하지 않는다.
+            console.error(`[mew:agent-host:${runtime}] 세션 ${wantedSessionId} 자동 복원 실패:`, err)
+            restoreFailure = { sessionId: wantedSessionId, message: describeError(err) }
+            initialResumeSessionId = null
+            await started.disposeAndWait()
+            started = await AgentSession.start(runtime, undefined, cwd, undefined, undefined, undefined, { mcpServers })
+          }
         }
       }
+      if (!awaitingClaudeLogin(started)) initialResumeSessionId = null
       if (stopping) {
         started.dispose()
         return
@@ -386,9 +392,11 @@ async function runHost(runtime: string, tab: string, cwd: string, resumeSessionI
       started.onDispose(() => {
         if (session === started) stop()
       })
-      if (recovering) broadcastEvent({ type: 'auth_complete' })
+      if (recovering && !started.requiresAuthentication) broadcastEvent({ type: 'auth_complete' })
       for (const peer of peers) attachPeer(peer, restored)
-      for (const item of early.splice(0)) void handleHostMessage(started, item.peer, item.message, stop, () => { restoreFailure = null }, switchSession)
+      if (!awaitingClaudeLogin(started)) {
+        for (const item of early.splice(0)) void handleHostMessage(started, item.peer, item.message, stop, () => { restoreFailure = null }, switchSession)
+      }
     } catch (err) {
       preparing = null
       startupError = describeError(err)
@@ -422,6 +430,10 @@ async function runHost(runtime: string, tab: string, cwd: string, resumeSessionI
     if (runtime !== 'codex') {
       for (const attached of peers) { attached.detach?.(); attached.detach = null }
       try { await session.loadSession(sessionId) }
+      catch (error) {
+        if (!awaitingClaudeLogin(session)) throw error
+        initialResumeSessionId = sessionId
+      }
       finally {
         preparing = null
         for (const attached of peers) attachPeer(attached, true)
