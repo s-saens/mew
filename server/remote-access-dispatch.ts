@@ -127,6 +127,8 @@ export function remoteDispatcher(server: Server, wire: RemoteWire, current: () =
       const headers: Record<string, string> = { host: new URL(origin).host, origin, 'x-forwarded-proto': new URL(origin).protocol.slice(0, -1) }
       for (const [key, val] of Object.entries(value.headers)) if (REQUEST_HEADERS.has(key.toLowerCase())) headers[key.toLowerCase()] = val
       delete headers['content-length']
+      // Node needs explicit framing for DELETE because its body may arrive after headers are flushed.
+      if (value.method === 'DELETE') headers['transfer-encoding'] = 'chunked'
       const req = http.request({ host: new URL(origin).hostname, port: 80, path: value.path, method: value.method, headers, createConnection: () => client as never })
       let size = 0, ended = false, finished = false
       const window = new RemoteSendWindow(value.flowControl ? REMOTE_LIMITS.responseWindow : value.responseWindow ?? 0, value.flowControl?.maxWindow ?? REMOTE_LIMITS.responseWindow)

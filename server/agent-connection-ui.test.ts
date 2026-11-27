@@ -4,7 +4,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { build } from 'rolldown'
 import { compile } from '@tailwindcss/node'
-import type { Locator } from 'playwright-core'
+import type { Locator, Page, Route } from 'playwright-core'
 import { connectTestBrowser } from './test-browser.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -12,6 +12,57 @@ const root = path.resolve(import.meta.dirname, '..')
 async function composerValue(input: Locator): Promise<string> {
   if (await input.locator('.cm-placeholder').count()) return ''
   return (await input.locator('.cm-line').allTextContents()).join('\n')
+}
+
+async function checkClaudeSignInCancellation(page: Page, session: Locator) {
+  let cancelStatus = 403
+  let starts = 0
+  const auth = '**/api/agent-runtimes/claude/auth/mew-runtime-login'
+  await page.route(auth + '/run*', route => {
+    if (route.request().method() === 'DELETE') {
+      assert.equal(route.request().postDataJSON().tab, 'first')
+      return route.fulfill({ status: cancelStatus, json: cancelStatus === 403 ? { error: 'Permission denied' } : {} })
+    }
+    starts++
+    return route.fulfill({ json: { session: 'fixture-claude', label: 'Claude', state: 'running' } })
+  })
+  await page.route(auth + '/status*', route => route.fulfill({ json: {
+    state: 'running', verificationUrl: 'https://claude.ai/oauth/authorize?state=fixture', acceptsCode: true,
+  } }))
+  const login = session.getByRole('button', { name: 'Claude 계정으로 로그인', exact: true })
+  const consoleLogin = session.getByRole('button', { name: 'Anthropic Console로 로그인', exact: true })
+  const code = session.getByLabel('브라우저에 표시된 인증 코드')
+  const cancel = session.getByRole('button', { name: '로그인 취소', exact: true })
+  await login.click()
+  await code.fill('fixture-code')
+  await cancel.click()
+  await session.getByRole('alert').getByText('Permission denied').waitFor()
+  assert.equal(await code.inputValue(), 'fixture-code', 'keep the attempt available after a permission failure')
+
+  let holdStatus!: (route: Route) => void
+  const pendingPoll = new Promise<Route>(resolve => { holdStatus = resolve })
+  await page.route(auth + '/status*', holdStatus, { times: 1 })
+  const previousPoll = await pendingPoll
+  for (const status of [404, 405, 200]) {
+    cancelStatus = status
+    if (status !== 404) {
+      await login.click()
+      await code.waitFor()
+      assert.equal(await code.inputValue(), '')
+    }
+    await cancel.click()
+    await cancel.waitFor({ state: 'detached' })
+    if (status === 404) await previousPoll.fulfill({ json: { state: 'succeeded' } })
+    assert.equal(await login.isEnabled(), true)
+    assert.equal(await consoleLogin.isEnabled(), true)
+    assert.equal(await code.count(), 0)
+    assert.equal(await session.getByRole('link', { name: '내 브라우저에서 로그인' }).count(), 0)
+    assert.equal(await session.getByRole('alert').count(), 0)
+    assert.equal(await session.getByRole('status').filter({ hasText: '서버에서 취소를 확인하지 못했습니다' }).count(), status === 200 ? 0 : 1)
+    assert.equal(await session.locator('[data-agent-input]').count(), 0)
+    assert.equal(await page.evaluate("window.messages.filter(message => message.type === 'retry_auth').length"), 0)
+  }
+  assert.equal(starts, 3)
 }
 
 for (const mode of ['reply', 'sign-in', 'claude-auth', 'connection']) test(mode === 'reply'
@@ -177,6 +228,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         assert.equal(await session.getByText('Authentication required', { exact: true }).count(), 0)
         assert.equal(await page.evaluate("window.messages.filter(message => message.type === 'prompt').length"), 0)
 
+        await checkClaudeSignInCancellation(page, session)
         await page.evaluate("window.sockets.first.emit({type:'auth_complete'})")
         await session.locator('[data-agent-auth-check]').waitFor()
         assert.equal(await composer.count(), 0, 'wait for the authenticated session after login completes')

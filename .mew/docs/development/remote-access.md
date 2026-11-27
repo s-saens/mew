@@ -1,6 +1,6 @@
 ---
 title: "Mewlink device registration and locally authenticated P2P access contract"
-description: "Defines the link.mew.run entry, Mewlink registration, central two-factor authentication, browser trust, UI resources, signaling, and transport limits. Covers the shared Mewlink, Tailscale, and Cloudflare Tunnel popup shown after first-owner agent setup and from the owner menu, with separate host/central verification boundaries."
+description: "Defines the link.mew.run entry, Mewlink registration, central two-factor authentication, browser trust, UI resources, signaling, HTTP request framing, and transport limits. Covers the shared Mewlink, Tailscale, and Cloudflare Tunnel popup shown after first-owner agent setup and from the owner menu, with separate host/central verification boundaries."
 created: 2026-10-07
 updated: "2026-11-27"
 ---
@@ -430,7 +430,7 @@ The [remote connection recovery contract](remote-access-recovery.md#reattaching-
 | Agent and GitHub login screens | Transmits JPEG video and input from `/api/login-desktop/ws` through existing app transport. The host's independent X server owns the virtual display and input. |
 | Local login, password changes, and logout | Uses A's existing authentication API over P2P. Separate from central device registration and management login |
 
-`remote-access-dispatch.ts` binds verified session lookup to an in-memory duplex, reusing HTTP parser, Express, and WS upgrade without a TCP loopback port. Private WeakMap context supplies auth; B cookies, Authorization, role, Host, and forwarded headers are untrusted. Both ends forward allowed headers only. `/api/auth/me`, profile, and password changes retain local authorization; old remote-member API returns 410.
+`remote-access-dispatch.ts` binds verified session lookup to an in-memory duplex, reusing HTTP parser, Express, and WS upgrade without a TCP loopback port. Private WeakMap context supplies auth; B cookies, Authorization, role, Host, and forwarded headers are untrusted. Both ends forward allowed headers only. The host frames streamed DELETE requests with chunked transfer encoding so the local API receives the full body, including the tab ID when canceling agent sign-in. The host also accepts an empty DELETE. `/api/auth/me`, profile, and password changes retain local authorization; old remote-member API returns 410.
 
 `remotePath` validates fixed `/api`/WS allowlists, normalized paths, and size. User HTML/SVG retains sandbox CSP, nosniff, and no-store. Temporary connection paths bind iframe/navigation/resources; unidentified connections fail. Workers neither cache work nor substitute another tab. Unsupported browser/network paths error with retry. TURN, relay candidates, and central work-HTTP proxies are unused.
 

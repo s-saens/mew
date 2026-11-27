@@ -1,6 +1,6 @@
 ---
 title: "Agent runtime settings improvements"
-description: "Records runtime settings, picker and update actions, Kimi Code sign-in recovery, Hermes removal ownership checks, user-browser agent sign-in verification, and Claude authentication before session startup."
+description: "Records runtime settings, picker and update actions, Kimi Code sign-in recovery, Hermes removal ownership checks, user-browser agent sign-in verification, Claude authentication before session startup, and recovery when canceling sign-in."
 created: "2026-11-17"
 updated: "2026-11-27"
 ---
@@ -70,3 +70,11 @@ The status query uses the session's selected CLI, environment, and cwd, accepts 
 Local verification passed 23 server tests and two focused browser scenarios. The server fixtures allow unauthenticated session creation to reproduce the reported adapter behavior, then verify that Mew opens login before any session or prompt request, permits authenticated/API-key/cloud sessions, handles unsupported status, and restores the saved conversation after login. Browser checks at 390px and 1100px in both themes verify the hidden composer, login choices without a sent message, and waiting for session readiness after authentication. The second scenario verifies the existing external-browser sign-in flow.
 
 The production build passed, including TypeScript, and lint completed with warnings. Documentation metadata validation passed and link checking reported the same 39 baseline errors. The checks used isolated CLI/ACP and browser fixtures. Live account approval, deployment, and server restart were outside the verification.
+
+## Canceling a browser sign-in on 2026-11-27
+
+The mobile Claude login panel stayed on the approval form when an older host returned HTTP 404 for cancellation. A Chromium regression reproduced the disabled login choices before the fix. Cancel now pauses polling and returns to the choices on success or when the cancellation route is unavailable. The latter case explains that the host could not confirm cancellation. See the [login screen contract](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#login-screen).
+
+A separate Mewlink regression reproduced a missing JSON body on a streamed DELETE. The host now supplies HTTP framing for that request, preserving the tab ID used to identify the login attempt. See the [P2P access contract](../development/remote-access.md).
+
+Two Chromium sign-in scenarios passed. The Claude fixture ran at desktop and mobile widths in both themes. It covered successful cancellation, HTTP 404 and 405, retry after a permission error, and a late success response after dismissal. All 15 focused route, transport and locale tests passed on a serial run. The native P2P browser test timed out once during a parallel run. The production build, including TypeScript, passed. Lint finished with warnings. Documentation metadata passed and the link check reported the same 39 existing errors. Verification used fixtures without live Claude approval, deployment or a server restart.

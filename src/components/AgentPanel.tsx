@@ -1,5 +1,6 @@
 import { externalTabPath } from '../utils/externalFiles'
 import { useWorkspaceApi } from '../api/workspace-api-context'
+import { ApiResponseError } from '../api/response'
 import { useWorkspaceBrowser } from '../workspace/workspace-browser-context'
 import { useWorkspaceDesktop, useWorkspaceView } from '../workspace/workspace-view-context'
 import { useAgentControlSelection } from '../hooks/use-agent-control-selection'
@@ -51,7 +52,7 @@ import { createAgentNoticeTracker } from '../utils/mewcat-notification-rules'
 import { publishMewcatNotice, resolveMewcatNotice } from '../utils/mewcat-notifications'
 import { DockBody, DockGrip, DockInlineBody, DockPanel, useDock, useDockBodyVisible } from './DockWorkspace'
 import { writeBrowserStorage } from '@mew/ui/browser-storage'
-import { AgentAuthPanel, AgentAuthServerBrowser } from './agent-auth-panel'
+import { AgentAuthPanel, AgentAuthServerBrowser, type AuthActionFeedback } from './agent-auth-panel'
 import { CopyButton } from './copy-button'
 // 터미널•에이전트패널 — ACP 채팅과 탭별 tmux TUI·셸을 한 탭 체계에서 연다.
 // **탭 하나가 세션 하나**다: 탭마다 자기 WS·자기 대화·서버 쪽 자식 프로세스를 하나씩 가진다.
@@ -2431,7 +2432,7 @@ function AgentSessionView({
   } & AgentAuthTerminalStatus | null>(null)
   const [authActionPending, setAuthActionPending] = useState(false)
   const authActionPendingRef = useRef(false)
-  const [authActionError, setAuthActionError] = useState<string | null>(null)
+  const [authActionFeedback, setAuthActionFeedback] = useState<AuthActionFeedback | null>(null)
   const [authBrowser, setAuthBrowser] = useState<{ methodId: string | null; loginSessionId?: string; url: string; streamUrl: string } | null>(null)
   const authBrowserRef = useRef<typeof authBrowser>(null)
   const authBrowserOpeningRef = useRef<symbol | null>(null)
@@ -2842,7 +2843,7 @@ function AgentSessionView({
     setAuthUrl(null)
     setAuthTerminal(null)
     setAuthTerminalOpen(false)
-    setAuthActionError(null)
+    setAuthActionFeedback(null)
     setConnected(false)
     setConnectionFailed(false)
     setStartupReady(false)
@@ -3375,7 +3376,7 @@ function AgentSessionView({
   const authJobSurface = authTerminal?.surface
   const authJobState = authTerminal?.state
   useEffect(() => {
-    if (!authJobSession || !authJobMethod || authJobState === 'failed' || authJobState === 'interrupted') return
+    if (authActionPending || !authJobSession || !authJobMethod || authJobState === 'failed' || authJobState === 'interrupted') return
     let timer: number | undefined
     let statusFailures = 0
     const controller = new AbortController()
@@ -3383,9 +3384,9 @@ function AgentSessionView({
       try {
         const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)])
         const status = await fetchAgentAuthTerminalStatus(runtime, tabId, authJobMethod, signal)
-        if (controller.signal.aborted) return
+        if (controller.signal.aborted || authActionPendingRef.current) return
         statusFailures = 0
-        if (!authActionPendingRef.current && status.state === 'succeeded' && send({ type: 'retry_auth', methodId: authJobMethod })) {
+        if (status.state === 'succeeded' && send({ type: 'retry_auth', methodId: authJobMethod })) {
           closeAuthBrowser()
           setAuthTerminalOpen(false)
           setAuthTerminal(null)
@@ -3398,7 +3399,7 @@ function AgentSessionView({
           return
         }
       } catch {
-        if (controller.signal.aborted) return
+        if (controller.signal.aborted || authActionPendingRef.current) return
         if (authJobSurface === 'browser' && ++statusFailures >= 3) {
           closeAuthBrowser()
           setAuthTerminal(current => current?.session === authJobSession ? {
@@ -3418,13 +3419,13 @@ function AgentSessionView({
       controller.abort()
       window.clearTimeout(timer)
     }
-  }, [authJobSession, authJobMethod, authJobSurface, authJobState, cancelAgentAuthTerminal, closeAuthBrowser, runtime, send, tabId, fetchAgentAuthTerminalStatus])
+  }, [authActionPending, authJobSession, authJobMethod, authJobSurface, authJobState, cancelAgentAuthTerminal, closeAuthBrowser, runtime, send, tabId, fetchAgentAuthTerminalStatus])
 
   const openAuthHostBrowser = async (methodId: string) => {
     if (authBrowserOpeningRef.current) return
     const request = Symbol()
     authBrowserOpeningRef.current = request
-    setAuthActionError(null)
+    setAuthActionFeedback(null)
     try {
       const page = await openAgentAuthServerBrowser(runtime, tabId, methodId)
       if (authBrowserOpeningRef.current !== request) {
@@ -3437,7 +3438,7 @@ function AgentSessionView({
       setAuthBrowser(next)
       setAuthTerminalOpen(false)
     } catch (error) {
-      if (authBrowserOpeningRef.current === request) setAuthActionError(error instanceof Error ? error.message : String(error))
+      if (authBrowserOpeningRef.current === request) setAuthActionFeedback({ role: 'alert', message: error instanceof Error ? error.message : String(error) })
     } finally {
       if (authBrowserOpeningRef.current === request) authBrowserOpeningRef.current = null
     }
@@ -3447,9 +3448,9 @@ function AgentSessionView({
     if (authActionPendingRef.current) return
     authActionPendingRef.current = true
     setAuthActionPending(true)
-    setAuthActionError(null)
+    setAuthActionFeedback(null)
     try { await action() }
-    catch (error) { setAuthActionError(error instanceof Error ? error.message : String(error)) }
+    catch (error) { setAuthActionFeedback({ role: 'alert', message: error instanceof Error ? error.message : String(error) }) }
     finally {
       authActionPendingRef.current = false
       setAuthActionPending(false)
@@ -3457,7 +3458,15 @@ function AgentSessionView({
   }
 
   const cancelAuthJob = async () => {
-    if (authTerminal) await cancelAgentAuthTerminal(runtime, tabId, authTerminal.methodId)
+    if (authTerminal) {
+      try {
+        await cancelAgentAuthTerminal(runtime, tabId, authTerminal.methodId)
+      } catch (error) {
+        // Older hosts can start and poll a job without exposing its scoped cancellation route.
+        if (!(error instanceof ApiResponseError) || (error.status !== 404 && error.status !== 405)) throw error
+        setAuthActionFeedback({ role: 'status', message: uiText("서버에서 취소를 확인하지 못했습니다. 열어 둔 승인 페이지도 닫아 주세요.") })
+      }
+    }
     closeAuthBrowser()
     setAuthTerminalOpen(false)
     setAuthTerminal(null)
@@ -4296,7 +4305,7 @@ function AgentSessionView({
           }}
           browserJob={authTerminal?.surface === 'browser' ? authTerminal : null}
           authActionPending={authActionPending}
-          authActionError={authActionError}
+          authActionFeedback={authActionFeedback}
           onCancelBrowserLogin={() => void changeAuthJob(cancelAuthJob)}
           onOpenBrowserLogin={() => { if (authTerminal) void openAuthHostBrowser(authTerminal.methodId) }}
           onSubmitBrowserLoginInput={(input) => {

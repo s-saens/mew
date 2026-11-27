@@ -11,6 +11,8 @@ const actionClass = 'min-h-10 shrink-0 rounded-md bg-accent px-3 py-2 text-sm te
 const inputClass = 'min-h-10 min-w-0 flex-1 rounded-md border border-edge-strong bg-surface-deep px-3 py-2 text-sm text-ink placeholder:text-ink-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent'
 const secondaryClass = 'min-h-10 rounded-md border border-edge-strong px-3 py-2 text-sm text-ink hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40'
 
+export type AuthActionFeedback = { role: 'status' | 'alert'; message: string }
+
 function authMethodText(value: string) {
   return hasUiMessage(value) ? uiText(value) : value
 }
@@ -68,7 +70,7 @@ export function AgentAuthPanel({
   onBackToPicker,
   browserJob,
   authActionPending,
-  authActionError,
+  authActionFeedback,
   onCancelBrowserLogin,
   onOpenBrowserLogin,
   onSubmitBrowserLoginInput,
@@ -84,7 +86,7 @@ export function AgentAuthPanel({
   onBackToPicker: () => void
   browserJob: (AgentAuthTerminalStatus & { methodId: string }) | null
   authActionPending: boolean
-  authActionError: string | null
+  authActionFeedback: AuthActionFeedback | null
   onCancelBrowserLogin: () => void
   onOpenBrowserLogin: () => void
   onSubmitBrowserLoginInput: (input: string) => Promise<void>
@@ -196,7 +198,7 @@ export function AgentAuthPanel({
             onOpenHost={onOpenBrowserLogin} onCancel={onCancelBrowserLogin} onSubmitCode={onSubmitBrowserLoginInput}
           />
         )}
-        {authActionError && <p className="mt-4 break-words text-sm text-danger-ink" role="alert">{authActionError}</p>}
+        {authActionFeedback && <p role={authActionFeedback.role} className={`mt-4 break-words text-sm ${authActionFeedback.role === 'alert' ? 'text-danger-ink' : 'text-ink-secondary'}`}>{authActionFeedback.message}</p>}
         {state.authenticating && !browserLoginRunning && <p className="mt-4 text-sm text-ink-secondary" role="status">{uiText("로그인 확인 중…")}</p>}
         {state.error && <p className="mt-4 whitespace-pre-wrap break-words text-sm text-danger-ink" role="alert">{state.error}</p>}
       </div>

@@ -8,7 +8,7 @@ updated: "2026-11-27"
 status_hash: "b325d279cf16e291b2bcddda7cc0d70268647e336403acba780cb1081da44668"
 files: ["src/components/AgentPanel.tsx", "src/components/agent-auth-panel.tsx", "src/components/agent-startup-queue.tsx", "src/utils/agent-startup-queue.ts", "src/hooks/use-agent-event-state.ts", "src/hooks/use-agent-work-history.ts", "src/utils/agent-work-loader.ts", "src/hooks/use-agent-tab-previews.ts", "src/hooks/use-agent-session-previews.ts", "src/utils/agent-tab-previews.ts", "src/utils/agentFold.ts", "src/hooks/useGridDrag.ts", "server/agentHost.ts", "server/agentWs.ts", "server/agentTranscript.ts", "server/agent-history-preview.ts", "server/agent-tab-preview.ts", "server/user-ui-routes.ts", "server/agent-session-search-service.ts", "server/agent-transcript-search.ts", "server/agent-runtime-history-search.ts"]
 commits: []
-description: "Agent conversations, bubble controls and question spacing, linked replies, composer feedback, queues, drafts, history search, and session restoration. Covers Claude startup authentication, user-browser agent sign-in, code entry, cancellation, retry, navigation to reply sources and file links, keyboard behavior, session conflicts, recovery indicators, and relay liveness."
+description: "Agent conversations, bubble controls and question spacing, linked replies, composer feedback, queues, drafts, history search, and session restoration. Covers Claude startup authentication, user-browser agent sign-in, code entry, cancellation on older hosts, retry, navigation to reply sources and file links, keyboard behavior, session conflicts, recovery indicators, and relay liveness."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -214,7 +214,9 @@ Do not display explanations of internal behavior, such as where the server runs,
 
 For registered browser sign-in, show progress and the controls appropriate to the active job. Open external authorization links in a new tab without a referrer or opener. Show a device code with a copy button when the CLI supplies one. Show the authorization-code input when the CLI is waiting for it. Show the server-browser action when the login method offers it, and start the viewer on request. ACP requests that depend on a host loopback callback keep the host viewer flow. Terminal methods keep the provider's interactive prompts. Retain provider-requested guidance and keep long OAuth URLs out of the text.
 
-Browser sign-in status bypasses the cache and times out after ten seconds. Three consecutive request failures stop polling, clear the displayed link and code, and return to the login choices. A retry checks the current job. An active job can be canceled. Completion hides its transient instructions and requests agent reconnection. Provider failures display the available error and allow a retry.
+Browser sign-in status bypasses the cache and times out after ten seconds. Three consecutive request failures stop polling, clear the displayed link and code, and return to the login choices. A retry checks the current job. Completion hides its transient instructions and requests agent reconnection. Provider failures display the available error and allow a retry.
+
+Cancel pauses status polling and asks the host to end the login job. When the host confirms, the panel clears the approval link and code and enables the sign-in choices. If the cancellation endpoint returns HTTP 404 or 405, the panel also returns to the choices and asks the user to close the provider page because the job may still be running. A late status response cannot reconnect the agent after dismissal. Other cancellation failures keep the attempt available for retry.
 
 Lay out content at a maximum width of 24rem. In short panels, users must be able to scroll upward to access Back and input fields. Buttons and inputs display keyboard focus; announce progress with `status` and errors with `alert`.
 

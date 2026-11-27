@@ -15,6 +15,7 @@ function harness(autoCredit = true) {
   app.use(attachAuthContext); app.use(express.json())
   app.get('/api/auth/me', (req, res) => { res.json(resolveAuth(req)) })
   app.post('/api/file', (req, res) => { res.json({ ...req.body, account: resolveAuth(req).email }) })
+  app.delete('/api/file', (req, res) => { res.json({ body: req.body ?? null, account: resolveAuth(req).email }) })
   app.get('/api/large', (_req, res) => res.end(Buffer.alloc(REMOTE_LIMITS.chunk * 12, 9)))
   app.get('/api/raw', (_req, res) => { res.setHeader('Content-Type', 'application/octet-stream'); res.end(Buffer.alloc(48_000, 13)) })
   let dispatcher: ReturnType<typeof remoteDispatcher>
@@ -71,6 +72,27 @@ test('P2P POST and binary responses use existing parser and bounded chunks', asy
   await until(() => h.frames.some(frame => frame.type === 'end' && frame.id === 'binary'))
   const chunks = h.frames.filter(frame => frame.type === 'chunk' && frame.id === 'binary').map(frame => Buffer.from((frame as { data: string }).data, 'base64'))
   assert.ok(chunks.every(chunk => chunk.length <= REMOTE_LIMITS.chunk)); assert.deepEqual(Buffer.concat(chunks), Buffer.alloc(48_000, 13))
+})
+test('P2P DELETE delivers a streamed JSON body and permits empty requests', async t => {
+  const h = harness()
+  t.after(() => h.dispatcher.close())
+  for (const [id, chunks] of [['with-body', ['{"tab":', '"test-tab"}']], ['empty', []]] as const) {
+    await h.dispatcher.receive(JSON.stringify({
+      type: 'request', id, path: '/api/file', method: 'DELETE',
+      headers: chunks.length ? { 'content-type': 'application/json', 'content-length': '1' } : {},
+    }))
+    for (const chunk of chunks) {
+      await h.dispatcher.receive(JSON.stringify({ type: 'chunk', id, data: Buffer.from(chunk).toString('base64') }))
+    }
+    await h.dispatcher.receive(JSON.stringify({ type: 'end', id }))
+    await until(() => h.frames.some(frame => frame.type === 'end' && frame.id === id))
+    const response = h.frames.find(frame => frame.type === 'response' && frame.id === id)
+    assert.ok(response?.type === 'response' && response.status === 200)
+    const body = h.frames.flatMap(frame => frame.type === 'chunk' && frame.id === id ? [Buffer.from(frame.data, 'base64')] : [])
+    assert.deepEqual(JSON.parse(Buffer.concat(body).toString()), {
+      body: chunks.length ? { tab: 'test-tab' } : null, account: account.email,
+    })
+  }
 })
 test('existing WebSocket handlers receive the same verified request identity', async t => {
   const h = harness(), wss = new WebSocketServer({ noServer: true })

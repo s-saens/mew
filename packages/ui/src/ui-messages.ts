@@ -1172,6 +1172,7 @@ export const uiMessages = {
   "코드를 복사하지 못했습니다. 코드를 선택해 직접 복사하세요.": ["Could not copy the code. Select and copy it manually.","无法复制代码，请选中后手动复制。","コードをコピーできませんでした。選択して手動でコピーしてください。"],
   "승인은 완료됐지만 계정을 확인하지 못했습니다. 새로고침해 주세요.": ["Authorized, but could not verify the account. Please refresh.","已授权，但无法确认账号，请刷新。","承認は完了しましたが、アカウントを確認できませんでした。再読み込みしてください。"],
   "로그인 취소": ["Cancel sign-in","取消登录","ログインをキャンセル"],
+  "서버에서 취소를 확인하지 못했습니다. 열어 둔 승인 페이지도 닫아 주세요.": ["The server could not confirm cancellation. Close the approval page if it is still open.","服务器未能确认登录已取消。如果授权页面仍然打开，请将其关闭。","サーバーでキャンセルを確認できませんでした。承認ページを開いている場合は閉じてください。"],
   "시작 중…": ["Starting…","正在启动…","開始中…"],
   "다시 로그인": ["Sign in again","重新登录","再ログイン"],
   "tmux 터미널": ["tmux terminal","tmux 终端","tmux ターミナル"],
