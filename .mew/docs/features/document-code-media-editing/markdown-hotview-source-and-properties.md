@@ -8,7 +8,7 @@ updated: "2026-11-27"
 status_hash: "2741d359b18c61eecb53b8ce0ba2862f0f42c088d7d02cf55c88a23d1d44a98e"
 files: ["packages/editor/src/editor/FrontmatterSelect.tsx", "server/frontmatter-options.ts", "src/hooks/useTabs.ts", "src/components/EditorPane.tsx", "src/components/markdown-error-boundary.tsx", "packages/editor/src/Editor.tsx", "packages/editor/src/editor/FrontmatterPanel.tsx", "src/components/TableOfContents.tsx"]
 commits: []
-description: "Markdown Hotview and Plain editing contract covering document properties, source saving, copying, media insertion, parent and backlink navigation, performance, and mobile input."
+description: "Markdown Hotview and Plain editing contract covering document properties, source saving, copying, media insertion, direct parent navigation, backlink popups, performance, and mobile input."
 상위파일:
   - "MOC.md"
   - "_document-code-media-editing.md"
@@ -85,7 +85,7 @@ The [editor package contract](../../development/packages.md#editor-package) owns
 
 - Apply `white-space: pre` and `overflow-wrap: normal` to code block `pre` and retain the existing `overflow-x: auto`. Use the `.tiptap.ProseMirror pre` selector to override Tiptap's default `pre-wrap` injected later. Keep existing line wrapping behavior for regular body text and inline code.
 
-- The Parent File ↑ button reuses the `parents` paths and titles returned by backlink analysis. It can also open permitted external parents and excludes missing or unreadable files from navigation. It provides direct opening for a single parent, list selection for multiple parents, and loading, empty, failure, and retry states.
+- The Parent File ↑ button opens the first accessible parent directly. See the [Graph and Backlink Engine](../../development/document-graph.md#backlinks) for target order and failure behavior.
 
 - The Backlinks button in the floating navigation uses a shared popup to list titles and paths. It queries through the host's optional `EditorApi.fetchBacklinks` and uses the editor's file link handling. Navigation scope, permissions, state handling, and reverse indexing follow the [Graph and Backlink Engine](../../development/document-graph.md#backlinks).
 

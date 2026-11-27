@@ -60,7 +60,7 @@ Internal document links, including subdocuments, **open in the same tab**. **Ctr
 
 Use **Back and Forward** at the upper-left edge of the editor, separate from the file tools on the right, to navigate documents visited in the current tab. A direction is disabled when there is no document to navigate to. New tabs start at their first visited document, so both buttons are disabled. Opening another document after going back replaces the forward path with the new path. Document browsing history persists when a tab moves to another pane, but refreshing restarts each tab's history at its current document.
 
-To the right of **Forward**, the up arrow opens a declared parent document. If more than one parent is available, choose one from the list. The diagonal **Backlinks** arrow opens the list of documents that link to the current Markdown file.
+To the right of **Forward**, the up arrow opens the first accessible parent in the document's declared order. The diagonal **Backlinks** arrow opens the list of documents that link to the current Markdown file.
 
 Relative paths for Markdown images are resolved from the current document's folder. For example, `README.md` at the repository root uses `docs/assets/screenshots/split.png`, while `docs/guides/overview.md` uses `../assets/screenshots/split.png` to display the same file. Paths are converted to authenticated file API URLs only for display; saved Markdown retains the original relative paths. Files in projects, Documents, and outside projects follow existing file access permissions. `/api/asset` URLs created by uploads and external image URLs are used as is.
 

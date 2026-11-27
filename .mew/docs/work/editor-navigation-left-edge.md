@@ -1,6 +1,6 @@
 ---
 title: "Editor Navigation at the Left Edge"
-description: "Records the upper-left placement of editor Back, Forward, Parent File, and Backlinks, with browser regression checks and verification limits."
+description: "Records the upper-left placement of editor navigation, direct parent opening, and browser regression checks."
 created: "2026-11-01"
 updated: "2026-11-27"
 ---
@@ -26,3 +26,5 @@ Browser verification used isolated fixtures with mocked file APIs. No deployment
 The [Markdown editor](../features/document-code-media-editing/markdown-hotview-source-and-properties.md) places Parent File and Backlinks after Forward. The title row now contains the title field. Markdown documents without parent metadata still show Backlinks.
 
 Three focused tests passed. Chromium checks at 1280px and 390px verified navigation order, parent visibility, same-tab parent navigation, history traversal, popup placement and dismissal, and cross-project targets with mocked APIs. The build passed, and lint completed with warnings. The browser checks used test-owned Chromium and the server lifecycle was untouched.
+
+The follow-up removes the parent lookup dialog and opens the first accessible parent in declaration order. Three focused checks passed, including delayed lookups, multiple parents, cancellations, and notices when no parent opens. The build passed and lint completed with warnings. The application server was not restarted.
