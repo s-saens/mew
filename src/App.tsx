@@ -208,18 +208,16 @@ function projectLabel(projectPath: string | null): string {
 // 터미널이 열려 있었는지는 프로젝트와 무관한 화면 상태다(tmux 세션은 워크스페이스 하나뿐).
 // 예전에는 프로젝트별 탭 저장분 안에 함께 들어 있었으므로 그쪽도 한 번 봐준다.
 export interface EditorAppProps {
-  /** 로그인 상태 — 로그인하지 않았으면 role: 'guest', email: null */
   auth: AuthStatus
   refreshing: boolean
   onLoggedOut: () => void
-  onRequestLogin: () => void
   onProfileChanged: (profile: { displayName: string; avatarDataUrl: string | null }) => void
   host?: ProjectWorkspaceHost
   onWorkspaceReady?: (info: WorkspaceInfo) => void
   takeInitialWorkspace?: () => WorkspaceInfo | undefined
 }
 
-function EditorApp({ auth, refreshing, onLoggedOut, onRequestLogin, onProfileChanged, host, onWorkspaceReady, takeInitialWorkspace }: EditorAppProps) {
+function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWorkspaceReady, takeInitialWorkspace }: EditorAppProps) {
   // The authenticated outer host has already resolved this exact initial scope.
   // Consume its response once; broadcasts and later activations always read again.
   const initialWorkspaceRef = useRef(takeInitialWorkspace ?? host?.takeInitialWorkspace)
@@ -2014,15 +2012,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onRequestLogin, onProfileCha
             />
           </div>}
           <div className="ml-auto flex shrink-0 items-center gap-1 pl-1.5 text-sm">
-            {isGuest && (
-              <button
-                type="button"
-                onClick={onRequestLogin}
-                className="rounded bg-accent px-2.5 py-1 text-xs font-medium text-ink-on-accent hover:bg-accent-strong"
-              >
-                {t('common.login')}
-              </button>
-            )}
             {caps.system && <HeaderResources key={`header-resources:${authEmail ?? 'guest'}`} onOpen={() => setSysStatsOpen(true)} />}
             <RuntimeControls />
             {!isGuest && <ActiveSessionsButton presence={activeSessions} profile={{ email: authEmail, displayName: auth.displayName, avatarDataUrl: auth.avatarDataUrl }} />}

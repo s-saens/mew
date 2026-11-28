@@ -12,7 +12,9 @@ Covers account actions in the app and user management commands on the host. Foll
 
 ## First administrator
 
-On a fresh installation, open the browser page launched by Mew or the private link printed by source setup. Enter your email, choose a password of at least 10 characters, and confirm it. Mew creates the administrator account and signs you in. This password does not need an initial reset. On an existing installation, the login dialog opens automatically when you visit the workspace while signed out. On a direct connection, you can close it to continue as a guest.
+On a fresh installation, open the browser page launched by Mew or the private link printed by source setup. Enter your email, choose a password of at least 10 characters, and confirm it. Mew creates the administrator account and signs you in. This password does not need an initial reset.
+
+On an existing installation, sign in on the login page to open the workspace. If an administrator issued a temporary password, choose your new password before continuing.
 
 If the page says to reopen Mew, use the Windows shortcut again. A source operator can rerun setup, or request a replacement token with `npm run users -- setup --json` while enrollment is still pending and open `<local-address>/#setup=<token>` locally. Treat the token as a password. Account loss after initialization requires local recovery rather than another signup. [Installation guide](../guides/getting-started-en.md#finish-setup) · [Bootstrap and recovery contract](../../.mew/docs/development/first-owner-setup.md).
 

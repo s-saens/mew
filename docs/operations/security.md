@@ -2,7 +2,7 @@
 title: "Security operations guidelines"
 description: "Guidelines for sharing Mew: first-administrator bootstrap, roles, current feature permissions, file and Git metadata boundaries, password resets, browser/session revocation, registered projects, server controls, and retention risks. Links server authorization contracts and private vulnerability reporting."
 created: 2026-10-22
-updated: 2026-11-05
+updated: 2026-11-28
 상위파일: "MOC.md"
 ---
 
@@ -47,7 +47,7 @@ Git operations run with the requester's feature and project access permissions a
 
 ## Guest boundaries
 
-The owner configures guest rules in **Account Management → File and Folder Permissions**. These rules apply to all visitors who are not logged in. Folder permissions are inherited by descendants, so check for separate allow rules on descendants when stopping sharing. File creation, deletion, renaming, history, shell access, DB access, and collaborative editing are not allowed.
+Opening the browser workspace requires login. The server still applies guest rules to unauthenticated file requests. The owner controls these rules under **Account Management → File and Folder Permissions**. Folder permissions are inherited by descendants, so check for separate allow rules on descendants when stopping sharing. File creation, deletion, renaming, history, shell access, DB access, and collaborative editing are not allowed.
 
 Inaccessible projects and files are hidden from the tree and search. presence also provides only paths accessible to the viewing account, and the total active session count and user and device lists are sent only to logged-in users. Public connection IDs are separate from authentication sessions.
 
@@ -99,7 +99,7 @@ The default listening address is loopback (`127.0.0.1`). Check the exposure scop
 
 - Use Mewlink or an HTTPS proxy, tunnel, or VPN instead of exposing the Mew port directly to the internet.
 - Use HTTPS. The proxy must forward the original Host and whether the request used HTTPS, and relay WebSocket upgrades.
-- Minimize the number of accounts and server control permissions, and use guest path rules for read-only sharing instead of member accounts.
+- Limit accounts and server control permissions. For read-only browser access without an account, share a [public viewing link](../guides/collaboration.md#public-file-and-folder-links).
 - Do not expose the development server externally, because it serves source code and assets before building.
 
 The current distribution does not support running the app in a container. Do not expose it on the assumption that a container isolates shell access. Installation and application of changes follow [native server deployment](../deployment/native.md), and boundaries for each connection type follow the [access model](access-model.md).

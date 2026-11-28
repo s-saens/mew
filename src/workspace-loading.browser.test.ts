@@ -32,6 +32,7 @@ test('authenticated workspace mounts without waiting for the lazy retry deadline
       if (id.endsWith('/utils/remote-transport') || id.endsWith('/utils/remote-transport.ts')) return 'virtual:transport'
       if (id.endsWith('/utils/contentCache')) return 'virtual:content-identity'
       if (id.endsWith('/components/LoginPage')) return 'virtual:login.tsx'
+      if (id.endsWith('/components/AgentSetupModal')) return 'virtual:agent-setup'
     },
     load(id) {
       if (id === 'virtual:style') return ''
@@ -39,6 +40,7 @@ test('authenticated workspace mounts without waiting for the lazy retry deadline
       if (id === 'virtual:transport') return 'export const isRemoteMode=()=>true; export const mewFetch=(...args)=>fetch(...args); export const setRemoteTransport=()=>{}; export class DataChannelTransport {}'
       if (id === 'virtual:content-identity') return 'export function clearFileContentCache(){}; export function setContentIdentity(value){window.fixtureContentIdentity=value}'
       if (id === 'virtual:login.tsx') return 'export function LoginPage(){return <div data-login>Login</div>}'
+      if (id === 'virtual:agent-setup') return 'export function AgentSetupModal(){return null}'
       if (id === workspace) return `import { useEffect } from 'react'; import { scopedBrowserStorage } from '@mew/ui/browser-storage-scope';
         window.fixtureModuleState={identity:window.fixtureContentIdentity,permissions:scopedBrowserStorage().getItem('mew:access-version')};
         export default function Workspace({auth}){useEffect(()=>{fetch('/api/workspace?account='+encodeURIComponent(auth.email)+'&revision='+auth.accessRevision)},[auth.email,auth.accessRevision]);return <button data-workspace>{auth.email}:{auth.accessRevision}</button>}`
@@ -169,6 +171,19 @@ test('authenticated workspace mounts without waiting for the lazy retry deadline
       } finally { await actual.page.close() }
     }
 
+    const expired = await fixture()
+    try {
+      const requested = expired.page.waitForRequest(request => new URL(request.url()).pathname === '/' + workspaceChunk.fileName)
+      expired.releaseAuth(owner)
+      await requested
+      await expired.page.evaluate(() => window.dispatchEvent(new Event('mew:auth-expired')))
+      await expired.page.locator('[data-login]').waitFor()
+      expired.releaseModule()
+      await expired.page.waitForFunction(() => !!(window as unknown as { fixtureModuleState?: unknown }).fixtureModuleState)
+      assert.equal(await expired.page.locator('[data-login]').isVisible(), true)
+      assert.equal(await expired.page.locator('[data-workspace]').count(), 0)
+      assert.deepEqual(expired.reads, [])
+    } finally { await expired.page.close() }
   })
 
   await t.test('a failed module shows a bounded error without starting workspace APIs', async () => {

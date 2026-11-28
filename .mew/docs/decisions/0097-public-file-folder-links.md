@@ -1,13 +1,13 @@
 ---
 title: "Public file and folder capability links"
-description: "Accepts revocable random capability links for anonymous file or folder viewing and existing-file editing, separate from guest path permissions, with scoped editors and Mewlink admission."
+description: "Accepts revocable random capability links for anonymous file or folder viewing and existing-file editing, separate from guest path permissions, with scoped editors and Mewlink admission. ADR 0224 later requires login on ordinary browser workspace entry."
 created: "2026-10-30"
-updated: "2026-10-30"
+updated: "2026-11-28"
 ---
 
 ## Status
 
-Accepted. Implemented locally; host and central deployment remain user actions.
+Accepted. Implemented locally; host and central deployment remain user actions. [ADR 0224](0224-require-workspace-login.md) later requires login on ordinary browser workspace entry and retains these public capability routes.
 
 ## Context
 

@@ -13,9 +13,8 @@ import { isRemoteMode, mewFetch } from '../utils/remote-transport.ts'
 const PASSWORD_MIN_LENGTH = 10
 
 interface LoginPageProps {
-  onClose: () => void
+  onClose?: () => void
   onSuccess: (status: AuthStatus) => void
-  dismissible?: boolean
   initialMustChangePassword?: boolean
   passwordOnly?: boolean
 }
@@ -119,10 +118,10 @@ function MewlinkLogin({ onSuccess }: Pick<LoginPageProps, 'onSuccess'>) {
 }
 
 /**
- * 로그인 모달. 관리자가 준 임시 비밀번호로 처음 로그인하면 서버가 mustChangePassword를
+ * 관리자가 준 임시 비밀번호로 처음 로그인하면 서버가 mustChangePassword를
  * 돌려주고, 이때는 비밀번호 변경까지 마쳐야 입장할 수 있다.
  */
-export function LoginPage({ onClose, onSuccess, dismissible = true, initialMustChangePassword = false, passwordOnly = false }: LoginPageProps) {
+export function LoginPage({ onClose, onSuccess, initialMustChangePassword = false, passwordOnly = false }: LoginPageProps) {
   const { t } = useI18n()
   const [step, setStep] = useState<'credentials' | 'change'>(initialMustChangePassword ? 'change' : 'credentials')
   const [email, setEmail] = useState('')
@@ -132,7 +131,7 @@ export function LoginPage({ onClose, onSuccess, dismissible = true, initialMustC
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  useOverlayDismiss(dismissible && onClose)
+  useOverlayDismiss(onClose ?? null)
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault()
@@ -177,100 +176,112 @@ export function LoginPage({ onClose, onSuccess, dismissible = true, initialMustC
   const inputClass =
     'w-full rounded border border-edge-strong bg-surface px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-edge-bright'
 
+  const content = (
+    <>
+      <div className="mb-4 flex items-center justify-between">
+        <div className="text-lg font-semibold text-ink-bright">mew</div>
+        {onClose && <HoverTipLayer><span data-tip={t('common.close')}><button
+          type="button"
+          onClick={onClose}
+          className="flex h-7 w-7 items-center justify-center rounded text-ink-secondary hover:bg-surface-raised hover:text-ink"
+          aria-label={t('common.close')}
+        >
+          <Xmark width={16} height={16} aria-hidden="true" />
+        </button></span></HoverTipLayer>}
+      </div>
+      {step === 'credentials' ? (
+        <>
+          {!passwordOnly && isRemoteMode() && <MewlinkLogin onSuccess={onSuccess} />}
+          <p className="mb-3 text-sm text-ink-muted">{t('auth.approvedAccountsOnly')}</p>
+          <form onSubmit={handleLogin} className="flex flex-col gap-3">
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder={t('auth.email')}
+              autoComplete="username"
+              autoFocus={canAutoFocusInput()}
+              required
+              className={inputClass}
+            />
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder={t('auth.password')}
+              autoComplete="current-password"
+              required
+              className={inputClass}
+            />
+            {error && <div role="alert" className="select-text text-sm text-danger">{error}</div>}
+            <button
+              type="submit"
+              disabled={busy || !email || !password}
+              className="mt-1 rounded bg-accent py-2 text-sm font-medium text-ink-on-accent hover:bg-accent-strong disabled:opacity-40"
+            >
+              {busy ? t('auth.checking') : t('common.login')}
+            </button>
+          </form>
+        </>
+      ) : (
+        <>
+          <p className="mb-5 text-sm text-ink-muted">
+            {t('auth.temporaryPasswordNotice', { length: PASSWORD_MIN_LENGTH })}
+          </p>
+          <form onSubmit={handleChangePassword} className="flex flex-col gap-3">
+            {initialMustChangePassword && <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder={t('settings.currentPassword')}
+              autoComplete="current-password"
+              autoFocus={canAutoFocusInput()}
+              required
+              className={inputClass}
+            />}
+            <input
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder={t('settings.newPassword')}
+              autoComplete="new-password"
+              autoFocus={!initialMustChangePassword && canAutoFocusInput()}
+              required
+              className={inputClass}
+            />
+            <input
+              type="password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder={t('settings.confirmPassword')}
+              autoComplete="new-password"
+              required
+              className={inputClass}
+            />
+            {error && <div role="alert" className="select-text text-sm text-danger">{error}</div>}
+            <button
+              type="submit"
+              disabled={busy || !newPassword || !confirmPassword || (initialMustChangePassword && !password)}
+              className="mt-1 rounded bg-accent py-2 text-sm font-medium text-ink-on-accent hover:bg-accent-strong disabled:opacity-40"
+            >
+              {busy ? t('settings.changing') : t('auth.finishPasswordChange')}
+            </button>
+          </form>
+        </>
+      )}
+    </>
+  )
+
+  if (!onClose) return (
+    <main aria-label={t('common.login')} className="fixed inset-0 flex items-center justify-center overflow-y-auto bg-surface px-4 text-ink">
+      <div className="my-auto w-full max-w-sm py-4">{content}</div>
+    </main>
+  )
+
   return (
-    <div className={`fixed inset-0 z-50 flex items-center justify-center px-4 ${dismissible ? 'bg-black/50' : 'bg-surface'}`} onClick={dismissible ? onClose : undefined}>
-      <div role="dialog" aria-modal="true" aria-label={t('common.login')} className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-lg border border-edge bg-surface-deep p-4" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-4 flex items-center justify-between">
-          <div className="text-lg font-semibold text-ink-bright">mew</div>
-          {dismissible && <HoverTipLayer><span data-tip={t('common.close')}><button
-            type="button"
-            onClick={onClose}
-            className="flex h-7 w-7 items-center justify-center rounded text-ink-secondary hover:bg-surface-raised hover:text-ink"
-            aria-label={t('common.close')}
-          >
-            <Xmark width={16} height={16} aria-hidden="true" />
-          </button></span></HoverTipLayer>}
-        </div>
-        {step === 'credentials' ? (
-          <>
-            {!passwordOnly && isRemoteMode() && <MewlinkLogin onSuccess={onSuccess} />}
-            <p className="mb-3 text-sm text-ink-muted">{t('auth.approvedAccountsOnly')}</p>
-            <form onSubmit={handleLogin} className="flex flex-col gap-3">
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder={t('auth.email')}
-                autoComplete="username"
-                autoFocus={canAutoFocusInput()}
-                required
-                className={inputClass}
-              />
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={t('auth.password')}
-                autoComplete="current-password"
-                required
-                className={inputClass}
-              />
-              {error && <div role="alert" className="select-text text-sm text-danger">{error}</div>}
-              <button
-                type="submit"
-                disabled={busy || !email || !password}
-                className="mt-1 rounded bg-accent py-2 text-sm font-medium text-ink-on-accent hover:bg-accent-strong disabled:opacity-40"
-              >
-                {busy ? t('auth.checking') : t('common.login')}
-              </button>
-            </form>
-          </>
-        ) : (
-          <>
-            <p className="mb-5 text-sm text-ink-muted">
-              {t('auth.temporaryPasswordNotice', { length: PASSWORD_MIN_LENGTH })}
-            </p>
-            <form onSubmit={handleChangePassword} className="flex flex-col gap-3">
-              {initialMustChangePassword && <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={t('settings.currentPassword')}
-                autoComplete="current-password"
-                autoFocus={canAutoFocusInput()}
-                required
-                className={inputClass}
-              />}
-              <input
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder={t('settings.newPassword')}
-                autoComplete="new-password"
-                autoFocus={!initialMustChangePassword && canAutoFocusInput()}
-                required
-                className={inputClass}
-              />
-              <input
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder={t('settings.confirmPassword')}
-                autoComplete="new-password"
-                required
-                className={inputClass}
-              />
-              {error && <div role="alert" className="select-text text-sm text-danger">{error}</div>}
-              <button
-                type="submit"
-                disabled={busy || !newPassword || !confirmPassword || (initialMustChangePassword && !password)}
-                className="mt-1 rounded bg-accent py-2 text-sm font-medium text-ink-on-accent hover:bg-accent-strong disabled:opacity-40"
-              >
-                {busy ? t('settings.changing') : t('auth.finishPasswordChange')}
-              </button>
-            </form>
-          </>
-        )}
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={t('common.login')} className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-lg border border-edge bg-surface-deep p-4" onClick={event => event.stopPropagation()}>
+        {content}
       </div>
     </div>
   )

@@ -10,7 +10,7 @@ import { connectTestBrowser } from './test-browser.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
 test('remote login cannot be dismissed and handles incorrect and temporary local passwords on desktop/mobile', { timeout: 30_000 }, async t => {
-  const source = `import React from '${root}/node_modules/react/index.js';import{createRoot}from '${root}/node_modules/react-dom/client.js';import{LoginPage}from '${root}/src/components/LoginPage.tsx';import{I18nProvider}from '${root}/src/i18n.tsx';localStorage.setItem('mew:locale','ko');createRoot(document.getElementById('root')).render(<I18nProvider><LoginPage dismissible={false} initialMustChangePassword={location.pathname==='/resume'} onClose={()=>{window.fixtureClosed=true}} onSuccess={status=>{window.fixtureStatus=status}}/></I18nProvider>);`
+  const source = `import React from '${root}/node_modules/react/index.js';import{createRoot}from '${root}/node_modules/react-dom/client.js';import{LoginPage}from '${root}/src/components/LoginPage.tsx';import{I18nProvider}from '${root}/src/i18n.tsx';localStorage.setItem('mew:locale','ko');createRoot(document.getElementById('root')).render(<I18nProvider><LoginPage initialMustChangePassword={location.pathname==='/resume'} onSuccess={status=>{window.fixtureStatus=status}}/></I18nProvider>);`
   const bundle = await build({ input: 'virtual:login.tsx', write: false, platform: 'browser', output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{ name: 'fixture', resolveId(id) { if (id === 'virtual:login.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' }, load(id) { if (id === 'virtual:login.tsx') return source; if (id === 'virtual:style') return '' } }] })
   const code = bundle.output.filter(item => item.type === 'chunk').map(item => item.code).join('\n')
   const content = await fs.readFile(`${root}/src/components/LoginPage.tsx`, 'utf8')
@@ -32,7 +32,7 @@ test('remote login cannot be dismissed and handles incorrect and temporary local
   await page.getByPlaceholder('이메일', { exact: true }).waitFor()
   await page.keyboard.press('Escape'); await page.mouse.click(1, 1)
   assert.equal(await page.getByRole('button', { name: '닫기', exact: true }).count(), 0)
-  assert.equal(await page.locator('#root').evaluate(el => (el.ownerDocument.defaultView as unknown as { fixtureClosed?: boolean }).fixtureClosed), undefined)
+  assert.deepEqual(await page.getByRole('main', { name: '로그인' }).boundingBox(), { x: 0, y: 0, width: 1000, height: 800 })
   await page.getByPlaceholder('이메일', { exact: true }).fill('local@example.test')
   await page.getByPlaceholder('비밀번호', { exact: true }).fill('incorrect')
   await page.getByRole('button', { name: '로그인', exact: true }).click()

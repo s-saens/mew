@@ -26,8 +26,8 @@ function startupBundle(codeSplitting?: CodeSplittingOptions, options?: { actualW
       if (id.endsWith('?raw')) return 'export default ' + JSON.stringify(await readFile(id.slice(0, -4), 'utf8'))
       if (id === appPath && !options?.actualWorkspace) return `import React from ${JSON.stringify(react)};
         window.workspaceLoads = (window.workspaceLoads || 0) + 1;
-        export default function Workspace({auth,onLoggedOut,onRequestLogin}) {
-          return <section data-workspace-role={auth.role}><button onClick={onRequestLogin}>Login</button><button onClick={onLoggedOut}>Logout</button></section>
+        export default function Workspace({auth,onLoggedOut}) {
+          return <section data-workspace-role={auth.role}><button onClick={onLoggedOut}>Logout</button></section>
         }`
     }, generateBundle() {
       if (options?.dynamicImports) for (const id of this.getModuleIds()) {
@@ -149,7 +149,7 @@ test('workspace grouping preserves every deferred module gate in the actual sour
   t.diagnostic(JSON.stringify({ deferredEdges, callerReadyLinks, deferredTools: tools.filter(target => !baseline.criticalModules.has(target)).length, existingSharedTools: tools.filter(target => baseline.criticalModules.has(target)).length, chunks: [baseline.chunks.length, grouped.chunks.length], criticalChunks: [baseline.critical.size, grouped.critical.size] }))
 })
 
-test('cold startup preserves deferred workspace loading, remote authentication and local guest entry', { skip: !domBrowserExecutable(), timeout: 25_000 }, async t => {
+test('cold startup requires authentication before loading the workspace on direct and remote entry', { skip: !domBrowserExecutable(), timeout: 25_000 }, async t => {
   const bundle = await startupBundle(startupCodeSplitting)
   const chunks = bundle.output.filter(item => item.type === 'chunk')
   const entry = chunks.find(item => item.isEntry)!
@@ -236,8 +236,9 @@ test('cold startup preserves deferred workspace loading, remote authentication a
   await page.unroute(`**/${bootstrapChunk.fileName}`)
   assert.ok(releaseAuth)
   releaseAuth!()
-  await page.getByRole('dialog').waitFor()
-  assert.equal(requested(workspaceChunk), false, 'local sign-in opens before downloading the guest workspace')
+  await page.getByRole('main', { name: '로그인' }).waitFor()
+  assert.equal(requested(workspaceChunk), false, 'local sign-in does not download the workspace')
+  assert.equal(await page.getByRole('button', { name: '닫기', exact: true }).count(), 0)
 
   reset()
   await page.goto(`${origin}/remote`, { waitUntil: 'commit' })
@@ -246,11 +247,11 @@ test('cold startup preserves deferred workspace loading, remote authentication a
   assert.equal(requested(workspaceChunk), false, 'remote bridge authentication does not block the first screen')
   await page.waitForFunction('typeof window.releaseAuth === "function"')
   await page.evaluate('window.releaseAuth()')
-  await frame.getByRole('dialog').waitFor()
+  await frame.getByRole('main', { name: '로그인' }).waitFor()
   holdAuth = false
   reset()
   await page.goto(`${origin}/remote`)
-  await frame.getByRole('dialog').waitFor()
+  await frame.getByRole('main', { name: '로그인' }).waitFor()
   assert.equal(requested(workspaceChunk), false, 'unauthenticated remote entry renders login without downloading the workspace')
   assert.equal(await page.evaluate('window.authRequests'), 1, 'scope initialization supplies the first auth result without a second round trip')
   assert.equal(await frame.getByRole('button', { name: '닫기', exact: true }).count(), 0)
@@ -281,41 +282,41 @@ test('cold startup preserves deferred workspace loading, remote authentication a
   assert.equal(await page.evaluate('window.authRequests'), 0, 'the live launcher authentication result avoids a second P2P lookup')
   supplyAuth = false
 
-  reset(); auth = guest
+  reset(); auth = { ...owner, mustChangePassword: true }
   await page.goto(origin)
-  await page.getByRole('dialog').getByRole('button', { name: '닫기' }).click()
-  await page.locator('[data-workspace-role="guest"]').waitFor()
-  assert.equal(requested(workspaceChunk), true, 'dismissing local sign-in opens the guest workspace')
-  assert.equal(authRequests, 1)
-  await page.getByRole('button', { name: 'Login', exact: true }).click()
-  await page.getByRole('dialog').waitFor()
-  await page.getByRole('button', { name: '닫기', exact: true }).click()
-  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  await page.getByPlaceholder('현재 비밀번호').waitFor()
+  assert.equal(requested(workspaceChunk), false, 'a temporary password keeps direct entry on the password change screen')
 
-  reset(); failAuth = true
+  reset(); auth = guest; failAuth = true
   await page.goto(origin)
-  await page.getByRole('dialog').getByRole('button', { name: '닫기' }).click()
-  await page.locator('[data-workspace-role="guest"]').waitFor()
-  assert.equal(authRequests, 1, 'local auth lookup failure preserves the guest fallback')
+  await page.getByPlaceholder('이메일').waitFor()
+  assert.equal(requested(workspaceChunk), false, 'a failed local authentication lookup keeps the workspace closed')
+  assert.equal(authRequests, 1)
   failAuth = false
 
   reset()
   await page.goto(origin)
-  const loginDialog = page.getByRole('dialog')
-  await loginDialog.getByPlaceholder('이메일').fill('owner@test')
-  await loginDialog.getByPlaceholder('비밀번호', { exact: true }).fill('test-password')
+  const loginPage = page.getByRole('main', { name: '로그인' })
+  await loginPage.getByPlaceholder('이메일').fill('owner@test')
+  await loginPage.getByPlaceholder('비밀번호', { exact: true }).fill('test-password')
   await page.route('**/api/auth/login', route => {
     auth = owner
     return route.fulfill({ json: { ok: true, mustChangePassword: false } })
   })
-  await loginDialog.getByRole('button', { name: '로그인', exact: true }).click()
+  await loginPage.getByRole('button', { name: '로그인', exact: true }).click()
   await page.locator('[data-workspace-role="owner"]').waitFor()
-  assert.equal(await loginDialog.count(), 0)
+  assert.equal(await loginPage.count(), 0)
+  await page.getByRole('button', { name: 'Logout' }).click()
+  await loginPage.waitFor()
+  assert.equal(await page.locator('[data-workspace-role]').count(), 0, 'logging out removes the workspace')
 
   reset()
   await page.goto(origin)
   await page.locator('[data-workspace-role="owner"]').waitFor()
-  assert.equal(await page.getByRole('dialog').count(), 0, 'signed-in local entry skips the prompt')
+  assert.equal(await page.getByRole('main', { name: '로그인' }).count(), 0, 'signed-in local entry opens the workspace directly')
+  await page.evaluate(() => window.dispatchEvent(new Event('mew:auth-expired')))
+  await loginPage.waitFor()
+  assert.equal(await page.locator('[data-workspace-role]').count(), 0, 'session expiry removes the workspace')
 
   assert.deepEqual(errors, [])
 })
@@ -373,10 +374,10 @@ test('startup failures and stalled remote authentication end loading while succe
       await page.goto(`https://mew-startup-failure.test/${mode === 'local-import' ? '' : 'remote'}`)
       const surface = mode === 'local-import' ? page : page.frameLocator('iframe')
       if (mode === 'remote-authentication-success') {
-        await surface.getByRole('dialog').waitFor()
+        await surface.getByRole('main', { name: '로그인' }).waitFor()
         await page.clock.fastForward(60_000)
         assert.equal(await surface.getByRole('alert').count(), 0)
-        assert.equal(await surface.getByRole('dialog').count(), 1, 'completed authentication does not time out later')
+        assert.equal(await surface.getByRole('main', { name: '로그인' }).count(), 1, 'completed authentication does not time out later')
         assert.deepEqual(errors, [])
         continue
       }

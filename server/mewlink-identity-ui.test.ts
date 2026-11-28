@@ -12,7 +12,7 @@ const root = path.resolve(import.meta.dirname, '..')
 const identity: MewlinkIdentity = { issuer: 'https://mewlink.test', subject: 'central-person-1', provider: 'github', displayName: '뮤링크 사용자', username: 'mewlink-person' }
 
 async function fixture() {
-  const source = `import React,{useState}from '${root}/node_modules/react/index.js';import{createRoot}from '${root}/node_modules/react-dom/client.js';import{LoginPage}from '${root}/src/components/LoginPage.tsx';import{MewlinkAccessSettings}from '${root}/src/components/mewlink-access-settings.tsx';import{MewlinkAccountConnection}from '${root}/src/components/mewlink-account-connection.tsx';import{I18nProvider}from '${root}/src/i18n.tsx';localStorage.setItem('mew:locale','ko');window.fixtureRemote=!location.pathname.startsWith('/local');function Fixture(){const[users,setUsers]=useState([{email:'member@example.test',displayName:'기존 사용자',role:'member',mustChangePassword:false,createdAt:0}]);return location.pathname==='/owner'?<div role='dialog' aria-label='계정 관리' className='mx-auto max-w-3xl p-3'><MewlinkAccessSettings users={users} onUsersChanged={async()=>{setUsers(await(await fetch('/api/admin/users')).json())}}/></div>:location.pathname.endsWith('/account')?<div role='dialog' aria-label='계정 설정' className='mx-auto max-w-sm p-3'><MewlinkAccountConnection email={location.search?'remote-user':'member@example.test'} authenticationMethod={location.search?'mewlink':'password'}/></div>:<LoginPage dismissible={false} onClose={()=>{window.fixtureClosed=true}} onSuccess={status=>{window.fixtureStatus=status}}/>}createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
+  const source = `import React,{useState}from '${root}/node_modules/react/index.js';import{createRoot}from '${root}/node_modules/react-dom/client.js';import{LoginPage}from '${root}/src/components/LoginPage.tsx';import{MewlinkAccessSettings}from '${root}/src/components/mewlink-access-settings.tsx';import{MewlinkAccountConnection}from '${root}/src/components/mewlink-account-connection.tsx';import{I18nProvider}from '${root}/src/i18n.tsx';localStorage.setItem('mew:locale','ko');window.fixtureRemote=!location.pathname.startsWith('/local');function Fixture(){const[users,setUsers]=useState([{email:'member@example.test',displayName:'기존 사용자',role:'member',mustChangePassword:false,createdAt:0}]);return location.pathname==='/owner'?<div role='dialog' aria-label='계정 관리' className='mx-auto max-w-3xl p-3'><MewlinkAccessSettings users={users} onUsersChanged={async()=>{setUsers(await(await fetch('/api/admin/users')).json())}}/></div>:location.pathname.endsWith('/account')?<div role='dialog' aria-label='계정 설정' className='mx-auto max-w-sm p-3'><MewlinkAccountConnection email={location.search?'remote-user':'member@example.test'} authenticationMethod={location.search?'mewlink':'password'}/></div>:<LoginPage onSuccess={status=>{window.fixtureStatus=status}}/>}createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
   const bundle = await build({ input: 'virtual:mewlink-identity.tsx', write: false, platform: 'browser', output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
     name: 'mewlink-identity-fixture',
     resolveId(id) {
@@ -34,9 +34,9 @@ async function fixture() {
   return { js: bundle.output.filter(item => item.type === 'chunk').map(item => item.code).join('\n'), css }
 }
 
-async function noHorizontalOverflow(page: Page) {
+async function noHorizontalOverflow(page: Page, role: 'dialog' | 'main' = 'dialog') {
   assert.equal(await page.locator('#root').evaluate(el => el.ownerDocument.documentElement.scrollWidth <= el.ownerDocument.documentElement.clientWidth), true)
-  assert.equal(await page.getByRole('dialog').evaluate(el => el.scrollWidth <= el.clientWidth), true)
+  assert.equal(await page.getByRole(role).evaluate(el => el.scrollWidth <= el.clientWidth), true)
 }
 
 test('Mewlink login requests approval without credentials and enters after approval on desktop/mobile', { timeout: 30_000 }, async t => {
@@ -79,7 +79,7 @@ test('Mewlink login requests approval without credentials and enters after appro
     await page.locator('html').evaluate((el, dark) => el.classList.toggle('dark', dark), theme === 'dark')
     for (const width of [1000, 390]) {
       await page.setViewportSize({ width, height: 800 })
-      await noHorizontalOverflow(page)
+      await noHorizontalOverflow(page, 'main')
       await page.screenshot({ path: `/tmp/mew-mewlink-login-${theme}-${width}.png` })
     }
   }

@@ -1,6 +1,6 @@
 ---
 title: "Browser startup and deferred loading"
-description: "Browser routes and startup contracts for parallel local authentication, the signed-out login prompt, storage scope, single-use initial workspace handoff, compressed direct assets, deferred modules, failure handling, and chunk boundaries. Separates verification contracts from historical isolated measurements."
+description: "Browser routes and startup contracts for parallel local authentication, required full-screen login, storage scope, single-use initial workspace handoff, compressed direct assets, deferred modules, failure handling, and chunk boundaries. Separates verification contracts from historical isolated measurements."
 created: "2026-11-03"
 updated: "2026-11-28"
 ---
@@ -19,7 +19,7 @@ The missing-page screen inherits the saved theme and local fonts. Its 404 graphi
 
 Separately from regular and remote access, `demo.html` prepares an in-memory runtime environment, then loads the same `main`·`AppBootstrap`·`App`. `src/runtime/app-runtime.ts` injects transport, collaboration, initial authentication, and the base path, distinguishing them from actual P2P state. [Browser Demo](demo.md) owns the state, deployment, and verification contract for the demo, which does not duplicate the UI.
 
-`src/main.tsx` applies the saved font/theme and shows the lightweight `StartupScreen`. Start the P2P parent MessagePort, authentication query, current-path entry, and `I18nProvider` downloads in parallel. Use the tiny canonical startup/recovery catalog and shared locale state before full catalogs arrive. Keep keyed workspace translations out of the initial entry; wait for the provider before rendering localized application screens. For an ordinary workspace entry without runtime-provided authentication, start `/api/auth/me` alongside the bootstrap import and reuse its result; a failed request retains the guest fallback. Share and missing-page routes do not start this lookup.
+`src/main.tsx` applies the saved font/theme and shows the lightweight `StartupScreen`. Start the P2P parent MessagePort, authentication query, current-path entry, and `I18nProvider` downloads in parallel. Use the tiny canonical startup/recovery catalog and shared locale state before full catalogs arrive. Keep keyed workspace translations out of the initial entry; wait for the provider before rendering localized application screens. For an ordinary workspace entry without runtime-provided authentication, start `/api/auth/me` alongside the bootstrap import and reuse its result. If the request fails, treat the visitor as signed out. Share and missing-page routes do not start this lookup.
 
 - Load `AppBootstrap`, but render it only after confirming storage scope.
 - Use `initialAuth` only when the P2P launcher verified it on the current connection. It sets the local-user/instance storage scope; missing or malformed state requires `/api/auth/me` verification. Do not reuse passed state during reconnection.
@@ -27,13 +27,13 @@ Separately from regular and remote access, `demo.html` prepares an in-memory run
 
 Keep asynchronous startup work inside `startApp()` in `main.tsx`, without module-level await. Grouping entry/shared code can make the authentication chunk reference the startup chunk in return. Waiting for authentication during module evaluation would make each wait for the other. Finish startup module evaluation, then continue asynchronous rendering. Apply the same rule to optional viewport diagnostic imports.
 
-`AppBootstrap` owns authentication queries, expiration, permission changes, user/permission content-cache scopes, and the login modal.
+`AppBootstrap` owns authentication queries, expiration, permission changes, user/permission content-cache scopes, and the full-screen login page. On logout or session expiry, remove the workspace and return to login.
 
 | Entry condition | Screen |
 | --- | --- |
-| Unauthenticated or temporary-password state in a Mewlink app frame | Only the existing `LoginPage` |
+| Signed out on direct or Mewlink workspace entry | Show only the login page. Defer the workspace download until sign-in succeeds. |
+| Authenticated with a temporary password that requires a change | Keep the password-change form on screen until the change succeeds. |
 | Authenticated `?preview=<port>` | Lazy-load `PortPreviewPage` for [Port Preview](port-preview.md), without the full workspace |
-| Direct workspace entry while signed out | Show the login dialog as soon as authentication resolves. Defer the workspace download until the visitor signs in or closes the dialog to continue as a guest. |
 
 P2P account changes restart the app frame. Lazy loading never bypasses server authentication or permission checks.
 
@@ -180,7 +180,7 @@ The 2026-11-02 full-source graph preserved 170 deferred edges and reduced critic
 
 | Regression | Contract checked |
 | --- | --- |
-| `src/app-bootstrap.browser.test.ts` | Actual main, authentication, P2P bridge, and login in an isolated browser: pending-auth startup screen, 0 workspace requests before remote login, 1 initial authentication query, required password changes, identity/permission switches, local guests, and query failures |
+| `src/app-bootstrap.browser.test.ts` | Actual main, authentication, P2P bridge, and login in an isolated browser: pending-auth startup screen, workspace loading after direct or remote login, one initial authentication query, required password changes, identity and permission changes, and query failures |
 | `src/workspace-startup.browser.test.ts` | Actual desktop/mobile header and explorer remain usable with editor/settings responses held; one initial workspace read is handed to the editor, bounded authoritative tab metadata removes its first ledger wait, recovery reads fresh state, and closed tools stay deferred |
 | `src/api/client-bundle.test.ts` | API, explorer, and workspace dependency boundaries |
 | `src/components/session-terminal-startup.browser.test.ts` | Command-popup renderer waits |

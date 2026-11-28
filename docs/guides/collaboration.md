@@ -1,7 +1,7 @@
 ---
 title: "Collaborative Editing, Comments, and Guest Sharing"
 description: "Covers collaborative editing, shared and private memo tabs, active sessions, comments, mentions, public links, and guest sharing."
-updated: "2026-11-07"
+updated: "2026-11-28"
 상위파일:
   - "../../.mew/docs/MOC.md"
   - "MOC.md"
@@ -16,7 +16,7 @@ This guide explains user actions for collaborative editing, comments, and sharin
 2. The owner checks the account's **Feature Permissions** and **File and Folder Permissions**. Editing requires file modification permission; collaborative editing and comments also require their respective feature permissions.
 3. Open the same file in the same project and check participant color dots and cursors to confirm the connection. For access from outside the server, first set up [external access](getting-started-ko.md#connect-remotely).
 
-To let others only view files, you can use [Guest Sharing](#guest-sharing) below. Collaborative editing requires a logged-in account.
+To give someone read-only access without an account, publish a [public viewing link](#public-file-and-folder-links). Collaborative editing requires a logged-in account.
 
 ## Collaborative Editing and Participants
 
@@ -81,10 +81,6 @@ Links work at the localhost or custom-domain address used to copy them, subject 
 
 ## Guest Sharing
 
-Visitors who are not logged in are guests. The owner selects a path under **Account Management → File and Folder Permissions** and sets Inherit, Block, View, or Modify in the guest row. Modify includes View. After configuring permissions, share the mew access URL so visitors can browse allowed paths.
-
-This permission is a **path rule that applies to all visitors who are not logged in**, rather than an invitation issued only to a specific recipient. Allowing a folder also applies to its subpaths, and more specific path rules take precedence. To stop sharing, remove the rule and check for separate allowances on child items.
-
-Guests can only view allowed files and edit their body contents; they cannot create, delete, rename, or use terminals, agents, DB, or collaborative editing. [Guest Boundaries](../operations/security.md#guest-boundaries) is the canonical source for blocked paths, secret files, and known exceptions.
+The workspace URL requires an account. To share with someone who has no account, send a [public file or folder link](#public-file-and-folder-links). The guest row in Account Management controls server permissions for unauthenticated file requests. See [Guest boundaries](../operations/security.md#guest-boundaries).
 
 Collaborative editing and comments check both the relevant feature permission and the target file permissions. The active sessions popup also hides project and file paths that the viewing account cannot access. Feature defaults and per-account changes follow [Permission Settings](../configuration/accounts.md#my-account-and-account-management).

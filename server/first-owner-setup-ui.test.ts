@@ -36,7 +36,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
       load(id) {
         if (id === 'virtual:first-owner.tsx') return source
         if (id === 'virtual:agent-setup.tsx') return 'export function AgentSetupModal({onClose}) { return <button onClick={onClose}>Finish agent setup</button> }'
-        if (id === 'virtual:workspace.tsx') return 'window.workspaceImports=(window.workspaceImports??0)+1;export default function Workspace({auth,onRequestLogin}){return <main data-test-workspace>{auth.email??"Guest workspace"}<button onClick={onRequestLogin}>Sign in</button></main>}'
+        if (id === 'virtual:workspace.tsx') return 'window.workspaceImports=(window.workspaceImports??0)+1;export default function Workspace({auth}){return <main data-test-workspace>{auth.email}</main>}'
         if (id === 'virtual:preview.tsx') return 'export default function Preview(){return <main>Port preview</main>}'
         if (id === 'virtual:style') return ''
       },
@@ -138,7 +138,13 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
       })
       await page.goto(`http://first-owner.test/${scenario === 'missing-token' ? '' : `#setup=${scenario === 'invalid-token' ? 'invalid' : token}`}`)
       if (scenario === 'existing-install') {
-        await page.getByRole('dialog', { name: 'Log in' }).waitFor()
+        const login = page.getByRole('main', { name: 'Log in' })
+        await login.waitFor()
+        assert.deepEqual(await login.boundingBox(), { x: 0, y: 0, width: 390, height: 844 })
+        await page.keyboard.press('Escape')
+        await page.mouse.click(1, 1)
+        assert.equal(await login.isVisible(), true)
+        assert.equal(await login.getByRole('button', { name: 'Close' }).count(), 0)
         assert.equal(await page.locator('[data-test-workspace]').count(), 0)
         assert.equal(await page.getByRole('dialog', { name: 'Connect from another device', exact: true }).count(), 0)
         assert.equal(await page.getByRole('heading', { name: 'Create your administrator account' }).count(), 0)
@@ -154,7 +160,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
           await page.getByRole('status').filter({ hasText: 'Reopen Mew on the PC where you installed it.' }).waitFor()
           assert.equal(await page.locator('form').count(), 0)
         } else if (scenario === 'already-initialized') {
-          await page.getByRole('dialog', { name: 'Log in' }).waitFor()
+          await page.getByRole('main', { name: 'Log in' }).waitFor()
           assert.equal(await page.locator('[data-test-workspace]').count(), 0)
         } else {
           await page.getByRole('alert').filter({ hasText: scenario === 'rate-limited' ? 'Too many attempts' : scenario === 'invalid-fields' ? 'Check the email and password' : 'Could not create the account' }).waitFor()

@@ -5,7 +5,6 @@ import { fetchAuthStatus, GUEST_AUTH, type AuthStatus } from './api/auth'
 import { LoginPage } from './components/LoginPage'
 import { useRefreshTasks } from './hooks/use-refresh-tasks'
 import { clearFileContentCache, setContentIdentity } from './utils/contentCache'
-import { isRemoteMode } from './utils/remote-transport'
 import { reloadRemoteAppForIdentity } from './utils/remote-app'
 import { StartupScreen } from './components/startup-screen'
 import { getAppRuntime } from './runtime/app-runtime'
@@ -30,19 +29,17 @@ function consumeFirstOwnerSetupToken(): string | null {
 
 let capturedSetupToken = consumeFirstOwnerSetupToken()
 
-/** Remote login does not need the editor, terminal, or workspace modules. */
+/** Load workspace modules only after the account is ready. */
 export default function AppBootstrap({ initialAuth }: { initialAuth?: AuthStatus }) {
   useUiLocale()
   const { pending: refreshing, track: trackRefresh } = useRefreshTasks()
   const [auth, setAuth] = useState<AuthStatus | null>(null)
-  const [loginOpen, setLoginOpen] = useState(true)
   const [setupToken, setSetupToken] = useState(capturedSetupToken)
-  const [setupLoginRequired, setSetupLoginRequired] = useState(false)
   const [agentWelcomeOpen, setAgentWelcomeOpen] = useState(false)
   const [remoteWelcomeOpen, setRemoteWelcomeOpen] = useState(false)
   const [Workspace, setWorkspace] = useState<WorkspaceComponent | null>(null)
   const [workspaceFailure, setWorkspaceFailure] = useState<string | null>(null)
-  const workspaceAllowed = !!auth && !auth.setupRequired && !setupLoginRequired && !loginOpen && (!isRemoteMode() || auth.authenticated && !auth.mustChangePassword)
+  const workspaceAllowed = !!auth?.authenticated && !auth.setupRequired && !auth.mustChangePassword
   const workspaceIdentity = auth ? JSON.stringify([auth.email, auth.role, auth.accessRevision, auth.capabilities]) : ''
 
   // Prepare identity and permission-scoped caches before workspace effects restore tabs.
@@ -55,7 +52,6 @@ export default function AppBootstrap({ initialAuth }: { initialAuth?: AuthStatus
       if (scopedBrowserStorage().getItem('mew:access-version') !== permissionVersion) clearFileContentCache()
       scopedBrowserStorage().setItem('mew:access-version', permissionVersion)
     } catch { clearFileContentCache() }
-    if (status.authenticated) setLoginOpen(false)
     setAuth(status)
   }, [])
 
@@ -92,16 +88,9 @@ export default function AppBootstrap({ initialAuth }: { initialAuth?: AuthStatus
   }, [workspaceAllowed, workspaceIdentity, Workspace])
 
   if (!auth) return startupScreen
-  if (auth.setupRequired) return <FirstOwnerSetup token={setupToken} onSuccess={status => { setAgentWelcomeOpen(status.authenticated && status.role === 'owner'); applyAuth(status) }} onInitialized={status => { applyAuth(status); setSetupLoginRequired(!status.authenticated) }} />
-  if ((isRemoteMode() || setupLoginRequired) && (!auth.authenticated || auth.mustChangePassword)) {
-    return <LoginPage dismissible={false} initialMustChangePassword={auth.mustChangePassword} onClose={() => {}} onSuccess={status => { setSetupLoginRequired(false); applyAuth(status) }} />
-  }
-
-  const loginDialog = loginOpen && <LoginPage onClose={() => setLoginOpen(false)} onSuccess={applyAuth} />
-  if (!Workspace) {
-    if (loginDialog) return loginDialog
-    return workspaceFailure === workspaceIdentity ? <WorkspaceErrorScreen /> : startupScreen
-  }
+  if (auth.setupRequired) return <FirstOwnerSetup token={setupToken} onSuccess={status => { setAgentWelcomeOpen(status.authenticated && status.role === 'owner'); applyAuth(status) }} onInitialized={applyAuth} />
+  if (!workspaceAllowed) return <LoginPage key={auth.mustChangePassword ? 'change-password' : 'login'} initialMustChangePassword={auth.mustChangePassword} onSuccess={applyAuth} />
+  if (!Workspace) return workspaceFailure === workspaceIdentity ? <WorkspaceErrorScreen /> : startupScreen
 
   return <>
     <Workspace
@@ -114,11 +103,9 @@ export default function AppBootstrap({ initialAuth }: { initialAuth?: AuthStatus
         if (onLoggedOut) onLoggedOut()
         else applyAuth(GUEST_AUTH)
       }}
-      onRequestLogin={() => setLoginOpen(true)}
       onProfileChanged={(profile) => setAuth((current) => current ? { ...current, ...profile } : current)}
     />
     {agentWelcomeOpen && auth.authenticated && auth.role === 'owner' && <FirstRunAgentSetup onClose={() => { setAgentWelcomeOpen(false); setRemoteWelcomeOpen(true) }} />}
     {remoteWelcomeOpen && auth.authenticated && auth.role === 'owner' && <FirstRunRemoteAccess onClose={() => setRemoteWelcomeOpen(false)} />}
-    {loginDialog}
   </>
 }
