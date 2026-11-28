@@ -111,13 +111,16 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
         const bubble = (await turn.boundingBox())!
         const buttons = await actions.locator('button').evaluateAll(elements => elements.map(el => {
           const rect = el.getBoundingClientRect()
-          return { top: rect.top, centerY: rect.top + rect.height / 2 }
+          const icon = el.firstElementChild!.getBoundingClientRect()
+          return { top: rect.top, centerY: rect.top + rect.height / 2, iconLeft: icon.left, iconRight: icon.right }
         }))
         assert.equal(buttons.length, buttonCount)
         for (const button of buttons) {
           assert.ok(button.top >= bubble.y + bubble.height - 1, 'collapsed actions sit below the bubble')
           assert.ok(Math.abs(button.centerY - buttons[0].centerY) < 1, 'collapsed actions share one row')
         }
+        const iconGaps = buttons.slice(1).map((button, index) => button.iconLeft - buttons[index].iconRight)
+        assert.deepEqual(iconGaps, Array(buttonCount - 1).fill(8), 'adjacent icons below a collapsed answer sit 8px apart')
         return actions
       }
       const savedActions = await collapsedActions(savedTurn, 2)
@@ -209,7 +212,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
             background: el.ownerDocument.defaultView!.getComputedStyle(copyButton.parentElement!).backgroundColor,
           }
         })
-        assert.equal(bounds.iconGap, 4, 'question Copy and Reply icons sit 4px apart')
+        assert.equal(bounds.iconGap, 8, 'question Copy and Reply icons sit 8px apart')
         assert.equal(bounds.copyToReply, 0, 'question copy and reply targets meet edge to edge')
         assert.equal(bounds.replyToBubble, 2, 'reply sits 2px to the left of the question')
         assert.equal(bounds.indent, 12, 'the question row is indented by 12px')
@@ -308,9 +311,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       await assertHeaderAlignment(expandedHeader)
       const actionBounds = await expandedHeader.locator('[data-agent-turn-actions]').evaluate(el => {
         const buttons = [...el.querySelectorAll('button')].map(button => button.getBoundingClientRect())
+        const icons = [...el.querySelectorAll('button > svg')].map(icon => icon.getBoundingClientRect())
         const header = el.closest('[data-agent-turn-header]')!.getBoundingClientRect()
-        return { buttons: buttons.map(r => ({ x: r.x, y: r.y, right: r.right })), headerRight: header.right }
+        return { iconGap: icons[1].left - icons[0].right, buttons: buttons.map(r => ({ x: r.x, y: r.y, right: r.right })), headerRight: header.right }
       })
+      assert.equal(actionBounds.iconGap, 18, 'expanded header icons keep their original spacing')
       assert.equal(actionBounds.buttons.length, 2, 'expanded answer exposes copy and reply')
       assert.ok(actionBounds.buttons[0].x < actionBounds.buttons[1].x && Math.abs(actionBounds.buttons[0].y - actionBounds.buttons[1].y) < 1 && actionBounds.buttons[1].right <= actionBounds.headerRight, 'copy and reply sit side by side inside the right edge')
       const headerBounds = await expandedHeader.evaluate(el => {

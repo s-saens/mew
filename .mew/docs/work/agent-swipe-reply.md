@@ -2,7 +2,7 @@
 title: "Agent message swipe reply"
 created: "2026-11-17"
 updated: "2026-11-28"
-description: "Records agent reply gestures, composer and mobile keyboard fixes, linked message references, question icon spacing, and collapsed answer controls. Includes local checks and application limits."
+description: "Records agent reply gestures, composer and mobile keyboard fixes, linked message references, and icon spacing beside questions and below collapsed answers. Includes local checks and application limits."
 ---
 
 Agent conversations now let users swipe a text-bearing question or answer left, or choose its Reply button, to add an editable Markdown quote to the composer. This provides context for a follow-up without replacing the existing draft or introducing a separate message transport. The [conversation contract](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#reply-to-a-message) owns the current behavior.
@@ -64,3 +64,9 @@ Two Chromium tests passed at 390px and 1100px in both themes. They covered butto
 The edge-to-edge buttons still left 14px between the icon boxes. Moving each icon toward the shared edge reduced that distance to 4px in both question states. The Copy and Reply targets keep their original sizes and positions.
 
 Two Chromium tests passed at 390px and 1100px in both themes, including the measured icon gap, target sizes, copying, and reply selection. The local build and lint passed with warnings. The documentation check validated the descriptions and reported the same 39 link errors as before the change.
+
+### Matching question and answer icon spacing
+
+Questions now use an 8px gap between Copy and Reply. The same gap separates adjacent icons below a collapsed answer, including Stop and Copy during a running turn. The expanded answer header keeps its centered icons. [Bubble display contract](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#task-bubble-status).
+
+Three Chromium tests passed at 390px and 1100px in both themes. They measured icon spacing in both question states, under completed and running answers, and in the expanded answer header. They also exercised Copy, Reply, Stop, and read-only history. The local build and lint passed with warnings. Documentation descriptions passed, and the link checker reported the same 39 errors as before the change.

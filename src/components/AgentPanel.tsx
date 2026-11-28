@@ -4945,6 +4945,7 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
   useUiLocale()
   const { t } = useI18n()
   const [preview, setPreview] = useState<AgentAttachment | null>(null)
+  const open = expanded.has(item.key)
   const questionText = item.kind === 'user' ? withoutAttachmentTokens(item.text).trim() : ''
   const answerText = useMemo(() => item.kind === 'turn'
     ? item.children.flatMap(child => child.kind === 'agent' ? [child.text] : []).join('\n\n')
@@ -4955,7 +4956,7 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
     <button type="button" data-agent-reply-button
       onClick={event => { event.stopPropagation(); onReply?.() }}
       aria-label={t('comment.reply')} data-tip={t('comment.reply')}
-      className={`flex size-8 items-center justify-center rounded text-ink-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ink ${item.kind === 'user' ? 'pr-3' : ''}`}>
+      className={`flex size-8 items-center rounded text-ink-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ink ${item.kind === 'user' || !open ? 'justify-start pl-0.5' : 'justify-center'}`}>
       <Undo width={16} height={16} aria-hidden="true" />
     </button>
   </HoverTipLayer>
@@ -4964,9 +4965,8 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
       project: file.project, relPath: file.path, mimeType: file.mimeType,
       extension: attachmentExtension(file.path), isImage: attachmentKind(file.mimeType, file.path) === 'image',
     }))
-    // 내가 쓴 말이라 이미 아는 내용이다 — 턴 버블과 같게 접어 두고, 눌러야 다 보인다
-    const open = expanded.has(item.key)
     const hasReferences = files.length > 0 || documentReferenceTokens(item.text).length > 0
+    // 내가 쓴 말이라 이미 아는 내용이다 — 턴 버블과 같게 접어 두고, 눌러야 다 보인다
     const toggleQuestion = () => {
       if (!hasSelection()) toggle(item.key)
     }
@@ -4986,7 +4986,7 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
           <div className={`grid grid-cols-[auto_minmax(0,1fr)] items-start gap-y-2 ${questionText ? 'gap-x-0.5' : ''}`}>
             {item.reply && <div className="col-start-2"><AgentReplyLink reply={item.reply} onJump={onJumpToReply} /></div>}
             {questionText && <div className="col-start-1 flex items-center">
-              <CopyButton text={questionText} label={uiText("이 질문 복사")} className={`ml-0.75 my-1.5 size-6 ${replyAvailable ? 'pl-2' : ''}`} />
+              <CopyButton text={questionText} label={uiText("이 질문 복사")} className="ml-0.75 my-1.5 size-6" />
               {replyButton}
             </div>}
             {(questionText || files.length > 0) && (hasReferences ? <div
@@ -5019,7 +5019,6 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
     )
   }
   if (item.kind === 'turn') {
-    const open = expanded.has(item.key)
     const state = turnState(item, busy)
     // 마지막 답변을 패널 폭에 맞춰 두 줄로 요약한다.
     const lastAgent = item.children.findLast((c) => c.kind === 'agent')
@@ -5050,11 +5049,11 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
     const actions = (canStop || hasAnswer) && (
       <div data-agent-turn-actions className="flex shrink-0 items-center justify-end">
         {canStop && <button type="button" onClick={() => send({ type: 'cancel' })}
-          className="flex size-8 items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink"
+          className={`flex size-8 items-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink ${!open && hasAnswer ? 'justify-end pr-0.5' : 'justify-center'}`}
           aria-label={uiText("중단")} title={uiText("중단")} data-tip={uiText("중단")}>
           <span className="size-2 rounded-[1px] bg-current" />
         </button>}
-        {hasAnswer && <CopyButton text={answerText} label={uiText("이 답변 복사")} className="size-8" />}
+        {hasAnswer && <CopyButton text={answerText} label={uiText("이 답변 복사")} className={open ? 'size-8' : 'h-8 w-6'} />}
         {replyButton}
       </div>
     )
