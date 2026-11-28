@@ -221,10 +221,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Mewcat skin={n
       await page.close()
     }
     {
-      const page = await browser.newPage({ viewport: { width: 1000, height: 700 } })
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
       await page.clock.install({ time: new Date('2026-10-08T00:00:00Z') })
       await page.clock.pauseAt(new Date('2026-10-08T00:00:01Z'))
-      await page.route('http://transitions.test/**', route => route.fulfill({ contentType: 'text/html', body: `<!doctype html><style>${compiler.build([])}</style><div id="root"></div><script>${chunk.code}</script>` }))
+      await page.route('http://transitions.test/**', route => route.fulfill({ contentType: 'text/html', body: `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${compiler.build([])}</style><div id="root"></div><script>${chunk.code}</script>` }))
       await routeSprites(page, false, parseMewpetMotion({ enabled: { takeoff: false } }))
       await page.goto('http://transitions.test/')
       const cat = page.locator('.mewcat'), sprite = cat.locator('.mewcat-sprite')
@@ -239,6 +239,29 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Mewcat skin={n
       await page.evaluate('window.requestAttention()')
       await page.clock.runFor(16)
       assert.equal(await cat.getAttribute('data-activity'), 'idle', 'attention on the stop boundary cancels a queued jump even without takeoff artwork')
+      const toast = page.getByRole('status')
+      const stopped = (await cat.boundingBox())!
+      await page.evaluate('window.roamRandom=0.7')
+      await page.clock.runFor(2000)
+      assert.ok(await toast.isVisible())
+      assert.equal((await cat.boundingBox())!.x, stopped.x, 'the pet pauses while the notification is visible')
+      await page.clock.runFor(700)
+      assert.equal(await toast.count(), 0)
+      await advanceTo(page, cat, 'data-activity', 'run')
+      await page.clock.runFor(160)
+      assert.ok(Math.abs((await cat.boundingBox())!.x - stopped.x) > 1, 'an unread notification allows roaming after its toast expires')
+
+      const point = await grabPoint(cat)
+      await page.touchscreen.tap(point.x, point.y)
+      const recent = page.locator('.mewcat-notifications')
+      assert.equal(await recent.getByText('95%', { exact: true }).count(), 1, 'roaming preserves the unread notice')
+      await page.evaluate('window.roamRandom=0.95')
+      await page.clock.runFor(4000)
+      assert.equal(await cat.getAttribute('data-activity'), 'idle', 'the open bubble still pauses autonomous motion')
+      await page.keyboard.press('Escape')
+      await advanceTo(page, cat, 'data-activity', 'jump')
+      await page.clock.runFor(64)
+      assert.ok((await cat.boundingBox())!.y < stopped.y - 10, 'closing the bubble allows an autonomous jump with the notice still unread')
       await page.close()
     }
     for (const stride of [undefined, { walk: 40.96, run: 49.0666667 }]) {

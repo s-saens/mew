@@ -1,11 +1,11 @@
 import { uiText } from '@mew/ui/i18n-core'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Toast } from '@mew/ui'
 import { useI18n } from '../i18n'
 import { onBrowserNotificationPermissionChange, requestBrowserNotificationPermissionForApp } from '../utils/browser-notifications'
 import { desktopNotificationPermission, playNotificationSound, publishMewcatNotice, setNotificationPreferences, unlockNotificationAudio, useMewcatNotices, useNotificationPreferences } from '../utils/mewcat-notifications'
 
-export function MewcatNotifications({ hasCat }: { hasCat: boolean }) {
+export function MewcatNotifications({ hasCat, children }: { hasCat: boolean; children?: (visibleNoticeId?: number) => ReactNode }) {
   const notices = useMewcatNotices()
   const preferences = useNotificationPreferences()
   const { t } = useI18n()
@@ -20,10 +20,12 @@ export function MewcatNotifications({ hasCat }: { hasCat: boolean }) {
     }
     if (!enabled) setCurrentId(null)
   }, [notices, enabled])
-  const notice = notices.find(item => item.id === currentId)
-  if (!enabled || !notice) return null
-  const message = notice.kind === 'test' ? t('mewcat.testBody') : `${t(`mewcat.${notice.kind}`)} · ${notice.source}`
-  return <Toast key={notice.id} message={message} onDone={() => setCurrentId(null)} />
+  const notice = enabled ? notices.find(item => item.id === currentId) : undefined
+  return <>
+    {children?.(notice?.id)}
+    {notice && <Toast key={notice.id} onDone={() => setCurrentId(null)}
+      message={notice.kind === 'test' ? t('mewcat.testBody') : `${t(`mewcat.${notice.kind}`)} · ${notice.source}`} />}
+  </>
 }
 
 export function MewcatNotificationSettings({ hasCat = false }: { hasCat?: boolean }) {

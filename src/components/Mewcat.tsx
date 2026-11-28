@@ -56,18 +56,21 @@ export function Mewcat({ skin, hidden = false, portalTarget, assistant, onOpenSe
     if (approvalId !== undefined) setBubbleOpen(false)
   }, [approvalId])
   const showBubble = bubbleOpen && skin !== null
-  const attention = !!startup.guide || showBubble || (preferences.visual && preferences.mewcat && notices.length > 0)
+  const visibleGuide = approvalId === undefined ? startup.guide : null
   useEffect(() => {
     if (hidden || remainingMs !== null || skin === null) setBubbleOpen(false)
   }, [hidden, remainingMs, skin])
   if (hidden) return null
-  const content = remainingMs !== null ? <MewcatBreak remainingMs={remainingMs}><MewcatActive spriteSkin={spriteSkin} attention={false} giant /></MewcatBreak> : <>{skin !== null && <MewcatActive spriteSkin={spriteSkin} anchorRef={anchorRef} attention={attention} noticeId={attention ? notices.at(-1)?.id : undefined}
-    onTap={() => { setActivated(true); setBubbleOpen(open => !open) }} onDrag={closeBubble} expanded={showBubble} />}
-    {startup.guide && approvalId === undefined ? startup.guide === 'install'
+  const content = remainingMs !== null ? <MewcatBreak remainingMs={remainingMs}><MewcatActive spriteSkin={spriteSkin} attention={false} giant /></MewcatBreak> : <>
+    <MewcatNotifications hasCat={skin !== null}>
+      {noticeId => skin !== null && <MewcatActive spriteSkin={spriteSkin} anchorRef={anchorRef}
+        attention={!!visibleGuide || showBubble || noticeId !== undefined} noticeId={noticeId}
+        onTap={() => { setActivated(true); setBubbleOpen(open => !open) }} onDrag={closeBubble} expanded={showBubble} />}
+    </MewcatNotifications>
+    {visibleGuide ? visibleGuide === 'install'
       ? <MewcatInstallGuide anchorRef={spriteSkin ? anchorRef : undefined} install={startup.install} onInstalled={startup.installed} hidden={startup.preferences.install} onHiddenChange={value => startup.setHidden('install', value)} onClose={() => startup.dismiss('install')} />
       : <MewcatFullscreenGuide anchorRef={spriteSkin ? anchorRef : undefined} hidden={startup.preferences.fullscreen} onHiddenChange={value => startup.setHidden('fullscreen', value)} onClose={() => startup.dismiss('fullscreen')} />
       : showBubble ? <MewcatResources onOpenSettings={onOpenSettings ? () => { closeBubble(); onOpenSettings() } : undefined} anchorRef={anchorRef} assistant={assistant?.enabled ? <MewcatAssistant state={helper} runtime={assistant.runtime} onConnect={() => { closeBubble(); assistant.onConnect() }} onRuntimeChange={assistant.onRuntimeChange} /> : undefined} onClose={closeBubble} /> : null}
-    <MewcatNotifications hasCat={skin !== null} />
   </>
   return portalTarget ? createPortal(content, portalTarget) : content
 }
