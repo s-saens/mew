@@ -1,8 +1,8 @@
 ---
 title: "Workspace zoom controls"
-description: "Records workspace zoom controls and persistence, Dock and editor footer alignment, local verification, and physical-device limits."
+description: "Records workspace zoom controls and persistence, Dock, editor footer, and Mewpet alignment, local verification, and physical-device limits."
 created: "2026-11-10"
-updated: "2026-11-18"
+updated: "2026-11-29"
 ---
 
 ## Purpose and result
@@ -40,3 +40,13 @@ The Chromium regression failed against the previous code at 90% zoom and passed 
 Moved the separate, untitled zoom section to the top of the menu, before account and other actions. The [menu contract](../development/ui-overlays.md#header-hamburger-menu) owns its current placement.
 
 The workspace menu Chromium test passed, including section order, divider, and Home/End navigation. `npm run build` and `npm run lint` passed; lint retained existing warnings. `npm run check:docs` validated descriptions and reported 39 missing local links elsewhere. The build updates local assets; no server or launcher was operated. Physical-device behavior was not checked.
+
+## November 29: Keep Mewpet on the visible floor
+
+At 90% workspace zoom in a 390 × 844 Chromium viewport, the capybara’s feet landed 84.4 px above the bottom. The motion code passed viewport measurements directly to a CSS transform that the workspace then scaled. Mewpet now converts the viewport, keyboard edge, and pointer positions to local CSS coordinates. Its speech bubble uses the same conversion. See the [Mewpet movement contract](../features/appearance-accounts-operations/mewpet-mascot-notifications-and-breaks.md#boundaries-and-limitations).
+
+The regression failed on the original code. At 90% and 125% zoom, the revised size fixture checks the painted feet against the floor within 1 px, drag distance, the right screen edge, and the open bubble’s position. The fullscreen fixture now measures the painted feet so transparent sprite padding does not affect the result.
+
+Six Chromium tests passed in the final sequential run, covering size and zoom, fullscreen, grabbing, animation, transitions, and bubble measurements. One concurrent run missed the upward throw in the live touch check. The local build, TypeScript checks, and lint passed with warnings. Documentation descriptions passed, and the link checker reported 38 missing targets outside the changed pages. Physical Brave and deployment were outside this verification.
+
+Two additional checks retain existing failures. The break fixture exceeded its combined 60-second limit on both revisions. All four screen and theme combinations passed separately after the fix. The loading fixture expected 16 sprite requests and observed seven on both revisions.

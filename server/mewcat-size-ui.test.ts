@@ -50,6 +50,44 @@ async function petPoint(page: Page) {
   })
 }
 
+async function expectZoomedPet(page: Page) {
+  const cat = page.locator('.mewcat')
+  const viewportWidth = page.viewportSize()!.width
+  for (const zoom of [90, 125]) {
+    await page.evaluate(`window.applyWorkspaceZoom(${zoom})`)
+    await expectFloor(page)
+    const start = await petPoint(page)
+    const before = (await cat.boundingBox())!
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    const deltaX = start.x > viewportWidth / 2 ? -30 : 30
+    await page.mouse.move(start.x + deltaX, start.y - 120)
+    assert.equal(await cat.getAttribute('data-activity'), 'struggle')
+    const held = (await cat.boundingBox())!
+    assert.ok(Math.abs(held.x - before.x - deltaX) < 1 && Math.abs(held.y - before.y + 120) < 1, `drag follows pointer at ${zoom}%`)
+    await page.mouse.move(viewportWidth - 1, start.y - 120)
+    const edge = (await cat.boundingBox())!
+    assert.ok(Math.abs(edge.x + edge.width - viewportWidth) < 1, `pet stops at the right edge at ${zoom}%`)
+    await page.clock.runFor(180)
+    await page.mouse.up()
+    await page.clock.runFor(1400)
+    await expectFloor(page)
+    await cat.focus()
+    await page.keyboard.press('Enter')
+    const bubble = page.locator('.mewcat-notifications')
+    await bubble.waitFor()
+    await page.clock.runFor(32)
+    const popup = (await bubble.boundingBox())!
+    const pet = (await cat.boundingBox())!
+    const gap = pet.y - (popup.y + popup.height)
+    assert.ok(gap >= 0 && gap <= 16, `bubble stays above the pet at ${zoom}% (gap ${gap}px)`)
+    assert.ok(popup.x >= 0 && popup.x + popup.width <= viewportWidth + 1, 'bubble stays inside the mobile viewport')
+    await page.keyboard.press('Escape')
+    await bubble.waitFor({ state: 'detached' })
+  }
+  await page.evaluate('window.applyWorkspaceZoom(100)')
+}
+
 async function expectSettingsLayer(page: Page, mobile: boolean) {
   const point = await petPoint(page)
   const layer = await page.locator('.mewcat').evaluate((cat, point) => {
@@ -72,11 +110,13 @@ import {SettingsModal} from '${root}/src/components/SettingsModal.tsx';
 import {loadFontPreferences} from '${root}/src/utils/fontPreferences.ts';
 import {loadMewcatSkin,saveMewcatSkin} from '${root}/src/utils/mewcatSkin.ts';
 import {setMewcatSize} from '${root}/src/utils/mewcat-size-preferences.ts';
+import {applyWorkspaceZoom} from '${root}/src/utils/workspace-zoom.ts';
 import {setBrowserStorageScope,scopedBrowserStorage} from '${root}/packages/ui/src/browser-storage-scope.ts';
 Object.defineProperty(document,'fullscreenEnabled',{value:false});
 Math.random=()=>0;
 setBrowserStorageScope('size-test',new URLSearchParams(location.search).get('scope')||'one');
 scopedBrowserStorage().setItem('mew:locale','ko');
+window.applyWorkspaceZoom=applyWorkspaceZoom;
 window.setMewcatSize=setMewcatSize;
 window.sizeStorage=scopedBrowserStorage();
 const write=Storage.prototype.setItem;
@@ -125,6 +165,7 @@ if(new URLSearchParams(location.search).has('portal'))document.getElementById('r
       }
       await page.keyboard.press('Escape')
       await page.locator('.mewcat-sprite').waitFor()
+      if (mobile) await expectZoomedPet(page)
       await page.locator('.mewcat').focus()
       await page.keyboard.press('Enter')
       const settingsButton = page.locator('.mewcat-notifications').getByRole('button', { name: '뮤펫', exact: true })

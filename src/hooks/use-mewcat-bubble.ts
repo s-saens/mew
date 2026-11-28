@@ -1,4 +1,6 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { getVirtualKeyboard } from '@mew/ui/virtual-keyboard'
+import { mewcatViewport } from '../utils/mewcat-viewport'
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value))
 
@@ -18,6 +20,10 @@ export function useMewcatBubble(anchor: RefObject<HTMLDivElement | null> | undef
     sizes.observe(bubble)
     if (bubble.firstElementChild) sizes.observe(bubble.firstElementChild)
     const viewport = window.visualViewport
+    const keyboard = getVirtualKeyboard()
+    let geometry = mewcatViewport(bubble)
+    window.addEventListener('mew:workspace-zoom', invalidate)
+    keyboard?.addEventListener('geometrychange', invalidate)
     window.addEventListener('resize', invalidate)
     window.addEventListener('scroll', invalidate, true)
     viewport?.addEventListener('resize', invalidate)
@@ -32,16 +38,18 @@ export function useMewcatBubble(anchor: RefObject<HTMLDivElement | null> | undef
       }
       const transform = cat?.style.transform ?? ''
       if (cat && transform && (dirty || transform !== previousTransform)) {
+        if (dirty) geometry = mewcatViewport(bubble)
         dirty = false
         previousTransform = transform
-        const viewport = window.visualViewport
-        const left = (viewport?.offsetLeft ?? 0) + 12
-        const top = (viewport?.offsetTop ?? 0) + 12
-        const width = Math.max(0, (viewport?.width ?? window.innerWidth) - 24)
-        const bottom = top + (viewport?.height ?? window.innerHeight) - 24
+        const left = geometry.left + 12
+        const top = geometry.top + 12
+        const width = Math.max(0, geometry.width - 24)
+        const bottom = geometry.top + geometry.height - 12
         const box = cat.getBoundingClientRect()
-        const above = Math.max(0, box.top - top - 10)
-        const below = Math.max(0, bottom - box.bottom - 10)
+        const catTop = box.top / geometry.zoom
+        const catBottom = box.bottom / geometry.zoom
+        const above = Math.max(0, catTop - top - 10)
+        const below = Math.max(0, bottom - catBottom - 10)
         const naturalHeight = (bubble.firstElementChild?.scrollHeight ?? bubble.scrollHeight) + 2
         const side = naturalHeight <= above || above >= below ? 'above' : 'below'
         const available = side === 'above' ? above : below
@@ -50,9 +58,9 @@ export function useMewcatBubble(anchor: RefObject<HTMLDivElement | null> | undef
         const heightStyle = constrainHeight ? `${Math.max(0, available - 2)}px` : 'none'
         if (bubble.style.width !== widthStyle) bubble.style.width = widthStyle
         if (bubble.style.maxHeight !== heightStyle) bubble.style.maxHeight = heightStyle
-        const center = box.left + box.width / 2
+        const center = (box.left + box.width / 2) / geometry.zoom
         const x = clamp(center - bubbleWidth / 2, left, left + width - bubbleWidth)
-        const preferredY = side === 'above' ? box.top - 10 - bubble.offsetHeight : box.bottom + 10
+        const preferredY = side === 'above' ? catTop - 10 - bubble.offsetHeight : catBottom + 10
         const y = constrainHeight ? preferredY : clamp(preferredY, top, Math.max(top, bottom - bubble.offsetHeight))
         const tail = clamp(center - x - 1, 18, bubbleWidth - 20)
         const next = `${x}:${y}:${tail}:${side}`
@@ -73,6 +81,8 @@ export function useMewcatBubble(anchor: RefObject<HTMLDivElement | null> | undef
     return () => {
       cancelAnimationFrame(frame)
       sizes.disconnect()
+      window.removeEventListener('mew:workspace-zoom', invalidate)
+      keyboard?.removeEventListener('geometrychange', invalidate)
       window.removeEventListener('resize', invalidate)
       window.removeEventListener('scroll', invalidate, true)
       viewport?.removeEventListener('resize', invalidate)

@@ -4,11 +4,11 @@ parent: "mew-settings"
 title: "Mewpet mascot, notifications, and breaks"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-25"
+updated: "2026-11-29"
 status_hash: "8b1758c7281118da18b267a2c001213bb7c463d4dbd018bb221e192d83f43ec3"
 files: ["server/mewpet-skins.ts", "server/mewpet-skin-routes.ts", "shared/mewpet-skins.ts", "src/components/header-notifications.tsx", "src/components/header-resources.tsx", "src/utils/mewcat-notifications.ts", "src/components/Mewcat.tsx", "src/components/mewcat-skin-settings.tsx", "src/components/mewcat-size-settings.tsx", "src/utils/mewcat-size-preferences.ts", "src/utils/mewcat-sprites.ts", "src/utils/mewcat-sprite-storage.ts", "src/components/mewcat-fullscreen-guide.tsx", "src/hooks/use-startup-guide.ts", "src/utils/app-install.ts", "src/components/mewcat-resources.tsx", "src/components/SettingsModal.tsx", "src/components/mewcat-notifications.tsx", "src/hooks/use-mewcat-notifications.ts", "src/utils/mewcat-notification-rules.ts", "src/components/mewcat-break.tsx", "src/hooks/use-mewcat-break.ts", "src/utils/mewcat-break-rules.ts"]
 commits: []
-description: "Mewpet motion, skins, agent notifications, resource gauges, breaks, and startup guidance. Covers compact hamburger previews and full notification history, mobile service-worker browser notifications, Mewlink permission bridging, notification channels, storage, accessibility, event-invalidated bubble measurements, and verification limits."
+description: "Mewpet motion and placement at workspace zoom levels, skins, agent notifications, resource gauges, breaks, and startup guidance. Covers compact hamburger previews and full notification history, mobile service-worker browser notifications, Mewlink permission bridging, notification channels, storage, accessibility, event-invalidated bubble measurements, and verification limits."
 상위파일:
   - "MOC.md"
   - "_appearance-accounts-operations.md"
@@ -42,7 +42,7 @@ description: "Mewpet motion, skins, agent notifications, resource gauges, breaks
 - Exclude terminal-only agents and push notifications when the browser is closed.
 - OS notifications require browser permission and a supported environment.
 - In normal display mode, movement is restricted to the floor.
-- On both desktop and mobile, the bottom of the current visual viewport serves as the floor, regardless of the dock. On mobile, the cat overlaps the bottom dock; dock height, visibility, and safe area do not raise the cat. Recalculate the floor and movement bounds on fullscreen transitions, window resizing, keyboard changes, zooming, and scrolling.
+- On both desktop and mobile, the bottom of the current visual viewport serves as the floor, regardless of the dock. On mobile, the cat overlaps the bottom dock; dock height, visibility, and safe area do not raise the cat. The floor rises to the top of a bottom-docked fullscreen keyboard. Changing workspace zoom keeps the feet on the visible floor, the grabbed point under the pointer, and the speech bubble anchored to the pet. Recalculate the bounds on fullscreen transitions, window resizing, keyboard changes, zooming, and scrolling.
 - Forced breaks use a giant cat to obstruct the view and pointer interaction; they do not use a fullscreen overlay, lock input, or actually detect gaze.
 - External mascot assets with unclear redistribution rights are not reintroduced. The current default skin is internally created.
 

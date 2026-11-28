@@ -59,11 +59,13 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
           view.requestAnimationFrame(() => view.requestAnimationFrame(() => resolve()))
         }))
         const bounds = (await cat.boundingBox())!
-        const viewportBottom = await cat.evaluate(el => {
-          const view = el.ownerDocument.defaultView!
-          return (view.visualViewport?.offsetTop ?? 0) + (view.visualViewport?.height ?? view.innerHeight)
+        const { feet, floor } = await cat.locator('.mewcat-sprite-hit').evaluate(path => {
+          const view = path.ownerDocument.defaultView!
+          const box = path.getBBox()
+          const feet = new view.DOMPoint(box.x, box.y + box.height).matrixTransform(path.getScreenCTM()!).y
+          return { feet, floor: (view.visualViewport?.offsetTop ?? 0) + (view.visualViewport?.height ?? view.innerHeight) }
         })
-        assert.ok(Math.abs(bounds.y + bounds.height - viewportBottom) < 1, 'cat feet stay on the visual viewport floor')
+        assert.ok(Math.abs(feet - floor) < 1, `painted feet at ${feet} should meet the floor at ${floor}`)
         if (mobile && await page.locator('.mobile-dock').isVisible()) {
           const dock = (await page.locator('.mobile-dock').boundingBox())!
           assert.ok(bounds.y < dock.y + dock.height && bounds.y + bounds.height > dock.y, 'cat overlaps the mobile dock')

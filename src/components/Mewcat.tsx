@@ -18,22 +18,19 @@ import { MEWCAT_CYCLE_MS, roamActivity, spriteAction, transitionAction, type Mew
 import { MewcatSprite } from './mewcat-sprite'
 import { paintSpriteFrame } from '../utils/mewcat-sprite-render'
 import { useMewcatSize } from '../utils/mewcat-size-preferences'
-import { getVirtualKeyboard, virtualKeyboardViewportBottom } from '@mew/ui/virtual-keyboard'
+import { mewcatViewport } from '../utils/mewcat-viewport'
+import { getVirtualKeyboard } from '@mew/ui/virtual-keyboard'
 
 const MAX_THROW_SPEED = 1_400
 const THROW_SPEED_SCALE = 0.5
 const WALL_BOUNCE = 0.5
-function movementBounds(giant: boolean, normalSize: number, groundInset: number) {
-  const viewport = window.visualViewport
-  const width = viewport?.width ?? window.innerWidth
-  const left = viewport?.offsetLeft ?? 0
-  const top = viewport?.offsetTop ?? 0
-  const height = Math.max(0, Math.min(top + (viewport?.height ?? window.innerHeight), virtualKeyboardViewportBottom()) - top)
+function movementBounds(cat: HTMLElement, giant: boolean, normalSize: number, groundInset: number) {
+  const { zoom, left, top, width, height } = mewcatViewport(cat)
   const size = giant ? Math.min(width * 1.18, height * 1.08) : normalSize
   const overflow = giant ? size * 0.18 : 0
   const ground = giant ? top + height - size + groundInset * size : Math.max(top, top + height - size + groundInset * size)
   return {
-    size, ground,
+    size, ground, zoom,
     minX: left - overflow,
     maxX: Math.max(left - overflow, left + width - size + overflow),
     minY: giant ? Math.min(top, ground) - height * 0.5 : top,
@@ -123,8 +120,8 @@ function MewcatActive({ spriteSkin, anchorRef, attention, noticeId, giant = fals
       const strip = spriteSkinRef.current?.sprites.idle
       return strip ? strip.bottomPadding / Math.max(strip.width / strip.frames, strip.height) : 1 / 48
     }
-    let bounds = movementBounds(giant, sizeRef.current, groundInset())
-    let x = giant ? (bounds.minX + bounds.maxX) / 2 : clamp(window.innerWidth * 0.3, bounds.minX, bounds.maxX)
+    let bounds = movementBounds(cat, giant, sizeRef.current, groundInset())
+    let x = giant ? (bounds.minX + bounds.maxX) / 2 : clamp(window.innerWidth * 0.3 / bounds.zoom, bounds.minX, bounds.maxX)
     let y = bounds.ground
     let direction = 1
     let activityStarted = performance.now()
@@ -153,7 +150,6 @@ function MewcatActive({ spriteSkin, anchorRef, attention, noticeId, giant = fals
       if (activity !== next) activityStarted = now
       activity = next
       activityEnds = duration ? now + duration + (transition && next !== 'takeoff' && next !== 'land' ? transition.duration : 0) : 0
-      bounds = movementBounds(giant, sizeRef.current, groundInset())
       if (pointerId === undefined && next !== 'jump' && next !== 'fall' && next !== 'struggle') y = bounds.ground
     }
     const launch = (now: number) => {
@@ -201,11 +197,11 @@ function MewcatActive({ spriteSkin, anchorRef, attention, noticeId, giant = fals
       if (spriteSvg && strip) paintSpriteFrame(spriteSvg, strip, motionFrameAt(frameActivity, performance.now() - (transition?.started ?? activityStarted), strip.frames, transition?.duration ?? cycle(frameActivity)), frameActivity)
     }
     const followPointer = () => {
-      x = clamp(lastPointerX - grabX * bounds.size, bounds.minX, bounds.maxX)
-      y = clamp(lastPointerY - grabY * bounds.size, bounds.minY, bounds.ground)
+      x = clamp(lastPointerX / bounds.zoom - grabX * bounds.size, bounds.minX, bounds.maxX)
+      y = clamp(lastPointerY / bounds.zoom - grabY * bounds.size, bounds.minY, bounds.ground)
     }
     const resize = () => {
-      bounds = movementBounds(giant, sizeRef.current, groundInset())
+      bounds = movementBounds(cat, giant, sizeRef.current, groundInset())
       cat.style.width = `${bounds.size}px`
       cat.style.height = `${bounds.size}px`
       x = clamp(x, bounds.minX, bounds.maxX)
@@ -234,7 +230,6 @@ function MewcatActive({ spriteSkin, anchorRef, attention, noticeId, giant = fals
         const completed = transition.action
         transition = undefined
         activityStarted = now
-        bounds = movementBounds(giant, sizeRef.current, groundInset())
         if (completed === 'landing') setActivity('idle', now, cycle('idle'), false)
         else if (jumpAfterStop) startJump(now)
       }
@@ -308,8 +303,8 @@ function MewcatActive({ spriteSkin, anchorRef, attention, noticeId, giant = fals
       grabStartX = lastPointerX = event.clientX
       grabStartY = lastPointerY = event.clientY
       // Preserve the exact grab point, especially when the character is larger than the viewport.
-      grabX = (event.clientX - x) / bounds.size
-      grabY = (event.clientY - y) / bounds.size
+      grabX = (event.clientX / bounds.zoom - x) / bounds.size
+      grabY = (event.clientY / bounds.zoom - y) / bounds.size
       lastPointerAt = performance.now()
       setActivity(dragging ? 'struggle' : 'idle', lastPointerAt, 0, false)
       cat.setPointerCapture(event.pointerId)
@@ -319,8 +314,8 @@ function MewcatActive({ spriteSkin, anchorRef, attention, noticeId, giant = fals
       if (event.pointerId !== pointerId || !spriteSkinRef.current) return
       const now = performance.now()
       const elapsed = Math.max(0.01, (now - lastPointerAt) / 1000)
-      horizontalVelocity = clamp(horizontalVelocity * 0.35 + (event.clientX - lastPointerX) / elapsed * 0.65, -MAX_THROW_SPEED, MAX_THROW_SPEED)
-      verticalVelocity = clamp(verticalVelocity * 0.35 + (event.clientY - lastPointerY) / elapsed * 0.65, -MAX_THROW_SPEED, MAX_THROW_SPEED)
+      horizontalVelocity = clamp(horizontalVelocity * 0.35 + (event.clientX - lastPointerX) / bounds.zoom / elapsed * 0.65, -MAX_THROW_SPEED, MAX_THROW_SPEED)
+      verticalVelocity = clamp(verticalVelocity * 0.35 + (event.clientY - lastPointerY) / bounds.zoom / elapsed * 0.65, -MAX_THROW_SPEED, MAX_THROW_SPEED)
       lastPointerX = event.clientX
       lastPointerY = event.clientY
       lastPointerAt = now
@@ -372,6 +367,7 @@ function MewcatActive({ spriteSkin, anchorRef, attention, noticeId, giant = fals
     cat.addEventListener('lostpointercapture', onPointerCancel)
     cat.addEventListener('touchstart', onTouchStart, { passive: false })
     window.addEventListener('resize', resize)
+    window.addEventListener('mew:workspace-zoom', resize)
     document.addEventListener('fullscreenchange', resize)
     viewport?.addEventListener('resize', resize)
     viewport?.addEventListener('scroll', resize)
@@ -390,6 +386,7 @@ function MewcatActive({ spriteSkin, anchorRef, attention, noticeId, giant = fals
       cat.removeEventListener('touchstart', onTouchStart)
       if (pointerId !== undefined && cat.hasPointerCapture(pointerId)) cat.releasePointerCapture(pointerId)
       window.removeEventListener('resize', resize)
+      window.removeEventListener('mew:workspace-zoom', resize)
       document.removeEventListener('fullscreenchange', resize)
       viewport?.removeEventListener('resize', resize)
       viewport?.removeEventListener('scroll', resize)
