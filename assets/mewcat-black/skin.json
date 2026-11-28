@@ -1,0 +1,110 @@
+{
+  "id": "black-cat-outline",
+  "name": "검은 고양이 (화이트 테두리)",
+  "order": 10,
+  "motion": {
+    "durations": {
+      "idle": 1600,
+      "walk": 880,
+      "run": 420,
+      "jump": 560,
+      "fall": 560,
+      "love": 960,
+      "struggle": 640,
+      "idle-walk": 240,
+      "walk-idle": 240,
+      "idle-run": 240,
+      "run-idle": 260,
+      "walk-run": 220,
+      "run-walk": 220,
+      "takeoff": 240,
+      "apex": 200,
+      "landing": 240
+    },
+    "enabled": {
+      "idle": true,
+      "walk": true,
+      "run": true,
+      "jump": true,
+      "fall": true,
+      "love": true,
+      "struggle": true,
+      "idle-walk": true,
+      "walk-idle": true,
+      "idle-run": true,
+      "run-idle": true,
+      "walk-run": true,
+      "run-walk": true,
+      "takeoff": true,
+      "apex": true,
+      "landing": true
+    },
+    "movementSpeed": 1
+  },
+  "sprites": {
+    "idle": {
+      "file": "strips/idle.png",
+      "frames": 8
+    },
+    "walk": {
+      "file": "strips/walk.png",
+      "frames": 8
+    },
+    "run": {
+      "file": "strips/run.png",
+      "frames": 8
+    },
+    "jump": {
+      "file": "strips/jump.png",
+      "frames": 8
+    },
+    "fall": {
+      "file": "strips/fall.png",
+      "frames": 8
+    },
+    "love": {
+      "file": "strips/love.png",
+      "frames": 8
+    },
+    "struggle": {
+      "file": "strips/struggle.png",
+      "frames": 8
+    },
+    "idle-walk": {
+      "file": "strips/idle-walk.png",
+      "frames": 4
+    },
+    "walk-idle": {
+      "file": "strips/walk-idle.png",
+      "frames": 4
+    },
+    "idle-run": {
+      "file": "strips/idle-run.png",
+      "frames": 4
+    },
+    "run-idle": {
+      "file": "strips/run-idle.png",
+      "frames": 4
+    },
+    "walk-run": {
+      "file": "strips/walk-run.png",
+      "frames": 4
+    },
+    "run-walk": {
+      "file": "strips/run-walk.png",
+      "frames": 4
+    },
+    "takeoff": {
+      "file": "strips/takeoff.png",
+      "frames": 4
+    },
+    "apex": {
+      "file": "strips/apex.png",
+      "frames": 4
+    },
+    "landing": {
+      "file": "strips/landing.png",
+      "frames": 4
+    }
+  }
+}

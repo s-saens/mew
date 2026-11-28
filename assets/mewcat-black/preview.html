@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mewcat — 검은 고양이 (화이트 테두리) 16모션 미리보기</title>
+  <style>
+    :root {
+      --bg: #111318;
+      --surface: #181c24;
+      --card: #1d222c;
+      --border: #2c3342;
+      --text: #eef1f7;
+      --muted: #98a2b3;
+      --accent: #f0c65a;
+      --stage-bg: #111318;
+      --floor: rgba(255, 255, 255, 0.16);
+    }
+    body[data-theme="pitch"] {
+      --bg: #000000;
+      --surface: #0a0b0e;
+      --card: #101218;
+      --border: #232734;
+      --stage-bg: #000000;
+      --floor: rgba(255, 255, 255, 0.22);
+    }
+    body[data-theme="light"] {
+      --bg: #f3f5f8;
+      --surface: #ffffff;
+      --card: #ffffff;
+      --border: #d7dde8;
+      --text: #151922;
+      --muted: #5a6475;
+      --stage-bg: #f8f9fb;
+      --floor: rgba(0, 0, 0, 0.14);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+      transition: background 0.18s ease, color 0.18s ease;
+    }
+    .wrap { max-width: 1220px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
+      padding: 16px 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+    }
+    h1 { margin: 0; font-size: 18px; font-weight: 700; }
+    .sub { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    button, select {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button.active {
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+      margin-bottom: 22px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 16px;
+      align-items: center;
+    }
+    .stage-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 28px;
+      padding: 20px 24px;
+      background: var(--stage-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      position: relative;
+      overflow: hidden;
+    }
+    .stage-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    .stage-item small { color: var(--muted); font-size: 11px; }
+    .sprite-box {
+      position: relative;
+      overflow: hidden;
+      border-bottom: 1px dashed var(--floor);
+    }
+    .sprite-box img {
+      display: block;
+      position: absolute;
+      top: 0;
+      left: 0;
+      image-rendering: auto;
+      max-width: none;
+    }
+    .flipped { transform: scaleX(-1); }
+    .seq-status {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+    .seq-status strong { color: var(--accent); }
+    h2 {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: var(--muted);
+      margin: 22px 0 10px;
+      text-transform: uppercase;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    .card-title { font-weight: 700; font-size: 14px; }
+    .card-meta { font-size: 11px; color: var(--muted); }
+    .card-stage {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-around;
+      padding: 12px 8px 10px;
+      background: var(--stage-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+  </style>
+</head>
+<body data-theme="dark">
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>검은 고양이 (화이트 테두리) · 16모션 스프라이트 미리보기</h1>
+        <p class="sub">순수 검정(#050507) + 다크모드용 화이트 테두리(#FFFFFF) · 기본 7종 (8프레임) + 전환 9종 (4프레임)</p>
+      </div>
+      <div class="controls">
+        <button id="theme-dark" class="active" onclick="setTheme('dark')">다크모드</button>
+        <button id="theme-pitch" onclick="setTheme('pitch')">완전 블랙</button>
+        <button id="theme-light" onclick="setTheme('light')">라이트모드</button>
+        <button id="btn-flip" onclick="toggleFlip()">방향 반전</button>
+        <button id="btn-play" onclick="togglePlay()">일시정지</button>
+        <select id="speed-sel" onchange="setSpeed(Number(this.value))">
+          <option value="0.5">0.5x</option>
+          <option value="1" selected>1.0x</option>
+          <option value="1.5">1.5x</option>
+        </select>
+      </div>
+    </header>
+
+    <section class="hero">
+      <div>
+        <div class="stage-row">
+          <div class="stage-item">
+            <div id="hero-128" class="sprite-box" style="width:128px;height:128px;">
+              <img alt="128px preview" />
+            </div>
+            <small>128×128 (원본)</small>
+          </div>
+          <div class="stage-item">
+            <div id="hero-48" class="sprite-box" style="width:48px;height:48px;">
+              <img alt="48px preview" />
+            </div>
+            <small>48×48 (기본 뮤펫 크기)</small>
+          </div>
+          <div class="stage-item">
+            <div id="hero-64" class="sprite-box" style="width:64px;height:64px;">
+              <img alt="64px preview" />
+            </div>
+            <small>64×64</small>
+          </div>
+        </div>
+        <div class="seq-status">연속 시퀀스 재생 중: <strong id="seq-name">idle</strong></div>
+      </div>
+      <div class="controls" style="flex-direction:column;align-items:stretch;">
+        <button onclick="resetSequence()">시퀀스 처음부터</button>
+        <button onclick="jumpSequence('takeoff')">점프→정점→낙하→착지</button>
+        <button onclick="jumpSequence('idle-walk')">걷기→달리기→정지</button>
+      </div>
+    </section>
+
+    <h2>기본 모션 (7종 · 각 8프레임)</h2>
+    <div id="grid-basic" class="grid"></div>
+
+    <h2>전환 모션 (9종 · 각 4프레임)</h2>
+    <div id="grid-trans" class="grid"></div>
+  </div>
+
+  <script>
+    const BASIC = [
+      { name: 'idle', label: '대기 (idle)', frames: 8, ms: 1600 },
+      { name: 'walk', label: '걷기 (walk)', frames: 8, ms: 880 },
+      { name: 'run', label: '달리기 (run)', frames: 8, ms: 420 },
+      { name: 'jump', label: '점프 상승 (jump)', frames: 8, ms: 560 },
+      { name: 'fall', label: '낙하 (fall · 83%)', frames: 8, ms: 560, scale: 0.83 },
+      { name: 'love', label: '쓰다듬기 (love)', frames: 8, ms: 960 },
+      { name: 'struggle', label: '버둥거림 (struggle)', frames: 8, ms: 640 },
+    ];
+    const TRANS = [
+      { name: 'idle-walk', label: '대기→걷기', frames: 4, ms: 240 },
+      { name: 'walk-idle', label: '걷기→대기', frames: 4, ms: 240 },
+      { name: 'idle-run', label: '대기→달리기', frames: 4, ms: 240 },
+      { name: 'run-idle', label: '달리기→대기', frames: 4, ms: 260 },
+      { name: 'walk-run', label: '걷기→달리기', frames: 4, ms: 220 },
+      { name: 'run-walk', label: '달리기→걷기', frames: 4, ms: 220 },
+      { name: 'takeoff', label: '도약 (takeoff)', frames: 4, ms: 240 },
+      { name: 'apex', label: '정점 (apex)', frames: 4, ms: 200 },
+      { name: 'landing', label: '착지 (landing)', frames: 4, ms: 240 },
+    ];
+    const ALL_MAP = Object.fromEntries([...BASIC, ...TRANS].map(m => [m.name, m]));
+    const SEQUENCE = [
+      { name: 'idle', repeats: 1 },
+      { name: 'idle-walk', repeats: 1 },
+      { name: 'walk', repeats: 2 },
+      { name: 'walk-run', repeats: 1 },
+      { name: 'run', repeats: 3 },
+      { name: 'run-walk', repeats: 1 },
+      { name: 'walk', repeats: 1 },
+      { name: 'walk-idle', repeats: 1 },
+      { name: 'idle', repeats: 1 },
+      { name: 'takeoff', repeats: 1 },
+      { name: 'jump', repeats: 1 },
+      { name: 'apex', repeats: 1 },
+      { name: 'fall', repeats: 1 },
+      { name: 'landing', repeats: 1 },
+      { name: 'love', repeats: 2 },
+    ];
+
+    let playing = true;
+    let speed = 1;
+    let flipped = false;
+    let seqIdx = 0;
+    let seqElapsed = 0;
+    let elapsedTotal = 0;
+    let lastTs = performance.now();
+
+    function setTheme(theme) {
+      document.body.dataset.theme = theme;
+      for (const id of ['dark', 'pitch', 'light']) {
+        document.getElementById('theme-' + id).classList.toggle('active', id === theme);
+      }
+    }
+    function toggleFlip() {
+      flipped = !flipped;
+      document.getElementById('btn-flip').classList.toggle('active', flipped);
+      document.querySelectorAll('.sprite-box').forEach(el => el.classList.toggle('flipped', flipped));
+    }
+    function togglePlay() {
+      playing = !playing;
+      document.getElementById('btn-play').textContent = playing ? '일시정지' : '재생';
+    }
+    function setSpeed(v) { speed = v; }
+    function resetSequence() { seqIdx = 0; seqElapsed = 0; }
+    function jumpSequence(name) {
+      const i = SEQUENCE.findIndex(s => s.name === name);
+      if (i >= 0) { seqIdx = i; seqElapsed = 0; }
+    }
+
+    function paintBox(box, motion, frame) {
+      const size = parseInt(box.style.width, 10);
+      const scale = motion.scale || 1;
+      const img = box.querySelector('img');
+      const src = 'strips/' + motion.name + '.png';
+      if (img.dataset.src !== src) {
+        img.src = src;
+        img.dataset.src = src;
+      }
+      const renderSize = size * scale;
+      img.style.width = (renderSize * motion.frames) + 'px';
+      img.style.height = renderSize + 'px';
+      img.style.left = (-(frame * renderSize) + (size - renderSize) / 2) + 'px';
+      img.style.top = (size - renderSize) + 'px';
+    }
+
+    const cardBoxes = [];
+    function mountCards(list, containerId) {
+      const el = document.getElementById(containerId);
+      for (const m of list) {
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.innerHTML = `
+          <div class="card-head">
+            <span class="card-title">${m.label}</span>
+            <span class="card-meta">${m.frames}f · ${m.ms}ms</span>
+          </div>
+          <div class="card-stage">
+            <div class="sprite-box" style="width:128px;height:128px;"><img alt="${m.name} 128" /></div>
+            <div class="sprite-box" style="width:48px;height:48px;"><img alt="${m.name} 48" /></div>
+          </div>
+        `;
+        el.appendChild(card);
+        const boxes = card.querySelectorAll('.sprite-box');
+        cardBoxes.push({ motion: m, boxes: [boxes[0], boxes[1]] });
+      }
+    }
+    mountCards(BASIC, 'grid-basic');
+    mountCards(TRANS, 'grid-trans');
+
+    const heroBoxes = [
+      document.getElementById('hero-128'),
+      document.getElementById('hero-48'),
+      document.getElementById('hero-64'),
+    ];
+    const seqLabel = document.getElementById('seq-name');
+
+    function tick(now) {
+      const dt = Math.min(100, now - lastTs) * (playing ? speed : 0);
+      lastTs = now;
+      elapsedTotal += dt;
+      seqElapsed += dt;
+
+      for (const item of cardBoxes) {
+        const m = item.motion;
+        const f = Math.floor(((elapsedTotal % m.ms) / m.ms) * m.frames) % m.frames;
+        for (const box of item.boxes) paintBox(box, m, f);
+      }
+
+      const cur = SEQUENCE[seqIdx];
+      const curM = ALL_MAP[cur.name];
+      const segDur = curM.ms * cur.repeats;
+      while (seqElapsed >= segDur) {
+        seqElapsed -= segDur;
+        seqIdx = (seqIdx + 1) % SEQUENCE.length;
+      }
+      const active = ALL_MAP[SEQUENCE[seqIdx].name];
+      const hf = Math.floor(((seqElapsed % active.ms) / active.ms) * active.frames) % active.frames;
+      seqLabel.textContent = `${active.label} (frame ${hf + 1}/${active.frames})`;
+      for (const box of heroBoxes) paintBox(box, active, hf);
+
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
