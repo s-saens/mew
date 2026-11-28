@@ -8,7 +8,7 @@ updated: "2026-11-28"
 status_hash: "2741d359b18c61eecb53b8ce0ba2862f0f42c088d7d02cf55c88a23d1d44a98e"
 files: ["packages/editor/src/editor/FrontmatterSelect.tsx", "server/frontmatter-options.ts", "src/hooks/useTabs.ts", "src/components/EditorPane.tsx", "src/components/markdown-error-boundary.tsx", "packages/editor/src/Editor.tsx", "packages/editor/src/editor/FrontmatterPanel.tsx", "src/components/TableOfContents.tsx"]
 commits: []
-description: "Markdown Hotview and Plain editing contract covering gutter selection and block reordering, document properties, source saving, copying, media insertion, direct parent navigation, backlink popups, performance, and mobile input."
+description: "Markdown Hotview and Plain editing contract covering line-number selection and live block reordering, document properties, source saving, copying, media insertion, parent navigation, backlink popups, performance, and mobile input."
 상위파일:
   - "MOC.md"
   - "_document-code-media-editing.md"
@@ -22,7 +22,7 @@ description: "Markdown Hotview and Plain editing contract covering gutter select
 
 - Repeated Hotview computations use per-block caches, and with 120 or more top-level blocks, Pretext height prediction avoids creating DOM for off-screen content. Cursor, selection, and IME positions and the full editing and collaboration model are preserved.
 - Provides Hotview/Plain switching, headings, lists, checkboxes, quotes, code blocks, and emphasis.
-- Click or tap a body line number to select its block. Drag the number to move the block above or below another block. A list item carries its nested content. The insertion line shows where the block will land. Release to move it, or press Esc to cancel. The marker and the moved block animate when motion is enabled. Undo restores the previous order.
+- Click or tap a body line number to select its block. Drag the number above or below another block to preview the new order. The grabbed block and its neighbors slide into place while the pointer moves. With reduced motion enabled, they change positions immediately. A list item carries its nested content. Release to commit one undoable move, or press Esc to restore the original order.
 - On mobile, Hotview and Plain auxiliary keys remain visible before focus and after blur or keyboard dismissal. The file-size/selection status row sits below the keys and above the Dock or keyboard. The body continues behind the floating keys down to status, and gaps pass touches through to the document. Trailing scroll padding keeps the final cursor line reachable above the keys. Embedded hosts retain their explicit visibility option. See [Mobile auxiliary key bar](../../development/ui-editor-input.md#mobile-auxiliary-key-bar).
 - Hotview code blocks preserve original line breaks, spaces, and tabs. Long lines do not wrap automatically and scroll horizontally within the block, with the same behavior on mobile and in read-only mode. The copy button remains fixed at the block's upper right.
 - Typing `[] ` or `[ ] ` at the beginning of a line creates a checkbox line. Click to toggle completion, press Enter to continue the list, or return to a normal paragraph from an empty item.

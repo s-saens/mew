@@ -1,6 +1,6 @@
 ---
 title: "Reorder Hotview blocks from the line-number gutter"
-description: "Records the November 28 change from a timed hold to direct block dragging and verification of Hotview selection, movement, and undo."
+description: "Records direct Hotview gutter dragging and its live reorder preview, with mouse, touch, reduced-motion, undo, and long-document verification."
 created: "2026-11-28"
 updated: "2026-11-28"
 ---
@@ -14,3 +14,11 @@ All 223 tests under `packages/editor/src/editor/` passed, including undo and red
 The separate virtual-block browser test timed out waiting for a table after restoring a source-line anchor. Running that fixture with the committed editor implementation and styles reproduced the same timeout. Repository lint completed with warnings. The documentation checker accepted all descriptions and reported 39 existing link errors, including the missing decisions README. The links and heading anchors added for this change resolved.
 
 The final `npm run build` passed, including TypeScript checks. Verification used local builds and test-owned browsers. Deployment was disabled.
+
+## Live reorder preview
+
+The initial insertion line showed a destination, but the grabbed block stayed in place until release. The revised gesture shows the proposed order while the pointer is held. The grabbed block stays mounted when scrolling to a distant target. The [package contract](../development/packages.md#source-lines-and-document-structure) describes how the preview stays separate from the saved edit.
+
+In local Chromium tests, the grabbed row and its neighbors changed places before release and reversed when the pointer moved back. Release emitted one edit. A heading and its surrounding paragraphs stayed within 1px of their preview positions on release. The tests also covered reduced-motion touch, checklist indentation, cancellation, and undo. Dragging paragraph 4 after paragraph 238 in a 240-paragraph document preserved the full Markdown.
+
+The 223 editor tests, build, and lint passed. Lint reported warnings. The pinch-zoom test passed, and the line-number test passed on an isolated rerun after a timeout. The separate virtual-block table test timed out at the same assertion with both the revised and previously committed editor. The documentation check found no description errors and reported the same 39 existing link errors. Verification used local builds and test-owned browsers with emulated touch.

@@ -43,20 +43,6 @@
 }
 .mew-block-gutter[data-hover] { cursor: grab; }
 .mew-block-gutter[data-dragging] { cursor: grabbing; }
-.mew-block-drop-marker {
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--color-accent);
-  pointer-events: none;
-  z-index: 1;
-  transition: transform 100ms ease-out;
-}
-@media (prefers-reduced-motion: reduce) {
-  .mew-block-drop-marker { transition: none; }
-}
 .tiptap {
   /* 표의 줄 번호가 스크롤 상자 밖에서 기준으로 삼는 박스(아래 .tableWrapper::before) */
   position: relative;

@@ -88,7 +88,7 @@ function plainNodeView(node: PMNode, view: EditorView): NodeView {
   }
 }
 
-function blockMargins(dom: HTMLElement): { before: number; after: number } {
+export function blockMargins(dom: HTMLElement): { before: number; after: number } {
   const window = dom.ownerDocument.defaultView!
   const computed = window.getComputedStyle(dom)
   let before = Number.parseFloat(computed.marginTop) || 0
@@ -117,6 +117,13 @@ function scrollParent(dom: HTMLElement): HTMLElement | null {
   return null
 }
 
+function viewportWindow(view: EditorView, scroller: HTMLElement | null, fallbackHeight: number): WindowRange {
+  const win = view.dom.ownerDocument.defaultView!
+  const padding = Number.parseFloat(win.getComputedStyle(view.dom).paddingTop) || 0
+  const top = Math.max(0, (scroller?.getBoundingClientRect().top ?? 0) - view.dom.getBoundingClientRect().top - padding)
+  return { top, bottom: top + (scroller?.clientHeight || win.innerHeight || fallbackHeight) }
+}
+
 class VirtualController {
   options: VirtualBlocksOptions
   pluginNodeViews = new Map<string, NodeViewConstructor>()
@@ -139,6 +146,7 @@ class VirtualController {
   placeholders = new Map<HTMLElement, PMNode>()
   forced = new Set<number>()
   composingPosition: number | undefined
+  draggedPosition: number | undefined
   view?: EditorView
   scroller: HTMLElement | null = null
   raf = 0
@@ -283,6 +291,7 @@ class VirtualController {
       for (let i = selectedFirst; i <= selectedLast; i++) visible.add(this.blocks[i].pos)
       for (const position of this.forced) visible.add(this.blocks[firstBlockAt(this.blocks, position)].pos)
       if (this.composingPosition !== undefined) visible.add(this.blocks[firstBlockAt(this.blocks, this.composingPosition)].pos)
+      if (this.draggedPosition !== undefined) visible.add(this.blocks[firstBlockAt(this.blocks, this.draggedPosition)].pos)
       if (this.focusedPosition !== undefined) visible.add(this.blocks[firstBlockAt(this.blocks, this.focusedPosition)].pos)
       for (const position of this.playing.values()) visible.add(this.blocks[firstBlockAt(this.blocks, position)].pos)
     }
@@ -456,13 +465,7 @@ class VirtualController {
     if (anchor && (this.dirtyStyle || this.dirtyHeights)) this.forced.add(anchor.pos)
     if (this.dirtyStyle) this.readTypography()
     this.index(view.state.doc)
-    const rect = view.dom.getBoundingClientRect()
-    const scrollerRect = this.scroller?.getBoundingClientRect()
-    const viewportTop = scrollerRect?.top ?? 0
-    const viewportHeight = this.scroller?.clientHeight || view.dom.ownerDocument.defaultView!.innerHeight || this.options.initialViewportHeight
-    const style = view.dom.ownerDocument.defaultView!.getComputedStyle(view.dom)
-    const top = viewportTop - rect.top - (Number.parseFloat(style.paddingTop) || 0)
-    const window = { top: Math.max(0, top), bottom: Math.max(0, top) + viewportHeight }
+    const window = viewportWindow(view, this.scroller, this.options.initialViewportHeight)
     view.dispatch(view.state.tr.setMeta(virtualBlocksKey, { window } satisfies Refresh).setMeta('addToHistory', false))
     if (this.placeholdersDirty) {
       for (const [dom, node] of this.placeholders) this.placeholderSize(dom, node)
@@ -576,6 +579,25 @@ class VirtualController {
     this.focusedPosition = undefined
     this.playing.clear()
     this.rendered.clear()
+  }
+}
+
+/** Keep the grabbed block mounted as the user scrolls to a distant drop target. */
+export function retainDraggedBlock(view: EditorView, pos: number, scroller: HTMLElement) {
+  const controller = controllers.get(view)
+  if (!controller || !virtualBlocksKey.getState(view.state)?.active) return
+  controller.draggedPosition = pos
+  // Materialize new targets in the scroll event, before the gutter hit-tests the pointer.
+  const updateWindow = () => {
+    const window = viewportWindow(view, scroller, controller.options.initialViewportHeight)
+    view.dispatch(view.state.tr.setMeta(virtualBlocksKey, { window } satisfies Refresh).setMeta('addToHistory', false))
+  }
+  return {
+    updateWindow,
+    release() {
+      controller.draggedPosition = undefined
+      if (!view.isDestroyed && controllers.get(view) === controller) updateWindow()
+    },
   }
 }
 

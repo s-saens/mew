@@ -1,6 +1,6 @@
 ---
 title: "Shared Packages"
-description: "Shared package responsibilities, independent imports, and host APIs. Covers lightweight startup copy and authentication controls, editor metadata, source mapping, gutter block moves, voice recording, terminal auxiliary key focus, mobile keys, shared UI, diagrams, and verification boundaries."
+description: "Shared package responsibilities, independent imports, and host APIs. Covers lightweight startup copy and authentication controls, editor metadata, source mapping, live gutter reorder previews, voice recording, terminal auxiliary key focus, mobile keys, shared UI, diagrams, and verification boundaries."
 updated: "2026-11-28"
 상위파일:
   - "../MOC.md"
@@ -42,7 +42,7 @@ Hotview's view-level `utils/clipboardText.ts` serializer emits readable text fro
 
 ### Source lines and document structure
 
-Hotview uses the Markdown source numbers in the left gutter as block handles. In an editable body, `attachBlockGutter` captures the pointer on the gutter and resolves the numbered row against the current document. A click selects the node. A drag previews its destination, then `gutterBlockMove` commits the move in one ProseMirror transaction and selects the moved node. A document change during the gesture cancels the pending move. See the [gesture decision](../decisions/0225-hotview-gutter-drag.md).
+Hotview uses the Markdown source numbers in the left gutter as block handles. In an editable body, `attachBlockGutter` captures the pointer. A click selects the node. During a drag, `BlockDragPreview` shifts the grabbed block and its neighbors into their proposed positions. Hit testing uses their underlying layout so a moving row cannot change the target under a stationary pointer. The virtualizer keeps the grabbed block mounted while the viewport scrolls. Releasing the pointer commits one document change and selects the moved node. Esc or a concurrent document edit clears the preview. See the [gesture decision](../decisions/0225-hotview-gutter-drag.md).
 
 `LineFocus` decorates each top-level block or list item with its source line number. List containers have no number of their own. CSS uses `--mew-list-depth` and the 24px list indentation to align nested item numbers with the body gutter. Hover brightens the number and `mew-line--focus` highlights the cursor's line.
 
