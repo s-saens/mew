@@ -205,10 +205,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
             background: el.ownerDocument.defaultView!.getComputedStyle(copyButton.parentElement!).backgroundColor,
           }
         })
-        assert.equal(bounds.copyToReply, 5, 'copy and reply sit 5px apart')
+        assert.equal(bounds.copyToReply, 0, 'question copy and reply targets meet edge to edge')
         assert.equal(bounds.replyToBubble, 2, 'reply sits 2px to the left of the question')
         assert.equal(bounds.indent, 12, 'the question row is indented by 12px')
-        assert.equal(bounds.spaceOutsideBubble, 78, 'the question bubble fills the width left by the compact actions')
+        assert.equal(bounds.spaceOutsideBubble, 73, 'the question bubble fills the width left by the compact actions')
         assert.deepEqual(bounds.copySize, [24, 24], 'copy retains its button size')
         assert.deepEqual(bounds.replySize, [32, 32], 'reply retains its button size')
         assert.ok(bounds.centerDifference < 1, 'question controls share the same row')

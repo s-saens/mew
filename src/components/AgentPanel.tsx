@@ -4985,8 +4985,8 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
         {(item.reply || questionText || files.length > 0) && (
           <div className={`grid grid-cols-[auto_minmax(0,1fr)] items-start gap-y-2 ${questionText ? 'gap-x-0.5' : ''}`}>
             {item.reply && <div className="col-start-2"><AgentReplyLink reply={item.reply} onJump={onJumpToReply} /></div>}
-            {questionText && <div className="col-start-1 flex items-center gap-0.5">
-              <CopyButton text={questionText} label={uiText("이 질문 복사")} className="mx-0.75 my-1.5 size-6" />
+            {questionText && <div className="col-start-1 flex items-center">
+              <CopyButton text={questionText} label={uiText("이 질문 복사")} className="ml-0.75 my-1.5 size-6" />
               {replyButton}
             </div>}
             {(questionText || files.length > 0) && (hasReferences ? <div

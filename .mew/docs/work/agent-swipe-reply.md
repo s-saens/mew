@@ -2,7 +2,7 @@
 title: "Agent message swipe reply"
 created: "2026-11-17"
 updated: "2026-11-28"
-description: "Records agent reply gestures, composer and mobile keyboard fixes, linked message references, and button placement for questions and collapsed answers. Includes local checks and application limits."
+description: "Records agent reply gestures, composer and mobile keyboard fixes, linked message references, and question button spacing and collapsed answer controls. Includes local checks and application limits."
 ---
 
 Agent conversations now let users swipe a text-bearing question or answer left, or choose its Reply button, to add an editable Markdown quote to the composer. This provides context for a follow-up without replacing the existing draft or introducing a separate message transport. The [conversation contract](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#reply-to-a-message) owns the current behavior.
@@ -52,3 +52,9 @@ Halved the horizontal gaps and left indentation to give the question bubble 22px
 Moving the actions below a collapsed answer gives its summary the full bubble width. Copy and Reply are available there once the answer has text. Running tasks also offer Stop. Expanded answers keep their actions in the sticky header. [Bubble display contract](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#task-bubble-status).
 
 Chromium tests at 1100px and 390px in both themes checked button placement, copying multi-part and streaming answers, keyboard replies, stopping a collapsed turn, and copying from a read-only history preview. Prompt feedback and scroll controls also passed. The local build and lint passed with warnings. Documentation descriptions passed, and the link checker reported the same 39 errors as before the change. Verification used emulated viewports and a mock agent connection.
+
+## Question button gap (2026-11-28)
+
+Removed the 5px gap between the Copy and Reply buttons to bring their icons closer together. Their 24px and 32px hit areas now meet edge to edge in both question states. [Bubble display contract](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#task-bubble-status).
+
+Two Chromium tests passed at 390px and 1100px in both themes. They covered button spacing, target sizes, copying, and reply selection. The local build and lint passed with warnings. Documentation descriptions passed, and all 39 link errors matched the baseline.
