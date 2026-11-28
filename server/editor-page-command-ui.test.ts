@@ -11,7 +11,7 @@ import { DocumentPages } from './document-pages.ts'
 
 const repo = path.resolve(import.meta.dirname, '..')
 
-test('/page names children inline and preserves editing across path changes on desktop and mobile', { timeout: 90_000 }, async t => {
+test('/page creates child links, preserves editing across path changes, and shows current child titles', { timeout: 90_000 }, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-page-command-'))
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const source = `
@@ -21,19 +21,20 @@ test('/page names children inline and preserves editing across path changes on d
     import {useTabs} from '${repo}/src/hooks/useTabs.ts';
     import {I18nProvider} from '${repo}/src/i18n.tsx';
     import {editorTabPath} from '${repo}/src/utils/editor-files.ts';
-    const noop=()=>{};
+    const noop=()=>{}, workspace={path:'/fixture',docsPath:'/fixture/docs'};
     function Fixture(){
       const [notice,setNotice]=React.useState(''),[guest,setGuest]=React.useState(false);
-      const tabs=useTabs('.workspace',noop,setNotice,'fixture');
+      const tabs=useTabs('.workspace',noop,setNotice,workspace.path,undefined,undefined,true,workspace.docsPath);
       const callbacks=Object.fromEntries(['registerHandle','registerElement','registerTabBar','onPin','onCloseTab','onReorder','onOpenHistory','onSetTocOpen','onOpenSidebar','onTabDragMove','onTabDrop'].map(key=>[key,noop]));
       return <div className="flex h-dvh flex-col">
         <nav><button onClick={()=>tabs.openFile(editorTabPath('docs','abc.md'),{preview:false})}>Docs</button>
+          <button onClick={()=>tabs.openFile(editorTabPath('docs','Life/_Life.md'),{preview:false})}>Life</button>
           <button onClick={()=>tabs.openFile('notes.md',{preview:false})}>Workspace</button>
           <button onClick={()=>tabs.openFile(editorTabPath('docs','readonly.md'),{preview:false})}>Readonly</button>
           <button onClick={()=>setGuest(value=>!value)}>Guest</button></nav>
-        <div data-active={tabs.activePath||''} data-tabs={JSON.stringify(tabs.tabs.map(tab=>tab.path))}/>
+        <div data-active={tabs.activePath||''} data-body={tabs.activeTab?.content} data-tabs={JSON.stringify(tabs.tabs.map(tab=>tab.path))}/>
         {tabs.panes.map(pane=><EditorPane key={pane.id} {...callbacks} pane={pane} role={guest?'guest':'owner'} authEmail={null} project=".workspace"
-          tree={[]} presence={{}} focused isGuest={guest} canCollaborate={location.search.includes('collab')} showSidebarButton={false} tocOpen={false} dropZone={null}
+          workspace={workspace} tree={[]} presence={{}} focused isGuest={guest} canCollaborate={location.search.includes('collab')} showSidebarButton={false} tocOpen={false} dropZone={null}
           onFocus={()=>tabs.focusPane(pane.id)} onActivate={path=>tabs.setActivePath(path,pane.id)} onSetViewMode={tabs.setTabViewMode}
           onChangeContent={tabs.updateTabContent} onOpenLink={path=>tabs.openFile(path,{preview:false,paneId:pane.id})}
           onCreateChildPage={async (path,name,onCreated)=>{await tabs.createChildPage(path,name,onCreated)}}/>)}
@@ -104,8 +105,8 @@ test('/page names children inline and preserves editing across path changes on d
       if (url.pathname === '/api/members') return json({ members: [] })
       if (url.pathname === '/api/table-layout') return json({ tables: [] })
       if (url.pathname.startsWith('/api/')) return json([])
-      if (url.pathname === '/app.js' || scripts.has(url.pathname)) return route.fulfill({ contentType: 'text/javascript', body: url.pathname === '/app.js' ? entry.code : scripts.get(url.pathname)! })
-      return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html class="${width > 768 ? 'dark' : ''}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><div id="root"></div><script type="module" src="/app.js"></script></html>` })
+      if (scripts.has(url.pathname)) return route.fulfill({ contentType: 'text/javascript', body: scripts.get(url.pathname)! })
+      return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html class="${width > 768 ? 'dark' : ''}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><div id="root"></div><script type="module" src="/${entry.fileName}"></script></html>` })
     })
     await page.routeWebSocket('**/api/collab?**', ws => {
       ws.onMessage(message => {
@@ -264,6 +265,32 @@ test('/page names children inline and preserves editing across path changes on d
     await editor.click(); await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.press('Enter'); await page.keyboard.type('/page')
     await page.getByText('일치하는 명령 없음', { exact: true }).waitFor()
     assert.equal(await command.count(), 0)
+    if (!collaborative) {
+      await page.getByRole('button', { name: 'Guest', exact: true }).click()
+      const childHref = encodeURIComponent('생활.md')
+      const parentBody = `[생활](${childHref})\n\n[직접 쓴 이름](${childHref})\n`
+      const parentFile = path.join(docs, 'Life/_Life.md')
+      fs.mkdirSync(path.dirname(parentFile))
+      fs.writeFileSync(parentFile, parentBody)
+      fs.writeFileSync(path.join(docs, 'Life/생활.md'), '---\ntitle: 생활패턴\n---\n\nChild body\n')
+      const openParent = page.getByRole('button', { name: 'Life', exact: true })
+      await openParent.click()
+      const renamedLink = editor.getByRole('link', { name: '생활패턴', exact: true })
+      await renamedLink.waitFor()
+      assert.equal(await renamedLink.innerText(), '생활패턴')
+      assert.equal(await renamedLink.getAttribute('href'), childHref)
+      await editor.getByRole('link', { name: '직접 쓴 이름', exact: true }).waitFor()
+      await renamedLink.click()
+      await editor.getByText('Child body', { exact: true }).waitFor()
+      const childTitle = page.getByRole('textbox', { name: '제목', exact: true })
+      assert.equal(await childTitle.inputValue(), '생활패턴')
+      await childTitle.fill('평일 생활패턴')
+      await openParent.click()
+      await editor.getByRole('link', { name: '평일 생활패턴', exact: true }).waitFor()
+      await editor.getByRole('link', { name: '직접 쓴 이름', exact: true }).waitFor()
+      assert.equal(await page.locator('[data-active]').getAttribute('data-body'), parentBody)
+      assert.equal(fs.readFileSync(parentFile, 'utf8'), parentBody)
+    }
     assert.deepEqual(errors, [])
     await page.close()
   }

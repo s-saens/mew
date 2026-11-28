@@ -17,6 +17,40 @@ const publish = (next: typeof previews, confirmation?: { path: string; title: st
 }
 export const useTitlePreviews = () => useSyncExternalStore(subscribeTitlePreviews, titlePreviews, titlePreviews)
 
+/** Publish a child title only after the scoped file read has confirmed access. */
+export function watchChildPageTitle(path: string, readTitle: () => Promise<string | undefined>, show: (title?: string) => void) {
+  let active = true
+  let readable = false
+  let saved: string | undefined
+  let revision = 0
+  let preview = previews[path]
+  const refresh = async () => {
+    const request = ++revision
+    try {
+      const title = await readTitle()
+      if (!active || request !== revision) return
+      saved = title
+      readable = true
+      show(previews[path]?.title ?? saved)
+    } catch {
+      if (!active || request !== revision) return
+      readable = false
+      show()
+    }
+  }
+  const unsubscribe = subscribeTitlePreviews(confirmation => {
+    const previous = preview
+    preview = previews[path]
+    if (confirmation?.path === path || (previous && !preview)) {
+      void refresh()
+    } else if (readable && previous !== preview) {
+      show(preview?.title ?? saved)
+    }
+  })
+  void refresh()
+  return () => { active = false; unsubscribe() }
+}
+
 export function previewDocumentTitle(path: string, title: string, source: Preview['source']): void {
   if (previews[path]?.title === title && previews[path]?.source === source) return
   publish({ ...previews, [path]: { title, source } })

@@ -1,8 +1,8 @@
 ---
 title: "Documents Parent and Child Document Contract"
 created: 2026-10-03
-updated: 2026-11-03
-description: "Documents parent/child storage, explicit selection and opening, inline /page creation and wiki-only automatic descriptions, representative files, and link preservation. Defines title previews, structural mutation ordering, draft and tab lifetimes, and compatibility discovery; links the separate database row-page contract."
+updated: 2026-11-28
+description: "Documents parent/child storage, explicit selection and opening, inline /page creation and wiki-only automatic descriptions, representative files, and link preservation on rename, including default child-page labels. Defines title previews, structural mutation ordering, draft and tab lifetimes, and compatibility discovery; links the separate database row-page contract."
 상위파일: "MOC.md"
 ---
 
@@ -54,7 +54,7 @@ Titles being edited in the editor or tasks appear in the explorer immediately as
 
 ## Change Handling
 
-`shared/document-pages.ts` shares representative detection, path mapping, and link adjustment. It adjusts relative Markdown, reference-style, and wiki links and image paths to new locations while preserving external URLs, anchors, body labels, code, and frontmatter. Only editable current documents are updated; read-only documents and archives bodies are not modified. Links outside this scope must be checked separately during external document migration.
+`shared/document-pages.ts` shares representative detection, path mapping, and link adjustment. It adjusts relative Markdown, reference-style, and wiki links and image paths to new locations while preserving external URLs, anchors, code, and frontmatter. When a child page changes its filename, a relative inline Markdown link from its parent or ancestor updates both its path and its default filename label. A folder representative uses the folder name as its label. Authored aliases and image descriptions retain their text. For title edits that keep the filename, see [Hotview link labels](../features/document-code-media-editing/links-file-references-and-attachments.md#scope). Only editable current documents are updated; read-only documents and archives bodies are not modified. Links outside this scope must be checked separately during external document migration.
 
 `server/document-pages.ts` first checks conflicts, path escapes, and permissions. Changes run as a single synchronous batch; failures roll back paths, bodies, and creations. Deletion targets are held in a temporary location on the same filesystem and removed after success. This is not a persistent transaction that provides automatic recovery from process interruption.
 

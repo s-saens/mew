@@ -10,6 +10,13 @@ export function documentPageTarget(file: string): string {
   const parts = file.split('/'), name = parts.pop()!, directory = parts.join('/')
   return name === representativeName(directory) || name === 'MOC.md' || name === '_MOC.md' ? directory : file
 }
+/** The filename used by /page, including when a child later becomes a folder. */
+export function documentPageLinkLabel(path: string): string {
+  const target = documentPageTarget(path)
+  const name = target.split('/').pop() ?? ''
+  return target === path ? name.replace(/\.md$/i, '') : name
+}
+
 const titleWords = new Map([
   ['ai', 'AI'], ['api', 'API'], ['cli', 'CLI'], ['db', 'DB'], ['dom', 'DOM'], ['gpu', 'GPU'], ['json', 'JSON'],
   ['mcp', 'MCP'], ['nat', 'NAT'], ['oauth', 'OAuth'], ['os', 'OS'], ['pdf', 'PDF'], ['posix', 'POSIX'], ['rag', 'RAG'],
@@ -47,19 +54,22 @@ function relative(from: string, to: string): string {
 }
 const parent = (path: string) => path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
 
-/** Preserve link destinations when pages move. Code/frontmatter and link labels stay intact. */
+/** Rebase link destinations and keep default child-page labels in step with their filenames. */
 export function rewritePageLinks(content: string, oldPath: string, newPath: string, moves: readonly DocumentPageMove[]): string {
-  const rewrite = (href: string, wiki = false): string => {
-    if (!href || /^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(href)) return href
+  const page = documentPageTarget(oldPath)
+  const childRoot = page === oldPath ? page.replace(/\.md$/i, '') : page
+  const rewrite = (href: string, wiki = false, label?: string) => {
+    const original = { href, label }
+    if (!href || /^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(href)) return original
     const split = href.search(/[?#]/), suffix = split < 0 ? '' : href.slice(split), raw = split < 0 ? href : href.slice(0, split)
-    let decoded: string; try { decoded = decodeURIComponent(raw.replace(/\\([ ()])/g, '$1')) } catch { return href }
+    let decoded: string; try { decoded = decodeURIComponent(raw.replace(/\\([ ()])/g, '$1')) } catch { return original }
     const absolute = raw.startsWith('/')
     let target = normalized(absolute ? decoded.slice(1) : `${parent(oldPath)}/${decoded}`)
     if (wiki && !absolute) {
       const candidates = [target, `${target}.md`, normalized(decoded), `${normalized(decoded)}.md`]
       const moved = candidates.find(candidate => remapPagePath(candidate, moves) !== candidate)
       if (moved) target = moved
-      else if (!decoded.includes('/')) return href // An unchanged vault-wide page name remains valid after moving its source.
+      else if (!decoded.includes('/')) return original // An unchanged vault-wide page name remains valid after moving its source.
     }
     let moved = remapPagePath(target, moves)
     const extensionless = !/\.[^/]+$/.test(target)
@@ -67,10 +77,19 @@ export function rewritePageLinks(content: string, oldPath: string, newPath: stri
       const candidate = remapPagePath(`${target}.md`, moves)
       if (candidate !== `${target}.md`) moved = candidate
     }
-    if (moved === target && parent(oldPath) === parent(newPath)) return href
+    if (moved === target && parent(oldPath) === parent(newPath)) return original
     let result = absolute ? `/${moved}` : relative(parent(newPath), moved)
     if (extensionless && result.endsWith('.md')) result = result.slice(0, -3)
-    return encodeURI(result).replace(/[#?()]/g, char => '%' + char.charCodeAt(0).toString(16).toUpperCase()) + suffix
+    const isChild = target !== oldPath && (!childRoot || target.startsWith(childRoot + '/'))
+    if (label !== undefined && !absolute && isChild && /\.md$/i.test(target) && target !== moved) {
+      const oldLabel = documentPageLinkLabel(target), newLabel = documentPageLinkLabel(moved)
+      if (oldLabel !== newLabel && label.replace(/\\([!-/:-@[-`{-~])/g, '$1') === oldLabel) {
+        // Escape Markdown delimiters so a page name remains literal text in a link.
+        label = newLabel.replace(/[\\[\]*_`~<&|]/g, '\\$&')
+      }
+    }
+    const newHref = encodeURI(result).replace(/[#?()]/g, char => '%' + char.charCodeAt(0).toString(16).toUpperCase()) + suffix
+    return { href: newHref, label }
   }
   // Mask ranges before replacing targets, then restore byte-for-byte.
   const masks: string[] = []
@@ -80,11 +99,14 @@ export function rewritePageLinks(content: string, oldPath: string, newPath: stri
   let text = content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, mask)
   text = text.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[^\n]*(?:\n|$)/gm, mask)
   text = text.replace(/^(?: {4}|\t).*$/gm, mask).replace(/(`+)([^`]|(?!\1)`)*?\1/g, mask)
-  text = text.replace(/(?<!\\)(!?\[[^\]\n]*\]\(\s*)(?:<([^>\n]+)>|((?:\\.|[^()\s]|\([^()]*\))+))/g,
-    (_match, prefix: string, angle: string | undefined, bare: string | undefined) => prefix + (angle !== undefined ? `<${rewrite(angle)}>` : rewrite(bare!)))
+  text = text.replace(/(?<!\\)(!?)\[((?:\\.|[^\]\\\n])*)\](\(\s*)(?:<([^>\n]+)>|((?:\\.|[^()\s]|\([^()]*\))+))/g,
+    (_match, image: string, label: string, opening: string, angle: string | undefined, bare: string | undefined) => {
+      const rewritten = rewrite(angle ?? bare!, false, image ? undefined : label)
+      return `${image}[${rewritten.label ?? label}]${opening}${angle !== undefined ? `<${rewritten.href}>` : rewritten.href}`
+    })
   text = text.replace(/^( {0,3}\[[^\]\n]+\]:\s*)(?:<([^>\n]+)>|(\S+))/gm,
-    (_match, prefix: string, angle: string | undefined, bare: string | undefined) => prefix + (angle !== undefined ? `<${rewrite(angle)}>` : rewrite(bare!)))
+    (_match, prefix: string, angle: string | undefined, bare: string | undefined) => prefix + (angle !== undefined ? `<${rewrite(angle).href}>` : rewrite(bare!).href))
   text = text.replace(/(?<![\\!])\[\[([^\]\n|]+)(\|[^\]\n]*)?\]\]/g,
-    (_match, target: string, alias: string | undefined) => `[[${rewrite(target, true)}${alias ?? ''}]]`)
+    (_match, target: string, alias: string | undefined) => `[[${rewrite(target, true).href}${alias ?? ''}]]`)
   return text.replace(new RegExp(`${marker}(\\d+)\uE001`, 'g'), (_match, index: string) => masks[Number(index)])
 }

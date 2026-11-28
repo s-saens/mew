@@ -5,7 +5,9 @@ import { getMarkRange } from '@tiptap/core'
 import { Plugin, TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { DOMSerializer, type Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { documentPageLinkLabel } from '../../../../shared/document-pages.ts'
+import { childPageLinkContent, childPageLinkTitles, showChildTitle, type WatchChildTitle } from './child-page-link-titles.ts'
 import { isExternalHref, resolveRelativePath } from '../utils/fuzzy.ts'
 
 export const isFileLinkHref = (href: string) => {
@@ -13,7 +15,7 @@ export const isFileLinkHref = (href: string) => {
   return value !== '' && !value.startsWith('#') && !value.startsWith('?') && !isExternalHref(value)
 }
 
-export interface FileLinkContext { path: string; docsRoot: string; projectRoot?: string }
+export interface FileLinkContext { path: string; docsRoot: string; projectRoot?: string; watchChildTitle?: WatchChildTitle }
 
 type FileLinkRange = { from: number; to: number; href: string }
 type VirtualBlocksState = { active: boolean; blocks: { pos: number; node: ProseMirrorNode }[]; visible: Set<number> }
@@ -100,6 +102,14 @@ export const EditorLink = Link.extend<LinkOptions & { getFileLinkContext: () => 
       },
     }
   },
+  addMarkView() {
+    return ({ mark, inline, view }) => {
+      const spec = mark.type.spec.toDOM!(mark, inline)
+      const { dom } = DOMSerializer.renderSpec(view.dom.ownerDocument, spec)
+      const anchor = dom as typeof view.dom
+      return anchor.hasAttribute('data-file-link') ? childPageLinkContent(anchor) : { dom: anchor }
+    }
+  },
   addProseMirrorPlugins() {
     let startingComposition = false
     let decoratedDoc: ProseMirrorNode | undefined
@@ -121,15 +131,30 @@ export const EditorLink = Link.extend<LinkOptions & { getFileLinkContext: () => 
       ...(this.parent?.() ?? []),
       new Plugin({
         view: (view) => {
+          const titles = childPageLinkTitles()
           const update = () => {
-            for (const anchor of view.dom.querySelectorAll('a[data-file-link]')) {
-              const kind = fileLinkKind(anchor.getAttribute('href') ?? '', this.options.getFileLinkContext())
+            const context = this.options.getFileLinkContext()
+            const targets = new Map<string, (typeof view.dom)[]>()
+            for (const anchor of view.dom.querySelectorAll<typeof view.dom>('a[data-file-link]')) {
+              const href = anchor.getAttribute('href') ?? ''
+              const kind = fileLinkKind(href, context)
               if (kind && anchor.getAttribute('data-file-link-kind') !== kind) anchor.setAttribute('data-file-link-kind', kind)
+              if (kind === 'subdocument' && context?.watchChildTitle) {
+                const path = resolveRelativePath(context.path, href)
+                if (anchor.firstElementChild?.textContent === documentPageLinkLabel(path)) {
+                  const anchors = targets.get(path)
+                  if (anchors) anchors.push(anchor)
+                  else targets.set(path, [anchor])
+                  continue
+                }
+              }
+              showChildTitle(anchor)
             }
+            titles.update(targets, context?.watchChildTitle)
             if (!startingComposition) placeFileLinkCaret(view)
           }
           update()
-          return { update }
+          return { update, destroy: titles.destroy }
         },
         props: {
           decorations: state => {

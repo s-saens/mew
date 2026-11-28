@@ -62,6 +62,25 @@ test('renaming a page updates its title and generated task description while pre
   assert.equal(read('other.md'), '[이전](%EC%83%88%20%EC%A0%9C%EB%AA%A9.md)')
 })
 
+test('renaming a child updates default parent link labels through promotion and preserves authored text', t => {
+  const { write, read, pages } = fixture(t)
+  const parent = 'Life/_Life.md'
+  const oldHref = encodeURIComponent('생활.md')
+  write(parent, `[생활](${oldHref}#day) [보기](${oldHref}) ![생활](${oldHref})\`[생활](${oldHref})\``)
+  write('Life/생활.md', '# Child')
+  write('other.md', `[생활](Life/${oldHref})`)
+  const first = pages.rename('Life/생활.md', '생활패턴')
+  const newHref = encodeURIComponent('생활패턴.md')
+  assert.equal(read(parent), `[생활패턴](${newHref}#day) [보기](${newHref}) ![생활](${newHref})\`[생활](${oldHref})\``)
+  assert.equal(read('other.md'), `[생활](Life/${newHref})`)
+  pages.create(first.path, '메모')
+  pages.rename('Life/생활패턴', '생활 [초안]')
+  const next = encodeURI('생활 [초안]/_생활 [초안].md')
+  assert.equal(read(parent), `[생활 \\[초안\\]](${next}#day) [보기](${next}) ![생활](${next})\`[생활](${oldHref})\``)
+  pages.rename('Life/생활 [초안]', '생활 확정')
+  assert.ok(read(parent).startsWith(`[생활 확정](${encodeURI('생활 확정/_생활 확정.md')}#day)`))
+})
+
 test('renaming a parent updates only its representative title and preserves authored descriptions', t => {
   const { write, read, pages } = fixture(t)
   write('old/_old.md', '---\ntitle: Old\ndescription: Authored description\n---\nParent body\n')
@@ -131,7 +150,7 @@ test('legacy folder opens its MOC without mutation; modifying it normalizes the 
   assert.equal(renamed.path, 'dev/_dev.md')
   assert.equal(read('dev/_dev.md'), '# Development\n[access](access.md)\n')
   assert.equal(read('dev/access.md'), '[parent](_dev.md)')
-  assert.equal(read('MOC.md'), '[development](dev/_dev.md)')
+  assert.equal(read('MOC.md'), '[dev](dev/_dev.md)')
 })
 
 test('automatic child names preserve existing pages and folders, including nested pages', t => {

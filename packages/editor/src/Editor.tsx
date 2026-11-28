@@ -1874,7 +1874,7 @@ export const Editor = forwardRef<
 
   useEffect(() => {
     if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr)
-  }, [editor, fileLinkContext?.path, fileLinkContext?.docsRoot])
+  }, [editor, fileLinkContext?.path, fileLinkContext?.docsRoot, fileLinkContext?.watchChildTitle])
 
   useEffect(() => {
     if (editor && !editor.isDestroyed) {

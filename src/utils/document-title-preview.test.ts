@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { clearTitlePreviews, documentAbsolutePath, previewDatabaseDocumentTitle, previewDocumentTitle, remapTitlePreviews, subscribeTitlePreviews, titlePreviews, withDocumentTitle } from './document-title-preview.ts'
+import { clearTitlePreviews, documentAbsolutePath, previewDatabaseDocumentTitle, previewDocumentTitle, remapTitlePreviews, subscribeTitlePreviews, titlePreviews, watchChildPageTitle, withDocumentTitle } from './document-title-preview.ts'
 
 test('confirmed titles preserve newer typing and cleanup stays within the workspace', () => {
   previewDocumentTitle('/one/task.md', 'Newer', 'editor')
@@ -81,4 +81,41 @@ test('a failed database title restores the confirmed title before removing its o
     stale('Old')
     assert.equal(titlePreviews()['/database/Old.md'].title, 'Editor input')
   } finally { unsubscribe(); clearTitlePreviews('/database') }
+})
+
+test('child links show the newest preview only while the target is readable and the link is mounted', async () => {
+  const path = '/docs/Life/생활.md'
+  const reads: Array<(title: string) => void> = []
+  const shown: Array<string | undefined> = []
+  const stop = watchChildPageTitle(path, () => new Promise(resolve => reads.push(resolve)), title => shown.push(title))
+  try {
+    previewDocumentTitle(path, '생활패턴', 'editor')
+    assert.deepEqual(shown, [])
+    reads.shift()!('생활')
+    await Promise.resolve()
+    assert.deepEqual(shown, ['생활패턴'])
+    previewDocumentTitle(path, '평일 생활패턴', 'editor')
+    assert.equal(shown.at(-1), '평일 생활패턴')
+    clearTitlePreviews(path)
+    reads.shift()!('저장된 제목')
+    await Promise.resolve()
+    assert.equal(shown.at(-1), '저장된 제목')
+    previewDocumentTitle(path, '새 제목', 'editor')
+    clearTitlePreviews(path)
+    stop()
+    reads.shift()!('늦은 응답')
+    await Promise.resolve()
+    assert.equal(shown.at(-1), '새 제목')
+  } finally { stop(); clearTitlePreviews(path) }
+})
+
+test('child links fall back to the authored label when a target read fails', async () => {
+  const path = '/docs/Life/private.md'
+  const shown: Array<string | undefined> = []
+  const stop = watchChildPageTitle(path, async () => { throw new Error('Forbidden') }, title => shown.push(title))
+  try {
+    await Promise.resolve()
+    previewDocumentTitle(path, 'Private draft', 'editor')
+    assert.deepEqual(shown, [undefined])
+  } finally { stop(); clearTitlePreviews(path) }
 })

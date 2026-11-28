@@ -65,6 +65,39 @@ test('링크 표시는 대상 수정·Docs 설정 변경에 따라 갱신되고 
   } finally { e.destroy() }
 })
 
+test('default child links share live titles across fragments without changing the saved document', () => {
+  const subscriptions: string[] = [], stopped: string[] = []
+  let publish: ((title?: string) => void) | undefined
+  const context = {
+    path: '/project/docs/Life/_Life.md', docsRoot: '/project/docs',
+    watchChildTitle(path: string, show: (title?: string) => void) {
+      subscriptions.push(path)
+      publish = show
+      return () => { stopped.push(path) }
+    },
+  }
+  const child = encodeURIComponent('생활')
+  const target = `${child}/_${child}.md`
+  const editor = new Editor({
+    element: document.createElement('div'),
+    extensions: serverEditorExtensions().map(extension => extension.name === 'link'
+      ? EditorLink.configure({ getFileLinkContext: () => context }) : extension),
+    content: `[생활](${target}) [생활](${target}#morning) [Custom](${target})`,
+  })
+  try {
+    const saved = md(editor)
+    assert.deepEqual(subscriptions, ['/project/docs/Life/생활/_생활.md'])
+    const labels = () => [...editor.view.dom.querySelectorAll('[data-child-page-title]:not([hidden])')].map(label => label.textContent)
+    publish!('생활패턴')
+    assert.deepEqual(labels(), ['생활패턴', '생활패턴'])
+    assert.equal(md(editor), saved)
+    publish!()
+    assert.deepEqual(labels(), [])
+    editor.commands.setContent('No links')
+    assert.deepEqual(stopped, subscriptions)
+  } finally { editor.destroy() }
+})
+
 type Ed = InstanceType<typeof Editor>
 
 function makeEditor(content: string): Ed {

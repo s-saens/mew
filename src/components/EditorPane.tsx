@@ -1,4 +1,5 @@
 import { useWorkspaceApi } from '../api/workspace-api-context'
+import { watchChildPageTitle } from '../utils/document-title-preview'
 import { editorImageUrl } from '../utils/editor-image-url.ts'
 import { PanelCloseButton } from './panel-close-button'
 import { LoadingIndicator, observeEditorViewport, useToast } from '@mew/ui'
@@ -258,6 +259,18 @@ export function EditorPane({
       return fetchFile(file.path, file.project)
     },
   }), [project, file.path, workspace, tabProject, createEditorApi, fetchExternalFile, fetchFile, resourceUrl])
+  const docsRoot = workspace?.docsPath?.replace(/\/$/, '')
+  const watchChildTitle = useMemo(() => {
+    if (docsRoot === undefined) return undefined
+    return (absolute: string, show: (title?: string) => void) => watchChildPageTitle(absolute, async () => {
+      const path = absolute.slice(docsRoot.length + 1)
+      const first = await api.fetchFileAnchorPreview(path, 1, 'docs')
+      // A long frontmatter block can extend beyond the initial file preview.
+      const header = splitFrontmatter(first.content).frontmatter
+      if (header || !first.partial || !/^(?:\uFEFF)?---\r?\n/.test(first.content)) return header?.title
+      return splitFrontmatter((await api.fetchFile(path, 'docs')).content).frontmatter?.title
+    }, show)
+  }, [docsRoot, api])
   const markdownPath = activePath && !loading && !fileLoadFailed && externalAbsolutePath(activePath).endsWith('.md') ? externalAbsolutePath(activePath) : null
   const fields = useMemo(() => markdownPath && activeContent !== undefined
     ? splitFrontmatter(activeContent).frontmatter?.fields
@@ -1119,6 +1132,7 @@ export function EditorPane({
                       fileLinkContext={workspace?.docsPath ? {
                         path: isExternalTabPath(activeTab.path) ? externalAbsolutePath(activeTab.path) : `${project === 'docs' ? workspace.docsPath : project === '.workspace' ? workspace.path : `${workspace.path}/${project}`}/${activeTab.path}`,
                         docsRoot: workspace.docsPath,
+                        watchChildTitle,
                         projectRoot: workspace.path,
                       } : undefined}
                       tree={tree}

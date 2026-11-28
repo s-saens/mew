@@ -1,8 +1,8 @@
 ---
 title: "Name editor subpages inline"
-description: "Records the 2026-10-30 replacement of the /page name dialog with inline entry, IME and cancellation safeguards, caret restoration, isolated browser and static checks, the additional diagram-test fixture blocker, and the scope not applied to production."
+description: "Records the 2026-10-30 replacement of the /page name dialog with inline entry, IME and cancellation safeguards, caret restoration, isolated browser and static checks, the additional diagram-test fixture blocker, and the November 28 fix for stale child-page link labels after renames."
 created: "2026-10-30"
-updated: "2026-10-30"
+updated: "2026-11-28"
 ---
 
 Replaced the Hotview `/page` name dialog with a focused field at the command position. Enter or the check icon creates the child page; Esc or the cancel icon returns to editing. Empty names and IME confirmation do not submit. Navigation or loss of creation access cancels unfinished entry. Current behavior is owned by the [document page contract](../development/document-pages.md) and [Documents feature](../features/projects-files-search/documents-and-document-map-management.md); user actions are documented in the [editor guide](../../../docs/guides/editor.md#basic-editing).
@@ -18,3 +18,11 @@ The additional `server/editor-diagram-ui.test.ts` check did not reach its browse
 `npx tsc -b` passed. Targeted `npx oxlint` completed without errors; existing React warnings in `Editor.tsx` and `EditorPane.tsx` remain. `npm run check:docs` passed with 552 descriptions and no metadata or local-link errors. `git diff --check` passed for the task scope.
 
 No app build, deployment, launcher execution, or server start, stop, or restart was performed. Browser checks used isolated request and collaboration doubles. Physical mobile keyboards and simultaneous remote structural changes remain unverified; the user applies the changes to the running instance.
+
+## November 28, 2026 — Child titles in the parent editor
+
+A child link kept the name inserted by `/page` after a frontmatter title edit. Hotview now reads the accessible target's saved title and listens for local title edits. A structural rename also updates the default link text alongside the destination. The [link display contract](../features/document-code-media-editing/links-file-references-and-attachments.md#scope) and [page rename rules](../development/document-pages.md#change-handling) cover both cases. An old label that already differs from the filename is indistinguishable from an authored alias.
+
+All 48 focused tests passed across the page command, file-link caret, tab navigation, Markdown editing, page operations, and title previews. Isolated Chromium verified the visible and accessible link name on desktop and mobile, navigation to the child and back after another title edit, and preservation of the alias and parent source. The page-command fixture now serves its entry module at one URL so its collaboration checks use a single Yjs instance.
+
+The TypeScript and Vite build passed. Repository lint completed with warnings. The documentation check validated the descriptions and reported 39 link errors outside the three edited pages. Verification used local fixtures and the project build. Deployment and server restart were disabled for this request.
