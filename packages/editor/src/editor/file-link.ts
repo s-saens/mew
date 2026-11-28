@@ -5,7 +5,7 @@ import { getMarkRange } from '@tiptap/core'
 import { Plugin, TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import { DOMSerializer, type Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { DOMSerializer, type MarkType, type Node as ProseMirrorNode, type ResolvedPos } from '@tiptap/pm/model'
 import { documentPageLinkLabel } from '../../../../shared/document-pages.ts'
 import { childPageLinkContent, childPageLinkTitles, showChildTitle, type WatchChildTitle } from './child-page-link-titles.ts'
 import { isExternalHref, resolveRelativePath } from '../utils/fuzzy.ts'
@@ -38,8 +38,35 @@ function fileLinkRanges(doc: ProseMirrorNode, name: string) {
   return ranges
 }
 
-function placeFileLinkCaret(view: EditorView) {
-  if (view.composing || !view.hasFocus() || !view.state.selection.empty) return false
+function adjacentFileLink($pos: ResolvedPos, backward: boolean, type: MarkType) {
+  const node = backward ? $pos.nodeBefore : $pos.nodeAfter
+  const link = node?.marks.find(mark => mark.type === type)
+  if (!link || !isFileLinkHref(link.attrs.href ?? '')) return
+  return getMarkRange(backward ? $pos.doc.resolve($pos.pos - 1) : $pos, type, link.attrs)
+}
+
+function nativeCaretSlot(view: EditorView) {
+  const selection = view.dom.ownerDocument.getSelection()
+  if (!selection?.isCollapsed) return null
+  const focus = selection.focusNode
+  const element = focus?.nodeType === 3 ? focus.parentElement : focus as typeof view.dom | null
+  const slot = element?.closest?.('.mew-file-link-caret')
+  return slot && view.dom.contains(slot) ? slot : null
+}
+
+function syncFileLinkSelection(view: EditorView, type: MarkType) {
+  if (view.composing) return
+  const slot = nativeCaretSlot(view)
+  if (!slot) return
+  const pos = view.posAtDOM(slot, 0)
+  const { doc, selection } = view.state
+  if (selection.head !== pos || !selection.empty) {
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, pos)).removeStoredMark(type))
+  }
+}
+
+function placeFileLinkCaret(view: EditorView, collapseSelection = false) {
+  if (view.composing || !view.hasFocus() || (!view.state.selection.empty && !collapseSelection)) return false
   const pos = view.state.selection.head
   for (const slot of view.dom.querySelectorAll('.mew-file-link-caret')) {
     if (view.posAtDOM(slot, 0) !== pos) continue
@@ -53,6 +80,38 @@ function placeFileLinkCaret(view: EditorView) {
     return true
   }
   return false
+}
+
+function fileLinkLineBoundary(view: EditorView, key: string, type: MarkType) {
+  const { selection } = view.state
+  const native = view.dom.ownerDocument.getSelection()
+  if (!native?.modify || !native.focusNode || !view.dom.contains(native.focusNode)
+    || !fileLinkRanges(selection.$head.parent, type.name).length) return
+
+  // A selection can end inside a noneditable label. Start from its caret slot
+  // so the browser measures the rendered line, including soft wraps.
+  if (!native.isCollapsed && !placeFileLinkCaret(view, true)) native.collapse(native.focusNode, native.focusOffset)
+  native.modify('move', key === 'End' ? 'forward' : 'backward', 'lineboundary')
+  if (native.focusNode && view.dom.contains(native.focusNode)) return view.posAtDOM(native.focusNode, native.focusOffset)
+}
+
+function fileLinkArrowTarget(view: EditorView, backward: boolean, extend: boolean, type: MarkType) {
+  const { selection, doc } = view.state
+  if (!selection.empty && !extend) return
+  const { $head } = selection
+  let range = adjacentFileLink($head, backward, type)
+  if (!range) {
+    // A single unmarked space between chips belongs to the visual gap.
+    const adjacent = backward ? $head.nodeBefore : $head.nodeAfter
+    if (adjacent?.text === ' ' && !adjacent.marks.length && adjacentFileLink($head, !backward, type)) {
+      range = adjacentFileLink(doc.resolve($head.pos + (backward ? -1 : 1)), backward, type)
+    }
+  }
+  if (range) return backward ? range.from : range.to
+
+  // Skip the widget's own text when the next character is ordinary prose.
+  const slot = nativeCaretSlot(view)
+  if (slot?.firstChild && !extend) view.dom.ownerDocument.getSelection()?.collapse(slot.firstChild, backward ? 0 : 1)
 }
 
 function normalizePath(path: string): string {
@@ -117,12 +176,9 @@ export const EditorLink = Link.extend<LinkOptions & { getFileLinkContext: () => 
     let virtualPlugin: Plugin<VirtualBlocksState> | null | undefined
     let decorations = DecorationSet.empty
     const deleteLink = (view: EditorView, backward: boolean) => {
-      const { selection, doc } = view.state
+      const { selection } = view.state
       if (!view.editable || !selection.empty) return false
-      const adjacent = backward ? selection.$from.nodeBefore : selection.$from.nodeAfter
-      const link = adjacent?.marks.find((mark) => mark.type === this.type)
-      if (!link || !isFileLinkHref(link.attrs.href ?? '')) return false
-      const range = getMarkRange(doc.resolve(backward ? selection.from - 1 : selection.from), this.type, link.attrs)
+      const range = adjacentFileLink(selection.$from, backward, this.type)
       if (!range) return false
       view.dispatch(view.state.tr.delete(range.from, range.to))
       return true
@@ -204,9 +260,8 @@ export const EditorLink = Link.extend<LinkOptions & { getFileLinkContext: () => 
                 const slot = view.dom.ownerDocument.createElement('span')
                 slot.className = 'mew-file-link-caret'
                 slot.textContent = '\u200b'
-                slot.style.display = 'inline-block'
-                slot.style.width = '5px'
-                // ignoreSelection preserves this native caret through selectionchange.
+                // An inline-block would trap native line navigation inside the slot.
+                slot.style.paddingInlineEnd = '5px'
                 return slot
               }, { side, marks: [], raw: true, ignoreSelection: true, key: `file-link-caret:${range.from}:${range.to}:${side}` }))))
             return decorations
@@ -221,34 +276,38 @@ export const EditorLink = Link.extend<LinkOptions & { getFileLinkContext: () => 
             return placeFileLinkCaret(view)
           },
           handleKeyDown: (view, event) => {
-            if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !event.altKey && !event.ctrlKey && !event.metaKey) {
-              const { selection, doc } = view.state
-              if (!(selection instanceof TextSelection) || (!selection.empty && !event.shiftKey)) return false
-              const backward = event.key === 'ArrowLeft'
-              const adjacent = backward ? selection.$head.nodeBefore : selection.$head.nodeAfter
-              const link = adjacent?.marks.find(mark => mark.type === this.type)
-              if (!link || !isFileLinkHref(link.attrs.href ?? '')) return false
-              const range = getMarkRange(doc.resolve(backward ? selection.head - 1 : selection.head), this.type, link.attrs)
-              if (!range) return false
-              const next = backward ? range.from : range.to
-              view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, event.shiftKey ? selection.anchor : next, next)).removeStoredMark(this.type).scrollIntoView())
-              if (!event.shiftKey) {
-                placeFileLinkCaret(view)
-              }
-              return true
-            }
-            if (event.key !== 'Backspace' && event.key !== 'Delete') return false
-            return deleteLink(view, event.key === 'Backspace')
+            // Key repeat can arrive before keyup synchronizes a native move.
+            syncFileLinkSelection(view, this.type)
+            const { key, shiftKey } = event
+            if (key === 'Backspace' || key === 'Delete') return deleteLink(view, key === 'Backspace')
+            if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing || view.composing) return false
+            const { doc, selection } = view.state
+            if (!(selection instanceof TextSelection)) return false
+            let head: number | undefined
+            if (key === 'ArrowLeft' || key === 'ArrowRight') head = fileLinkArrowTarget(view, key === 'ArrowLeft', shiftKey, this.type)
+            if (key === 'Home' || key === 'End') head = fileLinkLineBoundary(view, key, this.type)
+            if (head === undefined) return false
+
+            // Commit the browser and model positions together so immediate typing
+            // uses the new boundary before the asynchronous selectionchange event.
+            view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, shiftKey ? selection.anchor : head, head))
+              .removeStoredMark(this.type).scrollIntoView())
+            if (!shiftKey) placeFileLinkCaret(view)
+            return true
           },
           handleDOMEvents: {
+            keyup: (view, event) => {
+              // A native arrow move from another line can enter an ignored widget
+              // without ProseMirror seeing the new selection.
+              if (event.key.startsWith('Arrow') || event.key === 'Home' || event.key === 'End') {
+                syncFileLinkSelection(view, this.type)
+              }
+              return false
+            },
             compositionstart: view => {
               if (!view.editable || !view.state.selection.empty) return false
-              const native = view.dom.ownerDocument.getSelection()
-              const focus = native?.focusNode
-              const element = focus?.nodeType === 3 ? focus.parentElement : focus?.nodeType === 1 ? focus as typeof view.dom : null
-              const slot = element?.closest('.mew-file-link-caret')
-              if (!native?.isCollapsed || !slot || !view.dom.contains(slot)
-                || view.posAtDOM(slot, 0) !== view.state.selection.head) return false
+              const slot = nativeCaretSlot(view)
+              if (!slot || view.posAtDOM(slot, 0) !== view.state.selection.head) return false
               // Explicit stored marks let ProseMirror start composition outside ignored widget DOM.
               startingComposition = true
               queueMicrotask(() => { startingComposition = false })
@@ -260,12 +319,8 @@ export const EditorLink = Link.extend<LinkOptions & { getFileLinkContext: () => 
               const input = event as { inputType?: string; data?: string | null; isComposing?: boolean; cancelable?: boolean }
               if (input.inputType === 'insertText' && input.data && input.cancelable
                 && !input.isComposing && !view.composing && view.editable && view.state.selection.empty) {
-                const native = view.dom.ownerDocument.getSelection()
-                const focus = native?.focusNode
-                const element = focus?.nodeType === 3 ? focus.parentElement : focus?.nodeType === 1 ? focus as typeof view.dom : null
-                const slot = element?.closest('.mew-file-link-caret')
-                if (native?.isCollapsed && slot && view.dom.contains(slot)
-                  && view.posAtDOM(slot, 0) === view.state.selection.head) {
+                const slot = nativeCaretSlot(view)
+                if (slot && view.posAtDOM(slot, 0) === view.state.selection.head) {
                   // Widget DOM mutations are ignored by ProseMirror, so commit
                   // ordinary text at the model boundary before the browser edits it.
                   event.preventDefault()

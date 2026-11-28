@@ -1,6 +1,6 @@
 ---
 title: "Name editor subpages inline"
-description: "Records /page title entry inside the child-page link, the original inline name field, IME and cancellation safeguards, caret restoration, isolated browser and static checks, the additional diagram-test fixture blocker, and the November 28 fix for stale child-page link labels after renames."
+description: "Records /page title entry inside the child-page link, the original inline name field, IME and cancellation safeguards, caret restoration, isolated browser and static checks, the additional diagram-test fixture blocker, and the November 28 fixes for stale child-page titles and keyboard navigation across adjacent links."
 created: "2026-10-30"
 updated: "2026-11-28"
 ---
@@ -32,3 +32,13 @@ The TypeScript and Vite build passed. Repository lint completed with warnings. T
 The former name field and its two buttons occupied more space than the link they created. The draft now uses the saved link’s bent arrow, typography, padding, and border. The title receives focus and grows with the text up to the available width. Enter creates the page and Esc cancels. See [inline child page creation](../development/document-pages.md#inline-child-page-creation).
 
 The page-command test passed in isolated Chromium at 1100px and 390px with collaboration enabled and disabled. It compared the arrow and width before and after creation and checked long titles, Korean IME confirmation, cancellation, and parent edits. The file-link caret test and 21 slash-menu and document-page tests passed. The project build passed and lint completed with warnings. The documentation check validated all wiki descriptions and reported 39 broken links outside the edited pages. Verification used simulated mobile input and local fixtures.
+
+## November 28, 2026 — Move the caret across child-page links
+
+On a line of child-page links, Left and Right could take two presses to cross one item, and End could leave the caret short of the last item. The [file link contract](../features/document-code-media-editing/links-file-references-and-attachments.md#implementation-details) now specifies one step per link and the final caret position for End.
+
+The caret browser test passed for both adjacent links and links separated by a space. It checked entry from the previous line with Down, the visible caret and model position after each Left and Right press, Home, End, Shift+End selection, and insertion after the last link. A wrapped row in a narrow viewport confirmed that End stops on the current visual line. The 26 file-link and Markdown model tests passed. The page-command and gutter browser tests also passed on rerun.
+
+All ten desktop file-link composition cases passed in the IME browser suite. Its mobile setup still waits for the keyboard button removed by [ADR 0098](../decisions/0098-native-mobile-editor-keyboard.md), so 21 mobile cases timed out before composition began. A temporary run using the current body-tap gesture passed all 11 focused mobile cases in 390px touch Chromium, covering Korean input on either side of five links and cancellation followed by another composition.
+
+The TypeScript and Vite build passed. The documentation check validated 802 descriptions and found 39 existing missing links outside the edited documents. Verification used local fixtures in Chromium. The changes were not deployed.

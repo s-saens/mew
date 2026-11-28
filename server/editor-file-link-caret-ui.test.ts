@@ -2,21 +2,131 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import type { Editor as TiptapEditor } from '@tiptap/core'
+import type { Locator, Page } from 'playwright-core'
 import { build } from 'rolldown'
 import { connectTestBrowser } from './test-browser.ts'
 
-test('file link arrow navigation keeps a visible caret after selectionchange on desktop and mobile', { timeout: 30_000 }, async () => {
+const childLabels = ['생활', '식단', '운동', '취미']
+const childLinks = childLabels.map(name => `[${name}](${encodeURIComponent(name)}.md)`)
+
+const rowBody = (separator: string, suffix = '') => 'Previous paragraph\n\n' + childLinks.join(separator) + suffix + '\n\nNext paragraph\n'
+
+function afterSelectionChange(editor: Locator) {
+  return editor.evaluate(el => new Promise(resolve => {
+    const win = el.ownerDocument.defaultView!
+    win.requestAnimationFrame(() => win.requestAnimationFrame(resolve))
+  }))
+}
+
+async function assertChildLinkBoundary(editor: Locator, crossed: number, beforeWrap = false) {
+  await afterSelectionChange(editor)
+  const caret = await editor.evaluate((el, { crossed, beforeWrap }) => {
+    const selection = el.ownerDocument.getSelection()!
+    const range = selection.getRangeAt(0).getBoundingClientRect()
+    const links = [...el.querySelectorAll('a[data-file-link-kind="subdocument"]')]
+    const view = (el as typeof el & { editor: TiptapEditor }).editor.view
+    const boundaries = links.map(link => {
+      const source = link.firstElementChild!
+      const from = view.posAtDOM(source, 0)
+      return { from, to: from + source.textContent!.length }
+    })
+    const head = view.state.selection.head
+    const previous = links[crossed - 1]?.getBoundingClientRect()
+    const next = links[crossed]?.getBoundingClientRect()
+    const rowLink = (beforeWrap ? previous : next ?? previous)!
+    return {
+      visible: selection.isCollapsed && range.height > 0,
+      modelBoundary: view.state.selection.empty && head >= (boundaries[crossed - 1]?.to ?? boundaries[0].from)
+        && head <= (boundaries[crossed]?.from ?? boundaries.at(-1)!.to),
+      x: range.x, left: previous?.right, right: beforeWrap ? undefined : next?.left,
+      onRow: range.top < rowLink.bottom && range.bottom > rowLink.top,
+    }
+  }, { crossed, beforeWrap })
+  assert.ok(caret.modelBoundary, `document selection at child link boundary ${crossed}`)
+  assert.ok(caret.visible && caret.onRow, `visible caret on the child link row at boundary ${crossed}`)
+  if (caret.left !== undefined) assert.ok(caret.x >= caret.left - 1, `caret after child link ${crossed}`)
+  if (caret.right !== undefined) assert.ok(caret.x <= caret.right + 1, `caret before child link ${crossed + 1}`)
+}
+
+async function clickBeforeFirstChild(page: Page, editor: Locator) {
+  const first = await editor.getByRole('link', { name: '생활패턴', exact: true }).boundingBox()
+  assert.ok(first)
+  await page.mouse.click(first.x - 2, first.y + first.height / 2)
+}
+
+async function checkChildLinkRow(page: Page, button: string, separator: string) {
+  await page.getByRole('button', { name: button, exact: true }).click()
+  const editor = page.locator('.tiptap')
+  await editor.getByRole('link', { name: '생활패턴', exact: true }).waitFor()
+  await clickBeforeFirstChild(page, editor)
+  await assertChildLinkBoundary(editor, 0)
+  await page.keyboard.press('End')
+  await assertChildLinkBoundary(editor, childLinks.length)
+  await page.keyboard.press('Home')
+  await assertChildLinkBoundary(editor, 0)
+  await page.keyboard.press('Shift+End')
+  await afterSelectionChange(editor)
+  const selectedText = await editor.evaluate(el => {
+    const { doc, selection } = (el as typeof el & { editor: TiptapEditor }).editor.state
+    return doc.textBetween(selection.from, selection.to)
+  })
+  assert.equal(selectedText, childLabels.join(separator))
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowDown')
+  await assertChildLinkBoundary(editor, 0)
+  for (let crossed = 1; crossed <= childLinks.length; crossed++) {
+    await page.keyboard.press('ArrowRight')
+    await assertChildLinkBoundary(editor, crossed)
+  }
+  for (let crossed = childLinks.length - 1; crossed >= 0; crossed--) {
+    await page.keyboard.press('ArrowLeft')
+    await assertChildLinkBoundary(editor, crossed)
+  }
+  await page.keyboard.press('End')
+  await page.keyboard.insertText('!')
+  await page.waitForFunction('window.value.includes(")!")', undefined, { timeout: 3000 })
+  assert.equal(await page.evaluate('window.value'), rowBody(separator, '!'))
+}
+
+async function checkWrappedChildLinkRow(page: Page) {
+  await page.getByRole('button', { name: 'Spaced children', exact: true }).click()
+  const editor = page.locator('.tiptap')
+  await editor.getByRole('link', { name: '생활패턴', exact: true }).waitFor()
+  const row = editor.locator('p:has(a[data-file-link])')
+  const width = await row.evaluate(el =>
+    el.querySelectorAll('a')[1].getBoundingClientRect().right - el.getBoundingClientRect().left)
+  const style = await page.addStyleTag({ content: `.tiptap > p:has(a[data-file-link]) { max-width: ${width + 25}px; }` })
+  const wrapped = await row.evaluate(el => {
+    const [, second, third] = el.querySelectorAll('a')
+    return second.getBoundingClientRect().bottom < third.getBoundingClientRect().top
+  })
+  assert.ok(wrapped, 'the third child link wraps below the second')
+  await clickBeforeFirstChild(page, editor)
+  await page.keyboard.press('End')
+  await assertChildLinkBoundary(editor, 2, true)
+  await style.evaluate(el => (el as unknown as { remove(): void }).remove())
+}
+
+test('file link keyboard navigation keeps the visible caret and insertion point together on desktop and mobile', { timeout: 30_000 }, async () => {
   const content = '[문서홈](./home.md)\n\n앞 [문서홈](./home.md) 뒤\n\n[첫 문서](./one.md)[둘째 문서](./two.md)'
   const source = `
 import React from ${JSON.stringify(import.meta.resolve('react'))};
 import {createRoot} from ${JSON.stringify(import.meta.resolve('react-dom/client'))};
 import {Editor} from ${JSON.stringify(new URL('../packages/editor/src/Editor.tsx', import.meta.url).pathname)};
 const api={db:{},fetchFile:async()=>({content:''}),fetchLinkPreview:async()=>({title:null,description:null})};
+const fileLinkContext={path:'/docs/Life/_Life.md',docsRoot:'/docs',watchChildTitle(path,show){
+  if (path.endsWith('/생활.md')) show('생활패턴');
+  return ()=>{};
+}};
 function Fixture(){
   const [value,setValue]=React.useState(${JSON.stringify(content)});
   window.value=value;
   return <><button onClick={()=>setValue(${JSON.stringify(content)})}>Reset</button>
-    <div style={{height:600}}><Editor value={value} onChange={setValue} api={api} path="fixture.md"/></div></>;
+    <button onClick={()=>setValue(${JSON.stringify(rowBody(''))})}>Adjacent children</button>
+    <button onClick={()=>setValue(${JSON.stringify(rowBody(' '))})}>Spaced children</button>
+    <div style={{height:600}}><Editor fileLinkContext={fileLinkContext} value={value} onChange={setValue} api={api} path="fixture.md"/></div></>;
 }
 createRoot(document.getElementById('root')).render(<Fixture/>);`
   const styles: string[] = []
@@ -43,6 +153,12 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
         ? { contentType: 'text/javascript', body: chunk.code }
         : { contentType: 'text/html', body: `<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${styles.join('\n')}</style><div id="root"></div><script type="module" src="/app.js"></script></html>` }))
       await page.goto('http://mew-caret.test/')
+      if (viewport.width === 1280) {
+        await checkChildLinkRow(page, 'Adjacent children', '')
+        await checkChildLinkRow(page, 'Spaced children', ' ')
+      } else {
+        await checkWrappedChildLinkRow(page)
+      }
       for (const index of [0, 1, 2, 3]) {
         for (const direction of ['left', 'right']) {
           await page.getByRole('button', { name: 'Reset', exact: true }).click()
@@ -75,7 +191,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
           const forwardKey = direction === 'left' ? 'ArrowLeft' : 'ArrowRight'
           for (const key of [forwardKey, direction === 'left' ? 'ArrowRight' : 'ArrowLeft', forwardKey]) {
             await page.keyboard.press(key)
-            await link.evaluate(el => new Promise(resolve => el.ownerDocument.defaultView!.requestAnimationFrame(() => el.ownerDocument.defaultView!.requestAnimationFrame(resolve))))
+            await afterSelectionChange(link)
             const caret = await link.evaluate(el => {
               const selection = el.ownerDocument.getSelection()!
               const node = selection.focusNode!
@@ -88,7 +204,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
             assert.equal(caret.collapsed, true)
             assert.equal(caret.insideLink, false, `${viewport.width}px link ${index} after ${key}`)
             assert.ok(caret.height > 0, `visible caret after ${key}`)
-            assert.ok(key === 'ArrowLeft' ? caret.x <= caret.left : caret.x >= caret.right, `caret crosses the whole link after ${key}`)
+            assert.ok(key === 'ArrowLeft' ? caret.x <= caret.left : caret.x >= caret.right, `${viewport.width}px link ${index} crosses to the correct side after ${key}`)
           }
           const label = await link.textContent()
           const href = await link.getAttribute('href')
