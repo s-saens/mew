@@ -1,9 +1,9 @@
 ---
 title: "Multi-project mode"
-description: "Optional desktop multi-project mode with independent compact workspaces, movement, resizing, shared controls, project selection, and lifecycle and error recovery. Covers shared notes, linked page body saves and the single-project requirement for database tools and properties."
+description: "Optional desktop multi-project mode with independent compact workspaces, movement, resizing, shared controls, project selection, and lifecycle and error recovery. Covers shared notes, read-only embedded database views, and linked-page body saves."
 status: implemented
 created: "2026-11-06"
-updated: "2026-11-25"
+updated: "2026-11-28"
 ---
 
 # Multi-project mode
@@ -80,7 +80,7 @@ These choices fill gaps in the visual references and keep geometry independent o
 
 ## Current limitation
 
-Multi-project panels can save body edits to existing database-linked pages. These saves preserve the page's current properties and linkage. Use single-project mode to edit linked-page properties or work with the database itself. See the [scoped workspace contract](../../development/workspace-sessions.md#current-postgres-restriction) for request behavior and conflict handling.
+A project panel can display a read-only snapshot of a database referenced by a saved Markdown document. Open the document in Hotview or follow its database block in Plain. Use single-project mode to browse the catalog, edit the table or linked-page properties, or receive live database updates. Body edits to an existing linked page save in the panel and preserve its current properties and linkage. The [scoped workspace contract](../../development/workspace-sessions.md#current-postgres-restriction) defines permissions for current and legacy databases.
 
 Automated browser fixtures establish the recorded local behavior; they do not establish live agent-provider execution, physical-device IME behavior, or production Mewlink recovery. The [work record](../../work/multi-project-mode.md) lists those limits separately from passing checks.
 
@@ -96,5 +96,6 @@ Automated browser fixtures establish the recorded local behavior; they do not es
 8. Desktop compact panels work with mouse, touch, external keyboards, IME, and accessible labels. Actual mobile layout and its restoration remain independent.
 9. Reload, remote reconnect, permission changes, project deletion, corrupt local layout data, and failed saves have explicit recovery paths. Local and Mewlink transports preserve the same project boundary.
 10. Body edits to linked row pages save in their panel's actual working root and preserve newer properties. A changed binding or conflicting body edit triggers save conflict recovery.
+11. Opening a saved database block reads the authorized table for that panel. A copied block in another root cannot open a table bound to the original root.
 
 Implementation evidence belongs in the [work record](../../work/multi-project-mode.md). These criteria are requirements, not claims of passing checks.

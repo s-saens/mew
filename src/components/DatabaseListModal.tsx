@@ -9,13 +9,14 @@ import { PanelCloseButton } from './panel-close-button'
 import { dbApi, getProject } from '../api/client'
 import { useI18n } from '../i18n'
 
-export function DatabaseListModal({ onClose, onOpenPage, api = dbApi, project = getProject(), initialDbId, readonly = false }: {
+export function DatabaseListModal({ onClose, onOpenPage, api = dbApi, project = getProject(), initialDbId, readonly = false, showCatalog = true }: {
   onClose: () => void
   onOpenPage?: EditorOpenLink
   api?: EditorDbApi
   project?: string
   initialDbId?: string
   readonly?: boolean
+  showCatalog?: boolean
 }) {
   const { t } = useI18n()
   const titleId = useId()
@@ -24,6 +25,7 @@ export function DatabaseListModal({ onClose, onOpenPage, api = dbApi, project = 
   const [selected, setSelected] = useState<string | null>(initialDbId ?? null)
 
   useEffect(() => {
+    if (!showCatalog) return
     let cancelled = false
     api
       .list()
@@ -38,7 +40,7 @@ export function DatabaseListModal({ onClose, onOpenPage, api = dbApi, project = 
     return () => {
       cancelled = true
     }
-  }, [api, t])
+  }, [api, t, showCatalog])
 
   const references = items?.find(item => item.id === selected)?.references ?? []
 
@@ -52,7 +54,7 @@ export function DatabaseListModal({ onClose, onOpenPage, api = dbApi, project = 
       </header>
       <div className="flex min-h-0 flex-1">
         {/* 왼쪽: DB 목록 */}
-        <div className="flex w-28 shrink-0 flex-col border-r border-edge sm:w-56">
+        {showCatalog && <div className="flex w-28 shrink-0 flex-col border-r border-edge sm:w-56">
           <div className="flex-1 overflow-y-auto">
             {error ? (
               <div className="select-text px-3 py-4 text-center text-xs text-danger-strong">{error}</div>
@@ -79,20 +81,20 @@ export function DatabaseListModal({ onClose, onOpenPage, api = dbApi, project = 
               ))
             )}
           </div>
-        </div>
+        </div>}
 
         {/* 오른쪽: 선택한 DB */}
         <div className="min-w-0 flex-1 overflow-auto p-3">
           {selected ? (
             <>
-              <section aria-label={uiText('데이터베이스 참조')} className="mb-3 border-b border-edge pb-2 text-xs">
+              {showCatalog && <section aria-label={uiText('데이터베이스 참조')} className="mb-3 border-b border-edge pb-2 text-xs">
                 <h3 className="mb-1 font-medium text-ink-secondary">{uiText('데이터베이스 참조')} ({references.length})</h3>
                 {references.length ? <ul className="space-y-1 text-ink-secondary">
                   {references.map((reference, index) => <li key={JSON.stringify([reference.project, reference.path, reference.line, index])} className="break-all select-text">
                     <span>{reference.project}</span> / <span>{reference.path}</span> : <span>{uiText('줄')} {reference.line}</span>
                   </li>)}
                 </ul> : <p className="text-ink-muted">{uiText('항목 없음')}</p>}
-              </section>
+              </section>}
               <DatabasePanel key={selected} api={api} dbId={selected} readonly={readonly && selected === initialDbId} onOpenPage={(path, options) => { onClose(); onOpenPage?.(path, options) }} />
             </>
           ) : (

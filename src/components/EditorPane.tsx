@@ -1249,7 +1249,7 @@ export function EditorPane({
           <span className="sr-only">{t('common.loading')}</span>
         </div>}
         {databasePopup && <DatabaseListModal api={databasePopup.api} project={databasePopup.project}
-          initialDbId={databasePopup.id} readonly={databasePopup.readonly}
+          initialDbId={databasePopup.id} readonly={databasePopup.readonly} showCatalog={!api.scope}
           onClose={() => setDatabasePopup(null)} onOpenPage={databasePopup.onOpenPage} />}
       </DockInlineBody>
       {commentToast}

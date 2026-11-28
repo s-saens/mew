@@ -55,7 +55,7 @@ Multi-project mode starts with the current project in one narrow, full-height pa
 - Click **X** in the project header to close that project panel. Running agent and terminal sessions continue; closing a panel does not stop them or remove the project from My projects.
 - Return to single-project mode to work on the active project with the existing desktop layout. Returning to multi-project mode restores its panels and arrangement. Mode and layout are remembered separately in this browser for your account. Phones continue to show one workspace.
 
-You can edit and save the body of an existing linked database page from a multi-project panel. Switch to single-project mode to edit the page's properties or use database tools. [Opening rows as subpages](database.md#opening-rows-as-subpages)
+A multi-project panel can display a read-only database in a saved document and save edits to a linked row page’s body. Switch to single-project mode to edit table data or row properties. [Viewing an embedded database](database.md#viewing-a-database-in-multi-project-mode) · [Opening rows as subpages](database.md#opening-rows-as-subpages)
 
 ### Switch and organize My projects
 

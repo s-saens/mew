@@ -24,19 +24,22 @@ test('Plain DB links open scoped dialogs with shared blur, preserve source and r
   const source = `import React from 'react';import {createRoot} from 'react-dom/client';
 import {EditorPane} from '${root}/src/components/EditorPane.tsx';
 import {DatabaseListModal} from '${root}/src/components/DatabaseListModal.tsx';
-import {createEditorApi} from '${root}/src/api/client.ts';
+import {createEditorApi,createWorkspaceClient,workspaceClient} from '${root}/src/api/client.ts';
+import {WorkspaceApiProvider} from '${root}/src/api/workspace-api-context.tsx';
 import {I18nProvider} from '${root}/src/i18n.tsx';
 import {applyThemePalette,THEME_PRESETS} from '${root}/src/utils/theme-color.ts';
 localStorage.setItem('mew:locale','ko');applyThemePalette(THEME_PRESETS.find(p=>p.id===new URL(location.href).searchParams.get('theme')).palette);
 const noop=()=>{},api=createEditorApi('docs').db;
+const scopedView=new URL(location.href).searchParams.get('scopedView');
+const client=scopedView?createWorkspaceClient({workspacePath:'/projects/board',projectPath:'/projects/board'}):workspaceClient;
 const callbacks=Object.fromEntries(['registerHandle','registerElement','registerTabBar','onFocus','onActivate','onPin','onCloseTab','onReorder','onOpenHistory','onSetTocOpen','onOpenSidebar','onTabDragMove','onTabDrop','onSetViewMode'].map(k=>[k,noop]));
 function Fixture(){const [value,setValue]=React.useState(${JSON.stringify(content)}),[list,setList]=React.useState(false),[guest,setGuest]=React.useState(false);
 window.saved=value;window.setGuest=setGuest;
 return <div className="mew-workspace flex h-dvh flex-col"><button onClick={()=>setList(true)}>Open list</button><EditorPane {...callbacks}
-pane={{id:'fixture',activePath:'mew:file:docs/db.md',tabs:[{path:'mew:file:docs/db.md',content:value,viewMode:'plain',editable:true,preview:false}]}}
+pane={{id:'fixture',activePath:'mew:file:docs/db.md',tabs:[{path:'mew:file:docs/db.md',content:value,viewMode:scopedView??'plain',editable:true,preview:false}]}}
 onChangeContent={(_,v)=>setValue(v)} onOpenLink={p=>window.opened=p} role={guest?'guest':'owner'} authEmail="owner@example.test" project=".workspace" tree={[]} presence={{}} focused isGuest={guest} canCollaborate={false} showSidebarButton={false} tocOpen={false} dropZone={null}/>
 {list&&<DatabaseListModal api={api} project="docs" onClose={()=>setList(false)}/>}</div>}
-createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
+createRoot(document.getElementById('root')).render(<I18nProvider><WorkspaceApiProvider client={client}><Fixture/></WorkspaceApiProvider></I18nProvider>);`
   const candidates = [source], styles: string[] = []
   const bundle = await build({ input: 'virtual:database-links.tsx', write: false, platform: 'browser', output: { format: 'esm', codeSplitting: false },
     transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } },
@@ -55,12 +58,15 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       const page = await browser.newPage({ viewport: { width, height: 844 }, isMobile: width < 500, hasTouch: width < 500 })
       page.setDefaultTimeout(5000)
       const errors: string[] = [], reads: string[] = [], writes: { project: string; value: string }[] = []
+      const scopedReads: URL[] = []
       page.on('pageerror', error => errors.push(error.message))
       const views = [first, second].map((id, index) => ({ id, title: index ? 'Reference DB' : 'Clicked DB', kind: 'managed', editable: true,
         columns: [{ id: 'title', name: '제목', type: 'text', primary: true }], rows: [{ id: 'row', pos: 0, cells: { title: 'Original cell' } }] }))
       await page.routeWebSocket('**/api/db/ws', () => {})
       await page.route('http://mew-db-links.test/**', route => {
         const url = new URL(route.request().url())
+        const scoped = url.searchParams.has('mewWorkspacePath')
+        if (scoped && url.pathname.startsWith('/api/db')) scopedReads.push(url)
         if (url.pathname === '/api/db') { reads.push(url.searchParams.get('project')!); return route.fulfill({ json: views.toReversed() }) }
         if (url.pathname.startsWith('/api/db/')) {
           if (route.request().method() === 'PATCH') {
@@ -69,7 +75,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
           }
           reads.push(url.searchParams.get('project')!)
           const view = views.find(view => url.pathname === `/api/db/${view.id}`)
-          return route.fulfill(view ? { json: view } : { status: 404, json: { error: 'Database not found' } })
+          return route.fulfill(view ? { json: { ...view, editable: !scoped } } : { status: 404, json: { error: 'Database not found' } })
         }
         if (url.pathname.startsWith('/api/')) return route.fulfill({ json: {} })
         return route.fulfill(url.pathname === '/app.js' ? { contentType: 'text/javascript', body: code }
@@ -126,6 +132,23 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await page.evaluate('window.saved'), content)
       await page.evaluate('window.setGuest(true)')
       await page.locator('[data-database-link]').first().waitFor({ state: 'detached' })
+      if (width === 1100 && theme === 'midnight') {
+        for (const mode of ['plain', 'hotview']) {
+          await page.goto(`http://mew-db-links.test/?theme=${theme}&scopedView=${mode}`)
+          if (mode === 'plain') await link.click({ modifiers: ['Control'], position: { x: 120, y: 8 } })
+          const surface = mode === 'plain' ? dialog : page.locator('[data-db-surface]').first()
+          await surface.getByText('Clicked DB', { exact: true }).waitFor()
+          await surface.getByText('Original cell', { exact: true }).waitFor()
+          assert.equal(await surface.getByRole('textbox', { name: '제목', exact: true }).count(), 0)
+        }
+        assert.ok(scopedReads.length >= 2)
+        for (const url of scopedReads) {
+          assert.ok(url.pathname.startsWith('/api/db/'), 'scoped document views do not list the catalog')
+          assert.equal(url.searchParams.get('project'), 'docs')
+          assert.equal(url.searchParams.get('documentPath'), 'db.md')
+          assert.equal(url.searchParams.get('mewWorkspacePath'), '/projects/board')
+        }
+      }
       assert.deepEqual(errors, [])
       await page.close()
     }

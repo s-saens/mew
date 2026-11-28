@@ -1,9 +1,9 @@
 ---
 title: "0152 — Compose multi-project workspaces from scoped sessions"
-description: "Accepts one application shell with immutable workspace clients, root-scoped state and subscriptions, and explicit compact presentation for optional multi-project mode. Records compatibility, Postgres isolation limits, the follow-up decision to allow linked-page body edits, and local integration evidence."
+description: "Accepts one application shell with immutable workspace clients, root-scoped state and subscriptions, and explicit compact presentation for optional multi-project mode. Records compatibility, Postgres isolation limits, the follow-up decision to allow linked-page body edits, and local integration evidence. ADR 0223 supersedes the initial restriction on viewing embedded databases."
 status: accepted
 created: "2026-11-06"
-updated: "2026-11-23"
+updated: "2026-11-28"
 ---
 
 ## Context
@@ -58,7 +58,7 @@ Store board descriptors and geometry separately from the existing single-project
 
 ### Compatibility and incomplete boundaries
 
-Explicit Postgres access is currently blocked because the shared pool/catalog has not completed its root-isolation migration. Root-keyed DB events do not establish catalog isolation. The [current Postgres restriction](../development/workspace-sessions.md#current-postgres-restriction) specifies HTTP, socket, Markdown-save, and generic filesystem behavior. The legacy database path remains available under its existing contract.
+The initial decision blocked explicit Postgres access while the shared pool and catalog lacked root isolation. [ADR 0223](0223-scoped-database-snapshots.md) later permitted read-only snapshots for saved database blocks. Root-keyed DB events do not establish catalog isolation. The [current Postgres restriction](../development/workspace-sessions.md#current-postgres-restriction) specifies HTTP, socket, Markdown-save, and generic filesystem behavior. The legacy database path remains available under its existing contract.
 
 Keep editor and session ownership stable through presentation changes. Integration checks must establish undo, selection, IME, draft, and live-session retention; accepting this architecture does not claim that every lifecycle path is already verified. The shared native Browser retains its [single account session and active viewer](../development/browser-desktop.md#permissions-profiles-and-lifecycle). Localhost app viewers retain their separate proxy contract.
 
@@ -66,7 +66,7 @@ Keep editor and session ownership stable through presentation changes. Integrati
 
 The initial guard also rejected body edits to linked Markdown pages. The accepted follow-up permits body saves through the scoped file path and preserves the frontmatter on disk. A body edit needs only the workspace's file, and the save baseline protects against overwriting a concurrent body edit or a different binding.
 
-Enabling Postgres synchronization for these requests would require authoritative root ownership. The current catalog identifies pages by project name and relative path, and a copied page can carry the same DB and row IDs into another root. Keeping the entire page read-only would also block edits that need only the scoped filesystem. Property editing and database access therefore continue through the single-project workflow. [Multi-project body save contract](../development/database-row-pages.md#multi-project-body-saves)
+Enabling Postgres synchronization for these requests would require authoritative root ownership. The current catalog identifies pages by project name and relative path, and a copied page can carry the same DB and row IDs into another root. Keeping the entire page read-only would also block edits that need only the scoped filesystem. This follow-up kept property editing and database access in the single-project workflow. [Multi-project body save contract](../development/database-row-pages.md#multi-project-body-saves)
 
 ## Alternatives
 

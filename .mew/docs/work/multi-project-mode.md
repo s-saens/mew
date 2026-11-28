@@ -1,8 +1,8 @@
 ---
 title: "Multi-project mode implementation and verification"
-description: "Design, implementation, and local verification of optional desktop multi-project mode. Records scoped requests, retained workspaces, board and selector follow-ups, independent remote tool panels, and linked row-page body saves."
+description: "Design, implementation, and local verification of optional desktop multi-project mode. Records scoped requests, retained workspaces, board and selector follow-ups, independent remote tool panels, linked row-page body saves, and read-only embedded database views."
 created: "2026-11-06"
-updated: "2026-11-23"
+updated: "2026-11-28"
 ---
 
 # Multi-project mode implementation plan
@@ -246,3 +246,11 @@ Local checks passed for the 11 board model tests, a mocked-transport browser fix
 The scoped file API now saves body edits to existing linked pages. It preserves on-disk frontmatter, checks the body and binding against the save baseline, and serializes writes with managed database changes for the same project root. Hotview retains the original YAML on body edits. The editor also keeps typing that occurs while a save returns newer properties. The [row-page contract](../development/database-row-pages.md#multi-project-body-saves) describes the save and conflict behavior.
 
 Local verification passed for 33 tests, including scoped HTTP saves and conflicts, Hotview autosave in Chromium, pending body edits, and row-page layout. Three PostgreSQL integration tests skipped because `MEW_DB_TEST_DATABASE_URL` was absent. `npm run build` and `npm run lint` passed with warnings. `npm run check:docs` validated descriptions and reported 39 missing links outside the changed files. Deployment and server lifecycle operations were outside this verification.
+
+## Embedded database views — 2026-11-28
+
+Opening a saved database block on the board previously returned the same error as a missing Postgres configuration. Hotview and the Plain-source popup now request a snapshot for their own document. The server checks the saved block and catalog ownership before reading the rows. The [workspace contract](../development/workspace-sessions.md#current-postgres-restriction) defines the Documents and Files permission checks, the legacy owner exception, and the single-project editing workflow.
+
+The focused workspace, DB route, client, and Chromium checks passed 21 cases. The browser fixture exercised both editor views with a mocked transport. The wider DB and access test run passed 54 cases and skipped six that require `MEW_DB_TEST_DATABASE_URL`. One existing test expected a changed-folder scan to omit `.git/hidden.md`; it also failed on the unmodified `ce50fb1` revision. No dedicated Postgres URL was available for a live query.
+
+`npm run build` passed in the main checkout and in an isolated source snapshot containing only this fix. The snapshot also passed the focused tests. Lint passed with warnings. The documentation checker accepted the wiki descriptions and reported 39 existing link errors outside the changed documents. Verification was local. Deployment and a restart of the running server were outside this request.

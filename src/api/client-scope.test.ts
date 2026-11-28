@@ -315,7 +315,39 @@ test('background installation preserves provider errors and bounds a stalled sta
   assert.equal(pollSignal.aborted, true)
 })
 
-test('DB subscriptions share a root connection and close after the final consumer without crossing roots', async t => {
+test('embedded DB snapshots use the owning document and workspace without saving drafts or subscribing', async t => {
+  installGlobals(t)
+  const api = await fixture()
+  const reads: URL[] = []
+  api.configureAppRuntime({ transport: {
+    async fetch(input) {
+      const url = new URL(String(input), 'https://device.test')
+      reads.push(url)
+      return Response.json({ title: url.searchParams.get('mewWorkspacePath'), editable: false })
+    },
+    socket() { throw new Error('Snapshot opened a live subscription') }, close() {},
+  } })
+  const a = api.createWorkspaceClient({ workspacePath: '/worktrees/a', projectPath: '/projects/a' })
+  const b = api.createWorkspaceClient({ workspacePath: '/projects/b', projectPath: '/projects/b' })
+  const documentPath = 'Projects/My plan & goals.md'
+  const dbA = a.createEditorApi('docs', documentPath).db
+  const dbB = b.createEditorApi('.workspace', documentPath).db
+  for (const client of [a, b]) {
+    client.registerDatabasePageMutations({ async prepare() { throw new Error('Snapshot attempted to save drafts') }, apply() {} })
+  }
+  b.setProject('later')
+  const [first, second] = await Promise.all([dbA.getView('shared'), dbB.getView('shared', { allRows: true })])
+  assert.equal(first.title, '/worktrees/a')
+  assert.equal(second.title, '/projects/b')
+  assert.deepEqual(reads.map(url => [url.pathname, ...['project', 'documentPath', 'mewProjectPath', 'allRows'].map(key => url.searchParams.get(key))]), [
+    ['/api/db/shared', 'docs', documentPath, '/projects/a', null],
+    ['/api/db/shared', '.workspace', documentPath, '/projects/b', 'true'],
+  ])
+  dbA.subscribe('shared', () => {})()
+  dbB.subscribe('shared', () => {})()
+})
+
+test('single-project DB subscriptions share their connection and close after the final consumer', async t => {
   installGlobals(t)
   const api = await fixture()
   type Socket = { url: URL; readyState: number; close(): void; closed: boolean; send(data: string): void; messages: string[]; onopen?(): void; onmessage?(event: { data: string }): void }
@@ -328,23 +360,20 @@ test('DB subscriptions share a root connection and close after the final consume
       return socket as unknown as WebSocket
     },
   } })
-  const a = api.createWorkspaceClient({ workspacePath: '/a', projectPath: '/a' })
-  const a2 = api.createWorkspaceClient({ workspacePath: '/a', projectPath: '/a' })
-  const b = api.createWorkspaceClient({ workspacePath: '/b', projectPath: '/b' })
+  const client = api.workspaceClient
   const received: string[] = []
-  const offA = a.createEditorApi('.workspace').db!.subscribe('same', () => { received.push('a') })
-  const offA2 = a2.createEditorApi('.workspace').db!.subscribe('same', () => { received.push('a2') })
-  const offB = b.createEditorApi('.workspace').db!.subscribe('same', () => { received.push('b') })
-  assert.equal(sockets.length, 2)
+  const offA = client.createEditorApi('docs').db.subscribe('same', () => { received.push('a') })
+  const offA2 = client.createEditorApi('docs').db.subscribe('same', () => { received.push('a2') })
+  const offB = client.createEditorApi('.workspace').db.subscribe('same', () => { received.push('b') })
+  assert.equal(sockets.length, 1)
   for (const socket of sockets) { socket.readyState = 1; socket.onopen?.() }
-  assert.equal(sockets[0].messages.length, 1)
-  assert.deepEqual(sockets.map(socket => socket.url.searchParams.get('mewWorkspacePath')), ['/a', '/b'])
-  sockets[0].onmessage?.({ data: JSON.stringify({ type: 'db.event', project: '.workspace', dbId: 'same', event: { type: 'title', title: 'Only A' } }) })
+  assert.equal(sockets[0].messages.length, 2)
+  assert.equal(sockets[0].url.searchParams.has('mewWorkspacePath'), false)
+  sockets[0].onmessage?.({ data: JSON.stringify({ type: 'db.event', project: 'docs', dbId: 'same', event: { type: 'title', title: 'Only A' } }) })
   assert.deepEqual(received, ['a', 'a2'])
   offA(); assert.equal(sockets[0].closed, false)
-  offA2(); assert.equal(sockets[0].closed, true)
-  assert.equal(sockets[1].closed, false)
-  offB(); assert.equal(sockets[1].closed, true)
+  offA2(); assert.equal(sockets[0].closed, false)
+  offB(); assert.equal(sockets[0].closed, true)
 })
 
 test('live Git resources multiplex only within their captured root and release socket subscriptions', async t => {

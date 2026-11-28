@@ -1,8 +1,8 @@
 ---
 title: "Scoped workspace sessions"
-description: "Defines request, client, cache, event, draft, terminal, and command ownership for concurrent workspaces. Covers compatibility, logical and worktree identity, isolated presentation and geometry, explicit-scope Postgres guards, and linked row-page body saves."
+description: "Defines request, client, cache, event, draft, terminal, and command ownership for concurrent workspaces. Covers compatibility, logical and worktree identity, isolated presentation and geometry, read-only snapshots of embedded databases, legacy access, and linked row-page body saves."
 created: "2026-11-07"
-updated: "2026-11-23"
+updated: "2026-11-28"
 ---
 
 # Scoped workspace sessions
@@ -78,7 +78,7 @@ Preexisting unmarked command records retain their legacy account ownership. The 
 | File collaboration | The handshake uses the workspace client; the wire room remains `project:relativePath`. Server room identity includes the actual root. A hook's exposed document identity includes its scope, preventing a same-name document from a previous root appearing during a provider change. |
 | Shared memo | Uses its reserved global room and the shared transport, independently of the project's explicit scope. |
 | Live Git/debugger resources | Client connections and channel caches are keyed by captured actual/logical scope. Identical subscriptions within that scope share a channel. The final unsubscribe closes its connection and removes listeners. Server sources retain root/account/resource keys and recheck access before reads. |
-| DB event hub | Server event keys include actual root, project, and database ID; client connection registries separate roots. This isolation does not enable explicit-scope Postgres access; see the restriction below. |
+| DB event hub | Server event keys include the actual root, project, and database ID. Scoped database snapshots open no subscription. |
 | Task event stream | Uses the scoped client and captured owner/workspace preconditions; teardown cancels the stream and polling listeners. |
 | Account tab signals | Remain content-free and account-scoped. Consumers reread the matching logical project's ledger under the [account-tab contract](account-tabs.md). |
 
@@ -100,19 +100,24 @@ Account theme, fonts, personal projects, notification collection, Mewpet, and th
 
 ## Current Postgres restriction
 
-Explicitly scoped requests currently fail closed for Postgres. The existing shared pool/catalog has not completed its root-isolation migration. `isDbConfigured()` returns false in an explicit request context, and `getPool()` throws before creating or using a pool. This restriction follows the request scope, even when a client is embedded outside the multi-project board. Legacy unscoped database requests retain their existing configuration and behavior.
+An explicitly scoped client can read a snapshot of a database embedded in a saved Markdown file. Hotview and the Plain-source popup send the relative `documentPath` with the database ID. The server checks database access, project-wide file read permissions, and the saved file in the requested project. The Markdown must contain a database block matching the ID. A missing file, a code example, or an unsaved reference cannot establish access.
+
+When Mew creates a managed table or attaches an external table, it records the canonical workspace and file-project directories. A scoped read checks both directories and the catalog project. Files and Documents share the historical `docs` catalog name. Opening the same saved file through either explorer entry can use the other entry's binding when the file lies under both roots and the caller has project-wide read access to both.
+
+Older catalog entries can lack both ownership fields. Only the installation owner with database and server-file access, project-wide read access, and no file rule denying that account read access in any workspace can open such an entry from a saved block. This read neither assigns ownership nor returns owner-document or row-page paths. Other accounts use single-project mode for these entries. [ADR 0223](../decisions/0223-scoped-database-snapshots.md) records this compatibility decision.
 
 | Operation in a valid explicit scope | Current result |
 | --- | --- |
-| Otherwise authorized, valid `/api/db` service operation | HTTP 503 before pool access. Earlier authentication, permission, or input errors retain their ordinary responses. |
+| `GET /api/db/:id` for an authorized saved block | Reads columns and rows in one read-only, repeatable-read transaction. Returns `editable: false`. The snapshot performs no catalog initialization or row-page synchronization. |
+| Database list, creation, or mutation | HTTP 503 after permission checks. Use single-project mode for these operations. |
 | `/api/db/ws` upgrade | HTTP 401 rejection before the upgrade under the current database authorization guard. Invalid scope/origin/authentication may be rejected earlier. |
-| Ordinary file reads, including Markdown source with DB frontmatter | Follow the normal file permission and read path. Embedded database views remain unavailable through the guarded DB APIs. |
+| Ordinary file reads, including Markdown source with DB frontmatter | Follow the normal file permission and read path. |
 | Ordinary Markdown save | Uses the normal file save path without requiring Postgres. A UUID filename alone does not make a file DB-bound. |
 | Existing database-linked Markdown page, body edit | Saves the body in the request's actual root and preserves the frontmatter on disk without accessing Postgres. A missing page, changed binding, or conflicting body edit returns HTTP 409. See [Database row pages](database-row-pages.md#multi-project-body-saves) for the save contract. |
 | Database-linked Markdown page, property edit or new binding | Use single-project mode. An explicit request cannot change linked-page frontmatter or create a database binding. |
 | Generic filesystem rename, move, or delete | Retains filesystem behavior; optional Postgres metadata synchronization is skipped. This is not support for the full DB-bound page lifecycle in explicit scope. |
 
-Keep these guards until catalog access, transactions, metadata synchronization, and live authorization can be verified for independent roots. Root-keyed event delivery alone is insufficient. [Database row pages](database-row-pages.md) remains authoritative for the full supported row-page lifecycle.
+The snapshot has a dedicated read path. Scoped file operations still treat Postgres synchronization as unavailable. [Database row pages](database-row-pages.md) defines the linked-page lifecycle.
 
 ## Implementation entry points
 
@@ -122,6 +127,6 @@ Keep these guards until catalog access, transactions, metadata synchronization, 
 - Agent execution ownership: `server/agentTerminal.ts`, `server/agent-command-routes.ts`, and `server/agent-commands.ts`.
 - Presentation geometry: `src/hooks/use-device-layout.ts` and `src/utils/device-layout.ts`.
 - View and account ownership: `src/workspace/workspace-view-context.ts`, `src/workspace/workspace-account.tsx`, `src/workspace/workspace-presence.ts`, and `src/workspace/workspace-application.tsx`.
-- Restriction: `server/db/pool.ts`, `server/db/rowPageIntegration.ts`, and database socket authorization in `server/reqAuth.ts`.
+- Database snapshots and guards use `server/db/routes.ts`, `server/db/scopedDocument.ts`, `server/db/databaseService.ts`, `server/db/pool.ts`, `server/db/rowPageIntegration.ts`, and socket authorization in `server/reqAuth.ts`.
 
 The scope, client, cache, task-sync, demo collaboration, and two-workspace hook fixtures provide focused regression coverage. The [work record](../work/multi-project-mode.md) distinguishes those local checks from complete UI acceptance, performance measurements, builds, deployment, and operational application.

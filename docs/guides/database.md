@@ -1,6 +1,6 @@
 ---
 title: "Table Databases (/db)"
-description: "Explains Postgres setup, document references, table editing, conversion and undo, calendar and Gantt views, search, grouping, sorting, and keyboard navigation. Covers primary columns, linked-page body and property edits, filename changes, sharing, read-only references, and backups."
+description: "Explains Postgres setup, document references, table editing, conversion and undo, calendar and Gantt views, search, grouping, sorting, and keyboard navigation. Covers primary columns, linked-page body and property edits, filename changes, sharing, multi-project snapshots, read-only references, and backups."
 updated: "2026-11-28"
 상위파일:
   - "MOC.md"
@@ -20,9 +20,15 @@ The logged-in account needs the database feature and access to all project files
 
 A new table has a **Title** primary column and a **Text** column, with 2 example rows: `항목 1` / `첫 번째 내용` and `항목 2` / `두 번째 내용`. Replace the cells and column names with your own content.
 
-Table, card, board, calendar, and Gantt views are available. The title and view settings have no borders; only the table's field area has a rounded border and cell dividers. Row, cell, column, and title changes appear in real time in logged-in sessions viewing the same DB.
+Table, card, board, calendar, and Gantt views are available. The title and view settings have no borders; only the table's field area has a rounded border and cell dividers. In single-project mode, row, cell, column, and title changes appear in real time in logged-in sessions viewing the same DB.
 
 In **Plain**, Ctrl+click the `<div data-mew-db="…"></div>` portion, or Cmd+click on Mac, to open that DB in a popup. Read-only references remain read-only in the popup. A regular click edits the source text; DB notation inside code examples or comments does not open as a link.
+
+## Viewing a Database in Multi-project Mode
+
+Open a saved Markdown document containing a database block. **Hotview** shows a read-only snapshot, and Ctrl+click in **Plain** (Cmd+click on Mac) opens the same table in a popup. Use single-project mode to edit the table, browse the database list, or follow live updates.
+
+Tables created before Mew recorded their workspace can be viewed this way only by an installation owner with unrestricted file reads across workspaces and server-file access. Other accounts can open those tables in single-project mode under their usual permissions.
 
 ## Converting Between Databases and Regular Tables
 

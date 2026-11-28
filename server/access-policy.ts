@@ -150,6 +150,13 @@ export function unrestrictedFiles(auth: RequestAuth, project: string, write = fa
   } catch { return false }
 }
 
+/** Legacy catalog rows have no workspace identity against which to check file exceptions. */
+export function canReadUnboundDatabase(auth: RequestAuth): boolean {
+  if (auth.role !== 'owner' || !auth.email || !canUse(auth, 'serverFiles')) return false
+  return Object.values(load().workspaces).every(subjects =>
+    !subjects[subjectOf(auth)]?.some(rule => !rule.view))
+}
+
 /** Queued feature work keeps its original root even when the active UI root changes. */
 export function unrestrictedWorkspaceFiles(auth: RequestAuth, workspace: string, write = false): boolean {
   try {

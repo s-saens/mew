@@ -55,6 +55,9 @@ async function bootstrap(): Promise<void> {
     )
   `)
   await exec(`ALTER TABLE mew.databases ADD COLUMN IF NOT EXISTS owner_path text`)
+  await exec(`ALTER TABLE mew.databases
+    ADD COLUMN IF NOT EXISTS workspace_root text,
+    ADD COLUMN IF NOT EXISTS file_root text`)
   await exec(`CREATE INDEX IF NOT EXISTS databases_project_idx ON mew.databases (project)`)
   await exec(`CREATE TABLE IF NOT EXISTS mew.database_references (
     database_id uuid NOT NULL REFERENCES mew.databases(id) ON DELETE CASCADE,

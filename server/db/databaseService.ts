@@ -1,5 +1,5 @@
 // Postgres 카탈로그·물리 데이터와 문서 데이터베이스의 변경을 하나의 경계에서 다룬다.
-import { exec, withTransaction, type Exec } from './pool.ts'
+import { exec, withTransaction, withScopedSnapshot, type Exec } from './pool.ts'
 import { ensureCatalog, COLUMN_TYPES, mapPgType, isColumnType, type ColumnType } from './schema.ts'
 import { quoteIdent, quoteVerifiedIdent, projectSchema, newTableName, newColumnName } from './identifiers.ts'
 import * as catalog from './catalog.ts'
@@ -11,6 +11,7 @@ import { editSelection, type OptionEdit } from '../../shared/selection-options.t
 import { DATABASE_INITIAL_ROWS, DATABASE_TEXT_COLUMN_NAME } from '../../shared/database-defaults.ts'
 import { prepareDatabaseTable, type DatabaseTableData } from '../../shared/database-table.ts'
 import { listDatabaseReferences, type DatabaseReference } from './documentReferences.ts'
+import type { ScopedDatabaseDocument } from './scopedDocument.ts'
 
 export class DbObjectNotFoundError extends Error {}
 export class DbReadOnlyError extends Error {}
@@ -60,6 +61,7 @@ export async function createDatabase(
   createdBy: string | null,
   ownerPath?: string,
   initialTable?: unknown,
+  fileProject = project,
 ): Promise<DatabaseView> {
   let data: DatabaseTableData
   try {
@@ -74,7 +76,7 @@ export async function createDatabase(
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(), pos double precision NOT NULL DEFAULT 0
     )`)
     const db = await catalog.insertDatabase(tx, {
-      project, title: cleanTitle(title), kind: 'managed', phys_schema: schema, phys_table: table,
+      project, fileProject, title: cleanTitle(title), kind: 'managed', phys_schema: schema, phys_table: table,
       created_by: createdBy, owner_path: ownerPath ?? null,
     })
     const columns: ColumnRow[] = []
@@ -100,6 +102,7 @@ export async function attachExternal(
   tableName: string,
   title: string | null,
   createdBy: string | null,
+  fileProject = project,
 ): Promise<DatabaseView> {
   await ensureCatalog()
   const lower = schemaName.toLowerCase()
@@ -115,7 +118,7 @@ export async function attachExternal(
   if (!introspect.rowCount) throw new DbValidationError('컬럼이 없는 테이블입니다')
   return withTransaction(async (tx) => {
     const db = await catalog.insertDatabase(tx, {
-      project, title: cleanTitle(title ?? tableName), kind: 'external', phys_schema: schemaName,
+      project, fileProject, title: cleanTitle(title ?? tableName), kind: 'external', phys_schema: schemaName,
       phys_table: tableName, created_by: createdBy,
     })
     const cols: ColumnRow[] = []
@@ -143,6 +146,30 @@ export async function getView(project: string, id: string, allRows = false): Pro
   }
   const result = await withManagedChange(project, id, async () => undefined)
   return { ...result.view, rows: allRows ? result.view.rows : result.view.rows.slice(0, ROW_LIMIT) }
+}
+
+export async function getScopedDatabaseView(project: string, id: string, document: ScopedDatabaseDocument, options: {
+  allowUnboundLegacy: boolean
+  allRows?: boolean
+}): Promise<DatabaseView> {
+  if (!UUID_RE.test(id)) throw new DbObjectNotFoundError('데이터베이스를 찾을 수 없습니다')
+  const { fileRoot, alternateFileRoot } = document
+  const fileRoots = alternateFileRoot ? [fileRoot, alternateFileRoot] : [fileRoot]
+  const { allowUnboundLegacy, allRows = false } = options
+  return withScopedSnapshot(async tx => {
+    const db = await catalog.getScopedDatabaseRow(tx, project, id, fileRoots, allowUnboundLegacy)
+    if (!db) throw new DbObjectNotFoundError('이 프로젝트에서 데이터베이스를 열 수 없습니다. 이전 데이터베이스는 싱글프로젝트모드에서 확인하세요.')
+    const columns = await catalog.listColumns(tx, id)
+    const rows = db.kind === 'managed'
+      ? await readManagedRows(db, columns, tx, allRows)
+      : await readExternalRows(db, columns, allRows, tx)
+    const snapshot = { ...view(db, columns, rows), editable: false }
+    // Legacy page paths belong to the catalog's file namespace, which may differ from this document's.
+    if (!db.workspace_root || db.file_root !== fileRoot || catalog.databaseFileRoot(project) !== fileRoot) {
+      return { ...snapshot, ownerPath: null }
+    }
+    return decoratePageRows(document.project, snapshot, tx)
+  })
 }
 
 export async function insertRow(project: string, id: string): Promise<RowData> {
@@ -406,16 +433,16 @@ async function ensurePrimary(tx: Exec, db: DatabaseRow): Promise<ColumnRow[]> {
   return columns
 }
 
-async function readManagedRows(db: DatabaseRow, columns: ColumnRow[], q: Exec): Promise<RowData[]> {
+async function readManagedRows(db: DatabaseRow, columns: ColumnRow[], q: Exec, allRows = true): Promise<RowData[]> {
   const selectCols = columns.map((c) => quoteIdent(c.pg_name)).join(', ')
-  const { rows } = await q(`SELECT id, pos${selectCols ? ', ' + selectCols : ''} FROM ${tableRef(db)} ORDER BY pos, id`)
+  const { rows } = await q(`SELECT id, pos${selectCols ? ', ' + selectCols : ''} FROM ${tableRef(db)} ORDER BY pos, id${allRows ? '' : ` LIMIT ${ROW_LIMIT}`}`)
   return rows.map((r) => ({ id: String(r.id), pos: Number(r.pos), cells: cellsFrom(columns, r) }))
 }
 
-async function readExternalRows(db: DatabaseRow, columns: ColumnRow[], allRows = false): Promise<RowData[]> {
+async function readExternalRows(db: DatabaseRow, columns: ColumnRow[], allRows = false, q: Exec = exec): Promise<RowData[]> {
   const selectCols = columns.map((c) => quoteVerifiedIdent(c.pg_name)).join(', ')
   if (!selectCols) return []
-  const { rows } = await exec(`SELECT ${selectCols} FROM ${quoteVerifiedIdent(db.phys_schema)}.${quoteVerifiedIdent(db.phys_table)}${allRows ? '' : ` LIMIT ${ROW_LIMIT}`}`)
+  const { rows } = await q(`SELECT ${selectCols} FROM ${quoteVerifiedIdent(db.phys_schema)}.${quoteVerifiedIdent(db.phys_table)}${allRows ? '' : ` LIMIT ${ROW_LIMIT}`}`)
   return rows.map((r, i) => ({ id: String(i), pos: i, cells: cellsFrom(columns, r) }))
 }
 

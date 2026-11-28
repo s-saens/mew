@@ -24,8 +24,12 @@ export function isDbConfigured(): boolean {
 }
 
 export function getPool(): Pool {
-  if (workspaceContext.getStore()?.explicit) throw new DbNotConfiguredError('멀티프로젝트모드의 데이터베이스 지원은 아직 준비되지 않았습니다.')
-  if (!isDbConfigured()) {
+  if (workspaceContext.getStore()?.explicit) throw new DbNotConfiguredError('멀티프로젝트모드에서는 저장된 문서의 데이터베이스만 조회할 수 있습니다.')
+  return configuredPool()
+}
+
+function configuredPool(): Pool {
+  if (!process.env.DATABASE_URL) {
     throw new DbNotConfiguredError(
       'DATABASE_URL이 설정되지 않았습니다 — `npm run db:up`으로 Postgres 컨테이너를 띄우고 mew/.env를 확인하세요 (.env.example 참고).',
     )
@@ -42,11 +46,21 @@ export const exec: Exec = (text, params = []) =>
 
 // BEGIN/COMMIT/ROLLBACK을 감싼 트랜잭션 — 콜백에는 이 트랜잭션에 묶인 Exec가 전달된다.
 export async function withTransaction<T>(fn: (tx: Exec) => Promise<T>): Promise<T> {
-  const client: PoolClient = await getPool().connect()
+  return transaction(getPool(), 'BEGIN', fn)
+}
+
+/** A scoped snapshot may read existing data, but cannot run migrations or synchronize files. */
+export async function withScopedSnapshot<T>(fn: (tx: Exec) => Promise<T>): Promise<T> {
+  if (!workspaceContext.getStore()?.explicit) throw new Error('A scoped database snapshot requires an explicit workspace')
+  return transaction(configuredPool(), 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY', fn)
+}
+
+async function transaction<T>(source: Pool, begin: string, fn: (tx: Exec) => Promise<T>): Promise<T> {
+  const client: PoolClient = await source.connect()
   const txExec: Exec = (text, params = []) =>
     client.query(text, params as unknown[]) as Promise<QueryResult<never>>
   try {
-    await client.query('BEGIN')
+    await client.query(begin)
     const result = await fn(txExec)
     await client.query('COMMIT')
     return result

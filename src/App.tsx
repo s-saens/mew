@@ -1044,7 +1044,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   }, [panes, project])
 
   const activeFile = editorFile(activePath ?? '', project)
-  const activeEditorApi = useMemo(() => createEditorApi(activeFile.project), [activeFile.project, createEditorApi])
+  const activeEditorApi = useMemo(() => createEditorApi(activeFile.project, activeFile.path), [activeFile.project, activeFile.path, createEditorApi])
   const activeFileTree = activeFile.project === DEFAULT_PROJECT ? docsTree : tree
 
   const hasOpenFiles = panes.some((pane) => pane.tabs.length > 0)

@@ -2,6 +2,8 @@
 // DDL(테이블/컬럼 생성)이나 물리 데이터는 다루지 않는다 (그건 databaseService.ts). 모든 함수는 Exec를 받아 트랜잭션에 참여할 수 있다.
 import type { Exec } from './pool.ts'
 import type { ColumnType } from './schema.ts'
+import { realpathSync } from 'node:fs'
+import { DEFAULT_PROJECT, projectRoot, UnknownProjectError, WORKSPACE_PROJECT, workspacePaths } from '../paths.ts'
 
 export interface DatabaseRow {
   id: string
@@ -12,6 +14,8 @@ export interface DatabaseRow {
   phys_table: string
   created_by: string | null
   owner_path?: string | null
+  workspace_root?: string | null
+  file_root?: string | null
 }
 
 export interface ColumnRow {
@@ -25,10 +29,24 @@ export interface ColumnRow {
   option_colors?: Record<string, number>
 }
 
+/** Resolve the file namespace without creating a missing Documents folder during a snapshot. */
+export function databaseFileRoot(project: string): string | null {
+  try {
+    if (project === DEFAULT_PROJECT) return realpathSync(workspacePaths.docsRoot)
+    if (project === WORKSPACE_PROJECT) return realpathSync(workspacePaths.root)
+    return realpathSync(projectRoot(project))
+  } catch (error) {
+    // Service-only callers may create a table before a file project exists. Keep it unbound to a file root.
+    if (error instanceof UnknownProjectError || (error as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw error
+  }
+}
+
 export async function insertDatabase(
   q: Exec,
   input: {
     project: string
+    fileProject: string
     title: string
     kind: 'managed' | 'external'
     phys_schema: string
@@ -38,12 +56,24 @@ export async function insertDatabase(
   },
 ): Promise<DatabaseRow> {
   const { rows } = await q<DatabaseRow>(
-    `INSERT INTO mew.databases (project, title, kind, phys_schema, phys_table, created_by, owner_path)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
+    `INSERT INTO mew.databases (project, title, kind, phys_schema, phys_table, created_by, owner_path, workspace_root, file_root)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
      RETURNING id, project, title, kind, phys_schema, phys_table, created_by, owner_path`,
-    [input.project, input.title, input.kind, input.phys_schema, input.phys_table, input.created_by, input.owner_path ?? null],
+    [input.project, input.title, input.kind, input.phys_schema, input.phys_table, input.created_by, input.owner_path ?? null,
+      realpathSync(workspacePaths.root), databaseFileRoot(input.fileProject)],
   )
   return rows[0]
+}
+
+/** JSON field lookup also works when an older catalog has never run the ownership migration. */
+export async function getScopedDatabaseRow(q: Exec, project: string, id: string, fileRoots: string[], allowUnboundLegacy: boolean): Promise<DatabaseRow | null> {
+  if (!(await q("SELECT to_regclass('mew.databases') AS catalog")).rows[0]?.catalog) return null
+  const { rows } = await q<DatabaseRow>(`SELECT d.* FROM mew.databases d
+    WHERE d.id = $1 AND d.project = $2
+      AND ((to_jsonb(d)->>'workspace_root' = $3 AND to_jsonb(d)->>'file_root' = ANY($4::text[]))
+        OR ($5::boolean AND to_jsonb(d)->>'workspace_root' IS NULL AND to_jsonb(d)->>'file_root' IS NULL))`,
+    [id, project, realpathSync(workspacePaths.root), fileRoots, allowUnboundLegacy])
+  return rows[0] ?? null
 }
 
 // 프로젝트 단위로 스코프 — 다른 프로젝트의 dbId로는 절대 조회되지 않는다 (격리 보장).
@@ -88,8 +118,7 @@ export async function insertColumn(
 
 export async function listColumns(q: Exec, databaseId: string): Promise<ColumnRow[]> {
   const { rows } = await q<ColumnRow>(
-    `SELECT id, database_id, name, pg_name, type, position, options, option_colors
-       FROM mew.columns WHERE database_id = $1 ORDER BY position, created_at`,
+    `SELECT * FROM mew.columns WHERE database_id = $1 ORDER BY position, created_at`,
     [databaseId],
   )
   return rows
