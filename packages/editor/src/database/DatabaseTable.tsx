@@ -214,34 +214,6 @@ function ColumnHeader({
     },
   }
 
-  if (renaming) {
-    return (
-      <th {...typeMenuHandlers} data-db-cell tabIndex={-1} aria-sort={sortDirection ?? 'none'} className="border-r border-edge-strong p-0 last:border-r-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
-        <ContentSizedInput
-          autoFocus={renaming === 'keyboard' || canAutoFocusInput()}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={() => {
-            setRenaming(null)
-            if (draft !== col.name) onRename(draft)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-            if (e.key === 'Escape') {
-              // 여기서 멈추지 않으면 오버레이 스택까지 올라가 사이드바·터미널이 같이 닫힌다
-              e.stopPropagation()
-              const header = e.currentTarget.closest('th')
-              setDraft(col.name)
-              setRenaming(null)
-              requestAnimationFrame(() => header?.focus({ preventScroll: true }))
-            }
-          }}
-          className="min-h-7 bg-surface-hover px-2 py-1 text-xs font-medium text-ink outline-none pointer-coarse:min-h-9"
-        />
-      </th>
-    )
-  }
-
   return (
     <th {...typeMenuHandlers} data-db-cell tabIndex={-1} aria-sort={sortDirection ?? 'none'} className="group/col border-r border-edge-strong px-2.5 py-1 text-left align-middle last:border-r-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
       <div className="flex items-center justify-between gap-1">
@@ -250,27 +222,45 @@ function ColumnHeader({
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default pointer-coarse:h-8 pointer-coarse:w-8">
           <TypeIcon type={col.type} />
         </button>
-        <button
-          type="button"
-          data-db-cell-editor
-          disabled={!editable}
-          onClick={event => {
-            if (editable) {
+        <div className="relative flex min-w-0 flex-1 items-center self-stretch">
+          <button
+            type="button"
+            data-db-cell-editor
+            disabled={!editable}
+            onClick={event => {
               setDraft(col.name)
               setRenaming(event.detail === 0 ? 'keyboard' : 'pointer')
-            }
-          }}
-          className="flex min-w-0 flex-1 items-center disabled:cursor-default"
-          title={editable ? uiText("이름 변경") : col.name}
-        >
-          <span className="truncate text-xs font-medium text-ink-secondary">{col.name}</span>
-        </button>
+            }}
+            className={`flex w-full min-w-0 items-center disabled:cursor-default ${renaming ? 'invisible' : ''}`}
+            title={editable ? uiText("이름 변경") : col.name}
+          >
+            <span className="truncate text-xs font-medium text-ink-secondary">{col.name}</span>
+          </button>
+          {renaming && <input
+            aria-label={col.name}
+            autoFocus={renaming === 'keyboard' || canAutoFocusInput()}
+            value={draft}
+            onChange={event => setDraft(event.target.value)}
+            onBlur={() => {
+              setRenaming(null)
+              if (draft !== col.name) onRename(draft)
+            }}
+            onKeyDown={event => {
+              if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+              event.stopPropagation()
+              const header = event.currentTarget.closest('th')
+              setRenaming(null)
+              requestAnimationFrame(() => header?.focus({ preventScroll: true }))
+            }}
+            className="absolute inset-0 h-full w-full min-w-0 rounded bg-surface-hover text-xs font-medium text-ink outline-none"
+          />}
+        </div>
         {editable && !primary && (
           <button
             type="button"
             title={uiText("열 삭제")}
             onClick={onDelete}
-            className="text-ink-muted opacity-0 transition-opacity hover:text-danger-strong group-hover/col:opacity-100"
+            className={`text-ink-muted transition-opacity hover:text-danger-strong group-hover/col:opacity-100 group-focus-within/col:opacity-100 ${renaming ? '' : 'opacity-0'}`}
           >
             ×
           </button>

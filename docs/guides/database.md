@@ -1,7 +1,7 @@
 ---
 title: "Table Databases (/db)"
 description: "Explains Postgres setup, document references, table editing, conversion and undo, calendar and Gantt views, search, grouping, sorting, and keyboard navigation. Covers primary columns, linked-page body and property edits, filename changes, sharing, read-only references, and backups."
-updated: "2026-11-23"
+updated: "2026-11-28"
 상위파일:
   - "MOC.md"
 ---
@@ -15,7 +15,7 @@ The logged-in account needs the database feature and access to all project files
 
 1. Open a Markdown document in the project in **Hotview**.
 2. Type `/db` at the insertion point and select **Database**.
-3. Edit the table title and cells. Use the `+` bar to the right of the table to add text, number, checkbox, date, single-select, or multi-select columns. The `+` bar below the table adds a row. Click a column name to rename it. To use the page type, change the primary column's type.
+3. Edit the table title and cells. Use the `+` bar to the right of the table to add text, number, checkbox, date, single-select, or multi-select columns. The `+` bar below the table adds a row. Click a column name to edit it in place. The other header controls stay visible as you type. To use the page type, change the primary column's type.
 4. To find tables in other documents, use the database button immediately right of **New Document** beside the explorer’s **Documents / Files** toggle, or the floating button immediately left of the editor’s AI button. In **Files**, the database button follows the file/folder creation controls. These controls appear when your account has database access.
 
 A new table has a **Title** primary column and a **Text** column, with 2 example rows: `항목 1` / `첫 번째 내용` and `항목 2` / `두 번째 내용`. Replace the cells and column names with your own content.

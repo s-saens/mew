@@ -476,16 +476,40 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       await page.keyboard.press('Escape')
       await focused(headers.nth(0))
       await arrow('ArrowRight', headers.nth(1))
+      const noteHeader = headers.nth(1)
+      const nameButton = noteHeader.getByRole('button', { name: 'Note', exact: true })
+      const headerInput = noteHeader.getByRole('textbox')
+      const headerControls = [
+        noteHeader.getByRole('button', { name: 'Note 열 타입 변경', exact: true }),
+        noteHeader.getByTitle('열 삭제', { exact: true }),
+        noteHeader.getByRole('button', { name: 'Note 오름차순 정렬', exact: true }),
+      ]
+      const headerLayout = async (nameSlot: typeof nameButton) => {
+        const header = (await noteHeader.boundingBox())!
+        const slots = await Promise.all([nameSlot, ...headerControls].map(async control => {
+          assert.ok(await control.isVisible(), 'the name, type, delete and sort controls stay in the header')
+          const box = (await control.boundingBox())!
+          return { left: box.x - header.x, width: box.width }
+        }))
+        return { width: header.width, height: header.height, slots }
+      }
+      const layoutBeforeRename = await headerLayout(nameButton)
       await page.keyboard.press('Enter')
-      const headerInput = headers.nth(1).getByRole('textbox')
       await headerInput.waitFor()
       await focused(headerInput)
+      assert.deepEqual(await headerLayout(headerInput), layoutBeforeRename, 'renaming uses only the existing name slot')
+      await headerInput.fill('A draft name much wider than the original field label')
+      assert.deepEqual(await headerLayout(headerInput), layoutBeforeRename, 'typing stays within the name slot')
       await headerInput.fill('Memo')
       await page.keyboard.press('ArrowDown')
       await focused(cell(0, 1).getByRole('textbox'))
-      await headers.nth(1).getByRole('button', { name: 'Memo', exact: true }).waitFor()
-      await headers.nth(1).focus()
-      await page.keyboard.press('F2')
+      const savedName = noteHeader.getByRole('button', { name: 'Memo', exact: true })
+      if (width < 500) await savedName.tap()
+      else await savedName.click()
+      await headerInput.waitFor()
+      assert.equal(await headerInput.inputValue(), 'Memo')
+      await page.waitForFunction(el => el != null && el.ownerDocument.defaultView!.getComputedStyle(el).opacity === '1',
+        await noteHeader.getByTitle('열 삭제', { exact: true }).elementHandle())
       await headerInput.fill('Canceled')
       await headerInput.press('Escape')
       await headers.nth(1).getByRole('button', { name: 'Memo', exact: true }).waitFor()
