@@ -1,6 +1,6 @@
 ---
 title: "Name editor subpages inline"
-description: "Records the 2026-10-30 replacement of the /page name dialog with inline entry, IME and cancellation safeguards, caret restoration, isolated browser and static checks, the additional diagram-test fixture blocker, and the November 28 fix for stale child-page link labels after renames."
+description: "Records /page title entry inside the child-page link, the original inline name field, IME and cancellation safeguards, caret restoration, isolated browser and static checks, the additional diagram-test fixture blocker, and the November 28 fix for stale child-page link labels after renames."
 created: "2026-10-30"
 updated: "2026-11-28"
 ---
@@ -26,3 +26,9 @@ A child link kept the name inserted by `/page` after a frontmatter title edit. H
 All 48 focused tests passed across the page command, file-link caret, tab navigation, Markdown editing, page operations, and title previews. Isolated Chromium verified the visible and accessible link name on desktop and mobile, navigation to the child and back after another title edit, and preservation of the alias and parent source. The page-command fixture now serves its entry module at one URL so its collaboration checks use a single Yjs instance.
 
 The TypeScript and Vite build passed. Repository lint completed with warnings. The documentation check validated the descriptions and reported 39 link errors outside the three edited pages. Verification used local fixtures and the project build. Deployment and server restart were disabled for this request.
+
+## November 28, 2026 — Type the title in the child-page link
+
+The former name field and its two buttons occupied more space than the link they created. The draft now uses the saved link’s bent arrow, typography, padding, and border. The title receives focus and grows with the text up to the available width. Enter creates the page and Esc cancels. See [inline child page creation](../development/document-pages.md#inline-child-page-creation).
+
+The page-command test passed in isolated Chromium at 1100px and 390px with collaboration enabled and disabled. It compared the arrow and width before and after creation and checked long titles, Korean IME confirmation, cancellation, and parent edits. The file-link caret test and 21 slash-menu and document-page tests passed. The project build passed and lint completed with warnings. The documentation check validated all wiki descriptions and reported 39 broken links outside the edited pages. Verification used simulated mobile input and local fixtures.

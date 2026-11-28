@@ -238,7 +238,7 @@
 }
 .tiptap a { color: var(--color-link); text-decoration: underline; }
 /* 인라인 코드처럼 문장 안에서 줄바꿈하고, 세로 padding 없이 테두리 높이를 줄인다. */
-:is(.tiptap, .frontmatter-panel) a[data-file-link] {
+:is(.tiptap, .frontmatter-panel) :is([data-file-link], .mew-child-page-draft) {
   display: inline;
   margin-inline-end: 2px;
   padding: 0 0.3em;
@@ -251,9 +251,27 @@
   -webkit-box-decoration-break: slice;
   box-decoration-break: slice;
   overflow-wrap: anywhere;
-  cursor: pointer;
 }
-:is(.tiptap, .frontmatter-panel) a[data-file-link]::before {
+:is(.tiptap, .frontmatter-panel) a[data-file-link] { cursor: pointer; }
+.tiptap .mew-child-page-draft {
+  cursor: text;
+  white-space: nowrap;
+}
+.tiptap .mew-child-page-draft:focus-within {
+  border-color: var(--color-link);
+}
+.tiptap .mew-child-page-draft input {
+  field-sizing: content;
+  min-inline-size: 1ch;
+  max-inline-size: calc(100% - 2em);
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+:is(.tiptap, .frontmatter-panel) :is([data-file-link], .mew-child-page-draft)::before {
   content: '';
   display: inline-block;
   width: 0.85em;
@@ -268,7 +286,7 @@
   border-color: var(--color-edge-bright);
   background: var(--color-surface-raised);
 }
-:is(.tiptap, .frontmatter-panel) a[data-file-link-kind="subdocument"]::before {
+:is(.tiptap, .frontmatter-panel) [data-file-link-kind="subdocument"]::before {
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13.25 19.25 16.75 15.75 13.25 12.25M16.75 15.75h-6a4 4 0 0 1-4-4v-7'/%3E%3C/svg%3E");
 }
 :is(.tiptap, .frontmatter-panel) a[data-file-link-kind="outside-docs"]::after {

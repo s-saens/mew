@@ -2,7 +2,7 @@
 title: "Documents Parent and Child Document Contract"
 created: 2026-10-03
 updated: 2026-11-28
-description: "Documents parent/child storage, explicit selection and opening, inline /page creation and wiki-only automatic descriptions, representative files, and link preservation on rename, including default child-page labels. Defines title previews, structural mutation ordering, draft and tab lifetimes, and compatibility discovery; links the separate database row-page contract."
+description: "Documents parent/child storage, explicit selection and opening, title entry inside the child-page link for /page, wiki-only automatic descriptions, representative files, and link preservation on rename, including default child-page labels. Defines title previews, structural mutation ordering, draft and tab lifetimes, and compatibility discovery; links the separate database row-page contract."
 상위파일: "MOC.md"
 ---
 
@@ -32,14 +32,14 @@ Document display names prioritize the representative's title over the path. File
 - Each document's **+** prompts for a child document name. The top **New Document** action also uses the selected document as the parent, or creates the document at the Docs root if nothing is selected. The `.md` extension may be omitted from the name. Docs does not have a separate New Folder button.
 ### Inline child page creation
 
-In editable project Markdown, Hotview's `/page` → **Child Page** replaces the command with a focused inline name field at that position, without a dialog.
+In editable project Markdown, Hotview’s `/page` command shows a draft child-page link at the command position. The title field receives focus beside the same bent arrow used in the saved link.
 
 | Action or condition | Behavior |
 | --- | --- |
-| Enter or Create icon | Create the child, insert its link at the command position, and keep the parent open |
+| Enter | Create the child, insert its link at the command position, and keep the parent open |
 | Enter during IME composition | Confirm composition only |
 | Empty/whitespace name | Reject submission |
-| Esc or Cancel icon | Dismiss, restore editor focus, and create nothing |
+| Esc | Dismiss, restore editor focus, and create nothing |
 | Document navigation or lost edit access | Cancel unfinished entry |
 | Existing same-name file/parent | Append the first available number starting at 2; link the finalized name |
 | Guest, read-only, archive, or outside-project file | Command unavailable |
@@ -79,7 +79,7 @@ The [database row-page contract](database-row-pages.md#database-row-subpages) ow
 - `server/document-pages.test.ts`: first-child/last-child conversion, existing MOC compatibility, relative link and code preservation, name conflicts, permissions, archive boundaries, path escapes, and recovery from move, copy, and write failures.
 - `server/document-pages-access.test.ts`: actual API login, write capability, child permissions, creation/deletion, and path and conflict errors.
 - `server/document-pages-ui.test.ts`: name/arrow clicks, representative hiding, current-tab replacement, Ctrl/Cmd tabs, switching during editing and autosaving to new paths in actual FileTree and useTabs, on desktop dark and mobile light themes.
-- `server/editor-page-command-ui.test.ts`: `/page` inline entry without a dialog, field focus and viewport fit, empty-name rejection, IME Enter handling, keyboard and button confirmation/cancellation, navigation cancellation, exclusion of unfinished names from autosave, link insertion at the command position, keeping the parent view open, explicit link opening, input during creation, cursor and focus preservation after path switching, duplicate and nested creation, regular project Markdown, permission errors, and read-only and guest boundaries in actual EditorPane, Editor, and useTabs on PC and mobile, with and without collaboration. The file API and collaboration sockets use isolated test doubles.
+- `server/editor-page-command-ui.test.ts`: `/page` title entry inside the draft link, field focus and viewport fit, empty-name rejection, IME Enter handling, Enter confirmation and Esc cancellation, navigation cancellation, exclusion of unfinished names from autosave, link insertion at the command position, keeping the parent view open, explicit link opening, input during creation, cursor and focus preservation after path switching, duplicate and nested creation, regular project Markdown, permission errors, and read-only and guest boundaries in actual EditorPane, Editor, and useTabs on PC and mobile, with and without collaboration. The file API and collaboration sockets use isolated test doubles.
 - `server/workspace-switch-ui.test.ts`: regression checks for Docs creation, view switching, and project tab restoration in the actual App.
 - `server/db/row-page-layout.test.ts`: verifies source document conversion, natural-language filenames and conflicts, UUID migration, title-driven leaf and parent renames, manual locations, deferred autosave renames, composed child mappings, nested DB bindings, attachments, body/link preservation, and rollback after DB failures.
 - `src/utils/database-page-mutations.test.ts`: verifies the order of draft saving, path application, and autosave resumption, and cancellation of pending requests after working folder switches.

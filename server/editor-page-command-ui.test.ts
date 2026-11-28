@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { build } from 'rolldown'
 import { compile } from '@tailwindcss/node'
+import type { Editor } from '@tiptap/core'
 import { connectTestBrowser } from './test-browser.ts'
 import { DocumentPages } from './document-pages.ts'
 
@@ -116,15 +117,14 @@ test('/page creates child links, preserves editing across path changes, and show
     await page.goto(`http://mew-page-command.test/${collaborative ? '?collab' : ''}`)
     await page.getByRole('button', { name: 'Docs', exact: true }).click()
     const editor = page.locator('.tiptap')
-    await editor.getByText('Original body', { exact: true }).waitFor()
-    await editor.evaluate(el => new Promise<void>(resolve => {
-      const win = el.ownerDocument.defaultView!
-      win.requestAnimationFrame(() => win.requestAnimationFrame(() => resolve()))
-    }))
-    await editor.getByText('Original body', { exact: true }).click()
-    assert.equal(await editor.evaluate(el => el.ownerDocument.getSelection()?.anchorNode?.textContent), 'Original body')
-    await page.keyboard.press('End')
-    assert.equal(await editor.evaluate(el => el.ownerDocument.getSelection()?.anchorOffset), 'Original body'.length)
+    const original = page.locator('.tiptap[contenteditable="true"]').getByText('Original body', { exact: true })
+    await original.scrollIntoViewIfNeeded()
+    // Set the fixture's starting caret in the active editor, including after collaboration attaches.
+    await original.evaluate(el => {
+      const { editor } = el.closest('.tiptap') as unknown as { editor: Editor }
+      editor.commands.setTextSelection(editor.view.posAtDOM(el, el.childNodes.length))
+      editor.view.focus()
+    })
     await page.keyboard.press('Enter')
     await page.keyboard.type('Draft before command'); await page.keyboard.press('Enter'); await page.keyboard.type('/page')
     const command = page.getByRole('button', { name: '하위 페이지 새 하위 페이지 만들기', exact: true })
@@ -134,6 +134,10 @@ test('/page creates child links, preserves editing across path changes, and show
     else await command.tap()
     const nameInput = page.getByRole('textbox', { name: '새 문서 이름', exact: true })
     await nameInput.waitFor()
+    const draftChip = editor.locator('[data-file-link-kind="subdocument"]').filter({ has: nameInput })
+    assert.equal(await draftChip.count(), 1, 'the title is editable inside the child-page chip')
+    assert.equal(await draftChip.getByRole('button').count(), 0)
+    assert.equal(await editor.getByRole('button', { name: /^(만들기|취소)$/ }).count(), 0, 'naming uses no separate action buttons')
     assert.equal(await editor.getByRole('textbox', { name: '새 문서 이름', exact: true }).count(), 1, 'the field is inline at the command position')
     assert.equal(await nameInput.evaluate(el => el.ownerDocument.activeElement === el), true, 'inline entry receives focus')
     assert.equal(await page.getByRole('dialog').count(), 0, 'naming does not open a popup')
@@ -143,13 +147,22 @@ test('/page creates child links, preserves editing across path changes, and show
     assert.ok(inputBounds.x >= 0 && inputBounds.x + inputBounds.width <= width, 'inline controls fit the viewport')
     await page.screenshot({ path: `/tmp/mew-page-name-${width}.png` })
     assert.equal(requests.length, 0, 'opening the inline name field does not create a page')
-    assert.equal(await page.getByRole('button', { name: '만들기', exact: true }).isDisabled(), true)
     await nameInput.press('Enter')
     await nameInput.fill('   ')
-    assert.equal(await page.getByRole('button', { name: '만들기', exact: true }).isDisabled(), true)
     await nameInput.press('Enter')
     assert.equal(requests.length, 0, 'empty and whitespace-only names cannot be submitted')
+    await nameInput.fill('기록')
+    const shortBounds = await draftChip.boundingBox()
+    await nameInput.fill('오래 기억하고 싶은 회의 기록'.repeat(20))
+    const longBounds = await draftChip.boundingBox()
+    assert.ok(shortBounds && longBounds && longBounds.width > shortBounds.width, 'the chip grows with the title')
+    assert.ok(longBounds.x + longBounds.width <= width, 'a long name fits on the editing screen')
     await nameInput.fill('회의 기록')
+    const draftBounds = await draftChip.boundingBox()
+    const draftIcon = await draftChip.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el, '::before').maskImage)
+    assert.notEqual(draftIcon, 'none', 'the draft displays a child-page icon')
+    const documentIcon = await editor.getByRole('link', { name: '참고', exact: true }).evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el, '::before').maskImage)
+    assert.notEqual(draftIcon, documentIcon, 'a child page has a distinct icon from a regular document')
     await nameInput.dispatchEvent('keydown', { key: 'Enter', code: 'Enter', isComposing: true })
     assert.equal(requests.length, 0, 'Enter while composing Korean does not create a page')
     await nameInput.dispatchEvent('keydown', { key: 'Enter', keyCode: 229 })
@@ -181,6 +194,9 @@ test('/page creates child links, preserves editing across path changes, and show
     assert.equal(fs.existsSync(path.join(docs, 'abc/회의 기록.md')), true)
     const childLink = editor.getByRole('link', { name: '회의 기록', exact: true })
     await childLink.waitFor()
+    const savedBounds = await childLink.boundingBox()
+    assert.ok(draftBounds && savedBounds && Math.abs(draftBounds.width - savedBounds.width) <= 5, 'the same title occupies the same chip width after creation')
+    assert.equal(await childLink.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el, '::before').maskImage), draftIcon, 'the draft and saved child share the same arrow')
     assert.equal(await childLink.getAttribute('href'), '%ED%9A%8C%EC%9D%98%20%EA%B8%B0%EB%A1%9D.md')
     assert.match(fs.readFileSync(path.join(docs, 'abc/_abc.md'), 'utf8'), /\[회의 기록\]\(%ED%9A%8C%EC%9D%98%20%EA%B8%B0%EB%A1%9D\.md\)/)
     assert.match((await editor.innerText()).replace(/\u200b/g, ''), /Before insertion Original body\s+Draft before command\s+회의 기록\s+After command/)
@@ -191,14 +207,22 @@ test('/page creates child links, preserves editing across path changes, and show
     await page.waitForTimeout(650)
     assert.match(fs.readFileSync(path.join(docs, 'abc/_abc.md'), 'utf8'), /During creation after creation/, 'typing resumes at the same caret after promotion')
     assert.equal(await page.getByRole('tab').count(), 1, 'creation does not open a child tab')
-    async function createNamed(name: string, clickConfirm = false) {
-      await editor.click(); await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.press('Enter')
-      await page.keyboard.type('/page'); await command.click()
-      await nameInput.fill(name)
-      if (clickConfirm) await page.getByRole('button', { name: '만들기', exact: true }).click()
-      else await nameInput.press('Enter')
+    async function typePageCommandAtEnd() {
+      await page.locator('.tiptap[contenteditable="true"]').evaluate(el => {
+        const { editor } = el as unknown as { editor: Editor }
+        editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+        editor.view.focus()
+      })
+      await page.keyboard.press('Enter')
+      await page.keyboard.type('/page')
     }
-    await createNamed('회의 기록', true)
+    async function createNamed(name: string) {
+      await typePageCommandAtEnd()
+      await command.click()
+      await nameInput.fill(name)
+      await nameInput.press('Enter')
+    }
+    await createNamed('회의 기록')
     await page.waitForTimeout(650)
     assert.equal(fs.existsSync(path.join(docs, 'abc/회의 기록 2.md')), true)
     await editor.getByRole('link', { name: '회의 기록 2', exact: true }).waitFor()
@@ -219,23 +243,12 @@ test('/page creates child links, preserves editing across path changes, and show
     await page.locator('[data-active="notes/_notes.md"]').waitFor({ state: 'attached' })
     assert.equal(fs.existsSync(path.join(workspace, 'notes/작업 메모.md')), true)
     const beforeCancel = requests.length
-    await editor.click(); await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.press('Enter')
-    await page.keyboard.type('/page'); await command.click()
+    await typePageCommandAtEnd()
+    await command.click()
     await nameInput.fill('취소할 페이지'); await page.keyboard.press('Escape')
     await nameInput.waitFor({ state: 'hidden' })
     assert.equal(requests.length, beforeCancel)
     assert.equal(await editor.evaluate(el => el.ownerDocument.activeElement === el), true, 'Esc restores focus to the document')
-    await page.keyboard.type('/page'); await command.click()
-    await nameInput.fill('버튼으로 취소할 페이지')
-    await page.getByRole('button', { name: '취소', exact: true }).click()
-    await nameInput.waitFor({ state: 'hidden' })
-    assert.equal(requests.length, beforeCancel, 'the inline cancel button creates nothing')
-    assert.equal(await editor.evaluate(el => el.ownerDocument.activeElement === el), true, 'cancel button restores editor focus immediately')
-    await page.keyboard.type('/page'); await command.click()
-    await nameInput.fill('키보드로 취소할 페이지')
-    await nameInput.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Enter')
-    await nameInput.waitFor({ state: 'hidden' })
-    assert.equal(requests.length, beforeCancel, 'Enter on the cancel button cancels instead of submitting')
     await page.keyboard.type('/page'); await command.click()
     await nameInput.fill('이동 중인 페이지')
     await page.waitForTimeout(650)
@@ -256,13 +269,13 @@ test('/page creates child links, preserves editing across path changes, and show
     await editor.getByText('Readonly body', { exact: true }).waitFor()
     assert.equal(await editor.getAttribute('contenteditable'), 'false')
     await page.getByRole('tab').filter({ has: page.locator('[title="_notes.md"]') }).click()
-    await editor.click(); await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.press('Enter'); await page.keyboard.type('/page')
+    await typePageCommandAtEnd()
     await command.click(); await nameInput.fill('권한 변경으로 취소할 페이지')
     const beforeGuest = requests.length
     await page.getByRole('button', { name: 'Guest', exact: true }).click()
     await nameInput.waitFor({ state: 'hidden' })
     assert.equal(requests.length, beforeGuest, 'losing creation access cancels unfinished entry')
-    await editor.click(); await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.press('Enter'); await page.keyboard.type('/page')
+    await typePageCommandAtEnd()
     await page.getByText('일치하는 명령 없음', { exact: true }).waitFor()
     assert.equal(await command.count(), 0)
     if (!collaborative) {
