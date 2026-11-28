@@ -4,11 +4,11 @@ parent: "mew-settings"
 title: "Accounts, roles, feature permissions, and guest sharing"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-05"
+updated: "2026-11-28"
 status_hash: "65b2a28fe6a84c2ae5140eff868f32aefcd8cd25f5aabc3ea17d470b8cd0ec3d"
 files: ["src/components/FirstOwnerSetup.tsx", "server/first-owner-setup.ts", "server/account-storage.ts", "src/components/account-access-matrix.tsx", "src/components/account-role-select.tsx", "src/components/account-column-headers.tsx", "src/components/account-profile-form.tsx", "src/components/AccountSettingsModal.tsx", "src/components/AdminSettingsModal.tsx", "src/components/mewlink-access-settings.tsx", "src/components/mewlink-account-connection.tsx", "src/components/SettingsModal.tsx", "src/components/LoginPage.tsx", "server/access-policy.ts", "server/access-routes.ts", "server/api.ts", "server/remote-access-context.ts", "server/auth.ts", "server/authRoutes.ts", "server/mewlink-identities.ts", "server/mewlink-auth-routes.ts"]
 commits: []
-description: "Defines locally armed first-administrator setup, the standalone My account popup opened from the menu profile card, compact account management, feature-default resets, and owner-issued temporary passwords. Covers live permission revocation, logout, roles, feature/file permissions, Mewlink approval and identity linking, guest permissions, and constrained public file/folder links; excludes device registration and public sign-up."
+description: "Defines locally armed first-administrator setup, the automatic login prompt for signed-out visitors, the standalone My account popup opened from the menu profile card, compact account management, feature-default resets, and owner-issued temporary passwords. Covers live permission revocation, logout, roles, feature/file permissions, Mewlink approval and identity linking, guest permissions, and constrained public file/folder links; excludes device registration and public sign-up."
 상위파일:
   - "MOC.md"
   - "_appearance-accounts-operations.md"
@@ -43,7 +43,7 @@ description: "Defines locally armed first-administrator setup, the standalone My
 ### Boundaries and limitations
 
 - There is no public sign-up.
-- Guest path permissions apply to ordinary logged-out workspace visitors. Public links separately authorize only the published file or folder, without creating an account or granting workspace access.
+- On direct workspace entry, signed-out visitors see the login dialog automatically. They can close it to continue with guest permissions or reopen it from the header. Public links separately authorize only the published file or folder, without creating an account or granting workspace access.
 - Server control features are not sandboxed by file permissions.
 
 ### Public file and folder links

@@ -29,11 +29,13 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
       resolveId(id, importer) {
         if (id === 'virtual:first-owner.tsx') return id
         if (importer?.endsWith('/AppBootstrap.tsx') && id === './App.tsx') return 'virtual:workspace.tsx'
+        if (id.endsWith('/components/AgentSetupModal')) return 'virtual:agent-setup.tsx'
         if (id.endsWith('/PortPreviewPage.tsx')) return 'virtual:preview.tsx'
         if (id.endsWith('.css')) return 'virtual:style'
       },
       load(id) {
         if (id === 'virtual:first-owner.tsx') return source
+        if (id === 'virtual:agent-setup.tsx') return 'export function AgentSetupModal({onClose}) { return <button onClick={onClose}>Finish agent setup</button> }'
         if (id === 'virtual:workspace.tsx') return 'window.workspaceImports=(window.workspaceImports??0)+1;export default function Workspace({auth,onRequestLogin}){return <main data-test-workspace>{auth.email??"Guest workspace"}<button onClick={onRequestLogin}>Sign in</button></main>}'
         if (id === 'virtual:preview.tsx') return 'export default function Preview(){return <main>Port preview</main>}'
         if (id === 'virtual:style') return ''
@@ -99,6 +101,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
       await confirmation.fill('a long password')
       await confirmation.press('Enter')
       await page.locator('[data-test-workspace]').filter({ hasText: owner.email }).waitFor()
+      await page.getByRole('button', { name: 'Finish agent setup' }).click()
       const remoteWelcome = page.getByRole('dialog', { name: 'Connect from another device', exact: true })
       await remoteWelcome.waitFor()
       for (const method of ['Mewlink', 'Tailscale', 'Cloudflare Tunnel']) assert.equal(await remoteWelcome.getByRole('tab', { name: new RegExp(`^${method}`) }).count(), 1)
@@ -135,10 +138,9 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
       })
       await page.goto(`http://first-owner.test/${scenario === 'missing-token' ? '' : `#setup=${scenario === 'invalid-token' ? 'invalid' : token}`}`)
       if (scenario === 'existing-install') {
-        await page.locator('[data-test-workspace]').waitFor()
-        assert.equal(await page.getByRole('dialog', { name: 'Connect from another device', exact: true }).count(), 0)
-        await page.getByRole('button', { name: 'Sign in' }).click()
         await page.getByRole('dialog', { name: 'Log in' }).waitFor()
+        assert.equal(await page.locator('[data-test-workspace]').count(), 0)
+        assert.equal(await page.getByRole('dialog', { name: 'Connect from another device', exact: true }).count(), 0)
         assert.equal(await page.getByRole('heading', { name: 'Create your administrator account' }).count(), 0)
       } else if (scenario === 'missing-token' || scenario === 'invalid-token') {
         await page.getByRole('status').filter({ hasText: 'Reopen Mew on the PC where you installed it.' }).waitFor()

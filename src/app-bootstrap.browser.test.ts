@@ -236,7 +236,8 @@ test('cold startup preserves deferred workspace loading, remote authentication a
   await page.unroute(`**/${bootstrapChunk.fileName}`)
   assert.ok(releaseAuth)
   releaseAuth!()
-  await page.locator('[data-workspace-role="guest"]').waitFor()
+  await page.getByRole('dialog').waitFor()
+  assert.equal(requested(workspaceChunk), false, 'local sign-in opens before downloading the guest workspace')
 
   reset()
   await page.goto(`${origin}/remote`, { waitUntil: 'commit' })
@@ -282,8 +283,9 @@ test('cold startup preserves deferred workspace loading, remote authentication a
 
   reset(); auth = guest
   await page.goto(origin)
+  await page.getByRole('dialog').getByRole('button', { name: '닫기' }).click()
   await page.locator('[data-workspace-role="guest"]').waitFor()
-  assert.equal(requested(workspaceChunk), true, 'ordinary local guest access still opens the workspace')
+  assert.equal(requested(workspaceChunk), true, 'dismissing local sign-in opens the guest workspace')
   assert.equal(authRequests, 1)
   await page.getByRole('button', { name: 'Login', exact: true }).click()
   await page.getByRole('dialog').waitFor()
@@ -292,9 +294,28 @@ test('cold startup preserves deferred workspace loading, remote authentication a
 
   reset(); failAuth = true
   await page.goto(origin)
+  await page.getByRole('dialog').getByRole('button', { name: '닫기' }).click()
   await page.locator('[data-workspace-role="guest"]').waitFor()
   assert.equal(authRequests, 1, 'local auth lookup failure preserves the guest fallback')
   failAuth = false
+
+  reset()
+  await page.goto(origin)
+  const loginDialog = page.getByRole('dialog')
+  await loginDialog.getByPlaceholder('이메일').fill('owner@test')
+  await loginDialog.getByPlaceholder('비밀번호', { exact: true }).fill('test-password')
+  await page.route('**/api/auth/login', route => {
+    auth = owner
+    return route.fulfill({ json: { ok: true, mustChangePassword: false } })
+  })
+  await loginDialog.getByRole('button', { name: '로그인', exact: true }).click()
+  await page.locator('[data-workspace-role="owner"]').waitFor()
+  assert.equal(await loginDialog.count(), 0)
+
+  reset()
+  await page.goto(origin)
+  await page.locator('[data-workspace-role="owner"]').waitFor()
+  assert.equal(await page.getByRole('dialog').count(), 0, 'signed-in local entry skips the prompt')
 
   assert.deepEqual(errors, [])
 })

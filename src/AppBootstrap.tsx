@@ -35,14 +35,14 @@ export default function AppBootstrap({ initialAuth }: { initialAuth?: AuthStatus
   useUiLocale()
   const { pending: refreshing, track: trackRefresh } = useRefreshTasks()
   const [auth, setAuth] = useState<AuthStatus | null>(null)
-  const [loginOpen, setLoginOpen] = useState(false)
+  const [loginOpen, setLoginOpen] = useState(true)
   const [setupToken, setSetupToken] = useState(capturedSetupToken)
   const [setupLoginRequired, setSetupLoginRequired] = useState(false)
   const [agentWelcomeOpen, setAgentWelcomeOpen] = useState(false)
   const [remoteWelcomeOpen, setRemoteWelcomeOpen] = useState(false)
   const [Workspace, setWorkspace] = useState<WorkspaceComponent | null>(null)
   const [workspaceFailure, setWorkspaceFailure] = useState<string | null>(null)
-  const workspaceAllowed = !!auth && !auth.setupRequired && !setupLoginRequired && (!isRemoteMode() || auth.authenticated && !auth.mustChangePassword)
+  const workspaceAllowed = !!auth && !auth.setupRequired && !setupLoginRequired && !loginOpen && (!isRemoteMode() || auth.authenticated && !auth.mustChangePassword)
   const workspaceIdentity = auth ? JSON.stringify([auth.email, auth.role, auth.accessRevision, auth.capabilities]) : ''
 
   // Prepare identity and permission-scoped caches before workspace effects restore tabs.
@@ -55,6 +55,7 @@ export default function AppBootstrap({ initialAuth }: { initialAuth?: AuthStatus
       if (scopedBrowserStorage().getItem('mew:access-version') !== permissionVersion) clearFileContentCache()
       scopedBrowserStorage().setItem('mew:access-version', permissionVersion)
     } catch { clearFileContentCache() }
+    if (status.authenticated) setLoginOpen(false)
     setAuth(status)
   }, [])
 
@@ -96,9 +97,11 @@ export default function AppBootstrap({ initialAuth }: { initialAuth?: AuthStatus
     return <LoginPage dismissible={false} initialMustChangePassword={auth.mustChangePassword} onClose={() => {}} onSuccess={status => { setSetupLoginRequired(false); applyAuth(status) }} />
   }
 
-  if (!Workspace) return workspaceFailure === workspaceIdentity
-    ? <WorkspaceErrorScreen />
-    : startupScreen
+  const loginDialog = loginOpen && <LoginPage onClose={() => setLoginOpen(false)} onSuccess={applyAuth} />
+  if (!Workspace) {
+    if (loginDialog) return loginDialog
+    return workspaceFailure === workspaceIdentity ? <WorkspaceErrorScreen /> : startupScreen
+  }
 
   return <>
     <Workspace
@@ -116,6 +119,6 @@ export default function AppBootstrap({ initialAuth }: { initialAuth?: AuthStatus
     />
     {agentWelcomeOpen && auth.authenticated && auth.role === 'owner' && <FirstRunAgentSetup onClose={() => { setAgentWelcomeOpen(false); setRemoteWelcomeOpen(true) }} />}
     {remoteWelcomeOpen && auth.authenticated && auth.role === 'owner' && <FirstRunRemoteAccess onClose={() => setRemoteWelcomeOpen(false)} />}
-    {loginOpen && <LoginPage onClose={() => setLoginOpen(false)} onSuccess={(status) => { applyAuth(status); setLoginOpen(false) }} />}
+    {loginDialog}
   </>
 }
