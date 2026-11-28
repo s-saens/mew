@@ -191,12 +191,16 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
           const bubble = el.querySelector('button[aria-expanded]')!.getBoundingClientRect()
           const copyButton = el.querySelector('button[title="이 질문 복사"]')!
           const copy = copyButton.getBoundingClientRect()
-          const reply = el.querySelector('button[data-agent-reply-button]')!.getBoundingClientRect()
+          const replyButton = el.querySelector('button[data-agent-reply-button]')!
+          const reply = replyButton.getBoundingClientRect()
+          const copyIcon = copyButton.querySelector('svg')!.getBoundingClientRect()
+          const replyIcon = replyButton.querySelector('svg')!.getBoundingClientRect()
           const question = el.getBoundingClientRect()
           const row = copyButton.parentElement!.parentElement!.getBoundingClientRect()
           return {
             indent: row.left - question.left,
             copyToReply: reply.left - copy.right,
+            iconGap: replyIcon.left - copyIcon.right,
             replyToBubble: bubble.left - reply.right,
             copySize: [copy.width, copy.height],
             replySize: [reply.width, reply.height],
@@ -205,6 +209,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
             background: el.ownerDocument.defaultView!.getComputedStyle(copyButton.parentElement!).backgroundColor,
           }
         })
+        assert.equal(bounds.iconGap, 4, 'question Copy and Reply icons sit 4px apart')
         assert.equal(bounds.copyToReply, 0, 'question copy and reply targets meet edge to edge')
         assert.equal(bounds.replyToBubble, 2, 'reply sits 2px to the left of the question')
         assert.equal(bounds.indent, 12, 'the question row is indented by 12px')

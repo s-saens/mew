@@ -4955,7 +4955,7 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
     <button type="button" data-agent-reply-button
       onClick={event => { event.stopPropagation(); onReply?.() }}
       aria-label={t('comment.reply')} data-tip={t('comment.reply')}
-      className="flex size-8 items-center justify-center rounded text-ink-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ink">
+      className={`flex size-8 items-center justify-center rounded text-ink-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ink ${item.kind === 'user' ? 'pr-3' : ''}`}>
       <Undo width={16} height={16} aria-hidden="true" />
     </button>
   </HoverTipLayer>
@@ -4986,7 +4986,7 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
           <div className={`grid grid-cols-[auto_minmax(0,1fr)] items-start gap-y-2 ${questionText ? 'gap-x-0.5' : ''}`}>
             {item.reply && <div className="col-start-2"><AgentReplyLink reply={item.reply} onJump={onJumpToReply} /></div>}
             {questionText && <div className="col-start-1 flex items-center">
-              <CopyButton text={questionText} label={uiText("이 질문 복사")} className="ml-0.75 my-1.5 size-6" />
+              <CopyButton text={questionText} label={uiText("이 질문 복사")} className={`ml-0.75 my-1.5 size-6 ${replyAvailable ? 'pl-2' : ''}`} />
               {replyButton}
             </div>}
             {(questionText || files.length > 0) && (hasReferences ? <div
