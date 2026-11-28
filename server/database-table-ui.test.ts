@@ -232,7 +232,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
   } finally { await browser.close() }
 })
 
-test('database column types, creatable choices, page links and failed edits work on desktop and touch layouts', { timeout: 30_000 }, async () => {
+test('database column deletion, types, creatable choices, page links and failed edits work on desktop and touch layouts', { timeout: 30_000 }, async () => {
   const source = `import React from ${JSON.stringify(import.meta.resolve('react'))};
 import {createRoot} from ${JSON.stringify(import.meta.resolve('react-dom/client'))};
 import {DatabaseTable} from ${JSON.stringify(path.join(root, 'packages/editor/src/database/DatabaseTable.tsx'))};
@@ -245,6 +245,7 @@ async changeColumnType(id,columnId,type){view.columns=view.columns.map(c=>c.id==
 async updateColumnOptions(id,columnId,options){view.columns=view.columns.map(c=>c.id===columnId?{...c,options}:c);return clone().columns.find(c=>c.id===columnId)},
 async editColumnOption(id,columnId,option,edit){const column=view.columns.find(c=>c.id===columnId);const next=editSelection(column.options??[],column.optionColors??{},option,edit);Object.assign(column,{options:next.options,optionColors:next.optionColors});for(const row of view.rows){const value=row.cells[columnId];row.cells[columnId]=Array.isArray(value)?value.flatMap(v=>v===option?edit.remove?[]:[next.name]:[v]):value===option?edit.remove?null:next.name:value;}listeners.forEach(fn=>fn({type:'schema',columns:clone().columns}));return clone().columns.find(c=>c.id===columnId)},
 async updateCell(id,rowId,columnId,value){if(columnId==='name'&&!String(value).trim())throw Error('대표열 값은 필수입니다');view.rows[0].cells[columnId]=value;return value},
+async deleteColumn(id,columnId){view.columns=view.columns.filter(c=>c.id!==columnId)},
 async addColumn(id,name,type){if(view.columns.some(c=>c.name===name))throw Error('열 이름 중복');const col={id:'new'+view.columns.length,name,type};view.columns.push(col);return col}};
 function Fixture(){const ctrl=useDatabaseView(api,'db');return <DatabaseTable ctrl={ctrl} onOpenPage={path=>window.openedPage=path}/>}
 createRoot(document.getElementById('root')).render(<Fixture/>);`
@@ -263,16 +264,20 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       const title = page.getByRole('textbox', { name: '제목', exact: true })
       await title.waitFor()
       assert.equal(await title.getAttribute('required'), '')
-      assert.equal(await page.locator('thead th').first().getByRole('button', { name: '열 삭제', exact: true }).count(), 0)
+      const headers = page.locator('thead')
+      assert.equal(await headers.getByText('×', { exact: true }).count(), 0)
+      assert.equal(await headers.getByTitle('열 삭제', { exact: true }).count(), 0)
       await title.focus()
       await page.keyboard.press('Shift+F10')
-      const menu = page.getByRole('menu', { name: '열 타입 변경', exact: true })
+      const menu = page.getByRole('menu', { name: '열 메뉴', exact: true })
       assert.equal(await menu.count(), 0, 'cell keyboard menus do not change column types')
       await title.click({ button: 'right' })
       assert.equal(await menu.count(), 0, 'cell right-clicks do not change column types')
       const titleHeader = page.locator('thead th').first()
       await titleHeader.click({ button: 'right' })
       assert.deepEqual(await menu.getByRole('menuitemcheckbox').allTextContents(), ['텍스트', '페이지'])
+      const deleteColumn = menu.getByRole('menuitem', { name: '열 삭제', exact: true })
+      assert.equal(await deleteColumn.count(), 0, 'the primary column is protected')
       await page.screenshot({ path: `/tmp/mew-db-header-menu-${width}.png` })
       await page.keyboard.press('Escape')
       const typeButton = page.getByRole('button', { name: '제목 열 타입 변경', exact: true })
@@ -359,6 +364,18 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
         await page.locator('thead').getByRole('button', { name, exact: true }).waitFor()
       }
       assert.equal(await page.locator('select, datalist').count(), 0)
+      const statusType = headers.getByRole('button', { name: '상태 열 타입 변경', exact: true })
+      await statusType.click()
+      await menu.waitFor()
+      assert.equal(await deleteColumn.count(), 0, 'clicking the type icon does not offer column deletion')
+      await page.keyboard.press('Escape')
+      await statusType.press('Shift+F10')
+      await deleteColumn.waitFor()
+      await page.keyboard.press('Escape')
+      await statusType.click({ button: 'right' })
+      await deleteColumn.click()
+      await statusType.waitFor({ state: 'detached' })
+      assert.deepEqual(await headers.locator('[data-db-cell-editor]').allTextContents(), ['제목', '태그', '텍스트', '텍스트 2'])
       assert.deepEqual(errors, [])
       await page.close()
     }
@@ -384,7 +401,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
         : { contentType: 'text/html', body: `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><div id="root"></div><script type="module" src="/app.js"></script></html>` }))
       await page.goto('http://mew-db.test/')
       const header = page.locator('thead th').first()
-      const menu = page.getByRole('menu', { name: '열 타입 변경', exact: true })
+      const menu = page.getByRole('menu', { name: '열 메뉴', exact: true })
       await header.click({ button: 'right' })
       assert.deepEqual(await menu.getByRole('menuitemcheckbox').allTextContents(), ['텍스트', '페이지'])
       await menu.getByRole('menuitemcheckbox', { name: '페이지', exact: true }).click()
@@ -471,7 +488,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       await arrow('ArrowLeft', headers.nth(0))
       await arrow('ArrowLeft', headers.nth(0))
       await page.keyboard.press('Shift+F10')
-      await page.getByRole('menu', { name: '열 타입 변경', exact: true }).waitFor()
+      await page.getByRole('menu', { name: '열 메뉴', exact: true }).waitFor()
       await page.keyboard.press('ArrowDown')
       await page.keyboard.press('Escape')
       await focused(headers.nth(0))
@@ -481,13 +498,12 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       const headerInput = noteHeader.getByRole('textbox')
       const headerControls = [
         noteHeader.getByRole('button', { name: 'Note 열 타입 변경', exact: true }),
-        noteHeader.getByTitle('열 삭제', { exact: true }),
         noteHeader.getByRole('button', { name: 'Note 오름차순 정렬', exact: true }),
       ]
       const headerLayout = async (nameSlot: typeof nameButton) => {
         const header = (await noteHeader.boundingBox())!
         const slots = await Promise.all([nameSlot, ...headerControls].map(async control => {
-          assert.ok(await control.isVisible(), 'the name, type, delete and sort controls stay in the header')
+          assert.ok(await control.isVisible(), 'the name, type and sort controls stay in the header')
           const box = (await control.boundingBox())!
           return { left: box.x - header.x, width: box.width }
         }))
@@ -508,8 +524,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       else await savedName.click()
       await headerInput.waitFor()
       assert.equal(await headerInput.inputValue(), 'Memo')
-      await page.waitForFunction(el => el != null && el.ownerDocument.defaultView!.getComputedStyle(el).opacity === '1',
-        await noteHeader.getByTitle('열 삭제', { exact: true }).elementHandle())
+      assert.equal(await noteHeader.getByTitle('열 삭제', { exact: true }).count(), 0, 'renaming has no inline delete button')
       await headerInput.fill('Canceled')
       await headerInput.press('Escape')
       await headers.nth(1).getByRole('button', { name: 'Memo', exact: true }).waitFor()

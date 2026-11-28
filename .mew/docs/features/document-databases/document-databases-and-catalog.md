@@ -8,7 +8,7 @@ updated: "2026-11-28"
 status_hash: "ea759314baf1dca2105e78500c7277302e925451b58b01f45479cf00db9e02ad"
 files: ["src/components/explorer-database-button.tsx", "src/components/DatabaseListModal.tsx", "packages/editor/src/database/DatabaseTable.tsx", "packages/editor/src/database/databaseNavigation.ts", "packages/editor/src/database/DatabaseCollection.tsx", "packages/editor/src/database/DatabaseBoard.tsx", "packages/editor/src/database/DatabaseCalendar.tsx", "packages/editor/src/database/DatabaseGantt.tsx", "packages/editor/src/database/DatabaseRowDialog.tsx", "packages/editor/src/database/databaseLayout.ts", "packages/editor/src/database/databaseSchema.ts", "server/db/databaseService.ts", "server/db/documentReferences.ts", "server/db/documentReferenceIntegration.ts", "server/db/rowPages.ts", "server/db/routes.ts"]
 commits: []
-description: "Defines the explorer toolbar and floating editor entry points, persisted project/file/line references, last-reference deletion, Postgres document DB editing, Markdown table conversion, larger table cells and titles, compact calendar days, rounded field grids with icon-only addition bars, and calendar and Gantt date ranges. Also covers keyboard navigation with immediate input focus, inline column renaming, header type menus, queries, search, grouping, live and saved Wiki labels for linked pages and filename renames, synchronization, access boundaries, and separation from tasks."
+description: "Defines the explorer toolbar and floating editor entry points, persisted project/file/line references, last-reference deletion, Postgres document DB editing, Markdown table conversion, larger table cells and titles, compact calendar days, rounded field grids with icon-only addition bars, and calendar and Gantt date ranges. Also covers keyboard navigation with immediate input focus, inline column renaming, column type menus and context-menu deletion, queries, search, grouping, live and saved Wiki labels for linked pages and filename renames, synchronization, access boundaries, and separation from tasks."
 상위파일:
   - "MOC.md"
   - "_document-databases.md"
@@ -184,7 +184,7 @@ Editable tables put a vertical add-column bar right of the field grid and a hori
 - An always-visible sort icon button appears to the right of each column title. Clicking, Enter, Space, or touch cycles through ascending → descending → off; selecting another column switches to ascending order for that column. The active column displays a directional arrow, an accent color, and `aria-sort`, while the button name and tooltip describe the next action.
 - Sorting affects only the displayed table in the editor, popups, or read-only references. Stored DB order and other tables' sorting remain unchanged; off restores server row order. Numbers sort numerically, dates by time, checkboxes unchecked → checked, and text/pages/options naturally for the UI language. Multi-select compares joined option names. Empty values stay last in both directions; equal values retain original order. Cell/row updates reapply sorting; removed columns' sorting is ignored.
 
-- During a column rename, the name input occupies the original label’s space. Typing keeps the column width and the positions of the type, sort, and available delete buttons stable. Saving lets the column size adjust to the new name.
+- During a column rename, the name input occupies the original label’s space. Typing keeps the column width and the positions of the type and sort buttons stable. Saving lets the column size adjust to the new name.
 
 - The DB block and columns hug content. Title-area content cannot widen the block; long titles fit the available width. Editing inputs, options, and page titles affect column width, without forcing narrow blocks to fill the screen. Wider tables stay within the parent's width and scroll internally without widening the document. Read-only tables and the full popup follow the same rules.
 
@@ -207,7 +207,8 @@ The column-header menu changes an entire column's type, even with no rows.
 | Read-only or busy header | No type menu |
 | Data-cell context menu, mouse or keyboard | No type changes; document-level conversion remains available |
 | Primary column | Only text↔page; internal value remains a title string, with row UUID as primary key |
-| Regular column | Page type prohibited |
+| Regular column | All supported types except page |
+| Delete a regular column | Available only from the header context menu (right-click, ContextMenu, or Shift+F10) |
 
 - A new row's primary value starts with a unique `제목 없음`. When primary-column constraints are first applied to an existing DB, empty values are filled with a default title and duplicate values are distinguished by appended numbers. Subsequent saves of empty or duplicate values and deletion of the primary column are rejected.
 

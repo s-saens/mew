@@ -78,9 +78,11 @@ While editing text, Left/Right move the text cursor; at the beginning or end the
 
 ## Changing Column Types
 
-Right-click the header of the column you want to change and choose a type. The type icon to the left of the column name opens the same menu. With a header control focused, press **Shift+F10** or the **Context Menu** key to open it, and **Esc** to close it. This works even when the table has no rows. The new type applies to all rows in that column; data cells do not offer type changes. Use single-select to choose one value and multi-select to choose multiple values. You can add new options while editing a select cell.
+Right-click the header of the column you want to change and choose a type. You can also click the type icon to the left of the column name. Press **Esc** to close the menu. This works even when the table has no rows. The new type applies to all rows in that column; data cells do not offer type changes. Use single-select to choose one value and multi-select to choose multiple values. You can add new options while editing a select cell.
 
 If any value cannot be converted, the type change is not applied. For example, if a multi-select row has multiple selected values, reduce it to one before changing the column to single-select.
+
+To delete a regular column, right-click its header and choose **Delete column**. With the header focused, **Shift+F10** or the **Context Menu** key opens the same menu.
 
 The leftmost data column represents each row. This primary column cannot be deleted, and every row's value must be nonempty and unique within the DB. The primary column's type is text or page. Internal row IDs are maintained separately from these titles.
 

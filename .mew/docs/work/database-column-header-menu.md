@@ -1,6 +1,6 @@
 ---
 title: "Database column type menus on headers"
-description: "Records the move of type menus to column headers and the inline rename fix that keeps header controls visible. Covers browser regressions and local verification."
+description: "Records column type menus, inline renaming, and the move of column deletion to the header context menu. Covers browser regressions and local verification."
 created: "2026-10-30"
 updated: "2026-11-28"
 ---
@@ -20,3 +20,9 @@ No app build, deployment, server launch, or restart was performed. Postgres inte
 Renaming a column used to replace the entire header with an input and could collapse the column. The input now occupies the name button’s space. The type and sort controls and the regular column’s delete button stay visible while the user types.
 
 The Chromium regression failed on the missing type button before the fix. At 390px and 1100px in light and dark themes, it verified that a long draft keeps the header dimensions and control positions stable. It also covered saving, reopening by tap or click, and canceling with Escape. All seven tests across the database table, database layout, and editor table conversion suites passed. The local build passed, and lint completed with warnings. Documentation descriptions passed validation. The link checker reported the same 39 errors as before the documentation edits.
+
+## Context-menu column deletion
+
+On 2026-11-28, column deletion moved from the inline × button to the header context menu. The regression test first found two inline buttons on the editable regular columns. At 390px and 1100px, Chromium then verified that right-clicking a regular column and choosing **Delete column** removes just that column. Shift+F10 offered the same action. The primary column and the type-icon menu omitted it.
+
+All seven database table, layout, and editor conversion browser tests passed with in-memory data. The local production build passed, and lint completed with warnings. Documentation validation passed for all 798 descriptions and reported 39 existing link errors outside the changed documents. Deployment was disabled.

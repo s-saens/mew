@@ -894,6 +894,7 @@ export const uiMessages = {
   "행 추가 실패": ["Could not add row","添加行失败","行の追加に失敗しました"],
   "행 삭제 실패": ["Could not delete row","删除行失败","行の削除に失敗しました"],
   "열 추가 실패": ["Could not add column","添加列失败","列の追加に失敗しました"],
+  "열 메뉴": ["Column menu","列菜单","列メニュー"],
   "열 타입 변경": ["Change column type","更改列类型","列の種類を変更"],
   "페이지": ["Page","页面","ページ"],
   "{p0} 열 타입 변경": ["Change {p0} column type","更改 {p0} 列类型","{p0} 列の種類を変更"],

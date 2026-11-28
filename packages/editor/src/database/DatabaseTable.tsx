@@ -1,4 +1,5 @@
 import { ActionMenu, ActionMenuItem, ActionMenuSeparator, canAutoFocusInput } from '@mew/ui'
+import { Table2Columns } from 'iconoir-react'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 // /db 표의 프레젠테이션 — 서버 연동은 useDatabaseView(controller)가 넘겨주고, 여기선 렌더만 한다.
@@ -12,22 +13,23 @@ import { sortDatabaseRows, type DbSort } from './databaseSort'
 import { DatabaseLayoutIcon } from './DatabaseLayoutIcon'
 import { navigateDatabaseTable } from './databaseNavigation'
 
-type TypeMenu = { columnId: string; x: number; y: number; trigger: HTMLElement }
+type ColumnMenuSource = 'context' | 'type-icon'
+type ColumnMenu = { source: ColumnMenuSource; columnId: string; x: number; y: number; trigger: HTMLElement }
 
 export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false, visibleRows, onAddRow, onConvertToTable }: { ctrl: DatabaseController; onOpenPage?: EditorOpenLink; toolbar?: ReactNode; content?: ReactNode; wide?: boolean; visibleRows?: DbRow[]; onAddRow?: () => void; onConvertToTable?: () => void }) {
   const locale = useUiLocale()
   const { view, loading, error, editable } = ctrl
   const [addMenu, setAddMenu] = useState<{ x: number; y: number; trigger: HTMLElement } | null>(null)
-  const [typeMenu, setTypeMenu] = useState<TypeMenu | null>(null)
+  const [columnMenu, setColumnMenu] = useState<ColumnMenu | null>(null)
   const [convertMenu, setConvertMenu] = useState<{ x: number; y: number; trigger: HTMLElement } | null>(null)
   const [sort, setSort] = useState<(DbSort & { databaseId: string }) | null>(null)
   const navigationColumn = useRef(0)
   const activeSort = sort?.databaseId === view?.id ? sort : null
   const sortColumn = view?.columns.find(column => column.id === activeSort?.columnId)
   const rows = useMemo(() => sortDatabaseRows(visibleRows ?? view?.rows ?? [], sortColumn, activeSort, locale), [visibleRows, view?.rows, sortColumn, activeSort, locale])
-  const typeColumn = view?.columns.find(col => col.id === typeMenu?.columnId)
+  const menuColumn = view?.columns.find(col => col.id === columnMenu?.columnId)
   const primaryColumn = view?.kind === 'managed' ? view.columns[0]?.id : undefined
-  const typeChoices: DbColumnType[] = typeColumn?.id === primaryColumn ? ['text', 'page'] : ADD_TYPES
+  const typeChoices: DbColumnType[] = menuColumn?.id === primaryColumn ? ['text', 'page'] : ADD_TYPES
   const rowAdder = view && editable ? <button
     type="button" data-db-add-row aria-label={uiText('행 추가')} data-tip={uiText('행 추가')}
     disabled={!!ctrl.changingColumn}
@@ -39,7 +41,7 @@ export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false
     <div data-db-surface style={toolbar && !wide ? { minWidth: 'min(100%, 208px)' } : undefined} className={`min-w-0 max-w-full font-sans text-xs font-normal leading-4 ${wide ? '@container/db w-full' : 'w-fit'}`}
       onContextMenu={event => {
         if (!onConvertToTable) return
-        event.preventDefault(); event.stopPropagation(); setTypeMenu(null); setAddMenu(null)
+        event.preventDefault(); event.stopPropagation(); setColumnMenu(null); setAddMenu(null)
         setConvertMenu({ x: event.clientX, y: event.clientY, trigger: event.target as HTMLElement })
       }}
       onKeyDown={event => {
@@ -47,7 +49,7 @@ export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false
         if (!onConvertToTable || !(event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey)) return
         event.preventDefault(); event.stopPropagation()
         const trigger = event.target as HTMLElement, rect = trigger.getBoundingClientRect()
-        setTypeMenu(null); setAddMenu(null); setConvertMenu({ x: rect.left, y: rect.bottom, trigger })
+        setColumnMenu(null); setAddMenu(null); setConvertMenu({ x: rect.left, y: rect.bottom, trigger })
       }}>
       {/* 헤더: 원통 아이콘 + 제목 + 배지 + 행 수 */}
       <div data-db-cell data-db-title-cell tabIndex={editable ? -1 : 0} className="flex items-center gap-1.5 px-2 py-1 [contain:inline-size] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
@@ -98,17 +100,15 @@ export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false
                     key={col.id}
                     col={col}
                     editable={editable && !ctrl.changingColumn}
-                    primary={col.id === primaryColumn}
                     sortDirection={activeSort?.columnId === col.id ? activeSort.direction : undefined}
                     onSort={() => setSort(activeSort?.columnId !== col.id ? { databaseId: view.id, columnId: col.id, direction: 'ascending' }
                       : activeSort.direction === 'ascending' ? { ...activeSort, direction: 'descending' } : null)}
-                    onTypeMenu={(trigger, position) => {
+                    onColumnMenu={(trigger, source, position) => {
                       const rect = trigger.getBoundingClientRect()
                       setConvertMenu(null); setAddMenu(null)
-                      setTypeMenu({ columnId: col.id, x: position?.x ?? rect.left, y: position?.y ?? rect.bottom + 4, trigger })
+                      setColumnMenu({ source, columnId: col.id, x: position?.x ?? rect.left, y: position?.y ?? rect.bottom + 4, trigger })
                     }}
                     onRename={(name) => ctrl.renameColumn(col.id, name)}
-                    onDelete={() => ctrl.deleteColumn(col.id)}
                   />
                 ))}
               </tr>
@@ -162,11 +162,16 @@ export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false
       {editable && addMenu && <ActionMenu {...addMenu} label={uiText('열 추가')} onClose={() => setAddMenu(null)}>
         {ADD_TYPES.map(type => <ActionMenuItem key={type} icon={<TypeIcon type={type} />} onClick={() => ctrl.addColumn(type)}>{TYPE_LABELS[type]}</ActionMenuItem>)}
       </ActionMenu>}
-      {editable && typeMenu && typeColumn && <ActionMenu {...typeMenu} label={uiText('열 타입 변경')} onClose={() => setTypeMenu(null)}>
-        {typeChoices.map(type => <ActionMenuItem key={type} checked={typeColumn.type === type} disabled={!!ctrl.changingColumn}
-          icon={<TypeIcon type={type} />} hint={<Check checked={typeColumn.type === type} />}
-          onClick={() => { if (type !== typeColumn.type) ctrl.changeColumnType(typeColumn.id, type) }}>{TYPE_LABELS[type]}</ActionMenuItem>)}
+      {editable && columnMenu && menuColumn && <ActionMenu {...columnMenu} label={uiText('열 메뉴')} onClose={() => setColumnMenu(null)}>
+        {typeChoices.map(type => <ActionMenuItem key={type} checked={menuColumn.type === type} disabled={!!ctrl.changingColumn}
+          icon={<TypeIcon type={type} />} hint={<Check checked={menuColumn.type === type} />}
+          onClick={() => { if (type !== menuColumn.type) ctrl.changeColumnType(menuColumn.id, type) }}>{TYPE_LABELS[type]}</ActionMenuItem>)}
         {onConvertToTable && <><ActionMenuSeparator /><ActionMenuItem icon={<DatabaseLayoutIcon kind="table" />} disabled={!!ctrl.changingColumn} onClick={onConvertToTable}>{uiText('표로 전환')}</ActionMenuItem></>}
+        {columnMenu.source === 'context' && menuColumn.id !== primaryColumn && <>
+          <ActionMenuSeparator />
+          <ActionMenuItem icon={<Table2Columns />} danger disabled={!!ctrl.changingColumn}
+            onClick={() => ctrl.deleteColumn(menuColumn.id)}>{uiText('열 삭제')}</ActionMenuItem>
+        </>}
       </ActionMenu>}
       {convertMenu && onConvertToTable && <ActionMenu {...convertMenu} onClose={() => setConvertMenu(null)}>
         <ActionMenuItem icon={<DatabaseLayoutIcon kind="table" />} disabled={!!ctrl.changingColumn} onClick={onConvertToTable}>{uiText('표로 전환')}</ActionMenuItem>
@@ -179,18 +184,14 @@ function ColumnHeader({
   col,
   editable,
   onRename,
-  onDelete,
-  primary,
-  onTypeMenu,
+  onColumnMenu,
   sortDirection,
   onSort,
 }: {
   col: DbColumn
   editable: boolean
   onRename: (name: string) => void
-  onDelete: () => void
-  primary: boolean
-  onTypeMenu: (trigger: HTMLElement, position?: { x: number; y: number }) => void
+  onColumnMenu: (trigger: HTMLElement, source: ColumnMenuSource, position?: { x: number; y: number }) => void
   sortDirection?: DbSort['direction']
   onSort: () => void
 }) {
@@ -200,25 +201,25 @@ function ColumnHeader({
 
   const sortLabel = sortDirection === 'ascending' ? uiText('{p0} 내림차순 정렬', { p0: col.name })
     : sortDirection === 'descending' ? uiText('{p0} 정렬 해제', { p0: col.name }) : uiText('{p0} 오름차순 정렬', { p0: col.name })
-  const typeMenuHandlers = {
+  const columnMenuHandlers = {
     onContextMenu: (event: MouseEvent<HTMLTableCellElement>) => {
       if (!editable) return
       event.preventDefault(); event.stopPropagation()
       const trigger = (event.target as Element).closest<HTMLElement>('input, button, [tabindex]') ?? event.currentTarget
-      onTypeMenu(trigger, { x: event.clientX, y: event.clientY })
+      onColumnMenu(trigger, 'context', { x: event.clientX, y: event.clientY })
     },
     onKeyDown: (event: KeyboardEvent<HTMLTableCellElement>) => {
       if (!editable || !(event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey)) return
       event.preventDefault(); event.stopPropagation()
-      onTypeMenu(event.target as HTMLElement)
+      onColumnMenu(event.target as HTMLElement, 'context')
     },
   }
 
   return (
-    <th {...typeMenuHandlers} data-db-cell tabIndex={-1} aria-sort={sortDirection ?? 'none'} className="group/col border-r border-edge-strong px-2.5 py-1 text-left align-middle last:border-r-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
+    <th {...columnMenuHandlers} data-db-cell tabIndex={-1} aria-sort={sortDirection ?? 'none'} className="border-r border-edge-strong px-2.5 py-1 text-left align-middle last:border-r-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
       <div className="flex items-center justify-between gap-1">
         <button type="button" disabled={!editable} aria-label={uiText('{p0} 열 타입 변경', { p0: col.name })}
-          data-tip={TYPE_LABELS[col.type]} onClick={event => onTypeMenu(event.currentTarget)}
+          data-tip={TYPE_LABELS[col.type]} onClick={event => onColumnMenu(event.currentTarget, 'type-icon')}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default pointer-coarse:h-8 pointer-coarse:w-8">
           <TypeIcon type={col.type} />
         </button>
@@ -255,16 +256,6 @@ function ColumnHeader({
             className="absolute inset-0 h-full w-full min-w-0 rounded bg-surface-hover text-xs font-medium text-ink outline-none"
           />}
         </div>
-        {editable && !primary && (
-          <button
-            type="button"
-            title={uiText("열 삭제")}
-            onClick={onDelete}
-            className={`text-ink-muted transition-opacity hover:text-danger-strong group-hover/col:opacity-100 group-focus-within/col:opacity-100 ${renaming ? '' : 'opacity-0'}`}
-          >
-            ×
-          </button>
-        )}
         <button type="button" aria-label={sortLabel} data-tip={sortLabel} onClick={onSort}
           className={`flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:h-8 pointer-coarse:w-8 ${sortDirection ? 'text-accent' : 'text-ink-muted'}`}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
