@@ -1,8 +1,8 @@
 import type MarkdownIt from 'markdown-it'
 import Link from '@tiptap/extension-link'
 import type { LinkOptions } from '@tiptap/extension-link'
-import { getMarkRange } from '@tiptap/core'
-import { Plugin, TextSelection } from '@tiptap/pm/state'
+import { getMarkRange, Mark } from '@tiptap/core'
+import { Plugin, Selection, TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { DOMSerializer, type MarkType, type Node as ProseMirrorNode, type ResolvedPos } from '@tiptap/pm/model'
@@ -109,6 +109,16 @@ function fileLinkArrowTarget(view: EditorView, backward: boolean, extend: boolea
   }
   if (range) return backward ? range.from : range.to
 
+  if (!(backward ? $head.nodeBefore : $head.nodeAfter)) {
+    // Enter or leave a link row in the model. A native move into an ignored
+    // caret widget can leave the model in the previous paragraph until keyup.
+    const edge = doc.resolve(backward ? $head.before() : $head.after())
+    const next = Selection.findFrom(edge, backward ? -1 : 1)
+    const leavingLink = adjacentFileLink($head, !backward, type)
+    if (!next && leavingLink) return $head.pos
+    if (next instanceof TextSelection && (leavingLink || adjacentFileLink(next.$head, backward, type))) return next.head
+  }
+
   // Skip the widget's own text when the next character is ordinary prose.
   const slot = nativeCaretSlot(view)
   if (slot?.firstChild && !extend) view.dom.ownerDocument.getSelection()?.collapse(slot.firstChild, backward ? 0 : 1)
@@ -143,6 +153,18 @@ export function fileLinkKind(href: string, context?: FileLinkContext): 'document
 const localFileParsers = new WeakSet<MarkdownIt>()
 
 export const EditorLink = Link.extend<LinkOptions & { getFileLinkContext: () => FileLinkContext | undefined }>({
+  addKeyboardShortcuts() {
+    return {
+      ...this.parent?.(),
+      ArrowRight: ({ editor }) => {
+        // Tiptap's default link exit inserts a space before our navigation
+        // plugin runs. File-link caret slots already support typing here.
+        const { $from } = editor.state.selection
+        if ($from.parentOffset !== $from.parent.content.size || adjacentFileLink($from, true, this.type)) return false
+        return Mark.handleExit({ editor, mark: Link })
+      },
+    }
+  },
   addOptions() {
     return { ...this.parent!(), protocols: ['file'], getFileLinkContext: () => undefined }
   },

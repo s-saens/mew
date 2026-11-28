@@ -1,6 +1,6 @@
 ---
 title: "Name editor subpages inline"
-description: "Records /page title entry inside the child-page link, the original inline name field, IME and cancellation safeguards, caret restoration, isolated browser and static checks, the additional diagram-test fixture blocker, and the November 28 fixes for stale child-page titles and keyboard navigation across adjacent links."
+description: "Records /page title entry inside the child-page link, the original inline name field, IME and cancellation safeguards, caret restoration, isolated browser and static checks, the additional diagram-test fixture blocker, and the November 28 fixes for stale child-page titles and keyboard navigation across adjacent links and between link rows and headings."
 created: "2026-10-30"
 updated: "2026-11-28"
 ---
@@ -42,3 +42,13 @@ The caret browser test passed for both adjacent links and links separated by a s
 All ten desktop file-link composition cases passed in the IME browser suite. Its mobile setup still waits for the keyboard button removed by [ADR 0098](../decisions/0098-native-mobile-editor-keyboard.md), so 21 mobile cases timed out before composition began. A temporary run using the current body-tap gesture passed all 11 focused mobile cases in 390px touch Chromium, covering Korean input on either side of five links and cancellation followed by another composition.
 
 The TypeScript and Vite build passed. The documentation check validated 802 descriptions and found 39 existing missing links outside the edited documents. Verification used local fixtures in Chromium. The changes were not deployed.
+
+## November 28, 2026 — Keep the caret moving when an arrow key repeats
+
+Holding Right could move the visible caret past the first two child links and then return it to the preceding heading. Chromium reproduced this loop with adjacent links in an earlier revision. The browser had moved into a caret widget while the document selection still pointed at the heading. Restoring the document selection moved the caret backward. The next revision synchronized the selection on subsequent key events, but the positions still diverged on entry. Right at the end of a link row also triggered Tiptap's link exit command, which inserted a space.
+
+Hotview now sets the document selection on the same keydown that crosses the block boundary. File links use their existing caret slots when leaving the link. See the [file link contract](../features/document-code-media-editing/links-file-references-and-attachments.md#implementation-details).
+
+Isolated Chromium tests held Right and Left across headings, adjacent links, and links separated by spaces in standalone and collaborative editors. Each repeated keydown reached the expected model and browser position with a visible caret and preserved the document. The test also covered holding Right at the final link and typing after an external link.
+
+The 26 file-link and Markdown model tests, the caret test, and the page-command test passed. The line-number browser test timed out once while checking a trailing paragraph and passed on a separate run. The TypeScript and Vite build passed. Repository lint completed with warnings. The documentation check validated 802 descriptions and reported 39 existing missing links outside the edited pages. Verification was local.

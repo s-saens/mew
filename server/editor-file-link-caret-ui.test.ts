@@ -11,6 +11,10 @@ const childLinks = childLabels.map(name => `[${name}](${encodeURIComponent(name)
 
 const rowBody = (separator: string, suffix = '') => 'Previous paragraph\n\n' + childLinks.join(separator) + suffix + '\n\nNext paragraph\n'
 
+const headingRowBody = '## 생활\n\n' + childLinks.join(' ') + '\n\n## 여행\n\n'
+  + ['휴양지', '일본', '서울', '국내여행'].map(name => `[${name}](${encodeURIComponent(name)}.md)`).join('')
+  + '\n\n## 집정리\n\n[방](room.md)\n'
+
 function afterSelectionChange(editor: Locator) {
   return editor.evaluate(el => new Promise(resolve => {
     const win = el.ownerDocument.defaultView!
@@ -90,6 +94,58 @@ async function checkChildLinkRow(page: Page, button: string, separator: string) 
   assert.equal(await page.evaluate('window.value'), rowBody(separator, '!'))
 }
 
+async function checkHeldArrowsAcrossHeadings(page: Page) {
+  const editor = page.locator('.tiptap')
+  await editor.locator('h2').first().click()
+  await page.keyboard.press('Home')
+  await afterSelectionChange(editor)
+  const { right, left, initialDoc } = await editor.evaluate(el => {
+    const { doc } = (el as unknown as { editor: TiptapEditor }).editor.state
+    const right: number[] = [], left: number[] = []
+    doc.forEach((block, offset) => {
+      const start = offset + 1
+      if (block.type.name === 'heading') {
+        for (let i = 0; i <= block.content.size; i++) {
+          right.push(start + i)
+          left.push(start + i)
+        }
+      } else if (block.type.name === 'paragraph' && block.content.size) {
+        right.push(start)
+        block.forEach((node, pos) => {
+          if (node.marks.some(mark => mark.type.name === 'link')) {
+            right.push(start + pos + node.nodeSize)
+            left.push(start + pos)
+          }
+        })
+        left.push(start + block.content.size)
+      }
+    })
+    return { right, left: left.reverse(), initialDoc: doc.toJSON() }
+  })
+  right.push(right.at(-1)!) // Holding Right at the final chip must keep the document intact.
+  for (const [key, stops] of [['ArrowRight', right], ['ArrowLeft', left]] as const) {
+    for (const expected of stops.slice(1)) {
+      // Repeated keydowns reproduce holding the key without an intervening keyup.
+      await page.keyboard.down(key)
+      await afterSelectionChange(editor)
+      const actual = await editor.evaluate(el => {
+        const view = (el as typeof el & { editor: TiptapEditor }).editor.view
+        const native = el.ownerDocument.getSelection()!
+        return {
+          head: view.state.selection.head,
+          visibleHead: view.posAtDOM(native.focusNode!, native.focusOffset),
+          caretHeight: native.getRangeAt(0).getBoundingClientRect().height,
+          doc: view.state.doc.toJSON(),
+        }
+      })
+      assert.ok(actual.caretHeight > 0, `visible caret after ${key} at ${expected}`)
+      assert.deepEqual(actual.doc, initialDoc, `${key} must leave the document intact at ${expected}`)
+      assert.deepEqual([actual.head, actual.visibleHead], [expected, expected], `${key} at ${expected}`)
+    }
+    await page.keyboard.up(key)
+  }
+}
+
 async function checkWrappedChildLinkRow(page: Page) {
   await page.getByRole('button', { name: 'Spaced children', exact: true }).click()
   const editor = page.locator('.tiptap')
@@ -113,20 +169,25 @@ test('file link keyboard navigation keeps the visible caret and insertion point 
   const content = '[문서홈](./home.md)\n\n앞 [문서홈](./home.md) 뒤\n\n[첫 문서](./one.md)[둘째 문서](./two.md)'
   const source = `
 import React from ${JSON.stringify(import.meta.resolve('react'))};
+import * as Y from 'yjs';
+import {Awareness} from 'y-protocols/awareness';
 import {createRoot} from ${JSON.stringify(import.meta.resolve('react-dom/client'))};
 import {Editor} from ${JSON.stringify(new URL('../packages/editor/src/Editor.tsx', import.meta.url).pathname)};
+const ydoc = new Y.Doc();
+const collab = location.search.includes('collab') ? {ydoc,awareness:new Awareness(ydoc),synced:true} : undefined;
 const api={db:{},fetchFile:async()=>({content:''}),fetchLinkPreview:async()=>({title:null,description:null})};
 const fileLinkContext={path:'/docs/Life/_Life.md',docsRoot:'/docs',watchChildTitle(path,show){
   if (path.endsWith('/생활.md')) show('생활패턴');
   return ()=>{};
 }};
 function Fixture(){
-  const [value,setValue]=React.useState(${JSON.stringify(content)});
+  const [value,setValue]=React.useState(location.search.includes('headings') ? ${JSON.stringify(headingRowBody)} : ${JSON.stringify(content)});
   window.value=value;
   return <><button onClick={()=>setValue(${JSON.stringify(content)})}>Reset</button>
+    <button onClick={()=>setValue('[External](https://example.com)')}>External link</button>
     <button onClick={()=>setValue(${JSON.stringify(rowBody(''))})}>Adjacent children</button>
     <button onClick={()=>setValue(${JSON.stringify(rowBody(' '))})}>Spaced children</button>
-    <div style={{height:600}}><Editor fileLinkContext={fileLinkContext} value={value} onChange={setValue} api={api} path="fixture.md"/></div></>;
+    <div style={{height:600}}><Editor collab={collab} fileLinkContext={fileLinkContext} value={value} onChange={setValue} api={api} path="fixture.md"/></div></>;
 }
 createRoot(document.getElementById('root')).render(<Fixture/>);`
   const styles: string[] = []
@@ -152,10 +213,26 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       await page.route('http://mew-caret.test/**', route => route.fulfill(route.request().url().endsWith('/app.js')
         ? { contentType: 'text/javascript', body: chunk.code }
         : { contentType: 'text/html', body: `<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${styles.join('\n')}</style><div id="root"></div><script type="module" src="/app.js"></script></html>` }))
+      if (viewport.width === 1280) {
+        for (const mode of ['headings', 'headings&collab']) {
+          await page.goto('http://mew-caret.test/?' + mode)
+          await checkHeldArrowsAcrossHeadings(page)
+        }
+      }
       await page.goto('http://mew-caret.test/')
       if (viewport.width === 1280) {
         await checkChildLinkRow(page, 'Adjacent children', '')
         await checkChildLinkRow(page, 'Spaced children', ' ')
+        await page.getByRole('button', { name: 'External link' }).click()
+        const external = page.getByRole('link', { name: 'External', exact: true })
+        await external.evaluate(el => {
+          const root = el.closest('.tiptap') as unknown as { editor: TiptapEditor }
+          root.editor.commands.focus('end')
+        })
+        await afterSelectionChange(external)
+        await page.keyboard.press('ArrowRight')
+        await page.keyboard.insertText('next')
+        await page.waitForFunction('window.value.trim() === "[External](https://example.com) next"')
       } else {
         await checkWrappedChildLinkRow(page)
       }
