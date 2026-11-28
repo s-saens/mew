@@ -1,7 +1,7 @@
 ---
 title: "Agent Runtime Settings"
 description: "Guides users through runtime installation, row warnings and errors, update terminals, provider sign-in, execution settings, and removal for all nine AI agents. Explains which installation files Mew can remove and how to reconnect preserved executables."
-updated: "2026-11-28"
+updated: "2026-11-29"
 상위파일:
   - "../../.mew/docs/_docs.md"
   - "MOC.md"
@@ -12,7 +12,7 @@ updated: "2026-11-28"
 
 After creating the first administrator, **Agent Set** opens before remote-access setup. Owners can reopen it through **Menu → Agent Set**. The popup lists ACP runtimes and their installation status, offers installation where supported, and opens runtime settings. Create or edit agent sets in the same popup, then assign defaults for the Mew assistant, AI Commit, scheduled tasks, and Create with AI. These defaults are shared across the installation; individual tasks can use another set. Choose manual selection to leave a task unassigned. Installing a runtime and signing in to its provider are separate steps.
 
-Select the gear beside a runtime to open its settings.
+Select the gear beside a runtime to open its settings. On a phone, the settings panel opens at the bottom of the screen. On wider screens, it opens in the center. The status under the runtime name shows whether it is installed. Open **Overview** to check the provider account or sign in.
 
 | Settings tab | What you can do |
 | --- | --- |

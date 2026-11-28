@@ -4,16 +4,47 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { build } from 'rolldown'
 import { compile } from '@tailwindcss/node'
+import type { Locator, Page } from 'playwright-core'
+import { SUBSCRIPTION_URLS } from '../shared/agent-access.ts'
 import { connectTestBrowser } from './test-browser.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
-test('runtime settings show readiness first, preserve execution edits across tabs and confirm management actions', { timeout: 60_000 }, async t => {
+async function assertPlacement(dialog: Locator, page: Page) {
+  const rect = await dialog.boundingBox()
+  const viewport = page.viewportSize()!
+  assert.ok(rect)
+  assert.ok(Math.abs(rect.x + rect.width / 2 - viewport.width / 2) <= 1, 'dialog is horizontally centered')
+  if (viewport.width < 640) {
+    assert.equal(rect.width, viewport.width, 'mobile sheet spans the viewport')
+    assert.ok(Math.abs(rect.y + rect.height - viewport.height) <= 1, 'mobile sheet meets the bottom edge')
+  } else {
+    assert.ok(Math.abs(rect.y + rect.height / 2 - viewport.height / 2) <= 1, 'desktop panel centers its current content height')
+  }
+  assert.ok(rect.x >= 0 && rect.width <= viewport.width && rect.y >= 0 && rect.height <= viewport.height)
+}
+
+async function captureThemes(page: Page, tab: string, runtime = 'codex') {
+  const directory = process.env.MEW_RUNTIME_SETTINGS_CAPTURES
+  if (!directory) return
+  await fs.mkdir(directory, { recursive: true })
+  const html = page.locator('html')
+  const wasDark = await html.evaluate(el => el.classList.contains('dark'))
+  const device = page.viewportSize()!.width < 640 ? 'mobile' : 'desktop'
+  for (const theme of ['light', 'dark']) {
+    await html.evaluate((el, dark) => el.classList.toggle('dark', dark), theme === 'dark')
+    await page.screenshot({ animations: 'disabled', path: path.join(directory, `${runtime}-${device}-${theme}-${tab}.png`) })
+  }
+  await html.evaluate((el, dark) => el.classList.toggle('dark', dark), wasDark)
+}
+
+test('runtime settings adapt to the viewport and preserve account, execution and removal actions', { timeout: 60_000 }, async t => {
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {I18nProvider} from '${root}/src/i18n.tsx';
 import {RuntimeSettingsButton} from '${root}/src/components/RuntimeSettingsModal.tsx';
 localStorage.setItem('mew:locale','ko');
-createRoot(document.getElementById('root')).render(<I18nProvider><RuntimeSettingsButton runtimeId="codex" label="Codex"/></I18nProvider>);`
+window.addEventListener('mew:open-agent-runtime', event => { document.getElementById('root').dataset.loginRuntime = event.detail });
+createRoot(document.getElementById('root')).render(<I18nProvider><RuntimeSettingsButton runtimeId="codex" label="Codex"/><RuntimeSettingsButton runtimeId="claude" label="Claude Agent"/></I18nProvider>);`
   const bundle = await build({ input: 'virtual:fixture.tsx', write: false, platform: 'browser', onLog(level, log, handler) { if (log.code !== 'MODULE_LEVEL_DIRECTIVE') handler(level, log) }, output: { format: 'iife', codeSplitting: false }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
     name: 'fixture', resolveId(id) { if (id === 'virtual:fixture.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' },
     async load(id) { if (id === 'virtual:fixture.tsx') return source; if (id === 'virtual:style') return ''; if (id.endsWith('?raw')) return `export default ${JSON.stringify(await fs.readFile(id.slice(0, -4), 'utf8'))}` },
@@ -32,6 +63,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><RuntimeSetting
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
     let saved: unknown
+    let connected = true, logoutRequests = 0
     let resetRequests = 0, uninstallRequests = 0, installed = true
     let removesFiles = false
     let removal: 'uninstalled' | 'disconnected' | undefined
@@ -39,7 +71,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><RuntimeSetting
     await page.route('http://mew-settings.test/**', route => {
       const req = route.request(), pathname = new URL(req.url()).pathname
       if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript; charset=utf-8', body: chunk.code })
-      if (pathname === '/api/agent-runtimes') return route.fulfill({ json: { runtimes: [{ id: 'codex', label: 'Codex', surface: 'acp', installed, connectorInstalled: true, installing: false, installable: true, uninstallable: true, logoutable: true, cliInstalled: installed || !removesFiles, removal }] } })
+      if (pathname === '/api/agent-runtimes') return route.fulfill({ json: { runtimes: [
+        { id: 'codex', label: 'Codex', surface: 'acp', installed, connectorInstalled: true, installing: false, installable: true, uninstallable: true, logoutable: true, cliInstalled: installed || !removesFiles, removal },
+        { id: 'claude', label: 'Claude Agent', surface: 'acp', installed: true, connectorInstalled: true, installing: false, installable: true, uninstallable: true, logoutable: true },
+      ] } })
       if (pathname === '/api/agent-runtimes/codex/removal') return route.fulfill({ json: { removesFiles, revision: 'confirmed' } })
       if (pathname === '/api/agent-runtimes/codex/install' && req.method() === 'DELETE') {
         assert.equal(new URL(req.url()).searchParams.get('revision'), 'confirmed')
@@ -59,11 +94,22 @@ createRoot(document.getElementById('root')).render(<I18nProvider><RuntimeSetting
         if (req.method() === 'PUT') { saved = req.postDataJSON(); return route.fulfill({ json: { settings: {} } }) }
         return route.fulfill({ json: { settings: { cmd: '/adapter', extraArgs: ['--debug'], env: { OLD_KEY: '****cret', KEEP_KEY: '****1234' } } } })
       }
-      if (pathname.endsWith('/account')) return route.fulfill({ json: { account: {
-        runtime: 'codex', authentication: 'connected', account: 'dev@example.test', subscription: 'paid', plan: 'Plus',
-        subscriptionUrl: null, issue: null, note: null, checkedAt: '2026-11-18T00:00:00Z',
+      if (pathname === '/api/agent-runtimes/codex/logout' && req.method() === 'POST') {
+        logoutRequests++
+        connected = false
+        return route.fulfill({ json: { output: '' } })
+      }
+      if (pathname === '/api/agent-runtimes/claude/settings') return route.fulfill({ json: { settings: null } })
+      if (pathname === '/api/agent-runtimes/claude/account') return route.fulfill({ json: { account: {
+        runtime: 'claude', authentication: 'signed_out', account: null, subscription: 'unknown', plan: null,
+        subscriptionUrl: SUBSCRIPTION_URLS.claude, issue: null, note: null, checkedAt: '2026-11-18T00:00:00Z',
       } } })
-      return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="ko" class="${width > 400 ? 'dark' : ''}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style><div id="root"></div><script src="/app.js"></script></html>` })
+      if (pathname === '/api/agent-runtimes/codex/account') return route.fulfill({ json: { account: {
+        runtime: 'codex', authentication: connected ? 'connected' : 'signed_out', account: connected ? 'dev@example.test' : null,
+        subscription: connected ? 'paid' : 'unknown', plan: connected ? 'Plus' : null,
+        subscriptionUrl: SUBSCRIPTION_URLS.codex, issue: null, note: null, checkedAt: '2026-11-18T00:00:00Z',
+      } } })
+      return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="ko" class="${width >= 640 ? 'dark' : ''}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style><body class="bg-surface-deep text-ink"><div id="root"></div><script src="/app.js"></script></body></html>` })
     })
     await page.goto('http://mew-settings.test/')
     const open = page.getByRole('button', { name: 'Codex 설정', exact: true })
@@ -84,13 +130,21 @@ createRoot(document.getElementById('root')).render(<I18nProvider><RuntimeSetting
     assert.equal(await save.isVisible(), false)
     assert.equal(await remove.isVisible(), false)
     assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), true)
-    const tabTop = (await overview.boundingBox())!.y
+    await assertPlacement(dialog, page)
+    await captureThemes(page, 'overview')
+    if (width === 1100) {
+      for (const boundary of [639, 640, width]) {
+        await page.setViewportSize({ width: boundary, height: 700 })
+        await assertPlacement(dialog, page)
+      }
+    }
 
     await overview.focus()
     await page.keyboard.press('ArrowRight')
     await command.waitFor()
-    assert.equal((await advanced.boundingBox())!.y, tabTop)
+    await assertPlacement(dialog, page)
     assert.equal(await advanced.getAttribute('aria-selected'), 'true')
+    await captureThemes(page, 'advanced')
     assert.equal(await save.isDisabled(), true)
     await command.fill('/different-adapter')
     assert.equal(await save.isEnabled(), true)
@@ -103,8 +157,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><RuntimeSetting
     await advanced.focus()
     await page.keyboard.press('End')
     await reset.waitFor()
-    assert.equal((await management.boundingBox())!.y, tabTop)
+    await assertPlacement(dialog, page)
     assert.equal(await management.getAttribute('aria-selected'), 'true')
+    await captureThemes(page, 'management')
     assert.equal(await remove.isEnabled(), true)
     await remove.click()
     await page.getByText(/Mew에서 연결만 해제합니다/).waitFor()
@@ -122,11 +177,23 @@ createRoot(document.getElementById('root')).render(<I18nProvider><RuntimeSetting
     assert.equal(await dialog.getByLabel('추가 인자').inputValue(), '')
     assert.equal(await dialog.getByLabel('환경 변수 이름').count(), 1)
     assert.equal(await dialog.getByLabel('환경 변수 이름').inputValue(), 'KEEP_KEY')
-    if (width === 360) {
-      const addVariable = dialog.getByRole('button', { name: '추가', exact: true })
-      for (let i = 0; i < 10; i++) await addVariable.click()
-      assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), true)
-    }
+    const addVariable = dialog.getByRole('button', { name: '추가', exact: true })
+    for (let i = 0; i < 14; i++) await addVariable.click()
+    const lastVariable = dialog.getByLabel('환경 변수 이름').last()
+    const close = dialog.getByRole('button', { name: '닫기', exact: true })
+    const closeBox = await close.boundingBox()
+    const footer = await save.boundingBox()
+    await lastVariable.scrollIntoViewIfNeeded()
+    assert.equal(await lastVariable.evaluate(el => {
+      for (let parent = el.parentElement; parent && parent !== el.closest('[role="dialog"]'); parent = parent.parentElement) {
+        if (parent.scrollTop > 0) return true
+      }
+      return false
+    }), true, 'long execution settings scroll inside the dialog')
+    assert.deepEqual(await close.boundingBox(), closeBox, 'scrolling editable rows keeps Close reachable')
+    assert.deepEqual(await save.boundingBox(), footer, 'scrolling editable rows keeps Save reachable')
+    assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), true)
+    await assertPlacement(dialog, page)
     const saveBox = await save.boundingBox()
     assert.ok(saveBox && saveBox.x >= 0 && saveBox.x + saveBox.width <= width && saveBox.y >= 0 && saveBox.y + saveBox.height <= 700)
     await save.click()
@@ -139,6 +206,22 @@ createRoot(document.getElementById('root')).render(<I18nProvider><RuntimeSetting
     await page.getByRole('button', { name: '초기화', exact: true }).click()
     await dialog.waitFor({ state: 'hidden' })
     assert.equal(resetRequests, 1)
+    await open.click()
+    const logout = dialog.getByRole('button', { name: '로그아웃', exact: true })
+    const login = dialog.getByRole('button', { name: '로그인', exact: true })
+    const confirmation = page.getByRole('dialog', { name: /로그아웃할까요/ })
+    await logout.click()
+    await confirmation.getByRole('button', { name: '취소', exact: true }).click()
+    assert.equal(logoutRequests, 0)
+    await logout.click()
+    await confirmation.getByRole('button', { name: '로그아웃', exact: true }).click()
+    await login.waitFor()
+    assert.equal(logoutRequests, 1)
+    assert.equal(await logout.isVisible(), false)
+    await assertPlacement(dialog, page)
+    await login.click()
+    await dialog.waitFor({ state: 'hidden' })
+    assert.equal(await page.locator('#root').getAttribute('data-login-runtime'), 'codex')
     removesFiles = width > 400
     await open.click()
     await management.click()
@@ -159,6 +242,18 @@ createRoot(document.getElementById('root')).render(<I18nProvider><RuntimeSetting
     await dialog.getByRole('button', { name: '닫기', exact: true }).click()
     await dialog.waitFor({ state: 'hidden' })
     assert.equal(await open.evaluate(el => el === el.ownerDocument.activeElement), true)
+    if (width < 640) {
+      await page.getByRole('button', { name: 'Claude Agent 설정', exact: true }).click()
+      const claude = page.getByRole('dialog', { name: 'Claude Agent 설정', exact: true })
+      const claudeLogin = claude.getByRole('button', { name: '로그인', exact: true })
+      await claudeLogin.waitFor()
+      await claude.getByText('Claude CLI', { exact: true }).locator('..').getByText('별도 설치 불필요', { exact: true }).waitFor()
+      await assertPlacement(claude, page)
+      await captureThemes(page, 'overview', 'claude')
+      await claudeLogin.click()
+      await claude.waitFor({ state: 'hidden' })
+      assert.equal(await page.locator('#root').getAttribute('data-login-runtime'), 'claude')
+    }
     assert.deepEqual(errors, [])
     await page.close()
   }

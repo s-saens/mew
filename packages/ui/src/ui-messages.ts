@@ -1084,7 +1084,7 @@ export const uiMessages = {
   "연결 프로그램": ["Connector", "连接程序", "接続プログラム"],
   "계정": ["Account", "账户", "アカウント"],
   "실행 설정": ["Launch settings", "启动设置", "起動設定"],
-  "별도 Claude CLI가 없으면 포함된 CLI를 사용합니다.": ["Claude uses the bundled CLI when no separate CLI is installed.", "未单独安装 Claude CLI 时，使用内置的 CLI。", "Claude CLI を個別にインストールしていない場合は、同梱の CLI を使用します。"],
+  "별도 설치 불필요": ["No separate install needed", "无需单独安装", "個別インストール不要"],
   "저장한 실행 설정을 기본값으로 되돌립니다.": ["Restore the default launch settings.", "将启动设置恢复为默认值。", "保存した起動設定を既定値に戻します。"],
   " 설정": [" settings","设置","の設定"],
   "관리": ["Management", "管理", "管理"],

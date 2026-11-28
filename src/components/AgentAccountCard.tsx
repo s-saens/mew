@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { HoverTipLayer } from '@mew/ui/hover-tip-layer'
 import { uiText } from '@mew/ui/i18n-core'
-import { RefreshDouble } from 'iconoir-react'
+import { LogIn, LogOut, OpenNewWindow, RefreshDouble, User } from 'iconoir-react'
 import { type LoginDesktopSession } from '../api/client'
 import { SUBSCRIPTION_URLS, type AccessIssue, type RuntimeAccount } from '../../shared/agent-access'
 import { LoginDesktopViewer } from './LoginDesktopViewer'
@@ -17,6 +17,8 @@ const copy = {
   ja: { apiNote: 'API 利用料金は別途', title: '接続アカウント · 契約', loading: 'アカウント確認中…', refresh: '再確認', account: 'アカウント', unknown: '確認できません', plan: 'プラン', free: '無料', paid: '契約中', signedOut: 'ログインが必要です', api: 'API キー', subscribe: '契約する', manage: '契約を管理', subscription_required: '契約が必要です', quota_exhausted: '使用量の上限に達しました', credits_exhausted: 'クレジットが不足しています', hint: '接続中のエージェントと同じアカウントを使ってください。', paused: '新しいメッセージを送信して待機中のメッセージを再開してください。', failed: 'アカウントを確認できません。再試行してください。', close: 'チャットに戻る', browser: '契約ページ', opening: 'ページを開いています…' },
 }
 const button = 'rounded border border-edge-bright px-3 py-1.5 text-sm text-ink-secondary hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50'
+const accountAction = 'inline-flex min-h-10 min-w-0 flex-auto items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium leading-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40 sm:min-h-9 sm:flex-none'
+const secondaryAction = accountAction + ' border border-edge-strong text-ink-secondary hover:bg-surface-raised hover:text-ink'
 
 type SettingsAccountActions = {
   onLogin: () => void
@@ -60,33 +62,41 @@ export function AgentAccountCard({ runtime, issue = null, queued = false, embedd
     const identity = authentication === 'api_key' ? c.api : account?.account ?? (connected ? uiText('연결됨') : c.unknown)
     const subscriptionLabel = unsubscribed || problem === 'subscription_required' ? c.subscribe
       : account?.subscription === 'paid' ? c.manage : c.browser
-    return <section aria-label={c.title} className="mt-3">
+    return <section aria-label={c.title} className="min-w-0 pb-4 pt-2">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-ink">{c.title}</h3>
+        <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
+          <User aria-hidden width={16} height={16} className="shrink-0 text-ink-secondary" />{c.title}
+        </h3>
         <HoverTipLayer>
           <button type="button" aria-label={c.refresh} data-tip={c.refresh} disabled={loading || settingsActions.disabled} onClick={refresh}
-            className="grid h-8 w-8 place-items-center rounded-md text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40">
+            className="grid size-9 place-items-center rounded-lg text-ink-secondary hover:bg-surface-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40">
             <RefreshDouble width={16} height={16} aria-hidden />
           </button>
         </HoverTipLayer>
       </div>
-      <div aria-live="polite" aria-busy={loading} className="my-2 space-y-1.5 text-sm text-ink-secondary">
+      <div aria-live="polite" aria-busy={loading} className="space-y-1.5 text-sm text-ink-secondary">
         {loading ? <p>{c.loading}</p> : error ? <p role="alert">{c.failed}</p>
-          : authentication === 'signed_out' ? <p>{c.signedOut}</p>
-          : <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5">
-              <dt>{c.account}</dt><dd className="break-words font-medium text-ink">{identity}</dd>
-              {authentication !== 'api_key' && <><dt>{c.plan}</dt><dd className="break-words text-ink">{planLabel}</dd></>}
+          : authentication === 'signed_out' ? <p className="pl-6 text-xs">{c.signedOut}</p>
+          : <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1">
+              <dt>{c.account}</dt><dd className="break-words text-end font-medium text-ink">{identity}</dd>
+              {authentication !== 'api_key' && <><dt>{c.plan}</dt><dd className="break-words text-end text-ink">{planLabel}</dd></>}
             </dl>}
         {authentication === 'api_key' && <p className="text-xs">{c.apiNote}</p>}
         {problem && <p role="alert" className="text-warning">{c[problem]}</p>}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {!loading && !connected && <button type="button" className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-ink-on-accent hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40"
-          disabled={settingsActions.disabled} onClick={settingsActions.onLogin}>{uiText('로그인')}</button>}
-        {url && !loading && <button type="button" className={button} onClick={event => setBrowser({ url, container: event.currentTarget.closest('[role="dialog"]') })}>{subscriptionLabel}</button>}
-        {settingsActions.onLogout && !loading && authentication !== 'signed_out' &&
-          <button type="button" className={button} disabled={settingsActions.disabled} onClick={settingsActions.onLogout}>{uiText('로그아웃')}</button>}
-      </div>
+      {!loading && <div className="mt-3 flex flex-wrap items-stretch gap-2 empty:hidden">
+        {!connected && <button type="button" className={accountAction + ' bg-accent text-ink-on-accent hover:bg-accent-strong'}
+          disabled={settingsActions.disabled} onClick={settingsActions.onLogin}>
+          <LogIn aria-hidden width={16} height={16} className="shrink-0" />{uiText('로그인')}
+        </button>}
+        {url && <button type="button" className={secondaryAction} onClick={event => setBrowser({ url, container: event.currentTarget.closest('[role="dialog"]') })}>
+          {subscriptionLabel}<OpenNewWindow aria-hidden width={14} height={14} className="shrink-0" />
+        </button>}
+        {settingsActions.onLogout && authentication !== 'signed_out' &&
+          <button type="button" className={secondaryAction} disabled={settingsActions.disabled} onClick={settingsActions.onLogout}>
+            <LogOut aria-hidden width={15} height={15} className="shrink-0" />{uiText('로그아웃')}
+          </button>}
+      </div>}
       {subscriptionBrowser}
     </section>
   }

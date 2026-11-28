@@ -1,8 +1,8 @@
 ---
 title: "Agent runtime settings improvements"
-description: "Records runtime settings, picker and update actions, provider sign-in recovery, and verification of installation, removal, and reinstallation for all nine AI runtimes."
+description: "Records the responsive settings layout, picker and update actions, provider sign-in recovery, and installation and removal checks for all nine AI runtimes."
 created: "2026-11-17"
-updated: "2026-11-28"
+updated: "2026-11-29"
 ---
 
 # Agent runtime settings improvements
@@ -86,3 +86,9 @@ Antigravity, Codex, and Claude could appear installed while their removal button
 Isolated tests exercised installation, removal, and reinstallation across the nine providers. They used local npm packages, a temporary uv tool store, and native installer fixtures. Chromium checks at 360px and 1100px covered cancellation, confirmation, and the refreshed Install action. A read-only check on the development host identified removable installations for Antigravity, Codex, and Claude and a source checkout for Hermes. Live provider installations and native Windows and macOS execution were outside the verification.
 
 The local production build passed, including TypeScript. Lint completed with warnings. Of 186 tests across the selected suites, 185 passed. The demo pet sprite test also failed on the unchanged revision. Documentation validation found no description errors. Repairing the runtime guide’s parent link reduced the existing unresolved links from 39 to 38. The running Mew server and the host’s provider installations were left in place. No deployment was performed.
+
+## Mobile settings layout on 2026-11-29
+
+The settings dialog used a fixed top offset, which left short tabs floating above the middle of tall screens. Runtime settings now open as a bottom sheet on phones and a centered dialog on wider screens. The header shows installation status across all three tabs. Overview groups connector and CLI details separately from the account and its actions. See the [runtime settings guide](../../../docs/configuration/agent-runtimes.md#installation-login-and-subscriptions).
+
+Local Chromium checks covered the 639px and 640px boundary, all three tabs at 360px and 1100px, and a long environment-variable form with visible Close and Save controls. Light and dark captures included the signed-out Claude screen. Account and runtime actions used mocked provider responses. All 12 focused browser and localization tests passed. The production build passed, including TypeScript, and lint completed with warnings. Documentation metadata passed. The link checker reported the same 38 unresolved links as before the change. Physical-device testing and deployment were outside this verification.

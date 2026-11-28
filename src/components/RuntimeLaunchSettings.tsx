@@ -4,7 +4,7 @@ import { uiText } from '@mew/ui/i18n-core'
 import type { RuntimeSettingInput, RuntimeSettingView } from '../api/client'
 
 type EnvRow = { id: number; key: string; value: string; originalKey?: string }
-const field = 'min-w-0 w-full rounded-md border border-edge bg-surface px-2.5 py-2 font-mono text-xs text-ink placeholder:text-ink-muted'
+const field = 'min-w-0 w-full rounded-lg border border-edge-strong bg-surface-deep/60 px-3 py-2 font-mono text-xs text-ink placeholder:text-ink-muted'
 const fieldLabel = 'mb-1.5 block text-xs font-medium text-ink-secondary'
 const iconButton = 'grid size-8 shrink-0 place-items-center rounded-md text-ink-secondary hover:bg-surface-hover hover:text-ink'
 
@@ -41,7 +41,7 @@ export function RuntimeLaunchSettings({ runtimeId, settings, busy, onSave }: {
       ...(removed.length > 0 && { removeEnv: removed }),
     })
   }}>
-    <fieldset disabled={busy} className="min-h-0 min-w-0 space-y-4 overflow-y-auto px-4 py-4">
+    <fieldset disabled={busy} className="min-h-0 min-w-0 space-y-3.5 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
       {hasCommand && <div>
         <label htmlFor={id + '-command'} className={fieldLabel}>{commandLabel}</label>
         <input id={id + '-command'} value={cmd} onChange={event => setCmd(event.target.value)} placeholder={uiText('기본값 사용')} className={field} spellCheck={false} />
@@ -71,9 +71,9 @@ export function RuntimeLaunchSettings({ runtimeId, settings, busy, onSave }: {
         {rows.some(row => row.originalKey && row.value.startsWith('****')) && <p className="mt-2 text-xs text-ink-muted">{uiText('키를 변경하려면 전체 값을 입력하세요.')}</p>}
       </div>
     </fieldset>
-    <div className="flex shrink-0 items-center justify-between gap-2 border-t border-edge px-4 py-2.5">
+    <div className="flex shrink-0 items-center justify-between gap-2 border-t border-edge bg-surface-deep/40 px-4 py-2.5 sm:px-5">
       <span className="text-xs text-ink-secondary">{uiText('새 세션부터 적용')}</span>
-      <button type="submit" disabled={!changed || busy} className="rounded-md bg-accent px-4 py-1.5 text-sm font-medium text-ink-on-accent hover:bg-accent-strong disabled:opacity-40">{busy ? uiText('저장 중…') : uiText('저장')}</button>
+      <button type="submit" disabled={!changed || busy} className="min-h-9 rounded-lg bg-accent px-4 py-1.5 text-sm font-medium text-ink-on-accent hover:bg-accent-strong disabled:opacity-40">{busy ? uiText('저장 중…') : uiText('저장')}</button>
     </div>
   </form>
 }

@@ -502,6 +502,18 @@ strong {
   .mew-dialog-overlay[data-size="settings"] { --dialog-gutter-x: 16px; }
 }
 
+@media (width < 640px) {
+  .mew-dialog-overlay.runtime-settings-overlay {
+    justify-content: flex-end;
+    padding: max(12px, env(safe-area-inset-top, 0px)) 0 0;
+  }
+  .runtime-settings-overlay > .mew-dialog {
+    max-width: none;
+    border-radius: 18px 18px 0 0;
+    padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  }
+}
+
 .mew-dialog :is(button, input, textarea, a):focus-visible {
   outline: 2px solid var(--color-link);
   outline-offset: 2px;

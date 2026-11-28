@@ -4,11 +4,11 @@ parent: "mew-agents"
 title: "AI runtime installation, authentication, and execution settings"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-28"
+updated: "2026-11-29"
 status_hash: "ce50d3fa70fce93520dfd200e419db9b718cebd2b370a52a9250e624fc80aed1"
 files: ["src/components/RuntimeInstallProgress.tsx", "src/components/runtime-update-actions.tsx", "src/components/runtime-issue-tip.tsx", "src/hooks/use-runtime-install.ts", "src/components/AgentPanel.tsx", "src/components/RuntimeSettingsModal.tsx", "src/components/RuntimeLaunchSettings.tsx", "src/components/agentRuntimes.tsx", "server/agentRuntimes.ts", "server/agentRuntimeInstall.ts", "server/agentDefaults.ts"]
 commits: []
-description: "Defines runtime picker warnings, installation and update terminal actions, runtime settings, and session defaults. Covers provider installation, verified file removal, disconnection, reinstallation, and bundled connector readiness for the nine selectable AI agents."
+description: "Defines runtime picker warnings, installation and update terminal actions, the responsive settings dialog, and session defaults. Covers provider installation, verified file removal, disconnection, reinstallation, and bundled connector readiness for the nine selectable AI agents."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -47,7 +47,7 @@ description: "Defines runtime picker warnings, installation and update terminal 
 - **Advanced execution settings** holds editable launch options. Switching tabs preserves edits while the dialog is open. Save becomes available after an edit and applies changes to new sessions. Clearing an executable or arguments restores the default. Removing an environment variable preserves the other masked values.
 - **Management** provides separate confirmations for resetting execution settings and uninstalling the runtime. Reset clears account-scoped launch options and preserves model defaults and provider login. All nine AI runtimes support removal for the whole Mew installation. Before confirming, users see whether Mew can delete verified host files or will disconnect the runtime and preserve the executable. A changed removal target requires another confirmation. The dialog polls the accepted removal attempt and refreshes open pickers when it finishes.
 - **Install** reconnects a usable preserved installation or invokes the provider installer on a supported platform. The header shows the runtime’s availability in Mew. The Claude and Codex component rows show the detected files, including retained connectors. See the [removal and reinstallation matrix](../../../../docs/configuration/agent-runtimes.md#remove-or-reinstall-an-agent-runtime) and [ADR 0226](../../decisions/0226-agent-runtime-removal.md).
-- The runtime settings dialog appears above the list through the shared `DialogFrame` body portal, and interactions inside it do not close the dropdown behind it.
+- The shared `DialogFrame` opens runtime settings above the picker. Below 640 CSS pixels, the sheet spans the viewport width and anchors to the bottom, with space for device insets. Wider viewports center the dialog around its current content. The header and tabs stay visible while long content scrolls, and the advanced form keeps Save in view. Closing the dialog restores focus to the picker.
 
 - The input field's Save icon is centered in a transparent container with the same height as the adjacent dropdown. It now manages [saved prompt drafts](agent-input-mentions-skills-and-attachments.md#saved-prompt-drafts). Existing runtime defaults and their API remain available to session initialization.
 
