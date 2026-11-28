@@ -21,7 +21,6 @@
     "@mew/ui": "*",
     "@tiptap/extension-collaboration": "3.32.0",
     "@tiptap/extension-collaboration-caret": "3.32.0",
-    "@tiptap/extension-drag-handle": "^3.32.0",
     "@tiptap/extension-list": "^3.32.0",
     "@tiptap/extension-placeholder": "^3.32.0",
     "@tiptap/extension-table": "^3.32.0",

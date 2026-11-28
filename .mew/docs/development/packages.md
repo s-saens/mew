@@ -1,7 +1,7 @@
 ---
 title: "Shared Packages"
-description: "Shared package responsibilities, independent imports, and host APIs. Covers lightweight startup copy and authentication controls, editor metadata, source mapping, voice recording, terminal auxiliary key focus, mobile keys, shared UI, diagrams, and verification boundaries."
-updated: "2026-11-16"
+description: "Shared package responsibilities, independent imports, and host APIs. Covers lightweight startup copy and authentication controls, editor metadata, source mapping, gutter block moves, voice recording, terminal auxiliary key focus, mobile keys, shared UI, diagrams, and verification boundaries."
+updated: "2026-11-28"
 상위파일:
   - "../MOC.md"
   - "MOC.md"
@@ -42,9 +42,9 @@ Hotview's view-level `utils/clipboardText.ts` serializer emits readable text fro
 
 ### Source lines and document structure
 
-**Line numbers in the left gutter replace drag handles.** Numbers are always visible regardless of hover (`data-mew-line-numbers` in `LineFocus`), and the handle element is a **transparent handle** overlaid on the number (click selects the block). Block movement starts only **after pressing and holding still for 0.7 seconds**. A drag started before that is not promoted to a move and is handled as the existing drag/scroll gesture through completion. 3 brightness levels: normal → currently grabbed line (`mew-line--hover`, applied by DragHandle's `onNodeChange`) → line containing the cursor (`mew-line--focus`, a decoration from `editor/lineFocus.ts`).
+Hotview uses the Markdown source numbers in the left gutter as block handles. In an editable body, `attachBlockGutter` captures the pointer on the gutter and resolves the numbered row against the current document. A click selects the node. A drag previews its destination, then `gutterBlockMove` commits the move in one ProseMirror transaction and selects the moved node. A document change during the gesture cancels the pending move. See the [gesture decision](../decisions/0225-hotview-gutter-drag.md).
 
-The counting unit must match the unit grabbed by the handle—**one top-level block is one line, and each list item is one line**; `ul`/`ol` themselves are not lines. List padding is 24px per level, and `LineFocus` passes `--mew-list-depth` calculated with `listLevel` to the number decoration. CSS `li[data-mew-line-numbers]::before` reverses indentation by depth to align line numbers at every nesting level in the same gutter. The transparent JS handle must also use 24px per level to remain over the number—do not change only one side.
+`LineFocus` decorates each top-level block or list item with its source line number. List containers have no number of their own. CSS uses `--mew-list-depth` and the 24px list indentation to align nested item numbers with the body gutter. Hover brightens the number and `mew-line--focus` highlights the cursor's line.
 
 Checklists register `TaskList` and `TaskItem(nested: true)` from `@tiptap/extension-list` identically in client and server schemas. Default input rules convert `[] ` and `[ ] ` at the beginning of a paragraph, and completion states are saved as Markdown `- [ ]` and `- [x]`. Supports splitting with Enter, exiting empty items, and nesting with Tab/Shift+Tab. Like regular list items, `taskItem` is subject to source line numbering, nesting depth, selection ranges, and copy wrapper removal. Checkboxes are placed in the marker area within the 24px list indentation so they do not intrude on line height or body text.
 

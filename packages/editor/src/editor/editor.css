@@ -2,8 +2,6 @@
 .tiptap {
   outline: none;
   font-family: var(--mew-font-markdown, 'Noto Serif KR', ui-serif, Georgia, serif);
-  /* 좌우 여백은 표의 줄 번호가 거터 위치를 되짚는 데 쓴다(아래 .tableWrapper::before) */
-  --mew-pad-x: 2rem;
   --mew-body-line-height: var(--mew-markdown-zoom-line-height, calc(15px * 1.7));
   padding: var(--mew-pad-x);
   padding-bottom: calc(var(--mew-pad-x) + var(--editor-key-bar-height, 0px));
@@ -32,12 +30,33 @@
 .tiptap > .mew-virtual-block::before {
   display: none;
 }
-/* 왼쪽 거터의 줄 번호 — 호버와 무관하게 늘 떠 있고, 노션식 드래그 핸들의 자리를 대신한다
-   (핸들은 이 숫자 위에 포개지는 투명한 손잡이다: src/index.css의 .mew-drag-handle).
-   세는 단위는 핸들이 잡는 단위와 같아야 한다 — 최상위 블록 하나가 한 줄, 리스트는 항목이 한 줄이고
-   ul/ol 같은 담는 상자 자체는 줄이 아니다. 번호는 LineFocus가 계산한 Markdown 시작 줄이다.
-   밝기 3단: 평소(흐림) < 호버(mew-line--hover, Editor.tsx가 붙임) < 커서가 있는 줄(mew-line--focus,
-   editor/lineFocus.ts의 장식). */
+/* Keep the pointer surface over the same gutter as the rendered Markdown numbers. */
+.mew-numbered-body,
+.tiptap { --mew-pad-x: 2rem; }
+.mew-numbered-body { position: relative; }
+.mew-block-gutter {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--mew-pad-x) - 0.3rem);
+  touch-action: none;
+  user-select: none;
+}
+.mew-block-gutter[data-hover] { cursor: grab; }
+.mew-block-gutter[data-dragging] { cursor: grabbing; }
+.mew-block-drop-marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--color-accent);
+  pointer-events: none;
+  z-index: 1;
+  transition: transform 100ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mew-block-drop-marker { transition: none; }
+}
 .tiptap {
   /* 표의 줄 번호가 스크롤 상자 밖에서 기준으로 삼는 박스(아래 .tableWrapper::before) */
   position: relative;
@@ -65,7 +84,7 @@
   user-select: none;
 }
 /* LineFocus가 계산한 중첩 깊이만큼 되돌린다. 위 번호 규칙과 specificity를 맞춰야 한다.
-   목록 padding과 Editor.tsx의 투명 핸들도 한 단 24px을 사용한다. */
+   목록 padding은 한 단 24px을 사용한다. */
 .tiptap li[data-mew-line-numbers]::before {
   left: calc(-1.9rem - var(--mew-list-depth, 1) * 24px);
 }
@@ -84,7 +103,7 @@
   top: auto;
   margin-top: 0;
 }
-.tiptap .mew-line--hover {
+.tiptap :where([data-mew-line-numbers]:hover) {
   --mew-line-opacity: 0.82;
   --mew-line-color: var(--color-ink-muted);
 }

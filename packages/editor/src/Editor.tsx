@@ -21,13 +21,12 @@ import type { FileLinkContext } from './editor/file-link'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { TableKit } from '@tiptap/extension-table'
 import { MarkdownTable } from './editor/tableMarkdown'
-import DragHandle from '@tiptap/extension-drag-handle'
+import { attachBlockGutter } from './editor/blockGutter'
 import { Collaboration } from '@tiptap/extension-collaboration'
 import { CollaborationCaret } from '@tiptap/extension-collaboration-caret'
 import { NodeSelection, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { Fragment, type Node as PMNode } from '@tiptap/pm/model'
 import { findTable, selectionCell, TableMap } from '@tiptap/pm/tables'
-import type { EditorView } from '@tiptap/pm/view'
 import { Markdown } from 'tiptap-markdown'
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -56,7 +55,7 @@ import { HeadingEnter } from './editor/headingEnter'
 import { HeadingShortcut } from './editor/headingShortcut'
 import { Footnotes, scanFootnotes } from './editor/footnoteSync'
 import { DeleteLine } from './editor/deleteLine'
-import { LineFocus, lineFocusPositionAtLine, lineFocusSourceKey, listLevel } from './editor/lineFocus'
+import { LineFocus, lineFocusPositionAtLine, lineFocusSourceKey } from './editor/lineFocus'
 import { getIncrementalMarkdown, IncrementalMarkdown } from './editor/incrementalMarkdown'
 import { VirtualBlocks, materializeVirtualPosition } from './editor/virtualBlocks'
 import { attachMarkdownPinchZoom } from './editor/pinchZoom'
@@ -121,11 +120,6 @@ export interface EditorHandle {
 
 // Collaboration.configure()의 field 기본값과 맞춰야 시딩 시 같은 Y.XmlFragment를 본다
 const COLLAB_FIELD = 'default'
-// 블록 이동은 짧은 드래그와 구분한다. 0.7초 동안 제자리에 눌러야만 native drag를 허용한다.
-const LINE_HANDLE_LONG_PRESS_MS = 700
-const LINE_HANDLE_SCROLL_SLOP = 3
-const LINE_HANDLE_GUTTER_WIDTH = 88
-
 // y-tiptap의 yUndoPlugin은 로컬 PM 편집을 전부 origin=ySyncPluginKey인 Y 트랜잭션으로 감싸서
 // undo 스택에 올린다 (trackedOrigins 기본값이 ySyncPluginKey만 포함). Yjs는 이미 진행 중인
 // 트랜잭션 안에서 transact()가 다시 호출되면 새 origin을 무시하고 기존 트랜잭션을 그대로 쓰므로,
@@ -157,35 +151,6 @@ function bumpUpdated(frontmatter: FrontmatterData): FrontmatterData {
 
 function isListNode(node: PMNode): boolean {
   return node.type.name === 'bulletList' || node.type.name === 'orderedList'
-}
-
-function domPos(view: EditorView, el: HTMLElement): number {
-  let found = -1
-  view.state.doc.descendants((_node, pos) => {
-    if (found < 0 && view.nodeDOM(pos) === el) found = pos
-    return found < 0
-  })
-  return found
-}
-
-function lineHandleTargetAt(view: EditorView, event: MouseEvent): { pos: number; el: HTMLElement } | null {
-  const lineHeight = Number.parseFloat(getComputedStyle(view.dom).getPropertyValue('--mew-body-line-height')) || 25.5
-  const candidates = Array.from(
-    view.dom.querySelectorAll(':scope > :not(ul, ol, .ProseMirror-gapcursor), li'),
-  ) as HTMLElement[]
-  let best: { pos: number; el: HTMLElement; depth: number } | null = null
-
-  for (const el of candidates) {
-    const rect = el.getBoundingClientRect()
-    if (event.clientY < rect.top || event.clientY > Math.min(rect.bottom, rect.top + lineHeight)) continue
-    if (event.clientX < rect.left - LINE_HANDLE_GUTTER_WIDTH || event.clientX > rect.left + 2) continue
-    const pos = domPos(view, el)
-    if (pos < 0) continue
-    const depth = view.state.doc.resolve(pos).depth
-    if (!best || depth > best.depth) best = { pos, el, depth }
-  }
-
-  return best ? { pos: best.pos, el: best.el } : null
 }
 
 /** 저장된 표 열 너비를 현재 문서에 입힌다 — 자세한 규칙은 editor/tableWidths.ts */
@@ -413,11 +378,6 @@ export const Editor = forwardRef<
     dom: HTMLTableElement
     cellDom: HTMLTableCellElement | null
   } | null>(null)
-  // 드래그 핸들이 지금 가리키는 블록의 문서 위치 — 핸들 클릭 시 NodeSelection 대상
-  const dragHandlePosRef = useRef(-1)
-  const dragHandleElRef = useRef<HTMLDivElement | null>(null)
-  // 지금 핸들이 잡고 있는 줄의 DOM — 그 줄의 번호만 밝히려고 클래스를 옮겨 붙인다
-  const hoverLineElRef = useRef<HTMLElement | null>(null)
   const [keyBarCtrl, setKeyBarCtrl] = useState(false)
   const [keyBarShift, setKeyBarShift] = useState(false)
   // Ctrl+F 찾기 바 — seed는 열 때 미리 채울 검색어, nonce는 이미 열려 있어도 새 seed로 다시 실행시키는 신호
@@ -651,136 +611,6 @@ export const Editor = forwardRef<
       // table 노드는 md 직렬화를 고친 MarkdownTable로 등록한다 (editor/tableMarkdown.ts, 서버와 공유)
       TableKit.configure({ table: false }),
       MarkdownTable.configure({ allowTableNodeSelection: true, resizable: true }),
-      // 노션식 블록 드래그 핸들 — **눈에 보이는 것은 줄 번호**(LineFocus 장식으로 줄마다 늘 떠 있다)이고,
-      // 이 엘리먼트는 그 번호 위에 포개지는 투명한 손잡이다: 끌면 블록 이동, 클릭하면 그 블록을
-      // NodeSelection으로 통째로 선택한다 (아래 onNodeChange가 추적한 pos 사용).
-      // 호버 표시도 그립이 아니라 번호가 낸다 — onNodeChange가 그 줄에 mew-line--hover를 붙인다.
-      DragHandle.configure({
-        render: () => {
-          const el = document.createElement('div')
-          el.className = 'mew-drag-handle'
-          let gesture: {
-            startX: number
-            startY: number
-            lastY: number
-            mode: 'pending' | 'scroll' | 'move'
-            timer: ReturnType<typeof window.setTimeout>
-          } | null = null
-          let suppressNextClick = false
-
-          const resetLineHandleGesture = () => {
-            if (gesture) window.clearTimeout(gesture.timer)
-            gesture = null
-            el.draggable = true
-            el.dataset.lineHandleMode = ''
-            window.removeEventListener('mousemove', onLineHandleMove)
-            window.removeEventListener('mouseup', onLineHandleUp)
-          }
-          const onLineHandleMove = (event: MouseEvent) => {
-            if (!gesture) return
-            const dy = event.clientY - gesture.lastY
-            const totalDx = event.clientX - gesture.startX
-            const totalDy = event.clientY - gesture.startY
-
-            // 대기 중에는 어느 방향으로든 드래그를 시작하면 이동 모드가 될 수 없다.
-            // 수직 이동만 직접 스크롤하지만, 수평 이동도 long press 승격은 취소해야 한다.
-            if (gesture.mode === 'pending' && Math.hypot(totalDx, totalDy) > LINE_HANDLE_SCROLL_SLOP) {
-              window.clearTimeout(gesture.timer)
-              gesture.mode = 'scroll'
-              suppressNextClick = true
-              el.dataset.lineHandleMode = 'scroll'
-            }
-
-            if (gesture.mode === 'scroll') {
-              event.preventDefault()
-              const scroller = containerRef.current
-              if (scroller) scroller.scrollTop -= dy
-              gesture.lastY = event.clientY
-            }
-          }
-          const onLineHandleUp = () => {
-            resetLineHandleGesture()
-            window.setTimeout(() => {
-              suppressNextClick = false
-            }, 0)
-          }
-
-          el.addEventListener('mousedown', (event) => {
-            if (event.button !== 0 || readOnlyRef.current) return
-            resetLineHandleGesture()
-            const timer = window.setTimeout(() => {
-              if (!gesture || gesture.mode !== 'pending') return
-              gesture.mode = 'move'
-              el.dataset.lineHandleMode = 'move'
-            }, LINE_HANDLE_LONG_PRESS_MS)
-            gesture = { startX: event.clientX, startY: event.clientY, lastY: event.clientY, mode: 'pending', timer }
-            window.addEventListener('mousemove', onLineHandleMove, { passive: false })
-            window.addEventListener('mouseup', onLineHandleUp, { once: true })
-          })
-          el.addEventListener(
-            'dragstart',
-            (event) => {
-              if (gesture?.mode === 'move') return
-              if (gesture) {
-                window.clearTimeout(gesture.timer)
-                gesture.mode = 'scroll'
-                gesture.lastY = event.clientY
-                suppressNextClick = true
-                el.dataset.lineHandleMode = 'scroll'
-              }
-              event.preventDefault()
-              event.stopImmediatePropagation()
-            },
-            true,
-          )
-          el.addEventListener('dragend', resetLineHandleGesture)
-          el.addEventListener('click', (event) => {
-            if (suppressNextClick) {
-              event.preventDefault()
-              event.stopPropagation()
-              return
-            }
-            const ed = editorRef.current
-            const pos = dragHandlePosRef.current
-            if (!ed || pos < 0) return
-            ed.chain().setNodeSelection(pos).focus().run()
-          })
-          dragHandleElRef.current = el
-          return el
-        },
-        // 옵션 타입에는 node·editor만 있지만 런타임은 pos도 넘긴다 (플러그인 레벨 시그니처와 동일)
-        onNodeChange: (opts) => {
-          const { node, pos } = opts as unknown as { node: PMNode | null; pos: number }
-          dragHandlePosRef.current = pos
-          // 리스트 항목은 중첩 한 단(24px)마다 오른쪽으로 들여쓰인다 — 손잡이를 그만큼 되돌려
-          // 왼쪽 거터의 줄 번호 위에 포갠다 (같은 계산이 editor.css의 li::before에 있다)
-          const doc = editorRef.current?.state.doc
-          if (dragHandleElRef.current)
-            dragHandleElRef.current.style.transform = `translateX(-${24 * (doc ? listLevel(doc, pos) : 0)}px)`
-          // 지금 잡히는 줄의 번호를 밝힌다 — 핸들이 투명하므로 호버 표시는 번호가 낸다.
-          // 편집으로 그 블록의 DOM이 새로 그려지면 클래스가 날아가지만 다음 마우스 이동이 다시 붙인다
-          hoverLineElRef.current?.classList.remove('mew-line--hover')
-          const dom = node && pos >= 0 ? editorRef.current?.view.nodeDOM(pos) : null
-          hoverLineElRef.current = dom instanceof HTMLElement ? dom : null
-          hoverLineElRef.current?.classList.add('mew-line--hover')
-        },
-        nested: {
-          rules: [
-            {
-              // 표 내부는 전부 제외 — 핸들이 항상 표 전체를 잡아 하나의 오브젝트로 선택·이동되게.
-              // $pos는 모든 후보가 공유하므로 반드시 depth로 "이 후보보다 얕은 조상"만 봐야 한다 —
-              // 조상 전체를 보면 표 자신까지 제외돼 표 위에서 핸들이 아예 안 뜬다
-              id: 'table-as-one-object',
-              evaluate: ({ node, depth, $pos }) => {
-                if (node.type.name === 'table') return 0
-                for (let d = 1; d < depth && d <= $pos.depth; d++)
-                  if ($pos.node(d).type.name === 'table') return 1000
-                return 0
-              },
-            },
-          ],
-        },
-      }),
       ResizableImage,
       AudioNode,
       VideoNode,
@@ -1230,37 +1060,6 @@ export const Editor = forwardRef<
           const e = event as MouseEvent
           const target = e.target as HTMLElement | null
           if (!(target instanceof HTMLElement)) return false
-
-          const lineTarget = lineHandleTargetAt(view, e)
-          if (lineTarget) {
-            e.preventDefault()
-            let mode: 'pending' | 'scroll' = 'pending'
-            let lastY = e.clientY
-            const onMove = (moveEvent: MouseEvent) => {
-              const dy = moveEvent.clientY - lastY
-              if (mode === 'pending' && Math.abs(moveEvent.clientY - e.clientY) > LINE_HANDLE_SCROLL_SLOP) mode = 'scroll'
-              if (mode === 'scroll') {
-                moveEvent.preventDefault()
-                const scroller = containerRef.current
-                if (scroller) scroller.scrollTop -= dy
-                lastY = moveEvent.clientY
-              }
-            }
-            const onUp = () => {
-              window.removeEventListener('mousemove', onMove)
-              if (mode === 'pending') {
-                try {
-                  view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, lineTarget.pos)).scrollIntoView())
-                  view.focus()
-                } catch {
-                  // 선택 불가 노드면 기본 처리 없이 무시
-                }
-              }
-            }
-            window.addEventListener('mousemove', onMove, { passive: false })
-            window.addEventListener('mouseup', onUp, { once: true })
-            return true
-          }
 
           const anchor = target.closest('a')
           if (!anchor || !view.dom.contains(anchor)) return false
@@ -1881,9 +1680,13 @@ export const Editor = forwardRef<
       // emitUpdate=false: editable 토글이 onUpdate를 발생시켜 탭 상태를 오염시키지 않도록
       editor.setEditable(!readOnly, false)
     }
-    // 블록 이동은 편집이다 — 읽기 전용에서는 드래그 핸들 자체를 숨긴다
-    if (dragHandleElRef.current) dragHandleElRef.current.style.display = readOnly ? 'none' : ''
   }, [editor, readOnly])
+
+  useEffect(() => {
+    if (editor && !editor.isDestroyed && !readOnly && containerRef.current) {
+      return attachBlockGutter(editor, containerRef.current)
+    }
+  }, [editor, readOnly, path])
 
   // ── 표 열 너비 복원·저장 (md 밖 레이아웃, .mew/table-layout.json) ─────────────
   // 문서가 바뀌면 저장된 너비를 불러온다. 실패하면 tableSyncRef가 null로 남아 저장도 하지 않는다
@@ -2259,7 +2062,7 @@ export const Editor = forwardRef<
       )}
       <ImageSourceContext.Provider value={resolveImageSource}>
       <ImageEditingContext.Provider value={{ scope: imageScope, renderDrawingEditor: canDraw ? renderDrawingEditor : undefined, upload: file => trackedApi.uploadAsset(file) }}>
-        <EditorContent editor={editor} />
+        <EditorContent editor={editor} className="mew-numbered-body" />
       </ImageEditingContext.Provider>
       </ImageSourceContext.Provider>
       {pageName && createPortal(<InlinePageNameInput onSubmit={submitPageName} onCancel={() => closePageName()} />, pageName.mount)}

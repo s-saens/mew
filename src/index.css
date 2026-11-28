@@ -437,26 +437,6 @@ body {
   color: var(--color-success-ink);
 }
 
-/* 노션식 블록 드래그 핸들 (@tiptap/extension-drag-handle이 위치를 잡아 주는 엘리먼트).
-   **그림이 없는 투명한 손잡이**다 — 눈에 보이는 것은 그 자리에 늘 떠 있는 줄 번호이고
-   (LineFocus 장식과 packages/editor/src/editor/editor.css), 이 상자는 그 위에 포개져 잡히기만 한다.
-   클릭은 블록 선택, 드래그는 블록 이동, 호버 표시는 번호가 밝아지는 것(mew-line--hover)으로 낸다 */
-.mew-drag-handle {
-  width: 32px;
-  height: 24px;
-  cursor: grab;
-  z-index: 30;
-  touch-action: none;
-}
-.mew-drag-handle[data-line-handle-mode='scroll'] {
-  cursor: ns-resize;
-}
-.mew-drag-handle[data-line-handle-mode='move'] {
-  cursor: grabbing;
-}
-/* 리스트 항목 위에서는 Editor.tsx가 중첩 깊이만큼(한 단 24px) transform으로 직접 밀어 준다 —
-   숫자도 같은 만큼 되돌아가 있으므로(editor.css의 li::before) 손잡이가 계속 숫자 위에 포개진다 */
-
 /* Tailwind preflight는 b/strong을 "bolder"(부모 대비 상대값)로 리셋하는데,
    본문이 300(Light)일 때 상대 계산 결과가 400에 그쳐 볼드 대비가 흐려진다.
    실제 로드된 Bold(700) 글꼴 파일을 쓰도록 절대값으로 덮어쓴다. */
