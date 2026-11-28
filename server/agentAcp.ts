@@ -1,3 +1,4 @@
+import { assertRuntimeEnabled, removedRuntimeMessage, runtimeRemovals } from './runtimeRemovalState.ts'
 import { AGENT_ACCOUNT_ENV, agentSettingsAccount, runWithAgentAccount } from './agent-account-settings.ts'
 import { sharedMcpDirectory, sharedMcpServers } from './shared-mcp.ts'
 import { sharedMcpAuthStatus } from './shared-mcp-oauth.ts'
@@ -307,6 +308,7 @@ function runtimeLoginMethods(runtime: string): AuthMethodInternal[] {
 
 /** initialize 전에 ACP가 죽은 탭도 같은 로그인 UI를 그릴 수 있는 공개 상태. */
 export function runtimeLoginAuthEvent(runtime: string, error: string | null, authenticating = false): AgentEvent {
+  if (Object.hasOwn(runtimeRemovals(), runtime)) return { type: 'error', message: removedRuntimeMessage }
   const accessIssue = accessIssueFromError(error)
   if (accessIssue) return { type: 'error', message: error!, accessIssue }
   const methods = runtimeLoginMethods(runtime).map(publicAuthMethod)
@@ -459,6 +461,7 @@ export class AgentSession {
   }
 
   #spawn() {
+    assertRuntimeEnabled(this.runtime)
     const pressure = this.#memoryProblem()
     if (pressure) throw new Error(pressure)
     const spec = this.#spec

@@ -67,7 +67,7 @@ export function RuntimeInstallAction({ runtimeId, label, status, installing, ins
       void install(runtimeId)
     }}>{uiText('다시 시도')}</button>}
     {!busy && status?.installBlocker === 'configured-command' && <RuntimeIssueTip tone="warning"
-      message={uiText('설치된 기본 실행 파일을 사용하려면 런타임 설정의 실행 파일 항목을 비우고 저장하세요.')} />}
+      message={uiText('지정한 실행 파일을 찾지 못했습니다. 고급 실행 설정이나 호스트 환경 변수에서 경로를 수정하거나 비워 주세요.')} />}
     {failed && <RuntimeIssueTip tone="danger" message={failure || output || uiText('실패')} />}
     {open && showOutput && <SessionTerminalOutputPopup
       title={`${label} · ${uiText('설치')}`}

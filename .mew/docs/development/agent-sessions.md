@@ -1,7 +1,7 @@
 ---
 title: "Agent session and communication contract"
-description: "Runtime sessions, asynchronous executable readiness and shared installation paths, Claude startup authentication, recovery and elapsed-time restoration across changed transcript prefixes, account tabs, project loading, Git AI Commit, CLI, memory, history previews, and scoped MCP bindings."
-updated: "2026-11-27"
+description: "Runtime sessions, asynchronous executable readiness, installation-wide runtime removal and shared installation paths, Claude startup authentication, recovery and elapsed-time restoration across changed transcript prefixes, account tabs, project loading, Git AI Commit, CLI, memory, history previews, and scoped MCP bindings."
+updated: "2026-11-28"
 상위파일:
   - "../_docs.md"
   - "MOC.md"
@@ -18,7 +18,9 @@ See [Agent guidance and context delivery](agent-guidance.md#passing-project-cont
 
 `GET /api/agent-runtimes` and update discovery use asynchronous executable-presence checks. Concurrent callers with identical runtime commands, PATH, and installation generation share the in-flight checks. Completed results are not retained, so external installation/removal and saved command changes remain visible on the next read. Each response uses current installation progress and flags.
 
-The registry supplies executable candidates for lightweight presence checks. Asynchronous checks probe files without building the launch environment. Claude checks its ACP adapter, Codex checks its adapter and host CLI, tmux checks its selected backend, and Prime checks `prime-agent`. The status API and runtime launcher share the provider’s executable search order. The synchronous status helper supports explicit install and removal operations. `server/agent-runtime-statuses.test.ts` covers shared asynchronous probes, saved path changes, and fresh reads after an external change.
+The registry supplies executable candidates for lightweight presence checks. Asynchronous checks probe files without building the launch environment. Claude checks its ACP adapter and any explicitly configured CLI, Codex checks its adapter and host CLI, tmux checks its selected backend, and Prime checks `prime-agent`. The status API and runtime launcher share the provider’s executable search order. The synchronous status helper supports explicit install and removal operations. `server/agent-runtime-statuses.test.ts` covers shared asynchronous probes, saved path changes, and fresh reads after an external change.
+
+The server records explicit removal in `DATA_DIR/removed-agent-runtimes.json`. Discovery still checks for retained host executables. A removed runtime reports `installed: false` until **Install** succeeds. Existing and newly started supervisors read the same state before spawning an ACP process. The [runtime lifecycle decision](../decisions/0226-agent-runtime-removal.md) describes ownership checks and reinstallation.
 
 ## Agent-assisted project creation
 

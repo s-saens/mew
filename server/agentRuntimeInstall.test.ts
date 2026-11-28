@@ -1,9 +1,27 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import test from 'node:test'
-import { installRuntime, runtimeStatuses, RuntimeInstallError } from './agentRuntimeInstall.ts'
-import { CLAUDE_CONSOLE_LOGIN_METHOD_ID, CODEX_BROWSER_LOGIN_METHOD_ID, KIMI_GLOBAL_LOGIN_METHOD_ID, RUNTIMES, RUNTIME_LOGIN_METHOD_ID, resolvedTerminalSpec, runtimeLoginSpec } from './agentRuntimes.ts'
+import test, { after, mock } from 'node:test'
+import { terminalBackend } from '../packages/tmux-term/src/server/backends/index.ts'
+
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-runtime-registry-'))
+mock.method(os, 'homedir', () => home)
+process.env.MEW_DATA_DIR = path.join(home, 'data')
+process.env.XDG_CONFIG_HOME = path.join(home, 'config')
+await import('./config.ts')
+// Exercise registry defaults independently of the server user's CLI paths and saved settings.
+for (const key of Object.keys(process.env)) {
+  if (key.startsWith('MEW_AGENT_') || ['MEW_PRIME_AGENT_EXECUTABLE', 'CODEX_PATH', 'CLAUDE_CODE_EXECUTABLE',
+    'npm_config_prefix', 'NPM_CONFIG_PREFIX', 'PRIME_AGENT_RUST_PREFIX', 'UV_INSTALL_DIR', 'UV_TOOL_BIN_DIR',
+    'XDG_DATA_HOME', 'XDG_BIN_HOME', 'MEW_MULTIPLEXER'].includes(key)) delete process.env[key]
+}
+process.env.PATH = path.join(home, 'bin')
+process.env.APPDATA = path.join(home, 'roaming')
+process.env.LOCALAPPDATA = path.join(home, 'local')
+const { installRuntime, runtimeStatuses, RuntimeInstallError } = await import('./agentRuntimeInstall.ts')
+const { CLAUDE_CONSOLE_LOGIN_METHOD_ID, CODEX_BROWSER_LOGIN_METHOD_ID, KIMI_GLOBAL_LOGIN_METHOD_ID, RUNTIMES, RUNTIME_LOGIN_METHOD_ID, nativeCliInstallSupported, resolvedTerminalSpec, runtimeLoginSpec } = await import('./agentRuntimes.ts')
+after(() => { mock.restoreAll(); fs.rmSync(home, { recursive: true, force: true }) })
 
 test('런타임 상태는 서버 등록표 전체를 설치 여부와 함께 내려준다', () => {
   const statuses = runtimeStatuses()
@@ -41,7 +59,7 @@ test('등록된 런타임은 표면별로 공식 CLI 또는 고정 ACP 인증 �
     if (RUNTIMES.antigravity.install) assert.equal(path.basename(RUNTIMES.antigravity.install().args[0]), 'installAntigravityAcp.ts')
     assert.equal(RUNTIMES.tmux.surface, 'terminal')
     assert.equal(RUNTIMES.tmux.terminalLaunch, 'shell')
-    assert.equal(path.basename(resolvedTerminalSpec('tmux')?.cmd ?? ''), 'tmux')
+    assert.equal(path.basename(resolvedTerminalSpec('tmux')?.cmd ?? ''), path.basename(terminalBackend.binary))
     assert.deepEqual(runtimeLoginSpec('codex').args, ['login', '--device-auth'])
     assert.deepEqual(runtimeLoginSpec('codex', CODEX_BROWSER_LOGIN_METHOD_ID).args, ['login'])
     const codexCli = RUNTIMES.codex.spec?.().env?.CODEX_PATH
@@ -64,11 +82,11 @@ test('등록된 런타임은 표면별로 공식 CLI 또는 고정 ACP 인증 �
     assert.equal(RUNTIMES.cursor.spec?.().env?.NO_OPEN_BROWSER, '1')
     // Prime Agent — 공식 인스톨러 + Mew 소유 RPC→ACP 어댑터
     const primeInstall = RUNTIMES.prime.install?.()
-    if (process.platform !== 'win32' || process.arch === 'x64') {
+    if (nativeCliInstallSupported('prime')) {
       assert.ok(primeInstall?.args.some(arg => /prime-agent\/install\.(sh|ps1)/.test(arg)), '공식 인스톨러 URL을 쓴다')
     } else assert.equal(primeInstall, undefined)
     assert.equal(RUNTIMES.prime.spec?.().cmd, process.execPath)
-    assert.ok(RUNTIMES.prime.spec?.().args[0]?.endsWith('/server/primeAdapter.ts'))
+    assert.equal(path.basename(RUNTIMES.prime.spec?.().args[0] ?? ''), 'primeAdapter.ts')
   } finally {
     for (const [key, value] of saved) {
       if (value === undefined) delete process.env[key]

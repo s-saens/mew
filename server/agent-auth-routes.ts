@@ -1,3 +1,4 @@
+import { removedRuntimeMessage, runtimeRemovals } from './runtimeRemovalState.ts'
 import express from 'express'
 import type { TmuxManager } from '@mew/tmux-term/server'
 import { authOf, requireFeature } from './reqAuth.ts'
@@ -74,6 +75,10 @@ export function createAgentAuthRouter(manager: AgentAuthManager, loadSpec = term
   }
 
   router.post(route + '/run', requireFeature('agent'), withJob(async (req, res, job) => {
+    if (Object.hasOwn(runtimeRemovals(), job.id)) {
+      res.status(409).json({ error: removedRuntimeMessage })
+      return
+    }
     const cwd = resolveAgentCwd(req.body?.cwd ?? '', job.workspace)
     const spec = await loadSpec(job.id, job.tab, cwd, job.methodId)
     let { running, status } = await runningJob(job)

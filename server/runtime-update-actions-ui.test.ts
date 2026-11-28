@@ -308,7 +308,7 @@ test('runtime install shows an inline warning on tap and opens output after star
     assert.equal(await warning.evaluate(el => el.classList.contains('text-warning')), true)
     const shortcut = await blockedRow.locator('kbd').boundingBox(), icon = await warning.boundingBox()
     assert.ok(shortcut && icon && shortcut.y >= icon.y && shortcut.y < icon.y + icon.height)
-    const warningText = '설치된 기본 실행 파일을 사용하려면 런타임 설정의 실행 파일 항목을 비우고 저장하세요.'
+    const warningText = '지정한 실행 파일을 찾지 못했습니다. 고급 실행 설정이나 호스트 환경 변수에서 경로를 수정하거나 비워 주세요.'
     const tooltip = page.getByRole('tooltip').filter({ hasText: warningText })
     assert.equal(await page.getByText(warningText).count(), 0)
     await warning.tap()

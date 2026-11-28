@@ -1,8 +1,8 @@
 ---
 title: "Acknowledge runtime installation attempts before execution completes"
-description: "Accepts background runtime installation with an attempt-specific status API and retained read-only output. Records transport deadlines, compatible synchronous calls, and the distinction between installation output and existing update sessions."
+description: "Accepts background runtime installation with an attempt-specific status API and retained read-only output. Records transport deadlines, compatible synchronous calls, and the distinction between installation output and existing update sessions. ADR 0226 extends the same protocol to removal."
 created: "2026-11-18"
-updated: "2026-11-18"
+updated: "2026-11-28"
 ---
 
 # Acknowledge runtime installation attempts before execution completes
@@ -24,3 +24,5 @@ Extending each transport deadline would hold a request open for the full install
 ## Consequences
 
 Closing the popup leaves the installation running, and reopening the picker can recover its latest output. Starting a new attempt replaces the previous attempt for that runtime. Installation state is held in server memory. Update sessions retain their existing lifecycle and access rules. The [runtime feature contract](../features/terminals-agents-automation/ai-runtime-installation-authentication-and-settings.md) owns the current behavior.
+
+[ADR 0226](0226-agent-runtime-removal.md) extends this protocol to background runtime removal.

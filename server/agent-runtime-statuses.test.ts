@@ -7,7 +7,11 @@ import test, { after } from 'node:test'
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-runtime-status-'))
 process.env.MEW_DATA_DIR = temporary
 const { installRuntime, runtimeStatusesAsync } = await import('./agentRuntimeInstall.ts')
-const { RUNTIMES, runtimeInstallationCommand } = await import('./agentRuntimes.ts')
+const { RUNTIMES, runtimeInstallationCommand, runtimeInstallerProvides, runtimeNpmBin } = await import('./agentRuntimes.ts')
+const { antigravityCommand } = await import('./antigravityAcp.ts')
+const { cursorInstallDirectories } = await import('./cursorCliInstall.ts')
+const { hermesInstalledCommands } = await import('./hermesTool.ts')
+const { primeInstallPrefix } = await import('./primeCliInstall.ts')
 const { writeAgentSetting, deleteAgentSetting } = await import('./agentSettings.ts')
 after(() => fs.rmSync(temporary, { recursive: true, force: true }))
 
@@ -29,7 +33,7 @@ test('an invalid saved path for an already-installed runtime points to settings 
   assert.equal((await status()).installBlocker, undefined)
 })
 
-test('Codex with a connector and no host CLI still needs installation', async t => {
+test('Codex with a connector can install its default host CLI and reports a missing configured CLI', async t => {
   const original = RUNTIMES.codex.installationCommand
   const originalCli = process.env.MEW_AGENT_CODEX_CLI_CMD
   RUNTIMES.codex.installationCommand = () => process.execPath
@@ -42,9 +46,78 @@ test('Codex with a connector and no host CLI still needs installation', async t 
   process.env.MEW_AGENT_CODEX_CLI_CMD = path.join(temporary, 'missing-codex')
   assert.equal((await status()).connectorInstalled, true)
   assert.equal((await status()).installed, false)
+  assert.equal((await status()).installable, false)
+  assert.equal((await status()).installBlocker, 'configured-command')
+  process.env.MEW_AGENT_CODEX_CLI_CMD = path.join(runtimeNpmBin('codex'), process.platform === 'win32' ? 'codex.cmd' : 'codex')
+  assert.equal((await status()).installed, false)
   assert.equal((await status()).installable, true)
   process.env.MEW_AGENT_CODEX_CLI_CMD = process.execPath
   assert.equal((await status()).installed, true)
+})
+
+test('Claude flags a missing saved engine even with a usable connector', async t => {
+  const original = RUNTIMES.claude.installationCommand
+  RUNTIMES.claude.installationCommand = () => process.execPath
+  t.after(() => {
+    RUNTIMES.claude.installationCommand = original
+    deleteAgentSetting('claude')
+  })
+  writeAgentSetting('claude', { cmd: path.join(temporary, 'missing-claude-engine') })
+  const status = async () => (await runtimeStatusesAsync()).find(row => row.id === 'claude')!
+  const missing = await status()
+  assert.equal(missing.connectorInstalled, true)
+  assert.equal(missing.cliInstalled, false)
+  assert.equal(missing.installBlocker, 'configured-command')
+  writeAgentSetting('claude', { cmd: process.execPath })
+  assert.equal((await status()).installed, true)
+})
+
+test('a missing custom command blocks a first install before any provider installer starts', async t => {
+  const missing = path.join(temporary, 'custom', 'missing')
+  const overrides = {
+    MEW_AGENT_ANTIGRAVITY_ACP_CMD: missing,
+    MEW_AGENT_CMD: missing,
+    MEW_AGENT_CODEX_CMD: missing,
+    MEW_AGENT_HERMES_CMD: missing,
+    MEW_AGENT_KIMI_CMD: missing,
+    MEW_AGENT_OPENCLAW_CMD: missing,
+    MEW_AGENT_OPENCODE_CMD: missing,
+    MEW_AGENT_CURSOR_CMD: missing,
+    MEW_PRIME_AGENT_EXECUTABLE: missing,
+  }
+  for (const [key, value] of Object.entries(overrides)) {
+    const previous = process.env[key]
+    process.env[key] = value
+    t.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous })
+  }
+  const statuses = await runtimeStatusesAsync()
+  for (const runtime of Object.values(RUNTIMES).filter(item => item.surface === 'acp' && item.install)) {
+    const row = statuses.find(status => status.id === runtime.id)!
+    assert.equal(row.installed, false, runtime.id)
+    assert.equal(row.installBlocker, 'configured-command', runtime.id)
+    assert.equal(row.installable, false, runtime.id)
+    const original = runtime.install
+    const install = t.mock.fn(() => { throw new Error('unexpected installer') })
+    runtime.install = install
+    t.after(() => { runtime.install = original })
+    await assert.rejects(installRuntime(runtime.id), /경로/)
+    assert.equal(install.mock.callCount(), 0)
+  }
+})
+
+test('explicit provider install destinations remain installable when absent', () => {
+  const windows = process.platform === 'win32'
+  const npmBin = (id: 'kimi' | 'openclaw' | 'opencode' | 'codex') => path.join(runtimeNpmBin(id), id + (windows ? '.cmd' : ''))
+  const defaults = [
+    ['hermes', hermesInstalledCommands[0]], ['hermes', hermesInstalledCommands[1]], ['hermes', 'hermes'],
+    ['cursor', path.join(cursorInstallDirectories()[0], windows ? 'agent.cmd' : 'agent')], ['cursor', 'cursor-agent'],
+    ['prime', path.join(primeInstallPrefix(), 'bin', windows ? 'prime-agent.cmd' : 'prime-agent')],
+    ['prime', path.join(primeInstallPrefix(), 'share', 'prime-agent', windows ? 'prime-agent.exe' : 'prime-agent')],
+    ['antigravity', antigravityCommand()], ['kimi', npmBin('kimi')], ['openclaw', npmBin('openclaw')], ['opencode', npmBin('opencode')],
+  ]
+  for (const [id, command] of defaults) assert.equal(runtimeInstallerProvides(id, command), true, command)
+  assert.equal(runtimeInstallerProvides('codex', npmBin('codex'), 'required'), true)
+  assert.equal(runtimeInstallerProvides('claude', 'no-such-claude', 'required'), false)
 })
 
 test('runtime status reads share async PATH probes and never construct launch-only host CLI settings', async t => {

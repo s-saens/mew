@@ -16,7 +16,7 @@ import { hasDatabasePageBinding, RowPageError } from './db/rowPages.ts'
 import { DbValidationError } from './db/databaseService.ts'
 import { DocumentGraphIndex } from './document-graph.ts'
 import { subscribeFileCatalog } from './fileCatalog.ts'
-import { updatesStatus, startUpdates, updatesRunning } from './updates.ts'
+import { assertAgentIdle, updatesStatus, startUpdates, updatesRunning } from './updates.ts'
 import { replaceUpdateSession, retainedUpdateCommand } from './updateSessions.ts'
 import type { GitRemoteEvent, GitRemoteProgress } from '../shared/git-remote-progress.ts'
 import { GitConnectionError } from './git-connections.ts'
@@ -121,7 +121,7 @@ import { createGitAiCommitRouter } from './git-ai-commit-routes.ts'
 import { acpRuntimeList, agentSetRuntimeList, probeModels, thinkingByRuntime } from './agentAcp.ts'
 import { createAgentAuthRouter } from './agent-auth-routes.ts'
 import { resolveWorkspaceLink } from './workspaceLinks.ts'
-import { installRuntime, logoutRuntime, runtimeInstallResult, runtimeStatusesAsync, RuntimeInstallError, uninstallRuntime } from './agentRuntimeInstall.ts'
+import { installRuntime, logoutRuntime, previewRuntimeRemoval, runtimeInstallResult, runtimeStatusesAsync, RuntimeInstallError, uninstallRuntime } from './agentRuntimeInstall.ts'
 import { readRuntimeAccount } from './agentAccount.ts'
 import { AgentDefaultError, readAgentDefault, writeAgentDefault } from './agentDefaults.ts'
 import { AgentCwdError, resolveAgentCwd, suggestAgentCwds } from './agentCwd.ts'
@@ -2392,6 +2392,7 @@ export function createApiApp() {
   })
 
   app.post('/agent-runtimes/:id/install', requireFeature('agent'), async (req, res) => {
+    if (updatesRunning()) { res.status(409).json({ error: '의존성 업데이트가 끝난 뒤 실행해 주세요' }); return }
     try {
       const result = await installRuntime(String(req.params.id), req.query.background === '1')
       res.status(result.attempt ? 202 : 200).json(result)
@@ -2410,8 +2411,21 @@ export function createApiApp() {
     } catch (err) { handleError(res, err) }
   })
 
+  app.get('/agent-runtimes/:id/removal', requireFeature('agent'), async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
+    try { res.json(await previewRuntimeRemoval(String(req.params.id))) } catch (err) { handleError(res, err) }
+  })
+
   app.delete('/agent-runtimes/:id/install', requireFeature('agent'), async (req, res) => {
-    try { res.json(await uninstallRuntime(String(req.params.id))) } catch (err) { handleError(res, err) }
+    if (updatesRunning()) { res.status(409).json({ error: '의존성 업데이트가 끝난 뒤 실행해 주세요' }); return }
+    try {
+      const revision = typeof req.query.revision === 'string' ? req.query.revision : undefined
+      const result = await uninstallRuntime(String(req.params.id), {
+        revision, background: req.query.background === '1',
+        beforeRemovingFiles: runtime => assertAgentIdle({ id: 'agent:' + runtime.id, category: 'agent', label: runtime.label }, 'uninstall'),
+      })
+      res.status(result.attempt ? 202 : 200).json(result)
+    } catch (err) { handleError(res, err) }
   })
 
   app.post('/agent-runtimes/:id/logout', requireFeature('agent'), async (req, res) => {

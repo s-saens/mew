@@ -24,15 +24,17 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentSetupModa
     const page = await browser.newPage()
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
-    let installed = false
+    let installed = false, disconnected = false
     let sets: Record<string, unknown>[] = []
-    const runtime = () => ({ id: 'claude', label: 'Claude Agent', surface: 'acp', installed, installing: false, installable: true, uninstallable: true, logoutable: true })
+    const runtime = () => ({ id: 'claude', label: 'Claude Agent', surface: 'acp', installed, connectorInstalled: installed || disconnected, removal: disconnected ? 'disconnected' : undefined, installing: false, installable: true, uninstallable: true, logoutable: true })
     await page.route('http://localhost:48977/**', route => {
       const pathname = new URL(route.request().url()).pathname
       if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript; charset=utf-8', body: chunk.code })
       if (pathname === '/api/agent-runtimes') return route.fulfill({ json: { runtimes: [runtime()] } })
+      if (pathname === '/api/agent-runtimes/claude/removal') return route.fulfill({ json: { removesFiles: false, revision: 'bundled' } })
       if (pathname === '/api/agent-runtimes/claude/install') {
-        installed = route.request().method() !== 'DELETE'
+        disconnected = route.request().method() === 'DELETE'
+        installed = !disconnected
         return route.fulfill({ json: { status: runtime(), output: '' } })
       }
       if (pathname === '/api/agent-runtimes/claude/settings') return route.fulfill({ json: { settings: null } })
@@ -58,9 +60,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentSetupModa
     await settings.getByRole('tab', { name: '관리' }).click()
     await settings.getByRole('button', { name: '런타임 삭제' }).click()
     await page.getByRole('button', { name: '삭제', exact: true }).click()
-    await settings.getByRole('status').filter({ hasText: '설치되지 않음' }).waitFor()
+    await settings.getByRole('status').filter({ hasText: 'Mew에서 제거됨' }).waitFor()
     await settings.getByRole('button', { name: '닫기', exact: true }).click()
-    await page.getByRole('button', { name: '설치', exact: true }).waitFor({ timeout: 3000 })
+    await page.getByRole('button', { name: '설치', exact: true }).click({ timeout: 3000 })
+    await page.getByText('설치됨', { exact: true }).waitFor()
     assert.deepEqual(errors, [])
   } finally { await browser.close() }
 })

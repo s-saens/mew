@@ -12,6 +12,7 @@ const { resolvedSpec, agentSetRuntimeList } = await import('./agentRuntimes.ts')
 const { writeAgentSetting } = await import('./agentSettings.ts')
 const { AgentSession } = await import('./agentAcp.ts')
 const { installAntigravityAcp } = await import('./installAntigravityAcp.ts')
+const { uninstallRuntime, installRuntime } = await import('./agentRuntimeInstall.ts')
 type AgentEvent = import('./agentAcp.ts').AgentEvent
 test.after(() => fs.rmSync(root, { recursive: true, force: true }))
 
@@ -84,6 +85,12 @@ test('installer stages the official archive, cleans failures and preserves an ex
   await assert.rejects(installAntigravityAcp())
   assert.equal(fs.readFileSync(antigravityCommand(), 'utf8'), 'existing installation')
   assert.deepEqual(fs.readdirSync(parent), [path.basename(destination)])
+  const removed = await uninstallRuntime('antigravity')
+  assert.equal(removed.status.removal, 'uninstalled')
+  assert.equal(fs.existsSync(antigravityCommand()), false)
+  await installAntigravityAcp()
+  assert.equal((await installRuntime('antigravity')).status.installed, true)
+  assert.match(fs.readFileSync(antigravityCommand(), 'utf8'), /fixture/)
 })
 
 const fixture = path.join(root, 'agent.mjs')

@@ -2,11 +2,12 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  CODEX_ACP_PACKAGE, DEFAULT_CODEX_ACP_CMD, LEGACY_OPENCODE_NPM_PACKAGE,
-  NPM_RUNTIME_PACKAGES, RUNTIMES, findRuntimeExecutable, isNpmAgentRuntime,
-  runtimeInstallationCommand, runtimeNodePath, runtimeNpmPrefix, type NpmAgentRuntime, type SpawnSpec,
+  LEGACY_OPENCODE_NPM_PACKAGE, npmRuntimeInstallerProvides, pinnedConnectorInstallSpec,
+  NPM_CONNECTORS, NPM_RUNTIME_PACKAGES, RUNTIMES, findRuntimeExecutable, isNpmAgentRuntime,
+  runtimeInstallationCommand, runtimeNodePath, runtimeNpmBin, runtimeNpmPackageRoot, runtimeNpmPrefix, type NpmAgentRuntime, type SpawnSpec,
 } from './agentRuntimes.ts'
 import { npmGlobalPackageSpec, openClawInstallSpec, runNpmInstaller } from './installOpenClaw.ts'
+import { DATA_DIR } from './dataDir.ts'
 import { windowsEnvironment } from './platform/windows/process.ts'
 
 function npmEnvironment(): NodeJS.ProcessEnv {
@@ -14,16 +15,33 @@ function npmEnvironment(): NodeJS.ProcessEnv {
   return process.platform === 'win32' ? windowsEnvironment(env) : env
 }
 
-export function codexInstallSteps(): { connector?: SpawnSpec; host: boolean } {
-  const hostCommand = RUNTIMES.codex.requiredCommand!()
-  const host = !findRuntimeExecutable('codex', hostCommand)
-  if (host && hostCommand !== 'codex') throw new Error('설정된 호스트 Codex CLI를 실행할 수 없습니다. MEW_AGENT_CODEX_CLI_CMD 또는 CODEX_PATH를 확인하세요.')
-  const connectorCommand = runtimeInstallationCommand('codex', { useSavedSettings: false })
-  if (findRuntimeExecutable('codex', connectorCommand)) return { host }
-  if (connectorCommand !== DEFAULT_CODEX_ACP_CMD) throw new Error('설정된 Codex 연결 프로그램을 실행할 수 없습니다. MEW_AGENT_CODEX_CMD를 확인하세요.')
-  return {
-    connector: { cmd: 'npm', args: ['install', '--no-save', CODEX_ACP_PACKAGE], env: npmEnvironment() },
-    host,
+export function connectorInstallSteps(id: 'claude' | 'codex'): { connector?: SpawnSpec; host: boolean } {
+  const runtime = RUNTIMES[id]
+  const hostCommand = runtime.requiredCommand?.()
+  const host = !!hostCommand && !findRuntimeExecutable(id, hostCommand)
+  if (hostCommand && host && !npmRuntimeInstallerProvides(id, hostCommand, 'required')) {
+    throw new Error(`설정된 ${runtime.label} CLI를 실행할 수 없습니다. 실행 파일 경로와 환경 변수를 확인하세요.`)
+  }
+  const command = runtimeInstallationCommand(id)
+  if (findRuntimeExecutable(id, command)) return { host }
+  if (!npmRuntimeInstallerProvides(id, command)) {
+    throw new Error(`설정된 ${runtime.label} 연결 프로그램을 실행할 수 없습니다. 실행 파일 경로를 확인하세요.`)
+  }
+  return { connector: pinnedConnectorInstallSpec(id), host }
+}
+
+async function prepareManagedPrefix(id: NpmAgentRuntime, names: string[]) {
+  const prefix = runtimeNpmPrefix(id)
+  await fs.mkdir(DATA_DIR, { recursive: true, mode: 0o700 })
+  const packageRoot = runtimeNpmPackageRoot(prefix)
+  const parents = names.map(name => path.dirname(path.join(packageRoot, name)))
+  for (const target of new Set([runtimeNpmBin(id), ...parents])) {
+    let directory = DATA_DIR
+    for (const segment of path.relative(DATA_DIR, target).split(path.sep)) {
+      directory = path.join(directory, segment)
+      await fs.mkdir(directory, { recursive: true, mode: 0o700 })
+      if (!(await fs.lstat(directory)).isDirectory()) throw new Error('런타임 npm 설치 경로가 다른 디렉터리를 가리킵니다.')
+    }
   }
 }
 
@@ -42,14 +60,17 @@ export async function installNpmAgentRuntime(id: NpmAgentRuntime, suppliedPrefix
   }
 
   const label = RUNTIMES[id].label
-  if (id === 'codex' && suppliedPrefix === undefined) {
-    const steps = codexInstallSteps()
-    if (steps.connector) await runNpmInstaller(steps.connector, 'Codex 연결 프로그램')
-    if (!steps.host) return
+  const env = npmEnvironment()
+  if (suppliedPrefix === undefined) {
+    const steps = id === 'codex' || id === 'claude' ? connectorInstallSteps(id) : undefined
+    if (steps && !steps.connector && !steps.host) return
+    const packages = [packageName]
+    if (id === 'claude' || id === 'codex') packages.push(NPM_CONNECTORS[id].name)
+    await prepareManagedPrefix(id, packages)
+    if (steps?.connector) await runNpmInstaller({ ...steps.connector, env }, label + ' 연결 프로그램')
+    if (steps && !steps.host) return
   }
 
-  if (suppliedPrefix === undefined) await fs.mkdir(prefix, { recursive: true, mode: 0o700 })
-  const env = npmEnvironment()
   const spec = id === 'openclaw'
     ? await openClawInstallSpec({ prefix, env })
     : await npmGlobalPackageSpec(packageName, prefix, env)

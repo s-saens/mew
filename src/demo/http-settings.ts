@@ -7,7 +7,11 @@ import type { StoredTabs } from '../hooks/useTabs.ts'
 import { demoHostSession } from './http-host.ts'
 import { parseThemeSettings, type ThemeSettings } from '../../shared/theme.ts'
 
-const runtimes: AgentRuntimeStatus[] = ['codex', 'claude', 'antigravity', 'hermes', 'kimi', 'openclaw', 'opencode', 'cursor', 'prime', 'tmux'].map(id => ({ id, label: id === 'codex' ? 'Demo agent' : `${id} · Demo`, surface: id === 'tmux' ? 'terminal' : 'acp', installed: true, installing: false, installable: true, uninstallable: id !== 'tmux', logoutable: id !== 'tmux' }))
+const runtimes: AgentRuntimeStatus[] = ['codex', 'claude', 'antigravity', 'hermes', 'kimi', 'openclaw', 'opencode', 'cursor', 'prime', 'tmux'].map(id => ({
+  id, label: id === 'codex' ? 'Demo agent' : `${id} · Demo`, surface: id === 'tmux' ? 'terminal' : 'acp',
+  installed: true, installing: false, connectorInstalled: id === 'claude' || id === 'codex' || undefined,
+  cliInstalled: id === 'codex' || undefined, installable: id !== 'tmux', uninstallable: id !== 'tmux', logoutable: id !== 'tmux',
+}))
 const defaultDemoTabs: StoredTabs = { unifiedScopes: true, panes: [{ id: 'main', tabs: [{ path: 'mew:file:docs/welcome.md', preview: false, viewMode: 'hotview' }, { path: DEMO_CODE_PATH, preview: false, viewMode: 'plain' }], activePath: 'mew:file:docs/welcome.md' }], layout: { kind: 'leaf', pane: 'main' }, focusedPaneId: 'main' }
 const defaultAgentTabs = (cwd: string): AgentTabsState => ({ tabs: [{ id: 'demo-agent', label: 'Demo agent', runtime: 'codex', cwd }], activeId: 'demo-agent' })
 const defaultAgentSets: AgentSet[] = [{ id: 'demo-default', name: 'Demo agent', role: '프로젝트 문서와 코드를 함께 살펴봅니다.', runtime: 'codex', modelId: 'demo-model' }]
@@ -82,12 +86,15 @@ export const handleDemoSettings: DemoHttpHandler = ({ store, request, url, body,
     store.setState('project-icons', icons); return demoJson({ ok: true, icon: icon || null })
   }
   if (route === '/api/agent-runtimes') { requireMethod(request, 'GET'); return demoJson({ runtimes: store.getState('agent-runtimes', runtimes) }) }
-  const runtimeAction = route.match(/^\/api\/agent-runtimes\/([^/]+)\/(install|logout)$/)
+  const runtimeAction = route.match(/^\/api\/agent-runtimes\/([^/]+)\/(install|logout|removal)$/)
   if (runtimeAction) {
-    requireMethod(request, ...(runtimeAction[2] === 'logout' ? ['POST'] : ['POST', 'DELETE']))
+    requireMethod(request, ...(runtimeAction[2] === 'removal' ? ['GET'] : runtimeAction[2] === 'logout' ? ['POST'] : ['POST', 'DELETE']))
     const statuses = store.getState('agent-runtimes', runtimes), status = statuses.find(item => item.id === runtimeAction[1])
     if (!status) throw new DemoError('데모 런타임을 찾을 수 없습니다.', 404)
+    if (status.id === 'tmux') throw new DemoError('지원하지 않는 런타임입니다.')
+    if (runtimeAction[2] === 'removal') return demoJson({ removesFiles: false, revision: 'demo' })
     if (runtimeAction[2] === 'install') {
+      status.removal = method === 'POST' ? undefined : 'disconnected'
       status.installed = method === 'POST'
       status.installation = method === 'POST' ? { state: 'succeeded', output: 'Demo: 런타임 설치를 완료했습니다. 실제 설치는 변경하지 않았습니다.' } : undefined
       store.setState('agent-runtimes', statuses)

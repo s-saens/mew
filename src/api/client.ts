@@ -1,3 +1,5 @@
+import type { AgentRuntimeStatus, RuntimeRemovalPreview } from '../../shared/agent-runtime-status'
+export type { AgentRuntimeStatus } from '../../shared/agent-runtime-status'
 import type { AgentExecutionOptions } from '../../shared/agent-execution-options'
 import type { AgentReplyReference } from '../../shared/agent-reply'
 import type { AgentTaskBindings } from '../../shared/agent-task-bindings'
@@ -233,20 +235,6 @@ export interface SkillSummary {
   name: string
   description: string
   path: string
-}
-
-export interface AgentRuntimeStatus {
-  id: string
-  label: string
-  surface: 'acp' | 'terminal'
-  installed: boolean
-  connectorInstalled?: boolean
-  installing: boolean
-  installable: boolean
-  uninstallable: boolean
-  logoutable: boolean
-  installBlocker?: 'configured-command'
-  installation?: { state: 'running' | 'succeeded' | 'failed'; output: string }
 }
 
 type AgentRuntimeInstallResult = { status: AgentRuntimeStatus; output: string }
@@ -1191,15 +1179,17 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     }).then(json<{ ok: true }>)
   }
 
-  async function installAgentRuntime(id: string): Promise<AgentRuntimeInstallResult> {
+  async function changeAgentRuntime(id: string, method: 'POST' | 'DELETE', revision?: string): Promise<AgentRuntimeInstallResult> {
     const path = `/api/agent-runtimes/${encodeURIComponent(id)}/install`
-    const response = await mewFetch(`${path}?background=1`, { method: 'POST' })
+    const query = new URLSearchParams({ background: '1' })
+    if (revision) query.set('revision', revision)
+    const response = await mewFetch(`${path}?${query}`, { method })
     const result = await json<AgentRuntimeInstallResult & { attempt?: string }>(response)
     if (response.status !== 202) return result
     const statusError = uiText('설치 상태를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.')
     if (!result.attempt) throw new Error(statusError)
 
-    // Keep each long-running installation independent of the transport's response deadline.
+    // The mutation runs on the server. Poll its specific attempt across transport deadlines.
     const controller = new AbortController()
     const { signal } = controller
     const timeout = setTimeout(() => controller.abort(new Error(statusError)), 610_000)
@@ -1221,8 +1211,16 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     } finally { clearTimeout(timeout) }
   }
 
-  function uninstallAgentRuntime(id: string): Promise<{ status: AgentRuntimeStatus; output: string }> {
-    return mewFetch(`/api/agent-runtimes/${encodeURIComponent(id)}/install`, { method: 'DELETE' }).then(json<{ status: AgentRuntimeStatus; output: string }>)
+  function installAgentRuntime(id: string) {
+    return changeAgentRuntime(id, 'POST')
+  }
+
+  function previewAgentRuntimeRemoval(id: string): Promise<RuntimeRemovalPreview> {
+    return mewFetch(`/api/agent-runtimes/${encodeURIComponent(id)}/removal`, { cache: 'no-store' }).then(json<RuntimeRemovalPreview>)
+  }
+
+  function uninstallAgentRuntime(id: string, revision?: string) {
+    return changeAgentRuntime(id, 'DELETE', revision)
   }
 
   function logoutAgentRuntime(id: string): Promise<{ output: string }> {
@@ -2251,6 +2249,7 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     startAgentTerminal,
     stopAgentTerminal,
     installAgentRuntime,
+    previewAgentRuntimeRemoval,
     uninstallAgentRuntime,
     logoutAgentRuntime,
     fetchAgentRuntimeSetting,
@@ -2462,6 +2461,7 @@ export const {
   startAgentTerminal,
   stopAgentTerminal,
   installAgentRuntime,
+  previewAgentRuntimeRemoval,
   uninstallAgentRuntime,
   logoutAgentRuntime,
   fetchAgentRuntimeSetting,

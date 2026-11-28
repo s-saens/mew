@@ -11,6 +11,9 @@ import {
 } from './agentRuntimes.ts'
 import { ANTIGRAVITY_ACP_VERSION, antigravityCommand } from './antigravityAcp.ts'
 import { CURSOR_INSTALL_URL, cursorUpdateSpec } from './cursorCliInstall.ts'
+import { hermesToolAction } from './hermesTool.ts'
+import { codexStandaloneRoot } from './standaloneCliUninstall.ts'
+import { runtimeRemovals } from './runtimeRemovalState.ts'
 import { runtimeStatusesAsync } from './agentRuntimeInstall.ts'
 import { agentProcessRunning, newer, primeReleaseUrl, primeReleaseVersion } from './update-policy.ts'
 import type { UpdateItem, UpdateJob, UpdatesStatus } from '../shared/updates.ts'
@@ -61,7 +64,7 @@ async function primeLatest(): Promise<string> {
   return primeReleaseVersion(await response.text())
 }
 
-export async function assertAgentIdle(row: Pick<UpdateCandidate, 'category' | 'id' | 'label'>) {
+export async function assertAgentIdle(row: Pick<UpdateCandidate, 'category' | 'id' | 'label'>, action: 'update' | 'uninstall' = 'update') {
   if (row.category !== 'agent') return
   const runtime = row.id.split(':')[1]
   const spec = runtime === 'prime' ? { cmd: process.env.MEW_PRIME_AGENT_EXECUTABLE || 'prime-agent' } : resolvedSpec(runtime)
@@ -73,8 +76,12 @@ export async function assertAgentIdle(row: Pick<UpdateCandidate, 'category' | 'i
     try { commands.push(fs.realpathSync(executable)) } catch { /* Keep the executable path. */ }
   }
   // Inspect all processes owned by the server user, including detached hosts and terminal CLIs.
-  const processes = await userProcessCommands()
-  if (agentProcessRunning(processes, runtime, commands)) throw new Error(`${row.label} 실행 중입니다. 에이전트를 종료한 뒤 업데이트해 주세요`)
+  const processes = await userProcessCommands().catch(() => {
+    throw new Error('호스트에서 실행 중인 에이전트를 확인할 수 없습니다. 잠시 후 다시 시도하세요.')
+  })
+  if (agentProcessRunning(processes, runtime, commands)) {
+    throw new Error(action === 'uninstall' ? `${row.label} 실행 중입니다. 에이전트를 종료한 뒤 삭제해 주세요` : `${row.label} 실행 중입니다. 에이전트를 종료한 뒤 업데이트해 주세요`)
+  }
 }
 
 function item(id: string, label: string, category: UpdateItem['category'], current: string | null): UpdateCandidate {
@@ -94,21 +101,6 @@ function inDirectory(directory: string, file: string): boolean {
 function isPackageExecutable(root: string, pkg: string, executable: string): boolean {
   try {
     return inDirectory(fs.realpathSync(path.join(root, pkg)), fs.realpathSync(executable))
-  } catch { return false }
-}
-
-function isCodexStandaloneExecutable(executable: string): boolean {
-  try {
-    const real = fs.realpathSync(executable)
-    if (real === executable || !/^codex(?:\.exe)?$/.test(path.basename(real))) return false
-    const binaryDir = path.dirname(real)
-    const releaseDir = path.basename(binaryDir) === 'bin' ? path.dirname(binaryDir) : binaryDir
-    const releases = path.dirname(releaseDir)
-    const standalone = path.dirname(releases)
-    if (path.basename(releases) !== 'releases' || path.basename(standalone) !== 'standalone' ||
-        path.basename(path.dirname(standalone)) !== 'packages') return false
-    const relativeBinary = path.relative(releaseDir, real)
-    return fs.realpathSync(path.join(standalone, 'current', relativeBinary)) === real
   } catch { return false }
 }
 
@@ -174,14 +166,10 @@ async function agents(): Promise<UpdateCandidate[]> {
       else row.error = '설치 경로를 자동으로 업데이트할 수 없습니다'
     } else if (status.id === 'hermes') {
       row.lookup = async () => (await remoteJson('https://pypi.org/pypi/hermes-agent/json')).info.version
-      const uv = findRuntimeExecutable('hermes', 'uv')
-      if (uv) {
-        try {
-          const tools = await output(uv, ['tool', 'dir'])
-          if (isPackageExecutable(tools, 'hermes-agent', executable)) row.command = { cmd: uv, args: ['tool', 'upgrade', 'hermes-agent'] }
-        } catch { /* uv does not own this installation. */ }
-      }
-      if (!row.command) row.error = '현재 Hermes 설치에 사용한 도구에서 업데이트해 주세요'
+      try {
+        row.command = await hermesToolAction('upgrade', executable, findRuntimeExecutable('hermes', 'uv'))
+        if (!row.command) row.error = '현재 Hermes 설치에 사용한 도구에서 업데이트해 주세요'
+      } catch (error) { row.error = message(error) }
     } else if (status.id === 'cursor') {
       row.lookup = async () => {
         const response = await fetch(CURSOR_INSTALL_URL, { signal: AbortSignal.timeout(15_000) })
@@ -195,7 +183,9 @@ async function agents(): Promise<UpdateCandidate[]> {
     } else row.error = '공식 최신 버전 조회를 지원하지 않습니다'
     rows.push(row)
   }
+  const removed = runtimeRemovals()
   for (const id of ['claude', 'codex']) {
+    if (removed[id]) continue
     const [pkg] = npmAgents[id]
     const cli = id === 'codex' ? { cmd: RUNTIMES.codex.logout!().cmd, args: [] } : claudeCliSpec([])
     const command = cli.cmd
@@ -208,7 +198,7 @@ async function agents(): Promise<UpdateCandidate[]> {
     row.lookup = () => npmLatest(pkg)
     if (npm) row.command = npmAgentUpdateSpec(id, pkg, npm.prefix)
     else if (id === 'claude' && cli.args.length === 0) row.command = { cmd: command, args: ['update'] }
-    else if (id === 'codex' && isCodexStandaloneExecutable(executable)) {
+    else if (id === 'codex' && codexStandaloneRoot(executable)) {
       row.lookup = codexStandaloneLatest
       try {
         await output(executable, ['update', '--help'])
@@ -218,6 +208,7 @@ async function agents(): Promise<UpdateCandidate[]> {
     rows.push(row)
   }
   for (const [id, packages] of Object.entries(npmAgents)) {
+    if (removed[id]) continue
     const pkg = packages.find(pkg => globals[pkg]?.version)
     if (!pkg || !globalPrefix || id === 'claude' || id === 'codex' || rows.some(row => row.id === `agent:${id}`)) continue
     const row = item(`agent:${id}`, RUNTIMES[id]?.label ?? pkg, 'agent', globals[pkg].version!)
@@ -280,8 +271,9 @@ async function systems(): Promise<UpdateCandidate[]> {
 async function snapshot(): Promise<UpdatesStatus> {
   const queue = readUpdateQueue()
   const sessions = queue ? new Set((await updateTmux.list()).map(row => row.name)) : new Set<string>()
+  const removed = runtimeRemovals()
   return {
-    items: catalog.map(({ command: _command, lookup: _lookup, ...row }) => ({ ...row, session: queue?.sessions[row.id] && sessions.has(queue.sessions[row.id]) ? queue.sessions[row.id] : null })),
+    items: catalog.filter(row => row.category !== 'agent' || !removed[row.id.split(':')[1]]).map(({ command: _command, lookup: _lookup, ...row }) => ({ ...row, session: queue?.sessions[row.id] && sessions.has(queue.sessions[row.id]) ? queue.sessions[row.id] : null })),
     checkedAt,
     job: queue ? { ...queue.job, items: queue.job.items.map(entry => ({ ...entry, session: entry.session && sessions.has(entry.session) ? entry.session : null })) } : { running: false, items: [] },
   }

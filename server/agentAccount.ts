@@ -1,3 +1,4 @@
+import { runtimeRemovals } from './runtimeRemovalState.ts'
 import { agentSettingsAccount } from './agent-account-settings.ts'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { spawnHostProcess, stopProcessGroup } from './platform/process.ts'
@@ -216,6 +217,7 @@ async function probeRuntimeAccount(runtime: string, spec: SpawnSpec): Promise<Ru
 const pending = new Map<string, Promise<RuntimeAccount>>()
 export function readRuntimeAccount(runtime: string): Promise<RuntimeAccount> {
   if (!Object.hasOwn(RUNTIMES, runtime)) return Promise.reject(new Error('지원하지 않는 런타임입니다'))
+  if (Object.hasOwn(runtimeRemovals(), runtime)) return Promise.resolve({ ...base(runtime), note: 'Mew에서 제거한 런타임입니다.' })
   const key = `${agentSettingsAccount() ?? ''} ${runtime}`
   const existing = pending.get(key)
   if (existing) return existing

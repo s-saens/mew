@@ -15,7 +15,7 @@ test('installation exposes live stdout/stderr, rejects duplicates, retains failu
   const id = 'progress-fixture'
   let succeed = false
   RUNTIMES[id] = {
-    ...RUNTIMES.codex, id,
+    ...RUNTIMES.codex, id, requiredCommand: undefined,
     installationCommand: () => executable,
     spec: () => ({ cmd: executable, args: [] }),
     install: () => ({ cmd: process.execPath, args: ['-e', succeed
@@ -61,7 +61,7 @@ test('background installation returns before completion and preserves the result
   const control = path.join(dir, 'finish')
   let succeed = false
   RUNTIMES[id] = {
-    ...RUNTIMES.codex, id,
+    ...RUNTIMES.codex, id, requiredCommand: undefined,
     installationCommand: () => executable,
     install: () => ({ cmd: process.execPath, args: ['-e', succeed
       ? `require('fs').writeFileSync(${JSON.stringify(executable)}, 'fixture', {mode:0o755}); console.log('fixture installed')`

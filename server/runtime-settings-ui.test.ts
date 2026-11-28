@@ -32,12 +32,28 @@ createRoot(document.getElementById('root')).render(<I18nProvider><RuntimeSetting
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
     let saved: unknown
-    let resetRequests = 0, uninstallRequests = 0, uninstallable = false, installed = true
+    let resetRequests = 0, uninstallRequests = 0, installed = true
+    let removesFiles = false
+    let removal: 'uninstalled' | 'disconnected' | undefined
+    let polls = 0
     await page.route('http://mew-settings.test/**', route => {
       const req = route.request(), pathname = new URL(req.url()).pathname
       if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript; charset=utf-8', body: chunk.code })
-      if (pathname === '/api/agent-runtimes') return route.fulfill({ json: { runtimes: [{ id: 'codex', label: 'Codex', surface: 'acp', installed, connectorInstalled: true, installing: false, installable: true, uninstallable, logoutable: true }] } })
-      if (pathname === '/api/agent-runtimes/codex/install' && req.method() === 'DELETE') { uninstallRequests++; installed = false; return route.fulfill({ json: { status: { id: 'codex', installed: false }, output: '' } }) }
+      if (pathname === '/api/agent-runtimes') return route.fulfill({ json: { runtimes: [{ id: 'codex', label: 'Codex', surface: 'acp', installed, connectorInstalled: true, installing: false, installable: true, uninstallable: true, logoutable: true, cliInstalled: installed || !removesFiles, removal }] } })
+      if (pathname === '/api/agent-runtimes/codex/removal') return route.fulfill({ json: { removesFiles, revision: 'confirmed' } })
+      if (pathname === '/api/agent-runtimes/codex/install' && req.method() === 'DELETE') {
+        assert.equal(new URL(req.url()).searchParams.get('revision'), 'confirmed')
+        uninstallRequests++
+        assert.equal(new URL(req.url()).searchParams.get('background'), '1')
+        return route.fulfill({ status: 202, json: { attempt: 'remove-attempt', status: { id: 'codex', installing: true, removing: true }, output: '' } })
+      }
+      if (pathname === '/api/agent-runtimes/codex/install' && req.method() === 'GET') {
+        assert.equal(new URL(req.url()).searchParams.get('attempt'), 'remove-attempt')
+        if (++polls === 1) return route.fulfill({ json: { status: { id: 'codex', installing: true, removing: true }, output: '' } })
+        installed = false
+        removal = removesFiles ? 'uninstalled' : 'disconnected'
+        return route.fulfill({ json: { status: { id: 'codex', installed, installing: false, removal }, output: '' } })
+      }
       if (pathname === '/api/agent-runtimes/codex/settings') {
         if (req.method() === 'DELETE') { resetRequests++; return route.fulfill({ json: { ok: true } }) }
         if (req.method() === 'PUT') { saved = req.postDataJSON(); return route.fulfill({ json: { settings: {} } }) }
@@ -89,8 +105,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><RuntimeSetting
     await reset.waitFor()
     assert.equal((await management.boundingBox())!.y, tabTop)
     assert.equal(await management.getAttribute('aria-selected'), 'true')
-    assert.equal(await remove.isDisabled(), true)
-    await dialog.getByText(/Mew에 포함된 연결 프로그램은 자동 삭제할 수 없습니다/).waitFor()
+    assert.equal(await remove.isEnabled(), true)
+    await remove.click()
+    await page.getByText(/Mew에서 연결만 해제합니다/).waitFor()
+    await page.getByRole('button', { name: '취소', exact: true }).click()
+    assert.equal(uninstallRequests, 0)
     await reset.click()
     await page.getByText(/모델 기본값과 공급자 로그인은 유지됩니다/).waitFor()
     await page.getByRole('button', { name: '취소', exact: true }).click()
@@ -120,18 +139,21 @@ createRoot(document.getElementById('root')).render(<I18nProvider><RuntimeSetting
     await page.getByRole('button', { name: '초기화', exact: true }).click()
     await dialog.waitFor({ state: 'hidden' })
     assert.equal(resetRequests, 1)
-    uninstallable = true
+    removesFiles = width > 400
     await open.click()
     await management.click()
     await remove.click()
-    await page.getByText(/등록된 삭제 명령을 실행합니다/).waitFor()
+    await page.getByText(removesFiles ? /호스트에서 확인된 설치 파일을 삭제합니다/ : /Mew에서 연결만 해제합니다/).waitFor()
     await page.getByRole('button', { name: '삭제', exact: true }).click()
-    await dialog.getByRole('status').filter({ hasText: '설치되지 않음' }).waitFor()
+    await dialog.getByRole('status').filter({ hasText: '삭제 중…' }).waitFor()
+    await dialog.getByRole('status').filter({ hasText: 'Mew에서 제거됨' }).waitFor()
+    await dialog.getByText(removesFiles ? '확인된 설치 파일을 삭제했습니다.' : '실행 파일을 보존하고 Mew에서 연결을 해제했습니다.').waitFor()
+    assert.equal(await remove.isDisabled(), true)
     assert.equal(uninstallRequests, 1)
     await overview.click()
     const overviewPanel = dialog.getByRole('tabpanel', { name: '개요' })
     await overviewPanel.getByText('연결 프로그램', { exact: true }).locator('..').getByText('설치됨', { exact: true }).waitFor()
-    await overviewPanel.getByText('Codex CLI', { exact: true }).locator('..').getByText('설치되지 않음', { exact: true }).waitFor()
+    await overviewPanel.getByText('Codex CLI', { exact: true }).locator('..').getByText(removesFiles ? '설치되지 않음' : '설치됨', { exact: true }).waitFor()
     await dialog.getByRole('button', { name: '설치', exact: true }).waitFor()
     assert.equal(await dialog.getByRole('button', { name: '로그인', exact: true }).isVisible(), false)
     await dialog.getByRole('button', { name: '닫기', exact: true }).click()

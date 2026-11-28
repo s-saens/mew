@@ -4,14 +4,19 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { terminalBackend } from '../packages/tmux-term/src/server/backends/index.ts'
-import { windowsShell } from '../packages/tmux-term/src/server/backends/psmux.ts'
 import { fileURLToPath } from 'node:url'
 import { readAgentSetting } from './agentSettings.ts'
+import { AGENT_ACCOUNT_ENV, agentSettingsAccount } from './agent-account-settings.ts'
 import { antigravityCommand, antigravityInstallSupported } from './antigravityAcp.ts'
 import { cursorInstallDirectories, cursorInstallSpec } from './cursorCliInstall.ts'
+import { primeInstallPrefix, primeInstallSpec } from './primeCliInstall.ts'
+import { nativeAgentUninstallSpec } from './removeNativeAgentRuntime.ts'
 import { DATA_DIR } from './dataDir.ts'
-import { execHostFile } from './platform/process.ts'
+import { externalNpmPackage, ownsNpmRuntime } from './npmRuntimeOwnership.ts'
+import { standaloneCliUninstallSpec } from './standaloneCliUninstall.ts'
+import { hermesInstalledCommands, hermesToolAction, hermesToolEnv } from './hermesTool.ts'
 import { selectedRuntimePrompt } from '../shared/selected-runtime-prompt.ts'
+export { runtimeNpmPackageRoot } from './npmRuntimeOwnership.ts'
 export { selectedRuntimePrompt } from '../shared/selected-runtime-prompt.ts'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -22,8 +27,13 @@ export const DEFAULT_CODEX_ACP_CMD = path.resolve(here, '../node_modules/.bin/co
 const LOCAL_NODE_MODULES = path.resolve(here, '../node_modules')
 const DEFAULT_HOST_CODEX_CLI_CMD = path.join(os.homedir(), '.local/bin/codex')
 const PRIME_ADAPTER_CMD = path.resolve(here, 'primeAdapter.ts')
-export const CODEX_ACP_PACKAGE = '@agentclientprotocol/codex-acp@1.6.0'
+export const NPM_CONNECTORS = {
+  claude: { name: '@agentclientprotocol/claude-agent-acp', version: '0.65.0', bundled: DEFAULT_CLAUDE_ACP_CMD },
+  codex: { name: '@agentclientprotocol/codex-acp', version: '1.6.0', bundled: DEFAULT_CODEX_ACP_CMD },
+} as const
+type ConnectorRuntime = keyof typeof NPM_CONNECTORS
 export const NPM_RUNTIME_PACKAGES = {
+  claude: '@anthropic-ai/claude-code',
   codex: '@openai/codex',
   kimi: '@moonshot-ai/kimi-code',
   openclaw: 'openclaw',
@@ -96,13 +106,13 @@ export interface AgentRuntime {
   /** Installation checks need only this command, without resolving launch-only host CLI/environment. */
   installationCommand?: () => string
   /** Additional executable required by the registered connector. */
-  requiredCommand?: () => string
+  requiredCommand?: () => string | undefined
   /** 명령을 입력하지 않고 tmux의 기본 셸 자체를 탭 표면으로 쓴다. */
   terminalLaunch?: 'shell'
   /** UI 설치 버튼이 실행하는 고정 명령. 요청 값을 인자에 섞지 않는다. */
   install?: () => SpawnSpec
   /** 설치를 되돌리는 고정 명령. 선언하지 않으면 UI가 임의 파일 삭제를 하지 않는다. */
-  uninstall?: () => SpawnSpec | Promise<SpawnSpec>
+  uninstall?: () => SpawnSpec | undefined | Promise<SpawnSpec | undefined>
   /** 설치와 별개인 ACP 인증 계약. terminal 표면은 공식 TUI 안의 로그인을 그대로 쓴다. */
   auth: RuntimeAuthentication
   /** 공급자 CLI가 보장하는 비대화형 로그아웃 명령. */
@@ -147,8 +157,29 @@ export function runtimeNpmBin(id: NpmAgentRuntime): string {
   return process.platform === 'win32' ? prefix : path.join(prefix, 'bin')
 }
 
-export function runtimeNpmPackageRoot(prefix: string): string {
-  return process.platform === 'win32' ? path.join(prefix, 'node_modules') : path.join(prefix, 'lib', 'node_modules')
+function managedConnector(id: ConnectorRuntime): string {
+  return path.join(runtimeNpmBin(id), path.basename(NPM_CONNECTORS[id].bundled))
+}
+
+function connectorCommand(id: ConnectorRuntime): string {
+  const override = id === 'claude' ? process.env.MEW_AGENT_CMD || process.env.MEW_AGENT_CLAUDE_CMD : process.env.MEW_AGENT_CODEX_CMD
+  return override || NPM_CONNECTORS[id].bundled
+}
+
+export function pinnedConnectorInstallSpec(id: ConnectorRuntime): SpawnSpec {
+  const { name, version } = NPM_CONNECTORS[id]
+  return {
+    cmd: 'npm', args: ['install', '-g', '--prefix', runtimeNpmPrefix(id), name + '@' + version, '--no-audit', '--no-fund'],
+  }
+}
+
+export function npmRuntimeInstallerProvides(id: NpmAgentRuntime, command: string, component: 'primary' | 'required' = 'primary'): boolean {
+  const samePath = (expected: string) => path.isAbsolute(command) && path.relative(command, expected) === ''
+  if ((id === 'claude' || id === 'codex') && component === 'primary') {
+    return samePath(NPM_CONNECTORS[id].bundled) || executableCandidates(command).some(candidate => path.relative(candidate, managedConnector(id)) === '')
+  }
+  const cli = path.join(runtimeNpmBin(id), runtimeCommandNames[id])
+  return command === runtimeCommandNames[id] || samePath(cli) || (process.platform === 'win32' && samePath(cli + '.cmd'))
 }
 
 export function isNpmAgentRuntime(id: string): id is NpmAgentRuntime {
@@ -159,7 +190,7 @@ export function npmAgentInstallSpec(id: NpmAgentRuntime, prefix?: string, packag
   const args = [path.join(here, 'installNpmAgentRuntime.ts'), id]
   if (prefix !== undefined || packageName !== undefined) args.push(prefix ?? runtimeNpmPrefix(id))
   if (packageName !== undefined) args.push(packageName)
-  return { cmd: process.execPath, args }
+  return { cmd: process.execPath, args, env: { [AGENT_ACCOUNT_ENV]: agentSettingsAccount() ?? undefined } }
 }
 
 export function runtimeNodePath(): string {
@@ -169,6 +200,10 @@ export function runtimeNodePath(): string {
 /** Installation checks and default runtime launch use the same search order. */
 export function runtimeExecutableCandidates(id: string, command: string): string[] {
   const candidates = executableCandidates(command)
+  if ((id === 'codex' || id === 'claude') && path.isAbsolute(command) && path.relative(command, NPM_CONNECTORS[id].bundled) === '') {
+    candidates.push(managedConnector(id))
+    return candidates
+  }
   const isDefault = runtimeCommandNames[id] === command
   const isCursorAlias = id === 'cursor' && command === 'cursor-agent'
   const isUv = id === 'hermes' && command === 'uv'
@@ -178,7 +213,9 @@ export function runtimeExecutableCandidates(id: string, command: string): string
   const userBin = path.join(home, '.local', 'bin')
   const directories: string[] = []
   if (isNpmAgentRuntime(id)) directories.push(runtimeNpmBin(id))
-  if (isNpmAgentRuntime(id) || id === 'claude') {
+  // Older Prime releases used npm. Prefer the native launchers when searching outside PATH.
+  if (id === 'prime') directories.push(path.join(primeInstallPrefix(home), 'bin'), userBin)
+  if (isNpmAgentRuntime(id) || id === 'prime') {
     const npmPrefix = process.env.npm_config_prefix || process.env.NPM_CONFIG_PREFIX
     if (npmPrefix && path.isAbsolute(npmPrefix)) directories.push(process.platform === 'win32' ? npmPrefix : path.join(npmPrefix, 'bin'))
     if (process.platform === 'win32' && process.env.APPDATA) directories.push(path.join(process.env.APPDATA, 'npm'))
@@ -186,13 +223,13 @@ export function runtimeExecutableCandidates(id: string, command: string): string
   }
   if (id === 'cursor') directories.push(...cursorInstallDirectories(home))
   if (id === 'hermes') {
+    if (isDefault) candidates.unshift(...executableCandidates(command, { PATH: hermesToolEnv.UV_TOOL_BIN_DIR }))
     const bin = isUv ? process.env.UV_INSTALL_DIR : process.env.UV_TOOL_BIN_DIR
     if (bin && path.isAbsolute(bin)) directories.push(bin)
     if (isUv) directories.push(path.resolve(DATA_DIR, 'runtimes', 'uv'))
     if (process.env.XDG_BIN_HOME) directories.push(process.env.XDG_BIN_HOME)
     if (process.env.XDG_DATA_HOME) directories.push(path.join(process.env.XDG_DATA_HOME, '..', 'bin'))
   }
-  if (id === 'prime' && process.env.PRIME_AGENT_RUST_PREFIX) directories.push(path.join(process.env.PRIME_AGENT_RUST_PREFIX, 'bin'))
   directories.push(userBin)
   const fallback = { ...process.env, PATH: directories.filter(directory => path.isAbsolute(directory)).join(path.delimiter) }
   candidates.push(...executableCandidates(command, fallback))
@@ -217,6 +254,7 @@ function findHostExecutable(name: string): string | null {
   for (const candidate of runtimeExecutableCandidates(name, name)) {
     try {
       fs.accessSync(candidate, fs.constants.X_OK)
+      if (!fs.statSync(candidate).isFile()) continue
       const realCandidate = fs.realpathSync(candidate)
       if (isInside(LOCAL_NODE_MODULES, candidate) || isInside(LOCAL_NODE_MODULES, realCandidate)) continue
       return candidate
@@ -228,7 +266,8 @@ function findHostExecutable(name: string): string | null {
 }
 
 function configuredCodexCliCommand(): string {
-  return process.env.MEW_AGENT_CODEX_CLI_CMD || process.env.CODEX_PATH || 'codex'
+  const configured = process.env.MEW_AGENT_CODEX_CLI_CMD || process.env.CODEX_PATH
+  return applySetting({ cmd: '', args: [], env: { CODEX_PATH: configured } }, 'codex').env?.CODEX_PATH || 'codex'
 }
 
 /** ACP 엔진과 인증 명령이 함께 쓰는 호스트 Codex. 번들된 transitive CLI로 후퇴하지 않는다. */
@@ -238,6 +277,13 @@ function hostCodexCliCommand(): string {
 }
 
 function resolveRuntimeSpawnSpec<T extends SpawnSpec>(id: string, spec: T): T {
+  if (id === 'claude' || id === 'codex') {
+    const key = id === 'claude' ? 'CLAUDE_CODE_EXECUTABLE' : 'CODEX_PATH'
+    if (spec.env?.[key] === id) {
+      const engine = findRuntimeExecutable(id, id)
+      if (engine) spec = { ...spec, env: { ...spec.env, [key]: engine } }
+    }
+  }
   if (spec.cmd !== runtimeCommandNames[id] && !(id === 'cursor' && spec.cmd === 'cursor-agent')) return spec
   const cmd = findRuntimeExecutable(id, spec.cmd) ?? spec.cmd
   if (isNpmAgentRuntime(id) && isInside(runtimeNpmPrefix(id), cmd)) {
@@ -246,33 +292,55 @@ function resolveRuntimeSpawnSpec<T extends SpawnSpec>(id: string, spec: T): T {
   return { ...spec, cmd }
 }
 
-function openCodeNpmPackage(executable: string): string {
-  const v2PackagePath = /(?:^|[\\/])node_modules[\\/]@opencode[\\/]cli[\\/]/i
-  if (v2PackagePath.test(executable)) return NPM_RUNTIME_PACKAGES.opencode
-  // Windows npm command shims are files, so realpath does not identify the package.
-  if (/\.(?:cmd|ps1)$/i.test(executable) && v2PackagePath.test(fs.readFileSync(executable, 'utf8'))) {
-    return NPM_RUNTIME_PACKAGES.opencode
+function selectedNpmCli(id: NpmAgentRuntime): string | null {
+  if (id === 'claude') {
+    const cli = claudeCliSpec([])
+    return cli.args.length === 0 ? findRuntimeExecutable(id, cli.cmd) : null
   }
-  return LEGACY_OPENCODE_NPM_PACKAGE
+  return findRuntimeExecutable(id, id === 'codex' ? configuredCodexCliCommand() : runtimeInstallationCommand(id))
 }
 
-function npmAgentUninstallSpec(id: Exclude<NpmAgentRuntime, 'codex'>): SpawnSpec {
-  const command = findRuntimeExecutable(id, runtimeInstallationCommand(id))
-  let packageName: string = NPM_RUNTIME_PACKAGES[id]
-  let prefix: string[] = []
-  if (command) {
-    const managedPrefix = runtimeNpmPrefix(id)
-    const executable = fs.realpathSync(command)
-    if (isInside(managedPrefix, command) && isInside(managedPrefix, executable)) prefix = ['--prefix', managedPrefix]
-    else if (id === 'opencode') packageName = openCodeNpmPackage(executable)
+function npmUninstall(prefix: string, names: string[]): SpawnSpec {
+  return { cmd: 'npm', args: ['uninstall', '-g', '--prefix', prefix, '--ignore-scripts', ...names], env: { PATH: runtimeNodePath() } }
+}
+
+function externalNpmUninstallSpec(executable: string | null, packages: string[]): SpawnSpec | undefined {
+  if (!executable) return
+  const real = fs.realpathSync(executable)
+  const runtimes = path.resolve(DATA_DIR, 'runtimes')
+  if (isBundledAgentExecutable(executable) || isBundledAgentExecutable(real) || isInside(runtimes, executable) || isInside(runtimes, real)) return
+  const pkg = externalNpmPackage(executable, packages)
+  if (pkg) return npmUninstall(pkg.prefix, [pkg.name])
+}
+
+function npmAgentUninstallSpec(id: NpmAgentRuntime): SpawnSpec | undefined {
+  const packages: string[] = [NPM_RUNTIME_PACKAGES[id]]
+  if (id === 'opencode') packages.push(LEGACY_OPENCODE_NPM_PACKAGE)
+  const managed = runtimeNpmPrefix(id)
+  if (fs.existsSync(managed)) {
+    const expected = path.join(fs.realpathSync(DATA_DIR), path.relative(DATA_DIR, managed))
+    if (path.relative(expected, fs.realpathSync(managed)) === '') {
+      const candidates = id === 'claude' || id === 'codex' ? [...packages, NPM_CONNECTORS[id].name] : packages
+      const owned = candidates.filter(pkg => ownsNpmRuntime(managed, pkg))
+      if (owned.length) return npmUninstall(managed, owned)
+    }
   }
-  return { cmd: 'npm', args: ['uninstall', '-g', ...prefix, packageName] }
+  const executable = selectedNpmCli(id)
+  if (!executable || isInside(managed, executable)) return
+  const npm = externalNpmUninstallSpec(executable, packages)
+  if (npm) return npm
+  if (id === 'claude' || id === 'codex') return standaloneCliUninstallSpec(id, executable)
+}
+
+function configuredClaudeCliCommand(): string | undefined {
+  const configured = process.env.MEW_AGENT_CLAUDE_CLI_CMD || process.env.CLAUDE_CODE_EXECUTABLE
+  return applySetting({ cmd: '', args: [], env: { CLAUDE_CODE_EXECUTABLE: configured } }, 'claude').env?.CLAUDE_CODE_EXECUTABLE
 }
 
 function claudeSpawnSpec(): SpawnSpec {
-  const cmd = process.env.MEW_AGENT_CMD || process.env.MEW_AGENT_CLAUDE_CMD || DEFAULT_CLAUDE_ACP_CMD
+  const cmd = findRuntimeExecutable('claude', connectorCommand('claude')) ?? connectorCommand('claude')
   const args = splitArgs(process.env.MEW_AGENT_ARGS ?? process.env.MEW_AGENT_CLAUDE_ARGS)
-  const env: Record<string, string | undefined> = { CLAUDECODE: undefined }
+  const env: Record<string, string | undefined> = { CLAUDECODE: undefined, PATH: runtimeNodePath() }
   // CLAUDE_CONFIG_DIR을 넘기면 에이전트가 mew 서버 사용자의 자격증명을 보지 않는다(2단계 준비).
   if (process.env.MEW_AGENT_CONFIG_DIR) env.CLAUDE_CONFIG_DIR = process.env.MEW_AGENT_CONFIG_DIR
   // 어댑터가 번들한 CLI는 어댑터 버전 핀에 묶여 모델 목록이 낡는다(새 모델이 안 보인다).
@@ -305,7 +373,7 @@ function tmuxShellSpec(): SpawnSpec {
 
 /** Codex — 버전 고정된 로컬 어댑터(@agentclientprotocol/codex-acp). */
 function codexSpawnSpec(): SpawnSpec {
-  const cmd = process.env.MEW_AGENT_CODEX_CMD || DEFAULT_CODEX_ACP_CMD
+  const cmd = findRuntimeExecutable('codex', connectorCommand('codex')) ?? connectorCommand('codex')
   // CLI가 OS 브라우저를 직접 열지 않게 하고, 출력 URL을 Mew 내부 서버 브라우저로 연결한다.
   return {
     cmd,
@@ -361,40 +429,15 @@ function primeSpawnSpec(): SpawnSpec {
   }
 }
 
-function primeInstallSpec(): SpawnSpec {
-  return process.platform === 'win32'
-    ? { cmd: windowsShell(), args: ['-NoProfile', '-NonInteractive', '-Command', "$ErrorActionPreference = 'Stop'; Invoke-RestMethod 'https://app.primeintellect.ai/prime-agent/install.ps1' | Invoke-Expression"] }
-    : {
-        cmd: 'bash',
-        args: ['-o', 'pipefail', '-c', 'curl -fsSL https://app.primeintellect.ai/prime-agent/install.sh | sh'],
-        env: { PRIME_AGENT_PRESERVE_NPM_BRIDGE: '1' },
-      }
+function nativeUninstall(id: 'antigravity' | 'cursor' | 'prime') {
+  const selected = findRuntimeExecutable(id, runtimeInstallationCommand(id))
+  const native = nativeAgentUninstallSpec(id, selected)
+  return native ?? (id === 'prime' ? externalNpmUninstallSpec(selected, ['prime-agent']) : undefined)
 }
 
-async function hermesUninstallSpec(): Promise<SpawnSpec> {
-  const executable = findRuntimeExecutable('hermes', runtimeInstallationCommand('hermes'))
-  const externalInstall = '현재 Hermes 실행 파일은 uv 도구 설치로 확인되지 않았습니다. 처음 설치할 때 사용한 방법으로 제거하세요.'
-  const uv = findRuntimeExecutable('hermes', 'uv')
-  if (!executable || !uv) throw new Error(externalInstall)
-  const { stdout } = await execHostFile(uv, ['tool', 'dir'], {
-    cwd: path.resolve(here, '..'), timeout: 5_000, maxBuffer: 16 * 1024,
-  }).catch(() => { throw new Error('uv 도구 설치 경로를 확인할 수 없습니다. 호스트에서 uv tool dir 명령을 확인하세요.') })
-  const tools = stdout.trim()
-  if (!path.isAbsolute(tools)) throw new Error(externalInstall)
-  const packageDir = path.join(tools, 'hermes-agent')
-  const windows = process.platform === 'win32'
-  const managedEntry = path.join(packageDir, ...(windows ? ['Scripts', 'hermes.exe'] : ['bin', 'hermes']))
-  const owned = await (async () => {
-    if (!(await fs.promises.stat(path.join(packageDir, 'uv-receipt.toml'))).isFile()) return false
-    const [actual, expected] = await Promise.all([fs.promises.realpath(executable), fs.promises.realpath(managedEntry)])
-    if (path.relative(actual, expected) === '') return true
-    // uv copies executable launchers on Windows and symlinks them on Unix.
-    if (!windows) return false
-    const [installed, managed] = await Promise.all([fs.promises.readFile(actual), fs.promises.readFile(expected)])
-    return installed.equals(managed)
-  })().catch(() => false)
-  if (!owned) throw new Error(externalInstall)
-  return { cmd: uv, args: ['tool', 'uninstall', 'hermes-agent'] }
+export function nativeCliInstallSupported(id: 'cursor' | 'prime', platform = process.platform, arch = process.arch): boolean {
+  if (!['linux', 'darwin', 'win32'].includes(platform)) return false
+  return arch === 'x64' || (arch === 'arm64' && (platform !== 'win32' || id === 'cursor'))
 }
 
 const login = (
@@ -420,8 +463,10 @@ const login = (
 export const RUNTIMES: Record<string, AgentRuntime> = {
   claude: {
     id: 'claude', label: 'Claude Agent', surface: 'acp', spec: claudeSpawnSpec,
-    installationCommand: () => process.env.MEW_AGENT_CMD || process.env.MEW_AGENT_CLAUDE_CMD || DEFAULT_CLAUDE_ACP_CMD,
-    install: () => ({ cmd: 'npm', args: ['install', '--no-save', '@agentclientprotocol/claude-agent-acp@0.65.0'] }),
+    installationCommand: () => connectorCommand('claude'),
+    requiredCommand: configuredClaudeCliCommand,
+    install: () => npmAgentInstallSpec('claude'),
+    uninstall: () => npmAgentUninstallSpec('claude'),
     logout: () => claudeCliSpec(['auth', 'logout']),
     auth: {
       methods: () => {
@@ -444,9 +489,10 @@ export const RUNTIMES: Record<string, AgentRuntime> = {
   },
   codex: {
     id: 'codex', label: 'Codex', surface: 'acp', spec: codexSpawnSpec,
-    installationCommand: () => process.env.MEW_AGENT_CODEX_CMD || DEFAULT_CODEX_ACP_CMD,
+    installationCommand: () => connectorCommand('codex'),
     requiredCommand: configuredCodexCliCommand,
     install: () => npmAgentInstallSpec('codex'),
+    uninstall: () => npmAgentUninstallSpec('codex'),
     logout: () => ({ cmd: hostCodexCliCommand(), args: ['logout'] }),
     auth: {
       methods: () => {
@@ -474,7 +520,7 @@ export const RUNTIMES: Record<string, AgentRuntime> = {
   hermes: {
     id: 'hermes', label: 'Hermes', surface: 'acp', spec: hermesSpawnSpec,
     install: () => ({ cmd: process.execPath, args: [path.join(here, 'installHermes.ts')] }),
-    uninstall: hermesUninstallSpec,
+    uninstall: () => hermesToolAction('uninstall', findRuntimeExecutable('hermes', runtimeInstallationCommand('hermes')), findRuntimeExecutable('hermes', 'uv')),
     auth: {
       methods: () => [login(RUNTIME_LOGIN_METHOD_ID, hermesSpawnSpec(), ['acp', '--setup'], 'Hermes 로그인/설정', '사용할 모델과 계정을 선택하세요.')],
       replaceMethodIds: ['hermes-setup'],
@@ -509,6 +555,7 @@ export const RUNTIMES: Record<string, AgentRuntime> = {
   antigravity: {
     id: 'antigravity', label: 'Antigravity', surface: 'acp', spec: antigravitySpawnSpec,
     install: antigravityInstallSupported() ? () => ({ cmd: process.execPath, args: [path.join(here, 'installAntigravityAcp.ts')] }) : undefined,
+    uninstall: () => nativeUninstall('antigravity'),
     auth: { methods: () => [] },
   },
   tmux: {
@@ -535,7 +582,8 @@ export const RUNTIMES: Record<string, AgentRuntime> = {
   },
   cursor: {
     id: 'cursor', label: 'Cursor CLI', surface: 'acp', spec: cursorSpawnSpec,
-    install: cursorInstallSpec,
+    install: nativeCliInstallSupported('cursor') ? cursorInstallSpec : undefined,
+    uninstall: () => nativeUninstall('cursor'),
     auth: {
       methods: () => [login(
         RUNTIME_LOGIN_METHOD_ID,
@@ -551,7 +599,8 @@ export const RUNTIMES: Record<string, AgentRuntime> = {
   prime: {
     id: 'prime', label: 'Prime Agent', surface: 'acp', spec: primeSpawnSpec,
     installationCommand: primeCommand,
-    install: process.platform === 'win32' && process.arch !== 'x64' ? undefined : primeInstallSpec,
+    install: nativeCliInstallSupported('prime') ? primeInstallSpec : undefined,
+    uninstall: () => nativeUninstall('prime'),
     auth: {
       // /login은 Prime Agent TUI의 슬래시 명령이다 — 터미널 팝업에서 대화형으로 공급자를 고른다.
       methods: () => [login(RUNTIME_LOGIN_METHOD_ID, { cmd: primeCommand(), args: [] }, [], 'Prime Agent 로그인/설정', '터미널에서 /login을 입력하세요. 설정을 마치면 터미널을 닫으세요.')],
@@ -627,6 +676,36 @@ export function runtimeInstallationCommand(id: string, { useSavedSettings = true
   const command = entry.installationCommand?.() ?? (entry.surface === 'terminal' ? entry.terminal?.() : entry.spec?.())?.cmd
   if (command === undefined) return ''
   return useSavedSettings ? applySetting({ cmd: command, args: [] }, id).cmd : command
+}
+
+/** Can a fresh install create the missing executable selected by settings or host environment? */
+export function runtimeInstallerProvides(id: string, command: string, component: 'primary' | 'required' = 'primary'): boolean {
+  if (isNpmAgentRuntime(id)) return npmRuntimeInstallerProvides(id, command, component)
+  let installed: string[]
+  switch (id) {
+    case 'antigravity':
+      installed = [antigravityCommand()]
+      break
+    case 'hermes':
+      installed = hermesInstalledCommands
+      break
+    case 'cursor': {
+      const [directory] = cursorInstallDirectories()
+      const extensions = process.platform === 'win32' ? ['.cmd', '.exe', '.ps1'] : ['']
+      installed = ['agent', 'cursor-agent'].flatMap(name => extensions.map(extension => path.join(directory, name + extension)))
+      break
+    }
+    case 'prime': {
+      const prefix = primeInstallPrefix()
+      const windows = process.platform === 'win32'
+      installed = [path.join(prefix, 'bin', windows ? 'prime-agent.cmd' : 'prime-agent'),
+        path.join(prefix, 'share', 'prime-agent', windows ? 'prime-agent.exe' : 'prime-agent')]
+      break
+    }
+    default:
+      return true
+  }
+  return runtimeExecutableCandidates(id, command).some(candidate => installed.some(file => path.relative(candidate, file) === ''))
 }
 
 /** 요청값으로 명령을 만들지 않는다. 등록표에 박힌 로그인 spec만 돌려준다. */

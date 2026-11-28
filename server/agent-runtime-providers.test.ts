@@ -7,14 +7,14 @@ import test, { after, type TestContext } from 'node:test'
 const fixtures = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-runtime-providers-'))
 process.env.MEW_DATA_DIR = path.join(fixtures, 'data')
 const {
-  CODEX_ACP_PACKAGE, DEFAULT_CODEX_ACP_CMD, LEGACY_OPENCODE_NPM_PACKAGE, RUNTIMES,
+  DEFAULT_CODEX_ACP_CMD, LEGACY_OPENCODE_NPM_PACKAGE, RUNTIMES,
   executableCandidates, findRuntimeExecutable, npmAgentInstallSpec, resolvedSpec, runtimeInstallationCommand,
   runtimeLoginSpec, runtimeNpmBin, runtimeNpmPackageRoot, runtimeNpmPrefix,
 } = await import('./agentRuntimes.ts')
 const { cursorInstallDirectories, cursorInstallSpec, cursorUpdateSpec } = await import('./cursorCliInstall.ts')
 const { execHostFile } = await import('./platform/process.ts')
-const { uninstallRuntime } = await import('./agentRuntimeInstall.ts')
-const { codexInstallSteps, installNpmAgentRuntime } = await import('./installNpmAgentRuntime.ts')
+const { installRuntime, uninstallRuntime } = await import('./agentRuntimeInstall.ts')
+const { connectorInstallSteps, installNpmAgentRuntime } = await import('./installNpmAgentRuntime.ts')
 after(() => fs.rmSync(fixtures, { recursive: true, force: true }))
 
 function isolatedPath(t: TestContext, directory: string) {
@@ -41,7 +41,7 @@ test('managed npm executable is usable with a service PATH containing a broken e
   assert.equal(resolvedSpec('kimi')?.cmd, command)
   assert.equal(runtimeLoginSpec('kimi').cmd, command)
   assert.equal(resolvedSpec('kimi')?.env?.PATH?.split(path.delimiter)[0], path.dirname(process.execPath))
-  assert.deepEqual((await RUNTIMES.kimi.uninstall?.())?.args, ['uninstall', '-g', '--prefix', runtimeNpmPrefix('kimi'), '@moonshot-ai/kimi-code'])
+  assert.equal(await RUNTIMES.kimi.uninstall?.(), undefined, 'a bare executable has no npm package to remove')
   assert.notEqual(runtimeNpmPrefix('kimi'), runtimeNpmPrefix('opencode'))
   assert.equal(runtimeNpmPackageRoot(runtimeNpmPrefix('kimi')), path.join(runtimeNpmPrefix('kimi'), ...(process.platform === 'win32' ? [] : ['lib']), 'node_modules'))
 })
@@ -54,18 +54,29 @@ test('Hermes removal checks that uv owns the selected executable', { skip: proce
   const sourceEntry = path.join(root, 'source', 'hermes')
   const bin = path.join(root, 'bin')
   const launcher = path.join(bin, 'hermes')
+  const acp = path.join(bin, 'hermes-acp')
+  const acpEntry = path.join(packageDir, 'bin', 'hermes-acp')
   const removeMarker = path.join(root, 'removed')
   fs.mkdirSync(path.dirname(managedEntry), { recursive: true })
   fs.mkdirSync(path.dirname(sourceEntry), { recursive: true })
   fs.mkdirSync(bin, { recursive: true })
   fs.writeFileSync(managedEntry, 'managed', { mode: 0o700 })
+  fs.writeFileSync(acpEntry, 'managed ACP', { mode: 0o700 })
+  fs.symlinkSync(acpEntry, acp)
   fs.writeFileSync(sourceEntry, 'source', { mode: 0o700 })
-  fs.writeFileSync(path.join(packageDir, 'uv-receipt.toml'), '[tool]\n')
+  const entrypoints = [launcher, acp].map(file => `{name = ${JSON.stringify(path.basename(file))}, install-path = ${JSON.stringify(file)}}`)
+  fs.writeFileSync(path.join(packageDir, 'uv-receipt.toml'), '[tool]\nentrypoints = [' + entrypoints.join(', ') + ']')
   fs.writeFileSync(path.join(bin, 'uv'), `#!${process.execPath}
 const fs = require('node:fs')
 const args = process.argv.slice(2).join(' ')
 if (args === 'tool dir') console.log(${JSON.stringify(tools)})
-else if (args === 'tool uninstall hermes-agent') fs.writeFileSync(${JSON.stringify(removeMarker)}, '')
+else if (args === 'tool dir --bin') console.log(${JSON.stringify(bin)})
+else if (args === 'tool uninstall hermes-agent') {
+  fs.unlinkSync(${JSON.stringify(launcher)})
+  fs.unlinkSync(${JSON.stringify(acp)})
+  fs.rmSync(${JSON.stringify(packageDir)}, { recursive: true })
+  fs.writeFileSync(${JSON.stringify(removeMarker)}, '')
+}
 else process.exitCode = 1
 `, { mode: 0o700 })
   isolatedPath(t, bin)
@@ -77,10 +88,19 @@ else process.exitCode = 1
   })
 
   fs.symlinkSync(sourceEntry, launcher)
-  await assert.rejects(uninstallRuntime('hermes'), /처음 설치할 때 사용한 방법/)
-  assert.equal(fs.existsSync(removeMarker), false, 'do not remove a different uv installation')
+  assert.equal((await uninstallRuntime('hermes')).status.installed, false)
+  assert.equal(fs.existsSync(removeMarker), false, 'removing a source installation from Mew preserves other uv installations')
+  assert.equal((await installRuntime('hermes')).status.installed, true)
+  assert.equal(fs.readFileSync(launcher, 'utf8'), 'source')
   fs.unlinkSync(launcher)
   fs.symlinkSync(managedEntry, launcher)
+  fs.unlinkSync(acp)
+  fs.writeFileSync(acp, 'unrelated ACP command')
+  assert.equal((await uninstallRuntime('hermes')).status.removal, 'disconnected')
+  assert.equal(fs.readFileSync(acp, 'utf8'), 'unrelated ACP command')
+  await installRuntime('hermes')
+  fs.unlinkSync(acp)
+  fs.symlinkSync(acpEntry, acp)
   await uninstallRuntime('hermes')
   assert.equal(fs.existsSync(removeMarker), true)
   assert.equal(fs.readFileSync(sourceEntry, 'utf8'), 'source')
@@ -102,15 +122,19 @@ test('Codex repair installs only missing default host and adapter components', t
   t.mock.method(fs, 'realpathSync', (file: fs.PathLike) => String(file))
   isolatedPath(t, path.join(fixtures, 'codex-path'))
 
-  assert.deepEqual(codexInstallSteps(), { host: true })
+  assert.deepEqual(connectorInstallSteps('codex'), { host: true })
   existing.add(host)
-  assert.deepEqual(codexInstallSteps(), { host: false })
+  assert.deepEqual(connectorInstallSteps('codex'), { host: false })
   assert.equal(resolvedSpec('codex')?.env?.CODEX_PATH, host)
   assert.equal(runtimeLoginSpec('codex').cmd, host)
   existing.delete(DEFAULT_CODEX_ACP_CMD)
-  const repair = codexInstallSteps()
+  const repair = connectorInstallSteps('codex')
   assert.equal(repair.host, false)
-  assert.deepEqual(repair.connector?.args, ['install', '--no-save', CODEX_ACP_PACKAGE])
+  assert.deepEqual(repair.connector?.args, ['install', '-g', '--prefix', runtimeNpmPrefix('codex'), '@agentclientprotocol/codex-acp@1.6.0', '--no-audit', '--no-fund'])
+  const privateAdapter = path.join(managedBin, path.basename(DEFAULT_CODEX_ACP_CMD))
+  existing.add(privateAdapter)
+  assert.deepEqual(connectorInstallSteps('codex'), { host: false })
+  assert.equal(resolvedSpec('codex')?.cmd, privateAdapter)
 })
 
 test('npm update command retains the selected package and prefix and rejects mismatched packages', async () => {
@@ -119,20 +143,6 @@ test('npm update command retains the selected package and prefix and rejects mis
   assert.equal(spec.cmd, process.execPath)
   assert.deepEqual(spec.args.slice(1), ['opencode', prefix, 'opencode-ai'])
   await assert.rejects(installNpmAgentRuntime('opencode', prefix, 'unregistered-name'), /등록되지 않은/)
-})
-
-test('OpenCode removal respects the npm package referenced by a Windows command shim', async t => {
-  const original = process.env.MEW_AGENT_OPENCODE_CMD
-  const shim = path.join(fixtures, 'opencode.cmd')
-  process.env.MEW_AGENT_OPENCODE_CMD = shim
-  t.after(() => {
-    if (original === undefined) delete process.env.MEW_AGENT_OPENCODE_CMD
-    else process.env.MEW_AGENT_OPENCODE_CMD = original
-  })
-  fs.writeFileSync(shim, '@"%dp0%\\node_modules\\@opencode\\cli\\bin\\opencode.exe" %*\n', { mode: 0o700 })
-  assert.deepEqual((await RUNTIMES.opencode.uninstall?.())?.args, ['uninstall', '-g', '@opencode/cli'])
-  fs.writeFileSync(shim, '@"%dp0%\\node_modules\\opencode-ai\\bin\\opencode.exe" %*\n')
-  assert.deepEqual((await RUNTIMES.opencode.uninstall?.())?.args, ['uninstall', '-g', 'opencode-ai'])
 })
 
 test('the native Cursor installer preserves existing files and allows a clean retry', t => {
