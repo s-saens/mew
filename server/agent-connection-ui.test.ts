@@ -407,7 +407,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
           socket.emit({type:'turn_end',stopReason:'end_turn'});
         })()`)
         const answer = session.locator('[data-agent-turn]').filter({ hasText: 'Agent answer' })
-        const answerReply = answer.getByRole('button', { name: '답글 달기' })
+        const answerReply = answer.locator('..').locator(':scope > [data-agent-turn-actions]').getByRole('button', { name: '답글 달기' })
         await answerReply.focus()
         await answerReply.press('Enter')
         await preview.getByText('Agent answer', { exact: true }).waitFor()

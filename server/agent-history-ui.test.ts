@@ -104,6 +104,26 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       }
       const savedHeader = page.locator('[data-agent-turn-header]').filter({ has: page.getByText('Saved final answer', { exact: true }) })
       const savedTurn = page.locator('[data-agent-turn]').filter({ hasText: 'Saved final answer' })
+      const collapsedActions = async (turn: typeof savedTurn, buttonCount: number) => {
+        const actions = turn.locator('..').locator(':scope > [data-agent-turn-actions]')
+        await actions.waitFor()
+        assert.equal(await turn.locator('[data-agent-turn-actions]').count(), 0)
+        const bubble = (await turn.boundingBox())!
+        const buttons = await actions.locator('button').evaluateAll(elements => elements.map(el => {
+          const rect = el.getBoundingClientRect()
+          return { top: rect.top, centerY: rect.top + rect.height / 2 }
+        }))
+        assert.equal(buttons.length, buttonCount)
+        for (const button of buttons) {
+          assert.ok(button.top >= bubble.y + bubble.height - 1, 'collapsed actions sit below the bubble')
+          assert.ok(Math.abs(button.centerY - buttons[0].centerY) < 1, 'collapsed actions share one row')
+        }
+        return actions
+      }
+      const savedActions = await collapsedActions(savedTurn, 2)
+      await savedActions.getByRole('button', { name: '이 답변 복사', exact: true }).click()
+      assert.equal(await page.evaluate('window.copied'), 'Answer 44 short\n\nSaved final answer', 'collapsed copy includes all answer text and excludes work details')
+      assert.equal(await savedHeader.locator('button[aria-expanded]').getAttribute('aria-expanded'), 'false')
       await savedHeader.locator('button[aria-expanded]').click()
       const savedDetails = savedTurn.locator('[data-agent-work-details]')
       const savedToggle = savedDetails.getByRole('button', { name: '작업 상세', exact: true })
@@ -161,7 +181,6 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       assert.ok(lineAlignment.lines[0].left > lineAlignment.dot + 6, 'first line follows the status dot')
       assert.ok(Math.abs(lineAlignment.lines[1].left - lineAlignment.dot) < 1, 'second line starts beneath the status dot')
       assert.equal(await timedHeader.locator('..').locator('[data-agent-duration]').count(), 0, 'collapsed answers hide duration')
-      assert.equal(await timedHeader.getByRole('button', { name: '이 답변 복사', exact: true }).count(), 0, 'collapsed answers hide copy')
       assert.equal(await timedHeader.locator('button[aria-expanded] svg').count(), 0, 'answer has no disclosure icon')
       const questionButton = page.getByText('Question 40', { exact: true }).locator('..')
       assert.equal(await questionButton.locator('svg').count(), 0, 'question has no disclosure icon')
@@ -232,7 +251,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       assert.equal(await timedTurn.locator('[data-agent-turn-footer]').count(), 1, 'copy leaves the answer expanded')
       await timedTurn.locator('[data-agent-turn-footer] button').press('Space')
       assert.equal(await timedHeader.locator('button[aria-expanded]').getAttribute('aria-expanded'), 'false')
-      assert.equal(await timedHeader.getByRole('button', { name: '이 답변 복사', exact: true }).count(), 0, 'folding removes copy from the focus order')
+      const foldedActions = await collapsedActions(timedTurn, 2)
+      assert.equal(await foldedActions.getByRole('button', { name: '이 답변 복사', exact: true }).isVisible(), true)
       const assertHeaderAlignment = async (header: typeof timedHeader) => {
         const positions = await header.evaluate(el => {
           const rect = el.getBoundingClientRect()
@@ -457,9 +477,13 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       `)
       const runningHeader = page.locator('[data-agent-turn-header]').last()
       const runningTurn = page.locator('[data-agent-turn]').filter({ hasText: 'Running answer' })
-      await runningHeader.getByRole('button', { name: '중단', exact: true }).waitFor()
-      assert.equal(await runningHeader.getByRole('button', { name: '이 답변 복사', exact: true }).count(), 0, 'collapsed running answers hide copy')
-      assert.equal(await runningHeader.getByRole('button', { name: '중단', exact: true }).isVisible(), true, 'collapsed running answers retain stop')
+      const runningActions = await collapsedActions(runningTurn, 3)
+      await runningActions.getByRole('button', { name: '이 답변 복사', exact: true }).click()
+      assert.equal(await page.evaluate('window.copied'), 'Running answer ' + 'streamed paragraph\n\n'.repeat(65))
+      assert.equal(await runningActions.getByRole('button', { name: '답글 달기', exact: true }).isVisible(), true)
+      await runningActions.getByRole('button', { name: '중단', exact: true }).click()
+      assert.equal(await page.evaluate('window.requests.at(-1).type'), 'cancel')
+      assert.equal(await runningHeader.locator('button[aria-expanded]').getAttribute('aria-expanded'), 'false')
       await runningHeader.locator('button[aria-expanded]').click()
       const liveDetails = runningTurn.locator('[data-agent-work-details]')
       const liveToggle = liveDetails.getByRole('button', { name: '작업 상세', exact: true })

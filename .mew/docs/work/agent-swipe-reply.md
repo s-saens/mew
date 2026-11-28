@@ -1,8 +1,8 @@
 ---
 title: "Agent message swipe reply"
 created: "2026-11-17"
-updated: "2026-11-18"
-description: "Records agent reply gestures, composer and mobile keyboard fixes, linked message references, and the placement and spacing of question buttons. Includes local checks and application limits."
+updated: "2026-11-28"
+description: "Records agent reply gestures, composer and mobile keyboard fixes, linked message references, and button placement for questions and collapsed answers. Includes local checks and application limits."
 ---
 
 Agent conversations now let users swipe a text-bearing question or answer left, or choose its Reply button, to add an editable Markdown quote to the composer. This provides context for a follow-up without replacing the existing draft or introducing a separate message transport. The [conversation contract](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#reply-to-a-message) owns the current behavior.
@@ -46,3 +46,9 @@ Three Chromium tests passed at desktop and mobile widths in both themes. They ve
 ### Compact question spacing
 
 Halved the horizontal gaps and left indentation to give the question bubble 22px more width when both buttons are visible. Three Chromium tests passed at desktop and mobile widths in both themes. They checked the new dimensions, original hit areas, and reply interaction. The local build and lint passed. The documentation checker validated descriptions and reported the same 39 existing link errors.
+
+## Collapsed answer buttons (2026-11-28)
+
+Moving the actions below a collapsed answer gives its summary the full bubble width. Copy and Reply are available there once the answer has text. Running tasks also offer Stop. Expanded answers keep their actions in the sticky header. [Bubble display contract](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#task-bubble-status).
+
+Chromium tests at 1100px and 390px in both themes checked button placement, copying multi-part and streaming answers, keyboard replies, stopping a collapsed turn, and copying from a read-only history preview. Prompt feedback and scroll controls also passed. The local build and lint passed with warnings. Documentation descriptions passed, and the link checker reported the same 39 errors as before the change. Verification used emulated viewports and a mock agent connection.

@@ -4946,9 +4946,11 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
   const { t } = useI18n()
   const [preview, setPreview] = useState<AgentAttachment | null>(null)
   const questionText = item.kind === 'user' ? withoutAttachmentTokens(item.text).trim() : ''
-  const replyAvailable = onReply && (item.kind === 'user'
-    ? !!questionText
-    : item.kind === 'turn' && item.children.some(child => child.kind === 'agent' && /\S/.test(child.text)))
+  const answerText = useMemo(() => item.kind === 'turn'
+    ? item.children.flatMap(child => child.kind === 'agent' ? [child.text] : []).join('\n\n')
+    : '', [item])
+  const hasAnswer = /\S/.test(answerText)
+  const replyAvailable = onReply && (!!questionText || hasAnswer)
   const replyButton = replyAvailable && <HoverTipLayer className="shrink-0">
     <button type="button" data-agent-reply-button
       onClick={event => { event.stopPropagation(); onReply?.() }}
@@ -5034,10 +5036,6 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
             : state === 'done'
               ? uiText("완료")
               : uiText("작업 중…")
-    const answerText = open ? item.children
-      .filter((c) => c.kind === 'agent')
-      .map((c) => (c.kind === 'agent' ? c.text : ''))
-      .join('\n\n') : ''
     // 걸린 시간 — 끝난 턴은 서버가 새긴 durationMs, 돌고 있는 턴은 startedAt부터 지금까지(now가 1초마다 흘러 갱신)
     const durationMs = item.done
       ? item.durationMs
@@ -5049,8 +5047,18 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
     const detailsKey = `${item.key}:details`
     const detailsOpen = expanded.has(detailsKey)
     const canStop = busy === true && !item.done
-    const actionSpace = (canStop ? 32 : 0) + (replyAvailable ? 32 : 0)
-    return (
+    const actions = (canStop || hasAnswer) && (
+      <div data-agent-turn-actions className="flex shrink-0 items-center justify-end">
+        {canStop && <button type="button" onClick={() => send({ type: 'cancel' })}
+          className="flex size-8 items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink"
+          aria-label={uiText("중단")} title={uiText("중단")} data-tip={uiText("중단")}>
+          <span className="size-2 rounded-[1px] bg-current" />
+        </button>}
+        {hasAnswer && <CopyButton text={answerText} label={uiText("이 답변 복사")} className="size-8" />}
+        {replyButton}
+      </div>
+    )
+    const bubble = (
       <div data-agent-turn className="min-w-0 rounded-lg rounded-tl-none border border-edge bg-surface">
         {open && <div data-agent-turn-header className="sticky -top-3 z-20 flex h-8 items-center rounded-tr-lg border-b border-edge bg-surface">
           <button type="button" aria-expanded={true} aria-label={uiText("접기")} onClick={() => { if (!hasSelection()) toggle(item.key) }}
@@ -5058,30 +5066,17 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
             <span className={`size-1.25 shrink-0 rounded-full ${BUBBLE_DOT[state]}`} title={BUBBLE_LABEL[state]} aria-label={BUBBLE_LABEL[state]} />
             {durationMs != null && <span data-agent-duration className="min-w-0 truncate text-[11px] leading-4 tabular-nums text-ink-muted">{formatDuration(durationMs)}</span>}
           </button>
-          <div data-agent-turn-actions className="flex shrink-0 items-center">
-            {canStop && <button type="button" onClick={() => send({ type: 'cancel' })} className="flex size-8 items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink" aria-label={uiText("중단")} title={uiText("중단")} data-tip={uiText("중단")}><span className="size-2 rounded-[1px] bg-current" /></button>}
-            {answerText && <CopyButton text={answerText} label={uiText("이 답변 복사")} className="size-8" />}
-            {replyButton}
-          </div>
+          {actions}
         </div>}
-        {!open && <div data-agent-turn-header className="relative min-h-9">
+        {!open && <div data-agent-turn-header className="min-h-9">
           <button type="button" aria-expanded={false} onClick={() => { if (!hasSelection()) toggle(item.key) }}
             className="flex w-full min-w-0 items-start px-3 py-2 text-left text-xs text-ink-secondary hover:text-ink">
               <span className="min-w-0 flex-1 line-clamp-2 break-words [overflow-wrap:anywhere] text-ink">
-                <span aria-hidden="true" className="float-right h-[1lh]" style={{ width: actionSpace }} />
                 <span className={`mr-2 inline-block h-1.5 w-1.5 rounded-full align-middle ${BUBBLE_DOT[state]}`} title={BUBBLE_LABEL[state]} aria-label={BUBBLE_LABEL[state]} />
                 <span data-agent-summary className="select-text">{waitingForReply
                   ? <AgentReplyPending label={t('common.loading')} active={loadingActive} /> : summary}</span>
               </span>
           </button>
-          {(canStop || replyAvailable) && <div className="absolute right-0 top-0.5 flex items-center">
-            {canStop && <button type="button" onClick={() => send({ type: 'cancel' })}
-              className="flex size-8 items-center justify-center rounded text-ink-secondary hover:bg-surface-raised hover:text-ink"
-              aria-label={uiText("중단")} title={uiText("중단")} data-tip={uiText("중단")}>
-              <span className="h-2.5 w-2.5 rounded-[1px] bg-current" />
-            </button>}
-            {replyButton}
-          </div>}
         </div>}
         {open && (
           <div className="space-y-2 px-3 py-2">
@@ -5162,6 +5157,7 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
         )}
       </div>
     )
+    return <>{bubble}{!open && actions}</>
   }
   return (
     <AgentErrorButton key={item.key} text={item.text} onOpen={onOpenError} block />
