@@ -7,23 +7,26 @@ import { breakpointKey, type DebugConfig } from '../../shared/debugger'
 type DebuggerEnvironment = { debuggerRequest: typeof defaultDebuggerRequest; subscribeLive: typeof defaultSubscribeLive; scope?: { workspacePath: string; projectPath: string } }
 const defaultEnvironment: DebuggerEnvironment = { debuggerRequest: defaultDebuggerRequest, subscribeLive: defaultSubscribeLive }
 
-type Marks = { breakpoints: { line: number; enabled: boolean; verified: boolean; key: string; column?: number }[]; line?: number }
+type BreakpointAppearance = 'configured' | 'verified' | 'unverified' | 'disabled'
+type Marks = { breakpoints: { line: number; appearance: BreakpointAppearance; key: string; column?: number }[]; line?: number }
 export const setDebugMarks = StateEffect.define<Marks>()
 export const debugMarks = StateField.define<Marks>({ create: () => ({ breakpoints: [] }), update(value, tr) {
   if (tr.docChanged) value = { ...value, breakpoints: value.breakpoints.filter(b => b.line > 0 && b.line <= tr.startState.doc.lines).map(b => {
     const old = tr.startState.doc.line(b.line), position = tr.changes.mapPos(Math.min(old.to, old.from + Math.max(0, (b.column ?? 1) - 1)), 1), line = tr.newDoc.lineAt(position)
-    return { ...b, line: line.number, column: b.column === undefined ? undefined : position - line.from + 1, verified: false }
+    return { ...b, line: line.number, column: b.column === undefined ? undefined : position - line.from + 1,
+      appearance: b.appearance === 'verified' ? 'unverified' : b.appearance }
   }) }
   for (const effect of tr.effects) if (effect.is(setDebugMarks)) value = effect.value
   return value
 } })
 const debugLine = StateField.define<DecorationSet>({ create: () => Decoration.none, update(_value, tr) { const line = tr.state.field(debugMarks).line; return line && line <= tr.newDoc.lines ? Decoration.set([Decoration.line({ class: 'cm-debugger-execution' }).range(tr.newDoc.line(line).from)]) : Decoration.none }, provide: field => EditorView.decorations.from(field) })
 class Marker extends GutterMarker {
-  readonly enabled: boolean
-  readonly verified: boolean
-  readonly elementClass: string
-  constructor(enabled: boolean, verified: boolean) { super(); this.enabled = enabled; this.verified = verified; this.elementClass = `cm-debugger-marker${enabled ? '' : ' cm-debugger-disabled'}${verified ? ' cm-debugger-verified' : ''}` }
-  eq(other: Marker) { return other.enabled === this.enabled && other.verified === this.verified }
+  override readonly elementClass: string
+  constructor(appearance: BreakpointAppearance) {
+    super()
+    this.elementClass = `cm-debugger-marker cm-debugger-${appearance}`
+  }
+  eq(other: Marker) { return other.elementClass === this.elementClass }
 }
 interface Store { status?: DebuggerStatus; controller: AbortController; listeners: Set<(status?: DebuggerStatus) => void>; unsubscribe?: () => void; saving: Promise<unknown>; pending: number; revision: number }
 const stores = new Map<string, Store>()
@@ -76,7 +79,7 @@ export function debuggerEditorExtension(root: string, account: string, file: str
     lineNumberMarkers.compute([debugMarks], state => {
       const lines = new Map<number, Marker>()
       for (const bp of state.field(debugMarks).breakpoints) {
-        if (bp.line > 0 && bp.line <= state.doc.lines && !lines.has(bp.line)) lines.set(bp.line, new Marker(bp.enabled, bp.verified))
+        if (bp.line > 0 && bp.line <= state.doc.lines && !lines.has(bp.line)) lines.set(bp.line, new Marker(bp.appearance))
       }
       return RangeSet.of([...lines].map(([line, marker]) => marker.range(state.doc.line(line).from)), true)
     }),
@@ -104,17 +107,39 @@ export function debuggerEditorExtension(root: string, account: string, file: str
     }, { hoverTime: 600 }),
     EditorView.theme({
       '.cm-lineNumbers': { cursor: 'pointer' },
-      '.cm-lineNumbers .cm-gutterElement': { position: 'relative', isolation: 'isolate' },
-      '.cm-debugger-marker': { color: 'var(--color-accent)', fontWeight: '600' },
-      '.cm-debugger-marker::before': { content: '""', position: 'absolute', inset: '2px 1px', border: '1px solid var(--color-accent)', borderRadius: '999px', zIndex: '-1' },
-      '.cm-debugger-verified': { color: 'var(--color-ink-on-accent)' },
-      '.cm-debugger-verified::before': { background: 'var(--color-accent)' },
-      '.cm-debugger-disabled': { color: 'var(--color-ink-secondary)', fontWeight: 'normal' },
-      '.cm-debugger-disabled::before': { background: 'transparent', borderStyle: 'dashed', opacity: '0.45' },
-      '@media (hover: hover)': { '.cm-lineNumbers .cm-gutterElement:not(.cm-debugger-marker):hover': { color: 'var(--color-accent)', background: 'color-mix(in srgb, var(--color-accent) 12%, transparent)', borderRadius: '999px' } },
+      '.cm-gutters': { paddingLeft: '0' },
+      '.cm-lineNumbers .cm-gutterElement': { position: 'relative', paddingLeft: '16px' },
+      '.cm-debugger-marker::before': {
+        content: '""', position: 'absolute', left: '3px', top: '0.5lh', transform: 'translateY(-50%)',
+        width: '10px', height: '10px', boxSizing: 'border-box', borderRadius: '50%', pointerEvents: 'none',
+        backgroundColor: 'var(--color-danger)', border: '2px solid var(--color-danger)',
+      },
+      '.cm-debugger-unverified::before': { backgroundColor: 'transparent' },
+      '.cm-debugger-disabled::before': { backgroundColor: 'transparent', border: '1px dashed var(--color-ink-muted)' },
+      '@media (hover: hover)': { '.cm-lineNumbers .cm-gutterElement:hover': { color: 'var(--color-ink-secondary)' } },
       '.cm-debugger-execution': { background: 'color-mix(in srgb, var(--color-accent) 15%, transparent)' },
       '.cm-debugger-hover': { maxWidth: '320px', padding: '4px 6px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: 'var(--color-ink)', background: 'var(--color-surface-raised)', fontSize: '12px' },
       '.cm-debugger-error': { position: 'sticky', bottom: '0', padding: '4px 6px', background: 'var(--color-surface-raised)', color: 'var(--color-ink)', fontSize: '12px' }
     })]
-  return { extension, attach(v) { view = v; const unsubscribe = subscribeDebugger(root, account, next => { status = next; const frame = next?.session.state === 'stopped' ? next.session.frames.find(f => matches(f.source?.path ?? '')) : undefined; if (view) view.dispatch({ effects: setDebugMarks.of({ breakpoints: next?.config.breakpoints.filter(b => matches(b.file)).map(b => ({ key: breakpointKey(b), column: b.column, line: b.line - lineOffset, enabled: b.enabled, verified: next.session.breakpoints.some(p => matches(p.file) && p.line === b.line && p.column === b.column && p.verified) })) ?? [], line: frame ? frame.line - lineOffset : undefined }) }) }, environment); return () => { view = undefined; unsubscribe(); clearTimeout(errorTimer) } } }
+  function attach(v: EditorView) {
+    view = v
+    const unsubscribe = subscribeDebugger(root, account, next => {
+      status = next
+      const session = next?.session
+      const frame = session?.state === 'stopped' ? session.frames.find(f => matches(f.source?.path ?? '')) : undefined
+      const active = session && ['starting', 'running', 'stopped'].includes(session.state)
+      const breakpoints = next?.config.breakpoints.filter(b => matches(b.file)).map(b => {
+        let appearance: BreakpointAppearance = 'configured'
+        if (!b.enabled) appearance = 'disabled'
+        else if (active) {
+          const verified = session.breakpoints.some(p => matches(p.file) && p.line === b.line && p.column === b.column && p.verified)
+          appearance = verified ? 'verified' : 'unverified'
+        }
+        return { key: breakpointKey(b), column: b.column, line: b.line - lineOffset, appearance }
+      }) ?? []
+      view?.dispatch({ effects: setDebugMarks.of({ breakpoints, line: frame ? frame.line - lineOffset : undefined }) })
+    }, environment)
+    return () => { view = undefined; unsubscribe(); clearTimeout(errorTimer) }
+  }
+  return { extension, attach }
 }
