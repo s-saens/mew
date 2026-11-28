@@ -184,7 +184,12 @@ export function ProjectCatalogPanel({ paths, onOpen, onProjectsChanged, beforeMu
             <button type="button" disabled={busy} title={project.path} onClick={() => { discoveryRequest.current?.abort(); setLoading(false); if (selection) void onOpen(project.path); else void importProject(project) }} onContextMenu={event => onContextMenu?.(project.path, event)} className="mew-project-catalog-open"
               aria-label={`${project.name}${showPath ? ` (${project.path})` : ''} · ${t(mine ? 'project.inMine' : 'project.addToMine')}`}>
               <ProjectIcon icon={project.icon ?? 'i:folder'} size={16} />
-              <span className="flex min-w-0 flex-1 items-baseline gap-2"><span className="min-w-0 truncate">{project.name}</span>{showPath && <span className="min-w-0 truncate text-xs text-ink-secondary">{project.path}</span>}</span>
+              <span className="flex min-w-0 flex-1 items-baseline gap-2">
+                <span className="min-w-0 truncate">{project.name}</span>
+                {showPath && <span dir="rtl" className="min-w-[min(5ch,25%)] flex-1 truncate text-left text-xs text-ink-secondary">
+                  <bdi dir="ltr">{project.path}</bdi>
+                </span>}
+              </span>
               {!selection && (mine ? <Check width={16} height={16} className="shrink-0 text-ink-secondary" aria-hidden="true" /> : <Plus width={16} height={16} className="shrink-0 text-ink-secondary" aria-hidden="true" />)}
             </button>
             {selection && renderActions?.(row.path)}

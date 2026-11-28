@@ -32,7 +32,7 @@ To select an accessible repository, connect GitHub from this popup; no project n
 
 ### Use an existing project
 
-The project selection list includes registered projects. Choose a project to open it. Projects outside the server-managed `~/.mew/projects` directory show their full path beside the name; duplicate names also show paths when needed to distinguish them.
+The project selection list includes registered projects. Choose a project to open it. Projects outside the server-managed `~/.mew/projects` directory show their path beside the name. Projects with the same name also show their paths. When space is tight, the list gives the name priority and shows the end of the path, such as `…/work/atlas`.
 
 Choose **+ → Browse** to open the server folder picker. Linking an existing folder preserves its location and contents, registers it with the workspace, adds it to My projects, and opens it. It does not copy the folder into managed storage.
 

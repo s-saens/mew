@@ -1,8 +1,8 @@
 ---
 title: "Project selection panel appearance"
-description: "Records transparent mobile and multi-project selectors, the edge-to-edge mobile current-project highlight, project-add controls, external path labels, and local verification."
+description: "Records project selector appearance, add controls, the mobile current-project highlight, and browser verification of project name priority and left-truncated paths."
 created: "2026-11-17"
-updated: "2026-11-18"
+updated: "2026-11-28"
 ---
 
 The panel-scoped project selector now exposes the workspace background and hides the underlying project while open. Its title bar matches the project panel height and colors, and the Korean title reads **프로젝트 선택**. The current layout contract is in [workspace layout](../development/ui-workspace-layout.md).
@@ -20,3 +20,9 @@ Local verification covered project registration, project path labels, the add di
 The full-screen selector now extends the current project's background across the panel while keeping its controls aligned with the other rows. See the [navigation contract](../development/ui-project-navigation.md#header-project-switcher).
 
 The Chromium regression reproduced the 12px left gap before the change and verified both edges at 390px afterward. The build passed, and lint completed with warnings. Documentation descriptions passed validation. The link check reported 39 existing errors. Verification used a local browser fixture. No server was restarted and no deployment was performed.
+
+## Project names in narrow rows
+
+At 240px, a long external path shortened even an ordinary name such as `BookStorage`. The catalog now gives the name priority and clips the beginning of the path. See the [navigation contract](../development/ui-project-navigation.md#header-project-switcher).
+
+The Chromium path regression reproduced the original clipping and passed after the fix. It also verified that an oversized name leaves room for a path suffix and the row controls. The catalog panel test and build passed. Lint completed with warnings. The broader sidebar test failed at its menu-role assertion on both the previous layout and the updated layout. Documentation metadata passed, with the same 39 link errors as before the change. Verification was local.
