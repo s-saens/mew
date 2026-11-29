@@ -110,7 +110,7 @@ function validAttachments(value: unknown, runtime: string): AgentAttachmentInput
 
 function validSettings(value: unknown): AgentMessageSettings | undefined {
   if (!value || typeof value !== 'object') return undefined
-  const { model, thinking, permission } = value as Partial<AgentMessageSettings>
+  const { model, thinking, permission, disableMewInstructions } = value as Partial<AgentMessageSettings>
   if (typeof model !== 'string' || typeof thinking !== 'string' || typeof permission !== 'string') return undefined
   if (model.length > 160 || thinking.length > 160 || permission.length > 160) return undefined
   const ids: Partial<AgentMessageSettings> = {}
@@ -124,7 +124,12 @@ function validSettings(value: unknown): AgentMessageSettings | undefined {
   const uiLocale = (value as AgentMessageSettings).uiLocale
   const execution = (value as AgentMessageSettings).execution
   if (execution !== undefined && !isAgentExecutionOptions(execution)) return undefined
-  return { model, thinking, permission, ...ids, ...(execution ? { execution: { ...execution } } : {}), ...(['ko', 'en', 'ja', 'zh-CN'].includes(uiLocale ?? '') ? { uiLocale } : {}) }
+  return {
+    model, thinking, permission, ...ids,
+    ...(disableMewInstructions === true ? { disableMewInstructions } : {}),
+    ...(execution ? { execution: { ...execution } } : {}),
+    ...(['ko', 'en', 'ja', 'zh-CN'].includes(uiLocale ?? '') ? { uiLocale } : {}),
+  }
 }
 
 type ServerMessage =

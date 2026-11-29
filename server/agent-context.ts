@@ -46,10 +46,10 @@ export function refreshAgentContext(binding: AgentContextBinding): AgentContextB
   return { projectRoot: binding.projectRoot, docsRoot: path.join(binding.projectRoot, projectDocsDir(binding.projectRoot, path.relative(binding.projectRoot, binding.docsRoot))) }
 }
 
-export function agentContextText(binding: AgentContextBinding, cwd: string, locale?: string, execution?: AgentExecutionOptions): string {
+export function agentContextText(binding: AgentContextBinding, cwd: string, locale?: string, execution?: AgentExecutionOptions, disableMewInstructions = false): string {
   const settings = readProjectAgentSettings(binding.projectRoot) ?? defaultAgentSettings(path.relative(binding.projectRoot, binding.docsRoot))
-  if (settings.enabled) ensureAgentGuidance()
-  const text = describeAgentContext(binding, settings, cwd, locale, execution)
+  if (settings.enabled && !disableMewInstructions) ensureAgentGuidance()
+  const text = describeAgentContext(binding, settings, cwd, locale, execution, disableMewInstructions)
   return text ? contextBlock(text) : ''
 }
 

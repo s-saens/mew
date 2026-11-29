@@ -65,13 +65,67 @@ async function checkClaudeSignInCancellation(page: Page, session: Locator) {
   assert.equal(starts, 3)
 }
 
-for (const mode of ['reply', 'sign-in', 'claude-auth', 'connection']) test(mode === 'reply'
+async function checkAntigravityInstructionChoice(page: Page, disable: boolean, remember: boolean, openNextChat: () => Promise<void>) {
+  const session = page.locator('[data-agent-session]:visible')
+  const question = session.getByRole('group', { name: 'Antigravity는 mew 기본 지침으로 인해 사용량이 빠르게 소진될 수 있습니다. 기본 지침을 해제하시겠습니까?' })
+  const toggle = question.getByRole('switch', { name: '다음에도 적용' })
+  await question.waitFor()
+  const panel = (await session.locator('[data-agent-conversation]').boundingBox())!
+  const box = (await question.boundingBox())!
+  assert.ok(Math.abs(box.x + box.width / 2 - panel.x - panel.width / 2) < 2)
+  assert.ok(Math.abs(box.y + box.height / 2 - panel.y - panel.height / 2) < 2)
+  assert.equal(await toggle.isChecked(), false)
+  const confirm = question.getByRole('button', { name: '확인', exact: true })
+  const cancel = question.getByRole('button', { name: '취소', exact: true })
+  await toggle.focus()
+  if (remember) {
+    await toggle.press('Space')
+    assert.equal(await toggle.isChecked(), true)
+  }
+  await toggle.press('Tab')
+  assert.equal(await confirm.evaluate(el => el.ownerDocument.activeElement === el), true)
+  if (disable) await confirm.press('Enter')
+  else {
+    await confirm.press('Tab')
+    assert.equal(await cancel.evaluate(el => el.ownerDocument.activeElement === el), true)
+    await cancel.press('Enter')
+  }
+  await session.getByText('채팅을 시작하세요', { exact: true }).waitFor()
+  assert.equal(await session.locator('[data-agent-conversation] [tabindex="0"]').first().evaluate(el => el.ownerDocument.activeElement === el), true)
+
+  async function send(tab: string, disabled: boolean) {
+    await page.waitForFunction(`!!window.sockets[${JSON.stringify(tab)}]`)
+    await page.evaluate(`{const socket = window.sockets[${JSON.stringify(tab)}]; socket.open(false);
+      socket.emit({type:'meta',meta:{sessionId:socket.tab,turns:0,busy:false,queued:[],usage:null,canLoad:true,canList:true}})}`)
+    const input = session.locator('[contenteditable="true"][aria-placeholder="텍스트 입력"]')
+    await input.fill('Question')
+    await input.press('Control+Enter')
+    await page.waitForFunction('window.messages.some(m => m.type === "prompt")')
+    assert.equal(await page.evaluate('window.messages.find(m => m.type === "prompt").settings?.disableMewInstructions'), disabled ? true : undefined)
+    assert.equal(await question.count(), 0)
+  }
+  await send('first', disable)
+  await openNextChat()
+  if (remember) {
+    await session.getByText('채팅을 시작하세요', { exact: true }).waitFor()
+    assert.equal(await question.count(), 0)
+    await send('fresh', disable)
+  } else {
+    await question.waitFor()
+    assert.equal(await toggle.isChecked(), false)
+    await question.getByRole('button', { name: disable ? '취소' : '확인', exact: true }).click()
+    await send('fresh', !disable)
+  }
+}
+
+for (const mode of ['reply', 'sign-in', 'claude-auth', 'antigravity', 'connection']) test(mode === 'reply'
   ? 'agent reply previews preserve the draft and send a compact reference that opens the original bubble'
   : mode === 'sign-in' ? 'agent browser sign-in supports retry, external approval, code entry, and cancellation'
     : mode === 'claude-auth' ? 'Claude waits for authentication before showing the composer and opens sign-in before any prompt'
+    : mode === 'antigravity' ? 'Antigravity empty conversations apply the chosen instructions for this chat and remember either choice on request'
     : 'agent loading and clear feedback cover connection, history and startup queues, preserve drafts and respect reduced motion', { timeout: 60_000 }, async () => {
   const replyOnly = mode === 'reply'
-  const runtime = mode === 'claude-auth' ? 'claude' : 'codex'
+  const runtime = mode === 'claude-auth' ? 'claude' : mode === 'antigravity' ? 'antigravity' : 'codex'
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {AgentPanel} from '${root}/src/components/AgentPanel.tsx';
@@ -87,7 +141,7 @@ const fresh=new URLSearchParams(location.search).has('fresh');
 const tabs=(fresh?['fresh']:['first','second']).map(id=>({id,label:id,renamed:true,runtime:'${runtime}',cwd:'/workspace'}));
 localStorage.setItem('mew:agent-tabs:'+JSON.stringify('/workspace'),JSON.stringify(tabs));
 localStorage.setItem('mew:agent-active-tab:'+JSON.stringify('/workspace'),tabs[0].id);
-if(!fresh && '${runtime}' !== 'claude')writeAgentEventCache('codex','first','/workspace',{sessionId:'first',events:[{type:'update',update:{sessionUpdate:'user_message_chunk',content:{type:'text',text:'Cached text must not flash'}}}]});
+if(!fresh && '${runtime}' === 'codex')writeAgentEventCache('codex','first','/workspace',{sessionId:'first',events:[{type:'update',update:{sessionUpdate:'user_message_chunk',content:{type:'text',text:'Cached text must not flash'}}}]});
 onMewcatNotice(notice=>window.notices.push(notice));
 class Socket {
  static OPEN=1;static CLOSED=3;readyState=0;bufferedAmount=0;
@@ -125,7 +179,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
-  const content = (await Promise.all(['src/components/AgentPanel.tsx', 'src/components/agent-auth-panel.tsx', 'src/components/agent-reply-preview.tsx', 'src/components/MentionTextarea.tsx', 'src/components/DockWorkspace.tsx', 'packages/ui/src/panel-notice.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
+  const content = (await Promise.all(['src/components/AgentPanel.tsx', 'src/components/antigravity-instruction-prompt.tsx', 'src/components/agent-auth-panel.tsx', 'src/components/agent-reply-preview.tsx', 'src/components/MentionTextarea.tsx', 'src/components/DockWorkspace.tsx', 'packages/ui/src/panel-notice.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
     + await fs.readFile(`${root}/packages/ui/src/loading-indicator.css`, 'utf8')
   const browser = await connectTestBrowser()
@@ -158,7 +212,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
         if (pathname === '/api/upload-into') return route.fulfill({ json: { relPath: '.mew/assets/startup.png' } })
         if (pathname === '/api/user-ui/agent-tabs') await tabsReady
-        if (pathname === '/api/user-ui/agent-tabs') return route.fulfill({ json: { state: { tabs: (fresh ? ['fresh'] : ['first', 'second']).map(id => ({ id, label: id, renamed: true, runtime, cwd: '/workspace', ...(!fresh && mode !== 'claude-auth' ? { sessionIds: { [JSON.stringify(['codex', '/workspace'])]: id } } : {}) })), activeId: fresh ? 'fresh' : 'first' }, claims: [] } })
+        if (pathname === '/api/user-ui/agent-tabs') return route.fulfill({ json: { state: { tabs: (fresh ? ['fresh'] : ['first', 'second']).map(id => ({ id, label: id, renamed: true, runtime, cwd: '/workspace', ...(!fresh && runtime === 'codex' ? { sessionIds: { [JSON.stringify(['codex', '/workspace'])]: id } } : {}) })), activeId: fresh ? 'fresh' : 'first' }, claims: [] } })
         if (pathname === '/api/agent/commands' && failCommands) return route.abort()
         if (/^\/api\/agent-runtimes\/codex\/auth\/(browser|manual)-fixture\/run$/.test(pathname) && route.request().method() === 'DELETE') {
           cancelledSignIns += 1
@@ -206,6 +260,15 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await page.getByText('Cached text must not flash', { exact: true }).count(), 0)
       assert.deepEqual(await page.evaluate('Object.keys(window.sockets)'), [], 'no connection before the server tab ledger resolves')
       releaseTabs()
+      if (mode === 'antigravity') {
+        await checkAntigravityInstructionChoice(page, width === 390, dark, async () => {
+          fresh = true
+          await page.goto('http://mew-connection.test/?fresh')
+        })
+        assert.deepEqual(errors, [])
+        await page.close()
+        continue
+      }
       const overlay = page.locator('[data-agent-loading]:visible')
       await overlay.waitFor().catch(error => { throw new Error(`${error.message}\n${JSON.stringify(errors)}`) })
       if (mode === 'claude-auth') {

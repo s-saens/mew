@@ -120,3 +120,23 @@ test('restored schedules deliver their saved execution and account through the a
     else assert.equal(Object.hasOwn(message, 'settings'), false, 'legacy schedules retain existing guidance behavior')
   }
 })
+
+test('a scheduled Antigravity prompt retains its instruction choice through editing and dispatch', async () => {
+  const draft = { ...input(), runtime: 'antigravity', disableMewInstructions: true }
+  const job = scheduleAgentPrompt(draft)
+  assert.equal(saved()[0].disableMewInstructions, true)
+  const edited = updateAgentScheduledPrompt({ ...input(), runtime: draft.runtime, id: job.id, text: 'Run later' })
+  assert.equal(edited.disableMewInstructions, true)
+  fs.writeFileSync(file, JSON.stringify([{ ...edited, at: new Date(Date.now() - 1_000).toISOString() }]))
+  startAgentScheduledPrompts()
+  const deadline = Date.now() + 3_000
+  while (!transport.connections.length) {
+    assert.ok(Date.now() < deadline)
+    await new Promise(resolve => setTimeout(resolve, 10))
+  }
+  const message = transport.connections[0].messages[0]
+  assert.ok(message.type === 'prompt')
+  assert.equal(message.settings?.disableMewInstructions, true)
+  assert.equal(message.text, edited.text)
+  assert.equal(scheduleAgentPrompt({ ...input(), disableMewInstructions: true }).disableMewInstructions, undefined)
+})

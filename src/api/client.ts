@@ -102,6 +102,7 @@ export interface AgentCwdSuggestions {
 }
 
 export interface AgentScheduledPrompt {
+  disableMewInstructions?: boolean
   execution?: AgentExecutionOptions
   reply?: AgentReplyReference
   id: string
@@ -715,6 +716,7 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     text: string
     reply?: AgentReplyReference
     execution?: AgentExecutionOptions
+    disableMewInstructions?: boolean
     skills: string[]
     at: string
   }): Promise<{ job: AgentScheduledPrompt }> {

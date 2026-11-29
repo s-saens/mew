@@ -120,7 +120,10 @@ new AgentSideConnection(() => ({
   if(action==='fail')throw Error('Account ineligible');
   signedIn=true;return {};
  },
- prompt: async () => ({stopReason:'end_turn'}), cancel: async () => {}
+ prompt: async ({prompt}) => {
+  if(process.env.FIXTURE_PROMPTS) fs.appendFileSync(process.env.FIXTURE_PROMPTS, JSON.stringify(prompt)+'\\n');
+  return {stopReason:'end_turn'};
+ }, cancel: async () => {}
 }),ndJsonStream(Writable.toWeb(process.stdout),Readable.toWeb(process.stdin)));
 `)
 
@@ -173,4 +176,27 @@ test('Gemini API key authentication uses the configured environment and plain me
   t.after(() => session.dispose())
   await session.authenticate('gemini-api-key')
   assert.equal(session.sessionId, 'antigravity-ready')
+})
+
+test('Antigravity omits shared instructions for opted-out prompts and keeps project and message context', async t => {
+  const { defaultAgentSettings, writeProjectAgentSettings } = await import('./project-agent-settings.ts')
+  const cwd = fs.mkdtempSync(path.join(root, 'project-'))
+  writeProjectAgentSettings(cwd, { ...defaultAgentSettings(), instructions: 'Preserve project-specific rules.' })
+  const log = path.join(cwd, 'prompts.jsonl')
+  const session = await AgentSession.start('antigravity', { cmd: process.execPath, args: [fixture], env: { FIXTURE_PROMPTS: log } }, cwd)
+  t.after(() => session.disposeAndWait())
+  await session.authenticate('gemini-api-key')
+  const settings = { model: '', thinking: '', permission: '', disableMewInstructions: true, execution: { build: true, deploy: false } }
+  session.prompt('First request')
+  const text = 'Read the attachment\n[[.workspace:.mew/assets/input.pdf]]'
+  session.prompt('Read the attachment', text, [], [], settings)
+  await until(() => !session.busy)
+  const [normal, reduced] = fs.readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line) as { text: string }[])
+  assert.match(normal[1].text, /Change intent recorder:/)
+  assert.match(normal[1].text, /<!-- mew:agent-setting:/)
+  assert.doesNotMatch(reduced[1].text, /<!-- mew:agent-setting:|Change intent recorder:|Mew commit skill:|Default documentation source language:/)
+  assert.equal(reduced[0].text, text)
+  for (const retained of [/Preserve project-specific rules/, /Documents folder:/, /Mew skills policy for this request:/, /Build is on/, /Deployment is off/]) {
+    assert.match(reduced[1].text, retained)
+  }
 })

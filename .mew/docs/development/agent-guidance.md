@@ -1,7 +1,7 @@
 ---
 title: "Agent guidance and context delivery"
-description: "Per-account guidance storage, revision APIs, settings presets, wiki-only descriptions and migration of saved description defaults, and account/project context delivery. Defines direct work on main, retirement of account branch strategies, per-message Build/Deploy authorization and precedence, generated-build suppression, saved-guidance preservation, runtime boundaries, and failure handling for interactive and scheduled sessions."
-updated: "2026-11-11"
+description: "Per-account guidance storage, revision APIs, settings presets, wiki-only descriptions and migration of saved description defaults, and account/project context delivery. Defines direct work on main, retirement of account branch strategies, per-message Build/Deploy authorization and precedence, generated-build suppression, saved-guidance preservation, the Antigravity conversation opt-out, runtime boundaries, and failure handling for interactive and scheduled sessions."
+updated: "2026-11-29"
 상위파일: "agent-sessions.md"
 ---
 
@@ -117,6 +117,8 @@ These values are Mew execution policy, excluded from agent text and independent 
 ### Context delivery and session pinning
 
 `AgentSession.#run` sends mew guidance as a separate ACP text block from the user prompt and attachments. `agent-context.ts` combines the project and Documents paths pinned to the session with the settings at execution time. Queued, scheduled, and one-shot runners share this path.
+
+Antigravity conversations can omit the common Mew instructions from ACP requests. This choice applies to the current conversation across browser reloads. If the user remembers the choice, new Antigravity conversations use it across projects for the same account and Mew instance in that browser. Existing conversations keep their own choice. Project context and instructions, the enabled-skills catalog, and explicit per-message Build and Deploy selections retain their usual delivery rules. The choice leaves the saved account and project guidance intact. See the [empty conversation controls](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#empty-conversation).
 
 Before launching a detached supervisor, the parent captures the connection information and passes it through `MEW_AGENT_CONTEXT`. That environment variable is removed from child ACP processes. Recurring schedule commands pass the connection through `--context`.
 

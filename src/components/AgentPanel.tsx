@@ -8,11 +8,13 @@ import { useAgentPromptFeedback } from '../hooks/use-agent-prompt-feedback'
 import { HeaderSelect } from './agent-header-select'
 import { AgentPromptDrafts } from './agent-prompt-drafts'
 import { AgentExecutionToggles } from './agent-execution-toggles'
+import { AntigravityInstructionPrompt } from './antigravity-instruction-prompt'
 import { AgentReplyLink, AgentReplyPreview } from './agent-reply-preview'
 import { agentBubbleId, agentReplyReference } from '../utils/agent-replies'
 import type { AgentReplyReference } from '../../shared/agent-reply'
 import { usesTouchKeyboard } from '@mew/ui/virtual-keyboard'
 import { useAgentExecutionOptions } from '../hooks/use-agent-execution-options'
+import { useAntigravityInstructions } from '../hooks/use-antigravity-instructions'
 import { useAgentInputDraft } from '../hooks/use-agent-input-draft'
 import { RuntimeInstallAction } from './RuntimeInstallProgress'
 import { useRuntimeInstall } from '../hooks/use-runtime-install'
@@ -3523,6 +3525,11 @@ function AgentSessionView({
   const usage = meta?.usage ?? null
 
   const [execution, setExecution] = useAgentExecutionOptions(cacheAccount, notificationWorkspace, tabId, runtime)
+  const lastQuestion = runtime === 'antigravity' ? items.findLast(item => item.kind === 'user') : undefined
+  const historyDisabled = lastQuestion ? lastQuestion.settings?.disableMewInstructions === true : meta?.turns ? false : undefined
+  const { disableMewInstructions, showAntigravityInstructionPrompt, chooseAntigravityInstructions } = useAntigravityInstructions(
+    runtime, cacheAccount, cwd, tabId, meta?.sessionId || resumeSessionId, historyDisabled,
+  )
   const { toast: defaultsToast, showToast: showDefaultsToast } = useToast()
   const [savingDefaults, setSavingDefaults] = useState(false)
   const [attachingQueued, setAttachingQueued] = useState(false)
@@ -3837,6 +3844,7 @@ function AgentSessionView({
       text: message,
       reply: replyTarget ?? undefined,
       execution,
+      ...(disableMewInstructions && { disableMewInstructions }),
       skills: selectedSkillNames(message, skills),
       at: new Date(at).toISOString(),
     })
@@ -3921,6 +3929,7 @@ function AgentSessionView({
   const messageSettings = useMemo<AgentMessageSettings>(() => ({
     uiLocale,
     execution,
+    ...(disableMewInstructions && { disableMewInstructions }),
     modelId: models?.currentModelId,
     thinkingId: thinking?.currentValue,
     thinkingConfigId: thinking?.configId,
@@ -3928,7 +3937,7 @@ function AgentSessionView({
     model: currentModel ?? models?.currentModelId ?? '—',
     thinking: thinking?.options.find((option) => option.id === thinking.currentValue)?.name ?? thinking?.currentValue ?? '—',
     permission: modes ? (MODE_LABEL[modes.currentModeId] ?? modes.currentModeId) : '—',
-  }), [uiLocale, execution, currentModel, models?.currentModelId, modes, thinking])
+  }), [uiLocale, execution, disableMewInstructions, currentModel, models?.currentModelId, modes, thinking])
   useEffect(() => {
     if (!startupReady || !connected || !meta?.sessionId || auth || loadingSession || historyPreview || restoreFailureRef.current) return
     startupQueue.flush(prompt => {
@@ -4334,7 +4343,12 @@ function AgentSessionView({
         inert={conversationLoading} style={{ visibility: conversationLoading ? 'hidden' : undefined }} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3 text-sm outline-none focus-visible:not-data-[pointer-focus]:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">
         {!conversationLoading && timeline.length === 0 && startupPrompts.length === 0 && (
           <div className="flex min-h-full items-center justify-center text-center text-ink-muted">
-            {t('agent.emptyConversation')}
+            {!historyPreview && !targetView && showAntigravityInstructionPrompt
+              ? <AntigravityInstructionPrompt key={replyScope} onChoose={(disable, remember) => {
+                chooseAntigravityInstructions(disable, remember)
+                scrollRef.current?.focus({ preventScroll: true })
+              }} />
+              : t('agent.emptyConversation')}
           </div>
         )}
         {timeline.map(item => item.kind === 'command'

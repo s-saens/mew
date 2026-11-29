@@ -21,7 +21,7 @@ export type ModelState = { currentModelId: string; availableModels: ModelInfo[] 
 export type ModeInfo = { id: string; name: string; description?: string | null }
 export type ModeState = { currentModeId: string; availableModes: ModeInfo[] }
 export type ThinkingState = { configId: string; currentValue: string; options: ModeInfo[] }
-export type AgentMessageSettings = { execution?: AgentExecutionOptions; model: string; thinking: string; permission: string; modelId?: string; thinkingId?: string; thinkingConfigId?: string; modeId?: string }
+export type AgentMessageSettings = { execution?: AgentExecutionOptions; disableMewInstructions?: boolean; model: string; thinking: string; permission: string; modelId?: string; thinkingId?: string; thinkingConfigId?: string; modeId?: string }
 
 export type Usage = {
   input: number

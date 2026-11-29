@@ -14,7 +14,7 @@ const TAB_ID = /^[A-Za-z0-9_-]{1,64}$/
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/
 const MAX_PROMPT = 100_000
 
-export type AgentScheduledPrompt = { account?: string | null; id: string; runtime: string; tab: string; cwd: string; sessionId: string; text: string; skills: string[]; execution?: AgentExecutionOptions; reply?: AgentReplyReference; at: string; createdAt: string }
+export type AgentScheduledPrompt = { account?: string | null; id: string; runtime: string; tab: string; cwd: string; sessionId: string; text: string; skills: string[]; execution?: AgentExecutionOptions; disableMewInstructions?: boolean; reply?: AgentReplyReference; at: string; createdAt: string }
 export class AgentScheduledPromptError extends Error {}
 type AgentScheduledPromptScope = Pick<AgentScheduledPrompt, 'runtime' | 'tab' | 'cwd'>
 
@@ -56,6 +56,7 @@ function validate(input: unknown): Omit<AgentScheduledPrompt, 'id' | 'createdAt'
   if (!text || text.length > MAX_PROMPT) throw new AgentScheduledPromptError('예약할 메시지를 입력하세요')
   if (Number.isNaN(when.getTime()) || when.getTime() <= Date.now()) throw new AgentScheduledPromptError('미래의 날짜와 시간을 고르세요')
   return { runtime, tab, cwd, sessionId, text, skills: [...new Set(skills)], ...(execution ? { execution } : {}),
+    ...(runtime === 'antigravity' && value.disableMewInstructions === true ? { disableMewInstructions: true } : {}),
     ...(reply ? { reply: { ...reply, sessionId: reply.sessionId ?? sessionId } } : {}), at: when.toISOString() }
 }
 
@@ -85,7 +86,11 @@ async function dispatch(job: AgentScheduledPrompt) {
     const wanted = new Set(job.skills)
     const promptText = wanted.size ? composeRuntimePrompt(job.runtime, job.text, listSkills(job.cwd, job.runtime).filter((skill) => wanted.has(skill.name))) : job.text
     // prompt()는 실행 중인 세션에 자동으로 큐잉한다. 새 감독은 resume 힌트로 원 세션을 먼저 load한다.
-    const settings = job.execution ? { model: '', thinking: '', permission: '', execution: { ...job.execution } } : undefined
+    const settings = job.execution || job.disableMewInstructions === true ? {
+      model: '', thinking: '', permission: '',
+      ...(job.execution ? { execution: { ...job.execution } } : {}),
+      ...(job.disableMewInstructions === true ? { disableMewInstructions: true } : {}),
+    } : undefined
     client.send({ type: 'prompt', text: job.text, promptText, automatic: true, ...(settings ? { settings } : {}),
       ...(job.reply ? { reply: job.reply } : {}) })
   } finally { client.close() }

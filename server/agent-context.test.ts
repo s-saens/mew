@@ -59,7 +59,7 @@ new AgentSideConnection(conn => new Agent(conn), ndJsonStream(Writable.toWeb(pro
   session.attach(event => events.push(event))
   const oldId = session.sessionId
   const baseSettings = { model: 'test', thinking: 'test', permission: 'test' }
-  session.prompt('first', 'first', [], [], { ...baseSettings, execution: { build: false, deploy: true } })
+  session.prompt('first', 'first', [], [], { ...baseSettings, disableMewInstructions: true, execution: { build: false, deploy: true } })
   session.prompt('queued', 'queued', [], [], { ...baseSettings, execution: { build: true, deploy: false } })
   setWorkspaceRoot(b)
   const waitIdle = async (expectedCalls: number) => {
@@ -79,6 +79,7 @@ new AgentSideConnection(conn => new Agent(conn), ndJsonStream(Writable.toWeb(pro
     assert.ok(!call.prompt[1].text.includes('B-specific guidance'))
     assert.ok(call.prompt[1].text.includes(path.join(a, 'notes')))
   }
+  assert.match(calls()[0].prompt[1].text, /Change intent recorder:/, 'other runtimes keep shared instructions')
   assert.match(calls()[0].prompt[1].text, /Build is off/)
   assert.match(calls()[0].prompt[1].text, /Do not run the project build for this request/)
   assert.match(calls()[0].prompt[1].text, /Deployment is on/)

@@ -145,7 +145,7 @@ type AgentImage = { data: string; mimeType: string }
 /** 대화 전사에는 바이트 대신 프로젝트 안의 업로드 경로만 남긴다. */
 export type AgentImageRef = { path: string; mimeType: string }
 /** 사용자가 전송을 누른 순간의 실행 설정. 대화 전사에 남겨 각 질문의 조건을 재현한다. */
-export type AgentMessageSettings = { uiLocale?: string; execution?: AgentExecutionOptions; model: string; thinking: string; permission: string; modelId?: string; thinkingId?: string; thinkingConfigId?: string; modeId?: string }
+export type AgentMessageSettings = { uiLocale?: string; execution?: AgentExecutionOptions; disableMewInstructions?: boolean; model: string; thinking: string; permission: string; modelId?: string; thinkingId?: string; thinkingConfigId?: string; modeId?: string }
 
 /** 큐 안의 세션 경계. 뒤의 프롬프트는 새 ACP 세션에 전달한다. */
 type QueuedClear = { kind: 'clear'; text: '/clear' }
@@ -1238,8 +1238,9 @@ export class AgentSession {
       context = runWithAgentAccount(this.#account, () => {
         const policy = currentSkillPolicy(this.cwd)
         promptText = refreshSelectedRuntimePrompt(this.runtime, promptText, policy.enabled)
+        const skipDefaults = this.runtime === 'antigravity' && settings?.disableMewInstructions === true
         return [
-          agentContextText(this.#context, this.cwd, settings?.uiLocale, settings?.execution),
+          agentContextText(this.#context, this.cwd, settings?.uiLocale, settings?.execution, skipDefaults),
           contextBlock(skillLibraryPrompt(this.cwd, policy)),
         ].filter(Boolean).join('\n\n')
       })

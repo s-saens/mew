@@ -4,11 +4,11 @@ parent: "mew-agents"
 title: "Agent Conversations, Queues, and Restoration"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-28"
+updated: "2026-11-29"
 status_hash: "b325d279cf16e291b2bcddda7cc0d70268647e336403acba780cb1081da44668"
 files: ["src/components/AgentPanel.tsx", "src/components/agent-auth-panel.tsx", "src/components/agent-startup-queue.tsx", "src/utils/agent-startup-queue.ts", "src/hooks/use-agent-event-state.ts", "src/hooks/use-agent-work-history.ts", "src/utils/agent-work-loader.ts", "src/hooks/use-agent-tab-previews.ts", "src/hooks/use-agent-session-previews.ts", "src/utils/agent-tab-previews.ts", "src/utils/agentFold.ts", "src/hooks/useGridDrag.ts", "server/agentHost.ts", "server/agentWs.ts", "server/agentTranscript.ts", "server/agent-history-preview.ts", "server/agent-tab-preview.ts", "server/user-ui-routes.ts", "server/agent-session-search-service.ts", "server/agent-transcript-search.ts", "server/agent-runtime-history-search.ts"]
 commits: []
-description: "Agent conversations, icon spacing for question and collapsed answer actions, linked replies, composer feedback, queues, drafts, history search, and session restoration. Covers Claude startup authentication, user-browser agent sign-in, code entry, cancellation on older hosts, retry, navigation to reply sources and file links, keyboard behavior, session conflicts, recovery indicators, and relay liveness."
+description: "Agent conversations, icon spacing for question and collapsed answer actions, linked replies, composer feedback, queues, drafts, history search, and session restoration. Covers the Antigravity default-instruction prompt, Claude startup authentication, user-browser agent sign-in, code entry, cancellation on older hosts, retry, navigation to reply sources and file links, keyboard behavior, session conflicts, recovery indicators, and relay liveness."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -229,6 +229,8 @@ For runtimes that offer the initialization queue, the Send button and `Ctrl+Ente
 Retain pending items and allow cancellation during login, initialization errors, and disconnection. Send them only after confirming actual session readiness, rather than merely receiving a connection or login completion signal. Do not resend already sent items on reconnection. This list resides in the current tab's memory, and recovery after refresh or tab closure is not guaranteed. Detailed conditions, setting preservation, and scope switching follow the [session contract](../../development/agent-sessions.md#messages-reconnection-and-queues).
 
 If there are no conversation bubbles or items awaiting initialization to display, show `채팅을 시작하세요` in the secondary text color, centered horizontally and vertically in the content area. Translate it into Korean, English, Japanese, or Simplified Chinese according to the app language, and hide it when a message, command, or error bubble or a pending item appears. Do not show this text while restoring an existing conversation or loading history, and do not let it overlap the login screen.
+
+An empty Antigravity conversation uses that same space to ask whether to turn off Mew’s default instructions because they may consume the provider’s quota more quickly. **OK** turns the instructions off for this conversation. **Cancel** keeps them on. **Apply to future chats** starts off. When enabled, new Antigravity conversations use the same answer and skip the prompt. Once the user answers, the usual empty-chat hint appears. See [context delivery](../../development/agent-guidance.md#context-delivery-and-session-pinning).
 
 2026-10-22 verification: In isolated Chromium for `server/agent-connection-ui.test.ts` (1100/390px, both themes), verified the empty conversation display and `aria-busy=false` before a new tab's socket connects and during agent initialization, 0 IndexedDB conversation cache opens, acceptance and cancellation before connection, attachment/settings preservation, and FIFO transmission after readiness. Checked that nothing is sent on `ready`, empty session meta, late meta during authentication, or receipt of `auth_complete` alone; preservation during disconnection, initial errors, and login; and no retransmission on duplicate meta. Existing conversation restoration, reconnection, history, and clearing checks also passed.
 
