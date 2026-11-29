@@ -14,7 +14,7 @@ import { attachAuthContext, resolveAuth } from './reqAuth.ts'
 import { attachPresenceWebSocket } from './presence.ts'
 import { setFeature } from './access-policy.ts'
 import { WORKSPACE_ROOT, setWorkspaceRoot } from './paths.ts'
-import { readRootProjects, writeActiveWorkspace, type StoredEditorTabsSnapshot } from './userUiState.ts'
+import { readRootProjects, writeRootProjects, readEditorTabs, readAccountTheme, readWorkspaceUi, writeWorkspaceUi, writeAgentTabs, writeActiveWorkspace, type StoredEditorTabsSnapshot } from './userUiState.ts'
 import { THEME_PRESETS } from '../shared/theme.ts'
 
 test('account UI routes preserve request identity, per-route permissions and API responses', { timeout: 15_000 }, async t => {
@@ -24,12 +24,9 @@ test('account UI routes preserve request identity, per-route permissions and API
   fs.mkdirSync(otherRoot)
   setWorkspaceRoot(root)
   const alice = 'user-ui-alice@example.test', bob = 'user-ui-bob@example.test'
-  const cookies = [alice, bob].map(email => {
-    upsertUser(email, { hash: '', role: 'member', mustChangePassword: false, createdAt: Date.now(), passwordChangedAt: 0 })
-    setFeature(email, 'agent', true)
-    writeActiveWorkspace(email, root)
-    return `mew_session=${createSession(email)}`
-  })
+  upsertUser(alice, { hash: '', role: 'owner', mustChangePassword: false, createdAt: Date.now(), passwordChangedAt: 0 })
+  writeActiveWorkspace(alice, root)
+  const cookies = [createSession(alice), createSession(bob)].map(token => `mew_session=${token}`)
   const app = express()
   app.use('/api', attachAuthContext, createApiApp())
   const server = http.createServer(app)
@@ -57,7 +54,7 @@ test('account UI routes preserve request identity, per-route permissions and API
       headers: { ...(cookie ? { Cookie: cookie } : {}), 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
-    assert.equal(response.headers.get('cache-control'), 'private, no-store', 'router stays after the API cache middleware')
+    if (response.status !== 403) assert.equal(response.headers.get('cache-control'), 'private, no-store', 'router stays after the API cache middleware')
     return response
   }
   async function json(route: string, cookie: string, body?: unknown) {
@@ -104,24 +101,26 @@ test('account UI routes preserve request identity, per-route permissions and API
   await t.test('body and query identities cannot change the owning account or root key', async () => {
     await json('/theme', cookies[0], { ...themeBody, email: bob })
     assert.deepEqual(await json('/theme?email=' + bob, cookies[0]), { state: theme })
-    assert.deepEqual(await json('/theme', cookies[1]), { state: null })
+    assert.equal((await request('/theme', cookies[1])).status, 403)
+    assert.equal(readAccountTheme(bob), null)
 
     await json('/root-projects', cookies[0], { ...projectsBody, icons: { [root]: 'i:stale' }, email: bob })
-    await json('/root-projects', cookies[1], { paths: [otherRoot], icons: {} })
+    writeRootProjects(bob, { paths: [otherRoot], icons: {} })
     assert.deepEqual(readRootProjects(alice)?.paths, [root])
     assert.deepEqual(readRootProjects(alice)?.icons, {}, 'account writes cannot replace shared project icons')
     assert.deepEqual(readRootProjects(bob)?.paths, [otherRoot])
 
     await json('/workspace', cookies[0], { workspacePath: root, state: { marker: 'Alice first' }, email: bob })
     await json('/workspace', cookies[0], { workspacePath: otherRoot, state: { marker: 'Alice other' } })
-    await json('/workspace', cookies[1], { workspacePath: root, state: { marker: 'Bob' } })
+    writeWorkspaceUi(bob, root, { marker: 'Bob' })
     assert.deepEqual(await json('/workspace' + workspaceQuery + '&email=' + bob, cookies[0]), { state: { marker: 'Alice first' } })
     assert.deepEqual(await json('/workspace?workspace=' + encodeURIComponent(otherRoot), cookies[0]), { state: { marker: 'Alice other' } })
-    assert.deepEqual(await json('/workspace' + workspaceQuery, cookies[1]), { state: { marker: 'Bob' } })
+    assert.deepEqual(readWorkspaceUi(bob, root), { marker: 'Bob' })
 
     const tab = (id: string) => ({ id, label: id, sessionIds: { legacy: 'session-' + id } })
+    writeAgentTabs(bob, root, { tabs: [tab('bob')], activeId: 'bob' })
     for (const [cookie, workspacePath, id] of [
-      [cookies[0], root, 'alice-first'], [cookies[0], otherRoot, 'alice-other'], [cookies[1], root, 'bob'],
+      [cookies[0], root, 'alice-first'], [cookies[0], otherRoot, 'alice-other'],
     ]) await json('/agent-tabs', cookie, { workspacePath, tabs: [tab(id)], activeId: id, email: bob })
     assert.deepEqual(await json('/agent-tabs' + workspaceQuery + '&email=' + bob, cookies[0]), {
       state: { tabs: [tab('alice-first')], activeId: 'alice-first' },
@@ -154,7 +153,7 @@ test('account UI routes preserve request identity, per-route permissions and API
     assert.deepEqual(await json('/editor-tabs', cookies[0], { workspacePath: root, project: 'docs', state: files, initialize: true }), merged, 'a second device cannot initialize over saved account tabs')
     await json('/workspace', cookies[0], { workspacePath: root, state: { tabs: { docs: files } } })
     assert.deepEqual(await json('/editor-tabs' + workspaceQuery + '&email=' + bob, cookies[0]), merged)
-    assert.deepEqual(await json('/editor-tabs' + workspaceQuery, cookies[1]), { state: null, revision: 0 })
+    assert.deepEqual(readEditorTabs(bob, root), { state: null, revision: 0 })
     assert.deepEqual(await json('/editor-tabs?workspace=' + encodeURIComponent(otherRoot), cookies[0]), { state: null, revision: 0 })
   })
 
@@ -171,7 +170,8 @@ test('account UI routes preserve request identity, per-route permissions and API
       return signals
     }
     const aliceOne = await connect(cookies[0]), aliceTwo = await connect(cookies[0])
-    const bobSignals = await connect(cookies[1]), guestSignals = await connect()
+    const retired = new WebSocket(origin.replace('http:', 'ws:') + '/api/presence', { headers: { Cookie: cookies[1] } })
+    await assert.rejects(once(retired, 'open'), /401/)
     async function flushSignals() {
       await Promise.all(clients.map(async ws => {
         const pong = once(ws, 'pong')
@@ -184,8 +184,6 @@ test('account UI routes preserve request identity, per-route permissions and API
     const expected = [{ type: 'editor-tabs', workspacePath: root }]
     assert.deepEqual(aliceOne, expected)
     assert.deepEqual(aliceTwo, expected)
-    assert.deepEqual(bobSignals, [])
-    assert.deepEqual(guestSignals, [])
 
     const logged = t.mock.method(console, 'error', () => {})
     const failed = await request('/editor-tabs', cookies[0], { ...editorTabsBody, state: [] })
@@ -195,16 +193,12 @@ test('account UI routes preserve request identity, per-route permissions and API
     await flushSignals()
     assert.deepEqual(aliceOne, expected)
     assert.deepEqual(aliceTwo, expected)
-    assert.deepEqual(bobSignals, [])
-    assert.deepEqual(guestSignals, [])
 
     await json('/agent-tabs', cookies[0], tabsBody)
     await flushSignals()
     expected.push({ type: 'agent-tabs', workspacePath: root })
     assert.deepEqual(aliceOne, expected)
     assert.deepEqual(aliceTwo, expected)
-    assert.deepEqual(bobSignals, [])
-    assert.deepEqual(guestSignals, [])
 
     const failedAgent = await request('/agent-tabs', cookies[0], { ...tabsBody, tabs: null })
     assert.equal(failedAgent.status, 500)
@@ -213,7 +207,5 @@ test('account UI routes preserve request identity, per-route permissions and API
     await flushSignals()
     assert.deepEqual(aliceOne, expected)
     assert.deepEqual(aliceTwo, expected)
-    assert.deepEqual(bobSignals, [])
-    assert.deepEqual(guestSignals, [])
   })
 })

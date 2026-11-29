@@ -19,6 +19,8 @@ const { createApiApp } = await import('./api.ts')
 const { commitFiles } = await import('./git-commit-files.ts')
 const { resetTreeWatchers } = await import('./watcher.ts')
 const alice = 'alice@example.test', bob = 'bob@example.test'
+const { upsertUser } = await import('./auth.ts')
+upsertUser(alice, { role: 'owner', hash: '', mustChangePassword: false, createdAt: 1, passwordChangedAt: 0 })
 const record = (login: string) => ({ provider: 'github', host: 'github.com', login, identity: { name: login, email: `123+${login}@users.noreply.github.com` }, accessToken: `private-${login}-token` })
 after(() => { resetTreeWatchers(); fs.rmSync(root, { recursive: true, force: true }) })
 
@@ -79,27 +81,26 @@ test('commit API gates before writing, keeps users separate and applies both aut
     assert.equal((await save(alice, 'by Alice')).status, 200)
     assert.equal((await git.raw(['log', '-1', '--format=%an|%ae|%cn|%ce'])).trim(), 'alice|123+alice@users.noreply.github.com|alice|123+alice@users.noreply.github.com')
     assert.equal((await git.diff(['--cached', '--name-only'])).trim(), 'other.txt')
-    gitConnections.set(bob, record('bob'))
-    assert.equal((await save(bob, 'by Bob')).status, 200)
-    assert.equal((await git.raw(['log', '-1', '--format=%an|%cn'])).trim(), 'bob|bob')
+    assert.throws(() => gitConnections.set(bob, record('bob')), GitConnectionError)
+    assert.equal(gitConnections.get(bob), null)
     assert.equal((await git.getConfig('user.name')).value, 'OS User')
     assert.equal(((await fetch(`${base}/git-connections/github?project=api`, { headers: { 'x-account': alice } }).then(r => r.json())) as { login: string }).login, 'alice')
     await fetch(`${base}/git-connections/github?project=api`, { method: 'DELETE', headers: { 'x-account': alice } })
     assert.equal((await save(alice, 'after disconnect')).status, 428)
-    assert.equal(gitConnections.require(bob).login, 'bob')
+    assert.throws(() => gitConnections.require(bob), GitConnectionError)
   } finally { server.close(); await once(server, 'close') }
 })
 
 test('parallel commits never mutate a shared process identity or repository config', async () => {
   const a = await repository('parallel-a'), b = await repository('parallel-b')
   fs.writeFileSync(path.join(a.cwd, 'file.txt'), 'a'); fs.writeFileSync(path.join(b.cwd, 'file.txt'), 'b')
-  const ca = gitConnections.set(alice, record('alice')), cb = gitConnections.set(bob, record('bob'))
+  const ca = gitConnections.set(alice, record('alice'))
   await Promise.all([
     gitRequestContext.run({ owner: alice, connection: ca }, () => commitFiles(a.cwd, 'a', '', ['file.txt'])),
-    gitRequestContext.run({ owner: bob, connection: cb }, () => commitFiles(b.cwd, 'b', '', ['file.txt'])),
+    gitRequestContext.run({ owner: alice, connection: ca }, () => commitFiles(b.cwd, 'b', '', ['file.txt'])),
   ])
   assert.equal((await a.git.raw(['log', '-1', '--format=%ae'])).trim(), ca.identity.email)
-  assert.equal((await b.git.raw(['log', '-1', '--format=%ae'])).trim(), cb.identity.email)
+  assert.equal((await b.git.raw(['log', '-1', '--format=%ae'])).trim(), ca.identity.email)
   const old = gitConnections.require(alice)
   gitConnections.set(alice, record('replacement'))
   assert.throws(() => gitConnections.require(alice, 'github', 'github.com', old.id), GitConnectionError)
@@ -110,7 +111,7 @@ test('parallel commits never mutate a shared process identity or repository conf
 test('credential helper only returns the selected account token to the exact HTTPS host and path, then cleans up', async () => {
   const provider = gitProvider(), identify = provider.identify
   provider.identify = async () => ({ login: 'bob', identity: record('bob').identity })
-  const connection = gitConnections.set(bob, record('bob'))
+  const connection = gitConnections.set(alice, record('alice'))
   let socket: string | undefined
   try {
     await withGitCredential(connection, providerRemote('git@github.com:owner/repo.git'), async (env, config) => {
@@ -135,7 +136,7 @@ test('credential helper only returns the selected account token to the exact HTT
 test('branch API validates workspace and operates locally without a GitHub connection', async () => {
   const { git } = await repository('branch-api')
   const current = (await git.raw(['symbolic-ref', '--short', 'HEAD'])).trim()
-  const owner = 'branch-owner@example.test'
+  const owner = alice
   const app = express()
   app.use((req, _res, next) => { req.auth = { role: 'owner', email: owner, mustChangePassword: false }; next() })
   app.use(createApiApp())
@@ -152,6 +153,7 @@ test('branch API validates workspace and operates locally without a GitHub conne
     const created = await post({ action: 'create', ref: 'HEAD', name: 'new-branch', workspace: process.env.MEW_WORKSPACE })
     assert.equal(created.status, 200)
     assert.equal((await created.json() as { branch: string }).branch, 'new-branch')
+    gitConnections.remove(owner)
     assert.equal(gitConnections.get(owner), null)
     assert.equal((await post({ action: 'switch', ref: `refs/heads/${current}`, workspace: process.env.MEW_WORKSPACE })).status, 200)
     assert.equal((await git.status()).current, current)
@@ -172,7 +174,7 @@ test('remote progress streams after authentication, finishes only on Git exit an
   const branch = (await git.raw(['symbolic-ref', '--short', 'HEAD'])).trim()
   await git.addRemote('origin', 'https://github.com/example/fixture.git')
   await git.addConfig(`branch.${branch}.remote`, 'origin'); await git.addConfig(`branch.${branch}.merge`, `refs/heads/${branch}`)
-  const owner = 'progress@example.test'
+  const owner = alice
   const app = express()
   app.use((req, _res, next) => { req.auth = { role: 'owner', email: owner, mustChangePassword: false }; next() })
   app.use(createApiApp())
@@ -180,6 +182,7 @@ test('remote progress streams after authentication, finishes only on Git exit an
   const address = server.address(); assert.ok(address && typeof address !== 'string')
   const url = `http://127.0.0.1:${address.port}/git/remote?project=progress-api`
   const request = () => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' }, body: JSON.stringify({ action: 'push', workspace: process.env.MEW_WORKSPACE }) })
+  gitConnections.remove(owner)
   const provider = gitProvider(), identify = provider.identify, originalPath = process.env.PATH
   const bin = path.join(root, 'progress-bin'); fs.mkdirSync(bin)
   fs.writeFileSync(path.join(bin, 'git'), `#!/usr/bin/env node
@@ -213,7 +216,7 @@ if(process.argv.slice(2).includes('push')) {
 
 test('Git actions refresh expired credentials without opening the account panel', async () => {
   const { cwd } = await repository('expired-action')
-  const owner = 'refresh-action@example.test'
+  const owner = alice
   const connection = gitConnections.set(owner, { ...record('alice'), expiresAt: Date.now() - 1, refreshToken: 'refresh-action' })
   const provider = gitProvider(), refresh = provider.refresh
   provider.refresh = async token => {

@@ -17,7 +17,7 @@ import {
   normalizeEmail,
   registerLoginFailure,
   SESSION_TTL_MS,
-  upsertUser,
+  updateOwner,
   userProfile,
   validateAvatarDataUrl,
   validateDisplayName,
@@ -195,7 +195,7 @@ export function createAuthRouter({ prepareFirstOwnerWorkspace = async (email: st
       return
     }
     clearLoginFailures(ip, email)
-    const token = createSession(email)
+    const token = createSession(email, user)
     setSessionCookie(req, res, token)
     res.json({ ok: true, email, role: user.role, mustChangePassword: user.mustChangePassword })
   })
@@ -283,7 +283,9 @@ export function createAuthRouter({ prepareFirstOwnerWorkspace = async (email: st
     const next = { ...stored, displayName: name }
     if (avatar === null) delete next.avatarDataUrl
     else next.avatarDataUrl = avatar
-    upsertUser(session.email, next)
+    if (!updateOwner(session.email, stored, next)) {
+      res.status(409).json({ error: '계정이 변경되었습니다. 다시 로그인하세요.' }); return
+    }
     res.json({ ok: true, profile: userProfile(session.email, next) })
   })
 
@@ -312,14 +314,15 @@ export function createAuthRouter({ prepareFirstOwnerWorkspace = async (email: st
       return
     }
     // passwordChangedAt으로 다른 기기의 기존 세션을 전부 무효화하고, 이 기기는 새 토큰으로 교체
-    upsertUser(session.email, {
-      ...session.user,
-      hash: hashPassword(newPassword),
-      mustChangePassword: false,
-      passwordChangedAt: Date.now(),
-    })
+    const next = {
+      ...session.user, hash: hashPassword(newPassword), mustChangePassword: false,
+      passwordChangedAt: Math.max(Date.now(), session.user.passwordChangedAt + 1),
+    }
+    if (!updateOwner(session.email, session.user, next)) {
+      res.status(409).json({ error: '계정이 변경되었습니다. 다시 로그인하세요.' }); return
+    }
     destroySession(sessionTokenFromRequest(req))
-    const token = createSession(session.email)
+    const token = createSession(session.email, next)
     setSessionCookie(req, res, token)
     res.json({ ok: true })
   })

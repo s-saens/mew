@@ -25,9 +25,9 @@ test('saved tab preview reads account-owned text without starting ACP and discar
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-agent-tab-preview-'))
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-agent-tab-preview-cwd-'))
   const alice = 'preview-alice@example.test', bob = 'preview-bob@example.test'
-  const auth: RequestAuth = { role: 'member', email: alice, mustChangePassword: false }
+  const auth: RequestAuth = { role: 'owner', email: alice, mustChangePassword: false }
   const tokens = [alice, bob].map(email => {
-    upsertUser(email, { hash: '', role: 'member', mustChangePassword: false, createdAt: Date.now(), passwordChangedAt: 0 })
+    upsertUser(email, { hash: '', role: email === alice ? 'owner' : 'member', mustChangePassword: false, createdAt: Date.now(), passwordChangedAt: 0 })
     setFeature(email, 'agent', true)
     return createSession(email)
   })
@@ -62,7 +62,7 @@ test('saved tab preview reads account-owned text without starting ACP and discar
       const response = await request('&email=' + bob + '&runtime=claude&cwd=/other&sessionId=bob')
       assert.equal(response.status, 200)
       assert.deepEqual(await response.json(), { preview: { sessionId: 'alice', start: 4, events: events.slice(4) } })
-      assert.deepEqual(await (await request('', tokens[1])).json(), { preview: { sessionId: 'bob', start: 0, events: [message('user', 'Bob private')] } })
+      assert.equal((await request('', tokens[1])).status, 403)
       assert.equal(spawned.mock.callCount(), 0)
     } finally { spawned.mock.restore(); syncBuiltinESMExports() }
   })

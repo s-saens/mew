@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, randomBytes, randomUUID, createCipheriv, createDecipheriv } from 'node:crypto'
+import { getUser } from './auth.ts'
 import { DATA_DIR, writeFileAtomic } from './dataDir.ts'
 
 export interface GitIdentity { name: string; email: string }
@@ -18,7 +19,11 @@ export class GitConnectionError extends Error {
 export class GitConnections {
   private root: string
   private refreshing = new Map<string, Promise<GitConnection | null>>()
-  constructor(root = path.join(DATA_DIR, 'git-connections')) { this.root = root }
+  private activeOwner: (owner: string) => boolean
+  constructor(root: string, activeOwner = (_owner: string) => true) {
+    this.root = root
+    this.activeOwner = activeOwner
+  }
   private file(owner: string, provider: string, host: string) {
     if (!owner) throw new GitConnectionError('Mew에 로그인하세요.', 403, 'forbidden')
     return path.join(this.root, createHash('sha256').update(JSON.stringify([owner, provider, host])).digest('hex') + '.json')
@@ -35,6 +40,7 @@ export class GitConnections {
     return key
   }
   get(owner: string, provider = 'github', host = 'github.com'): GitConnection | null {
+    if (!this.activeOwner(owner)) return null
     const file = this.file(owner, provider, host)
     let raw: string
     try { raw = fs.readFileSync(file, 'utf8') } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null; throw error }
@@ -78,6 +84,7 @@ export class GitConnections {
     return this.write(owner, { ...value, id: randomUUID() })
   }
   private write(owner: string, record: GitConnection): GitConnection {
+    if (!this.activeOwner(owner)) throw new GitConnectionError('소유자 로그인이 필요합니다.', 403, 'forbidden')
     const file = this.file(owner, record.provider, record.host)
     const key = this.key(true), iv = randomBytes(12)
     const cipher = createCipheriv('aes-256-gcm', key, iv)
@@ -88,7 +95,7 @@ export class GitConnections {
   }
   remove(owner: string, provider = 'github', host = 'github.com') { fs.rmSync(this.file(owner, provider, host), { force: true }) }
 }
-export const gitConnections = new GitConnections()
+export const gitConnections = new GitConnections(path.join(DATA_DIR, 'git-connections'), owner => getUser(owner) !== null)
 
 export function gitIdentityEnv(identity?: GitIdentity): NodeJS.ProcessEnv {
   const env = { ...process.env }

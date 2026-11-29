@@ -1,6 +1,6 @@
 ---
 title: "Agent guidance and context delivery"
-description: "Per-account guidance storage, revision APIs, settings presets, wiki-only descriptions and migration of saved description defaults, and account/project context delivery. Defines direct work on main, retirement of account branch strategies, per-message Build/Deploy authorization and precedence, generated-build suppression, saved-guidance preservation, the Antigravity conversation opt-out, runtime boundaries, and failure handling for interactive and scheduled sessions."
+description: "Stable owner-scoped guidance, migration of installation defaults, revision APIs, settings presets, wiki-only descriptions and migration of saved description defaults, and account/project context delivery. Defines direct work on main, retirement of account branch strategies, per-message Build/Deploy authorization and precedence, generated-build suppression, saved-guidance preservation, the Antigravity conversation opt-out, runtime boundaries, and failure handling for interactive and scheduled sessions."
 updated: "2026-11-29"
 상위파일: "agent-sessions.md"
 ---
@@ -12,6 +12,8 @@ Retry, additional instructions, and automatic project guidance settings in the d
 Per-project queues, independent tabs, the shared CLI, and completion criteria for feature requests follow [feature-based development](../features/terminals-agents-automation/feature-driven-development-and-markdown-documents.md#실행과-복원). The project and Documents connection captured at submission are passed when the supervisor starts.
 
 [Usage and configuration contract](../../../docs/guides/project-setup.md) · [ADR 0155](../history/decisions/0155-mew-project-agent-context.md).
+
+The installation owner keeps the existing account folder. During upgrade, only the original earliest owner can claim unassigned legacy global settings. Selecting a different owner or recovering an ownerless installation does not transfer those files. [Single-owner decision](../decisions/0228-single-owner-workspace.md).
 
 ### Shared source and settings API
 

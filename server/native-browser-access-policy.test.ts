@@ -6,7 +6,7 @@ import path from 'node:path'
 import { once } from 'node:events'
 import express from 'express'
 import { WebSocket } from 'ws'
-import { defaultCapabilities, normalizeFeatureOverrides, type AccessSettings } from '../shared/access-policy.ts'
+import { defaultCapabilities, normalizeFeatureOverrides } from '../shared/access-policy.ts'
 import type { RequestAuth } from './reqAuth.ts'
 
 test('native browser defaults and overrides ignore removed desktop, localhost and legacy browser grants', () => {
@@ -17,55 +17,27 @@ test('native browser defaults and overrides ignore removed desktop, localhost an
   assert.deepEqual(normalizeFeatureOverrides({ browser: false, nativeBrowser: true, portPreview: true }), { nativeBrowser: true })
 })
 
-test('account settings independently grant and revoke the persisted native browser capability', async t => {
+test('the native browser socket rechecks persisted owner permissions', async t => {
   const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-native-browser-access-'))
-  process.env.MEW_DATA_DIR = path.join(temporary, 'data')
-  process.env.MEW_WORKSPACE = path.join(temporary, 'workspace')
-  await fs.mkdir(path.join(process.env.MEW_WORKSPACE, 'docs'), { recursive: true })
-  const { upsertUser } = await import('./auth.ts')
-  const { canUse } = await import('./access-policy.ts')
-  const { createAccessRouter } = await import('./access-routes.ts')
-  const owner = 'owner-native@test', member = 'member-native@test'
-  for (const [email, role] of [[owner, 'owner'], [member, 'member']] as const) upsertUser(email, { role, hash: 'fixture-only', createdAt: 0, passwordChangedAt: 0, mustChangePassword: false })
-  const memberAuth: RequestAuth = { email: member, role: 'member', mustChangePassword: false }
-  let requester: RequestAuth = { email: owner, role: 'owner', mustChangePassword: false }
-  const app = express()
-  app.use(express.json()); app.use((req, _res, next) => { req.auth = requester; next() })
-  app.use('/access', createAccessRouter())
-  const server = app.listen(0, '127.0.0.1'); await once(server, 'listening')
+  process.env.MEW_DATA_DIR = temporary
+  const { setFeature } = await import('./access-policy.ts')
+  const account = 'owner@example.test'
+  const auth: RequestAuth = { email: account, role: 'owner', mustChangePassword: false }
+  const server = express().listen(0, '127.0.0.1'); await once(server, 'listening')
   t.after(async () => { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await fs.rm(temporary, { recursive: true, force: true }) })
   const address = server.address(); assert.ok(address && typeof address !== 'string')
-  const save = (feature: string, enabled: boolean | null, subject = member) => fetch(`http://127.0.0.1:${address.port}/access/feature`, {
-    method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ subject, feature, enabled }),
-  })
-  assert.equal(canUse(memberAuth, 'nativeBrowser'), false)
-  const granted = await save('nativeBrowser', true)
-  assert.equal(granted.status, 200)
-  const row = ((await granted.json()) as AccessSettings).rows.find(item => item.subject === member)!
-  assert.equal(row.capabilities.nativeBrowser, true); assert.equal(row.overrides.nativeBrowser, true)
-  for (const feature of ['agent', 'git'] as const) assert.equal(row.capabilities[feature], false, feature)
-  assert.equal(canUse(memberAuth, 'nativeBrowser'), true)
-  assert.equal(canUse({ ...memberAuth, mustChangePassword: true }, 'nativeBrowser'), false)
-  assert.equal((await save('nativeBrowser', true, 'guest')).status, 400)
-  assert.equal((await save('desktop', true)).status, 400, 'removed desktop permission cannot be granted')
-  assert.equal((await save('nativeBrowser', false)).status, 200)
-  assert.equal(canUse(memberAuth, 'nativeBrowser'), false, 'revoked browser access stays denied')
-  const persisted = JSON.parse(await fs.readFile(path.join(process.env.MEW_DATA_DIR, 'access-policy.json'), 'utf8'))
-  assert.deepEqual(persisted.features[member], { nativeBrowser: false })
-  requester = memberAuth
-  assert.equal((await save('nativeBrowser', true)).status, 403, 'members cannot grant themselves browser access')
-  const { attachDomBrowserWebSocket } = await import('./dom-browser.ts')
-  attachDomBrowserWebSocket(server, () => memberAuth)
   const origin = `http://127.0.0.1:${address.port}`
+  const { attachDomBrowserWebSocket } = await import('./dom-browser.ts')
+  attachDomBrowserWebSocket(server, () => auth)
   const endpoint = origin.replace('http:', 'ws:') + '/api/dom-browser/ws'
+  setFeature(account, 'nativeBrowser', false)
   const denied = new WebSocket(endpoint, { origin }); denied.on('error', () => {})
   const rejection = await once(denied, 'unexpected-response')
-  assert.equal(rejection[1].statusCode, 403, 'the retained DOM socket cannot bypass a denied browser permission')
+  assert.equal(rejection[1].statusCode, 403)
   rejection[1].resume(); denied.terminate()
-  requester = { email: owner, role: 'owner', mustChangePassword: false }
-  await save('nativeBrowser', true)
+  setFeature(account, 'nativeBrowser', true)
   const allowed = new WebSocket(endpoint, { origin }); allowed.on('error', () => {})
   await once(allowed, 'open')
   const revoked = once(allowed, 'close')
-  await save('nativeBrowser', false); await revoked
+  setFeature(account, 'nativeBrowser', false); await revoked
 })

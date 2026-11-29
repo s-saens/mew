@@ -219,7 +219,7 @@ Setup installs npm dependencies, prepares ordinary Google Chrome and Playwright 
 
 Source setup saves the selected Node executable as `MEW_NODE` in `~/.config/mew/config.env`. It uses the configured Node if present, then a compatible Node in the active nvm environment, then a compatible Node on `PATH`. The source launcher puts that executable's directory first on `PATH` for its npm commands and uses the saved executable for the server. Update `MEW_NODE` before removing its Node version. Existing source installations can set an absolute Node path in the same file.
 
-On a fresh installation, open the **private setup link** printed by setup, enter your email, choose a password, and confirm it. Mew creates the administrator and signs you in. Existing installations keep their accounts and show ordinary login. Use **+** in the header to open a project folder, then select a file in the File explorer. [Account setup and recovery](../configuration/accounts.md#first-administrator).
+On a fresh installation, open the **private setup link** printed by setup, enter your email, choose a password, and confirm it. Mew creates the administrator and signs you in. Existing installations use the local owner. Use **+** in the header to open a project folder, then select a file in the File explorer. [Account setup and recovery](../configuration/accounts.md#first-administrator).
 
 For this source installation, after a reboot open Ubuntu or Terminal and start Mew from its installation folder:
 
@@ -236,18 +236,18 @@ Use Mewlink to connect from another browser, or choose Tailscale or Cloudflare T
 
 #### 1. Mewlink
 
-1. Sign in as owner on your local mew. Change any administrator-issued temporary password if required.
+1. Sign in as owner on your local mew. Change any temporary recovery password if required.
 2. Open **Menu → Mewlink → Register device**. Follow the one-time URL, sign in to Mewlink, and choose your username and device name.
 3. Wait for Online and copy the fixed URL, `https://link.mew.run/<username>/<device-name>`.
 4. Open that URL from another PC or phone. It connects without a Mewlink sign-in and shows the host's mew login screen. Sign in with **that computer's local mew email and password**. Connecting browsers need no registration. A valid saved local session can resume on later visits.
 
-Open [Mewlink](https://link.mew.run/) to sign in; a signed-in account enters its private `/{username}` device dashboard. The public [Mew homepage](https://mew.run/) introduces the product. Mewlink sign-in is used for registration, your device list and device removal. To give someone access, create their local mew account and configure its role, features and file permissions; a Mewlink account is not needed for local password sign-in. Application data remains blocked until local sign-in succeeds.
+Sign in to the device address with the local owner account. To share a file with another person, give them a [public viewing link](collaboration.md#public-file-and-folder-links).
 
 To protect your Mewlink account, open your profile in the Mewlink dashboard and find **2단계 인증** (Two-factor authentication). Register a passkey on a supported browser, or scan the QR code in your authenticator app and enter its six-digit code. You can register both and use either at sign-in. Generate and save the one-time recovery codes if you need a way to sign in after losing your authentication device. At your next sign-in, complete this step after your usual email or provider sign-in. Changes to these settings require a recent sign-in.
 
 The host must stay running and online. Networks that block direct connections show an error. Run `./mew remote-access account` to see the registration instructions again. Operators should follow [Central service setup](../../.mew/docs/operations/remote-central.md). Applying this authentication change requires updating local mew and redeploying Mewlink; real external-network validation is separate.
 
-For passwordless access, the visitor can choose **Sign in with Mewlink → Request access** on the device login screen. The owner approves the identity under **Account management → Mewlink account access**, linking it to an existing local user or creating one (member by default). Permissions remain local; remove the identity link to revoke access. The registration account and matching email do not grant access automatically. Local mew and Mewlink must both be updated for this flow; provider sign-in and external-network validation remain separate. See the [remote-access contract](../../.mew/docs/development/remote-access.md#verification-and-remaining-gates).
+For passwordless access, link your verified Mewlink identity from **My account** after signing in to the same connection with your owner password. [Owner identity linking](../configuration/accounts.md#linking-mewlink-to-an-existing-email-account).
 
 #### 2. Tailscale
 
@@ -282,13 +282,13 @@ This creates a public HTTPS entry point; mew's account permissions still apply. 
 
 The server runs on Linux or macOS; Windows uses WSL 2. It needs Node 22.18+ or 24+, with Node 24 recommended. Terminals use tmux and a locally compiled `node-pty`, which is why setup needs Python and a C/C++ toolchain. Docker is optional for Postgres; running the mew app in a container is not currently supported.
 
-Share your mew instance only with people you trust. By default, `manager` and `owner` accounts can run terminals and agents with the server user's OS permissions. Granting those features to another account gives it the same access. Read [Security](../operations/security.md) before making an instance available to others.
+Keep the owner login private. Terminals and agents run with the host OS user’s permissions. Give visitors a read-only file or folder link. [Security](../operations/security.md).
 
 <a id="first-steps"></a>
 
 ## Using mew
 
-Create the first administrator through the private setup link, or sign in with your existing account. Change an administrator-issued temporary password if required.
+Create the first administrator through the private setup link, or sign in with your existing account. Change an temporary recovery password if required.
 
 1. Open a working folder with the header **+**.
 2. Select a Markdown or code file from the file list.
@@ -324,7 +324,7 @@ Open **Git** from the dock to see changed files and commit history. Open a file 
 
 ### Collaboration and sharing
 
-Edit documents together and use comments and mentions. Roles, features, and file permissions control access for other accounts and guests.
+Edit across your signed-in devices, keep document comments, and publish read-only links to files or folders.
 
 [Collaboration and sharing](collaboration.md) · [Security](../operations/security.md).
 
@@ -397,7 +397,7 @@ Mew reuses an existing ordinary Chrome. Chromium follows Mew's pinned Playwright
 ./mew logs                     # Follow the server log
 ./mew update                   # Pull origin/main, install, build, and restart
 ./mew desktop-setup            # Prepare the desktop helper without restarting mew
-./mew users add you@example.com owner
+./mew users list               # Show the owner or recovery candidates
 ```
 
 `./mew update` uses a fast-forward pull.

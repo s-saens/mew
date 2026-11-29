@@ -1,7 +1,7 @@
 ---
 title: "Shared UI contract topics"
-description: "Entry point for focused UI implementation contracts covering foundations, overlays, editors, workspace layout, project navigation, and recovery. Retains the former section anchors for existing links."
-updated: "2026-11-03"
+description: "Entry point for focused UI implementation contracts covering foundations, overlays, owner account settings, editors, workspace layout, project navigation, and recovery. Retains the former section anchors for existing links."
+updated: "2026-11-29"
 상위파일:
   - "../MOC.md"
   - "MOC.md"
@@ -186,9 +186,11 @@ See the [current contract](ui-overlays.md#overlay-dismissal-rules-useoverlaydism
 
 See the [current contract](ui-editor-input.md#focus-based-tab-shortcuts).
 
-## Account management permissions table
+<a id="account-management-permissions-table"></a>
 
-See the [current contract](ui-overlays.md#account-management-permissions-table).
+## Owner account settings
+
+See the [current contract](ui-overlays.md#owner-account-settings).
 
 <a id="하위-프로젝트-탭-진입"></a>
 ## Subproject switching

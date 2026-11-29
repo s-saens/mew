@@ -1,8 +1,8 @@
 ---
 title: "Security operations guidelines"
-description: "Guidelines for sharing Mew: first-administrator bootstrap, roles, current feature permissions, file and Git metadata boundaries, password resets, browser/session revocation, registered projects, server controls, and retention risks. Links server authorization contracts and private vulnerability reporting."
+description: "Owner authentication, terminal and agent privileges, public viewing links, browser revocation and stored account data."
 created: 2026-10-22
-updated: 2026-11-28
+updated: "2026-11-29"
 상위파일: "MOC.md"
 ---
 
@@ -10,56 +10,25 @@ updated: 2026-11-28
 
 Before providing an instance to others, review this document to determine which features to allow and what to expose and retain. The [access model](access-model.md) owns operating locations and ports, [deployment operations](deployment.md) owns checks before and after public exposure, and the [access control contract](../../.mew/docs/development/access-control.md) owns server permission decisions, storage, and real-time revocation.
 
-## Before sharing accounts
-
-Mew supports not only file editing but also running commands on the server through terminals and agents. Allowing server control features such as agents, terminals, and the server file explorer grants access within the server OS user's permissions. These features default to manager and owner, but the owner can also allow individual features for members. **Allow server control features only for people you trust enough to give an SSH account.**
-
-Per-file permissions apply only to the Mew file API. They do not restrict file access through shells or agents. Do not also allow server control features for accounts from which specific files must be hidden. Run public installations as a dedicated, non-administrator OS user with access only to the required projects.
-
 ## Roles
 
-Roles are guest &lt; member &lt; manager &lt; owner and define **feature defaults**. The owner adjusts feature and file permissions for each account and for guests in account management.
-
-| Default features | guest | member | manager | owner |
-| --- | --- | --- | --- | --- |
-| View files and edit contents | Allowed paths only | Allowed | Allowed | Allowed |
-| File creation, deletion, renaming, uploads, and history | Blocked | Allowed | Allowed | Allowed |
-| DB, collaborative editing, and comments | Blocked | Allowed | Allowed | Allowed |
-| Agents, terminals, and localhost app access | Blocked | Blocked | Allowed | Allowed |
-| Server file explorer, Git workbench, system, and scheduled tasks | Blocked | Blocked | Allowed | Allowed |
-| Registered projects, My Projects, managed creation, existing-folder linking, and shared icons | Blocked | Allowed | Allowed | Allowed |
-| Arbitrary server folder/Git operations and subproject/worktree switching | Blocked | Blocked | Allowed | Allowed |
-| Account management and docs settings/import/export | Blocked | Blocked | Blocked | Allowed |
-
-The last row contains administrative features determined by role and cannot be delegated through the feature table. The last owner cannot be demoted or deleted, and users cannot delete their own currently logged-in account. Server control features cannot be enabled for guests. Terminal-based agents require both agent and terminal permissions.
+One Mew installation has one workspace owner. Sign in with the owner's local account from each device. Terminals and agents run with the host OS user's permissions. Anyone using an owner session can operate the owner's tools. Use a separate installation and OS user for another person's development environment.
 
 ### Per-file permissions
 
-Within the file features allowed for an account, apply the most specific rule for each path: inherit, block, read, or edit. Logged-in accounts are allowed access when no rule exists, so they can also read `.env*` unless explicitly restricted. Guests are blocked from all paths until explicitly allowed, and `.env*` is denied even when an allow rule exists. Permissions belong to the local user ID and actual workspace root and cannot be bypassed through aliases or symbolic links.
-
-Authenticated file permissions also apply to `.git`, including repository configuration, hooks, and history. Restrict access where these contain credentials or sensitive data. Guest and public-share access to `.git` remains blocked. The server also checks file permissions for searches, downloads, attachments, and collaboration. Features that handle project-wide data, such as Git and DB administration, are denied if any files within the project have partial restrictions. The general file API blocks access to the server data folder, protected paths, and locations outside the workspace. This block follows the configured data root. If that root contains the fixed managed-project directory, project files beneath `~/.mew/projects` remain available while instance metadata and symlink escapes stay blocked. Even the owner cannot rename or delete protected projects such as the app itself.
-
-The server file explorer is a separate feature intended to provide access across the OS and does not apply workspace file boundaries or blocklists. Documents administration remains owner-only. Registered-project selection and creation/linking are available to signed-in accounts, and change only that account's active project. Adding a folder to Mew makes it discoverable by all signed-in users; My Projects is a personal shortcut list and does not make files private. File rules still determine access to project contents. Specific decisions and exceptions follow the [access control contract](../../.mew/docs/development/access-control.md).
+Workspace file operations validate paths and protect server account data, including through aliases and symbolic links. The server file explorer and shell use the host user's OS permissions. A previous installation's file and feature restrictions for the active owner remain effective. [Access control](../../.mew/docs/development/access-control.md).
 
 ### Git operations and external account connections
 
-Git operations run with the requester's feature and project access permissions and connected external account. Mew's Git connections do not automatically import existing OS credentials or change shared Git settings. Credentials stored under the same OS permissions cannot be isolated from users with shell or server file features. Terminals, general agents, and external clone operations retain the OS execution environment. Connections, storage, and cleanup on account deletion follow the [Git connection contract](../../.mew/docs/development/git-connections.md); operation follows [GitHub login](../guides/projects.md#github-login).
+The owner's GitHub connection keeps its existing account ID, encrypted credentials, and author settings. Retired accounts' credentials stay under their original IDs. [Git connection contract](../../.mew/docs/development/git-connections.md).
 
 ## Guest boundaries
 
-Opening the browser workspace requires login. The server still applies guest rules to unauthenticated file requests. The owner controls these rules under **Account Management → File and Folder Permissions**. Folder permissions are inherited by descendants, so check for separate allow rules on descendants when stopping sharing. File creation, deletion, renaming, history, shell access, DB access, and collaborative editing are not allowed.
-
-Inaccessible projects and files are hidden from the tree and search. presence also provides only paths accessible to the viewing account, and the total active session count and user and device lists are sent only to logged-in users. Public connection IDs are separate from authentication sessions.
-
-Knowing an attachment link still requires read permission for that file. When sharing a document, also allow the required attachment paths. Policy changes are reflected in open connections and the UI but do not retroactively revoke downloaded data or running OS processes. The [access control contract](../../.mew/docs/development/access-control.md) defines server boundaries for attachments, sharing, and revocation.
+Give visitors a [read-only link to a file or folder](../guides/collaboration.md#public-file-and-folder-links). Disabling the link revokes future reads. A visitor can retain a copy already downloaded. Old anonymous workspace file grants no longer authorize direct requests.
 
 ## Mewlink device access
 
-Mewlink manages device registration, listing, and deletion and optionally verifies external identities for Mew login on the host. A device address can be connected to directly without central login, but even files allowed through general guest sharing cannot be opened before local Mew login. Being the device registrant, possessing the random connection value, or having the same email address alone does not grant local user permissions.
-
-New external users require owner approval and are registered as members without passwords upon approval. Existing email users can link to their own accounts using a verified Mewlink identity and a completed password login on the same connection. Linking one's own account does not create a new account or elevate its role. Roles, features, and file permissions belong to the same local user ID. Moving or removing a link revokes previous external access while preserving the existing account, data, and local password.
-
-Direct connections before login expose the host IP and connection resources to visitors. Even with request and concurrent connection limits and unauthenticated connection timeouts, the exposure differs from requiring central login first. Authentication and connection lifetimes, verification, and the scope of production application follow the [remote access contract](../../.mew/docs/development/remote-access.md).
+Sign in to the host with the owner's password or the owner's linked Mewlink identity. Device registration alone grants no workspace access. Other people cannot request or receive a local account from a Mewlink address. [Owner identity linking](../configuration/accounts.md#linking-mewlink-to-an-existing-email-account).
 
 ### Keeping browser logins and revoking access
 
@@ -73,11 +42,7 @@ Reauthentication is required after expiration or security revocation. Connection
 
 ## Authentication
 
-A fresh installation creates its first administrator through a local one-time setup link. The chosen password is permanent. Keep that link private and complete setup before exposing the instance. Initialized installations cannot reopen signup when accounts disappear; use local account recovery and preserve the closure marker. [First-administrator setup](../../.mew/docs/development/first-owner-setup.md) owns capability, expiry, and recovery rules.
-
-Only local email accounts or explicitly linked external identities can log in; there is no public signup. Temporary passwords must be changed at the first password login before work features can be used. Approved external login is a separate authentication method, and editing an external profile does not remove the temporary password change requirement. Changing a password disconnects password sessions on other devices. Authentication state and revocation during active connections follow the [access control contract](../../.mew/docs/development/access-control.md), and Mewlink authentication lifetimes follow the [remote access contract](../../.mew/docs/development/remote-access.md).
-
-An owner can reset another local password account from its account management popup. Resetting invalidates its existing stored browser tokens, including trusted-browser tokens, and issues a temporary password that must be changed at the next password login. Copy and deliver it securely before closing the popup. Roles, file permissions, and approved Mewlink links remain intact; active approved external identity connections are separate and require link revocation if external access must also end. Self-service changes and passwordless-account restrictions follow the [account guide](../configuration/accounts.md) and [reset contract](../../.mew/docs/development/access-control.md#owner-issued-password-resets).
+A fresh installation creates its owner through a private, locally issued setup link. An initialized installation stays closed to enrollment. Password resets revoke previous password sessions and require a new password at next sign-in. See [upgrade and recovery](../configuration/accounts.md#upgrading-an-existing-installation) for ambiguous or missing owner accounts.
 
 ## Agent window
 
@@ -99,7 +64,7 @@ The default listening address is loopback (`127.0.0.1`). Check the exposure scop
 
 - Use Mewlink or an HTTPS proxy, tunnel, or VPN instead of exposing the Mew port directly to the internet.
 - Use HTTPS. The proxy must forward the original Host and whether the request used HTTPS, and relay WebSocket upgrades.
-- Limit accounts and server control permissions. For read-only browser access without an account, share a [public viewing link](../guides/collaboration.md#public-file-and-folder-links).
+- Keep the owner login private. For read-only browser access without an account, share a [public viewing link](../guides/collaboration.md#public-file-and-folder-links).
 - Do not expose the development server externally, because it serves source code and assets before building.
 
 The current distribution does not support running the app in a container. Do not expose it on the assumption that a container isolates shell access. Installation and application of changes follow [native server deployment](../deployment/native.md), and boundaries for each connection type follow the [access model](access-model.md).

@@ -7,8 +7,6 @@ import fs from 'node:fs'
 import { MEWPET_ANIMATIONS, type MewpetSkinCatalog } from '../../shared/mewpet-skins.ts'
 import { THEME_PRESETS } from '../../shared/theme.ts'
 import { createDemoSocketFactory } from './socket.ts'
-import type { AdminUser } from '../api/client.ts'
-import { defaultCapabilities, type AccessSettings } from '../../shared/access-policy.ts'
 
 function write(method: string, body: unknown): RequestInit { return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } }
 async function data(store: DemoWorkspaceStore, path: string, init?: RequestInit) {
@@ -235,106 +233,18 @@ test('profile updates use the real account contract without introducing real cre
   }
 })
 
-test('administrator password resets preserve demo account identity and access without issuing real credentials', async t => {
-  const store = new DemoWorkspaceStore(), other = new DemoWorkspaceStore()
-  t.after(() => { store.close(); other.close() })
-  const subject = 'member@example.test'
-  await data(store, '/api/admin/access/feature', write('PUT', { subject, feature: 'terminal', enabled: true }))
-  await data(store, '/api/admin/access/path', write('PUT', { subject, project: '.workspace', path: 'src', access: 'deny' }))
-  const users = await data(store, '/api/admin/users') as AdminUser[]
-  const settings = await data(store, '/api/admin/access')
-  const permissions = await data(store, '/api/admin/access/path?project=.workspace&path=src')
-  const reset = await data(store, `/api/admin/users/${encodeURIComponent(subject)}/reset-password`, { method: 'POST' })
-  assert.deepEqual(reset, { ok: true, email: subject, tempPassword: 'DEMO-ONLY-NOT-A-PASSWORD' })
-  assert.deepEqual(await data(store, '/api/admin/users'), users.map(user => user.email === subject ? { ...user, mustChangePassword: true } : user))
-  assert.deepEqual(await data(store, '/api/admin/access'), settings)
-  assert.deepEqual(await data(store, '/api/admin/access/path?project=.workspace&path=src'), permissions)
-  assert.deepEqual(await data(other, '/api/admin/users'), users)
-  assert.deepEqual(store.gitWorkingTree().files, [])
-  store.reset()
-  assert.deepEqual(await data(store, '/api/admin/users'), users)
-})
-
-test('demo password resets protect self and passwordless accounts and require an owner POST', async t => {
+test('demo workspace keeps a single owner and rejects former access-management routes', async t => {
   const store = new DemoWorkspaceStore()
   t.after(() => store.close())
-  const current = store.authStatus().email!
-  const users = await data(store, '/api/admin/users') as AdminUser[]
-  const passwordless: AdminUser = { email: 'mewlink@example.test', displayName: 'Mewlink member', role: 'member', hasPassword: false, mustChangePassword: false, createdAt: 0 }
-  store.setState('admin-users', [...users, passwordless])
-  const before = await data(store, '/api/admin/users')
-  for (const [subject, status] of [[current, 400], [passwordless.email, 400], ['missing@example.test', 404]] as const) {
-    const response = await demoFetch(store, `/api/admin/users/${encodeURIComponent(subject)}/reset-password`, { method: 'POST' })
-    assert.equal(response.status, status)
-  }
-  assert.equal((await demoFetch(store, '/api/admin/users/member%40example.test/reset-password')).status, 405)
-  assert.deepEqual(await data(store, '/api/admin/users'), before)
-  const auth = store.authStatus()
-  for (const role of ['manager', 'member', 'guest'] as const) {
-    store.authStatus = () => ({ ...auth, role })
-    assert.equal((await demoFetch(store, '/api/admin/users/member%40example.test/reset-password', { method: 'POST' })).status, 403)
-  }
-  store.authStatus = () => auth
-  assert.deepEqual(await data(store, '/api/admin/users'), before)
-})
-
-test('new demo password accounts can reset passwords in every account role', async t => {
-  const store = new DemoWorkspaceStore()
-  t.after(() => store.close())
-  for (const role of ['member', 'manager', 'owner']) {
-    const email = `new-${role}@example.test`
-    await data(store, '/api/admin/users', write('POST', { email, role }))
-    assert.deepEqual(await data(store, `/api/admin/users/${encodeURIComponent(email)}/reset-password`, { method: 'POST' }), { ok: true, email, tempPassword: 'DEMO-ONLY-NOT-A-PASSWORD' })
-    const user = (await data(store, '/api/admin/users') as AdminUser[]).find(user => user.email === email)!
-    assert.equal(user.role, role)
-    assert.equal(user.hasPassword, true)
-    assert.equal(user.mustChangePassword, true)
-  }
-})
-
-test('demo account feature reset restores role defaults and preserves other accounts and file rules', async t => {
-  const store = new DemoWorkspaceStore()
-  t.after(() => store.close())
-  const users = await data(store, '/api/admin/users') as AdminUser[]
-  const owner = store.authStatus().email!, member = 'member@example.test'
-  for (const [subject, role] of [[member, 'member'], [owner, 'owner'], ['guest', 'guest']] as const) {
-    const otherSubject = subject === member ? owner : member
-    await data(store, '/api/admin/access/feature', write('PUT', { subject, feature: 'filesRead', enabled: false }))
-    await data(store, '/api/admin/access/feature', write('PUT', { subject, feature: 'filesWrite', enabled: false }))
-    await data(store, '/api/admin/access/feature', write('PUT', { subject: otherSubject, feature: 'terminal', enabled: false }))
-    for (const project of ['docs', '.workspace']) await data(store, '/api/admin/access/path', write('PUT', { subject, project, path: '', access: 'deny' }))
-    const before = await data(store, '/api/admin/access') as AccessSettings
-    const rules = store.getState('admin-path-rules', {})
-    const result = await data(store, '/api/admin/access/features/reset', write('POST', { subject })) as AccessSettings
-    const row = result.rows.find(row => row.subject === subject)!
-    assert.deepEqual(row.overrides, {})
-    assert.deepEqual(row.capabilities, defaultCapabilities(role))
-    assert.equal(row.role, role)
-    assert.deepEqual(result.rows.filter(row => row.subject !== subject), before.rows.filter(row => row.subject !== subject))
-    assert.deepEqual(store.getState('admin-path-rules', {}), rules)
-    assert.deepEqual(await data(store, '/api/admin/users'), users)
-    assert.deepEqual(await data(store, '/api/admin/access'), result)
-    assert.deepEqual(await data(store, '/api/admin/access/features/reset', write('POST', { subject })), result)
-  }
-})
-
-test('demo feature reset requires an owner POST and an exact account or guest subject', async t => {
-  const store = new DemoWorkspaceStore()
-  t.after(() => store.close())
-  const subject = 'member@example.test', route = '/api/admin/access/features/reset'
-  await data(store, '/api/admin/access/feature', write('PUT', { subject, feature: 'terminal', enabled: true }))
-  const before = await data(store, '/api/admin/access')
-  assert.equal((await demoFetch(store, route)).status, 405)
-  for (const body of [{}, { subject: null }, { subject: 1 }, { subject: 'missing@example.test' }, { subject: subject.toUpperCase() }, { subject: ` ${subject} ` }]) {
-    assert.equal((await demoFetch(store, route, write('POST', body))).status, 400)
-  }
-  const auth = store.authStatus()
-  for (const role of ['member', 'manager', 'guest'] as const) {
-    store.authStatus = () => ({ ...auth, role })
-    assert.equal((await demoFetch(store, route, write('POST', { subject }))).status, 403)
-  }
-  store.authStatus = () => auth
-  assert.deepEqual(await data(store, '/api/admin/access'), before)
+  const before = await data(store, '/api/auth/me')
+  assert.equal((before as { role: string }).role, 'owner')
+  for (const [method, route] of [
+    ['GET', '/api/admin/users'], ['POST', '/api/admin/users'], ['DELETE', '/api/admin/users/old'],
+    ['PUT', '/api/admin/users/old/role'], ['POST', '/api/admin/users/old/reset-password'],
+    ['GET', '/api/admin/access'], ['PUT', '/api/admin/access/feature'], ['PUT', '/api/admin/access/path'],
+    ['POST', '/api/admin/access/features/reset'], ['POST', '/api/admin/mewlink/requests/old/approve'],
+  ]) assert.equal((await demoFetch(store, route, { method })).status, 501, route)
+  assert.deepEqual(await data(store, '/api/auth/me'), before)
 })
 
 test('the demo pet reuses shipped sprite manifests and fetches only allowlisted public assets', async () => {

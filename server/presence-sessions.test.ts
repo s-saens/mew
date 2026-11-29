@@ -13,8 +13,8 @@ interface Update { type: string; participants: Record<string, string[]>; activeS
 
 test('presence counts browser connections and protects the live identity roster', { timeout: 10_000 }, async (t) => {
   const guest: RequestAuth = { role: 'guest', email: null, mustChangePassword: false }
-  const member: RequestAuth = { role: 'member', email: 'presence-test@example.invalid', mustChangePassword: false }
-  const identities = new Map<string, RequestAuth>([['one', member], ['two', member]])
+  const owner: RequestAuth = { role: 'owner', email: 'presence-test@example.invalid', mustChangePassword: false }
+  const identities = new Map<string, RequestAuth>([['one', owner], ['two', owner]])
   const server = createServer()
   attachPresenceWebSocket(server, { getAuth: req => identities.get(String(req.headers['x-test-client'])) ?? guest })
   server.listen(0, '127.0.0.1')
@@ -42,7 +42,7 @@ test('presence counts browser connections and protects the live identity roster'
     const one = await connect('one')
     const first = (await one.until(m => m.activeSessions?.sessions.length === 1)).activeSessions!
     assert.equal(first.sessions[0].id, first.selfId)
-    assert.equal(first.sessions[0].email, member.email)
+    assert.equal(first.sessions[0].email, owner.email)
     assert.equal(first.sessions[0].browser, 'Safari')
     assert.equal(first.sessions[0].device, 'iPhone')
     assert.equal(first.sessions[0].path, null)
@@ -54,12 +54,12 @@ test('presence counts browser connections and protects the live identity roster'
     const second = (await two.until(m => m.activeSessions?.sessions.length === 2)).activeSessions!
     assert.notEqual(second.selfId, first.selfId)
     await one.until(m => m.activeSessions?.sessions.length === 2)
-    assert.equal(second.sessions.filter(s => s.email === member.email).length, 2)
+    assert.equal(second.sessions.filter(s => s.email === owner.email).length, 2)
     assert.equal(second.sessions.find(s => s.id === second.selfId)?.browser, 'Edge')
 
     two.ws.send(JSON.stringify({ type: 'focus', path: '.workspace:src/example.ts', color: '#123456', workspaceLabel: 'mew', visible: false, email: 'spoof@example.invalid', displayName: 'Spoof', runningAgents: 2 }))
     const focused = (await one.until(m => m.activeSessions?.sessions.some(s => s.path === 'src/example.ts') === true)).activeSessions!.sessions.find(s => s.id === second.selfId)!
-    assert.equal(focused.email, member.email)
+    assert.equal(focused.email, owner.email)
     assert.notEqual(focused.displayName, 'Spoof')
     assert.equal(focused.project, '.workspace')
     assert.equal(focused.workspaceLabel, 'mew')
@@ -80,13 +80,9 @@ test('presence counts browser connections and protects the live identity roster'
     two.ws.send(JSON.stringify({ type: 'focus', path: null, runningAgents: 0 }))
     await one.until(m => m.activeSessions?.sessions.find(s => s.id === second.selfId)?.agents?.running === 0)
 
-    const visitor = await connect('guest')
-    const guestUpdate = await visitor.until(m => m.type === 'participants')
-    assert.equal(guestUpdate.activeSessions, undefined)
-    assert.equal(JSON.stringify(guestUpdate).includes(member.email!), false)
-    assert.equal(guestUpdate.participants['.workspace:src/example.ts'], undefined)
-    const withGuest = (await one.until(m => m.activeSessions?.sessions.length === 3)).activeSessions!
-    assert.equal(withGuest.sessions.filter(s => s.email === null).length, 1)
+    await assert.rejects(connect('guest'), /401/)
+    identities.set('pending', { ...owner, mustChangePassword: true })
+    await assert.rejects(connect('pending'), /401/)
 
     two.ws.send(JSON.stringify({ type: 'focus', path: null, project: 'docs', workspaceLabel: 'other', visible: true }))
     const moved = (await one.until(m => m.activeSessions?.sessions.some(s => s.id === second.selfId && s.workspaceLabel === 'other') === true)).activeSessions!.sessions.find(s => s.id === second.selfId)!
@@ -95,18 +91,10 @@ test('presence counts browser connections and protects the live identity roster'
     assert.equal(moved.visible, true)
 
     // An existing socket loses roster access when its login session is revoked.
+    const disconnected = once(two.ws, 'close')
     identities.delete('two')
     two.ws.send(JSON.stringify({ type: 'focus', path: null }))
-    await two.until(m => m.activeSessions === undefined)
-    await one.until(m => m.activeSessions?.sessions.filter(s => s.email === null).length === 2)
-    identities.set('two', { ...member, mustChangePassword: true })
-    two.ws.send(JSON.stringify({ type: 'focus', path: null, workspaceLabel: 'password' }))
-    await one.until(m => m.activeSessions?.sessions.some(s => s.workspaceLabel === 'password' && s.email === null) === true)
-    assert.equal(two.updates.at(-1)?.activeSessions, undefined)
-
-    visitor.ws.terminate()
-    await one.until(m => m.activeSessions?.sessions.length === 2)
-    two.ws.close()
+    await disconnected
     const remaining = (await one.until(m => m.activeSessions?.sessions.length === 1)).activeSessions!
     assert.equal(remaining.selfId, first.selfId)
     const from = first.sessions[0].connectedAt - 1, to = Date.now() + 120_000
@@ -114,8 +102,8 @@ test('presence counts browser connections and protects the live identity roster'
     const saved = history.records.filter(record => record.id === second.selfId)
     assert.ok(saved.length > 1)
     assert.ok(saved.every(record => record.disconnectedAt !== null))
-    assert.ok(saved.some(record => record.email === member.email))
-    assert.ok(saved.some(record => record.email === null))
+    assert.ok(saved.some(record => record.email === owner.email))
+    assert.ok(saved.every(record => record.email === owner.email))
     assert.equal(JSON.stringify(saved).includes('Spoof'), false)
     one.ws.send('null')
     one.ws.send(JSON.stringify({ type: 'focus', path: '.workspace:alive.md' }))

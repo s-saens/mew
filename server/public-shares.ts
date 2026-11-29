@@ -6,20 +6,18 @@ import { assertNotServerDataPath, DEFAULT_PROJECT, isDeniedSegment, isSecretFile
 import { fileAccess, subtreeAccess } from './access-policy.ts'
 import { getUser } from './auth.ts'
 import type { RequestAuth } from './reqAuth.ts'
-import type { PublicShare, PublicShareFile, PublicShareInfo, PublicShareMode, PublicShareSetting } from '../shared/public-share.ts'
-import type { FileVersion } from '../shared/file-version.ts'
+import type { PublicShare, PublicShareFile, PublicShareInfo } from '../shared/public-share.ts'
 import type { TreeNode } from './tree.ts'
 import { textFileVersion } from './text-file.ts'
-import { noteFileContentChanged } from './fileCatalog.ts'
 import { broadcast } from './presence.ts'
-import { recordChangeIp } from './change-ip.ts'
 
 const STORE = path.join(DATA_DIR, 'public-shares.json')
 const TOKEN = /^[A-Za-z0-9_-]{43}$/
 const MAX_TEXT_BYTES = 10 * 1024 * 1024
 const EXTRA_PRIVATE = new Set(['.git', '.ssh', '.gnupg', '.aws', '.kube', '.npmrc', '.netrc', '.pypirc', '.worktrees'])
 
-interface StoredShare extends Omit<PublicShare, 'url'> {
+interface StoredShare extends Omit<PublicShare, 'url' | 'mode'> {
+  mode: 'view' | 'edit' // Version 1 stores can contain legacy edit grants.
   project: string
   workspace: string
   root: string
@@ -62,8 +60,8 @@ function load(): Store {
 }
 function save(data: Store): void { writeFileAtomic(STORE, JSON.stringify(data, null, 2) + '\n') }
 function external(share: StoredShare): PublicShare {
-  const { id, type, path: relative, mode } = share
-  return { id, type, path: relative, mode, url: `/share/${type}/${id}` }
+  const { id, type, path: relative } = share
+  return { id, type, path: relative, mode: 'view', url: `/share/${type}/${id}` }
 }
 
 /** Public links never follow a project-relative symlink, including intermediate directories. */
@@ -89,44 +87,52 @@ function currentRoot(project: string): { workspace: string; root: string } {
   return { workspace, root }
 }
 
-function manager(auth: RequestAuth): void {
-  if (!auth.email || auth.mustChangePassword || !['owner', 'manager'].includes(auth.role)) throw new PublicShareError('Public link management requires an owner or manager.', 403)
+function requireOwner(auth: RequestAuth) {
+  const owner = auth.email && getUser(auth.email)
+  if (auth.role !== 'owner' || auth.mustChangePassword || !owner || owner.role !== 'owner' || owner.mustChangePassword) {
+    throw new PublicShareError('Public link management requires the owner.', 403)
+  }
+  return owner
 }
-function allowed(auth: RequestAuth, project: string, relative: string, mode: PublicShareMode): boolean {
-  return fileAccess(auth, project, relative).edit && subtreeAccess(auth, project, relative, mode === 'edit', false)
+
+function belongsToOwner(share: StoredShare): boolean {
+  const user = getUser(share.creator)
+  return user?.role === 'owner' && !user.mustChangePassword && user.createdAt === share.creatorCreatedAt
+}
+
+function allowed(auth: RequestAuth, project: string, relative: string, originalMode: StoredShare['mode']): boolean {
+  return fileAccess(auth, project, relative).edit && subtreeAccess(auth, project, relative, originalMode === 'edit', false)
 }
 
 export function getPublicShare(auth: RequestAuth, project: string, input: unknown): PublicShare | null {
-  manager(auth)
+  requireOwner(auth)
   const relative = relativePath(input), { workspace, root } = currentRoot(project)
   if (!fileAccess(auth, project, relative).view) throw new PublicShareError('Access denied.', 403)
-  const share = load().shares.find(item => item.workspace === workspace && item.root === root && item.path === relative)
+  const share = load().shares.find(item => item.workspace === workspace && item.root === root && item.path === relative && belongsToOwner(item))
   return share ? external(share) : null
 }
 
 export function listPublicShares(auth: RequestAuth, project: string): PublicShare[] {
-  manager(auth)
+  requireOwner(auth)
   const { workspace, root } = currentRoot(project)
-  return load().shares.filter(share => share.workspace === workspace && share.root === root && fileAccess(auth, project, share.path).view).map(external)
+  return load().shares.filter(share => share.workspace === workspace && share.root === root && belongsToOwner(share) && fileAccess(auth, project, share.path).view).map(external)
 }
 
 export function setPublicShare(auth: RequestAuth, project: string, input: unknown, mode: unknown): PublicShare | null {
-  manager(auth)
-  if (!['off', 'view', 'edit'].includes(mode as PublicShareSetting)) throw new PublicShareError('Choose a public link permission.')
+  const user = requireOwner(auth)
+  if (mode !== 'off' && mode !== 'view') throw new PublicShareError('Choose a public link permission.')
   const relative = relativePath(input), { workspace, root } = currentRoot(project)
   if (!fileAccess(auth, project, relative).edit) throw new PublicShareError('Access denied.', 403)
-  const data = load(), matches = (share: StoredShare) => share.workspace === workspace && share.root === root && share.path === relative
+  const data = load(), matches = (share: StoredShare) => share.workspace === workspace && share.root === root && share.path === relative && share.creator === auth.email && share.creatorCreatedAt === user.createdAt
   const existing = data.shares.find(matches)
   data.shares = data.shares.filter(share => !matches(share))
   if (mode === 'off') { save(data); broadcast({ type: 'tree' }); return null }
-  if (!allowed(auth, project, relative, mode as PublicShareMode)) throw new PublicShareError('The entire shared scope must allow the selected permission.', 403)
-  const user = getUser(auth.email!)
-  if (!user || user.role !== auth.role || user.mustChangePassword) throw new PublicShareError('Account access changed. Sign in again.', 403)
+  if (!allowed(auth, project, relative, mode)) throw new PublicShareError('The entire shared scope must allow the selected permission.', 403)
   const target = safeTarget(root, relative), stat = fs.statSync(target)
   if (!stat.isFile() && !stat.isDirectory()) throw new PublicShareError('Only files and folders can be shared.')
   // Check the ordinary resolver too, so aliases cannot lift its server data boundary.
   resolveProjectPath(project, relative)
-  const share: StoredShare = { id: existing?.id ?? randomBytes(32).toString('base64url'), type: stat.isDirectory() ? 'd' : 'f', mode: mode as PublicShareMode, path: relative, project, workspace, root, target, creator: auth.email!, creatorCreatedAt: user.createdAt }
+  const share: StoredShare = { id: existing?.id ?? randomBytes(32).toString('base64url'), type: stat.isDirectory() ? 'd' : 'f', mode, path: relative, project, workspace, root, target, creator: auth.email!, creatorCreatedAt: user.createdAt }
   data.shares.push(share)
   save(data)
   broadcast({ type: 'tree' })
@@ -138,9 +144,8 @@ function scope<T>(type: unknown, id: unknown, action: (share: StoredShare, auth:
   const share = load().shares.find(item => item.id === id && item.type === type)
   if (!share) missing()
   try {
-    const user = getUser(share.creator)
-    if (!user || user.createdAt !== share.creatorCreatedAt || !['owner', 'manager'].includes(user.role) || user.mustChangePassword) missing()
-    const auth: RequestAuth = { role: user.role, email: share.creator, mustChangePassword: user.mustChangePassword }
+    if (!belongsToOwner(share)) missing()
+    const auth: RequestAuth = { role: 'owner', email: share.creator, mustChangePassword: false }
     return workspaceContext.run(pathsForWorkspace(share.workspace, share.creator), () => {
       const current = currentRoot(share.project)
       if (current.workspace !== share.workspace || current.root !== share.root || safeTarget(share.root, share.path) !== share.target || !allowed(auth, share.project, share.path, share.mode)) missing()
@@ -154,7 +159,7 @@ function scope<T>(type: unknown, id: unknown, action: (share: StoredShare, auth:
   }
 }
 
-function targetFor(share: StoredShare, auth: RequestAuth, input: unknown): { target: string; relative: string; projectPath: string } {
+function targetFor(share: StoredShare, auth: RequestAuth, input: unknown): { target: string; relative: string } {
   let relative: string
   try { relative = relativePath(input ?? '') } catch { missing() }
   if (share.type === 'f') {
@@ -164,11 +169,11 @@ function targetFor(share: StoredShare, auth: RequestAuth, input: unknown): { tar
   const projectPath = [share.path, relative].filter(Boolean).join('/')
   const target = safeTarget(share.root, projectPath)
   if (share.type === 'd' && !within(share.target, target) || share.type === 'f' && target !== share.target || !fileAccess(auth, share.project, projectPath).view) missing()
-  return { target, relative, projectPath }
+  return { target, relative }
 }
 
 export function publicShareInfo(type: unknown, id: unknown): PublicShareInfo {
-  return scope(type, id, share => ({ name: path.basename(share.target), type: share.type, mode: share.mode }))
+  return scope(type, id, share => ({ name: path.basename(share.target), type: share.type, mode: 'view' }))
 }
 
 export function publicShareTree(type: unknown, id: unknown, input: unknown): TreeNode[] {
@@ -183,14 +188,14 @@ export function publicShareTree(type: unknown, id: unknown, input: unknown): Tre
         const child = targetFor(share, auth, childPath)
         const stat = fs.statSync(child.target)
         if (!stat.isFile() && !stat.isDirectory()) return []
-        return [{ name: entry.name, path: childPath, type: stat.isDirectory() ? 'dir' as const : 'file' as const, editable: share.mode === 'edit' && fileAccess(auth, share.project, child.projectPath).edit, ...(stat.isDirectory() ? { children: [] } : {}) }]
+        return [{ name: entry.name, path: childPath, type: stat.isDirectory() ? 'dir' as const : 'file' as const, editable: false, ...(stat.isDirectory() ? { children: [] } : {}) }]
       } catch { return [] }
     }).sort((a, b) => a.type === b.type ? a.name.localeCompare(b.name) : a.type === 'dir' ? -1 : 1)
   })
 }
 
-function openFile(target: string, write = false): number {
-  const descriptor = fs.openSync(target, (write ? fs.constants.O_RDWR : fs.constants.O_RDONLY) | (fs.constants.O_NOFOLLOW ?? 0))
+function openFile(target: string): number {
+  const descriptor = fs.openSync(target, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
   const stat = fs.fstatSync(descriptor)
   if (!stat.isFile() || stat.size > MAX_TEXT_BYTES) {
     fs.closeSync(descriptor)
@@ -219,30 +224,6 @@ export function readPublicShareFile(type: unknown, id: unknown, input: unknown):
   })
 }
 
-export function writePublicShareFile(type: unknown, id: unknown, input: unknown, content: unknown, baseVersion: unknown, ip?: string): PublicShareFile {
-  if (typeof content !== 'string' || Buffer.byteLength(content) > MAX_TEXT_BYTES || content.includes('\0')) throw new PublicShareError('Invalid file content.')
-  return scope(type, id, (share, auth) => {
-    if (share.mode !== 'edit') throw new PublicShareError('This public link is read-only.', 403)
-    const { target, relative, projectPath } = targetFor(share, auth, input)
-    if (!fileAccess(auth, share.project, projectPath).edit) missing()
-    const descriptor = openFile(target, true)
-    try {
-      const version = textFileVersion(target, fs.fstatSync(descriptor))
-      if (!(baseVersion as FileVersion | undefined)?.tag || (baseVersion as FileVersion).tag !== version.tag) throw new PublicShareError('The file changed. Reload it before saving.', 409, 'file-conflict')
-      decodeText(fs.readFileSync(descriptor))
-      // Recheck the opened inode after reading, before the first write; never create a missing file.
-      if (textFileVersion(target, fs.fstatSync(descriptor)).tag !== version.tag || fs.statSync(target).ino !== fs.fstatSync(descriptor).ino) throw new PublicShareError('The file changed. Reload it before saving.', 409, 'file-conflict')
-      const bytes = Buffer.from(content)
-      let written = 0
-      while (written < bytes.length) written += fs.writeSync(descriptor, bytes, written, bytes.length - written, written)
-      fs.ftruncateSync(descriptor, bytes.length)
-      noteFileContentChanged(share.project, projectPath)
-      if (ip) recordChangeIp(target, ip, content)
-      return { content, version: textFileVersion(target, fs.fstatSync(descriptor)), path: relative, name: path.basename(target) }
-    } finally { fs.closeSync(descriptor) }
-  })
-}
-
 /** The route streams this descriptor, keeping validation and opening in the same synchronous scope. */
 export function openPublicShareRaw(type: unknown, id: unknown, input: unknown): { descriptor: number; name: string; size: number } {
   return scope(type, id, (share, auth) => {
@@ -257,8 +238,8 @@ export function openPublicShareRaw(type: unknown, id: unknown, input: unknown): 
 export function decoratePublicShares(project: string, nodes: TreeNode[]): TreeNode[] {
   try {
     const { workspace, root } = currentRoot(project)
-    const shares = new Map(load().shares.filter(share => share.workspace === workspace && share.root === root).map(share => [share.path, share.mode]))
-    const visit = (entries: TreeNode[]): TreeNode[] => entries.map(node => ({ ...node, ...(shares.has(node.path) ? { publicShare: shares.get(node.path) } : {}), ...(node.children ? { children: visit(node.children) } : {}) }))
+    const sharedPaths = new Set(load().shares.filter(share => share.workspace === workspace && share.root === root && belongsToOwner(share)).map(share => share.path))
+    const visit = (entries: TreeNode[]): TreeNode[] => entries.map(node => ({ ...node, ...(sharedPaths.has(node.path) ? { publicShare: 'view' as const } : {}), ...(node.children ? { children: visit(node.children) } : {}) }))
     return visit(nodes)
   } catch { return nodes }
 }

@@ -1,3 +1,4 @@
+import { getUser } from './auth.ts'
 import { agentSettingsAccount, runWithAgentAccount } from './agent-account-settings.ts'
 // 에이전트 탭에 한 번만 보내는 예약 프롬프트. 브라우저 탭과 감독 프로세스가 모두 꺼져도
 // 실행되어야 하므로, 목록은 DATA_DIR에 저장하고 서버 시작 때 다시 타이머를 건다.
@@ -72,15 +73,24 @@ function validateScope(input: unknown): AgentScheduledPromptScope {
 
 let timer: NodeJS.Timeout | null = null
 let running = false
+function eligible(job: AgentScheduledPrompt): boolean {
+  if (!job.account) return true // Older installation-wide schedules have no account.
+  const user = getUser(job.account)
+  return user?.role === 'owner' && !user.mustChangePassword
+}
 function arm() {
   if (timer) clearTimeout(timer)
-  const next = read().sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0]
-  if (!next) return
-  timer = setTimeout(() => void runDue(), Math.max(0, Date.parse(next.at) - Date.now()))
+  const jobs = read()
+  const next = jobs.filter(eligible).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0]
+  if (!jobs.length) return
+  // A host-side owner recovery can make a dormant schedule eligible again.
+  const delay = next ? Math.max(0, Date.parse(next.at) - Date.now()) : 60_000
+  timer = setTimeout(() => void runDue(), Math.min(delay, 2_147_483_647))
   timer.unref?.()
 }
 async function dispatch(job: AgentScheduledPrompt) {
   const { connectAgentHost } = await import('./agentHost.ts')
+  if (!eligible(job)) throw new AgentScheduledPromptError('예약 소유자 로그인이 필요합니다')
   const client = await connectAgentHost(job.runtime, job.tab, job.cwd, {}, job.sessionId)
   try {
     const wanted = new Set(job.skills)
@@ -99,7 +109,7 @@ async function runDue() {
   if (running) return
   running = true
   try {
-    const jobs = read(); const due = jobs.filter((job) => Date.parse(job.at) <= Date.now())
+    const jobs = read(); const due = jobs.filter((job) => eligible(job) && Date.parse(job.at) <= Date.now())
     const keep = jobs.filter((job) => !due.includes(job))
     for (const job of due) {
       try {

@@ -42,9 +42,9 @@ See changed files and commit history without leaving the workspace. Open a diff,
 
 [Git workflow](docs/guides/projects.md#git-operations-panel)
 
-### Work together, or connect from your phone
+### Connect from your phone and share a document
 
-Edit documents together, leave comments, and share documents with guests. Account roles and file permissions control access. On a phone, switch between the editor and tools with the bottom dock.
+Each server has one owner. Continue editing from another signed-in device, keep document comments, or publish a read-only file or folder link. On a phone, switch between the editor and tools with the bottom dock.
 
 <p>
   <img src="docs/assets/screenshots/mobile.png" width="300" alt="Mew on a phone showing the Atlas Web launch plan and bottom dock">
@@ -127,7 +127,7 @@ Project documentation is maintained in English. Earlier locale-specific guide pa
 - Origin checks protect state-changing requests and browser WebSocket connections. Raw file views use sandboxing or separate origins.
 - Workspace file APIs block access to server account data. Stored GitHub tokens are encrypted and removed when an account is deleted.
 
-Terminal and agent access uses the server user's OS permissions. Read [Security](docs/operations/security.md) before sharing an instance.
+Terminal and agent access uses the server user's OS permissions. Keep owner credentials private. See [Security](docs/operations/security.md) and [upgrading an existing installation](docs/configuration/accounts.md#upgrading-an-existing-installation).
 
 ## Development
 

@@ -25,6 +25,7 @@ export const defaultDemoWorkspaceUi: WorkspaceUiState = {
 export const handleDemoSettings: DemoHttpHandler = ({ store, request, url, body, project }) => {
   const route = url.pathname, method = request.method
   if (route === '/api/auth/me') { requireMethod(request, 'GET'); return demoJson(store.authStatus()) }
+  if (route === '/api/admin/mewlink') { requireMethod(request, 'GET'); return demoJson({ requests: [], links: [] }) }
   if (route === '/api/auth/profile') {
     requireMethod(request, 'PUT')
     const displayName = stringField(body, 'displayName').trim(), avatarDataUrl = body.avatarDataUrl

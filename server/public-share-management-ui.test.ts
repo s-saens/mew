@@ -8,7 +8,7 @@ import { connectTestBrowser } from './test-browser.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
 
-test('public share controls publish, edit, revoke, handle errors and restrict management on desktop and mobile', { timeout: 40_000 }, async () => {
+test('public share controls publish read-only links, revoke, handle errors and restrict management on desktop and mobile', { timeout: 40_000 }, async () => {
   const source = `import React,{useState} from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {I18nProvider,useI18n} from '${root}/src/i18n.tsx';
@@ -78,13 +78,14 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await openSettings('README.md')
     await page.getByRole('radio', { name: 'Not public', exact: true }).waitFor()
     await page.getByRole('radio', { name: 'Not public', exact: true }).isChecked().then(assert.ok)
-    assert.equal(await page.getByRole('radio').count(), 3)
+    assert.equal(await page.getByRole('radio').count(), 2)
     assert.equal(await page.locator('select').count(), 0)
     let release: () => void = () => {}
     holdWrite = new Promise<void>(resolve => { release = resolve })
     await page.getByRole('radio', { name: 'Public viewing', exact: true }).click()
     await page.getByRole('dialog').getAttribute('aria-busy').then(value => assert.equal(value, 'true'))
-    assert.ok(await page.getByRole('radio', { name: 'Allow editing', exact: true }).isDisabled())
+    assert.equal(await page.getByRole('radio', { name: 'Allow editing', exact: true }).count(), 0)
+    assert.ok(await page.getByRole('radio', { name: 'Not public', exact: true }).isDisabled())
     holdWrite = null
     release()
     await row('README.md').locator('[data-public-share="view"]').waitFor()
@@ -95,21 +96,18 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.equal(await page.evaluate('window.copied'), url)
     assert.equal(await page.getByRole('link', { name: 'Open public link' }).getAttribute('href'), url)
     await page.screenshot({ path: '/tmp/mew-public-share-desktop.png' })
-    await page.getByRole('radio', { name: 'Allow editing', exact: true }).click()
-    await row('README.md').locator('[data-public-share="edit"]').waitFor()
-    assert.equal(await page.getByRole('textbox', { name: 'Public link' }).inputValue(), url)
     failWrite = true
     await page.getByRole('radio', { name: 'Not public', exact: true }).click()
     await page.getByRole('alert').waitFor()
-    assert.ok(await page.getByRole('radio', { name: 'Allow editing', exact: true }).isChecked())
-    assert.equal(await row('README.md').locator('[data-public-share="edit"]').count(), 1)
+    assert.ok(await page.getByRole('radio', { name: 'Public viewing', exact: true }).isChecked())
+    assert.equal(await row('README.md').locator('[data-public-share="view"]').count(), 1)
     await page.getByRole('radio', { name: 'Not public', exact: true }).click()
     await row('README.md').locator('[data-public-share]').waitFor({ state: 'detached' })
     assert.equal(await page.getByRole('textbox', { name: 'Public link' }).count(), 0)
     assert.equal(shares.has('README.md'), false)
     await page.getByRole('dialog').press('Escape')
     await page.getByRole('dialog').waitFor({ state: 'detached' })
-    assert.deepEqual(writes, ['view', 'edit', 'off', 'off'])
+    assert.deepEqual(writes, ['view', 'off', 'off'])
 
     failLoad = true
     await openSettings('MOC.md')
@@ -129,8 +127,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       setTimeout(() => el.dispatchEvent(new browserWindow.TouchEvent('touchend', { bubbles: true, touches: [], changedTouches: [touch] })), 600)
     })
     await page.getByRole('menuitem', { name: 'Publish', exact: true }).click()
-    await page.getByRole('radio', { name: 'Allow editing', exact: true }).click()
-    await page.locator('button[data-path="notes"]').locator('..').locator('[data-public-share="edit"]').waitFor()
+    await page.getByRole('radio', { name: 'Public viewing', exact: true }).click()
+    await page.locator('button[data-path="notes"]').locator('..').locator('[data-public-share="view"]').waitFor()
     assert.match(await page.getByRole('textbox', { name: 'Public link' }).inputValue(), /\/share\/d\//)
     const dialog = await page.getByRole('dialog').boundingBox()
     assert.ok(dialog && dialog.x >= 0 && dialog.x + dialog.width <= 390)
@@ -139,13 +137,13 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await row('notes').click()
     assert.equal(await row('notes/child.md').locator('[data-public-share]').count(), 0, 'folder publication does not mark children as explicitly published')
     await page.evaluate('window.fixture.setPages(true)')
-    await page.locator('[data-document-page="notes"] [data-public-share="edit"]').waitFor()
+    await page.locator('[data-document-page="notes"] [data-public-share="view"]').waitFor()
     for (const locale of ['ko', 'ja', 'zh-CN']) {
       await page.evaluate(`window.fixture.setLocale(${JSON.stringify(locale)})`)
       await select('README.md')
       await row('README.md').click({ button: 'right' })
       await page.getByRole('menuitem', { name: locale === 'ko' ? '공개' : '公开', exact: true }).or(page.getByRole('menuitem', { name: '公開', exact: true })).click()
-      assert.equal(await page.getByRole('radio').count(), 3)
+      assert.equal(await page.getByRole('radio').count(), 2)
       await page.getByRole('dialog').press('Escape')
     }
     await page.evaluate("window.fixture.setLocale('en');window.fixture.invalidateBase()")

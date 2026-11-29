@@ -161,7 +161,7 @@ test('authenticated workspace mounts without waiting for the lazy retry deadline
   })
 
   await t.test('expired login and password changes keep their existing gates', async () => {
-    for (const status of [{ ...owner, authenticated: false }, { ...owner, mustChangePassword: true }]) {
+    for (const status of [{ ...owner, authenticated: false }, { ...owner, mustChangePassword: true }, { ...owner, role: 'member' }, { ...owner, role: 'manager' }]) {
       const actual = await fixture()
       try {
         actual.releaseAuth(status)

@@ -152,23 +152,9 @@ import { resetTreeWatchers, watchProjectTree } from './watcher.ts'
 import { measure, measureSync } from './perfMarks.ts'
 import { authOf, requireAuthenticated, requireRole, requireFeature, requireAnyFeature, seesEveryFile } from './reqAuth.ts'
 import { withWorkspaceUiSnapshot } from './workspace-ui-snapshot.ts'
-import { canUse, fileAccess, filterTreeForAccess, subtreeAccess, unrestrictedFiles, accessChanges, removeAccountAccess } from './access-policy.ts'
-import { createAccessRouter } from './access-routes.ts'
-import { updateAccountAccess } from './remote-access-context.ts'
+import { canUse, fileAccess, filterTreeForAccess, subtreeAccess, unrestrictedFiles } from './access-policy.ts'
 import { createMewlinkAdminRouter } from './mewlink-auth-routes.ts'
-import {
-  generateTempPassword,
-  getUser,
-  hashPassword,
-  isAccountRole,
-  isValidEmail,
-  listUsers,
-  normalizeEmail,
-  removeUser,
-  revokeUserSessions,
-  upsertUser,
-  userProfile,
-} from './auth.ts'
+import { listUsers, userProfile } from './auth.ts'
 
 /** tmux 세션은 워크스페이스 루트에서 시작한다 */
 export const tmuxManager = createTmuxManager({ cwd: workspacePaths.root })
@@ -436,7 +422,6 @@ export function createApiApp() {
   app.use('/agent/drawings', createAgentDrawingsRouter())
   app.use(express.json({ limit: '10mb' }))
   app.use('/public-shares', createPublicSharesRouter())
-  app.use('/admin/access', createAccessRouter())
   app.use('/presence/history', createPresenceHistoryRouter())
   app.use((_req, res, next) => { res.setHeader('Cache-Control', 'private, no-store'); next() })
   app.use(filePermissionMiddleware)
@@ -2027,7 +2012,7 @@ export function createApiApp() {
     }
   })
 
-  // 멘션 자동완성용 계정 목록 — 이메일만. /admin/users(owner 전용)와 달리 역할·상태는 주지 않는다
+  // Mentions and task assignees expose only the active owner.
   app.get('/members', requireAuthenticated, (_req, res) => {
     res.json({ members: listUsers().map(({ email }) => email) })
   })
@@ -2230,104 +2215,7 @@ export function createApiApp() {
     }
   })
 
-  app.put('/guest-access', (_req, res) => { res.status(410).json({ error: '파일 권한은 계정 관리에서 설정하세요' }) })
-
   app.use('/admin/mewlink', createMewlinkAdminRouter())
-  app.get('/admin/users', requireRole('owner'), (_req, res) => {
-    res.json(
-      listUsers().map(({ email, record }) => ({
-        email,
-        id: email,
-        displayName: userProfile(email, record).displayName,
-        hasPassword: !!record.hash,
-        role: record.role,
-        mustChangePassword: record.mustChangePassword,
-        createdAt: record.createdAt,
-      })),
-    )
-  })
-
-  app.post('/admin/users', requireRole('owner'), (req, res) => {
-    const { email: rawEmail, role } = req.body as { email?: unknown; role?: unknown }
-    const email = normalizeEmail(rawEmail)
-    if (!isValidEmail(email)) {
-      res.status(400).json({ error: '올바른 이메일을 입력하세요' })
-      return
-    }
-    if (!isAccountRole(role)) {
-      res.status(400).json({ error: '올바른 역할을 선택하세요' })
-      return
-    }
-    if (getUser(email)) {
-      res.status(409).json({ error: '이미 등록된 이메일입니다' })
-      return
-    }
-    const tempPassword = generateTempPassword()
-    const now = Date.now()
-    upsertUser(email, { hash: hashPassword(tempPassword), role, mustChangePassword: true, createdAt: now, passwordChangedAt: now })
-    res.json({ ok: true, email, tempPassword })
-  })
-
-  app.put('/admin/users/:email/role', requireRole('owner'), (req, res) => {
-    const email = normalizeEmail(req.params.email)
-    const { role } = req.body as { role?: unknown }
-    if (!isAccountRole(role)) {
-      res.status(400).json({ error: '올바른 역할을 선택하세요' })
-      return
-    }
-    const user = getUser(email)
-    if (!user) {
-      res.status(404).json({ error: '등록되지 않은 사용자입니다' })
-      return
-    }
-    if (user.role === 'owner' && role !== 'owner' && listUsers().filter(entry => entry.record.role === 'owner').length === 1) {
-      res.status(400).json({ error: '마지막 owner의 역할은 변경할 수 없습니다' }); return
-    }
-    updateAccountAccess(req, () => {
-      upsertUser(email, { ...user, role })
-      accessChanges.emit('change')
-    })
-    res.json({ ok: true })
-  })
-
-  app.post('/admin/users/:accountId/reset-password', requireRole('owner'), (req, res) => {
-    const accountId = normalizeEmail(req.params.accountId), user = getUser(accountId)
-    if (!user) { res.status(404).json({ error: '등록되지 않은 사용자입니다' }); return }
-    if (accountId === authOf(req).email) {
-      res.status(400).json({ error: '현재 로그인한 계정의 비밀번호는 설정에서 변경하세요' }); return
-    }
-    if (!user.hash) {
-      res.status(400).json({ error: '비밀번호로 로그인하는 계정만 초기화할 수 있습니다' }); return
-    }
-    const tempPassword = generateTempPassword()
-    updateAccountAccess(req, () => {
-      upsertUser(accountId, {
-        ...user, hash: hashPassword(tempPassword), mustChangePassword: true,
-        passwordChangedAt: Math.max(Date.now(), user.passwordChangedAt),
-      })
-      revokeUserSessions(accountId)
-      accessChanges.emit('change')
-    })
-    res.setHeader('Cache-Control', 'no-store')
-    res.json({ ok: true, email: accountId, tempPassword })
-  })
-
-  app.delete('/admin/users/:accountId', requireRole('owner'), (req, res) => {
-    const accountId = normalizeEmail(req.params.accountId), user = getUser(accountId)
-    if (!user) { res.status(404).json({ error: '등록되지 않은 사용자입니다' }); return }
-    if (user.role === 'owner' && listUsers().filter(entry => entry.record.role === 'owner').length === 1) {
-      res.status(400).json({ error: '마지막 owner는 삭제할 수 없습니다' }); return
-    }
-    if (accountId === authOf(req).email) {
-      res.status(400).json({ error: '현재 로그인한 계정은 삭제할 수 없습니다' }); return
-    }
-    updateAccountAccess(req, () => {
-      removeAccountAccess(accountId)
-      removeUser(accountId)
-      accessChanges.emit('change')
-    })
-    res.json({ ok: true })
-  })
 
   app.use('/tmux', requireFeature('terminal'), createTmuxRouter(tmuxManager))
   app.use('/agent/commands', createAgentCommandRouter(new AgentCommandStore(tmuxManager)))

@@ -24,9 +24,6 @@ function MewlinkLogin({ onSuccess }: Pick<LoginPageProps, 'onSuccess'>) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const mounted = useRef(false)
-  const latestRequest = useRef(0)
-  const onSuccessRef = useRef(onSuccess)
-  onSuccessRef.current = onSuccess
 
   async function request(method = 'GET', suffix = '') {
     const response = await mewFetch(`/api/auth/mewlink${suffix}`, { method })
@@ -41,7 +38,7 @@ function MewlinkLogin({ onSuccess }: Pick<LoginPageProps, 'onSuccess'>) {
     try {
       await request('POST', '/login')
       const auth = await fetchAuthStatus()
-      if (mounted.current) onSuccessRef.current(auth)
+      if (mounted.current) onSuccess(auth)
     } catch (error) {
       if (mounted.current) setError(error instanceof Error ? error.message : uiText('로그인하지 못했습니다. 다시 시도하세요.'))
     } finally {
@@ -51,64 +48,24 @@ function MewlinkLogin({ onSuccess }: Pick<LoginPageProps, 'onSuccess'>) {
 
   useEffect(() => {
     mounted.current = true
-    const revision = ++latestRequest.current
+    let active = true
     void request().then(result => {
-      if (mounted.current && revision === latestRequest.current) setStatus(result)
+      if (active) setStatus(result)
     }).catch(error => {
-      if (mounted.current && revision === latestRequest.current) setError(error instanceof Error ? error.message : uiText('Mewlink 접근 상태를 확인하지 못했습니다.'))
+      if (active) setError(error instanceof Error ? error.message : uiText('Mewlink 접근 상태를 확인하지 못했습니다.'))
     })
-    return () => { mounted.current = false }
+    return () => { mounted.current = false; active = false }
   }, [])
 
-  useEffect(() => {
-    if (status?.state !== 'pending' || busy) return
-    let active = true
-    let timer: ReturnType<typeof setTimeout>
-    const poll = async () => {
-      try {
-        const result = await request()
-        if (!active || !mounted.current) return
-        setStatus(result)
-        setError('')
-        if (result.state === 'approved') { void enter(); return }
-        if (result.state !== 'pending') return
-      } catch (error) {
-        if (!active || !mounted.current) return
-        setError(error instanceof Error ? error.message : uiText('Mewlink 접근 상태를 확인하지 못했습니다.'))
-      }
-      if (active) timer = setTimeout(() => { void poll() }, 3000)
-    }
-    timer = setTimeout(() => { void poll() }, 3000)
-    return () => { active = false; clearTimeout(timer) }
-  }, [status?.state, busy])
-
-  async function askForAccess() {
-    setBusy(true)
-    setError('')
-    latestRequest.current++
-    try {
-      const result = await request('POST', '/request')
-      if (mounted.current) setStatus(result)
-    } catch (error) {
-      if (mounted.current) setError(error instanceof Error ? error.message : uiText('Mewlink 접근 요청을 보내지 못했습니다.'))
-    } finally {
-      if (mounted.current) setBusy(false)
-    }
-  }
-
   const identity = status?.identity
+  if (identity && status.state !== 'approved') return null
   return <section className="mb-3 border-b border-edge pb-3" aria-label={uiText('Mewlink 계정')}>
     {identity ? <>
       <div className="mb-2 min-w-0 text-sm">
         <div className="break-words font-medium text-ink-bright">{identity.displayName}</div>
         <div className="break-words text-xs text-ink-secondary">{identity.provider}{identity.username ? ` · ${identity.username}` : ''}</div>
       </div>
-      {status.state === 'pending' ? <p role="status" className="text-sm text-ink-secondary">{uiText('관리자 승인 대기 중')}</p>
-        : status.state === 'approved' ? <button type="button" disabled={busy} onClick={() => void enter()} className="w-full rounded bg-accent px-3 py-2 text-sm font-medium text-ink-on-accent hover:bg-accent-strong disabled:opacity-40">{busy ? uiText('로그인 중…') : uiText('Mewlink로 로그인')}</button>
-          : <>
-            {status.state === 'denied' && <p role="status" className="mb-2 text-sm text-ink-secondary">{uiText('접근 요청이 거절됐습니다.')}</p>}
-            <button type="button" disabled={busy} onClick={() => void askForAccess()} className="w-full rounded border border-edge-strong px-3 py-2 text-sm font-medium text-ink hover:bg-surface-raised disabled:opacity-40">{busy ? uiText('요청 중…') : status.state === 'denied' ? uiText('다시 접근 요청') : uiText('접근 요청')}</button>
-          </>}
+      <button type="button" disabled={busy} onClick={() => void enter()} className="w-full rounded bg-accent px-3 py-2 text-sm font-medium text-ink-on-accent hover:bg-accent-strong disabled:opacity-40">{busy ? uiText('로그인 중…') : uiText('Mewlink로 로그인')}</button>
     </> : <button type="button" disabled={busy} onClick={() => {
       setError('')
       try { requestMewlinkLogin() } catch (error) { setError(error instanceof Error ? error.message : uiText('로그인 페이지를 열지 못했습니다')) }
@@ -117,10 +74,6 @@ function MewlinkLogin({ onSuccess }: Pick<LoginPageProps, 'onSuccess'>) {
   </section>
 }
 
-/**
- * 관리자가 준 임시 비밀번호로 처음 로그인하면 서버가 mustChangePassword를
- * 돌려주고, 이때는 비밀번호 변경까지 마쳐야 입장할 수 있다.
- */
 export function LoginPage({ onClose, onSuccess, initialMustChangePassword = false, passwordOnly = false }: LoginPageProps) {
   const { t } = useI18n()
   const [step, setStep] = useState<'credentials' | 'change'>(initialMustChangePassword ? 'change' : 'credentials')
@@ -192,7 +145,7 @@ export function LoginPage({ onClose, onSuccess, initialMustChangePassword = fals
       {step === 'credentials' ? (
         <>
           {!passwordOnly && isRemoteMode() && <MewlinkLogin onSuccess={onSuccess} />}
-          <p className="mb-3 text-sm text-ink-muted">{t('auth.approvedAccountsOnly')}</p>
+          <p className="mb-3 text-sm text-ink-muted">{t('auth.ownerSignIn')}</p>
           <form onSubmit={handleLogin} className="flex flex-col gap-3">
             <input
               type="email"

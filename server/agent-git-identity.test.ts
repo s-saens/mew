@@ -14,9 +14,10 @@ const { agentGitEnv } = await import('./agent-git-identity.ts')
 const { workspaceContext, pathsForWorkspace } = await import('./paths.ts')
 const { AgentSession } = await import('./agentAcp.ts')
 for (const [email, displayName] of [['alice@example.test', 'Alice Profile'], ['bob@example.test', 'Bob Profile']]) {
-  upsertUser(email, { displayName, hash: 'unused-fixture', role: 'owner', mustChangePassword: false, createdAt: 0, passwordChangedAt: 0 })
+  upsertUser(email, { displayName, hash: 'unused-fixture', role: email.startsWith('alice') ? 'owner' : 'member', mustChangePassword: false, createdAt: 0, passwordChangedAt: 0 })
 }
-gitConnections.set('alice@example.test', { provider: 'github', host: 'github.com', login: 'alice', identity: { name: 'Alice GitHub', email: '123+alice@users.noreply.github.com' }, accessToken: 'private-fixture-token' })
+const connectOwner = () => gitConnections.set('alice@example.test', { provider: 'github', host: 'github.com', login: 'alice', identity: { name: 'Alice GitHub', email: '123+alice@users.noreply.github.com' }, accessToken: 'private-fixture-token' })
+connectOwner()
 test.after(() => fs.rmSync(root, { recursive: true, force: true }))
 
 const stub = path.join(root, 'agent.mjs')
@@ -48,8 +49,9 @@ test('ACP child commits as its initiating account and preserves shared Git confi
   git('config', 'user.email', 'os@example.test')
   for (const [email, expected] of [
     ['alice@example.test', 'Alice GitHub|123+alice@users.noreply.github.com'],
-    ['bob@example.test', 'Bob Profile|bob@example.test'],
+    ['alice@example.test', 'Alice Profile|alice@example.test'],
   ]) {
+    if (expected.startsWith('Alice Profile')) gitConnections.remove(email)
     const session = await workspaceContext.run(pathsForWorkspace(root, email), () => AgentSession.start('identity-fixture', {
       cmd: process.execPath, args: [stub], env: { GIT_AUTHOR_NAME: 'Wrong Runtime', GIT_AUTHOR_EMAIL: 'wrong@example.test', GIT_AUTHOR_DATE: '2000-01-01T00:00:00Z' },
     }, cwd))
@@ -58,6 +60,7 @@ test('ACP child commits as its initiating account and preserves shared Git confi
       assert.notEqual(git('log', '-1', '--format=%aI').slice(0, 4), '2000')
     } finally { session.dispose() }
   }
+  connectOwner()
   assert.equal(git('config', 'user.name'), 'OS User')
   assert.equal(git('config', 'user.email'), 'os@example.test')
 })
@@ -84,14 +87,16 @@ new AgentSideConnection(() => ({
   fs.writeFileSync(path.join(home, '.gitconfig'), '[credential]\n\thelper = "!f() { echo username=os; echo password=os-fallback-token; }; f"\n')
   for (const [email, expected] of [
     ['alice@example.test', { ok: true, alice: true, os: false }],
-    ['bob@example.test', { ok: false, alice: false, os: false }],
+    ['alice@example.test', { ok: false, alice: false, os: false }],
   ] as const) {
+    if (!expected.ok) gitConnections.remove(email)
     const report = path.join(root, `${email}-credential.json`)
     const session = await workspaceContext.run(pathsForWorkspace(root, email), () => AgentSession.start('identity-fixture', {
       cmd: process.execPath, args: [fixture], env: { HOME: home, MEW_CREDENTIAL_TEST_REPORT: report },
     }, root))
     try { assert.deepEqual(JSON.parse(fs.readFileSync(report, 'utf8')), expected) } finally { session.dispose() }
   }
+  connectOwner()
 })
 
 test('supervisor inherits account attribution and scoped auth without tokens or mutations to parent env', () => {
@@ -103,10 +108,10 @@ test('supervisor inherits account attribution and scoped auth without tokens or 
   assert.equal(JSON.stringify(env).includes('private-fixture-token'), false)
   assert.equal(base.GIT_AUTHOR_NAME, 'OS User')
   assert.deepEqual(agentGitEnv(base, null), base)
-  assert.throws(() => agentGitEnv(base, 'missing@example.test'), /로그인 계정/)
+  assert.throws(() => agentGitEnv(base, 'bob@example.test'), /로그인 계정/)
 })
 
-test('detached supervisor keeps the initiating identity when another account reconnects', async () => {
+test('detached supervisor keeps the initiating identity when the owner reconnects', async () => {
   process.env.MEW_AGENT_CODEX_CMD = process.execPath
   process.env.MEW_AGENT_CODEX_ARGS = stub
   process.env.MEW_TEST_GIT_REPORT = path.join(root, 'detached-git-auth.json')
@@ -126,7 +131,7 @@ test('detached supervisor keeps the initiating identity when another account rec
   }))
   try {
     await ready
-    const other = await workspaceContext.run(pathsForWorkspace(root, 'bob@example.test'), () => connectAgentHost('codex', 'identity-tab', cwd))
+    const other = await workspaceContext.run(pathsForWorkspace(root, 'alice@example.test'), () => connectAgentHost('codex', 'identity-tab', cwd))
     other.close()
     assert.equal(git('log', '-1', '--format=%an|%ae;%cn|%ce'), 'Alice GitHub|123+alice@users.noreply.github.com;Alice GitHub|123+alice@users.noreply.github.com')
     assert.deepEqual(JSON.parse(fs.readFileSync(process.env.MEW_TEST_GIT_REPORT!, 'utf8')), { alice: true })

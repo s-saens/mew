@@ -6,10 +6,9 @@ import type { MewlinkAccessRequest, MewlinkIdentityLink } from '../shared/mewlin
 import { gitConnections } from './git-connections.ts'
 import { removeReleaseProviderAccount } from './release-providers.ts'
 import { gitProviders } from './git-providers.ts'
-import { sealOwnerSetup, withAccountStorageLock } from './account-storage.ts'
+import { hasExistingInstallationData, readOwnerSetupState, sealOwnerSetup, withAccountStorageLock } from './account-storage.ts'
 
-// 팀 배포(5000) 인증의 SSoT.
-// - 계정·로그인 수단: .data/users.json — 로컬 owner 또는 CLI가 승인하는 계정 디렉터리
+// Local owner authentication. Legacy account records stay in place for offline recovery.
 // - 비밀번호: scrypt (Node 내장, per-user salt, 타이밍 안전 비교)
 // - 세션: 서버측 저장 — 파일에는 토큰의 sha256만 남겨 파일이 유출돼도 세션 위조가 불가능하다
 const USERS_FILE = path.join(DATA_DIR, 'users.json')
@@ -94,18 +93,19 @@ export interface StoredMewlinkRequest extends MewlinkAccessRequest {
 /** Profile, credentials, and approved identities share one atomic transaction boundary. */
 export interface AccountDirectory {
   version: 2
+  ownerId?: string
   accounts: Record<string, LocalAccountRecord>
   passwordCredentials: Record<string, PasswordCredential>
   mewlinkIdentities: Record<string, MewlinkIdentityLink>
   mewlinkRequests: Record<string, StoredMewlinkRequest>
 }
 
-export type MewlinkDirectory = Pick<AccountDirectory, 'mewlinkIdentities' | 'mewlinkRequests'>
-
 interface SessionRecord {
   email: string
   createdAt: number
   expiresAt: number
+  accountCreatedAt?: number
+  passwordChangedAt?: number
   trustedDevice?: {
     id: string
     label: string
@@ -210,6 +210,8 @@ function migrateUsers(value: unknown): AccountDirectory {
       if (!isRecord(account) || account.id !== id || !id || id !== normalizeEmail(id)
         || !isAccountRole(account.role) || !Number.isFinite(account.createdAt) || account.createdAt < 0) return invalid()
     }
+    if (parsed.ownerId !== undefined && (typeof parsed.ownerId !== 'string'
+      || !Object.hasOwn(parsed.accounts, parsed.ownerId) || parsed.accounts[parsed.ownerId].role !== 'owner')) return invalid()
     for (const credential of Object.values(parsed.passwordCredentials)) {
       if (!isRecord(credential) || typeof credential.email !== 'string' || typeof credential.hash !== 'string'
         || typeof credential.mustChangePassword !== 'boolean' || !Number.isFinite(credential.passwordChangedAt)
@@ -261,12 +263,6 @@ export function readAccountDirectory(): AccountDirectory {
   return structuredClone(loadUsers())
 }
 
-/** Authentication checks need only external identities, without copying every avatar or credential. */
-export function readMewlinkDirectory(): MewlinkDirectory {
-  const { mewlinkIdentities, mewlinkRequests } = loadUsers()
-  return structuredClone({ mewlinkIdentities, mewlinkRequests })
-}
-
 /** Mutations are synchronous and save once; failed approvals cannot leave orphan accounts. */
 export function mutateAccountDirectory<T>(update: (directory: AccountDirectory) => T): T {
   return withAccountStorageLock(() => {
@@ -287,9 +283,19 @@ function accountProfile(id: string, record: UserRecord): LocalAccountRecord {
   }
 }
 
+/** Never choose among legacy administrators on behalf of the installation operator. */
+export function activeOwnerId(directory: AccountDirectory): string | null {
+  if (directory.ownerId !== undefined) return directory.ownerId
+  const owners = Object.values(directory.accounts).filter(account => account.role === 'owner')
+  return owners.length === 1 ? owners[0].id : null
+}
+
 export function getUser(accountId: string): UserRecord | null {
   const data = loadUsers(), id = normalizeEmail(accountId)
-  if (!Object.hasOwn(data.accounts, id)) return null
+  return activeOwnerId(data) === id ? userRecord(data, id) : null
+}
+
+function userRecord(data: AccountDirectory, id: string): UserRecord {
   const profile = data.accounts[id], credential = Object.hasOwn(data.passwordCredentials, id) ? data.passwordCredentials[id] : undefined
   return {
     ...profile, role: isAccountRole(profile.role) ? profile.role : 'member',
@@ -340,21 +346,87 @@ export function validateAvatarDataUrl(value: unknown): string | null | undefined
 }
 
 export function listUsers(): { email: string; record: UserRecord }[] {
-  return Object.keys(loadUsers().accounts)
-    .sort()
-    .map((email) => ({ email, record: getUser(email)! }))
+  const data = loadUsers(), email = activeOwnerId(data)
+  return email ? [{ email, record: userRecord(data, email) }] : []
+}
+
+export function ownerMewlinkLinks(data: AccountDirectory, owner: string): MewlinkIdentityLink[] {
+  return Object.values(data.mewlinkIdentities).filter(link => link.accountId === owner)
+}
+
+/** Pin the account and its bindings to the same directory revision for this authentication check. */
+export function readOwnerMewlinkState() {
+  const data = loadUsers(), email = activeOwnerId(data)
+  if (!email) return { owner: null, links: [] }
+  return { owner: { email, record: userRecord(data, email) }, links: structuredClone(ownerMewlinkLinks(data, email)) }
+}
+
+export function createInitialOwner(accountId: string, record: UserRecord): void {
+  mutateAccountDirectory(data => {
+    const state = readOwnerSetupState()
+    if (Object.keys(data.accounts).length || state?.state === 'closed' || (!state && hasExistingInstallationData()) || record.role !== 'owner') {
+      throw new Error('Owner setup is closed. Use the local users CLI for recovery.')
+    }
+    writeUser(data, normalizeEmail(accountId), record)
+  })
+}
+
+/** Restore an ownerless legacy installation locally, leaving its previous accounts inactive. */
+export function recoverMissingOwner(accountId?: string): { email: string; password: string } {
+  return mutateAccountDirectory(data => {
+    if (Object.values(data.accounts).some(account => account.role === 'owner')) throw new Error('This installation already has an owner.')
+    let email: string
+    if (Object.keys(data.accounts).length) {
+      email = normalizeEmail(accountId)
+      if (!isValidEmail(email) || Object.hasOwn(data.accounts, email)) throw new Error('Choose a new email to keep archived accounts separate.')
+    } else {
+      if (readOwnerSetupState()?.state !== 'closed') throw new Error('Use first-owner setup on a fresh installation.')
+      if (accountId !== undefined) throw new Error('Run recover-owner without an email to generate a new login for the missing account directory.')
+      email = `recovery-${crypto.randomUUID()}@mew.invalid`
+    }
+    const password = generateTempPassword(), now = Date.now()
+    writeUser(data, email, { role: 'owner', hash: hashPassword(password), createdAt: now, passwordChangedAt: now, mustChangePassword: true })
+    data.ownerId = email
+    return { email, password }
+  })
+}
+
+export function updateOwner(accountId: string, previous: UserRecord, record: UserRecord): boolean {
+  return mutateAccountDirectory(data => {
+    const id = normalizeEmail(accountId)
+    if (activeOwnerId(data) !== id || record.role !== 'owner') return false
+    const profile = data.accounts[id], password = data.passwordCredentials[id]
+    if (profile.createdAt !== previous.createdAt || profile.displayName !== previous.displayName
+      || profile.avatarDataUrl !== previous.avatarDataUrl || previous.hash !== (password?.hash ?? '')
+      || previous.passwordChangedAt !== (password?.passwordChangedAt ?? 0)) return false
+    writeUser(data, id, record)
+    return true
+  })
+}
+
+function writeUser(data: AccountDirectory, id: string, record: UserRecord) {
+  const previous = Object.hasOwn(data.passwordCredentials, id) ? data.passwordCredentials[id] : undefined
+  data.accounts[id] = accountProfile(id, record)
+  if (record.hash || previous) data.passwordCredentials[id] = {
+    email: previous?.email ?? record.contactEmail ?? id,
+    hash: record.hash, mustChangePassword: record.mustChangePassword,
+    passwordChangedAt: record.passwordChangedAt,
+  }
 }
 
 export function upsertUser(accountId: string, record: UserRecord) {
+  return mutateAccountDirectory(data => writeUser(data, normalizeEmail(accountId), record))
+}
+
+/** The host operator can disambiguate existing owners without moving or deleting anyone's data. */
+export function selectInstallationOwner(accountId: string): void {
   mutateAccountDirectory(data => {
-    const id = normalizeEmail(accountId), previous = Object.hasOwn(data.passwordCredentials, id) ? data.passwordCredentials[id] : undefined
-    data.accounts[id] = accountProfile(id, record)
-    // Role/profile changes cannot turn an identity-only account into a password account.
-    if (record.hash || previous) data.passwordCredentials[id] = {
-      email: previous?.email ?? record.contactEmail ?? id,
-      hash: record.hash, mustChangePassword: record.mustChangePassword,
-      passwordChangedAt: record.passwordChangedAt,
-    }
+    const id = normalizeEmail(accountId)
+    if (!Object.hasOwn(data.accounts, id) || data.accounts[id].role !== 'owner') throw new Error('Select an existing owner account.')
+    const active = activeOwnerId(data)
+    if (active === id) return
+    if (active) throw new Error('This installation already has an owner.')
+    data.ownerId = id
   })
 }
 
@@ -420,12 +492,13 @@ function persistSessions() {
 }
 
 /** 로그인 성공 시 호출 — 원본 토큰은 이 반환값으로 한 번만 노출된다 */
-export function createSession(email: string): string {
+export function createSession(email: string, user = getUser(email)): string {
   ensureSessionsLoaded()
   const token = crypto.randomBytes(32).toString('base64url')
   const now = Date.now()
   sessions.set(tokenHash(token), {
     email: normalizeEmail(email),
+    accountCreatedAt: user?.createdAt ?? -1, passwordChangedAt: user?.passwordChangedAt ?? -1,
     createdAt: now,
     expiresAt: now + SESSION_TTL_MS,
   })
@@ -460,6 +533,7 @@ export function createTrustedDeviceSession(session: AuthenticatedSession, browse
   const token = crypto.randomBytes(32).toString('base64url'), now = Date.now()
   sessions.set(tokenHash(token), {
     email: session.email, createdAt: now, expiresAt: now + TRUSTED_DEVICE_TTL_MS,
+    accountCreatedAt: session.user.createdAt, passwordChangedAt: session.user.passwordChangedAt,
     trustedDevice: {
       id: browserKey, label: validateRemoteDeviceLabel(label)!,
       authenticationMethod: session.authenticationMethod ?? 'password',
@@ -486,7 +560,9 @@ export function getSession(token: string | null, browserKey?: string): Authentic
     return null
   }
   const user = getUser(rec.email)
-  if (!user || rec.createdAt < user.passwordChangedAt || (rec.trustedDevice && rec.trustedDevice.passwordChangedAt !== user.passwordChangedAt)) {
+  if (!user || (rec.accountCreatedAt !== undefined && rec.accountCreatedAt !== user.createdAt)
+    || (rec.passwordChangedAt !== undefined ? rec.passwordChangedAt !== user.passwordChangedAt : rec.createdAt < user.passwordChangedAt)
+    || (rec.trustedDevice && rec.trustedDevice.passwordChangedAt !== user.passwordChangedAt)) {
     sessions.delete(hash)
     persistSessions()
     return null
@@ -495,7 +571,7 @@ export function getSession(token: string | null, browserKey?: string): Authentic
   if (device?.authenticationMethod === 'mewlink') {
     const data = loadUsers()
     const link = device.credentialId && Object.hasOwn(data.mewlinkIdentities, device.credentialId) ? data.mewlinkIdentities[device.credentialId] : null
-    if (!link || link.accountId !== rec.email) {
+    if (!link || link.accountId !== rec.email || ownerMewlinkLinks(data, rec.email).length !== 1) {
       sessions.delete(hash)
       persistSessions()
       return null

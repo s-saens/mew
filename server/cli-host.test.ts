@@ -18,7 +18,7 @@ function authFixture(initial: Record<string, UserRecord> = {}) {
     isValidEmail: email => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),
     generateTempPassword: () => { generated++; return 'temporary-password' },
     hashPassword: () => 'stored-hash',
-    upsertUser: (email, record) => { users.set(email, record) },
+    createInitialOwner: (email, record) => { users.set(email, record) },
   }
   return { auth, users, generated: () => generated }
 }

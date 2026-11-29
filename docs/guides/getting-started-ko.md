@@ -153,9 +153,9 @@ Follow the [current one-command installation instructions](getting-started-en.md
 
 Your computer must stay on, with mew running and an active internet connection. You cannot connect while the computer is off or asleep. Networks that block direct connections display a connection failure. See the [remote access contract](../../.mew/docs/development/remote-access.md#verification-and-remaining-gates) for the scope of verification covering provider-specific logins, external mobile networks, sleep, and network switching.
 
-To allow someone else access, configure an email account and its role, feature permissions, and file permissions in local mew's **Account management**, then share the device address. They can log in with the local account without a Mewlink account.
+Sign in to the device address with the local owner account. To share a file with another person, give them a [public viewing link](collaboration.md#public-file-and-folder-links).
 
-To let someone connect with a Mewlink account without a password, have them click **Log in with Mewlink → Request access** on the device login screen. The owner reviews the request in **Account management → Mewlink account access** and links it to an existing mew user or creates a new user. New users have the member role by default and do not need to create a password. After approval, they connect with the same Mewlink account, and permissions are managed in local mew. To revoke access, unlink the account on the same screen. A matching device registration account or email does not replace approval. Applying this feature requires updating local mew and redeploying Mewlink. [Account linking contract](../../.mew/docs/development/remote-access.md#approved-mewlink-account-login).
+For passwordless access, link your verified Mewlink identity from **My account** after signing in to the same connection with your owner password. [Owner identity linking](../configuration/accounts.md#linking-mewlink-to-an-existing-email-account).
 
 After installation, you can view the registration instructions again with `./mew remote-access account`. To operate the Mewlink central service yourself, follow [Central service installation](../../.mew/docs/operations/remote-central.md).
 
@@ -194,7 +194,7 @@ This configuration creates a public HTTPS entry point. mew's account permissions
 
 The server runs on Linux or macOS; on Windows, use WSL 2. Node 22.18+ or 24+ is required, and Node 24 is recommended. The terminal uses tmux and a locally compiled `node-pty`, so installation requires Python and a C/C++ toolchain. Docker can optionally be used for Postgres, but running the mew app itself in a container is currently unsupported.
 
-Use mew only with people you trust. By default, `manager` and `owner` accounts can run terminals and agents with the server user's OS permissions. Granting this capability to other accounts gives them the same access. Read [security.md](../operations/security.md) before providing an instance to others.
+Keep the owner login private. Terminals and agents run with the host OS user’s permissions. Give visitors a read-only file or folder link. [Security](../operations/security.md).
 
 <a id="first-steps"></a>
 
@@ -236,7 +236,7 @@ View changed files and commit history in **Git** in the dock. Open files to revi
 
 ### Collaboration and sharing
 
-Edit documents together and use comments and mentions. Guest sharing and access by other accounts depend on roles, feature permissions, and file permissions.
+Edit across your signed-in devices, keep document comments, and publish read-only links to files or folders.
 
 [Collaboration, comments, and sharing](collaboration.md) · [Security](../operations/security.md).
 
@@ -286,7 +286,7 @@ Run the following in the mew repository. On Windows, use the Ubuntu terminal.
 ./mew logs                     # 서버 로그 따라가기
 ./mew update                   # origin/main 가져오기, 설치, 빌드, 재시작
 ./mew desktop-setup            # mew를 재시작하지 않고 데스크톱 도우미 준비
-./mew users add you@example.com owner
+./mew users list               # Show the owner or recovery candidates
 ```
 
 `./mew update` uses a fast-forward pull. If you started the app with `./mew start`, you can also check for and install updates from the app menu. For servers managed by systemd or another supervisor, follow the separate [deployment and update procedure](../deployment/native.md).

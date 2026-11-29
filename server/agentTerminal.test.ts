@@ -10,7 +10,7 @@ process.env.MEW_DATA_DIR = fixtureDir
 const { upsertUser } = await import('./auth.ts')
 const { agentTerminalSessionName, isShellTerminal, startAgentTerminal, stopAgentTerminal, terminalBackends } = await import('./agentTerminal.ts')
 for (const email of ['owner', 'member', 'other']) {
-  upsertUser(email, { displayName: email, hash: 'unused', role: 'owner', mustChangePassword: false, createdAt: 0, passwordChangedAt: 0 })
+  upsertUser(email, { displayName: email, hash: 'unused', role: email === 'owner' ? 'owner' : 'member', mustChangePassword: false, createdAt: 0, passwordChangedAt: 0 })
 }
 test.after(() => fs.rmSync(fixtureDir, { recursive: true, force: true }))
 
@@ -89,15 +89,16 @@ test('Antigravity ACP 전환은 기존 terminal 프로세스를 종료하지 않
 test('explicit terminal identity separates the same tab across accounts, logical projects and working roots', async () => {
   const fake = fakeTmux()
   const main = { account: 'owner', projectPath: '/project', workspacePath: '/project' }
-  const identities = [main, { ...main, account: 'member' }, { ...main, projectPath: '/other-project' }, { ...main, workspacePath: '/worktree' }]
+  await assert.rejects(startAgentTerminal(fake.manager, 'tmux', 'same-tab', '/shared-cwd', { ...main, account: 'member' }), /로그인 계정/)
+  const identities = [main, { ...main, projectPath: '/other-project' }, { ...main, workspacePath: '/worktree' }]
   const sessions = await Promise.all(identities.map(identity => startAgentTerminal(fake.manager, 'tmux', 'same-tab', '/shared-cwd', identity)))
   assert.equal(new Set(sessions.map(value => value.session)).size, identities.length)
   assert.ok(!sessions.some(value => value.session === agentTerminalSessionName('tmux', 'same-tab')), 'legacy terminal names remain separate')
   await startAgentTerminal(fake.manager, 'tmux', 'same-tab', '/shared-cwd', main)
   assert.equal(fake.runs.length, identities.length, 'reconnect within the same root reuses its terminal')
   assert.ok(fake.runs.every(run => !run.command.includes('owner') && !run.command.includes('member')), 'bootstrap command does not expose account credentials')
-  await stopAgentTerminal(fake.manager, 'tmux', 'same-tab', identities[3])
-  assert.deepEqual(fake.kills, [sessions[3].session])
+  await stopAgentTerminal(fake.manager, 'tmux', 'same-tab', identities[2])
+  assert.deepEqual(fake.kills, [sessions[2].session])
   assert.equal(fake.sessions.length, identities.length - 1)
 })
 
@@ -123,7 +124,7 @@ test('new single-project terminals retain their execution across modes and old a
 test('direct shell uses scoped identities without touching tmux', { skip: process.platform === 'win32' }, async () => {
   const fake = fakeTmux()
   const scope = { account: 'owner', projectPath: '/project', workspacePath: '/project' }
-  const other = { ...scope, account: 'other' }
+  const other = { ...scope, projectPath: '/other-project' }
   const first = await startAgentTerminal(fake.manager, 'shell', 'direct-tab', process.cwd(), scope)
   const repeat = await startAgentTerminal(fake.manager, 'shell', 'direct-tab', process.cwd(), scope)
   const second = await startAgentTerminal(fake.manager, 'shell', 'direct-tab', process.cwd(), other)

@@ -9,6 +9,7 @@ import type { AccountRole } from './auth.ts'
 import { sessionFromRequest } from './authRoutes.ts'
 import { remoteTransport, remoteUiRequest } from './remote-access-context.ts'
 import { canUse, fileAccess, unrestrictedFiles } from './access-policy.ts'
+import { publicShareRequest } from '../shared/remote-access.ts'
 import type { Feature } from '../shared/access-policy.ts'
 
 export type Role = AccountRole | 'guest'
@@ -41,16 +42,27 @@ export function authOf(req: express.Request): RequestAuth {
 /** HTTP 미들웨어·WS authorize 공용 — 세션 쿠키를 role/이메일로 해석한다 (SSoT) */
 export function resolveAuth(req: IncomingMessage): RequestAuth {
   const session = sessionFromRequest(req)
-  if (!session) return { role: 'guest', email: null, mustChangePassword: false }
+  if (session?.user.role !== 'owner') return { role: 'guest', email: null, mustChangePassword: false }
   return { role: session.user.role, email: session.email, mustChangePassword: session.user.mustChangePassword }
 }
 
-/** 팀 서버(5000) 전용 — 매 요청에 req.auth를 채운다. 임시 비밀번호 미변경 상태는 전면 차단(§2). */
+/** The auth router handles enrollment and login before workspace admission. */
 export function attachAuthContext(req: express.Request, res: express.Response, next: express.NextFunction) {
   const auth = resolveAuth(req)
-  if (auth.mustChangePassword && !(remoteTransport(req) && remoteUiRequest(req.method, req.originalUrl))) {
+  const remoteBootstrap = remoteUiRequest(req.method, req.originalUrl) && remoteTransport(req)
+  if (auth.mustChangePassword && !remoteBootstrap) {
+    res.setHeader('Cache-Control', 'no-store')
     res.status(403).json({ error: '임시 비밀번호를 먼저 변경해야 합니다', code: 'must-change-password' })
     return
+  }
+  if (auth.role !== 'owner') {
+    const path = req.originalUrl.split('?')[0]
+    const skinRead = ['GET', 'HEAD'].includes(req.method) && /^\/api\/mewpet\/skins(?:\/[\w-]+\/[\w-]+)?\/?$/.test(path)
+    if (!publicShareRequest(req.method, path) && !skinRead && !remoteBootstrap) {
+      res.setHeader('Cache-Control', 'no-store')
+      res.status(403).json({ error: '소유자 로그인이 필요합니다' })
+      return
+    }
   }
   req.auth = auth
   next()

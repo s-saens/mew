@@ -3,7 +3,7 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { DATA_DIR } from './dataDir.ts'
-import { listUsers, normalizeEmail } from './auth.ts'
+import { activeOwnerId, normalizeEmail, readAccountDirectory } from './auth.ts'
 import { workspaceContext } from './paths.ts'
 
 const accountContext = new AsyncLocalStorage<string | null>()
@@ -41,10 +41,15 @@ export function agentSettingsPath(file: AgentSettingsFile, account = agentSettin
     fs.mkdirSync(root, { recursive: true, mode: 0o700 })
     const temporary = fs.mkdtempSync(path.join(root, '.seed-'))
     try {
-      const owner = listUsers().filter(user => user.record.role === 'owner')
-        .sort((a, b) => a.record.createdAt - b.record.createdAt || a.email.localeCompare(b.email))[0]?.email
+      const accounts = readAccountDirectory()
+      const owner = activeOwnerId(accounts)
       const claim = path.join(root, '.legacy-owner')
-      if (email === owner) {
+      // An operator's choice among old owners, or recovery from an ownerless install,
+      // must never grant someone else the old installation-wide settings.
+      const previousOwners = Object.values(accounts.accounts).filter(record => record.role === 'owner')
+        .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
+      const canClaim = previousOwners[0]?.id === email && (!accounts.ownerId || previousOwners.length > 1)
+      if (email === owner && canClaim) {
         try { fs.writeFileSync(claim, email, { flag: 'wx', mode: 0o600 }) }
         catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error }
       }

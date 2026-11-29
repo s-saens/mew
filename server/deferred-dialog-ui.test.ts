@@ -12,9 +12,9 @@ test('deferred dialogs show a dismissible shell before imports and commit ready 
 import {I18nProvider,useI18n} from '${root}/src/i18n.tsx';
 import {deferredDialog} from '${root}/src/components/deferred-dialog.tsx';
 import {DialogFrame} from '@mew/ui';
-const gates={};window.loads={settings:0,account:0,admin:0};
-const titles={settings:'settings.title',account:'settings.myAccount',admin:'admin.title'};
-const sizes={settings:'settings',account:'default',admin:'settings'};
+const gates={};window.loads={settings:0,account:0,browser:0};
+const titles={settings:'settings.title',account:'settings.myAccount',browser:'header.browser'};
+const sizes={settings:'settings',account:'default',browser:'settings'};
 function Ready({kind,label,onClose}){const {t}=useI18n();return <DialogFrame labelledBy="ready-title" size={sizes[kind]} onClose={onClose} className="flex max-w-[740px] flex-col"><h2 id="ready-title">{t(titles[kind])}</h2><p data-ready>{label}</p><button onClick={onClose}>Close ready</button></DialogFrame>}
 const dialogs=Object.fromEntries(Object.keys(titles).map(kind=>[kind,deferredDialog(()=>{window.loads[kind]++;return new Promise((resolve,reject)=>gates[kind]={resolve,reject})},{title:t=>t(titles[kind]),size:sizes[kind],className:'flex max-w-[740px] flex-col',overlayClassName:kind==='settings'?'z-[var(--layer-settings)]':undefined})]));
 window.finishModule=kind=>gates[kind].resolve({default:Ready});
@@ -27,7 +27,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   const css = compiler.build([...new Set(content.match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))]) + await fs.readFile(path.join(root, 'packages/ui/src/loading-indicator.css'), 'utf8')
   const browser = await connectTestBrowser()
   t.after(() => browser.close())
-  for (const width of [390, 1100]) for (const kind of ['settings', 'account', 'admin']) {
+  for (const width of [390, 1100]) for (const kind of ['settings', 'account', 'browser']) {
     const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: width === 390 })
     page.setDefaultTimeout(4000)
     const errors: string[] = []
@@ -46,7 +46,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     `)
     await page.route('http://mew-deferred-dialog.test/**', route => route.fulfill({ contentType: 'text/html', body: `<!doctype html><html class="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><div id="root"></div><script>${bundle.output.find(item => item.type === 'chunk')!.code}</script></html>` }))
     await page.goto('http://mew-deferred-dialog.test/')
-    assert.deepEqual(await page.evaluate('window.loads'), { settings: 0, account: 0, admin: 0 }, 'closed dialogs do not download their code')
+    assert.deepEqual(await page.evaluate('window.loads'), { settings: 0, account: 0, browser: 0 }, 'closed dialogs do not download their code')
     const trigger = page.getByRole('button', { name: kind, exact: true })
     await trigger.click()
     const dialog = page.getByRole('dialog')
@@ -65,12 +65,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.evaluate(`window.finishModule('${kind}')`)
       assert.equal(await dialog.count(), 0, 'late imports do not reopen dismissed dialogs')
       await trigger.click()
-    } else if (kind === 'admin') {
+    } else if (kind === 'browser') {
       await page.evaluate(`window.failModule('${kind}')`)
       await dialog.getByRole('alert').waitFor()
       assert.equal(await page.getByRole('textbox', { name: 'Existing draft' }).inputValue(), 'Unsaved work')
       await dialog.getByRole('button', { name: 'Retry', exact: true }).click()
-      await page.waitForFunction('window.loads.admin === 2')
+      await page.waitForFunction('window.loads.browser === 2')
       await page.evaluate(`window.finishModule('${kind}')`)
     } else {
       await page.evaluate('window.setLocale("ko")')
@@ -85,7 +85,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await trigger.click()
     await dialog.locator('[data-ready]').waitFor()
     assert.equal(await page.evaluate('window.openSnapshots.at(-1)'), true, 'prepared public code renders in the first warm commit')
-    assert.equal(await page.evaluate(`window.loads.${kind}`), kind === 'admin' ? 2 : 1)
+    assert.equal(await page.evaluate(`window.loads.${kind}`), kind === 'browser' ? 2 : 1)
     await dialog.getByRole('button', { name: 'Close ready' }).click()
     assert.equal(await page.getByRole('textbox', { name: 'Existing draft' }).inputValue(), 'Unsaved work')
     assert.deepEqual(errors, [])

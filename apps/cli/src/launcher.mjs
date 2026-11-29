@@ -133,7 +133,7 @@ export async function runHost(runtime, options, { log = options.installer ? cons
       if (reopening && pendingSetupRequests > 0) pendingSetupRequests--
       clearTimeout(timeout)
       if (!reopening) {
-        log(`워크스페이스: ${options.workspace}\nmew: ${message.url}\n외부 접속: 계정 관리 → 원격 접속 → 기기 등록\n종료: Ctrl+C`)
+        log(`워크스페이스: ${options.workspace}\nmew: ${message.url}\n외부 접속: 메뉴 → Mewlink → 기기 등록\n종료: Ctrl+C`)
         if (message.setupUrl) log('Create the administrator account in the browser opened by Mew. Relaunch Mew if the private setup page was closed.')
       }
       if (options.installer) output.write(`MEW_INSTALLER_READY ${JSON.stringify({ url: browserUrl })}\n`)

@@ -1,14 +1,16 @@
 ---
 title: "Per-account Git connections and execution"
 created: 2026-09-29
-updated: "2026-11-17"
-description: "Per-account GitHub authorization and OAuth workflow scope, encrypted storage, and Git command boundaries across the Git panel, terminals, and agents. Covers credentials, author identity, incidental commits, managed cloning, and local-ref attribution."
+updated: "2026-11-29"
+description: "Owner-scoped GitHub authorization and OAuth workflow scope, encrypted storage, and Git command boundaries across the Git panel, terminals, and agents. Covers credentials, author identity, incidental commits, managed cloning, and local-ref attribution."
 상위파일: "MOC.md"
 ---
 
 [Usage](../../../docs/guides/projects.md#github-login) · [Decision 0179](../history/decisions/0179-mew-account-git-connections.md) · [Decision 0181](../decisions/0181-account-shell-git-credentials.md)
 
 ## Ownership and storage
+
+The active owner keeps the same local ID, credential store, and commit identity after an upgrade. Inactive accounts' connections remain separate. [Single-owner migration](../decisions/0228-single-owner-workspace.md).
 
 - Git connections are scoped by Mew email, provider ID, and host. They are not migrated from existing `gh` authentication, environment tokens, or SSH keys. Accounts remain disconnected until their first connection, after which connections persist across server restarts and Mew logins.
 - The provider contract in `server/git-providers.ts` owns device authorization initiation, polling, token refresh, account verification, host/repository path validation, and the Git authentication username. The initial implementation is github.com. GitLab and Enterprise are not yet registered and require adding providers and their UI/authentication flows.

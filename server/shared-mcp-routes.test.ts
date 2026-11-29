@@ -53,6 +53,9 @@ test('MCP routes require an owner for shared connection control and recheck live
   upsertUser(owner, { ...record, role: 'manager' })
   assert.equal(authorize!(), false, 'losing the owner role revokes pending authorization')
   upsertUser(owner, record)
+  assert.equal(authorize!(), false, 'retiring an account invalidates its former session')
+  token = createSession(owner)
+  assert.equal((await request('/connect', { name: 'cloudflare' })).status, 202)
   assert.equal(authorize!(), true)
   setFeature(owner, 'agent', false)
   assert.equal(authorize!(), false)
@@ -79,7 +82,7 @@ test('MCP routes require an owner for shared connection control and recheck live
   assert.deepEqual(await invalid.json(), { error: 'MCP 이름을 확인하세요.' })
 })
 
-test('agent-enabled nonowners can read status without login streams and cannot control shared connections', async t => {
+test('legacy nonowner grants cannot read status or control shared connections', async t => {
   const email = 'mcp-status@example.test'
   const record = { role: 'member' as const, hash: '', createdAt: Date.now(), passwordChangedAt: 0, mustChangePassword: false }
   upsertUser(email, record)
@@ -107,9 +110,8 @@ test('agent-enabled nonowners can read status without login streams and cannot c
   for (const role of ['member', 'manager'] as const) {
     upsertUser(email, { ...record, role })
     const status = await fetch(`${base}/status?name=remote&owner=another-owner`, { headers })
-    assert.equal(status.status, 200)
-    assert.deepEqual(await status.json(), { name: 'remote', status: 'needs_auth' })
-    assert.deepEqual(calls.at(-1), ['status', email, 'remote'])
+    assert.equal(status.status, 403)
+    assert.doesNotMatch(await status.text(), /private-owner-login/)
     for (const action of ['connect', 'cancel', 'disconnect', 'authorize-url', 'callback']) {
       const denied = await fetch(`${base}/${action}`, { method: 'POST', headers, body: JSON.stringify({ name: 'remote', callbackUrl: 'http://127.0.0.1/cb?code=1&state=2' }) })
       assert.equal(denied.status, 403)
@@ -117,7 +119,7 @@ test('agent-enabled nonowners can read status without login streams and cannot c
   }
   setFeature(email, 'agent', false)
   assert.equal((await fetch(`${base}/status?name=remote`, { headers })).status, 403)
-  assert.equal(calls.length, 2)
+  assert.equal(calls.length, 0)
 })
 
 test('owner can start browser OAuth, fetch authorize URL with no-store, and submit callback', async t => {

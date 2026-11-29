@@ -9,6 +9,7 @@ import { useI18n } from '../i18n'
 import { requestMewlinkLogout } from '../utils/remote-app'
 import { AccountProfileForm } from './account-profile-form'
 import { MewlinkAccountConnection } from './mewlink-account-connection'
+import { MewlinkAccessSettings } from './mewlink-access-settings'
 
 const PASSWORD_MIN_LENGTH = 10
 
@@ -28,6 +29,8 @@ export function AccountSettingsModal({ email, displayName, avatarDataUrl, hasPas
   useUiLocale()
   const { t } = useI18n()
   const titleId = useId()
+  const [linkRevision, setLinkRevision] = useState(0)
+  const linksChanged = () => setLinkRevision(value => value + 1)
   const [loggingOut, setLoggingOut] = useState(false)
 
   async function handleLogout() {
@@ -50,7 +53,8 @@ export function AccountSettingsModal({ email, displayName, avatarDataUrl, hasPas
       </header>
       <div className="min-h-0 overflow-y-auto p-3">
         <AccountProfileForm email={email} displayName={displayName} avatarDataUrl={avatarDataUrl} hasPassword={hasPassword} onProfileChanged={onProfileChanged} />
-        <MewlinkAccountConnection email={email} authenticationMethod={authenticationMethod} />
+        <MewlinkAccountConnection email={email} authenticationMethod={authenticationMethod} revision={linkRevision} onLinked={linksChanged} />
+        <MewlinkAccessSettings email={email} revision={linkRevision} onUnlinked={linksChanged} />
         {hasPassword && <PasswordForm />}
       </div>
       <footer className="flex shrink-0 justify-end border-t border-edge px-3 py-2">

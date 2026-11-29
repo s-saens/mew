@@ -429,7 +429,7 @@ mew — a browser workspace for a folder on your machine
   ./mew update          fast-forward origin/main, rebuild, restart
   ./mew status          what is running, and where things live
   ./mew logs            follow the log (ctrl-c to stop)
-  ./mew users <args>    accounts: setup | add <email> [owner|manager|member] | list | role | reset | remove
+  ./mew users <args>    owner: setup --json | list | reset <owner-email> | select-owner <existing-owner-id> | recover-owner [new-email] | unlink-mewlink <owner-link-id>
 EOF
 }
 

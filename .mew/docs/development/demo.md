@@ -1,8 +1,8 @@
 ---
 title: "Browser demo using the shared UI"
-description: "Defines the browser demo using Mew's shared UI, build-time public main file catalog, lazy body loading, size budgets, virtual projects, host fixtures, and in-memory memo tabs. Covers transport/CSP boundaries, removed Android and member-chat fixtures, automated checks, and request-authorized build/deployment and separate server lifecycle procedures."
+description: "Defines the browser demo using Mew's shared UI, build-time public main file catalog, lazy body loading, size budgets, virtual projects, the visitor’s owner profile, host fixtures, and in-memory memo tabs. Covers transport/CSP boundaries, removed Android and member-chat fixtures, automated checks, and request-authorized build/deployment and separate server lifecycle procedures."
 created: "2026-10-19"
-updated: "2026-11-25"
+updated: "2026-11-29"
 ---
 
 # Browser demo using the shared UI
@@ -38,7 +38,7 @@ The demo is a separate entry point for trying Mew without logging in or running 
 | System resources | Dummy CPU, memory, GPU, temperature, and process values, with graphs that change over time |
 | Scheduled tasks | Editing, adding, and deleting example schedules and prompts, execution history, and in-memory state changes from the virtual terminal and scheduled prompts |
 | Updates and commands | Dummy versions, completion status, and execution logs; simulates command buttons and agent runtime installation, removal, and logout |
-| Account management and Mewlink | Changing example account, feature, and file permissions; approving, rejecting, and disconnecting example access requests; changing device registration status |
+| Owner profile and Mewlink | Edits the visitor’s in-memory name and avatar and simulates device registration |
 | Debugger | Virtual stacks, variables, watch expressions, breakpoints, stepping, continue, and pause; in-memory settings storage |
 
 The file list and original content are generated from a pinned Mew commit and contain no actual user accounts or credentials. Agent responses and terminal commands do not connect to external models or CLIs. APIs and sockets that are not implemented fail explicitly and do not fall back to the actual server.
@@ -53,7 +53,7 @@ Managed folders are virtual paths beneath `/demo/mew-playground/.mew/projects/<n
 
 ### Scope of host feature demos
 
-`http-host.ts` and `host-fixtures.ts` own dummy responses for system resources, scheduling, updates, and device registration. `http-admin.ts` and `http-debugger.ts` own virtual admin and debugger state. Execution results use Demo and simulation labels. They do not run actual processes at scheduled times or change the OS, crontab, accounts, firewall, or installation state. Permission edits in the admin screen apply only to example account state, while demo visitors retain access to try all features.
+`http-host.ts` and `host-fixtures.ts` own the simulated system resources, schedules, updates, and device registration. `http-debugger.ts` owns debugger state. Each visitor uses one simulated owner profile. The demo rejects former user administration, permission editing, and access approval requests.
 
 `desktop.ts` draws screens with Canvas and applies input from the shared `desktopInput` to local notes and pointers. It does not use actual screen capture, external media, installed assets, remote sockets, or WebRTC. Browsers that do not support `VideoFrame` display a local stream from the same Canvas. Frames are released immediately after drawing, and timers, stream tracks, and connections are cleaned up on close, reset, or page exit. Video resolution and FPS settings let visitors try the existing UI without changing virtual screen dimensions or actual transmission quality.
 
@@ -134,9 +134,9 @@ The fixture, store, transport, real-time, collaboration, and storage tests in `s
 
 For this browser check, `server/demo-repository-fixture.mjs` first uses the original Git-tree validation generator if the snapshot revision exists in local Git. Only in checkouts lacking the pinned revision object does it verify the exact SHAs and original size limits of the checked-in index and initial copy, then read public `dist/demo` or `mewlink/dist/demo` materials from the registered primary checkout. It verifies every body's content address, size, binary format, and consistency with the initial copy before serving it from memory. Missing other revisions, tampering, or missing materials cause failure; it neither downloads from the network nor regenerates the snapshot. This path verifies the integrity of pinned public data and is not described as passing the original Git tree validation. The actual UI is compiled in memory from current source and does not execute historical public JS.
 
-The demo host flow checks the example visitor's approve and reject buttons in account management's Mewlink access requests, and checks the device name in the separate Mewlink settings in the owner menu. Do not look for example values from different APIs in the same dialog. The original snapshot tools and separate regression tests continue to own generation and size checks for pinned materials.
+The demo host flow checks that the workspace menu omits account administration and that the Mewlink dialog shows the example device. The snapshot tools and their regression tests verify the generated file catalog and its size.
 
-`host.test.ts` checks all capabilities, state changes for dummy resources, schedules, updates, admin, and debugger, visitor isolation, reset, retired Android route rejection, and virtual execution logs. `server/demo-host-browser-flow.ts` integrates full hamburger-menu visibility, resource popups, virtual desktop input, settings, scheduled execution, and admin operations on desktop and mobile into the shared browser check.
+`host.test.ts` checks all capabilities, state changes for dummy resources, schedules, updates, and the debugger, visitor isolation, reset, retired Android route rejection, and virtual execution logs. `server/demo-host-browser-flow.ts` integrates full hamburger-menu visibility, resource popups, virtual desktop input, settings, scheduled execution, and the Mewlink device dialog on desktop and mobile into the shared browser check.
 
 `server/mewlink-demo.test.ts` checks routing, static paths, CSP, and reserved-name conflicts across both origins. `tools/demo-distribution.test.mjs` uses temporary artifacts and an injected build function without running actual app builds or deployments. The private central `test/demo.test.ts` and `username.test.ts` are also checked when integrations change.
 

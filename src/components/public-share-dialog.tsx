@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { ArrowUpRight, Check, Copy, EditPencil, Eye, Lock, Refresh, Xmark } from 'iconoir-react'
+import { ArrowUpRight, Check, Copy, Eye, Lock, Refresh, Xmark } from 'iconoir-react'
 import { DialogFrame, LoadingIndicator } from '@mew/ui'
 import type { PublicShare, PublicShareMode, PublicShareSetting } from '../../shared/public-share'
 import { fetchPublicShare, setPublicShare } from '../api/public-shares'
@@ -13,10 +13,9 @@ export function PublicShareBadge({ mode, className = '' }: { mode?: PublicShareM
   const { locale } = useI18n()
   if (!mode) return null
   const copy = publicShareCopy[locale]
-  const Icon = mode === 'edit' ? EditPencil : Eye
-  const label = mode === 'edit' ? copy.editBadge : copy.viewBadge
+  const label = copy.viewBadge
   return <span role="img" aria-label={label} data-tip={label} data-public-share={mode} className={`inline-flex shrink-0 items-center text-ink-secondary ${className}`}>
-    <Icon width={13} height={13} aria-hidden="true" />
+    <Eye width={13} height={13} aria-hidden="true" />
   </span>
 }
 
@@ -100,8 +99,8 @@ export function PublicShareDialog({ project, path, onChanged, onClose }: {
     </div>
     <fieldset className="space-y-0.5 px-2 pb-2" disabled={loading || saving || error === 'load'}>
       <legend className="sr-only">{copy.title}</legend>
-      {(['off', 'view', 'edit'] as const).map(mode => {
-        const Icon = mode === 'off' ? Lock : mode === 'view' ? Eye : EditPencil
+      {(['off', 'view'] as const).map(mode => {
+        const Icon = mode === 'off' ? Lock : Eye
         return <label key={mode} className={`flex min-h-10 cursor-pointer items-center gap-2 rounded px-2 text-sm text-ink hover:bg-surface-raised focus-within:outline-2 focus-within:outline-accent ${loading || saving || error === 'load' ? 'cursor-default opacity-50' : ''}`}>
           <input type="radio" name={id} value={mode} checked={!loading && mode === (share?.mode ?? 'off')} onChange={() => void change(mode)} className="h-3.5 w-3.5 shrink-0 accent-accent" />
           <Icon width={16} height={16} aria-hidden="true" />

@@ -4,11 +4,11 @@ parent: "mew-agents"
 title: "Recurring Scheduled Tasks"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-10-14"
+updated: "2026-11-29"
 status_hash: "22df98974f68c23b059856338742901e4fe6b29962fd3ba08bfcaaee9009b0db"
 files: ["src/components/ScheduleModal.tsx", "server/schedules.ts", "server/runAgentJob.ts"]
 commits: []
-description: "Feature contract for repeatedly running prompts using a folder and an agent set's runtime, model, and roles. Describes creation, editing, deletion, running immediately, dedicated-session output, and the execution, update, and verification boundaries of POSIX crontab and Windows per-user Task Scheduler."
+description: "Feature contract for repeatedly running prompts using a folder and an agent set's runtime, model, and roles. Describes owner validation for account-bound jobs, creation, editing, deletion, running immediately, dedicated-session output, and the execution, update, and verification boundaries of POSIX crontab and Windows per-user Task Scheduler."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -24,6 +24,8 @@ description: "Feature contract for repeatedly running prompts using a folder and
 - The popup can be closed with the X button in the upper-right corner.
 
 ### Boundaries and limitations
+
+- Before an account-bound cron or Task Scheduler job starts an agent, the runner checks that its saved account is the active owner and may enter the workspace. Older installation-wide jobs without an account keep their execution scope. Retiring an account does not terminate already-running OS processes. [Single-owner decision](../../decisions/0228-single-owner-workspace.md).
 
 - This is separate from one-time scheduled messages in agent tabs.
 - Follows the current limitation of sending input to the same session when the execution interval is shorter than the task duration, as well as the log management rules.

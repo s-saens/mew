@@ -191,7 +191,7 @@ test('account deletion removes durable Git credentials before an email can be re
   const { upsertUser, removeUser } = await import('./auth.ts')
   const { gitConnections } = await import('./git-connections.ts')
   const owner = 'deleted@example.test'
-  const user = { role: 'member' as const, hash: '', mustChangePassword: false, createdAt: 10, passwordChangedAt: 0 }
+  const user = { role: 'owner' as const, hash: '', mustChangePassword: false, createdAt: 10, passwordChangedAt: 0 }
   upsertUser(owner, user)
   gitConnections.set(owner, { provider: 'github', host: 'github.com', login: 'previous', identity: { name: 'Previous', email: owner }, accessToken: 'fixture-only-previous-token' })
   assert.equal(removeUser(owner), true)
@@ -203,7 +203,7 @@ test('account deletion removes durable Git credentials before an email can be re
 test('deletion and re-registration during OAuth lookup cannot attach the previous account token', async t => {
   const { upsertUser, removeUser } = await import('./auth.ts')
   const f = fixture(t)
-  const user = { role: 'member' as const, hash: '', mustChangePassword: false, createdAt: 10, passwordChangedAt: 0 }
+  const user = { role: 'owner' as const, hash: '', mustChangePassword: false, createdAt: 10, passwordChangedAt: 0 }
   upsertUser('alice', user)
   let release!: () => void
   const lookup = new Promise<void>(resolve => { release = resolve })

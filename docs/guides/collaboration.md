@@ -1,28 +1,22 @@
 ---
 title: "Collaborative Editing, Comments, and Guest Sharing"
-description: "Covers collaborative editing, shared and private memo tabs, active sessions, comments, mentions, public links, and guest sharing."
+description: "Using documents, memos and comments across owner devices and publishing read-only file or folder links."
 updated: "2026-11-28"
 상위파일:
   - "../../.mew/docs/MOC.md"
   - "MOC.md"
 ---
-This guide explains user actions for collaborative editing, comments, and sharing. Review [Security and Roles](../operations/security.md) before inviting others.
+Sign in on each device to continue editing, or publish a link for someone to read your work.
 
 [Collaborative Editing](#collaborative-editing-and-participants) · [Shared Notes](#shared-memo) · [Active Sessions](#active-mew-sessions) · [Comments](#comments-and-replies) · [Public Links](#public-file-and-folder-links) · [Guest Sharing](#guest-sharing)
 
 ## Before Working Together
 
-1. The owner registers each participant's email and role under **Menu → Account Management** and provides a temporary password. Each participant logs in to the same Mew server with their own account and changes their password.
-2. The owner checks the account's **Feature Permissions** and **File and Folder Permissions**. Editing requires file modification permission; collaborative editing and comments also require their respective feature permissions.
-3. Open the same file in the same project and check participant color dots and cursors to confirm the connection. For access from outside the server, first set up [external access](getting-started-ko.md#connect-remotely).
-
-To give someone read-only access without an account, publish a [public viewing link](#public-file-and-folder-links). Collaborative editing requires a logged-in account.
+Sign in with the owner account on each device. Open the same project and file to see changes across browsers. For remote access, see the [installation guide](getting-started-en.md#remote-access).
 
 ## Collaborative Editing and Participants
 
-When logged-in users open the same file in the same project, they edit its contents together in real time. Collaborate on Markdown in Hotview and other text files in Plain. Color dots in the document and file explorers show who is working, and the editor displays other users' cursors.
-
-Even if you open files in multiple panes, only the file in the last editor pane you clicked is reported to others as the file you are viewing. Markdown changes made on disk by a terminal or agent are also reflected in open collaborative documents. Real-time collaborative editing is not available to guests or for files outside projects in the server file explorer. Synchronization details follow the [collaboration contract](../../.mew/docs/development/collaboration.md).
+Mew synchronizes Markdown and plain text between the owner's editors. Terminal and agent changes to a Markdown file also appear in its open editors. Public readers cannot join an editing session. [Synchronization contract](../../.mew/docs/development/collaboration.md).
 
 ## Shared memo
 
@@ -30,15 +24,15 @@ Open the **Notes Panel** using the **Notes** icon in the left dock on desktop or
 
 Opening notes or changing the view mode does not automatically focus the input. On mobile, tap the body directly to open the keyboard. A Markdown input appears below the title, participant color dots, and close button. Use the eye (Hotview) and code brackets (Plain) buttons to the right of the title to switch between rendered view and source editing. The selected view persists when closing and reopening notes and when switching projects. On desktop, move the panel with the docking handle to the left of the title and resize it by dragging its boundary with another panel. Double-click the title tab to maximize it, and press Esc to restore it. Panel layout and open state are saved per project, but note contents are shared across the entire server. Separate popup repositioning and edge resizing are not provided. On mobile, notes use the same screen as other work panels and close with Esc, Back, or the close button. Closing the software keyboard also hides the mobile auxiliary keys.
 
-The first **Shared** tab contains the existing notes shared by everyone on this server. This tab cannot be deleted. Click the **+** tab to create a private memo for your account; the new tab opens immediately. Private memos are visible only to your account and are also available in other browsers signed in to that account. Click a private tab's **×** and confirm to permanently delete it and its contents. Cancel keeps it; deleting the selected tab returns to Shared. The tab strip matches agent and terminal tabs and scrolls when space is limited.
+The first **Shared** tab contains the existing server-wide notes. This tab cannot be deleted. Click the **+** tab to create a private memo for your account; the new tab opens immediately. Private memos are visible only to your account and are also available in other browsers signed in to that account. Click a private tab's **×** and confirm to permanently delete it and its contents. Cancel keeps it; deleting the selected tab returns to Shared. The tab strip matches agent and terminal tabs and scrolls when space is limited.
 
 Both shared and private memos save automatically on the server and remain across project changes, panel closes, reloads, and server restarts. Visited tabs keep pending edits and undo history while switching tabs. Changes to the tab list appear in other visible windows within five seconds. Color dots on the selected tab show the accounts viewing that memo; multiple windows of one account count as one. Notes require a login and collaboration permission. While connecting, editing is temporarily blocked and a loading indicator appears. Unsent changes in the current page merge on reconnection, including while another memo tab is selected.
 
 ## Active mew Sessions
 
-After logging in, click the **Active Sessions button** on the right side of the header to open the list of connected sessions. The button shows the total session count inside a square icon. For each user, you can see their browser and device, the project and file they are viewing, and their connection time. The tab you are using is labeled **Current Session**, and tabs behind other screens are labeled **Background**.
+After logging in, click the **Active Sessions button** on the right side of the header to open the list of connected sessions. The button shows the total session count inside a square icon. Each entry shows the browser, device, current project and file, and connection time. The tab you are using is labeled **Current Session**, and tabs behind other screens are labeled **Background**.
 
-The number in the header and the total in the dialog count sessions per browser tab or window. If one person opens two tabs, the count is 2; it also includes other devices using your account and guest connections. At 100 or more, the icon displays **99+**, and the tooltip shows the actual count.
+The number in the header and the total in the dialog count sessions per browser tab or window. If one person opens two tabs, the count is 2; it also includes other devices signed in as the owner. At 100 or more, the icon displays **99+**, and the tooltip shows the actual count.
 
 The list updates automatically as sessions connect and disconnect. If no list is available yet or the connection is lost, the header shows 1 and the open dialog shows a connecting status. If the list received from the server is empty, it shows 0. This button and list are not exposed to guests.
 
@@ -57,9 +51,9 @@ The top shows connection count, people count, and total observed time, with a pe
 ## Comments and Replies
 
 1. Select the passage you want to comment on in the document and press `Ctrl+Shift+C` (`Cmd+Shift+C` on macOS). On mobile, select the passage and tap the comment icon in the keyboard auxiliary bar. This shortcut does not open the composer if no text is selected.
-2. Write in the input below the quoted passage and send with the submit icon or Enter. Shift+Enter inserts a line break, and `@` lets you select a member. If mention suggestions are open, Enter selects a suggestion first. Mentions appear in the comment or reply.
+2. Write in the input below the quoted passage and send with the submit icon or Enter. Shift+Enter inserts a line break.
 3. Click a highlight in the body or select a thread from the editor's **Comment List**. Send replies using the input below the thread. The list also includes comments whose highlights can no longer be found because the source text changed.
-4. You can edit and delete your own comments, and the owner can also manage other people's comments.
+4. You can edit and delete comments, including older threads on the document.
 
 If you choose **Add Comment** from the body context menu without a selection, the corresponding Hotview paragraph or Plain/code line is selected automatically. See the [body context menu](editor.md#body-context-menu).
 
@@ -69,11 +63,11 @@ Comments are managed separately rather than inserted as text in the body. They a
 
 ## Public file and folder links
 
-1. As an owner or manager, right-click a file or folder in the explorer and choose **Publish**. On touch screens, long-press the item.
-2. Choose **Public viewing** or **Allow editing**. Copy the displayed link and send it to visitors. Anyone with the link can use that selected access level without an account.
+1. As the owner, right-click a file or folder in the explorer and choose **Publish**. On touch screens, long-press the item.
+2. Choose **Public viewing**, copy the link, and send it to visitors. Anyone with the link can read the published content.
 3. To stop access, reopen **Publish** and choose **Not public**. The old link stops working. Publishing again creates a different link.
 
-An eye on the right of an explorer item indicates a viewing link; a pencil indicates an editing link. File links open only the document editor or media view. Folder links include an explorer limited to the published folder. Editing saves changes automatically; a save conflict keeps your draft so a newer version is not overwritten. Creation, deletion, renaming, comments, databases, and real-time collaboration are unavailable through these links.
+An eye on an explorer item indicates a viewing link. File links open only the document editor or media view. Folder links include an explorer limited to the published folder. Existing owner links that used to allow editing now open for viewing.
 
 A file link does not publish sibling images or attachments. To include local resources, publish a folder that contains both the document and those resources. Secret files, server data, symbolic links, and paths outside the published folder remain unavailable.
 
@@ -81,6 +75,4 @@ Links work at the localhost or custom-domain address used to copy them, subject 
 
 ## Guest Sharing
 
-The workspace URL requires an account. To share with someone who has no account, send a [public file or folder link](#public-file-and-folder-links). The guest row in Account Management controls server permissions for unauthenticated file requests. See [Guest boundaries](../operations/security.md#guest-boundaries).
-
-Collaborative editing and comments check both the relevant feature permission and the target file permissions. The active sessions popup also hides project and file paths that the viewing account cannot access. Feature defaults and per-account changes follow [Permission Settings](../configuration/accounts.md#my-account-and-account-management).
+The workspace requires owner login. For access without an account, use a [public viewing link](#public-file-and-folder-links). Each request checks the scope of the published file or folder. [Guest boundaries](../operations/security.md#guest-boundaries).

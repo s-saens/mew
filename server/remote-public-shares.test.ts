@@ -49,7 +49,7 @@ test('anonymous P2P admits only the scoped public-share operations', async t => 
     assert.equal(await request(url), 200)
     assert.equal(await request(url, 'HEAD'), 200)
   }
-  assert.equal(await request(base + '/file', 'PUT'), 200)
+  assert.equal(await request(base + '/file', 'PUT'), 401)
   for (const [url, method] of [[base, 'DELETE'], [base + '/file', 'POST'], [base + '/tree', 'PUT'], [base + '/raw', 'PUT'], [base + '/admin', 'GET'], [base + '/file/extra', 'GET'], ['/api/public-shares/f/' + 'a'.repeat(42), 'GET'], ['/api/public-shares', 'GET'], ['/api/file', 'GET'], ['/api/tree', 'GET']] as const) assert.equal(await request(url, method), 401, method + ' ' + url)
   assert.equal(remotePath(base, true), false)
   await dispatcher.receive(JSON.stringify({ type: 'socket', id: 'private-socket', path: '/api/presence' }))

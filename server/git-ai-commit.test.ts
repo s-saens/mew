@@ -28,6 +28,8 @@ const { agentGuidanceSettings, readAgentGuidance, updateAgentGuidance } = await 
 const { runWithAgentAccount } = await import('./agent-account-settings.ts')
 const { guidanceOptions } = await import('../shared/agent-guidance.ts')
 const owner = 'git-ai@example.test'
+const { upsertUser } = await import('./auth.ts')
+upsertUser(owner, { role: 'owner', hash: '', mustChangePassword: false, createdAt: 1, passwordChangedAt: 0 })
 const preset = { id: crypto.randomUUID(), name: '커밋 작성', runtime: 'codex', modelId: 'selected-model', role: 'Write concise Korean commit messages.' }
 after(() => fs.rmSync(temp, { recursive: true, force: true }))
 

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { DATA_DIR } from './dataDir.ts'
-import { upsertUser } from './auth.ts'
+import { selectInstallationOwner, upsertUser } from './auth.ts'
 import { agentSettingsAccount, agentSettingsEnv, agentSettingsPath, runWithAgentAccount } from './agent-account-settings.ts'
 import { workspaceContext, pathsForWorkspace } from './paths.ts'
 import { readAgentDefault, writeAgentDefault } from './agentDefaults.ts'
@@ -17,10 +17,10 @@ import { AgentSession } from './agentAcp.ts'
 
 const alice = 'alice@example.test', bob = 'bob@example.test'
 for (const [email, createdAt] of [[alice, 1], [bob, 2]] as const) {
-  upsertUser(email, { hash: 'unused-fixture', role: 'owner', mustChangePassword: false, createdAt, passwordChangedAt: 0 })
+  upsertUser(email, { hash: 'unused-fixture', role: email === alice ? 'owner' : 'member', mustChangePassword: false, createdAt, passwordChangedAt: 0 })
 }
 
-test('legacy settings migrate only to the first owner; every account persists independent guidance, defaults and secrets', async () => {
+test('legacy settings migrate to the owner while archived account guidance, defaults and secrets stay separate', async () => {
   fs.writeFileSync(path.join(DATA_DIR, 'agent-guidance.md'), 'Legacy owner guidance')
   writeAgentDefault('codex', { modelId: 'legacy-model' })
   writeAgentSetting('codex', { env: { OPENAI_API_KEY: 'legacy-private-key' } })
@@ -128,7 +128,21 @@ new AgentSideConnection(() => ({
   assert.match(calls[0][1].text, /Respond to the user in Korean/)
   assert.doesNotMatch(calls[0][1].text, /Respond to the user in English/)
   assert.match(calls[1][1].text, /detailed/i)
-  const other = await runWithAgentAccount(bob, () => AgentSession.start('codex', { cmd: process.execPath, args: [stub] }, DATA_DIR))
-  t.after(() => other.disposeAndWait())
-  assert.equal(other.models?.currentModelId, 'bob-model')
+  const reopened = await runWithAgentAccount(alice, () => AgentSession.start('codex', { cmd: process.execPath, args: [stub] }, DATA_DIR))
+  t.after(() => reopened.disposeAndWait())
+  assert.equal(reopened.models?.currentModelId, 'alice-model')
+})
+
+test('selecting a different legacy owner never assigns unclaimed global credentials to it', () => {
+  const later = 'selected-admin@example.test'
+  upsertUser(later, { hash: 'fixture', role: 'owner', mustChangePassword: false, createdAt: 10, passwordChangedAt: 0 })
+  selectInstallationOwner(later)
+  const claim = path.join(DATA_DIR, 'agent-accounts', '.legacy-owner')
+  fs.rmSync(claim, { force: true })
+  runWithAgentAccount(later, () => {
+    assert.equal(readAgentSetting('codex'), null)
+    assert.equal(readAgentDefault('codex'), null)
+    assert.doesNotMatch(readAgentGuidance(), /Legacy owner guidance/)
+  })
+  assert.equal(fs.existsSync(claim), false)
 })

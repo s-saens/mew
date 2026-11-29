@@ -39,8 +39,6 @@ import { securityHeaders } from './security-headers.ts'
 import { uiStaticAssets } from './ui-static-assets.ts'
 
 // 프로덕션 서버 — `npm run build` 후 `npm run serve`.
-// 단일 서버(5000) — 로그인 없이 접속하면 게스트(뷰어), 로그인하면 owner/manager/member.
-// 게스트가 무엇을 보고 편집할 수 있는지는 guestAccess.ts의 경로별 승인 규칙이 결정한다.
 // dev(HMR)는 vite가 4999에서 따로 담당하며(server/plugin.ts) 동일한 인증 체계를 공유한다.
 
 // 크래시 가드 — 이 서버엔 supervisor가 없어서 한 번 프로세스가 죽으면 재기동이 안 되고, 그러면
@@ -117,7 +115,6 @@ attachPresenceWebSocket(server, { getAuth: resolveAuth })
 attachLiveWebSocket(server, createLiveSource)
 attachCollabWebSocket(server, { authorize: authorizeCollab })
 attachDbWebSocket(server, { authorize: authorizeFeature('database'), authorizeProject: authorizeDatabase })
-// 에이전트는 셸을 쓸 수 있다 — 게이트가 tmux와 같은 집합(owner/manager)이어야 한다
 attachAgentWebSocket(server, { authorize: authorizeFeature('agent') })
 attachDomBrowserWebSocket(server)
 attachBrowserDesktopWebSocket(server)

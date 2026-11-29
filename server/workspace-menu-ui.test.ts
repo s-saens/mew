@@ -16,7 +16,6 @@ window.actions=[];window.clearNotices=clearMewcatNotices;window.setNotificationP
 window.addEventListener('mew:open-notification',e=>window.actions.push(e.detail.source));
 for(let i=0;i<6;i++)publishMewcatNotice({key:'notice-'+i,kind:'error',level:i===1?'danger':'success',source:'Agent '+i,target:{tabId:'agent-'+i,cwd:'/example'}});
 function Fixture(){const {setLocale}=useI18n();window.setLocale=setLocale;const items=[
-{id:'admin',group:'account',label:'계정 관리',icon:null,onSelect:()=>window.actions.push('admin')},
 ...['원격 데스크톱','원격 브라우저','서버 파일 탐색기','예약 작업'].map((label,i)=>({id:'tool'+i,group:'tools',label,icon:null,hint:i===2?'Alt+E':i===3?'Alt+S':undefined,onSelect:()=>window.actions.push(label)})),
 ...['업데이트','Mewlink','설정'].map((label,i)=>({id:'mew'+i,group:'mew',label,icon:null,hint:i===0?'Ctrl+U':undefined,onSelect:()=>window.actions.push(label)}))];return <><header className="flex h-10 justify-end px-2"><HeaderMenu notifications account={{email:'alex@example.test',displayName:'Alex Kim',avatarDataUrl:'data:image/png;base64,broken',onSelect:()=>window.actions.push('profile')}} items={items}/></header><main tabIndex={-1}>Workspace</main><div className="mobile-dock fixed inset-x-0 bottom-0 h-12 md:hidden">Dock</div></>}
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`

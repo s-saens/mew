@@ -18,13 +18,13 @@ test('public share management uses the app transport with encoded paths and expl
   try {
     assert.deepEqual(await fetchPublicShare('space dir', share.path), share)
     assert.deepEqual(await listPublicShares('space dir'), [share])
-    assert.deepEqual(await setPublicShare('space dir', share.path, 'edit'), share)
+    assert.deepEqual(await setPublicShare('space dir', share.path, 'view'), share)
     assert.equal(await setPublicShare('space dir', share.path, 'off'), null)
     assert.equal(requests[0].url, '/api/public-shares?project=space%20dir&path=notes%2Fspace%20%23%2B.md')
     assert.equal(requests[1].url, '/api/public-shares/list?project=space%20dir')
     assert.equal(requests[2].init?.method, 'PUT')
     assert.equal(new Headers(requests[2].init?.headers).get('Content-Type'), 'application/json')
-    assert.deepEqual(JSON.parse(String(requests[2].init?.body)), { project: 'space dir', path: share.path, mode: 'edit' })
+    assert.deepEqual(JSON.parse(String(requests[2].init?.body)), { project: 'space dir', path: share.path, mode: 'view' })
     assert.deepEqual(JSON.parse(String(requests[3].init?.body)), { project: 'space dir', path: share.path, mode: 'off' })
     assert.ok(requests.every(request => request.init?.signal instanceof AbortSignal))
   } finally { configureAppRuntime({}) }

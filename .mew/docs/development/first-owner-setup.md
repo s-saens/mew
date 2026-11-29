@@ -1,12 +1,12 @@
 ---
 title: "First administrator setup"
-description: "Defines locally armed, one-time browser creation of the first owner, fresh-install detection, durable closure, account locking, and installer IPC. Covers token privacy, recovery, existing-account preservation, and the agent setup and remote-access welcome popups after successful creation."
-updated: "2026-11-17"
+description: "Defines locally armed, one-time browser creation of the first owner, fresh-install detection, durable closure, account locking, and installer IPC. Covers token privacy, owner selection on legacy installations, local recovery after account loss, and the agent setup and remote-access welcome popups."
+updated: "2026-11-29"
 ---
 
 # First administrator setup
 
-A new installation creates its first `owner` in the browser. The user chooses an email and password and enters the workspace already signed in. Existing installations keep their accounts and passwords. This is installation bootstrap, not public signup; subsequent accounts follow [account management](../../../docs/configuration/accounts.md).
+A new installation creates its first `owner` in the browser. The user chooses an email and password and enters the workspace already signed in. On an existing installation, only its selected owner can sign in. The server preserves the owner’s account ID, password, and personal settings across the upgrade. See [owner sign-in and recovery](../../../docs/configuration/accounts.md).
 
 ## Fresh installation and local authority
 
@@ -16,7 +16,22 @@ The account directory must contain no accounts. An existing `users.json`, includ
 
 The durable setup state is either `pending` or `closed`. Pending state contains a SHA-256 token hash, expiration, and optional initial workspace; the raw token is never persisted. The token has 32 random bytes encoded as 43 base64url characters and expires after one hour. A trusted local reopen rotates it and invalidates previous links. Expiration leaves setup pending so the UI can explain how to reopen it; expired links cannot create an account.
 
-Any account creation seals setup, and reading an existing populated account store migrates it to closed state. Closure is written before account persistence and survives account deletion or loss of `users.json`. A crash between closure and account write requires local recovery. Do not remove the closure marker to repair missing accounts; restore the account store or use the authorized host user-management CLI.
+Any account creation seals setup, and reading an existing populated account store migrates it to closed state. Closure is written before account persistence and survives account deletion or loss of `users.json`. A crash between closure and account write requires local recovery. Restore the account store or use local recovery with the closure marker in place.
+
+## Existing installations and local recovery
+
+Both supported formats of `users.json` keep their original account keys. A sole existing owner can continue signing in. If several accounts have the owner role, authentication waits for a local operator to choose one. The CLI records that choice in the directory’s `ownerId` field under the same account lock as setup. Subsequent sign-ins and session checks use that ID. Previous account records, credentials, and personal data stay associated with their original IDs.
+
+In the source checkout, pass the operation below to `npm run users --`. A packaged runtime includes the same command as `node server/usersCli.js`. Run it from that runtime directory with `MEW_DATA_DIR` set to the host’s actual data directory.
+
+| Account state | Local operation |
+| --- | --- |
+| Several legacy owners | `list` shows the candidates. `select-owner <existing-owner-id>` chooses one. |
+| Owner forgot the local password | `reset <owner-email>` issues a temporary password and invalidates existing password sessions. |
+| Ownerless directory with archived accounts | `recover-owner <new-email>` creates a fresh account with a temporary password. Choose an email unused by archived accounts. |
+| Sealed installation with a missing or empty directory | Restore the original directory to recover its identity. To start with a fresh owner, use `recover-owner` without an argument. It prints a randomly generated login email and a temporary password. |
+| Several Mewlink identities on the chosen owner | `list` shows link IDs and their verified identities. Use `unlink-mewlink <owner-link-id>` to remove each extra identity. External sign-in resumes when one link remains. A passwordless owner must keep its last link. |
+| Unreadable or corrupt account state | Restore the directory from a known backup. Account operations preserve the damaged file and fail before writing a replacement. |
 
 ## Account transaction and HTTP boundary
 
@@ -37,17 +52,17 @@ Both responses use `Cache-Control: no-store`. Existing request-origin checks app
 
 The trusted launcher opens `<local-base-url>#setup=<token>`. The fragment is consumed and removed with `history.replaceState` before account or workspace UI loads. It stays only in page memory, never browser storage, query strings, or API response bodies. Submission carries it in the JSON request body. Application and installer logs must not contain the private setup URL.
 
-While setup is pending, the workspace is not imported. The compact setup form asks for email, password, and confirmation and uses the existing login theme and localized UI. A successful claim enters the workspace without a temporary-password step. Missing, rejected, or expired links show local reopen guidance. An already completed setup refreshes status and uses the ordinary login screen when a session is absent. Existing local guest behavior is unchanged outside pending setup.
+While setup is pending, the workspace is not imported. The compact setup form asks for email, password, and confirmation and uses the existing login theme and localized UI. A successful claim enters the workspace without a temporary-password step. Missing, rejected, or expired links show local reopen guidance. An already completed setup refreshes status and uses the ordinary login screen when a session is absent.
 
 After a successful first-owner claim, `AppBootstrap` opens agent setup once the authenticated workspace is ready. Closing agent setup opens the shared remote-access popup, which offers **Mewlink**, **Tailscale**, and **Cloudflare Tunnel**. Owners can reopen agent setup from **Menu → Agent Set**. This page-memory welcome state is set only by successful account creation; existing installations, ordinary login, a competing claim, authentication refresh, and later reloads do not trigger it. Dismissing it preserves the new account and workspace. Owners can open the same popup again from **Menu → Mewlink**. Provider setup follows the [remote-access contract](remote-access.md#opening-device-connection-settings); no provider is registered merely by showing the welcome popup.
 
 ## CLI and installer transport
 
-The prebuilt CLI defaults to browser setup. Its host prepares state before loading the server, sends the base listener URL plus an optional private `setupUrl` over parent-child IPC, and saves the selected initial workspace after creation. Normal output prints the base URL; automatic browser opening receives the private URL. `--owner-email` preserves explicit local automation that issues a temporary password. `--no-open` requires the operator to arrange a trusted local setup or use explicit account administration.
+The prebuilt CLI defaults to browser setup. Its host prepares state before loading the server, sends the base listener URL plus an optional private `setupUrl` over parent-child IPC, and saves the selected initial workspace after creation. Normal output prints the base URL; automatic browser opening receives the private URL. `--owner-email` automates first-owner creation on a fresh host. It reuses an existing active owner and leaves ambiguous directories for local recovery. `--no-open` requires the operator to arrange a trusted local setup or use explicit account administration.
 
 `--installer` disables automatic browser opening and reserves stdout for structured readiness and reopen-error records. `MEW_INSTALLER_READY {"url":"..."}` supplies the address; `MEW_INSTALLER_ERROR {"code":"reopen-failed"}` reports a failed reopen without disclosing raw errors or credentials and without stopping the running host. Preparation, child output, and ordinary messages go to stderr. The Windows controller consumes these lines in memory and opens the Windows browser. Its private stdin command `MEW_INSTALLER_OPEN` requests another address through host IPC, rotating a pending setup capability without restarting the host. Once initialized, reopening returns only the base URL. Closing the installer control input shuts down its owned CLI host through the normal shutdown path.
 
-For source installations, `./mew setup` calls the local `usersCli setup --json` operation before server startup, then prints a private setup link to the operator's terminal. It never writes that link to the server log. An operator can explicitly request a replacement local link with the same user CLI operation while setup remains pending; its JSON output is a credential and must not be recorded in shared logs. Existing user add/reset commands remain the account recovery tools.
+For source installations, `./mew setup` calls the local `usersCli setup --json` operation before server startup, then prints a private setup link to the operator's terminal. It never writes that link to the server log. An operator can explicitly request a replacement local link with the same user CLI operation while setup remains pending; its JSON output is a credential and must not be recorded in shared logs.
 
 If `accounts.lock` or its recovery guard is left unreadable or stale, setup fails closed. A local operator must establish that no account mutation process is active before repairing a stale file. This is not an automatic enrollment reset. Preserve the account store and closure marker.
 

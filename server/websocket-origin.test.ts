@@ -64,7 +64,7 @@ test('terminal, agent, collaboration, database, presence and live upgrades rejec
     for (const origin of ['http://127.0.0.1:1', `https://127.0.0.1:${address.port}`, 'null', 'https://other.example.test']) {
       assert.equal(await handshake(route, origin), 403, `${route}: ${origin}`)
     }
-    const expected = ['/api/presence', LIVE_WS_PATH].includes(route) ? 101 : 401
+    const expected = route === LIVE_WS_PATH ? 101 : 401
     assert.equal(await handshake(route, `http://127.0.0.1:${address.port}`), expected, route)
     assert.equal(await handshake(route), expected, `${route}: native client`)
   }

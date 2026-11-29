@@ -388,7 +388,7 @@ export function WorkspaceApplication({ account, guest, renderWorkspace }: Props)
     if (panel.tool && !multi) return null
     if (panel.tool === 'browser') return services.capabilities?.nativeBrowser ? <div data-dom-browser className="h-full min-h-0"><BoardBrowser url={browserRequest.url} navigationRequest={browserRequest.request} nativeAllowed={!!services.capabilities?.nativeBrowser} onClose={() => closeTool(panel.id)} /></div> : null
     if (draft?.panel.id === panel.id) return <ProjectDraftSelector paths={services.projects.paths} icons={services.projects.icons}
-      basePath={initial.path} canUseAgent={!!services.capabilities?.agent} canManageFolders={services.role === 'owner' || services.role === 'manager'} onOpen={addProject} onClose={cancelDraft}
+      basePath={initial.path} canUseAgent={!!services.capabilities?.agent} canManageFolders={services.role === 'owner'} onOpen={addProject} onClose={cancelDraft}
       beforeMutation={async () => { await services.projects.saveQueue.current }} restoreFocus={restoreActiveFocus}
       onProjectsChanged={async () => { const { state } = await workspaceClient.fetchRootProjectTabs(); services.projects.setPaths(state?.paths ?? []) }} />
     const host: ProjectWorkspaceHost = {

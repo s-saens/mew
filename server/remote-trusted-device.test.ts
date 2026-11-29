@@ -20,9 +20,7 @@ test('trusted browsers retain only key-bound, revocable remote authority', { tim
   const { remoteDispatcher } = await import('./remote-access-dispatch.ts')
   const { attachAuthContext, resolveAuth } = await import('./reqAuth.ts')
   const browserId = 'a'.repeat(43), otherBrowser = 'b'.repeat(43), password = 'trusted-browser-password-2026'
-  for (const [email, temporaryPassword] of [['owner@example.test', false], ['member@example.test', false], ['temporary@example.test', true]] as const) {
-    auth.upsertUser(email, { hash: auth.hashPassword(password), role: 'owner', mustChangePassword: temporaryPassword, createdAt: 1, passwordChangedAt: 0 })
-  }
+  auth.upsertUser('owner@example.test', { hash: auth.hashPassword(password), role: 'owner', mustChangePassword: false, createdAt: 1, passwordChangedAt: 0 })
   t.after(() => fs.rmSync(temporary, { recursive: true, force: true }))
 
   function harness(initial: string | null = null, identity: MewlinkIdentity | null = null, key = browserId) {
@@ -104,7 +102,10 @@ test('trusted browsers retain only key-bound, revocable remote authority', { tim
 
   await t.test('trust requires completed authentication and rejects invalid labels or ordinary HTTP', async () => {
     assert.equal((await harness().request('/api/auth/remote-device', 'POST', { label: '기기' })).status, 401)
-    assert.equal((await harness(auth.createSession('temporary@example.test')).request('/api/auth/remote-device', 'POST', { label: '기기' })).status, 403)
+    const owner = auth.getUser('owner@example.test')!
+    auth.upsertUser('owner@example.test', { ...owner, mustChangePassword: true })
+    assert.equal((await harness(auth.createSession('owner@example.test')).request('/api/auth/remote-device', 'POST', { label: '기기' })).status, 403)
+    auth.upsertUser('owner@example.test', owner)
     const bearer = auth.createSession('owner@example.test'), h = harness(bearer)
     for (const label of ['', 'x'.repeat(121), '기기\n이름', '\u0085', null, 123]) {
       assert.equal((await h.request('/api/auth/remote-device', 'POST', { label })).status, 400)
@@ -121,7 +122,7 @@ test('trusted browsers retain only key-bound, revocable remote authority', { tim
 
   await t.test('matching-key activity renews at most daily and successful resumes reset inactivity', async subt => {
     const now = Date.now(), authentication = createRemoteAuthentication(null, browserId)
-    authentication.resume(auth.createSession('member@example.test'))
+    authentication.resume(auth.createSession('owner@example.test'))
     const token = await authentication.trustDevice('태블릿')
     const file = path.join(process.env.MEW_DATA_DIR!, 'sessions.json'), before = fs.readFileSync(file, 'utf8')
     subt.mock.timers.enable({ apis: ['Date'], now: now + 12 * 60 * 60 * 1000 })
@@ -148,11 +149,11 @@ test('trusted browsers retain only key-bound, revocable remote authority', { tim
 
   await t.test('external trust resumes without a central identity but cannot survive link revocation or reapproval', async () => {
     const identity: MewlinkIdentity = { issuer: 'https://mew.run', subject: 'trusted_external_abcdefghijklmnop', displayName: '외부 사용자', provider: 'google', username: null }
-    const request = identities.requestMewlinkAccess(identity), link = identities.approveMewlinkRequest(request.id, { accountId: 'member@example.test' })
+    const link = identities.linkMewlinkToAccount(identity, 'owner@example.test', null)
     const authentication = createRemoteAuthentication(identity, browserId), token = await authentication.trustDevice('휴대폰')
     const resumed = harness(token)
     const me = (await resumed.request('/api/auth/me')).json()
-    assert.equal(me.email, 'member@example.test')
+    assert.equal(me.email, 'owner@example.test')
     assert.equal(me.authenticationMethod, 'mewlink')
     assert.equal(me.trustedDevice, true)
     await resumed.dispatcher.receive(JSON.stringify({ type: 'socket', id: 'external-socket', path: '/api/presence' }))
@@ -160,8 +161,7 @@ test('trusted browsers retain only key-bound, revocable remote authority', { tim
     identities.unlinkMewlinkIdentity(link.id)
     resumed.dispatcher.revalidate()
     assert.ok(resumed.frames.some(frame => frame.id === 'external-socket' && frame.type === 'error' && frame.code === 'permission-revoked'))
-    const again = identities.requestMewlinkAccess(identity)
-    identities.approveMewlinkRequest(again.id, { accountId: 'owner@example.test' })
+    identities.linkMewlinkToAccount(identity, 'owner@example.test', null)
     assert.equal(resumed.authentication.current(), null)
     assert.equal(auth.getSession(token, browserId), null)
     assert.equal((await resumed.request('/api/work')).status, 401)
@@ -174,7 +174,7 @@ test('trusted browsers retain only key-bound, revocable remote authority', { tim
     auth.upsertUser('owner@example.test', { ...auth.getUser('owner@example.test')!, passwordChangedAt: 0 })
   })
 
-  await t.test('trust transitions close prior work and delayed trust requests cannot change the next account', async () => {
+  await t.test('trust transitions close prior work and delayed trust requests cannot change the next session', async () => {
     const h = harness(auth.createSession('owner@example.test'))
     await h.dispatcher.receive(JSON.stringify({ type: 'socket', id: 'old-work', path: '/api/presence' }))
     await h.until(() => h.frames.some(frame => frame.id === 'old-work' && frame.type === 'open'))
@@ -184,12 +184,12 @@ test('trusted browsers retain only key-bound, revocable remote authority', { tim
     await h.dispatcher.receive(JSON.stringify({ type: 'request', id: 'stale-trust', method: 'POST', path: '/api/auth/remote-device', headers: { 'content-type': 'application/json' } }))
     await h.dispatcher.receive(JSON.stringify({ type: 'chunk', id: 'stale-trust', data: Buffer.from('{"label":"이전 계정"}').toString('base64') }))
     await new Promise(resolve => setImmediate(resolve))
-    const login = await h.request('/api/auth/login', 'POST', { email: 'member@example.test', password })
+    const login = await h.request('/api/auth/login', 'POST', { email: 'owner@example.test', password })
     assert.equal(login.status, 200)
     await h.dispatcher.receive(JSON.stringify({ type: 'end', id: 'stale-trust' }))
     assert.ok(h.frames.some(frame => frame.id === 'stale-trust' && frame.type === 'error' && frame.code === 'permission-revoked'))
     const me = (await h.request('/api/auth/me')).json()
-    assert.equal(me.email, 'member@example.test')
+    assert.equal(me.email, 'owner@example.test')
     assert.equal(me.trustedDevice, false)
     assert.equal(h.closed(), false)
   })

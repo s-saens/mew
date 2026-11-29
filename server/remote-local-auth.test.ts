@@ -15,7 +15,7 @@ test('anonymous P2P uses local password sessions and preserves the authenticatio
   const { createRemoteUiRouter } = await import('./remote-ui.ts')
   const { createAuthRouter, checkOrigin } = await import('./authRoutes.ts')
   const { attachAuthContext, resolveAuth } = await import('./reqAuth.ts')
-  const { getSession, getUser, upsertUser, removeUser, hashPassword, createSession, destroySession, isLoginBlocked, SESSION_TTL_MS } = await import('./auth.ts')
+  const { getSession, getUser, upsertUser, hashPassword, createSession, destroySession, isLoginBlocked, SESSION_TTL_MS } = await import('./auth.ts')
   const { setFileRule, accessRevision } = await import('./access-policy.ts')
   t.after(() => fs.rmSync(temporary, { recursive: true, force: true }))
   const password = 'local-secure-password-2026', otherPassword = 'different-secure-password-2026'
@@ -112,8 +112,10 @@ test('anonymous P2P uses local password sessions and preserves the authenticatio
   })
 
   await t.test('temporary passwords can fetch the login UI and change password but cannot use work routes or sockets', async () => {
+    const original = getUser('owner@example.test')!
+    upsertUser('owner@example.test', { ...original, mustChangePassword: true })
     const h = harness()
-    const login = await h.request('/api/auth/login', 'POST', { email: 'temporary@example.test', password })
+    const login = await h.request('/api/auth/login', 'POST', { email: 'owner@example.test', password })
     assert.equal(login.status, 200)
     const previous = h.token()!
     assert.equal((await h.request('/api/auth/me')).json().mustChangePassword, true)
@@ -127,22 +129,20 @@ test('anonymous P2P uses local password sessions and preserves the authenticatio
     assert.equal(getSession(previous), null)
     assert.equal((await h.request('/api/auth/me')).json().mustChangePassword, false)
     assert.equal((await h.request('/api/file')).status, 200)
+    upsertUser('owner@example.test', original)
   })
 
-  await t.test('logging in as another local account closes the previous account work before changing authority', async () => {
+  await t.test('archived passwords cannot switch an owner session to another account', async () => {
     const h = harness(createSession('owner@example.test'))
-    await h.dispatcher.receive(JSON.stringify({ type: 'socket', id: 'previous-account', path: '/api/presence' }))
-    await h.until(() => h.frames.some(frame => frame.type === 'open' && frame.id === 'previous-account'))
     const login = await h.request('/api/auth/login', 'POST', { email: 'member@example.test', password })
-    assert.equal(login.status, 200)
-    assert.ok(h.frames.some(frame => frame.type === 'error' && frame.id === 'previous-account' && frame.code === 'permission-revoked'))
-    assert.equal((await h.request('/api/file')).json().account, 'member@example.test')
-    assert.equal(h.closed(), false)
+    assert.equal(login.status, 401)
+    assert.equal((await h.request('/api/file')).json().account, 'owner@example.test')
+    assert.equal(getUser('member@example.test'), null)
   })
 
-  await t.test('delayed logout and password-change bodies cannot act on a newly logged-in account', async () => {
+  await t.test('delayed logout and password-change bodies cannot act on a newly issued owner session', async () => {
     const h = harness(createSession('owner@example.test'))
-    const memberHash = getUser('member@example.test')!.hash
+    const ownerHash = getUser('owner@example.test')!.hash
     for (const [id, url, body] of [
       ['delayed-logout', '/api/auth/logout', {}],
       ['delayed-password', '/api/auth/change-password', { currentPassword: password, newPassword: otherPassword }],
@@ -152,21 +152,21 @@ test('anonymous P2P uses local password sessions and preserves the authenticatio
     }
     await new Promise(resolve => setImmediate(resolve))
     assert.equal(h.frames.some(frame => frame.type === 'response' && frame.id.startsWith('delayed-')), false)
-    const login = await h.request('/api/auth/login', 'POST', { email: 'member@example.test', password })
+    const login = await h.request('/api/auth/login', 'POST', { email: 'owner@example.test', password })
     assert.equal(login.status, 200, 'the login operation keeps its own response across its token transition')
     for (const id of ['delayed-logout', 'delayed-password']) {
       assert.ok(h.frames.some(frame => frame.type === 'error' && frame.id === id && frame.code === 'permission-revoked'))
       await h.dispatcher.receive(JSON.stringify({ type: 'end', id }))
     }
     await new Promise(resolve => setImmediate(resolve))
-    assert.equal(getSession(login.headers['x-mew-session'])?.email, 'member@example.test')
-    assert.equal(getUser('member@example.test')!.hash, memberHash)
-    assert.equal((await h.request('/api/auth/me')).json().email, 'member@example.test')
+    assert.equal(getSession(login.headers['x-mew-session'])?.email, 'owner@example.test')
+    assert.equal(getUser('owner@example.test')!.hash, ownerHash)
+    assert.equal((await h.request('/api/auth/me')).json().email, 'owner@example.test')
     assert.equal(h.closed(), false)
   })
 
   await t.test('an expired persisted local session closes work and returns to the anonymous login boundary', async subt => {
-    const now = Date.now(), h = harness(createSession('member@example.test'))
+    const now = Date.now(), h = harness(createSession('owner@example.test'))
     await h.dispatcher.receive(JSON.stringify({ type: 'socket', id: 'expired-session', path: '/api/presence' }))
     await h.until(() => h.frames.some(frame => frame.type === 'open' && frame.id === 'expired-session'))
     subt.mock.timers.enable({ apis: ['Date'], now: now + SESSION_TTL_MS + 1000 })
@@ -185,7 +185,7 @@ test('anonymous P2P uses local password sessions and preserves the authenticatio
     t.after(() => new Promise<void>(resolve => { h.server.closeAllConnections(); h.server.close(() => resolve()) }))
     const origin = `http://127.0.0.1:${(h.server.address() as { port: number }).port}`
     const post = (url: string, body: unknown, cookie?: string, requestOrigin = origin) => fetch(origin + url, { method: 'POST', headers: { 'content-type': 'application/json', origin: requestOrigin, ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body) })
-    const credentials = { email: 'member@example.test', password }
+    const credentials = { email: 'owner@example.test', password }
     assert.equal((await post('/api/auth/login', credentials, undefined, 'https://evil.example')).status, 403)
     const login = await post('/api/auth/login', credentials)
     assert.equal(login.status, 200)
@@ -195,13 +195,13 @@ test('anonymous P2P uses local password sessions and preserves the authenticatio
     assert.equal(setCookie.includes('Secure'), false)
     const cookie = setCookie.split(';')[0], initialToken = cookie.split('=')[1]
     const initialStatus = await (await fetch(origin + '/api/auth/me', { headers: { cookie } })).json() as { email: string }
-    assert.equal(initialStatus.email, 'member@example.test')
+    assert.equal(initialStatus.email, 'owner@example.test')
     const changed = await post('/api/auth/change-password', { currentPassword: password, newPassword: otherPassword }, cookie)
     assert.equal(changed.status, 200)
     assert.equal(changed.headers.get('x-mew-session'), null)
     assert.equal(getSession(initialToken), null)
     const changedCookie = changed.headers.get('set-cookie')!.split(';')[0], changedToken = changedCookie.split('=')[1]
-    assert.equal(getSession(changedToken)?.email, 'member@example.test')
+    assert.equal(getSession(changedToken)?.email, 'owner@example.test')
     const logout = await post('/api/auth/logout', {}, changedCookie)
     assert.equal(logout.status, 200)
     assert.match(logout.headers.get('set-cookie')!, /mew_session=; HttpOnly; SameSite=Lax; Path=\/; Max-Age=0/)
@@ -209,20 +209,15 @@ test('anonymous P2P uses local password sessions and preserves the authenticatio
     assert.equal(getSession(changedToken), null)
     const finalStatus = await (await fetch(origin + '/api/auth/me', { headers: { cookie: changedCookie } })).json() as { authenticated: boolean }
     assert.equal(finalStatus.authenticated, false)
-    const secureLogin = await fetch(origin + '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json', origin, 'x-forwarded-proto': 'https' }, body: JSON.stringify({ email: 'member@example.test', password: otherPassword }) })
+    const secureLogin = await fetch(origin + '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json', origin, 'x-forwarded-proto': 'https' }, body: JSON.stringify({ email: 'owner@example.test', password: otherPassword }) })
     assert.match(secureLogin.headers.get('set-cookie')!, /; Secure$/)
     assert.equal(secureLogin.headers.get('x-mew-session'), null)
     destroySession(secureLogin.headers.get('set-cookie')!.split(';')[0].split('=')[1])
   })
 
-  await t.test('role and permission changes close old work, and password reset or deletion remove all local authority', async () => {
+  await t.test('permission changes close old work and password reset revokes owner sessions', async () => {
     const h = harness(createSession('owner@example.test'))
     const open = async (id: string) => { await h.dispatcher.receive(JSON.stringify({ type: 'socket', id, path: '/api/presence' })); await h.until(() => h.frames.some(frame => frame.type === 'open' && frame.id === id)) }
-    await open('role-socket')
-    upsertUser('owner@example.test', { ...getUser('owner@example.test')!, role: 'member' })
-    h.dispatcher.revalidate()
-    assert.ok(h.frames.some(frame => frame.type === 'error' && frame.id === 'role-socket' && frame.code === 'permission-revoked'))
-    assert.equal((await h.request('/api/file')).json().role, 'member')
     await open('permission-socket')
     setFileRule('owner@example.test', 'docs', 'private.md', 'deny')
     h.dispatcher.revalidate()
@@ -232,14 +227,6 @@ test('anonymous P2P uses local password sessions and preserves the authenticatio
     h.dispatcher.revalidate()
     assert.ok(h.frames.some(frame => frame.type === 'error' && frame.id === 'reset-socket' && frame.code === 'permission-revoked'))
     assert.equal((await h.request('/api/file')).status, 401)
-    const deleted = harness(createSession('member@example.test'))
-    await deleted.dispatcher.receive(JSON.stringify({ type: 'socket', id: 'deleted-socket', path: '/api/presence' }))
-    await deleted.until(() => deleted.frames.some(frame => frame.type === 'open' && frame.id === 'deleted-socket'))
-    removeUser('member@example.test')
-    deleted.dispatcher.revalidate()
-    assert.ok(deleted.frames.some(frame => frame.type === 'error' && frame.id === 'deleted-socket' && frame.code === 'permission-revoked'))
-    assert.equal((await deleted.request('/api/auth/me')).json().authenticated, false)
-    assert.equal((await deleted.request('/api/file')).status, 401)
   })
 
   await t.test('password attempt throttling uses the signed peer IP and cannot be bypassed by app headers or reconnecting', async () => {

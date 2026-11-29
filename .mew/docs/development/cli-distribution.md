@@ -1,7 +1,7 @@
 ---
 title: "Single-Command Execution and Prebuilt Distribution"
-description: "Defines mew-ide, curl and PowerShell installation, managed Postgres, private control sockets, background/login startup, Windows WSL, and the native Windows x64 CLI preview. Covers browser-first administrator setup, runtime distribution, and update channel identity."
-updated: "2026-11-26"
+description: "Defines mew-ide, curl and PowerShell installation, managed Postgres, private control sockets, background/login startup, Windows WSL, and the native Windows x64 CLI preview. Covers browser-first owner setup and host-side recovery, runtime distribution, and update channel identity."
+updated: "2026-11-29"
 상위파일:
   - "architecture.md"
   - "../operations/cli-release.md"
@@ -42,7 +42,7 @@ Only `apps/cli` is the published npm package, named `mew-ide`, with `mew-ide` an
 | Database storage | Private sibling `<data-dir>.postgres` for managed Postgres. An explicit `DATABASE_URL` uses the external database. Native Windows uses an external connection if configured and otherwise starts without document databases. |
 | Local access | Loopback `127.0.0.1`, default port 5000 with automatic fallback through 5019. Explicit ports fail on conflict; `--port 0` selects an available port |
 | First owner | Browser creation through a locally armed one-time link. Explicit `--owner-email` retains temporary-password automation; ordinary HTTP cannot enable enrollment |
-| Multiple existing owners | Select an existing owner with `--owner-email`. If unspecified, uses the first owner in the existing account list |
+| Multiple existing owners | Startup requires an explicit [host-side owner selection](../../../docs/configuration/accounts.md#upgrading-an-existing-installation). The launcher never chooses between historical owners. |
 | Browser | Opens the local address after the server is listening, including a private setup fragment when needed. `--no-open` skips opening; terminal output contains only the base address |
 | Installer bridge | `--installer` disables browser opening and reserves stdout for readiness records. A private stdin request reopens or refreshes setup; other output goes to stderr |
 

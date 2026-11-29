@@ -48,14 +48,12 @@ test('worktree navigation retains the account project identity and changes only 
   fs.writeFileSync(path.join(linked, 'docs', 'note.md'), 'feature document')
   setWorkspaceRoot(primary)
 
-  const emails = ['worktree-owner@example.test', 'worktree-other@example.test', 'worktree-member@example.test']
-  const cookies = emails.map((email, index) => {
-    upsertUser(email, { hash: '', role: index === 2 ? 'member' : 'owner', mustChangePassword: false, createdAt: Date.now(), passwordChangedAt: 0 })
-    writeActiveWorkspace(email, primary)
-    return `mew_session=${createSession(email)}`
-  })
-  writeWorkspaceUi(emails[0], primary, { layout: 'preserved' })
-  writeWorkspaceUi(emails[0], linked, { layout: 'separate' })
+  const email = 'worktree-owner@example.test'
+  upsertUser(email, { hash: '', role: 'owner', mustChangePassword: false, createdAt: Date.now(), passwordChangedAt: 0 })
+  writeActiveWorkspace(email, primary)
+  const cookies = [email, email, 'retired-member@example.test'].map(id => `mew_session=${createSession(id)}`)
+  writeWorkspaceUi(email, primary, { layout: 'preserved' })
+  writeWorkspaceUi(email, linked, { layout: 'separate' })
   const app = express()
   app.use('/api', attachAuthContext, createApiApp())
   const server = http.createServer(app)
@@ -119,13 +117,13 @@ test('worktree navigation retains the account project identity and changes only 
   broadcast({ type: 'test-marker' })
   await Promise.all(markers)
   assert.equal(owner.messages.filter(message => message.type === 'workspace').length, 1)
-  assert.equal(other.messages.filter(message => message.type === 'workspace').length, 0)
+  assert.equal(other.messages.filter(message => message.type === 'workspace').length, 1)
   assert.deepEqual(await info(), selected, 'a new request or another same-account browser restores the logical project')
-  assert.equal(readActiveWorkspace(emails[0]), linked)
-  assert.equal(readActiveProjectPath(emails[0], linked), primary)
-  assert.equal((await info(1)).path, primary)
+  assert.equal(readActiveWorkspace(email), linked)
+  assert.equal(readActiveProjectPath(email, linked), primary)
+  assert.deepEqual(await info(1), selected)
   assert.equal(WORKSPACE_ROOT, primary, 'the server default root stays unchanged')
-  assert.equal(workspaceContext.run(pathsForWorkspace(unrelated, emails[0]), () => currentWorkspace().projectPath), unrelated, 'an older request root cannot inherit an unrelated stored identity')
+  assert.equal(workspaceContext.run(pathsForWorkspace(unrelated, email), () => currentWorkspace().projectPath), unrelated, 'an older request root cannot inherit an unrelated stored identity')
 
   const content = await (await request('/file?project=.workspace&path=same.txt')).json() as { content: string }
   assert.equal(content.content, 'feature draft')
@@ -148,7 +146,7 @@ test('worktree navigation retains the account project identity and changes only 
   assert.equal((await explicit.json() as WorkspaceInfo).projectPath, linked, 'explicit project selection establishes a new project identity')
   assert.equal((await info()).projectPath, linked)
 
-  writeActiveWorkspace(emails[0], path.join(temporary, 'missing'), linked)
+  writeActiveWorkspace(email, path.join(temporary, 'missing'), linked)
   const fallback = await info()
   assert.equal(fallback.path, primary)
   assert.equal(fallback.projectPath, primary, 'a deleted active root cannot attach its saved identity to the fallback folder')

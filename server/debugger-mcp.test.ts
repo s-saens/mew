@@ -9,7 +9,7 @@ import { relayMewcatRequest } from './mewcat-mcp-stdio.ts'
 test('debugger MCP is opt-in, scopes references and immediately closes on permission revocation', async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-debugger-mcp-')); process.env.MEW_DATA_DIR = root; process.env.MEW_WORKSPACE = root
   const { upsertUser } = await import('./auth.ts'), { setFeature } = await import('./access-policy.ts'), { saveDebugConfig, debugSession } = await import('./debugger.ts'), { debuggerMcpServers, DebuggerBinding } = await import('./debugger-mcp.ts'), { defaultDebugConfig } = await import('../shared/debugger.ts')
-  const account = 'debug@example.test'; upsertUser(account, { hash: 'fixture', role: 'manager', mustChangePassword: false, createdAt: 0, passwordChangedAt: 0 })
+  const account = 'debug@example.test'; upsertUser(account, { hash: 'fixture', role: 'owner', mustChangePassword: false, createdAt: 0, passwordChangedAt: 0 })
   assert.deepEqual(await debuggerMcpServers(account, root), [])
   const config = { ...defaultDebugConfig('custom', root), agentBridge: true, command: process.execPath, args: [new URL('./fixtures/debug-adapter.cjs', import.meta.url).pathname], breakpoints: [{ file: 'main.js', line: 3, enabled: true }] }
   await saveDebugConfig(account, root, config)

@@ -14,7 +14,7 @@ import { createAgentHarnessRouter } from './agent-harness-routes.ts'
 import { attachAuthContext } from './reqAuth.ts'
 import type { HarnessDetail, HarnessInventory, HarnessKind, HarnessMutation } from '../shared/agent-harness.ts'
 
-test('shared MCP definitions require an owner while account-scoped native MCP management stays available', async t => {
+test('the owner manages shared and native MCP definitions while archived accounts cannot read them', async t => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-harness-routes-'))
   const home = path.join(directory, 'home'), cwd = path.join(directory, 'project'), mcp = path.join(directory, 'common')
   fs.mkdirSync(home)
@@ -65,38 +65,22 @@ test('shared MCP definitions require an owner while account-scoped native MCP ma
   assert.equal(inventory.canManageSharedMcp, true)
   const common = inventory.items.find(item => item.name === 'shared')!
   const native = inventory.items.find(item => item.name === 'native')!
-  const nativeLocation = inventory.locations.find(location => location.id === native.location)!
   const commonDetail = await (await request(accounts[0], `/detail?${query}&id=${common.id}`)).json() as HarnessDetail
   assert.match(commonDetail.content, /private-common-credential/)
   for (const email of accounts.slice(1)) {
     const listed = await request(email, `?${query}`)
-    assert.equal(listed.status, 200)
-    const text = await listed.text()
-    assert.doesNotMatch(text, /private-common-credential/)
-    const summary = JSON.parse(text) as HarnessInventory & { canManageSharedMcp: boolean }
-    assert.equal(summary.canManageSharedMcp, false)
-    assert.equal(summary.items.find(item => item.id === common.id)?.writable, false)
-    assert.equal(summary.locations.find(location => location.id === common.location)?.writable, false)
-    assert.equal((await request(email, `/detail?${query}&id=${common.id}`)).status, 403)
-    const nativeResponse = await request(email, `/detail?${query}&id=${native.id}`)
-    assert.equal(nativeResponse.status, 200)
-    const nativeDetail = await nativeResponse.json() as HarnessDetail
-    for (const mutation of [
-      { action: 'create', target: common.location, name: 'denied', content: '{"command":"denied"}' },
-      { action: 'save', id: common.id, revision: commonDetail.revision, content: '{"command":"denied"}' },
-      { action: 'delete', id: common.id, revision: commonDetail.revision },
-      { action: 'move', id: common.id, target: nativeLocation.id, revision: commonDetail.revision },
-      { action: 'move', id: native.id, target: common.location, revision: nativeDetail.revision },
-      { action: 'import', id: native.id, target: common.location, revision: nativeDetail.revision },
-    ]) assert.equal((await request(email, '', mutation)).status, 403)
+    assert.equal(listed.status, 403)
+    assert.doesNotMatch(await listed.text(), /private-common-credential/)
+    for (const item of [common, native]) {
+      assert.equal((await request(email, `/detail?${query}&id=${item.id}`)).status, 403)
+      assert.equal((await request(email, '', { action: 'delete', id: item.id, revision: commonDetail.revision })).status, 403)
+    }
     assert.equal(fs.readFileSync(commonPath, 'utf8'), commonText)
-    const nativeSaved = await request(email, '', { action: 'save', id: native.id, revision: nativeDetail.revision, content: JSON.stringify({ type: 'http', url: `https://example.test/${email}` }) })
-    assert.equal(nativeSaved.status, 200)
-    assert.deepEqual(contexts.at(-1), { operation: 'mutate', account: email })
   }
   const importedDetail = await (await request(accounts[0], `/detail?${query}&id=${native.id}`)).json() as HarnessDetail
   assert.equal((await request(accounts[0], '', { action: 'import', id: native.id, target: common.location, revision: importedDetail.revision })).status, 200)
   assert.ok(JSON.parse(fs.readFileSync(commonPath, 'utf8')).mcpServers.native)
+  assert.deepEqual(contexts.at(-1), { operation: 'mutate', account: accounts[0] })
   const saved = await request(accounts[0], '', { action: 'create', target: common.location, name: 'created', content: '{"command":"fixture-tool"}' })
   assert.equal(saved.status, 200)
   const latest = await (await request(accounts[0], `/detail?${query}&id=${common.id}`)).json() as HarnessDetail
@@ -129,7 +113,7 @@ test('MCP authorization rejects items and targets absent from its inventory befo
   }
   const app = express()
   app.use(express.json())
-  app.use((req, _res, next) => { req.auth = { email, role: 'member', mustChangePassword: false }; next() })
+  app.use((req, _res, next) => { req.auth = { email, role: 'owner', mustChangePassword: false }; next() })
   app.use('/harness', createAgentHarnessRouter(new ChangingStore()))
   const server = http.createServer(app)
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))

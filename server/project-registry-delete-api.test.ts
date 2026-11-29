@@ -29,7 +29,7 @@ test('owner permanently deletes registered trees, reconciles affected accounts a
   const accounts = [owner, shortcutOnly, nestedActive, worktreeActive, unaffected]
   const cookies = new Map<string, string>()
   for (const email of accounts) {
-    upsertUser(email, { hash: '', role: email === shortcutOnly || email === nestedActive ? 'member' : email === worktreeActive ? 'manager' : 'owner', mustChangePassword: false, createdAt: Date.now(), passwordChangedAt: 0 })
+    upsertUser(email, { hash: '', role: email === shortcutOnly || email === nestedActive ? 'member' : email === owner ? 'owner' : 'manager', mustChangePassword: false, createdAt: Date.now(), passwordChangedAt: 0 })
     cookies.set(email, `mew_session=${createSession(email)}`)
   }
   projectRegistry.link(owner, target)
@@ -56,7 +56,7 @@ test('owner permanently deletes registered trees, reconciles affected accounts a
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
   try {
-    for (const email of accounts) {
+    for (const email of [owner]) {
       const ws = new WebSocket(origin.replace('http:', 'ws:') + '/api/presence', { headers: { Cookie: cookies.get(email)! } })
       const received: Array<{ type: string }> = []
       messages.set(email, received)
@@ -82,20 +82,15 @@ test('owner permanently deletes registered trees, reconciles affected accounts a
     assert.equal(readActiveWorkspace(unaffected), keep)
     assert.deepEqual(readWorkspaceUi(owner, target), { preserved: true }, 'unrelated account UI and saved work remain intact')
     const deadline = Date.now() + 1500
-    while (accounts.slice(0, 4).some(email => !messages.get(email)!.some(message => message.type === 'projects-deleted')) && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10))
-    for (const email of [owner, shortcutOnly, nestedActive, worktreeActive]) {
-      assert.deepEqual(messages.get(email)!.filter(message => message.type === 'projects-deleted'), [{ type: 'projects-deleted' }], 'affected accounts receive one content-free reconciliation signal')
-    }
-    assert.equal(messages.get(unaffected)!.some(message => message.type === 'projects-deleted' || message.type === 'workspace'), false)
-    assert.equal(messages.get(shortcutOnly)!.some(message => message.type === 'workspace'), false, 'shortcut-only accounts keep their current workspace')
+    while (!messages.get(owner)!.some(message => message.type === 'projects-deleted') && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10))
+    assert.deepEqual(messages.get(owner)!.filter(message => message.type === 'projects-deleted'), [{ type: 'projects-deleted' }])
     const ownerWorkspace = await (await request(owner, '/workspace')).json() as { hasProject: boolean; path: string }
     assert.equal(ownerWorkspace.path, keep, 'the next request restores a surviving personal shortcut')
     assert.equal(ownerWorkspace.hasProject, true)
     for (const email of [nestedActive, worktreeActive]) {
-      const workspace = await (await request(email, '/workspace')).json() as { hasProject: boolean }
-      assert.equal(workspace.hasProject, false, 'an affected account without surviving shortcuts returns to setup')
+      assert.equal((await request(email, '/workspace')).status, 403)
     }
-    const lateSave = await request(shortcutOnly, '/user-ui/root-projects', 'PUT', { paths: [child, keep], icons: {} })
+    const lateSave = await request(owner, '/user-ui/root-projects', 'PUT', { paths: [child, keep], icons: {} })
     assert.equal(lateSave.status, 200)
     assert.deepEqual(await lateSave.json(), { state: { paths: [keep], icons: {} } })
     assert.equal(projectRegistry.has(child), false)
@@ -121,7 +116,7 @@ test('owner permanently deletes registered trees, reconciles affected accounts a
     fs.mkdirSync(noShortcuts)
     projectRegistry.link(owner, noShortcuts)
     projectRegistry.setMine(owner, noShortcuts, false)
-    const allOnly = await request(unaffected, '/project-registry', 'DELETE', { path: noShortcuts })
+    const allOnly = await request(owner, '/project-registry', 'DELETE', { path: noShortcuts })
     assert.equal(allOnly.status, 200)
     assert.deepEqual(projectRegistry.readMine(unaffected)?.paths, [keep])
   } finally {

@@ -21,11 +21,8 @@ const theme = (index: number): ThemeSettings => ({ palette: THEME_PRESETS[index]
 test('account themes persist and synchronize across authenticated devices', { timeout: 90_000 }, async t => {
   const app = express(), server = http.createServer(app), sockets: WebSocket[] = []
   const email = 'themes@example.invalid', otherEmail = 'other-themes@example.invalid'
-  const token = (account: string, role: 'owner' | 'member' = 'member') => {
-    upsertUser(account, { hash: '', role, mustChangePassword: false, createdAt: Date.now(), passwordChangedAt: 0 })
-    return createSession(account)
-  }
-  const tokens = [token(email), token(email), token(otherEmail, 'owner')]
+  upsertUser(email, { hash: '', role: 'owner', mustChangePassword: false, createdAt: Date.now(), passwordChangedAt: 0 })
+  const tokens = [createSession(email), createSession(email), createSession(otherEmail)]
   let fixture = ''
   app.get('/fixture.js', (_req, res) => res.type('js').send(fixture))
   app.get('/fixture', (_req, res) => res.type('html').send('<!doctype html><html><meta charset="utf-8"><div id="root"></div><script src="/fixture.js"></script></html>'))
@@ -50,7 +47,7 @@ test('account themes persist and synchronize across authenticated devices', { ti
       assert.equal((await request(undefined)).status, 403)
       assert.equal((await request(undefined, { state: theme(1) })).status, 403)
       assert.deepEqual(await (await request(tokens[0])).json(), { state: null })
-      const clients = await Promise.all([connect(tokens[0]), connect(tokens[1]), connect(tokens[2]), connect()])
+      const clients = await Promise.all([connect(tokens[0]), connect(tokens[1])])
       clients.forEach(client => { client.messages.length = 0 })
       const saved = { palette: { background: '#ABCDEF', text: '#123456', primary: '#654321', gradient: { colors: ['#ABCDEF', '#FEDCBA'], angle: 450, animated: true } }, custom: [], iconPack: 'catppuccin' }
       const result = await request(tokens[1], { state: saved, email: otherEmail })
@@ -59,10 +56,11 @@ test('account themes persist and synchronize across authenticated devices', { ti
       expected.custom = [expected.palette]
       assert.deepEqual(await result.json(), { state: expected })
       assert.deepEqual(await (await request(tokens[0])).json(), { state: expected })
-      assert.deepEqual(await (await request(tokens[2])).json(), { state: null })
+      assert.equal((await request(tokens[2])).status, 403)
+      assert.equal(readAccountTheme(otherEmail), null)
       broadcast({ type: 'theme-test-marker' })
       for (let attempt = 0; attempt < 100 && !clients.every(client => client.messages.some(message => message.type === 'theme-test-marker')); attempt++) await new Promise(resolve => setTimeout(resolve, 10))
-      assert.deepEqual(clients.map(client => client.messages.filter(message => message.type === 'theme').length), [1, 1, 0, 0])
+      assert.deepEqual(clients.map(client => client.messages.filter(message => message.type === 'theme').length), [1, 1])
       assert.deepEqual(await (await request(tokens[0], { state: theme(0), initialize: true })).json(), { state: expected }, 'stale first-load migration cannot overwrite another device')
       assert.equal((await request(tokens[0], { state: { palette: { background: 'bad' }, custom: [] } })).status, 400)
       assert.equal((await request(tokens[0], { state: { ...theme(0), custom: ['x'.repeat(70_000)] } })).status, 400)
@@ -122,21 +120,21 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       const browser = await chromium.launch({ executablePath: domBrowserExecutable(), chromiumSandbox: true })
       const errors: string[] = []
       try {
-        const contexts = await Promise.all([browser.newContext(), browser.newContext({ viewport: { width: 390, height: 844 } }), browser.newContext()])
-        const browserTokens = [tokens[0], createSession(email), tokens[2]]
+        const contexts = await Promise.all([browser.newContext(), browser.newContext({ viewport: { width: 390, height: 844 } })])
+        const browserTokens = [tokens[0], createSession(email)]
         for (const [index, context] of contexts.entries()) {
           await context.addCookies([{ name: 'mew_session', value: browserTokens[index], url: origin }])
           await context.addInitScript(() => { localStorage.setItem('mew:themes', JSON.stringify({ palette: { background: '#ffffff', text: '#262626', primary: '#5642c7' }, custom: [] })) })
         }
         const pages = await Promise.all(contexts.map(context => context.newPage()))
         pages.forEach(page => { page.setDefaultTimeout(6000); page.on('pageerror', error => errors.push(error.message)) })
-        const [a, b, other] = pages
-        await Promise.all(pages.map((page, index) => page.goto(`${origin}/fixture?account=${encodeURIComponent(index === 2 ? otherEmail : email)}${index === 2 ? '&blocked=1' : ''}`)))
+        const [a, b] = pages
+        await Promise.all(pages.map((page, index) => page.goto(`${origin}/fixture?account=${encodeURIComponent(email)}${index ? '&blocked=1' : ''}`)))
         const waitPalette = (page: typeof a, color: string) => page.locator(`#settings[data-background="${color}"]`).waitFor()
         const waitIcons = (page: typeof a, iconPack: string) => page.locator(`#settings[data-icon-pack="${iconPack}"]`).waitFor()
-        await Promise.all([waitPalette(a, theme(0).palette.background), waitPalette(b, theme(0).palette.background), waitPalette(other, theme(4).palette.background)])
+        await Promise.all([waitPalette(a, theme(0).palette.background), waitPalette(b, theme(0).palette.background)])
         await a.getByText('true', { exact: true }).waitFor()
-        await Promise.all([waitIcons(a, 'material'), waitIcons(b, 'material'), waitIcons(other, 'none')])
+        await Promise.all([waitIcons(a, 'material'), waitIcons(b, 'material')])
         await b.getByRole('button', { name: 'icons-catppuccin', exact: true }).click()
         await Promise.all([waitIcons(a, 'catppuccin'), waitIcons(b, 'catppuccin')])
         assert.equal(readAccountTheme(email)?.iconPack, 'catppuccin')
@@ -167,10 +165,6 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
         writeAccountTheme(email, theme(1))
         await a.locator('#settings').evaluate(el => { const view = el.ownerDocument.defaultView!; view.dispatchEvent(new view.PageTransitionEvent('pageshow', { persisted: true })) })
         await waitPalette(a, theme(1).palette.background)
-        await contexts[0].addCookies([{ name: 'mew_session', value: tokens[2], url: origin }])
-        await a.goto(`${origin}/fixture?account=${encodeURIComponent(otherEmail)}`)
-        await waitPalette(a, theme(4).palette.background)
-        await waitIcons(a, 'none')
         assert.deepEqual(errors, [])
         assert.equal(await a.evaluate('window.fixtureError'), undefined)
         assert.equal(await b.evaluate('window.fixtureError'), undefined)

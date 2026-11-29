@@ -17,9 +17,9 @@ test('memo tabs isolate accounts, retain switched documents, confirm deletion an
   const { createMemoTabRouter } = await import('./memo-tab-routes.ts')
   const { attachAuthContext, authorizeCollab } = await import('./reqAuth.ts')
   const { createSession, destroySession, upsertUser } = await import('./auth.ts')
-  const firstAccount = 'memo-one@example.test', secondAccount = 'memo-two@example.test'
-  for (const account of [firstAccount, secondAccount]) upsertUser(account, { hash: 'unused', role: 'member', createdAt: 0, passwordChangedAt: 0, mustChangePassword: false })
-  const firstToken = createSession(firstAccount), secondToken = createSession(secondAccount)
+  const firstAccount = 'memo-one@example.test'
+  upsertUser(firstAccount, { hash: 'unused', role: 'owner', createdAt: 0, passwordChangedAt: 0, mustChangePassword: false })
+  const firstToken = createSession(firstAccount), secondToken = createSession(firstAccount)
   let cleanupBrowser: Browser | undefined, cleanupServer: http.Server | undefined
   t.after(async () => {
     await cleanupBrowser?.close()
@@ -108,17 +108,16 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
     await waitForEditorText(page, text)
   }
   const one = await open(firstAccount, firstToken)
-  const other = await open(secondAccount, secondToken)
+  const other = await open(firstAccount, secondToken)
   await selected(one.page, '공용')
   assert.equal(await tab(one.page, '공용').getByRole('button', { name: '메모 삭제', exact: true }).count(), 0)
-  await type(one.page, 'Shared between accounts')
-  await waitForEditorText(other.page, 'Shared between accounts')
+  await type(one.page, 'Shared between devices')
+  await waitForEditorText(other.page, 'Shared between devices')
   await one.page.getByRole('button', { name: '개인 메모 추가', exact: true }).click()
   await tab(one.page, '개인 메모 1').waitFor()
   await selected(one.page, '개인 메모 1')
   await type(one.page, 'Owner private one')
-  assert.equal(await other.page.getByRole('tab').count(), 1, 'another account never lists the private tab')
-  assert.equal(await editorText(other.page), 'Shared between accounts')
+  assert.equal(await editorText(other.page), 'Shared between devices')
   await one.page.getByRole('button', { name: '개인 메모 추가', exact: true }).click()
   await tab(one.page, '개인 메모 2').waitFor()
   await selected(one.page, '개인 메모 2')
@@ -170,11 +169,11 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
   await dialog.getByRole('button', { name: '삭제', exact: true }).click()
   await tab(one.page, '개인 메모 1').waitFor({ state: 'detached' })
   await selected(one.page, '공용')
-  await waitForEditorText(one.page, 'Shared between accounts')
+  await waitForEditorText(one.page, 'Shared between devices')
   await sameAccount.page.bringToFront()
   await tab(sameAccount.page, '개인 메모 1').waitFor({ state: 'detached' })
   await selected(sameAccount.page, '공용')
-  await waitForEditorText(sameAccount.page, 'Shared between accounts')
+  await waitForEditorText(sameAccount.page, 'Shared between devices')
   await tab(one.page, '개인 메모 2').click()
   await waitForEditorText(one.page, 'Owner private two')
   if (process.env.MEW_MEMO_SCREENSHOT_DIR) {

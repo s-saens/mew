@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import express from 'express'
 import { once } from 'node:events'
 import { WebSocket } from 'ws'
-import { FEATURES, defaultCapabilities, normalizeFeatureOverrides, type AccessSettings } from '../shared/access-policy.ts'
+import { FEATURES, defaultCapabilities, normalizeFeatureOverrides } from '../shared/access-policy.ts'
 import type { RequestAuth } from './reqAuth.ts'
 
 test('retired Android, port preview, and member chat grants are discarded', () => {
@@ -19,7 +19,7 @@ test('retired Android, port preview, and member chat grants are discarded', () =
   assert.deepEqual(normalizeFeatureOverrides(overrides), {})
 })
 
-test('account capabilities and canonical file rules are enforced across HTTP and live collaboration', { timeout: 30_000 }, async () => {
+test('retained file and feature policies constrain handlers after authorization', { timeout: 30_000 }, async () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-access-'))
   process.env.MEW_DATA_DIR = path.join(temp, 'data')
   process.env.MEW_WORKSPACE = path.join(temp, 'workspace')
@@ -75,7 +75,7 @@ test('account capabilities and canonical file rules are enforced across HTTP and
       assert.equal((await request('/chat', 'DELETE', { conversation: 'group' }, account)).status, 404)
       assert.equal((await request('/chat/read', 'POST', { conversation: 'group' }, account)).status, 404)
     }
-    assert.equal((await request('/admin/access/feature', 'PUT', { subject: member.email, feature: 'chat', enabled: true }, 'owner')).status, 400)
+    assert.equal((await request('/admin/access/feature', 'PUT', { subject: member.email, feature: 'chat', enabled: true }, 'owner')).status, 404)
     const mention = `@${owner.email} Please review this note.`
     const comment = await request('/comments', 'POST', { path: 'public/readme.md', anchor: { text: 'visible needle', prefix: '', line: 1 }, text: mention })
     assert.equal(comment.status, 200)
@@ -198,11 +198,8 @@ test('account capabilities and canonical file rules are enforced across HTTP and
     assert.ok(ownerAgain.folders.some(folder => folder.path === fs.realpathSync(temp)))
     policy.setFeature(member.email!, 'serverFiles', null)
     assert.equal((await request(cwdSuggestions)).status, 403, 'revoking serverFiles removes folder suggestion access')
-    assert.equal((await request('/admin/access')).status, 403)
-    const access = await (await request('/admin/access', 'GET', undefined, 'owner')).json() as AccessSettings
-    assert.equal(access.rows.find(row => row.subject === member.email)?.avatarDataUrl, avatar)
-    assert.equal(access.rows.find(row => row.subject === 'guest')?.avatarDataUrl, null)
-    assert.equal((await request('/admin/access/feature', 'PUT', { subject: member.email, feature: 'agent', enabled: true }, 'owner')).status, 200)
+    assert.equal((await request('/admin/access', 'GET', undefined, 'owner')).status, 404)
+    policy.setFeature(member.email!, 'agent', true)
     assert.equal(policy.canUse(member, 'agent'), true)
     const externalPath = path.join(temp, 'outside.md')
     fs.writeFileSync(externalPath, '# External')
@@ -221,8 +218,8 @@ test('account capabilities and canonical file rules are enforced across HTTP and
     assert.equal((await request('/tmux/sessions')).status, 403)
     assert.equal((await request('/browser-dom/tabs')).status, 404)
     assert.equal((await request('/remote-desktop/status')).status, 404, 'removed desktop API is unavailable')
-    assert.equal((await request('/admin/access/feature', 'PUT', { subject: 'guest', feature: 'terminal', enabled: true }, 'owner')).status, 400)
-    assert.equal((await request('/admin/users/owner%40example.test/role', 'PUT', { role: 'member' }, 'owner')).status, 400)
+    assert.equal((await request('/admin/access/feature', 'PUT', { subject: 'guest', feature: 'terminal', enabled: true }, 'owner')).status, 404)
+    assert.equal((await request('/admin/users/owner%40example.test/role', 'PUT', { role: 'member' }, 'owner')).status, 404)
     policy.setFeature(member.email!, 'agent', null)
     assert.equal(policy.canUse(member, 'agent'), false)
     policy.setFeature(member.email!, 'terminal', true)
@@ -265,8 +262,8 @@ test('account capabilities and canonical file rules are enforced across HTTP and
     assert.equal(fileSearch.results.length, 0)
     assert.equal((await request('/db?project=docs')).status, 403)
     assert.equal((await request('/db?project=.workspace')).status, 403)
-    assert.equal((await request('/admin/access/path?project=docs&path=public')).status, 403)
-    assert.equal((await request('/admin/access/feature', 'PUT', { subject: member.email, feature: 'terminal', enabled: true })).status, 403)
+    assert.equal((await request('/admin/access/path?project=docs&path=public')).status, 404)
+    assert.equal((await request('/admin/access/feature', 'PUT', { subject: member.email, feature: 'terminal', enabled: true })).status, 404)
     fs.symlinkSync(path.join(paths.DOCS_ROOT, 'public'), path.join(paths.DOCS_ROOT, 'public/loop'), 'dir')
     assert.equal(policy.subtreeAccess(owner, 'docs', 'public', true), false)
     fs.unlinkSync(path.join(paths.DOCS_ROOT, 'public/loop'))
@@ -296,8 +293,8 @@ test('account capabilities and canonical file rules are enforced across HTTP and
     policy.setFeature(member.email!, 'filesRead', true)
     const scope = policy.workspaceScope()
     const wrongWorkspace = await request('/admin/access/path', 'PUT', { subject: member.email, project: 'docs', path: '', access: 'edit', workspace: scope + '-wrong' }, 'owner')
-    assert.equal(wrongWorkspace.status, 409)
-    assert.equal((await request('/guest-access', 'PUT', { project: 'docs', path: '', view: true, edit: true })).status, 410)
+    assert.equal(wrongWorkspace.status, 404)
+    assert.equal((await request('/guest-access', 'PUT', { project: 'docs', path: '', view: true, edit: true })).status, 404)
     const migrated = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'access-policy.json'), 'utf8'))
     assert.ok(migrated.workspaces[scope].guest.some((rule: { path: string }) => rule.path === 'docs/public'))
     paths.setWorkspaceRoot(path.join(temp, 'second'))

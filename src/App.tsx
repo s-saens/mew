@@ -14,7 +14,7 @@ import { factoryLayout, editorIds, layoutPresetsKey, legacyLayoutPresetsKey, nor
 import { loadFloatingRect, restoreFloatingRect } from './hooks/use-floating-panel'
 import { useDeviceLayout } from './hooks/use-device-layout'
 import { useToolPresentation, setToolPresentation } from './hooks/use-tool-presentation'
-import { Clock, Download, Folder, Globe, Link, Settings, User } from 'iconoir-react'
+import { Clock, Download, Folder, Globe, Link, Settings } from 'iconoir-react'
 
 import { uuid } from './utils/uuid'
 import type { MewcatAction } from '../shared/mewcat-assistant'
@@ -124,7 +124,6 @@ const DocsSettingsModal = deferredComponent(async () => ({ default: (await impor
 const ServerFileExplorer = deferredDialog(async () => ({ default: (await import('./components/ServerFileExplorer')).ServerFileExplorer }), { title: t => t('header.fileExplorer'), className: 'flex h-[min(680px,90dvh)] max-w-2xl flex-col' })
 const AccountSettingsModal = deferredDialog(async () => ({ default: (await import('./components/AccountSettingsModal')).AccountSettingsModal }), { title: t => t('settings.myAccount'), className: 'flex max-h-[90dvh] max-w-[520px] flex-col' })
 const SettingsModal = deferredDialog(async () => ({ default: (await import('./components/SettingsModal')).SettingsModal }), { title: t => t('settings.title'), size: 'settings', className: 'flex flex-col', overlayClassName: 'z-[var(--layer-settings)]' })
-const AdminSettingsModal = deferredDialog(async () => ({ default: (await import('./components/AdminSettingsModal')).AdminSettingsModal }), { title: t => t('admin.title'), size: 'settings', className: 'flex flex-col' })
 const RemoteAccessModal = deferredDialog(async () => ({ default: (await import('./components/remote-access-settings')).RemoteAccessModal }), { title: () => 'Mewlink', className: 'flex max-h-[90dvh] max-w-lg flex-col' })
 const AgentSetupModal = deferredDialog(async () => ({ default: (await import('./components/AgentSetupModal')).AgentSetupModal }), { title: () => 'Agent Set', className: 'flex max-h-[90dvh] max-w-2xl flex-col' })
 const DatabaseListModal = deferredDialog(async () => ({ default: (await import('./components/DatabaseListModal')).DatabaseListModal }), { title: t => t('header.database'), className: 'flex h-[80dvh] max-w-4xl flex-col' })
@@ -247,7 +246,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   const canOpenProjects = !isGuest
   const caps = useMemo(() => ({ ...(auth.capabilities ?? defaultCapabilities(role)), ...(compact ? { database: false } : {}) }), [auth.capabilities, role, compact])
   const canUseTerminal = caps.terminal
-  const canDebug = caps.terminal && (auth.role === 'owner' || auth.role === 'manager')
+  const canDebug = caps.terminal && isOwner
 
   // 사용자에게 보이는 프로젝트는 서버가 현재 연 루트 폴더다. 내부 API 식별자는 호환을 위해
   // `.workspace` 안에서 편집 상태를 공유하고 Documents 파일의 API 스코프는 별도로 유지한다.
@@ -417,7 +416,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [mewcatSettingsRequest, setMewcatSettingsRequest] = useState(0)
   const [debuggerSettingsRequested, setDebuggerSettingsRequested] = useState(false)
-  const [adminOpen, setAdminOpen] = useState(false)
   const [remoteAccessOpen, setRemoteAccessOpen] = useState(false)
   const [agentSetupOpen, setAgentSetupOpen] = useState(false)
   const [dbListOpen, setDbListOpen] = useState(false)
@@ -1923,7 +1921,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     })
   }, [isGuest])
   const headerMenuItems: HeaderMenuItem[] = [
-    ...(isOwner ? [{ id: 'admin', group: 'account' as const, label: t('header.accountManagement'), icon: <User width={16} height={16} />, onSelect: () => setAdminOpen(true) }] : []),
     ...(caps.nativeBrowser && auth.email ? [{
       id: 'localhost-browser', group: 'tools' as const, label: t('menu.remoteBrowser'), icon: <Globe width={16} height={16} />,
       onSelect: () => {
@@ -1943,7 +1940,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   ]
 
   const projectAdd = canOpenProjects && <ProjectAddInline paths={projectPaths} basePath={rootProjectPath ?? ''}
-    canUseAgent={caps.agent} canManageFolders={isOwner || role === 'manager'}
+    canUseAgent={caps.agent} canManageFolders={isOwner}
     openRequested={openProjectDialog} onOpenRequestHandled={() => setOpenProjectDialog(false)} onboarding={projectView === 'setup'}
     beforeMutation={() => rootProjectSaveQueue.current}
     onCreateWithAgent={async project => {
@@ -2099,7 +2096,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
               >
                 {search => <>
                     {(isGuest || (workspaceUiLoaded && sidebarStateLoadedRootRef.current === projectUiPath)) && <FileTree
-                      canManagePublicShares={isOwner || role === 'manager'}
+                      canManagePublicShares={isOwner}
                       search={search}
                       key={`${isGuest || docsExpanded ? DEFAULT_PROJECT : WORKSPACE_PROJECT}:${rootProjectPath ?? ''}:${workspaceUiRevision}`}
                       {...sidebarCreate.treeProps(isGuest || docsExpanded ? 'docs' : 'root')}
@@ -2117,7 +2114,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
                       readOnly={isGuest || !caps.filesRead || !caps.filesWrite}
                       canUseCommands={canUseTerminal && !isGuest}
                       onOpenProject={(path) => void openSidebarProject(isGuest || docsExpanded ? DEFAULT_PROJECT : WORKSPACE_PROJECT, path)}
-                      canOpenProjects={isOwner || role === 'manager'}
+                      canOpenProjects={isOwner}
                       canUseGit={caps.git}
                       loadChildren={isGuest || docsExpanded ? loadDocsTreeChildren : loadWorkspaceTreeChildren}
                       treeInvalidation={treeInvalidation}
@@ -2262,7 +2259,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
       {remoteAccessOpen && isOwner && <RemoteAccessModal onClose={() => setRemoteAccessOpen(false)} />}
       {agentSetupOpen && isOwner && <AgentSetupModal onClose={() => setAgentSetupOpen(false)} />}
 
-      {adminOpen && isOwner && <AdminSettingsModal currentEmail={authEmail} onClose={() => setAdminOpen(false)} />}
 
       {documentGraphOpen && caps.filesRead && <DocumentGraph key={`${rootProjectPath}:${workspaceInfoRef.current?.docsPath ?? ''}`}
         revision={treeInvalidation.n} onClose={() => setDocumentGraphOpen(false)}

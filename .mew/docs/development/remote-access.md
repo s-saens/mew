@@ -1,13 +1,13 @@
 ---
 title: "Mewlink device registration and locally authenticated P2P access contract"
-description: "Defines the link.mew.run entry, Mewlink registration, central two-factor authentication, browser trust, UI resources, signaling, HTTP request framing, and transport limits. Covers the shared Mewlink, Tailscale, and Cloudflare Tunnel popup shown after first-owner agent setup and from the owner menu, with separate host/central verification boundaries."
+description: "Mewlink device registration, owner-only remote authentication, browser trust, read-only public capabilities, UI bootstrap, signaling and transport verification."
 created: 2026-10-07
-updated: "2026-11-27"
+updated: "2026-11-29"
 ---
 
 [Work and release criteria](<../work/remote-access.md>) · [Central service installation](../operations/remote-central.md) · [ADR 0195](../history/decisions/0195-mew-account-based-p2p-remote-access.md) · [Follow-up ADR 0203](../history/decisions/0203-mewlink-workers-p2p-ui.md) · [Local authentication ADR 0207](../history/decisions/0207-mewlink-device-access-local-auth.md) · [Permissions](access-control.md)
 
-Central accounts manage device registration, lists, deletion, and optional external identity proofs. Public device URLs start WebRTC without central login; the installed UI accepts **local email/password or a Mewlink account with completed owner approval and self-linking**. Central identity, email, public address, and device registration do not grant local work permissions ([ADR 0208](../history/decisions/0208-mewlink-approved-login-identities.md)). Implementation/isolated checks do not establish production application: users must update local mew and redeploy central. Provider-specific production login, external Android/LTE, sleep, and network-switch measurements remain outstanding.
+Central accounts manage device registration, lists, deletion, and optional external identity proofs. Public device URLs start WebRTC without central login; the installed UI accepts **local email/password or the owner’s linked Mewlink identity**. Central identity, email, public address, and device registration do not grant local work permissions ([ADR 0208](../history/decisions/0208-mewlink-approved-login-identities.md)). Implementation/isolated checks do not establish production application: users must update local mew and redeploy central. Provider-specific production login, external Android/LTE, sleep, and network-switch measurements remain outstanding.
 
 Central account subscription integration is described in the [billing contract](mewlink-billing.md). Existing remote access remains available without a subscription.
 
@@ -50,7 +50,7 @@ Public links append `/share/f/{id}` or `/share/d/{id}` to `https://link.mew.run/
 
 Vite retains `base: './'` for per-connection resources. Direct SPA fallback `server/direct-ui.ts` rewrites relative startup script/link HTML attributes to host-root paths, letting `/share/f/{id}` and `/share/d/{id}` load `/assets/`. Document links, inline scripts, and saved HTML are unchanged. `/api/remote-ui/file?path=/index.html` reads that artifact for isolated Mewlink entry.
 
-Before login, the dispatcher permits only exact `/api/public-shares/{f|d}/{id}` capability endpoints. The [public capability service](access-control.md#public-capability-links) authorizes metadata/tree/file/raw reads and existing-file content updates; management, other work APIs, and work WebSockets require local login. Invalid IDs cannot retain public connections. Capability lifetime revalidation removes anonymous access when publication is disabled or creator permission is lost. Authenticated-session revocation is unchanged.
+Before login, the dispatcher permits only exact `/api/public-shares/{f|d}/{id}` capability endpoints. The [public capability service](access-control.md#public-capability-links) authorizes metadata, tree, file, and raw reads; management, other work APIs, and work WebSockets require local login. Invalid IDs cannot retain public connections. Capability lifetime revalidation removes anonymous access when publication is disabled or creator permission is lost. Authenticated-session revocation is unchanged.
 
 `publicShareUrl` uses the validated public device base forwarded through `previewBaseUrl`; an invalid remote base fails instead of copying the internal app origin. Public raw responses forward CSP, Referrer-Policy, X-Content-Type-Options, and X-Frame-Options across the data channel.
 
@@ -82,9 +82,9 @@ A's `server/remote-access-agent.ts` verifies local-owner registration within 5 m
 
 Central identity is **provider ID + verified issuer + immutable subject**; GitHub uses a numeric ID and fixed issuer. Matching email/display name or cross-provider subjects never merge. Provider changes or email-OIDC issuer replacement create another account. Cross-provider linking UI is not yet available.
 
-A retains email/password, roles, server sessions, and separately linked approved identities. The initial `accounts` mapping remains for config compatibility, not new-access authorization. Former local/central member APIs still return 410; central membership grants no work permission. New approvals use the local API/owner UI below.
+The host retains its owner password, sessions, and linked Mewlink identity. Older registration files may include an `accounts` mapping. Workspace access is determined by the local owner account.
 
-Ticket and browser-key possession verification open transport. Before login, only `GET/HEAD /api/remote-ui`, `/api/remote-ui/file`, `GET /api/auth/me`, `/api/auth/mewlink`, `POST /api/auth/login|logout|change-password`, and `/api/auth/mewlink/request|login` are available. Unauthenticated P2P blocks even guest-readable files and all work WS. Temporary-password users must change passwords before work. Independent approved external login does not clear the password store's change requirement.
+Ticket and browser-key verification open the transport. Before workspace login the dispatcher admits only bootstrap resources, authentication, and public capability reads. Work requests require the active host owner.
 
 Local auth reuses `createAuthRouter`, scrypt, and failure limits. Only signed central `clientIp` drives IP limits; app cookies/roles/auth headers are untrusted. Server connection context applies sessions to requests/WS and checks password changes, deletion, expiry, and revocation per request and timer. Logout/account switch first cleans old requests/sockets.
 
@@ -192,38 +192,11 @@ Failure/cancel/duplicate start/departure/config mismatch cleans iframe, listener
 
 ## Approved Mewlink Account Login
 
-**Log In with Mewlink** sends only an action through the designated app MessagePort. Frame/parent verify exact port/frame; the parent navigates to the current device's `?login=mewlink`, which OAuth/email login also return to. App URLs cannot choose navigation targets; cookies, launch tokens, and local sessions never reach the app.
+The host resolves an external identity only when the active owner has a single matching binding. Password login remains available when multiple historical bindings require review. The owner can inspect and revoke bindings in My account or use the [host recovery commands](../../../docs/configuration/accounts.md#upgrading-an-existing-installation). A passwordless owner must keep one working login.
 
-Centrally authenticated connections may carry signed `{ issuer, subject, displayName, provider, username }`: `issuer` is central origin, `subject` its immutable account ID, distinct from the random connection subject/local user ID. Bootstrap identity/session hash bind to the socket attachment; connect, tickets, renewals, and alarms recheck both session/account. Legacy HTTP launch retains signatures, actual session hashes, and single-use checks. A accepts ticket identity only after pinned-key/origin verification. HTTP bodies/headers/prepare display fields prove no identity.
+`GET /api/auth/mewlink` reports the transport identity. `POST /api/auth/mewlink/login` selects the bound owner. `POST /api/auth/mewlink/link` requires a verified identity and a completed password login on the same connection. Mewlink account requests, approvals and member creation are retired. The owner can list current links with `GET /api/admin/mewlink` and revoke one with `DELETE /api/admin/mewlink/links/:id`.
 
-Unapproved users **Request Access** with verified transport identity only; supplied email/role grants nothing. Owners inspect identity/provider/username in **Account Management → Mewlink Account Access**. **Approve** immediately creates a passwordless member in the approved list; account management changes roles. Waiting UI checks approval and logs in, and later connections reuse that approved identity. Device registration grants no local rights; approval or self-linking is required.
-
-Existing email users use **Settings → Account → Link Mewlink Account**, requiring verified identity on that same live P2P connection plus a password session with temporary password changed. Local permissions permit self-linking without another approval. External users first choose **Log In with an Existing Email Account**, then link from a new account-scoped app screen ([decision](../decisions/0007-mewlink-self-service-linking.md)).
-
-Linking targets the current password-session user, never body identity/account/role. `previousAccountId` is the UI-confirmed previous link; return 409 if the actual stored link has changed; retrying the same target is idempotent. Moving a link creates a new link ID, revokes old external sessions/tasks, and clears related requests. In the same atomic account save, an old account without another password/identity is deleted, revoking saved sessions, trusted browsers, Git credentials, and feature/file permissions across workspaces. Accounts retaining another login survive; removing the last owner returns 409. Target role/password/settings/current email session remain. Old project files, personal settings, and work records remain without automatic transfer.
-
-During synchronous merge permission cleanup, only that P2P request stays active, then rebinds to current permissions and responds. Other old-account requests/connections follow normal revalidation/revocation ([merge decision](../decisions/0041-mewlink-merged-account-removal.md)).
-
-| Path | Boundaries and behavior |
-| --- | --- |
-| `GET /api/auth/mewlink` | Verified connection identity and unavailable/unlinked/pending/denied/approved status. unavailable over ordinary HTTP |
-| `POST /api/auth/mewlink/request` | Requests use only the transport identity. Deduplication, up to 256 pending requests, up to 256 processing history entries, a 7-day lifetime, and a 15-minute restriction on resubmission after denial |
-| `POST /api/auth/mewlink/login` | Select the current approved link. Switch the request generation and terminate previous tasks without issuing a password session |
-| `POST /api/auth/mewlink/link` | Links the verified transport identity to the user's own current password account. Not logged in or no identity: 401; external login or temporary password: 403; conflict with a previous link: 409 |
-| `GET /api/admin/mewlink` | Only the owner can view request and link lists |
-| `POST /api/admin/mewlink/requests/:id/approve` | Owner approval. The UI creates a new member with an empty body. The compatibility API retains the existing accountId, display name, and member/manager selection. Reject re-execution of processed or expired requests |
-| `POST /api/admin/mewlink/requests/:id/deny` | Owner denial of a request |
-| `DELETE /api/admin/mewlink/links/:id` | Owner revocation of external authentication. Local passwords and personal settings are preserved |
-
-Processing frees its pending slot immediately and retains only 256 recent history entries. Denial's 15-minute retry restriction lasts only while its history is retained; rapid eviction allows a new request, never access without approval.
-
-`users.json` v2 atomically holds `accounts`, `passwordCredentials`, `mewlinkIdentities`, and `mewlinkRequests`; approval/user creation save together, avoiding orphan users on failure. First save migrates v1 while preserving email-based IDs, sessions, permissions, and personal data. External-only users get `account_…` without fabricated emails/passwords. Compatibility `email` is internal ID; `accountId` is also exposed. Profiles/contact data are separate from login methods. CLI `role`/`remove` accept IDs; `add`/`reset` serve email accounts only.
-
-`server/remote-authentication.ts` selects connection login method. External auth binds current local account/link ID and revalidates every request; reapproval after unlink/delete never restores old-link rights. Approval alone cannot switch a waiting connection: login action does. External auth cannot replace expired/logged-out password sessions. `/api/auth/me` `hasPassword`/`authenticationMethod` select passwordless forms/external logout. Profile save preserves password records.
-
-Saved password/explicit trusted-session resume uses `identity: false`, independently of central login. Trusted external resume still checks the original approved link. Explicit Mewlink login sends no saved local session. Identity-bearing transport ends with central session; even after a password switch, the password session survives for independent next-connection resume. External logout clears local selection, ends central session, and returns to that device's login.
-
-Application requires **local mew update and central redeployment**. Agents run the [required build](getting-started.md); users deploy/restart. Public Git still excludes central source, retained in separate private backup.
+Password sessions and trusted browsers reuse their existing revocation and expiration checks. External sessions recheck the binding ID and active owner. An identity belonging to an inactive account cannot open the workspace. [Owner access decision](../decisions/0228-single-owner-workspace.md).
 
 ## Usernames and Device Addresses
 
@@ -405,7 +378,7 @@ Host signal/non-bootstrap browser reattachment batch active-instance lookup and 
 3. B sends that socket's nonce, SDP offer, and Ed25519 public key. The central service consumes the nonce once and checks current device and browser revocations. When A creates a challenge/generation and sends ready, the central service signs a 60-second ticket for the instance, connection, browser key, SDP fingerprint, and trusted CF connection IP. Older versions obtain an existing HTTP launch, verify its signature, target, and session binding, and atomically consume it once.
 4. A starts RTC preparation after ready and separately completes final ticket validation of the pinned central key, issuer, audience, algorithm, expiration, connection, negotiation, authentication mode, and IP. The answer fingerprint is signed with the server key, and B verifies it using A's registered key confirmed by the central service. The DO's host FIFO forwards answers and candidates after sending the ticket.
 5. In the channel's first message, B presents the exact ticket and proof of browser key ownership. A local session for reconnection is accepted only from `session` in this message, and a trusted session must also match the saved public key fingerprint. An invalid session leads to the login screen without operation permissions. Challenge/generation values are not reused.
-6. Before login, limited UI, authentication, and access request APIs are used. A local password or explicitly approved external identity applies the existing account's feature and file permissions. Central login and logout do not create or revoke local password sessions. Transports containing an identity also check the central session lifetime.
+6. Bootstrap the login screen, then authenticate with the local owner password or linked identity. Work requests use the owner session.
 
 The browser's central connection proof and device answer verification, and the server and central service's `verifyRemoteToken`, use the shared `REMOTE_TOKEN_CLOCK_TOLERANCE` to allow **2 seconds** of clock skew. The tolerance missing from browser verification was aligned with the server, while the `iat` maximum age of 60 seconds and expiration, signature, issuer, and audience validation remain in place. If a future `iat` exceeds the allowed range, guidance to automatically synchronize the date and time on the connecting device and mew host is shown instead of a raw JWT error. The current time is not changed to the token's issuance time, and time validation is not skipped. Applying this fix to the central launcher requires the user to redeploy Mewlink; actual device clock skew and production application are checked separately.
 
@@ -513,9 +486,9 @@ Isolated connection and authentication verification:
 - Local verification of `mewlink/test/startup.browser.test.ts` on 2026-10-19 used a mock browser running the actual app bootstrap to confirm 1 launch for saved sessions, correction of invalid path hints, parallel key and resource preparation, index requests while awaiting authentication, 0 additional GET requests when authentication results are passed and the existing query when they are not, and index error guidance and same-identity verification during recovery. At the time, 65 related local tests, 6 central browser tests, 1 actual Workers/DO and native RTC P2P test, type checks on both sides, root lint, and documentation checks passed. Verification of 0 launches with the current WebSocket bootstrap follows the 2026-10-20 record at the start of this section.
 - `src/utils/remote-connection.test.ts`: Authentication key preparation before negotiation, reuse in tickets, cancellation of unfinished requests on shutdown, and existing signature, clock skew, reconnection, and session handoff boundaries.
 
-- `mewlink-identities.test.ts`·`users-cli-identity.test.ts`: v1→v2 migration, owner approval, falsified input, existing/new users, accounts without passwords, limits on requests and processing history, expiration, revocation, CLI roles/deletion, and email-based owner recovery.
-- `remote-mewlink-auth.test.ts`: Access requests, owner approval, external login without a password session, local roles, revocation, reapproval, authentication transitions, blocking delayed requests, and preservation of password-change requirements through an actual in-memory HTTP/WS dispatcher. Transport identity and password-session verification for linking one's own account, temporary passwords, falsified targets, conflicts, duplicate requests, and revocation of previous access permissions.
-- `mewlink-identity-ui.test.ts`: Login, access requests, entry after waiting, immediate approval/rejection/removal, connecting after logging in with one's own email, failure recovery, and both themes on desktop/mobile.
+- `mewlink-identities.test.ts`·`users-cli-identity.test.ts`: owner-only identity binding, login and revocation coverage.
+- `remote-mewlink-auth.test.ts`: owner-only identity binding, login and revocation coverage.
+- `mewlink-identity-ui.test.ts`: owner-only identity binding, login and revocation coverage.
 - Local `mewlink/test/identity.test.ts`·`login.browser.test.ts`: Signed identity, binding to a central session, one-time launches, forgery/expiration/logout, anonymous fallback, independence of saved local sessions, and return to the correct frame after login/logout.
 - Local `mewlink/test/p2p.browser.test.ts`: with actual Workers/D1/DO, native RTC, and Chromium, signed identity → access request → owner approval → passwordless member → operation allowed → 401 after disconnection. Central operation requests, central cookies exposed to the app origin, and long-lived session header exposures: 0.
 

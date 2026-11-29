@@ -9,7 +9,7 @@ import { domBrowserExecutable } from '../../server/browser-dom-executable.ts'
 const root = new URL('../../', import.meta.url).pathname
 const id = 'a'.repeat(43)
 
-test('anonymous public routes render real editors, autosave safely, browse only shared folders and clear revoked content', { skip: !domBrowserExecutable(), timeout: 45_000 }, async () => {
+test('anonymous public routes render read-only documents, browse only shared folders and clear revoked content', { skip: !domBrowserExecutable(), timeout: 45_000 }, async () => {
   const styles: string[] = []
   const bundle = await build({
     input: `${root}src/main.tsx`, logLevel: 'silent', write: false, platform: 'browser', output: { format: 'esm' },
@@ -40,12 +40,10 @@ test('anonymous public routes render real editors, autosave safely, browse only 
   try {
     const page = await browser.newPage({ viewport: { width: 1100, height: 800 } })
     page.setDefaultTimeout(6000)
-    const errors: string[] = [], requests: string[] = [], writes: { path: string; content: string; tag: string }[] = []
+    const errors: string[] = [], requests: string[] = [], writes: string[] = []
     page.on('pageerror', error => errors.push(error.message))
-    let mode: 'view' | 'edit' = 'view'
     let revoked = false
-    let conflict = false
-    let revision = 1
+    const revision = 1
     const files = new Map([['', '# Published document\n\nA document open to everyone.\n'], ['root.txt', 'root file'], ['notes/guide.md', '# Nested guide\n\nFolder content.\n']])
     const file = (path: string) => ({ path, name: path.split('/').pop() || 'README.md', content: files.get(path)!, version: { size: files.get(path)!.length, mtimeMs: revision, ctimeMs: revision, tag: `v${revision}` } })
     await page.route('http://public-document.test/**', async route => {
@@ -53,7 +51,7 @@ test('anonymous public routes render real editors, autosave safely, browse only 
       requests.push(url.pathname + url.search)
       if (/^\/api\/public-shares\/[fd]\/[A-Za-z0-9_-]+$/.test(url.pathname)) {
         if (revoked) { await route.fulfill({ status: 404, json: { error: 'revoked' } }); return }
-        await route.fulfill({ json: { name: url.pathname.includes('/d/') ? 'Published folder' : 'README.md', type: url.pathname.includes('/d/') ? 'd' : 'f', mode } }); return
+        await route.fulfill({ json: { name: url.pathname.includes('/d/') ? 'Published folder' : 'README.md', type: url.pathname.includes('/d/') ? 'd' : 'f', mode: 'edit' } }); return
       }
       if (url.pathname.endsWith('/tree')) {
         await route.fulfill({ json: { tree: url.searchParams.get('path') === 'notes'
@@ -63,11 +61,8 @@ test('anonymous public routes render real editors, autosave safely, browse only 
       if (url.pathname.endsWith('/file')) {
         if (url.searchParams.get('path') === 'archive.bin') { await route.fulfill({ status: 415, json: { error: 'Binary content' } }); return }
         if (route.request().method() === 'PUT') {
-          const body = route.request().postDataJSON()
-          writes.push({ path: body.path, content: body.content, tag: body.baseVersion.tag })
-          if (conflict) { await route.fulfill({ status: 409, json: { error: 'changed externally' } }); return }
-          files.set(body.path, body.content); revision++
-          await route.fulfill({ json: file(body.path) }); return
+          writes.push(url.pathname)
+          await route.fulfill({ status: 404 }); return
         }
         await route.fulfill({ json: file(url.searchParams.get('path') || '') }); return
       }
@@ -93,22 +88,6 @@ test('anonymous public routes render real editors, autosave safely, browse only 
     await page.keyboard.type('MUST NOT WRITE')
     assert.equal((await code.textContent())?.includes('MUST NOT WRITE'), false)
     assert.equal(writes.length, 0)
-    mode = 'edit'
-    await page.evaluate('window.dispatchEvent(new Event("focus"))')
-    await page.locator('.cm-content[contenteditable="true"]').waitFor()
-    await code.fill('Public edited content')
-    await page.getByRole('status').filter({ hasText: /^Saved$/ }).waitFor()
-    assert.equal(files.get(''), 'Public edited content')
-    assert.equal(writes.length, 1)
-    assert.equal(writes[0].tag, 'v1')
-    conflict = true
-    await code.fill('Keep this conflicting draft')
-    await page.getByRole('alert').filter({ hasText: 'This file changed elsewhere.' }).waitFor()
-    assert.equal(await code.textContent(), 'Keep this conflicting draft')
-    assert.equal(files.get(''), 'Public edited content')
-    const failedWrites = writes.length
-    await page.waitForTimeout(800)
-    assert.equal(writes.length, failedWrites, 'conflict does not trigger an automatic retry loop')
     revoked = true
     await page.evaluate('window.dispatchEvent(new Event("focus"))')
     await page.getByRole('alert').filter({ hasText: 'This public link is unavailable.' }).waitFor()
@@ -116,7 +95,7 @@ test('anonymous public routes render real editors, autosave safely, browse only 
     assert.equal(await page.locator('.cm-content').count(), 0)
     assert.equal(await page.locator('.tiptap').count(), 0)
 
-    revoked = false; conflict = false; mode = 'view'
+    revoked = false
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`http://public-document.test/share/d/${id}`)
     await page.getByRole('tree').waitFor()

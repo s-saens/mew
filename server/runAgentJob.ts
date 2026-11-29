@@ -1,3 +1,4 @@
+import { getUser } from './auth.ts'
 import { runWithAgentAccount } from './agent-account-settings.ts'
 // 예약 작업용 일회성 ACP runner. crontab/tmux는 이 파일만 실행하고, 실제 런타임 선택은 agentRuntimes.ts가 한다.
 import fs from 'node:fs'
@@ -40,7 +41,12 @@ function lineFromEvent(event: AgentEvent): string | null {
 }
 
 async function main() {
-  return runWithAgentAccount(process.argv.includes('--account') ? arg('account') : null, mainForAccount)
+  const account = process.argv.includes('--account') ? arg('account') : null
+  if (account) {
+    const user = getUser(account)
+    if (user?.role !== 'owner' || user.mustChangePassword) throw new Error('예약 작업 소유자 로그인이 필요합니다')
+  }
+  return runWithAgentAccount(account, mainForAccount)
 }
 
 async function mainForAccount() {

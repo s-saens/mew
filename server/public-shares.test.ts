@@ -17,7 +17,7 @@ import { resetTreeWatchers } from './watcher.ts'
 import { remoteDispatcher } from './remote-access-dispatch.ts'
 import type { RemoteFrame } from '../shared/remote-access.ts'
 
-test('public capability links isolate files, enforce edit revisions, revoke and preserve workspace identity', async () => {
+test('public capability links stay read-only, isolate retired publishers, revoke and preserve workspace identity', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-public-share-'))
   const project = path.join(root, 'project')
   const directory = path.join(project, 'published')
@@ -64,7 +64,7 @@ test('public capability links isolate files, enforce edit revisions, revoke and 
     if (frame.type === 'response' || frame.type === 'chunk') setImmediate(() => { void dispatcher.receive(JSON.stringify({ type: 'credit', id: frame.id })) })
   }, close() {} }, () => null, 'https://mew.run', { alive: () => true, allowPublicShare: valid => { retained = valid } })
   try {
-    for (const role of ['member', 'guest'] as const) {
+    for (const role of ['manager', 'member', 'guest'] as const) {
       auth = { role, email: role === 'guest' ? null : email, mustChangePassword: false }
       assert.equal((await manage('published/note.md', 'view')).status, 403)
       assert.equal((await request('?project=project&path=published/note.md')).status, 403)
@@ -72,12 +72,6 @@ test('public capability links isolate files, enforce edit revisions, revoke and 
     }
     const managerEmail = 'public-link-manager@example.com'
     upsertUser(managerEmail, { hash: '', role: 'manager', mustChangePassword: false, createdAt: 200, passwordChangedAt: 0 })
-    auth = { role: 'manager', email: managerEmail, mustChangePassword: false }
-    setFileRule(managerEmail, 'project', 'published/note.md', 'view')
-    assert.equal((await manage('published/note.md', 'view')).status, 403)
-    setFileRule(managerEmail, 'project', 'published/note.md', 'inherit')
-    assert.equal((await manage('published/nested/second.md', 'view')).status, 200)
-    assert.equal((await manage('published/nested/second.md', 'off')).status, 200)
     const share = await shared('published/note.md', 'view')
     assert.match(share.id, /^[A-Za-z0-9_-]{43}$/)
     assert.equal(share.url, `/share/f/${share.id}`)
@@ -108,30 +102,45 @@ test('public capability links isolate files, enforce edit revisions, revoke and 
     assert.equal((await request(`/d/${share.id}`)).status, 404)
     assert.equal((await request('/f/not-a-token')).status, 404)
     assert.equal((await request(endpoint + '/tree')).status, 404)
-    assert.equal((await request(endpoint + '/file', { path: '', content: 'denied', baseVersion: file.version })).status, 403)
-    const editable = await shared('published/note.md', 'edit')
-    assert.equal(editable.id, share.id)
-    anonymous()
-    assert.equal((await request(endpoint + '/file', { path: '', content: 'Changed', baseVersion: {} })).status, 409)
-    const saved = await request(endpoint + '/file', { path: '', content: 'Changed', baseVersion: file.version })
-    assert.equal(saved.status, 200, await saved.clone().text())
-    assert.equal(fs.readFileSync(path.join(directory, 'note.md'), 'utf8'), 'Changed')
-    const next = await saved.json() as PublicShareFile
-    assert.notEqual(next.version.tag, file.version.tag)
-    assert.equal((await request(endpoint + '/file', { path: '', content: 'Stale overwrite', baseVersion: file.version })).status, 409)
-    fs.writeFileSync(path.join(directory, 'note.md'), 'External change')
-    assert.equal((await request(endpoint + '/file', { path: '', content: 'Overwrite external', baseVersion: next.version })).status, 409)
-    fs.unlinkSync(path.join(directory, 'note.md'))
-    assert.equal((await request(endpoint + '/file', { path: '', content: 'Recreate', baseVersion: next.version })).status, 404)
-    assert.equal(fs.existsSync(path.join(directory, 'note.md')), false)
-    fs.writeFileSync(path.join(directory, 'note.md'), 'Restored')
+    assert.equal((await request(endpoint + '/file', { path: '', content: 'denied', baseVersion: file.version })).status, 404)
+    owner()
+    assert.equal((await manage('published/note.md', 'edit')).status, 400)
 
-    const folder = await shared('published', 'edit')
+    const storePath = path.join(DATA_DIR, 'public-shares.json')
+    const store = JSON.parse(fs.readFileSync(storePath, 'utf8'))
+    const published = store.shares.find((entry: PublicShare) => entry.id === share.id)
+    published.mode = 'edit'
+    const retiredPath = 'published/nested/second.md'
+    const retired = { ...published, id: 'r'.repeat(43), path: retiredPath, target: path.join(project, retiredPath), creator: managerEmail, creatorCreatedAt: 200 }
+    store.shares.push(retired)
+    fs.writeFileSync(storePath, JSON.stringify(store))
+
+    assert.deepEqual(await (await request('?project=project&path=' + retiredPath)).json(), { share: null })
+    assert.deepEqual(await (await request('/list?project=project')).json(), { shares: [share] })
+    assert.equal((await request('/f/' + retired.id)).status, 404)
+    const fresh = await shared(retiredPath, 'view')
+    assert.notEqual(fresh.id, retired.id)
+    assert.equal((await request('/f/' + retired.id + '/file')).status, 404)
+    assert.equal((await request('/f/' + fresh.id + '/file')).status, 200)
+
+    anonymous()
+    assert.equal((await (await request(endpoint)).json() as PublicShare).mode, 'view')
+    assert.equal((await request(endpoint + '/file', { path: '', content: 'Changed', baseVersion: file.version })).status, 404)
+    assert.equal(fs.readFileSync(path.join(directory, 'note.md'), 'utf8'), '# Public note')
+
+    const folder = await shared('published', 'view')
     anonymous()
     const folderEndpoint = `/d/${folder.id}`
-    const entries = await (await request(folderEndpoint + '/tree')).json() as { tree: { path: string; name: string; type: string; children?: unknown[] }[] }
+    const entries = await (await request(folderEndpoint + '/tree')).json() as { tree: { path: string; name: string; type: string; editable: boolean; children?: unknown[] }[] }
     assert.deepEqual(entries.tree.map(node => node.name), ['nested', 'image.png', 'note.md', 'page.html'])
     assert.deepEqual(entries.tree[0].children, [])
+    assert.ok(entries.tree.every(node => node.editable === false))
+    const folderStore = JSON.parse(fs.readFileSync(storePath, 'utf8'))
+    folderStore.shares.find((entry: PublicShare) => entry.id === folder.id).mode = 'edit'
+    fs.writeFileSync(storePath, JSON.stringify(folderStore))
+    setFileRule(email, 'project', retiredPath, 'view')
+    assert.equal((await request(folderEndpoint)).status, 404, 'an existing restriction must not reactivate a dormant legacy edit link')
+    setFileRule(email, 'project', retiredPath, 'inherit')
     assert.equal((await (await request(folderEndpoint + '/file?path=nested%2Fsecond.md')).json() as PublicShareFile).content, 'Second note')
     assert.deepEqual((await (await request(folderEndpoint + '/tree?path=nested')).json() as { tree: { path: string }[] }).tree.map(node => node.path), ['nested/second.md'])
     for (const target of ['../private.md', '.env', '.npmrc', '.git/config', 'alias.md', 'escape.md', 'runtime-state/users.json', 'nested/../../private.md']) {
@@ -148,7 +157,7 @@ test('public capability links isolate files, enforce edit revisions, revoke and 
     assert.equal(await raw.text(), '<script>window.stolen=true</script>')
     const binary = await request(folderEndpoint + '/raw?path=image.png')
     assert.deepEqual(Buffer.from(await binary.arrayBuffer()), fs.readFileSync(path.join(directory, 'image.png')))
-    assert.equal((await request(folderEndpoint + '/file', { path: 'missing.md', content: 'Create', baseVersion: next.version })).status, 404)
+    assert.equal((await request(folderEndpoint + '/file', { path: 'missing.md', content: 'Create', baseVersion: file.version })).status, 404)
     assert.equal(fs.existsSync(path.join(directory, 'missing.md')), false)
 
     owner()
@@ -169,17 +178,13 @@ test('public capability links isolate files, enforce edit revisions, revoke and 
       fs.mkdirSync(path.join(other, 'project/published'), { recursive: true })
       fs.writeFileSync(path.join(other, 'project/published/note.md'), 'Other workspace')
       setWorkspaceRoot(other)
-      assert.equal((await (await request(endpoint + '/file')).json() as PublicShareFile).content, 'Restored')
+      assert.equal((await (await request(endpoint + '/file')).json() as PublicShareFile).content, '# Public note')
       owner()
       assert.deepEqual(await (await request('?project=project&path=published/note.md')).json(), { share: null })
     } finally { setWorkspaceRoot(root); fs.rmSync(other, { recursive: true, force: true }) }
 
     const originalUser = getUser(email)!
-    upsertUser(email, { ...originalUser, role: 'member' })
     anonymous()
-    assert.equal((await request(endpoint)).status, 404)
-    upsertUser(email, originalUser)
-    assert.equal((await request(endpoint)).status, 200)
     upsertUser(email, { ...originalUser, createdAt: 101 })
     assert.equal((await request(endpoint)).status, 404)
     upsertUser(email, originalUser)

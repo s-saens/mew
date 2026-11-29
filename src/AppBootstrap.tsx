@@ -39,7 +39,7 @@ export default function AppBootstrap({ initialAuth }: { initialAuth?: AuthStatus
   const [remoteWelcomeOpen, setRemoteWelcomeOpen] = useState(false)
   const [Workspace, setWorkspace] = useState<WorkspaceComponent | null>(null)
   const [workspaceFailure, setWorkspaceFailure] = useState<string | null>(null)
-  const workspaceAllowed = !!auth?.authenticated && !auth.setupRequired && !auth.mustChangePassword
+  const workspaceAllowed = !!auth?.authenticated && auth.role === 'owner' && !auth.setupRequired && !auth.mustChangePassword
   const workspaceIdentity = auth ? JSON.stringify([auth.email, auth.role, auth.accessRevision, auth.capabilities]) : ''
 
   // Prepare identity and permission-scoped caches before workspace effects restore tabs.
@@ -89,7 +89,7 @@ export default function AppBootstrap({ initialAuth }: { initialAuth?: AuthStatus
 
   if (!auth) return startupScreen
   if (auth.setupRequired) return <FirstOwnerSetup token={setupToken} onSuccess={status => { setAgentWelcomeOpen(status.authenticated && status.role === 'owner'); applyAuth(status) }} onInitialized={applyAuth} />
-  if (!workspaceAllowed) return <LoginPage key={auth.mustChangePassword ? 'change-password' : 'login'} initialMustChangePassword={auth.mustChangePassword} onSuccess={applyAuth} />
+  if (!workspaceAllowed) return <LoginPage key={auth.mustChangePassword ? 'change-password' : 'login'} initialMustChangePassword={auth.role === 'owner' && auth.mustChangePassword} onSuccess={applyAuth} />
   if (!Workspace) return workspaceFailure === workspaceIdentity ? <WorkspaceErrorScreen /> : startupScreen
 
   return <>

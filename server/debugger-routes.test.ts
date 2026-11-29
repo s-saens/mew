@@ -9,11 +9,11 @@ import { defaultDebugConfig } from '../shared/debugger.ts'
 
 test('debugger endpoints enforce OS tool permission and isolate accounts and workspaces', async t => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-debugger-routes-'))
-  process.env.MEW_DATA_DIR = temp; process.env.MEW_WORKSPACE = temp
+  process.env.MEW_DATA_DIR = path.join(temp, '.mew-runtime'); process.env.MEW_WORKSPACE = temp
   const { createDebuggerRouter } = await import('./debugger-routes.ts')
   const { workspaceContext, pathsForWorkspace, WORKSPACE_PROJECT } = await import('./paths.ts')
   const { upsertUser } = await import('./auth.ts')
-  upsertUser('one@example.test', { hash: 'fixture', role: 'manager', mustChangePassword: false, createdAt: 0, passwordChangedAt: 0 })
+  upsertUser('one@example.test', { hash: 'fixture', role: 'owner', mustChangePassword: false, createdAt: 0, passwordChangedAt: 0 })
   const { debugSession } = await import('./debugger.ts')
   const { setFeature, setFileRule } = await import('./access-policy.ts')
   let role: 'owner' | 'manager' | 'member' | 'guest' = 'owner', email = 'one@example.test', root = temp
@@ -44,7 +44,7 @@ test('debugger endpoints enforce OS tool permission and isolate accounts and wor
   assert.equal(((await (await request()).json()) as { config: DebugConfig }).config.breakpoints.length, 0)
   email = 'one@example.test'; root = path.join(temp, 'other'); await fs.mkdir(root)
   assert.equal(((await (await request()).json()) as { config: DebugConfig }).config.breakpoints.length, 0)
-  root = temp; role = 'manager'
+  root = temp; role = 'owner'
   assert.equal((await request('/test', {})).status, 200)
   const started = await request('/start', {}); assert.equal(started.status, 200)
   const snapshot = await started.json() as DebugSnapshot

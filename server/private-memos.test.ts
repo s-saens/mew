@@ -51,7 +51,7 @@ test('private memo room authorization follows ownership, current sessions, featu
   const { createPrivateMemoTab, privateMemoRoom, deletePrivateMemoTab } = await import('./private-memos.ts')
   const { PRIVATE_MEMO_PROJECT, privateMemoOwner, isMemoRoom, privateMemoPath } = await import('../shared/shared-memo.ts')
   const owner = 'access@example.test', other = 'other-access@example.test'
-  for (const account of [owner, other]) upsertUser(account, { hash: 'unused', role: 'owner', createdAt: 0, passwordChangedAt: 0, mustChangePassword: false })
+  for (const account of [owner, other]) upsertUser(account, { hash: 'unused', role: account === owner ? 'owner' : 'member', createdAt: 0, passwordChangedAt: 0, mustChangePassword: false })
   const token = createSession(owner), otherToken = createSession(other), tab = createPrivateMemoTab(owner)
   const room = privateMemoRoom(owner, tab.id)
   const request = (session = token, key = room) => ({ url: `/api/collab?room=${encodeURIComponent(key)}`, headers: { cookie: session ? `mew_session=${session}` : '' } }) as IncomingMessage
@@ -60,7 +60,7 @@ test('private memo room authorization follows ownership, current sessions, featu
     assert.equal(isMemoRoom(room), true)
     assert.equal(privateMemoPath(owner, tab.id), `${encodeURIComponent(owner)}/${tab.id}`)
     assert.equal(authorizeCollab(request()), true)
-    assert.equal(authorizeCollab(request(otherToken)), false, 'even another owner cannot enter a private tab')
+    assert.equal(authorizeCollab(request(otherToken)), false, 'a retired account cannot enter a private tab')
     assert.equal(authorizeCollab(request('')), false)
     assert.equal(authorizeCollab(request(token, `${PRIVATE_MEMO_PROJECT}:../${tab.id}`)), false)
     assert.equal(authorizeCollab(request(token, `${room}/extra`)), false)
@@ -78,8 +78,8 @@ test('memo tab REST is account scoped and deletion evicts connected sockets', as
   const { createMemoTabRouter } = await import('./memo-tab-routes.ts')
   const { attachCollabWebSocket } = await import('./collab.ts')
   const { privateMemoRoom } = await import('./private-memos.ts')
-  const owner = 'routes@example.test', other = 'other-routes@example.test'
-  for (const account of [owner, other]) upsertUser(account, { hash: 'unused', role: 'member', createdAt: 0, passwordChangedAt: 0, mustChangePassword: false })
+  const owner = 'access@example.test', other = 'other-routes@example.test'
+  for (const account of [owner, other]) upsertUser(account, { hash: 'unused', role: account === owner ? 'owner' : 'member', createdAt: 0, passwordChangedAt: 0, mustChangePassword: false })
   const token = createSession(owner), otherToken = createSession(other)
   const app = express()
   app.use(express.json(), attachAuthContext)
@@ -96,8 +96,8 @@ test('memo tab REST is account scoped and deletion evicts connected sockets', as
     assert.equal(created.status, 201)
     const { tab } = await created.json() as { tab: { id: string; name: string } }
     assert.deepEqual(await (await call('GET')).json(), { ownerId: owner, tabs: [tab] })
-    assert.deepEqual(await (await call('GET', '', otherToken)).json(), { ownerId: other, tabs: [] })
-    assert.equal((await call('DELETE', `/${tab.id}`, otherToken)).status, 404)
+    assert.equal((await call('GET', '', otherToken)).status, 403)
+    assert.equal((await call('DELETE', `/${tab.id}`, otherToken)).status, 403)
     assert.equal((await call('DELETE', '/shared')).status, 404)
     const room = privateMemoRoom(owner, tab.id)
     ws = new WebSocket(`ws://127.0.0.1:${port}/api/collab?room=${encodeURIComponent(room)}`, { headers: { cookie: `mew_session=${token}` } })

@@ -8,7 +8,6 @@ import type { ProjectPipeline, ProjectPipelineRun, ProjectPipelinesState } from 
 import type { ReleaseProviderRun, ReleaseProvidersState, SaveReleaseConnection } from '../../shared/release-providers'
 import { createDatabasePageMutationScope, databasePageMutations } from '../utils/database-page-mutations'
 import { ApiResponseError, json } from './response.ts'
-import type { Role } from './auth.ts'
 import { fetchAuthStatus, login, logout, changePassword } from './auth.ts'
 export { fetchAuthStatus, login, logout, changePassword } from './auth.ts'
 export type { AuthStatus, Role } from './auth.ts'
@@ -21,7 +20,6 @@ import { getUiLocale, uiText } from '@mew/ui/i18n-core'
 import type { ProjectTabGroup } from '../../shared/project-tab-groups'
 import type { GitAiCommitJob } from '../../shared/git-ai-commit'
 import type { GitHubAuthStatus, GitHubLoginJob } from '../../shared/github-auth'
-import type { AccessSettings, FileRule, Feature } from '../../shared/access-policy'
 import type { FileFavorite } from '../../shared/file-favorites'
 import type { FileVersion } from '../../shared/file-version'
 export type { FileVersion } from '../../shared/file-version'
@@ -380,25 +378,6 @@ export interface FileNameSearchResponse {
   version: number
   state: 'ready' | 'building' | 'stale'
   results: FileNameSearchResult[]
-}
-
-export interface AdminUser {
-  email: string
-  id?: string
-  displayName?: string
-  hasPassword?: boolean
-  role: Role
-  mustChangePassword: boolean
-  createdAt: number
-}
-
-export interface AccessPathSettings {
-  workspace: string
-  project: string
-  path: string
-  directory: boolean
-  entries: TreeNode[]
-  permissions: { subject: string; explicit: FileRule | null; effective: { view: boolean; edit: boolean } }[]
 }
 
 export interface FileHistoryEntry {
@@ -1486,48 +1465,6 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     }).then(json<{ ok: true; count: number; commit: CommitResult | null }>)
   }
 
-  function fetchUsers(): Promise<AdminUser[]> {
-    return mewFetch('/api/admin/users').then(json<AdminUser[]>)
-  }
-  function fetchAccessSettings(): Promise<AccessSettings> { return mewFetch('/api/admin/access').then(json<AccessSettings>) }
-  function saveFeatureAccess(subject: string, feature: Feature, enabled: boolean | null): Promise<AccessSettings> {
-    return mewFetch('/api/admin/access/feature', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subject, feature, enabled }) }).then(json<AccessSettings>)
-  }
-  function resetFeatureAccess(subject: string): Promise<AccessSettings> {
-    return mewFetch('/api/admin/access/features/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subject }) }).then(json<AccessSettings>)
-  }
-  function fetchAccessPath(project: string, path: string): Promise<AccessPathSettings> {
-    return mewFetch(`/api/admin/access/path?project=${encodeURIComponent(project)}&path=${encodeURIComponent(path)}`).then(json<AccessPathSettings>)
-  }
-  function saveFileAccess(subject: string, project: string, path: string, access: string, workspace: string): Promise<{ ok: true }> {
-    return mewFetch('/api/admin/access/path', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subject, project, path, access, workspace }) }).then(json<{ ok: true }>)
-  }
-
-  function addUser(email: string, role: Role): Promise<{ ok: true; email: string; tempPassword: string }> {
-    return mewFetch('/api/admin/users', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, role }),
-    }).then(json<{ ok: true; email: string; tempPassword: string }>)
-  }
-
-  function setUserRole(email: string, role: Role): Promise<{ ok: true }> {
-    return mewFetch(`/api/admin/users/${encodeURIComponent(email)}/role`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ role }),
-    }).then(json<{ ok: true }>)
-  }
-
-  async function deleteUser(email: string): Promise<void> {
-    await mewFetch(`/api/admin/users/${encodeURIComponent(email)}`, { method: 'DELETE' }).then(json<{ ok: true }>)
-  }
-
-  function resetUserPassword(email: string): Promise<{ ok: true; email: string; tempPassword: string }> {
-    return mewFetch(`/api/admin/users/${encodeURIComponent(email)}/reset-password`, { method: 'POST' })
-      .then(json<{ ok: true; email: string; tempPassword: string }>)
-  }
-
   function fetchFileHistory(path: string, project: string = currentProject): Promise<{ history: FileHistoryEntry[] }> {
     return mewFetch(`/api/file-history?path=${encodeURIComponent(path)}&${projectQs(project)}`).then(
       json<{ history: FileHistoryEntry[] }>,
@@ -2299,16 +2236,6 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     searchProject,
     searchProjectStream,
     replaceInProjectFile,
-    fetchUsers,
-    fetchAccessSettings,
-    saveFeatureAccess,
-    resetFeatureAccess,
-    fetchAccessPath,
-    saveFileAccess,
-    addUser,
-    setUserRole,
-    deleteUser,
-    resetUserPassword,
     fetchFileHistory,
     fetchFileAtCommit,
     revertFileToCommit,
@@ -2511,16 +2438,6 @@ export const {
   searchProject,
   searchProjectStream,
   replaceInProjectFile,
-  fetchUsers,
-  fetchAccessSettings,
-  saveFeatureAccess,
-  resetFeatureAccess,
-  fetchAccessPath,
-  saveFileAccess,
-  addUser,
-  setUserRole,
-  deleteUser,
-  resetUserPassword,
   fetchFileHistory,
   fetchFileAtCommit,
   revertFileToCommit,

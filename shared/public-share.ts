@@ -1,6 +1,6 @@
 import type { FileVersion } from './file-version.ts'
 
-export type PublicShareMode = 'view' | 'edit'
+export type PublicShareMode = 'view'
 export type PublicShareSetting = 'off' | PublicShareMode
 export type PublicShareType = 'f' | 'd'
 

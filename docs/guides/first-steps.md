@@ -21,7 +21,7 @@ The popup shows four square icons in a horizontal row, with a short name below e
 
 The secondary **Create with agent** action is available when you want help defining and building a new project. It uses the normal agent conversation controls: select a configured runtime if needed, answer the agent's first questions, and let it document and implement the project. This option requires agent access. [Runtime setup](../configuration/agent-runtimes.md).
 
-Creating, cloning, or linking registers the project with the **workspace** and adds it to your **My projects** shortcuts. Importing a workspace project adds your shortcut and opens it. The Dock and header project controls appear once you have a personal project. Other signed-in users can import the same project, subject to file permissions.
+Creating, cloning, or linking registers the project with the **workspace** and adds it to your **My projects** shortcuts. Importing a workspace project adds your shortcut and opens it. The Dock and header project controls appear once you have a personal project.
 
 To return to a project, click its name in the header to open **Projects** and choose it in **My**. Select **All** to find registered projects added by other users. **+ → Workspace** also opens this catalog. The back arrow returns directly to the four setup choices. X, clicking outside, Esc, or browser Back closes it and returns focus to **+**; a nested folder browser closes first. A running project operation keeps the popup open. Removing a shortcut leaves the folder and workspace registration intact; removing the last one returns to the centered project panel. Nested Git/Mew projects appear beneath their actual parent. [Project management](projects.md#프로젝트-탭).
 
@@ -52,7 +52,7 @@ Edit the rendered content in **Hotview** and use the **Plain** button to view th
 
 ## 4. Open the tools you need
 
-On a PC, click **Agents**, **Terminal**, **Git**, or other tools in the left dock. You can close tools or rearrange them, and dragging a document tab to the edge of an editor pane splits the screen. If the icon you want is missing, check the visibility settings in **Settings → Dock** and your account's feature permissions.
+On a PC, click **Agents**, **Terminal**, **Git**, or other tools in the left dock. You can close tools or rearrange them, and dragging a document tab to the edge of an editor pane splits the screen. If the icon you want is missing, check the visibility settings in **Settings → Dock**.
 
 For AI agents, first complete [runtime installation and authentication](../configuration/agent-runtimes.md). Terminals and agents run with the permissions of the server's OS account. [Using the terminal](terminal-agents.md) · [Security and roles](../operations/security.md).
 
@@ -68,6 +68,6 @@ If the project is a Git repository, click `notes.md` in the **Git** panel to rev
 | --- | --- |
 | Connect from a phone or another computer | [External access with Mewlink](getting-started-ko.md#connect-remotely) |
 | Link folders and configure default agent instructions | [Project setup](project-setup.md) |
-| Work on documents with others | [Collaboration, comments, and sharing](collaboration.md) |
+| Share a document with a reader | [Collaboration, comments, and sharing](collaboration.md) |
 | Change search, theme, and account settings | [Settings home](../configuration/MOC.md) |
 | Find instructions for a specific feature | [User guide home](MOC.md) |

@@ -72,7 +72,7 @@ export function remoteDispatcher(server: Server, wire: RemoteWire, current: () =
       if (value.flowControl?.separateStreams) separateStreams = true
       const sameKind = [...operations.values()].filter(operation => operation.socket === (value.type === 'socket')).length
       if (operations.has(value.id) || operations.size >= REMOTE_LIMITS.streams * (separateStreams ? 2 : 1) || (separateStreams && sameKind >= REMOTE_LIMITS.streams)) throw new Error('stream-limit')
-      const bootstrap = value.type === 'request' && (remoteUiRequest(value.method, value.path) || publicShareRequest(value.method, value.path) || (value.method === 'GET' && ['/api/auth/me', '/api/auth/mewlink'].includes(value.path.split('?')[0])) || (value.method === 'POST' && ['/api/auth/login', '/api/auth/logout', '/api/auth/change-password', '/api/auth/mewlink/request', '/api/auth/mewlink/login'].includes(value.path.split('?')[0])))
+      const bootstrap = value.type === 'request' && (remoteUiRequest(value.method, value.path) || publicShareRequest(value.method, value.path) || (value.method === 'GET' && ['/api/auth/me', '/api/auth/mewlink'].includes(value.path.split('?')[0])) || (value.method === 'POST' && ['/api/auth/login', '/api/auth/logout', '/api/auth/change-password', '/api/auth/mewlink/login'].includes(value.path.split('?')[0])))
       const session = current()
       let required = local && !(value.type === 'request' && remoteUiRequest(value.method, value.path)) ? authority() : undefined
       if (local && !bootstrap && (!session || session.user.mustChangePassword)) {

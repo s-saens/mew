@@ -4,7 +4,7 @@ import type { Duplex } from 'node:stream'
 import type { HttpServer } from 'vite'
 import { randomUUID } from 'node:crypto'
 import { fileAccess, unrestrictedFiles, accessChanges } from './access-policy.ts'
-import type { RequestAuth } from './reqAuth.ts'
+import { resolveAuth, type RequestAuth } from './reqAuth.ts'
 import { getUser } from './auth.ts'
 import type { ActiveMewSession } from '../shared/active-sessions.ts'
 import { SESSION_ACTIVITY_MAX_AGE_MS, validRunningAgentCount } from '../shared/active-sessions.ts'
@@ -17,7 +17,6 @@ import type { WorkspaceScope } from '../shared/workspace-scope.ts'
 
 const WS_PATH = '/api/presence'
 const FALLBACK_COLOR = '#737373' // 색을 아직 안 보낸(구버전) 클라이언트용 회색 — 정상 경로에서는 나오지 않음
-const OWNER_AUTH: RequestAuth = { role: 'owner', email: null, mustChangePassword: false }
 
 const wss = new WebSocketServer({ noServer: true })
 // 연결(세션)마다 "지금 포커스 중인 문서 경로 하나"(열어만 둔 탭은 안 셈)와, 사이드바·탭의 점을
@@ -95,6 +94,13 @@ function computeParticipants(forAuth: RequestAuth, root: string): Record<string,
   return participants
 }
 
+function currentOwner(ws: WebSocket, state: ClientState): RequestAuth | null {
+  const auth = state.getAuth()
+  if (auth.role === 'owner' && auth.email && !auth.mustChangePassword && auth.email === state.auth.email) return auth
+  ws.terminate()
+  return null
+}
+
 /** presence 소켓에 연결된 모든 세션에 메시지를 보낸다 — 트리 변경 알림(watcher) 등 내용 없는 신호 전용.
  * participants처럼 경로가 담긴 데이터는 이 함수를 쓰지 말고 sendParticipantsTo로 수신자별 필터링해야 한다. */
 export function broadcast(msg: object, options: { global?: boolean } = {}) {
@@ -103,8 +109,8 @@ export function broadcast(msg: object, options: { global?: boolean } = {}) {
   const payload = JSON.stringify(msg), scopedPayload = JSON.stringify({ ...msg, workspacePath: root })
   for (const client of wss.clients) {
     const state = clientState.get(client)
-    if (rooted && state && !subscribedScope(state, root)) continue
-    if (client.readyState === WebSocket.OPEN) client.send(rooted && state && (state.explicitConnection || state.subscriptions.length) ? scopedPayload : payload)
+    if (!state || !currentOwner(client, state) || (rooted && !subscribedScope(state, root))) continue
+    if (client.readyState === WebSocket.OPEN) client.send(rooted && (state.explicitConnection || state.subscriptions.length) ? scopedPayload : payload)
   }
 }
 
@@ -134,10 +140,11 @@ export function broadcastTree(msg: { type: 'tree'; project: string; version: num
   for (const client of wss.clients) {
     if (client.readyState !== WebSocket.OPEN) continue
     const state = clientState.get(client)
-    const scope = state && subscribedScope(state, root)
-    if (state && !scope) continue
-    const signal = state && scope ? workspaceContext.run(scope, () => treeSignalFor(state.auth, msg)) : { type: 'tree' }
-    client.send(JSON.stringify(state && (state.explicitConnection || state.subscriptions.length) ? { ...signal, workspacePath: root } : signal))
+    if (!state || !currentOwner(client, state)) continue
+    const scope = subscribedScope(state, root)
+    if (!scope) continue
+    const signal = workspaceContext.run(scope, () => treeSignalFor(state.auth, msg))
+    client.send(JSON.stringify(state.explicitConnection || state.subscriptions.length ? { ...signal, workspacePath: root } : signal))
   }
 }
 
@@ -158,13 +165,13 @@ function sendParticipantsTo(ws: WebSocket, auth: RequestAuth, sessions: ActiveMe
 
 function broadcastParticipants() {
   // Revalidate before sharing identities, including after logout/password changes.
-  for (const state of clientState.values()) {
-    const auth = state.getAuth()
+  for (const [ws, state] of clientState) {
+    const auth = currentOwner(ws, state)
+    if (!auth) continue
     const scope = currentPresenceScope(state.scope, auth)
     if (scope) state.scope = scope
     else if (state.scope.explicit) { state.path = null; state.session = { ...state.session, project: null, path: null, workspaceLabel: null } }
-    const nextAuth = auth.mustChangePassword ? { ...auth, role: 'guest' as const, email: null } : auth
-    state.auth = nextAuth
+    state.auth = auth
   }
   const sessions = publicSessions()
   for (const [ws, state] of clientState) inClientWorkspace(state, () => sendParticipantsTo(ws, state.auth, sessions))
@@ -266,7 +273,9 @@ export function attachPresenceWebSocket(
     // 이 경로가 아니면 손대지 않고 통과시킨다 — tmux·Vite HMR 웹소켓 업그레이드와 공존해야 함
     if (url.pathname !== WS_PATH) return
     if (!webSocketOriginAllowed(req)) { socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); socket.destroy(); return }
-    const getAuth = () => opts.getAuth ? opts.getAuth(req) : OWNER_AUTH
+    const getAuth = () => (opts.getAuth ?? resolveAuth)(req)
+    const auth = getAuth()
+    if (auth.role !== 'owner' || !auth.email || auth.mustChangePassword) { socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); socket.destroy(); return }
     try {
       runRequestWorkspace(req, getAuth(), () => wss.handleUpgrade(req, socket, head, (ws) => {
         clients.add(ws)

@@ -1,4 +1,3 @@
-import type { FileVersion } from '../../shared/file-version.ts'
 import type { PublicShareInfo } from '../../shared/public-share.ts'
 export type { PublicShareFile } from '../../shared/public-share.ts'
 import type { PublicShareFile } from '../../shared/public-share.ts'
@@ -37,9 +36,4 @@ export function fetchPublicShareTree(share: PublicShareIdentity, path = '', sign
 }
 export function fetchPublicShareFile(share: PublicShareIdentity, path: string, signal?: AbortSignal): Promise<PublicShareFile> {
   return request(publicShareApiPath(share, 'file', path), { signal })
-}
-export function savePublicShareFile(share: PublicShareIdentity, path: string, content: string, baseVersion: FileVersion): Promise<PublicShareFile> {
-  return request(publicShareApiPath(share, 'file'), {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path, content, baseVersion }),
-  })
 }

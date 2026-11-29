@@ -4,8 +4,7 @@ import { authOf } from './reqAuth.ts'
 import { DEFAULT_PROJECT } from './paths.ts'
 import { protectFileResponse } from './file-response.ts'
 import { remoteContext } from './remote-access-context.ts'
-import { requestIp } from './change-ip.ts'
-import { PublicShareError, getPublicShare, listPublicShares, openPublicShareRaw, publicShareInfo, publicShareTree, readPublicShareFile, setPublicShare, writePublicShareFile } from './public-shares.ts'
+import { PublicShareError, getPublicShare, listPublicShares, openPublicShareRaw, publicShareInfo, publicShareTree, readPublicShareFile, setPublicShare } from './public-shares.ts'
 
 function projectOf(req: express.Request): string {
   const value = req.query.project ?? req.body?.project
@@ -57,13 +56,6 @@ export function createPublicSharesRouter(): express.Router {
   router.get('/:type/:id/file', (req, res) => {
     try {
       const file = readPublicShareFile(req.params.type, req.params.id, req.query.path ?? '')
-      retainConnection(req)
-      res.json(file)
-    } catch (error) { handle(res, error) }
-  })
-  router.put('/:type/:id/file', (req, res) => {
-    try {
-      const file = writePublicShareFile(req.params.type, req.params.id, req.body?.path ?? '', req.body?.content, req.body?.baseVersion, requestIp(req))
       retainConnection(req)
       res.json(file)
     } catch (error) { handle(res, error) }

@@ -49,7 +49,7 @@ test('memo authorization is global but still requires a current collaboration-en
   const { setFeature } = await import('./access-policy.ts')
   const { SHARED_MEMO_ROOM } = await import('../shared/shared-memo.ts')
   const email = 'memo@example.test'
-  upsertUser(email, { hash: 'unused', role: 'member', createdAt: 0, passwordChangedAt: 0, mustChangePassword: false })
+  upsertUser(email, { hash: 'unused', role: 'owner', createdAt: 0, passwordChangedAt: 0, mustChangePassword: false })
   const token = createSession(email)
   const request = (cookie = '', room = SHARED_MEMO_ROOM) => ({ url: `/api/collab?room=${encodeURIComponent(room)}`, headers: { cookie } }) as IncomingMessage
   assert.equal(authorizeCollab(request()), false)
@@ -58,7 +58,7 @@ test('memo authorization is global but still requires a current collaboration-en
   setFeature(email, 'collaboration', false)
   assert.equal(authorizeCollab(request(`mew_session=${token}`)), false)
   setFeature(email, 'collaboration', true)
-  upsertUser(email, { hash: 'unused', role: 'member', createdAt: 0, passwordChangedAt: 0, mustChangePassword: true })
+  upsertUser(email, { hash: 'unused', role: 'owner', createdAt: 0, passwordChangedAt: 0, mustChangePassword: true })
   assert.equal(authorizeCollab(request(`mew_session=${token}`)), false)
   destroySession(token)
 })

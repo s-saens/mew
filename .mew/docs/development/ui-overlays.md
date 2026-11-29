@@ -1,8 +1,8 @@
 ---
 title: "UI overlays, selection controls, and menus"
-description: "Shared popup positioning, workspace zoom controls, custom selection, layering, viewport-level toasts and agent errors, dismissal, and action menus. Defines History-guard handoffs in normal and fullscreen views, settings, the compact workspace menu, deferred dialogs, keyboard/touch behavior, and focus boundaries."
+description: "Shared popup positioning, workspace zoom controls, custom selection, layering, viewport-level toasts and agent errors, dismissal, and action menus. Defines History-guard handoffs in normal and fullscreen views, owner account settings, the compact workspace menu, deferred dialogs, keyboard/touch behavior, and focus boundaries."
 created: "2026-11-03"
-updated: "2026-11-25"
+updated: "2026-11-29"
 상위파일: "ui-contracts.md"
 ---
 
@@ -61,9 +61,9 @@ Document DBs store item colors as column metadata and update all rows and linked
 - Outside presses and Esc/back through the shared `useOverlayDismiss` close only one list layer. Even inside a modal, the list closes first while preserving the original settings dialog and focus. Close the list and block input while disabled or saving.
 - Commit method, response language, and response length in the agent's default guidance use this shared field. Preserve existing immediate saving, conflict notices, refetching, and custom value retention. `server/agent-guidance-ui.test.ts` checks the absence of native select elements, keyboard and mobile touch selection, focus during saving, conflict recovery, Esc dismissal priority, and list position and boundaries relative to the trigger.
 - The settings dialog's language and UI, Markdown, and Mono fonts also use `SelectField`. Fonts use `editable` mode to offer both recommendations and direct input, without native `datalist`. The editable input can accept `placeholder`, and `compact` provides a small input, expand button, and touch target. The debugger's source file input also connects filename search suggestions to this mode. Preserve spaces, cursor movement, and IME while typing, and use Enter to select only items activated with arrow keys. Input and selection use existing change callbacks; callers own saving and resetting. `server/theme-color-ui.test.ts` checks language changes, custom font saving, restoration, and reset, keyboard, touch, Esc, back, and list boundaries in both themes at 320/390/1100px.
-- Account addition, per-account roles, file permissions, path scopes, agent set runtimes, scheduled task intervals, agent sets and projects, PDF zoom and pen thickness, mobile editor pane selection also use this field. Each caller retains responsibility for server requests, saved values, and permission boundaries; list navigation alone must not save values or submit forms.
+- Agent set runtimes, scheduled task intervals, agent sets and projects, PDF zoom and pen thickness, mobile editor pane selection also use this field. Each caller retains responsibility for server requests, saved values, and permission boundaries; list navigation alone must not save values or submit forms.
 - `compact` reduces field height and font size in narrow toolbars while preserving touch targets for coarse pointers. `className` specifies the outer field's width and layout, and `id` specifies the existing label association. Lists portal to body by default; for screens with fullscreen, inert, or dialog focus boundaries, pass that screen's root to `portalContainer`. PDF fullscreen uses the PDF root. In rotated portal containers, calculate local coordinates with the inverse matrix so menus have the same orientation. Lists in ordinary containers and `HoverTipLayer` tooltips use the [shared popup coordinate calculation](#popup-coordinates-inside-modals) to align trigger positions and visible boundaries. Track changes to the root theme, container size, and transforms.
-- `server/account-access-ui.test.ts`, `server/git-ai-commit-ui.test.ts`, `server/schedule-ui.test.ts`, `server/pdf-viewer-ui.test.ts`, and `server/workspace-switch-ui.test.ts` verify selection results, mobile boundaries, and dismissal behavior on each screen. Native selection elements on external login pages are operated through video from standalone Chrome and OS input, and verified through the input and popup checks in [Login virtual screen](login-desktop.md).
+- `server/git-ai-commit-ui.test.ts`, `server/schedule-ui.test.ts`, `server/pdf-viewer-ui.test.ts`, and `server/workspace-switch-ui.test.ts` verify selection results, mobile boundaries, and dismissal behavior on each screen. Native selection elements on external login pages are operated through video from standalone Chrome and OS input, and verified through the input and popup checks in [Login virtual screen](login-desktop.md).
 
 ### Text date input and custom calendar
 
@@ -138,10 +138,11 @@ Removing the last overlay's browser History guard is asynchronous. Track a pendi
 
 The editor's mention and slash menus and link/table tooltips are **intentionally not registered.** They appear and disappear frequently during typing and selection; pushing and popping History each time would hit the browser's pushState limit. Their Esc handling is performed directly by ProseMirror's `handleKeyDown` in `Editor.tsx`.
 
-## Account management permissions table
+<a id="account-management-permissions-table"></a>
 
-Accounts and guest are rows, and features are columns. The account column and header are fixed, and the table scrolls horizontally within itself on small screens. Checkmarks update after a successful server save, and failures are reported through selectable error messages. File permissions are set per account as inherit/block/view/edit in the same window's Files/Folders tab, which also displays the effective result. Guest permission controls are removed from the file explorer. Follow the [server permissions contract](access-control.md).
+## Owner account settings
 
+The workspace menu’s profile card opens **My account**. The owner can change their profile and password, manage their linked Mewlink identity, or sign out. Opening **Linked Mewlink accounts** loads the owner’s links. Unlinking requires confirmation. See the [access control contract](access-control.md).
 
 ## Shared action menus
 
@@ -161,7 +162,7 @@ Validation: `server/action-menu-horizontal-ui.test.ts` checks rendering the same
 
 ### Header hamburger menu
 
-`HeaderMenuPopup` uses shared `ActionMenu` and `ActionMenuItem` primitives with the compact workspace styling described above. Its sections are User & Account, Notifications, Tools, and Mew. The profile card combines the avatar (initials on missing/failed photos), name, and email, and opens the independent account settings dialog. Owner-only account management follows it. General Settings opens Appearance and has no account section.
+`HeaderMenuPopup` uses shared `ActionMenu` and `ActionMenuItem` primitives with the compact workspace styling described above. Its sections are User & Account, Notifications, Tools, and Mew. The profile card combines the avatar (initials on missing/failed photos), name, and email, and opens the independent account settings dialog. General Settings opens Appearance and has no account section.
 
 A separate, untitled section at the top of the menu contains the workspace zoom controls, before the account and other actions. Minus and plus adjust the interface from 50% to 200% in preset steps; selecting the percentage resets it to 100%. The browser stores the choice locally and restores it before the first application render. The setting applies to this Mew page and is independent of browser zoom and editor-local font resizing.
 

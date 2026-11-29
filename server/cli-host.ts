@@ -25,7 +25,7 @@ export interface CliHostAuth {
   isValidEmail(email: string): boolean
   generateTempPassword(): string
   hashPassword(password: string): string
-  upsertUser(email: string, record: UserRecord): void
+  createInitialOwner(email: string, record: UserRecord): void
 }
 
 export interface CliHostRuntime {
@@ -86,9 +86,9 @@ export async function ensureCliOwner(auth: CliHostAuth, channel: CliHostChannel,
   // 다른 관리 CLI가 설정을 마쳤거나 기존 계정이 있다면 비밀번호를 덮어쓰지 않는다.
   const concurrent = findOwner()
   if (concurrent) return concurrent.email
-  if (auth.getUser(email)) throw new Error('이미 등록된 계정입니다. 다른 이메일을 쓰거나 기존 계정의 owner 역할을 설정하세요.')
+  if (auth.getUser(email)) throw new Error('이미 등록된 계정입니다.')
   const password = auth.generateTempPassword(), now = Date.now()
-  auth.upsertUser(email, {
+  auth.createInitialOwner(email, {
     hash: auth.hashPassword(password), role: 'owner', mustChangePassword: true,
     createdAt: now, passwordChangedAt: now,
   })
@@ -150,7 +150,7 @@ export async function startCliHost(options: CliHostOptions): Promise<{ close(): 
     owner = auth.listUsers().find(({ record }) => record.role === 'owner')?.email
     if (!owner) {
       const setup = options.prepareOwnerSetup?.() ?? prepareFirstOwnerSetup(options.workspace ?? process.env.MEW_WORKSPACE)
-      if (!setup.setupRequired || !setup.token) throw new Error('This installation has no administrator and is not a fresh setup. Recover the existing account store or use the local users CLI to assign an owner; browser enrollment was not reopened.')
+      if (!setup.setupRequired || !setup.token) throw new Error('This installation has no administrator and is not a fresh setup. Restore the account store or use the local users CLI (list, select-owner, recover-owner); browser enrollment was not reopened.')
       setupToken = setup.token
     }
   }

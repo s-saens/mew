@@ -15,6 +15,7 @@ import { attachAuthContext, resolveAuth, authorizeCollab } from './reqAuth.ts'
 import { createSession, upsertUser } from './auth.ts'
 import { attachPresenceWebSocket, broadcast } from './presence.ts'
 import { attachCollabWebSocket, closeAllRooms } from './collab.ts'
+import { workspaceScopeUrl } from '../shared/workspace-scope.ts'
 import { runAccountWorkspace } from './account-workspace.ts'
 import { currentWorkspace } from './workspace.ts'
 import { WORKSPACE_ROOT, setWorkspaceRoot, resolveProjectPath } from './paths.ts'
@@ -24,7 +25,7 @@ import { resetTreeWatchers } from './watcher.ts'
 
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
-test('project selection, requests, broadcasts and collaboration stay within each account root', { timeout: 15000 }, async () => {
+test('owner devices synchronize project selection and can open independent project scopes', { timeout: 15000 }, async () => {
   const original = WORKSPACE_ROOT
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-account-workspace-'))
   const roots = ['default', 'first', 'second'].map(name => path.join(root, name))
@@ -34,11 +35,11 @@ test('project selection, requests, broadcasts and collaboration stay within each
     fs.writeFileSync(path.join(folder, `only-${index}.txt`), `needle-${index}`)
   }
   setWorkspaceRoot(roots[0])
-  const emails = ['first@example.invalid', 'second@example.invalid']
-  const cookies = emails.map(email => {
-    upsertUser(email, { hash: '', role: 'owner', mustChangePassword: false, createdAt: Date.now(), passwordChangedAt: 0 })
-    return `mew_session=${createSession(email)}`
-  })
+  const email = 'first@example.invalid'
+  const archive = 'retired@example.invalid'
+  upsertUser(email, { hash: '', role: 'owner', mustChangePassword: false, createdAt: Date.now(), passwordChangedAt: 0 })
+  const cookies = [createSession(email), createSession(email)].map(token => `mew_session=${token}`)
+  const scoped = (route: string, index: number) => workspaceScopeUrl(route, { workspacePath: roots[index + 1], projectPath: roots[index + 1] })
   const app = express()
   app.use('/api', attachAuthContext, createApiApp())
   const server = http.createServer(app)
@@ -66,43 +67,38 @@ test('project selection, requests, broadcasts and collaboration stay within each
   }
   try {
     const first = await connect('/api/presence', cookies[0])
-    const sameAccount = await connect('/api/presence', cookies[0])
-    const other = await connect('/api/presence', cookies[1])
-    const guest = await connect('/api/presence')
-    for (const client of [first, sameAccount, other, guest]) client.messages.length = 0
+    const sameAccount = await connect('/api/presence', cookies[1])
+    for (const client of [first, sameAccount]) client.messages.length = 0
     await request(cookies[0], '/workspace', { path: roots[1] })
     // A marker on each socket proves all preceding workspace notifications were received.
     broadcast({ type: 'test-marker' })
-    for (let tries = 0; tries < 100 && !guest.messages.some(raw => JSON.parse(raw.toString()).type === 'test-marker'); tries++) await pause(10)
+    for (let tries = 0; tries < 100 && !sameAccount.messages.some(raw => JSON.parse(raw.toString()).type === 'test-marker'); tries++) await pause(10)
     const switched = (client: typeof first) => client.messages.filter(raw => JSON.parse(raw.toString()).type === 'workspace').length
     assert.equal(switched(first), 1)
     assert.equal(switched(sameAccount), 1)
-    assert.equal(switched(other), 0)
-    assert.equal(switched(guest), 0)
-    assert.equal((await request(cookies[1], '/workspace')).path, roots[0])
-    await request(cookies[1], '/workspace', { path: roots[2] })
-    assert.equal(readActiveWorkspace(emails[0]), roots[1])
-    assert.equal(readActiveWorkspace(emails[1]), roots[2])
+    assert.equal((await request(cookies[1], '/workspace')).path, roots[1])
+    writeActiveWorkspace(archive, roots[2])
+    assert.equal(readActiveWorkspace(email), roots[1])
     assert.equal(WORKSPACE_ROOT, roots[0])
     for (let turn = 0; turn < 3; turn++) {
-      const values = await Promise.all(cookies.map(cookie => request(cookie, '/file?project=.workspace&path=same.txt')))
+      const values = await Promise.all(cookies.map((cookie, index) => request(cookie, scoped('/file?project=.workspace&path=same.txt', index))))
       assert.equal(values[0].content, 'account 1')
       assert.equal(values[1].content, 'account 2')
-      const trees = await Promise.all(cookies.map(cookie => request(cookie, '/tree?project=.workspace')))
+      const trees = await Promise.all(cookies.map((cookie, index) => request(cookie, scoped('/tree?project=.workspace', index))))
       assert.ok(JSON.stringify(trees[0]).includes('only-1.txt'))
       assert.ok(!JSON.stringify(trees[0]).includes('only-2.txt'))
       assert.ok(JSON.stringify(trees[1]).includes('only-2.txt'))
       assert.ok(!JSON.stringify(trees[1]).includes('only-1.txt'))
     }
-    const searches = await Promise.all(cookies.map(cookie => request(cookie, '/search?project=.workspace&q=needle')))
-    await Promise.all(emails.map(email => runAccountWorkspace(email, () => waitForSearchIndex('.workspace'))))
-    const indexedSearches = await Promise.all(cookies.map(cookie => request(cookie, '/search?project=.workspace&q=needle')))
+    const searches = await Promise.all(cookies.map((cookie, index) => request(cookie, scoped('/search?project=.workspace&q=needle', index))))
+    await Promise.all([email, archive].map(id => runAccountWorkspace(id, () => waitForSearchIndex('.workspace'))))
+    const indexedSearches = await Promise.all(cookies.map((cookie, index) => request(cookie, scoped('/search?project=.workspace&q=needle', index))))
     for (const [index, results] of indexedSearches.entries()) {
       assert.ok(JSON.stringify(results).includes(`only-${index + 1}.txt`))
       assert.ok(!JSON.stringify(results).includes(`only-${2 - index}.txt`))
     }
     assert.equal(searches.length, 2)
-    await Promise.all(emails.map((email, index) => runAccountWorkspace(email, async () => {
+    await Promise.all([email, archive].map((email, index) => runAccountWorkspace(email, async () => {
       await pause(index === 0 ? 20 : 5)
       assert.equal(currentWorkspace().path, roots[index + 1])
       assert.equal(resolveProjectPath('.workspace', 'same.txt'), path.join(roots[index + 1], 'same.txt'))
@@ -110,9 +106,9 @@ test('project selection, requests, broadcasts and collaboration stay within each
     })))
     // Same wire room names under different roots must create distinct server rooms.
     const room = '/api/collab?room=.workspace%3Asame.txt'
-    const roomA = await connect(room, cookies[0])
-    const roomB = await connect(room, cookies[1])
-    const roomA2 = await connect(room, cookies[0])
+    const roomA = await connect(scoped(room, 0), cookies[0])
+    const roomB = await connect(scoped(room, 1), cookies[1])
+    const roomA2 = await connect(scoped(room, 0), cookies[0])
     assert.equal(roomA.ws.readyState, WebSocket.OPEN)
     assert.equal(roomB.ws.readyState, WebSocket.OPEN)
     assert.equal(roomA2.ws.readyState, WebSocket.OPEN)
@@ -139,9 +135,9 @@ test('project selection, requests, broadcasts and collaboration stay within each
       return message?.channel === 'sync' && message.syncType === SYNC_UPDATE
     }), false, 'edits cannot reach a same-named file in another root')
     await request(cookies[0], '/workspace', { path: roots[0] })
-    assert.equal(roomB.ws.readyState, WebSocket.OPEN, 'another account switch keeps the collaboration room alive')
+    assert.equal(roomB.ws.readyState, WebSocket.OPEN, 'an explicit scope survives switching the active workspace')
     doc.destroy()
-    writeActiveWorkspace(emails[0], path.join(root, 'missing'))
+    writeActiveWorkspace(email, path.join(root, 'missing'))
     assert.equal((await request(cookies[0], '/workspace')).path, roots[0])
   } finally {
     for (const ws of sockets) ws.terminate()

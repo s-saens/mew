@@ -1635,6 +1635,7 @@ export const uiMessages = {
   "요청 거절": ["Decline request", "拒绝请求", "申請を拒否"],
   "{name} 접근 요청 거절": ["Decline access for {name}", "拒绝 {name} 的访问请求", "{name} のアクセス申請を拒否"],
   "거절됨": ["Declined", "已拒绝", "拒否済み"],
+  "연결된 Mewlink 계정이 없습니다.": ["No linked Mewlink account.", "尚未关联 Mewlink 账号。", "連携済みの Mewlink アカウントはありません。"],
   "연결된 Mewlink 계정": ["Linked Mewlink accounts", "已关联的 Mewlink 账号", "連携済み Mewlink アカウント"],
   "mew 계정: {name}": ["mew account: {name}", "mew 账号：{name}", "mew アカウント: {name}"],
   "{name} Mewlink 연결 해제": ["Unlink Mewlink account {name}", "解除 {name} 的 Mewlink 关联", "{name} の Mewlink 連携を解除"],
