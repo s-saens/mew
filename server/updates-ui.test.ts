@@ -17,7 +17,7 @@ setUiLocale('ko'); window.mewUpdates=0;
 function Fixture(){const [open,setOpen]=React.useState(true);const [mew,setMew]=React.useState(window.initialMew);const [canViewSessions,setCanViewSessions]=React.useState(true);window.setMew=setMew;window.setCanViewSessions=setCanViewSessions;return <><button onClick={()=>setOpen(true)}>다시 열기</button><UpdatesModal open={open} mew={mew} mewUpdating={false} canViewSessions={canViewSessions} onMewUpdate={async()=>{window.mewUpdates++}} onRefreshMew={async()=>{}} onClose={()=>setOpen(false)} /></>};createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
   const bundle = await build({ input: 'virtual:updates.tsx', write: false, platform: 'browser', output: { format: 'iife', codeSplitting: false }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{ name: 'fixture', resolveId(id) { if (id === 'virtual:updates.tsx') return id; if (id === '@mew/tmux-term') return 'virtual:terminal.tsx'; if (id.endsWith('.css')) return 'virtual:style' }, load(id) { if (id === 'virtual:updates.tsx') return source; if (id === 'virtual:terminal.tsx') return 'export const isHiddenTmuxSession=()=>false;export function TmuxTerminal({sessionName}){return <textarea aria-label="업데이트 터미널" data-session={sessionName} defaultValue="fixture update output"/>}'; if (id === 'virtual:style') return '' } }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
-  const content = (await Promise.all(['src/components/updates-modal.tsx', 'src/components/SessionTerminalPopup.tsx', 'packages/ui/src/HoverTipLayer.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
+  const content = (await Promise.all(['src/components/updates-modal.tsx', 'src/components/update-process-confirmation.tsx', 'src/components/SessionTerminalPopup.tsx', 'packages/ui/src/HoverTipLayer.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
   const css = compiler.build([...new Set((content + 'fixed inset-0 z-[1200] flex items-center justify-center bg-black/50 p-3 sm:p-6 w-full overflow-hidden rounded-xl bg-surface shadow-2xl outline-none').match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
   const browser = await connectTestBrowser()
@@ -33,13 +33,22 @@ function Fixture(){const [open,setOpen]=React.useState(true);const [mew,setMew]=
         { id: 'system:node', label: 'Node.js', category: 'system', current: '22.0.0', latest: '24.0.0', available: true, canUpdate: false, error: '수동 업데이트 필요', session: null },
       ] }
       const requests: string[][] = []
+      const confirmations: (string | undefined)[] = []
       const errors: string[] = []
       let documentLoads = 0
       let sessionDeletes = 0
       page.on('pageerror', error => errors.push(error.message))
       await page.route('http://mew.test/**', async route => {
         if (route.request().url().includes('/api/updates/run')) {
-          const ids = route.request().postDataJSON().ids; requests.push(ids)
+          const { ids, processConfirmation } = route.request().postDataJSON()
+          if (ids[0] === 'agent:a') {
+            confirmations.push(processConfirmation)
+            if (processConfirmation !== 'fixture-confirmation') return route.fulfill({ status: 409, json: {
+              code: 'runtime_processes_running', error: 'Runtime is in use', confirmation: 'fixture-confirmation',
+              processes: [{ pid: 213, label: 'codex' }],
+            } })
+          }
+          requests.push(ids)
           const session = ids[0] === 'agent:a' ? 'mewcmd-update-agent-a' : 'mewcmd-updates-system'
           status = { ...status, items: status.items.map(item => ids.includes(item.id) ? { ...item, session } : item), job: { running: true, items: ids.map((id: string) => ({ id, state: 'running', error: null, session })) } }
           return route.fulfill({ json: status })
@@ -93,7 +102,23 @@ function Fixture(){const [open,setOpen]=React.useState(true);const [mew,setMew]=
       const bounds = await page.getByRole('dialog').boundingBox(); assert(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width)
       assert.equal(await page.getByRole('dialog').evaluate(el => el.scrollWidth <= el.clientWidth), true)
       await page.screenshot({ path: `/tmp/mew-updates-${width}.png` })
-      await page.getByRole('row').filter({ hasText: 'Codex CLI' }).getByRole('button', { name: '업데이트', exact: true }).click()
+      const runAgent = page.getByRole('row').filter({ hasText: 'Codex CLI' }).getByRole('button', { name: '업데이트', exact: true })
+      const confirmDialog = page.getByRole('dialog', { name: '실행 중인 프로세스를 종료하고 업데이트할까요?' })
+      await runAgent.click()
+      await confirmDialog.getByText('codex (PID 213)').waitFor()
+      await confirmDialog.getByText('아래 프로세스에서 진행 중인 작업도 중단됩니다.').waitFor()
+      await confirmDialog.getByRole('button', { name: '취소' }).click()
+      await confirmDialog.waitFor({ state: 'hidden' })
+      assert.deepEqual(confirmations, [undefined])
+      assert.equal(requests.length, 0)
+      await runAgent.click()
+      const stopAndUpdate = confirmDialog.getByRole('button', { name: '종료하고 업데이트' })
+      await stopAndUpdate.waitFor()
+      assert.equal(await stopAndUpdate.locator('svg').count(), 1)
+      assert.equal(await stopAndUpdate.evaluate(el => el.classList.contains('text-danger')), true)
+      await stopAndUpdate.click()
+      await confirmDialog.waitFor({ state: 'hidden' })
+      assert.deepEqual(confirmations, [undefined, undefined, 'fixture-confirmation'])
       assert.deepEqual(requests[0], ['agent:a'])
       assert.equal(await page.getByRole('row').filter({ hasText: 'Codex CLI' }).getByRole('button', { name: '업데이트', exact: true }).isDisabled(), true)
       await page.getByRole('button', { name: 'Codex CLI 터미널 세션', exact: true }).click()

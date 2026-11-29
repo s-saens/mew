@@ -1,6 +1,6 @@
 ---
 title: "Agent Runtime Settings"
-description: "Guides users through runtime installation, row warnings and errors, update terminals, provider sign-in, execution settings, and removal for all nine AI agents. Explains which installation files Mew can remove and how to reconnect preserved executables."
+description: "Guides users through runtime installation, row warnings and errors, process review before updates, update terminals, provider sign-in, execution settings, and removal for all nine AI agents. Explains which installation files Mew can remove and how to reconnect preserved executables."
 updated: "2026-11-29"
 상위파일:
   - "../../.mew/docs/_docs.md"
@@ -24,7 +24,7 @@ Select **Install** or **Updates** in a runtime row. Once the job starts, use the
 
 Select an orange **!** for warning details or a red **!** for error details. If a saved path or host environment variable points to a missing executable that the installer cannot provide, correct or clear that override before installing.
 
-The runtime picker loads independently of update checks. Updates require system permission, and opening an update terminal requires terminal permission. Each update runs individually and checks whether the agent is running. Codex and Claude update their host CLIs through these actions. Bundled ACP connectors update with Mew. See [Updates](../deployment/native.md#unified-updates-for-installed-dependencies-and-agents).
+The runtime picker loads independently of update checks. Updates require system permission, and opening an update terminal requires terminal permission. If the selected CLI is in use, the picker lists the process names and PIDs. Save any work in those sessions. Select the red checkmark to stop the listed processes and continue the update, or cancel to keep working. Codex and Claude update their host CLIs through these actions. Bundled ACP connectors update with Mew. See [Updates](../deployment/native.md#unified-updates-for-installed-dependencies-and-agents).
 
 On a new host, Mew installs the Codex CLI, Kimi, OpenClaw, and OpenCode in writable runtime-specific npm directories under `DATA_DIR/runtimes/npm/`. Mew can find these executables without changes to a shell profile. New OpenCode installs use the v2 package. Existing v1 installs keep their package when updated. Kimi requires Node.js 22.19.0 or later. OpenClaw selects an already installed [compatible Node.js](https://docs.openclaw.ai/install/node) available to the server. Hermes uses uv to install into Mew’s private tool and executable directories under `DATA_DIR/runtimes/hermes/`. Mew can also prepare uv with the [Astral installer](https://docs.astral.sh/uv/reference/installer/). Antigravity needs `unzip` on the host and checks for it before downloading the archive.
 

@@ -13,6 +13,7 @@ import './config.ts'
 import { agentGitEnv } from './agent-git-identity.ts'
 import { captureAgentContext } from './agent-context.ts'
 import type { AgentContextBinding } from '../shared/project-agent-context.ts'
+import { assertRuntimeCanStart } from './updateSessions.ts'
 import crypto from 'node:crypto'
 import { processCommandLine } from './platform/identity.ts'
 import { createPrivateIpcServer, connectPrivateIpc, listenPrivateIpc, ipcEndpoint, removeIpcEndpoint, protectDirectory, spawnHostProcess } from './platform/index.ts'
@@ -822,6 +823,7 @@ export async function connectAgentHost(
     if (code !== 'ENOENT' && code !== 'ECONNREFUSED') throw err
   }
 
+  assertRuntimeCanStart(runtime)
   await spawnHost(runtime, tab, cwd, files, resumeSessionId, context, mcpServers)
   const deadline = Date.now() + CONNECT_TIMEOUT_MS
   let lastError: unknown = new Error('에이전트 감독이 시작되지 않았습니다')

@@ -9,6 +9,13 @@ export interface UpdateItem {
   error: string | null
   session?: string | null
 }
+export interface UpdateProcessConfirmation {
+  code: 'runtime_processes_running'
+  error: string
+  confirmation: string
+  processes: { pid: number; label: string }[]
+}
+
 export interface UpdateJob {
   running: boolean
   items: { id: string; state: 'queued' | 'running' | 'succeeded' | 'failed'; error: string | null; session?: string | null }[]

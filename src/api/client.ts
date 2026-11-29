@@ -13,7 +13,7 @@ import { fetchAuthStatus, login, logout, changePassword } from './auth.ts'
 export { fetchAuthStatus, login, logout, changePassword } from './auth.ts'
 export type { AuthStatus, Role } from './auth.ts'
 import { scopedBrowserStorage } from '@mew/ui/browser-storage-scope'
-import type { UpdatesStatus } from '../../shared/updates'
+import type { UpdateProcessConfirmation, UpdatesStatus } from '../../shared/updates'
 import type { DatabaseTableData } from '../../shared/database-table'
 import type { GitRemoteProgress, GitRemoteEvent } from '../../shared/git-remote-progress'
 import { gitFetch as sharedGitFetch } from './git-auth-request'
@@ -41,6 +41,14 @@ export type { TmuxSession } from '@mew/tmux-term'
 import type { TreeNode } from '@mew/editor'
 
 const PROJECT_KEY = 'mew:project'
+
+export class UpdateProcessConfirmationError extends Error {
+  readonly challenge: UpdateProcessConfirmation
+  constructor(challenge: UpdateProcessConfirmation) {
+    super(challenge.error)
+    this.challenge = challenge
+  }
+}
 
 export interface ProjectInfo {
   name: string
@@ -2147,8 +2155,19 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
   function fetchUpdatesStatus(refresh = false): Promise<UpdatesStatus> {
     return mewFetch(`/api/updates/status${refresh ? '?refresh=1' : ''}`).then(json<UpdatesStatus>)
   }
-  function runUpdates(ids: string[]): Promise<UpdatesStatus> {
-    return mewFetch('/api/updates/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) }).then(json<UpdatesStatus>)
+  async function runUpdates(ids: string[], processConfirmation?: string): Promise<UpdatesStatus> {
+    const response = await mewFetch('/api/updates/run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, processConfirmation }),
+    })
+    if (response.status === 409) {
+      const challenge = await response.clone().json().catch(() => null)
+      if (challenge?.code === 'runtime_processes_running' && typeof challenge.confirmation === 'string' && challenge.confirmation
+        && typeof challenge.error === 'string' && Array.isArray(challenge.processes) && challenge.processes.length
+        && challenge.processes.every((row: UpdateProcessConfirmation['processes'][number]) => row && Number.isSafeInteger(row.pid) && row.pid > 0 && typeof row.label === 'string')) {
+        throw new UpdateProcessConfirmationError(challenge)
+      }
+    }
+    return json<UpdatesStatus>(response)
   }
 
   function fetchDocumentGraph(signal?: AbortSignal): Promise<import('../../shared/document-graph').DocumentGraphData> {

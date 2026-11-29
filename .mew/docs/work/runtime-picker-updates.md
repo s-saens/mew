@@ -1,8 +1,8 @@
 ---
 title: "Runtime picker installation and update actions"
-description: "Records lazy update discovery, live install and update output, provider executable discovery, standalone Codex update detection, terminal icon alignment, and local verification and rollout limits."
+description: "Records lazy update discovery, live install and update output, provider executable discovery, standalone Codex update detection, terminal icon alignment, process review before agent updates, and local verification and rollout limits."
 created: "2026-11-18"
-updated: "2026-11-27"
+updated: "2026-11-29"
 ---
 
 The runtime picker now renders its installed runtimes before update discovery finishes. Available, automatically supported updates appear on installed rows and use the existing individual update jobs. Codex and Claude refer to their host CLIs. The [runtime contract](../features/terminals-agents-automation/ai-runtime-installation-authentication-and-settings.md) and [user guide](../../../docs/configuration/agent-runtimes.md) describe the behavior and permission boundary.
@@ -26,3 +26,11 @@ A read-only check with the host CLI reported 0.170.0 as available and actionable
 On 2026-11-27, the update terminal icon appeared too far from the runtime shortcut because it was centered over the invisible update label that preserves the button width. The icon now aligns with that label's right edge, as defined in the [runtime contract](../features/terminals-agents-automation/ai-runtime-installation-authentication-and-settings.md#implementation-details). The button dimensions and right padding remain unchanged.
 
 The Chromium regression measures the visible update text before the action changes and compares its right edge with the terminal icon afterward at 1100px and 390px widths. The new assertion failed against the centered implementation. After the correction, all three tests in `server/runtime-update-actions-ui.test.ts` passed, including button-size preservation, terminal output, retry, permissions, and installation actions. `npm run build` passed, including TypeScript; `npm run lint` passed with warnings. `npm run check:docs` validated 798 descriptions and reported 39 link errors outside the changed documents. `git diff --check` passed. Physical-device presentation remains unverified. No provider update, deployment, launcher, or server lifecycle operation was performed; the build refreshed `dist` client assets.
+
+## Review processes before an individual agent update
+
+On 2026-11-29, the picker and the Updates screen gained a shared review for agents in use. The operator can inspect each process label and PID, cancel, or confirm termination and continue the requested update. The [update contract](../features/appearance-accounts-operations/application-updates-and-operations.md#agent-process-review) defines installation matching and rechecks.
+
+On Linux, 43 tests passed across process matching, confirmation, the update queue, supervisor connections, release packaging, and both browser entry points. A test stopped a disposable process and verified that two unapproved processes stayed alive. A read-only check identified the active Mew Codex processes and excluded both processes from a separate Codex daemon installation. Native macOS and Windows execution remains unverified.
+
+The project build and lint passed with warnings. The documentation check validated 804 descriptions and reported 38 existing link errors, including one in an untracked task. Deployment and the running server’s lifecycle were outside this verification.

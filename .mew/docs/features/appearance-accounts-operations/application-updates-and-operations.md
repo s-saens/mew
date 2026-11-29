@@ -4,11 +4,11 @@ parent: "mew-settings"
 title: "App updates and operations access"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-26"
+updated: "2026-11-29"
 status_hash: "24b9ec9b4721cf44a384c60d727d8f59e62a1ffb0c0e48aad1304d2d19c99816"
 files: ["server/mewUpdate.ts", "server/mewReleaseUpdate.ts", "server/runMewUpdate.ts", "server/updates.ts", "server/updateSessions.ts", "server/runUpdates.ts", "server/updateProcess.ts", "src/components/updates-modal.tsx", "shared/updates.ts"]
 commits: []
-description: "Defines the update screen, version checks for Git, curl, npm, PowerShell, the Windows wizard and Termux, and manual installer guidance. Covers source update jobs, the saved Node executable, agent and tool updates, and notifications."
+description: "Defines the update screen, version checks for Git, curl, npm, PowerShell, the Windows wizard and Termux, and manual installer guidance. Covers source update jobs, the saved Node executable, individual agent updates with process review, tool updates, and notifications."
 상위파일:
   - "MOC.md"
   - "_appearance-accounts-operations.md"
@@ -23,7 +23,7 @@ description: "Defines the update screen, version checks for Git, curl, npm, Powe
 ### Scope
 
 - Display Mew, installed standalone agent CLIs, and system tools in the unified update screen.
-- Allow only individual updates for standalone agents, and block updates while they are running. Run system tool batch updates sequentially, and provide progress, failure reasons, and Retry buttons.
+- Update standalone agents individually. If the selected installation is in use, let the operator review the processes before proceeding. Run system tool batch updates sequentially and show progress, failure reasons, and retry actions.
 - For installation methods that cannot be updated automatically, display the reason and exclude them from batch updates.
 - For Codex CLI installed through the official standalone installer, resolve the launcher to the active release and verify that the CLI supports `update`. Compare against the OpenAI stable channel, with GitHub Releases as a fallback, and run `codex update` through the selected launcher. Identified npm installations continue to use their npm prefix and the npm registry.
 - Run the Mew update last, after all dependency tasks succeed.
@@ -61,6 +61,14 @@ An npm release running directly on Windows uses the npm registry and asks the us
 
 If installation metadata is missing or a lookup fails, the screen shows that the check is unavailable. An unrecognized packaged installation keeps the original-installer guidance. The check stays outside the Git repository and its source update state. [Installation channel decision](../../decisions/0212-installation-channel-updates.md)
 
+### Agent process review
+
+When a user with `system` permission requests an individual agent update, Mew checks for processes using the selected installation under the server's OS account. This includes Mew-managed sessions and external CLI sessions. A similarly named daemon from another installation does not qualify.
+
+If the installation is idle, the update can start immediately. Otherwise, both the runtime picker and the Updates screen list each blocking process by label and PID. Cancel dismisses the review. The red checkmark authorizes Mew to stop the reviewed processes and continue the requested update. Confirmation applies to that process list and update target. A new or replaced process requires another review. Mew starts the update only after a fresh check finds the installation idle. An inspection error or a surviving process prevents execution. While Mew stops the processes and runs the update, reconnecting tabs wait to start a new supervisor for that runtime.
+
+This flow applies to individual agent updates. System tool batches run through the existing queue. Agent removal keeps its separate idle-process check and [removal confirmation](../terminals-agents-automation/ai-runtime-installation-authentication-and-settings.md). [Process review decision](../../decisions/0227-agent-update-process-review.md)
+
 ### Execution and Session Viewing
 
 - The update screen and update execution follow the existing `system` permission. Viewing sessions also requires the `terminal` permission; the terminal icon is hidden without this permission.
@@ -75,7 +83,7 @@ If installation metadata is missing or a lookup fails, the screen shows that the
 ## Implementation details
 
 - Display Mew, installed standalone agent CLIs, and system tools in the unified update screen.
-- Allow only individual updates for standalone agents, and block updates while they are running. Run system tool batch updates sequentially, and provide progress, failure reasons, and Retry buttons.
+- The runtime picker and the Updates screen use the same [process review](#agent-process-review) for individual agent updates.
 - For installation methods that cannot be updated automatically, display the reason and exclude them from batch updates.
 - Run the Mew update last, after all dependency tasks succeed.
 

@@ -18,6 +18,20 @@ export type StoredUpdateQueue = {
 const queueFile = () => path.join(stateDir(), 'dependency-update-job.json')
 const quoteShell = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'"
 
+// A reconnect can arrive between the approved shutdown and the worker recording its queue.
+let preparingRuntime: string | null = null
+
+export function setPreparingRuntimeUpdate(runtime: string | null): void {
+  preparingRuntime = runtime
+}
+
+export function assertRuntimeCanStart(runtime: string): void {
+  const queue = readUpdateQueue()
+  if (preparingRuntime === runtime || (queue?.job.running && queue.selected.some(row => row.category === 'agent' && row.id.split(':')[1] === runtime))) {
+    throw new Error('에이전트 업데이트가 끝난 뒤 다시 연결해 주세요.')
+  }
+}
+
 export function updateSessionName(ids: string[]): string {
   if (ids.length > 1) return 'mewcmd-updates-system'
   return `mewcmd-update-${crypto.createHash('sha256').update(ids[0]).digest('hex').slice(0, 16)}`

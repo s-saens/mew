@@ -13,7 +13,7 @@ import { execHostFile } from './platform/process.ts'
 
 const exec = promisify(execFile)
 const CODE = /\.(?:ts|tsx|js|mjs|cjs)$/
-const RESOURCE = /\.(?:ts|tsx|js|mjs|cjs|json|css|svg|txt|png|webp|woff2?|ttf|wasm|html|cpp|h|m|py|ps1|inf)$/
+const RESOURCE = /\.(?:ts|tsx|js|mjs|cjs|json|css|svg|txt|png|webp|woff2?|ttf|wasm|html|cpp|h|m|py|pl|ps1|inf)$/
 const SKILL_RESOURCE = /\.(?:md|ya?ml|py|txt|json|png|svg|tsv|csv|toml)$/
 const EXCLUDED = /(?:^|\/)(?:\.[^/]+|node_modules|dist|target|build|runtime|fixtures)(?:\/|$)|(?:\.test|\.browser\.test|-fixture)\.[^/]+$|\.d\.(?:ts|mts)$/
 const SOURCE_DIRS = ['server', 'shared', 'packages', 'resources/help', 'resources/skills', 'resources/skills/.vendor']

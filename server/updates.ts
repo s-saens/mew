@@ -15,10 +15,12 @@ import { hermesToolAction } from './hermesTool.ts'
 import { codexStandaloneRoot } from './standaloneCliUninstall.ts'
 import { runtimeRemovals } from './runtimeRemovalState.ts'
 import { runtimeStatusesAsync } from './agentRuntimeInstall.ts'
+import { prepareRuntimeUpdate } from './runtime-update-review.ts'
+import { discoverRuntimeUpdateProcesses } from './runtime-update-processes.ts'
 import { agentProcessRunning, newer, primeReleaseUrl, primeReleaseVersion } from './update-policy.ts'
 import type { UpdateItem, UpdateJob, UpdatesStatus } from '../shared/updates.ts'
 import { createTmuxManager, type TmuxManager } from '@mew/tmux-term/server'
-import { readUpdateQueue, replaceUpdateSession, updateSessionName, updateWorkerCommand, writeUpdateQueue, type StoredUpdateQueue } from './updateSessions.ts'
+import { readUpdateQueue, replaceUpdateSession, setPreparingRuntimeUpdate, updateSessionName, updateWorkerCommand, writeUpdateQueue, type StoredUpdateQueue } from './updateSessions.ts'
 export { newer } from './update-policy.ts'
 
 export type UpdateCandidate = UpdateItem & { command?: SpawnSpec; lookup?: () => Promise<string> }
@@ -67,6 +69,12 @@ async function primeLatest(): Promise<string> {
 export async function assertAgentIdle(row: Pick<UpdateCandidate, 'category' | 'id' | 'label'>, action: 'update' | 'uninstall' = 'update') {
   if (row.category !== 'agent') return
   const runtime = row.id.split(':')[1]
+  if (action === 'update') {
+    if ((await discoverRuntimeUpdateProcesses(runtime)).length) {
+      throw new Error(`${row.label} 실행 중입니다. 프로세스를 확인한 뒤 업데이트를 다시 시도해 주세요.`)
+    }
+    return
+  }
   const spec = runtime === 'prime' ? { cmd: process.env.MEW_PRIME_AGENT_EXECUTABLE || 'prime-agent' } : resolvedSpec(runtime)
   const cli = runtime === 'claude' ? claudeCliSpec([]).cmd : runtime === 'codex' ? RUNTIMES.codex.logout!().cmd : null
   const commands = [spec?.cmd, cli].filter((cmd): cmd is string => !!cmd && cmd !== process.execPath)
@@ -80,7 +88,7 @@ export async function assertAgentIdle(row: Pick<UpdateCandidate, 'category' | 'i
     throw new Error('호스트에서 실행 중인 에이전트를 확인할 수 없습니다. 잠시 후 다시 시도하세요.')
   })
   if (agentProcessRunning(processes, runtime, commands)) {
-    throw new Error(action === 'uninstall' ? `${row.label} 실행 중입니다. 에이전트를 종료한 뒤 삭제해 주세요` : `${row.label} 실행 중입니다. 에이전트를 종료한 뒤 업데이트해 주세요`)
+    throw new Error(`${row.label} 실행 중입니다. 에이전트를 종료한 뒤 삭제해 주세요`)
   }
 }
 
@@ -310,7 +318,7 @@ export async function updatesStatus(refresh = false): Promise<UpdatesStatus> {
   return checking
 }
 export function updatesRunning(): boolean { return starting || queueRunning() }
-export async function startUpdates(ids: unknown, manager: TmuxManager = updateTmux): Promise<UpdatesStatus> {
+export async function startUpdates(ids: unknown, manager: TmuxManager = updateTmux, account = '', processConfirmation?: unknown): Promise<UpdatesStatus> {
   if (updatesRunning()) throw new Error('이미 업데이트 중입니다')
   starting = true
   try {
@@ -319,7 +327,11 @@ export async function startUpdates(ids: unknown, manager: TmuxManager = updateTm
     await updatesStatus(true)
     if (queueRunning()) throw new Error('이미 업데이트 중입니다')
     const selected = selectUpdates(catalog, ids)
-    for (const row of selected) await assertAgentIdle(row)
+    const agent = selected.find(row => row.category === 'agent')
+    if (agent) {
+      setPreparingRuntimeUpdate(agent.id.split(':')[1])
+      await prepareRuntimeUpdate(agent, account, processConfirmation)
+    }
     if (queueRunning()) throw new Error('이미 업데이트 중입니다')
     const session = updateSessionName(selected.map(row => row.id))
     const sessions = { ...readUpdateQueue()?.sessions }
@@ -342,7 +354,7 @@ export async function startUpdates(ids: unknown, manager: TmuxManager = updateTm
     }
     checkedAt = 0
     return snapshot()
-  } finally { starting = false }
+  } finally { setPreparingRuntimeUpdate(null); starting = false }
 }
 export function selectUpdates(catalog: UpdateCandidate[], ids: unknown): UpdateCandidate[] {
   if (!Array.isArray(ids) || !ids.length || ids.some(id => typeof id !== 'string')) throw new Error('업데이트 항목이 필요합니다')

@@ -139,6 +139,8 @@ test('repository source graph stages without missing imports or optional helper 
   await stageRuntimeSources(root, output, { version: '0.1.0', platform: 'linux', arch: 'x64', nodeMajor: 24, entrypoint: 'server/cli-host.js', browserDependencies: 'server/browser-dependencies.js', tmuxVersion: '3.7c' })
   await validateCompiledImports(output)
   await validateRuntimeLinks(output)
+  const inventory = 'server/platform/macos/update-process-inventory.pl'
+  assert.deepEqual(await fs.readFile(path.join(output, inventory)), await fs.readFile(path.join(repository, inventory)))
   for (const topic of MEWCAT_HELP_TOPICS) {
     const file = `resources/help/${topic}.md`
     const content = await fs.readFile(path.join(output, file), 'utf8')

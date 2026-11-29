@@ -8,7 +8,7 @@ import { promisify } from 'node:util'
 import test from 'node:test'
 import { createTmuxManager } from '@mew/tmux-term/server'
 import { MEW_APP_ROOT, mewUpdateRunning } from './mewUpdate.ts'
-import { readUpdateQueue, replaceUpdateSession, updateSessionName, updateWorkerCommand, writeUpdateQueue, type StoredUpdateQueue } from './updateSessions.ts'
+import { assertRuntimeCanStart, setPreparingRuntimeUpdate, readUpdateQueue, replaceUpdateSession, updateSessionName, updateWorkerCommand, writeUpdateQueue, type StoredUpdateQueue } from './updateSessions.ts'
 
 const exec = promisify(execFile)
 const pause = () => new Promise(resolve => setTimeout(resolve, 30))
@@ -20,6 +20,32 @@ test('completed retained Mew sessions do not block a later update and dead worke
   assert.equal(mewUpdateRunning({ ...job, state: 'running' }, false), false)
   assert.equal(mewUpdateRunning({ ...job, state: 'running', workerPid: 2_147_483_647 }, true), false)
   assert.equal(mewUpdateRunning({ ...job, state: 'queued', startedAt: Date.now() - 31_000 }, true), false)
+})
+
+test('agent reconnects wait for their own update during shutdown and worker execution', async t => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-update-reconnect-'))
+  const stateHome = process.platform === 'win32' ? 'LOCALAPPDATA' : 'XDG_STATE_HOME'
+  const previous = process.env[stateHome]
+  process.env[stateHome] = directory
+  t.after(async () => {
+    setPreparingRuntimeUpdate(null)
+    if (previous === undefined) delete process.env[stateHome]
+    else process.env[stateHome] = previous
+    await fs.rm(directory, { recursive: true, force: true })
+  })
+  setPreparingRuntimeUpdate('codex')
+  assert.throws(() => assertRuntimeCanStart('codex'), /업데이트/)
+  assert.doesNotThrow(() => assertRuntimeCanStart('claude'))
+  const queue: StoredUpdateQueue = {
+    startedAt: Date.now(), workerPid: process.pid, sessions: {}, job: { running: true, items: [] },
+    selected: [{ id: 'cli:codex', category: 'agent', label: 'Codex CLI', command: { cmd: 'fixture', args: [] } }],
+  }
+  writeUpdateQueue(queue)
+  setPreparingRuntimeUpdate(null)
+  assert.throws(() => assertRuntimeCanStart('codex'), /업데이트/)
+  assert.doesNotThrow(() => assertRuntimeCanStart('claude'))
+  writeUpdateQueue({ ...queue, job: { running: false, items: [] } })
+  assert.doesNotThrow(() => assertRuntimeCanStart('codex'))
 })
 
 test('reusing a retained session replaces the finished shell before launching the next worker', async () => {

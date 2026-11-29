@@ -1,13 +1,13 @@
 ---
 title: "0022 — Run Updates in Preserved Terminal Sessions"
-description: "Decision to run Mew, agent, and tool updates in dedicated tmux sessions and reopen output and completion results through the existing terminal popup. Separates the lifetimes of Mew restarts and browser connections while retaining existing update policies."
+description: "Decision to run Mew, agent, and tool updates in dedicated tmux sessions and reopen output and completion results through the existing terminal popup. Separates the lifetimes of Mew restarts and browser connections while retaining existing update policies. ADR 0227 extends the running-agent check."
 created: 2026-10-19
-updated: 2026-10-19
+updated: 2026-11-29
 ---
 
 # 0022 — Run Updates in Preserved Terminal Sessions
 
-Status: Accepted.
+Status: Accepted. [ADR 0227](0227-agent-update-process-review.md) extends the running-agent check in decision 4.
 
 ## Background
 

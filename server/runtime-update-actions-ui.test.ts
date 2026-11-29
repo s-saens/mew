@@ -98,12 +98,21 @@ test('runtime updates load independently and run only the matching available upd
     let release!: () => void
     const gate = new Promise<void>(resolve => { release = resolve })
     let reads = 0
-    const requests: string[][] = []
+    const requests: { ids: string[]; processConfirmation?: string }[] = []
     const status = { items: [updateItem('cli:codex', 'Codex CLI', true), updateItem('agent:kimi', 'Kimi Code', false), updateItem('agent:cursor', 'Cursor CLI', true, false)], checkedAt: 1, job: { running: false, items: [] } }
     await page.route('http://mew.test/**', async route => {
       const url = route.request().url()
       if (url.includes('/api/updates/status')) { reads++; await gate; return route.fulfill({ json: status }) }
-      if (url.includes('/api/updates/run')) { requests.push(route.request().postDataJSON().ids); return route.fulfill({ status: 409, json: { error: 'agent is running' } }) }
+      if (url.includes('/api/updates/run')) {
+        const body = route.request().postDataJSON()
+        requests.push(body)
+        if (body.processConfirmation === 'new-set') return route.fulfill({ status: 409, json: { error: 'agent is running' } })
+        const changed = body.processConfirmation === 'old-set'
+        return route.fulfill({ status: 409, json: {
+          code: 'runtime_processes_running', error: 'Runtime is in use', confirmation: changed ? 'new-set' : 'old-set',
+          processes: [{ pid: changed ? 216 : 215, label: 'codex' }],
+        } })
+      }
       return route.fulfill({ contentType: 'text/html', body: fixture })
     })
     await page.goto('http://mew.test/')
@@ -115,13 +124,19 @@ test('runtime updates load independently and run only the matching available upd
     await page.locator('[data-id="codex"] button').waitFor({ timeout: 5000 }).catch(async error => { throw new Error(`${error} reads=${reads} html=${await page.locator('body').innerHTML()}`) })
     assert.equal(await page.locator('[data-id="kimi"] button, [data-id="cursor"] button').count(), 0)
     await page.locator('[data-id="codex"] button').click()
+    const confirmDialog = page.getByRole('dialog', { name: '실행 중인 프로세스를 종료하고 업데이트할까요?' })
+    await confirmDialog.getByText('codex (PID 215)').waitFor()
+    await confirmDialog.getByRole('button', { name: '종료하고 업데이트' }).click()
+    await confirmDialog.getByText('codex (PID 216)').waitFor()
+    assert.deepEqual(requests, [{ ids: ['cli:codex'] }, { ids: ['cli:codex'], processConfirmation: 'old-set' }])
+    await confirmDialog.getByRole('button', { name: '종료하고 업데이트' }).click()
     const error = page.getByRole('button', { name: '오류 상세 보기', exact: true })
     await error.waitFor()
     assert.equal(await page.getByText('agent is running').count(), 0)
     await error.click()
     await page.getByRole('tooltip').filter({ hasText: 'agent is running' }).waitFor()
     await page.getByRole('button', { name: '다시 시도', exact: true }).waitFor()
-    assert.deepEqual(requests, [['cli:codex']])
+    assert.deepEqual(requests.at(-1), { ids: ['cli:codex'], processConfirmation: 'new-set' })
   } finally { await browser.close() }
 })
 

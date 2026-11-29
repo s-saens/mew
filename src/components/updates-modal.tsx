@@ -7,6 +7,8 @@ import { type MewUpdateStatus } from '../api/client'
 import { resolveMewcatNotice } from '../utils/mewcat-notifications'
 import { batchUpdateIds } from '../../shared/updates'
 import type { UpdatesStatus } from '../../shared/updates'
+import { useConfirmedUpdate } from '../hooks/use-confirmed-update'
+import { UpdateProcessDialog } from './update-process-confirmation'
 import { SessionTerminalPopup } from './SessionTerminalPopup'
 
 type UpdateState = UpdatesStatus['job']['items'][number]['state']
@@ -17,7 +19,8 @@ function updateStateLabel(state: UpdateState) {
 export function UpdatesModal({ open, mew, mewUpdating, onMewUpdate, onRefreshMew, onClose, canViewSessions = true }: {
   open: boolean; mew: MewUpdateStatus | null; mewUpdating: boolean; onMewUpdate: () => Promise<void>; onRefreshMew: () => Promise<void>; onClose: () => void; canViewSessions?: boolean
 }) {
-  const { fetchUpdatesStatus, runUpdates } = useWorkspaceApi()
+  const { fetchUpdatesStatus } = useWorkspaceApi()
+  const confirmedUpdate = useConfirmedUpdate(open)
   const [status, setStatus] = useState<UpdatesStatus | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -53,7 +56,10 @@ export function UpdatesModal({ open, mew, mewUpdating, onMewUpdate, onRefreshMew
   const update = async (ids: string[], includeMew = false) => {
     setLoading(true); setError(null)
     try {
-      if (ids.length) { setStatus(await runUpdates(ids)); setPendingMew(includeMew) }
+      if (ids.length) {
+        const next = await confirmedUpdate.start(ids)
+        if (next) { setStatus(next); setPendingMew(includeMew) }
+      }
       else if (includeMew) await onMewUpdate()
     } catch (error) { setError(error instanceof Error ? error.message : String(error)) }
     finally { setLoading(false) }
@@ -126,6 +132,7 @@ export function UpdatesModal({ open, mew, mewUpdating, onMewUpdate, onRefreshMew
       {!status && <p role="status" className="py-3 text-xs text-ink-secondary">{uiText('버전을 확인하는 중…')}</p>}
     </div>
     </HoverTipLayer>
+    {confirmedUpdate.challenge && <UpdateProcessDialog challenge={confirmedUpdate.challenge} onAnswer={confirmedUpdate.answer} />}
   </DialogFrame>
 }
 function CategoryRows({ category, status, busy, button, update, showSession }: { category: 'agent' | 'system' | 'dependency'; status: UpdatesStatus | null; busy: boolean; button: string; update: (ids: string[]) => void; showSession?: (id: string, label: string, session: string) => void }) {

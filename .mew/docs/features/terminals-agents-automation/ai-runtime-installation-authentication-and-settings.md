@@ -8,7 +8,7 @@ updated: "2026-11-29"
 status_hash: "ce50d3fa70fce93520dfd200e419db9b718cebd2b370a52a9250e624fc80aed1"
 files: ["src/components/RuntimeInstallProgress.tsx", "src/components/runtime-update-actions.tsx", "src/components/runtime-issue-tip.tsx", "src/hooks/use-runtime-install.ts", "src/components/AgentPanel.tsx", "src/components/RuntimeSettingsModal.tsx", "src/components/RuntimeLaunchSettings.tsx", "src/components/agentRuntimes.tsx", "server/agentRuntimes.ts", "server/agentRuntimeInstall.ts", "server/agentDefaults.ts"]
 commits: []
-description: "Defines runtime picker warnings, installation and update terminal actions, the responsive settings dialog, and session defaults. Covers provider installation, verified file removal, disconnection, reinstallation, and bundled connector readiness for the nine selectable AI agents."
+description: "Defines runtime picker warnings, installation output, agent update process review and terminal actions, the responsive settings dialog, and session defaults. Covers provider installation, verified file removal, disconnection, reinstallation, and bundled connector readiness for the nine selectable AI agents."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -36,7 +36,7 @@ description: "Defines runtime picker warnings, installation and update terminal 
 <!-- mew:implementation:start -->
 ## Implementation details
 
-- The runtime picker renders before the separate update check completes. Installed rows offer available, automatically supported individual updates. Codex and Claude map to their host CLI updates, including supported official standalone Codex installations. The terminal action becomes usable when the current update session exists and disappears from the row on success. An open popup stays available to show the result. A failed update can offer **Retry** alongside its terminal. To reopen retained output after success, use the [update screen](../appearance-accounts-operations/application-updates-and-operations.md#execution-and-session-viewing).
+- The runtime picker renders before the separate update check completes. Installed rows offer available, automatically supported individual updates. When Mew finds processes using the installation, the picker offers the same [process review](../appearance-accounts-operations/application-updates-and-operations.md#agent-process-review) as the Updates screen. Codex and Claude map to their host CLI updates, including supported official standalone Codex installations. The terminal action becomes usable when the current update session exists and disappears from the row on success. An open popup stays available to show the result. A failed update can offer **Retry** alongside its terminal. To reopen retained output after success, use the [update screen](../appearance-accounts-operations/application-updates-and-operations.md#execution-and-session-viewing).
 - When an update action becomes a terminal action, its button keeps the update label's width and aligns the terminal icon with the label's right edge. The button height and right padding stay the same.
 
 - Installation starts a server-side command and replaces the install action with a terminal button. The read-only popup polls output approximately once per second, follows new output, and preserves the scroll position while the user reads earlier output. Closing it leaves the attempt running. The picker stays open after installation so the user can inspect the result or select the installed runtime. Failed attempts retain their output and offer a retry.

@@ -8,6 +8,8 @@ import type { AgentRuntimeStatus } from '../api/client'
 import { canInstallRuntime, type useRuntimeInstall } from '../hooks/use-runtime-install'
 import { RuntimeInstallAction } from './RuntimeInstallProgress'
 import { RuntimeIssueTip } from './runtime-issue-tip'
+import { useConfirmedUpdate } from '../hooks/use-confirmed-update'
+import { UpdateProcessDialog } from './update-process-confirmation'
 import { SessionTerminalPopup } from './SessionTerminalPopup'
 
 const updateStateLabels = { queued: '대기 중', running: '업데이트 중…', succeeded: '완료', failed: '실패' } as const
@@ -15,7 +17,8 @@ const actionClass = 'grid h-7 shrink-0 place-items-center rounded px-2.5 text-xs
 
 /** Update discovery runs independently of runtime presence and never delays the picker. */
 export function useRuntimeUpdates(active: boolean) {
-  const { fetchUpdatesStatus, runUpdates } = useWorkspaceApi()
+  const { fetchUpdatesStatus } = useWorkspaceApi()
+  const confirmedUpdate = useConfirmedUpdate(active)
   const [status, setStatus] = useState<UpdatesStatus | null>(null)
   const [starting, setStarting] = useState<string | null>(null)
   const [error, setError] = useState<{ id: string; message: string } | null>(null)
@@ -34,11 +37,11 @@ export function useRuntimeUpdates(active: boolean) {
   const start = (id: string) => {
     setStarting(id)
     setError(null)
-    void runUpdates([id]).then(setStatus).catch((err: unknown) => {
+    void confirmedUpdate.start([id]).then(next => { if (next) setStatus(next) }).catch((err: unknown) => {
       setError({ id, message: err instanceof Error ? err.message : String(err) })
     }).finally(() => setStarting(null))
   }
-  return { status, starting, error, start }
+  return { status, starting, error, start, confirmation: confirmedUpdate.challenge, answer: confirmedUpdate.answer }
 }
 
 export function RuntimeUpdateAction({ runtimeId, runtimeLabel, installed, canViewSessions, updates, installation }: {
@@ -93,6 +96,7 @@ export function RuntimeUpdateAction({ runtimeId, runtimeLabel, installed, canVie
       </> : running ? uiText('업데이트 중…') : actionText}</button>
       {showTerminal && canUpdate && !running && <button type="button" disabled={busy} className={actionClass} onClick={() => updates.start(id)}>{actionText}</button>}
     </HoverTipLayer>}
+    {starting && updates.confirmation && <UpdateProcessDialog challenge={updates.confirmation} onAnswer={updates.answer} />}
     {error && <RuntimeIssueTip tone="danger" message={error} />}
     {popupSession && <SessionTerminalPopup
       key={popupSession}

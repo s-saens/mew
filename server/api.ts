@@ -16,6 +16,7 @@ import { hasDatabasePageBinding, RowPageError } from './db/rowPages.ts'
 import { DbValidationError } from './db/databaseService.ts'
 import { DocumentGraphIndex } from './document-graph.ts'
 import { subscribeFileCatalog } from './fileCatalog.ts'
+import { RuntimeUpdateReviewRequired } from './runtime-update-review.ts'
 import { assertAgentIdle, updatesStatus, startUpdates, updatesRunning } from './updates.ts'
 import { replaceUpdateSession, retainedUpdateCommand } from './updateSessions.ts'
 import type { GitRemoteEvent, GitRemoteProgress } from '../shared/git-remote-progress.ts'
@@ -611,9 +612,11 @@ export function createApiApp() {
       const sessions = await tmuxManager.list()
       const running = mewActionRunning(sessions)
       if (running) { res.status(409).json({ error: 'Mew 작업이 끝난 뒤 업데이트해 주세요' }); return }
-      res.json(await startUpdates(req.body?.ids, tmuxManager))
+      res.json(await startUpdates(req.body?.ids, tmuxManager, authOf(req).email ?? '', req.body?.processConfirmation))
     }
-    catch (err) { res.status(409).json({ error: err instanceof Error ? err.message : String(err) }) }
+    catch (err) {
+      res.status(409).json(err instanceof RuntimeUpdateReviewRequired ? err.details : { error: err instanceof Error ? err.message : String(err) })
+    }
   })
 
   app.get('/mew-update/status', requireFeature('system'), async (req, res) => {
