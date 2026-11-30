@@ -1,7 +1,7 @@
 ---
 title: "App Startup, Server Architecture, and State Files"
-description: "Server and CLI entry points, state-file ownership, shared project catalogs, immediate snapshots, managed cloning, asynchronous nested discovery, and per-account active roots. Defines personal shortcuts, external project registration removal, managed project deletion and cleanup, protected paths, browser startup ownership, and legacy account selection alongside explicit workspace sessions."
-updated: "2026-11-16"
+description: "Server and CLI entry points, state-file ownership, shared project catalogs, immediate snapshots, managed cloning, asynchronous nested discovery, and per-account active roots. Defines personal shortcuts, external project registration removal, managed project deletion and watcher cleanup, protected paths, browser startup ownership, and legacy account selection alongside explicit workspace sessions."
+updated: "2026-11-30"
 상위파일:
   - "MOC.md"
 ---
@@ -132,6 +132,8 @@ The project selection panel uses `ProjectAddInline` for name-only creation, clon
 The owner can also remove an external project registration without deleting the folder using the separate `DELETE /api/project-registry/registration` endpoint. It removes the registered target and descendants, account shortcuts, and affected active roots, and records an `excludedPaths` subtree to prevent automatic discovery or stale shortcut saves from re-registering the folder. Explicit linking clears an applicable exclusion. Registration-only removal reconciles lexical paths so a replaced symlink cannot clear another project’s active workspace. The separate endpoint prevents an older server from interpreting a file-preserving request as permanent deletion. If the registered tree includes a project inside the canonical managed root, this endpoint returns 409 before changing the registry, workspace state, or files. [ADR 0191](../decisions/0191-managed-project-permanent-deletion.md) records the managed-project restriction.
 
 `DELETE /api/project-registry` is separate from removing a personal shortcut. It accepts an explicitly registered canonical project path and recursively deletes the real directory, including uncommitted files and nested projects. Both managed and linked folders use this boundary. After successful folder deletion, remove the target and every registered descendant from `projects`, all accounts' personal paths, and matching legacy icon/group references. The caller receives the removed registered paths and their remaining shortcut state.
+
+A pending tree refresh closes its watcher when the workspace directory is gone. Documents initialization creates directories only beneath an existing workspace root. A late request or watcher event therefore leaves the deleted folder absent when the catalog next scans the managed root.
 
 The version-1 YAML may include `deletedPaths`, a list of the exact registered paths removed by permanent deletion. Compatible personal-list writes filter these paths so a stale browser or in-flight save cannot restore deleted registrations or shortcuts. Preserve recovery of other unknown or unavailable legacy paths. Explicit creation, linking, or catalog discovery that registers a real folder at a previously deleted path removes that path's tombstone.
 

@@ -96,6 +96,7 @@ export async function collectWatchDirsAsync(root: string, ignore: Set<string> = 
 // filename을 잃은 OS 이벤트에서만 안전하게 전체 watch 집합을 다시 확인한다.
 class TreeWatcher {
   readonly workspace = workspacePaths.root
+  private readonly key: string
   private readonly project: string
   private readonly root: string
   private readonly watchers = new Map<string, fs.FSWatcher>() // absDir -> watcher
@@ -108,9 +109,10 @@ class TreeWatcher {
   private readonly pendingWatchTargets = new Set<string>()
   private needsFullSync = false
 
-  constructor(project: string, root: string) {
+  constructor(project: string, root: string, key: string) {
     this.project = project
     this.root = root
+    this.key = key
   }
 
   async start() {
@@ -175,6 +177,7 @@ class TreeWatcher {
     if (this.timer) clearTimeout(this.timer)
     for (const watcher of this.watchers.values()) watcher.close()
     this.watchers.clear()
+    if (watchers.get(this.key) === this) watchers.delete(this.key)
   }
 
   private schedule(dir: string, eventType: string, filename: string | Buffer | null) {
@@ -199,7 +202,10 @@ class TreeWatcher {
     if (this.timer) clearTimeout(this.timer)
     this.timer = setTimeout(() => {
       this.timer = null
-      void this.refresh()
+      void this.refresh().catch(error => {
+        if (error instanceof UnknownProjectError) this.close()
+        else console.error('[mew] tree watcher refresh failed:', error)
+      })
     }, 300)
   }
 
@@ -221,6 +227,10 @@ class TreeWatcher {
         this.pendingWatchTargets.clear()
         this.needsFullSync = false
         if (this.closed) return
+        if (!fs.existsSync(this.workspace)) {
+          this.close()
+          return
+        }
         await refreshDocumentDatabaseReferences(this.project, content)
         await refreshDatabaseRowPages(this.project, content)
         for (const relPath of content) noteFileContentChanged(this.project, relPath)
@@ -259,12 +269,11 @@ export function watchProjectTree(project: string) {
   }
   const key = JSON.stringify([workspacePaths.root, project, root])
   if (watchers.has(key)) return
-  const watcher = new TreeWatcher(project, root)
+  const watcher = new TreeWatcher(project, root, key)
   watchers.set(key, watcher)
   void watcher.start().catch(() => {
     // 권한 변경·삭제·네트워크 드라이브 단절은 트리 응답 자체를 실패시키지 않는다.
     watcher.close()
-    if (watchers.get(key) === watcher) watchers.delete(key)
   })
 }
 
@@ -279,10 +288,9 @@ export function watchDocsTree() {
  * 새 규칙으로 watcher·catalog·정확 검색 색인을 다시 만든다.
  */
 export function resetTreeWatchers(workspace?: string) {
-  for (const [key, watcher] of watchers) {
+  for (const watcher of watchers.values()) {
     if (workspace && watcher.workspace !== workspace) continue
     watcher.close()
-    watchers.delete(key)
   }
   resetFileCatalogs()
   resetSearchIndex()

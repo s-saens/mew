@@ -5,12 +5,14 @@ import os from 'node:os'
 import path from 'node:path'
 import { parse } from 'yaml'
 import { execFileSync } from 'node:child_process'
+import { once } from 'node:events'
+import { setTimeout as delay } from 'node:timers/promises'
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-registry-'))
 process.env.MEW_DATA_DIR = path.join(temporary, 'server-data')
 const { ProjectRegistry, ProjectRegistryError } = await import('./project-registry.ts')
 const { DataFileError } = await import('./dataDir.ts')
-const { pathsForWorkspace, workspaceContext, ensureDocsRoot } = await import('./paths.ts')
+const { pathsForWorkspace, workspaceContext, ensureDocsRoot, UnknownProjectError } = await import('./paths.ts')
 let sequence = 0
 function fixture() {
   const directory = path.join(temporary, `fixture-${sequence++}`)
@@ -223,6 +225,40 @@ test('HTTP discovery cannot restore a project deleted while a captured descendan
     assert.equal(store.has(child), false)
     assert.deepEqual(store.readMine('a@example.test')?.paths, [])
   } finally { release() }
+})
+
+test('a pending Documents watcher refresh cannot recreate a permanently deleted managed project', { timeout: 5000 }, async t => {
+  const { watchDocsTree, resetTreeWatchers } = await import('./watcher.ts')
+  const { readyFileCatalog } = await import('./fileCatalog.ts')
+  const store = fixture(), account = 'watcher@example.test'
+  const root = path.join(store.managedRoot, 'watched')
+  const docs = path.join(root, '.mew', 'docs')
+  fs.mkdirSync(docs, { recursive: true })
+  assert.deepEqual(store.list(account).map(project => project.path), [root])
+  const watch = t.mock.method(fs, 'watch')
+  await workspaceContext.run(pathsForWorkspace(root, account), async () => {
+    try {
+      watchDocsTree()
+      await readyFileCatalog('docs')
+      const watcher = watch.mock.calls.find(call => call.arguments[0] === docs)?.result
+      assert.ok(watcher, 'the legacy Documents directory is watched')
+      const changed = once(watcher, 'change')
+      fs.writeFileSync(path.join(docs, 'draft.md'), '# Draft')
+      await changed
+      store.delete(root)
+      assert.equal(fs.existsSync(root), false)
+      await delay(600) // Let the pending 300 ms watcher debounce expire.
+      assert.equal(fs.existsSync(root), false, 'a delayed refresh must leave the project folder deleted')
+      assert.throws(ensureDocsRoot, UnknownProjectError, 'a stale Documents request must also leave the folder deleted')
+      assert.equal(fs.existsSync(root), false)
+      assert.deepEqual(await store.listAsync(account), [])
+      fs.mkdirSync(root)
+      assert.equal(ensureDocsRoot(), docs)
+      watchDocsTree()
+      await readyFileCatalog('docs')
+      assert.equal(watch.mock.calls.filter(call => call.arguments[0] === docs).length, 2, 'a replacement workspace gets a new watcher')
+    } finally { resetTreeWatchers(root) }
+  })
 })
 
 test('in-flight discovery cannot restore a project unregistered while files remain', async t => {

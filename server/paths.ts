@@ -86,10 +86,20 @@ export function setDocsDir(relativeDir: string): void {
   process.env.MEW_DOCS = DOCS_DIR
 }
 
-/** docs 폴더는 항상 존재한다 — 없으면 빈 폴더로 만든다(새 워크스페이스는 빈 docs로 시작) */
+/** Create missing Documents directories only below the workspace root. */
 export function ensureDocsRoot(): string {
-  fs.mkdirSync(workspacePaths.docsRoot, { recursive: true })
-  return workspacePaths.docsRoot
+  const { root, docsRoot } = workspacePaths
+  if (fs.statSync(docsRoot, { throwIfNoEntry: false })?.isDirectory()) return docsRoot
+  let directory = root
+  for (const segment of path.relative(root, docsRoot).split(path.sep)) {
+    directory = path.join(directory, segment)
+    try { fs.mkdirSync(directory) } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code === 'ENOENT') throw new UnknownProjectError(`존재하지 않는 프로젝트입니다: ${root}`)
+      if (code !== 'EEXIST' || !fs.statSync(directory).isDirectory()) throw error
+    }
+  }
+  return docsRoot
 }
 
 /** 이 편집기 앱 자신이 들어 있는 프로젝트 폴더 이름(예: 'mew') — UI로 자기 자신을 삭제/개명하지 못하게 보호한다 */

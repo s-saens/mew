@@ -1,8 +1,8 @@
 ---
 title: "Shared projects and project setup"
-description: "Records shared registry creation, discovery, personal shortcuts, and the November 6 setup and deletion work. Includes the November 7 invisible deletion-error diagnosis and direct four-choice project setup, followed by horizontal icon-and-name presentation and the immediate catalog refresh and file-preserving registration removal. Records the managed-project permanent deletion rule and its verification."
+description: "Records shared registry creation, discovery, personal shortcuts, and the November 6 setup and deletion work. Includes the November 7 invisible deletion-error diagnosis and direct four-choice project setup, followed by horizontal icon-and-name presentation and the immediate catalog refresh and file-preserving registration removal. Covers permanent deletion of managed projects and the fix for a pending watcher that could recreate a deleted folder."
 created: "2026-11-02"
-updated: "2026-11-18"
+updated: "2026-11-30"
 ---
 
 ## Purpose and resulting behavior
@@ -266,3 +266,9 @@ Local isolated registry, API, and browser checks passed 25 tests; lint passed wi
 The Delete confirmation now requires permanent deletion for projects in Mew's managed root. It displays the folder path and an irreversible deletion warning. The registry rejects registration-only requests for those projects. See [ADR 0191](../decisions/0191-managed-project-permanent-deletion.md).
 
 All 28 focused Chromium, registry, and API tests passed. The build passed and lint completed with warnings. Documentation descriptions passed, and the link check reported 39 existing errors. Verification was local. The running server was not restarted and the change was not deployed.
+
+## Deleted projects returning to the catalog — 2026-11-30
+
+In an isolated managed project, a queued Documents watcher refresh recreated the empty `.mew/docs` directory after permanent deletion. The next catalog scan registered the folder again. The [deletion contract](../development/architecture.md#permanent-project-deletion) covers watcher cleanup and Documents initialization after deletion.
+
+The regression failed before the fix. It now verifies that the folder stays absent after both a delayed watcher refresh and a stale Documents request, and that a newly created workspace at the same path can start a watcher. All 44 focused tests and the build passed. Lint completed with warnings. Documentation descriptions passed. The link checker reported 38 errors outside the changed pages. Verification used temporary projects and the running server was not restarted.
