@@ -1,8 +1,8 @@
 ---
 title: "Attachment upload progress"
-description: "Records the November 10, 2026 implementation of per-file upload percentages in the editor and agent input and the November 18 switch to the shared PercentIndicator, local verification, and the boundary before application to a running instance."
+description: "Records per-file upload progress, adoption of the shared PercentIndicator, the large-file confirmation and transfer changes, and local verification."
 created: "2026-11-10"
-updated: "2026-11-18"
+updated: "2026-11-30"
 ---
 
 ## Purpose and result
@@ -18,3 +18,11 @@ The direct and remote transfer and editor tests passed locally (19 tests). The i
 The editor and agent input now share the [PercentIndicator](../development/ui-recovery-feedback.md#percent-indicator) to show upload progress in a compact ring. The ring keeps its center clear and fills clockwise with the theme accent.
 
 The focused Chromium and upload tests passed (54 tests). The composer test checked 0%, 47%, and 100% while pending and the file icon after completion, at desktop and mobile viewport widths in both themes. `npm run build` passed, including TypeScript checks. `npm run lint` passed with warnings. Documentation checks found no description errors and reproduced the 39 existing link errors. Physical-device verification and deployment remain pending.
+
+## Large project uploads (2026-11-30)
+
+The previous 25 MiB limit rejected video attachments after the progress indicator could already show 100%. The workspace now checks the original selected file before starting the upload. The owner can continue with a file over 1 GB or cancel it. Direct, Mewlink, and native clients save large files through a sequence of bounded requests. [Owner upload decision](../decisions/0229-large-project-uploads.md).
+
+An isolated workspace received a 1,000,000,001-byte file through the project upload client in 120 requests. Its SHA-256 matched the source, and the upload staging directory was empty after completion. Desktop and mobile-width Chromium tests used synthetic file sizes to verify that a 1 GB file uploads without prompting, canceling a larger file sends no bytes, and confirming proceeds. The server regressions cover byte order, duplicate final requests, destination and account checks, cancellation, and cleanup of idle parts.
+
+The build, type checks, upload and transport tests, editor and explorer regressions, and lint passed locally. Lint reported warnings. The repository documentation check validated 807 descriptions and reported 38 link errors in other files (37 missing targets and one absolute API link). The full-size transfer used local HTTP. Physical-device and full-size Mewlink transfers remain unverified. Deployment and a running-server update remain pending.

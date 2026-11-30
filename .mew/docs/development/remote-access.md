@@ -1,8 +1,8 @@
 ---
 title: "Mewlink device registration and locally authenticated P2P access contract"
-description: "Mewlink device registration, owner-only remote authentication, browser trust, read-only public capabilities, UI bootstrap, signaling and transport verification."
+description: "Mewlink device registration, owner-only remote authentication, browser trust, read-only public capabilities, UI bootstrap, signaling, per-request transport limits for large project uploads, and transport verification."
 created: 2026-10-07
-updated: "2026-11-29"
+updated: "2026-11-30"
 ---
 
 [Work and release criteria](<../work/remote-access.md>) · [Central service installation](../operations/remote-central.md) · [ADR 0195](../history/decisions/0195-mew-account-based-p2p-remote-access.md) · [Follow-up ADR 0203](../history/decisions/0203-mewlink-workers-p2p-ui.md) · [Local authentication ADR 0207](../history/decisions/0207-mewlink-device-access-local-auth.md) · [Permissions](access-control.md)
@@ -427,7 +427,7 @@ The protocol version is **1** in `shared/remote-access.ts`. It is checked in the
 | Concurrent HTTP/WS work | After separation is negotiated, 16 each and 32 total per channel. Unnegotiated peers share 16 slots |
 | Admission queue when concurrent work exceeds the limit | At most 64 per transport instance, with a 30-second wait. The same caps apply to the actual channel's shared app/resource queue |
 | Concurrent browser connections | 8 per A |
-| HTTP upload / single WS message and queue | At most 25 MiB each. Lower limits in existing APIs also apply |
+| Single HTTP request body / single WS message and queue | At most 25 MiB each. Large [owner project uploads](../decisions/0229-large-project-uploads.md) use multiple requests. Lower limits in individual APIs also apply |
 | A's total in-flight HTTP bodies and WS assembly/send data | 64 MiB. Not a RAM limit for the entire OS process |
 | Signaling message / pending processing / ICE count | 96 KiB / 128 per connection / 256 total in both directions per app connection |
 | No initial HTTP response or upload progress | 30 seconds for ordinary requests; 310 seconds for `POST /api/speech/transcribe` to allow its bounded inference/model download. After the response, streams end through cancellation or channel/authentication lifetime limits |

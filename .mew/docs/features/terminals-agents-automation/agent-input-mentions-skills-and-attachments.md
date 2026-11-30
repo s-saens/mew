@@ -4,11 +4,11 @@ parent: "mew-agents"
 title: "Agent Input, Mentions, Skills, and Attachments"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-27"
+updated: "2026-11-30"
 status_hash: "a10e27bcc06cebe98975858548ff907b5953bfbcf197fe2ef971d9294144858f"
 files: ["src/components/AgentPanel.tsx", "src/components/agent-execution-toggles.tsx", "src/hooks/use-agent-execution-options.ts", "shared/agent-execution-options.ts", "src/components/agent-document-tag.tsx", "src/utils/agent-attachments.ts", "src/components/agent-prompt-drafts.tsx", "src/utils/agent-saved-prompts.ts", "src/components/MentionTextarea.tsx", "src/components/agent-composer-input.tsx", "src/components/agent-composer-documents.tsx", "src/components/agent-composer-attachments.tsx", "src/components/agent-media-preview-dialog.tsx", "src/utils/agent-composer-document.ts", "src/components/drawing/DrawingEditor.tsx", "src/utils/clipboard-images.ts", "src/utils/agentInputMentions.ts", "server/skills.ts"]
 commits: []
-description: "Agent input mentions, document reference tags, skills, attachments, media previews, and drawing. Covers per-message Build/Deploy authorization, per-file upload progress with PercentIndicator, temporary attachment storage without incidental Git commits, atomic editing, drafts and queues, CLI mode, keyboard submission, and composer controls."
+description: "Agent input mentions, document reference tags, skills, attachments, media previews, and drawing. Covers per-message Build/Deploy authorization, large-file confirmation and per-file upload progress with PercentIndicator, temporary attachment storage without incidental Git commits, atomic editing, drafts and queues, CLI mode, keyboard submission, and composer controls."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -23,6 +23,8 @@ description: "Agent input mentions, document reference tags, skills, attachments
 - Provide @ project/file/folder mentions, / skill selection, attachments, previews, input history, and input height adjustment.
 
 - Edit the pending queue in the bottom input field, with mentions, skills, file addition and removal, and photo and video previews.
+
+- Apply the [large-file confirmation](../../../../docs/guides/editor.md#uploading-large-files) to composer attachments. Canceling skips the file and preserves the draft. Images over 10 MiB are attached by project file reference.
 
 - Video attachment tags in new input, pending queue editing, and sent messages open in the same popup as photos. Use native browser playback controls and inline playback on mobile. Remove the player when the popup is closed with Close, Esc, an outside click, or Back. Playable formats and codecs depend on browser support; no server-side conversion is performed.
 

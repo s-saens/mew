@@ -4,6 +4,8 @@ import { startupUiMessages } from './i18n-startup.ts'
 
 export const uiMessages = {
   ...startupUiMessages,
+  "1 GB가 넘는 파일을 업로드할까요?": ["Upload this file over 1 GB?", "要上传这个超过 1 GB 的文件吗？", "1 GB を超えるファイルをアップロードしますか？"],
+  "계속 업로드": ["Continue upload", "继续上传", "アップロードを続ける"],
   "선택한 파일 {count}개를 작업 단위로 분석합니다. 내용을 확인하고 커밋할 작업을 선택하세요.": ["Analyze {count} selected files by work unit. Review the results and choose which work to commit.","按工作单元分析所选的 {count} 个文件。查看结果并选择要提交的工作。","選択した {count} ファイルを作業単位で分析します。内容を確認してコミットする作業を選択してください。"],
   "분석 완료 · 커밋할 작업 선택": ["Analysis complete · Choose work to commit","分析完成 · 选择要提交的工作","分析完了 · コミットする作業を選択"],
   "변경사항 분석": ["Analyze changes","分析更改","変更を分析"],
@@ -1306,7 +1308,6 @@ export const uiMessages = {
   "(음성)": ["(Audio)", "(音频)", "(音声)"],
   "(파일)": ["(File)", "(文件)", "(ファイル)"],
   "(문서)": ["(Document)", "(文档)", "(文書)"],
-  "사진은 에이전트에 최대 10MB까지 첨부할 수 있습니다: {p0}": ["Agent image attachments must be under 10 MB: {p0}","代理图片附件最大为 10 MB：{p0}","エージェントに添付できる画像は10 MBまでです: {p0}"],
   "이름 없는 이미지": ["Unnamed image","未命名图片","名前のない画像"],
   "사진을 읽지 못했습니다: {p0}": ["Could not read image: {p0}","无法读取图片：{p0}","画像を読み取れませんでした: {p0}"],
   "사진 데이터를 읽지 못했습니다": ["Could not read image data","无法读取图片数据","画像データを読み取れませんでした"],

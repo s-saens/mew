@@ -13,7 +13,7 @@ import type { SidebarCreateRequest } from '../hooks/use-sidebar-create'
 import { writeBrowserStorage } from '@mew/ui/browser-storage'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { TreeNode } from '../api/client'
-import { ConfirmDialog, setPathDragData, useDialog } from '@mew/ui'
+import { ConfirmDialog, setPathDragData, useDialog, useUploadConfirmation } from '@mew/ui'
 import { getBinding, matchesShortcut } from '@mew/shortcuts'
 import { PresenceDots } from './PresenceDots'
 import { CommandButtonMenu } from './CommandButtonMenu'
@@ -824,6 +824,7 @@ export function FileTree({
     }
   }
   const dialogs = useDialog()
+  const { selectUploads, dialog: uploadDialog } = useUploadConfirmation()
   async function initGit(dir: string) {
     const shown = dir || uiText("프로젝트 루트")
     if (!(await dialogs.confirm({ message: uiText("이 폴더를 Git 저장소로 초기화할까요?"), detail: shown, confirmLabel: uiText("Git 초기화") }))) return
@@ -1444,9 +1445,9 @@ export function FileTree({
   // 이름 충돌 회피가 서버에서 "이미 있나" 확인으로 이뤄지므로 동시에 보내면 같은 이름을 집을 수 있다.
   async function uploadFilesInto(dir: string, fileList: FileList) {
     if (readOnly) return
-    const files = Array.from(fileList)
-    if (files.length === 0) return
     setDropDir(null)
+    const files = await selectUploads(Array.from(fileList))
+    if (files.length === 0) return
     let hiddenAny = false
     try {
       for (const file of files) {
@@ -1692,6 +1693,7 @@ export function FileTree({
   return (
     <div data-tree-key={persistedProject} className={compact ? 'relative bg-surface-deep' : 'relative flex h-full flex-col border-r border-edge bg-surface-deep'}>
       {dialogs.dialog}
+      {uploadDialog}
       <div
         ref={listRef}
         tabIndex={-1}

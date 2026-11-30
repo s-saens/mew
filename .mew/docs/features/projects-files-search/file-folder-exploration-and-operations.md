@@ -4,11 +4,11 @@ parent: "mew-projects"
 title: "File and Folder Navigation and Operations"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-16"
+updated: "2026-11-30"
 status_hash: "67a95247d8f805106459a6f3cc3fd61abca57f6504dbe508c57550c824406a0a"
 files: ["src/components/file-action-menu.tsx", "src/hooks/use-external-file-actions.tsx", "src/components/file-browser-favorites.tsx", "server/file-favorites.ts", "src/components/file-browser.tsx", "src/components/FileTree.tsx", "src/App.tsx", "src/components/virtual-tree-rows.tsx", "src/utils/treePersistence.ts", "server/fsBrowse.ts", "src/components/ServerFileExplorer.tsx", "server/api.ts", "server/fileCatalog.ts", "src/components/file-type-icon.tsx", "src/components/file-type-icon-image.tsx", "src/utils/file-icons.ts", "src/utils/file-icon-manifest.json", "src/utils/file-icon-artwork.json", "src/utils/file-icon-default-artwork.json", "tools/generate-file-icons.mjs", "shared/icon-packs.ts", "src/components/icon-pack-context.tsx", "src/components/file-icon-artwork.tsx", "src/components/catppuccin-file-icon-image.tsx", "src/utils/catppuccin-icon-manifest.json", "src/utils/catppuccin-icon-artwork.json", "src/utils/catppuccin-icon-default-artwork.json", "src/utils/catppuccin-icon-source.json", "tools/generate-catppuccin-file-icons.mjs", "public/licenses/material-icon-theme-notices.txt", "public/licenses/catppuccin-icons.txt"]
 commits: []
-description: "Defines file explorer scopes, explicit selection, double-click or icon-click folder expansion, double-click file opening, modifier and keyboard multiselection, selection-bound context menus and bulk operations, search, virtualization, caching, and location reveal. Covers shared browser visibility and permissions, account-selected icons with deferred matching manifests and bounded artwork, fixed outline Documents page icons, source and license preservation, and offline generator verification."
+description: "Defines file explorer scopes, explicit selection, double-click or icon-click folder expansion, double-click file opening, modifier and keyboard multiselection, selection-bound context menus and bulk operations, large-file uploads, search, virtualization, caching, and location reveal. Covers shared browser visibility and permissions, account-selected icons with deferred matching manifests and bounded artwork, fixed outline Documents page icons, source and license preservation, and offline generator verification."
 상위파일:
   - "MOC.md"
   - "_projects-files-search.md"
@@ -18,7 +18,7 @@ description: "Defines file explorer scopes, explicit selection, double-click or 
 
 File Explorer is the panel name encompassing hierarchical navigation in Documents and Files, filename search, and file content search.
 
-- Browse, create, move, upload, and download files.
+- Browse, create, move, upload, and download files. When the owner drops files from a device, apply the [large-file confirmation](../../../../docs/guides/editor.md#uploading-large-files) before transferring each file.
 - Show a file-type icon for every file row in Files, Files search results, and the shared server file browser using the account's selected icon pack. Match known path suffixes, filenames, and extensions; use the same pack's generic file icon for unrecognized names and extensions, including extensionless files such as `mew`. Ordinary folders use the pack's closed and open folder icons. Basic icons (`none`) uses outline file and folder icons. Preserve custom project and Map Of Contents icons.
 
 ### Scope

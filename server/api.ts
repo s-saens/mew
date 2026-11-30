@@ -32,7 +32,7 @@ import { createRemoteUiRouter } from './remote-ui.ts'
 import { createMewpetSkinsRouter } from './mewpet-skin-routes.ts'
 import { createTaskListRouter } from './task-list-routes.ts'
 import { createUserUiRouter } from './user-ui-routes.ts'
-import multer from 'multer'
+import { createProjectUploads, projectUploadPath } from './project-uploads.ts'
 import { GitError } from 'simple-git'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -188,28 +188,24 @@ function mewActionRunning(sessions: { name: string }[]): boolean {
     || !isPackagedMew() && mewUpdateRunning(readMewUpdateJob(), sessions.some(session => session.name === MEW_UPDATE_SESSION))
 }
 
-const UPLOAD_TEMP_DIR = path.join(DATA_DIR, 'uploads')
-const upload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, done) => fs.mkdir(UPLOAD_TEMP_DIR, { recursive: true, mode: 0o700 }, (err) => done(err, UPLOAD_TEMP_DIR)),
-  }),
-  limits: { fileSize: 25 * 1024 * 1024, files: 1, fields: 10, parts: 12 },
+const uploads = createProjectUploads(path.join(DATA_DIR, 'uploads'), (req, res) => {
+  const project = projectOf(req)
+  const into = projectUploadPath(req).startsWith('/upload-into')
+  const destination = into ? String(req.body.destDir ?? '') : ASSET_DIR
+  if (req.body.projectRoot !== undefined && req.body.projectRoot !== workspacePaths.root) {
+    res.status(409).json({ error: '프로젝트가 변경되었습니다. 다시 첨부하세요.' })
+    return
+  }
+  if (into && project === DEFAULT_PROJECT && isArchived(destination)) {
+    res.status(403).json({ error: 'archives/ 밑에는 파일을 올릴 수 없습니다' })
+    return
+  }
+  if (!subtreeAccess(authOf(req), project, destination, true, false)) {
+    res.status(403).json({ error: into ? '업로드 경로에 쓸 권한이 없습니다' : '첨부 경로에 쓸 권한이 없습니다' })
+    return
+  }
+  return JSON.stringify([project, destination])
 })
-const UPLOAD_WINDOW_MS = 15 * 60 * 1000
-const MAX_UPLOADS_PER_WINDOW = 20
-const uploadAttempts = new Map<string, number[]>()
-
-/** 업로드 본문을 받기 전에 계정별 횟수를 제한해 디스크 고갈을 막는다. */
-function limitUploads(req: express.Request, res: express.Response, next: express.NextFunction) {
-  const key = authOf(req).email
-  if (!key) return res.status(403).json({ error: '로그인이 필요합니다' })
-  const now = Date.now()
-  const recent = (uploadAttempts.get(key) ?? []).filter((at) => now - at < UPLOAD_WINDOW_MS)
-  if (recent.length >= MAX_UPLOADS_PER_WINDOW) return res.status(429).json({ error: '업로드가 너무 많습니다 — 잠시 후 다시 시도하세요' })
-  recent.push(now)
-  uploadAttempts.set(key, recent)
-  next()
-}
 
 function removeUploadTemp(file: Express.Multer.File | undefined) {
   if (file?.path) fs.rmSync(file.path, { force: true })
@@ -395,7 +391,7 @@ function filePermissionMiddleware(req: express.Request, res: express.Response, n
       && fileAccess(auth, project, `${body.path}/.mew`).edit
   } else if (route === '/new-folder' || route === '/new-document') {
     allowed = fileAccess(auth, project, body.relPath).edit
-  } else if (route === '/upload' || route === '/upload-into' || route === '/project-icon' || route === '/project-layout') {
+  } else if (['/upload', '/upload/chunk', '/upload-into', '/upload-into/chunk'].includes(projectUploadPath(req)) || route === '/project-icon' || route === '/project-layout') {
     allowed = canUse(auth, 'filesWrite') && canUse(auth, 'filesRead')
   } else if (route === '/frontmatter-options') {
     allowed = unrestrictedFiles(auth, project, write)
@@ -2117,15 +2113,11 @@ export function createApiApp() {
     res.json({ title: null, description: null })
   })
 
-  app.post('/upload', requireAuthenticated, limitUploads, upload.single('file'), async (req, res) => {
-    const file = req.file
+  app.delete(['/upload/chunk', '/upload-into/chunk'], requireAuthenticated, uploads.cancel)
+  app.post(['/upload', '/upload/chunk'], requireAuthenticated, uploads.receive, async (req, res) => {
+    const file = req.file!
     const project = projectOf(req)
-    if (!file) {
-      res.status(400).json({ error: '파일이 없습니다' })
-      return
-    }
     try {
-      if (!subtreeAccess(authOf(req), project, ASSET_DIR, true, false)) { res.status(403).json({ error: '첨부 경로에 쓸 권한이 없습니다' }); return }
       const relPath = moveAssetIntoProject(project, file.path, file.originalname, file.mimetype)
       noteFileContentChanged(project, relPath)
       await refreshCatalogPaths(project, [relPath])
@@ -2158,24 +2150,11 @@ export function createApiApp() {
 
   // 바깥에서 사이드바(파일 트리)로 끌어다 놓은 파일 — 에디터 asset과 달리 프로젝트 폴더의 그 자리에 그대로 저장한다.
   // multer가 먼저 돌아 destDir·project 같은 텍스트 필드도 req.body에 채워 준다.
-  app.post('/upload-into', requireAuthenticated, limitUploads, upload.single('file'), async (req, res) => {
-    const file = req.file
+  app.post(['/upload-into', '/upload-into/chunk'], requireAuthenticated, uploads.receive, async (req, res) => {
+    const file = req.file!
     const destDir = String((req.body as { destDir?: unknown }).destDir ?? '')
     const project = projectOf(req)
     try {
-      if (req.body.projectRoot !== undefined && req.body.projectRoot !== workspacePaths.root) {
-        res.status(409).json({ error: '프로젝트가 변경되었습니다. 다시 첨부하세요.' })
-        return
-      }
-      if (!file) {
-        res.status(400).json({ error: '파일이 없습니다' })
-        return
-      }
-      if (project === DEFAULT_PROJECT && isArchived(destDir)) {
-        res.status(403).json({ error: 'archives/ 밑에는 파일을 올릴 수 없습니다' })
-        return
-      }
-      if (!subtreeAccess(authOf(req), project, destDir, true, false)) { res.status(403).json({ error: '업로드 경로에 쓸 권한이 없습니다' }); return }
       const relPath = moveFileInto(project, destDir, file.originalname, file.path)
       await refreshDocumentDatabaseReferences(project, [relPath])
       noteFileContentChanged(project, relPath)

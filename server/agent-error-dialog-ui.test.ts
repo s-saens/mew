@@ -68,6 +68,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     page.setDefaultTimeout(6000)
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
+    const chunkRequests: string[] = []
     let holdUpload = false
     let releaseUpload: (() => void) | undefined
     let markHeld: (() => void) | undefined
@@ -75,6 +76,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await page.route('https://mew-attachment-error.test/**', async route => {
       const pathname = new URL(route.request().url()).pathname
       if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
+      if (pathname === '/api/upload-into/chunk') {
+        chunkRequests.push(new URL(route.request().url()).searchParams.get('total')!)
+        return route.fulfill({ status: 503, json: { error: '첨부 서버 오류 상세' } })
+      }
       if (pathname === '/api/upload-into') {
         if (holdUpload) await new Promise<void>(resolve => { releaseUpload = resolve; markHeld?.() })
         return route.fulfill({ status: 503, json: { error: '첨부 서버 오류 상세' } })
@@ -105,6 +110,30 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await request
     }
     const dialog = page.getByRole('dialog', { name: '에이전트 오류 상세', exact: true })
+    const dropBySize = (files: { name: string; size: number; type: string }[]) => input.evaluate((element, files) => {
+      const view = element.ownerDocument.defaultView!
+      const transfer = new view.DataTransfer()
+      // Report the boundary size without allocating a gigabyte for a mocked request.
+      Object.defineProperty(transfer, 'files', { value: files.map(({ name, size, type }) =>
+        Object.defineProperty(new view.File(['data'], name, { type }), 'size', { value: size })) })
+      element.dispatchEvent(new view.DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }))
+    }, files)
+    const warning = page.getByRole('dialog', { name: '1 GB가 넘는 파일을 업로드할까요?' })
+    await dropBySize([{ name: 'skip.mp4', size: 1_000_000_001, type: 'video/mp4' },
+      { name: 'keep.mp4', size: 1_000_000_002, type: 'video/mp4' }])
+    await warning.getByText('skip.mp4').waitFor()
+    await warning.getByRole('button', { name: '취소' }).click()
+    await warning.getByText('keep.mp4').waitFor()
+    assert.deepEqual(chunkRequests, [], 'warning and cancellation send no file bytes')
+    await warning.getByRole('button', { name: '계속 업로드' }).click()
+    await dialog.waitFor()
+    assert.deepEqual(chunkRequests, ['1000000002'])
+    await dialog.getByRole('button', { name: '닫기' }).click()
+    await dropBySize([{ name: 'boundary.png', size: 1_000_000_000, type: 'image/png' }])
+    await dialog.waitFor()
+    assert.deepEqual(chunkRequests, ['1000000002', '1000000000'], 'an image exactly at the threshold proceeds directly as a file')
+    await dialog.getByRole('button', { name: '닫기' }).click()
+
     await upload()
     await dialog.waitFor()
     assert.equal(await dialog.getByText('파일 첨부 실패', { exact: true }).count(), 1)

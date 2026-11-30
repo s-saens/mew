@@ -2,7 +2,7 @@
 title: "Security operations guidelines"
 description: "Owner authentication, terminal and agent privileges, public viewing links, browser revocation and stored account data."
 created: 2026-10-22
-updated: "2026-11-29"
+updated: "2026-11-30"
 상위파일: "MOC.md"
 ---
 
@@ -75,9 +75,13 @@ Earlier installations may still have a plaintext `chat.json` in `MEW_DATA_DIR`. 
 
 Restrict access to server data and backups, including accounts, sessions, permission rules, and conversations, and do not commit them to the repository. Locations and settings follow [environment configuration](../configuration/environment.md), and backup and recovery scope follows [server deployment](../deployment/native.md#4-updates-backups-and-failure-checks). OS user access must be restricted separately from file permissions.
 
-Do not store provider OAuth bearer tokens in the Mew UI or runtime settings. Any such keys remaining from earlier installations are removed at startup. There is also no feature for the server to request arbitrary URLs to retrieve external link titles and descriptions. Uploads are accepted only on temporary disk and limited to 25 MiB per file and 20 uploads per 15 minutes per account. Large file sharing is not supported.
+Do not store provider OAuth bearer tokens in the Mew UI or runtime settings. Any such keys remaining from earlier installations are removed at startup. There is also no feature for the server to request arbitrary URLs to retrieve external link titles and descriptions.
 
 The contents of recently opened documents may remain on the browser device. The new persistent content cache uses IndexedDB scoped by account and root; only valid entries from the existing localStorage cache are migrated, and their originals are deleted after successful migration. Logging out or switching accounts also invalidates previous cache operations still in progress. Retroactive revocation of downloaded data is not guaranteed, so log out after using a shared device. Cache lifetimes, cleanup, and the distinction from unsent drafts follow the [file content cache](../../.mew/docs/development/file-loading.md) and [browser storage contract](../../.mew/docs/development/browser-storage.md).
+
+### Project file uploads
+
+The signed-in owner can upload files to writable project locations without a fixed per-file size limit. The server stages incoming data on temporary disk and counts up to 20 upload attempts per account in 15 minutes. A transfer split across multiple requests counts as one upload. Available disk space on the host limits how much it can store. The workspace asks for confirmation before sending a [large file](../guides/editor.md#uploading-large-files).
 
 ## Reporting vulnerabilities
 

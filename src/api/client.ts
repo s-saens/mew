@@ -535,6 +535,7 @@ export interface IgnoreListState {
   locked: string[]
 }
 import { WORKSPACE_SCOPE_VERSION, type WorkspaceScope } from '../../shared/workspace-scope.ts'
+import { uploadProjectFile } from './project-upload.ts'
 import { createWorkspaceTransport } from './workspace-transport.ts'
 import { createTaskListClient } from './task-list.ts'
 import { createContentCache, getCachedFile, loadCachedFile, putCachedFile, dropCachedFile } from '../utils/contentCache.ts'
@@ -1562,12 +1563,9 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
    * uploadAsset(.mew/temp/assets 링크)과 달리 바이트를 손대지 않는다 — 사용자가 놓은 그 파일이 그 자리에 생겨야 한다.
    */
   function uploadInto(file: File, destDir: string, project: string = currentProject, projectRoot?: string, onProgress?: (percent: number) => void): Promise<FileOpResult> {
-    const body = new FormData()
-    body.append('file', file)
-    body.append('destDir', destDir)
-    body.append('project', project)
-    if (projectRoot) body.append('projectRoot', projectRoot)
-    return (onProgress ? transport.upload('/api/upload-into', body, onProgress) : mewFetch('/api/upload-into', { method: 'POST', body })).then(json<FileOpResult>)
+    return uploadProjectFile<FileOpResult>(transport, '/api/upload-into', file, {
+      destDir, project, ...(projectRoot ? { projectRoot } : {}),
+    }, onProgress)
   }
 
   function downloadUrl(path: string, project: string = currentProject): string {
@@ -1681,16 +1679,10 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
   async function uploadAsset(file: File, project: string = currentProject, onProgress?: (percent: number) => void): Promise<{ url: string; name: string; mimetype: string }> {
     // 큰 사진은 여기서 한 번 줄여 올린다 — 서버는 받은 바이트를 그대로 보관하므로 줄일 수 있는
     // 유일한 자리다. 대상이 아니거나 실패하면 원본이 그대로 넘어온다(compressImage는 던지지 않는다).
-    const body = new FormData()
-    body.append('file', await compressImage(file))
-    body.append('project', project)
-    return (onProgress ? transport.upload('/api/upload', body, onProgress) : mewFetch('/api/upload', { method: 'POST', body }))
-      .then(json<{ path: string; name: string; mimetype: string }>)
-      .then(({ path, name, mimetype }) => ({
-        url: scopedUrl(`/api/asset?path=${encodeURIComponent(path)}&${projectQs(project)}`),
-        name,
-        mimetype,
-      }))
+    const { path, name, mimetype } = await uploadProjectFile<{ path: string; name: string; mimetype: string }>(
+      transport, '/api/upload', await compressImage(file), { project }, onProgress,
+    )
+    return { url: scopedUrl(`/api/asset?path=${encodeURIComponent(path)}&${projectQs(project)}`), name, mimetype }
   }
 
   function fetchTmuxSessions(): Promise<TmuxSession[]> {

@@ -32,7 +32,7 @@ import { AgentConnectionWatch } from '../utils/agent-connection-watch.ts'
 import { createAgentTabsSync } from '../utils/agent-tabs-sync.ts'
 import { PanelCloseButton } from './panel-close-button'
 import { TabActionMenu } from './tab-action-menu'
-import { ConfirmDialog, DialogFrame, HoverTipLayer, PanelNotice, useToast, canAutoFocusInput } from '@mew/ui'
+import { ConfirmDialog, DialogFrame, HoverTipLayer, PanelNotice, useToast, useUploadConfirmation, canAutoFocusInput } from '@mew/ui'
 import { historyCacheKey, readHistoryCache, writeHistoryCache, readQueueCache, writeQueueCache, type CachedQueue, type CachedHistory } from '../utils/agent-history-cache'
 import { mergeHistoryPage, appendHistoryEventInPlace } from '../utils/agent-history-state'
 import { useAgentWorkHistory } from '../hooks/use-agent-work-history'
@@ -456,8 +456,7 @@ function namedAttachment(file: File): File {
 }
 
 async function imageForAgent(file: File): Promise<AgentAttachment['image']> {
-  if (!AGENT_IMAGE_TYPES.has(file.type)) return undefined
-  if (file.size > MAX_AGENT_IMAGE_BYTES) throw new Error(uiText("사진은 에이전트에 최대 10MB까지 첨부할 수 있습니다: {p0}", { p0: file.name || uiText("이름 없는 이미지") }))
+  if (!AGENT_IMAGE_TYPES.has(file.type) || file.size > MAX_AGENT_IMAGE_BYTES) return undefined
   const dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
     reader.onerror = () => reject(new Error(uiText("사진을 읽지 못했습니다: {p0}", { p0: file.name || uiText("이름 없는 이미지") })))
@@ -3531,6 +3530,7 @@ function AgentSessionView({
     runtime, cacheAccount, cwd, tabId, meta?.sessionId || resumeSessionId, historyDisabled,
   )
   const { toast: defaultsToast, showToast: showDefaultsToast } = useToast()
+  const { selectUploads, dialog: uploadDialog } = useUploadConfirmation()
   const [savingDefaults, setSavingDefaults] = useState(false)
   const [attachingQueued, setAttachingQueued] = useState(false)
   const queuedEditVersionRef = useRef(0)
@@ -3769,18 +3769,21 @@ function AgentSessionView({
     const isCurrent = () => drawingWorkspaceRef.current === projectRoot && (!scope || scope.isCurrent())
     if (target === 'queue') setAttachingQueued(true)
     else setAttaching(true)
-    const pending = files.map(() => `[[mew-upload:${uuid()}]]`)
-    setAttachmentProgress(current => ({ ...current, ...Object.fromEntries(pending.map(token => [token, 0])) }))
-    agentInputRef.current?.insertText?.(pending.join(''))
-    agentInputRef.current?.focus()
+    let pending: string[] = []
     const replacePending = (token: string, text: string) => {
       if (target === 'queue' && version !== queuedEditVersionRef.current) return
       if (target === 'queue') setEditingQueued(current => current ? { ...current, text: current.text.replace(token, text) } : current)
       else setDraft(current => current.replace(token, text))
     }
     try {
+      const selected = await selectUploads(files)
+      if (!selected.length || !isCurrent() || version !== queuedEditVersionRef.current) return false
+      pending = selected.map(() => `[[mew-upload:${uuid()}]]`)
+      setAttachmentProgress(current => ({ ...current, ...Object.fromEntries(pending.map(token => [token, 0])) }))
+      agentInputRef.current?.insertText?.(pending.join(''))
+      agentInputRef.current?.focus()
       // 서버가 이름 충돌을 순서대로 피하므로 동시에 올리지 않는다.
-      for (const [index, file] of files.entries()) {
+      for (const [index, file] of selected.entries()) {
         if (!isCurrent()) return false
         const named = namedAttachment(file)
         const image = await imageForAgent(named)
@@ -3818,7 +3821,7 @@ function AgentSessionView({
         if (version === queuedEditVersionRef.current) setAttachingQueued(false)
       } else setAttaching(false)
     }
-  }, [attaching, attachingQueued, uploadInto, setDraft])
+  }, [attaching, attachingQueued, selectUploads, uploadInto, setDraft])
 
   const saveDrawingAttachment = async (file: File) => {
     const context = drawingContext
@@ -4411,6 +4414,7 @@ function AgentSessionView({
       {cli.error && <PanelNotice><HoverTipLayer className="flex items-center gap-2">{cli.error}{cli.readFailed && <button type="button" onClick={cli.retryRefresh} aria-label={uiText("다시 시도")} data-tip={uiText("다시 시도")} className="rounded p-1 text-ink-secondary hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-ink"><RefreshDouble width={16} height={16} aria-hidden="true" /></button>}</HoverTipLayer></PanelNotice>}
       </div>
 
+      {uploadDialog}
       {errorDetail && visible && dockBodyVisible && workspaceView?.active !== false && <AgentErrorDialog title={errorDetail.title} detail={errorDetail.detail} onClose={() => setErrorDetail(null)} />}
       {commandPopup && <AgentCommandPopup key={commandPopup.id} command={commandPopup} onClose={() => setCommandPopupId(null)} onCancel={() => send({ type: 'cancel' })} onChanged={() => { void cli.refresh().catch(() => {}) }} />}
 

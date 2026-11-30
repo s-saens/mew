@@ -1,5 +1,5 @@
 import { uiText } from '@mew/ui/i18n-core'
-import { PercentIndicator, observeEditorViewport, visibleEditorBounds } from '@mew/ui'
+import { PercentIndicator, useUploadConfirmation, observeEditorViewport, visibleEditorBounds } from '@mew/ui'
 import { useUiLocale } from '@mew/ui/i18n'
 import { useEditor, EditorContent, type Editor as TiptapEditor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
@@ -332,6 +332,7 @@ export const Editor = forwardRef<
   const uploadInputRef = useRef<HTMLInputElement>(null)
   const uploadTargetRef = useRef<{ pos: number; focus: boolean } | null>(null)
   const { uploads, trackedApi } = useUploadProgress(api)
+  const { selectUploads, dialog: uploadDialog } = useUploadConfirmation()
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [drawing, setDrawing] = useState<DrawingSession | null>(null)
   const drawingRef = useRef<DrawingSession | null>(null)
@@ -1946,7 +1947,9 @@ export const Editor = forwardRef<
     if (!ed || readOnlyRef.current) return
     setUploadError(null)
     try {
-      const { url, name, mimetype } = await trackedApi.uploadAsset(file)
+      const [selected] = await selectUploads([file])
+      if (!selected || ed.isDestroyed || editorRef.current !== ed || pathRef.current !== targetPath || readOnlyRef.current) return
+      const { url, name, mimetype } = await trackedApi.uploadAsset(selected)
       if (ed.isDestroyed || editorRef.current !== ed || pathRef.current !== targetPath || readOnlyRef.current) return
       const markdown = markdownForAsset(url, name, mimetype)
       const chain = ed.chain()
@@ -2038,6 +2041,7 @@ export const Editor = forwardRef<
       data-editor-body
       className={`editor-root relative flex h-full flex-col overflow-auto bg-surface-deep${frontmatter ? ' has-frontmatter' : ''}`}
     >
+      {uploadDialog}
       <input ref={uploadInputRef} type="file" onChange={handleUploadInputChange} style={{ display: 'none' }} />
       {/* 찾기 바는 스크롤 컨테이너(.editor-root)에 sticky로 붙는 높이 0짜리 앵커 안에 둔다 — 본문을 밀지
           않으면서 스크롤을 내려도 화면 위에 남는다. 앵커 없이 absolute만 쓰면 문서 맨 위에 박혀 같이 밀려 올라간다.
