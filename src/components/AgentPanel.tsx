@@ -4969,12 +4969,13 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
     ? item.children.flatMap(child => child.kind === 'agent' ? [child.text] : []).join('\n\n')
     : '', [item])
   const hasAnswer = /\S/.test(answerText)
+  const actionSize = item.kind === 'turn' && open ? 'size-8' : 'size-6 pointer-coarse:size-8'
   const replyAvailable = onReply && (!!questionText || hasAnswer)
   const replyButton = replyAvailable && <HoverTipLayer className="shrink-0">
     <button type="button" data-agent-reply-button
       onClick={event => { event.stopPropagation(); onReply?.() }}
       aria-label={t('comment.reply')} data-tip={t('comment.reply')}
-      className={`flex size-8 items-center rounded text-ink-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ink ${item.kind === 'user' || !open ? 'justify-start pl-0.5' : 'justify-center'}`}>
+      className={`flex items-center justify-center rounded text-ink-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ink ${actionSize}`}>
       <Undo width={16} height={16} aria-hidden="true" />
     </button>
   </HoverTipLayer>
@@ -5003,8 +5004,8 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
         {(item.reply || questionText || files.length > 0) && (
           <div className={`grid grid-cols-[auto_minmax(0,1fr)] items-start gap-y-2 ${questionText ? 'gap-x-0.5' : ''}`}>
             {item.reply && <div className="col-start-2"><AgentReplyLink reply={item.reply} onJump={onJumpToReply} /></div>}
-            {questionText && <div className="col-start-1 flex items-center">
-              <CopyButton text={questionText} label={uiText("이 질문 복사")} className="ml-0.75 my-1.5 size-6" />
+            {questionText && <div className="col-start-1 flex h-9 items-center">
+              <CopyButton text={questionText} label={uiText("이 질문 복사")} className={actionSize} />
               {replyButton}
             </div>}
             {(questionText || files.length > 0) && (hasReferences ? <div
@@ -5067,11 +5068,11 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
     const actions = (canStop || hasAnswer) && (
       <div data-agent-turn-actions className="flex shrink-0 items-center justify-end">
         {canStop && <button type="button" onClick={() => send({ type: 'cancel' })}
-          className={`flex size-8 items-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink ${!open && hasAnswer ? 'justify-end pr-0.5' : 'justify-center'}`}
+          className={`flex items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ink ${actionSize}`}
           aria-label={uiText("중단")} title={uiText("중단")} data-tip={uiText("중단")}>
           <span className="size-2 rounded-[1px] bg-current" />
         </button>}
-        {hasAnswer && <CopyButton text={answerText} label={uiText("이 답변 복사")} className={open ? 'size-8' : 'h-8 w-6'} />}
+        {hasAnswer && <CopyButton text={answerText} label={uiText("이 답변 복사")} className={actionSize} />}
         {replyButton}
       </div>
     )

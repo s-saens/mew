@@ -4,11 +4,11 @@ parent: "mew-agents"
 title: "Agent Conversations, Queues, and Restoration"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-29"
+updated: "2026-12-01"
 status_hash: "b325d279cf16e291b2bcddda7cc0d70268647e336403acba780cb1081da44668"
 files: ["src/components/AgentPanel.tsx", "src/components/agent-auth-panel.tsx", "src/components/agent-startup-queue.tsx", "src/utils/agent-startup-queue.ts", "src/hooks/use-agent-event-state.ts", "src/hooks/use-agent-work-history.ts", "src/utils/agent-work-loader.ts", "src/hooks/use-agent-tab-previews.ts", "src/hooks/use-agent-session-previews.ts", "src/utils/agent-tab-previews.ts", "src/utils/agentFold.ts", "src/hooks/useGridDrag.ts", "server/agentHost.ts", "server/agentWs.ts", "server/agentTranscript.ts", "server/agent-history-preview.ts", "server/agent-tab-preview.ts", "server/user-ui-routes.ts", "server/agent-session-search-service.ts", "server/agent-transcript-search.ts", "server/agent-runtime-history-search.ts"]
 commits: []
-description: "Agent conversations, icon spacing for question and collapsed answer actions, linked replies, composer feedback, queues, drafts, history search, and session restoration. Covers the Antigravity default-instruction prompt, Claude startup authentication, user-browser agent sign-in, code entry, cancellation on older hosts, retry, navigation to reply sources and file links, keyboard behavior, session conflicts, recovery indicators, and relay liveness."
+description: "Agent conversations, centered message actions and touch target sizes, linked replies, composer feedback, queues, drafts, history search, and session restoration. Covers the Antigravity default-instruction prompt, Claude startup authentication, user-browser agent sign-in, code entry, cancellation on older hosts, retry, navigation to reply sources and file links, keyboard behavior, session conflicts, recovery indicators, and relay liveness."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -335,9 +335,11 @@ Set the top-right corner radius of user chat bubbles and the top-left corner rad
 
 Do not show expand arrows in collapsed question, answer, or task groups. Expand by clicking the collapsed content or pressing Enter or Space on its focused button, and announce the state with `aria-expanded`. Collapse an expanded answer by clicking its top or bottom bar, or by pressing Enter or Space on its focused collapse control. While reading long answers, the bottom bar sticks to the bottom edge of the conversation viewport and does not move above its own answer bubble's top. Retain a background and divider so content does not show through behind the bar, and hide it for collapsed answers.
 
-Place question Copy and Reply side by side outside the bubble background on the left in both collapsed and expanded states. Indent the question row by 12px. Place the button hit areas edge to edge, with 2px between the controls and the bubble. Position the Copy and Reply icons 8px apart within their respective 24px and 32px targets. Give the rest of the row to the bubble. Align any reply reference above the question body.
+Place question Copy and Reply side by side outside the bubble background on the left in both collapsed and expanded states. Indent the question row by 12px. Place the button hit areas edge to edge, with 2px between the controls and the bubble. Give the rest of the row to the bubble. Align any reply reference above the question body.
 
-Right-align the answer actions in a row below the collapsed bubble or inside the expanded header. Below the bubble, leave 8px between each pair of adjacent icons, including Stop and Copy when both appear. Show Copy when the answer contains text, Reply when reply selection is available, and Stop while the task is running. Copy uses the full answer text available so far. Selecting an action preserves the disclosure state.
+Right-align the answer actions in a row below the collapsed bubble or inside the expanded header. Show Copy when the answer contains text, Reply when reply selection is available, and Stop while the task is running. Copy uses the full answer text available so far. Selecting an action preserves the disclosure state.
+
+Center each action icon horizontally and vertically in its own square button. Beside questions and below collapsed answers, use 24px buttons for a mouse or trackpad and 32px buttons for a coarse pointer such as a touchscreen. Expanded answer headers use 32px buttons throughout.
 
 For collapsed answer summaries, show the original text of the last answer in up to two lines fitted to the panel width, with an ellipsis at the overflowing end. Put the status dot inline before the first line, so the second line starts at the dot's left edge. Do not use a fixed 80-character limit. Do not show task duration in collapsed answers or reserve space or an extra line for it. Expanded answers hide the summary and show the status dot at the left of the top bar, followed by task duration. The bottom bar has a centered upward chevron. Update elapsed time while work is in progress, and do not reserve time space for old transcripts without timing data.
 

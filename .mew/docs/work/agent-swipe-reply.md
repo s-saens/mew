@@ -1,8 +1,8 @@
 ---
 title: "Agent message swipe reply"
 created: "2026-11-17"
-updated: "2026-11-28"
-description: "Records agent reply gestures, composer and mobile keyboard fixes, linked message references, and icon spacing beside questions and below collapsed answers. Includes local checks and application limits."
+updated: "2026-12-01"
+description: "Records agent reply gestures, composer and mobile keyboard fixes, linked replies, and the change from fixed icon gaps to centered message action buttons. Includes local checks and application limits."
 ---
 
 Agent conversations now let users swipe a text-bearing question or answer left, or choose its Reply button, to add an editable Markdown quote to the composer. This provides context for a follow-up without replacing the existing draft or introducing a separate message transport. The [conversation contract](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#reply-to-a-message) owns the current behavior.
@@ -70,3 +70,9 @@ Two Chromium tests passed at 390px and 1100px in both themes, including the meas
 Questions now use an 8px gap between Copy and Reply. The same gap separates adjacent icons below a collapsed answer, including Stop and Copy during a running turn. The expanded answer header keeps its centered icons. [Bubble display contract](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#task-bubble-status).
 
 Three Chromium tests passed at 390px and 1100px in both themes. They measured icon spacing in both question states, under completed and running answers, and in the expanded answer header. They also exercised Copy, Reply, Stop, and read-only history. The local build and lint passed with warnings. Documentation descriptions passed, and the link checker reported the same 39 errors as before the change.
+
+## Centered action buttons (2026-12-01)
+
+The fixed 8px icon gap pushed Stop and Reply toward opposite edges of their hover backgrounds. Both now use the same square button as Copy, with the icon centered on both axes. [Button sizes and placement](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#task-bubble-status).
+
+Three Chromium tests passed with mouse and emulated touch at 1100px and 390px in both themes. They covered button geometry, stopping a running answer, copying text, and replying from a bubble. The local build and lint passed with warnings. Documentation descriptions passed, and the link checker reported the same 37 errors as before the change. Verification used a local build.

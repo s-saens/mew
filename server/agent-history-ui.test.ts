@@ -56,7 +56,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
-  const content = (await Promise.all(['src/components/AgentPanel.tsx', 'src/components/agent-reply-preview.tsx', 'src/components/agent-attachment-icon.tsx', 'src/components/agent-document-tag.tsx', 'src/components/MentionTextarea.tsx', 'packages/ui/src/action-menu.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
+  const content = (await Promise.all(['src/components/AgentPanel.tsx', 'src/components/agent-reply-preview.tsx', 'src/components/copy-button.tsx', 'src/components/agent-attachment-icon.tsx', 'src/components/agent-document-tag.tsx', 'src/components/MentionTextarea.tsx', 'packages/ui/src/action-menu.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
   const browser = await connectTestBrowser()
   try {
@@ -104,23 +104,34 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       }
       const savedHeader = page.locator('[data-agent-turn-header]').filter({ has: page.getByText('Saved final answer', { exact: true }) })
       const savedTurn = page.locator('[data-agent-turn]').filter({ hasText: 'Saved final answer' })
+      const compactTargetSize = width === 390 ? 32 : 24
+      const assertActionButtons = async (buttons: typeof savedTurn, count: number, size: number) => {
+        const bounds = await buttons.evaluateAll(elements => elements.map(button => {
+          const rect = button.getBoundingClientRect()
+          const icon = button.firstElementChild!.getBoundingClientRect()
+          return {
+            label: button.getAttribute('aria-label'),
+            left: rect.left, top: rect.top, right: rect.right, width: rect.width, height: rect.height,
+            offsetX: (icon.left + icon.right - rect.left - rect.right) / 2,
+            offsetY: (icon.top + icon.bottom - rect.top - rect.bottom) / 2,
+          }
+        }))
+        assert.equal(bounds.length, count)
+        for (const [index, button] of bounds.entries()) {
+          assert.deepEqual([button.width, button.height], [size, size], `${button.label} has a square hit area`)
+          assert.ok(Math.abs(button.offsetX) < 1 && Math.abs(button.offsetY) < 1, `${button.label} icon is centered in its hit area`)
+          assert.equal(button.top, bounds[0].top, 'actions share one row')
+          if (index > 0) assert.equal(button.left, bounds[index - 1].right, 'adjacent hit areas meet edge to edge')
+        }
+        return bounds
+      }
       const collapsedActions = async (turn: typeof savedTurn, buttonCount: number) => {
         const actions = turn.locator('..').locator(':scope > [data-agent-turn-actions]')
         await actions.waitFor()
         assert.equal(await turn.locator('[data-agent-turn-actions]').count(), 0)
         const bubble = (await turn.boundingBox())!
-        const buttons = await actions.locator('button').evaluateAll(elements => elements.map(el => {
-          const rect = el.getBoundingClientRect()
-          const icon = el.firstElementChild!.getBoundingClientRect()
-          return { top: rect.top, centerY: rect.top + rect.height / 2, iconLeft: icon.left, iconRight: icon.right }
-        }))
-        assert.equal(buttons.length, buttonCount)
-        for (const button of buttons) {
-          assert.ok(button.top >= bubble.y + bubble.height - 1, 'collapsed actions sit below the bubble')
-          assert.ok(Math.abs(button.centerY - buttons[0].centerY) < 1, 'collapsed actions share one row')
-        }
-        const iconGaps = buttons.slice(1).map((button, index) => button.iconLeft - buttons[index].iconRight)
-        assert.deepEqual(iconGaps, Array(buttonCount - 1).fill(8), 'adjacent icons below a collapsed answer sit 8px apart')
+        const buttons = await assertActionButtons(actions.locator('button'), buttonCount, compactTargetSize)
+        assert.ok(buttons[0].top >= bubble.y + bubble.height - 1, 'collapsed actions sit below the bubble')
         return actions
       }
       const savedActions = await collapsedActions(savedTurn, 2)
@@ -190,36 +201,24 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       const question = page.locator('[data-agent-question]').filter({ has: questionButton })
       for (const open of [false, true]) {
         if (open) await questionButton.click()
+        await assertActionButtons(question.locator('button[title="이 질문 복사"], button[data-agent-reply-button]'), 2, compactTargetSize)
         const bounds = await question.evaluate(el => {
           const bubble = el.querySelector('button[aria-expanded]')!.getBoundingClientRect()
           const copyButton = el.querySelector('button[title="이 질문 복사"]')!
-          const copy = copyButton.getBoundingClientRect()
           const replyButton = el.querySelector('button[data-agent-reply-button]')!
           const reply = replyButton.getBoundingClientRect()
-          const copyIcon = copyButton.querySelector('svg')!.getBoundingClientRect()
-          const replyIcon = replyButton.querySelector('svg')!.getBoundingClientRect()
           const question = el.getBoundingClientRect()
           const row = copyButton.parentElement!.parentElement!.getBoundingClientRect()
           return {
             indent: row.left - question.left,
-            copyToReply: reply.left - copy.right,
-            iconGap: replyIcon.left - copyIcon.right,
             replyToBubble: bubble.left - reply.right,
-            copySize: [copy.width, copy.height],
-            replySize: [reply.width, reply.height],
             spaceOutsideBubble: question.width - bubble.width,
-            centerDifference: Math.abs(copy.top + copy.height / 2 - reply.top - reply.height / 2),
             background: el.ownerDocument.defaultView!.getComputedStyle(copyButton.parentElement!).backgroundColor,
           }
         })
-        assert.equal(bounds.iconGap, 8, 'question Copy and Reply icons sit 8px apart')
-        assert.equal(bounds.copyToReply, 0, 'question copy and reply targets meet edge to edge')
         assert.equal(bounds.replyToBubble, 2, 'reply sits 2px to the left of the question')
         assert.equal(bounds.indent, 12, 'the question row is indented by 12px')
-        assert.equal(bounds.spaceOutsideBubble, 73, 'the question bubble fills the width left by the compact actions')
-        assert.deepEqual(bounds.copySize, [24, 24], 'copy retains its button size')
-        assert.deepEqual(bounds.replySize, [32, 32], 'reply retains its button size')
-        assert.ok(bounds.centerDifference < 1, 'question controls share the same row')
+        assert.equal(bounds.spaceOutsideBubble, 12 + 2 * compactTargetSize + 2, 'the question bubble fills the space after the actions')
         assert.equal(bounds.background, 'rgba(0, 0, 0, 0)', 'question copy container has no bubble background')
         await question.getByRole('button', { name: '이 질문 복사', exact: true }).click()
         assert.equal(await page.evaluate('window.copied'), 'Question 40')
@@ -309,15 +308,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       assert.ok(Math.abs(fullWidth.bubble - fullWidth.available) <= 1, 'expanded answer uses the full available width')
       assert.equal(await expandedHeader.locator('[data-agent-duration]').textContent(), '2분 5초')
       await assertHeaderAlignment(expandedHeader)
-      const actionBounds = await expandedHeader.locator('[data-agent-turn-actions]').evaluate(el => {
-        const buttons = [...el.querySelectorAll('button')].map(button => button.getBoundingClientRect())
-        const icons = [...el.querySelectorAll('button > svg')].map(icon => icon.getBoundingClientRect())
-        const header = el.closest('[data-agent-turn-header]')!.getBoundingClientRect()
-        return { iconGap: icons[1].left - icons[0].right, buttons: buttons.map(r => ({ x: r.x, y: r.y, right: r.right })), headerRight: header.right }
-      })
-      assert.equal(actionBounds.iconGap, 18, 'expanded header icons keep their original spacing')
-      assert.equal(actionBounds.buttons.length, 2, 'expanded answer exposes copy and reply')
-      assert.ok(actionBounds.buttons[0].x < actionBounds.buttons[1].x && Math.abs(actionBounds.buttons[0].y - actionBounds.buttons[1].y) < 1 && actionBounds.buttons[1].right <= actionBounds.headerRight, 'copy and reply sit side by side inside the right edge')
+      await assertActionButtons(expandedHeader.locator('[data-agent-turn-actions] button'), 2, 32)
       const headerBounds = await expandedHeader.evaluate(el => {
         const scroller = el.closest('[data-agent-conversation]')!.firstElementChild!
         return { top: el.getBoundingClientRect().top, viewport: scroller.getBoundingClientRect().top + scroller.clientTop }
