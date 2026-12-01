@@ -4,11 +4,11 @@ parent: "mew-git"
 title: "Current project Git operations panel"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-03"
+updated: "2026-12-01"
 status_hash: "ad2d450aae96362a9d082f3989ccd04643632b17559700c16044ef32ca54d690"
-files: ["src/components/GitWorkbench.tsx", "src/utils/git-graph.ts", "src/utils/git-graph-branches.ts", "src/components/git-diff-editor.tsx", "src/components/git-changes-menu.tsx", "src/utils/git-diff-tabs.ts", "src/components/git-branch-picker.tsx", "src/components/git-panel.tsx", "src/components/github-account.tsx", "server/github-auth.ts", "server/github-auth-routes.ts", "src/components/git-ai-commit-dialog.tsx", "server/gitWorkbench.ts", "server/git-ai-commit.ts", "server/git-commit-analysis.ts", "server/git-commit-packets.ts", "server/git-diff-codec.ts", "server/git-change-intent.ts", "server/git-change-intent-cli.ts", "server/git-ai-commit-runner.ts", "server/git-ai-commit-routes.ts"]
+files: ["src/components/GitWorkbench.tsx", "src/components/git-changes-drawer.tsx", "src/utils/git-graph.ts", "src/utils/git-graph-branches.ts", "src/components/git-diff-editor.tsx", "src/components/git-changes-menu.tsx", "src/utils/git-diff-tabs.ts", "src/components/git-branch-picker.tsx", "src/components/git-panel.tsx", "src/components/github-account.tsx", "server/github-auth.ts", "server/github-auth-routes.ts", "src/components/git-ai-commit-dialog.tsx", "server/gitWorkbench.ts", "server/git-ai-commit.ts", "server/git-commit-analysis.ts", "server/git-commit-packets.ts", "server/git-diff-codec.ts", "server/git-change-intent.ts", "server/git-change-intent-cli.ts", "server/git-ai-commit-runner.ts", "server/git-ai-commit-routes.ts"]
 commits: []
-description: "Project changes, commit history and graph, diffs, branch operations, worktree switching, and Pull/Push. Defines selected-change commits and discard, plus AI work-unit analysis, review selection, scope, and JSON recovery."
+description: "The current project's resizable Changes drawer over commit history, commit graph and diffs, branch and worktree operations, and Pull/Push. Defines selected-file commits and discard, plus AI work-unit analysis, review, and JSON recovery."
 상위파일:
   - "MOC.md"
   - "_git-history.md"
@@ -27,13 +27,14 @@ description: "Project changes, commit history and graph, diffs, branch operation
 - The default shortcut for opening/closing the Git panel is `Ctrl/Cmd+G`. User reassigned combinations in shortcut settings are preserved.
 
 - Provides a commit graph, changed files, diffs, and commits of the checked files' working-tree contents.
+- The Changes drawer opens over the bottom-right of Commit History. Drag its top-left corner to resize it, or collapse it to a chevron to expose the history.
 - Hovering over graph lines or dots shows the associated actual branch names in the shared tooltip; clicking or pressing Enter/Space switches branches. If multiple branches overlap, a menu opens to select by name. Selecting the current branch performs no additional Git operations; tags, deleted branches, and lines without an associated ref have no switch action. Clicking a commit title retains the existing detail view.
 - The log retains its current HEAD scope and passes the full ref, name, type, and hash of local and remote branches pointing to the same hash for each commit through `branches`. `repositoryBranches` also includes ref hashes. The graph associates names along first-parent paths and uses the corresponding parent paths for merge lines, preventing column reuse or search from incorrectly associating another branch. Switching uses the existing branch API; for a branch in another worktree, it switches only the working root of the same project. On failure, the error, current branch, and uncommitted changes are preserved.
 
 #### Search and selection
 
 - Changes search instantly filters paths case-insensitively. Plain input matches substrings; `*` matches 0 or more characters, including separators, and `?` one character. Wildcards match a whole relative path or filename. Search renamed files by both current and previous paths. Examples: `*.tsx`, `src/*`, `file-?.ts`.
-- The search field aligns the search icon, input, result count, and clear button within the existing header height and uses a theme-colored focus border. Narrow panels hide the search icon and result count to preserve room for input and action buttons. X or Esc while typing clears the search; no matches produce a separate empty-results state.
+- The Changes filter row aligns the selection count and search field below the title and actions. The field uses a theme-colored focus border. Narrow drawers hide the search icon and result count to leave room for typing. X or Esc while typing clears the search. No matches produce a separate empty-results state.
 - Search preserves existing selections and the commit draft. Select/deselect all and drag selection apply only to visible search results, preserving selections of hidden files. The header's selection count, commit, AI commit, and discard changes actions use the existing full selection, including hidden selections. Search persists through round trips to diffs, automatic refreshes, and closing/reopening the panel, and resets when switching projects or repositories.
 - Commit History has the same header search field and controls: count, X/Esc clear, and empty-results state. Search only loaded commits' titles, authors, full hashes, and branch/tag refs, case-insensitively. Plain input matches substrings; `*` means 0 or more characters and `?` one Unicode character, matching a whole field. Examples: `*검색*`, `abc*`, `패널 작업 ?`.
 - Retain original graph positions/colors/dots but hide connecting lines during search, avoiding relationships across omitted commits. Preserve the query through details/diffs, refresh, and reopening; reset on project/repository changes. Keep it independent of Changes search, selections, and drafts; never search the server's full history.
@@ -55,7 +56,7 @@ description: "Project changes, commit history and graph, diffs, branch operation
 - Put Discard Selected Changes left of Commit; disable it with no selection or during processing. Confirmation lists files, irreversibility, and new-file deletion. Only after confirmation, restore selected staged/unstaged changes to HEAD and delete selected new files. Preserve unselected changes and the commit draft.
 #### Commit and branch actions
 
-- Hide the commit title and description fields by default and show them at the bottom when the commit icon at the far right of the changes bar is clicked. The input area contains title and description fields and a paper airplane send icon to the right of the title. The send button, the same commit icon, or Enter in the title field creates a manual commit; the robot icon opens AI auto-commit.
+- Hide the commit title and description fields by default. Clicking the Commit icon in the Changes drawer opens the fields at the bottom. The Send button to the right of the title, the Commit icon, or Enter in the title field creates a manual commit. The robot icon opens AI Auto Commit.
 - When a touch or mouse drag starts in the file checkbox area, select every item crossed if the starting item is unselected, or deselect them all if it is already selected. Crossing the same item again preserves its state; a single tap, click, or keyboard action toggles selection.
 - While dragging checkboxes, hovering near the top or bottom edge of the changes list scrolls automatically and continues selecting or deselecting newly revealed items. Releasing or canceling stops scrolling.
 - While the panel is visible, automatically refresh commit history, branch information, the uncommitted changes list, and open working-tree diffs when external edits or Git operations change them.
@@ -126,7 +127,7 @@ Clamp to mobile viewport bounds and ellipsize long names. Share hamburger backgr
 - The author field in commit history occupies only the width of the name, with a maximum width and ellipsis applied only to long names. The row's right padding is 8px.
 - Changed-file status marks (M, A, D, etc.) use the character width plus 4px padding on each side, without a fixed width. Reduce the gap between the checkbox and mark to 10px in the main list and 14px in the detail list, approximately 2/3 of the previous spacing.
 
-- Display `변경사항` as the changes bar title, remove the manual refresh button, and retain existing automatic refresh. At the far right of the bar, display the Git commit icon button followed by the AI auto-commit robot icon button. Standardize the title field and button height at 28px; both buttons are 28×28px squares with 14px icons. Keep the same sizes on mobile. On hover, immediately show the existing translated text as a tooltip and retain accessible names.
+- The Changes title bar groups Discard, Commit, and AI Auto Commit next to the collapse chevron. The title field and commit buttons use a 28px height. The buttons have 14px icons, translated accessible names, and shared tooltips on desktop and mobile. Changes refresh automatically.
 - In a 36px top bar matching other panel tab bars, display the branch selector on the left and operation, account, and close buttons on the right, with the shared drag handle on desktop. Do not display a fixed Git icon or title.
 - Keep the top bar visible in detail, diff, loading, and no-repository states, with the body starting below it.
 - Provide the GitHub login button and connected account information to the left of the close button in the panel header, and do not provide child repository selection.
@@ -135,7 +136,9 @@ Clamp to mobile viewport bounds and ellipsize long names. Share hamburger backgr
 - Display Pull and Push icon buttons, in that order, to the left of the GitHub account. Prevent duplicate requests during execution, refresh the list after completion, and preserve the commit draft and file selection. Display failures in the panel's existing error area.
 - Show actual stages such as `Push 중…`, `압축 42%`, and `전송 68%` on one line in the active remote button. At 100% transfer, show `확인 중…` until Git exits successfully; then show a check and `완료` for 3 seconds before restoring the icon.
 - Add no global toast/log panel. Preserve branch-control space in narrow panels, ellipsizing account/branch names to avoid progress overlap. Never mark failures/disconnects complete, rerun automatically, or apply stale events after project switching/unmount.
-- Initially show history and changed files with checkboxes at 50:50, with composition hidden. Preserve user divider adjustments; reset to 50:50 on project/repository changes. First Commit click opens bottom title/description fields and focuses title. Composition defaults to about 1/3 of changes height; lists retain their adjusted ratio/minimums.
+- `git-changes-drawer.tsx` layers an opaque surface with a shadow and a rounded top-left corner over the full-height history pane. History and Changes scroll independently. History has enough scroll clearance to bring the final commit above the open drawer.
+- The drawer initially opens at about 82% of the Git body width and 70% of its height, within available space. Dragging the top-left handle anchors the right and bottom edges. The handle supports Left/Right for width, Up/Down for height, and Home/End for the smallest and largest sizes.
+- Collapse leaves a chevron in the bottom-right corner. Reopening restores the size, search, selection, list position, and composer. The drawer state stays in memory for the current repository and resets when the repository changes or the page reloads.
 
 | Manual-commit action/state | Behavior |
 | --- | --- |
@@ -146,10 +149,9 @@ Clamp to mobile viewport bounds and ellipsize long names. Share hamburger backgr
 | X right of Send | Hide fields without losing draft; focus Commit in Changes; reopening resumes editing |
 
 The X remains 28×28px with a 14px icon, shared tooltip, accessible name, and disabled processing state. Robot opens existing AI auto-commit without opening manual fields.
-- The composition area has 8px inner padding and 6px spacing between fields and buttons. Its minimum height is 128px, and the description field uses the remaining height.
+- The composer opens at the bottom of the drawer and focuses the title. It defaults to about one-third of the space below the drawer controls, with a 128px minimum when space allows. It has 8px padding and 6px between controls. The description field uses the remaining height.
 - The composition area displays title and description fields and a 28×28px send button with a 14px paper airplane icon to the right of the title. Its background uses the terminal and agent body's `surface-deep` color, and its fields use the agent input's `surface` color. It follows light and dark themes, and its height can be adjusted by dragging its top border with a mouse or touch. Use the same border highlighting and 12px interaction area as the agent input, and also support arrow keys and Home/End.
-- Display `선택 파일 수 / 전체 변경 파일 수` to the right of the Select All checkbox and to the left of the `변경사항` title. Preserve the numbers even at narrow widths and truncate the title with an ellipsis. Remove the selected count below the commit composition fields.
-- Each list scrolls independently, and its height ratio can be adjusted by dragging the divider or using the keyboard. When the commit fields are closed, the changes area's minimum height is 78px (a 36px title bar plus 1.5 file rows at 28px each). Calculate the split limit based on panel height so the area can shrink to this height. When the fields are open, retain the existing 224px minimum height.
+- The filter row shows selected files out of the total changed files between the Select All checkbox and search field. The title can truncate with an ellipsis in narrow drawers.
 - Display commit time using only the largest applicable unit among minutes, hours, and days.
 - Removed the duplicate project root text and empty top bar.
 - The diff header filename is 10px (reduced by 4px from 14px), and a 28×28px document icon button on the same line opens the file in the current project. Use the existing file-opening flow to bring the editor to the front on mobile while preserving Git panel state. Disable the open button for deleted files.
@@ -179,6 +181,8 @@ The X remains 28×28px with a 14px icon, shared tooltip, accessible name, and di
 <!-- mew:implementation:end -->
 
 <!-- mew:validation:start -->
+
+- 2026-12-01: Chromium verified the Changes drawer's overlay, mouse and touch resizing, keyboard controls, and restoration of size, filter, selection, scroll position, and draft. The Git panel and AI Commit browser tests and 18 related unit tests passed. Reviewed desktop and mobile captures in light and dark themes. The local build passed with a chunk size warning, and targeted lint reported only existing warnings. The documentation check validated all descriptions and reported the same 37 missing links as before the change.
 
 - 2026-10-22 integration validation: The integrated version incorporating graph and branch display changes alongside comment shortcuts passed 5 graph and search unit tests, 4 Git panel and desktop keyboard Chromium tests, and type, documentation, and lint checks. The error-text expectation failure from the graph work below was corrected in the branch display changes, and the integrated regression tests also passed. Existing lint warnings remain.
 
@@ -244,7 +248,7 @@ The X remains 28×28px with a 14px icon, shared tooltip, accessible name, and di
 - 2026-09-28: In `server/git-panel-ui.test.ts`, verified bidirectional mouse dragging of the composition area's top border, touch dragging/cancellation, termination on release, bottom anchoring, keyboard adjustment in 12px increments/Home/End, height preservation after diff navigation/closing, and removal of the existing corner handle. AI automatic commit UI regression tests, TypeScript, lint for targeted files, and document checks also passed.
 - The following items are user verification criteria, not results of tests run during this documentation cleanup:
   - Verify that only the current tab's repository is displayed and that the selected-file scope before committing and confirmations for risky operations are correct.
-- Verify the 36px top bar, removal of the fixed Git title, branch selection on the left, GitHub/close access, docking movement with the top handle, the initial 50:50 ratio between commit history and changed files, composition area height adjustment, all-file/individual selection, preservation of unselected staged files, changed files shown by default, independent scrolling, border dragging/keyboard controls, single-line mobile commits, and return from diff.
+- Verify the 36px top bar, branch selection on the left, GitHub and close controls, and docking with the top handle. Check that the Changes drawer opens on top of history, resizes with mouse, touch, and keyboard, and collapses to a corner button while keeping the draft and selection. Check independent list scrolling, composer resizing, individual and all-file selection, preservation of unselected staging, single-line mobile commits, and return from diff.
 - Verify set selection and creation for AI automatic commits, multiple actual commits, hashes, included files, interruption, failure, reconnection, and detection of changes after analysis.
 - Commits from partial success, staged changes outside the selection, and manual drafts must be preserved.
 - In `server/agentAcp.test.ts` and `server/git-ai-commit.test.ts`, verify ACP application of the previous model ID, preservation of the specified model and reasoning effort, preservation of structured errors, and no changes to commits or staged changes on failure. Isolated tmux tasks also use the previous model ID to create actual test commits.

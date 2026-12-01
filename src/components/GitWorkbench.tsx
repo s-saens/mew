@@ -14,6 +14,7 @@ import { filterGitChanges } from '../utils/git-change-filter'
 import { filterGitHistory } from '../utils/git-history-filter'
 import type { GitWorkbenchNavigation, GitWorkbenchView } from '../utils/git-workbench-navigation'
 import type { GitDiffTarget } from '../utils/git-diff-tabs'
+import { GitChangesDrawer } from './git-changes-drawer'
 import { GitChangesMenu } from './git-changes-menu'
 import { GitBranchPicker } from './git-branch-picker'
 import { GitAiCommitDialog } from './git-ai-commit-dialog'
@@ -212,54 +213,6 @@ function BackIcon() {
   return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
 }
 
-const CHANGES_MIN_HEIGHT = 36 + 28 * 1.5
-
-function GitSplitHandle({ ratio, onChange, composerOpen }: { ratio: number; onChange: (ratio: number) => void; composerOpen: boolean }) {
-  useUiLocale()
-  const drag = useRef<{ pointerId: number; y: number; ratio: number; height: number } | null>(null)
-  const handle = useRef<HTMLDivElement>(null)
-  const [availableHeight, setAvailableHeight] = useState(0)
-  useLayoutEffect(() => {
-    const parent = handle.current?.parentElement
-    if (!parent) return
-    const measure = () => setAvailableHeight(Math.max(1, parent.clientHeight - 4))
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(parent)
-    return () => observer.disconnect()
-  }, [])
-  const maxRatio = composerOpen || !availableHeight ? 0.85 : Math.max(0.15, 1 - CHANGES_MIN_HEIGHT / availableHeight)
-  const update = (value: number) => onChange(Math.max(0.15, Math.min(maxRatio, value)))
-  const move = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const active = drag.current
-    if (active?.pointerId === event.pointerId) update(active.ratio + (event.clientY - active.y) / active.height)
-  }
-  const end = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (drag.current?.pointerId !== event.pointerId) return
-    drag.current = null
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
-  }
-  return <div ref={handle} role="separator" tabIndex={0} aria-label={uiText("커밋 기록과 변경사항 높이 조절")} aria-orientation="horizontal"
-    aria-valuemin={15} aria-valuemax={Math.round(maxRatio * 100)} aria-valuenow={Math.round(ratio * 100)}
-    className="relative z-10 h-1 shrink-0 cursor-row-resize touch-none bg-edge before:absolute before:-inset-y-1 before:inset-x-0 hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
-    onKeyDown={(event) => {
-      const next = event.key === 'ArrowUp' ? ratio - 0.05 : event.key === 'ArrowDown' ? ratio + 0.05 : event.key === 'Home' ? 0.15 : event.key === 'End' ? maxRatio : null
-      if (next !== null) { event.preventDefault(); event.stopPropagation(); update(next) }
-    }}
-    onPointerDown={(event) => {
-      if (event.button !== 0 || !event.isPrimary || drag.current) return
-      event.preventDefault()
-      event.currentTarget.setPointerCapture(event.pointerId)
-      event.currentTarget.focus({ preventScroll: true })
-      drag.current = { pointerId: event.pointerId, y: event.clientY, ratio, height: Math.max(1, (event.currentTarget.parentElement?.clientHeight ?? 4) - 4) }
-    }}
-    onPointerMove={move}
-    onPointerUp={(event) => { move(event); end(event) }}
-    onPointerCancel={end}
-    onLostPointerCapture={end}
-  />
-}
-
 function GitComposer({ id, children, onSubmit }: { id: string; children: ReactNode; onSubmit: () => void }) {
   useUiLocale()
   const form = useRef<HTMLFormElement>(null)
@@ -275,8 +228,8 @@ function GitComposer({ id, children, onSubmit }: { id: string; children: ReactNo
     observer.observe(parent)
     return () => observer.disconnect()
   }, [])
-  const minHeight = 128
-  const maxHeight = Math.max(minHeight, Math.floor(availableHeight * 0.7))
+  const maxHeight = Math.min(availableHeight, Math.max(128, Math.floor(availableHeight * 0.7)))
+  const minHeight = Math.min(128, maxHeight)
   const clamp = (value: number) => Math.max(minHeight, Math.min(maxHeight, value))
   const visibleHeight = clamp(height ?? availableHeight / 3)
   const move = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -288,7 +241,7 @@ function GitComposer({ id, children, onSubmit }: { id: string; children: ReactNo
     drag.current = null
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
   }
-  return <form id={id} ref={form} aria-label={uiText("커밋 작성")} className="mew-panel-surface relative min-h-32 shrink-0 border-t border-edge bg-surface-deep" style={{ height: visibleHeight }} onSubmit={event => { event.preventDefault(); onSubmit() }}>
+  return <form id={id} ref={form} aria-label={uiText("커밋 작성")} className="mew-panel-surface relative shrink-0 border-t border-edge bg-surface-deep" style={{ height: visibleHeight }} onSubmit={event => { event.preventDefault(); onSubmit() }}>
     <div role="separator" tabIndex={0} aria-label={uiText("입력창 높이 조절")} aria-orientation="horizontal"
       aria-valuemin={minHeight} aria-valuemax={maxHeight} aria-valuenow={Math.round(visibleHeight)}
       title={uiText("끌어서 입력창 높이 조절")}
@@ -331,7 +284,6 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
 }) {
   const { fetchGitRepository, fetchGitLog, fetchGitWorkingTree, fetchGitCommit, commitGitWorkingTree, discardGitWorkingTree, runGitCommitAction, runGitBranchAction, runGitRemoteAction, subscribeLive } = useWorkspaceApi()
   useUiLocale()
-  const [splitRatio, setSplitRatio] = useState(0.5)
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60_000)
@@ -369,8 +321,8 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set())
   const [highlightedFiles, setHighlightedFiles] = useState<Set<string>>(new Set())
   const highlightAnchor = useRef<string | null>(null)
-  const closeChangesMenu = useCallback(() => setChangesMenu(null), [])
   const [changesMenu, setChangesMenu] = useState<{ files: string[]; x: number; y: number } | null>(null)
+  const closeChangesMenu = useCallback(() => setChangesMenu(null), [])
   const [historyQuery, setHistoryQuery] = useState('')
   const historySearchRef = useRef<HTMLInputElement>(null)
   const filteredCommits = useMemo(() => filterGitHistory(commits, historyQuery), [commits, historyQuery])
@@ -430,7 +382,6 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
     setChangesMenu(null)
     setChangeQuery('')
     setHistoryQuery('')
-    setSplitRatio(0.5)
     setAiOpen(false)
   }, [project, repositoryPath])
 
@@ -721,8 +672,8 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
             <button type="button" onClick={() => void refresh()} disabled={loading} className="mt-3 rounded border border-edge-strong px-3 py-2 hover:bg-surface-hover disabled:opacity-40">{uiText("새로고침")}</button>
           </div>
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col" aria-busy={loading}>
-            <section aria-label={uiText("커밋 기록")} className="flex min-h-0 flex-col overflow-hidden" style={{ flex: `${splitRatio} 1 0` }}>
+          <GitChangesDrawer key={`${project}:${repositoryPath}`} loading={loading} composerOpen={composerOpen} onCollapse={closeChangesMenu}
+            history={<section aria-label={uiText("커밋 기록")} className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <div className="flex h-8 shrink-0 items-center gap-1.5 border-b border-edge px-2 text-[11px] @min-[400px]:px-3">
                 <span className="shrink-0 font-medium text-ink">{uiText("커밋 기록")}</span>
                 <HoverTipLayer className="flex h-7 min-w-0 max-w-80 flex-1 items-center gap-1 rounded border border-edge bg-surface-deep px-1.5 text-ink-muted focus-within:border-accent focus-within:ring-1 focus-within:ring-accent/20">
@@ -747,7 +698,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
                 {!!info.ahead && <span className="shrink-0 text-ink-muted">↑{info.ahead}</span>}
                 {!!info.behind && <span className="shrink-0 text-ink-muted">↓{info.behind}</span>}
               </div>
-              <div className="min-h-0 flex-1 overflow-auto overscroll-contain" data-git-scroll="history"><HoverTipLayer>
+              <div className="min-h-0 flex-1 overflow-auto overscroll-contain scroll-pb-(--git-history-clearance)" data-git-scroll="history"><HoverTipLayer className="pb-(--git-history-clearance)">
                 {commits.length === 0 ? (
                   <div className="p-5 text-center text-xs text-ink-muted">{uiText("아직 커밋이 없습니다")}</div>
                 ) : filteredCommits.length === 0 ? (
@@ -770,10 +721,23 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
                   </div>
                 ))}
               </HoverTipLayer></div>
-            </section>
-            <GitSplitHandle ratio={splitRatio} onChange={setSplitRatio} composerOpen={composerOpen} />
-            <section aria-label={uiText("현재 변경사항")} className="flex min-h-0 flex-col overflow-hidden" style={{ flex: `${1 - splitRatio} 1 0`, minHeight: `min(${composerOpen ? 224 : CHANGES_MIN_HEIGHT}px, 75%)` }}>
-              <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-edge px-2 text-xs @min-[400px]:px-3">
+            </section>}
+            actions={<HoverTipLayer className="flex min-w-0 items-center gap-1 overflow-x-auto @min-[176px]:overflow-visible">
+              <button type="button" onClick={() => void discard()} disabled={busy || selectedFiles.size === 0} aria-label={uiText('선택한 변경사항 취소')} data-tip={uiText('선택한 변경사항 취소')} className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-edge-strong text-ink-secondary hover:bg-surface-hover hover:text-danger focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:opacity-40">
+                <Undo width={14} height={14} aria-hidden="true" />
+              </button>
+              <button ref={commitButtonRef} type="button" onClick={() => { if (composerOpen) void commit(); else setComposerOpen(true) }} disabled={busy || (composerOpen && (!commitTitle.trim() || selectedFiles.size === 0))} aria-expanded={composerOpen} aria-controls={composerOpen ? commitFormId : undefined} aria-label={committing ? uiText("커밋 중…") : uiText("커밋")} data-tip={committing ? uiText("커밋 중…") : uiText("커밋")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-accent text-ink-on-accent hover:bg-accent-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink-on-accent disabled:opacity-40">
+                <GitCommit width={14} height={14} aria-hidden="true" />
+              </button>
+              <button type="button" disabled={busy} onClick={() => setAiOpen(true)} aria-label={uiText("AI 자동 커밋")} data-tip={uiText("AI 자동 커밋")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-edge-strong text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:opacity-40">
+                <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 3v4M3 12v5m18-5v5" />
+                  <rect x="5" y="7" width="14" height="14" rx="3" />
+                  <path d="M9 12v2m6-2v2m-6 3h6" />
+                </svg>
+              </button>
+            </HoverTipLayer>}>
+              <div className="flex h-8 shrink-0 items-center gap-1.5 border-b border-edge px-2 text-xs @min-[400px]:px-3">
                 <input type="checkbox" aria-label={uiText("변경 파일 전체 선택")} checked={filteredFiles.length > 0 && filteredSelectedCount === filteredFiles.length} ref={node => { if (node) node.indeterminate = filteredSelectedCount > 0 && filteredSelectedCount < filteredFiles.length }} disabled={busy || filteredFiles.length === 0} onChange={event => {
                   const checked = event.target.checked
                   setSelectedFiles(current => {
@@ -783,7 +747,6 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
                   })
                 }} className="h-4 w-4 shrink-0 accent-accent focus-visible:outline-2 focus-visible:outline-accent" />
                 <span className="shrink-0 whitespace-nowrap text-[10px] tabular-nums text-ink-muted"><span role="status" aria-label={uiText("{count}개 선택", { count: selectedFiles.size })}>{selectedFiles.size}</span> / {workingTree.files.length}</span>
-                <span className="shrink-0 font-medium text-ink">{uiText("변경사항")}</span>
                 <HoverTipLayer className="flex h-7 min-w-0 max-w-80 flex-1 items-center gap-1 rounded border border-edge bg-surface-deep px-1.5 text-ink-muted focus-within:border-accent focus-within:ring-1 focus-within:ring-accent/20">
                   <Search width={12} height={12} aria-hidden="true" className="hidden shrink-0 @min-[400px]:block" />
                   <input ref={changeSearchRef} type="text" role="searchbox" value={changeQuery} onChange={event => setChangeQuery(event.target.value)}
@@ -802,41 +765,27 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
                     <Xmark width={12} height={12} aria-hidden="true" />
                   </button>}
                 </HoverTipLayer>
-                <HoverTipLayer className="ml-auto flex shrink-0 items-center gap-1">
-                  <button type="button" onClick={() => void discard()} disabled={busy || selectedFiles.size === 0} aria-label={uiText('선택한 변경사항 취소')} data-tip={uiText('선택한 변경사항 취소')} className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-edge-strong text-ink-secondary hover:bg-surface-hover hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40">
-                    <Undo width={14} height={14} aria-hidden="true" />
-                  </button>
-                  <button ref={commitButtonRef} type="button" onClick={() => { if (composerOpen) void commit(); else setComposerOpen(true) }} disabled={busy || (composerOpen && (!commitTitle.trim() || selectedFiles.size === 0))} aria-expanded={composerOpen} aria-controls={composerOpen ? commitFormId : undefined} aria-label={committing ? uiText("커밋 중…") : uiText("커밋")} data-tip={committing ? uiText("커밋 중…") : uiText("커밋")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-accent text-ink-on-accent hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40">
-                    <GitCommit width={14} height={14} aria-hidden="true" />
-                  </button>
-                  {view.kind === 'graph' && info?.repository && <button type="button" disabled={busy} onClick={() => setAiOpen(true)} aria-label={uiText("AI 자동 커밋")} data-tip={uiText("AI 자동 커밋")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-edge-strong text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40">
-                    <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M12 3v4M3 12v5m18-5v5" />
-                      <rect x="5" y="7" width="14" height="14" rx="3" />
-                      <path d="M9 12v2m6-2v2m-6 3h6" />
-                    </svg>
-                  </button>}
-                </HoverTipLayer>
               </div>
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-git-scroll="changes">
-                {changeQuery.trim() && filteredFiles.length === 0
-                  ? <div role="status" className="px-3 py-5 text-center text-xs text-ink-muted">{uiText("검색 결과가 없습니다.")}</div>
-                  : <ChangedFiles compact files={filteredFiles} highlighted={highlightedFiles} onHighlight={highlightFile} onMenu={showChangesMenu} selected={selectedFiles} disabled={busy} onToggle={path => setSelectedFiles(current => { const next = new Set(current); if (next.has(path)) next.delete(path); else next.add(path); return next })} onOpen={file => openDiff(file, { kind: 'working' })} />}
+              <div className="flex min-h-0 flex-1 flex-col">
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-git-scroll="changes">
+                  {changeQuery.trim() && filteredFiles.length === 0
+                    ? <div role="status" className="px-3 py-5 text-center text-xs text-ink-muted">{uiText("검색 결과가 없습니다.")}</div>
+                    : <ChangedFiles compact files={filteredFiles} highlighted={highlightedFiles} onHighlight={highlightFile} onMenu={showChangesMenu} selected={selectedFiles} disabled={busy} onToggle={path => setSelectedFiles(current => { const next = new Set(current); if (next.has(path)) next.delete(path); else next.add(path); return next })} onOpen={file => openDiff(file, { kind: 'working' })} />}
+                </div>
+                {composerOpen && <GitComposer id={commitFormId} onSubmit={() => { void commit() }}>
+                  <HoverTipLayer className="flex shrink-0 items-center gap-1.5">
+                    <input autoFocus value={commitTitle} disabled={busy} onChange={(event) => setCommitTitle(event.target.value)} maxLength={500} placeholder={uiText("커밋 제목")} aria-label={uiText("커밋 제목")} className="h-7 min-w-0 flex-1 rounded border border-edge bg-surface px-2 text-sm text-ink outline-none placeholder:text-ink-muted focus:border-accent" />
+                    <button type="submit" disabled={busy || !commitTitle.trim() || selectedFiles.size === 0} aria-label={committing ? uiText("커밋 중…") : uiText("전송")} data-tip={committing ? uiText("커밋 중…") : uiText("전송")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-accent text-ink-on-accent hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40">
+                      <SendDiagonal width={14} height={14} aria-hidden="true" />
+                    </button>
+                    <button type="button" disabled={busy} onClick={() => { setComposerOpen(false); requestAnimationFrame(() => commitButtonRef.current?.focus()) }} aria-label={uiText("닫기")} data-tip={uiText("닫기")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40">
+                      <Xmark width={14} height={14} aria-hidden="true" />
+                    </button>
+                  </HoverTipLayer>
+                  <textarea value={commitDescription} disabled={busy} onChange={(event) => setCommitDescription(event.target.value)} maxLength={20000} placeholder={uiText("설명 (선택)")} aria-label={uiText("커밋 설명")} className="min-h-7 w-full flex-1 resize-none rounded border border-edge bg-surface px-2 py-1.5 text-xs text-ink outline-none placeholder:text-ink-muted focus:border-accent" />
+                </GitComposer>}
               </div>
-              {composerOpen && <GitComposer id={commitFormId} onSubmit={() => { void commit() }}>
-                <HoverTipLayer className="flex shrink-0 items-center gap-1.5">
-                  <input autoFocus value={commitTitle} disabled={busy} onChange={(event) => setCommitTitle(event.target.value)} maxLength={500} placeholder={uiText("커밋 제목")} aria-label={uiText("커밋 제목")} className="h-7 min-w-0 flex-1 rounded border border-edge bg-surface px-2 text-sm text-ink outline-none placeholder:text-ink-muted focus:border-accent" />
-                  <button type="submit" disabled={busy || !commitTitle.trim() || selectedFiles.size === 0} aria-label={committing ? uiText("커밋 중…") : uiText("전송")} data-tip={committing ? uiText("커밋 중…") : uiText("전송")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-accent text-ink-on-accent hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40">
-                    <SendDiagonal width={14} height={14} aria-hidden="true" />
-                  </button>
-                  <button type="button" disabled={busy} onClick={() => { setComposerOpen(false); requestAnimationFrame(() => commitButtonRef.current?.focus()) }} aria-label={uiText("닫기")} data-tip={uiText("닫기")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40">
-                    <Xmark width={14} height={14} aria-hidden="true" />
-                  </button>
-                </HoverTipLayer>
-                <textarea value={commitDescription} disabled={busy} onChange={(event) => setCommitDescription(event.target.value)} maxLength={20000} placeholder={uiText("설명 (선택)")} aria-label={uiText("커밋 설명")} className="min-h-7 w-full flex-1 resize-none rounded border border-edge bg-surface px-2 py-1.5 text-xs text-ink outline-none placeholder:text-ink-muted focus:border-accent" />
-              </GitComposer>}
-            </section>
-          </div>
+          </GitChangesDrawer>
         )}
       </div>
 
