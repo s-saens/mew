@@ -49,7 +49,6 @@ const runtimeCommandNames: Readonly<Record<string, string>> = {
 /** ACP가 인증 전에 뜨지 못해도 브라우저 터미널에서 실행할 수 있는 공통 로그인 method id. */
 export const RUNTIME_LOGIN_METHOD_ID = 'mew-runtime-login'
 export const CODEX_BROWSER_LOGIN_METHOD_ID = 'mew-codex-browser-login'
-/** Kimi Code의 글로벌(.ai) OAuth는 기본 mainland-cn(.com) 로그인과 별도 리전으로 실행한다. */
 export const KIMI_GLOBAL_LOGIN_METHOD_ID = 'mew-kimi-global-login'
 export const CLAUDE_CONSOLE_LOGIN_METHOD_ID = 'mew-claude-console-login'
 
@@ -535,7 +534,7 @@ export const RUNTIMES: Record<string, AgentRuntime> = {
         login(
           RUNTIME_LOGIN_METHOD_ID,
           kimiSpawnSpec(),
-          ['login'],
+          ['login', '--region', 'mainland-cn'],
           'Kimi Code 로그인 (.com)',
           '내 브라우저에서 Kimi.com 기기 코드 로그인을 완료합니다.',
           { verificationHosts: ['auth.kimi.com', 'kimi.com', 'www.kimi.com'], browserTarget: 'external', serverBrowser: false },

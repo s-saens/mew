@@ -105,7 +105,7 @@ test('pre-ACP 인증 실패 → GUI 로그인 spec → ACP 재시작으로 같�
     methodId: RUNTIME_LOGIN_METHOD_ID,
   })
   assert.equal(spec.cmd, wrapperPath)
-  assert.deepEqual(spec.args, ['login'])
+  assert.deepEqual(spec.args, ['login', '--region', 'mainland-cn'])
   execFileSync(spec.cmd, spec.args, { cwd: workspace, env: { ...process.env, ...spec.env } })
   assert.equal(fs.readFileSync(credentialFile, 'utf8'), 'logged-in')
 

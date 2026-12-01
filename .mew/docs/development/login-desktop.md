@@ -1,8 +1,8 @@
 ---
 title: "Browser login jobs"
-description: "Defines login-job URL selection and cleanup in the same Chrome H.264/WebRTC component, account profile, and nativeBrowser permission as the internal Browser. Covers host-browser sign-in, external agent approval, HTTP entry checks, job ownership, cleanup, and retired JPEG transport."
+description: "Defines host-browser and external agent sign-in, including Kimi region selection, approved URLs, job ownership, and cleanup. Covers the shared Chrome H.264/WebRTC component, account profile, nativeBrowser permission, HTTP entry checks, and retired JPEG transport."
 created: "2026-10-20"
-updated: "2026-11-26"
+updated: "2026-12-01"
 ---
 
 ## Agent sign-in
@@ -10,6 +10,8 @@ updated: "2026-11-26"
 The runtime registry chooses the user browser, host browser, ACP, or an interactive terminal for each method. See the [runtime matrix](../../../docs/configuration/agent-runtimes.md#model-and-permission-defaults-and-runtime-selection). User-browser approval uses the same CLI credential storage and can run without a host display. The host browser remains available for methods that require or explicitly allow it. [ADR 0221](../decisions/0221-agent-sign-in-in-user-browser.md) records the decision.
 
 `server/agent-auth-routes.ts` scopes each CLI job to its Mew account, workspace, project, agent tab, runtime, and method. It validates method and tab identifiers and serializes requests for the same job. Browser sign-in starts a fixed command in a hidden pane. The status endpoint returns only allowlisted HTTPS URLs and recognized one-time codes while the job runs. Status responses use `private, no-store`. For manual code entry, the matching registered method must still be running and show its authorization-code prompt. The code is sent directly to that pane. Mew stores the exit status, and the provider CLI stores its own credentials. Ending the job clears its status and closes its associated host viewer.
+
+For Kimi Code, each login method passes its region explicitly to the CLI. The selected region determines both the requested device code and the set of approval hosts Mew accepts.
 
 ## Shared host browser
 

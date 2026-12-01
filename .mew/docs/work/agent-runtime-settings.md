@@ -1,8 +1,8 @@
 ---
 title: "Agent runtime settings improvements"
-description: "Records the responsive settings layout, picker and update actions, provider sign-in recovery, and installation and removal checks for all nine AI runtimes."
+description: "Records the responsive settings layout, picker and update actions, provider sign-in recovery, Kimi login region selection, and installation and removal checks for all nine AI runtimes."
 created: "2026-11-17"
-updated: "2026-11-29"
+updated: "2026-12-01"
 ---
 
 # Agent runtime settings improvements
@@ -92,3 +92,9 @@ The local production build passed, including TypeScript. Lint completed with war
 The settings dialog used a fixed top offset, which left short tabs floating above the middle of tall screens. Runtime settings now open as a bottom sheet on phones and a centered dialog on wider screens. The header shows installation status across all three tabs. Overview groups connector and CLI details separately from the account and its actions. See the [runtime settings guide](../../../docs/configuration/agent-runtimes.md#installation-login-and-subscriptions).
 
 Local Chromium checks covered the 639px and 640px boundary, all three tabs at 360px and 1100px, and a long environment-variable form with visible Close and Save controls. Light and dark captures included the signed-out Claude screen. Account and runtime actions used mocked provider responses. All 12 focused browser and localization tests passed. The production build passed, including TypeScript, and lint completed with warnings. Documentation metadata passed. The link checker reported the same 38 unresolved links as before the change. Physical-device testing and deployment were outside this verification.
+
+## Kimi login region selection on 2026-12-01
+
+The `.com` login started Kimi Code 2.8.1 without a region flag. The CLI issued a `.ai` approval link, which Mew correctly filtered out for the selected method. The panel kept showing its preparation message. Both buttons now pass the selected region to the CLI. See the [runtime matrix](../../../docs/configuration/agent-runtimes.md#model-and-permission-defaults-and-runtime-selection).
+
+The regression test failed against the previous command and passed after the fix. All 56 focused tests passed, including checks for both regions, the host login command, and device-link parsing. The production build and type check passed. Lint completed with warnings. Documentation metadata passed, and the link checker reported the same 37 missing targets as before the change. Live approval with a mainland account remains unverified.

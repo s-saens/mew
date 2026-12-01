@@ -76,7 +76,7 @@ Mew preserves provider accounts, conversation history and launch settings. A cus
   | `antigravity` | Google's official `agy_acp_server.par` 1.1.1 | ACP Google OAuth in the server browser, Enterprise, API key, or Agent Platform | `MEW_AGENT_ANTIGRAVITY_ACP_CMD` · `MEW_AGENT_ANTIGRAVITY_ACP_ARGS` · `GEMINI_HOME` · `GEMINI_API_KEY` |
   | `codex` | Local `node_modules/.bin/codex-acp` (pinned version) → `codex` engine installed on the computer, credentials in `~/.codex` | User browser and device code via `codex login --device-auth`. Server-browser fallback uses `codex login` and the host loopback callback. | `MEW_AGENT_CODEX_CMD` · `MEW_AGENT_CODEX_ARGS` · `MEW_AGENT_CODEX_CLI_CMD` · `CODEX_PATH` · `NO_BROWSER` (default `1`) |
   | `hermes` | `hermes acp` — mew does not bundle it | `hermes acp --setup` | `MEW_AGENT_HERMES_CMD` · `MEW_AGENT_HERMES_ARGS` |
-  | `kimi` | `kimi acp` | User browser and device approval via `kimi login` (.com) or `kimi login --region global` (.ai) | `MEW_AGENT_KIMI_CMD` · `MEW_AGENT_KIMI_ARGS` |
+  | `kimi` | `kimi acp` | User browser and device approval via `kimi login --region mainland-cn` (.com) or `kimi login --region global` (.ai) | `MEW_AGENT_KIMI_CMD` · `MEW_AGENT_KIMI_ARGS` |
   | `openclaw` | `openclaw acp` | `openclaw onboard --tui` | `MEW_AGENT_OPENCLAW_CMD` · `MEW_AGENT_OPENCLAW_ARGS` |
   | `opencode` | `opencode acp` | `opencode auth login` | `MEW_AGENT_OPENCODE_CMD` · `MEW_AGENT_OPENCODE_ARGS` |
   | `cursor` | `agent acp` | User browser approval link via `agent login` (`NO_OPEN_BROWSER=1`) | `MEW_AGENT_CURSOR_CMD` · `MEW_AGENT_CURSOR_ARGS` |

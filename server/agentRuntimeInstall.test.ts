@@ -71,9 +71,6 @@ test('등록된 런타임은 표면별로 공식 CLI 또는 고정 ACP 인증 �
     assert.equal(runtimeLoginSpec('codex').surface, 'browser')
     assert.deepEqual(runtimeLoginSpec('codex').verificationHosts, ['auth.openai.com'])
     assert.deepEqual(runtimeLoginSpec('hermes').args, ['acp', '--setup'])
-    assert.deepEqual(runtimeLoginSpec('kimi').args, ['login'])
-    assert.deepEqual(runtimeLoginSpec('kimi', KIMI_GLOBAL_LOGIN_METHOD_ID).args, ['login', '--region', 'global'])
-    assert.equal(runtimeLoginSpec('kimi', KIMI_GLOBAL_LOGIN_METHOD_ID).surface, 'browser')
     assert.deepEqual(runtimeLoginSpec('openclaw').args, ['onboard', '--tui'])
     assert.deepEqual(runtimeLoginSpec('opencode').args, ['auth', 'login'])
     assert.deepEqual(runtimeLoginSpec('cursor').args, ['login'])
@@ -92,6 +89,19 @@ test('등록된 런타임은 표면별로 공식 CLI 또는 고정 ACP 인증 �
       if (value === undefined) delete process.env[key]
       else process.env[key] = value
     }
+  }
+})
+
+test('Kimi device login explicitly requests the region whose links the selected method accepts', () => {
+  for (const [method, region, host, otherHost] of [
+    [RUNTIME_LOGIN_METHOD_ID, 'mainland-cn', 'www.kimi.com', 'www.kimi.ai'],
+    [KIMI_GLOBAL_LOGIN_METHOD_ID, 'global', 'www.kimi.ai', 'www.kimi.com'],
+  ]) {
+    const spec = runtimeLoginSpec('kimi', method)
+    assert.deepEqual(spec.args, ['login', '--region', region])
+    assert.equal(spec.surface, 'browser')
+    assert.equal(spec.verificationHosts?.includes(host), true)
+    assert.equal(spec.verificationHosts?.includes(otherHost), false)
   }
 })
 
