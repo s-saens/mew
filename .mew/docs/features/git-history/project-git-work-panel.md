@@ -127,7 +127,7 @@ Clamp to mobile viewport bounds and ellipsize long names. Share hamburger backgr
 - The author field in commit history occupies only the width of the name, with a maximum width and ellipsis applied only to long names. The row's right padding is 8px.
 - Changed-file status marks (M, A, D, etc.) use the character width plus 4px padding on each side, without a fixed width. Reduce the gap between the checkbox and mark to 10px in the main list and 14px in the detail list, approximately 2/3 of the previous spacing.
 
-- The Changes title bar groups Discard, Commit, and AI Auto Commit next to the collapse chevron. The title field and commit buttons use a 28px height. The buttons have 14px icons, translated accessible names, and shared tooltips on desktop and mobile. Changes refresh automatically.
+- The Changes drawer bar groups Discard, Commit, and AI Auto Commit next to the collapse chevron without a visible title. Commit subjects use 13px text and metadata uses 12px text. The title field and commit buttons use a 28px height. The buttons have 14px icons, translated accessible names, and shared tooltips on desktop and mobile. Changes refresh automatically.
 - In a 36px top bar matching other panel tab bars, display the branch selector on the left and operation, account, and close buttons on the right, with the shared drag handle on desktop. Do not display a fixed Git icon or title.
 - Keep the top bar visible in detail, diff, loading, and no-repository states, with the body starting below it.
 - Provide the GitHub login button and connected account information to the left of the close button in the panel header, and do not provide child repository selection.
@@ -151,7 +151,7 @@ Clamp to mobile viewport bounds and ellipsize long names. Share hamburger backgr
 The X remains 28×28px with a 14px icon, shared tooltip, accessible name, and disabled processing state. Robot opens existing AI auto-commit without opening manual fields.
 - The composer opens at the bottom of the drawer and focuses the title. It defaults to about one-third of the space below the drawer controls, with a 128px minimum when space allows. It has 8px padding and 6px between controls. The description field uses the remaining height.
 - The composition area displays title and description fields and a 28×28px send button with a 14px paper airplane icon to the right of the title. Its background uses the terminal and agent body's `surface-deep` color, and its fields use the agent input's `surface` color. It follows light and dark themes, and its height can be adjusted by dragging its top border with a mouse or touch. Use the same border highlighting and 12px interaction area as the agent input, and also support arrow keys and Home/End.
-- The filter row shows selected files out of the total changed files between the Select All checkbox and search field. The title can truncate with an ellipsis in narrow drawers.
+- The filter row shows selected files out of the total changed files between the Select All checkbox and search field. The controls remain usable in narrow drawers.
 - Display commit time using only the largest applicable unit among minutes, hours, and days.
 - Removed the duplicate project root text and empty top bar.
 - The diff header filename is 10px (reduced by 4px from 14px), and a 28×28px document icon button on the same line opens the file in the current project. Use the existing file-opening flow to bring the editor to the front on mobile while preserving Git panel state. Disable the open button for deleted files.
@@ -181,6 +181,8 @@ The X remains 28×28px with a 14px icon, shared tooltip, accessible name, and di
 <!-- mew:implementation:end -->
 
 <!-- mew:validation:start -->
+
+- 2026-12-01: Increased commit row text and removed the drawer title. The Git panel Chromium test passed. The build was blocked by TypeScript errors in independently modified drawing/svg.ts. Documentation checks reported 37 existing missing links.
 
 - 2026-12-01: Chromium verified the Changes drawer's overlay, mouse and touch resizing, keyboard controls, and restoration of size, filter, selection, scroll position, and draft. The Git panel and AI Commit browser tests and 18 related unit tests passed. Reviewed desktop and mobile captures in light and dark themes. The local build passed with a chunk size warning, and targeted lint reported only existing warnings. The documentation check validated all descriptions and reported the same 37 missing links as before the change.
 

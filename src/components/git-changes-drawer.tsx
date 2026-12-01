@@ -113,7 +113,7 @@ export function GitChangesDrawer({ history, actions, children, loading, composer
               }}>
               <ArrowUpLeft width={14} height={14} aria-hidden="true" />
             </div>
-            <span className="min-w-0 flex-1 truncate text-xs font-semibold text-ink">{uiText('변경사항')}</span>
+            <span className="min-w-0 flex-1" aria-hidden="true" />
             {actions}
           </div>
           {children}

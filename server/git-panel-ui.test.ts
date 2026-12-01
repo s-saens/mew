@@ -183,7 +183,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       const dir = process.env.MEW_GIT_PANEL_SCREENSHOTS
       if (dir) { await fs.mkdir(dir, { recursive: true }); await page.screenshot({ path: path.join(dir, `${name}.png`) }) }
     }
-    await page.getByText('변경사항', { exact: true }).waitFor()
+    await page.getByRole('region', { name: '현재 변경사항', exact: true }).waitFor()
     assert.equal(await page.getByRole('heading', { name: '저장소 선택' }).count(), 0)
     assert.equal(await page.getByRole('button', { name: '새 Git 탭' }).count(), 0)
     assert.equal(await page.getByRole('button', { name: '저장소 목록' }).count(), 0)
@@ -212,6 +212,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     const changes = page.locator('[data-git-scroll="changes"]')
     const history = page.locator('[data-git-scroll="history"]')
     const graphRows = history.locator('[data-git-commit]')
+    assert.equal(await graphRows.first().locator('span').first().evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).fontSize), '13px')
+    assert.equal(await page.getByText('변경사항', { exact: true }).count(), 0)
     const firstGraph = graphRows.nth(0).locator('..').locator('svg').first()
     const branchGraph = graphRows.nth(1).locator('..').locator('svg').first()
     assert.equal(await firstGraph.locator('path').count(), 1, 'a branch tip has no phantom incoming line')
@@ -717,7 +719,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await page.evaluate('window.fixture.setNext(v=>v+1); window.fixture.setPrevious(v=>v+1)')
     assert.equal(await panel().getByRole('tab').count(), 0, 'next/previous cannot reopen an old child repository')
     await page.reload()
-    await page.getByText('변경사항', { exact: true }).waitFor()
+    await page.getByRole('region', { name: '현재 변경사항', exact: true }).waitFor()
     assert.equal(await composer.count(), 0, 'reload starts with the composer hidden')
     await page.getByRole('button', { name: '커밋', exact: true }).click()
     await page.getByLabel('커밋 제목', { exact: true }).waitFor()
@@ -943,11 +945,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await pick('Git 닫기')
     await panel().waitFor({ state: 'hidden' })
     await pick('Git 열기')
-    assert.equal(await page.getByText('변경사항', { exact: true }).count(), 0)
+    assert.equal(await page.getByRole('region', { name: '현재 변경사항', exact: true }).count(), 0)
     assert.ok(reads.every(raw => ['/api/git/repository', '/api/git-connections/github'].includes(new URL(raw, 'http://fixture').pathname)), 'non-Git project never falls back to child or parent repositories')
     repositoryExists = true
     await pick('새로고침')
-    await page.getByText('변경사항', { exact: true }).waitFor()
+    await page.getByRole('region', { name: '현재 변경사항', exact: true }).waitFor()
     await changesHeader.getByRole('button', { name: '커밋', exact: true }).click()
     await page.getByLabel('커밋 제목', { exact: true }).fill('Send selected files')
     await page.getByLabel('커밋 설명', { exact: true }).fill('Commit from the title row')
