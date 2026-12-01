@@ -11,10 +11,9 @@ type Job = GitHubLoginJob & { deviceCode?: string; timer?: NodeJS.Timeout; deadl
 /** Jobs and durable credentials both belong to the Mew account, never the OS account. */
 export class GitHubAuth {
   private jobs = new Map<string, Job>()
-  private closeBrowser: (owner: string, job: string) => Promise<void>
   private provider: GitProvider
   private connections: GitConnections
-  constructor(closeBrowser: (owner: string, job: string) => Promise<void>, provider: GitProvider = gitProvider(), connections: GitConnections = gitConnections) { this.closeBrowser = closeBrowser; this.provider = provider; this.connections = connections }
+  constructor(provider: GitProvider = gitProvider(), connections: GitConnections = gitConnections) { this.provider = provider; this.connections = connections }
   async status(owner: string): Promise<GitHubAuthStatus> {
     const record = await this.connections.resolve(owner, this.provider.id, this.provider.host, this.provider.refresh)
     const job = this.jobs.get(owner)
@@ -36,7 +35,7 @@ export class GitHubAuth {
       if (!this.active(owner, job)) return
       Object.assign(job, { state: 'waiting', code: device.code, deviceCode: device.deviceCode, deadline: Date.now() + device.expiresIn * 1000, interval: device.interval * 1000 })
       this.schedule(owner, job)
-    } catch { this.finish(owner, job, 'failed', 'GitHub 승인을 시작하지 못했습니다. 앱 설정과 연결을 확인하세요.') }
+    } catch { this.finish(job, 'failed', 'GitHub 승인을 시작하지 못했습니다. 앱 설정과 연결을 확인하세요.') }
   }
   private schedule(owner: string, job: Job) {
     job.timer = setTimeout(() => { void this.poll(owner, job) }, Math.min(job.interval, Math.max(0, job.deadline - Date.now())))
@@ -44,7 +43,7 @@ export class GitHubAuth {
   }
   private async poll(owner: string, job: Job) {
     if (!this.active(owner, job)) return
-    if (Date.now() >= job.deadline) { this.finish(owner, job, 'failed', '로그인 시간이 만료되었습니다. 다시 시도하세요.'); return }
+    if (Date.now() >= job.deadline) { this.finish(job, 'failed', '로그인 시간이 만료되었습니다. 다시 시도하세요.'); return }
     try {
       const token = await this.provider.poll(job.deviceCode!)
       if (!this.active(owner, job)) return
@@ -52,22 +51,17 @@ export class GitHubAuth {
       job.state = 'configuring'; job.code = null
       const account = await this.provider.identify(token.accessToken)
       if (!this.active(owner, job)) return
-      if (Date.now() >= job.deadline) { this.finish(owner, job, 'failed', '로그인 시간이 만료되었습니다. 다시 시도하세요.'); return }
+      if (Date.now() >= job.deadline) { this.finish(job, 'failed', '로그인 시간이 만료되었습니다. 다시 시도하세요.'); return }
       this.connections.set(owner, { provider: this.provider.id, host: this.provider.host, ...account, accessToken: token.accessToken, expiresAt: token.expiresAt, refreshToken: token.refreshToken, refreshExpiresAt: token.refreshExpiresAt })
-      this.finish(owner, job, 'complete')
-    } catch { this.finish(owner, job, 'failed', 'GitHub 로그인이 취소되었거나 실패했습니다. 다시 로그인하세요.') }
+      this.finish(job, 'complete')
+    } catch { this.finish(job, 'failed', 'GitHub 로그인이 취소되었거나 실패했습니다. 다시 로그인하세요.') }
   }
-  stop(owner: string, id: string) { this.finish(owner, this.owned(owner, id), 'cancelled') }
+  stop(owner: string, id: string) { this.finish(this.owned(owner, id), 'cancelled') }
   disconnect(owner: string) {
     const job = this.jobs.get(owner)
-    if (job) this.finish(owner, job, 'cancelled')
+    if (job) this.finish(job, 'cancelled')
     this.jobs.delete(owner)
     this.connections.remove(owner, this.provider.id, this.provider.host)
-  }
-  browserJob(owner: string, id: string): string {
-    const job = this.owned(owner, id)
-    if (job.state !== 'waiting' || !job.code) throw new GitHubAuthError('승인 코드를 준비 중이거나 로그인이 종료되었습니다.', 409)
-    return `github-${job.id}`
   }
   private owned(owner: string, id: string) {
     const job = this.jobs.get(owner)
@@ -77,14 +71,13 @@ export class GitHubAuth {
   private active(owner: string, job: Job): boolean {
     if (!githubLoginPending(job)) return false
     if ((getUser(owner)?.createdAt ?? null) === job.accountCreatedAt) return true
-    this.finish(owner, job, 'cancelled')
+    this.finish(job, 'cancelled')
     return false
   }
-  private finish(owner: string, job: Job, state: GitHubLoginJob['state'], error: string | null = null) {
+  private finish(job: Job, state: GitHubLoginJob['state'], error: string | null = null) {
     if (!githubLoginPending(job)) return
     clearTimeout(job.timer)
     Object.assign(job, { state, error, code: null, deviceCode: undefined })
-    void this.closeBrowser(owner, `github-${job.id}`).catch(() => {})
   }
   private snapshot(job: Job): GitHubLoginJob { return { id: job.id, state: job.state, code: job.code, error: job.error } }
 }

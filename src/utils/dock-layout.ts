@@ -1,4 +1,4 @@
-export type DockKind = 'editor' | 'agent' | 'terminal' | 'git' | 'memo' | 'tasks' | 'debugger' | 'browser'
+export type DockKind = 'editor' | 'agent' | 'terminal' | 'git' | 'memo' | 'tasks' | 'debugger'
 export type DockSide = 'left' | 'right' | 'top' | 'bottom'
 export type DockNode = { id: string } | { axis: 'row' | 'col'; ratio: number; first: DockNode; second: DockNode }
 export type DockGroup = { id: string; kind: DockKind }
@@ -77,9 +77,9 @@ export function dockRects(tree: DockNode | null, rect: DockRect, result: Record<
 export function normalizeDock(value: unknown): DockState {
   if (!value || typeof value !== 'object' || (value as DockState).version !== 1) return emptyDock()
   const raw = value as DockState, seen = new Set<string>()
-  const groups = Array.isArray(raw.groups) ? raw.groups.filter((g) => g && typeof g.id === 'string' && g.id.length < 300 && ['editor', 'agent', 'terminal', 'git', 'memo', 'debugger', 'browser'].includes(g.kind) && !seen.has(g.id) && !!seen.add(g.id)).slice(0, 64) : []
-  const retired = new Set((Array.isArray(raw.groups) ? raw.groups : []).filter(group => group && typeof group.id === 'string' && ['features', 'tasks'].includes(group.kind as string)).map(group => group.id))
-  retired.add('features'); retired.add('tasks')
+  const groups = Array.isArray(raw.groups) ? raw.groups.filter((g) => g && typeof g.id === 'string' && g.id.length < 300 && ['editor', 'agent', 'terminal', 'git', 'memo', 'debugger'].includes(g.kind) && !seen.has(g.id) && !!seen.add(g.id)).slice(0, 64) : []
+  const retired = new Set((Array.isArray(raw.groups) ? raw.groups : []).filter(group => group && typeof group.id === 'string' && ['features', 'tasks', 'browser'].includes(group.kind as string)).map(group => group.id))
+  retired.add('features'); retired.add('tasks'); retired.add('browser')
   const used = new Set<string>()
   const walk = (node: DockNode | null, depth = 0): DockNode | null => {
     if (!node || typeof node !== 'object' || depth > 32) return null

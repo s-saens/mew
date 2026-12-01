@@ -1,10 +1,12 @@
 ---
 title: "0221 — Open agent authorization in the user's browser"
-description: "Chooses provider-supported user-browser approval for Codex, Claude, Kimi Code, and Cursor. Retains host callbacks and interactive terminals where required, and defines the shared job and authentication boundaries."
+description: "Chooses provider-supported user-browser approval for Codex, Claude, Kimi Code, and Cursor. Retains host callbacks and interactive terminals where required, and defines the shared job and authentication boundaries. Links the superseding project-app tab decision."
 created: "2026-11-26"
-updated: "2026-11-26"
+updated: "2026-12-01"
 status: accepted
 ---
+
+> **2026-12-01 update.** [ADR 0230](0230-project-app-tabs.md) records the current project-app tab and provider sign-in decisions. The following record describes the earlier decision.
 
 ## Context
 

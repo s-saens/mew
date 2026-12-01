@@ -1,3 +1,5 @@
+import { PORT_PREVIEW_API, previewRemotePath } from './port-preview.ts'
+
 export const REMOTE_PROTOCOL = 1
 export const REMOTE_TOKEN_CLOCK_TOLERANCE = 2
 export const REMOTE_REQUEST_HEADERS = ['accept', 'content-type', 'range', 'if-match', 'if-none-match', 'if-range', 'x-mew-task-owner', 'x-mew-git-owner', 'x-mew-git-workspace', 'x-mew-debug-workspace'] as const
@@ -8,13 +10,13 @@ export type RemoteNetworkStatus = { state: 'checking' | 'ready' | 'blocked' | 'u
 export type RemoteConnectivityStatus = { gathering: 'new' | 'gathering' | 'complete'; host: number; srflx: number; public4: number; ipv6: number; mapping?: string }
 export type RemoteStatus = { enabled: boolean; state: 'disabled' | 'connecting' | 'online' | 'offline' | 'registering' | 'error'; url?: string; username?: string; deviceName?: string; dashboardUrl?: string; addressError?: string; registrationUrl?: string; expiresAt?: number; error?: string; network?: RemoteNetworkStatus; connectivity?: RemoteConnectivityStatus }
 export type RemoteFrame =
-  | { type: 'request'; id: string; method: string; path: string; headers: Record<string, string>; body?: string; responseWindow?: number; flowControl?: RemoteFlowControl }
+  | { type: 'request'; capability?: 'port-preview'; id: string; method: string; path: string; headers: Record<string, string>; body?: string; responseWindow?: number; flowControl?: RemoteFlowControl }
   | { type: 'response'; id: string; status: number; headers: Record<string, string>; responseWindow?: number; flowControl?: RemoteFlowControl }
   | { type: 'chunk'; id: string; data: string }
   | { type: 'end'; id: string }
   | { type: 'cancel'; id: string }
   | { type: 'credit'; id: string; count?: number }
-  | { type: 'socket'; id: string; path: string; protocols?: string[]; flowControl?: RemoteFlowControl }
+  | { type: 'socket'; capability?: 'port-preview'; id: string; path: string; protocols?: string[]; flowControl?: RemoteFlowControl }
   | { type: 'open'; id: string; protocol?: string; flowControl?: RemoteFlowControl }
   | { type: 'message'; id: string; data: string; binary: boolean; sequence?: number; final?: boolean }
   | { type: 'close'; id: string; code?: number }
@@ -23,12 +25,22 @@ export function publicShareRequest(method: string, path: string): boolean {
   const pathname = path.split('?')[0]
   return ['GET', 'HEAD'].includes(method) && /^\/api\/public-shares\/[fd]\/[A-Za-z0-9_-]{43}(?:\/(?:tree|file|raw))?$/.test(pathname)
 }
-export function remotePath(path: unknown, socket = false): path is string {
+const blockedPreviewHeaders = new Set(['cookie', 'set-cookie', 'host', 'origin', 'referer', 'connection', 'upgrade', 'content-length', 'transfer-encoding', 'te', 'trailers', 'trailer', 'keep-alive', 'forwarded', 'clear-site-data', 'content-security-policy', 'service-worker-allowed'])
+
+export function previewHeaderAllowed(name: string): boolean {
+  return /^[a-z0-9!#$%&'*+.^_`|~-]+$/i.test(name)
+    && !blockedPreviewHeaders.has(name.toLowerCase())
+    && !/^(?:x-mew-|x-forwarded-|proxy-|sec-)/i.test(name)
+}
+
+export function remotePath(path: unknown, socket = false, capability?: 'port-preview'): path is string {
+  if (capability !== undefined) return capability === 'port-preview' && previewRemotePath(path, socket)
   if (typeof path !== 'string' || path.length > 8192 || /[\r\n\\#]/.test(path) || /%(?:00|0d|0a)/i.test(path) || /%(?:2f|5c)/i.test(path.split('?')[0])) return false
   const url = new URL(path, 'https://mew.invalid')
   if (url.origin !== 'https://mew.invalid' || !path.startsWith('/api/') || url.pathname !== path.split('?')[0]) return false
-  if (url.pathname === '/api/port-preview' || url.pathname.startsWith('/api/port-preview/')) return false
-  if (socket) return ['/api/tmux/ws', '/api/agent/ws', '/api/presence', '/api/live/ws', '/api/collab', '/api/db/ws', '/api/browser-desktop/ws', '/api/dom-browser/ws'].includes(url.pathname)
+  if (url.pathname === PORT_PREVIEW_API || url.pathname.startsWith(PORT_PREVIEW_API + '/')) return !socket && url.pathname === PORT_PREVIEW_API + '/session'
+  if (url.pathname.startsWith('/api/browser-desktop/') || url.pathname.startsWith('/api/dom-browser/')) return false
+  if (socket) return ['/api/tmux/ws', '/api/agent/ws', '/api/presence', '/api/live/ws', '/api/collab', '/api/db/ws'].includes(url.pathname)
   return (!url.pathname.startsWith('/api/remote-access') || url.pathname === '/api/remote-access/members' || url.pathname === '/api/remote-access') && (!url.pathname.startsWith('/api/auth/') || ['/api/auth/me', '/api/auth/login', '/api/auth/logout', '/api/auth/change-password', '/api/auth/profile', '/api/auth/remote-device', '/api/auth/mewlink', '/api/auth/mewlink/request', '/api/auth/mewlink/login', '/api/auth/mewlink/link'].includes(url.pathname))
 }
 export function parseRemoteFrame(raw: string): RemoteFrame {
@@ -36,14 +48,14 @@ export function parseRemoteFrame(raw: string): RemoteFrame {
   const value = JSON.parse(raw) as RemoteFrame
   if (!value || typeof value !== 'object' || typeof value.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(value.id)) throw new Error('invalid-frame')
   if (!['request', 'response', 'chunk', 'end', 'cancel', 'credit', 'socket', 'open', 'message', 'close', 'error'].includes(value.type)) throw new Error('invalid-frame')
-  if (value.type === 'request' && (!remotePath(value.path, false) || 'capability' in value || !['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(value.method) || !value.headers || typeof value.headers !== 'object' || Array.isArray(value.headers) || Object.values(value.headers).some(v => typeof v !== 'string' || v.length > 8192 || /[\r\n]/.test(v)) || (value.body !== undefined && typeof value.body !== 'string'))) throw new Error('invalid-request')
+  if (value.type === 'request' && (!remotePath(value.path, false, value.capability) || !(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(value.method) || (value.capability === 'port-preview' && value.method === 'OPTIONS')) || !value.headers || typeof value.headers !== 'object' || Array.isArray(value.headers) || Object.values(value.headers).some(v => typeof v !== 'string' || v.length > 8192 || /[\r\n]/.test(v)) || (value.body !== undefined && typeof value.body !== 'string'))) throw new Error('invalid-request')
   if ((value.type === 'request' || value.type === 'response') && value.responseWindow !== undefined && (!Number.isSafeInteger(value.responseWindow) || value.responseWindow < 1 || value.responseWindow > REMOTE_LIMITS.responseWindow)) throw new Error('invalid-response-window')
   if (['request', 'response', 'socket', 'open'].includes(value.type) && 'flowControl' in value && value.flowControl !== undefined) {
     const flow = value.flowControl as RemoteFlowControl
     if (!flow || typeof flow !== 'object' || Array.isArray(flow) || flow.version !== 1 || !Number.isSafeInteger(flow.maxWindow) || flow.maxWindow < REMOTE_LIMITS.responseWindow || flow.maxWindow > REMOTE_FLOW_CONTROL.maxWindow || (flow.separateStreams !== undefined && flow.separateStreams !== true)) throw new Error('invalid-flow-control')
   }
   if (value.type === 'credit' && value.count !== undefined && (!Number.isSafeInteger(value.count) || value.count < 1 || value.count > REMOTE_FLOW_CONTROL.maxWindow)) throw new Error('invalid-credit')
-  if (value.type === 'socket' && ('capability' in value || !remotePath(value.path, true))) throw new Error('invalid-socket')
+  if (value.type === 'socket' && !remotePath(value.path, true, value.capability)) throw new Error('invalid-socket')
   if (value.type === 'socket' && value.protocols !== undefined && (!Array.isArray(value.protocols) || value.protocols.length > 16 || new Set(value.protocols).size !== value.protocols.length || value.protocols.some(protocol => typeof protocol !== 'string' || protocol.length > 256 || !/^[!#$%&'*+\-.^_`|~\w]+$/.test(protocol)))) throw new Error('invalid-protocols')
   if (value.type === 'open' && value.protocol !== undefined && (typeof value.protocol !== 'string' || value.protocol.length > 256 || value.protocol !== '' && !/^[!#$%&'*+\-.^_`|~\w]+$/.test(value.protocol))) throw new Error('invalid-protocol')
   if ((value.type === 'chunk' || value.type === 'message') && (typeof value.data !== 'string' || value.data.length > Math.ceil(REMOTE_LIMITS.chunk / 3) * 4 || value.data.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(value.data))) throw new Error('invalid-chunk')

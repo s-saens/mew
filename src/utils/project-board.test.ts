@@ -113,22 +113,12 @@ test('closing a focused panel selects a remaining view and never changes its pro
 })
 
 
-test('remote tools retain independent geometry while project focus and restoration remain project scoped', () => {
-  const tool: ProjectBoardPanel = { id: 'remote-tool:browser', projectPath: 'remote-tool:browser', workingRoot: 'remote-tool:browser', tool: 'browser' }
-  let state = projectBoardReducer(initial(), { type: 'add', panel: tool, availableWidth: 1000 })
-  assert.equal(state.activePanelId, 'a')
-  assert.equal(projectBoardReducer(state, { type: 'add', panel: tool }), state)
-  state = projectBoardReducer(state, { type: 'move', panelId: tool.id, destination: { type: 'row', columnId: state.columns[0].id, index: 0 } })
-  assert.equal(state.activePanelId, 'a')
-  assert.deepEqual(normalizeProjectBoard(state), state)
-  state = projectBoardReducer(state, { type: 'remove', panelId: 'a' })
-  assert.equal(state.activePanelId, null)
-  assert.equal(state.panels[0].tool, 'browser')
-})
-
-test('retired desktop panels are discarded from saved layouts', () => {
-  const saved = { version: 1, panels: [{ id: 'remote-tool:desktop', projectPath: 'remote-tool:desktop', tool: 'desktop' }, { id: 'project', projectPath: '/project' }], columns: [{ id: 'one', rows: [{ panelId: 'remote-tool:desktop' }, { panelId: 'project' }] }], activePanelId: 'remote-tool:desktop' }
+test('restoring a board discards retired browser and desktop panels and focuses a project', () => {
+  const tools = ['browser', 'desktop'].map(tool => ({ id: 'remote-tool:' + tool, projectPath: 'remote-tool:' + tool, tool }))
+  const panels = [...tools, panel('project')]
+  const saved = { version: 1, panels, columns: [{ id: 'one', rows: panels.map(item => ({ panelId: item.id })) }], activePanelId: tools[0].id }
   const restored = normalizeProjectBoard(saved)
-  assert.deepEqual(restored.panels.map(panel => panel.id), ['project'])
-  assert.ok(restored.columns.every(column => column.rows.every(row => row.panelId !== 'remote-tool:desktop')))
+  assert.deepEqual(restored.panels, [panel('project')])
+  assert.deepEqual(restored.columns[0].rows, [{ panelId: 'project', weight: 1 }])
+  assert.equal(restored.activePanelId, 'project')
 })

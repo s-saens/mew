@@ -68,7 +68,10 @@ export function capabilitiesFor(auth: RequestAuth): Capabilities {
   }
   return values
 }
-export function canUse(auth: RequestAuth, feature: Feature): boolean { try { return capabilitiesFor(auth)[feature] } catch { return false } }
+export function canUse(auth: RequestAuth, feature: Feature | 'nativeBrowser'): boolean {
+  if (feature === 'nativeBrowser') return false
+  try { return capabilitiesFor(auth)[feature] } catch { return false }
+}
 export function setFeature(subject: string, feature: Feature, enabled: boolean | null) {
   if (!FEATURES.includes(feature) || (enabled !== null && typeof enabled !== 'boolean')) throw new Error('올바른 기능 권한을 선택하세요')
   if (subject === 'guest' && !GUEST_FEATURES.includes(feature)) throw new Error('이 기능은 로그인 계정만 사용할 수 있습니다')

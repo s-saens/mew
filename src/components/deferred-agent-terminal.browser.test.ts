@@ -22,15 +22,14 @@ test('a closed agent terminal avoids xterm and a canceled download cannot attach
           import React from ${JSON.stringify(import.meta.resolve('react'))};
           import {createRoot} from ${JSON.stringify(import.meta.resolve('react-dom/client'))};
           import {DeferredAgentTerminal} from ${JSON.stringify(terminal)};
-          import {BrowserContext,useWorkspaceBrowser} from ${JSON.stringify(new URL('../workspace/workspace-browser-context.ts', import.meta.url).pathname)};
           const root=createRoot(document.getElementById('root'));
-          window.sockets=[];window.browserUrls=[];
+          window.sockets=[];window.browserUrls=[];window.open=url=>window.browserUrls.push(url);
           const socketFactory=url=>{
             const socket={url,readyState:1,sent:[],send(raw){this.sent.push(JSON.parse(raw))},close(){this.readyState=3;this.onclose?.()}};
             window.sockets.push(socket);queueMicrotask(()=>socket.onopen?.());return socket;
           };
-          function Fixture({session}){const browser=useWorkspaceBrowser();return <div style={{width:700,height:400}}>{session && <DeferredAgentTerminal key={session} sessionName={session} socketFactory={socketFactory} onBrowserOpen={browser}/>}</div>}
-          window.show=session=>root.render(<BrowserContext.Provider value={url=>window.browserUrls.push(url)}><Fixture session={session}/></BrowserContext.Provider>);
+          function Fixture({session}){return <div style={{width:700,height:400}}>{session && <DeferredAgentTerminal key={session} sessionName={session} socketFactory={socketFactory}/>}</div>}
+          window.show=session=>root.render(<Fixture session={session}/>);
           window.show(null);`
       },
     }],
@@ -90,7 +89,7 @@ test('a closed agent terminal avoids xterm and a canceled download cannot attach
     socket.onmessage({ data: '\0' + JSON.stringify({ type: 'browser-open', url: 'http://localhost:4321/callback?code=fixture' }) })
     socket.onmessage({ data: '\0' + JSON.stringify({ type: 'browser-open', url: 'file:///etc/passwd' }) })
   })
-  assert.deepEqual(await page.evaluate(() => (window as any).browserUrls), ['http://localhost:4321/callback?code=fixture'])
+  assert.deepEqual(await page.evaluate(() => (window as any).browserUrls), [], 'terminal control frames cannot open a browser window')
   const composer = page.locator('textarea:not(.xterm-helper-textarea)')
   await composer.fill('echo current')
   await composer.press('Control+Enter')

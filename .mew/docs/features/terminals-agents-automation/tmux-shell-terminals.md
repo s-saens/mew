@@ -4,7 +4,7 @@ parent: "mew-agents"
 title: "Shell terminals and multiplexers"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-12"
+updated: "2026-12-01"
 status_hash: "b19a2771f0bfb2f727bc14539350c69b524d222b67a2322b322f359fefd6a804"
 files: ["src/components/AgentPanel.tsx", "src/components/TerminalPicker.tsx", "src/components/TermButtonBar.tsx", "src/components/CommandButtonMenu.tsx", "server/termButtons.ts", "packages/tmux-term/src/TmuxTerminal.tsx", "packages/tmux-term/src/server/tmuxWs.ts", "packages/tmux-term/src/server/direct-terminal.ts", "server/agentTerminal.ts"]
 commits: []
@@ -43,7 +43,7 @@ description: "Per-project shell, tmux, Zellij, and GNU Screen tabs: backend sele
 
 - The `+` picker and an empty terminal panel show the available terminal types; keyboard new-tab shortcuts open the same picker. Number keys select available entries. `GET /api/terminal-backends` reports executable availability, and unavailable options cannot be selected. Existing tmux tabs keep their runtime and session path. The selected runtime is shared with account tab metadata under the [account tab contract](../../development/account-tabs.md).
 
-- On Linux/WSL, newly created account-owned shell sessions receive a `BROWSER` helper and a private per-session Unix socket. The helper forwards validated HTTP(S) requests to one connected terminal viewer belonging to the same account and currently authorized for Terminal and Browser. The Browser's normal navigation guards apply; no viewer or rejected URL makes the helper fail. Requests are not retained in terminal replay. Existing shells and multiplexer sessions retained across server restart require a new session for a current bridge. Native Windows is not supported. Host Chrome reaches localhost callbacks in its own network namespace; remote or container commands may require forwarding. See [Browser desktop](../../development/browser-desktop.md) and [ADR 0184](../../decisions/0184-terminal-browser-requests.md).
+- Selecting a loopback link in terminal output opens the running app on the viewing device through the workspace app preview. Shells start with their normal environment. [Project app tabs](../../development/app-preview.md).
 
 - The default shell is a server-owned PTY using `$SHELL` or `/bin/sh` on POSIX and the default command interpreter on Windows. It survives browser disconnection while the server remains running but ends with the server. Zellij and GNU Screen attach to named sessions and can reconnect after a server restart; their executables must be installed. Their server-owned PTY and the default shell replay up to 256 Ki UTF-16 code units of recent raw terminal output on reconnection; a truncated control sequence or alternate-screen state may not restore exactly. Closing the tab terminates its session; closing the panel or browser does not. Existing tmux uses its existing backend, including psmux on native Windows. See [ADR 0170](../../decisions/0170-terminal-backends.md) and the [OS execution contract](../../development/windows-native.md).
 

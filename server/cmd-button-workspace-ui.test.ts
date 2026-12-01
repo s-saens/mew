@@ -12,10 +12,10 @@ test('root command menus pin reads, execution, editing and ordering while only t
 import React from 'react';import {createRoot} from 'react-dom/client';
 import {I18nProvider} from '${root}/src/i18n.tsx';
 import {CommandButtonMenu} from '${root}/src/components/CommandButtonMenu.tsx';
-import {BrowserContext} from '${root}/src/workspace/workspace-browser-context.ts';
+import {ProjectPreviewContext} from '${root}/src/workspace/project-preview-context.ts';
 window.browserRequests=[];
 localStorage.setItem('mew:locale','ko');
-createRoot(document.getElementById('root')).render(<BrowserContext.Provider value={url=>window.browserRequests.push(url)}><I18nProvider>
+createRoot(document.getElementById('root')).render(<ProjectPreviewContext.Provider value={url=>window.browserRequests.push(url)}><I18nProvider>
   <CommandButtonMenu project=".workspace" workspacePath="/workspace/a" title="A 명령"/>
   <CommandButtonMenu project=".workspace" workspacePath="/workspace/b" title="B 명령" shortcutEnabled={false}/>
   <div id="project-scroll" style={{position:'fixed',top:80,bottom:8,left:12,width:300,overflowY:'auto'}}>
@@ -23,7 +23,7 @@ createRoot(document.getElementById('root')).render(<BrowserContext.Provider valu
     <CommandButtonMenu project=".workspace" workspacePath="/workspace/c" title="C 명령" shortcutEnabled={false}/>
     <div style={{height:200}}/>
   </div>
-</I18nProvider></BrowserContext.Provider>);`
+</I18nProvider></ProjectPreviewContext.Provider>);`
   const bundle = await build({ input: 'virtual:command-scopes.tsx', write: false, platform: 'browser', onwarn(warning, warn) { if (warning.code !== 'MODULE_LEVEL_DIRECTIVE') warn(warning) }, output: { format: 'iife', codeSplitting: false }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
     name: 'command-scopes-fixture',
     resolveId(id) {
@@ -110,7 +110,7 @@ createRoot(document.getElementById('root')).render(<BrowserContext.Provider valu
   assert.deepEqual(deliveryRoots, ['/workspace/b', '/workspace/b'], 'an inactive row finds files in its own workspace')
   deliveryRoots.length = 0
   assert.equal(requests.at(-1)?.workspacePath, '/workspace/b')
-  await menu.getByRole('button', { name: '웹 미리보기 · Build · http://localhost:4321/', exact: true }).click()
+  await menu.getByRole('button', { name: '새 탭에서 앱 열기 · Build · http://localhost:4321/', exact: true }).click()
   assert.deepEqual(await page.locator('#root').evaluate(el => (el.ownerDocument.defaultView as unknown as { browserRequests: string[] }).browserRequests), ['http://localhost:4321/'])
   previewActive = false
   const reopenedFiles = page.waitForResponse(response => new URL(response.url()).pathname === '/api/project-actions/available-artifacts')

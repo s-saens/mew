@@ -1,13 +1,15 @@
 ---
 title: "Route terminal browser requests to the host Browser"
-description: "Accepts account-scoped, ephemeral terminal browser requests through a private local bridge and the existing authorized host Browser, including callback and session limits."
+description: "Accepts account-scoped, ephemeral terminal browser requests through a private local bridge and the existing authorized host Browser, including callback and session limits. Links the superseding project-app tab decision."
 created: "2026-11-17"
-updated: "2026-11-17"
+updated: "2026-12-01"
 ---
+
+> **2026-12-01 update.** [ADR 0230](0230-project-app-tabs.md) records the current project-app tab and provider sign-in decisions. The following record describes the earlier decision.
 
 ## Status
 
-Accepted. Extends [ADR 0170](0170-terminal-backends.md) and uses the Browser in [ADR 0150](0150-shared-browser-login.md).
+Superseded by [ADR 0230](0230-project-app-tabs.md). Extends [ADR 0170](0170-terminal-backends.md) and uses the Browser in [ADR 0150](0150-shared-browser-login.md).
 
 ## Context
 

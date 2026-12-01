@@ -1,10 +1,9 @@
 import './config.ts'
 import { watchSocketAccess } from './access-socket.ts' // 반드시 첫 줄 — 설정 파일을 다른 모듈보다 먼저 읽는다
 import { webSocketOriginAllowed } from './websocket-origin.ts'
-import { attachBrowserDesktopWebSocket } from './browser-desktop.ts'
-import { attachDomBrowserWebSocket } from './dom-browser.ts'
 import type { ViteDevServer } from 'vite'
 import express from 'express'
+import { attachPortPreviewWebSocket, createPortPreviewMiddleware } from './port-preview.ts'
 import { createApiApp } from './api.ts'
 import { createAuthRouter, checkOrigin } from './authRoutes.ts'
 import { attachAuthContext, resolveAuth, authorizeTmux, authorizeCollab, authorizeFeature, authorizeDatabase } from './reqAuth.ts'
@@ -28,6 +27,7 @@ export function configureDocsServer(server: ViteDevServer): void {
   // 미들웨어로 낱개 등록하지 않고 하나의 Express 앱으로 묶어 mount한다.
   const app = express()
   app.use(workspaceSearchPolicy)
+  app.use(createPortPreviewMiddleware())
   app.use(checkOrigin)
   app.use('/api/auth', createAuthRouter())
   app.use('/api', attachAuthContext, createApiApp())
@@ -35,14 +35,15 @@ export function configureDocsServer(server: ViteDevServer): void {
   // httpServer는 미들웨어 모드(server.middlewares만 쓰는 임베딩)에선 null일 수 있음.
   // destroyUnknownUpgrades는 쓰지 않는다 — vite 자신의 HMR 업그레이드까지 끊어버리기 때문.
   if (server.httpServer) {
-    attachTmuxWebSocket(server.httpServer, { cwd: WORKSPACE_ROOT, authorize: authorizeTmux, browserAccount: req => authorizeFeature('nativeBrowser')(req) ? resolveAuth(req).email : null, originAllowed: webSocketOriginAllowed, onConnection: (ws, req) => watchSocketAccess(ws, req, authorizeTmux) })
+    attachPortPreviewWebSocket(server.httpServer)
+    attachTmuxWebSocket(server.httpServer, { cwd: WORKSPACE_ROOT, authorize: authorizeTmux, originAllowed: webSocketOriginAllowed, onConnection: (ws, req) => watchSocketAccess(ws, req, authorizeTmux) })
     attachPresenceWebSocket(server.httpServer, { getAuth: resolveAuth })
     attachLiveWebSocket(server.httpServer, createLiveSource)
     attachCollabWebSocket(server.httpServer, { authorize: authorizeCollab })
     attachDbWebSocket(server.httpServer, { authorize: authorizeFeature('database'), authorizeProject: authorizeDatabase })
     attachAgentWebSocket(server.httpServer, { authorize: authorizeFeature('agent') })
-    attachDomBrowserWebSocket(server.httpServer)
-    attachBrowserDesktopWebSocket(server.httpServer)
+
+
     // 지난 실행이 SIGKILL로 끊겼다면 그때 남은 에이전트 자식이 아직 램을 물고 있다
     reapOrphanAgents()
     startAgentScheduledPrompts()

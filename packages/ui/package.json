@@ -14,6 +14,7 @@
     "./browser-storage-scope": "./src/browser-storage-scope.ts",
     "./virtual-keyboard": "./src/virtual-keyboard.ts",
     "./input-focus": "./src/input-focus.ts",
+    "./dialog-frame": "./src/dialog-frame.tsx",
     "./hover-tip-layer": "./src/HoverTipLayer.tsx",
     "./overlay-dismiss": "./src/useOverlayDismiss.ts",
     "./loading-indicator": "./src/loading-indicator.tsx",

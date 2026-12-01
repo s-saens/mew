@@ -143,7 +143,7 @@ test('guest or unavailable comments, other inputs, hidden views, and exclusive s
   try {
     assert.equal(press(view.input).defaultPrevented, false)
     enabled = true
-    for (const attribute of ['inert', 'hidden', 'data-agent-session', 'data-login-desktop']) {
+    for (const attribute of ['inert', 'hidden', 'data-agent-session']) {
       view.panel.setAttribute(attribute, '')
       assert.equal(press(view.input).defaultPrevented, false, attribute)
       view.panel.removeAttribute(attribute)

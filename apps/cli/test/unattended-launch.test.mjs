@@ -14,7 +14,6 @@ for (const failed of ['none', 'database', 'host']) test(`unattended launch datab
   const operation = launch({ options, version: '0.1.0', target: {},
     control: { start: async () => trace.push('control'), close: async () => trace.push('close') },
     prepare: async () => { trace.push('runtime'); return root },
-    prepareBrowsers: async (_runtime, settings) => { assert.equal(settings.checkOnly, true); trace.push('browsers') },
     prepareDatabase: async () => {
       trace.push('database')
       if (failed === 'database') throw new Error('database failed')
@@ -31,7 +30,7 @@ for (const failed of ['none', 'database', 'host']) test(`unattended launch datab
   })
   if (failed === 'none') assert.equal(await operation, 0)
   else await assert.rejects(operation, new RegExp(failed + ' failed'))
-  assert.deepEqual(trace, failed === 'database' ? ['control','runtime','browsers','database','close'] : ['control','runtime','browsers','database','host','stop','close'])
+  assert.deepEqual(trace, failed === 'database' ? ['control','runtime','database','close'] : ['control','runtime','database','host','stop','close'])
   const unlock = await acquireDataLock(options.dataDir)
   await unlock()
 })
@@ -74,7 +73,6 @@ for (const databaseUrl of ['', 'postgresql://localhost/mew']) {
     const result = await launch({
       options, version: '0.1.6', target: { platform: 'win32', arch: 'x64', nodeMajor: 24 },
       prepare: async () => root,
-      prepareBrowsers: async () => {},
       prepareDatabase: async (_runtime, database) => {
         assert.equal(database.databaseUrl, databaseUrl)
         calls.push('external')

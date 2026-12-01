@@ -15,7 +15,7 @@ const { AgentSession, disposeSession, modelsByRuntime, probeModels, reapOrphanAg
   './agentAcp.ts'
 )
 const { writeAgentDefault } = await import('./agentDefaults.ts')
-const { CODEX_BROWSER_LOGIN_METHOD_ID, RUNTIMES, RUNTIME_LOGIN_METHOD_ID } = await import('./agentRuntimes.ts')
+const { RUNTIMES, RUNTIME_LOGIN_METHOD_ID } = await import('./agentRuntimes.ts')
 type AgentEvent = import('./agentAcp.ts').AgentEvent
 
 test('인증 전에 ACP가 종료되어도 등록표의 모든 로그인 방법과 표면을 내보낸다', () => {
@@ -28,13 +28,12 @@ test('인증 전에 ACP가 종료되어도 등록표의 모든 로그인 방법�
   ])
 })
 
-test('Codex publishes device login before the host browser fallback without exposing commands', () => {
+test('Codex publishes device login without exposing commands', () => {
   const event = runtimeLoginAuthEvent('codex', 'not logged in')
   assert.equal(event.type, 'auth')
   if (event.type !== 'auth') return
-  assert.deepEqual(event.methods.map(({ id, surface, browserTarget, serverBrowser }) => [id, surface, browserTarget, serverBrowser]), [
-    [RUNTIME_LOGIN_METHOD_ID, 'browser', 'external', false],
-    [CODEX_BROWSER_LOGIN_METHOD_ID, 'browser', 'host', true],
+  assert.deepEqual(event.methods.map(({ id, surface, browserTarget }) => [id, surface, browserTarget]), [
+    [RUNTIME_LOGIN_METHOD_ID, 'browser', 'external'],
   ])
   for (const method of event.methods) assert.equal('terminal' in method, false)
 })
@@ -61,9 +60,8 @@ new AgentSideConnection(() => ({
   const detach = session.attach(event => events.push(event))
   t.after(detach)
   const auth = events.find(event => event.type === 'auth')
-  assert.deepEqual(auth?.methods.map(method => method.id), [RUNTIME_LOGIN_METHOD_ID, CODEX_BROWSER_LOGIN_METHOD_ID])
+  assert.deepEqual(auth?.methods.map(method => method.id), [RUNTIME_LOGIN_METHOD_ID])
   assert.deepEqual(session.terminalAuthSpec(RUNTIME_LOGIN_METHOD_ID).args, ['login', '--device-auth'])
-  assert.deepEqual(session.terminalAuthSpec(CODEX_BROWSER_LOGIN_METHOD_ID).args, ['login'])
 })
 
 test('Claude config options supply and update model, effort and permission controls', async (t) => {

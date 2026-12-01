@@ -1,7 +1,7 @@
 ---
 title: "Projects and file navigation"
 description: "Explains project selection, managed and external project paths, single- and multi-project modes, files, Git operations, and per-account GitHub connections. Covers setup, shortcuts, project deletion, and linked-page editing in multi-project mode."
-updated: "2026-11-23"
+updated: "2026-12-01"
 상위파일:
   - "MOC.md"
 ---
@@ -291,12 +291,12 @@ Close the login popup with the X in the upper right. Copy and external approval 
 
 Git connections are **separate for each Mew login account**. Accounts start disconnected and do not inherit the server's existing `gh` or SSH authentication. Attempting a commit, AI auto commit, or Pull/Push without a connection opens the login window. After login completes, the original request runs once with the composed content and selected files preserved. Closing or canceling the window does not run the operation.
 
-You can also connect through **GitHub Login** in the Git panel header. Start login → **Copy Code** → **Authorize on GitHub** to sign in on the official GitHub screen and enter the code. On Linux/WSL hosts, **Continue Login** can also use the panel's [virtual login screen](browser.md#login-screen). Check which GitHub account you are authorizing. Once complete, the connected account appears in the header.
+You can also connect through **GitHub Login** in the Git panel header. Start login → **Copy Code** → **Authorize on GitHub** to sign in on the official GitHub screen and enter the code.
 
 - The connection persists after logging back into Mew, refreshing, or restarting the server. To switch accounts, **Disconnect** and log in again. Disconnecting applies only to your own Mew connection and does not sign you out of GitHub on the web or disconnect other users.
 - GitHub authorization requests workflow access so pushes can include GitHub Actions workflow changes. If a connection was authorized before that permission was added, disconnect and reconnect, then approve the requested permission before retrying the push.
 - A default Mew OAuth app is included, so connections require no separate server configuration. Only operators using their own app need to set `MEW_GITHUB_CLIENT_ID` in [Environment Configuration](../configuration/environment.md#github-oauth-connection). Neither gh installation nor a client secret is required.
-- Connecting an account requires Mew login and the Git or file write feature. Git operations themselves check existing feature and file access permissions. Only the internal approval screen requires the browser feature and Chromium.
+- Connecting an account requires Mew login and the Git or file write feature. Git operations themselves check existing feature and file access permissions.
 - The commit author and committer are recorded using the connected account's name and GitHub private email address. The repository's shared Git author settings are not changed. Cherry-pick preserves the original author.
 - File autosave, creation, copying, and similar operations remain available while disconnected. Incidental automatic commits are skipped in this state, and a connection is established when you explicitly commit.
 - The initial provider is github.com. GitHub SSH remotes use HTTPS for transfers without changing the saved address. GitHub determines repository access permissions, organization SSO approval, and branch protection. Only an extensible provider contract is in place for GitLab and Enterprise; they are not yet supported.

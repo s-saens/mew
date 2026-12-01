@@ -29,7 +29,13 @@ test('Chromium/native P2P streams files, native images, Range, POST and cancella
   const helper = fork(new URL('./remote-access-rtc.mjs', import.meta.url), [], { stdio: ['ignore', 'ignore', 'pipe', 'ipc'], execArgv: [] })
   let helperError = ''; helper.stderr?.on('data', data => { helperError += data.toString() })
   const heartbeat = setInterval(() => { if (helper.connected) helper.send({ type: 'ping' }) }, 2000)
-  t.after(() => { clearInterval(heartbeat); if (helper.connected) helper.send({ type: 'close' }); helper.kill() })
+  t.after(async () => {
+    clearInterval(heartbeat)
+    if (helper.exitCode !== null || helper.signalCode !== null) return
+    const closed = once(helper, 'exit')
+    helper.kill()
+    await closed
+  })
   const browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true })
   t.after(() => browser.close())
   const page = await browser.newPage()
@@ -63,13 +69,29 @@ test('Chromium/native P2P streams files, native images, Range, POST and cancella
       peer.onicecandidate=e=>{if(e.candidate)send({type:'candidate',candidate:e.candidate.toJSON()})};
       channel.onopen=()=>{window.transport=new Remote.DataChannelTransport(channel);Remote.setRemoteTransport(window.transport);Remote.enableRemoteResources().then(()=>window.ready=true).catch(e=>window.failure=e.message)};
       peer.onconnectionstatechange=()=>{if(peer.connectionState==='failed')window.failure='ICE failed'};
-      const poll=setInterval(async()=>{for(const v of await(await fetch('/events')).json()){if(v.type==='answer')await peer.setRemoteDescription({type:'answer',sdp:v.sdp});if(v.type==='candidate')await peer.addIceCandidate(v.candidate)}},10);
+      const pendingCandidates=[];
+      async function poll(){
+        try{
+          for(const message of await(await fetch('/events')).json()){
+            if(message.type==='answer'){
+              await peer.setRemoteDescription({type:'answer',sdp:message.sdp});
+              for(const candidate of pendingCandidates.splice(0))await peer.addIceCandidate(candidate);
+            }else if(message.type==='candidate'){
+              if(peer.remoteDescription)await peer.addIceCandidate(message.candidate);
+              else pendingCandidates.push(message.candidate);
+            }
+          }
+          if(channel.readyState!=='open')setTimeout(poll,10);
+        }catch(error){window.failure=error.message}
+      }
+      void poll();
       (async()=>{const offer=await peer.createOffer();await peer.setLocalDescription(offer);await send({type:'start',sdp:offer.sdp,stun:[]})})();
     </script>`)
   })
   fixture.listen(0, '127.0.0.1'); await once(fixture, 'listening'); t.after(() => new Promise<void>(resolve => fixture.close(() => resolve())))
   await page.goto(`http://127.0.0.1:${(fixture.address() as { port: number }).port}`)
-  try { await page.waitForFunction('window.ready', { timeout: 8000 }) } catch (error) { throw new Error(`${error} ${helperError}`) }
+  try { await page.waitForFunction('window.ready || window.failure', undefined, { timeout: 8000 }) } catch (error) { throw new Error(`${error} ${helperError}`) }
+  assert.equal(await page.evaluate('window.failure'), '')
   assert.ok(iceHostPorts.length > 0, 'the native peer advertises its bound UDP sockets')
   assert.ok(iceHostPorts.every(port => port >= 55000 && port <= 55031), 'Mewlink uses only its documented firewall port range')
   await page.locator('#root').evaluate(el => { const link = el.ownerDocument.createElement('a'); link.href = '/api/binary'; link.textContent = 'Native download'; el.append(link) })

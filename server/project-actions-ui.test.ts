@@ -16,7 +16,7 @@ import {ProjectActionNoticeHost} from '${root}/src/components/project-action-not
 import {WorkspaceApiProvider} from '${root}/src/api/workspace-api-context.tsx';
 import {createWorkspaceClient} from '${root}/src/api/client.ts';
 import {configureAppRuntime} from '${root}/src/runtime/app-runtime.ts';
-import {BrowserContext} from '${root}/src/workspace/workspace-browser-context.ts';
+import {ProjectPreviewContext} from '${root}/src/workspace/project-preview-context.ts';
 import {ProjectSetupContext} from '${root}/src/workspace/project-setup-context.ts';
 import {ProjectCreationAgentDialog} from '${root}/src/components/ProjectCreationAgentDialog.tsx';
 import {onMewcatNotice,focusMewcatNotice} from '${root}/src/utils/mewcat-notifications.ts';
@@ -26,7 +26,7 @@ configureAppRuntime({transport:{fetch:(...args)=>fetch(...args),socket:()=>{thro
 onMewcatNotice(notice=>window.notices.push(notice));window.openNotice=()=>focusMewcatNotice(window.notices.at(-1));
 const client=createWorkspaceClient({workspacePath:'/fixture/project',projectPath:'/fixture/project'});
 function Fixture(){const [visible,setVisible]=useState(true),[setup,setSetup]=useState(null);window.setActionsVisible=setVisible;return <ProjectSetupContext.Provider value={setSetup}><button onClick={()=>setVisible(!visible)}>Toggle actions</button>{visible&&<CommandButtonMenu project=".workspace" directory="apps/mobile" workspacePath="/fixture/project"/>}<ProjectActionNoticeHost enabled/>{setup&&<ProjectCreationAgentDialog {...setup} onClose={()=>{setup.onClose?.();setSetup(null)}}/>}</ProjectSetupContext.Provider>}
-createRoot(document.getElementById('root')).render(<I18nProvider><WorkspaceApiProvider client={client}><BrowserContext.Provider value={url=>window.previews.push(url)}><Fixture/></BrowserContext.Provider></WorkspaceApiProvider></I18nProvider>);`
+createRoot(document.getElementById('root')).render(<I18nProvider><WorkspaceApiProvider client={client}><ProjectPreviewContext.Provider value={url=>window.previews.push(url)}><Fixture/></ProjectPreviewContext.Provider></WorkspaceApiProvider></I18nProvider>);`
   const bundle = await build({ input: 'virtual:project-actions.tsx', write: false, platform: 'browser', onwarn(warning, warn) { if (warning.code !== 'MODULE_LEVEL_DIRECTIVE') warn(warning) }, output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
     name: 'fixture',
     resolveId(id) {

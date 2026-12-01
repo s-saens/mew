@@ -1,8 +1,8 @@
 ---
 title: "iOS client implementation contract"
-description: "Defines the standalone iOS hybrid client's ownership, direct local runtime, Mewlink subdomain and saved-address migration, native asset cache, bridge protocol, identity isolation, and notifications. Includes failure rules and automated versus physical-device verification."
+description: "Defines the standalone iOS hybrid client's ownership, direct local runtime, app-tab handoff, Mewlink subdomain and saved-address migration, native asset cache, bridge protocol, identity isolation, and notifications. Includes failure rules and automated versus physical-device verification."
 created: "2026-11-10"
-updated: "2026-11-27"
+updated: "2026-12-01"
 ---
 
 # iOS client implementation contract
@@ -54,6 +54,8 @@ flowchart TD
 7. On account or connection change, dispose network tasks and old UI before mounting the next identity. A fresh UI context avoids carrying React/module state across identities.
 
 Direct mode changes the document origin. Audit new code for direct `location.origin`, `location.host`, API URL construction, worker construction, and public links. Prefer existing AppRuntime resource and transport helpers. This route does not require service workers on arbitrary tunnel or Tailscale hosts.
+
+When the installed workspace opens a local app in a new tab, the native delegate accepts the preview entry only on the saved direct endpoint. Its authenticated URLSession requests a short-lived, single-use handoff and opens it in the system browser. The app remains scoped to the selected port and the issuing login. [Project app tabs](app-preview.md).
 
 ## Mewlink connection flow
 

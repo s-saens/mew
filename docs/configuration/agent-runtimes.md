@@ -1,7 +1,7 @@
 ---
 title: "Agent Runtime Settings"
 description: "Guides users through runtime installation, row warnings and errors, process review before updates, update terminals, provider sign-in, execution settings, and removal for all nine AI agents. Explains which installation files Mew can remove and how to reconnect preserved executables."
-updated: "2026-11-29"
+updated: "2026-12-01"
 상위파일:
   - "../../.mew/docs/_docs.md"
   - "MOC.md"
@@ -72,9 +72,9 @@ Mew preserves provider accounts, conversation history and launch settings. A cus
 
   | Runtime | Agent tab surface/command | Authentication | Environment variables |
   | --- | --- | --- | --- |
-  | `claude` | Fixed `claude-agent-acp` → official Claude CLI engine | User browser and authorization code via `claude auth login --claudeai` or `--console`. Server browser available as a fallback. | ACP: `MEW_AGENT_CMD` · `MEW_AGENT_CLAUDE_CMD` and corresponding `ARGS`; engine: `MEW_AGENT_CLAUDE_CLI_CMD` · `CLAUDE_CODE_EXECUTABLE`; authentication environment: `MEW_AGENT_CONFIG_DIR`/`CLAUDE_CONFIG_DIR` |
-  | `antigravity` | Google's official `agy_acp_server.par` 1.1.1 | ACP Google OAuth in the server browser, Enterprise, API key, or Agent Platform | `MEW_AGENT_ANTIGRAVITY_ACP_CMD` · `MEW_AGENT_ANTIGRAVITY_ACP_ARGS` · `GEMINI_HOME` · `GEMINI_API_KEY` |
-  | `codex` | Local `node_modules/.bin/codex-acp` (pinned version) → `codex` engine installed on the computer, credentials in `~/.codex` | User browser and device code via `codex login --device-auth`. Server-browser fallback uses `codex login` and the host loopback callback. | `MEW_AGENT_CODEX_CMD` · `MEW_AGENT_CODEX_ARGS` · `MEW_AGENT_CODEX_CLI_CMD` · `CODEX_PATH` · `NO_BROWSER` (default `1`) |
+  | `claude` | Fixed `claude-agent-acp` → official Claude CLI engine | User browser and authorization code via `claude auth login --claudeai` or `--console`. | ACP: `MEW_AGENT_CMD` · `MEW_AGENT_CLAUDE_CMD` and corresponding `ARGS`; engine: `MEW_AGENT_CLAUDE_CLI_CMD` · `CLAUDE_CODE_EXECUTABLE`; authentication environment: `MEW_AGENT_CONFIG_DIR`/`CLAUDE_CONFIG_DIR` |
+  | `antigravity` | Google's official `agy_acp_server.par` 1.1.1 | ACP sign-in methods exposed by the provider, Enterprise, API key, or Agent Platform | `MEW_AGENT_ANTIGRAVITY_ACP_CMD` · `MEW_AGENT_ANTIGRAVITY_ACP_ARGS` · `GEMINI_HOME` · `GEMINI_API_KEY` |
+  | `codex` | Local `node_modules/.bin/codex-acp` (pinned version) → `codex` engine installed on the computer, credentials in `~/.codex` | User browser and device code via `codex login --device-auth`. | `MEW_AGENT_CODEX_CMD` · `MEW_AGENT_CODEX_ARGS` · `MEW_AGENT_CODEX_CLI_CMD` · `CODEX_PATH` · `NO_BROWSER` (default `1`) |
   | `hermes` | `hermes acp` — mew does not bundle it | `hermes acp --setup` | `MEW_AGENT_HERMES_CMD` · `MEW_AGENT_HERMES_ARGS` |
   | `kimi` | `kimi acp` | User browser and device approval via `kimi login --region mainland-cn` (.com) or `kimi login --region global` (.ai) | `MEW_AGENT_KIMI_CMD` · `MEW_AGENT_KIMI_ARGS` |
   | `openclaw` | `openclaw acp` | `openclaw onboard --tui` | `MEW_AGENT_OPENCLAW_CMD` · `MEW_AGENT_OPENCLAW_ARGS` |
@@ -97,11 +97,10 @@ Mew preserves provider accounts, conversation history and launch settings. A cus
 | `DELETE /api/agent-runtimes/:id/install` | `agent` permission | Removes verified files or disconnects the runtime. The settings dialog sends the preview revision and `background=1`, then polls the returned attempt. A changed target requires a new confirmation |
 | `POST /api/agent-runtimes/:id/logout` | manager·owner | Runs only the noninteractive CLI logout declared by the registry. Does not read or transmit credential values |
 | `POST /api/agent-runtimes/:id/auth/:method/run` | `agent` | Starts or reuses the registered or ACP-advertised login job for `{tab, cwd}` |
-| `DELETE /api/agent-runtimes/:id/auth/:method/run` | `agent` | Ends the owned job and its associated host viewer for `{tab}` |
+| `DELETE /api/agent-runtimes/:id/auth/:method/run` | `agent` | Ends the owned job for `{tab}` |
 | `GET /api/agent-runtimes/:id/account` | manager·owner | Temporarily returns the account display name, plan, subscription/limit status, and fixed subscription URL using the official CLI's status feature. `Cache-Control: no-store`, coalesces only concurrent queries. Includes the normalized `quota` array for supported runtimes |
 | `GET /api/agent-runtimes/:id/auth/:method/status?tab=<id>` | `agent` | Returns job state, preferred browser, verified URL or device code while active, code-entry availability, and a filtered failure reason where supported |
 | `POST /api/agent-runtimes/:id/auth/:method/input` | `agent` | Sends `{tab, input}` to the registered CLI's active authorization-code prompt |
-| `POST /api/agent-runtimes/:id/auth/:method/browser` | `agent` and `nativeBrowser` | Opens the host viewer for an owned job that allows it |
 | `GET /api/agent-defaults/:id` | manager·owner | Model and permission defaults saved per runtime |
 | `PUT /api/agent-defaults/:id` | manager·owner | Atomically saves the current model and permissions as defaults for that runtime |
 | `GET /api/agent-runtimes/:id/settings` | manager·owner | Runtime settings (executable, additional arguments, env). **Returns env values with only the last 4 characters masked** |

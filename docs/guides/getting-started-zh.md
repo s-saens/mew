@@ -247,9 +247,9 @@ Open a terminal or agent from the dock. Install and authenticate the AI runtime 
 
 ### Browser
 
-Use the server browser to open web pages.
+Open a running project in a new tab from **Found servers** in its command menu.
 
-[Login screens and browser](browser.md).
+[Project app tabs and provider sign-in](browser.md).
 
 <a id="databases"></a>
 

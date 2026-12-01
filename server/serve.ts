@@ -3,10 +3,8 @@ import { acquireInstanceLock } from './instance-lock.ts'
 import { createRemoteAgent } from './remote-access-agent.ts'
 import { watchSocketAccess } from './access-socket.ts' // 반드시 첫 줄 — 다른 모듈이 상수를 계산하기 전에 설정 파일을 읽어야 한다
 import { webSocketOriginAllowed } from './websocket-origin.ts'
-import { closeLoginDesktops } from './login-desktop.ts'
-import { attachBrowserDesktopWebSocket, closeBrowserDesktops, BROWSER_DESKTOP_WS } from './browser-desktop.ts'
-import { attachDomBrowserWebSocket, closeDomBrowsers, DOM_BROWSER_WS } from './dom-browser.ts'
 import express from 'express'
+import { attachPortPreviewWebSocket, createPortPreviewMiddleware } from './port-preview.ts'
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -22,6 +20,7 @@ import { attachPresenceWebSocket } from './presence.ts'
 import { attachLiveWebSocket } from './live-socket.ts'
 import { createLiveSource } from './live-sources.ts'
 import { LIVE_WS_PATH } from '../shared/live-updates.ts'
+import { PORT_PREVIEW_API, PORT_PREVIEW_WS_PREFIX } from '../shared/port-preview.ts'
 import { attachCollabWebSocket } from './collab.ts'
 import { attachCollabAgents } from './collabAgent.ts'
 import { attachDbWebSocket } from './db/socket.ts'
@@ -58,8 +57,7 @@ process.on('uncaughtException', (err) => {
 // 소유하므로 mew 종료·재시작과 함께 접지 않는다. 신호 처리 뒤에는 직접 나가야 한다.
 export function shutdownServer() {
   disposeAllSessions()
-  void Promise.all([closeLoginDesktops(), closeDomBrowsers(), closeBrowserDesktops()]).finally(() => process.exit(0))
-  setTimeout(() => process.exit(0), 3000).unref()
+  process.exit(0)
 }
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
   process.once(signal, shutdownServer)
@@ -104,29 +102,29 @@ export const remoteAgent = createRemoteAgent(server)
 app.disable('x-powered-by')
 app.use(workspaceSearchPolicy)
 app.use(securityHeaders)
+app.use(createPortPreviewMiddleware())
 app.use(checkOrigin)
 app.use('/api/auth', createAuthRouter())
 app.use('/api/remote-access', attachAuthContext, remoteAgent.router)
 app.use('/api', attachAuthContext, createApiApp())
 addStaticAndSpaFallback(app)
 
-attachTmuxWebSocket(server, { cwd: WORKSPACE_ROOT, authorize: authorizeTmux, browserAccount: req => authorizeFeature('nativeBrowser')(req) ? resolveAuth(req).email : null, originAllowed: webSocketOriginAllowed, onConnection: (ws, req) => watchSocketAccess(ws, req, authorizeTmux) })
+attachTmuxWebSocket(server, { cwd: WORKSPACE_ROOT, authorize: authorizeTmux, originAllowed: webSocketOriginAllowed, onConnection: (ws, req) => watchSocketAccess(ws, req, authorizeTmux) })
 attachPresenceWebSocket(server, { getAuth: resolveAuth })
 attachLiveWebSocket(server, createLiveSource)
 attachCollabWebSocket(server, { authorize: authorizeCollab })
 attachDbWebSocket(server, { authorize: authorizeFeature('database'), authorizeProject: authorizeDatabase })
 attachAgentWebSocket(server, { authorize: authorizeFeature('agent') })
-attachDomBrowserWebSocket(server)
-attachBrowserDesktopWebSocket(server)
+attachPortPreviewWebSocket(server)
 destroyUnknownUpgrades(server, [
+  PORT_PREVIEW_WS_PREFIX + '/',
+  PORT_PREVIEW_API + '/ws',
   '/api/tmux/ws',
   '/api/presence',
   LIVE_WS_PATH,
   '/api/collab',
   '/api/db/ws',
   AGENT_WS_PATH,
-  DOM_BROWSER_WS,
-  BROWSER_DESKTOP_WS,
 ])
 
 // 공개 경계 전환 전의 OAuth bearer token은 다음 spawn에 절대 넘기지 않고 파일에서도 지운다.

@@ -1,15 +1,15 @@
 ---
 id: "mew-remote-browser"
 parent: "mew-remote"
-title: "Host browser and login screens"
+title: "Project app tabs and provider sign-in"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-09"
-description: "Current host Chrome Browser and login screen feature scope and permissions, with the removal of Mew Port and a link to the previous contract."
+updated: "2026-12-01"
+description: "Scopes command-linked apps in new browser tabs, direct and Mewlink transport, and user-browser provider sign-in."
 ---
 
-# Host browser and login screens
+## Project app tabs and provider sign-in
 
-Browser and agent login screens use the same account-owned Chrome profile, native video and input. The `nativeBrowser` permission controls access. The [Browser contract](../../development/browser-desktop.md) and [user guide](../../../../docs/guides/browser.md) own behavior and prerequisites.
+Users open local app links from a project's command menu, execution results, or terminal. The app runs on the Mew host and renders in a new tab on the connecting device. The same action works with direct access, a tunnel exposing one Mew port, or Mewlink. [User guide](../../../../docs/guides/browser.md) and [transport and session contract](../../development/app-preview.md).
 
-Mew Port, port discovery, command-port buttons, and the port shutdown action have been removed. Terminal links use normal viewing-device link behavior. See [ADR 0160](../../decisions/0160-remove-mew-port.md). The [former contract](browser-before-port-removal.md) is retained as history.
+Provider authorization uses the owner's browser and the sign-in method supported by the provider. The previous host Chrome panel, login video, and terminal browser helper were retired in [ADR 0230](../../decisions/0230-project-app-tabs.md). [Provider sign-in jobs](../../development/login-desktop.md).

@@ -1,9 +1,11 @@
 ---
 title: "Open web addresses reported by project commands"
-description: "Adds project-scoped links to local web addresses reported by command sessions, grouped as found servers and opened through the host Browser."
+description: "Adds project-scoped links to local web addresses reported by command sessions, grouped as found servers and opened through the host Browser. Links the superseding project-app tab decision."
 created: "2026-11-12"
-updated: "2026-11-12"
+updated: "2026-12-01"
 ---
+
+> **2026-12-01 update.** [ADR 0230](0230-project-app-tabs.md) records the current project-app tab and provider sign-in decisions. The following record describes the earlier decision.
 
 ## Status
 

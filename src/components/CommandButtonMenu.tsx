@@ -26,7 +26,7 @@ import { ProjectActions, type ProjectActionPanel } from './ProjectActions'
 import { projectActionsCopy } from './project-actions-copy'
 import { projectReleaseCopy } from './project-release-copy'
 import { ProjectAvailableArtifacts } from './ProjectAvailableArtifacts'
-import { useWorkspaceBrowser } from '../workspace/workspace-browser-context'
+import { useProjectPreview } from '../workspace/project-preview-context'
 
 const LONG_PRESS_MS = 500
 const MENU_WIDTH = 308
@@ -74,7 +74,7 @@ function ScopedCommandButtonMenu({
   triggerRef,
 }: CommandButtonMenuProps) {
   const { fetchCmdButtons, fetchCmdButtonResult, cmdButtonArchiveUrl, runCmdButton, killTmuxSession, saveCmdButtons } = useWorkspaceApi()
-  const browser = useWorkspaceBrowser()
+  const openPreview = useProjectPreview()
   const locale = useUiLocale(), actionCopy = projectActionsCopy(locale), releaseCopy = projectReleaseCopy(locale)
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
   const open = alwaysOpen || (controlledOpen ?? uncontrolledOpen)
@@ -358,7 +358,7 @@ function ScopedCommandButtonMenu({
         {list.some(b => b.running && b.previewUrls?.some(isLocalPreviewUrl)) && <div className="border-t border-edge py-1" data-found-servers>
           <div className="px-3 py-1 text-xs text-ink-secondary">{{ en: 'Found servers', ko: '찾은 서버', ja: '見つかったサーバー', 'zh-CN': '找到的服务器' }[locale]}</div>
           {list.filter(b => b.running).flatMap(b => [...new Set(b.previewUrls ?? [])].filter(isLocalPreviewUrl).map(url => <div key={`${b.name}:${url}`} data-command-row>
-            <button type="button" data-command-preview disabled={!browser} aria-label={`${{ en: 'Open web preview', ko: '웹 미리보기', ja: 'ウェブプレビュー', 'zh-CN': '打开网页预览' }[locale]} · ${b.name} · ${url}`} onClick={() => { closeMenu(); browser?.(url) }} className="mew-action-menu-item min-w-0 text-ink-secondary disabled:opacity-40">
+            <button type="button" data-command-preview disabled={!openPreview} aria-label={`${{ en: 'Open app in a new tab', ko: '새 탭에서 앱 열기', ja: '新しいタブでアプリを開く', 'zh-CN': '在新标签页中打开应用' }[locale]} · ${b.name} · ${url}`} onClick={() => { closeMenu(); openPreview?.(url) }} className="mew-action-menu-item min-w-0 text-ink-secondary disabled:opacity-40">
               <Globe width={16} height={16} aria-hidden="true" /><span className="min-w-0 flex-1 truncate">{b.name}</span><span className="truncate text-xs">{url}</span>
             </button>
           </div>))}

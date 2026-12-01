@@ -215,13 +215,11 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
     name: 'shared-harness-fixture',
     resolveId(id) {
       if (id === 'virtual:shared-harness.tsx') return id
-      if (id.endsWith('LoginDesktopViewer')) return 'virtual:login-viewer.tsx'
       if (id.endsWith('.css')) return 'virtual:style'
     },
     load(id) {
       if (id === 'virtual:shared-harness.tsx') return source
       if (id === 'virtual:style') return ''
-      if (id === 'virtual:login-viewer.tsx') return `import React from '${root}/node_modules/react/index.js'; export function LoginDesktopViewer({streamUrl,reopen}) { return <div role="region" aria-label="MCP 로그인 화면" data-stream-url={streamUrl} className="h-full w-full bg-surface-raised">Cloudflare 로그인<button onClick={() => void reopen()}>로그인 화면 다시 열기</button></div> }`
     },
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
@@ -245,7 +243,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
         items: [{ id: 'native', location: 'claude-mcp', name: 'cloudflare', description: '기존 Claude MCP', path: '/home/test/.claude/plugins/cloudflare/.mcp.json', writable: false, reason: '플러그인 설정' }], warnings: [],
       }
       let detailRequests = 0, ownsJob: boolean | undefined
-      const connection = () => ({ name: 'shared-cloud', status, ...(status === 'needs_auth' && ownsJob !== undefined ? { ownsJob, ...(ownsJob ? { streamUrl: '/api/agent/mcp/login-desktop/job/stream' } : {}) } : {}) })
+      const connection = () => ({ name: 'shared-cloud', status, ...(status === 'needs_auth' && ownsJob !== undefined ? { ownsJob, ...(ownsJob ? { authMode: 'browser' } : {}) } : {}) })
       await page.route('http://mew-shared-mcp.test/**', async route => {
         const url = new URL(route.request().url())
         if (url.pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
@@ -261,6 +259,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
           return route.fulfill({ json: inventory })
         }
         if (url.pathname === '/api/agent/mcp/status') { polls++; if (authenticate) status = 'connected'; return route.fulfill({ json: connection() }) }
+        if (url.pathname === '/api/agent/mcp/authorize-url') return route.fulfill({ json: { url: 'https://provider.example.test/approve' } })
         if (url.pathname.startsWith('/api/agent/mcp/')) {
           const action = url.pathname.split('/').at(-1)!
           connectionActions.push(action)
@@ -310,20 +309,20 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       await state().getByRole('status').filter({ hasText: '로그인 필요' }).waitFor()
       assert.equal(await page.getByRole('button', { name: '이동', exact: true }).count(), 0)
       await state().getByRole('button', { name: '로그인', exact: true }).click()
-      const viewer = page.getByRole('region', { name: 'MCP 로그인 화면', exact: true })
-      await viewer.waitFor()
-      assert.equal(await viewer.getAttribute('data-stream-url'), '/api/agent/mcp/login-desktop/job/stream')
-      const box = (await viewer.boundingBox())!
+      const approval = page.getByRole('link', { name: '로그인 페이지 열기', exact: true })
+      await approval.waitFor()
+      assert.equal(await approval.getAttribute('href'), 'https://provider.example.test/approve')
+      const box = (await approval.boundingBox())!
       assert.ok(box.x >= 0 && box.x + box.width <= width && box.y + box.height <= 844)
       assert.equal(await page.locator('select, datalist').count(), 0)
       await fs.mkdir('/tmp/mew-harness-review', { recursive: true })
       await page.screenshot({ path: `/tmp/mew-harness-review/shared-mcp-${width}.png` })
-      await viewer.getByRole('button', { name: '로그인 화면 다시 열기' }).click()
+      assert.equal(await approval.getAttribute('target'), '_blank')
       authenticate = true
       await state().getByRole('status').filter({ hasText: /^연결됨$/ }).waitFor()
-      assert.equal(await viewer.count(), 0)
+      assert.equal(await approval.count(), 0)
       await page.getByRole('button', { name: '닫기', exact: true }).click()
-      assert.deepEqual(connectionActions, ['connect', 'connect'], 'reopening the login view keeps polling and closing an authenticated connection preserves authorization')
+      assert.deepEqual(connectionActions, ['connect'], 'the provider approval link preserves the existing authentication job')
       await opener.click(); await sharedRow().click()
       await page.getByRole('button', { name: '연결 해제', exact: true }).click()
       authenticate = false
@@ -332,16 +331,16 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       await page.getByRole('button', { name: '연결', exact: true }).click()
       await state().getByRole('alert').filter({ hasText: '연결 서버가 응답하지 않습니다' }).waitFor()
       await state().getByRole('button', { name: '다시 연결', exact: true }).click()
-      await viewer.waitFor()
+      await approval.waitFor()
       await page.getByRole('button', { name: '연결 취소', exact: true }).click()
       await state().getByRole('status').filter({ hasText: '연결 안 됨' }).waitFor()
-      assert.equal(await viewer.count(), 0)
-      await page.getByRole('button', { name: '연결', exact: true }).click(); await viewer.waitFor()
+      assert.equal(await approval.count(), 0)
+      await page.getByRole('button', { name: '연결', exact: true }).click(); await approval.waitFor()
       const previousCancels = connectionActions.filter(action => action === 'cancel').length
       await page.getByRole('button', { name: '닫기', exact: true }).click()
       await page.waitForFunction(`document.querySelector('[role=dialog]') === null`)
       await new Promise(resolve => setTimeout(resolve, 100))
-      assert.equal(connectionActions.filter(action => action === 'cancel').length, previousCancels + 1, 'closing pending authentication cancels its host browser job')
+      assert.equal(connectionActions.filter(action => action === 'cancel').length, previousCancels + 1, 'closing pending authentication cancels its OAuth job')
       const closedPolls = polls
       await new Promise(resolve => setTimeout(resolve, 1700))
       assert.equal(polls, closedPolls, 'polling stops when the manager closes')
@@ -360,7 +359,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       const readonlyDetails = detailRequests, readonlyActions = connectionActions.length, readonlyMutations = mutations.length
       await opener.click(); await sharedRow().click()
       await state().getByRole('status').filter({ hasText: '로그인 필요' }).waitFor()
-      assert.equal(await page.getByRole('region', { name: 'MCP 로그인 화면', exact: true }).count(), 0, 'members never open the shared owner authorization screen')
+      assert.equal(await approval.count(), 0, 'members never open the shared owner authorization screen')
       assert.equal(await page.getByLabel('확장 내용').count(), 0)
       for (const action of ['수정', '삭제', '연결', '연결 해제', '연결 취소']) assert.equal(await page.getByRole('button', { name: action, exact: true }).count(), 0)
       assert.match(await page.getByRole('dialog').innerText(), /소유자만 관리할 수 있습니다/)

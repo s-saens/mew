@@ -1,8 +1,8 @@
 ---
-title: "Browser and login screens"
+title: "Project app tabs and sign-in"
 created: 2026-09-18
-updated: "2026-11-05"
-description: "An introduction to the area and a list of UI links connecting documentation for the server browser and login screens."
+updated: "2026-12-01"
+description: "Lists the feature contract for running project apps and opening provider approval in browser tabs."
 상위파일:
   - "../_features.md"
   - "_browser-android-remote-desktop.md"
@@ -10,4 +10,4 @@ description: "An introduction to the area and a list of UI links connecting docu
 
 ## Child files
 
-- [Server Browser·Login·Popups](server-browser-login-and-popups.md)
+- [Project app tabs and provider sign-in](server-browser-login-and-popups.md)

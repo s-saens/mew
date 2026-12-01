@@ -2,7 +2,7 @@
 title: "Mew screenshot tour"
 description: "Tours the current Mew interface with English example screens: the default desktop workspace, eight projects with separate agents, split documents and code, Git review, and mobile documents and conversations. Includes capture settings and fixture boundaries."
 created: "2026-10-14"
-updated: "2026-11-17"
+updated: "2026-12-01"
 상위파일: "MOC.md"
 ---
 
@@ -68,7 +68,7 @@ These screens use **Midnight**, the default theme, and the built-in capybara **M
 | --- | --- |
 | Coedit documents, comment, and share with guests | [Collaboration and sharing](collaboration.md) |
 | Read and annotate a PDF | [PDF annotation](editor.md#reading-and-annotating-pdfs) |
-| Use the host browser and login screens | [Browser](browser.md) |
+| Open a running project in a new tab | [Project app tabs](browser.md) |
 | Add database tables to documents | [Postgres tables](database.md), which require a separate database connection |
 | Run project commands and recurring tasks | [Commands and schedules](commands.md) |
 

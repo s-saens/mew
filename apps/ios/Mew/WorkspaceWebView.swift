@@ -7,6 +7,7 @@ final class WorkspaceModel: ObservableObject {
     @Published var loading = true
     @Published var failed = false
     @Published var processTerminated = false
+    @Published var previewFailed = false
     weak var webView: WKWebView?
     var reload: (() -> Void)?
 }
@@ -32,6 +33,9 @@ struct WorkspaceView: View {
         }
         .navigationTitle(connection.name)
         .navigationBarTitleDisplayMode(.inline)
+        .alert("Could not open the app preview.", isPresented: $model.previewFailed) {
+            Button("OK", role: .cancel) {}
+        }
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button { model.reload?() } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel("Reconnect")
@@ -75,6 +79,7 @@ private struct WorkspaceWebView: UIViewRepresentable {
         private var transport: NativeHTTPTransport?
         private var scheme: NativeSchemeHandler?
         private var loadTask: Task<Void, Never>?
+        private var previewTask: Task<Void, Never>?
         private var webView: WKWebView?
         private var expectingLocalHTML = false
         private var hasLoaded = false
@@ -120,6 +125,7 @@ private struct WorkspaceWebView: UIViewRepresentable {
 
         private func load() {
             loadTask?.cancel()
+            previewTask?.cancel()
             if hasLoaded { transport?.reset() }
             hasLoaded = true
             bridge?.beginDocument()
@@ -144,6 +150,7 @@ private struct WorkspaceWebView: UIViewRepresentable {
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
             if navigationAction.targetFrame?.isMainFrame == false { decisionHandler(.allow); return }
+            if openAppPreview(navigationAction) { decisionHandler(.cancel); return }
             if connection.kind == .direct, navigationAction.navigationType == .reload,
                url.scheme == "mew-app", url.host == "workspace", url.path.isEmpty || url.path == "/" {
                 decisionHandler(.cancel); load(); return
@@ -159,8 +166,25 @@ private struct WorkspaceWebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-            if let url = navigationAction.request.url { openExternal(url) }
+            if !openAppPreview(navigationAction), let url = navigationAction.request.url { openExternal(url) }
             return nil
+        }
+
+        private func openAppPreview(_ action: WKNavigationAction) -> Bool {
+            guard let transport, action.targetFrame == nil || action.navigationType == .linkActivated,
+                  bridge?.accepts(action.sourceFrame) == true, let url = action.request.url,
+                  let target = NativeHTTPTransport.previewTarget(for: url, baseURL: connection.address) else { return false }
+            previewTask?.cancel()
+            previewTask = Task { [weak self] in
+                do {
+                    let handoff = try await transport.createPreviewHandoff(for: target)
+                    guard !Task.isCancelled else { return }
+                    if !(await UIApplication.shared.open(handoff)) { self?.model.previewFailed = true }
+                } catch {
+                    if !Task.isCancelled { self?.model.previewFailed = true }
+                }
+            }
+            return true
         }
 
         private func openExternal(_ url: URL) {
@@ -181,6 +205,7 @@ private struct WorkspaceWebView: UIViewRepresentable {
 
         func dispose() {
             loadTask?.cancel(); loadTask = nil
+            previewTask?.cancel(); previewTask = nil
             transport?.invalidate()
             scheme?.invalidate()
             webView?.stopLoading()

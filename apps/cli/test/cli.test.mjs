@@ -57,9 +57,8 @@ async function runtimeFixture(t, platform = 'linux') {
   const dir = await directory(t), source = path.join(dir, 'source'), cacheDir = path.join(dir, 'cache')
   for (const sub of ['server', 'dist', 'bin']) await fs.mkdir(path.join(source, sub), { recursive: true })
   const target = { platform, arch: 'x64', nodeMajor: 24 }
-  await fs.writeFile(path.join(source, 'mew-runtime.json'), JSON.stringify({ version: '0.1.0', ...target, entrypoint: 'server/cli-host.js', browserDependencies: 'server/browser-dependencies.js' }))
+  await fs.writeFile(path.join(source, 'mew-runtime.json'), JSON.stringify({ version: '0.1.0', ...target, entrypoint: 'server/cli-host.js' }))
   await fs.writeFile(path.join(source, 'server/cli-host.js'), '// fixture\n')
-  await fs.writeFile(path.join(source, 'server/browser-dependencies.js'), '// fixture\n')
   await fs.writeFile(path.join(source, 'dist/index.html'), '<html></html>')
   await fs.writeFile(path.join(source, 'bin/tmux'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
   if (platform === 'win32') {
@@ -116,12 +115,9 @@ test('runtime validation requires the declared browser installer and its package
   const runtime = await prepareRuntime({ ...fixture, fetchImpl: async url => new Response(url.endsWith('SHA256SUMS') ? `${fixture.checksum}  ${fixture.filename}\n` : fixture.bytes) })
   const file = path.join(runtime, 'mew-runtime.json')
   const manifest = JSON.parse(await fs.readFile(file, 'utf8'))
-  delete manifest.browserDependencies
-  await fs.writeFile(file, JSON.stringify(manifest))
-  await assert.rejects(validateRuntime(runtime, fixture.version, fixture.target), /browserDependencies/)
-  manifest.browserDependencies = 'server/browser-dependencies.js'
-  await fs.writeFile(file, JSON.stringify(manifest))
-  await fs.unlink(path.join(runtime, manifest.browserDependencies))
+  assert.equal('browserDependencies' in manifest, false)
+  await validateRuntime(runtime, fixture.version, fixture.target)
+  await fs.unlink(path.join(runtime, manifest.entrypoint))
   await assert.rejects(validateRuntime(runtime, fixture.version, fixture.target), { code: 'ENOENT' })
 })
 

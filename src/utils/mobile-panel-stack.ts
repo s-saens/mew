@@ -5,7 +5,6 @@ export const WORKSPACE_PANEL_IDS = [
   'terminal',
   'git',
   'debugger',
-  'browser',
   'memo', 'tasks',
 ] as const
 

@@ -5,8 +5,8 @@ import type { Page } from 'playwright-core'
 export async function verifyDemoHost(page: Page, width: number, screenshots: string): Promise<void> {
   const openMenu = async () => { await page.getByRole('button', { name: '메뉴', exact: true }).click(); return page.locator('[data-header-menu]') }
   let menu = await openMenu()
-  for (const label of ['원격 브라우저', '서버 파일 탐색기', '예약 작업', '업데이트', '설정']) assert.equal(await menu.getByText(label, { exact: true }).count(), 1, label)
-  for (const label of ['원격 데스크톱', 'Android', '시스템 자원', '채팅', '데이터베이스', 'Commit']) assert.equal(await menu.getByText(label, { exact: true }).count(), 0, label)
+  for (const label of ['서버 파일 탐색기', '예약 작업', '업데이트', '설정']) assert.equal(await menu.getByText(label, { exact: true }).count(), 1, label)
+  for (const label of ['원격 데스크톱', '원격 브라우저', 'Android', '시스템 자원', '채팅', '데이터베이스', 'Commit']) assert.equal(await menu.getByText(label, { exact: true }).count(), 0, label)
   assert.equal(await menu.locator('[data-workspace-row="profile"]').count(), 1)
   for (const hint of ['Alt+E', 'Alt+S', 'Ctrl+U']) assert.equal(await menu.getByText(hint, { exact: true }).count(), 1, hint)
   await page.screenshot({ path: path.join(screenshots, `menu-${width}.png`) })

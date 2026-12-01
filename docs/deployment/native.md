@@ -1,5 +1,5 @@
 ---
-updated: "2026-11-29"
+updated: "2026-12-01"
 title: "Native server deployment"
 description: "Covers installing the s-saens/mew source server, changing the remote URL of older clones, the CLI path before publication, dedicated-user, HTTPS, and systemd operations, and Mewlink registration and locally authenticated P2P access through the hamburger menu. Explains preserved update terminals, managed agent update paths, backups, recovery from missing node-pty native modules, and support limitations for subpath and app container deployments; includes managed browser dependency preparation, required agent build verification, and user-owned server lifecycle operations."
 상위파일:
@@ -54,7 +54,7 @@ cd ~/apps/mew
 ./mew setup
 ```
 
-Browser preparation requires network access and may request sudo for Chrome or missing Linux libraries. Run it interactively as the service user with an authorized system-package installation path before unattended startup. Setup/update install missing dependencies; source start/restart only check readiness, with restart checking before it stops the server. To repair or inspect browser readiness after `npm ci`, run `npm run browsers:install` and `npm run browsers:check` in the checkout. A systemd unit that directly runs `server/serve.ts` bypasses launcher preflight, so complete this preparation before starting it. Browser binaries are installed on the host; Linux arm64 needs an explicit compatible external browser. See the [browser dependency contract](../../.mew/docs/development/browser-dependencies.md).
+Installing and starting Mew for normal use requires no host Chrome or virtual display. Contributors who run UI tests can [prepare Chromium separately](../../.mew/docs/development/browser-dependencies.md).
 
 If a configuration file already exists, `setup` does not ask for the workspace folder and port again. Setup installs dependencies, builds the app, and starts the server.
 
@@ -68,7 +68,7 @@ Keep `MEW_BIND=127.0.0.1` and do not expose the service port directly to the out
 
 - Forward requests for the public domain to `http://127.0.0.1:5000`. Do not add or remove path segments.
 - Preserve the original `Host` header and send `X-Forwarded-Proto: https` for HTTPS requests. This is required for login cookies to be issued with `Secure` and for CSRF Origin checks to work correctly.
-- Pass WebSocket upgrades through on all paths. Collaboration, presence, terminals, agents, databases, login video, and localhost app previews all use WebSocket.
+- Pass WebSocket upgrades through on all paths. Collaboration, presence, terminals, agents, databases, and project app previews all use WebSocket.
 - Do not cache `index.html` or `/api` responses long-term at the proxy. The app manages the static `/assets` cache itself.
 
 After connecting the proxy or tunnel, check the following on the actual domain in this order.

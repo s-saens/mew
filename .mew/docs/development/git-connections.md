@@ -1,7 +1,7 @@
 ---
 title: "Per-account Git connections and execution"
 created: 2026-09-29
-updated: "2026-11-29"
+updated: "2026-12-01"
 description: "Owner-scoped GitHub authorization and OAuth workflow scope, encrypted storage, and Git command boundaries across the Git panel, terminals, and agents. Covers credentials, author identity, incidental commits, managed cloning, and local-ref attribution."
 상위파일: "MOC.md"
 ---
@@ -27,7 +27,7 @@ The active owner keeps the same local ID, credential store, and commit identity 
 - `DELETE` on the same path: Removes the connection and in-progress operation. Tokens arriving late are not stored, even if cancellation occurs just before completion.
 - `POST /:id/stop`: Cancels the user’s own operation. `POST /:id/browser`: Opens the fixed GitHub authorization URL in the [login virtual screen](login-desktop.md). Uses the same git or filesWrite permission as connection operations.
 - The connection API requires login and the git or filesWrite capability. As a personal integration setting, it does not require access to all repository files. Existing project and capability permission checks for actual Git APIs remain in place. The old `/api/git/github-auth` path is a compatibility path that retains the existing Git capability and full-project access checks.
-- The external GitHub authorization link can be used without separate browser permission. The login screen inside the panel requires Chrome, Xvfb, FFmpeg, and Python input handling on Linux/WSL; gh is not required.
+- The GitHub device flow opens the official verification page in the user’s browser. The GitHub job owns code polling, completion, and cancellation.
 ### Reauthorization and refresh
 
 - Disconnected/expired connections, including GitHub-confirmed remote revocation, return HTTP 428 `git-auth-required` before explicit operations change anything. Open the shared login dialog, then retry the serialized original request exactly once after success. Cancellation/logout stops retry; general failures never rerun automatically. Retry headers carry URI-encoded Mew owner/workspace values, checked against the server's current values.

@@ -18,14 +18,14 @@ The default npm entry point also uses this preparation engine. With Windows Node
 | --- | --- |
 | `apps/windows-installer/setup.iss` | Native Inno Setup wizard, per-user launcher installation, shortcut, and restart guidance. |
 | `installer-core.ps1` / `install.ps1` | Owned installation journal, verified downloads, fixed WSL preparation, private environment import, provisioning, and resume. |
-| `bootstrap-linux.sh` | Prepare the isolated Ubuntu runtime and versioned prebuilt files, browser dependencies, and a non-root Mew user. |
+| `bootstrap-linux.sh` | Prepare the isolated Ubuntu runtime, versioned prebuilt files, and a non-root Mew user. |
 | `verify-linux.sh` | Check immutable file hashes, completion identity, and essential Node, CLI, and runtime executables before accepting an installed version. |
 | `launcher-core.ps1` / `launch.ps1` | Own the WSL CLI process, validate local readiness addresses, and reopen the browser through private local control. |
 | `launch-linux.sh` | Invoke the shared bundled CLI with private Node, managed workspace/data paths, and installer transport. |
 | `build.mjs` / `downloads.json` | Pin prerequisite identities and embed the matching published runtime checksum in the installer. |
 | `apps/cli/src/windows-bootstrap.mjs` / `npm-setup.ps1` | Stage the npm installation, invoke the shared preparation engine, register login startup, resume after reboot, and open the persistent controller. |
 
-The native wizard installs a **dedicated WSL 2 Ubuntu 24.04 x64 environment**. It invokes the existing Linux runtime and UI, rather than maintaining another application implementation. Existing Linux-only login-desktop and provider installation features motivate this default. Native Windows core support remains a separate [platform implementation](windows-native.md), with its own feature and verification limits. ARM64 is rejected by this first wizard because ordinary Chrome automatic installation on Linux ARM64 lacks the same supported path. [ADR 0143](../decisions/0143-windows-installation-wizard.md) records the alternatives and consequences.
+The native wizard installs a **dedicated WSL 2 Ubuntu 24.04 x64 environment**. It invokes the existing Linux runtime and UI, rather than maintaining another application implementation. Provider approval pages open in the viewing browser. Native Windows core support remains a separate [platform implementation](windows-native.md), with its own feature and verification limits. ARM64 is rejected by this first wizard because ordinary Chrome automatic installation on Linux ARM64 lacks the same supported path. [ADR 0143](../decisions/0143-windows-installation-wizard.md) records the alternatives and consequences.
 
 The former [Mewnager application remains retired](windows-manager.md). The new Windows process provides installation and narrow browser-launch control, not a second settings, account, or server-management UI.
 

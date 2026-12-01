@@ -1,10 +1,12 @@
 ---
 title: "0150 — One native browser for login and ordinary browsing"
-description: "Unifies login and the internal Browser on BrowserDesktopPanel, the same Chrome H.264/WebRTC runtime, one browser-only account profile, and the configurable nativeBrowser permission. Supersedes the separate JPEG login design and desktop-plus-preview grant while retaining workflow authority and localhost proxy isolation. ADR 0221 makes agent host-browser login method-specific."
+description: "Unifies login and the internal Browser on BrowserDesktopPanel, the same Chrome H.264/WebRTC runtime, one browser-only account profile, and the configurable nativeBrowser permission. Supersedes the separate JPEG login design and desktop-plus-preview grant while retaining workflow authority and localhost proxy isolation. ADR 0221 makes agent host-browser login method-specific. Links the superseding project-app tab decision."
 created: "2026-11-06"
-updated: "2026-11-26"
-status: accepted
+updated: "2026-12-01"
+status: superseded
 ---
+
+> **2026-12-01 update.** [ADR 0230](0230-project-app-tabs.md) records the current project-app tab and provider sign-in decisions. The following record describes the earlier decision.
 
 For supported agent sign-in methods, [ADR 0221](0221-agent-sign-in-in-user-browser.md) supersedes the choice to use host Chrome by default. The shared component and permission still apply whenever a job opens host Chrome.
 

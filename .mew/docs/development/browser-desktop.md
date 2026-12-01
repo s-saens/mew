@@ -1,9 +1,11 @@
 ---
 title: "Native Chrome browser desktop"
-description: "Defines the shared Chrome H.264/WebRTC runtime for host-browser sign-in and the internal Browser. Covers Linux/WSL dependency readiness, private X11 displays, account profiles, nativeBrowser permission, terminal browser requests, connection settings, and session lifetimes."
+description: "Historical host Chrome video and input contract, with links to the superseding app-tab and user-browser sign-in contracts."
 created: "2026-11-05"
-updated: "2026-11-26"
+updated: "2026-12-01"
 ---
+
+> **Retired in December 2026.** The sections below describe the former host browser. For current behavior, see [project app tabs](app-preview.md), [provider sign-in](login-desktop.md), and [ADR 0230](../decisions/0230-project-app-tabs.md).
 
 ## Scope and entry points
 

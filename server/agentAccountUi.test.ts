@@ -8,7 +8,6 @@ import express from 'express'
 import { build } from 'rolldown'
 import { chromium } from 'playwright-core'
 import { domBrowserExecutable } from './browser-dom-executable.ts'
-import { WebSocketServer } from 'ws'
 import { connectTestBrowser } from './test-browser.ts'
 import type { RuntimeAccount } from '../shared/agent-access.ts'
 
@@ -38,12 +37,9 @@ createRoot(document.getElementById('root')).render(React.createElement(I18nProvi
   return code.code
 }
 
-test('account UI opens the shared native browser panel and refreshes without sending a prompt', { skip: !domBrowserExecutable(), timeout: 45_000 }, async (t) => {
+test('account UI opens billing in a new tab and refreshes without sending a prompt', { skip: !domBrowserExecutable(), timeout: 45_000 }, async (t) => {
   const app = express()
   app.use(express.json())
-  let closed = false
-  app.post('/api/login-desktop', (req, res) => res.json({ id: 'fixture', job: 'fixture', url: req.body.url, streamUrl: '/api/browser-desktop/ws?login=fixture' }))
-  app.delete('/api/login-desktop/fixture', (_req, res) => { closed = true; res.json({ ok: true }) })
   const requests: string[] = []
   let origin = '', reads = 0
   app.get('/api/agent-runtimes/kimi/account', (_req, res) => {
@@ -60,17 +56,11 @@ test('account UI opens the shared native browser panel and refreshes without sen
   app.get('/style.css', (_req, res) => res.type('css').send(css))
   app.get('/', (_req, res) => res.type('html').send('<!doctype html><html lang="ko"><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/style.css"></head><body><div id="root"></div><script type="module" src="/app.js"></script></body></html>'))
   const server = http.createServer(app)
-  const video = new WebSocketServer({ server, path: '/api/browser-desktop/ws' }), signals: Array<{ type: string }> = []
-  video.on('connection', socket => socket.on('message', raw => {
-    const value = JSON.parse(raw.toString()) as { type: string }
-    signals.push(value)
-    if (value.type === 'open') socket.send(JSON.stringify({ type: 'offer', negotiation: 0, sdp: 'v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 102\r\na=rtpmap:102 H264/90000\r\n' }))
-  }))
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`
   const browser = await chromium.launch({ executablePath: domBrowserExecutable(), chromiumSandbox: true })
   t.after(async () => {
-    await browser.close(); video.close()
+    await browser.close()
     await new Promise<void>((resolve) => server.close(() => resolve()))
   })
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
@@ -78,11 +68,6 @@ test('account UI opens the shared native browser panel and refreshes without sen
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('request', (req) => { if (req.method() === 'POST') requests.push(req.url()) })
   await page.addInitScript(() => localStorage.setItem('mew:locale', 'ko'))
-  await page.addInitScript(`window.RTCPeerConnection=class {
-    connectionState='new';remoteDescription=null;localDescription=null;receivers=[];
-    async setRemoteDescription(value){this.remoteDescription=value;for(const label of ['control','motion'])this.ondatachannel?.({channel:{label,readyState:'open',bufferedAmount:0,send(){},close(){}}});const canvas=document.createElement('canvas');canvas.width=640;canvas.height=480;const context=canvas.getContext('2d');context.fillStyle='#123456';context.fillRect(0,0,640,480);const stream=canvas.captureStream(30);this.receivers=[{track:stream.getVideoTracks()[0]}];this.ontrack?.({streams:[stream],track:stream.getVideoTracks()[0],receiver:{jitterBufferTarget:50}});window.accountVideoTimer=setInterval(()=>context.fillRect(0,0,640,480),30)}
-    async addIceCandidate(){}async createAnswer(){return {type:'answer',sdp:'v=0\\r\\na=rtpmap:102 H264/90000\\r\\n'}}async setLocalDescription(value){this.localDescription=value}async getStats(){return new Map()}getReceivers(){return this.receivers}close(){this.connectionState='closed';clearInterval(window.accountVideoTimer)}
-  }`)
   await page.goto(origin)
   await page.getByText('long-account-name-for-mobile-layout@example.test', { exact: true }).waitFor()
   assert.equal(await page.getByText('사용량 한도를 모두 사용했습니다', { exact: true }).isVisible(), true)
@@ -93,19 +78,18 @@ test('account UI opens the shared native browser panel and refreshes without sen
     await page.screenshot({ path: path.join(os.tmpdir(), 'mew-account-desktop.png') })
     await page.setViewportSize({ width: 390, height: 844 })
   }
-  await page.getByRole('button', { name: '구독하기', exact: true }).click()
-  // Keyboard input becomes available after the first decoded video frame in the closed shadow root.
-  await page.locator('[data-browser-desktop-panel][data-embedded] button[aria-label="키보드 입력"]:enabled').waitFor()
-  assert.equal(await page.locator('[data-login-desktop] img, [data-login-desktop] iframe').count(), 0, 'subscription login uses the same WebRTC video panel')
-  assert.equal(signals.some(value => value.type === 'answer'), true)
-  assert.equal(signals.some(value => value.type === 'frame-ack'), false)
-  assert.equal(page.context().pages().length, 1, 'no external browser tab')
-  await page.getByRole('button', { name: '채팅으로 돌아가기' }).click()
+  const [billing] = await Promise.all([
+    page.waitForEvent('popup'),
+    page.getByRole('link', { name: '구독하기', exact: true }).click(),
+  ])
+  await billing.getByRole('heading', { name: 'Subscription fixture' }).waitFor()
+  assert.equal(billing.url(), `${origin}/billing`)
+  assert.equal(await billing.locator('body').evaluate(el => el.ownerDocument.defaultView?.opener === null), true)
+  await billing.close()
+  await page.getByRole('button', { name: '다시 확인' }).click()
   await page.getByText('플랜: pro · 구독 중', { exact: true }).waitFor({ state: 'attached' })
   assert.equal(reads, 2)
-  await page.waitForTimeout(100)
-  assert.equal(closed, true)
-  assert.equal(requests.every((url) => url === `${origin}/api/login-desktop`), true, 'only the sign-in video session was opened; no payment/prompt request')
+  assert.deepEqual(requests, [])
   assert.deepEqual(errors, [])
 })
 
@@ -148,13 +132,8 @@ test('settings account actions follow the provider sign-in state', { timeout: 45
   await page.getByText('확인할 수 없음', { exact: true }).first().waitFor()
   assert.equal(await login.isVisible(), true)
   assert.equal(await logout.isVisible(), true)
-  await page.getByRole('button', { name: '구독 페이지' }).click()
-  const settings = page.getByRole('dialog', { name: 'Settings' })
-  const billing = settings.getByRole('dialog', { name: '구독 페이지' })
-  const close = billing.getByRole('button', { name: '닫기', exact: true })
-  await close.waitFor()
-  assert.equal(await close.evaluate(button => button.ownerDocument.activeElement === button), true)
-  await close.click()
-  await billing.waitFor({ state: 'hidden' })
-  assert.equal(await settings.isVisible(), true)
+  const billing = page.getByRole('link', { name: '구독 페이지' })
+  assert.equal(await billing.getAttribute('href'), 'https://example.test/billing')
+  assert.equal(await billing.getAttribute('target'), '_blank')
+  assert.equal(await page.getByRole('dialog', { name: 'Settings' }).isVisible(), true)
 })

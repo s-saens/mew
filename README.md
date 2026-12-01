@@ -55,7 +55,7 @@ Each server has one owner. Continue editing from another signed-in device, keep 
 
 [Collaboration and sharing](docs/guides/collaboration.md) · [Mobile controls](docs/guides/editor.md#mobile-and-fullscreen)
 
-Also available: [PDF annotation](docs/guides/editor.md#reading-and-annotating-pdfs), [remote browser](docs/guides/browser.md), [Postgres tables](docs/guides/database.md), and [command buttons and schedules](docs/guides/commands.md). The prebuilt installer prepares local Postgres automatically; source installations can configure their own connection.
+Also available: [PDF annotation](docs/guides/editor.md#reading-and-annotating-pdfs), [project app tabs](docs/guides/browser.md), [Postgres tables](docs/guides/database.md), and [command buttons and schedules](docs/guides/commands.md). The prebuilt installer prepares local Postgres automatically; source installations can configure their own connection.
 
 ## Get started
 
@@ -75,7 +75,7 @@ The curl route installs a private Node runtime and Mew without requiring npm or 
 curl -fsSL https://github.com/s-saens/mew/releases/download/mew-cli-v0.1.5/install.sh | bash
 ```
 
-Both prebuilt routes prepare Postgres, use default settings, run Mew in the background, and register login startup. On Windows, npm prepares a dedicated WSL environment; curl runs inside the WSL distribution you already opened. The browser opens administrator creation, usually at `http://localhost:5000`. Browser prerequisites may require OS authorization. [Prebuilt installation details](docs/guides/getting-started-en.md#run-with-one-command-after-the-first-release).
+Both prebuilt routes prepare Postgres, use default settings, run Mew in the background, and register login startup. On Windows, npm prepares a dedicated WSL environment; curl runs inside the WSL distribution you already opened. The browser opens administrator creation, usually at `http://localhost:5000`. [Prebuilt installation details](docs/guides/getting-started-en.md#run-with-one-command-after-the-first-release).
 
 For source installation, follow your [Windows / WSL 2](docs/guides/getting-started-en.md#windows-wsl-2), [macOS](docs/guides/getting-started-en.md#macos), or [Linux](docs/guides/getting-started-en.md#linux) prerequisites, then run:
 

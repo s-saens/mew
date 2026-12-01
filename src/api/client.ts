@@ -213,7 +213,6 @@ export interface WorkspaceInfo {
   editorTabs?: WorkspaceEditorTabsSnapshot
 }
 
-export type LoginDesktopSession = { id: string; job: string; url: string; streamUrl: string }
 
 /** 햄버거 메뉴의 서버 등록 mew 작업 — id 외의 셸 문자열은 절대 보내지 않는다. */
 export interface MewUpdateStatus {
@@ -277,7 +276,7 @@ export interface AgentAuthTerminalStatus {
   verificationUrl: string | null
   verificationCode: string | null
   errorMessage: string | null
-  browserTarget?: 'external' | 'host'
+  browserTarget?: 'external'
   acceptsCode?: boolean
 }
 
@@ -890,10 +889,6 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     return mewFetch(`/api/git-connections/github/${encodeURIComponent(id)}/stop?${projectQs(project)}`, { method: 'POST' }).then(json<{ ok: true }>)
   }
 
-  function openGitHubLoginBrowser(project: string, id: string): Promise<{ streamUrl: string }> {
-    return mewFetch(`/api/git-connections/github/${encodeURIComponent(id)}/browser?${projectQs(project)}`, { method: 'POST' }).then(json<{ streamUrl: string }>)
-  }
-
   function gitAiCommitUrl(project: string, workspace: string, suffix = ''): string {
     return `/api/git/ai-commit${suffix}?${projectQs(project)}&workspace=${encodeURIComponent(workspace)}`
   }
@@ -1129,13 +1124,6 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
       body: JSON.stringify({ path }),
     }).then(json<{ ok: true; path: string }>)
   }
-  function openLoginDesktop(url: string): Promise<LoginDesktopSession> {
-    return mewFetch('/api/login-desktop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) }).then(json<LoginDesktopSession>)
-  }
-  function closeLoginDesktop(id: string): Promise<{ ok: true }> {
-    return mewFetch(`/api/login-desktop/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(json<{ ok: true }>)
-  }
-
   function fetchMewUpdateStatus(refreshRemote = false): Promise<MewUpdateStatus> {
     return mewFetch(`/api/mew-update/status${refreshRemote ? '?refresh=1' : ''}`).then(json<MewUpdateStatus>)
   }
@@ -1267,18 +1255,6 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
       `/api/agent-runtimes/${encodeURIComponent(runtime)}/auth/${encodeURIComponent(methodId)}/status?${query}`,
       { cache: 'no-store', signal },
     ).then(json<AgentAuthTerminalStatus>)
-  }
-
-  function openAgentAuthServerBrowser(
-    runtime: string,
-    tab: string,
-    methodId: string,
-  ): Promise<{ url: string; streamUrl: string }> {
-    return mewFetch(`/api/agent-runtimes/${encodeURIComponent(runtime)}/auth/${encodeURIComponent(methodId)}/browser`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tab }),
-    }).then(json<{ url: string; streamUrl: string }>)
   }
 
   function submitAgentAuthBrowserInput(runtime: string, tab: string, methodId: string, input: string): Promise<{ ok: true }> {
@@ -2155,7 +2131,6 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     disconnectGitHub,
     startGitHubLogin,
     stopGitHubLogin,
-    openGitHubLoginBrowser,
     fetchGitAiCommit,
     startGitAiCommit,
     stopGitAiCommit,
@@ -2190,8 +2165,6 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     setDocsRoot,
     importDocs,
     exportDocs,
-    openLoginDesktop,
-    closeLoginDesktop,
     fetchMewUpdateStatus,
     runMewAction,
     fetchSkills,
@@ -2209,7 +2182,6 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     runAgentAuthTerminal,
     cancelAgentAuthTerminal,
     fetchAgentAuthTerminalStatus,
-    openAgentAuthServerBrowser,
     submitAgentAuthBrowserInput,
     fetchAgentDefault,
     saveAgentDefault,
@@ -2357,7 +2329,6 @@ export const {
   disconnectGitHub,
   startGitHubLogin,
   stopGitHubLogin,
-  openGitHubLoginBrowser,
   fetchGitAiCommit,
   startGitAiCommit,
   stopGitAiCommit,
@@ -2392,8 +2363,6 @@ export const {
   setDocsRoot,
   importDocs,
   exportDocs,
-  openLoginDesktop,
-  closeLoginDesktop,
   fetchMewUpdateStatus,
   runMewAction,
   fetchSkills,
@@ -2411,7 +2380,6 @@ export const {
   runAgentAuthTerminal,
   cancelAgentAuthTerminal,
   fetchAgentAuthTerminalStatus,
-  openAgentAuthServerBrowser,
   submitAgentAuthBrowserInput,
   fetchAgentDefault,
   saveAgentDefault,

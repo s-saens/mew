@@ -78,7 +78,7 @@ esac
 `, { mode: 0o700 })
   }
   writeFileSync(config, 'MEW_WORKSPACE=/fixture\n')
-  const setup = source.slice(source.indexOf('cmd_setup() {'), source.indexOf('prepare_source_browsers() {'))
+  const setup = source.slice(source.indexOf('cmd_setup() {'), source.indexOf('cmd_update() {'))
   const configHelpers = source.slice(source.indexOf('set_config() {'), source.indexOf('url() {'))
   const script = `set -euo pipefail
 say(){ :; }; die(){ printf '%s\\n' "$*" >&2; exit 1; }
@@ -86,7 +86,7 @@ ${configHelpers}
 ${requirements}
 ${setup}
 need_build_tools(){ :; }; is_termux(){ return 1; }
-npm(){ command -v node; }; prepare_source_browsers(){ :; }
+npm(){ command -v node; }
 create_first_owner(){ :; }; start_server(){ printf '%s\\n' "$MEW_NODE"; }
 print_first_owner_link(){ :; }; url(){ :; }
 unattended=true
@@ -128,25 +128,6 @@ test('unattended Termux installs missing packages without asking', () => {
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stdout, /<nodejs-lts> <npm>/)
   assert.match(result.stdout, /<clang> <make> <python> <tmux>/)
-})
-
-test('Termux setup omits browser preparation while Linux keeps it', () => {
-  const browserSetup = source.slice(source.indexOf('prepare_source_browsers() {'), source.indexOf('cmd_update() {'))
-  const body = `${browserSetup}
-npm() { echo "$*"; }
-prepare_source_browsers install
-prepare_source_browsers check`
-  assert.equal(run(body).stdout, '')
-  assert.equal(run(body, { os: 'GNU/Linux' }).stdout, 'run browsers:install\nrun browsers:check\n')
-})
-
-test('Android can load browser routes without importing Playwright', () => {
-  const browserRoutes = new URL('./dom-browser.ts', import.meta.url).href
-  const result = spawnSync(process.execPath, ['--input-type=module', '-e', `
-    Object.defineProperty(process, 'platform', { value: 'android' });
-    await import(${JSON.stringify(browserRoutes)});
-  `], { encoding: 'utf8' })
-  assert.equal(result.status, 0, result.stderr)
 })
 
 test('Termux PostgreSQL uses a private socket and reuses its cluster', t => {

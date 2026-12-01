@@ -1,10 +1,12 @@
 ---
 title: "0146 — Native Chrome video and separate localhost app tabs"
-description: "Chooses headed Chrome on a private Linux/WSL display with low-delay H.264 WebRTC for the Browser panel, and separate authenticated /port tabs for localhost apps. Partially supersedes ADR 0137's interactive DOM-browser purpose split while preserving Playwright automation. ADR 0150 supersedes its separate login profile/transport and desktop-plus-preview browser permission."
+description: "Chooses headed Chrome on a private Linux/WSL display with low-delay H.264 WebRTC for the Browser panel, and separate authenticated /port tabs for localhost apps. Partially supersedes ADR 0137's interactive DOM-browser purpose split while preserving Playwright automation. ADR 0150 supersedes its separate login profile/transport and desktop-plus-preview browser permission. Links the superseding project-app tab decision."
 created: "2026-11-05"
-updated: "2026-11-06"
-status: accepted
+updated: "2026-12-01"
+status: superseded
 ---
+
+> **2026-12-01 update.** [ADR 0230](0230-project-app-tabs.md) records the current project-app tab and provider sign-in decisions. The following record describes the earlier decision.
 
 ## Context
 

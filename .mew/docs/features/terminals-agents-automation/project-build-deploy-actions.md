@@ -2,7 +2,7 @@
 title: "Project build and deployment actions"
 description: "Project Build and Deploy actions, Flutter and Android APK discovery, current-file and recorded-run downloads, notifications, and scoped results. Defines actions reused by publishing pipelines."
 created: "2026-11-11"
-updated: "2026-11-11"
+updated: "2026-12-01"
 ---
 
 ## Behavior
@@ -11,7 +11,7 @@ Provide named **Build** and **Deploy** entries inside the project [command butto
 
 The [results and publishing screen](project-delivery-pipelines.md) composes these actions into ordered workflows and retains completed pipeline results across restarts. This document owns the individual action and artifact behavior.
 
-Controls target the selected row's actual project directory, including a subproject or worktree, without switching the active editor. All reads, saves, runs, result reads, and downloads retain that scope. Execution requires the existing owner/manager terminal boundary; a configured result URL opens the existing host Browser under its independent permission.
+Controls target the selected row's actual project directory, including a subproject or worktree, without switching the active editor. All reads, saves, runs, result reads, and downloads retain that scope. Execution requires the existing owner/manager terminal boundary. Selecting a result opens a tab on the viewing device.
 
 ### Discovery and recovery
 
@@ -21,7 +21,7 @@ Explicit discovery can persist newly detected actions while preserving existing 
 
 **Set up with agent** reuses the normal project-bound conversation and runtime picker. New-project assisted creation still asks about the user's concept first. Both paths apply the bundled `mew-project-setting` workflow only when it is enabled in the supplied skill catalog; disabling or removing it remains effective. The [skill library](../../development/skill-library.md) owns registration and overrides.
 
-The account provider owns the setup dialog and checks the agent capability. Lightweight Browser and setup contexts keep project controls independent of the agent implementation. Controls disable result or setup actions when the corresponding callback is unavailable; Browser execution retains its server-side permission check.
+The account provider owns the setup dialog and checks the agent capability. Preview and setup contexts keep project controls independent of the agent implementation. Controls disable result or setup actions when the corresponding callback is unavailable. The host checks terminal access before opening a local app session.
 
 ### Runs and results
 
@@ -33,7 +33,7 @@ Keep recent run results available in the action dialog. Closing the dialog does 
 
 Preserve explicit execution and discovery errors through unrelated status refreshes. Serialize status reads against mutations so a delayed response cannot replace saved configuration. Permanent client errors stop automatic reads; transient failures use a bounded retry budget and expose explicit recovery. Automatic reads never replay a build or deployment.
 
-Successful results show the files available for download, with sizes when available and paths for duplicate names. A configured HTTP(S) address can open in the host Browser. Browser navigation does not publish a service or revive the removed Mew Port proxy. A URL remains an address supplied by the project, not proof that a service is ready. A static web output directory is downloadable but is not automatically served or executed in Browser. Build and deployment actions are finite processes; keep interactive and long-running development commands in the existing command UI.
+Successful results show the files available for download, with sizes when available and paths for duplicate names. A configured HTTP(S) address opens in a new tab. External URLs open directly and local URLs use the [app preview transport](../../development/app-preview.md). The app must already be running. Static web output is available as a download. Build and deployment actions are finite processes; keep interactive and long-running development commands in the existing command UI.
 
 For a package build whose saved command exactly matches a discovered command, Mew recognizes `vite build` and `react-scripts build` scripts and scans their default `dist` and `build` directories respectively. It compares file metadata before and after a successful run and offers new or changed files. Explicit nonempty artifact patterns take precedence; custom output paths need explicit patterns or agent setup. This detection does not inspect every framework or custom configuration. Metadata changes do not prove that the build itself changed a file if another process writes concurrently. Up to 100 individual files are shown. The result lists relative paths to distinguish files with the same name.
 

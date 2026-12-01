@@ -1,5 +1,7 @@
 import { useEffect, useId, useState, type ComponentType } from 'react'
-import { DialogFrame, HoverTipLayer, LoadingIndicator } from '@mew/ui'
+import { DialogFrame } from '@mew/ui/dialog-frame'
+import { HoverTipLayer } from '@mew/ui/hover-tip-layer'
+import { LoadingIndicator } from '@mew/ui/loading-indicator'
 import { uiText } from '@mew/ui/i18n-core'
 import { useI18n } from '../i18n'
 import { PanelCloseButton } from './panel-close-button'

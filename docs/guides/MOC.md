@@ -1,7 +1,7 @@
 ---
 title: "Usage"
 created: "2026-09-11"
-updated: "2026-11-05"
+updated: "2026-12-01"
 description: "Links guides for documents, files, Git, agents, collaboration, and host browser after installation. Explains additional setup and settings for the interface, language, and skills."
 상위파일: "../README.md"
 ---
@@ -38,7 +38,7 @@ The current public installation uses Linux, macOS, or WSL 2 on Windows. See [CLI
 | Task | Guide |
 | --- | --- |
 | Open your mew in a browser on a phone or another computer | [Mewlink, Tailscale, and Cloudflare Tunnel](getting-started-ko.md#connect-remotely) |
-| Use login screens, host Chrome, and localhost apps | [Login screens and browser](browser.md) |
+| Open a project app or provider sign-in page | [Project app tabs](browser.md) |
 
 External access lets you open a running mew instance in another browser. Postgres tables require a DB connection.
 

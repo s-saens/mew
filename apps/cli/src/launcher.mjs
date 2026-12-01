@@ -5,7 +5,6 @@ import { createInterface } from 'node:readline'
 import qrcode from 'qrcode-terminal'
 import { acquireDataLock, checkLegacyInstance } from './lock.mjs'
 import { windowsEnvironment, browserArgs } from './platform/index.mjs'
-import { prepareBrowserDependencies } from './browser-dependencies.mjs'
 import { preparePostgres } from './postgres.mjs'
 import { wslBrowserLaunch } from './wsl.mjs'
 
@@ -177,7 +176,7 @@ export async function runHost(runtime, options, { log = options.installer ? cons
   }
 }
 
-export async function launch({ prepare, options, version, target, prepareBrowsers = prepareBrowserDependencies, prepareDatabase = preparePostgres, host = runHost, control }) {
+export async function launch({ prepare, options, version, target, prepareDatabase = preparePostgres, host = runHost, control }) {
   await checkLegacyInstance(options.legacyPidfile)
   if (options.explicitPort || options.port !== 5000) await checkPort(options.port)
   else {
@@ -192,7 +191,6 @@ export async function launch({ prepare, options, version, target, prepareBrowser
   try {
     await control?.start()
     const runtime = await prepare({ cacheDir: options.cacheDir, version, target, log: options.installer ? console.error : console.log })
-    await prepareBrowsers(runtime, { env: runtimeEnvironment(runtime, options), installer: options.installer, checkOnly: options.service })
     if (!options.nativeWindows || options.databaseUrl?.trim()) {
       database = await prepareDatabase(runtime, { dataDir: options.dataDir, databaseUrl: options.databaseUrl, env: runtimeEnvironment(runtime, options) })
     }

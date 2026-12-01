@@ -1,13 +1,9 @@
 import { useWorkspaceApi } from '../api/workspace-api-context'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useCallback, useEffect, useState } from 'react'
 import { HoverTipLayer } from '@mew/ui/hover-tip-layer'
 import { uiText } from '@mew/ui/i18n-core'
 import { LogIn, LogOut, OpenNewWindow, RefreshDouble, User } from 'iconoir-react'
-import { type LoginDesktopSession } from '../api/client'
 import { SUBSCRIPTION_URLS, type AccessIssue, type RuntimeAccount } from '../../shared/agent-access'
-import { LoginDesktopViewer } from './LoginDesktopViewer'
-import { FloatingLoginWindow } from './FloatingLoginWindow'
 import { useI18n } from '../i18n'
 
 const copy = {
@@ -40,7 +36,6 @@ export function AgentAccountCard({ runtime, issue = null, queued = false, embedd
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [revision, setRevision] = useState(0)
-  const [browser, setBrowser] = useState<{ url: string; container?: Element | null } | null>(null)
   const refresh = useCallback(() => setRevision((value) => value + 1), [])
   useEffect(() => {
     let alive = true
@@ -55,7 +50,6 @@ export function AgentAccountCard({ runtime, issue = null, queued = false, embedd
   const planLabel = unsubscribed && (!account?.plan || account.plan.toLowerCase() === 'free')
     ? c.free
     : `${account?.plan ?? c.unknown}${unsubscribed ? ` · ${c.free}` : account?.subscription === 'paid' ? ` · ${c.paid}` : ''}`
-  const subscriptionBrowser = browser && <SubscriptionBrowser {...browser} onClose={() => { setBrowser(null); refresh() }} />
   if (settingsActions) {
     const authentication = account?.authentication ?? 'unknown'
     const connected = authentication === 'connected' || authentication === 'api_key'
@@ -89,15 +83,14 @@ export function AgentAccountCard({ runtime, issue = null, queued = false, embedd
           disabled={settingsActions.disabled} onClick={settingsActions.onLogin}>
           <LogIn aria-hidden width={16} height={16} className="shrink-0" />{uiText('로그인')}
         </button>}
-        {url && <button type="button" className={secondaryAction} onClick={event => setBrowser({ url, container: event.currentTarget.closest('[role="dialog"]') })}>
+        {url && <a className={secondaryAction} href={url} target="_blank" rel="noopener noreferrer">
           {subscriptionLabel}<OpenNewWindow aria-hidden width={14} height={14} className="shrink-0" />
-        </button>}
+        </a>}
         {settingsActions.onLogout && authentication !== 'signed_out' &&
           <button type="button" className={secondaryAction} disabled={settingsActions.disabled} onClick={settingsActions.onLogout}>
             <LogOut aria-hidden width={15} height={15} className="shrink-0" />{uiText('로그아웃')}
           </button>}
       </div>}
-      {subscriptionBrowser}
     </section>
   }
   const content = <div className="space-y-2 py-2" aria-live="polite" aria-busy={loading}>
@@ -109,7 +102,7 @@ export function AgentAccountCard({ runtime, issue = null, queued = false, embedd
     </>}
     {problem && queued && <p>{c.paused}</p>}
     <div className="flex flex-wrap gap-2">
-      {url && <button type="button" className={button + ' text-accent'} onClick={() => setBrowser({ url })}>{unsubscribed || problem === 'subscription_required' ? c.subscribe : c.manage}</button>}
+      {url && <a className={button + ' text-accent'} href={url} target="_blank" rel="noopener noreferrer">{unsubscribed || problem === 'subscription_required' ? c.subscribe : c.manage}</a>}
       <button type="button" className={button} disabled={loading} onClick={refresh}>{c.refresh}</button>
     </div>
   </div>
@@ -122,48 +115,5 @@ export function AgentAccountCard({ runtime, issue = null, queued = false, embedd
       <summary className="cursor-pointer py-1 text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">{problem ? c[problem] : c.title}</summary>
       {content}
     </details>}
-    {subscriptionBrowser}
   </section>
-}
-
-function SubscriptionBrowser({ url, container, onClose }: { url: string; container?: Element | null; onClose: () => void }) {
-  const { openLoginDesktop, closeLoginDesktop } = useWorkspaceApi()
-  const { locale } = useI18n()
-  const c = copy[locale]
-  const [page, setPage] = useState<LoginDesktopSession | null>(null)
-  const [error, setError] = useState(false)
-  const closeRef = useRef<HTMLButtonElement>(null)
-  const dialogRef = useRef<HTMLDivElement>(null)
-  const tabs = useRef(new Set<string>())
-  useEffect(() => {
-    let alive = true
-    const previousFocus = document.activeElement as HTMLElement | null
-    closeRef.current?.focus()
-    const ownedTabs = tabs.current
-    void openLoginDesktop(url).then((value) => {
-      ownedTabs.add(value.id)
-      if (alive) setPage(value)
-      else void closeLoginDesktop(value.id).catch(() => {})
-    }).catch(() => { if (alive) setError(true) })
-    return () => {
-      alive = false
-      for (const tab of ownedTabs) void closeLoginDesktop(tab).catch(() => {})
-      previousFocus?.focus()
-    }
-  }, [url, openLoginDesktop, closeLoginDesktop])
-  return createPortal(<FloatingLoginWindow title={c.browser} onClose={onClose}><div ref={dialogRef} className="flex min-h-0 flex-1 flex-col bg-surface-deep text-ink" onKeyDown={(event) => {
-    if (event.key !== 'Tab') return
-    const nodes = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), a[href], [tabindex="0"]') ?? [])
-    const first = nodes[0], last = nodes.at(-1)
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus() }
-    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
-  }}>
-    <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-edge p-3">
-      <span className="min-w-0 break-all text-sm">{new URL(url).host}</span>
-      <button ref={closeRef} type="button" className={button} onClick={onClose}>{container ? uiText('닫기') : c.close}</button>
-    </div>
-    <p className="shrink-0 px-3 py-2 text-xs text-ink-secondary">{c.hint}</p>
-    {page ? <LoginDesktopViewer streamUrl={page.streamUrl} reopen={async () => { const next = await openLoginDesktop(url); tabs.current.add(next.id); return next.streamUrl }} />
-      : <p className="p-4 text-sm" role={error ? 'alert' : 'status'}>{error ? c.failed : c.opening}</p>}
-  </div></FloatingLoginWindow>, container ?? document.body)
 }

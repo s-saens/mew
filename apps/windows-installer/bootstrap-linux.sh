@@ -26,7 +26,7 @@ if runuser -u mew -- /bin/sh "$payload/verify-linux.sh" "$version" "$runtime_sha
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get upgrade -y
-apt-get install -y ca-certificates git xz-utils xvfb ffmpeg python3 libx11-6 libxtst6 util-linux
+apt-get install -y ca-certificates git xz-utils python3 util-linux
 mkdir -p "$versions"
 stage=$(mktemp -d "$versions/.prepare-$version-XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT HUP INT TERM
@@ -42,13 +42,7 @@ chmod 755 "$stage/launch.sh"
 export PATH="$stage/node/bin:$PATH"
 runtime="$stage/runtimes/$version-linux-x64-node24"
 node -e 'const fs=require("fs");const m=JSON.parse(fs.readFileSync(process.argv[1]));if(m.version!==process.argv[2]||m.platform!=="linux"||m.arch!=="x64"||m.nodeMajor!==24)throw Error("Runtime identity mismatch")' "$runtime/mew-runtime.json" "$version"
-node "$runtime/node_modules/playwright-core/cli.js" install-deps chromium
-if ! command -v google-chrome >/dev/null 2>&1 && ! command -v google-chrome-stable >/dev/null 2>&1; then
-  node "$runtime/node_modules/playwright-core/cli.js" install chrome
-fi
-# Root-owned application files; browser downloads and accounts belong to mew.
 chmod -R a+rX "$stage"
-runuser -u mew -- env HOME=/home/mew PATH="$stage/node/bin:$PATH" node "$runtime/server/browser-dependencies.js" --install
 printf %s "$runtime_sha" > "$stage/.complete"
 (cd "$stage" && find . -type f ! -path './.integrity.sha256' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > .integrity.sha256)
 runuser -u mew -- /bin/sh "$payload/verify-linux.sh" "$version" "$runtime_sha" "$node_version" "$stage"

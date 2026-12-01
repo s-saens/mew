@@ -4,8 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { detectInstallChannel, parseOptions } from '../src/options.mjs'
 import { runtimeTarget, prepareRuntime } from '../src/runtime.mjs'
-import { launch, runHost, openBrowser, runtimeEnvironment } from '../src/launcher.mjs'
-import { prepareBrowserDependencies } from '../src/browser-dependencies.mjs'
+import { launch, runHost, openBrowser } from '../src/launcher.mjs'
 import { daemonControl, requestDaemon, startBackground, saveLaunchSettings } from '../src/daemon.mjs'
 import { stagePersistentCli, registerAutoStart, unregisterAutoStart } from '../src/startup.mjs'
 import { bootstrapWindows } from '../src/windows-bootstrap.mjs'
@@ -71,8 +70,7 @@ async function execute(options) {
     }
   }
   console.log('Preparing Mew, its database, and login startup…')
-  const runtime = await prepareRuntime({ cacheDir: options.cacheDir, version, target, log: console.log })
-  await prepareBrowserDependencies(runtime, { env: runtimeEnvironment(runtime, options) })
+  await prepareRuntime({ cacheDir: options.cacheDir, version, target, log: console.log })
   const installed = await stagePersistentCli({ packageRoot, version, dataDir: options.dataDir })
   options = await saveLaunchSettings(options)
   if (options.autostart) await registerAutoStart({ entry: installed.entry, nodePath: installed.nodePath, options, version })

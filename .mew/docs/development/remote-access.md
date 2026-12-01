@@ -2,7 +2,7 @@
 title: "Mewlink device registration and locally authenticated P2P access contract"
 description: "Mewlink device registration, owner-only remote authentication, browser trust, read-only public capabilities, UI bootstrap, signaling, per-request transport limits for large project uploads, and transport verification."
 created: 2026-10-07
-updated: "2026-11-30"
+updated: "2026-12-01"
 ---
 
 [Work and release criteria](<../work/remote-access.md>) · [Central service installation](../operations/remote-central.md) · [ADR 0195](../history/decisions/0195-mew-account-based-p2p-remote-access.md) · [Follow-up ADR 0203](../history/decisions/0203-mewlink-workers-p2p-ui.md) · [Local authentication ADR 0207](../history/decisions/0207-mewlink-device-access-local-auth.md) · [Permissions](access-control.md)
@@ -412,6 +412,8 @@ Remote downloads use A's `Content-Disposition`, not Chromium's worker-bypassing 
 Central connection mode survives termination: missing transport fails app requests/sockets without central HTTP/WSS fallback, including late save/command bodies. Central account/logout uses its separate client.
 
 Late local-WS messages/send failures close only that socket. Virtual-socket callbacks use [DOM exception handling](https://dom.spec.whatwg.org/#concept-event-listener-inner-invoke), reporting browser errors without failing P2P receive processing. Invalid protocols/global transport failures close the connection. Session/permission revocation closes affected old work/WS while retaining restricted login transport. Late Blob reads/split chunks send nothing after socket close.
+
+Project app tabs use the public device entry and a scoped channel for one local app origin. [App preview protocol](app-preview.md).
 
 ## Protocol and resource lifetimes
 

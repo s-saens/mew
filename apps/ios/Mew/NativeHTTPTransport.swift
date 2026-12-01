@@ -60,7 +60,7 @@ final class NativeHTTPTransport: NSObject, URLSessionTaskDelegate, URLSessionWeb
               url.path == (pathname.removingPercentEncoding ?? pathname),
               pathname != "/api/port-preview", !pathname.hasPrefix("/api/port-preview/") else { return false }
         if socket {
-            return ["/api/tmux/ws", "/api/agent/ws", "/api/presence", "/api/live/ws", "/api/collab", "/api/db/ws", "/api/browser-desktop/ws", "/api/dom-browser/ws"].contains(pathname)
+            return ["/api/tmux/ws", "/api/agent/ws", "/api/presence", "/api/live/ws", "/api/collab", "/api/db/ws"].contains(pathname)
         }
         // Direct connections retain the host's ordinary authorization, including first-owner setup.
         return true
@@ -102,6 +102,39 @@ final class NativeHTTPTransport: NSObject, URLSessionTaskDelegate, URLSessionWeb
     func resource(path: String, headers: [[String]]) async throws -> (Data, HTTPURLResponse) {
         guard Self.validStaticPath(path) || Self.validPath(path) else { throw NativeTransportError.invalidRequest }
         return try await request(path: path, headers: headers, id: "resource:" + UUID().uuidString)
+    }
+
+    nonisolated static func previewTarget(for entry: URL, baseURL: URL) -> String? {
+        guard sameOrigin(entry, baseURL), let parts = URLComponents(url: entry, resolvingAgainstBaseURL: false),
+              parts.percentEncodedPath == "/__mew_app", parts.fragment == nil, let query = parts.queryItems,
+              query.count == 1, query[0].name == "url", let target = query[0].value, target.utf8.count <= 8192,
+              !target.contains("\\"), target.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
+              let app = URLComponents(string: target), let scheme = app.scheme, ["http", "https"].contains(scheme),
+              app.user == nil, app.password == nil, let host = app.host else { return nil }
+        if host == "localhost" || host == "::1" || host == "[::1]" { return target }
+        let numbers = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard numbers.count == 4, numbers.first == "127",
+              numbers.allSatisfy({ part in UInt8(part).map { String($0) } == String(part) }) else { return nil }
+        return target
+    }
+
+    nonisolated static func previewHandoffURL(_ path: String, baseURL: URL) -> URL? {
+        let prefix = "/__mew_app?handoff="
+        let ticket = path.dropFirst(prefix.count)
+        guard path.hasPrefix(prefix), ticket.count == 43,
+              ticket.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }),
+              let url = URL(string: path, relativeTo: baseURL)?.absoluteURL, sameOrigin(url, baseURL) else { return nil }
+        return url
+    }
+
+    func createPreviewHandoff(for target: String) async throws -> URL {
+        let body = try JSONSerialization.data(withJSONObject: ["url": target, "handoff": true])
+        let (data, response) = try await request(path: "/api/port-preview/session", method: "POST", headers: [["Content-Type", "application/json"]],
+                                                 body: body, id: "preview:" + UUID().uuidString, limit: 1024)
+        struct Handoff: Decodable { let handoff: String }
+        guard response.statusCode == 200, let value = try? JSONDecoder().decode(Handoff.self, from: data),
+              let url = Self.previewHandoffURL(value.handoff, baseURL: baseURL) else { throw NativeTransportError.invalidResponse }
+        return url
     }
 
     private func request(path: String, method: String = "GET", headers: [[String]] = [], body: Data? = nil,

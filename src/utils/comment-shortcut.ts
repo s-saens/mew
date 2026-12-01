@@ -14,7 +14,7 @@ function textEditorTarget(event: KeyboardEvent): HTMLElement | null {
       target = editor
     }
   }
-  if (!target?.isConnected || target.closest('input, textarea, select, button, [role="dialog"], [aria-modal="true"], [inert], [data-agent-session], .xterm, [data-login-desktop]')) return null
+  if (!target?.isConnected || target.closest('input, textarea, select, button, [role="dialog"], [aria-modal="true"], [inert], [data-agent-session], .xterm')) return null
   const editor = target.closest<HTMLElement>('.ProseMirror, .cm-editor')
   if (!editor?.closest('[data-workspace-panel="editor"]') || !editor.checkVisibility({ visibilityProperty: true })) return null
   return editor

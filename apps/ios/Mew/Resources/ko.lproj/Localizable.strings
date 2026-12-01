@@ -20,6 +20,7 @@
 "iOS closed this workspace to free memory." = "iOS가 메모리를 확보하기 위해 이 작업 공간을 종료했습니다.";
 "Could not connect to Mew." = "Mew에 연결하지 못했습니다.";
 "Reconnect" = "다시 연결";
+"Could not open the app preview." = "앱 미리보기를 열지 못했습니다.";
 "Enter a server address without credentials, query parameters, or a fragment." = "계정 정보, 쿼리 매개변수, 프래그먼트가 없는 서버 주소를 입력하세요.";
 "Use HTTPS, or explicitly allow HTTP for a private network address." = "HTTPS를 사용하거나 사설 네트워크 주소의 HTTP 연결을 허용하세요.";
 "Enter a Mewlink device address: https://link.mew.run/username/device." = "Mewlink 기기 주소를 입력하세요: https://link.mew.run/username/device.";

@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom'
 import { WorkspaceApplication, type ProjectWorkspaceHost } from './workspace/workspace-application'
-import { WorkspaceAccountProvider, WorkspaceMewcat, useWorkspaceAccount, useWorkspaceBrowser } from './workspace/workspace-account'
+import { WorkspaceAccountProvider, WorkspaceMewcat, useWorkspaceAccount } from './workspace/workspace-account'
 import { WorkspacePresenceProvider } from './workspace/workspace-presence'
 import { useWorkspaceDesktop, useWorkspaceView } from './workspace/workspace-view-context'
 import { WorkspaceApiProvider, useWorkspaceApi } from './api/workspace-api-context'
@@ -14,7 +14,7 @@ import { factoryLayout, editorIds, layoutPresetsKey, legacyLayoutPresetsKey, nor
 import { loadFloatingRect, restoreFloatingRect } from './hooks/use-floating-panel'
 import { useDeviceLayout } from './hooks/use-device-layout'
 import { useToolPresentation, setToolPresentation } from './hooks/use-tool-presentation'
-import { Clock, Download, Folder, Globe, Link, Settings } from 'iconoir-react'
+import { Clock, Download, Folder, Link, Settings } from 'iconoir-react'
 
 import { uuid } from './utils/uuid'
 import type { MewcatAction } from '../shared/mewcat-assistant'
@@ -137,7 +137,6 @@ const FileHistoryModal = deferredComponent(async () => ({ default: (await import
 const GitPanel = deferredComponent(async () => ({ default: (await import('./components/git-panel')).GitPanel }), null)
 const TermButtonBar = deferredComponent(async () => ({ default: (await import('./components/TermButtonBar')).TermButtonBar }), null)
 const DebuggerPanel = lazy(() => import('./components/debugger-panel'))
-const BrowserDesktopPanel = deferredComponent(async () => ({ default: (await import('./components/BrowserDesktopPanel')).BrowserDesktopPanel }))
 
 
 
@@ -225,7 +224,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   const globalOwner = host?.globalOwner ?? true
   const view = useWorkspaceView()
   const accountServices = useWorkspaceAccount()
-  const openSharedBrowser = useWorkspaceBrowser()
   const desktopMode = useWorkspaceDesktop()
   const isDesktop = useCallback(() => desktopMode, [desktopMode])
   const active = view?.active ?? true
@@ -356,10 +354,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   useEffect(() => { setProjectSidebarOpen(scopedBrowserStorage().getItem('mew:project-sidebar-open') === '1') }, [authEmail, api])
   const [terminalOpen, setTerminalOpen] = useState(() => canUseTerminal && (scopedBrowserStorage().getItem(viewStorageKey(TERMINAL_OPEN_KEY)) !== null ? scopedBrowserStorage().getItem(viewStorageKey(TERMINAL_OPEN_KEY)) === '1' : scopedBrowserStorage().getItem(viewStorageKey(LEGACY_TMUX_OPEN_KEY)) === '1' || scopedBrowserStorage().getItem(viewStorageKey(AGENT_OPEN_KEY)) === '1'))
   const [debuggerOpen, setDebuggerOpen] = useState(false)
-  const canOpenBrowser = !!auth.email && caps.nativeBrowser
-  const [browserOpen, setBrowserOpen] = useState(false)
-  const [browserUrl, setBrowserUrl] = useState(caps.nativeBrowser ? 'about:blank' : '')
-  const [browserNavigationRequest, setBrowserNavigationRequest] = useState(0)
   const [agentOpen, setAgentOpen] = useState(() => caps.agent && scopedBrowserStorage().getItem(viewStorageKey(AGENT_OPEN_KEY)) === '1')
   const gitMounted = useRef(false)
   const [gitOpen, setGitOpen] = useState(() => caps.git && scopedBrowserStorage().getItem(viewStorageKey(GIT_OPEN_KEY)) === '1')
@@ -386,14 +380,9 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
       if (panel === 'tasks') return tasksOpen
       if (panel === 'memo') return memoOpen
       if (panel === 'debugger') return debuggerOpen
-      if (panel === 'browser') return browserOpen
       return false
     }),
   )
-  useEffect(() => {
-    setBrowserOpen(false); setBrowserUrl(caps.nativeBrowser ? 'about:blank' : '')
-    setMobilePanelStack(stack => closeMobilePanel(stack, 'browser'))
-  }, [auth.email, caps.nativeBrowser, api])
   const { set: assistantSet, loaded: assistantSetLoaded, override: overrideAssistantSet, reset: resetAssistantSet } = useAssistantTaskSet()
   const [mewcatRuntime, setMewcatRuntime] = useState<string | null>(null)
   const [mewcatPicker, setMewcatPicker] = useState(false)
@@ -433,8 +422,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     tasks: tasksOpen,
     memo: memoOpen,
     debugger: debuggerOpen,
-    browser: browserOpen,
-  } satisfies Record<WorkspacePanelId, boolean>), [sidebarOpen, agentOpen, terminalOpen, gitOpen, debuggerOpen, browserOpen, memoOpen, tasksOpen])
+  } satisfies Record<WorkspacePanelId, boolean>), [sidebarOpen, agentOpen, terminalOpen, gitOpen, debuggerOpen, memoOpen, tasksOpen])
   const workspacePanelSetters = useMemo(() => ({
     sidebar: setSidebarOpen,
     agent: setAgentOpen,
@@ -443,7 +431,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     tasks: setTasksOpen,
     memo: setMemoOpen,
     debugger: setDebuggerOpen,
-    browser: setBrowserOpen,
   } satisfies Record<WorkspacePanelId, (open: boolean) => void>), [])
 
   const mobileForegroundPanel = mobilePanelStack.at(-1) ?? null
@@ -456,11 +443,10 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   }, [focusedWorkspacePanel, focusedDockPanel, setFocusedWorkspacePanel, workspaceUiLoaded, deviceLayoutRestored, deviceLayoutScope, api])
 
   const openWorkspacePanel = useCallback((panel: WorkspacePanelId) => {
-    if (compact && panel === 'browser' && openSharedBrowser) { openSharedBrowser(); return }
     workspacePanelSetters[panel](true)
     setMobilePanelStack((stack) => bringMobilePanelToFront(stack, panel))
     if (!isDesktop()) saveMobileForegroundPanel(projectUiPath, panel)
-  }, [compact, openSharedBrowser, projectUiPath, workspacePanelSetters, isDesktop, saveMobileForegroundPanel])
+  }, [projectUiPath, workspacePanelSetters, isDesktop, saveMobileForegroundPanel])
 
   const closeWorkspacePanel = useCallback((panel: WorkspacePanelId) => {
     workspacePanelSetters[panel](false)
@@ -1187,7 +1173,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     open: { ...workspacePanelOpen, editor: editorOpen }, sidebarWidth,
     tools: toolPresentation, popups: { memo: loadFloatingRect(popupKey('memo')), tasks: loadFloatingRect(popupKey('tasks')) },
   })
-  const permitted: Record<WorkspacePanelId, boolean> = { sidebar: caps.filesRead, agent: caps.agent, terminal: canUseTerminal, git: caps.git, debugger: canDebug && !!auth.email && !!rootProjectPath, browser: canOpenBrowser, tasks: false, memo: caps.collaboration && !!auth.email }
+  const permitted: Record<WorkspacePanelId, boolean> = { sidebar: caps.filesRead, agent: caps.agent, terminal: canUseTerminal, git: caps.git, debugger: canDebug && !!auth.email && !!rootProjectPath, tasks: false, memo: caps.collaboration && !!auth.email }
   const layoutFactory = factoryLayout(captureLayout())
   for (const panel of WORKSPACE_PANEL_IDS) layoutFactory.open[panel] &&= permitted[panel]
   const applyLayoutPreset = (next: LayoutSnapshot) => {
@@ -1228,7 +1214,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     tasks: { open: tasksOpen, close: () => closeWorkspacePanel('tasks') },
     memo: { open: memoOpen, close: memoSession.close },
     debugger: { open: debuggerOpen, close: () => closeWorkspacePanel('debugger') },
-    browser: { open: browserOpen, close: () => closeWorkspacePanel('browser') },
   }, active ? mobileForegroundPanel : null, {
     enabled: active && !isDesktop() && workspaceUiLoaded,
     scope: `${auth.email}:${projectUiPath}`,
@@ -1434,8 +1419,8 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     const chrome: Record<string, unknown> = stored ? value as Record<string, unknown> : defaults
     const savedMobileForeground = projectUiPath && !isDesktop() ? loadMobileForegroundPanel(projectUiPath) : null
     const restoredOpen: Record<WorkspacePanelId, boolean> = {
+      agent: defaults.agentOpen, terminal: defaults.terminalOpen,
       sidebar: typeof chrome.sidebarOpen === 'boolean' ? chrome.sidebarOpen : defaults.sidebarOpen,
-      browser: browserOpen, agent: defaults.agentOpen, terminal: defaults.terminalOpen,
       git: defaults.gitOpen, tasks: false, memo: false, debugger: false,
     }
     setTocOpen(typeof chrome.tocOpen === 'boolean' ? chrome.tocOpen : defaults.tocOpen)
@@ -1463,7 +1448,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     }
     chromeStateLoadedScopeRef.current = deviceLayoutScope
     chromeStateRestorePendingRef.current = deviceLayoutScope
-  }, [deviceLayoutRestored, deviceLayoutScope, compact, isDesktop, loadMobileForegroundPanel, viewStorageKey, browserOpen, canDebug, caps, auth.email, isGuest, projectUiPath,
+  }, [deviceLayoutRestored, deviceLayoutScope, compact, isDesktop, loadMobileForegroundPanel, viewStorageKey, canDebug, caps, auth.email, isGuest, projectUiPath,
     workspaceUi.chrome, workspaceUiLoaded, workspacePanelSetters, focusedPaneId, tabsHydrated, api])
 
   useEffect(() => {
@@ -1587,7 +1572,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
       startComment: () => focusedEditor()?.startComment() ?? false,
     })
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.target instanceof Element && e.target.closest('[data-login-desktop], [data-dom-browser]')) return
       // Esc는 모달·팝업 스택 또는 패널 콘텐츠에서 처리한다.
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.isComposing && e.key.toLowerCase() === 'o') {
         if (e.shiftKey ? !canOpenProjects : !caps.serverFiles) return
@@ -1919,16 +1903,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     })
   }, [isGuest])
   const headerMenuItems: HeaderMenuItem[] = [
-    ...(caps.nativeBrowser && auth.email ? [{
-      id: 'localhost-browser', group: 'tools' as const, label: t('menu.remoteBrowser'), icon: <Globe width={16} height={16} />,
-      onSelect: () => {
-        setBrowserUrl('about:blank')
-        setBrowserNavigationRequest(request => request + 1)
-        dockRef.current?.restore()
-        openWorkspacePanel('browser')
-        setFocusedWorkspacePanel('browser')
-      },
-    }] : []),
     ...(caps.serverFiles ? [{ id: 'file-explorer', group: 'tools' as const, label: t('header.fileExplorer'), hint: 'Alt+E', icon: <Folder width={16} height={16} />, onSelect: () => setServerFileExplorerOpen(true) }] : []),
     ...(caps.schedules ? [{ id: 'schedule', group: 'tools' as const, label: t('header.scheduledTasks'), hint: 'Alt+S', icon: <Clock width={16} height={16} />, onSelect: () => setScheduleOpen(true) }] : []),
     ...(caps.system ? [{ id: 'mew-update', group: 'mew' as const, label: uiText('업데이트'), hint: 'Ctrl+U', icon: <Download width={16} height={16} />, onSelect: () => setUpdatesOpen(true) }] : []),
@@ -2210,9 +2184,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
           nextTabSignal={gitNextTabSignal} previousTabSignal={gitPreviousTabSignal} />}
         {rootProjectPath && canDebug && auth.email && <DockPanel id="debugger" kind="debugger" visible={debuggerOpen} mobileSelected onFocus={() => bringWorkspacePanelToFront('debugger')}>
           {debuggerOpen && <Suspense fallback={<div role="status" className="p-2 text-xs text-ink-secondary">…</div>}><DebuggerPanel key={`${auth.email}:${rootProjectPath}`} root={rootProjectPath} onClose={() => closeWorkspacePanel('debugger')} onSettings={() => { setDebuggerSettingsRequested(true); setSettingsOpen(true) }} onOpenFile={(file, line) => { const relative = file.startsWith(rootProjectPath + '/') ? file.slice(rootProjectPath.length + 1) : file; if (!relative.startsWith('/')) openMentionedFile(WORKSPACE_PROJECT, relative, line) }} /></Suspense>}
-        </DockPanel>}
-        {canOpenBrowser && !compact && <DockPanel id="browser" kind="browser" visible={browserOpen} tabs={['browser']} mobileSelected onFocus={() => bringWorkspacePanelToFront('browser')}>
-          {browserOpen && <div data-workspace-panel="browser" data-dom-browser className="h-full min-h-0 min-w-0"><BrowserDesktopPanel key={auth.email} url={browserUrl} navigationRequest={browserNavigationRequest} nativeAllowed={caps.nativeBrowser} onClose={() => closeWorkspacePanel('browser')} /></div>}
         </DockPanel>}
         {caps.collaboration && auth.email && <DockPanel floating={toolPresentation.memo === 'popup'} storageKey={popupKey('memo')} legacyStorageKey={projectUiPath ? `mew:popup:${authEmail}:${projectUiPath}:memo` : undefined} id="memo" kind="memo" visible={memoOpen} tabs={['memo']} mobileSelected onFocus={() => bringWorkspacePanelToFront('memo')}>
           {memoMounted.current && <SharedMemo session={memoSession} open={memoOpen} />}

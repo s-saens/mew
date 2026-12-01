@@ -14,7 +14,6 @@ process.env.MEW_WORKSPACE = workspace
 const { createAgentAuthRouter } = await import('./agent-auth-routes.ts')
 const { RUNTIME_LOGIN_METHOD_ID } = await import('./agentRuntimes.ts')
 const { workspaceContext, pathsForWorkspace } = await import('./paths.ts')
-const { browserLoginJob } = await import('./browser-login-jobs.ts')
 test.after(() => fs.rmSync(workspace, { recursive: true, force: true }))
 
 test('agent auth sends external login instructions only to the owning account and cancels that job', async (t) => {
@@ -68,7 +67,7 @@ test('agent auth sends external login instructions only to the owning account an
     verificationUrl: 'https://auth.openai.com/codex/device',
     verificationCode: 'ABCD-EFGH', errorMessage: null,
   })
-  assert.equal((await request('codex', '/browser')).status, 400)
+  assert.equal((await request('codex', '/browser')).status, 404)
   assert.equal((await request('codex', '/input', 'POST', 'ABCD-EFGH')).status, 400)
   const otherStatus = await request('codex', '/status?tab=same-tab', 'GET', undefined, 'two@example.test')
   assert.equal((await otherStatus.json() as { verificationUrl: string | null }).verificationUrl, null)
@@ -95,19 +94,11 @@ test('agent auth sends external login instructions only to the owning account an
     state: 'running', exitCode: null, browserTarget: 'external', acceptsCode: true,
     verificationUrl: claudeUrl, verificationCode: null, errorMessage: null,
   })
-  const hostBrowser = process.platform === 'linux' ? await request('claude', '/browser') : null
-  let binding: string | null = null
-  if (hostBrowser) {
-    assert.equal(hostBrowser.status, 200)
-    const { streamUrl } = await hostBrowser.json() as { streamUrl: string }
-    binding = new URL(streamUrl, origin).searchParams.get('login')
-    assert.ok(binding && browserLoginJob(binding, 'one@example.test'))
-  }
+  assert.equal((await request('claude', '/browser')).status, 404)
   assert.equal((await request('claude', '/input', 'POST', 'browser-code', 'two@example.test')).status, 409)
   assert.equal((await request('claude', '/input', 'POST', 'browser-code')).status, 200)
   assert.deepEqual(sent, [{ session, input: 'browser-code' }])
   assert.equal((await request('claude', '/run', 'DELETE')).status, 200)
-  if (binding) assert.equal(browserLoginJob(binding, 'one@example.test'), undefined)
   assert.equal((await request('claude', '/input', 'POST', 'browser-code')).status, 409)
   assert.equal(terminalStarts, 0, 'browser authentication never starts an interactive shell')
 

@@ -12,11 +12,11 @@ test('command menu executes and reorders commands at compact widths', { timeout:
 import React from 'react';import {createRoot} from 'react-dom/client';
 import {I18nProvider} from '${root}/src/i18n.tsx';
 import {CommandButtonMenu} from '${root}/src/components/CommandButtonMenu.tsx';
-import {BrowserContext} from '${root}/src/workspace/workspace-browser-context.ts';
-localStorage.setItem('mew:locale','ko');window.opened=[];window.browserRequests=[];
-window.addEventListener('mew:open-local-browser',event=>window.browserRequests.push(event.detail.url));
-window.open=(url,target,features)=>{window.opened.push({url,target,features});return null};
-function Fixture(){const [enabled,setEnabled]=React.useState(true);return <BrowserContext.Provider value={enabled ? url=>window.browserRequests.push(url) : null}><I18nProvider><button onClick={()=>setEnabled(!enabled)}>Browser access</button><CommandButtonMenu project=".workspace" title="명령 목록"/></I18nProvider></BrowserContext.Provider>}
+import {ProjectPreviewContext,openProjectPreview} from '${root}/src/workspace/project-preview-context.ts';
+import {configurePortPreviewBaseUrl} from '${root}/src/utils/port-preview-url.ts';
+localStorage.setItem('mew:locale','ko');
+if(location.search==='?remote') configurePortPreviewBaseUrl('https://mewlink.test/owner/device');
+function Fixture(){const [enabled,setEnabled]=React.useState(true);return <ProjectPreviewContext.Provider value={enabled ? openProjectPreview : null}><I18nProvider><button onClick={()=>setEnabled(!enabled)}>Preview access</button><CommandButtonMenu project=".workspace" title="명령 목록"/></I18nProvider></ProjectPreviewContext.Provider>}
 createRoot(document.getElementById('root')).render(<Fixture/>);`
   const bundle = await build({ input: 'virtual:commands.tsx', write: false, platform: 'browser', onwarn(warning, warn) { if (warning.code !== 'MODULE_LEVEL_DIRECTIVE') warn(warning) }, output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
     name: 'fixture', resolveId(id) { if (id === 'virtual:commands.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' },
@@ -70,7 +70,9 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       body{background:var(--color-surface);color:var(--color-ink);font:14px sans-serif;margin:0;padding:8px}button{color:inherit}
       </style><div id="root"></div><script>${bundle.output.find(item => item.type === 'chunk')!.code}</script></html>` })
     })
-    await page.goto('http://mew-command.test/')
+    const previewBase = dark ? 'https://mewlink.test/owner/device' : 'http://mew-command.test'
+    await page.context().route(previewBase + '/__mew_app*', route => route.fulfill({ contentType: 'text/html', body: '<title>Preview tab</title>' }))
+    await page.goto('http://mew-command.test/' + (dark ? '?remote' : ''))
     await page.getByRole('button', { name: '명령 목록', exact: true }).waitFor()
     await page.keyboard.press('Alt+r')
     const menu = page.locator('[data-cmd-overlay]'), row = menu.locator('[data-command-name]').first()
@@ -90,7 +92,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
     await page.waitForTimeout(150)
     assert.equal(runs, 1)
     assert.equal(await menu.locator('.mew-action-menu-port').count(), 0, 'legacy port data does not create preview buttons')
-    const preview = menu.getByRole('button', { name: '웹 미리보기 · 개발 서버 이름이 길어도 동작 · http://localhost:3333/path', exact: true })
+    const preview = menu.getByRole('button', { name: '새 탭에서 앱 열기 · 개발 서버 이름이 길어도 동작 · http://localhost:3333/path', exact: true })
     await preview.waitFor()
     assert.equal(await menu.getByText('찾은 서버', { exact: true }).count(), 1)
     assert.equal(await menu.locator('[data-command-preview]').count(), 2, 'deduplicate addresses and reject untrusted URLs')
@@ -99,16 +101,21 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
     await page.keyboard.press('Control+e')
     assert.equal(await command.evaluate(el => el === el.ownerDocument.activeElement), true, 'preview links do not change command shortcuts')
     assert.equal(await menu.getByRole('button', { name: /종료된 서버.*localhost:4444/ }).count(), 0, 'stopped commands do not expose stale addresses')
-    await preview.click()
-    assert.deepEqual(await page.locator('#root').evaluate(el => (el.ownerDocument.defaultView as unknown as { browserRequests: string[] }).browserRequests), ['http://localhost:3333/path'])
+    const [tab] = await Promise.all([page.context().waitForEvent('page'), preview.click()])
+    await tab.waitForLoadState('domcontentloaded')
+    const target = new URL(tab.url())
+    assert.equal(target.origin + target.pathname, previewBase + '/__mew_app')
+    assert.equal((dark ? new URLSearchParams(target.hash.slice(1)) : target.searchParams).get('url'), 'http://localhost:3333/path')
+    assert.equal(await tab.locator('html').evaluate(element => element.ownerDocument.defaultView?.opener), null)
+    await tab.close()
     assert.equal(runs, 1, 'opening a preview does not rerun the command')
     await menu.waitFor({ state: 'hidden' })
-    await page.getByRole('button', { name: 'Browser access', exact: true }).click()
+    await page.getByRole('button', { name: 'Preview access', exact: true }).click()
     await page.keyboard.press('Alt+r')
     await preview.waitFor()
-    assert.equal(await preview.isDisabled(), true, 'preview requires Browser access')
+    assert.equal(await preview.isDisabled(), true, 'preview requires Preview access')
     await page.keyboard.press('Escape')
-    await page.getByRole('button', { name: 'Browser access', exact: true }).click()
+    await page.getByRole('button', { name: 'Preview access', exact: true }).click()
     await page.keyboard.press('Alt+r')
     await preview.waitFor()
     assert.equal(await row.getAttribute('data-active'), 'true')

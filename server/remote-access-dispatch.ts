@@ -3,7 +3,7 @@ import { duplexPair } from 'node:stream'
 import { WebSocket } from 'ws'
 import type { AuthenticatedSession } from './auth.ts'
 import { bindRemoteSocket, remoteUiRequest, type RemoteContext } from './remote-access-context.ts'
-import { REMOTE_LIMITS, REMOTE_REQUEST_HEADERS, parseRemoteFrame, publicShareRequest, type RemoteFrame } from '../shared/remote-access.ts'
+import { REMOTE_LIMITS, REMOTE_REQUEST_HEADERS, parseRemoteFrame, previewHeaderAllowed, publicShareRequest, type RemoteFrame } from '../shared/remote-access.ts'
 import { RemoteSendWindow } from './remote-send-window.ts'
 import { REMOTE_UI_REVALIDATION_HEADER } from '../shared/remote-ui-revalidation.ts'
 const REQUEST_HEADERS = new Set<string>(REMOTE_REQUEST_HEADERS)
@@ -28,7 +28,7 @@ export function remoteDispatcher(server: Server, wire: RemoteWire, current: () =
   const send = async (frame: RemoteFrame, required?: string) => { revalidate(); if (closed || !alive() || (required !== undefined && required !== authority())) throw new Error('permission-revoked'); await wire.send(JSON.stringify(frame)) }
   const close = () => { if (closed) return; closed = true; clearInterval(timer); for (const op of operations.values()) op.close(); operations.clear(); wire.close() }
   const timer = setInterval(() => { if (!alive()) close(); else revalidate() }, 1000); timer.unref()
-  function streams(id: string, transition: () => void) {
+  function streams(id: string, transition: () => void, capability?: 'port-preview') {
     const [client, host] = duplexPair()
     let boundGeneration = sessionGeneration
     const changeAuthentication = <T>(change: () => T): T => {
@@ -56,6 +56,7 @@ export function remoteDispatcher(server: Server, wire: RemoteWire, current: () =
       },
       trustDevice: local.trustDevice ? label => changeAuthentication(() => local.trustDevice!(label)) : undefined,
     } : { current }
+    context.capability = capability
     bindRemoteSocket(host, context)
     server.emit('connection', host)
     return { client, host }
@@ -90,7 +91,7 @@ export function remoteDispatcher(server: Server, wire: RemoteWire, current: () =
         required = authority()
         const operation = operations.get(value.id)
         if (operation) operation.authority = required
-      })
+      }, value.capability)
       if (value.type === 'socket') {
         const window = value.flowControl ? new RemoteSendWindow(REMOTE_LIMITS.responseWindow, value.flowControl.maxWindow) : undefined
         const ws = new WebSocket(`ws://${new URL(origin).host}${value.path}`, value.protocols ?? [], { createConnection: () => client as never, origin, headers: { 'X-Forwarded-Proto': new URL(origin).protocol.slice(0, -1) }, maxPayload: REMOTE_LIMITS.body })
@@ -125,7 +126,7 @@ export function remoteDispatcher(server: Server, wire: RemoteWire, current: () =
         return
       }
       const headers: Record<string, string> = { host: new URL(origin).host, origin, 'x-forwarded-proto': new URL(origin).protocol.slice(0, -1) }
-      for (const [key, val] of Object.entries(value.headers)) if (REQUEST_HEADERS.has(key.toLowerCase())) headers[key.toLowerCase()] = val
+      for (const [key, val] of Object.entries(value.headers)) if (value.capability === 'port-preview' ? previewHeaderAllowed(key) : REQUEST_HEADERS.has(key.toLowerCase())) headers[key.toLowerCase()] = val
       delete headers['content-length']
       // Node needs explicit framing for DELETE because its body may arrive after headers are flushed.
       if (value.method === 'DELETE') headers['transfer-encoding'] = 'chunked'
@@ -152,7 +153,7 @@ export function remoteDispatcher(server: Server, wire: RemoteWire, current: () =
         }
         try {
           const responseHeaders: Record<string, string> = {}
-          for (const [key, val] of Object.entries(res.headers)) if ((RESPONSE_HEADERS.has(key) || (key === 'content-encoding' && remoteUiRequest(value.method, value.path))) && typeof val === 'string') responseHeaders[key] = val
+          for (const [key, val] of Object.entries(res.headers)) if ((value.capability === 'port-preview' ? previewHeaderAllowed(key) : RESPONSE_HEADERS.has(key) || (key === 'content-encoding' && remoteUiRequest(value.method, value.path))) && typeof val === 'string') responseHeaders[key] = val
           const authSessionResponse = (value.method === 'POST' && ['/api/auth/login', '/api/auth/logout', '/api/auth/change-password', '/api/auth/mewlink/login', '/api/auth/remote-device'].includes(value.path.split('?')[0])) || (value.method === 'GET' && value.path.split('?')[0] === '/api/auth/me')
           if (local && authSessionResponse && typeof res.headers['x-mew-session'] === 'string') responseHeaders['x-mew-session'] = res.headers['x-mew-session']
           await send({ type: 'response', id: value.id, status: res.statusCode ?? 500, headers: responseHeaders, ...(value.responseWindow ? { responseWindow: value.responseWindow } : {}), ...(value.flowControl ? { flowControl: value.flowControl } : {}) }, required)

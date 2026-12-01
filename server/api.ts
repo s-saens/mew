@@ -4,6 +4,7 @@ import { createPublicSharesRouter } from './public-share-routes.ts'
 import { createMemoTabRouter } from './memo-tab-routes.ts'
 import { decoratePublicShares } from './public-shares.ts'
 import { createDocumentBacklinksRouter } from './document-backlinks-routes.ts'
+import { createPortPreviewRoutes } from './port-preview.ts'
 import { createDebuggerRouter } from './debugger-routes.ts'
 import { mergeTaskFrontmatter, TaskFrontmatterConflict } from '../packages/editor/src/utils/task-frontmatter-merge.ts'
 import { isTaskDocumentPath } from '../shared/task-document-paths.ts'
@@ -102,7 +103,6 @@ import {
   resolveExistingPath,
   writeExternalFile,
 } from './fsBrowse.ts'
-import { createLoginDesktopRoutes } from './login-desktop.ts'
 import { createTodo, deleteTodo, listTodos, TodoError, updateTodo, type TodoChange } from './todos.ts'
 import { currentWorkspace, switchDocsRoot, switchWorkspace, switchWorktree, WorkspaceError } from './workspace.ts'
 import { collectSystemStats } from './sysStats.ts'
@@ -407,6 +407,7 @@ function filePermissionMiddleware(req: express.Request, res: express.Response, n
 export function createApiApp() {
   const app = express()
   app.use('/remote-ui', createRemoteUiRouter())
+  app.use('/port-preview', createPortPreviewRoutes())
   app.use('/mewpet/skins', createMewpetSkinsRouter())
   app.use((req, res, next) => {
     try { runRequestWorkspace(req, authOf(req), next) }
@@ -582,7 +583,6 @@ export function createApiApp() {
     }
   })
 
-  app.use('/login-desktop', createLoginDesktopRoutes())
 
   app.get('/updates/status', requireFeature('system'), async (req, res) => {
     try { res.json(await updatesStatus(req.query.refresh === '1')) }

@@ -5,6 +5,7 @@ import path from 'node:path'
 import { build } from 'rolldown'
 import { compile } from '@tailwindcss/node'
 import type { Locator, Page, Route } from 'playwright-core'
+import type { AgentTabsState } from '../shared/agent-tabs.ts'
 import { connectTestBrowser } from './test-browser.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -198,6 +199,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       const errors: string[] = []
       page.on('pageerror', error => errors.push(error.message))
       let fresh = false
+      const savedTabs = new Map<boolean, AgentTabsState>()
       let failCommands = false
       let signInStarts = 0
       let failedStatusChecks = 0
@@ -211,8 +213,18 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         const pathname = new URL(route.request().url()).pathname
         if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
         if (pathname === '/api/upload-into') return route.fulfill({ json: { relPath: '.mew/assets/startup.png' } })
-        if (pathname === '/api/user-ui/agent-tabs') await tabsReady
-        if (pathname === '/api/user-ui/agent-tabs') return route.fulfill({ json: { state: { tabs: (fresh ? ['fresh'] : ['first', 'second']).map(id => ({ id, label: id, renamed: true, runtime, cwd: '/workspace', ...(!fresh && runtime === 'codex' ? { sessionIds: { [JSON.stringify(['codex', '/workspace'])]: id } } : {}) })), activeId: fresh ? 'fresh' : 'first' }, claims: [] } })
+        if (pathname === '/api/user-ui/agent-tabs') {
+          await tabsReady
+          if (route.request().method() === 'PUT') {
+            const { tabs, activeId } = route.request().postDataJSON() as AgentTabsState
+            savedTabs.set(fresh, { tabs, activeId })
+          }
+          const state = savedTabs.get(fresh) ?? {
+            tabs: (fresh ? ['fresh'] : ['first', 'second']).map(id => ({ id, label: id, renamed: true, runtime, cwd: '/workspace', ...(!fresh && runtime === 'codex' ? { sessionIds: { [JSON.stringify(['codex', '/workspace'])]: id } } : {}) })),
+            activeId: fresh ? 'fresh' : 'first',
+          }
+          return route.fulfill({ json: { state, claims: [] } })
+        }
         if (pathname === '/api/agent/commands' && failCommands) return route.abort()
         if (/^\/api\/agent-runtimes\/codex\/auth\/(browser|manual)-fixture\/run$/.test(pathname) && route.request().method() === 'DELETE') {
           cancelledSignIns += 1
@@ -308,7 +320,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         await page.evaluate(`window.sockets.first.open(false);
           window.sockets.first.emit({type:'auth',methods:[
             {id:'browser-fixture',name:'Device login',kind:'terminal',surface:'browser',browserTarget:'external'},
-            {id:'manual-fixture',name:'Manual code login',kind:'terminal',surface:'browser',browserTarget:'external',serverBrowser:true,browserInput:'authorization-code'},
+            {id:'manual-fixture',name:'Manual code login',kind:'terminal',surface:'browser',browserTarget:'external',browserInput:'authorization-code'},
           ],authenticating:false,error:null})`)
         const login = page.getByRole('button', { name: 'Device login' })
         await login.click()
@@ -338,9 +350,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         await external.waitFor()
         assert.equal(await page.getByLabel('브라우저에 표시된 인증 코드').count(), 0)
         assert.equal(hostBrowserRequests, 0)
-        await page.getByRole('button', { name: '서버 브라우저에서 로그인' }).click()
-        await page.getByText('Server browser unavailable').waitFor()
-        assert.equal(hostBrowserRequests, 1)
+        assert.equal(await external.getAttribute('target'), '_blank')
+        assert.equal(await page.getByRole('button', { name: '서버 브라우저에서 로그인' }).count(), 0)
         manualPromptReady = true
         await page.getByLabel('브라우저에 표시된 인증 코드').fill('fixture-manual-code#state')
         await page.getByRole('button', { name: '코드 전송' }).click()
@@ -349,6 +360,22 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         await external.waitFor({ state: 'detached' })
         assert.equal(await page.getByLabel('브라우저에 표시된 인증 코드').count(), 0)
         assert.equal(await page.evaluate("window.messages.filter(message => message.type === 'retry_auth').length"), 1)
+
+        const authorizeUrl = 'https://provider.example.test/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A40123%2Fcallback'
+        await page.evaluate(url => {
+          const socket = (globalThis as unknown as { sockets: { first: { emit(event: object): void } } }).sockets.first
+          socket.emit({ type: 'auth', methods: [], authenticating: true, error: null })
+          socket.emit({ type: 'auth_url', id: 'loopback', url, message: '' })
+        }, authorizeUrl)
+        const approval = page.getByRole('link', { name: '로그인 페이지 열기' })
+        await approval.waitFor()
+        assert.equal(await approval.getAttribute('href'), authorizeUrl)
+        assert.equal(await approval.getAttribute('target'), '_blank')
+        assert.ok(await page.getByText('이 로그인 주소는 Mew 호스트의 브라우저에서 열어야 합니다.').isVisible())
+        await page.evaluate("Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copiedLoginUrl = text } }, configurable:true })")
+        await page.getByRole('button', { name: '주소 복사' }).click()
+        await page.waitForFunction("window.messages.some(message => message.type === 'auth_url_response' && message.id === 'loopback' && message.action === 'accept')")
+        assert.equal(await page.evaluate('window.copiedLoginUrl'), authorizeUrl)
         await page.close()
         continue
       }
@@ -586,6 +613,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.evaluate('document.exitFullscreen()')
       await page.waitForFunction('!document.fullscreenElement')
       await page.locator('[role="tab"]', { hasText: 'second' }).click()
+      await page.locator('[role="tab"][aria-selected="true"]', { hasText: 'second' }).waitFor()
       // Approval events change both indicators without a new busy/meta snapshot.
       await page.evaluate(`window.sockets.first.emit({type:'meta',meta:{sessionId:'first',startedAt:new Date().toISOString(),turns:1,busy:true,queued:[],usage:null,canLoad:true,canList:true}});
         window.sockets.first.emit({type:'permission',id:'approval-one',toolCall:{title:'Run approved command'},options:[{optionId:'allow-once',name:'이번 작업 허용',kind:'allow_once'},{optionId:'deny',name:'거절',kind:'reject_once'}]});
@@ -599,7 +627,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         assert.equal(await dot.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).animationName), 'none')
       }
       await assertApprovalDot(approvalTab)
-      assert.equal(await approvalTab.getAttribute('aria-selected'), 'true', 'new approval automatically selects its tab')
+      await page.locator('[role="tab"][aria-selected="true"]', { hasText: 'first' }).waitFor()
       await assertApprovalDot(approvalHeader)
       await page.locator('[role="tab"]', { hasText: 'second' }).click()
       await assertApprovalDot(approvalTab)
@@ -625,6 +653,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.evaluate("window.setNoticePreferences({autoOpenApproval:false})")
       const otherTab = page.locator('[role="tab"]', { hasText: 'second' })
       await otherTab.click()
+      await page.locator('[role="tab"][aria-selected="true"]', { hasText: 'second' }).waitFor()
       await page.evaluate("window.sockets.first.emit({type:'permission',id:'manual-approval',toolCall:{title:'Manual approval'},options:[]})")
       await assertApprovalDot(approvalTab)
       assert.equal(await otherTab.getAttribute('aria-selected'), 'true', 'disabled automatic switching preserves the current tab')
@@ -677,7 +706,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.deepEqual(reduced, Array(3).fill({ stationary: true, visible: true }), 'reduced motion preserves three visible static dots')
       await page.emulateMedia({ reducedMotion: 'no-preference' })
       assert.equal(await dot.evaluate(element => element.getAnimations().length), 1)
-      assert.equal(await session.locator('[inert]').count(), 2)
+      assert.equal(await session.locator('[data-agent-conversation] > [tabindex="0"][inert]').count(), 1)
       assert.equal(await draft.evaluate(element => element.closest('[inert]') === null), true)
       assert.equal(await send.isDisabled(), true)
       assert.equal(await session.getByRole('button', { name: '파일 첨부', exact: true }).isEnabled(), true)
@@ -702,7 +731,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.evaluate('window.sockets.first.open()')
       await overlay.waitFor({ state: 'hidden' })
       assert.equal(await composerValue(draft), 'Edited while connecting')
-      assert.equal(await session.locator('[inert]').count(), 0)
+      assert.equal(await session.locator('[data-agent-conversation] > [tabindex="0"][inert]').count(), 0)
       assert.equal(await send.isEnabled(), true)
       const previousAttempts = await page.evaluate<number>('window.socketAttempts.first')
       const previousMessages = await page.evaluate<number>('window.messages.length')

@@ -72,7 +72,7 @@ try {
       process.channel.unref()
     `)}`
     const child = fork(path.join(source, 'apps/cli/bin/mew.mjs'), ['--native-windows', '--no-open', '--port', '0', '--cache-dir', cache], {
-      cwd: workspace, env: { ...env, MEW_CHROME_EXECUTABLE: process.execPath, MEW_CHROMIUM_EXECUTABLE: process.execPath },
+      cwd: workspace, env,
       stdio: ['ignore', 'pipe', 'inherit', 'ipc'], execArgv: ['--import', preload],
     })
     await verifyHost(child, true)

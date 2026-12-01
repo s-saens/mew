@@ -17,7 +17,7 @@ const RESOURCE = /\.(?:ts|tsx|js|mjs|cjs|json|css|svg|txt|png|webp|woff2?|ttf|wa
 const SKILL_RESOURCE = /\.(?:md|ya?ml|py|txt|json|png|svg|tsv|csv|toml)$/
 const EXCLUDED = /(?:^|\/)(?:\.[^/]+|node_modules|dist|target|build|runtime|fixtures)(?:\/|$)|(?:\.test|\.browser\.test|-fixture)\.[^/]+$|\.d\.(?:ts|mts)$/
 const SOURCE_DIRS = ['server', 'shared', 'packages', 'resources/help', 'resources/skills', 'resources/skills/.vendor']
-const RELEASE_BUILD_TOOLS = new Set(['release-runtime.ts', 'release-tmux.ts', 'release-psmux.ts', 'release-windows-verify.ts'])
+const EXCLUDED_RUNTIME_FILES = new Set(['browser-dependencies.ts', 'dom-browser.ts', 'browser-dom-history.ts', 'release-runtime.ts', 'release-tmux.ts', 'release-psmux.ts', 'release-windows-verify.ts'])
 
 export interface RuntimeManifest {
   version: string
@@ -25,7 +25,6 @@ export interface RuntimeManifest {
   arch: string
   nodeMajor: number
   entrypoint: string
-  browserDependencies: 'server/browser-dependencies.js'
   tmuxVersion?: string
   psmuxVersion?: string
 }
@@ -106,7 +105,7 @@ async function copySourceTree(source: string, target: string, relative = '', res
   await fs.mkdir(target, { recursive: true })
   for (const entry of await fs.readdir(source, { withFileTypes: true })) {
     const name = relative ? `${relative}/${entry.name}` : entry.name
-    if (excluded.test(name) || RELEASE_BUILD_TOOLS.has(entry.name) || /(?:benchmark|browser-test)/.test(entry.name)) continue
+    if (excluded.test(name) || EXCLUDED_RUNTIME_FILES.has(entry.name) || /(?:benchmark|browser-test)/.test(entry.name)) continue
     const input = path.join(source, entry.name), output = path.join(target, outputPath(entry.name))
     if (entry.isSymbolicLink()) throw new Error(`Unexpected source symlink: ${input}`)
     if (entry.isDirectory()) await copySourceTree(input, output, name, resources, excluded)
@@ -217,7 +216,7 @@ export async function packageRuntime(root: string, output: string) {
   const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-release-'))
   const directory = path.join(temporary, 'runtime')
   try {
-    await stageRuntimeSources(root, directory, { version, platform: process.platform, arch: process.arch, nodeMajor: 24, entrypoint: 'server/cli-host.js', browserDependencies: 'server/browser-dependencies.js', ...(process.platform === 'win32' ? { psmuxVersion: PSMUX_VERSION } : { tmuxVersion: TMUX_VERSION }) })
+    await stageRuntimeSources(root, directory, { version, platform: process.platform, arch: process.arch, nodeMajor: 24, entrypoint: 'server/cli-host.js', ...(process.platform === 'win32' ? { psmuxVersion: PSMUX_VERSION } : { tmuxVersion: TMUX_VERSION }) })
     if (process.platform === 'win32') await compileWindowsProcessHost(root, directory)
     // The isolated installation preserves npm's workspace and executable links.
     const install = process.platform === 'win32' ? execHostFile : exec

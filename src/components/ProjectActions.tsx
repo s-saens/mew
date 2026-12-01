@@ -5,7 +5,7 @@ import { EditPencil, Play, Plus, RefreshDouble } from 'iconoir-react'
 import type { ProjectAction } from '../../shared/project-actions'
 import { useWorkspaceApi } from '../api/workspace-api-context'
 import { uuid } from '../utils/uuid'
-import { useWorkspaceBrowser } from '../workspace/workspace-browser-context'
+import { useProjectPreview } from '../workspace/project-preview-context'
 import { useProjectSetup } from '../workspace/project-setup-context'
 import { PanelCloseButton } from './panel-close-button'
 import { ProjectActionsEditor } from './ProjectActionsEditor'
@@ -18,7 +18,7 @@ import { ProjectAvailableArtifacts } from './ProjectAvailableArtifacts'
 export type ProjectActionPanel = ProjectAction['kind'] | 'release' | null
 
 export function ProjectActions({ project, directory = '', workspacePath, panel, onPanelChange }: Partial<Pick<ProjectActionsScope, 'directory' | 'workspacePath'>> & { project: string; panel: ProjectActionPanel; onPanelChange: (panel: ProjectActionPanel) => void }) {
-  const api = useWorkspaceApi(), browser = useWorkspaceBrowser()
+  const api = useWorkspaceApi(), openPreview = useProjectPreview()
   const setup = useProjectSetup()
   const copy = projectActionsCopy(useUiLocale()), title = useId()
   const store = useMemo(() => projectActionsStore(api, { project, directory, workspacePath }), [api, project, directory, workspacePath])
@@ -75,7 +75,7 @@ export function ProjectActions({ project, directory = '', workspacePath, panel, 
           {state.needsAgent && <p className="mt-2 text-xs text-ink-secondary">{copy.agent}</p>}
         </>}
         {kind === 'build' && <ProjectAvailableArtifacts project={project} directory={directory} workspacePath={workspacePath} placement="dialog" />}
-        <ProjectActionsResults runs={runs} copy={copy} onPreview={browser} artifactUrl={store.artifactUrl} archiveUrl={store.archiveUrl} canConfigure={run => !!state?.actions.some(item => item.id === run.actionId)} onConfigure={run => {
+        <ProjectActionsResults runs={runs} copy={copy} onPreview={openPreview} artifactUrl={store.artifactUrl} archiveUrl={store.archiveUrl} canConfigure={run => !!state?.actions.some(item => item.id === run.actionId)} onConfigure={run => {
           const action = state?.actions.find(item => item.id === run.actionId)
           if (action) setEditing({ action, isNew: false })
         }} />

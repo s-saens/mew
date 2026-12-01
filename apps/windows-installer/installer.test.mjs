@@ -73,11 +73,11 @@ test('runtime verification rejects missing executables, stale marker and legacy 
   const runtime = path.join(base, 'runtimes/1.2.3-linux-x64-node24')
   for (const folder of ['node/bin', 'cli/bin', 'cli/src', 'runtimes/1.2.3-linux-x64-node24/server', 'runtimes/1.2.3-linux-x64-node24/bin', 'runtimes/1.2.3-linux-x64-node24/dist']) await fs.mkdir(path.join(base, folder), { recursive: true })
   await fs.symlink(process.execPath, path.join(base, 'node/bin/node'))
-  for (const file of ['launch.sh', 'cli/bin/mew.mjs', 'runtimes/1.2.3-linux-x64-node24/dist/index.html', '.complete', 'runtimes/1.2.3-linux-x64-node24/server/cli-host.js', 'runtimes/1.2.3-linux-x64-node24/server/browser-dependencies.js', 'runtimes/1.2.3-linux-x64-node24/server/first-owner-setup.js', 'runtimes/1.2.3-linux-x64-node24/server/account-storage.js', 'runtimes/1.2.3-linux-x64-node24/bin/tmux']) await fs.writeFile(path.join(base, file), file === '.complete' ? hash : '// original fixture\n')
+  for (const file of ['launch.sh', 'cli/bin/mew.mjs', 'runtimes/1.2.3-linux-x64-node24/dist/index.html', '.complete', 'runtimes/1.2.3-linux-x64-node24/server/cli-host.js', 'runtimes/1.2.3-linux-x64-node24/server/first-owner-setup.js', 'runtimes/1.2.3-linux-x64-node24/server/account-storage.js', 'runtimes/1.2.3-linux-x64-node24/bin/tmux']) await fs.writeFile(path.join(base, file), file === '.complete' ? hash : '// original fixture\n')
   await fs.writeFile(path.join(base, 'cli/bin/mew.mjs'), "import '../src/version-fixture.mjs'\n")
   await fs.writeFile(path.join(base, 'cli/src/version-fixture.mjs'), "console.log('1.2.3')\n")
   await fs.chmod(path.join(runtime, 'bin/tmux'), 0o755)
-  await fs.writeFile(path.join(runtime, 'mew-runtime.json'), JSON.stringify({ version: '1.2.3', platform: 'linux', arch: 'x64', nodeMajor: 24, entrypoint: 'server/cli-host.js', browserDependencies: 'server/browser-dependencies.js' }))
+  await fs.writeFile(path.join(runtime, 'mew-runtime.json'), JSON.stringify({ version: '1.2.3', platform: 'linux', arch: 'x64', nodeMajor: 24, entrypoint: 'server/cli-host.js' }))
   await fs.writeFile(path.join(base, 'cli/package.json'), JSON.stringify({ version: '1.2.3' }))
   const records = []
   async function record(directory) {

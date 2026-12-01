@@ -3,6 +3,8 @@ import type { Duplex } from 'node:stream'
 import type { AuthenticatedSession } from './auth.ts'
 import type { MewlinkIdentity } from '../shared/mewlink-identity.ts'
 export interface RemoteContext {
+  /** Bound by the verified dispatcher after checking the preview route. */
+  capability?: 'port-preview'
   current(): AuthenticatedSession | null
   alive?(): boolean
   sessionToken?(): string | null

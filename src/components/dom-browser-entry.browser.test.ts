@@ -9,7 +9,7 @@ import { connectTestBrowser } from '../../server/test-browser.ts'
 
 const root = path.resolve(import.meta.dirname, '../..')
 
-test('native browser access follows its own permission on desktop and mobile', { skip: !domBrowserExecutable(), timeout: 45_000 }, async t => {
+test('retired remote browser stays absent on desktop and mobile with legacy permissions', { skip: !domBrowserExecutable(), timeout: 45_000 }, async t => {
   const auth = {
     authenticated: true, email: 'browser-entry@example.test', role: 'owner', mustChangePassword: false,
     displayName: 'Browser entry', avatarDataUrl: null,
@@ -19,32 +19,23 @@ test('native browser access follows its own permission on desktop and mobile', {
     import {createRoot} from ${JSON.stringify(import.meta.resolve('react-dom/client'))};
     import App from ${JSON.stringify(path.join(root, 'src/App.tsx'))};
     import {I18nProvider} from ${JSON.stringify(path.join(root, 'src/i18n.tsx'))};
-    function Fixture(){const [auth,setAuth]=React.useState(${JSON.stringify(auth)});
-      window.setNativeBrowserAllowed=allowed=>setAuth(current=>({...current,capabilities:{...current.capabilities,nativeBrowser:allowed}}));
-      return <I18nProvider><App auth={auth}/></I18nProvider>}
-    createRoot(document.getElementById('root')).render(<Fixture/>);`
-  // Keep App, permissions, capture listeners, dock layout and mobile foreground real;
-  // isolate the two renderers so this test needs neither a local app nor a browser server.
+    createRoot(document.getElementById('root')).render(<I18nProvider><App auth={${JSON.stringify(auth)}}/></I18nProvider>);`
   const editor = `export function prepareEditorPane(){return Promise.resolve()}
     export function DeferredEditorPane(){return <article data-entry-editor>
     <a data-local-link href="http://localhost:5173/nested?mode=preview#section" target="_blank" onClick={()=>{window.nativeEditorClicks=(window.nativeEditorClicks||0)+1}}>Local app</a>
     <a data-second-link href="http://127.0.0.1:8080/other?x=1#next" target="_blank">Second local app</a>
     </article>}`
-  const panel = `export function BrowserDesktopPanel({url,navigationRequest,nativeAllowed,onClose}){return <div data-entry-browser data-url={url} data-request={navigationRequest} data-native-allowed={String(nativeAllowed)}>
-    <output aria-label="Requested browser URL">{url}</output><button onClick={onClose}>Close test browser</button></div>}`
   const bundle = await build({
     input: 'virtual:browser-entry.tsx', logLevel: 'silent', write: false, platform: 'browser', output: { format: 'esm' },
     transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('production'), 'import.meta.hot': 'false' } },
     plugins: [{ name: 'browser-entry-fixture', resolveId(id) {
       if (id === 'virtual:browser-entry.tsx') return id
       if (id.endsWith('/deferred-editor-pane')) return 'virtual:editor.tsx'
-      if (id.endsWith('/BrowserDesktopPanel')) return 'virtual:browser.tsx'
       if (id.endsWith('.css')) return 'virtual:style'
       if (/\.(?:png|webp|jpe?g|gif|woff2?)(?:\?url)?$/.test(id)) return 'virtual:image'
     }, async load(id) {
       if (id === 'virtual:browser-entry.tsx') return source
       if (id === 'virtual:editor.tsx') return editor
-      if (id === 'virtual:browser.tsx') return panel
       if (id === 'virtual:style') return ''
       if (id === 'virtual:image') return 'export default "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"'
       if (id.endsWith('?raw')) return 'export default ' + JSON.stringify(await fs.readFile(id.slice(0, -4), 'utf8'))
@@ -111,27 +102,12 @@ test('native browser access follows its own permission on desktop and mobile', {
       })
       await page.locator('[data-dock-item="editor"]').waitFor()
       assert.equal(await dockButton.count(), 0)
-      assert.equal(await page.locator('[data-entry-browser]').count(), 0)
       const headerMenu = page.getByRole('button', { name: 'Menu', exact: true })
       const browserItem = page.getByRole('menuitem', { name: 'Remote browser', exact: true })
       await headerMenu.click()
-      await browserItem.click()
-      const nativeBrowser = page.locator('[data-entry-browser]')
-      await nativeBrowser.waitFor({ state: 'visible' })
-      assert.equal(await nativeBrowser.getAttribute('data-url'), 'about:blank')
-      assert.equal(await nativeBrowser.getAttribute('data-native-allowed'), 'true')
-      assert.equal(await dockButton.count(), 0)
-      await page.evaluate('window.setNativeBrowserAllowed(false)')
-      await nativeBrowser.waitFor({ state: 'detached' })
-      await headerMenu.click()
       assert.equal(await browserItem.count(), 0)
       await page.keyboard.press('Escape')
-      await page.evaluate('window.setNativeBrowserAllowed(true)')
-      await headerMenu.click()
-      await browserItem.click()
-      await nativeBrowser.waitFor({ state: 'visible' })
-      await nativeBrowser.getByRole('button', { name: 'Close test browser' }).click()
-      await nativeBrowser.waitFor({ state: 'detached' })
+      assert.equal(await page.locator('[data-dom-browser]').count(), 0)
       assert.deepEqual(escapedRequests, [], 'the viewing device never requests its own localhost')
       assert.deepEqual(errors, [])
     } finally { await context.close() }

@@ -31,7 +31,6 @@ async function fixtureBundle() {
       if (id === 'virtual:image') return 'export default "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"'
       if (id.endsWith('.css')) return { code: '', moduleType: 'js' }
       if (id.endsWith('?raw')) return 'export default ' + JSON.stringify(await fs.readFile(id.slice(0, -4), 'utf8'))
-      if (id === sourcePath('components/BrowserDesktopPanel.tsx')) return `import React from 'react';export function BrowserDesktopPanel(){return <div data-test-remote-browser>Browser fixture</div>}`
       if (id === sourcePath('components/EditorPane.tsx')) return editorStub
       if (id === sourcePath('components/AgentPanel.tsx')) return agentStub
       if (id === sourcePath('components/git-panel.tsx')) return gitStub
@@ -604,42 +603,29 @@ test('synthetic one, three, and ten project measurements retain one header and o
 })
 
 
-test('remote tools open as independent movable board panels', { timeout: 45_000 }, async t => {
+test('a saved remote browser panel is removed while its project stays open', { timeout: 45_000 }, async t => {
   const fixture = await bundleOnce(), browser = await connectTestBrowser()
   t.after(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 1700, height: 1000 } })
-  await installApp(page, fixture)
+  const board = {
+    version: 1, activePanelId: 'browser',
+    panels: [
+      { id: 'alpha', projectPath: '/alpha', workingRoot: '/alpha' },
+      { id: 'browser', tool: 'browser', projectPath: 'remote-tool:browser', workingRoot: 'remote-tool:browser' },
+    ],
+    columns: [
+      { id: 'projects', width: 420, rows: [{ panelId: 'alpha', weight: 1 }] },
+      { id: 'tools', width: 420, rows: [{ panelId: 'browser', weight: 1 }] },
+    ],
+  }
+  await installApp(page, fixture, ['/alpha'], {
+    'mew:workspace-mode:integration%40test': 'multi',
+    'mew:project-board:integration%40test': JSON.stringify(board),
+  })
   await page.goto(origin)
   await page.getByRole('textbox', { name: 'Editor /alpha', exact: true }).waitFor()
-  await page.getByRole('button', { name: /Layout|레이아웃/ }).first().click()
-  await page.getByRole('button', { name: /멀티프로젝트모드|Multi.project mode/ }).first().click()
-  const menu = page.getByRole('button', { name: 'Menu', exact: true })
-  await menu.click()
-  assert.equal(await page.getByRole('menuitem', { name: 'Remote desktop', exact: true }).count(), 0)
-  await page.getByRole('menuitem', { name: 'Remote browser', exact: true }).click()
-  const browserPanel = page.locator('[data-project-panel][data-project-path="remote-tool:browser"]')
-  await browserPanel.locator('[data-test-remote-browser]').waitFor()
-  assert.equal(await page.getByRole('dialog').count(), 0)
-  assert.equal(await menu.count(), 1)
-  await menu.click()
-  await page.keyboard.press('ArrowLeft')
-  assert.equal(await menu.count(), 1)
-  await page.getByRole('menuitem', { name: 'Remote browser', exact: true }).click()
-  assert.equal(await browserPanel.count(), 1)
-  const separator = page.locator('[data-project-column-resize]').first()
-  await separator.focus()
-  await page.keyboard.press('ArrowRight')
-  await page.getByRole('button', { name: /Layout|레이아웃/ }).first().click()
-  await page.getByRole('button', { name: /싱글프로젝트모드|Single.project mode/ }).first().click()
-  await page.locator('[data-project-board][data-presentation="single"]').waitFor()
-  await page.getByRole('button', { name: /Layout|레이아웃/ }).first().click()
-  await page.getByRole('button', { name: /멀티프로젝트모드|Multi.project mode/ }).first().click()
-  await browserPanel.locator('[data-test-remote-browser]').waitFor()
-  await page.locator('[data-project-panel][data-project-path="/alpha"] .mew-project-board-header button[aria-label^="Close"]').click()
-  await page.locator('[data-project-panel][data-project-path="/alpha"]').waitFor({ state: 'detached' })
-  assert.equal(await browserPanel.isVisible(), true)
-  await page.reload()
-  await browserPanel.locator('[data-test-remote-browser]').waitFor()
-  await page.evaluate('window.setCapabilities({nativeBrowser:false})')
-  await browserPanel.waitFor({ state: 'detached' })
+  const panels = page.locator('[data-project-board][data-presentation="board"] [data-project-panel]:visible')
+  assert.deepEqual(await panels.evaluateAll(elements => elements.map(el => el.getAttribute('data-project-path'))), ['/alpha'])
+  await page.getByRole('button', { name: 'Menu', exact: true }).click()
+  assert.equal(await page.getByRole('menuitem', { name: 'Remote browser', exact: true }).count(), 0)
 })

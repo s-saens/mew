@@ -2,7 +2,7 @@
 title: "Security operations guidelines"
 description: "Owner authentication, terminal and agent privileges, public viewing links, browser revocation and stored account data."
 created: 2026-10-22
-updated: "2026-11-30"
+updated: "2026-12-01"
 상위파일: "MOC.md"
 ---
 
@@ -50,13 +50,13 @@ Agent file tools and commands run with the permissions of the OS user running th
 
 **The default permission mode is “Allow All,” which runs without approval and applies to agent windows and scheduled tasks.** If prompt injection from an untrusted document or webpage succeeds, commands may run without intermediate confirmation. Change the mode for each session in the window or adjust the server default. Runtime installation also runs with the server OS user's permissions. Mode and installation settings follow [agent runtimes](../configuration/agent-runtimes.md), and session and execution contracts follow [agent sessions](../../.mew/docs/development/agent-sessions.md).
 
-## Virtual login screens and localhost apps
+<a id="virtual-login-screens-and-localhost-apps"></a>
 
-The general internal DOM browser has been removed. OAuth and account management use a separate login video screen on Linux/WSL, isolated from the host desktop's input and clipboard. Input, screen content, and authentication codes are not saved or logged. CPU/GPU resources and server OS permissions are shared, so this is not a file sandbox.
+## Provider sign-in and project app tabs
 
-A login screen belongs to the account that created it and the feature permissions for its authentication task. Agent authentication checks agent permission, while GitHub connections check Git or file editing permission; no separate general browser permission is required. Users can view, provide input to, and close only their own screens. Support conditions, shutdown lifetimes, and the scope of verification of actual authentication follow the [virtual login screen contract](../../.mew/docs/development/login-desktop.md).
+The provider handles login in the user's browser. Mew scopes the associated agent, GitHub, or MCP job to its owner and checks the permissions for that operation. [Provider sign-in jobs](../../.mew/docs/development/login-desktop.md).
 
-`/<port>` app access requires login and permission for the localhost app access feature. Targets are allowed loopback HTTP(S) ports; Mew's own port and bypasses to other targets are denied. Development app JavaScript runs on the connecting device. Apps do not share an origin with the Mew session or full API permissions, and the host's provider credentials, Mew cookies, and visitor IP are not forwarded to the app upstream. Isolation, proxying, and storage standards follow the [localhost app preview contract](../../.mew/docs/development/port-preview.md).
+A project app preview requires a signed-in workspace with terminal access. Each session is restricted to one host-loopback HTTP(S) origin. Mew blocks its own and reserved ports, isolates the app from workspace cookies and APIs, and checks access for HTTP and WebSocket traffic. [App preview contract](../../.mew/docs/development/app-preview.md).
 
 ## Settings for external access
 

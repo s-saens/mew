@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { scopedBrowserStorage } from '@mew/ui/browser-storage-scope'
 import { useUiLocale } from '@mew/ui/i18n'
 import { fetchAuthStatus, GUEST_AUTH, type AuthStatus } from './api/auth'
 import { LoginPage } from './components/LoginPage'
 import { useRefreshTasks } from './hooks/use-refresh-tasks'
 import { clearFileContentCache, setContentIdentity } from './utils/contentCache'
-import { reloadRemoteAppForIdentity } from './utils/remote-app'
+import { reloadRemoteAppForIdentity, remoteAppPreview } from './utils/remote-app'
 import { StartupScreen } from './components/startup-screen'
 import { getAppRuntime } from './runtime/app-runtime'
 import { WorkspaceErrorScreen } from './components/app-error-boundary'
@@ -13,6 +13,7 @@ import { FirstOwnerSetup } from './components/FirstOwnerSetup'
 import { deferredDialog } from './components/deferred-dialog'
 
 type WorkspaceComponent = typeof import('./App.tsx')['default']
+const RemoteAppPreview = lazy(() => import('./components/RemoteAppPreview.tsx'))
 const startupScreen = <StartupScreen />
 const FirstRunAgentSetup = deferredDialog(async () => ({ default: (await import('./components/AgentSetupModal')).AgentSetupModal }), { title: () => 'Agent Set', className: 'flex max-h-[90dvh] max-w-2xl flex-col' })
 const FirstRunRemoteAccess = deferredDialog(async () => ({ default: (await import('./components/remote-access-settings')).RemoteAccessModal }), { title: () => 'Mewlink', className: 'flex max-h-[90dvh] max-w-2xl flex-col' })
@@ -39,6 +40,7 @@ export default function AppBootstrap({ initialAuth }: { initialAuth?: AuthStatus
   const [remoteWelcomeOpen, setRemoteWelcomeOpen] = useState(false)
   const [Workspace, setWorkspace] = useState<WorkspaceComponent | null>(null)
   const [workspaceFailure, setWorkspaceFailure] = useState<string | null>(null)
+  const preview = remoteAppPreview()
   const workspaceAllowed = !!auth?.authenticated && auth.role === 'owner' && !auth.setupRequired && !auth.mustChangePassword
   const workspaceIdentity = auth ? JSON.stringify([auth.email, auth.role, auth.accessRevision, auth.capabilities]) : ''
 
@@ -79,17 +81,18 @@ export default function AppBootstrap({ initialAuth }: { initialAuth?: AuthStatus
 
   // A normal state update avoids delaying the entire workspace on a lazy retry lane.
   useEffect(() => {
-    if (!workspaceAllowed || Workspace) return
+    if (!workspaceAllowed || preview || Workspace) return
     let active = true
     void import('./App.tsx').then(module => {
       if (active) setWorkspace(() => module.default)
     }, () => { if (active) setWorkspaceFailure(workspaceIdentity) })
     return () => { active = false }
-  }, [workspaceAllowed, workspaceIdentity, Workspace])
+  }, [workspaceAllowed, preview, workspaceIdentity, Workspace])
 
   if (!auth) return startupScreen
   if (auth.setupRequired) return <FirstOwnerSetup token={setupToken} onSuccess={status => { setAgentWelcomeOpen(status.authenticated && status.role === 'owner'); applyAuth(status) }} onInitialized={applyAuth} />
   if (!workspaceAllowed) return <LoginPage key={auth.mustChangePassword ? 'change-password' : 'login'} initialMustChangePassword={auth.role === 'owner' && auth.mustChangePassword} onSuccess={applyAuth} />
+  if (preview) return <Suspense fallback={startupScreen}><RemoteAppPreview key={preview.url} preview={preview} /></Suspense>
   if (!Workspace) return workspaceFailure === workspaceIdentity ? <WorkspaceErrorScreen /> : startupScreen
 
   return <>

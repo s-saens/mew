@@ -252,9 +252,9 @@ Open a terminal or agent from the dock. Install and authenticate AI tools first.
 
 ### Browser
 
-Log in to agents in a standalone Chrome window on the host.
+Open the provider’s approval page in your browser to sign in to an agent.
 
-[Login screens and browser](browser.md).
+[Project app tabs and provider sign-in](browser.md).
 
 <a id="databases"></a>
 

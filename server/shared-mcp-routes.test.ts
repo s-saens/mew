@@ -90,7 +90,7 @@ test('legacy nonowner grants cannot read status or control shared connections', 
   const token = createSession(email)
   const calls: unknown[][] = []
   const store = {
-    status: async (...args: unknown[]) => { calls.push(['status', ...args]); return { name: 'remote', status: 'needs_auth', streamUrl: '/private-owner-login', authMode: 'browser' } },
+    status: async (...args: unknown[]) => { calls.push(['status', ...args]); return { name: 'remote', status: 'needs_auth', authMode: 'browser' } },
     start: () => { throw new Error('denied start reached store') },
     cancel: () => { throw new Error('denied cancel reached store') },
     disconnect: () => { throw new Error('denied disconnect reached store') },
@@ -130,9 +130,9 @@ test('owner can start browser OAuth, fetch authorize URL with no-store, and subm
   const calls: unknown[][] = []
   const store = {
     status: async () => ({ name: 'remote', status: 'needs_auth', authMode: 'browser' }),
-    start: (account: string, name: unknown, _check: () => boolean, options?: { mode?: string }) => {
-      calls.push(['start', account, name, options?.mode])
-      return { name: 'remote', status: 'connecting', authMode: options?.mode }
+    start: (account: string, name: unknown) => {
+      calls.push(['start', account, name])
+      return { name: 'remote', status: 'connecting' }
     },
     cancel: async () => ({ name: 'remote', status: 'disconnected' }),
     disconnect: async () => ({ name: 'remote', status: 'disconnected' }),
@@ -156,9 +156,9 @@ test('owner can start browser OAuth, fetch authorize URL with no-store, and subm
   const base = `http://127.0.0.1:${address.port}/mcp`
   const headers = { Cookie: `mew_session=${token}`, 'Content-Type': 'application/json' }
 
-  const started = await fetch(`${base}/connect`, { method: 'POST', headers, body: JSON.stringify({ name: 'remote', mode: 'browser' }) })
+  const started = await fetch(`${base}/connect`, { method: 'POST', headers, body: JSON.stringify({ name: 'remote' }) })
   assert.equal(started.status, 202)
-  assert.deepEqual(calls.at(-1), ['start', owner, 'remote', 'browser'])
+  assert.deepEqual(calls.at(-1), ['start', owner, 'remote'])
 
   const authRes = await fetch(`${base}/authorize-url`, { method: 'POST', headers, body: JSON.stringify({ name: 'remote' }) })
   assert.equal(authRes.status, 200)

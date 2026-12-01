@@ -1,5 +1,4 @@
 import { useWorkspaceApi } from '../api/workspace-api-context'
-import { useWorkspaceBrowser } from '../workspace/workspace-browser-context'
 // tmux 세션 하나를 붙여 보여주는 팝업 — 명령어 버튼(mewcmd-*)과 예약 작업(mewcmd-job-*)이 함께 쓴다.
 // 두 기능 다 "전용 세션에서 무언가를 돌리고 그 화면을 들여다본다"가 같아서 창을 한 벌만 둔다.
 // [종료]는 세션을 죽이고 닫고, [닫기]는 세션을 살려둔 채 팝업만 닫는다(다음에 다시 열면 이어서 보인다).
@@ -63,8 +62,6 @@ export function SessionTerminalPopup({
   idleNote,
   statusNote,
   statusTone = 'muted',
-  browserLoginUrl,
-  onOpenBrowserLogin,
   onRun,
   onClose,
   onChanged,
@@ -86,9 +83,6 @@ export function SessionTerminalPopup({
   /** 실행 중인 전용 작업의 외부 상태 — 로그인 exit code처럼 터미널 연결과 별개인 값 */
   statusNote?: string
   statusTone?: 'muted' | 'success' | 'danger'
-  /** device-code 흐름에서 등록표가 검증한 사용자 브라우저 인증 URL */
-  browserLoginUrl?: string | null
-  onOpenBrowserLogin?: () => void
   /** 실행(=세션 생성) 요청 */
   onRun: () => Promise<unknown>
   /** 세션은 유지한 채 팝업만 닫는다 */
@@ -104,7 +98,6 @@ export function SessionTerminalPopup({
   footerActions?: ReactNode
 }) {
   const { killTmuxSession, openSocket } = useWorkspaceApi()
-  const openBrowser = useWorkspaceBrowser()
   const { t } = useI18n()
   const [started, setStarted] = useState(running)
   const [busy, setBusy] = useState(false)
@@ -205,7 +198,7 @@ export function SessionTerminalPopup({
           {completedContent !== undefined ? completedContent : started ? (
             <div className="h-full">
               <Suspense fallback={<div className="flex h-full items-center justify-center text-xs text-ink-muted" role="status">{t('common.loading')}</div>}>
-                <TmuxTerminal socketFactory={openSocket} sessionName={session} inputPlaceholder={t('common.textInput')} onBrowserOpen={openBrowser ?? undefined} />
+                <TmuxTerminal socketFactory={openSocket} sessionName={session} inputPlaceholder={t('common.textInput')} />
               </Suspense>
             </div>
           ) : (
@@ -237,15 +230,6 @@ export function SessionTerminalPopup({
                 : statusTone === 'success' ? 'text-success-ink' : 'text-ink-muted'
             }`}>{statusNote}</span>
           ) : null}
-          {browserLoginUrl && onOpenBrowserLogin && (
-            <button
-              type="button"
-              onClick={onOpenBrowserLogin}
-              className="shrink-0 rounded bg-accent px-3 py-1 text-sm text-ink-on-accent"
-            >
-              {t('terminal.continueInBrowser')}
-            </button>
-          )}
           {footerActions}
           {canStop && completedContent === undefined && <button
             type="button"

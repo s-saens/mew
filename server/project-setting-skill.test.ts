@@ -71,7 +71,7 @@ test('project setting covers project actions, Mew documentation, test-first deve
   assert.match(content, /automation/i)
   assert.match(content, /agent/i)
   assert.match(content, /notification/i)
-  assert.match(content, /Browser/)
+  assert.match(content, /new browser tab/)
   assert.match(content, /APK/)
   assert.match(content, /must not block project creation or editing/)
   assert.match(content, /concept.*feature specification/i)

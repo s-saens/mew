@@ -195,8 +195,7 @@ export type AgentAuthMethod = {
   kind: 'agent' | 'api-key' | 'terminal'
   surface?: 'browser' | 'terminal'
   browserInput?: 'authorization-code'
-  browserTarget?: 'external' | 'host'
-  serverBrowser?: boolean
+  browserTarget?: 'external'
 }
 
 export type TerminalAuthSpec = SpawnSpec & { label: string; completionFile?: string }
@@ -293,7 +292,7 @@ function recordOf(value: unknown): Record<string, unknown> | null {
 function runtimeLoginMethods(runtime: string): AuthMethodInternal[] {
   const entry = RUNTIMES[runtime]
   if (!entry) return []
-  return entry.auth.methods().map(({ id, cmd, args, env, label, name, description, surface, browserInput, browserTarget, serverBrowser, completionFile }) => ({
+  return entry.auth.methods().map(({ id, cmd, args, env, label, name, description, surface, browserInput, browserTarget, completionFile }) => ({
     id,
     name,
     description,
@@ -301,7 +300,6 @@ function runtimeLoginMethods(runtime: string): AuthMethodInternal[] {
     surface,
     browserInput,
     browserTarget,
-    serverBrowser,
     terminal: { cmd, args, env, label, completionFile },
   }))
 }
@@ -315,8 +313,8 @@ export function runtimeLoginAuthEvent(runtime: string, error: string | null, aut
   return { type: 'auth', methods, authenticating, error }
 }
 
-function publicAuthMethod({ id, name, description, kind, surface, browserInput, browserTarget, serverBrowser }: AuthMethodInternal): AgentAuthMethod {
-  return { id, name, description, kind, surface, browserInput, browserTarget, serverBrowser }
+function publicAuthMethod({ id, name, description, kind, surface, browserInput, browserTarget }: AuthMethodInternal): AgentAuthMethod {
+  return { id, name, description, kind, surface, browserInput, browserTarget }
 }
 
 /**
@@ -368,6 +366,7 @@ function safeAuthUrl(raw: unknown): string | null {
   if (typeof raw !== 'string') return null
   try {
     const url = new URL(raw)
+    if (url.username || url.password) return null
     const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]'
     return url.protocol === 'https:' || (url.protocol === 'http:' && local) ? url.toString() : null
   } catch {

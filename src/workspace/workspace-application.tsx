@@ -16,14 +16,12 @@ import { StartupScreen } from '../components/startup-screen'
 import { createProjectBoard, normalizeProjectBoard, projectBoardReducer, type ProjectBoardPanel, type ProjectBoardState } from '../utils/project-board'
 import { uuid } from '../utils/uuid'
 import { WorkspaceViewProvider, useWorkspaceDesktop } from './workspace-view-context'
-import { BrowserContext, useWorkspaceAccount, useWorkspaceBrowser } from './workspace-account'
-import { deferredComponent } from '../components/deferred-component'
+import { useWorkspaceAccount } from './workspace-account'
 import type { MewcatAction } from '../../shared/mewcat-assistant'
 import { WORKSPACE_SCOPE_VERSION } from '../../shared/workspace-scope'
 import { ProjectErrorScreen } from './project-error-screen'
 
 
-const BoardBrowser = deferredComponent(async () => ({ default: (await import('../components/BrowserDesktopPanel')).BrowserDesktopPanel }))
 
 export type WorkspaceMode = 'single' | 'multi'
 export type ProjectWorkspaceHandle = {
@@ -90,8 +88,6 @@ export function WorkspaceApplication({ account, guest, renderWorkspace }: Props)
   const { t } = useI18n()
   const selectorTitle = useId()
   const services = useWorkspaceAccount()
-  const fallbackBrowser = useWorkspaceBrowser()
-  const [browserRequest, setBrowserRequest] = useState({ url: 'about:blank', request: 0 })
   const desktop = useWorkspaceDesktop()
   const [mode, setMode] = useState(() => readMode(account ?? 'guest'))
   const [initial, setInitial] = useState<WorkspaceInfo | null>(null)
@@ -211,10 +207,6 @@ export function WorkspaceApplication({ account, guest, renderWorkspace }: Props)
     try { scopedBrowserStorage().setItem(boardKey(account), JSON.stringify(board)) } catch { /* In-memory layout remains usable. */ }
   }, [account, board, boardInitialized, initial?.hasProject])
   useEffect(() => {
-    if (!services.capabilities) return
-    setBoard(previous => previous.panels.reduce((state, panel) => panel.tool && !services.capabilities?.nativeBrowser ? projectBoardReducer(state, { type: 'remove', panelId: panel.id }) : state, previous))
-  }, [services.capabilities, boardInitialized])
-  useEffect(() => {
     if (multi || !legacyScope) return
     const panels = [...board.panels, ...retained]
     if (panels.some(panel => panel.id === singleId && sameScope(panel, legacyScope))) return
@@ -233,7 +225,7 @@ export function WorkspaceApplication({ account, guest, renderWorkspace }: Props)
         setBoard(createProjectBoard(first)); setBoardInitialized(true)
       }
     } else {
-      const active = state.board.panels.find(panel => panel.id === state.board.activePanelId && !panel.tool)
+      const active = state.board.panels.find(panel => panel.id === state.board.activePanelId)
       const finish = beginLegacyHandoff()
       // Finish the account handoff before rendering a legacy single-project client.
       void (async () => {
@@ -370,23 +362,8 @@ export function WorkspaceApplication({ account, guest, renderWorkspace }: Props)
   if (!initial) return failed ? <div role="alert" className="p-3 text-sm text-danger">{failed}</div> : <StartupScreen />
   const singlePanel = [...board.panels, ...retained].find(panel => panel.id === singleId && legacyScope && sameScope(panel, legacyScope))
   const activeId = multi ? board.activePanelId : singlePanel?.id ?? null
-  const ownerId = board.panels.find(panel => !panel.tool)?.id ?? retained[0]?.id
-  const openTool = (tool: 'browser') => {
-    if (draftRef.current) cancelDraft()
-    const id = `remote-tool:${tool}`
-    setBoard(value => projectBoardReducer(value, { type: 'add', panel: { id, projectPath: id, workingRoot: id, tool }, availableWidth: headerHost?.clientWidth }))
-  }
-  const openBoardBrowser = (url = 'about:blank') => {
-    setBrowserRequest(previous => ({ url, request: previous.request + 1 }))
-    openTool('browser')
-  }
-  const closeTool = (id: string) => {
-    const state = draftRef.current?.board ?? current.current.board
-    updateBoard(projectBoardReducer(state, { type: 'remove', panelId: id }))
-  }
+  const ownerId = board.panels[0]?.id ?? retained[0]?.id
   const renderPanel = (panel: ProjectBoardPanel) => {
-    if (panel.tool && !multi) return null
-    if (panel.tool === 'browser') return services.capabilities?.nativeBrowser ? <div data-dom-browser className="h-full min-h-0"><BoardBrowser url={browserRequest.url} navigationRequest={browserRequest.request} nativeAllowed={!!services.capabilities?.nativeBrowser} onClose={() => closeTool(panel.id)} /></div> : null
     if (draft?.panel.id === panel.id) return <ProjectDraftSelector paths={services.projects.paths} icons={services.projects.icons}
       basePath={initial.path} canUseAgent={!!services.capabilities?.agent} canManageFolders={services.role === 'owner'} onOpen={addProject} onClose={cancelDraft}
       beforeMutation={async () => { await services.projects.saveQueue.current }} restoreFocus={restoreActiveFocus}
@@ -420,13 +397,13 @@ export function WorkspaceApplication({ account, guest, renderWorkspace }: Props)
     {!activeId && <div className="flex h-11 items-center justify-end border-b border-edge px-2">
       <button type="button" className="px-2 py-1 text-xs" onClick={() => changeMode('single')}>{uiText('싱글프로젝트모드')}</button>
     </div>}
-    <BrowserContext.Provider value={multi ? openBoardBrowser : fallbackBrowser}><ProjectBoard value={draft?.board ?? board} retainedPanels={retained} singlePanelId={singleId} onChange={updateBoard} presentation={multi ? 'board' : 'single'}
-      renderPanel={renderPanel} isDraft={panel => panel.id === draft?.panel.id} getPanelLabel={panel => panel.tool === 'browser' ? t('menu.remoteBrowser') : panel.id === draft?.panel.id ? uiText('프로젝트 선택') : label(panel.projectPath)} onPanelElement={registerElement}
-      renderProjectIcon={panel => panel.tool ? null : <ProjectIcon icon={services.projects.icons[panel.projectPath] ?? 'i:folder'} size={14} />}
-      renderHeaderActions={services.capabilities?.terminal ? panel => panel.tool || panel.id === draft?.panel.id ? null : <ProjectHeaderCommands panel={panel} active={multi && panel.id === activeId} /> : undefined}
+    <ProjectBoard value={draft?.board ?? board} retainedPanels={retained} singlePanelId={singleId} onChange={updateBoard} presentation={multi ? 'board' : 'single'}
+      renderPanel={renderPanel} isDraft={panel => panel.id === draft?.panel.id} getPanelLabel={panel => panel.id === draft?.panel.id ? uiText('프로젝트 선택') : label(panel.projectPath)} onPanelElement={registerElement}
+      renderProjectIcon={panel => <ProjectIcon icon={services.projects.icons[panel.projectPath] ?? 'i:folder'} size={14} />}
+      renderHeaderActions={services.capabilities?.terminal ? panel => panel.id === draft?.panel.id ? null : <ProjectHeaderCommands panel={panel} active={multi && panel.id === activeId} /> : undefined}
       onSelectProject={id => setSelection(value => ({ ...value, [id]: (value[id] ?? 0) + 1 }))}
-      onClosePanel={id => { if (draft?.panel.id === id) cancelDraft(); else if (board.panels.find(panel => panel.id === id)?.tool) closeTool(id); else void closePanel(id) }} onAdd={startDraft}
-      labels={{ board: uiText('프로젝트 패널'), add: uiText('프로젝트 패널 추가'), select: uiText('프로젝트 선택'), close: uiText('프로젝트 패널 닫기'), move: uiText('프로젝트 패널 이동'), resizeColumn: uiText('프로젝트 패널 너비 조절'), resizeRow: uiText('프로젝트 패널 높이 조절') }} /></BrowserContext.Provider>
+      onClosePanel={id => { if (draft?.panel.id === id) cancelDraft(); else void closePanel(id) }} onAdd={startDraft}
+      labels={{ board: uiText('프로젝트 패널'), add: uiText('프로젝트 패널 추가'), select: uiText('프로젝트 선택'), close: uiText('프로젝트 패널 닫기'), move: uiText('프로젝트 패널 이동'), resizeColumn: uiText('프로젝트 패널 너비 조절'), resizeRow: uiText('프로젝트 패널 높이 조절') }} />
     {adding && <DialogFrame labelledBy={selectorTitle} busy={opening} restoreFocus={restoreActiveFocus} onClose={() => { if (!opening) setAdding(false) }} className="flex max-h-[80dvh] max-w-xl flex-col">
       <header className="flex h-9 items-center border-b border-edge px-2"><span id={selectorTitle} className="flex-1 text-sm">{uiText('프로젝트 선택')}</span><PanelCloseButton onClick={() => setAdding(false)} disabled={opening} aria-label={t('common.close')} /></header>
       <ProjectCatalogPanel paths={services.projects.paths} onOpen={async path => {

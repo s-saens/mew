@@ -12,7 +12,6 @@ import { githubProvider, type GitProvider } from './git-providers.ts'
 function fixture(t: { after: (fn: () => void) => void }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-auth-test-'))
   const connections = new GitConnections(root)
-  const closed: string[][] = []
   let mode: 'complete' | 'pending' | 'slow_down' = 'complete', identify: (() => Promise<void>) | undefined
   const provider: GitProvider = {
     gitUsername: 'x-access-token', acceptsPath: () => true,
@@ -21,9 +20,9 @@ function fixture(t: { after: (fn: () => void) => void }) {
     poll: async () => mode === 'complete' ? { state: 'complete', accessToken: 'private-token' } : { state: mode },
     identify: async () => { await identify?.(); return { login: 'octocat', identity: { name: 'Octocat', email: '1+octocat@users.noreply.github.com' } } },
   }
-  const store = new GitHubAuth(async (...args) => { closed.push(args) }, provider, connections)
+  const store = new GitHubAuth(provider, connections)
   t.after(() => { store.disconnect('alice'); store.disconnect('bob'); fs.rmSync(root, { recursive: true, force: true }) })
-  return { root, connections, store, closed, provider, mode: (value: typeof mode) => { mode = value }, identify: (value: () => Promise<void>) => { identify = value } }
+  return { root, connections, store, provider, mode: (value: typeof mode) => { mode = value }, identify: (value: () => Promise<void>) => { identify = value } }
 }
 async function until(check: () => Promise<boolean>) { for (let i = 0; i < 100; i++) { if (await check()) return; await delay(5) } assert.fail('timed out') }
 
@@ -41,20 +40,17 @@ test('starts disconnected despite OS credentials; OAuth persists only for its ow
   assert.equal(disk.includes('private-token'), false)
   assert.equal(f.connections.require('alice').accessToken, 'private-token')
   assert.equal(new GitConnections(f.root).require('alice').login, 'octocat')
-  assert.deepEqual(f.closed, [['alice', `github-${job.id}`]])
   f.store.disconnect('alice')
   assert.equal((await f.store.status('alice')).login, null)
 })
 
-test('accounts can authorize concurrently but cannot read, cancel or open each other’s jobs', async t => {
+test('accounts can authorize concurrently but cannot read or cancel each other’s jobs', async t => {
   const f = fixture(t); f.mode('pending')
   const alice = f.store.start('alice'), bob = f.store.start('bob')
   await delay(1)
   assert.notEqual(alice.id, bob.id)
   assert.equal((await f.store.status('bob')).busy, false)
   assert.throws(() => f.store.stop('bob', alice.id))
-  assert.throws(() => f.store.browserJob('bob', alice.id))
-  assert.equal(f.store.browserJob('alice', alice.id), `github-${alice.id}`)
   f.store.stop('alice', alice.id)
   assert.equal((await f.store.status('bob')).job?.state, 'waiting')
 })

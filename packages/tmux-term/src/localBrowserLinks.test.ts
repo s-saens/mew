@@ -68,5 +68,13 @@ test('detects localhost links across wrapped terminal rows and uses the ordinary
     activateTerminalHyperlink(event as unknown as MouseEvent, 'https://example.com/')
     assert.equal(confirmations.length, 3)
     assert.match(confirmations[0], /http:\/\/localhost:3000/)
+    const previews: string[] = []
+    browser.addEventListener('mew:open-local-browser', event => {
+      previews.push((event as unknown as CustomEvent<{ url: string }>).detail.url)
+      event.preventDefault()
+    })
+    found[0].activate(event as unknown as MouseEvent, found[0].text)
+    assert.deepEqual(previews, ['http://localhost:3000/path?x=1#part'])
+    assert.equal(confirmations.length, 3, 'the workspace handled the link during the click')
   } finally { await browser.happyDOM.close() }
 })

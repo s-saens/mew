@@ -13,14 +13,14 @@ import {I18nProvider} from '${root}/src/i18n.tsx';
 import {CommandButtonMenu} from '${root}/src/components/CommandButtonMenu.tsx';
 import {WorkspaceApiProvider} from '${root}/src/api/workspace-api-context.tsx';
 import {createWorkspaceClient} from '${root}/src/api/client.ts';
-import {BrowserContext} from '${root}/src/workspace/workspace-browser-context.ts';
+import {ProjectPreviewContext} from '${root}/src/workspace/project-preview-context.ts';
 import {ProjectSetupContext} from '${root}/src/workspace/project-setup-context.ts';
 import {configureAppRuntime} from '${root}/src/runtime/app-runtime.ts';
 localStorage.setItem('mew:locale','en');window.previews=[];window.setups=[];window.downloads=[];
 HTMLAnchorElement.prototype.click=function(){window.downloads.push({href:this.href,name:this.download})};
 configureAppRuntime({transport:{fetch:(...args)=>fetch(...args),socket:()=>{throw Error('Unexpected socket')},close(){}},resourceUrl:url=>url,prepareResourceUrl:async url=>url,releaseResourceUrl(){}});
 const client=createWorkspaceClient({workspacePath:'/fixture/project',projectPath:'/fixture/project'});
-createRoot(document.getElementById('root')).render(<I18nProvider><WorkspaceApiProvider client={client}><BrowserContext.Provider value={location.search.includes('browser=off')?null:url=>window.previews.push(url)}><ProjectSetupContext.Provider value={request=>window.setups.push(request)}><CommandButtonMenu project=".workspace" directory="apps/mobile" workspacePath="/fixture/project"/></ProjectSetupContext.Provider></BrowserContext.Provider></WorkspaceApiProvider></I18nProvider>);`
+createRoot(document.getElementById('root')).render(<I18nProvider><WorkspaceApiProvider client={client}><ProjectPreviewContext.Provider value={location.search.includes('browser=off')?null:url=>window.previews.push(url)}><ProjectSetupContext.Provider value={request=>window.setups.push(request)}><CommandButtonMenu project=".workspace" directory="apps/mobile" workspacePath="/fixture/project"/></ProjectSetupContext.Provider></ProjectPreviewContext.Provider></WorkspaceApiProvider></I18nProvider>);`
   const bundle = await build({ input: 'virtual:release.tsx', write: false, platform: 'browser', onwarn(warning, warn) { if (warning.code !== 'MODULE_LEVEL_DIRECTIVE') warn(warning) }, output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
     name: 'fixture', resolveId(id) { if (id === 'virtual:release.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' },
     load(id) { if (id === 'virtual:release.tsx') return source; if (id === 'virtual:style') return '' },
@@ -156,7 +156,7 @@ test('release dashboard makes results and publication discoverable and reviews r
   }
 })
 
-test('release recovery keeps uncertain runs honest and exposes confirmed remote results without requiring Browser access', { timeout: 60_000 }, async t => {
+test('release recovery keeps uncertain runs honest and exposes confirmed remote results with and without web preview access', { timeout: 60_000 }, async t => {
   const { code, css } = await fixtureBundle()
   const browser = await connectTestBrowser()
   t.after(() => browser.close())
@@ -174,6 +174,7 @@ test('release recovery keeps uncertain runs honest and exposes confirmed remote 
     await page.route('http://mew-release.test/**', route => {
       const url = new URL(route.request().url())
       if (url.pathname === '/api/cmd-buttons') return route.fulfill({ json: { buttons: [] } })
+      if (url.pathname === '/api/project-actions/available-artifacts') return route.fulfill({ json: { artifacts: [] } })
       if (url.pathname === '/api/project-pipelines') return route.fulfill({ json: state })
       if (url.pathname === '/api/release-providers') return route.fulfill({ json: { connections: [], runs: [] } })
       if (url.pathname === '/api/project-actions') return route.fulfill({ json: { projectRoot: state.projectRoot, actions: [], runs: [], warnings: [], needsAgent: true } })
@@ -187,7 +188,7 @@ test('release recovery keeps uncertain runs honest and exposes confirmed remote 
     await dialog.getByRole('heading', { name: 'See what you’ve made', exact: true }).waitFor()
     if (mode === 'unavailable') {
       assert.equal(await dialog.getByRole('button', { name: 'View result', exact: true }).isDisabled(), true)
-      assert.equal(await dialog.getByRole('button', { name: 'View result', exact: true }).getAttribute('data-tip'), 'Browser is unavailable.')
+      assert.equal(await dialog.getByRole('button', { name: 'View result', exact: true }).getAttribute('data-tip'), 'Web preview is unavailable.')
       assert.equal(await dialog.getByRole('button', { name: 'Open site', exact: true }).isDisabled(), true)
     } else if (mode === 'recovered') {
       await dialog.getByText('Status unavailable', { exact: true }).first().waitFor()

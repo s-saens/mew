@@ -1,7 +1,6 @@
 import { externalTabPath } from '../utils/externalFiles'
 import { useWorkspaceApi } from '../api/workspace-api-context'
 import { ApiResponseError } from '../api/response'
-import { useWorkspaceBrowser } from '../workspace/workspace-browser-context'
 import { useWorkspaceDesktop, useWorkspaceView } from '../workspace/workspace-view-context'
 import { useAgentControlSelection } from '../hooks/use-agent-control-selection'
 import { useAgentPromptFeedback } from '../hooks/use-agent-prompt-feedback'
@@ -54,7 +53,7 @@ import { createAgentNoticeTracker } from '../utils/mewcat-notification-rules'
 import { publishMewcatNotice, resolveMewcatNotice } from '../utils/mewcat-notifications'
 import { DockBody, DockGrip, DockInlineBody, DockPanel, useDock, useDockBodyVisible } from './DockWorkspace'
 import { writeBrowserStorage } from '@mew/ui/browser-storage'
-import { AgentAuthPanel, AgentAuthServerBrowser, type AuthActionFeedback } from './agent-auth-panel'
+import { AgentAuthPanel, type AuthActionFeedback } from './agent-auth-panel'
 import { CopyButton } from './copy-button'
 // 터미널•에이전트패널 — ACP 채팅과 탭별 tmux TUI·셸을 한 탭 체계에서 연다.
 // **탭 하나가 세션 하나**다: 탭마다 자기 WS·자기 대화·서버 쪽 자식 프로세스를 하나씩 가진다.
@@ -2225,7 +2224,6 @@ function AgentTerminalView({
   renderCommandButtons?: (run: (command: string) => void) => ReactNode
 }) {
   const { startAgentTerminal, openSocket } = useWorkspaceApi()
-  const openBrowser = useWorkspaceBrowser()
   useUiLocale()
   const { t } = useI18n()
   const [session, setSession] = useState<string | null>(null)
@@ -2242,7 +2240,7 @@ function AgentTerminalView({
     return () => { alive = false }
   }, [cwd, retry, runtime, tabId, startAgentTerminal])
 
-  if (session) return <TmuxTerminal socketFactory={openSocket} sessionName={session} inputPlaceholder={t('common.textInput')} activeFilePath={activeFilePath} getSelectedText={getSelectedText} renderCommandButtons={renderCommandButtons} insertRefTarget={active ? isTerminalRuntime(runtime) ? 'terminal' : 'agent' : null} onBrowserOpen={openBrowser ?? undefined} />
+  if (session) return <TmuxTerminal socketFactory={openSocket} sessionName={session} inputPlaceholder={t('common.textInput')} activeFilePath={activeFilePath} getSelectedText={getSelectedText} renderCommandButtons={renderCommandButtons} insertRefTarget={active ? isTerminalRuntime(runtime) ? 'terminal' : 'agent' : null} />
   return (
     <div className="relative flex h-full items-center justify-center bg-surface-deep text-center">
       {error ? (
@@ -2334,7 +2332,7 @@ function AgentSessionView({
   onToggleInfo: () => void
 }) {
   const api = useWorkspaceApi()
-  const { closeLoginDesktop, cancelAgentAuthTerminal, fetchAgentAuthTerminalStatus, openAgentAuthServerBrowser, uploadInto, scheduleAgentPrompt, cancelAgentScheduledPrompt, updateAgentScheduledPrompt, fetchSkills, fetchProjects, fetchFullTree, openLoginDesktop, submitAgentAuthBrowserInput, runAgentAuthTerminal, rawUrl, openSocket } = api
+  const { cancelAgentAuthTerminal, fetchAgentAuthTerminalStatus, uploadInto, scheduleAgentPrompt, cancelAgentScheduledPrompt, updateAgentScheduledPrompt, fetchSkills, fetchProjects, fetchFullTree, submitAgentAuthBrowserInput, runAgentAuthTerminal, rawUrl, openSocket } = api
   const fileWorkspace = api.scope?.workspacePath ?? workingWorkspace
   const inputScope = useMemo(() => ({ account: cacheAccount,
     projectPath: api.scope?.projectPath ?? notificationWorkspace,
@@ -2434,32 +2432,11 @@ function AgentSessionView({
   const [authActionPending, setAuthActionPending] = useState(false)
   const authActionPendingRef = useRef(false)
   const [authActionFeedback, setAuthActionFeedback] = useState<AuthActionFeedback | null>(null)
-  const [authBrowser, setAuthBrowser] = useState<{ methodId: string | null; loginSessionId?: string; url: string; streamUrl: string } | null>(null)
-  const authBrowserRef = useRef<typeof authBrowser>(null)
-  const authBrowserOpeningRef = useRef<symbol | null>(null)
   const [authTerminalOpen, setAuthTerminalOpen] = useState(false)
   const [loadingSession, setLoadingSession] = useState<string | null>(null)
   const [newConversationPending, setNewConversationPending] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const wsRef = useRef<WebSocket | null>(null)
-  const pendingAcpUrlRef = useRef<string | null>(null)
-  const acpLoginSessionsRef = useRef(new Set<string>())
-  const closeAcpLoginSessions = useCallback(() => {
-    pendingAcpUrlRef.current = null
-    for (const id of acpLoginSessionsRef.current) void closeLoginDesktop(id).catch(() => {})
-    acpLoginSessionsRef.current.clear()
-  }, [closeLoginDesktop])
-  const closeAuthBrowser = useCallback(() => {
-    authBrowserOpeningRef.current = null
-    const current = authBrowserRef.current
-    if (current) {
-      const query = new URL(current.streamUrl, location.href).searchParams
-      const id = current.loginSessionId ?? query.get('login') ?? query.get('session')
-      if (id) { void closeLoginDesktop(id).catch(() => {}); acpLoginSessionsRef.current.delete(id) }
-    }
-    authBrowserRef.current = null
-    setAuthBrowser(null)
-  }, [closeLoginDesktop])
   const attachmentInputRef = useRef<HTMLInputElement>(null)
   const attachmentPickerContext = useRef<{ target: 'composer' | 'queue'; version: number; projectRoot: string } | null>(null)
   const agentInputRef = useRef<MentionInputHandle>(null)
@@ -3066,16 +3043,12 @@ function AgentSessionView({
         }
         if (event.type === 'auth_url') return setAuthUrl({ id: event.id, url: event.url, message: event.message })
         if (event.type === 'auth_url_done') {
-          if (runtime === 'antigravity' && event.id.startsWith('antigravity-oauth-')) {
-            closeAuthBrowser()
-            closeAcpLoginSessions()
-          }
           return setAuthUrl((current) => current?.id === event.id ? null : current)
         }
         if (event.type === 'auth_complete') {
           setStartupReady(false)
-          closeAuthBrowser()
-          closeAcpLoginSessions()
+
+
           setAuth(null)
           setAuthUrl(null)
           setAuthTerminalOpen(false)
@@ -3217,12 +3190,11 @@ function AgentSessionView({
       document.removeEventListener('visibilitychange', reconnectAfterRemoteRecovery)
       ws?.close()
       wsRef.current = null
-      closeAuthBrowser()
       resetWorkDetails()
     }
     // 런타임을 바꾸면 저쪽 세션으로 갈아탄다 — 이쪽 세션은 서버에 그대로 남아 돌아오면 이어진다
     // (queueEvent는 값이 바뀌지 않는 useCallback이라 여기 있어도 재접속을 부르지 않는다)
-  }, [cacheKey, runtime, tabId, cwd, notificationWorkspace, preset?.modelId, preset?.thinkingId, preset?.thinkingConfigId, preset?.role, queueEvent, setEvents, adoptModels, adoptModes, adoptThinking, closeAuthBrowser, closeAcpLoginSessions, observeClearQueue, completeClear, cancelClear, acceptWorkDetails, resetWorkDetails, acceptMessageJump, resetMessageJump, acceptSessionPreview, resetSessionPreviews, clearStartupPrompts, resetSelection, acknowledgePromptQueue, replacePromptFeedback, disconnectPromptFeedback, openSocket])
+  }, [cacheKey, runtime, tabId, cwd, notificationWorkspace, preset?.modelId, preset?.thinkingId, preset?.thinkingConfigId, preset?.role, queueEvent, setEvents, adoptModels, adoptModes, adoptThinking, observeClearQueue, completeClear, cancelClear, acceptWorkDetails, resetWorkDetails, acceptMessageJump, resetMessageJump, acceptSessionPreview, resetSessionPreviews, clearStartupPrompts, resetSelection, acknowledgePromptQueue, replacePromptFeedback, disconnectPromptFeedback, openSocket])
 
   // 경과 시간만 흐르게 한다 — 나머지 값은 서버 meta가 밀어 준다
   useEffect(() => {
@@ -3388,21 +3360,17 @@ function AgentSessionView({
         if (controller.signal.aborted || authActionPendingRef.current) return
         statusFailures = 0
         if (status.state === 'succeeded' && send({ type: 'retry_auth', methodId: authJobMethod })) {
-          closeAuthBrowser()
+
           setAuthTerminalOpen(false)
           setAuthTerminal(null)
           void cancelAgentAuthTerminal(runtime, tabId, authJobMethod).catch(() => {})
           return
         }
         setAuthTerminal(current => current?.session === authJobSession ? { ...current, ...status } : current)
-        if (status.state === 'failed' || status.state === 'interrupted') {
-          closeAuthBrowser()
-          return
-        }
+        if (status.state === 'failed' || status.state === 'interrupted') return
       } catch {
         if (controller.signal.aborted || authActionPendingRef.current) return
         if (authJobSurface === 'browser' && ++statusFailures >= 3) {
-          closeAuthBrowser()
           setAuthTerminal(current => current?.session === authJobSession ? {
             ...current,
             state: 'interrupted',
@@ -3420,30 +3388,7 @@ function AgentSessionView({
       controller.abort()
       window.clearTimeout(timer)
     }
-  }, [authActionPending, authJobSession, authJobMethod, authJobSurface, authJobState, cancelAgentAuthTerminal, closeAuthBrowser, runtime, send, tabId, fetchAgentAuthTerminalStatus])
-
-  const openAuthHostBrowser = async (methodId: string) => {
-    if (authBrowserOpeningRef.current) return
-    const request = Symbol()
-    authBrowserOpeningRef.current = request
-    setAuthActionFeedback(null)
-    try {
-      const page = await openAgentAuthServerBrowser(runtime, tabId, methodId)
-      if (authBrowserOpeningRef.current !== request) {
-        const id = new URL(page.streamUrl, location.href).searchParams.get('login')
-        if (id) void closeLoginDesktop(id).catch(() => {})
-        return
-      }
-      const next = { methodId, ...page }
-      authBrowserRef.current = next
-      setAuthBrowser(next)
-      setAuthTerminalOpen(false)
-    } catch (error) {
-      if (authBrowserOpeningRef.current === request) setAuthActionFeedback({ role: 'alert', message: error instanceof Error ? error.message : String(error) })
-    } finally {
-      if (authBrowserOpeningRef.current === request) authBrowserOpeningRef.current = null
-    }
-  }
+  }, [authActionPending, authJobSession, authJobMethod, authJobSurface, authJobState, cancelAgentAuthTerminal, runtime, send, tabId, fetchAgentAuthTerminalStatus])
 
   const changeAuthJob = async (action: () => Promise<void>) => {
     if (authActionPendingRef.current) return
@@ -3468,7 +3413,6 @@ function AgentSessionView({
         setAuthActionFeedback({ role: 'status', message: uiText("서버에서 취소를 확인하지 못했습니다. 열어 둔 승인 페이지도 닫아 주세요.") })
       }
     }
-    closeAuthBrowser()
     setAuthTerminalOpen(false)
     setAuthTerminal(null)
   }
@@ -3483,9 +3427,6 @@ function AgentSessionView({
       setAuthTerminalOpen(surface === 'terminal')
     })
   }
-
-  // 에이전트 화면 종료 때 ACP 인증용 서버 탭을 정리한다.
-  useEffect(() => closeAcpLoginSessions, [closeAcpLoginSessions])
 
   // 탭을 닫을 때 창이 이 탭의 WS로 close_session을 보낼 수 있게 보내는 손잡이를 올려 준다
   useEffect(() => {
@@ -4260,58 +4201,19 @@ function AgentSessionView({
         )}
       </div>
 
-      {auth ? authBrowser ? (
-        <AgentAuthServerBrowser
-          runtime={currentRuntime.label}
-          page={authBrowser}
-          onReady={() => {
-            const id = pendingAcpUrlRef.current
-            if (id) { pendingAcpUrlRef.current = null; send({ type: 'auth_url_response', id, action: 'accept' }) }
-          }}
-          verificationCode={authTerminal?.verificationCode ?? null}
-          reopen={async () => {
-            const next = authBrowser.methodId
-              ? await openAgentAuthServerBrowser(runtime, tabId, authBrowser.methodId)
-              : await openLoginDesktop(authBrowser.url)
-            const query = new URL(next.streamUrl, location.href).searchParams
-            const id = query.get('login') ?? query.get('session')
-            if (!authBrowserRef.current) {
-              if (id) void closeLoginDesktop(id).catch(() => {})
-              return next.streamUrl
-            }
-            if (!authBrowser.methodId && id) acpLoginSessionsRef.current.add(id)
-            authBrowserRef.current = { ...authBrowserRef.current, loginSessionId: id ?? undefined, streamUrl: next.streamUrl }
-            return next.streamUrl
-          }}
-          onClose={closeAuthBrowser}
-        />
-      ) : (
+      {auth ? (
         <AgentAuthPanel
           runtime={currentRuntime.label}
           state={auth}
           urlRequest={authUrl}
           onAuthenticate={(methodId, secret) => send({ type: 'authenticate', methodId, ...(secret ? { secret } : {}) })}
-          onOpenUrl={(request) => {
-            if (authBrowserOpeningRef.current) return
-            const opening = Symbol()
-            authBrowserOpeningRef.current = opening
-            pendingAcpUrlRef.current = request.id
-            void openLoginDesktop(request.url).then((page) => {
-              if (pendingAcpUrlRef.current !== request.id) { void closeLoginDesktop(page.id).catch(() => {}); return }
-              acpLoginSessionsRef.current.add(page.id)
-              const next = { methodId: null, loginSessionId: page.id, url: page.url, streamUrl: page.streamUrl }
-              authBrowserRef.current = next
-              setAuthBrowser(next)
-            }).catch((error: unknown) => setErrorDetail({ title: uiText("로그인 페이지를 열지 못했습니다"), detail: error instanceof Error ? error.message : String(error) }))
-              .finally(() => { if (authBrowserOpeningRef.current === opening) authBrowserOpeningRef.current = null })
-          }}
-          onCancelUrl={(id) => { pendingAcpUrlRef.current = null; closeAcpLoginSessions(); send({ type: 'auth_url_response', id, action: 'cancel' }) }}
+          onOpenUrl={request => send({ type: 'auth_url_response', id: request.id, action: 'accept' })}
+          onCancelUrl={id => send({ type: 'auth_url_response', id, action: 'cancel' })}
           onBackToPicker={() => {
             if (authActionPendingRef.current) return
-            if (!authTerminal) { closeAcpLoginSessions(); onBackToPicker(); return }
+            if (!authTerminal) { onBackToPicker(); return }
             void changeAuthJob(async () => {
               await cancelAuthJob()
-              closeAcpLoginSessions()
               onBackToPicker()
             })
           }}
@@ -4319,7 +4221,7 @@ function AgentSessionView({
           authActionPending={authActionPending}
           authActionFeedback={authActionFeedback}
           onCancelBrowserLogin={() => void changeAuthJob(cancelAuthJob)}
-          onOpenBrowserLogin={() => { if (authTerminal) void openAuthHostBrowser(authTerminal.methodId) }}
+
           onSubmitBrowserLoginInput={(input) => {
             if (!authTerminal) return Promise.reject(new Error(uiText("진행 중인 로그인 작업이 없습니다")))
             return submitAgentAuthBrowserInput(runtime, tabId, authTerminal.methodId, input).then(() => undefined)
@@ -4898,8 +4800,8 @@ function AgentSessionView({
                 ? uiText("로그인이 중단됐습니다. 닫은 뒤 다시 시도하세요.")
                 : uiText("연결 중…")}
           statusTone={authTerminal.state === 'failed' || authTerminal.state === 'interrupted' ? 'danger' : 'muted'}
-          browserLoginUrl={authTerminal.browserTarget === 'external' ? null : authTerminal.verificationUrl}
-          onOpenBrowserLogin={() => void openAuthHostBrowser(authTerminal.methodId)}
+
+
           onRun={() => runAgentAuthTerminal(runtime, tabId, cwd, authTerminal.methodId)}
           onClose={() => setAuthTerminalOpen(false)}
           onChanged={() => {}}

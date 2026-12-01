@@ -20,6 +20,7 @@
 "iOS closed this workspace to free memory." = "iOS closed this workspace to free memory.";
 "Could not connect to Mew." = "Could not connect to Mew.";
 "Reconnect" = "Reconnect";
+"Could not open the app preview." = "Could not open the app preview.";
 "Enter a server address without credentials, query parameters, or a fragment." = "Enter a server address without credentials, query parameters, or a fragment.";
 "Use HTTPS, or explicitly allow HTTP for a private network address." = "Use HTTPS, or explicitly allow HTTP for a private network address.";
 "Enter a Mewlink device address: https://link.mew.run/username/device." = "Enter a Mewlink device address: https://link.mew.run/username/device.";

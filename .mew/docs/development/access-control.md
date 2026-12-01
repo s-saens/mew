@@ -1,7 +1,7 @@
 ---
 title: "Workspace authorization and file permissions"
 created: "2026-09-16"
-updated: "2026-11-29"
+updated: "2026-12-01"
 description: "Defines owner-only workspace authorization, retained owner file and feature restrictions, read-only publication, server-data boundaries and live session revalidation."
 상위파일: "MOC.md"
 ---
@@ -48,7 +48,7 @@ Terminal, agent, collaborative editing, DB, presence, and live WebSockets compar
 
 Attachment `/api/asset` cannot be viewed merely by knowing its UUID. View permission for the corresponding `.mew/assets/` file is required, and responses are not cached. Publish the containing folder to share a document and its assets.
 
-The internal Browser and every login screen require the same **Browser** (`nativeBrowser`) feature. Both use one account browser profile and the same Chrome H.264/WebRTC component. Agent and GitHub operations retain their own job permissions, and opening their browser additionally checks `nativeBrowser`. The generic provider-login API requires browser permission without requiring an agent grant. Browser permission is independent of `desktop`. Removed `portPreview` and legacy `browser` overrides do not grant Browser access. See [the native browser contract](browser-desktop.md).
+Opening a host-loopback project app requires an authenticated session with terminal access. Provider sign-in checks the corresponding agent, GitHub or MCP job permission. [App preview sessions](app-preview.md) and [provider sign-in jobs](login-desktop.md).
 
 
 File rules apply to the **mew file API**. Server control features such as agents, terminal, native browser and server file explorer operate with OS permissions and are not sandboxed by file rules.

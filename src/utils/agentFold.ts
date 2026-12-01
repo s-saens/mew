@@ -64,9 +64,8 @@ export type AgentAuthMethod = {
   description?: string | null
   kind: 'agent' | 'api-key' | 'terminal'
   surface?: 'browser' | 'terminal'
-  browserTarget?: 'external' | 'host'
+  browserTarget?: 'external'
   browserInput?: 'authorization-code'
-  serverBrowser?: boolean
 }
 
 export type AgentAuthState = {

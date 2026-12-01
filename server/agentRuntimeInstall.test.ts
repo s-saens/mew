@@ -20,7 +20,7 @@ process.env.PATH = path.join(home, 'bin')
 process.env.APPDATA = path.join(home, 'roaming')
 process.env.LOCALAPPDATA = path.join(home, 'local')
 const { installRuntime, runtimeStatuses, RuntimeInstallError } = await import('./agentRuntimeInstall.ts')
-const { CLAUDE_CONSOLE_LOGIN_METHOD_ID, CODEX_BROWSER_LOGIN_METHOD_ID, KIMI_GLOBAL_LOGIN_METHOD_ID, RUNTIMES, RUNTIME_LOGIN_METHOD_ID, nativeCliInstallSupported, resolvedTerminalSpec, runtimeLoginSpec } = await import('./agentRuntimes.ts')
+const { CLAUDE_CONSOLE_LOGIN_METHOD_ID, KIMI_GLOBAL_LOGIN_METHOD_ID, RUNTIMES, RUNTIME_LOGIN_METHOD_ID, nativeCliInstallSupported, resolvedTerminalSpec, runtimeLoginSpec } = await import('./agentRuntimes.ts')
 after(() => { mock.restoreAll(); fs.rmSync(home, { recursive: true, force: true }) })
 
 test('런타임 상태는 서버 등록표 전체를 설치 여부와 함께 내려준다', () => {
@@ -61,12 +61,10 @@ test('등록된 런타임은 표면별로 공식 CLI 또는 고정 ACP 인증 �
     assert.equal(RUNTIMES.tmux.terminalLaunch, 'shell')
     assert.equal(path.basename(resolvedTerminalSpec('tmux')?.cmd ?? ''), path.basename(terminalBackend.binary))
     assert.deepEqual(runtimeLoginSpec('codex').args, ['login', '--device-auth'])
-    assert.deepEqual(runtimeLoginSpec('codex', CODEX_BROWSER_LOGIN_METHOD_ID).args, ['login'])
     const codexCli = RUNTIMES.codex.spec?.().env?.CODEX_PATH
     assert.ok(codexCli && path.isAbsolute(codexCli))
     assert.equal(codexCli.includes('/mew/node_modules/'), false)
     assert.equal(runtimeLoginSpec('codex').cmd, codexCli)
-    assert.equal(runtimeLoginSpec('codex', CODEX_BROWSER_LOGIN_METHOD_ID).cmd, codexCli)
     assert.equal(RUNTIMES.codex.logout?.().cmd, codexCli)
     assert.equal(runtimeLoginSpec('codex').surface, 'browser')
     assert.deepEqual(runtimeLoginSpec('codex').verificationHosts, ['auth.openai.com'])
@@ -111,7 +109,6 @@ test('Codex ACP 엔진과 인증은 같은 호스트 CLI override를 쓴다', ()
   try {
     assert.equal(RUNTIMES.codex.spec?.().env?.CODEX_PATH, '/opt/codex/bin/codex')
     assert.equal(runtimeLoginSpec('codex').cmd, '/opt/codex/bin/codex')
-    assert.equal(runtimeLoginSpec('codex', CODEX_BROWSER_LOGIN_METHOD_ID).cmd, '/opt/codex/bin/codex')
     assert.equal(RUNTIMES.codex.logout?.().cmd, '/opt/codex/bin/codex')
   } finally {
     if (previous === undefined) delete process.env.MEW_AGENT_CODEX_CLI_CMD
@@ -158,17 +155,16 @@ test('ACP 런타임 인증 방법 id는 각각 고유하고 browser 표면은 ho
   }
 })
 
-test('browser sign-in declares the default browser and any host fallback per method', () => {
+test('browser sign-in methods declare their external authorization flow', () => {
   const browserMethods = Object.values(RUNTIMES).flatMap((runtime) => runtime.auth.methods()
     .filter((method) => method.surface === 'browser')
-    .map(({ id, browserTarget, serverBrowser, browserInput }) => [runtime.id, id, browserTarget, serverBrowser, browserInput]))
+    .map(({ id, browserTarget, browserInput }) => [runtime.id, id, browserTarget, browserInput]))
   assert.deepEqual(browserMethods, [
-    ['claude', RUNTIME_LOGIN_METHOD_ID, 'external', true, 'authorization-code'],
-    ['claude', CLAUDE_CONSOLE_LOGIN_METHOD_ID, 'external', true, 'authorization-code'],
-    ['codex', RUNTIME_LOGIN_METHOD_ID, 'external', false, undefined],
-    ['codex', CODEX_BROWSER_LOGIN_METHOD_ID, 'host', true, undefined],
-    ['kimi', RUNTIME_LOGIN_METHOD_ID, 'external', false, undefined],
-    ['kimi', KIMI_GLOBAL_LOGIN_METHOD_ID, 'external', false, undefined],
-    ['cursor', RUNTIME_LOGIN_METHOD_ID, 'external', false, undefined],
+    ['claude', RUNTIME_LOGIN_METHOD_ID, 'external', 'authorization-code'],
+    ['claude', CLAUDE_CONSOLE_LOGIN_METHOD_ID, 'external', 'authorization-code'],
+    ['codex', RUNTIME_LOGIN_METHOD_ID, 'external', undefined],
+    ['kimi', RUNTIME_LOGIN_METHOD_ID, 'external', undefined],
+    ['kimi', KIMI_GLOBAL_LOGIN_METHOD_ID, 'external', undefined],
+    ['cursor', RUNTIME_LOGIN_METHOD_ID, 'external', undefined],
   ])
 })

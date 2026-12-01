@@ -1,11 +1,11 @@
 ---
 title: "Mew Port: local app proxy and port discovery"
-description: "Historical Mew Port implementation and compatibility contract, retained after removal of localhost app proxying, port discovery, and listener shutdown. Links the removal decision and current Browser behavior."
+description: "Historical Mew Port proxy, port discovery, and listener shutdown contract. Links to the current project app preview and its decision."
 created: "2026-10-20"
-updated: "2026-11-07"
+updated: "2026-12-01"
 ---
 
-> **Historical contract:** Mew Port, its proxy, port discovery, and listener shutdown have been removed. The sections below preserve the former behavior and are not current instructions. See [ADR 0160](../decisions/0160-remove-mew-port.md) and the [current Browser contract](browser-desktop.md).
+> **Historical contract.** The sections below describe the retired port picker, numeric URLs and listener controls. For links opened from the command menu, see [project app tabs](app-preview.md) and [ADR 0230](../decisions/0230-project-app-tabs.md).
 
 ## Terminology
 

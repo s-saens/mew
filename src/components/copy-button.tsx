@@ -3,7 +3,7 @@ import { copyText } from '@mew/ui'
 import { useUiLocale } from '@mew/ui/i18n'
 
 /** 버블 텍스트를 통째로 클립보드에 넣는다 — 끌어 고르지 않고 한 번에 가져가는 길 */
-export function CopyButton({ text, label, className = 'm-1.5 size-6' }: { text: string; label: string; className?: string }) {
+export function CopyButton({ text, label, onCopy, className = 'm-1.5 size-6' }: { text: string; label: string; onCopy?: () => void; className?: string }) {
   useUiLocale()
   const [done, setDone] = useState(false)
   useEffect(() => {
@@ -15,7 +15,9 @@ export function CopyButton({ text, label, className = 'm-1.5 size-6' }: { text: 
   return (
     <button
       type="button"
-      onClick={() => void copyText(text).then((ok) => ok && setDone(true))}
+      onClick={() => void copyText(text).then(ok => {
+        if (ok) { setDone(true); onCopy?.() }
+      })}
       className={`flex shrink-0 items-center justify-center rounded text-ink-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ink ${className}`}
       aria-label={label}
       title={label}

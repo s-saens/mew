@@ -1,9 +1,11 @@
 ---
 title: "Prepare virtual browser dependencies during Mew installation"
-description: "Extends ADR 0139 so shared Linux/WSL preflight prepares the virtual desktop used for agent sign-in and Browser. Keeps system packages host-managed and validates capture, input, and WebRTC dependencies before launch."
+description: "Extends ADR 0139 so shared Linux/WSL preflight prepares the virtual desktop used for agent sign-in and Browser. Keeps system packages host-managed and validates capture, input, and WebRTC dependencies before launch. Links the superseding project-app tab decision."
 created: "2026-11-26"
-updated: "2026-11-26"
+updated: "2026-12-01"
 ---
+
+> **2026-12-01 update.** [ADR 0230](0230-project-app-tabs.md) records the current project-app tab and provider sign-in decisions. The following record describes the earlier decision.
 
 # Prepare virtual browser dependencies during Mew installation
 

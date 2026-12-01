@@ -12,10 +12,10 @@ export function fetchSharedMcpStatus(name: string, signal?: AbortSignal) {
   return mewFetch(`/api/agent/mcp/status?${new URLSearchParams({ name })}`, { signal }).then(connectionResult)
 }
 
-export function changeSharedMcpConnection(name: string, action: 'connect' | 'disconnect' | 'cancel', options?: { mode?: 'desktop' | 'browser' }) {
+export function changeSharedMcpConnection(name: string, action: 'connect' | 'disconnect' | 'cancel') {
   return mewFetch(`/api/agent/mcp/${action}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(action === 'connect' && options?.mode ? { name, mode: options.mode } : { name }),
+    body: JSON.stringify({ name }),
   }).then(connectionResult)
 }
 

@@ -7,7 +7,6 @@ import { isRuntime, isRuntimeLoginMethod, runtimeLoginSpec } from './agentRuntim
 import { terminalAuthFromHost } from './agentHost.ts'
 import { resolveAgentCwd } from './agentCwd.ts'
 import { commandSessionName } from './cmdButtons.ts'
-import { closeLoginDesktopJob, createLoginDesktopAuthSession } from './login-desktop.ts'
 import {
   authFailureMessageFromOutput,
   authorizationCodePromptReady,
@@ -84,7 +83,6 @@ export function createAgentAuthRouter(manager: AgentAuthManager, loadSpec = term
     let { running, status } = await runningJob(job)
     if (!running || status.state !== 'running') {
       if (running) await manager.kill(job.session)
-      await closeLoginDesktopJob(job.account, job.session)
       const command = prepareAgentAuthTerminal(job.id, job.scopedTab, job.methodId, spec, job.registered?.surface === 'browser')
       if (job.registered?.surface === 'browser') await manager.startCommand(job.session, command, job.workspace)
       else await manager.runCommand(job.session, command, job.workspace)
@@ -98,14 +96,12 @@ export function createAgentAuthRouter(manager: AgentAuthManager, loadSpec = term
     const { running } = await runningJob(job)
     if (running) await manager.kill(job.session)
     clearAgentAuthTerminalStatus(job.id, job.scopedTab, job.methodId)
-    await closeLoginDesktopJob(job.account, job.session)
     res.json({ ok: true })
   }))
 
   router.get(route + '/status', requireFeature('agent'), withJob(async (_req, res, job) => {
     const { running, status } = await runningJob(job)
     const finished = status.state !== 'running'
-    if (finished && job.registered?.serverBrowser) await closeLoginDesktopJob(job.account, job.session)
     // Manual codes can be echoed by the CLI. A job that accepts them supplies no output-derived failure text.
     const showError = status.state === 'failed' && job.registered?.surface === 'browser' && !job.registered.browserInput
     const output = running && (showError || (!finished && job.registered?.surface === 'browser'))
@@ -117,27 +113,6 @@ export function createAgentAuthRouter(manager: AgentAuthManager, loadSpec = term
       browserTarget: job.registered?.browserTarget,
       acceptsCode: job.registered?.browserInput === 'authorization-code' ? !finished && authorizationCodePromptReady(output) : undefined,
       errorMessage: showError ? authFailureMessageFromOutput(output) : null,
-    })
-  }))
-
-  router.post(route + '/browser', requireFeature('agent'), requireFeature('nativeBrowser'), withJob(async (_req, res, job) => {
-    if (job.registered?.surface !== 'browser' || !job.registered.serverBrowser) {
-      res.status(400).json({ error: '이 로그인 방법은 로그인 화면을 사용하지 않습니다' })
-      return
-    }
-    const { status } = await runningJob(job)
-    if (status.state !== 'running') {
-      res.status(409).json({ error: '진행 중인 로그인 작업이 없습니다' })
-      return
-    }
-    const { verificationUrl } = detailsFrom(job, await manager.capture(job.session, 120))
-    if (!verificationUrl) {
-      res.status(409).json({ error: '로그인 링크가 아직 준비되지 않았습니다' })
-      return
-    }
-    res.json({
-      url: verificationUrl,
-      streamUrl: await createLoginDesktopAuthSession(job.account, job.session, verificationUrl),
     })
   }))
 

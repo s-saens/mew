@@ -18,11 +18,13 @@ final class NativeHTTPTransportTests: XCTestCase {
     }
 
     func testOnlyKnownWorkspaceSocketsAreAccepted() {
-        for path in ["/api/tmux/ws", "/api/agent/ws?session=one", "/api/presence", "/api/live/ws", "/api/collab", "/api/db/ws", "/api/browser-desktop/ws", "/api/dom-browser/ws"] {
+        for path in ["/api/tmux/ws", "/api/agent/ws?session=one", "/api/presence", "/api/live/ws", "/api/collab", "/api/db/ws"] {
             XCTAssertTrue(NativeHTTPTransport.validPath(path, socket: true), path)
         }
         XCTAssertFalse(NativeHTTPTransport.validPath("/api/files", socket: true))
         XCTAssertFalse(NativeHTTPTransport.validPath("/api/tmux/ws/other", socket: true))
+        XCTAssertFalse(NativeHTTPTransport.validPath("/api/browser-desktop/ws", socket: true))
+        XCTAssertFalse(NativeHTTPTransport.validPath("/api/dom-browser/ws", socket: true))
     }
 
     func testStaticResourcesCannotEscapeBuiltAssets() {
@@ -31,6 +33,32 @@ final class NativeHTTPTransportTests: XCTestCase {
         }
         for path in ["/assets/../secret.js", "/assets/%2e%2e/secret.js", "/assets/.hidden.js", "/assets/app.js?remote=1", "/api/files", "/documents/private.html", "/assets/app.exe"] {
             XCTAssertFalse(NativeHTTPTransport.validStaticPath(path), path)
+        }
+    }
+
+    func testOnlySelectedHostLoopbackAppEntriesCanHandOffToSafari() throws {
+        let base = try XCTUnwrap(URL(string: "https://tunnel.example:8443/"))
+        func entry(_ target: String) throws -> URL {
+            var parts = try XCTUnwrap(URLComponents(url: base.appendingPathComponent("__mew_app"), resolvingAgainstBaseURL: false))
+            parts.queryItems = [URLQueryItem(name: "url", value: target)]
+            return try XCTUnwrap(parts.url)
+        }
+        for target in ["http://localhost:3000/items?one=a+b#details", "https://[::1]:8080/", "http://127.0.0.2:9002/"] {
+            XCTAssertEqual(NativeHTTPTransport.previewTarget(for: try entry(target), baseURL: base), target)
+        }
+        for target in ["https://external.example/", "http://127.example/", "http://user@localhost:3000/", "file://localhost/foo"] {
+            XCTAssertNil(NativeHTTPTransport.previewTarget(for: try entry(target), baseURL: base))
+        }
+        let url = try entry("http://localhost:3000/")
+        XCTAssertNil(NativeHTTPTransport.previewTarget(for: url, baseURL: URL(string: "https://tunnel.example/")!))
+        XCTAssertNil(NativeHTTPTransport.previewTarget(for: url, baseURL: URL(string: "https://another.example:8443/")!))
+        XCTAssertNil(NativeHTTPTransport.previewTarget(for: URL(string: url.absoluteString + "&url=http://localhost:3100/")!, baseURL: base))
+        XCTAssertFalse(NativeHTTPTransport.validPath("/api/port-preview/session"))
+        let ticket = String(repeating: "a", count: 43)
+        let path = "/__mew_app?handoff=" + ticket
+        XCTAssertEqual(NativeHTTPTransport.previewHandoffURL(path, baseURL: base)?.absoluteString, "https://tunnel.example:8443" + path)
+        for path in ["//external.example" + path, "/api/auth/me", path + "&url=http://localhost:3000/", path + "#fragment", "/__mew_app?handoff=short"] {
+            XCTAssertNil(NativeHTTPTransport.previewHandoffURL(path, baseURL: base))
         }
     }
 

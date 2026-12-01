@@ -21,8 +21,8 @@ import {AgentHarnessButtons} from '${root}/src/components/agent-harness-modal.ts
 createRoot(document.getElementById('root')).render(<AgentHarnessButtons cwd="/project"/>);`
   const bundle = await build({ input: 'virtual:mcp-manager.tsx', write: false, platform: 'browser', onLog(level, log, handler) { if (log.code !== 'MODULE_LEVEL_DIRECTIVE') handler(level, log) }, output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
     name: 'mcp-manager-fixture',
-    resolveId(id) { if (id === 'virtual:mcp-manager.tsx') return id; if (id.endsWith('LoginDesktopViewer')) return 'virtual:login.tsx'; if (id.endsWith('.css')) return 'virtual:style' },
-    load(id) { if (id === 'virtual:mcp-manager.tsx') return source; if (id === 'virtual:style') return ''; if (id === 'virtual:login.tsx') return `import React from '${root}/node_modules/react/index.js'; export function LoginDesktopViewer() { return <div role="region" aria-label="MCP 로그인 화면">Login</div> }` },
+    resolveId(id) { if (id === 'virtual:mcp-manager.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' },
+    load(id) { if (id === 'virtual:mcp-manager.tsx') return source; if (id === 'virtual:style') return '' },
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const content = (await Promise.all(['src/components/mcp-manager.tsx', 'src/components/mcp-manager-fields.tsx', 'src/components/agent-harness-modal.tsx', 'src/components/shared-mcp-connection.tsx', 'packages/ui/src/select-field.tsx'].map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
@@ -261,11 +261,10 @@ createRoot(document.getElementById('root')).render(
     transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } },
     plugins: [{
       name: 'mcp-manager-v2-fixture',
-      resolveId(id) { if (id === 'virtual:mcp-manager-v2.tsx') return id; if (id.endsWith('LoginDesktopViewer')) return 'virtual:login.tsx'; if (id.endsWith('.css')) return 'virtual:style' },
+      resolveId(id) { if (id === 'virtual:mcp-manager-v2.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' },
       load(id) {
         if (id === 'virtual:mcp-manager-v2.tsx') return source
         if (id === 'virtual:style') return ''
-        if (id === 'virtual:login.tsx') return `import React from '${root}/node_modules/react/index.js'; export function LoginDesktopViewer() { return <div role="region" aria-label="MCP 로그인 화면">Login</div> }`
       },
     }],
   })
@@ -372,7 +371,7 @@ createRoot(document.getElementById('root')).render(
       const body = route.request().postDataJSON() as Record<string, unknown>
       connectPayloads.push({ path: url.pathname, body })
       const name = String(body.name)
-      if (body.mode === 'browser') {
+      if (name === 'bindings') {
         const next = { name, status: 'needs_auth', authMode: 'browser', ownsJob: true }
         liveStatuses.set(name, next)
         return route.fulfill({ status: 202, json: next })
@@ -420,9 +419,15 @@ createRoot(document.getElementById('root')).render(
   // 2. Direct browser OAuth + manual callback paste flow
   await page.getByRole('button', { name: 'Cloudflare 펼치기', exact: true }).click()
   await page.getByRole('button', { name: 'bindings', exact: true }).click()
-  await page.getByRole('button', { name: '내 브라우저로 로그인', exact: true }).click()
-  await page.getByRole('button', { name: '로그인 페이지 열기', exact: true }).waitFor()
-  assert.deepEqual(connectPayloads.at(-1), { path: '/api/agent/mcp/connect', body: { name: 'bindings', mode: 'browser' } })
+  await page.getByRole('region', { name: 'MCP 연결 상태' }).getByRole('button', { name: '로그인', exact: true }).click()
+  const approval = page.getByRole('link', { name: '로그인 페이지 열기', exact: true })
+  await approval.waitFor()
+  assert.equal(await approval.getAttribute('href'), 'https://auth.example.test/authorize?state=test-state')
+  assert.equal(await approval.getAttribute('target'), '_blank')
+  assert.deepEqual(connectPayloads.slice(-2), [
+    { path: '/api/agent/mcp/connect', body: { name: 'bindings' } },
+    { path: '/api/agent/mcp/authorize-url', body: { name: 'bindings' } },
+  ])
   const callbackInput = page.getByRole('textbox', { name: '로컬 리다이렉트가 자동 완료되지 않았다면 이동된 URL을 붙여넣으세요', exact: true })
   await callbackInput.fill('http://127.0.0.1:43210/mcp/callback/id?code=ok&state=test-state')
   await page.getByRole('button', { name: '로그인 완료', exact: true }).click()

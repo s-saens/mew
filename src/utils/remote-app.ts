@@ -1,3 +1,5 @@
+import { localAppTarget } from '../../shared/port-preview.ts'
+import type { RemoteAppPreview } from './port-preview-remote.ts'
 import { configurePortPreviewBaseUrl } from './port-preview-url.ts'
 import { setBrowserStorageScope } from '@mew/ui/browser-storage-scope'
 import { installHostedKeyboard } from '@mew/ui/virtual-keyboard'
@@ -5,6 +7,9 @@ import { DataChannelTransport, setRemoteTransport } from './remote-transport.ts'
 import type { AuthStatus } from '../api/auth.ts'
 import { installHostedAppInstall } from './app-install.ts'
 import { installHostedBrowserNotifications } from './browser-notifications.ts'
+
+let preview: RemoteAppPreview | undefined
+export const remoteAppPreview = () => preview
 
 let appPort: MessagePort | undefined
 let localEmail: string | null = null
@@ -36,7 +41,7 @@ export async function initializeRemoteApp() {
   const token = /^\/__mew_ui\/([A-Za-z0-9_-]{20,64})\//.exec(location.pathname)?.[1]
   if (!token || parent === window) throw new Error('P2P 연결 페이지에서 mew를 다시 열어 주세요.')
   const channel = new MessageChannel()
-  const context = await new Promise<{ instance: string; reconnecting?: boolean; initialAuth?: AuthStatus; authStatusPending?: boolean; previewBaseUrl?: string; sharePath?: string }>((resolve, reject) => {
+  const context = await new Promise<{ instance: string; reconnecting?: boolean; initialAuth?: AuthStatus; authStatusPending?: boolean; previewBaseUrl?: string; previewTarget?: string; previewDomain?: string | null; sharePath?: string }>((resolve, reject) => {
     const timer = setTimeout(() => { channel.port1.close(); reject(new Error('앱 연결 시간이 초과됐습니다. 다시 연결해 주세요.')) }, 10000)
     channel.port1.onmessage = ({ data }) => {
       if (data?.type === 'mew-app-disconnected') { clearTimeout(timer); channel.port1.close(); reject(new Error('기기 연결이 종료됐습니다. 다시 연결해 주세요.')); return }
@@ -46,6 +51,7 @@ export async function initializeRemoteApp() {
     parent.postMessage({ type: 'mew-app-ready', token }, location.origin, [channel.port2])
   })
   configurePortPreviewBaseUrl(context.previewBaseUrl ?? null)
+  preview = context.previewTarget === undefined ? undefined : { url: localAppTarget(context.previewTarget).href, domain: context.previewDomain ?? '' }
   if (typeof context.sharePath === 'string' && /^\/share\/[fd]\/[A-Za-z0-9_-]{43}$/.test(context.sharePath)) {
     const address = new URL(location.href)
     address.searchParams.set('sharePath', context.sharePath)

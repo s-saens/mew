@@ -231,7 +231,6 @@ start_server() {
     return 0
   fi
   [ -f dist/index.html ] || die "not built yet — run: ./mew setup"
-  prepare_source_browsers check || die "browser dependencies are incomplete — run: npm run browsers:install"
   if is_termux && [ -z "${DATABASE_URL:-}" ]; then
     # shellcheck source=tools/termux-postgres.sh
     . "$APP/tools/termux-postgres.sh"
@@ -369,7 +368,6 @@ cmd_setup() {
 
   say "installing dependencies..."
   npm ci --no-audit --no-fund
-  prepare_source_browsers install
   say "building..."
   npm run build
   create_first_owner
@@ -381,18 +379,12 @@ cmd_setup() {
   if ! $unattended && [ -t 0 ]; then remote_access_guide; fi
 }
 
-prepare_source_browsers() {
-  if is_termux; then return 0; fi
-  npm run "browsers:$1"
-}
-
 cmd_update() {
   load_config
   use_configured_node
   git pull --ff-only origin main || die "git pull failed — commit or stash your local changes first"
   say "installing dependencies..."
   npm ci --no-audit --no-fund || die "dependency installation failed — update failed"
-  prepare_source_browsers install || die "browser dependency installation failed — update failed; server was not restarted"
   say "building..."
   npm run build || die "build failed — update failed; server was not restarted"
   say "restarting..."
@@ -441,7 +433,7 @@ case "${1:-setup}" in
   status) cmd_status ;;
   start) load_config; use_configured_node; start_server; say "$(url)" ;;
   stop) if is_termux; then load_config; fi; stop_server ;;
-  restart) load_config; use_configured_node; prepare_source_browsers check || die "browser dependencies are incomplete — run: npm run browsers:install"; stop_server; start_server; say "$(url)" ;;
+  restart) load_config; use_configured_node; stop_server; start_server; say "$(url)" ;;
   logs) mkdir -p "$STATE_DIR"; touch "$LOG"; tail -f -n 100 "$LOG" ;;
   users) shift; load_config; use_configured_node; "${MEW_NODE:-node}" server/usersCli.ts "$@" ;;
   help | -h | --help) usage ;;

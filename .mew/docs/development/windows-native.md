@@ -27,7 +27,7 @@ packages/tmux-term/src/server/backends/  tmux·psmux
 apps/cli/src/platform/            OS 경로·브라우저 열기
 ```
 
-The default npm path, `npx mew-ide` from Windows CMD or PowerShell, and the setup wizard use the [managed WSL preparation engine](windows-installer.md). That path retains access to the Linux browser desktop and provider installers. The same npm CLI offers a native preview through an explicit flag. [ADR 0219](../decisions/0219-windows-native-cli-preview.md) records the delivery choice.
+The default npm path, `npx mew-ide` from Windows CMD or PowerShell, and the setup wizard use the [managed WSL preparation engine](windows-installer.md). That path retains access to Linux provider installers. The same npm CLI offers a native preview through an explicit flag. [ADR 0219](../decisions/0219-windows-native-cli-preview.md) records the delivery choice.
 
 ## OS-specific contracts
 

@@ -1,7 +1,8 @@
 import type { ILink, ILinkProvider, Terminal } from '@xterm/xterm'
-import { localBrowserUrl } from '@mew/ui/local-browser'
+import { localBrowserUrl, requestLocalBrowser } from '@mew/ui/local-browser'
 
 export function activateTerminalHyperlink(_event: MouseEvent, url: string): void {
+  if (requestLocalBrowser(url)) return
   // Preserve xterm's confirmation and opener isolation for ordinary OSC 8 links.
   if (!window.confirm(`Do you want to navigate to ${url}?\n\nWARNING: This link could potentially be dangerous`)) return
   const opened = window.open()
@@ -34,7 +35,7 @@ export function createLocalBrowserLinkProvider(term: Pick<Terminal, 'buffer' | '
         }
       }
       const links: ILink[] = []
-      const candidates = /https?:\/\/[^\s<>"'`]+|(?:localhost|127(?:\.\d{1,3}){3}|\[::1\]):\d+[^\s<>"'`]*/gi
+      const candidates = /https?:\/\/[^\s<>"'`]+|(?:localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1?\]):\d+[^\s<>"'`]*/gi
       for (const match of text.matchAll(candidates)) {
         if (match.index > 0 && /[\w./:-]/.test(text[match.index - 1])) continue
         let raw = match[0].replace(/[.,;!]+$/, '')

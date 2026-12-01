@@ -3,9 +3,8 @@ import http from 'node:http'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js'
 import type { SharedMcpConnectionStatus } from '../shared/shared-mcp.ts'
-import { accessChanges, canUse } from './access-policy.ts'
+import { accessChanges } from './access-policy.ts'
 import { getUser } from './auth.ts'
-import { closeLoginDesktopJob, createLoginDesktopAuthSession } from './login-desktop.ts'
 import { readSharedMcpConfig, sharedMcpConfigIdentity, sharedMcpDirectory, type SharedMcpConfig } from './shared-mcp.ts'
 import { classifySharedMcpError, clearSharedMcpAuth, createSharedMcpConnection, markSharedMcpConnected, sharedMcpAuthStatus, type AuthStatus, type SharedMcpToolSummary } from './shared-mcp-oauth.ts'
 import { createSharedMcpLocalTransport } from './shared-mcp-stdio.ts'
@@ -14,8 +13,6 @@ export class SharedMcpConnectionError extends Error {
   readonly status: number
   constructor(message: string, status = 400) { super(message); this.status = status }
 }
-
-export type SharedMcpAuthMode = 'desktop' | 'browser'
 
 interface RemoteConnection {
   transport: Transport & { finishAuth(code: string): Promise<void> }
@@ -38,8 +35,6 @@ interface Dependencies {
   authStatus(directory: string, name: string): Promise<AuthStatus> | AuthStatus
   clearAuth(directory: string, name: string): void | Promise<void>
   connected(directory: string, name: string, summary?: SharedMcpToolSummary): void | Promise<void>
-  openBrowser(owner: string, job: string, url: string): Promise<string>
-  closeBrowser(owner: string, job: string): Promise<void>
   timeout: number
   checkInterval: number
 }
@@ -84,12 +79,6 @@ const defaults: Dependencies = {
   authStatus: sharedMcpAuthStatus,
   clearAuth: clearSharedMcpAuth,
   connected: markSharedMcpConnected,
-  openBrowser: async (owner, job, url) => {
-    const user = getUser(owner)
-    if (!user || !canUse({ email: owner, role: user.role, mustChangePassword: user.mustChangePassword }, 'nativeBrowser')) throw new SharedMcpConnectionError('브라우저를 사용할 권한이 없습니다.', 403)
-    return createLoginDesktopAuthSession(owner, job, url)
-  },
-  closeBrowser: closeLoginDesktopJob,
   timeout: 10 * 60_000,
   checkInterval: 1000,
 }
@@ -102,7 +91,6 @@ interface Job {
   identity: string
   accountVersion: number | null
   authorized: () => boolean
-  authMode: SharedMcpAuthMode
   state: SharedMcpConnectionStatus
   controller: AbortController
   deadline?: NodeJS.Timeout
@@ -136,7 +124,6 @@ export class SharedMcpConnections {
   private state(job: Job, owner: string): SharedMcpConnectionStatus {
     const state = { ...job.state, ownsJob: job.owner === owner }
     if (job.owner !== owner) {
-      delete state.streamUrl
       delete state.authMode
     }
     return state
@@ -166,13 +153,12 @@ export class SharedMcpConnections {
     if (job?.state.status === 'error' && status.status !== 'connected' && this.deps.identity(config) === job.identity) return this.state(job, owner)
     return { name, ...status }
   }
-  start(owner: string, value: unknown, authorized: () => boolean, options: { mode?: SharedMcpAuthMode } = {}): SharedMcpConnectionStatus {
+  start(owner: string, value: unknown, authorized: () => boolean): SharedMcpConnectionStatus {
     const name = this.name(value), { directory, config } = this.config(owner, name)
-    const authMode: SharedMcpAuthMode = options.mode === 'browser' ? 'browser' : 'desktop'
     if (!authorized()) throw new SharedMcpConnectionError('에이전트 접근 권한이 없습니다.', 403)
     const existing = this.jobs.get(this.key(owner, name))
     if (existing?.active && this.valid(existing)) return this.state(existing, owner)
-    const job: Job = { id: `mcp-${randomUUID()}`, owner, name, directory, identity: this.deps.identity(config), accountVersion: this.deps.accountVersion(owner), authorized, authMode, state: { name, status: 'connecting' }, controller: new AbortController(), active: true }
+    const job: Job = { id: `mcp-${randomUUID()}`, owner, name, directory, identity: this.deps.identity(config), accountVersion: this.deps.accountVersion(owner), authorized, state: { name, status: 'connecting' }, controller: new AbortController(), active: true }
     this.jobs.set(this.key(owner, name), job)
     job.deadline = setTimeout(() => { void this.finish(job, { name, status: 'error', error: '연결 시간이 만료되었습니다. 다시 연결하세요.' }) }, this.deps.timeout)
     job.deadline.unref()
@@ -189,7 +175,7 @@ export class SharedMcpConnections {
     const job = this.jobs.get(this.key(owner, name))
     if (!job?.active || !this.valid(job)) throw new SharedMcpConnectionError('진행 중인 MCP 로그인 요청이 없습니다.', 404)
     if (job.owner !== owner) throw new SharedMcpConnectionError('로그인을 시작한 소유자만 인증 주소를 열 수 있습니다.', 403)
-    if (job.authMode !== 'browser' || !job.authorizationUrl) throw new SharedMcpConnectionError('직접 브라우저 로그인 주소가 아직 준비되지 않았습니다.', 409)
+    if (!job.authorizationUrl) throw new SharedMcpConnectionError('직접 브라우저 로그인 주소가 아직 준비되지 않았습니다.', 409)
     return job.authorizationUrl
   }
   /** Complete a pending direct-browser OAuth job using a pasted loopback redirect URL. */
@@ -256,24 +242,12 @@ export class SharedMcpConnections {
         this.assertActive(job)
         job.connection = await this.deps.remote(job.directory, job.name, { redirectUrl, signal: job.controller.signal, isAuthorized: () => this.valid(job), onAuthorization: async url => {
           this.assertActive(job)
+          if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new Error('invalid-authorization-url')
           const expected = await job.connection!.provider.state?.()
           if (!sameState(url.searchParams.get('state'), expected)) throw new Error('invalid-oauth-state')
           job.expectedState = expected
-          if (job.authMode === 'browser') {
-            job.authorizationUrl = url.href
-            job.state = { name: job.name, status: 'needs_auth', authMode: 'browser' }
-            return
-          }
-          job.state = { name: job.name, status: 'needs_auth', authMode: 'desktop' }
-          try {
-            const streamUrl = await this.deps.openBrowser(job.owner, job.id, url.href)
-            this.assertActive(job)
-            job.state = { name: job.name, status: 'needs_auth', authMode: 'desktop', streamUrl }
-          } catch (error) {
-            job.expectedState = undefined
-            if (job.active) throw error instanceof SharedMcpConnectionError ? error : new SharedMcpConnectionError('로그인 화면을 준비하지 못했습니다. Linux/WSL 호스트의 Chrome 및 로그인 화면 구성을 확인하거나, 직접 브라우저 로그인을 사용하세요.', 503)
-            throw new Error('cancelled')
-          }
+          job.authorizationUrl = url.href
+          job.state = { name: job.name, status: 'needs_auth', authMode: 'browser' }
         } })
         job.transport = job.connection.transport
         this.assertActive(job)
@@ -356,7 +330,7 @@ export class SharedMcpConnections {
     job.cleanup = (async () => {
       const server = job.listener
       if (server) { server.close(); server.closeAllConnections() }
-      await Promise.allSettled([job.client?.close(), job.connection?.close() ?? job.transport?.close(), this.deps.closeBrowser(job.owner, job.id)])
+      await Promise.allSettled([job.client?.close(), job.connection?.close() ?? job.transport?.close()])
     })()
     return job.cleanup
   }

@@ -1,9 +1,11 @@
 ---
 title: "Remove Mew Port"
-description: "Removes Mew Port routing, preview permissions, listener discovery and shutdown, and command-port controls. ADR 0173 adds output-based local links through the existing host Browser."
+description: "Removes Mew Port routing, preview permissions, listener discovery and shutdown, and command-port controls. ADR 0173 adds output-based local links through the existing host Browser. Links the superseding project-app tab decision."
 created: "2026-11-09"
-updated: "2026-11-09"
+updated: "2026-12-01"
 ---
+
+> **2026-12-01 update.** [ADR 0230](0230-project-app-tabs.md) records the current project-app tab and provider sign-in decisions. The following record describes the earlier decision.
 
 ## Status
 

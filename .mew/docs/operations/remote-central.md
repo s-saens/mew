@@ -361,9 +361,7 @@ Backups include the DO's persistent authorization state along with the central s
 
 ## localhost app preview origin
 
-> Historical: Mew Port has been removed. The following records the former setup; do not use it for current deployment. See [ADR 0160](../decisions/0160-remove-mew-port.md).
-
-Port connections at `mew.run/<user>/<device>/<port>` require `PREVIEW_DOMAIN=preview.mew.run` and the `*.preview.mew.run/*` Worker route. Point proxied wildcard DNS to the same Worker and prepare an HTTPS certificate for `*.preview.mew.run`. The default `*.mew.run` certificate alone does not cover nested subdomains. Each preview uses a separate random hostname, and app assets, APIs, and WebSockets are forwarded over the existing P2P transport.
+The command menu opens `https://link.mew.run/<owner>/<device>/__mew_app` with the requested local app address in its URL fragment. The installed Mew UI and central launcher must both support this entry. Each app tab receives an isolated hostname under `PREVIEW_DOMAIN=preview.mew.run`. Route `*.preview.mew.run/*` to the Worker, point proxied wildcard DNS at it, and prepare TLS covering `*.preview.mew.run`. The certificate for `*.mew.run` covers only one DNS label. Visitors reuse their existing device access. [Project app tabs](../development/app-preview.md).
 
 `wrangler deploy` registers a wildcard Worker route but does not create a DNS record for that route. DNS `ENOTFOUND` may persist even after redeploying the central service. Follow the DNS prerequisites for [Cloudflare Worker routes](https://developers.cloudflare.com/workers/configuration/routing/routes/).
 

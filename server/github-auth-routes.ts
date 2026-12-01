@@ -1,10 +1,9 @@
 import express from 'express'
-import { authOf, requireAuthenticated, requireAnyFeature, requireFeature } from './reqAuth.ts'
-import { closeLoginDesktopJob, createLoginDesktopAuthSession } from './login-desktop.ts'
+import { authOf, requireAuthenticated, requireAnyFeature } from './reqAuth.ts'
 import { GitConnectionError } from './git-connections.ts'
-import { GITHUB_DEVICE_URL, GitHubAuth } from './github-auth.ts'
+import { GitHubAuth } from './github-auth.ts'
 
-const auth = new GitHubAuth(closeLoginDesktopJob)
+const auth = new GitHubAuth()
 
 export function createGitHubAuthRouter(store = auth) {
   const router = express.Router()
@@ -21,16 +20,6 @@ export function createGitHubAuthRouter(store = auth) {
   })
   router.post('/:id/stop', (req, res, next) => {
     try { store.stop(authOf(req).email!, String(req.params.id)); res.json({ ok: true }) } catch (error) { next(error) }
-  })
-  router.post('/:id/browser', requireFeature('nativeBrowser'), async (req, res, next) => {
-    const owner = authOf(req).email!, id = String(req.params.id)
-    try {
-      const job = store.browserJob(owner, id)
-      const streamUrl = await createLoginDesktopAuthSession(owner, job, GITHUB_DEVICE_URL)
-      // Approval or cancellation can finish while the browser is being prepared.
-      try { store.browserJob(owner, id) } catch (error) { await closeLoginDesktopJob(owner, job); throw error }
-      res.json({ streamUrl })
-    } catch (error) { next(error) }
   })
   router.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     res.status(error instanceof GitConnectionError ? error.status : 500).json({ error: error instanceof GitConnectionError ? error.message : 'GitHub 연결을 확인하지 못했습니다. 다시 시도하세요.' })

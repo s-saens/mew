@@ -1,8 +1,8 @@
 ---
 title: "Mew common MCP connections"
-description: "Defines installation-wide MCP definitions, saved readiness, tool discovery, runtime degradation, ACP injection, stdio forwarding, shared OAuth storage, and desktop/browser connection jobs. Links service groups and common/project usage, which remain separate from authentication."
+description: "Defines shared MCP installation, account and project access, connection jobs, and provider approval with user-browser callbacks."
 created: "2026-11-02"
-updated: "2026-11-23"
+updated: "2026-12-01"
 ---
 
 Mew common MCP lets an owner register and authorize a server once for all accounts with agent access on the same Mew installation. [The user guide](../../../docs/configuration/agent-harness.md#mew-common-mcp) owns everyday controls. [ADR 0127](../decisions/0127-installation-wide-mcp.md) records installation-wide sharing and supersedes the account-private ownership in [ADR 0120](../decisions/0120-shared-mcp.md).
@@ -49,20 +49,18 @@ All endpoints require an authenticated account with the `agent` feature and retu
 
 | Endpoint | Result |
 | --- | --- |
-| `GET /api/agent/mcp/status?name=...` | `{name, status, error?, streamUrl?, authMode?, ownsJob?, toolCount?, toolNames?, checkedAt?}`; status is `disconnected`, `connecting`, `needs_auth`, `connected`, or `error` (`streamUrl` and `authMode` are stripped for non-owners; OAuth authorize URLs and raw upstream errors are never returned) |
-| `POST /api/agent/mcp/connect` | `{name, mode?: "desktop" | "browser"}` starts or returns the installation's bounded connection job for that server |
+| `GET /api/agent/mcp/status?name=...` | `{name, status, error?, authMode?, ownsJob?, toolCount?, toolNames?, checkedAt?}`; status is `disconnected`, `connecting`, `needs_auth`, `connected`, or `error` (`authMode` is stripped for non-owners; OAuth authorize URLs and raw upstream errors are never returned) |
+| `POST /api/agent/mcp/connect` | `{name}` starts or returns the installation's bounded connection job for that server |
 | `POST /api/agent/mcp/authorize-url` | Owner-only (`Cache-Control: no-store`); returns `{url}` for the initiating owner's active `browser`-mode OAuth job |
 | `POST /api/agent/mcp/callback` | Owner-only; accepts `{name, callbackUrl}` to complete the initiating owner's active OAuth job with state validation when loopback auto-redirect cannot reach the host |
 | `POST /api/agent/mcp/cancel` | Cancels a pending job while preserving credentials |
 | `POST /api/agent/mcp/disconnect` | Cancels work and clears the common connection's saved credentials |
 
-A saved `needs_auth` status without `ownsJob` reports that authorization is required; it is not an active login job. The owner sees **Log in** and **Log in in my browser**, which start the connection flow in `desktop` or `browser` mode. The UI polls and offers cancellation only for an active connection job: `connecting`, or `needs_auth` with an explicit `ownsJob` boolean. Opening or closing a saved sign-in-required status alone neither starts polling nor cancels work.
+A saved `needs_auth` status without `ownsJob` means that approval is required. The owner can start the connection and open its authorization page. The UI polls an active job and offers cancellation.
 
-Only one connection job may run for a registry/server name across all accounts. Status can report that shared work, but the login stream (`desktop` mode) and authorization URL (`browser` mode) remain visible only to the initiating owner account. `ownsJob` identifies that account so closing an observer's management panel does not automatically cancel another account's approval. A second account cannot take over, open the login desktop, fetch the authorize URL, or submit the callback. Another owner may explicitly cancel or disconnect the shared connection.
+Only one job may run for a registry/server name. Only the initiating owner can fetch its authorization URL or submit its callback. The status field `ownsJob` identifies that owner.
 
-An OAuth job binds a temporary callback listener to `127.0.0.1` with an unpredictable path and validates `state` on a single callback. In `desktop` mode, it opens the authorization URL through the existing account/job-owned host login desktop and exposes only the authorized stream URL; this lets a Mewlink viewer complete a host-loopback callback without opening a callback on the viewer's own computer. In `browser` mode, no host login desktop is started: the initiating owner retrieves the authorization URL via `POST /api/agent/mcp/authorize-url`, signs in using their own browser tab, and either completes via loopback redirect or submits the redirected callback URL through `POST /api/agent/mcp/callback`. The job checks account identity, live access, configuration identity, cancellation, and its deadline, and closes the callback listener, transport/process, and login desktop when finished.
-
-The host login desktop requires Linux/WSL and Chrome/X11 dependencies. Direct-browser OAuth (`mode: "browser"`), unauthenticated remote MCP servers, and local stdio checks work without that desktop on macOS, Windows, and headless Linux.
+An OAuth job binds a temporary listener to `127.0.0.1` with an unpredictable callback path. The owner opens the URL from `POST /api/agent/mcp/authorize-url`. If a redirected callback cannot reach the host, the owner submits the returned URL to `POST /api/agent/mcp/callback`. The job validates the owner and state, consumes one callback, and closes the listener and transport on completion, cancellation, or timeout.
 
 ## Verification
 

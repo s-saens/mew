@@ -18,13 +18,11 @@ function Fixture(){const [message,setMessage]=React.useState('');return <><texta
 createRoot(document.getElementById('root')).render(<><GitHubAccount project='.workspace'/><GitLoginDialog/><Fixture/></>);`
   const bundle = await build({ input: 'virtual:github.tsx', write: false, platform: 'browser', output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
     name: 'fixture',
-    resolveId(id) { if (id === 'virtual:github.tsx') return id; if (id === './LoginDesktopViewer') return 'virtual:browser.tsx'; if (id.endsWith('.css')) return 'virtual:style' },
+    resolveId(id) { if (id === 'virtual:github.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' },
     async load(id) {
       if (id === 'virtual:github.tsx') return source
       if (id === 'virtual:style') return ''
       if (id.endsWith('?raw')) return `export default ${JSON.stringify(await fs.readFile(id.slice(0, -4), 'utf8'))}`
-      // Only the remote site's content is a stand-in; exercise the real modal focus trap.
-      if (id === 'virtual:browser.tsx') return `import React from '${root}/node_modules/react/index.js'; export function LoginDesktopViewer(){return <iframe title="승인 테스트" srcDoc='<input aria-label="Device code" />' style={{flex:1}}/>}`
     },
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
@@ -40,7 +38,7 @@ createRoot(document.getElementById('root')).render(<><GitHubAccount project='.wo
       page.on('pageerror', error => errors.push(error.message))
       let status: GitHubAuthStatus = { available: true, login: null, environmentToken: false, busy: false, job: null }
       let commits = 0, attempts = 0
-      let starts = 0, failPoll = false, browserFailure = true
+      let starts = 0, failPoll = false
       await page.route('http://localhost:48977/**', async route => {
         const req = route.request(), url = new URL(req.url())
         if (url.pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
@@ -53,7 +51,6 @@ createRoot(document.getElementById('root')).render(<><GitHubAccount project='.wo
           commits++; return route.fulfill({ json: { ok: true, commit: null } })
         }
         assert.equal(url.searchParams.get('project'), '.workspace')
-        if (url.pathname.endsWith('/browser')) return browserFailure ? route.fulfill({ status: 500, json: { error: '브라우저를 준비하지 못했습니다.' } }) : route.fulfill({ json: { streamUrl: '/fixture-stream' } })
         if (url.pathname.endsWith('/stop')) { status.job = { ...status.job!, state: 'cancelled', code: null }; return route.fulfill({ json: { ok: true } }) }
         if (req.method() === 'DELETE') { status = { ...status, login: null, job: null }; return route.fulfill({ json: { ok: true } }) }
         if (req.method() === 'POST') {
@@ -79,18 +76,12 @@ createRoot(document.getElementById('root')).render(<><GitHubAccount project='.wo
         await page.screenshot({ path: path.join(process.env.MEW_GITHUB_SCREENSHOTS, `${width}-waiting.png`) })
       }
       assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), true)
-      await click('로그인 계속하기')
-      await page.getByRole('alert').filter({ hasText: '브라우저를 준비하지 못했습니다.' }).waitFor()
-      await page.waitForTimeout(1700)
-      assert.match(await page.getByRole('alert').innerText(), /브라우저를 준비/)
-      browserFailure = false
-      await click('로그인 계속하기')
-      await page.frameLocator('iframe').getByRole('textbox').waitFor()
+      const approval = dialog.getByRole('link', { name: 'GitHub에서 승인' })
+      assert.equal(await approval.getAttribute('href'), 'https://github.com/login/device')
+      assert.equal(await approval.getAttribute('target'), '_blank')
       await page.getByRole('button', { name: '코드 복사' }).focus()
       await page.keyboard.press('Tab')
       assert.equal(await page.evaluate('document.activeElement?.tagName'), 'A')
-      await page.keyboard.press('Tab')
-      assert.equal(await page.evaluate('document.activeElement?.tagName'), 'IFRAME')
       await page.keyboard.press('Tab')
       assert.equal(await page.getByRole('button', { name: '로그인 취소' }).evaluate(el => el === el.ownerDocument.activeElement), true)
       await click('닫기')

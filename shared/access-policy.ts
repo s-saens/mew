@@ -1,4 +1,4 @@
-export const FEATURES = ['filesRead', 'filesWrite', 'agent', 'terminal', 'nativeBrowser', 'serverFiles', 'git', 'database', 'collaboration', 'system', 'schedules'] as const
+export const FEATURES = ['filesRead', 'filesWrite', 'agent', 'terminal', 'serverFiles', 'git', 'database', 'collaboration', 'system', 'schedules'] as const
 export type Feature = typeof FEATURES[number]
 export type Capabilities = Record<Feature, boolean>
 export type AccessRole = 'guest' | 'member' | 'manager' | 'owner'

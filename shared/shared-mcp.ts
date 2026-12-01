@@ -3,9 +3,8 @@ export interface SharedMcpConnectionStatus {
   name: string
   status: 'disconnected' | 'connecting' | 'needs_auth' | 'connected' | 'error'
   error?: string
-  streamUrl?: string
   ownsJob?: boolean
-  authMode?: 'desktop' | 'browser'
+  authMode?: 'browser'
   toolCount?: number
   toolNames?: string[]
   checkedAt?: string

@@ -5,7 +5,7 @@ import { CloudUpload, EditPencil, Eye, Globe, Play, Plus, RefreshDouble } from '
 import type { ProjectPipeline } from '../../shared/project-pipelines'
 import type { ReleaseConnectionSummary } from '../../shared/release-providers'
 import { useWorkspaceApi } from '../api/workspace-api-context'
-import { useWorkspaceBrowser } from '../workspace/workspace-browser-context'
+import { useProjectPreview } from '../workspace/project-preview-context'
 import { useProjectSetup } from '../workspace/project-setup-context'
 import { uuid } from '../utils/uuid'
 import type { ProjectActionsScope } from './ProjectActionsState'
@@ -31,7 +31,7 @@ export function ProjectReleaseDialog({ scope, store: providedStore, onClose, onA
   onClose: () => void
   onAdvanced?: (kind: 'build' | 'deploy') => void
 }) {
-  const api = useWorkspaceApi(), browser = useWorkspaceBrowser(), setup = useProjectSetup(), locale = useUiLocale()
+  const api = useWorkspaceApi(), openPreview = useProjectPreview(), setup = useProjectSetup(), locale = useUiLocale()
   const copy = projectReleaseCopy(locale), actionCopy = projectActionsCopy(locale), title = useId(), reviewTitle = useId()
   const { project, directory, workspacePath } = scope
   const store = useMemo(() => providedStore ?? projectReleaseStore(api, { project, directory, workspacePath }), [api, project, directory, workspacePath, providedStore])
@@ -73,7 +73,7 @@ export function ProjectReleaseDialog({ scope, store: providedStore, onClose, onA
               <div className="mb-2 flex items-center gap-2"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent"><Eye width={19} height={19} aria-hidden="true" /></span><h3 className="text-sm font-semibold">{copy.resultTitle}</h3></div>
               <p className="mb-2 text-xs leading-relaxed text-ink-secondary">{hasResult ? copy.resultReady : copy.resultEmpty}</p>
               <div className="mt-auto space-y-2">{selector('preview')}<div className="flex flex-wrap items-center gap-2">
-                {hasResult && <button type="button" disabled={!browser && !hasFiles} data-tip={!browser && !hasFiles ? actionCopy.previewUnavailable : undefined} className="inline-flex items-center gap-1.5 rounded bg-accent px-2.5 py-2 text-xs font-medium text-ink-on-accent hover:bg-accent-strong disabled:opacity-40" onClick={() => { if (resultUrl && browser) browser(resultUrl); else setShowResult(value => !value) }}><Eye width={15} height={15} aria-hidden="true" />{copy.viewResult}</button>}
+                {hasResult && <button type="button" disabled={!openPreview && !hasFiles} data-tip={!openPreview && !hasFiles ? actionCopy.previewUnavailable : undefined} className="inline-flex items-center gap-1.5 rounded bg-accent px-2.5 py-2 text-xs font-medium text-ink-on-accent hover:bg-accent-strong disabled:opacity-40" onClick={() => { if (resultUrl && openPreview) openPreview(resultUrl); else setShowResult(value => !value) }}><Eye width={15} height={15} aria-hidden="true" />{copy.viewResult}</button>}
                 {preview && ready(preview) ? <button type="button" disabled={busy || running} className={`inline-flex items-center gap-1.5 rounded px-2.5 py-2 text-xs ${hasResult ? 'border border-edge hover:bg-surface-hover' : 'bg-accent font-medium text-ink-on-accent hover:bg-accent-strong'} disabled:opacity-40`} onClick={() => void store.run(preview.id)}><Play width={14} height={14} aria-hidden="true" />{running && active?.purpose === 'preview' ? copy.creating : copy.create}</button>
                   : <button type="button" disabled={busy || !setup} className="rounded border border-edge px-2.5 py-2 text-xs hover:bg-surface-hover disabled:opacity-40" onClick={prepare}>{copy.prepare}</button>}
               </div></div>
@@ -86,9 +86,9 @@ export function ProjectReleaseDialog({ scope, store: providedStore, onClose, onA
                 : <div className="flex flex-wrap gap-2">{!publish && <button type="button" disabled={busy} className="rounded bg-accent px-2.5 py-2 text-xs font-medium text-ink-on-accent hover:bg-accent-strong disabled:opacity-40" onClick={() => setConnectionEditor({})}>{copy.addConnection}</button>}<button type="button" disabled={busy || !setup} className="rounded border border-edge px-2.5 py-2 text-xs hover:bg-surface-hover disabled:opacity-40" onClick={prepare}>{copy.setup}</button></div>}</div>
             </section>
           </div>
-          {showResult && resultAction && <ProjectActionsResults runs={[resultAction]} copy={actionCopy} onPreview={browser} artifactUrl={store.artifactUrl} archiveUrl={store.archiveUrl} />}
-          {active && <section className="mt-3"><ProjectReleaseRun run={active} copy={copy} store={store} onPreview={browser} /></section>}
-          {runs.length > 1 && <details className="mt-3"><summary className="cursor-pointer text-xs text-ink-secondary">{copy.history}</summary><div className="mt-2 space-y-2">{runs.filter(run => run.id !== active?.id).slice(0, 9).map(run => <ProjectReleaseRun key={run.id} run={run} copy={copy} store={store} onPreview={browser} />)}</div></details>}
+          {showResult && resultAction && <ProjectActionsResults runs={[resultAction]} copy={actionCopy} onPreview={openPreview} artifactUrl={store.artifactUrl} archiveUrl={store.archiveUrl} />}
+          {active && <section className="mt-3"><ProjectReleaseRun run={active} copy={copy} store={store} onPreview={openPreview} /></section>}
+          {runs.length > 1 && <details className="mt-3"><summary className="cursor-pointer text-xs text-ink-secondary">{copy.history}</summary><div className="mt-2 space-y-2">{runs.filter(run => run.id !== active?.id).slice(0, 9).map(run => <ProjectReleaseRun key={run.id} run={run} copy={copy} store={store} onPreview={openPreview} />)}</div></details>}
           <details className="mt-3 border-t border-edge pt-2"><summary className="cursor-pointer py-1 text-xs text-ink-secondary">{copy.details}</summary>
             <section className="mt-2"><div className="mb-1 flex items-center gap-2"><h3 className="min-w-0 flex-1 text-xs font-medium">{copy.pipelines}</h3><button type="button" aria-label={copy.addPipeline} data-tip={copy.addPipeline} disabled={busy || running} className="rounded p-1.5 hover:bg-surface-hover disabled:opacity-40" onClick={() => setEditing({ isNew: true, pipeline: { id: uuid(), name: '', purpose: 'preview', steps: [] } })}><Plus width={15} height={15} aria-hidden="true" /></button></div>
               <div className="space-y-1">{pipelines.map(pipeline => <div key={pipeline.id} className="flex min-w-0 items-center gap-2 rounded border border-edge px-2 py-1"><div className="min-w-0 flex-1"><div className="break-words text-xs font-medium">{pipeline.name}</div><div className="text-[11px] text-ink-secondary">{pipeline.steps.length} · {pipeline.purpose === 'preview' ? copy.preview : copy.public}</div>{state.readiness[pipeline.id]?.issues.map(issue => <p key={issue} className="select-text break-words text-[11px] text-danger-strong">{issue}</p>)}</div><button type="button" disabled={busy || running} aria-label={`${copy.editPipeline} ${pipeline.name}`} data-tip={copy.editPipeline} className="rounded p-1.5 text-ink-secondary hover:bg-surface-hover disabled:opacity-40" onClick={() => setEditing({ pipeline, isNew: false })}><EditPencil width={15} height={15} aria-hidden="true" /></button></div>)}</div>

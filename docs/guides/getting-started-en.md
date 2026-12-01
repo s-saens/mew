@@ -1,6 +1,6 @@
 ---
 title: "Getting started with mew"
-updated: "2026-11-23"
+updated: "2026-12-01"
 description: "Covers npm, the WSL/Linux/macOS curl bootstrap, source setup, and the Termux source installer. Includes platform prerequisites, data preservation, initial setup, remote access, and Mewlink two-factor sign-in."
 ---
 
@@ -32,7 +32,7 @@ Install Node.js 24 and npm, then run:
 npx mew-ide
 ```
 
-The installer uses defaults without asking for a workspace, port, or database connection. It prepares local Postgres and browser prerequisites, starts Mew in the background, and opens administrator creation in your browser. Default access is `http://localhost:5000`; if that port is occupied, Mew selects a nearby available port and opens the actual address. Existing accounts and data are reused.
+The installer uses defaults without asking for a workspace, port, or database connection. It prepares local Postgres, starts Mew in the background, and opens administrator creation in your browser. Default access is `http://localhost:5000`; if that port is occupied, Mew selects a nearby available port and opens the actual address. Existing accounts and data are reused.
 
 On Windows x64, run the command in **CMD or PowerShell**. Mew prepares its dedicated WSL environment and opens the Windows browser; you do not enter Ubuntu commands or install Linux Node.js yourself. Windows may require administrator approval and a restart. Login startup launches the owned environment after sign-in. Existing unrelated WSL distributions are preserved.
 
@@ -40,7 +40,7 @@ On Linux/macOS, Mew registers login startup. Run `npx mew-ide` again to reopen i
 
 After creating the administrator, configure agents in **Agent Set**, then choose **Mewlink**, **Tailscale**, or **Cloudflare Tunnel** in the remote-access popup. Reopen agent setup from **Menu → Agent Set**. **Menu → Mewlink** opens the same popup later. Provider sign-in is separate from local installation.
 
-Linux uses glibc 2.35+, and macOS requires 15+, on x64/arm64. Browser preparation may require OS authorization and network access. Ordinary Chrome automatic installation on Linux/WSL supports x64; arm64 requires a compatible explicit `MEW_CHROME_EXECUTABLE`. npm may ask permission to download the package; `npx --yes mew-ide` suppresses that npm-owned prompt.
+Linux uses glibc 2.35+, and macOS requires 15+, on x64/arm64. npm may ask permission to download the package; `npx --yes mew-ide` suppresses that npm-owned prompt.
 
 For existing source data on POSIX, stop the old server and pass `--data-dir /path/to/old/mew/.data`. The managed Windows installation owns separate paths and does not adopt another WSL environment. [Runtime and data contract](../../.mew/docs/development/cli-distribution.md) · [Release procedure](../../.mew/docs/operations/cli-release.md)
 
@@ -82,7 +82,7 @@ The script downloads a checksum-pinned private Node runtime and the matching sta
 
 In WSL, curl uses the distribution and Linux user you already opened. Windows interoperability must be enabled so Mew can open your Windows browser and register a per-user Windows login task. The task starts this same distribution after Windows sign-in; user systemd is not required. The script does not create another WSL distribution. Keep your projects in the Linux filesystem, such as `~/mew-workspace`.
 
-Native Linux uses user systemd for login startup; macOS uses a user LaunchAgent. The same Linux/macOS versions, CPU architectures, and arm64 Chrome prerequisite listed above apply.
+Native Linux uses user systemd for login startup; macOS uses a user LaunchAgent. The same Linux/macOS versions, CPU architectures listed above apply.
 
 The convenience command is installed at `~/.local/bin/mew-ide`. The script prints its absolute path and does not change your shell profile. If that directory is not on `PATH`, use the full path:
 
@@ -215,7 +215,7 @@ For source installation with `./mew setup`, enter:
 
 The first administrator is created in the browser after setup, rather than through a terminal email prompt.
 
-Setup installs npm dependencies, prepares ordinary Google Chrome and Playwright Chromium, builds the app, and starts the server. On Debian and Ubuntu, including Ubuntu on WSL, browser preparation also installs missing system packages for the Browser panel and agent sign-in. Run setup from an interactive terminal with network access and permission to install system packages. The first download can take a few minutes.
+Setup installs npm dependencies, builds the app, and starts the server. Use an interactive terminal with network access.
 
 Source setup saves the selected Node executable as `MEW_NODE` in `~/.config/mew/config.env`. It uses the configured Node if present, then a compatible Node in the active nvm environment, then a compatible Node on `PATH`. The source launcher puts that executable's directory first on `PATH` for its npm commands and uses the saved executable for the server. Update `MEW_NODE` before removing its Node version. Existing source installations can set an absolute Node path in the same file.
 
@@ -340,9 +340,9 @@ Open a terminal or agent from the dock. Install and authenticate your AI runtime
 
 ### Browser
 
-Use the server browser to open web pages.
+Open a running project from **Found servers** in the command menu. It opens in a new tab on your device.
 
-[Login screens and browser](browser.md).
+[Project app tabs and sign-in](browser.md).
 
 <a id="databases"></a>
 
@@ -380,14 +380,7 @@ If the check is unavailable, use the same installation method you used before. R
 
 ### Source launcher commands
 
-Run these from the Mew repository. On Windows, use the Ubuntu terminal. Setup and update install missing browser dependencies. Start and restart check them before launching. If this check fails, repair dependencies interactively, then retry your normal start or restart command.
-
-```bash
-npm run browsers:install
-npm run browsers:check
-```
-
-Mew reuses an existing ordinary Chrome. Chromium follows Mew's pinned Playwright version. See the [browser dependency contract](../../.mew/docs/development/browser-dependencies.md) for executable overrides, Linux arm64, and virtual desktop requirements.
+Run these commands from the Mew repository. On Windows, use the Ubuntu terminal. Contributors can [prepare Chromium for isolated UI tests](../../.mew/docs/development/browser-dependencies.md).
 
 ```bash
 ./mew start                    # Start the server

@@ -186,14 +186,14 @@ test('native bootstrap isolates account storage and reloads once on identity cha
   assert.equal(publicMewBaseUrl(), 'https://host.test')
 })
 
-test('custom scheme preserves workspace API scope and browser-panel socket resolution', t => {
+test('custom scheme preserves workspace API scope and terminal socket resolution', t => {
   const f = fixture(t); nativeHost(t, f.direct)
   const scope = { workspacePath: '/projects/mew', projectPath: '/projects/mew' }
   const relative = scopedWorkspaceUrl('/api/file?path=note.md', scope)
   assert.match(relative, /mewWorkspacePath=/)
   assert.match(scopedWorkspaceUrl('mew-app://workspace/api/file', scope), /^mew-app:\/\/workspace\/api\/file\?/)
   assert.equal(scopedWorkspaceUrl('https://foreign.test/api/file', scope), 'https://foreign.test/api/file')
-  assert.equal(appSocketUrl('/api/browser-desktop/ws').href, 'https://workspace/api/browser-desktop/ws')
+  assert.equal(appSocketUrl('/api/tmux/ws').href, 'https://workspace/api/tmux/ws')
 })
 
 test('verified account IDs isolate recreated same-email users while email changes keep the identity', async t => {

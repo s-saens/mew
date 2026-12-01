@@ -38,10 +38,12 @@ test('runtime fixture resolves compiled imports, native worker URLs, package exp
     'server/fixtures/private.json': '{"private":true}',
     'server/demo-repository-fixture.mjs': 'import "../tools/private-fixture.mjs"',
     'server/worker.ts': 'export const worker: string = "compiled"',
+    'server/dom-browser.ts': 'export const retired = true',
+    'shared/dom-browser.ts': 'export const retired = true',
     'server/browser-dependencies.ts': 'export const install: boolean = true',
     'server/release-providers-routes.ts': 'export const applicationRoute = true',
     'server/release-runtime.ts': 'throw new Error("build tool must not ship")',
-    'server/login-desktop-x11.py': 'import ctypes\n',
+    'server/runtime-helper.py': 'import ctypes\n',
     'server/worker.mjs': 'export { worker } from "./worker.ts"',
     'server/entry.ts': `import './release-providers-routes.ts';
 import { value } from '../shared/value.ts';
@@ -78,24 +80,24 @@ console.log(JSON.stringify({value, number, data, worker: worker.pathname.endsWit
     'assets/mewpet/capybara/source/source.json': '{"generator":"fixture"}',
   }
   for (const [file, value] of Object.entries(files)) await write(root, file, value)
-  await stageRuntimeSources(root, output, { version: '0.1.0', platform: 'linux', arch: 'x64', nodeMajor: 24, entrypoint: 'server/cli-host.js', browserDependencies: 'server/browser-dependencies.js', tmuxVersion: '3.7c' })
+  await stageRuntimeSources(root, output, { version: '0.1.0', platform: 'linux', arch: 'x64', nodeMajor: 24, entrypoint: 'server/cli-host.js', tmuxVersion: '3.7c' })
   await fs.mkdir(path.join(output, 'node_modules', '@mew'), { recursive: true })
   await fs.symlink('../../packages/fixture', path.join(output, 'node_modules', '@mew', 'fixture'))
   await validateRuntimeLinks(output)
   await validateCompiledImports(output)
   assert.match(await fs.readFile(path.join(output, 'server/release-providers-routes.js'), 'utf8'), /applicationRoute/)
+  for (const file of ['server/dom-browser.js', 'shared/dom-browser.js']) await assert.rejects(fs.access(path.join(output, file)), { code: 'ENOENT' })
   await assert.rejects(fs.access(path.join(output, 'server/release-runtime.js')), { code: 'ENOENT' })
   const { stdout } = await exec(process.execPath, [path.join(output, 'server', 'entry.js')])
   assert.deepEqual(JSON.parse(stdout), { value: 'ok', number: 42, data: { enabled: true }, worker: true, command: 'worker.js', templateCommand: 'node flag server/worker.js' })
   assert.match(await fs.readFile(path.join(output, 'server', 'worker.mjs'), 'utf8'), /worker\.js/)
-  assert.equal(await fs.readFile(path.join(output, 'server', 'login-desktop-x11.py'), 'utf8'), files['server/login-desktop-x11.py'])
+  assert.equal(await fs.readFile(path.join(output, 'server', 'runtime-helper.py'), 'utf8'), files['server/runtime-helper.py'])
   assert.equal(JSON.parse(await fs.readFile(path.join(output, 'packages', 'fixture', 'package.json'), 'utf8')).exports['.'].import, './src/index.js')
   for (const file of ['.env', '.data/users.json', 'server/private.test.js', 'server/fixtures/private.json', 'server/demo-repository-fixture.mjs', 'native/remote-desktop/.mew-ready', 'native/remote-desktop/runtime/native.node', 'native/remote-desktop/capture-macos.dylib', 'native/remote-desktop/debug.log', 'native/remote-desktop/rust/vendor/local/lib.rs', 'native/remote-desktop/mew-desktop-package.json', 'native/remote-desktop/notices/installed.txt', 'native/remote-desktop/prebuilt/local.zip']) {
     await assert.rejects(fs.stat(path.join(output, file)), { code: 'ENOENT' })
   }
   assert.equal((await fs.readFile(path.join(output, 'mew-runtime.json'), 'utf8')).includes('server/cli-host.js'), true)
-  assert.equal(JSON.parse(await fs.readFile(path.join(output, 'mew-runtime.json'), 'utf8')).browserDependencies, 'server/browser-dependencies.js')
-  assert.match(await fs.readFile(path.join(output, 'server/browser-dependencies.js'), 'utf8'), /export const install = true/)
+  await assert.rejects(fs.access(path.join(output, 'server/browser-dependencies.js')), { code: 'ENOENT' })
   for (const file of Object.keys(files).filter(file => file.startsWith('resources/skills/'))) assert.equal(await fs.readFile(path.join(output, file), 'utf8'), files[file])
   await assert.rejects(fs.stat(path.join(output, 'native/remote-desktop')), { code: 'ENOENT' })
   assert.equal(await fs.readFile(path.join(output, 'resources/help/start.md'), 'utf8'), files['resources/help/start.md'])
@@ -136,7 +138,7 @@ test('repository source graph stages without missing imports or optional helper 
     await write(root, file, await fs.readFile(path.join(repository, file), 'utf8'))
   }
   await write(root, 'dist/index.html', '<main>isolated graph fixture</main>')
-  await stageRuntimeSources(root, output, { version: '0.1.0', platform: 'linux', arch: 'x64', nodeMajor: 24, entrypoint: 'server/cli-host.js', browserDependencies: 'server/browser-dependencies.js', tmuxVersion: '3.7c' })
+  await stageRuntimeSources(root, output, { version: '0.1.0', platform: 'linux', arch: 'x64', nodeMajor: 24, entrypoint: 'server/cli-host.js', tmuxVersion: '3.7c' })
   await validateCompiledImports(output)
   await validateRuntimeLinks(output)
   const inventory = 'server/platform/macos/update-process-inventory.pl'
@@ -179,20 +181,7 @@ test('repository source graph stages without missing imports or optional helper 
     const source = await fs.readFile(path.join(output, file), 'utf8')
     for (const reference of references) assert.ok(source.includes(reference), `${file} must reference ${reference}`)
   }
-  // Execute only the compiled read-only prerequisite checker, with a fixture
-  // executable for each role. This never starts the packaged host or a browser.
-  await fs.symlink(path.join(repository, 'node_modules'), path.join(output, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir')
-  const bin = path.join(root, 'bin')
-  await fs.mkdir(bin)
-  if (process.platform === 'linux') {
-    for (const command of ['Xvfb', 'python3']) await fs.writeFile(path.join(bin, command), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
-    await fs.writeFile(path.join(bin, 'ffmpeg'), '#!/bin/sh\nprintf "%s\\n" " D  x11grab X11 capture" " V....D libx264 H.264"\n', { mode: 0o755 })
-  }
-  const { stdout } = await exec(process.execPath, [path.join(output, 'server/browser-dependencies.js'), '--check'], {
-    env: { ...process.env, PATH: [bin, process.env.PATH].join(path.delimiter), XDG_CONFIG_HOME: path.join(root, 'config'), LOCALAPPDATA: path.join(root, 'local'), MEW_CHROME_EXECUTABLE: process.execPath, MEW_CHROMIUM_EXECUTABLE: process.execPath },
-    timeout: 30_000,
-  })
-  assert.match(stdout, /Browser dependencies ready/)
+  await assert.rejects(fs.access(path.join(output, 'server/browser-dependencies.js')), { code: 'ENOENT' })
 }))
 
 test('CLI releases require the verified Windows x64 runtime and retain manual ARM64 checks', async () => {

@@ -1,8 +1,8 @@
 ---
 title: "Project delivery pipelines implementation"
-description: "Records delivery pipelines, unified command-menu entry points, and command-output web links, with local checks and runtime application limits."
+description: "Records delivery pipelines, command-menu results and app tabs, retirement of the host browser, and the scope of local verification."
 created: "2026-11-11"
-updated: "2026-11-11"
+updated: "2026-12-01"
 ---
 
 ## Purpose and resulting behavior
@@ -40,3 +40,13 @@ Local regression checks passed for address filtering and normalization, capture 
 ## Found servers menu
 
 The command menu now groups reported web addresses under Found servers, with their command names and direct Browser buttons. The underlying output-based discovery and its limitations are unchanged. Local command-menu and workspace browser tests passed, including project scope, Browser access, keyboard operation, and responsive layouts. `npm run build` and `npm run lint` passed with existing warnings; the documentation checker found 39 existing missing links elsewhere, and changed-document links passed separately. No server lifecycle operation or deployment was performed.
+
+## 2026-12-01 — Local app tabs and host browser retirement
+
+Clicking a command-reported server, terminal loopback link, or configured web result opens a tab on the viewing device. Direct users can carry the app over their existing Mew port. Mewlink users reach the same app through the device launcher and an isolated preview origin. The workspace no longer offers remote Chrome, its login screen, or a terminal-triggered browser. See the [preview contract](../development/app-preview.md), [sign-in jobs](../development/login-desktop.md), and [ADR 0230](../decisions/0230-project-app-tabs.md).
+
+Local Chromium integration tests exercised a direct TLS tunnel exposing only the fixture Mew listener, and a Mewlink preview worker and host dispatcher. Checks covered nested routes, assets, queries and fragments, POST, and WebSocket messages. The direct fixture also verified a live Vite module update without a page reload, a single-use native handoff to a browser with an empty cookie store, scoped app credentials, and revocation of active requests. Command menus and results passed on desktop and mobile-sized viewports. A saved multi-project layout restored the project and omitted the retired browser panel.
+
+The Mew and Mewlink builds and the Mew lint command passed locally. All 283 Mewlink Worker tests passed. Local browser tests also loaded absolute HTML asset URLs, module imports, and CSS imports through Mewlink. The documentation check validated 809 descriptions and reported the same 37 missing links as the pre-change checkout. The full UI-copy audit reported 525 entries both before and after the change. The frozen demo integration could not load its recorded Git revision in this checkout. Its menu was verified separately in Chromium at 390 px and 1440 px. Native iOS XCTest requires Xcode and was not run here.
+
+This work did not deploy the central Worker, apply wildcard DNS or TLS, restart Mew, or exercise a real provider login. A provider redirect to a literal localhost callback still depends on the viewing device. Project apps that need their original origin can require application-specific configuration.

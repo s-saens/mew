@@ -48,7 +48,6 @@ const runtimeCommandNames: Readonly<Record<string, string>> = {
 
 /** ACP가 인증 전에 뜨지 못해도 브라우저 터미널에서 실행할 수 있는 공통 로그인 method id. */
 export const RUNTIME_LOGIN_METHOD_ID = 'mew-runtime-login'
-export const CODEX_BROWSER_LOGIN_METHOD_ID = 'mew-codex-browser-login'
 export const KIMI_GLOBAL_LOGIN_METHOD_ID = 'mew-kimi-global-login'
 export const CLAUDE_CONSOLE_LOGIN_METHOD_ID = 'mew-claude-console-login'
 
@@ -72,10 +71,8 @@ export interface RuntimeLoginSpec extends SpawnSpec {
   label: string
   surface: 'browser' | 'terminal'
   verificationHosts?: string[]
-  /** Browser the user should open first. */
-  browserTarget?: 'external' | 'host'
-  /** Whether this method also supports the shared host browser. */
-  serverBrowser?: boolean
+  /** Open the provider verification URL in the user’s browser. */
+  browserTarget?: 'external'
   /** 브라우저 승인 뒤 CLI가 돌려받아야 하는 짧은 일회용 입력. */
   browserInput?: 'authorization-code'
   /** 명령이 TUI로 남아도 이 파일이 바뀌면 인증 완료로 본다. 경로는 브라우저에 보내지 않는다. */
@@ -373,7 +370,7 @@ function tmuxShellSpec(): SpawnSpec {
 /** Codex — 버전 고정된 로컬 어댑터(@agentclientprotocol/codex-acp). */
 function codexSpawnSpec(): SpawnSpec {
   const cmd = findRuntimeExecutable('codex', connectorCommand('codex')) ?? connectorCommand('codex')
-  // CLI가 OS 브라우저를 직접 열지 않게 하고, 출력 URL을 Mew 내부 서버 브라우저로 연결한다.
+  // CLI가 출력한 로그인 주소를 사용자에게 표시한다.
   return {
     cmd,
     args: splitArgs(process.env.MEW_AGENT_CODEX_ARGS),
@@ -445,7 +442,7 @@ const login = (
   args: string[],
   name: string,
   description: string,
-  browser?: Required<Pick<RuntimeLoginSpec, 'verificationHosts' | 'browserTarget' | 'serverBrowser'>> & Pick<RuntimeLoginSpec, 'browserInput'>,
+  browser?: Required<Pick<RuntimeLoginSpec, 'verificationHosts' | 'browserTarget'>> & Pick<RuntimeLoginSpec, 'browserInput'>,
 ): RuntimeLoginSpec => ({
   id,
   cmd: spec.cmd,
@@ -455,7 +452,6 @@ const login = (
   description,
   label: name,
   surface: browser ? 'browser' : 'terminal',
-  serverBrowser: false,
   ...browser,
 })
 
@@ -474,7 +470,6 @@ export const RUNTIMES: Record<string, AgentRuntime> = {
           return login(id, { ...spec, env: { ...spec.env, NO_BROWSER: '1' } }, spec.args, name, description, {
             verificationHosts: ['claude.ai', 'claude.com', 'platform.claude.com', 'console.anthropic.com'],
             browserTarget: 'external',
-            serverBrowser: true,
             browserInput: 'authorization-code',
           })
         }
@@ -502,17 +497,10 @@ export const RUNTIMES: Record<string, AgentRuntime> = {
             RUNTIME_LOGIN_METHOD_ID, spec, ['login', '--device-auth'],
             'ChatGPT 기기 코드로 로그인',
             'ChatGPT에서 기기 코드 로그인을 허용한 뒤 내 브라우저에서 승인합니다.',
-            { verificationHosts, browserTarget: 'external', serverBrowser: false },
-          ),
-          login(
-            CODEX_BROWSER_LOGIN_METHOD_ID, spec, ['login'],
-            '서버 브라우저로 Codex 로그인',
-            '기기 코드 로그인을 사용할 수 없을 때 선택하세요.',
-            { verificationHosts, browserTarget: 'host', serverBrowser: true },
+            { verificationHosts, browserTarget: 'external' },
           ),
         ]
       },
-      // Keep both login methods on the configured host CLI.
       replaceMethodIds: ['chat-gpt-device-code'],
     },
   },
@@ -537,7 +525,7 @@ export const RUNTIMES: Record<string, AgentRuntime> = {
           ['login', '--region', 'mainland-cn'],
           'Kimi Code 로그인 (.com)',
           '내 브라우저에서 Kimi.com 기기 코드 로그인을 완료합니다.',
-          { verificationHosts: ['auth.kimi.com', 'kimi.com', 'www.kimi.com'], browserTarget: 'external', serverBrowser: false },
+          { verificationHosts: ['auth.kimi.com', 'kimi.com', 'www.kimi.com'], browserTarget: 'external' },
         ),
         login(
           KIMI_GLOBAL_LOGIN_METHOD_ID,
@@ -545,7 +533,7 @@ export const RUNTIMES: Record<string, AgentRuntime> = {
           ['login', '--region', 'global'],
           'Kimi Code 로그인 (.ai)',
           '내 브라우저에서 Kimi.ai 글로벌 기기 코드 로그인을 완료합니다.',
-          { verificationHosts: ['auth.kimi.ai', 'kimi.ai', 'www.kimi.ai'], browserTarget: 'external', serverBrowser: false },
+          { verificationHosts: ['auth.kimi.ai', 'kimi.ai', 'www.kimi.ai'], browserTarget: 'external' },
         ),
       ],
       replaceMethodIds: ['login'],
@@ -590,7 +578,7 @@ export const RUNTIMES: Record<string, AgentRuntime> = {
         ['login'],
         'Cursor CLI 로그인',
         '내 브라우저에서 Cursor 계정으로 로그인합니다.',
-        { verificationHosts: ['cursor.com', 'www.cursor.com'], browserTarget: 'external', serverBrowser: false },
+        { verificationHosts: ['cursor.com', 'www.cursor.com'], browserTarget: 'external' },
       )],
       replaceMethodIds: ['cursor_login'],
     },

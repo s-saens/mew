@@ -1,3 +1,5 @@
+import { localAppTarget, PORT_PREVIEW_ENTRY, previewEntryPath } from '../../shared/port-preview.ts'
+import { localBrowserUrl } from '@mew/ui/local-browser'
 import { getAppRuntime } from '../runtime/app-runtime.ts'
 
 let previewBaseUrl: string | null | undefined
@@ -17,4 +19,20 @@ export function configurePortPreviewBaseUrl(value?: string | null) {
 export function publicMewBaseUrl(): string {
   if (previewBaseUrl === null) throw new Error('Mewlink 기기 주소를 확인하지 못했습니다. 페이지를 다시 열어 주세요.')
   return previewBaseUrl ?? getAppRuntime().publicBaseUrl ?? location.origin
+}
+
+/** Wildcard listener addresses in tool output refer to this host's loopback interface. */
+export function localAppPreviewTarget(raw: string): string | null {
+  if (typeof raw !== 'string') return null
+  const normalized = localBrowserUrl(raw)
+  if (!normalized) return null
+  try { return localAppTarget(normalized).href } catch { return null }
+}
+
+export function localAppPreviewUrl(raw: string): string {
+  const target = localAppPreviewTarget(raw)
+  if (!target) throw new TypeError('Expected a host-local HTTP(S) app URL')
+  const base = publicMewBaseUrl().replace(/\/$/, '')
+  if (previewBaseUrl) return base + PORT_PREVIEW_ENTRY + '#' + new URLSearchParams({ url: target })
+  return base + previewEntryPath(target)
 }
