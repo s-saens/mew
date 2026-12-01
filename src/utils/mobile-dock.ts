@@ -1,4 +1,4 @@
-export const MOBILE_DOCK_ORDER = ['sidebar', 'editor', 'agent', 'terminal', 'git', 'debugger', 'browser', 'memo'] as const
+export const MOBILE_DOCK_ORDER = ['sidebar', 'editor', 'agent', 'terminal', 'git', 'debugger', 'memo'] as const
 export type MobileDockPanel = typeof MOBILE_DOCK_ORDER[number]
 export type DockDirection = -1 | 1
 export const MOBILE_DOCK_ORDER_KEY = 'mew:mobile-dock-order'
@@ -16,14 +16,7 @@ export function normalizeDockPositions(value: unknown): Record<DockDevice, DockP
 
 export function normalizeMobileDockOrder(value: unknown): MobileDockPanel[] {
   const known = Array.isArray(value) ? value.filter((id): id is MobileDockPanel => MOBILE_DOCK_ORDER.includes(id)) : []
-  const order = [...new Set(known)]
-  for (const panel of MOBILE_DOCK_ORDER) {
-    if (order.includes(panel)) continue
-    const browser = order.indexOf('browser')
-    if (panel === 'debugger' && browser >= 0) order.splice(browser, 0, panel)
-    else order.push(panel)
-  }
-  return order
+  return [...new Set([...known, ...MOBILE_DOCK_ORDER])]
 }
 
 export function adjacentDockPanel(order: readonly MobileDockPanel[], active: string, direction: DockDirection): MobileDockPanel | undefined {

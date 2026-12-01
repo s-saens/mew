@@ -1289,16 +1289,14 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   if (caps.agent) mobileDockPanels.push('agent')
   if (caps.terminal) mobileDockPanels.push('terminal')
   if (caps.git) mobileDockPanels.push('git')
-  if (canOpenBrowser) mobileDockPanels.push('browser')
   if (canDebug && auth.email && rootProjectPath) mobileDockPanels.push('debugger')
   if (caps.collaboration && auth.email) mobileDockPanels.push('memo')
   const selectDockPanel = (panel: MobileDockPanel, toggle = true) => {
     if (!mobileDockPanels.includes(panel)) return
-    if (compact && panel === 'browser' && openSharedBrowser) { openSharedBrowser(); return }
     const closeFocused = isDesktop() && toggle && focusedDockPanel === panel
     dockRef.current?.restore()
     if (panel === 'memo') setMemoFocusSignal(value => value + 1)
-    if (panel !== 'memo' && panel !== 'debugger' && panel !== 'browser') activeTabbedSurfaceRef.current = panel
+    if (panel !== 'memo' && panel !== 'debugger') activeTabbedSurfaceRef.current = panel
     if (panel === 'editor') {
       if (closeFocused && editorOpen) {
         setEditorOpen(false)

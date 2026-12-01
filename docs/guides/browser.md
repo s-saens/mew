@@ -2,7 +2,7 @@
 title: "Login screens and the host browser"
 description: "Explains the shared host Chrome browser and login screens, permissions, connection prerequisites, extension isolation, session lifetimes, and the removal of Mew Port."
 created: "2026-09-04"
-updated: "2026-11-07"
+updated: "2026-12-01"
 ---
 
 ## Login screen
@@ -20,7 +20,7 @@ Mew Port and its port list have been removed. Browser and login access remain av
 
 ## Browse with host Chrome
 
-Choose **Browser** in the dock to open ordinary Google Chrome on a private virtual display. Use Chrome's own address bar, tabs, Back, Forward, and menus. Its real rendered screen reaches your device as encoded H.264 video over WebRTC, and input returns directly. This is not DOM reconstruction or periodic screenshots. It shares the account's browser-only profile with login screens and never takes over the host's actual desktop.
+Choose **Menu → Remote browser** to open ordinary Google Chrome on a private virtual display. Use Chrome's own address bar, tabs, Back, Forward, and menus. Its real rendered screen reaches your device as encoded H.264 video over WebRTC, and input returns directly. This is not DOM reconstruction or periodic screenshots. It shares the account's browser-only profile with login screens and never takes over the host's actual desktop.
 
 On a phone, tap to click and swipe to scroll. Tap a remote input field and then the keyboard button to type. Use **Reconnect** after a connection error; it does not retry automatically. A brief disconnection retains the browser for up to 60 seconds. Explicit close cleans up the virtual screen and Chrome process while keeping the account's browser cookies and profile. Sessions expire after eight hours, and losing browser permission or logging out ends access. Opening another browser/login view takes over the same Chrome window; finishing an older login job cannot close a newer view.
 

@@ -15,7 +15,7 @@ import {I18nProvider} from '${root}/src/i18n.tsx';
 import {SettingsModal} from '${root}/src/components/SettingsModal.tsx';
 import {MobileDock} from '${root}/src/components/mobile-dock.tsx';
 import {useDockPreferences} from '${root}/src/hooks/use-dock-preferences.ts';
-const available=['sidebar','editor','agent','terminal','git','memo','tasks'];
+import {MOBILE_DOCK_ORDER as available} from '${root}/src/utils/mobile-dock.ts';
 function Fixture(){const {positions}=useDockPreferences();const [desktop,setDesktop]=React.useState(window.innerWidth>=768);React.useEffect(()=>{const update=()=>setDesktop(window.innerWidth>=768);window.addEventListener('resize',update);return()=>window.removeEventListener('resize',update)},[]);return <><MobileDock position={positions[desktop?'desktop':'mobile']} active="editor" available={available} hidden={false} onSelect={()=>{}} onNavigate={()=>{}}/><SettingsModal email={null} displayName={null} avatarDataUrl={null} canEditIgnore={false} theme="dark" fontPreferences={{ui:'Arial',markdown:'Arial',mono:'monospace'}} themeColor="#9082da" mewcatSkin={null} mewcatHideDesktop={false} dockAvailable={available} onClose={()=>{}} onLoggedOut={()=>{}} onProfileChanged={()=>{}} onToggleTheme={()=>{}} onFontPreferencesChange={()=>{}} onThemeColorChange={()=>{}} onMewcatSkinChange={()=>{}} onMewcatHideDesktopChange={()=>{}}/></>}
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
   const bundle = await build({ input: 'virtual:dock.tsx', write: false, platform: 'browser', output: { format: 'iife', codeSplitting: false }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{ name: 'fixture', async resolveId(id, importer) {
@@ -47,6 +47,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     const panel = page.locator('[data-dock-settings]')
     const dock = page.getByRole('navigation', { name: 'Workspace dock' })
     const ids = () => dock.locator('[data-dock-item]').evaluateAll(elements => elements.map(el => el.getAttribute('data-dock-item')))
+    assert.equal(await panel.locator('[data-dock-setting=browser]').count(), 0)
     const desktopPosition = panel.getByRole('combobox', { name: 'Desktop position', exact: true })
     const mobilePosition = panel.getByRole('combobox', { name: 'Mobile position', exact: true })
     const savedPositions = () => page.evaluate(() => JSON.parse(localStorage.getItem('mew:dock-positions') ?? 'null'))

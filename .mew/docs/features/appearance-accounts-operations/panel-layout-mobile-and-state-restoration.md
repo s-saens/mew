@@ -4,11 +4,11 @@ parent: "mew-settings"
 title: "Panel Layout, Mobile, and State Restoration"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-25"
+updated: "2026-12-01"
 status_hash: "018bca32e486b43c386b29de3e2087d6d1447fae6a33abc99d745367947a9382"
 files: ["src/components/tool-presentation-toggle.tsx", "src/components/SettingsModal.tsx", "src/hooks/use-refresh-tasks.ts", "src/hooks/usePresence.ts", "src/components/project-loading-overlay.tsx", "src/App.tsx", "src/components/DockWorkspace.tsx", "src/components/EditorPane.tsx", "src/components/TabBar.tsx", "src/components/AgentPanel.tsx", "src/components/mobile-dock.tsx", "src/components/layout-presets.tsx", "src/utils/layout-presets.ts", "server/layout-icon-cli.ts", "src/utils/mobile-dock.ts", "src/hooks/use-mobile-keyboard.ts", "src/hooks/use-mobile-panel-swipe.ts", "src/hooks/useTabs.ts", "server/userUiState.ts"]
 commits: []
-description: "Panel docking, maximization, mobile gestures, safe areas, presets, and account/device restoration for single-project mode. Separates tab synchronization from geometry and links optional multi-project workspaces and their independent board state."
+description: "Panel docking, Remote browser menu access, maximization, mobile gestures, safe areas, presets, and account/device restoration for single-project mode. Separates tab synchronization from geometry and links optional multi-project workspaces and their independent board state."
 상위파일:
   - "MOC.md"
   - "_appearance-accounts-operations.md"
@@ -46,7 +46,7 @@ The desktop behavior below is **single-project mode**. The optional **multi-proj
 - All horizontal tab bars scroll smoothly to reveal the target tab when opening a new tab, selecting one with a shortcut, or moving focus within tabs. Keep the position if the tab is already visible, and scroll instantly when reduced motion is enabled.
 - At each end with remaining scroll space, overlay a chevron button with a shadow colored by the selected theme background (`--color-surface-deep`) on the tabs, preserving its opacity and geometry in solid and gradient themes. Scroll at 320px per second while held, stop immediately on release, and hide the button upon reaching that end. Normal wheel input also scrolls horizontally without Shift.
 - Provide a Close (X) button on the right side of the desktop editor tab bar, matching other panels.
-- Use the dock and top menu to operate panels on desktop and mobile. The general browser menu item and dock icon have been removed. Use the relevant task's screen to log in, and open localhost apps through `/포트번호` in the address. Keep the desktop file explorer fixed on the left, with a button centered on its right boundary to collapse and expand it. Provide move and resize handles for note and task popups.
+- Use the dock and top menu to operate panels on desktop and mobile. Open the host browser from **Menu → Remote browser**. For agent sign-in, use the agent's login screen. Keep the desktop file explorer fixed on the left, with a button centered on its right boundary to collapse and expand it. Provide move and resize handles for note and task popups.
 - On desktop, double-clicking a shared panel move handle maximizes its content; double-clicking again restores the original layout.
 - Do not cover project or panel tab bars or the dock; Esc also restores the layout.
 

@@ -1,7 +1,7 @@
 ---
 title: "Document Editing and Storage Formats"
 description: "Explains document and file editing, attachment storage and Git behavior, previews, mobile navigation and editor actions, workspace controls, and fullscreen."
-updated: "2026-11-30"
+updated: "2026-12-01"
 상위파일:
   - "MOC.md"
 ---
@@ -139,7 +139,7 @@ On PCs, a vertical dock appears along the **left edge** of the screen. Hover ove
 
 On mobile, tap **Editor actions** at the top right of the editor to show its available floating tools, including comments, annotations, and agent actions. Tap it again, tap outside, or press Esc to close the tools.
 
-On mobile, use the **dock** at the bottom of the screen to switch the foreground panel. Tapping the current panel again does not close it. Only tools appropriate for your permissions and current project appear from among File Explorer, Editor, Agent, Terminal, Git, Browser, Features, Debugger, Notes, and Tasks. Change visibility and order in **Settings → Dock**.
+On mobile, use the **dock** at the bottom of the screen to switch the foreground panel. Tapping the current panel again does not close it. Depending on your permissions and current project, the dock can show File Explorer, Editor, Agent, Terminal, Git, Debugger, and Notes. Change visibility and order in **Settings → Dock**.
 
 **Long-press an icon for 450ms, then drag along the dock to reorder it**. Move up or down in the PC's vertical dock, or left or right in the mobile horizontal dock. Use the placeholder to identify the drop position, and press Esc or cancel the touch to restore the original order. With the keyboard, focus an icon and use `Alt+↑/↓` on PCs or `Alt+←/→` on mobile. Visibility settings and order are saved in this browser.
 
@@ -150,7 +150,7 @@ Swipe left or right on a mobile panel's body to move to the current panel's prev
 **Features** opens the current project's feature document list. It appears when you have agent permission, and content you are writing persists when you view another panel and return. Close, Esc, and Back check for unsaved content.
 
 
-Open Remote Browser, Server File Explorer, Scheduled Tasks, and Settings from the grouped header menu. Open databases from the explorer toolbar button to the right of the creation controls beside **Documents / Files**, or the floating editor button beside the agent action (inside **Editor actions** on mobile). Click your profile card in the menu for account settings. When the mobile software keyboard opens, the dock and reserved bottom space are hidden; they return when the keyboard closes. Control panels using the dock and top menu, and switch tabs using the tab bar, keyboard shortcuts, or swipes on the mobile body or Plain auxiliary key bar.
+Open **Remote browser**, Server File Explorer, Scheduled Tasks, and Settings from the grouped header menu. Open databases from the explorer toolbar button to the right of the creation controls beside **Documents / Files**, or the floating editor button beside the agent action (inside **Editor actions** on mobile). Click your profile card in the menu for account settings. When the mobile software keyboard opens, the dock and reserved bottom space are hidden; they return when the keyboard closes. Control panels using the dock and top menu, and switch tabs using the tab bar, keyboard shortcuts, or swipes on the mobile body or Plain auxiliary key bar.
 
 The top **Menu** icon carries the unread notification count. Its Notifications section previews up to four compact items; **View all** opens the complete list. The same icon control is used on desktop and mobile.
 
