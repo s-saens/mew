@@ -89,7 +89,7 @@ export function ProjectSwitcher({ paths, activePath, pendingPath, fallbackLabel,
   }, [paths])
 
   function closeMenu() {
-    if (catalogBusy) return
+    if (!active || catalogBusy) return
     setContextMenu(null)
     setMenu(null)
     if (view?.compact) requestAnimationFrame(() => view.restoreFocus?.()?.focus({ preventScroll: true }))
@@ -217,7 +217,7 @@ export function ProjectSwitcher({ paths, activePath, pendingPath, fallbackLabel,
   function catalog() {
     return <ProjectCatalogPanel selection paths={paths} activePath={activePath} deletedProject={deletedProject} onFavoritesChange={onReorder}
       onContextMenu={(path, event) => { if (canChangeIcon) { event.preventDefault(); openContextMenu(path, event.clientX, event.clientY, event.currentTarget) } }}
-      renderActions={path => showingSidebar && canUseCommands ? <CommandButtonMenu project={WORKSPACE_PROJECT} workspacePath={path === activePath ? activeWorkingPath ?? path : path} shortcutEnabled={path === activePath} title={`${labelOf(path)} · ${t('project.commands')}`} className="mew-project-command" /> : null} beforeMutation={beforeProjectMutation} onBusyChange={setCatalogBusy}
+      renderActions={path => showingSidebar && canUseCommands ? <CommandButtonMenu project={WORKSPACE_PROJECT} workspacePath={path === activePath ? activeWorkingPath ?? path : path} shortcutEnabled={active && path === activePath} title={`${labelOf(path)} · ${t('project.commands')}`} className="mew-project-command" /> : null} beforeMutation={beforeProjectMutation} onBusyChange={setCatalogBusy}
       onOpen={async path => {
         try {
           const result = await (onOpenCatalogProject ? onOpenCatalogProject(path) : onActivate(path))
@@ -254,7 +254,7 @@ export function ProjectSwitcher({ paths, activePath, pendingPath, fallbackLabel,
   }
 
   void _projectItems
-  const mobileContents = <div id={panelId} data-mobile-project-panel className="mew-project-sidebar-body min-h-0">
+  const mobileContents = <div id={panelId} data-mobile-project-panel inert={!active} aria-busy={!active || undefined} className="mew-project-sidebar-body min-h-0">
         <div className="mew-project-sidebar-heading">
           <Folder width={14} height={14} aria-hidden="true" />
           <h2 id={mobileTitleId} className="min-w-0 flex-1 truncate">{copy.title}</h2>

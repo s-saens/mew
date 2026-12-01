@@ -1962,8 +1962,10 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     return () => target.register(null)
   }, [host?.id, rootProjectPath, performMewcatAction, prepareDocumentPageMutation, api])
 
+  const layoutProjectPath = compact ? host?.panel.projectPath : projectUiPath
+  const showLayoutPresets = compact || (desktopMode && projectView === 'workspace' && workspaceUiLoaded && tabsHydrated)
   const workspaceHeader = (<>      <div className="flex flex-col">
-        <header className="flex h-9 items-stretch border-b border-edge pr-2 workspace-wide:h-11">
+        <header inert={!active} aria-busy={!active || undefined} className="flex h-9 items-stretch border-b border-edge pr-2 workspace-wide:h-11">
           {(projectView === 'workspace' || compact) && <div className={compact ? 'hidden' : 'contents'}><WorkspaceApiProvider client={workspaceClient}><ProjectSwitcher
             selectionSignal={host?.selectionSignal}
             sidebarHost={projectSidebarHost} sidebarEnabled={desktopMode} sidebarOpen={showProjectSidebar} onSidebarOpenChange={changeProjectSidebarOpen}
@@ -2003,6 +2005,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
             <CommandButtonMenu
               key={rootProjectPath}
               project={WORKSPACE_PROJECT}
+              shortcutEnabled={active}
               workspacePath={rootProjectPath ?? undefined}
               title={uiText("{p0} 명령어 버튼", { p0: projectLabel(rootProjectPath) })}
               className={headerIconControlClassName}
@@ -2012,7 +2015,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
             {caps.system && <HeaderResources key={`header-resources:${authEmail ?? 'guest'}`} onOpen={() => setSysStatsOpen(true)} />}
             <RuntimeControls />
             {!isGuest && <ActiveSessionsButton presence={activeSessions} profile={{ email: authEmail, displayName: auth.displayName, avatarDataUrl: auth.avatarDataUrl }} />}
-            {projectView === 'workspace' && (desktopMode || compact) && projectUiPath && workspaceUiLoaded && tabsHydrated && <LayoutPresets key={`layout-presets:${authEmail ?? 'guest'}`} storageKey={layoutPresetsKey(authEmail ?? 'guest')} legacyStorageKey={legacyLayoutPresetsKey(authEmail ?? 'guest', projectUiPath)} mode={host?.mode} onModeChange={host?.onModeChange} factory={layoutFactory} capture={captureLayout} onApply={applyLayoutPreset} />}
+            {showLayoutPresets && layoutProjectPath && <LayoutPresets key={`layout-presets:${authEmail ?? 'guest'}`} storageKey={layoutPresetsKey(authEmail ?? 'guest')} legacyStorageKey={legacyLayoutPresetsKey(authEmail ?? 'guest', layoutProjectPath)} mode={host?.mode} onModeChange={host?.onModeChange} factory={layoutFactory} capture={captureLayout} onApply={applyLayoutPreset} />}
             {(!isGuest || canEditActiveTab) && <HoverTipLayer className="contents" placement="bottom">
               <button type="button" aria-label={uiText("전체화면")} data-tip={uiText("전체화면")} onClick={toggleFullscreen}
                 className={headerIconControlClassName}>
@@ -2031,7 +2034,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     <IconPackProvider value={themeSettings.iconPack}>
     <div className="mew-workspace flex flex-col overflow-hidden bg-surface text-ink" data-mobile-keyboard={mobileKeyboardOpen || undefined} style={{ height: host ? '100%' : 'var(--app-height, 100dvh)' }}>
       {/* 프로젝트 선택기와 도구 버튼은 전체 너비 헤더에, 문서 탭은 각 편집 칸에 둔다. */}
-      {host?.headerHost ? active && createPortal(workspaceHeader, host.headerHost) : !host && workspaceHeader}
+      {host?.headerHost ? host.active && createPortal(workspaceHeader, host.headerHost) : !host && workspaceHeader}
 
       {workspaceError && <div role="alert" className="p-3 text-sm text-danger-ink">{workspaceError}</div>}
 

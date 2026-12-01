@@ -287,6 +287,60 @@ test('real workspace controllers isolate same-name editor saves and preserve dra
   } finally { releaseSave() }
 })
 
+test('replacing the active project keeps the shared header visible and the board in place', { timeout: 30_000 }, async t => {
+  const fixture = await bundleOnce(), browser = await connectTestBrowser()
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  await installApp(page, fixture, ['/alpha', '/beta'], { 'mew:workspace-mode:integration%40test': 'multi' })
+  const change = Promise.withResolvers<void>()
+  const load = Promise.withResolvers<void>()
+  const isDestination = (url: URL) => url.pathname === '/api/workspace' && url.searchParams.get('mewWorkspacePath') === '/beta'
+  await page.route(isDestination, async route => {
+    await (route.request().method() === 'POST' ? change.promise : load.promise)
+    await route.fallback()
+  })
+  await page.goto(origin)
+  const board = page.locator('[data-project-board][data-presentation="board"]')
+  const alpha = board.locator('[data-project-panel][data-project-path="/alpha"][data-active="true"]')
+  const beta = board.locator('[data-project-panel][data-project-path="/beta"][data-active="true"]')
+  await alpha.getByRole('textbox', { name: 'Editor /alpha' }).waitFor()
+  const menu = page.locator('header button[aria-label="Menu"]')
+  const layout = page.locator('header button[aria-label="Layout"]')
+  await layout.waitFor()
+  const layoutBox = await layout.boundingBox()
+  const boardTop = (await board.boundingBox())!.y
+  const assertHeader = async () => {
+    assert.equal(await menu.count(), 1, 'exactly one shared menu is visible')
+    assert.ok(await menu.isVisible())
+    assert.equal(await layout.count(), 1, 'the layout control remains visible')
+    assert.deepEqual(await layout.boundingBox(), layoutBox)
+    assert.equal((await board.boundingBox())!.y, boardTop)
+  }
+  try {
+    await alpha.locator('.mew-project-board-name').click()
+    const switchRequested = page.waitForRequest(request => isDestination(new URL(request.url())) && request.method() === 'POST')
+    await alpha.locator('[data-catalog-project="/beta"] .mew-project-catalog-open').click()
+    await switchRequested
+    await paint(page)
+    await assertHeader()
+    assert.ok(await menu.evaluate(element => !!element.closest('[inert]')), 'the pending header cannot act on the outgoing project')
+    assert.ok(await alpha.locator('[data-mobile-project-panel][inert]').isVisible(), 'the selector stays in place until the destination is confirmed')
+    const loadRequested = page.waitForRequest(request => isDestination(new URL(request.url())) && request.method() === 'GET')
+    change.resolve()
+    await loadRequested
+    await beta.locator('.mew-project-board-name').waitFor()
+    await paint(page)
+    await assertHeader()
+  } finally {
+    change.resolve()
+    load.resolve()
+  }
+  await beta.getByRole('textbox', { name: 'Editor /beta' }).waitFor()
+  await assertHeader()
+  await menu.click()
+  await page.getByRole('menu').waitFor()
+})
+
 test('adding a project opens a panel-scoped picker and handles cancellation and duplicate selection', { timeout: 45_000 }, async t => {
   const fixture = await bundleOnce(), browser = await connectTestBrowser()
   t.after(() => browser.close())

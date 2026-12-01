@@ -1,9 +1,9 @@
 ---
 title: "Multi-project mode"
-description: "Optional desktop multi-project mode with independent compact workspaces, movement, resizing, shared controls, project selection, and lifecycle and error recovery. Covers shared notes, read-only embedded database views, and linked-page body saves."
+description: "Desktop multi-project mode with independent compact workspaces, panel arrangement, a stable shared header during project selection, and error recovery. Covers shared notes, read-only embedded database views, and linked-page body saves."
 status: implemented
 created: "2026-11-06"
-updated: "2026-11-28"
+updated: "2026-12-01"
 ---
 
 # Multi-project mode
@@ -57,6 +57,7 @@ Project panels support column and row arrangement, boundary resizing, and keyboa
 
 - Clicking or focusing a panel makes it the target of project-scoped shortcuts and global actions that operate on a project. Opening a global modal preserves that target until the action completes.
 - Switching a panel prepares and validates the destination before replacing its session. Only the latest selection can complete the handoff. Failed selection retains the previous usable project and shows an error in the affected panel.
+- The shared header and its Layout control stay visible while a project switch is pending and while the new panel loads its tabs. The board keeps its vertical position throughout the switch.
 - A delayed save or mutation retains the project and working root captured when it began. Pending drafts and save failures remain recoverable. A project switch, panel close, or mode change cannot silently discard them.
 - Closing a project panel removes its view and releases view subscriptions after the save boundary. Running agents and terminals follow their existing lifecycle; closing the panel does not issue a stop command or delete their shared tabs.
 - Switching from multi to single displays the active project's session. Returning restores the board and each panel's tool selection. Mode changes preserve editor state and agent input; they must not restart running sessions.

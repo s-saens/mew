@@ -1,8 +1,8 @@
 ---
 title: "Multi-project mode implementation and verification"
-description: "Design, implementation, and local verification of optional desktop multi-project mode. Records scoped requests, retained workspaces, board and selector follow-ups, independent remote tool panels, linked row-page body saves, and read-only embedded database views."
+description: "Design, implementation, and local verification of desktop multi-project mode. Covers scoped requests, panel selection and header stability, remote tool panels, linked row-page body saves, and embedded database views."
 created: "2026-11-06"
-updated: "2026-11-28"
+updated: "2026-12-01"
 ---
 
 # Multi-project mode implementation plan
@@ -254,3 +254,11 @@ Opening a saved database block on the board previously returned the same error a
 The focused workspace, DB route, client, and Chromium checks passed 21 cases. The browser fixture exercised both editor views with a mocked transport. The wider DB and access test run passed 54 cases and skipped six that require `MEW_DB_TEST_DATABASE_URL`. One existing test expected a changed-folder scan to omit `.git/hidden.md`; it also failed on the unmodified `ce50fb1` revision. No dedicated Postgres URL was available for a live query.
 
 `npm run build` passed in the main checkout and in an isolated source snapshot containing only this fix. The snapshot also passed the focused tests. Lint passed with warnings. The documentation checker accepted the wiki descriptions and reported 39 existing link errors outside the changed documents. Verification was local. Deployment and a restart of the running server were outside this request.
+
+## Shared header during project selection — 2026-12-01
+
+Selecting a replacement project removed the shared header while the outgoing panel waited for confirmation. When the header returned, its Layout button appeared only after the new project's tabs loaded. The selected panel now keeps the header visible while its input is locked. The board can show the mode control as soon as it knows the destination project. See the [switching behavior](../features/appearance-accounts-operations/multi-project-mode.md#closing-switching-and-recovery).
+
+The Chromium regression reproduced the missing menu before the fix. It delays both the switch response and the new panel's initial workspace read to check the header controls and board position through both stages.
+
+All 10 multi-project application tests passed with mocked transport. The build and lint passed with warnings. The wider run passed 16 of 27 tests. The same 11 failures occurred on the unmodified `d5616ad` revision, including nine timeouts waiting for the project picker's All button and two header fixture assertions. The documentation check validated 807 descriptions and found 37 missing links outside the changed pages. Verification was local, with deployment disabled.
