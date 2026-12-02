@@ -1,0 +1,50 @@
+# Official Compose stack for Mew + separated PostgreSQL 16.
+#
+#   docker compose up -d                 → start Mew (ghcr.io/s-saens/mew) + Postgres
+#   docker compose pull && docker compose up -d  → update Mew container image
+#   npm run db:up / docker compose up -d postgres → start Postgres only (127.0.0.1:55432)
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${MEW_DB_USER:-mew}
+      POSTGRES_PASSWORD: ${MEW_PG_PASSWORD:-mew_dev_password}
+      POSTGRES_DB: ${MEW_DB_NAME:-mew}
+    ports:
+      # Bound to loopback on the host so `npm run db:up` works locally without exposing Postgres.
+      - "127.0.0.1:${MEW_DB_PORT:-55432}:5432"
+    volumes:
+      - mew_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mew:
+    image: ghcr.io/s-saens/mew:${MEW_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    user: "${MEW_UID:-1000}:${MEW_GID:-1000}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      MEW_WORKSPACE: /workspace
+      MEW_DATA_DIR: /data
+      MEW_TEAM_PORT: 5000
+      MEW_BIND: 0.0.0.0
+      DATABASE_URL: ${DATABASE_URL:-postgres://${MEW_DB_USER:-mew}:${MEW_PG_PASSWORD:-mew_dev_password}@postgres:5432/${MEW_DB_NAME:-mew}}
+      MEW_GIT_NAME: ${MEW_GIT_NAME:-mew}
+      MEW_GIT_EMAIL: ${MEW_GIT_EMAIL:-mew@localhost}
+      MEW_PUBLIC_URL: ${MEW_PUBLIC_URL:-}
+    ports:
+      # Bound to loopback by default; place behind Mewlink, Tailscale, or a TLS reverse proxy.
+      - "${MEW_HOST_BIND:-127.0.0.1}:${MEW_PORT:-5000}:5000"
+    volumes:
+      - ${MEW_WORKSPACE_PATH:-./workspace}:/workspace
+      - mew_data:/data
+
+volumes:
+  mew_pgdata:
+  mew_data:
