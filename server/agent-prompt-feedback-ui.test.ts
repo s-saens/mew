@@ -199,6 +199,55 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
       assert.equal(await questions.filter({ hasText: 'Startup question' }).count(), 1)
       await emit(page, "window.socket.emit({type:'turn_end',stopReason:'end_turn'});window.socket.emit(window.meta())")
       await waiting.waitFor({ state: 'hidden' })
+
+      // A history page can land between a sequenced turn_start and its animation frame.
+      await emit(page, `
+        const base = { generation:'paged', sessionId:'first', controls:[] };
+        window.historyPage = (range, events) => window.socket.emit({type:'history',page:{...base,...range,events}});
+        window.live = (seq, event) => window.socket.emit({type:'history_event',position:{generation:'paged',seq},event});
+        window.historyPage({mode:'replace',start:4,end:8,total:8,usersBefore:1}, [
+          window.user('Repeated prompt'), {type:'turn_start'}, window.reply('Previous answer'), {type:'turn_end',stopReason:'end_turn'}
+        ]);
+      `)
+      await repeated.waitFor()
+      await input.fill('Repeated prompt')
+      await input.press('Control+Enter')
+      await waiting.waitFor()
+      await emit(page, "window.live(8, window.user('Repeated prompt'))")
+      assert.equal(await repeated.count(), 2)
+      await emit(page, `
+        window.live(9, {type:'turn_start',startedAt:Date.now()});
+        window.historyPage({mode:'prepend',start:0,end:4,total:10,usersBefore:0}, [
+          window.user('Older question'), {type:'turn_start'}, window.reply('Older answer'), {type:'turn_end',stopReason:'end_turn'}
+        ]);
+        window.socket.emit(window.meta(true));
+      `)
+      await page.getByText('Older answer', {exact:true}).waitFor()
+      const turns = page.locator('[data-agent-turn]')
+      assert.equal(await turns.count(), 3, 'the two saved answers and the current answer have one bubble each')
+      assert.equal(await waiting.count(), 1)
+      await emit(page, "window.live(10, window.reply('Streaming answer'))")
+      await turns.last().getByText('Streaming answer', {exact:true}).waitFor()
+      assert.equal(await turns.count(), 3)
+      assert.equal(await repeated.count(), 2)
+      assert.equal(await waiting.count(), 0, 'receiving answer text removes the only waiting indicator')
+      await emit(page, "window.live(11, {type:'turn_end',stopReason:'end_turn'});window.socket.emit(window.meta())")
+
+      await input.fill('Implicit turn')
+      await input.press('Control+Enter')
+      await waiting.waitFor()
+      await emit(page, `
+        window.live(12, window.user('Implicit turn'));
+        window.live(13, {type:'update',update:{sessionUpdate:'tool_call',toolCallId:'mcp_startup.fixture',title:'Starting MCP'}});
+        window.socket.emit(window.meta(true));
+      `)
+      assert.equal(await turns.count(), 4)
+      assert.equal(await waiting.count(), 1, 'MCP startup does not acknowledge the expected answer')
+      await emit(page, "window.live(14, window.reply('Answer without a turn_start'))")
+      await page.getByText('Answer without a turn_start', {exact:true}).waitFor()
+      assert.equal(await turns.count(), 4, 'an implicit server turn replaces its local waiting bubble')
+      assert.equal(await questions.filter({hasText:'Implicit turn'}).count(), 1)
+      assert.equal(await waiting.count(), 0)
       assert.deepEqual(errors, [])
       await page.close()
     }

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import type { AgentAttachmentRef } from '../../shared/agent-attachment'
 import type { AgentReplyReference } from '../../shared/agent-reply'
+import { isHistoryWorkEvent } from '../../shared/agent-display.ts'
 import type { AgentEvent, AgentMessageSettings, Item, SessionMeta } from '../utils/agentFold'
 import { uuid } from '../utils/uuid'
 
@@ -27,6 +28,11 @@ function isPromptEcho(event: AgentEvent, user: Feedback['user']): boolean {
   return event.type === 'update' && event.update.sessionUpdate === 'user_message_chunk'
     && event.update.content.type === 'text' && event.update.content.text === user.text
     && (!event.bubbleId && !event.reply || sameReply(event.reply, user.reply))
+}
+
+function opensReply(event: AgentEvent): boolean {
+  if (event.type === 'update') return event.update.sessionUpdate === 'agent_message_chunk' || isHistoryWorkEvent(event)
+  return event.type === 'turn_start' || event.type === 'permission' || event.type === 'work_pending'
 }
 
 /** Local display feedback never enters the sequenced transcript or its cache. */
@@ -60,7 +66,10 @@ export function useAgentPromptFeedback(items: Item[]) {
       if (isPromptEcho(event, next.user)) {
         next = { ...next, echoed: true }
       }
-      if (event.type === 'turn_start' && next.echoed) { next = null; break }
+      if (next.echoed && opensReply(event)) {
+        next = null
+        break
+      }
       if (event.type === 'error' || event.type === 'fatal' || event.type === 'turn_end') {
         next = next.echoed ? null : { ...next, waiting: false }
         break

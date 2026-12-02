@@ -25,7 +25,7 @@ message('user',prefix+' question '+i),{type:'turn_start'},
 message('agent',prefix+' answer '+i),{type:'turn_end',stopReason:'end_turn',durationMs:1200}
 ]).flat();
 const generations=new Map();
-function makePage(generation,prefix,request={}){const events=records(prefix);generations.set(generation,events);const index=new HistoryIndex(generation);events.forEach(event=>index.push(event));const page=index.page(events,'conversation',{...request,turns:3});return {...page,events:compactHistoryWork(page.events)}}
+function makePage(generation,prefix,request={}){const events=records(prefix);generations.set(generation,events);const index=new HistoryIndex(generation);events.forEach(event=>index.push(event));const page=index.page(events,'conversation',{turns:3,...request});return {...page,events:compactHistoryWork(page.events)}}
 const meta={type:'meta',meta:{sessionId:'conversation',startedAt:new Date().toISOString(),turns:6,busy:false,queued:[],usage:null,canLoad:true,canList:true}};
 class Socket {
  static OPEN=1;readyState=0;
@@ -36,7 +36,10 @@ class Socket {
 }
 window.finishDetail=requestId=>{const request=window.pendingDetails.get(requestId);if(!request)throw new Error('Unknown detail request '+requestId);window.pendingDetails.delete(requestId);window.socket.emit({...request,events:generations.get(request.generation).slice(request.start,request.end)})};
 window.failDetail=requestId=>{const request=window.pendingDetails.get(requestId);window.pendingDetails.delete(requestId);window.socket.emit({...request,error:'Fixture detail unavailable'})};
-window.replaceGeneration=(generation,prefix)=>window.socket.emit({type:'history',page:makePage(generation,prefix)});
+window.replaceGeneration=(generation,prefix,range)=>window.socket.emit({type:'history',page:makePage(generation,prefix,range)});
+window.emitBusy=busy=>window.socket.emit({...meta,meta:{...meta.meta,busy}});
+window.emitLive=(seq,event)=>window.socket.emit({type:'history_event',position:{generation:'fresh-generation',seq},event});
+window.message=message;
 window.WebSocket=Socket;
 createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvider><div style={{height:'100vh',display:'flex'}}><AgentPanel cacheAccount="alice" project="test" workspacePath="/workspace" tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onClose={()=>{}} /></div></I18nProvider></React.StrictMode>);`
   const bundle = await build({ input: 'virtual:work-details.tsx', write: false, platform: 'browser', onwarn(warning, warn) { if (warning.code !== 'MODULE_LEVEL_DIRECTIVE') warn(warning) }, output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
@@ -58,6 +61,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
   const content = await fs.readFile(`${root}/src/components/AgentPanel.tsx`, 'utf8')
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
+    + await fs.readFile(`${root}/packages/ui/src/loading-indicator.css`, 'utf8')
   const browser = await connectTestBrowser()
   try {
     for (const width of [1100, 390]) for (const dark of [false, true]) {
@@ -85,9 +89,10 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
       await page.waitForFunction("window.requests.filter(request=>request.type==='history_details').length===2")
       assert.equal(await page.evaluate('window.pendingDetails.size'), 2, 'two deferred runs load in parallel')
       assert.equal(await page.getByText('Initial reasoning 5', { exact: true }).count(), 0, 'work remains unrendered before its response')
-      const header = page.locator('[data-agent-turn-header]').filter({ hasText: 'Initial answer 5' })
+      const turns = page.locator('[data-agent-turn]')
+      const turn = turns.filter({ has: page.getByText('Initial answer 5', { exact: true }) })
+      const header = turn.locator('[data-agent-turn-header]')
       await header.locator('button[aria-expanded]').click()
-      const turn = header.locator('..')
       const details = turn.locator('[data-agent-work-details]')
       const toggle = details.getByRole('button', { name: '작업 상세', exact: true })
       assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
@@ -130,30 +135,45 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
       await page.screenshot({ path: `/tmp/mew-lazy-work-loaded-${width}-${dark ? 'dark' : 'light'}.png` })
 
       await page.evaluate("window.replaceGeneration('stale-generation','Stale')")
-      await page.locator('[data-agent-turn-header]').filter({ hasText: 'Stale answer 5' }).waitFor()
+      await turns.filter({ has: page.getByText('Stale answer 5', { exact: true }) }).waitFor()
       await page.waitForFunction("[...window.pendingDetails.values()].filter(request=>request.generation==='stale-generation').length===2")
-      await page.evaluate("window.replaceGeneration('fresh-generation','Fresh')")
-      await page.locator('[data-agent-turn-header]').filter({ hasText: 'Fresh answer 5' }).waitFor()
+      await page.evaluate("window.replaceGeneration('fresh-generation','Fresh',{turns:6});window.emitBusy(false)")
+      const freshTurn = turns.filter({ has: page.getByText('Fresh answer 5', { exact: true }) })
+      await freshTurn.waitFor()
       await page.waitForFunction("[...window.pendingDetails.values()].filter(request=>request.generation==='fresh-generation').length===2")
       await page.evaluate("[...window.pendingDetails.values()].filter(request=>request.generation==='stale-generation').forEach(request=>window.finishDetail(request.requestId))")
-      const freshHeader = page.locator('[data-agent-turn-header]').filter({ hasText: 'Fresh answer 5' })
-      const freshTurnToggle = freshHeader.locator('button[aria-expanded]')
+      const freshTurnToggle = freshTurn.locator('[data-agent-turn-header] button[aria-expanded]')
       if (await freshTurnToggle.getAttribute('aria-expanded') !== 'true') await freshTurnToggle.click()
-      const freshDetails = freshHeader.locator('..').locator('[data-agent-work-details]')
+      const freshDetails = freshTurn.locator('[data-agent-work-details]')
       const freshDetailsToggle = freshDetails.getByRole('button', { name: '작업 상세', exact: true })
       if (await freshDetailsToggle.getAttribute('aria-expanded') !== 'true') await freshDetailsToggle.click()
       await freshDetails.locator('[data-agent-work-loading]').waitFor()
       assert.equal(await page.getByText('Stale reasoning 5', { exact: true }).count(), 0, 'late old-generation details cannot hydrate the new range')
+      const input = page.locator('[contenteditable="true"][aria-placeholder="텍스트 입력"]')
+      const beforePrompt = await turns.count()
+      await input.fill('Question while loading details')
+      await input.press('Control+Enter')
+      await page.locator('[data-agent-reply-pending]:visible').waitFor()
       const conversation = page.locator('[data-agent-conversation]')
       await conversation.evaluate(el => {
         Object.defineProperty(el.ownerDocument, 'visibilityState', { configurable: true, value: 'hidden' })
         el.ownerDocument.dispatchEvent(new Event('visibilitychange'))
       })
       await page.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
-      await page.evaluate("[...window.pendingDetails.values()].filter(request=>request.generation==='fresh-generation').forEach(request=>window.finishDetail(request.requestId))")
+      await page.evaluate(`
+        window.emitLive(36, window.message('user','Question while loading details'));
+        window.emitLive(37, {type:'turn_start',startedAt:Date.now()});
+        window.emitBusy(true);
+        [...window.pendingDetails.values()].filter(request=>request.generation==='fresh-generation').forEach(request=>window.finishDetail(request.requestId));
+      `)
       await freshDetails.getByText('Fresh reasoning 5', { exact: true }).waitFor()
       await freshDetails.getByText('Fresh inspect file 5', { exact: true }).waitFor()
       await page.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+      assert.equal(await turns.count(), beforePrompt + 1, 'hydrating work hands the local waiting bubble to the buffered turn')
+      assert.equal(await page.locator('[data-agent-question]').filter({ hasText: 'Question while loading details' }).count(), 1)
+      await page.evaluate("window.emitLive(38, window.message('agent','Streaming while details load'))")
+      await turns.last().getByText('Streaming while details load', { exact: true }).waitFor()
+      assert.equal(await page.locator('[data-agent-reply-pending]:visible').count(), 0)
       assert.equal(await page.evaluate("window.requests.filter(request=>request.type==='history_details'&&request.generation==='fresh-generation').length"), 2, 'a hidden document finishes in-flight responses without starting queued details')
       await conversation.evaluate(el => {
         Object.defineProperty(el.ownerDocument, 'visibilityState', { configurable: true, value: 'visible' })

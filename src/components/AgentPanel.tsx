@@ -2713,27 +2713,30 @@ function AgentSessionView({
   // 새 서버는 replay 한 프레임으로 주고, 아직 재시작하지 않은 옛 서버는 이벤트를 하나씩 흘린다.
   // 이 스위치가 없으면 옛 서버에 다시 붙었을 때 대화가 두 벌로 이어 붙는다
   const swapRef = useRef(false)
+  const takePendingEvents = useCallback(() => {
+    const batch = pendingRef.current
+    pendingRef.current = []
+    observePromptEvents(batch)
+    return batch
+  }, [observePromptEvents])
   const queueEvent = useCallback((event: AgentEvent) => {
     pendingRef.current.push(event)
     if (frameRef.current !== null) return
     frameRef.current = requestAnimationFrame(() => {
       frameRef.current = null
-      const batch = pendingRef.current
+      const batch = takePendingEvents()
       if (batch.length === 0) return
-      pendingRef.current = []
       // 갈아끼우기 여부는 여기서 소비한다 — setEvents 콜백 안에서 ref를 건드리면 순수하지 않다
       const swap = swapRef.current
       swapRef.current = false
-      observePromptEvents(batch)
       appendEvents(batch, swap)
     })
-  }, [appendEvents, observePromptEvents])
+  }, [appendEvents, takePendingEvents])
 
   const publishWorkHistory = useCallback(() => {
     if (!historyRef.current) return
     const snapshot = historyRef.current.events.slice()
-    const pending = pendingRef.current
-    pendingRef.current = []
+    const pending = takePendingEvents()
     swapRef.current = false
     setEvents(previous => {
       const owned = new Set(snapshot)
@@ -2741,7 +2744,7 @@ function AgentSessionView({
         (event.type === 'error' || event.type === 'fatal') && !owned.has(event)))]
       return [...snapshot, ...errors]
     })
-  }, [setEvents])
+  }, [setEvents, takePendingEvents])
   const liveDisplayItems = useMemo(() => historyPreview ? foldEvents(historyPreview.events, uiLocale, historyPreview.start) : promptItems,
     [historyPreview, promptItems, uiLocale])
   const expandMessage = useCallback((key: string) => {
@@ -2957,9 +2960,12 @@ function AgentSessionView({
           resumeSessionIdRef.current = next.sessionId
           setHistoryStart(next.start)
           setUsersBefore(next.usersBefore)
-          pendingRef.current = []
+          if (event.page.mode === 'prepend') takePendingEvents()
+          else {
+            pendingRef.current = []
+            replacePromptFeedback()
+          }
           swapRef.current = false
-          if (event.page.mode !== 'prepend') replacePromptFeedback()
           setEvents(next.events.slice())
           adoptControls(event.page.controls)
           return
@@ -3194,7 +3200,7 @@ function AgentSessionView({
     }
     // 런타임을 바꾸면 저쪽 세션으로 갈아탄다 — 이쪽 세션은 서버에 그대로 남아 돌아오면 이어진다
     // (queueEvent는 값이 바뀌지 않는 useCallback이라 여기 있어도 재접속을 부르지 않는다)
-  }, [cacheKey, runtime, tabId, cwd, notificationWorkspace, preset?.modelId, preset?.thinkingId, preset?.thinkingConfigId, preset?.role, queueEvent, setEvents, adoptModels, adoptModes, adoptThinking, observeClearQueue, completeClear, cancelClear, acceptWorkDetails, resetWorkDetails, acceptMessageJump, resetMessageJump, acceptSessionPreview, resetSessionPreviews, clearStartupPrompts, resetSelection, acknowledgePromptQueue, replacePromptFeedback, disconnectPromptFeedback, openSocket])
+  }, [cacheKey, runtime, tabId, cwd, notificationWorkspace, preset?.modelId, preset?.thinkingId, preset?.thinkingConfigId, preset?.role, queueEvent, setEvents, adoptModels, adoptModes, adoptThinking, observeClearQueue, completeClear, cancelClear, acceptWorkDetails, resetWorkDetails, acceptMessageJump, resetMessageJump, acceptSessionPreview, resetSessionPreviews, clearStartupPrompts, resetSelection, acknowledgePromptQueue, replacePromptFeedback, disconnectPromptFeedback, takePendingEvents, openSocket])
 
   // 경과 시간만 흐르게 한다 — 나머지 값은 서버 meta가 밀어 준다
   useEffect(() => {

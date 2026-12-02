@@ -1,8 +1,8 @@
 ---
 title: "Immediate agent message and reply feedback"
-description: "Records the 2026-10-30 fix for delayed sent-message bubbles, local question and reply waiting feedback, server reconciliation, verification results, and the boundary before user build and application."
+description: "Records fixes for delayed sent questions and duplicate waiting replies during history updates, along with local verification results."
 created: "2026-10-30"
-updated: "2026-10-30"
+updated: "2026-12-02"
 ---
 
 Removed the wait for a server echo before showing an idle agent submission. The local question and a response bubble with the shared three-dot indicator appear immediately. The indicator continues through server confirmation and ends when answer text, completion, cancellation, approval waiting, or failure arrives. Closed or failing socket sends preserve the draft and attachments.
@@ -18,3 +18,9 @@ Verification results:
 - Broader existing UI checks in `agent-command-ui.test.ts` and `agent-connection-ui.test.ts` failed on an old `.mew/assets` upload expectation and the removed `세션 ID` field. Both failures also reproduced using the pre-change `HEAD` version of `AgentPanel` in temporary isolated fixtures. Those tests and the live source were not changed for the baseline check; temporary fixtures were removed.
 
 No app build, deployment, server startup, or restart was performed. Actual provider latency and physical-device behavior remain unverified; the user must build and apply the source changes.
+
+## Duplicate waiting reply during history updates
+
+Loading older messages or applying fetched work details could display a real reply before the browser cleared its temporary waiting bubble. The fix accounts for buffered live events in both paths. The [conversation contract](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#immediate-message-and-reply-feedback) defines the visible behavior.
+
+Chromium regressions reproduced an extra reply when a history page or requested work details arrived in the same frame as the start of the answer. After the fix, desktop and mobile tests counted one reply per question in both cases and during streaming without an explicit start event. All 63 focused tests passed. The build and lint passed with warnings. A separate keyboard navigation test failed its Shift+Tab focus assertion on both the previous commit and the updated code. The documentation check validated 812 descriptions and reported 38 link errors outside the changed pages. Verification used local test fixtures.

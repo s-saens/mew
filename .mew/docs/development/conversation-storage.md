@@ -2,7 +2,7 @@
 title: "Conversation Storage and Range Synchronization"
 created: 2026-09-30
 updated: "2026-12-02"
-description: "Conversation persistence and recovery in SQLite, attachment and reply metadata, message-targeted history, and range and work-detail synchronization. Covers provider image links in restored questions, provider authority, pre-restoration previews, the device cache, and incremental rendering."
+description: "Conversation persistence and recovery in SQLite, attachment and reply metadata, message-targeted history, and range and work-detail synchronization. Covers provider image links in restored questions, provider authority, pre-restoration previews, the device cache, and incremental rendering of pending and confirmed replies."
 상위파일: "MOC.md"
 ---
 
@@ -203,7 +203,7 @@ Provider restoration time and writer replacement rules remain unchanged.
 
 `src/hooks/use-agent-prompt-feedback.ts` overlays one locally submitted idle question and waiting reply on folded display items. It never appends synthetic events to `events` or `historyRef`, allocates server sequence numbers, or persists optimistic content in transcript caches.
 
-Observe new live batches alongside the frame's actual event append: a matching question echo removes the local question; its `turn_start` removes the waiting reply. Only new events acknowledge sends, so identical older text cannot consume feedback. Buffered echoes take priority over a later queue acknowledgment with identical text.
+Reconcile buffered live events whenever the browser appends them for the next frame, prepends an older history page, or applies fetched work details. A matching question echo replaces the local question. The first event that opens its reply replaces the local waiting bubble, including an answer chunk when the provider omits `turn_start`. Only newly received events acknowledge a submission. Older questions with identical text and MCP startup diagnostics cannot dismiss the current waiting bubble. Buffered echoes take priority over a later queue acknowledgment with identical text.
 
 Reconcile the overlay on server queue acknowledgments, errors, disconnects, conversation changes, and authoritative history replacement. Startup feedback stays attached to its cancellable in-memory queue entry until sending. Local feedback does not prove server acceptance, is not automatically resent after disconnect, and does not survive refresh. The [feature contract](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#immediate-message-and-reply-feedback) owns visible behavior.
 
