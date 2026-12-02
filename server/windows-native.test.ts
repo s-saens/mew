@@ -115,11 +115,11 @@ test('Windows psmux persists, accepts terminal input, captures Unicode and attac
   for (let i = 0; i < 50 && !data && !exited; i++) await new Promise(resolve => setTimeout(resolve, 100))
   if (!exited) {
     attached.resize(100, 30)
-    attached.write("[Console]::WriteLine('attached fixture')\r")
+    attached.write("[Console]::WriteLine('attached-' + 'fixture')\r")
   }
-  for (let i = 0; i < 100 && !stripVTControlCharacters(data).includes('attached fixture') && !exited; i++) await new Promise(resolve => setTimeout(resolve, 100))
+  for (let i = 0; i < 100 && !stripVTControlCharacters(data).includes('attached-fixture') && !exited; i++) await new Promise(resolve => setTimeout(resolve, 100))
   const text = stripVTControlCharacters(data)
-  assert.ok(text.includes('attached fixture'), `Expected ConPTY output to include attached fixture (exited=${JSON.stringify(exited)}): ${JSON.stringify(text.slice(-400))}`)
+  assert.ok(text.includes('attached-fixture'), `Expected ConPTY output to include attached-fixture (exited=${JSON.stringify(exited)}): ${JSON.stringify(text.slice(-400))}`)
 })
 
 test('Windows command runner archives final output, explicit exit, and cancellation', { skip: !enabled, timeout: 45000 }, async t => {
