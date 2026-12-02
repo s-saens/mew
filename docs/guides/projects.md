@@ -239,7 +239,7 @@ If changes from multiple tasks are mixed together, choose **AI Auto Commit** (th
 
 Diffs appear in read-only editor tabs. On mobile, browser Back dismisses open popups first, then returns from a diff to **Current changes** or the commit detail that opened it. Use the Back button in commit details to return to **Commit history**.
 
-Use the **Discard Selected Changes** icon on **Current changes** to discard changes in checked files. The operation runs only after you review the file list in the confirmation popup and click **Discard Changes**. Staged and unstaged changes revert to the last commit, and new files are deleted; this cannot be undone. Unselected files and the commit draft are preserved. The button is unavailable when nothing is selected or an operation is in progress.
+In **Current changes**, check the files whose changes you want to discard. A red trash icon labeled **Discard Selected Changes** appears to the right of search. Choose it, review the file list, and choose **Discard Changes**. Staged and unstaged changes revert to the last commit, and new files are deleted. This action cannot be undone. Unselected files and the commit draft are preserved. Clearing all checks gives the search field the extra space. Git operations temporarily disable the button.
 
 Touch or hold the mouse button in a changed file's checkbox area and drag up or down: starting on an unselected file selects every file you pass over, while starting on a checked file deselects them all. A single tap or click toggles that file's selection. Holding near the top or bottom edge of the list while dragging automatically scrolls and continues selecting or deselecting; releasing stops it.
 

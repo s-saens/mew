@@ -331,6 +331,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.equal(await changesHeader.getByRole('button', { name: '새로고침', exact: true }).count(), 0)
     const discardButton = changesRegion.getByRole('button', { name: '선택한 변경사항 취소', exact: true })
     const changeSearch = changesRegion.getByRole('searchbox', { name: '변경 파일 검색', exact: true })
+    const searchField = changeSearch.locator('..')
     const selectVisible = changesRegion.getByRole('checkbox', { name: '변경 파일 전체 선택', exact: true })
     const selectedCount = () => changesRegion.getByRole('status', { name: /개 선택/ }).textContent()
     const assertChangesToolbar = async (width: number) => {
@@ -340,20 +341,45 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.ok(Math.abs((discard.y + discard.height / 2) - (search.y + search.height / 2)) <= 2, 'Discard aligns with the search field')
       assert.ok(discard.width >= 28 && discard.height >= 28, 'Discard leaves a usable hit target')
     }
-    await assertChangesToolbar(1440)
-    const buttonStyles = await Promise.all([discardButton, aiButton].map(button =>
-      button.evaluate(node => {
-        const style = node.ownerDocument.defaultView!.getComputedStyle(node)
+    const assertExpandedSearch = async () => {
+      assert.equal(await discardButton.count(), 0, 'Discard is hidden when no files are checked')
+      const [search, toolbar, paddingRight] = await Promise.all([
+        bounds(searchField),
+        bounds(changesHeader),
+        changesHeader.evaluate(el => parseFloat(el.ownerDocument.defaultView!.getComputedStyle(el).paddingRight)),
+      ])
+      assert.ok(Math.abs(toolbar.x + toolbar.width - paddingRight - search.x - search.width) < 1, 'search fills the space up to the toolbar padding')
+      return search.width
+    }
+    const assertIconStyle = async (button: Locator, colorToken: string) => {
+      const style = await button.evaluate((node, token) => {
+        const document = node.ownerDocument
+        const view = document.defaultView!
+        const expected = document.createElement('span')
+        expected.style.color = `var(${token})`
+        node.append(expected)
+        const expectedColor = view.getComputedStyle(expected).color
+        expected.remove()
+        const style = view.getComputedStyle(node)
         const svg = node.querySelector('svg')
-        return { borderWidth: style.borderTopWidth, backgroundColor: style.backgroundColor, color: style.color, iconWidth: svg?.getAttribute('width'), iconHeight: svg?.getAttribute('height') }
-      })))
-    for (const style of buttonStyles) {
+        return {
+          borderWidth: style.borderTopWidth,
+          backgroundColor: style.backgroundColor,
+          iconColor: svg && view.getComputedStyle(svg).color,
+          expectedColor,
+          iconWidth: svg?.getAttribute('width'),
+          iconHeight: svg?.getAttribute('height'),
+        }
+      }, colorToken)
       assert.equal(style.borderWidth, '0px', 'secondary actions have no border')
       assert.equal(style.backgroundColor, 'rgba(0, 0, 0, 0)', 'secondary actions use a transparent background at rest')
-      assert.equal(style.color, buttonStyles[0].color, 'secondary actions share the resting icon color')
+      assert.equal(style.iconColor, style.expectedColor)
       assert.equal(style.iconWidth, '14')
       assert.equal(style.iconHeight, '14')
     }
+    await assertChangesToolbar(1440)
+    await assertIconStyle(discardButton, '--color-danger')
+    await assertIconStyle(aiButton, '--color-ink-secondary')
     await changeSearch.fill('FILE.TS')
     assert.equal(await changes.getByRole('checkbox').count(), 1, 'plain search matches path fragments without case sensitivity')
     assert.equal(await selectedCount(), '2', 'filtering keeps hidden selections')
@@ -365,6 +391,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.equal(await selectedCount(), '60')
     await selectVisible.uncheck()
     assert.equal(await selectedCount(), '1', 'deselecting results preserves the hidden file selection')
+    assert.equal(await discardButton.isEnabled(), true, 'checked files hidden by the filter keep Discard available')
     await changes.getByRole('checkbox').first().check()
     await changes.locator('[data-git-file-button]').filter({ hasText: 'changed-file-1.tsx' }).dblclick()
     await page.locator('[data-git-diff-editor]').waitFor()
@@ -430,6 +457,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await page.setViewportSize({ width: 320, height: 720 })
     await changeSearch.fill('*.tsx')
     await assertChangesToolbar(320)
+    await assertIconStyle(discardButton, '--color-danger')
     await assertComposerActions()
     const [mobileHistoryTab, mobileChangesTab] = await Promise.all([bounds(historyTab), bounds(changesTab)])
     assert.ok(mobileHistoryTab.x >= 0 && mobileHistoryTab.x + mobileHistoryTab.width <= mobileChangesTab.x)
@@ -936,12 +964,16 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.equal(await description.inputValue(), '')
     assert.deepEqual(writes, [...Array(3).fill('/api/git/remote'), ...Array(6).fill('/api/git/branches'), '/api/git/commit'], 'writes are intercepted by the fixture')
     await page.getByRole('checkbox', { name: '변경 파일 전체 선택' }).uncheck()
-    assert.equal(await discardButton.isDisabled(), true)
+    const expandedMobileSearch = await assertExpandedSearch()
+    await screenshot('mobile-changes-no-selection')
     await page.getByRole('checkbox', { name: `${workingFiles[0].path} 커밋에 포함`, exact: true }).check()
+    const mobileSearch = await bounds(searchField)
+    assert.ok(expandedMobileSearch - mobileSearch.width >= 28, 'mobile search gives space to Discard when a file is checked')
     const selectedPath = workingFiles[0].path
     await discardButton.click()
     const confirmation = page.getByRole('dialog')
     await confirmation.getByText('선택한 파일 1개의 변경사항을 취소할까요?', { exact: true }).waitFor()
+    assert.equal(await discardButton.isDisabled(), true, 'Discard cannot be submitted twice')
     assert.ok((await confirmation.innerText()).includes(selectedPath))
     assert.equal(await confirmation.getByRole('button', { name: '취소', exact: true }).evaluate(el => el === el.ownerDocument.activeElement), true)
     assert.equal(discardRequests.length, 0)
@@ -958,10 +990,13 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.equal(await page.getByRole('checkbox', { name: `${selectedPath} 커밋에 포함`, exact: true }).isChecked(), true)
     discardFailure = false
     await page.setViewportSize({ width: 1440, height: 900 })
+    const desktopSearch = await bounds(searchField)
     await discardButton.click()
     await screenshot('discard-confirm-desktop')
     await confirmation.getByRole('button', { name: '변경사항 취소', exact: true }).click()
     await page.getByRole('checkbox', { name: `${selectedPath} 커밋에 포함`, exact: true }).waitFor({ state: 'hidden' })
+    const expandedDesktopSearch = await assertExpandedSearch()
+    assert.ok(expandedDesktopSearch - desktopSearch.width >= 28, 'desktop search reclaims space after discarding the only checked file')
     assert.deepEqual(discardRequests.at(-1), { path: '', workspace: '/fixture', files: [selectedPath] })
     assert.ok(workingFiles.length > 0, 'unselected changes remain')
 

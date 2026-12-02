@@ -5,7 +5,7 @@ import { useUiLocale } from '@mew/ui/i18n'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { ActionMenu, ActionMenuItem, HoverTipLayer, useDialog } from '@mew/ui'
 import { createPortal } from 'react-dom'
-import { Copy, GitBranch, GitCherryPickCommit, Label, ArrowDown, ArrowUp, Check, GitCommit, Github, OpenNewWindow, NavArrowRight, Search, Undo, Xmark } from 'iconoir-react'
+import { Copy, GitBranch, GitCherryPickCommit, Label, ArrowDown, ArrowUp, Check, GitCommit, Github, OpenNewWindow, NavArrowRight, Search, Trash, Undo, Xmark } from 'iconoir-react'
 import { relativeCommitTime } from '../utils/git-time'
 import { graphLayout, type GraphRow } from '../utils/git-graph'
 import { graphBranchTargets, type GraphBranchTargets } from '../utils/git-graph-branches'
@@ -698,11 +698,12 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
                     <Xmark width={12} height={12} aria-hidden="true" />
                   </button>}
                 </HoverTipLayer>
-                <HoverTipLayer className="flex shrink-0 items-center gap-1">
-                  <button type="button" onClick={() => void discard()} disabled={busy || selectedFiles.size === 0} aria-label={uiText('선택한 변경사항 취소')} data-tip={uiText('선택한 변경사항 취소')} className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-danger focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-40">
-                    <Undo width={14} height={14} aria-hidden="true" />
+                {selectedFiles.size > 0 && <HoverTipLayer className="shrink-0">
+                  <button type="button" onClick={() => void discard()} disabled={busy} aria-label={uiText('선택한 변경사항 취소')} data-tip={uiText('선택한 변경사항 취소')}
+                    className="flex size-7 cursor-pointer items-center justify-center rounded text-danger hover:bg-danger/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-40">
+                    <Trash width={14} height={14} aria-hidden="true" />
                   </button>
-                </HoverTipLayer>
+                </HoverTipLayer>}
               </div>
               <div className="flex min-h-0 flex-1 flex-col">
                 <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-git-scroll="changes">
