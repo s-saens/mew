@@ -16,6 +16,21 @@ if [ ! -w "$WORKSPACE_DIR" ]; then
   exit 1
 fi
 
+# On a fresh installation, arm the single-use first-owner setup token BEFORE creating
+# home/XDG subdirectories inside /data so empty volumes do not look like legacy installs.
+if [ "${1:-}" = "node" ] && [ "${2:-}" = "/app/server/serve.js" ] && [ -f "/app/server/usersCli.js" ]; then
+  SETUP_JSON="$(node /app/server/usersCli.js setup --json)"
+  if [ -n "$SETUP_JSON" ]; then
+    SETUP_TOKEN="$(printf '%s' "$SETUP_JSON" | node -e "const d = JSON.parse(require('node:fs').readFileSync(0, 'utf8')); if (d.setupRequired && d.token) process.stdout.write(d.token);")"
+    if [ -n "$SETUP_TOKEN" ]; then
+      BASE_URL="${MEW_PUBLIC_URL:-http://127.0.0.1:${MEW_TEAM_PORT:-5000}}"
+      echo "[mew] First-time administrator setup required."
+      echo "[mew] Open this private setup link in your browser (valid for 60 minutes):"
+      echo "[mew]   ${BASE_URL%/}#setup=${SETUP_TOKEN}"
+    fi
+  fi
+fi
+
 # Persist home and XDG state under /data so container recreates keep git config,
 # host-agent CLIs, and Mew state intact even when running with a custom UID:GID.
 mkdir -p \
@@ -33,20 +48,6 @@ if [ -n "${MEW_GIT_NAME:-}" ] || ! git config --global user.name >/dev/null 2>&1
 fi
 if [ -n "${MEW_GIT_EMAIL:-}" ] || ! git config --global user.email >/dev/null 2>&1; then
   git config --global user.email "${MEW_GIT_EMAIL:-mew@localhost}" 2>/dev/null || true
-fi
-
-# On a fresh installation, arm the single-use first-owner setup token and print the link.
-if [ "${1:-}" = "node" ] && [ "${2:-}" = "/app/server/serve.js" ] && [ -f "/app/server/usersCli.js" ]; then
-  SETUP_JSON="$(node /app/server/usersCli.js setup --json)"
-  if [ -n "$SETUP_JSON" ]; then
-    SETUP_TOKEN="$(printf '%s' "$SETUP_JSON" | node -e "const d = JSON.parse(require('node:fs').readFileSync(0, 'utf8')); if (d.setupRequired && d.token) process.stdout.write(d.token);")"
-    if [ -n "$SETUP_TOKEN" ]; then
-      BASE_URL="${MEW_PUBLIC_URL:-http://127.0.0.1:${MEW_TEAM_PORT:-5000}}"
-      echo "[mew] First-time administrator setup required."
-      echo "[mew] Open this private setup link in your browser (valid for 60 minutes):"
-      echo "[mew]   ${BASE_URL%/}#setup=${SETUP_TOKEN}"
-    fi
-  fi
 fi
 
 exec "$@"

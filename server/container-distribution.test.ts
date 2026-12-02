@@ -20,13 +20,17 @@ test('Dockerfile defines non-root multi-arch release and source targets with exp
   assert.match(dockerfile, /rm -rf \/app\/node_modules\/@embedded-postgres/)
 })
 
-test('docker-entrypoint.sh checks /data and /workspace writability, persists XDG/HOME under /data, and prints first-owner setup links', async () => {
+test('docker-entrypoint.sh checks /data and /workspace writability, arms setup before creating XDG dirs, and prints first-owner setup links', async () => {
   const entrypoint = await fs.readFile(path.join(root, 'docker-entrypoint.sh'), 'utf8')
   assert.match(entrypoint, /\[ ! -w "\$DATA_DIR" \] \|\| ! chmod 700 "\$DATA_DIR"/)
   assert.match(entrypoint, /\[ ! -w "\$WORKSPACE_DIR" \]/)
   assert.match(entrypoint, /XDG_CONFIG_HOME/)
   assert.match(entrypoint, /git config --global --add safe\.directory '\*'/)
   assert.match(entrypoint, /node \/app\/server\/usersCli\.js setup --json\)"/)
+  assert.ok(
+    entrypoint.indexOf('node /app/server/usersCli.js setup --json') < entrypoint.indexOf('XDG_CONFIG_HOME'),
+    'first-owner setup must run before creating /data home and XDG subdirectories'
+  )
   assert.doesNotMatch(entrypoint, /usersCli\.js setup --json 2>\/dev\/null \|\| true/)
   assert.match(entrypoint, /#setup=\$\{SETUP_TOKEN\}/)
   assert.match(entrypoint, /exec "\$@"/)
