@@ -2,10 +2,17 @@
 set -eu
 
 DATA_DIR="${MEW_DATA_DIR:-/data}"
+WORKSPACE_DIR="${MEW_WORKSPACE:-/workspace}"
 
 if [ ! -w "$DATA_DIR" ] || ! chmod 700 "$DATA_DIR" 2>/dev/null; then
   echo "[mew] ${DATA_DIR} must be writable and owned by uid $(id -u) (0700 permissions)." >&2
   echo "[mew] Fix on the host: chown -R 1000:1000 ./data (or match your --user UID:GID)" >&2
+  exit 1
+fi
+
+if [ ! -w "$WORKSPACE_DIR" ]; then
+  echo "[mew] ${WORKSPACE_DIR} must be writable by uid $(id -u)." >&2
+  echo '[mew] Fix on the host: chown -R 1000:1000 ./workspace (or pass --user "$(id -u):$(id -g)")' >&2
   exit 1
 fi
 

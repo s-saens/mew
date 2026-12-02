@@ -211,7 +211,7 @@ jobs:
           tmp_dir="$(mktemp -d)"
           cleanup() {
             docker rm -f mew-smoke-live mew-smoke-bind >/dev/null 2>&1 || true
-            docker volume rm -f mew-smoke-data >/dev/null 2>&1 || true
+            docker volume rm -f mew-smoke-data mew-smoke-workspace >/dev/null 2>&1 || true
             rm -rf "$tmp_dir"
           }
           trap cleanup EXIT
@@ -234,15 +234,16 @@ jobs:
             return 1
           }
           docker volume create mew-smoke-data >/dev/null
-          mkdir -p "$tmp_dir/workspace-vol" "$tmp_dir/data" "$tmp_dir/workspace-bind"
+          docker volume create mew-smoke-workspace >/dev/null
+          mkdir -p "$tmp_dir/data" "$tmp_dir/workspace-bind"
           chmod 700 "$tmp_dir/data"
           docker run -d --name mew-smoke-live -p 127.0.0.1:15000:5000 \
-            -v mew-smoke-data:/data -v "$tmp_dir/workspace-vol:/workspace" \
+            -v mew-smoke-data:/data -v mew-smoke-workspace:/workspace \
             mew-smoke:test
           wait_for_live mew-smoke-live 15000
           docker logs mew-smoke-live | grep -F '#setup='
           docker rm -f mew-smoke-live >/dev/null 2>&1 || true
-          docker volume rm -f mew-smoke-data >/dev/null 2>&1 || true
+          docker volume rm -f mew-smoke-data mew-smoke-workspace >/dev/null 2>&1 || true
           docker run -d --name mew-smoke-bind --user "$(id -u):$(id -g)" -p 127.0.0.1:15001:5000 \
             -v "$tmp_dir/data:/data" -v "$tmp_dir/workspace-bind:/workspace" \
             mew-smoke:test
