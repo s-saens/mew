@@ -56,6 +56,7 @@ function Fixture(){
     enabled:!desktop,scope:'fixture',screens:{git:{key:gitWorkbenchScreenKey(screen),restore:()=>setScreen(screen)}},
     show:panel=>{setForeground(panel==='editor'?null:panel);if(panel==='git')setOpen(true)}
   });
+  const backToGitList=()=>back({panel:'git',screen:{key:'graph',restore:()=>setScreen({kind:'graph'})}});
   useEffect(()=>{const key=event=>{if(event.ctrlKey&&event.key==='w'&&dispatchFocusedShortcut('closeTab',event)==='handled')event.preventDefault()};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)},[]);
   window.fixture={dock,git,screen,setOpen,setForeground,setNext,setPrevious,setClose,editor};
   return <div className="flex h-dvh flex-col bg-surface-deep text-ink">
@@ -65,7 +66,7 @@ function Fixture(){
         registerHandle={noop} registerElement={noop} registerTabBar={noop} onFocus={noop} onActivate={editor.setActivePath} onPin={editor.pinTab} onCloseTab={editor.closeTab} onReorder={editor.reorderTabs} onSetViewMode={editor.setTabViewMode} onChangeContent={editor.updateTabContent}
         onOpenLink={noop} onOpenHistory={noop} onSetTocOpen={noop} onOpenSidebar={noop} onTabDragMove={noop} onTabDrop={noop}
         onOpenDiffFile={(project,path)=>{window.openedFile={project,path};editor.setActivePath(null);setForeground(null)}} /> : <><div className="h-9 shrink-0 border-b border-edge px-3 text-xs">README.md</div><textarea aria-label="편집기" className="h-full w-full bg-surface-deep p-3" defaultValue="문서 편집 중"/></>}</DockPanel>
-      <GitPanel visible={open} initialState={git} workspacePath={workspacePath} onChange={saveGit} onOpenWorktree={async path=>{window.openedWorktree=path}} navigation={{view:screen,onChange:setScreen,back}} onOpenDiff={target=>{window.openedDiff=target;editor.openFile(gitDiffTabPath(target),{preview:false,forceNewTab:true});setForeground(null)}} onNotice={message=>window.notices.push(message)} onClose={dismiss} onPanelFocus={()=>setForeground('git')} nextTabSignal={next} previousTabSignal={previous} closeTabSignal={close}/>
+      <GitPanel visible={open} initialState={git} workspacePath={workspacePath} onChange={saveGit} onOpenWorktree={async path=>{window.openedWorktree=path}} navigation={{view:screen,onChange:setScreen,back:backToGitList}} onOpenDiff={target=>{window.openedDiff=target;editor.openFile(gitDiffTabPath(target),{preview:false,forceNewTab:true});setForeground(null)}} onNotice={message=>window.notices.push(message)} onClose={dismiss} onPanelFocus={()=>setForeground('git')} nextTabSignal={next} previousTabSignal={previous} closeTabSignal={close}/>
     </DockWorkspace>
   </div>
 }
@@ -1053,7 +1054,26 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.equal(await page.evaluate('window.openedDiff.source.kind'), 'commit')
     await back()
     await page.waitForFunction("window.fixture.screen.kind === 'commit'")
+    // Reopen Git with the detail still active and a different panel as the last visit.
+    await pick('편집기 보기')
+    await page.locator('[data-git-diff-editor]').waitFor()
+    await pick('Git 열기')
+    await page.getByRole('button', { name: '뒤로 가기', exact: true }).waitFor()
     await pick('뒤로 가기')
+    assert.equal(await page.evaluate('window.fixture.screen.kind'), 'graph')
+    await historyRegion.waitFor()
+    await changes.waitFor()
+    await back()
+    await page.locator('[data-git-diff-editor]').waitFor()
+
+    // A direct list-to-detail visit also leaves the previous panel reachable with browser Back.
+    await pick('Git 열기')
+    await history.locator('[data-git-commit]').first().click()
+    await pick('뒤로 가기')
+    await changes.waitFor()
+    await back()
+    await page.locator('[data-git-diff-editor]').waitFor()
+    await pick('Git 열기')
     await changes.waitFor()
     graphBranchMode = true
     await page.setViewportSize({ width: 1440, height: 900 })

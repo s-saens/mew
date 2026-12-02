@@ -8,7 +8,7 @@ updated: "2026-12-01"
 status_hash: "ad2d450aae96362a9d082f3989ccd04643632b17559700c16044ef32ca54d690"
 files: ["src/components/GitWorkbench.tsx", "src/components/git-changes-drawer.tsx", "src/utils/git-graph.ts", "src/utils/git-graph-branches.ts", "src/components/git-diff-editor.tsx", "src/components/git-changes-menu.tsx", "src/utils/git-diff-tabs.ts", "src/components/git-branch-picker.tsx", "src/components/git-panel.tsx", "src/components/github-account.tsx", "server/github-auth.ts", "server/github-auth-routes.ts", "src/components/git-ai-commit-dialog.tsx", "server/gitWorkbench.ts", "server/git-ai-commit.ts", "server/git-commit-analysis.ts", "server/git-commit-packets.ts", "server/git-diff-codec.ts", "server/git-change-intent.ts", "server/git-change-intent-cli.ts", "server/git-ai-commit-runner.ts", "server/git-ai-commit-routes.ts"]
 commits: []
-description: "The current project's resizable Changes drawer over commit history, commit graph and diffs, branch and worktree operations, and Pull/Push. Defines selected-file commits and discard, plus AI work-unit analysis, review, and JSON recovery."
+description: "The current project's Changes drawer, commit history and detail navigation, diffs, branch and worktree operations, and Pull/Push. Defines selected-file commits and discard, plus AI work-unit analysis, review, and JSON recovery."
 상위파일:
   - "MOC.md"
   - "_git-history.md"
@@ -51,7 +51,7 @@ description: "The current project's resizable Changes drawer over commit history
 
 - Double-clicking a changed file, clicking its right chevron, or pressing Enter on its file button opens the diff in a **read-only tab in the editor panel**. The Git panel's list, search, selection, draft, and scroll position are preserved. Reopening the same repository, file, and diff source activates the same tab in the current editor pane, distinct from regular file tabs and diffs from other commits. File diffs in past commit details also appear in editor tabs.
 - The diff header displays the filename in small text, and its document icon opens the current file in a separate editor tab. The open button is disabled for deleted files.
-- Opening a diff on mobile brings the editor to the front while preserving the Git list or commit details. Going back returns to the previous Git screen. The Back button in Git commit details and priority dismissal of open popups use the existing navigation history.
+- Opening a diff on mobile brings the editor to the front while preserving the Git list or commit details. Browser Back dismisses any open popup first, then returns to the previous Git screen. The Back button in commit details returns directly to Commit History and Changes, including after switching away from Git and reopening it.
 - On the initial load, only uncommitted changed files whose current contents match the save record for the current IP are selected by default.
 - Put Discard Selected Changes left of Commit; disable it with no selection or during processing. Confirmation lists files, irreversibility, and new-file deletion. Only after confirmation, restore selected staged/unstaged changes to HEAD and delete selected new files. Preserve unselected changes and the commit draft.
 #### Commit and branch actions
@@ -99,7 +99,7 @@ description: "The current project's resizable Changes drawer over commit history
 
 - `src/utils/git-graph.ts` maintains active columns by parent hash. New branches start in empty columns without shifting other branches' columns or colors. Draw lines above the current commit only when an actual preceding connection exists, and draw each passing line only once across the entire row. At merges, connect to the existing parent column and reuse vacated columns. During search, display only dots as before.
 
-- App manages the current Git screen for each root project and connects it to the shared screen registration contract in `useWorkspacePanelDismissals`. `src/utils/git-workbench-navigation.ts` creates screen identifiers for the list, commit hash, and diff source and path. Navigation history stores only restoration callbacks for lightweight screen state, and diff content is reread through existing requests. When history is exhausted or on desktop, retain the existing navigation to the parent level.
+- App registers the current Git screen for each root project with `useWorkspacePanelDismissals`. The commit detail button supplies the list as its parent screen, which keeps Git in front and preserves earlier panel visits. On desktop, the button sets the list view directly. Diffs open in the editor, so mobile history can return the user to the Git screen where the diff was opened.
 
 - Apply colors by status letter in the shared changed-file list in `GitWorkbench.tsx`. Existing theme-specific semantic color tokens preserve type distinctions regardless of light or dark theme or the user's accent color.
 
@@ -198,6 +198,8 @@ The X remains 28×28px with a 14px icon, shared tooltip, accessible name, and di
 
 - 2026-10-06: A total of 13 server, translation, permission, and Git panel Chromium checks passed. Verified preservation of staged changes outside the selection; reverting deletions, renames, new files, and changes before the first commit; rejection of invalid paths, folders, and unselected original paths; workspace and permission blocking; no requests before confirmation; cancellation; Esc; selection retention after failure; and list refresh after success. Desktop/mobile confirmation dialog captures, type checks, targeted lint, UI detector, and document boundary/link checks also passed.
 ## Verification
+
+- 2026-12-02: In isolated Chromium, reopened Git with a commit detail still active and verified that its Back button shows Commit History and Changes. Browser Back then returned to the previous panel. Seven Git panel, browser history, and panel dismissal tests passed. The local build and targeted lint passed with warnings. Wiki descriptions passed, and the link check reported the 37 existing missing targets.
 
 - 2026-10-26: Passed 17 unit/server checks covering branch-ref- and hash-based graph name tracking, merges, column reuse, truncated history, current HEAD queries, and existing Git operations, plus 1 Git panel Chromium checks. Verified graph-line hover tooltips, node-click failures and retries, Enter/Space, no action for the current branch, duplicate-name selection, remote switching, and navigation to worktree projects. Reviewed desktop tooltip and mobile selection-menu captures; type checks, targeted lint (existing warnings), static UI checks, and diff checks also passed. Document description checks passed, but the full link check failed due to 1 missing document link in an existing task. No app build or server application was performed.
 

@@ -38,7 +38,7 @@ export function useWorkspacePanelDismissals(
     show: (panel: MobileForeground) => void
     screens?: Partial<Record<MobileForeground, WorkspaceNavigationScreen>>
   },
-): () => boolean {
+): (parent?: NavigationEntry) => boolean {
   // 패널마다 별도 오버레이를 등록하지 않는다. 화면 z-index와 같은 foreground 하나만 등록해야
   // 모바일 뒤로가기도 사용자가 실제로 보고 있는 창부터 닫힌다. 새 패널은 공통 ID와 등록표에
   // 추가하는 것만으로 이 경로에 자동 합류한다.
@@ -66,16 +66,20 @@ export function useWorkspacePanelDismissals(
     }
   }, [current, navigation?.enabled, navigation?.scope])
 
-  const goBack = () => {
+  const goBack = (parent?: NavigationEntry) => {
     if (!navigation?.enabled || previous.current.scope !== navigation.scope) return false
+    if (parent && parent.panel !== current.panel) return false
     const target = historyRef.current.at(-1)
-    if (!target) return false
-    // Restore both parts in one React update; restoring must not create another visit.
-    previous.current = { scope: navigation.scope, current: target }
-    historyRef.current = historyRef.current.slice(0, -1)
-    setHistory(historyRef.current)
-    target.screen?.restore()
-    navigation.show(target.panel)
+    const destination = parent ?? target
+    if (!destination) return false
+    // A panel's Back button can replace the current screen without leaving the panel.
+    previous.current = { scope: navigation.scope, current: destination }
+    if (target?.panel === destination.panel && target.screen?.key === destination.screen?.key) {
+      historyRef.current = historyRef.current.slice(0, -1)
+      setHistory(historyRef.current)
+    }
+    destination.screen?.restore()
+    if (!parent) navigation.show(destination.panel)
     return true
   }
 

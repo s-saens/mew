@@ -2172,7 +2172,17 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
               }
             }
           }}
-          navigation={{ view: gitView, onChange: changeGitView, back: navigateWorkspaceBack }}
+          navigation={{
+            view: gitView,
+            onChange: changeGitView,
+            back: () => {
+              const list: GitWorkbenchView = { kind: 'graph' }
+              return navigateWorkspaceBack({
+                panel: 'git',
+                screen: { key: gitWorkbenchScreenKey(list), restore: () => changeGitView(list) },
+              })
+            },
+          }}
           onNotice={showToast} onOpenDiff={target => {
             openFile(gitDiffTabPath(target), { preview: false, forceNewTab: true })
             showMobileEditor()
