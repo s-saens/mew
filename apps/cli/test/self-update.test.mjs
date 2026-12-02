@@ -43,7 +43,10 @@ test('supervised launcher self-update stages, swaps host, updates pointer, and r
     const child = new EventEmitter()
     child.connected = true
     child.sent = []
-    child.send = msg => child.sent.push(msg)
+    child.send = msg => {
+      child.sent.push(msg)
+      if (msg?.type === 'shutdown') { child.connected = false; setImmediate(() => child.emit('exit', 0, null)) }
+    }
     child.kill = () => { child.connected = false; setImmediate(() => child.emit('exit', 0, null)) }
     spawned.push({ entry, version: env.MEW_INSTALL_VERSION, supervised: env.MEW_SUPERVISED_UPDATE })
     children.push(child)
@@ -75,7 +78,13 @@ test('supervised launcher self-update stages, swaps host, updates pointer, and r
   assert.deepEqual(prepared, ['0.1.6', '0.2.0'])
   assert.deepEqual(spawned.map(s => s.version), ['0.1.6', '0.2.0'])
   assert.equal(spawned[0].supervised, '1')
-  assert.deepEqual(children[0].sent, [{ type: 'mew-update-result', ok: true, version: '0.2.0', switching: true }])
+  assert.deepEqual(
+    children[0].sent.filter(msg => msg?.type !== 'shutdown'),
+    [{ type: 'mew-update-result', ok: true, version: '0.2.0', switching: true }],
+  )
+  if (process.platform === 'win32') {
+    assert.ok(children[0].sent.some(msg => msg?.type === 'shutdown'))
+  }
   assert.equal((await readCurrentRuntimePointer(cacheDir))?.version, '0.2.0')
   const job = JSON.parse(await fs.readFile(path.join(stateDir, 'update-job.json'), 'utf8'))
   assert.equal(job.state, 'succeeded')
@@ -125,7 +134,9 @@ test('supervised self-update automatically rolls back when the new runtime fails
   const forkImpl = (_entry, _args, { env }) => {
     const child = new EventEmitter()
     child.connected = true
-    child.send = () => {}
+    child.send = msg => {
+      if (msg?.type === 'shutdown') { child.connected = false; setImmediate(() => child.emit('exit', 0, null)) }
+    }
     child.kill = () => { child.connected = false; setImmediate(() => child.emit('exit', 0, null)) }
     const attempt = versions.push(env.MEW_INSTALL_VERSION)
 
