@@ -1,14 +1,13 @@
-import { useId, type ReactNode, type Ref } from 'react'
+import { useId, type ReactNode } from 'react'
 import { GitCommit, PageEdit } from 'iconoir-react'
 import { useUiLocale } from '@mew/ui/i18n'
 import { uiText } from '@mew/ui/i18n-core'
 import type { GitWorkbenchTab } from '../utils/git-workbench-navigation'
 
-export function GitWorkbenchTabs({ active, onChange, changesCount, changesTabRef, loading, history, changes }: {
+export function GitWorkbenchTabs({ active, onChange, changesCount, loading, history, changes }: {
   active: GitWorkbenchTab
   onChange: (tab: GitWorkbenchTab) => void
   changesCount: number
-  changesTabRef: Ref<HTMLButtonElement>
   loading: boolean
   history: ReactNode
   changes: ReactNode
@@ -24,7 +23,7 @@ export function GitWorkbenchTabs({ active, onChange, changesCount, changesTabRef
     <div className="flex shrink-0 items-center border-b border-edge px-2 py-1.5 @min-[400px]:px-3">
       <div role="tablist" aria-label="Git" className="grid w-full grid-cols-2 gap-0.5 rounded-lg border border-edge bg-surface-deep/60 p-0.5">
         {tabs.map(({ key, label, Icon }, index) => (
-          <button key={key} ref={key === 'changes' ? changesTabRef : undefined} type="button" role="tab"
+          <button key={key} type="button" role="tab"
             id={`${id}-${key}-tab`} aria-controls={`${id}-${key}`} aria-selected={active === key} tabIndex={active === key ? 0 : -1}
             onClick={() => onChange(key)}
             onKeyDown={event => {

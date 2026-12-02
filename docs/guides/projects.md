@@ -232,7 +232,7 @@ Open **Git** in the dock or use `Ctrl/Cmd+G`, then record changes in the followi
 
 1. Check whether the current project root is a Git repository. If it is not, right-click a folder and use **Create Git Repository**, or open an existing repository.
 2. Open **Current changes**. Double-click a file to review its diff, and check the boxes for the files you want to commit.
-3. Return to **Commit history**. Enter a title and optional description in the form below the history list. Choose **Send** or press Enter in the title field. Complete [GitHub login](#github-login) if prompted.
+3. In **Current changes**, enter a title and optional description below the file list. Choose **Send** or press Enter in the title field. Complete [GitHub login](#github-login) if prompted.
 4. Check the new commit in **Commit history**. To send it to the remote repository, run **Push** separately.
 
 If changes from multiple tasks are mixed together, use **AI Auto Commit** via the robot icon to split the selected files into commits by task. Autosave only saves files and is separate from Git commits and Push.
@@ -243,7 +243,7 @@ Use the **Discard Selected Changes** icon on **Current changes** to discard chan
 
 Touch or hold the mouse button in a changed file's checkbox area and drag up or down: starting on an unselected file selects every file you pass over, while starting on a checked file deselects them all. A single tap or click toggles that file's selection. Holding near the top or bottom edge of the list while dragging automatically scrolls and continues selecting or deselecting; releasing stops it.
 
-The form stays visible below the history list. Its file count opens **Current changes** so you can review the selection. Send is available when you enter a title and check at least one file. A successful commit clears the draft. A failure or canceled login keeps it.
+The form stays visible as you scroll through changed files. The toolbar shows how many files you have checked. Send is available when you enter a title and check at least one file. A successful commit clears the draft. A failure or canceled login keeps it.
 
 Use **Git** in the dock or `Ctrl/Cmd+G` to directly open or collapse the Git panel for the current project root. For a subproject, switch to that project before opening Git. There is no Documents or nested repository selector and no New Repository Tab button. If the current root itself has no Git repository, an empty state is shown; parent or child repositories are not opened in its place.
 

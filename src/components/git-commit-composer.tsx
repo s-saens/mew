@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
-import { NavArrowRight, SendDiagonal } from 'iconoir-react'
+import { SendDiagonal } from 'iconoir-react'
 import { HoverTipLayer } from '@mew/ui'
 import { useUiLocale } from '@mew/ui/i18n'
 import { uiText } from '@mew/ui/i18n-core'
 
-export function GitCommitComposer({ title, description, selectedCount, busy, committing, onTitleChange, onDescriptionChange, onShowChanges, onSubmit }: {
+export function GitCommitComposer({ title, description, selectedCount, busy, committing, onTitleChange, onDescriptionChange, onSubmit }: {
   title: string
   description: string
   selectedCount: number
@@ -12,7 +12,6 @@ export function GitCommitComposer({ title, description, selectedCount, busy, com
   committing: boolean
   onTitleChange: (value: string) => void
   onDescriptionChange: (value: string) => void
-  onShowChanges: () => void
   onSubmit: () => void
 }) {
   useUiLocale()
@@ -76,11 +75,6 @@ export function GitCommitComposer({ title, description, selectedCount, busy, com
         <input value={title} disabled={busy} onChange={event => onTitleChange(event.target.value)} maxLength={500}
           placeholder={uiText('커밋 제목')} aria-label={uiText('커밋 제목')}
           className="h-8 min-w-0 flex-1 rounded-md border border-edge bg-surface px-2 text-sm text-ink outline-none placeholder:text-ink-muted focus:border-accent" />
-        <button type="button" onClick={onShowChanges} data-tip={uiText('현재 변경사항')}
-          className="flex h-8 shrink-0 cursor-pointer items-center gap-0.5 rounded-md px-1.5 text-[11px] whitespace-nowrap tabular-nums text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
-          {uiText('{count}개 선택', { count: selectedCount })}
-          <NavArrowRight width={12} height={12} aria-hidden="true" />
-        </button>
         <button type="submit" disabled={busy || !title.trim() || selectedCount === 0} aria-label={sendLabel} data-tip={sendLabel}
           className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md bg-accent text-ink-on-accent hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-40">
           <SendDiagonal width={15} height={15} aria-hidden="true" />

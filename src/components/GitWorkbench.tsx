@@ -242,7 +242,6 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
   const view = navigation?.view ?? localView
   const setView = navigation?.onChange ?? setLocalView
   const isListView = view.kind === 'graph' || view.kind === 'changes'
-  const changesTabRef = useRef<HTMLButtonElement>(null)
   const [detail, setDetail] = useState<GitCommitDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [detailLoading, setDetailLoading] = useState(false)
@@ -619,7 +618,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
           </div>
         ) : (
           <GitWorkbenchTabs key={`${project}:${repositoryPath}`} active={view.kind === 'changes' ? 'changes' : 'graph'}
-            onChange={switchTab} changesCount={workingTree.files.length} changesTabRef={changesTabRef} loading={loading}
+            onChange={switchTab} changesCount={workingTree.files.length} loading={loading}
             history={<>
               <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-edge px-2 text-[11px] @min-[400px]:px-3">
                 <HoverTipLayer className="flex h-7 min-w-0 flex-1 items-center gap-1 rounded border border-edge bg-surface-deep px-1.5 text-ink-muted focus-within:border-accent focus-within:ring-1 focus-within:ring-accent/20">
@@ -644,36 +643,30 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
                 {!!info.ahead && <span className="shrink-0 text-ink-muted">↑{info.ahead}</span>}
                 {!!info.behind && <span className="shrink-0 text-ink-muted">↓{info.behind}</span>}
               </div>
-              <div className="flex min-h-0 flex-1 flex-col">
-                <div className="min-h-0 flex-1 overflow-auto overscroll-contain" data-git-scroll="history">
-                  <HoverTipLayer>
-                    {commits.length === 0 ? (
-                      <div className="p-5 text-center text-xs text-ink-muted">{uiText("아직 커밋이 없습니다")}</div>
-                    ) : filteredCommits.length === 0 ? (
-                      <div role="status" className="p-5 text-center text-xs text-ink-muted">{uiText("검색 결과가 없습니다")}</div>
-                    ) : filteredCommits.map((entry) => (
-                      <div key={entry.hash} className="flex w-full items-center gap-2 pr-2 text-left text-[13px] hover:bg-surface-hover" style={{ height: ROW_HEIGHT, minWidth: graphWidth + 220 }}>
-                        <GraphCell row={graph.rows[commitIndices.get(entry.hash)!]} targets={graphTargets[commitIndices.get(entry.hash)!]} width={graphWidth} isolated={!!historyQuery.trim()} disabled={busy || loading || aiOpen || !info.workspace} onSelect={selectGraphBranch} />
-                        <button data-git-commit type="button"
-                          onClick={() => setView({ kind: 'commit', hash: entry.hash })}
-                          onContextMenu={(event) => { event.preventDefault(); setMenu({ commit: entry, x: event.clientX, y: event.clientY }) }}
-                          title={`${entry.subject}\n${entry.author} · ${shortDate(entry.date)} · ${entry.hash}${entry.refs.length ? `\n${entry.refs.join(', ')}` : ''}`}
-                          className="flex h-full min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-accent"
-                        >
-                          <span className="min-w-16 flex-1 truncate text-ink">{entry.subject}</span>
-                          {entry.refs.length > 0 && <span className="hidden max-w-24 shrink-0 truncate rounded bg-surface-deep px-1 text-[11px] text-accent @min-[480px]:inline">{entry.refs[0].replace(/^HEAD -> /, '')}{entry.refs.length > 1 ? ` +${entry.refs.length - 1}` : ''}</span>}
-                          <time dateTime={entry.date} className="shrink-0 whitespace-nowrap text-[12px] tabular-nums text-ink-secondary">{relativeCommitTime(entry.date, now)}</time>
-                          <span className="shrink-0 font-mono text-[12px] text-ink-secondary">{entry.hash.slice(0, 7)}</span>
-                          <span className="max-w-12 shrink-0 truncate text-[12px] text-ink-secondary @min-[480px]:max-w-20">{entry.author}</span>
-                        </button>
-                      </div>
-                    ))}
-                  </HoverTipLayer>
-                </div>
-                <GitCommitComposer title={commitTitle} description={commitDescription} selectedCount={selectedFiles.size}
-                  busy={busy} committing={committing} onTitleChange={setCommitTitle} onDescriptionChange={setCommitDescription}
-                  onShowChanges={() => { switchTab('changes'); changesTabRef.current?.focus() }}
-                  onSubmit={() => { void commit() }} />
+              <div className="min-h-0 flex-1 overflow-auto overscroll-contain" data-git-scroll="history">
+                <HoverTipLayer>
+                  {commits.length === 0 ? (
+                    <div className="p-5 text-center text-xs text-ink-muted">{uiText("아직 커밋이 없습니다")}</div>
+                  ) : filteredCommits.length === 0 ? (
+                    <div role="status" className="p-5 text-center text-xs text-ink-muted">{uiText("검색 결과가 없습니다")}</div>
+                  ) : filteredCommits.map((entry) => (
+                    <div key={entry.hash} className="flex w-full items-center gap-2 pr-2 text-left text-[13px] hover:bg-surface-hover" style={{ height: ROW_HEIGHT, minWidth: graphWidth + 220 }}>
+                      <GraphCell row={graph.rows[commitIndices.get(entry.hash)!]} targets={graphTargets[commitIndices.get(entry.hash)!]} width={graphWidth} isolated={!!historyQuery.trim()} disabled={busy || loading || aiOpen || !info.workspace} onSelect={selectGraphBranch} />
+                      <button data-git-commit type="button"
+                        onClick={() => setView({ kind: 'commit', hash: entry.hash })}
+                        onContextMenu={(event) => { event.preventDefault(); setMenu({ commit: entry, x: event.clientX, y: event.clientY }) }}
+                        title={`${entry.subject}\n${entry.author} · ${shortDate(entry.date)} · ${entry.hash}${entry.refs.length ? `\n${entry.refs.join(', ')}` : ''}`}
+                        className="flex h-full min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-accent"
+                      >
+                        <span className="min-w-16 flex-1 truncate text-ink">{entry.subject}</span>
+                        {entry.refs.length > 0 && <span className="hidden max-w-24 shrink-0 truncate rounded bg-surface-deep px-1 text-[11px] text-accent @min-[480px]:inline">{entry.refs[0].replace(/^HEAD -> /, '')}{entry.refs.length > 1 ? ` +${entry.refs.length - 1}` : ''}</span>}
+                        <time dateTime={entry.date} className="shrink-0 whitespace-nowrap text-[12px] tabular-nums text-ink-secondary">{relativeCommitTime(entry.date, now)}</time>
+                        <span className="shrink-0 font-mono text-[12px] text-ink-secondary">{entry.hash.slice(0, 7)}</span>
+                        <span className="max-w-12 shrink-0 truncate text-[12px] text-ink-secondary @min-[480px]:max-w-20">{entry.author}</span>
+                      </button>
+                    </div>
+                  ))}
+                </HoverTipLayer>
               </div>
             </>}
             changes={<>
@@ -718,10 +711,15 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
                   </button>
                 </HoverTipLayer>
               </div>
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-git-scroll="changes">
-                {changeQuery.trim() && filteredFiles.length === 0
-                  ? <div role="status" className="px-3 py-5 text-center text-xs text-ink-muted">{uiText("검색 결과가 없습니다.")}</div>
-                  : <ChangedFiles compact files={filteredFiles} highlighted={highlightedFiles} onHighlight={highlightFile} onMenu={showChangesMenu} selected={selectedFiles} disabled={busy} onToggle={path => setSelectedFiles(current => { const next = new Set(current); if (next.has(path)) next.delete(path); else next.add(path); return next })} onOpen={file => openDiff(file, { kind: 'working' })} />}
+              <div className="flex min-h-0 flex-1 flex-col">
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-git-scroll="changes">
+                  {changeQuery.trim() && filteredFiles.length === 0
+                    ? <div role="status" className="px-3 py-5 text-center text-xs text-ink-muted">{uiText("검색 결과가 없습니다.")}</div>
+                    : <ChangedFiles compact files={filteredFiles} highlighted={highlightedFiles} onHighlight={highlightFile} onMenu={showChangesMenu} selected={selectedFiles} disabled={busy} onToggle={path => setSelectedFiles(current => { const next = new Set(current); if (next.has(path)) next.delete(path); else next.add(path); return next })} onOpen={file => openDiff(file, { kind: 'working' })} />}
+                </div>
+                <GitCommitComposer title={commitTitle} description={commitDescription} selectedCount={selectedFiles.size}
+                  busy={busy} committing={committing} onTitleChange={setCommitTitle} onDescriptionChange={setCommitDescription}
+                  onSubmit={() => { void commit() }} />
               </div>
             </>} />
         )}
