@@ -203,7 +203,15 @@ Termux is experimental and full setup has not been verified. When running the so
 
 After setup, run `mew help`, `mew status`, `mew start`, `mew stop`, or `mew logs` from any folder. The installer puts the command in Termux's `$PREFIX/bin`. To replace an expired or exposed link on a running instance, run `mew setup-link`.
 
-If setup reports an HTTP startup failure, check the server log at the path in its error. For a newer version, follow [Running and updating](#running-and-updating). Server-side Chrome and Playwright features are unavailable on native Termux.
+If setup reports that the server process exited (older installers print `kill ESRCH`), read the last startup error in the server log. At the default location, run:
+
+```bash
+tail -n 60 "$HOME/.local/state/mew/mew.log"
+```
+
+If setup prints a different log path, use that path. An HTTP readiness timeout means the process was still running at the last check, but the authentication endpoint had not returned the expected response. Setup prints the private link after this check succeeds.
+
+For a newer version, follow [Running and updating](#running-and-updating). Server-side Chrome and Playwright features are unavailable on native Termux.
 
 ### Finish setup
 

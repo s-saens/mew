@@ -219,7 +219,7 @@ running_pid() {
 
 wait_for_termux_http() {
   if ! "${MEW_NODE:-node}" "$APP/tools/termux-ready.mjs" "$(url)" "$1"; then
-    die "Mew did not answer on $(url). Check $LOG before opening the setup link."
+    die "Read the server startup log with: tail -n 60 $(printf '%q' "$LOG")"
   fi
 }
 

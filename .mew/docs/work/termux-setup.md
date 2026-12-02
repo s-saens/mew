@@ -1,8 +1,8 @@
 ---
 title: "Termux setup prerequisites"
-description: "Records Termux prerequisites, unattended installation, first-owner HTTP readiness, command registration, and verification results."
+description: "Records Termux prerequisites, unattended installation, first-owner HTTP readiness, startup failure diagnostics, command registration, and local verification."
 created: "2026-11-16"
-updated: "2026-11-16"
+updated: "2026-12-02"
 ---
 
 # Termux setup prerequisites
@@ -36,3 +36,9 @@ The [0.1.7 prerelease](https://github.com/s-saens/mew/releases/tag/mew-termux-v0
 The 0.1.8 installer reuses the 0.1.7 source archive and registers `mew` in Termux's command directory after setup succeeds. It preserves existing commands that it does not own and forwards launcher arguments from any working directory.
 
 The [0.1.8 prerelease](https://github.com/s-saens/mew/releases/tag/mew-termux-v0.1.8) installer and source matched the verified files after anonymous download. The build and lint passed. The CLI suite passed 79 tests with one opt-in skip, including command forwarding, failed setup, and preservation of an existing command. The documentation checker reported 39 existing broken links. Command registration has been tested in an isolated fixture. Android device verification remains open.
+
+## Startup failure diagnostics
+
+A local regression test reproduced the reported `kill ESRCH` output by letting a child process exit during the HTTP check. The readiness check now reports process exit separately from a live process that times out, and the launcher prints the command to read the configured log. The [installation guide](../../../docs/guides/getting-started-en.md#termux-on-android) includes the command for existing installations.
+
+All 13 focused readiness, prerequisite, and installer tests passed locally. The build, shell syntax check, and lint passed. The documentation checker validated all wiki descriptions and reported 37 existing broken links. The reported device's startup error still requires its server log. Physical Android verification and release are pending.
