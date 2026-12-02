@@ -8,6 +8,7 @@ import { assertNotServerDataPath, containsServerDataPath } from './paths.ts'
 import { withinPath } from './platform/common/paths.ts'
 import { normalizeProjectTabLayout } from '../shared/project-tab-groups.ts'
 import { readProjectIcon } from './projectIcons.ts'
+import { initializeNewProjectEditorTabs } from './new-project-editor-tabs.ts'
 import type { StoredRootProjects } from './userUiState.ts'
 
 export class ProjectRegistryError extends Error {
@@ -359,6 +360,7 @@ export class ProjectRegistry {
       const key = accountKey(account), mine = state.myProjects[key] ?? { paths: [], icons: {} }
       if (!mine.paths.includes(project.path)) mine.paths.push(project.path)
       state.myProjects[key] = mine
+      initializeNewProjectEditorTabs(path.join(path.dirname(this.file), 'user-ui-state.json'), key, project.path)
       this.write(state)
       return { ...project, inManagedRoot: this.isInManagedRoot(project.path), mine: true, icon: null }
     } catch (error) {

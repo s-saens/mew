@@ -14,7 +14,8 @@ import { externalAbsolutePath, externalTabPath, isExternalTabPath } from '../uti
 import { afterFirstPaint, markFileOpen, startFileOpen, type FileOpenTrace } from '../utils/fileOpenPerformance'
 import { gitDiffTarget } from '../utils/git-diff-tabs'
 import { isGitTabPath } from '../utils/gitTabs'
-import { recoverLegacyEditorTabs } from '../utils/legacy-editor-tab-recovery.ts'
+import { ApiResponseError } from '../api/response.ts'
+import { findMissingEditorFiles, recoverLegacyEditorTabs } from '../utils/legacy-editor-tab-recovery.ts'
 import { editorFile, mergeEditorTabs } from '../utils/editor-files'
 import { canOpenEditorFile } from '../utils/editor-open-policy.ts'
 import { uiText } from '@mew/ui/i18n-core'
@@ -58,6 +59,8 @@ export type Tab = {
   revalidating?: boolean
   /** 세션 복원 때는 탭 껍데기만 먼저 세운다. 선택되는 순간 기존 파일 로드 경로로 본문을 받는다. */
   deferredLoad?: boolean
+  /** Only saved-session shells qualify for missing-file recovery. */
+  restoredFromSession?: boolean
   /** DevTools 성능 mark를 잇는 일시 id — 탭 복원 저장에는 넣지 않는다. */
   openTrace?: FileOpenTrace
   /** 큰 plain 파일의 목표 줄 주변만 받은 읽기 전용 상태. 전체 본문이 오면 즉시 제거한다. */
@@ -366,6 +369,40 @@ export function useTabs(
     [patch],
   )
 
+  const recoveryScope = useRef<AbortController | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    recoveryScope.current = controller
+    return () => controller.abort()
+  }, [sessionKey])
+
+  // A different browser can inherit the copied ledger without the old localStorage keys.
+  const repairFailedRestore = useCallback(async (p: string, failed: Tab, isCurrent: () => boolean) => {
+    const signal = recoveryScope.current?.signal
+    if (!signal || !workspaceScope || workspaceScope !== presentationScope) return false
+    const candidates = stateOf(p).panes.flatMap(pane => pane.tabs).filter(tab =>
+      tab.documentId === failed.documentId || (tab.restoredFromSession && tab.deferredLoad))
+    const paths = [...new Set(candidates.map(tab => tab.path))]
+    const missing = await findMissingEditorFiles(paths, p, { workspacePath: workspaceScope, projectPath: presentationScope }, mewFetch, signal)
+    if (signal.aborted || !isCurrent()) return true
+    if (!missing.has(failed.path)) return false
+    const missingDocuments = new Map(candidates.filter(tab => missing.has(tab.path)).map(tab => [tab.documentId, tab.path]))
+    patch(p, current => {
+      if (signal.aborted || !isCurrent()) return current
+      return { ...current, panes: current.panes.map(pane => {
+        const tabs = pane.tabs.filter(tab => {
+          const stillRestoring = tab.deferredLoad || tab.revalidating
+          const hasDraft = tab.content !== tab.savedContent || tab.status === 'saving'
+          return !stillRestoring || hasDraft || missingDocuments.get(tab.documentId) !== tab.path
+        })
+        if (tabs.length === pane.tabs.length) return pane
+        const active = activePaneTab(pane)
+        return activatePaneTab({ ...pane, tabs }, active && tabs.includes(active) ? active : mostRecentTab(pane, tabs))
+      }) }
+    })
+    return true
+  }, [workspaceScope, presentationScope, mewFetch, patch])
+
   const openFileIn = useCallback(
     // forceNewTab: 이미 열려 있지 않은 문서라도 미리보기 탭 자리를 재사용하지 않고 항상 새 탭으로 연다
     // (에디터 안에서 Ctrl+클릭으로 내부 링크를 열 때 — 사이드바 클릭의 미리보기 재사용 동작과는 별개)
@@ -493,8 +530,11 @@ export function useTabs(
             }
           })
       }
-      const handleOpenError = (err: unknown) => {
+      const handleOpenError = async (err: unknown) => {
         if (!isCurrentWorkspace()) return
+        if (existing?.restoredFromSession && existing.deferredLoad && err instanceof ApiResponseError && err.status === 404 && !external) {
+          if (await repairFailedRestore(p, existing, isCurrentWorkspace) || !isCurrentWorkspace()) return
+        }
         // 열 수 없는 파일(게스트 권한 밖 등)은 빈 탭만 남아 "아무 일도 안 일어난" 것처럼 보인다 — 이유를 띄운다
         if (!external) dropCachedFile(p, path)
         mapTabsAtPath(p, path, tab => ({ ...tab, content: '', savedContent: '', committedContent: '', editable: false, loading: false, revalidating: false, status: 'error', statusMessage: err instanceof Error ? err.message : String(err), anchorPreview: undefined }))
@@ -507,7 +547,7 @@ export function useTabs(
           .then(response => {
             if (!response.ok) {
               if (response.status === 401) window.dispatchEvent(new Event('mew:auth-expired'))
-              throw new Error(response.statusText || `HTTP ${response.status}`)
+              throw new ApiResponseError(response.statusText || `HTTP ${response.status}`, response.status)
             }
             if (!isCurrentWorkspace()) return
             mapTabsAtPath(p, path, tab => ({ ...tab, content: '', savedContent: '', committedContent: '', editable: false, loading: false, revalidating: false, status: 'idle', statusMessage: undefined }))
@@ -593,7 +633,7 @@ export function useTabs(
         })
       }
     },
-    [patchPane, mapTabsAtPath, trackRefresh, getCachedFile, putCachedFile, dropCachedFile, mewFetch, externalRawUrl, rawUrl, loadCachedFile, fetchFileAnchorPreview, fetchFile, fetchExternalFile, fetchRules],
+    [repairFailedRestore, patchPane, mapTabsAtPath, trackRefresh, getCachedFile, putCachedFile, dropCachedFile, mewFetch, externalRawUrl, rawUrl, loadCachedFile, fetchFileAnchorPreview, fetchFile, fetchExternalFile, fetchRules],
   )
 
   const openFile = useCallback(
@@ -693,7 +733,7 @@ export function useTabs(
             const supported = canOpenEditorFile(tab.path)
             const cached = !supported || isExternalTabPath(tab.path) || gitDiffTarget(tab.path) ? undefined : getCachedFile(project, tab.path)
             return {
-              ...blankTab(), ...tab, editable: supported && !gitDiffTarget(tab.path) && !!mediaKind(tab.path), deferredLoad: true, loading: !cached && !gitDiffTarget(tab.path) && (!supported || !mediaKind(tab.path)), revalidating: !gitDiffTarget(tab.path) && (!supported || !mediaKind(tab.path)),
+              ...blankTab(), ...tab, restoredFromSession: true, editable: supported && !gitDiffTarget(tab.path) && !!mediaKind(tab.path), deferredLoad: true, loading: !cached && !gitDiffTarget(tab.path) && (!supported || !mediaKind(tab.path)), revalidating: !gitDiffTarget(tab.path) && (!supported || !mediaKind(tab.path)),
               ...(cached ? { content: cached.content, savedContent: cached.content, committedContent: cached.content } : {}),
             }
           }),

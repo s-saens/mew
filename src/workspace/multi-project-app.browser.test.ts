@@ -412,6 +412,54 @@ test('creating a project from the board opens an empty editor despite legacy bro
   assert.deepEqual(errors, [])
 })
 
+test('mobile restores an empty editor after a copied four-tab ledger fails to open on a fresh browser', { timeout: 30_000 }, async t => {
+  const browser = await connectTestBrowser()
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  const { errors } = await installApp(page, await bundleOnce(), ['/alpha'])
+  const paths = ['plans/old.md', 'mew:file:docs/one.md', 'mew:file:docs/two.md', 'mew:file:docs/three.md']
+  let saved = { unifiedScopes: true, focusedPaneId: 'main', layout: { kind: 'leaf', pane: 'main' },
+    panes: [{ id: 'main', activePath: paths[0], tabs: paths.map(path => ({ path, preview: false, viewMode: 'plain' })) }] }
+  let revision = 1
+  const reads: string[] = []
+  await page.route('**/api/user-ui/editor-tabs*', route => {
+    if (route.request().method() === 'PUT') {
+      const body = route.request().postDataJSON()
+      assert.equal(body.workspacePath, '/alpha')
+      saved = body.state
+      revision++
+    }
+    return route.fulfill({ json: { state: { '.workspace': saved }, revision } })
+  })
+  await page.route('**/api/file?**', route => {
+    reads.push(new URL(route.request().url()).searchParams.get('path')!)
+    return route.fulfill({ status: 404, json: { error: 'Not found' } })
+  })
+  await page.route('**/api/raw?**', route => {
+    assert.equal(route.request().method(), 'HEAD')
+    assert.equal(new URL(route.request().url()).searchParams.get('mewWorkspacePath'), '/alpha')
+    return route.fulfill({ status: 404 })
+  })
+
+  await Promise.all([
+    page.waitForResponse(response => response.request().method() === 'PUT' && response.url().includes('/api/user-ui/editor-tabs')
+      && response.request().postDataJSON().state.panes[0].tabs.length === 0),
+    page.goto(origin),
+  ])
+  const editor = page.locator('[data-test-editor-root="/alpha"]')
+  await editor.waitFor({ state: 'attached' })
+  assert.equal(await editor.locator('textarea').count(), 0)
+  await Promise.all([
+    page.waitForResponse(response => response.url().includes('/api/user-ui/editor-tabs')),
+    page.reload(),
+  ])
+  await editor.waitFor({ state: 'attached' })
+  await paint(page)
+  assert.equal(await editor.locator('textarea').count(), 0)
+  assert.deepEqual(reads, ['plans/old.md'])
+  assert.deepEqual(errors, [])
+})
+
 test('adding a project opens a panel-scoped picker and handles cancellation and duplicate selection', { timeout: 45_000 }, async t => {
   const fixture = await bundleOnce(), browser = await connectTestBrowser()
   t.after(() => browser.close())

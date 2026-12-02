@@ -1,6 +1,6 @@
 ---
 title: "Real-time account tab synchronization"
-description: "Records the November 4 implementation of account-shared editor, agent, and terminal tabs, migration, concurrency safeguards, and the December fix for other projects inheriting legacy editor tabs. Separates automated checks from application to the running server and physical-device validation."
+description: "Records the November 4 implementation of account-shared editor, agent, and terminal tabs, migration, concurrency safeguards, and the December fixes for inherited editor tabs on project creation, path reuse, and restoration on another device. Separates automated checks from application to the running server and physical-device validation."
 created: "2026-11-04"
 updated: "2026-12-02"
 ---
@@ -29,3 +29,9 @@ A browser fixture reproduced the problem by seeding an old Documents tab, openin
 All 11 multi-project browser tests passed, including creation and reload with a copied legacy tab. The account and workspace suites passed 45 checks. Another 21 checks covered tab recovery, synchronization, and cache behavior. An isolated HTTP fixture confirmed that the same Documents path returns 200 in its owning project and 404 in the new project. The wider editor-pane fixture timed out waiting for the mobile HTML preview link. Running that fixture on commit `1e50a96` also failed, during its unsupported-file checks.
 
 The project build passed locally, as did lint with warnings. Documentation validation accepted 812 descriptions and reported 37 existing broken links outside the changed documents. Verification used temporary data and browser fixtures. Deployment was off.
+
+## Cross-device recovery and reused project paths — 2026-12-02
+
+A phone-sized browser fixture opened a project with a saved four-tab list and no legacy browser history. Loading its active Markdown file returned 404. The editor checked the remaining saved paths, persisted an empty list, and reloaded without requesting the missing files again. Two-device tests also covered mixed results, files opened during repair, and direct attempts to open a missing file. Registry tests covered creating and cloning at a reused directory and linking an existing directory. The [editor tab contract](../development/account-tabs.md#editor-tabs) defines both initialization and recovery.
+
+The focused registry, editor, synchronization, and browser suites passed 98 checks. Direct project creation and desktop project switching also passed. The linked-worktree UI fixture timed out selecting the worktree as a separate project, at the same step on the pre-change commit `4c788a2`. The build passed its TypeScript and Vite steps. Lint completed with warnings. Documentation validation found 38 link issues outside these changes and accepted all wiki descriptions. Verification used local fixtures and a mobile viewport. Deployment was off.

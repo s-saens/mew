@@ -1,6 +1,6 @@
 ---
 title: "App Startup, Server Architecture, and State Files"
-description: "Server and CLI entry points, state-file ownership, shared project catalogs, immediate snapshots, managed creation on `main`, cloning, asynchronous nested discovery, and per-account active roots. Defines personal shortcuts, external project registration removal, managed project deletion and watcher cleanup, protected paths, browser startup ownership, and legacy account selection alongside explicit workspace sessions."
+description: "Server and CLI entry points, state-file ownership, shared project catalogs, immediate snapshots, managed creation on `main`, editor initialization for created and cloned projects, asynchronous nested discovery, and per-account active roots. Defines personal shortcuts, external project registration removal, managed project deletion and watcher cleanup, protected paths, browser startup ownership, and legacy account selection alongside explicit workspace sessions."
 updated: "2026-12-02"
 상위파일:
   - "MOC.md"
@@ -124,6 +124,8 @@ When YAML is missing, its first read migrates all accounts' `rootProjects` from 
 Managed names are validated as one safe directory component: no traversal, separators, leading dot, control characters, reserved filename characters/names, or trailing dot/space. Existing directories are rejected with 409 instead of reused or overwritten. Every newly created empty project gets an empty `.mew/wiki/` directory, which existing Documents detection selects by default. Keeping that location inside `.mew/` avoids creating a separate root `docs/` on first access. When Git is enabled, Mew initializes the repository on `main` and writes a `.gitignore` that excludes `.mew/temp/`. Linking requires an existing canonical directory and deduplicates symbolic-link aliases. Both flows preserve server-data path restrictions. If an explicitly configured data root is an ancestor of `~/.mew/projects`, general file operations allow the managed-project subtree while continuing to block instance metadata and symbolic-link escapes. Arbitrary server folder creation and Git operations retain their existing role and feature checks.
 
 Managed cloning derives the destination name from the repository basename, rejects an existing destination with 409, and cleans up partial files on failure before registration. It preserves the repository’s files instead of adding initialization files. [Git connections](git-connections.md#managed-project-cloning-and-repository-listing) owns provider, credential, and transport restrictions; [ADR 0124](../decisions/0124-managed-clone-and-project-discovery.md) records the choice.
+
+Before publishing a managed creation or clone, the registry initializes the [project’s editor tabs](account-tabs.md#editor-tabs). Linking an existing directory retains its tab history.
 
 The project selection panel uses `ProjectAddInline` for name-only creation, cloning, and linking existing folders. Empty personal lists show this panel without mounting project tools or the Dock. Creating a project registers, pins, and opens it. [Project selection](../features/projects-files-search/opening-projects-tabs-and-groups.md) and [ADR 0232](../decisions/0232-managed-project-creation.md) describe the flow and its rationale.
 

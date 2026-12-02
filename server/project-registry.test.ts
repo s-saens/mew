@@ -30,6 +30,40 @@ test('fresh installations have no projects or implicit default root', () => {
   assert.equal(store.readMine('new@example.test'), null)
 })
 
+test('a managed create or clone starts with an empty editor even when a project path is reused', async () => {
+  const store = fixture(), owner = 'owner@example.test', member = 'member@example.test'
+  const target = path.join(store.managedRoot, 'example'), other = path.join(store.managedRoot, 'other')
+  const file = path.join(path.dirname(store.file), 'user-ui-state.json')
+  const old = { state: { '.workspace': { tabs: [{ path: 'old.md', preview: false }] } }, revision: 5 }
+  const legacy = { tabs: { docs: { tabs: [{ path: 'old-document.md', preview: false }] } } }
+  const readTabs = () => JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, {
+    editorTabs: Record<string, { state: { '.workspace': { unifiedScopes: boolean; panes: { tabs: unknown[] }[] } }; revision: number }>
+    workspaceUi?: Record<string, unknown>
+  }>
+  for (const mode of ['create', 'clone']) {
+    fs.writeFileSync(file, JSON.stringify({
+      [owner]: { editorTabs: { [target]: old, [other]: old } },
+      [member]: { workspaceUi: { [target]: legacy } },
+    }))
+    const project = mode === 'create' ? await store.create(owner, 'example', false) : await store.clone(owner, 'example', async () => {})
+    const accounts = readTabs()
+    for (const account of [owner, member]) {
+      const saved = accounts[account].editorTabs[target]
+      assert.deepEqual(saved.state['.workspace'].panes.map(pane => pane.tabs), [[]])
+      assert.equal(saved.state['.workspace'].unifiedScopes, true)
+    }
+    assert.equal(accounts[owner].editorTabs[target].revision, 6)
+    assert.deepEqual(accounts[owner].editorTabs[other], old)
+    assert.deepEqual(accounts[member].workspaceUi?.[target], legacy)
+
+    fs.writeFileSync(file, JSON.stringify({ [owner]: { editorTabs: { [target]: old } } }))
+    store.link(owner, project.path)
+    await assert.rejects(store.create(owner, 'example'), ProjectRegistryError)
+    assert.deepEqual(readTabs()[owner].editorTabs[target], old, 'linking or a failed creation preserves open tabs')
+    store.delete(project.path)
+  }
+})
+
 test('migrates every account shortcut and active legacy root into the shared YAML ledger', () => {
   const store = fixture(), first = path.join(temporary, 'legacy-a'), second = path.join(temporary, 'legacy-b')
   const legacy = {

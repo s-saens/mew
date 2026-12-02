@@ -117,6 +117,8 @@ window.renderDevices();`
         }
         const path = url.searchParams.get('path')!
         fileReads.push(path)
+        if (missing.has(path)) return response({ error: 'Not found' }, 404)
+        if (denied.has(path)) return response({ error: 'Forbidden' }, 403)
         return response({ path, content: disk.get(path) ?? `Body ${path}`, editable: true })
       }
       return response([])
@@ -193,6 +195,7 @@ window.renderDevices();`
       f.hydration.resolve(); await f.ready()
       await until(() => f.a().activeTab?.revalidating === false || f.a().activeTab?.revalidating === undefined, 'Initial file should validate')
       assert.deepEqual(Array.from(f.a().tabs, tab => tab.path), ['server.md']); assert.deepEqual(Array.from(f.b().tabs, tab => tab.path), ['server.md'])
+      assert.deepEqual(f.rawChecks, [], 'Healthy restored text files need no additional metadata probes')
       assert.deepEqual(f.writes, [], 'Server restoration cannot echo a PUT')
       await f.a().openFile('new.md', { preview: false, forceNewTab: true })
       await until(() => f.b().activePath === 'new.md', 'Opening a file should update the other device')
@@ -267,6 +270,60 @@ window.renderDevices();`
       assert.deepEqual(Array.from(f.a().tabs, tab => tab.path), ['keep.md'])
       assert.deepEqual(f.remote?.['.workspace'].panes[0].tabs.map(tab => tab.path), ['keep.md'])
       assert.ok(!f.fileReads.includes('gone.md'), 'The missing file body is never restored')
+    } finally { await f.close() }
+  })
+
+  await t.test('a missing restored file repairs the account list on a browser with no legacy tab history', async () => {
+    const copied = { ...stored(['old-plan.md', 'mew:file:docs/old-notes.md', 'keep.md', 'private.md'], 'old-plan.md'), unifiedScopes: true }
+    const f = await fixture({ '.workspace': copied }, {
+      project: '.workspace', browserTabs: {}, holdHydration: true, holdValidation: true,
+    })
+    try {
+      f.missing.add('old-plan.md')
+      f.missing.add('old-notes.md')
+      f.denied.add('private.md')
+      f.hydration.resolve()
+      await until(() => f.rawChecks.some(check => check.path === 'old-notes.md'), 'A restored 404 should check the other saved paths')
+      assert.ok(f.fileReads.includes('old-plan.md'), 'The active file starts the repair')
+      assert.ok(!f.fileReads.includes('old-notes.md'), 'Recovery does not fetch inactive file bodies')
+      await f.a().openFile('opened.md', { preview: false })
+      await until(() => f.a().activeTab?.content === 'Body opened.md' && f.b().activePath === 'opened.md', 'A file can open during recovery')
+      f.validation.resolve()
+      const surviving = ['keep.md', 'private.md', 'opened.md']
+      await until(() => f.remote?.['.workspace'].panes[0].tabs.length === surviving.length
+        && f.a().tabs.length === surviving.length && f.b().tabs.length === surviving.length, 'Both devices and the account should retain only surviving tabs')
+      assert.deepEqual(f.remote?.['.workspace'].panes[0].tabs.map(tab => tab.path), surviving)
+      assert.deepEqual(Array.from(f.a().tabs, tab => tab.path), surviving)
+      assert.equal(f.a().activePath, 'opened.md')
+      assert.equal(f.a().activeTab?.content, 'Body opened.md')
+    } finally { await f.close() }
+  })
+
+  await t.test('an explicit open of a missing text file keeps a visible error', async () => {
+    const f = await fixture({ docs: stored([]) }, { browserTabs: {} })
+    try {
+      await f.ready()
+      f.missing.add('typed.md')
+      await f.a().openFile('typed.md', { preview: false })
+      await until(() => f.a().activeTab?.status === 'error' && f.b().activeTab?.status === 'error', 'Both devices show why the explicit open failed')
+      assert.equal(f.a().activePath, 'typed.md')
+      assert.match(f.a().activeTab?.statusMessage ?? '', /Not found/)
+      assert.deepEqual(f.rawChecks, [])
+    } finally { await f.close() }
+  })
+
+  await t.test('a project whose restored files are all missing returns to an empty editor', async () => {
+    const copied = { ...stored(['old-plan.md', 'mew:file:docs/old-notes.md'], 'old-plan.md'), unifiedScopes: true }
+    const f = await fixture({ '.workspace': copied }, { project: '.workspace', browserTabs: {}, holdHydration: true })
+    try {
+      f.missing.add('old-plan.md')
+      f.missing.add('old-notes.md')
+      f.hydration.resolve()
+      await f.ready()
+      await until(() => f.remote?.['.workspace'].panes[0].tabs.length === 0
+        && !f.a().tabs.length && !f.b().tabs.length, 'All missing saved files should close across devices')
+      assert.equal(f.a().activePath, null)
+      assert.equal(f.b().activePath, null)
     } finally { await f.close() }
   })
 
