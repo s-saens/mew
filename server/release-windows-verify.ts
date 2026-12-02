@@ -71,7 +71,7 @@ try {
       })
       process.channel.unref()
     `)}`
-    const child = fork(path.join(source, 'apps/cli/bin/mew.mjs'), ['--native-windows', '--no-open', '--port', '0', '--cache-dir', cache], {
+    const child = fork(path.join(source, 'apps/cli/bin/mew.mjs'), ['--native-windows', '--foreground', '--no-autostart', '--no-open', '--port', '0', '--cache-dir', cache], {
       cwd: workspace, env,
       stdio: ['ignore', 'pipe', 'inherit', 'ipc'], execArgv: ['--import', preload],
     })
@@ -83,4 +83,8 @@ try {
     })
     await verifyHost(child, false)
   }
-} finally { await fs.rm(temporary, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }) }
+} finally {
+  await fs.rm(temporary, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 }).catch(error => {
+    console.warn(`[release-windows-verify] cleanup failed for ${temporary}:`, error)
+  })
+}
