@@ -4565,7 +4565,7 @@ function AgentSessionView({
               aria-keyshortcuts="Control+Alt+M"
               title={!allowTerminal ? uiText("터미널 권한이 필요합니다") : attaching || draftAttachments.length ? uiText("첨부 파일을 제거한 뒤 CLI 모드를 켜세요") : composerCliMode ? uiText("CLI 명령 모드 켜짐 · 입력칸에서 Ctrl+Alt+M으로 전환") : uiText("CLI 명령 모드 · 입력칸에서 Ctrl+Alt+M으로 전환")}
               disabled={cliModeDisabled}
-              className={`flex h-7 w-8 shrink-0 items-center justify-center rounded border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-secondary disabled:opacity-40 ${composerCliMode ? 'border-accent bg-accent text-ink-on-accent' : 'border-transparent text-ink-secondary hover:bg-surface-raised hover:text-ink'}`}>
+              className={`flex h-6 w-8 shrink-0 items-center justify-center rounded border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-secondary disabled:opacity-40 ${composerCliMode ? 'border-accent bg-accent text-ink-on-accent' : 'border-transparent text-ink-secondary hover:bg-surface-raised hover:text-ink'}`}>
               <TerminalIcon width={16} height={16} aria-hidden="true" />
             </button>
             <AgentExecutionToggles value={editingQueued?.settings.execution ?? execution}
@@ -4591,7 +4591,7 @@ function AgentSessionView({
                     .then(() => showDefaultsToast(uiText("저장했습니다.")))
                     .catch((error: unknown) => setErrorDetail({ title: uiText("에이전트 기본값 저장 실패"), detail: String(error) }))
                     .finally(() => setSavingDefaults(false))
-                }} className="flex h-7 w-7 items-center justify-center rounded text-ink-secondary hover:bg-surface-raised hover:text-ink disabled:opacity-40">
+                }} className="flex h-6 w-7 items-center justify-center rounded text-ink-secondary hover:bg-surface-raised hover:text-ink disabled:opacity-40">
                 <SaveGlyph />
               </button>
             </div></HoverTipLayer>

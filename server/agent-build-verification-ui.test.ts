@@ -90,6 +90,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
       const modelControl = page.getByTitle('모델', { exact: true })
       const toolbar = [cliButton, buildButton, deployButton, modelControl]
       const bounds = await Promise.all(toolbar.map(control => control.boundingBox()))
+      for (const control of [...toolbar, page.getByTitle('사고', { exact: true }), page.getByTitle('권한', { exact: true }), page.getByRole('button', { name: '에이전트 기본값 저장' })]) {
+        assert.equal((await control.boundingBox())?.height, 24, 'settings controls share the same height')
+      }
       for (let index = 1; index < bounds.length; index++) {
         const previous = bounds[index - 1]!, current = bounds[index]!
         assert.ok(previous.x + previous.width <= current.x + 1, 'toolbar order is CLI, Build, Deploy, Model without overlap')

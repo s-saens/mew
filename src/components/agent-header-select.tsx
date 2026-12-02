@@ -168,7 +168,7 @@ export function HeaderSelect({
         title={title}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className={`flex w-full min-w-0 items-center gap-1 rounded px-1.5 py-0.5 text-left text-xs hover:bg-surface-raised hover:text-ink ${
+        className={`flex h-6 w-full min-w-0 items-center gap-1 rounded px-1.5 text-left text-xs hover:bg-surface-raised hover:text-ink ${
           open ? 'bg-surface-raised text-ink' : 'bg-surface text-ink-secondary disabled:cursor-default disabled:opacity-70'
         }`}
       >

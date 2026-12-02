@@ -38,7 +38,7 @@ export function AgentExecutionToggles({ value, onChange, disabled = false }: {
               onChange({ ...value, [key]: next })
               showToast(`${label} ${next ? 'on' : 'off'}`)
             }}
-            className={`flex h-7 w-7 items-center justify-center rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40 ${value[key] ? 'bg-accent/15 text-accent hover:bg-accent/25' : 'bg-surface text-ink-muted hover:bg-surface-raised hover:text-ink'}`}>
+            className={`flex h-6 w-7 items-center justify-center rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40 ${value[key] ? 'bg-accent/15 text-accent hover:bg-accent/25' : 'bg-surface text-ink-muted hover:bg-surface-raised hover:text-ink'}`}>
             <Icon width={17} height={17} aria-hidden="true" />
           </button>
         </div>

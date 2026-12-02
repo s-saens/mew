@@ -56,4 +56,6 @@ The composer regression checks CLI → Build → Deploy → Model geometry, shar
 
 ## Application and remaining limits
 
+The composer settings controls now share a 24px height to align the dropdowns and action buttons. The composer UI regression passed at 1100, 390, and 320px in light and dark themes. `npm run build` passed, and `npm run lint` completed with warnings. `npm run check:docs` validated 809 descriptions and reported 37 missing links elsewhere in the repository. This was local verification without deployment or a server lifecycle operation.
+
 No deployment, launcher execution, or server start, stop, or restart is part of this work. Local verification does not establish execution against real provider accounts or production deployment. Build and Deploy are agent instructions; they do not guarantee operation execution or grant permissions.

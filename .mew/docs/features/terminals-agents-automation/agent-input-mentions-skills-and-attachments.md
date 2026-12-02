@@ -8,7 +8,7 @@ updated: "2026-11-30"
 status_hash: "a10e27bcc06cebe98975858548ff907b5953bfbcf197fe2ef971d9294144858f"
 files: ["src/components/AgentPanel.tsx", "src/components/agent-execution-toggles.tsx", "src/hooks/use-agent-execution-options.ts", "shared/agent-execution-options.ts", "src/components/agent-document-tag.tsx", "src/utils/agent-attachments.ts", "src/components/agent-prompt-drafts.tsx", "src/utils/agent-saved-prompts.ts", "src/components/MentionTextarea.tsx", "src/components/agent-composer-input.tsx", "src/components/agent-composer-documents.tsx", "src/components/agent-composer-attachments.tsx", "src/components/agent-media-preview-dialog.tsx", "src/utils/agent-composer-document.ts", "src/components/drawing/DrawingEditor.tsx", "src/utils/clipboard-images.ts", "src/utils/agentInputMentions.ts", "server/skills.ts"]
 commits: []
-description: "Agent input mentions, document reference tags, skills, attachments, media previews, and drawing. Covers per-message Build/Deploy authorization, large-file confirmation and per-file upload progress with PercentIndicator, temporary attachment storage without incidental Git commits, atomic editing, drafts and queues, CLI mode, keyboard submission, and composer controls."
+description: "Agent input mentions, document reference tags, skills, attachments, media previews, and drawing. Covers per-message Build/Deploy authorization, upload progress, temporary attachment storage, drafts and queues, keyboard submission, and aligned composer controls."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -49,6 +49,8 @@ Saved prompts are scoped to the current account, instance, browser, and logical 
 Disable this control while attachments are uploading, a CLI submission is pending, or a queued message is being edited. CLI drafts cannot be loaded without terminal permission. The shared action menu supplies keyboard navigation, Escape/Back and outside dismissal, viewport bounds, and trigger focus restoration; loading a prompt returns focus to the composer. Local verification and application limits are in the [work record](../../work/agent-prompt-drafts.md).
 
 ### Build and Deploy controls
+
+The composer settings row uses a shared 24px height for its dropdowns and action buttons.
 
 Place icon-only **Build** and **Deploy** toggles immediately to the right of the CLI command-mode toggle, before the model selector in the composer settings row. Default to Build on and Deploy off. Use translated accessible names, the shared tooltip, `aria-pressed`, and a translated on/off toast for each change. The selected state must remain distinguishable in the supported themes. Touching either toggle must not open a closed mobile keyboard. If keyboard dismissal left editing focus behind, release that stale focus during pointer-down; preserve editing focus when the keyboard is already open. Desktop and keyboard activation retain their existing behavior.
 
