@@ -185,7 +185,7 @@ export function ProjectAddInline({ basePath, onOpen, onProjectsChanged, onCreate
       className="mew-project-add-trigger inline-flex h-8 w-full items-center justify-center rounded-lg text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
       <Plus width={18} height={18} aria-hidden="true" />
     </button>
-    {expanded && <DialogFrame labelledBy={`${id}-title`} onClose={close} busy={busy} className={`mew-project-add-dialog flex flex-col ${mode ? 'max-w-[26rem]' : 'max-w-[23rem]'}`}>
+    {expanded && <DialogFrame labelledBy={`${id}-title`} onClose={close} busy={busy} className={`mew-project-add-dialog flex flex-col ${mode ? 'max-w-[26rem]' : 'max-w-[19rem]'}`}>
       <HoverTipLayer className="flex min-h-0 flex-col">
       <header className={`mew-project-add-header flex shrink-0 items-center gap-2 border-b border-edge px-3 ${mode ? 'py-2' : 'py-1'}`}>
         {mode ? <button ref={backTrigger} type="button" data-project-add-back aria-label={copy.back} data-tip={copy.back} disabled={busy} onClick={back} className={iconButton}><ArrowLeft width={18} height={18} aria-hidden="true" /></button>
@@ -198,7 +198,7 @@ export function ProjectAddInline({ basePath, onOpen, onProjectsChanged, onCreate
         {choices.map(({ mode: next, Icon }, index) => <button key={next} ref={element => { if (next === 'browse') browseTrigger.current = element; else modeTriggers.current[next] = element }} type="button"
           data-project-add-choice={next} data-dialog-autofocus={index === 0 || undefined} aria-label={copy[next]} disabled={busy || !!created && next !== createdMode}
           onClick={() => next === 'browse' ? setLinkOpen(true) : choose(next)}
-          className="mew-project-add-choice flex min-w-0 flex-col items-center justify-center gap-1 rounded-lg border border-edge bg-surface-raised px-1 py-2 text-center text-ink hover:border-edge-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40">
+          className="mew-project-add-choice flex aspect-square w-full min-w-0 flex-col items-center justify-center gap-1 rounded-lg border border-edge bg-surface-raised p-1 text-center text-ink hover:border-edge-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40">
           <Icon width={23} height={23} aria-hidden="true" className="shrink-0 text-accent" />
           <span className="mew-project-add-choice-label whitespace-nowrap text-xs font-medium leading-4 sm:text-sm">{copy[next]}</span>
         </button>)}

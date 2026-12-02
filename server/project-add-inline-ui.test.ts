@@ -113,14 +113,15 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     const choices = dialog.getByRole('navigation').getByRole('button')
     assert.equal(await choices.count(), 3)
     const chooser = await dialog.boundingBox()
-    assert.ok(chooser && chooser.width <= 368 && chooser.height <= 155, 'the initial chooser stays compact on both desktop and mobile')
+    assert.ok(chooser && chooser.width <= 304 && chooser.height <= 165, 'the initial chooser stays compact on both desktop and mobile')
     let previousTile: Awaited<ReturnType<typeof dialog.boundingBox>> = null
     for (const choice of await choices.all()) {
       const tile = await choice.boundingBox()
       const icon = await choice.locator('svg').boundingBox()
       const label = await choice.locator('.mew-project-add-choice-label').boundingBox()
       assert.ok(tile && icon && label)
-      assert.ok(tile.width >= 44 && tile.height >= 44 && tile.height <= 80, 'tiles keep a usable target with compact padding')
+      assert.ok(Math.abs(tile.width - tile.height) <= 1, 'the whole choice button is square')
+      assert.ok(tile.width >= 44 && tile.height >= 44, 'each choice keeps a usable touch target')
       if (previousTile) {
         const gap = tile.x - previousTile.x - previousTile.width
         assert.ok(Math.abs(tile.y - previousTile.y) <= 1 && gap >= 4 && gap <= 8, 'choices share one closely spaced row')

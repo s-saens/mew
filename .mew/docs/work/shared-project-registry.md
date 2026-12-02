@@ -1,6 +1,6 @@
 ---
 title: "Shared projects and project setup"
-description: "Records shared registry creation, discovery, personal shortcuts, and the November 6 setup and deletion work. Includes the November 7 invisible deletion-error diagnosis and direct four-choice project setup, followed by the compact three-button chooser and the immediate catalog refresh and file-preserving registration removal. Covers permanent deletion of managed projects and the fix for a pending watcher that could recreate a deleted folder."
+description: "Records shared registry creation, discovery, personal shortcuts, and the November 6 setup and deletion work. Includes the November 7 invisible deletion-error diagnosis and direct four-choice project setup, followed by the compact chooser with three square buttons and the immediate catalog refresh and file-preserving registration removal. Covers permanent deletion of managed projects and the fix for a pending watcher that could recreate a deleted folder."
 created: "2026-11-02"
 updated: "2026-12-02"
 ---
@@ -278,3 +278,5 @@ The regression failed before the fix. It now verifies that the folder stays abse
 The large icon backgrounds left wide gaps between actions. The [project-add popup](../development/ui-project-navigation.md#shared-ui-for-adding-projects-and-browsing-server-files) now groups each icon and name in a single button. The chooser’s maximum width fell from 34rem to 23rem.
 
 Six component tests and both Chromium fixtures for project addition and the catalog passed. The fixtures covered desktop, 390px and 320px viewports, light and dark themes, touch targets, and translated labels. The build passed and lint completed with warnings. A separate project-panel fixture stopped before opening the chooser because it expected the heading “Projects” and received “Project selection”. The documentation check validated 811 descriptions and reported 37 broken links outside the edited pages. Verification used local fixtures. Deployment was off.
+
+The three actions now use square buttons, including both icon and label. A 19rem width cap keeps the row compact while accommodating the English labels. Chromium checked each button’s rendered aspect ratio on desktop and mobile. All eight focused tests passed. The build and lint completed with warnings. Documentation validation passed for all 811 descriptions and again reported 37 broken links outside the edited pages. Verification was local.
