@@ -1,7 +1,8 @@
 // /db 노드의 렌더 — 조회·여러 뷰는 useDatabaseView + DatabaseCollection에 있고, 여기선
 // TipTap 노드 속성(dbId/readonly)과 주입된 api를 읽어 넘기고 ProseMirror 상호작용만 격리한다.
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
-import { useState } from 'react'
+import { useContext, useState } from 'react'
+import { EditorReadOnlyContext } from '../editor/editor-readonly-context'
 import { uiText } from '@mew/ui/i18n-core'
 import type { DatabaseOptions } from './Database'
 import type { EditorDbApi } from '../types'
@@ -13,8 +14,9 @@ import { convertDatabaseToTable } from './tableConversion'
 export function DatabaseView(props: NodeViewProps) {
   const dbId = (props.node.attrs.dbId as string | null) ?? null
   const readonly = props.node.attrs.readonly === true // 뷰 전용 참조 노드
+  const documentReadOnly = useContext(EditorReadOnlyContext) ?? !props.editor.isEditable
   const api: EditorDbApi | null = (props.extension.options as DatabaseOptions).api?.db ?? null
-  const ctrl = useDatabaseView(api, dbId, readonly)
+  const ctrl = useDatabaseView(api, dbId, readonly || documentReadOnly)
   const [converting, setConverting] = useState(false), [conversionError, setConversionError] = useState<string | null>(null)
   const convert = async () => {
     const pos = props.getPos()
@@ -35,7 +37,7 @@ export function DatabaseView(props: NodeViewProps) {
         onKeyDown={(e) => e.stopPropagation()}
         onPaste={(e) => e.stopPropagation()}
       >
-        <DatabaseCollection key={dbId} ctrl={ctrl} initialLayout={normalizeDatabaseLayout(props.node.attrs.layout)} onLayoutChange={props.editor.isEditable ? layout => props.updateAttributes({ layout }) : undefined} onOpenPage={(props.extension.options as DatabaseOptions).onOpenPage} onConvertToTable={props.editor.isEditable && ctrl.view && !converting ? () => { void convert() } : undefined} />
+        <DatabaseCollection key={dbId} ctrl={ctrl} initialLayout={normalizeDatabaseLayout(props.node.attrs.layout)} onLayoutChange={!documentReadOnly ? layout => props.updateAttributes({ layout }) : undefined} onOpenPage={(props.extension.options as DatabaseOptions).onOpenPage} onConvertToTable={!documentReadOnly && ctrl.view && !converting ? () => { void convert() } : undefined} />
         {conversionError && <p role="alert" className="px-2 py-1 text-xs text-danger-strong">{conversionError}</p>}
       </div>
     </NodeViewWrapper>

@@ -1,14 +1,16 @@
 import { useId } from 'react'
-import { DateCalendar, DialogFrame, useDialog } from '@mew/ui'
+import { DateCalendar, DialogFrame } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
 import type { EditorOpenLink, DbColumn, DbRow } from '../types'
 import type { DatabaseController } from './useDatabaseView'
 import { databaseRowTitle, dateKey } from './databaseLayout'
 import { DatabaseCell, TypeIcon } from './DatabaseTable'
 import { DatabaseLayoutIcon } from './DatabaseLayoutIcon'
+import { useDatabaseRowDelete } from './useDatabaseRowDelete'
 
 export function DatabaseRowDialog({ ctrl, row, onClose, onOpenPage, dateColumns }: { ctrl: DatabaseController; row: DbRow; onClose: () => void; onOpenPage?: EditorOpenLink; dateColumns?: { start?: DbColumn; end: DbColumn } }) {
-  const id = useId(), dialogs = useDialog(), view = ctrl.view!
+  const id = useId(), view = ctrl.view!
+  const rowDelete = useDatabaseRowDelete(ctrl)
   const title = databaseRowTitle(row, view.columns) || uiText('제목 없음')
   const editable = ctrl.editable && !ctrl.changingColumn
   const changeDates = (start: string | null, end: string | null) => {
@@ -39,10 +41,8 @@ export function DatabaseRowDialog({ ctrl, row, onClose, onOpenPage, dateColumns 
         end={dateColumns.start ? dateKey(row.cells[dateColumns.end.id]) : null}
         single={!dateColumns.start} readOnly={!editable} onChange={changeDates} />
       </div>}
-      {ctrl.editable && <footer className="flex justify-end border-t border-edge px-4 py-2"><button type="button" className="flex items-center gap-1.5 rounded px-2 py-1.5 text-xs text-ink-muted hover:bg-danger-strong/10 hover:text-danger-strong focus-visible:outline-2 focus-visible:outline-accent" onClick={async () => {
-        if (await dialogs.confirm({ message: uiText('항목을 삭제할까요?'), detail: title, danger: true, confirmLabel: uiText('삭제') })) ctrl.deleteRow(row.id)
-      }}><DatabaseLayoutIcon kind="trash" size={14} />{uiText('행 삭제')}</button></footer>}
+      {editable && <footer className="flex justify-end border-t border-edge px-4 py-2"><button type="button" className="flex items-center gap-1.5 rounded px-2 py-1.5 text-xs text-ink-muted hover:bg-danger-strong/10 hover:text-danger-strong focus-visible:outline-2 focus-visible:outline-accent" onClick={() => rowDelete.request(row.id)}><DatabaseLayoutIcon kind="trash" size={14} />{uiText('행 삭제')}</button></footer>}
     </DialogFrame>
-    {dialogs.dialog}
+    {rowDelete.dialog}
   </>
 }

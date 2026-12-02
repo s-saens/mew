@@ -7,7 +7,7 @@ import path from 'node:path'
 import { parse } from 'yaml'
 import { readyFileCatalog, resetFileCatalogs } from '../fileCatalog.ts'
 import { workspaceContext, pathsForWorkspace } from '../paths.ts'
-import { rowPageName, syncDatabasePages, withDeferredRowPageMoves, withRowPageDraft } from './rowPages.ts'
+import { readPageEdits, rowPageName, syncDatabasePages, withDeferredRowPageMoves, withRowPageDraft } from './rowPages.ts'
 import { DocumentPages } from '../document-pages.ts'
 import { remapPagePath } from '../../shared/document-pages.ts'
 import type { DatabaseView } from './databaseService.ts'
@@ -273,4 +273,74 @@ test('a database failure after a rename restores original files and rewritten li
   assert.equal(fs.existsSync(path.join(root, 'Books/New title.md')), false)
   assert.equal(fs.readFileSync(path.join(root, old), 'utf8'), original)
   assert.equal(fs.readFileSync(path.join(root, 'Reference.md'), 'utf8'), reference)
+}))
+
+test('explicit deletion removes the bound page, preserves children and can restore the page on rollback', t => fixture(t, async (root, q, records) => {
+  fs.writeFileSync(path.join(root, 'Books.md'), '# Books\n')
+  const current = view('Books.md')
+  await (await syncDatabasePages('docs', current, q)).commit()
+  const oldPath = records.get(rowId)!.path
+  const child = new DocumentPages(root).create(oldPath, 'Child').path
+  const promoted = 'Books/송상훈/_송상훈.md'
+  const file = path.join(root, promoted)
+  const content = fs.readFileSync(file, 'utf8') + '\nNotes to restore\n'
+  fs.writeFileSync(file, content)
+  fs.writeFileSync(path.join(root, 'Books/송상훈/photo.png'), Buffer.from([0, 255]))
+  await readPageEdits('docs', current, q)
+  assert.equal(records.get(rowId)!.path, promoted)
+
+  current.rows = []
+  const change = await syncDatabasePages('docs', current, q, rowId)
+  assert.equal(fs.existsSync(file), false)
+  assert.equal(records.has(rowId), false)
+  assert.deepEqual(change.mutation?.removed, { path: promoted, directory: false })
+  assert.ok(fs.existsSync(path.join(root, child)))
+  assert.deepEqual(fs.readFileSync(path.join(root, 'Books/송상훈/photo.png')), Buffer.from([0, 255]))
+  change.rollback()
+  assert.equal(fs.readFileSync(file, 'utf8'), content)
+}))
+
+test('row deletion refuses a replacement file and preserves a page detached in text mode', t => fixture(t, async (root, q, records) => {
+  fs.writeFileSync(path.join(root, 'Books.md'), '# Books\n')
+  const current = view('Books.md')
+  await (await syncDatabasePages('docs', current, q)).commit()
+  const record = records.get(rowId)!
+  const file = path.join(root, record.path)
+  const replacement = fs.readFileSync(file, 'utf8').replace(rowId, 'another-row')
+  fs.writeFileSync(file, replacement)
+  current.rows = []
+  await assert.rejects(syncDatabasePages('docs', current, q, rowId), /연결 정보가 일치하지 않습니다/)
+  assert.equal(fs.readFileSync(file, 'utf8'), replacement)
+
+  records.set(rowId, record)
+  current.columns[0].type = 'text'
+  const change = await syncDatabasePages('docs', current, q, rowId)
+  await change.commit()
+  assert.equal(records.has(rowId), false)
+  assert.equal(change.mutation, undefined)
+  assert.equal(fs.readFileSync(file, 'utf8'), replacement)
+}))
+
+test('deletion reports the final path when synchronization renames an ancestor', t => fixture(t, async (root, q, records) => {
+  fs.writeFileSync(path.join(root, 'Books.md'), '# Books\n')
+  const current = view('Books.md')
+  const child = { id: 'child-row', pos: 1, cells: { title: 'Item' } }
+  current.rows.push(child)
+  await (await syncDatabasePages('docs', current, q)).commit()
+  const parent = records.get(rowId)!.path
+  new DocumentPages(root).create(parent, 'Notes')
+  const childPath = 'Books/송상훈/Item.md'
+  fs.renameSync(path.join(root, records.get(child.id)!.path), path.join(root, childPath))
+  await readPageEdits('docs', current, q)
+  current.rows.pop()
+  current.rows[0].cells.title = 'Family'
+
+  const change = await syncDatabasePages('docs', current, q, child.id)
+  const finalPath = 'Books/Family/Item.md'
+  assert.equal(remapPagePath(childPath, change.mutation!.moves), finalPath)
+  assert.deepEqual(change.mutation?.removed, { path: finalPath, directory: false })
+  assert.ok(change.mutation?.changed.includes(finalPath))
+  await change.commit()
+  assert.equal(fs.existsSync(path.join(root, finalPath)), false)
+  assert.ok(fs.existsSync(path.join(root, 'Books/Family/Notes.md')))
 }))

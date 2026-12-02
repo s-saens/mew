@@ -1,8 +1,8 @@
 ---
 title: "Database row pages and field synchronization"
-description: "Defines row-page paths, navigation to the owning document, saved Wiki labels, title renames, UUID migration, shared fields, and save permissions. Covers multi-project body saves, structural mutations, recovery, and live updates."
+description: "Defines row-page paths, navigation to the owning document, saved Wiki labels, title renames, UUID migration, shared fields, and save permissions. Covers multi-project body saves, structural mutations, linked page deletion, recovery, and live updates."
 created: "2026-11-03"
-updated: "2026-11-27"
+updated: "2026-12-02"
 상위파일: "document-pages.md"
 ---
 
@@ -44,7 +44,9 @@ If both the draft and the file changed the body to different content, the save r
 
 ### Detaching and live updates
 
-Converting a page back to text retains its linked path but stops field synchronization. Converting it back to a page reuses the same row's file and body. Deleting a row or DB does not automatically delete the generated page body. Back up Postgres and files together because Markdown alone cannot restore DB definitions, options, or all rows.
+Deleting a row while its primary column has the page type also removes the Markdown file bound to the row’s database and row UUIDs. For a folder page, deletion removes its representative file and preserves children and attachments. If another file occupies the recorded path with different linkage, or the path passes through a symlink, deletion fails. If the path is missing, Mew uses the unique-match recovery described above. The editor that requested deletion closes the tab for the removed file. A later save from a draft of the deleted page returns HTTP 409. [ADR 0234](../decisions/0234-delete-linked-page-with-row.md) records the deletion rule.
+
+Converting a page back to text retains its path and body and stops field synchronization. Converting the same row back to a page reuses its document. Deleting a text-mode row or deleting the entire DB retains existing page bodies. Back up Postgres and files together because Markdown alone cannot restore DB definitions, options, or all rows.
 
 Row pages opened in the active editor pane subscribe to their DB row and schema events and reread the file. Tabs without unsaved changes immediately display the latest frontmatter; drafts being edited are preserved, and shared fields are merged on save. Column types use the existing property editors for numbers, selections, multiple selections, and so on; numbers, arrays, and empty values saved in subpage Hotview retain YAML number, array, and `null` types.
 

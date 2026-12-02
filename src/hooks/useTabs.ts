@@ -1333,11 +1333,22 @@ export function useTabs(
       const mapped = mapTab(tab)
       return [mapped.path, mapped.savedContent]
     }))
-    patch(p, state => ({ ...state, panes: state.panes.map(pane => {
-      const next = pane.tabs.map(mapTab)
-      const active = activePaneTab(pane)
-      return activatePaneTab({ ...pane, tabs: next }, active ? next[pane.tabs.indexOf(active)] : undefined)
-    }) }))
+    patch(p, state => {
+      const panes = state.panes.map(pane => {
+        const remaining = !result.removed ? pane.tabs : pane.tabs.filter(tab => {
+          const target = location(tab.path)
+          if (!target || !removed(target.after)) return true
+          dropCachedFile(p, tab.path)
+          return false
+        })
+        const next = remaining.map(mapTab)
+        const active = activePaneTab(pane)
+        const mappedActive = active ? next[remaining.indexOf(active)] ?? mostRecentTab(pane, next) : undefined
+        return activatePaneTab({ ...pane, tabs: next }, mappedActive)
+      })
+      const updated = { ...state, panes }
+      return result.removed ? prunePanes(updated) : updated
+    })
     if (workspaceScope) {
       remapTitlePreviews(result.moves.map(move => ({ ...move, from: documentAbsolutePath(workspaceScope, workspaceDocsPath, fileProject, move.from), to: documentAbsolutePath(workspaceScope, workspaceDocsPath, fileProject, move.to) })))
       if (result.removed) clearTitlePreviews(documentAbsolutePath(workspaceScope, workspaceDocsPath, fileProject, result.removed.path))

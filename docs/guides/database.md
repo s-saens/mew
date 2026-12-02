@@ -82,13 +82,18 @@ Moving to an editable title, text, page-title, number, or date cell focuses its 
 
 While editing text, Left/Right move the text cursor; at the beginning or end they move to the neighboring cell. Up/Down move to the adjacent row. Open selection menus keep their own arrow-key controls. To use cell navigation again after choosing an option, press Esc to return focus from the selection control to its cell.
 
+## Deleting Rows and Columns
+
+In an editable table, right-click a data cell. With the cell focused, you can also press **Shift+F10** or the **Context Menu** key.
+
+- Choose **Delete row** and confirm to remove that row. If the primary column has the **Page** type, this also deletes the row’s linked Markdown document, including its body. Any child documents and attachments stay in their folder.
+- Choose **Delete column** to remove that column and its values from every row. This action is available for every column except the primary column. You can also open it from the column header.
+
 ## Changing Column Types
 
 Right-click the header of the column you want to change and choose a type. You can also click the type icon to the left of the column name. Press **Esc** to close the menu. This works even when the table has no rows. The new type applies to all rows in that column; data cells do not offer type changes. Use single-select to choose one value and multi-select to choose multiple values. You can add new options while editing a select cell.
 
 If any value cannot be converted, the type change is not applied. For example, if a multi-select row has multiple selected values, reduce it to one before changing the column to single-select.
-
-To delete a regular column, right-click its header and choose **Delete column**. With the header focused, **Shift+F10** or the **Context Menu** key opens the same menu.
 
 The leftmost data column represents each row. This primary column cannot be deleted, and every row's value must be nonempty and unique within the DB. The primary column's type is text or page. Internal row IDs are maintained separately from these titles.
 
@@ -108,7 +113,7 @@ For example, if the **Title** primary column contains `송상훈` and the **Age*
 
 The `created` and `updated` fields are not automatically added to these subpages. If dates are needed, define them explicitly as DB columns. Editing only the body also does not automatically change an existing `updated` value.
 
-Changing the primary column back to text or deleting a row or DB stops field sharing with the page. Existing subpage bodies remain. Converting the same row back to a page preserves its existing body.
+To keep the row pages as documents, change the primary column back to **Text** before deleting rows. This stops field sharing. Switching an existing row back to **Page** reuses its document. Deleting the whole DB also preserves the page bodies.
 
 In single-select and multi-select lists, click an item's color circle to open the same palette used for task tags, or the pencil to rename it. Clicking X deletes the option and its selected value from every row. Other multi-select values remain. Changes to option names and colors, as well as deletions, also appear in linked row pages.
 

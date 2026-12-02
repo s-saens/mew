@@ -5,12 +5,13 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { isDeepStrictEqual } from 'node:util'
 import { isMap, isNode, isSeq, parseDocument, type Document } from 'yaml'
 import { isDeniedSegment, projectRoot, resolveProjectPath } from '../paths.ts'
-import { noteFileContentChanged } from '../fileCatalog.ts'
+import { catalogParentOf, noteFileContentChanged, refreshFileCatalogParent } from '../fileCatalog.ts'
 import { DocumentPages, DocumentPageError } from '../document-pages.ts'
 import { ConflictError } from '../documents.ts'
 import { isProjectWikiDocument } from '../frontmatter.ts'
 import type { DatabaseView } from './databaseService.ts'
 import type { Exec } from './pool.ts'
+import { saveDocumentDatabaseReferences } from './documentReferenceIntegration.ts'
 import { documentPageTarget, representativeName, remapPagePath, rewritePageLinks, type DocumentPageMove, type DocumentPageMutation } from '../../shared/document-pages.ts'
 
 type Baseline = { columns: Array<{ id: string; name: string; type: string }>; cells: Record<string, unknown>; pathTitle?: string }
@@ -229,14 +230,37 @@ function combinedMutation(path: string, changes: DocumentPageMutation[]): Docume
   return { path, moves, changed: [...new Set(changes.flatMap(change => change.changed))] }
 }
 
+function removeBoundRowPage(project: string, dbId: string, rowId: string, relative: string) {
+  const file = absolute(project, relative)
+  const stat = fs.lstatSync(file, { throwIfNoEntry: false })
+  if (!stat) return
+  const root = fs.realpathSync(projectRoot(project))
+  if (!stat.isFile() || fs.realpathSync(file) !== path.resolve(root, relative)) {
+    throw new RowPageError('연결된 문서의 실제 파일 경로를 확인하세요')
+  }
+  const content = fs.readFileSync(file)
+  assertBinding(frontmatter(content.toString('utf8')).doc, dbId, rowId)
+  fs.unlinkSync(file)
+  return {
+    rollback: () => fs.writeFileSync(file, content, { flag: 'wx', mode: stat.mode }),
+    async commit() {
+      await saveDocumentDatabaseReferences(project, relative, '', content.toString('utf8'))
+      await refreshFileCatalogParent(project, catalogParentOf(relative))
+    },
+  }
+}
+
 /** File writes participate in the caller's DB transaction through explicit undo/commit. */
-export async function syncDatabasePages(project: string, view: DatabaseView, q: Exec): Promise<{ rollback(): void; commit(): void; mutation?: DocumentPageMutation }> {
+export async function syncDatabasePages(project: string, view: DatabaseView, q: Exec, deletedRowId?: string): Promise<{ rollback(): void; commit(): Promise<void>; mutation?: DocumentPageMutation }> {
   const pending = new Map<string, string>(), before = new Map<string, string | null>(), madeDirs: string[] = []
   const moves: DocumentPageMove[] = [], removals = new Set<string>()
   const renames: DocumentPageMutation[] = [], renameUndos: Array<() => void> = []
   const previous = view.kind === 'managed' ? await records(q, view.id) : []
   const primary = view.columns[0]
+  const deletedPage = primary?.type === 'page' ? previous.find(record => record.row_id === deletedRowId) : undefined
+  let deletion: ReturnType<typeof removeBoundRowPage>
   const rollback = () => {
+    deletion?.rollback()
     for (const [relative, original] of [...before].reverse()) {
       const file = absolute(project, relative)
       if (original === null) fs.rmSync(file, { force: true })
@@ -245,7 +269,7 @@ export async function syncDatabasePages(project: string, view: DatabaseView, q: 
     for (const directory of madeDirs.reverse()) { try { fs.rmdirSync(directory) } catch { /* Existing content is preserved. */ } }
     for (const undo of [...renameUndos].reverse()) undo()
   }
-  const commit = () => {
+  const commit = async () => {
     for (const relative of removals) {
       let directory = path.dirname(absolute(project, relative))
       while (directory !== projectRoot(project)) {
@@ -254,10 +278,10 @@ export async function syncDatabasePages(project: string, view: DatabaseView, q: 
       }
     }
     for (const relative of new Set([...pending.keys(), ...removals, ...renames.flatMap(change => change.changed)])) noteFileContentChanged(project, relative)
+    await deletion?.commit()
   }
   if (view.kind !== 'managed') return { rollback, commit }
   try {
-    // Detach instead of deleting page bodies when their row or page type is removed.
     for (const record of previous) {
       if (view.rows.some(row => row.id === record.row_id)) continue
       await q('DELETE FROM mew.row_pages WHERE database_id = $1 AND row_id = $2', [view.id, record.row_id])
@@ -413,7 +437,13 @@ export async function syncDatabasePages(project: string, view: DatabaseView, q: 
     }
     for (const relative of removals) fs.rmSync(absolute(project, relative), { force: true })
     const changed = [...new Set([...pending.keys(), ...removals])]
-    const mutation = combinedMutation(view.ownerPath ?? '', [...renames, ...(moves.length ? [{ path: view.ownerPath ?? '', moves, changed }] : [])])
+    const removedPath = deletedPage && remapPagePath(deletedPage.path, moves)
+    if (removedPath && deletedPage) {
+      deletion = removeBoundRowPage(project, view.id, deletedPage.row_id, removedPath)
+      changed.push(removedPath)
+    }
+    const mutation = combinedMutation(view.ownerPath ?? '', [...renames, ...(moves.length || removedPath ? [{ path: view.ownerPath ?? '', moves, changed }] : [])])
+    if (mutation && removedPath) mutation.removed = { path: removedPath, directory: false }
     return { rollback, commit, ...(mutation ? { mutation } : {}) }
   } catch (error) {
     rollback()

@@ -1,13 +1,13 @@
 ---
 title: "0012 — Primary Columns and Row Subpages in Document Databases"
-description: "Decision keeping the required, unique primary column in a document database as text or page type, and sharing fields bidirectionally between the database and the frontmatter of subpages linked to row UUIDs. Defines select types, field names, body preservation, and exceptions for automatic date fields. Subsequent 0026 supersedes UUID filenames with name-based storage."
+description: "Decision keeping the required, unique primary column in a document database as text or page type, and sharing fields bidirectionally between the database and the frontmatter of subpages linked to row UUIDs. Defines select types, field names, body preservation, and exceptions for automatic date fields. ADR 0026 supersedes UUID filenames and ADR 0234 supersedes page retention on individual row deletion in page mode."
 created: 2026-10-17
-updated: 2026-10-20
+updated: 2026-12-02
 ---
 
 # 0012 — Primary Columns and Row Subpages in Document Databases
 
-Status: Approved. UUID filenames and intermediate-folder storage are superseded by [0026](0026-database-row-page-paths.md).
+Status: Approved with two later changes. [ADR 0026](0026-database-row-page-paths.md) supersedes UUID filenames and intermediate-folder storage. [ADR 0234](0234-delete-linked-page-with-row.md) supersedes page retention when deleting an individual row in page mode.
 
 ## Background
 

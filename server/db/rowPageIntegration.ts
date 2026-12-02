@@ -66,7 +66,12 @@ export async function saveDatabaseRowPage(project: string, relative: string, con
   if (!bound && !/[0-9a-f-]{36}\.md$/i.test(relative)) return null
   relative = canonicalPath(project, relative)
   const id = await boundDatabase(project, relative)
-  if (!id) return null
+  if (!id) {
+    if (hasDatabasePageBinding(expected ?? previous) && !fs.existsSync(file)) {
+      throw new RowPageError('연결된 페이지가 이동 또는 삭제되었습니다. 페이지를 다시 열어 주세요.', 409)
+    }
+    return null
+  }
   if (!allowed) throw new RowPageError('연결된 데이터베이스를 변경할 권한이 없습니다', 403)
   await withRowPageDraft(project, relative, content, () => getView(project, id), expected)
   return fs.readFileSync(resolveProjectPath(project, relative), 'utf8')

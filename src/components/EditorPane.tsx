@@ -614,7 +614,7 @@ export function EditorPane({
     if (!activeTab || loading || revalidating || diffTarget || unsupportedFile || mediaKind(activeTab.path)
       || (activeTab.path.endsWith('.svg') && activeTab.viewMode === 'hotview')) return
     const element = event.target instanceof Element ? event.target : null
-    if (!element || element.closest('input, textarea, select, button, [role="dialog"], [role="menu"], [role="listbox"], [inert]')) return
+    if (!element || element.closest('input, textarea, select, button, td[data-db-column-id], [role="dialog"], [role="menu"], [role="listbox"], [inert]')) return
     const surface = event.currentTarget.querySelector('.ProseMirror, .cm-editor')
     if (!surface || (!surface.contains(element) && !element.contains(surface))) return
     if (isTouchContextMenu(event.nativeEvent)) {

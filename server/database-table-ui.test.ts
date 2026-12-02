@@ -244,7 +244,9 @@ const api={getView:async()=>clone(),subscribe(id,fn){listeners.add(fn);return()=
 async changeColumnType(id,columnId,type){view.columns=view.columns.map(c=>c.id===columnId?{...c,type,options:type==='select'?['초안']:c.options}:c);if(type==='page')view.rows[0].pagePath='People/송상훈.md';listeners.forEach(fn=>fn({type:'schema',columns:clone().columns}));return clone().columns.find(c=>c.id===columnId)},
 async updateColumnOptions(id,columnId,options){view.columns=view.columns.map(c=>c.id===columnId?{...c,options}:c);return clone().columns.find(c=>c.id===columnId)},
 async editColumnOption(id,columnId,option,edit){const column=view.columns.find(c=>c.id===columnId);const next=editSelection(column.options??[],column.optionColors??{},option,edit);Object.assign(column,{options:next.options,optionColors:next.optionColors});for(const row of view.rows){const value=row.cells[columnId];row.cells[columnId]=Array.isArray(value)?value.flatMap(v=>v===option?edit.remove?[]:[next.name]:[v]):value===option?edit.remove?null:next.name:value;}listeners.forEach(fn=>fn({type:'schema',columns:clone().columns}));return clone().columns.find(c=>c.id===columnId)},
-async updateCell(id,rowId,columnId,value){if(columnId==='name'&&!String(value).trim())throw Error('대표열 값은 필수입니다');view.rows[0].cells[columnId]=value;return value},
+async updateCell(id,rowId,columnId,value){if(columnId==='name'&&!String(value).trim())throw Error('대표열 값은 필수입니다');view.rows.find(r=>r.id===rowId).cells[columnId]=value;return value},
+async insertRow(){const row={id:'b',pos:1,cells:{name:'다른 행'}};view.rows.push(row);return row},
+async deleteRow(id,rowId){view.rows=view.rows.filter(r=>r.id!==rowId)},
 async deleteColumn(id,columnId){view.columns=view.columns.filter(c=>c.id!==columnId)},
 async addColumn(id,name,type){if(view.columns.some(c=>c.name===name))throw Error('열 이름 중복');const col={id:'new'+view.columns.length,name,type};view.columns.push(col);return col}};
 function Fixture(){const ctrl=useDatabaseView(api,'db');return <DatabaseTable ctrl={ctrl} onOpenPage={path=>window.openedPage=path}/>}
@@ -270,9 +272,17 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       await title.focus()
       await page.keyboard.press('Shift+F10')
       const menu = page.getByRole('menu', { name: '열 메뉴', exact: true })
+      const cellMenu = page.getByRole('menu', { name: '셀 메뉴', exact: true })
+      const removeRow = cellMenu.getByRole('menuitem', { name: '행 삭제', exact: true })
+      const removeColumn = cellMenu.getByRole('menuitem', { name: '열 삭제', exact: true })
       assert.equal(await menu.count(), 0, 'cell keyboard menus do not change column types')
+      await removeRow.waitFor()
+      assert.equal(await removeColumn.count(), 0, 'the primary column is protected in the cell menu')
+      await page.keyboard.press('Escape')
+      assert.equal(await title.evaluate(el => el === el.ownerDocument.activeElement), true)
       await title.click({ button: 'right' })
       assert.equal(await menu.count(), 0, 'cell right-clicks do not change column types')
+      await page.keyboard.press('Escape')
       const titleHeader = page.locator('thead th').first()
       await titleHeader.click({ button: 'right' })
       assert.deepEqual(await menu.getByRole('menuitemcheckbox').allTextContents(), ['텍스트', '페이지'])
@@ -342,6 +352,10 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       const pageButton = page.getByRole('button', { name: '송상훈 페이지 열기', exact: true })
       await pageButton.locator('svg path').click({ button: 'right' })
       assert.equal(await menu.count(), 0, 'page cells do not open column type menus')
+      await removeRow.click()
+      const confirmPageRow = page.getByRole('dialog', { name: '이 행과 하위 문서를 함께 삭제할까요?' })
+      await confirmPageRow.getByRole('button', { name: '취소', exact: true }).click()
+      assert.equal(await title.inputValue(), '송상훈')
       await typeButton.locator('svg path').click({ button: 'right' })
       await menu.waitFor()
       await page.keyboard.press('Escape')
@@ -376,6 +390,19 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       await deleteColumn.click()
       await statusType.waitFor({ state: 'detached' })
       assert.deepEqual(await headers.locator('[data-db-cell-editor]').allTextContents(), ['제목', '태그', '텍스트', '텍스트 2'])
+      await page.getByRole('button', { name: '행 추가', exact: true }).click()
+      const secondRowCell = page.locator('tbody tr').nth(1).getByRole('textbox', { name: '텍스트 2', exact: true })
+      await secondRowCell.click({ button: 'right' })
+      await removeColumn.click()
+      await headers.getByText('텍스트 2', { exact: true }).waitFor({ state: 'detached' })
+      assert.deepEqual(await headers.locator('[data-db-cell-editor]').allTextContents(), ['제목', '태그', '텍스트'])
+      await page.locator('tbody tr').nth(1).getByRole('textbox', { name: '텍스트', exact: true }).press('ContextMenu')
+      await removeRow.click()
+      const confirmRow = page.getByRole('dialog', { name: '항목을 삭제할까요?' })
+      assert.ok(await confirmRow.getByText('다른 행', { exact: true }).isVisible())
+      await confirmRow.getByRole('button', { name: '삭제', exact: true }).click()
+      await page.locator('tbody tr').nth(1).waitFor({ state: 'detached' })
+      assert.equal(await title.inputValue(), '송상훈')
       assert.deepEqual(errors, [])
       await page.close()
     }

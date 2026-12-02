@@ -1,8 +1,8 @@
 ---
 title: "Database column type menus on headers"
-description: "Records column type menus, inline renaming, and the move of column deletion to the header context menu. Covers browser regressions and local verification."
+description: "Records column type menus, inline renaming, and deletion from header and data-cell context menus. Covers page-type row deletion, regression checks, and local verification."
 created: "2026-10-30"
-updated: "2026-11-28"
+updated: "2026-12-02"
 ---
 
 Moved column type changes to column headers so users can change the primary column between text and page from the title header, including when the table has no rows. Current behavior is owned by the [database feature contract](../features/document-databases/document-databases-and-catalog.md); user instructions are in the [database guide](../../../docs/guides/database.md#changing-column-types).
@@ -26,3 +26,13 @@ The Chromium regression failed on the missing type button before the fix. At 390
 On 2026-11-28, column deletion moved from the inline × button to the header context menu. The regression test first found two inline buttons on the editable regular columns. At 390px and 1100px, Chromium then verified that right-clicking a regular column and choosing **Delete column** removes just that column. Shift+F10 offered the same action. The primary column and the type-icon menu omitted it.
 
 All seven database table, layout, and editor conversion browser tests passed with in-memory data. The local production build passed, and lint completed with warnings. Documentation validation passed for all 798 descriptions and reported 39 existing link errors outside the changed documents. Deployment was disabled.
+
+## Data-cell deletion actions
+
+On 2026-12-02, the table gained row and column deletion at the selected cell. Row deletion now includes the linked document when the primary column has the page type. The confirmation describes that consequence whether opened from the table or the item details. The [database guide](../../../docs/guides/database.md#deleting-rows-and-columns) describes the controls. [ADR 0234](../decisions/0234-delete-linked-page-with-row.md) records the change in page lifetime.
+
+All 10 tests in five focused Chromium suites passed, including closing the open tab for a deleted row page. Across the focused backend and page-mutation tests, 19 passed and three Postgres integration suites skipped because the environment had no isolated test database URL.
+
+The local production build, including TypeScript checks, passed. Lint completed with warnings. Documentation validation accepted all 814 descriptions and reported 38 link errors outside these documents. Deployment was off.
+
+Broader checks found three existing issues. A DB test disagreed with the current `.git` exclusion behavior. The Plain clipboard test expected Markdown and read an empty string, including with the previous UI sources. The repository-wide localization scan reported 527 Korean literals outside the new labels and confirmation. All five shared locale dictionary tests passed.

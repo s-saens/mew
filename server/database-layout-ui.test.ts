@@ -277,7 +277,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
     assert.equal(await page.evaluate(`window.calls.some(call=>call.columnId==='date'&&call.value==='${today}')`), true)
     assert.equal(await page.evaluate(`window.calls.some(call=>call.rowId?.startsWith('new')&&call.columnId==='${startColumn}'&&call.value==='${today}')`), true, 'new events initialize both dates')
     await page.getByRole('dialog', { name: '제목 없음', exact: true }).getByRole('button', { name: '행 삭제', exact: true }).click()
-    await page.getByRole('dialog', { name: '항목을 삭제할까요?', exact: true }).getByRole('button', { name: '삭제', exact: true }).click()
+    await page.getByRole('dialog', { name: '이 행과 하위 문서를 함께 삭제할까요?', exact: true }).getByRole('button', { name: '삭제', exact: true }).click()
     await page.getByRole('dialog').waitFor({ state: 'hidden' })
     await page.getByRole('button', { name: '다음 달', exact: true }).click()
     await page.getByRole('button', { name: '이전 달', exact: true }).click()

@@ -203,7 +203,7 @@ export async function deleteRow(project: string, id: string, rowId: string): Pro
   await withManagedChange(project, id, async (tx, db) => {
     const { rowCount } = await tx(`DELETE FROM ${tableRef(db)} WHERE id = $1`, [rowId])
     if (!rowCount) throw new DbObjectNotFoundError('행을 찾을 수 없습니다')
-  })
+  }, rowId)
   publishDbEvent(project, id, { type: 'row.delete', rowId })
 }
 
@@ -340,6 +340,7 @@ async function withManagedChange<T>(
   project: string,
   id: string,
   operation: (tx: Exec, db: DatabaseRow, columns: ColumnRow[]) => Promise<T>,
+  deletedRowId?: string,
 ): Promise<{ value: T; view: DatabaseView }> {
   await ensureCatalog()
   return withRowPageFileLock(project, async () => {
@@ -361,7 +362,7 @@ async function withManagedChange<T>(
         columns = await catalog.listColumns(tx, id)
         const current = view(db, columns, await readManagedRows(db, columns, tx))
         if (JSON.stringify(initial.columns) !== JSON.stringify(current.columns)) events.push({ type: 'schema', columns: current.columns })
-        pageChanges = await syncDatabasePages(project, current, tx)
+        pageChanges = await syncDatabasePages(project, current, tx, deletedRowId)
         const decorated = await decoratePageRows(project, current, tx)
         return { value, view: decorated }
       })

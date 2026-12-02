@@ -179,6 +179,20 @@ test('database row pages preserve autosaves, permissions and file moves', { skip
         assert.equal(current.rows[0].pagePath, path.posix.join(path.posix.dirname(relative), '페이지에서 수정.md'))
         assert.match(fs.readFileSync(resolveProjectPath(project, current.rows[0].pagePath!), 'utf8'), /Saved page body/)
       })
+      await t.test('deleting a page row removes only its file and rejects a stale autosave', async () => {
+        const rowPath = current.rows.find(item => item.id === row.id)!.pagePath!
+        const neighbor = current.rows.find(item => item.id !== row.id)!.pagePath!
+        const baseline = fs.readFileSync(resolveProjectPath(project, rowPath), 'utf8')
+        await capturePageMutations(async changes => {
+          await svc.deleteRow(project, dbId, row.id)
+          assert.deepEqual(changes.map(change => change.removed), [{ path: rowPath, directory: false }])
+        })
+        assert.equal((await svc.getView(project, dbId)).rows.some(item => item.id === row.id), false)
+        await assert.rejects(saveDatabaseRowPage(project, rowPath, baseline + 'stale', baseline),
+          (error: unknown) => error instanceof RowPageError && error.status === 409)
+        assert.equal(fs.existsSync(resolveProjectPath(project, rowPath)), false)
+        assert.ok(fs.existsSync(resolveProjectPath(project, neighbor)))
+      })
     } finally {
       if (dbId) await svc.deleteDatabase(project, dbId)
       await exec(`DROP SCHEMA IF EXISTS ${quoteIdent(projectSchema(project))} CASCADE`)

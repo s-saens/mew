@@ -26,7 +26,7 @@ export function useEditorTouchSelection({ root, scope, enabled, menuOpen, onSele
     const cancel = () => { clearTimeout(timer); timer = undefined }
     const contentAt = (node: Node | null) => {
       const element = node instanceof Element ? node : node?.parentElement
-      if (element?.closest('input, textarea, select, button, [role="menu"], [role="listbox"], [inert]')) return null
+      if (element?.closest('input, textarea, select, button, td[data-db-column-id], [role="menu"], [role="listbox"], [inert]')) return null
       const content = element?.closest('.ProseMirror, .cm-content')
       return content && root.current?.contains(content) ? content : null
     }

@@ -76,11 +76,15 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         { id: 'parent', pos: 1, cells: { title: parentTitle }, pagePath: 'Archive/MOC.md' },
       ] })
     if (url.pathname === '/api/tree') return route.fulfill({ json: { entries: [
-      { name: currentPath, path: currentPath, type: 'file', rowPage: { path: currentPath, title: diskTitle() } },
+      ...(disk.has(currentPath) ? [{ name: currentPath, path: currentPath, type: 'file', rowPage: { path: currentPath, title: diskTitle() } }] : []),
       { name: 'Archive', path: 'Archive', type: 'dir', rowPage: { path: 'Archive/MOC.md', title: parentTitle } },
     ], state: 'ready', version: Date.now() } })
     if (url.pathname === '/api/db/database') return route.fulfill({ json: view() })
     if (url.pathname === '/api/db/database/rows/row') {
+      if (method === 'DELETE') {
+        disk.delete(currentPath)
+        return route.fulfill({ json: { ok: true, documentPageMutations: [{ path: currentPath, moves: [], changed: [currentPath], removed: { path: currentPath, directory: false } }] } })
+      }
       const { value } = request.postDataJSON() as { value: string }
       if (holdSave) { holdSave = false; markSave(); await new Promise<void>(resolve => { releaseSave = resolve }) }
       if (value === 'Duplicate') {
@@ -191,6 +195,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   await page.evaluate('window.refreshTree()')
   await leaf.getByText('Latest remote edit', { exact: true }).waitFor()
   assert.equal(await parentPage.innerText(), 'Editing parent', 'an incoming saved title preserves newer typing')
+  await page.evaluate('window.database.deleteRow("row")')
+  await leaf.waitFor({ state: 'detached' })
+  assert.equal(await page.evaluate('window.tabs.activeTab'), null, 'deleting a page row closes its editor tab')
+  assert.equal(await cells.count(), 1)
+  assert.equal(await cells.first().inputValue(), 'Editing parent')
   assert.deepEqual(errors, [])
 })
 

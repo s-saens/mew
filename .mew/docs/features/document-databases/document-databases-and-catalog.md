@@ -4,11 +4,11 @@ parent: "mew-database"
 title: "Document Databases·Full List"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-28"
+updated: "2026-12-02"
 status_hash: "ea759314baf1dca2105e78500c7277302e925451b58b01f45479cf00db9e02ad"
 files: ["src/components/explorer-database-button.tsx", "src/components/DatabaseListModal.tsx", "packages/editor/src/database/DatabaseTable.tsx", "packages/editor/src/database/databaseNavigation.ts", "packages/editor/src/database/DatabaseCollection.tsx", "packages/editor/src/database/DatabaseBoard.tsx", "packages/editor/src/database/DatabaseCalendar.tsx", "packages/editor/src/database/DatabaseGantt.tsx", "packages/editor/src/database/DatabaseRowDialog.tsx", "packages/editor/src/database/databaseLayout.ts", "packages/editor/src/database/databaseSchema.ts", "server/db/databaseService.ts", "server/db/documentReferences.ts", "server/db/documentReferenceIntegration.ts", "server/db/rowPages.ts", "server/db/routes.ts"]
 commits: []
-description: "Defines the explorer toolbar and floating editor entry points, persisted project/file/line references, last-reference deletion, Postgres document DB editing, Markdown table conversion, larger table cells and titles, compact calendar days, rounded field grids with icon-only addition bars, and calendar and Gantt date ranges. Also covers keyboard navigation with immediate input focus, inline column renaming, column type menus and context-menu deletion, queries, search, grouping, live and saved Wiki labels for linked pages and filename renames, synchronization, access boundaries, and separation from tasks."
+description: "Defines the explorer toolbar and floating editor entry points, persisted project/file/line references, last-reference deletion, Postgres document DB editing, Markdown table conversion, larger table cells and titles, compact calendar days, rounded field grids with icon-only addition bars, and calendar and Gantt date ranges. Also covers keyboard navigation with immediate input focus, inline column renaming, column type menus, row and column deletion from data cells, linked page deletion, queries, search, grouping, live and saved Wiki labels for linked pages and filename renames, synchronization, access boundaries, and separation from tasks."
 상위파일:
   - "MOC.md"
   - "_document-databases.md"
@@ -205,10 +205,10 @@ The column-header menu changes an entire column's type, even with no rows.
 | Open | Right-click anywhere in the header, click its type icon, or press ContextMenu/Shift+F10 with a header control focused |
 | Esc | Close and restore invoking-control focus, including invocation through its SVG icon |
 | Read-only or busy header | No type menu |
-| Data-cell context menu, mouse or keyboard | No type changes; document-level conversion remains available |
+| Editable data-cell context menu, mouse or keyboard | Delete the selected row after confirmation. For a page-type primary column, the confirmation includes the linked page. The editor also offers document-level conversion. |
 | Primary column | Only text↔page; internal value remains a title string, with row UUID as primary key |
 | Regular column | All supported types except page |
-| Delete a regular column | Available only from the header context menu (right-click, ContextMenu, or Shift+F10) |
+| Delete a regular column | Right-click its header or any cell in that column, or use ContextMenu or Shift+F10 when focused. |
 
 - A new row's primary value starts with a unique `제목 없음`. When primary-column constraints are first applied to an existing DB, empty values are filled with a default title and duplicate values are distinguished by appended numbers. Subsequent saves of empty or duplicate values and deletion of the primary column are rejected.
 
@@ -225,7 +225,7 @@ Changing the primary column to page creates `<대표열 값>.md` for each row di
 
 - Subpage edits and table-cell changes update linked fields bidirectionally, preserving the body and unlinked frontmatter. `created` and `updated` are shared only when explicitly defined as DB columns, never generated automatically. Editing a bound page's body does not set `updated` to today.
 
-- Changing page to text or deleting a row or DB stops sharing. Existing page bodies are not automatically deleted, and converting the same row back to page preserves the existing body. Page paths, linking metadata, and document lifetime follow the [database row-page contract](../../development/database-row-pages.md).
+- Deleting a row in page mode removes its linked document. Changing page to text stops sharing and preserves the document for reuse if the row returns to page mode. Deleting the entire database preserves row pages. See the [database row-page contract](../../development/database-row-pages.md).
 
 <!-- mew:implementation:end -->
 
@@ -265,7 +265,7 @@ Changing the primary column to page creates `<대표열 값>.md` for each row di
   - Verify that changing a type through the column header context menu applies to the entire column, and that empty values, duplicate values, prohibited types, and deletion are rejected for the primary column.
   - Verify that converting a row with `제목: 송상훈` and `나이: 27` to a page preserves the page title and YAML number.
   - Change table and page properties separately and verify that changes propagate in both directions while preserving the body and user properties.
-  - Verify that existing subpage bodies remain when page mode is disabled or a row or DB is deleted.
+  - Verify that deleting a page-type row removes its linked page, and that disabling page mode or deleting the whole DB retains the page bodies.
 
 - 2026-10-23 Gantt integration: Passed 48 DB, docking, dock, and layout unit checks, 10 focus, tab, and collaboration schema checks, and 1 actual DB view browser check. At 390/1100px in dark/light themes, checked that opening undated Gantt items makes no changes, range display, keyboard editing, resizing, drawing on empty rows, saved-state restoration, and read-only behavior, plus switching among five views at 320px. Type checks, documentation checks, and static UI checks passed; full lint retained only existing warnings. Postgres integration, app builds, deployment, and server restarts were not performed.
 

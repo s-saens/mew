@@ -32,6 +32,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffec
 import { createPortal } from 'react-dom'
 import type { EditorApi, EditorCollab, EditorDrawingOptions, EditorOpenLink, TableWidths, TreeNode } from './types'
 import { ResizableImage } from './ResizableImage'
+import { EditorReadOnlyContext } from './editor/editor-readonly-context'
 import { ImageEditingContext, ImageSourceContext } from './editor/image-source-context'
 import { Youtube, YOUTUBE_URL_RE } from './MediaNodes'
 import { EditorAudio, EditorVideo } from './editor/MediaView'
@@ -2070,7 +2071,9 @@ export const Editor = forwardRef<
       )}
       <ImageSourceContext.Provider value={resolveImageSource}>
       <ImageEditingContext.Provider value={{ scope: imageScope, renderDrawingEditor: canDraw ? renderDrawingEditor : undefined, upload: file => trackedApi.uploadAsset(file) }}>
-        <EditorContent editor={editor} className="mew-numbered-body" />
+        <EditorReadOnlyContext.Provider value={!!readOnly}>
+          <EditorContent editor={editor} className="mew-numbered-body" />
+        </EditorReadOnlyContext.Provider>
       </ImageEditingContext.Provider>
       </ImageSourceContext.Provider>
       {pageName && createPortal(<InlinePageNameInput onSubmit={submitPageName} onCancel={() => closePageName()} />, pageName.mount)}

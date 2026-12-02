@@ -229,6 +229,28 @@ function Fixture(){const [state,setState]=React.useState({...defaults,generation
     return page
   }
 
+  await t.test('database cells receive their context menu inside the workspace editor', async () => {
+    const page = await createPage(1280, 'dark')
+    try {
+      const dbId = 'c453afbb-3109-4825-9e1c-701a57703218'
+      await page.route(url => url.pathname === `/api/db/${dbId}`, route => route.fulfill({ json: {
+        id: dbId, title: 'Tasks', kind: 'managed', editable: true,
+        columns: [{ id: 'name', name: 'Task', type: 'text', primary: true }, { id: 'done', name: 'Done', type: 'checkbox' }],
+        rows: [{ id: 'a', pos: 0, cells: { name: 'Review', done: false } }],
+      } }))
+      await reset(page, { value: `<div data-mew-db="${dbId}"></div>\n` })
+      const cell = page.locator('[data-db-grid] tbody td').nth(1)
+      // The cell padding is outside its input and passes through EditorPane's capture handler.
+      await cell.click({ button: 'right', position: { x: 1, y: 1 } })
+      const cellMenu = page.getByRole('menu', { name: '셀 메뉴', exact: true })
+      await cellMenu.getByRole('menuitem', { name: '행 삭제', exact: true }).waitFor()
+      await cellMenu.getByRole('menuitem', { name: '열 삭제', exact: true }).waitFor()
+      assert.equal(await menu(page).count(), 0)
+      await page.keyboard.press('Escape')
+      assert.equal(await cell.evaluate(el => el === el.ownerDocument.activeElement), true)
+    } finally { await page.close() }
+  })
+
   await t.test('Hotview copy supplies readable text and rich HTML while Plain retains Markdown source', async () => {
     const source = '# Heading\n\n**Bold** [Website](https://example.com)\n'
     for (const width of [1280, 390]) for (const editable of [true, false]) {

@@ -1,5 +1,5 @@
 import { ActionMenu, ActionMenuItem, ActionMenuSeparator, canAutoFocusInput } from '@mew/ui'
-import { Table2Columns } from 'iconoir-react'
+import { Table2Columns, TableRows } from 'iconoir-react'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 // /db 표의 프레젠테이션 — 서버 연동은 useDatabaseView(controller)가 넘겨주고, 여기선 렌더만 한다.
@@ -12,16 +12,20 @@ import { ADD_TYPES, TYPE_LABELS, type DatabaseController } from './useDatabaseVi
 import { sortDatabaseRows, type DbSort } from './databaseSort'
 import { DatabaseLayoutIcon } from './DatabaseLayoutIcon'
 import { navigateDatabaseTable } from './databaseNavigation'
+import { useDatabaseRowDelete } from './useDatabaseRowDelete'
 
+type MenuAnchor = { x: number; y: number; trigger: HTMLElement }
+type SurfaceMenu = MenuAnchor & { cell?: { rowId: string; columnId: string } }
 type ColumnMenuSource = 'context' | 'type-icon'
-type ColumnMenu = { source: ColumnMenuSource; columnId: string; x: number; y: number; trigger: HTMLElement }
+type ColumnMenu = MenuAnchor & { source: ColumnMenuSource; columnId: string }
 
 export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false, visibleRows, onAddRow, onConvertToTable }: { ctrl: DatabaseController; onOpenPage?: EditorOpenLink; toolbar?: ReactNode; content?: ReactNode; wide?: boolean; visibleRows?: DbRow[]; onAddRow?: () => void; onConvertToTable?: () => void }) {
   const locale = useUiLocale()
   const { view, loading, error, editable } = ctrl
-  const [addMenu, setAddMenu] = useState<{ x: number; y: number; trigger: HTMLElement } | null>(null)
+  const [addMenu, setAddMenu] = useState<MenuAnchor | null>(null)
   const [columnMenu, setColumnMenu] = useState<ColumnMenu | null>(null)
-  const [convertMenu, setConvertMenu] = useState<{ x: number; y: number; trigger: HTMLElement } | null>(null)
+  const [surfaceMenu, setSurfaceMenu] = useState<SurfaceMenu | null>(null)
+  const rowDelete = useDatabaseRowDelete(ctrl)
   const [sort, setSort] = useState<(DbSort & { databaseId: string }) | null>(null)
   const navigationColumn = useRef(0)
   const activeSort = sort?.databaseId === view?.id ? sort : null
@@ -29,6 +33,26 @@ export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false
   const rows = useMemo(() => sortDatabaseRows(visibleRows ?? view?.rows ?? [], sortColumn, activeSort, locale), [visibleRows, view?.rows, sortColumn, activeSort, locale])
   const menuColumn = view?.columns.find(col => col.id === columnMenu?.columnId)
   const primaryColumn = view?.kind === 'managed' ? view.columns[0]?.id : undefined
+  const menuCell = surfaceMenu?.cell
+  const cellEditable = editable && !ctrl.changingColumn
+  const showCellActions = cellEditable && menuCell && rows.some(row => row.id === menuCell.rowId)
+    && view?.columns.some(column => column.id === menuCell.columnId)
+  const openSurfaceMenu = (event: MouseEvent<HTMLDivElement> | KeyboardEvent<HTMLDivElement>, point?: { x: number; y: number }) => {
+    const target = event.target as Element
+    if (event.defaultPrevented || !event.currentTarget.contains(target)) return
+    const td = target.closest<HTMLElement>('td[data-db-column-id]')
+    const rowId = td?.closest('tr')?.dataset.dbRowId
+    const columnId = td?.dataset.dbColumnId
+    const cell = cellEditable && rowId && columnId ? { rowId, columnId } : undefined
+    if (!cell && !onConvertToTable) return
+    event.preventDefault()
+    event.stopPropagation()
+    const trigger = target.closest<HTMLElement>('input, button, [tabindex]') ?? event.currentTarget
+    const rect = trigger.getBoundingClientRect()
+    setColumnMenu(null)
+    setAddMenu(null)
+    setSurfaceMenu({ x: point?.x ?? rect.left, y: point?.y ?? rect.bottom, trigger, cell })
+  }
   const typeChoices: DbColumnType[] = menuColumn?.id === primaryColumn ? ['text', 'page'] : ADD_TYPES
   const rowAdder = view && editable ? <button
     type="button" data-db-add-row aria-label={uiText('행 추가')} data-tip={uiText('행 추가')}
@@ -39,17 +63,10 @@ export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false
 
   return (
     <div data-db-surface style={toolbar && !wide ? { minWidth: 'min(100%, 208px)' } : undefined} className={`min-w-0 max-w-full font-sans text-xs font-normal leading-4 ${wide ? '@container/db w-full' : 'w-fit'}`}
-      onContextMenu={event => {
-        if (!onConvertToTable) return
-        event.preventDefault(); event.stopPropagation(); setColumnMenu(null); setAddMenu(null)
-        setConvertMenu({ x: event.clientX, y: event.clientY, trigger: event.target as HTMLElement })
-      }}
+      onContextMenu={event => openSurfaceMenu(event, { x: event.clientX, y: event.clientY })}
       onKeyDown={event => {
         if (navigateDatabaseTable(event, navigationColumn)) return
-        if (!onConvertToTable || !(event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey)) return
-        event.preventDefault(); event.stopPropagation()
-        const trigger = event.target as HTMLElement, rect = trigger.getBoundingClientRect()
-        setColumnMenu(null); setAddMenu(null); setConvertMenu({ x: rect.left, y: rect.bottom, trigger })
+        if (event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey) openSurfaceMenu(event)
       }}>
       {/* 헤더: 원통 아이콘 + 제목 + 배지 + 행 수 */}
       <div data-db-cell data-db-title-cell tabIndex={editable ? -1 : 0} className="flex items-center gap-1.5 px-2 py-1 [contain:inline-size] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
@@ -105,7 +122,7 @@ export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false
                       : activeSort.direction === 'ascending' ? { ...activeSort, direction: 'descending' } : null)}
                     onColumnMenu={(trigger, source, position) => {
                       const rect = trigger.getBoundingClientRect()
-                      setConvertMenu(null); setAddMenu(null)
+                      setSurfaceMenu(null); setAddMenu(null)
                       setColumnMenu({ source, columnId: col.id, x: position?.x ?? rect.left, y: position?.y ?? rect.bottom + 4, trigger })
                     }}
                     onRename={(name) => ctrl.renameColumn(col.id, name)}
@@ -115,9 +132,9 @@ export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false
             </thead>
             <tbody>
               {rows.map((row) => (
-                <tr key={row.id} className="border-b border-edge-strong last:border-b-0 hover:bg-surface">
+                <tr key={row.id} data-db-row-id={row.id} className="border-b border-edge-strong last:border-b-0 hover:bg-surface">
                   {view.columns.map((col) => (
-                    <td key={col.id} data-db-cell tabIndex={-1} className="border-r border-edge-strong p-0.5 align-top last:border-r-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
+                    <td key={col.id} data-db-cell data-db-column-id={col.id} tabIndex={-1} className="border-r border-edge-strong p-0.5 align-top last:border-r-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
                       <DatabaseCell
                         col={col}
                         row={row}
@@ -173,9 +190,16 @@ export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false
             onClick={() => ctrl.deleteColumn(menuColumn.id)}>{uiText('열 삭제')}</ActionMenuItem>
         </>}
       </ActionMenu>}
-      {convertMenu && onConvertToTable && <ActionMenu {...convertMenu} onClose={() => setConvertMenu(null)}>
-        <ActionMenuItem icon={<DatabaseLayoutIcon kind="table" />} disabled={!!ctrl.changingColumn} onClick={onConvertToTable}>{uiText('표로 전환')}</ActionMenuItem>
+      {surfaceMenu && (showCellActions || onConvertToTable) && <ActionMenu {...surfaceMenu}
+        label={menuCell ? uiText('셀 메뉴') : undefined} onClose={() => setSurfaceMenu(null)}>
+        {onConvertToTable && <ActionMenuItem icon={<DatabaseLayoutIcon kind="table" />} disabled={!!ctrl.changingColumn} onClick={onConvertToTable}>{uiText('표로 전환')}</ActionMenuItem>}
+        {showCellActions && <>
+          {onConvertToTable && <ActionMenuSeparator />}
+          <ActionMenuItem icon={<TableRows />} danger onClick={() => rowDelete.request(menuCell.rowId)}>{uiText('행 삭제')}</ActionMenuItem>
+          {menuCell.columnId !== primaryColumn && <ActionMenuItem icon={<Table2Columns />} danger onClick={() => ctrl.deleteColumn(menuCell.columnId)}>{uiText('열 삭제')}</ActionMenuItem>}
+        </>}
       </ActionMenu>}
+      {rowDelete.dialog}
     </div>
   )
 }
