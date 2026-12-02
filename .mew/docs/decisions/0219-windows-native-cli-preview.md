@@ -7,6 +7,8 @@ date: "2026-11-26"
 
 # Offer a native Windows x64 CLI preview
 
+- Extended by: [ADR 0231](0231-unified-release-and-self-update-architecture.md) (unifies `vX.Y.Z` release tags and plans native Windows background daemon, login autostart, and GUI self-update parity)
+
 ## Context
 
 Mew has a Windows execution layer, and [ADR 0190](0190-cli-release-platforms.md) kept its builds in manual CI. Windows users who want to use Mew directly from CMD or PowerShell need a release archive and a CLI option that selects it.

@@ -5,16 +5,15 @@ updated: 2026-10-30
 description: "Defines native installation, OS user, Mewlink/HTTPS entry point, backup, permission, and workspace search-exclusion checks for Mew operators before and after applying changes, plus Tailscale proxy-target diagnosis, macOS failure diagnosis, and retry restrictions."
 ---
 
-[ADR 0111](../../.mew/docs/history/decisions/0111-mew-native-deployment-and-supervisor.md) is authoritative for currently supported paths and boundaries, and [Native Server Deployment](../deployment/native.md), which changes in the same commit
-as the code, is authoritative for actual installation and systemd commands. This document retains only items Mew operators need to check repeatedly. When moving the source folder, follow [Changing the Repository Location](project-location.md).
+[ADR 0111](../../.mew/docs/history/decisions/0111-mew-native-deployment-and-supervisor.md) and [ADR 0231](../../.mew/docs/decisions/0231-unified-release-and-self-update-architecture.md) define the supported native and container deployment boundaries. [Native Server Deployment](../deployment/native.md) and [Container Deployment](../deployment/container.md), which change in the same commit
+as the code, are authoritative for actual installation, systemd, and Compose commands. This document retains only items Mew operators need to check repeatedly. When moving the source folder, follow [Changing the Repository Location](project-location.md).
 
 ## Before public exposure
 
-- Verify that this is a supported native installation. `docker compose --profile app` without a Dockerfile is not a deployment path. Start
-  Postgres separately with Compose only when `/db` is needed.
-- Run mew as a dedicated non-administrator OS user. `MEW_WORKSPACE` contains only projects that user may access, with no entire home directory,
+- Verify that you are using a supported [native](../deployment/native.md) or [container](../deployment/container.md) deployment (`compose.yaml` with `ghcr.io/s-saens/mew` and separated Postgres). For native development, `npm run db:up` starts only the `postgres` service from `compose.yaml`.
+- Run mew as a dedicated non-administrator OS user (or the container's non-root `mew` user / explicit host UID:GID). `MEW_WORKSPACE` contains only projects that user may access, with no entire home directory,
   production secrets, or data from other services.
-- Verify `MEW_BIND=127.0.0.1`, and do not open the mew port on the external firewall. Use Mewlink or an HTTPS proxy/tunnel as
+- Verify host binding is loopback (`MEW_BIND=127.0.0.1` natively, or `127.0.0.1:5000:5000` host port mapping in containers), and do not open the mew port on the external firewall. Use Mewlink or an HTTPS proxy/tunnel as
   the public entry point. Mewlink follows the verification and application scope in [Device Registration and Direct Connections](../../.mew/docs/development/remote-access.md).
 - Verify that the proxy forwards the original Host and `X-Forwarded-Proto: https` and relays all WebSocket upgrades. Serve mew only
   at `/` on a dedicated hostname.
@@ -55,7 +54,6 @@ Keep Mew on loopback. For an explicitly requested private `http://<tailscale-ip>
   For Codex, also check `.env` under `CODEX_HOME` (default: `~/.codex`). Do not copy proxy addresses or credentials into docs or shared logs. Compare actual listeners against
   the configuration rather than deleting all proxies indiscriminately, including required ones.
 
-## Do not retry
+## Container boundaries
 
-Do not revive Compose's `app` profile as a temporary deployment method before revalidating the Dockerfile, image, and permission model.
-Before retrying the container app path, first complete the separate decision and validation required by ADR 0111.
+Containerized app deployment follows [ADR 0231](../../.mew/docs/decisions/0231-unified-release-and-self-update-architecture.md) and [Container deployment](../deployment/container.md): keep PostgreSQL separated in `compose.yaml`, run Mew as a non-root user, persist `/data` and `/workspace` explicitly, and bind host ports to `127.0.0.1` behind Mewlink, Tailscale, or a TLS reverse proxy. Do not embed PostgreSQL inside the Mew container image or mount `/` or unrelated host secrets into `/workspace`.

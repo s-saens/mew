@@ -1,7 +1,7 @@
 ---
 title: "Getting started with mew"
 updated: "2026-12-01"
-description: "Covers npm, the WSL/Linux/macOS curl bootstrap, source setup, and the Termux source installer. Includes platform prerequisites, data preservation, initial setup, remote access, and Mewlink two-factor sign-in."
+description: "Covers the WSL/Linux/macOS curl installer, native Windows PowerShell installer, Termux installer, source setup, and GUI self-updates. Includes platform prerequisites, data preservation, initial setup, remote access, and Mewlink two-factor sign-in."
 ---
 
 # Getting started with mew
@@ -12,73 +12,72 @@ mew opens folders on your computer or server in a browser. Edit Markdown and cod
 
 [First steps](#first-steps) · [Remote access](#remote-access) · [Running and updating](#running-and-updating) · [Documentation](#documentation)
 
+<a id="run-with-one-command-after-the-first-release"></a>
+
 ## Quick start
 
 Choose one route:
 
 | Route | Prerequisites | Continue with |
 | --- | --- | --- |
-| 1. curl (release preview) | Bash, curl, and an existing WSL 2 Ubuntu/Linux/macOS terminal | [Run the shell installer](#install-with-curl-after-the-first-release) |
-| 2. npm | Node.js 24 and npm; Windows starts in CMD or PowerShell | [Run `npx mew-ide`](#run-with-one-command-after-the-first-release) |
-| 3. Source | Git and the platform's build prerequisites | [Clone and run setup](#install-from-source) |
+| 1. curl (Linux / macOS / WSL 2) | Bash, curl, and an existing Linux, macOS, or WSL 2 Ubuntu terminal | [Run the shell installer](#install-with-curl-after-the-first-release) |
+| 2. PowerShell (Windows native x64) | 64-bit PowerShell on Windows 10 1809+ or Windows 11 | [Run the PowerShell installer](#install-with-powershell-windows-x64-preview) |
+| 3. Termux (Android) | Termux with curl | [Run the Termux installer](#termux-on-android) |
+| 4. Docker / Podman (Linux amd64·arm64) | Docker Engine, Docker Compose, or rootless Podman | [Run in a container](#run-with-docker-or-podman) |
+| 5. Source | Git and the platform's build prerequisites | [Clone and run setup](#install-from-source) |
 
-**The curl installer and matching runtimes are available as a release preview. npm publication and clean-platform acceptance remain pending. Use source installation for regular setup.** [Release status](../../.mew/docs/operations/cli-release.md).
+**Prebuilt installers and container images are published from the same unified `v<version>` GitHub Release without requiring npm or Git first.** [Release status](../../.mew/docs/operations/cli-release.md).
 
-### Run with one command (after the first release)
+### Run with Docker or Podman
 
-Install Node.js 24 and npm, then run:
+Run Mew with separated PostgreSQL 16 via [`compose.yaml`](../../compose.yaml):
 
 ```bash
-npx mew-ide
+curl -fsSLO https://raw.githubusercontent.com/s-saens/mew/main/compose.yaml
+mkdir -p ./workspace
+docker compose up -d
+docker compose logs mew
 ```
 
-The installer uses defaults without asking for a workspace, port, or database connection. It prepares local Postgres, starts Mew in the background, and opens administrator creation in your browser. Default access is `http://localhost:5000`; if that port is occupied, Mew selects a nearby available port and opens the actual address. Existing accounts and data are reused.
+Or run standalone without PostgreSQL:
 
-On Windows x64, run the command in **CMD or PowerShell**. Mew prepares its dedicated WSL environment and opens the Windows browser; you do not enter Ubuntu commands or install Linux Node.js yourself. Windows may require administrator approval and a restart. Login startup launches the owned environment after sign-in. Existing unrelated WSL distributions are preserved.
-
-On Linux/macOS, Mew registers login startup. Run `npx mew-ide` again to reopen it, `npx mew-ide status` to check it, or `npx mew-ide stop` to stop it while preserving data. Use `--foreground` for terminal-owned execution or `--no-autostart` to omit login registration. See [Running and updating](#running-and-updating) for updates.
-
-After creating the administrator, configure agents in **Agent Set**, then choose **Mewlink**, **Tailscale**, or **Cloudflare Tunnel** in the remote-access popup. Reopen agent setup from **Menu → Agent Set**. **Menu → Mewlink** opens the same popup later. Provider sign-in is separate from local installation.
-
-Linux uses glibc 2.35+, and macOS requires 15+, on x64/arm64. npm may ask permission to download the package; `npx --yes mew-ide` suppresses that npm-owned prompt.
-
-For existing source data on POSIX, stop the old server and pass `--data-dir /path/to/old/mew/.data`. The managed Windows installation owns separate paths and does not adopt another WSL environment. [Runtime and data contract](../../.mew/docs/development/cli-distribution.md) · [Release procedure](../../.mew/docs/operations/cli-release.md)
-
-#### Run natively on Windows (preview)
-
-After a release publishes the Windows x64 runtime and matching npm package, open PowerShell or CMD in your project folder on Windows with x64 Node.js 24 and npm. Run:
-
-```powershell
-npx mew-ide --native-windows
+```bash
+docker run -d --name mew -p 127.0.0.1:5000:5000 -v mew_data:/data -v "$PWD:/workspace" ghcr.io/s-saens/mew:latest
+docker logs mew
 ```
 
-The CLI downloads the Windows runtime and opens Mew in your browser. Leave the terminal open while you work and press Ctrl+C to stop Mew. Accounts and conversations default to `%LOCALAPPDATA%\mew\data`. The preview runs directly on Windows without WSL. Browser desktop streaming and agent sign-in that requires that desktop remain Linux/WSL features. To use document databases, set `DATABASE_URL` for an existing PostgreSQL database. [Preview scope and release status](../../.mew/docs/development/windows-native.md#execution-updates-and-scheduling).
+Open the printed `#setup=` link on a fresh `/data` volume to create your administrator account. Update containers with `docker compose pull && docker compose up -d`. Full Docker, Podman, volume permission, and security instructions live in [Container deployment](../deployment/container.md).
 
 ### Install with PowerShell (Windows x64 preview)
 
-Once a release contains `install.ps1` and the Windows x64 runtime, open 64-bit PowerShell in your project folder on Windows 10 version 1809 or later or Windows 11. The installer supplies its own Node.js and CLI. Run:
+Open 64-bit PowerShell in your project folder on Windows 10 version 1809 or later or Windows 11. The installer supplies its own Node.js and standalone CLI launcher. Run:
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing 'https://raw.githubusercontent.com/s-saens/mew/main/install.ps1')))
+& ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing 'https://github.com/s-saens/mew/releases/latest/download/install.ps1')))
 ```
 
-The script selects the newest stable release containing the required Windows assets, installs in your user profile, and opens Mew in the browser. Press Ctrl+C in the same terminal to stop it. To open Mew again, run:
+The script selects the newest stable `v<version>` release containing the required Windows assets, installs into `%LOCALAPPDATA%\mew-bootstrap`, starts Mew in the background, registers a per-user Windows login task, and opens Mew in the browser. Accounts and conversations default to `%LOCALAPPDATA%\mew\data`.
+
+Manage the background instance with `mew-ide.cmd`:
 
 ```powershell
-& "$env:LOCALAPPDATA\mew-bootstrap\mew-ide.cmd"
+& "$env:LOCALAPPDATA\mew-bootstrap\mew-ide.cmd"                    # Reopen or start Mew
+& "$env:LOCALAPPDATA\mew-bootstrap\mew-ide.cmd" status             # Check status and URL
+& "$env:LOCALAPPDATA\mew-bootstrap\mew-ide.cmd" stop               # Stop Mew while preserving data
+& "$env:LOCALAPPDATA\mew-bootstrap\mew-ide.cmd" disable-autostart  # Remove the Windows login task
 ```
 
-Append `-InstallOnly` to the first command to install the launcher and private Node.js and download the application runtime on first launch. Append `-Version <version>` to select a published version. The native preview uses the same Windows data directory and has the same [platform limits](#run-natively-on-windows-preview) as the npm option.
+Use `--foreground` for terminal-owned execution or `--no-autostart` to omit login registration. Append `-InstallOnly` to the initial command to install the launcher and private Node.js without starting yet, or `-Version <version>` to pin a published release. Native Windows runs directly without WSL; browser desktop streaming remains a Linux/WSL feature, and document databases require an existing PostgreSQL connection via `DATABASE_URL`. [Preview scope and release status](../../.mew/docs/development/windows-native.md#execution-updates-and-scheduling).
 
 ### Install with curl (after the first release)
 
 Open your existing **WSL 2 Ubuntu terminal**, a Linux terminal, or macOS Terminal and run:
 
 ```bash
-curl -fsSL https://github.com/s-saens/mew/releases/download/mew-cli-v0.1.5/install.sh | bash
+curl -fsSL https://github.com/s-saens/mew/releases/latest/download/install.sh | bash
 ```
 
-The script downloads a checksum-pinned private Node runtime and the matching standalone Mew launcher into your user directory. You do not install npm, clone the repository, or compile Mew first. It then follows the same default configuration, managed Postgres, background execution, browser administrator creation, and remote-access popup as the npm route. Browser preparation may require sudo or other OS authorization.
+The script automatically resolves the latest published GitHub release (`v<version>`, with compatibility fallback for legacy `mew-cli-v<version>`), downloads a checksum-pinned private Node runtime and the matching standalone Mew launcher into your user directory, and runs Mew. Set `MEW_INSTALL_VERSION=<version>` to pin a specific version. You do not install npm, clone the repository, or compile Mew first. It then applies default configuration, managed Postgres, background execution, browser administrator creation, and the remote-access popup automatically. Browser preparation may require sudo or other OS authorization.
 
 In WSL, curl uses the distribution and Linux user you already opened. Windows interoperability must be enabled so Mew can open your Windows browser and register a per-user Windows login task. The task starts this same distribution after Windows sign-in; user systemd is not required. The script does not create another WSL distribution. Keep your projects in the Linux filesystem, such as `~/mew-workspace`.
 
@@ -191,13 +190,13 @@ On other distributions, install the equivalent packages first. Follow [Finish se
 
 #### Termux on Android
 
-From a native Termux terminal, download the pinned Mew source and run setup in one command:
+From a native Termux terminal, download the latest unified Mew release and run setup in one command:
 
 ```bash
-pkg install -y curl && curl -fsSL https://github.com/s-saens/mew/releases/download/mew-termux-v0.1.8/install-termux.sh | bash
+pkg install -y curl && curl -fsSL https://github.com/s-saens/mew/releases/latest/download/install-termux.sh | bash
 ```
 
-The installer uses defaults without prompting. New installers place the source in `~/.local/opt/mew-termux-<version>` and reuse existing settings and data. A fresh setup uses `~/mew-workspace` and picks a port starting at 5000. It prepares a local PostgreSQL database when no external `DATABASE_URL` is configured. After the local authentication endpoint responds, setup prints the first-owner link and opens it in the phone browser when `termux-open-url` is available. Keep the link private.
+The installer discovers the latest published `v<version>` release (or falls back to legacy `mew-termux-v*` releases), verifies `mew-source.tar.gz` against `SHA256SUMS`, installs into `~/.local/opt/mew-termux-<version>`, and reuses existing settings and data. Once installed, you can also update directly from **Menu → Updates → Update** in Mew. A fresh setup uses `~/mew-workspace` and picks a port starting at 5000. It prepares a local PostgreSQL database when no external `DATABASE_URL` is configured. After the local authentication endpoint responds, setup prints the first-owner link and opens it in the phone browser when `termux-open-url` is available. Keep the link private.
 
 Termux is experimental and full setup has not been verified. When running the source setup directly in Termux, it offers to install a missing Node LTS and npm, compiler, make, Python, and tmux using `pkg` without sudo. If Node fails to start because of mismatched Termux libraries, update the installed Termux packages with `pkg update` and `pkg upgrade`, then check `node --version` before retrying.
 
@@ -387,17 +386,15 @@ Open panels from the dock and drag tabs to arrange them. On phones, switch panel
 
 ## Running and updating
 
-Open **Menu → Updates → Check Again** to compare your running version with the latest one available through your installation method. If Mew finds a newer version, follow the instructions under **Mew** in the update list.
+Open **Menu → Updates → Check Again** to compare your running version with the latest release available for your installation method. When a newer version is available, click **Update** directly in the **Updates** dialog (supported for curl, PowerShell, Termux, and built-in source installs); Mew verifies the new release before switching and rolls back automatically if the new runtime fails to start.
 
 | How you installed Mew | How to update |
 | --- | --- |
-| Cloned the Git repository and ran `./mew setup` | Use **Update** in Mew when the built-in launcher manages it, or run `./mew update` from the clone. For systemd or another supervisor, use the [deployment procedure](../deployment/native.md#4-updates-backups-and-failure-checks). |
-| Ran the curl installer | Stop Mew with `mew-ide stop`, then run the release installer shown in **Updates** from the same terminal environment you used to install Mew. |
-| Ran `npx mew-ide` | Stop Mew with `npx mew-ide stop`, then run `npx mew-ide@latest`. On Windows, use CMD or PowerShell. |
-| Ran `npx mew-ide --native-windows` | Press Ctrl+C in the running terminal, then run `npx mew-ide@latest --native-windows`. |
-| Ran the PowerShell installer | Press Ctrl+C in the running terminal, then rerun the [PowerShell install command](#install-with-powershell-windows-x64-preview). |
-| Ran the Windows setup wizard | Download and run the newer setup EXE from the release shown in **Updates**. If Mew was already running, sign out of Windows, sign back in, and reopen Mew to start the new version. |
-| Ran the Termux installer | Run `mew stop`, then run the newer Termux installer shown in **Updates**. |
+| Cloned the Git repository and ran `./mew setup` | Click **Update** in Mew when the built-in launcher manages it, or run `./mew update` from the clone. For systemd or another supervisor, use the [deployment procedure](../deployment/native.md#4-updates-backups-and-failure-checks). |
+| Ran the curl installer (`install.sh`) | Click **Update** in **Menu → Updates** (hot-swaps the runtime with automatic rollback). For manual CLI updates, run `mew-ide stop` and rerun the `install.sh` command. |
+| Ran the PowerShell installer (`install.ps1`) | Click **Update** in **Menu → Updates** (hot-swaps the runtime with automatic rollback). For manual CLI updates, run `mew-ide.cmd stop` and rerun the [PowerShell install command](#install-with-powershell-windows-x64-preview). |
+| Ran the Windows setup wizard | Click **Update** in **Menu → Updates** inside the managed WSL instance, or download and run the newer setup EXE from the release shown in **Updates**. |
+| Ran the Termux installer (`install-termux.sh`) | Click **Update** in **Menu → Updates** (builds the verified source archive in a sibling directory and swaps atomically with rollback), or run `mew stop` and rerun `install-termux.sh`. |
 
 If the check is unavailable, use the same installation method you used before. Reuse any custom data or workspace settings so the installer can find your existing files.
 

@@ -133,7 +133,7 @@ cd ~/apps/mew
 
 ### Run with one command (after the first release)
 
-The unscoped `npx mew-ide` installer prepares local Postgres, browser administrator setup, and login startup without a Mew configuration questionnaire. Windows users start from CMD or PowerShell; the installer prepares its dedicated WSL environment. The first public package and runtime releases remain pending.
+The one-command installers (`install.sh` for Linux/macOS/WSL 2, `install.ps1` for native Windows x64, and `install-termux.sh` for Android Termux) download the latest unified `v<version>` GitHub Release with a private Node.js runtime, prepare local Postgres on POSIX/WSL, register login startup, and support one-click updates from **Menu → Updates** with automatic rollback.
 
 Follow the [current one-command installation instructions](getting-started-en.md#run-with-one-command-after-the-first-release) for prerequisites, commands, data preservation, and publication status.
 

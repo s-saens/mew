@@ -9,6 +9,7 @@ description: "Links to source installation, HTTPS, update, backup, and recovery 
 
 For a first installation on a personal computer, follow the [user installation guide](../guides/getting-started-ko.md). This document links to installation, HTTPS, update, and recovery guidance for self-hosted server operators.
 
+- [Container deployment (Docker and Podman)](container.md): multi-arch `ghcr.io/s-saens/mew` image, Compose with separated Postgres, and rootless Podman
 - [Native server installation](native.md): dedicated OS user, HTTPS, systemd, and backups
 - [Pre- and post-deployment checks](../operations/deployment.md)
 - [Access, security, and recovery](../operations/MOC.md)

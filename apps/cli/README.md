@@ -1,45 +1,27 @@
 ---
-description: "The mew-ide npm installer's prerequisites, unattended first launch, managed database, background operation, alternative curl entry, and publication status. Includes the package license."
+description: "The standalone mew-ide launcher engine packaged in GitHub Releases for curl and PowerShell installers, covering background operation, native Windows daemon parity, login startup, and supervised self-update. Includes the package license."
 ---
 
-# Mew CLI
+# Mew CLI (Standalone Launcher)
 
-With Node.js 24 and npm installed, run:
+`apps/cli` is the standalone Mew launcher engine bundled into `mew-cli-standalone.tar.gz` on GitHub Releases and invoked by `install.sh` (Linux, macOS, WSL 2), `install.ps1` (native Windows x64), and the Windows setup wizard. Mew does not publish to npmjs.com; use the one-line installers in the [project README](https://github.com/s-saens/mew#get-started).
 
-```sh
-npx mew-ide
-```
+The launcher prepares Mew (and local Postgres on POSIX/WSL) without asking for configuration, runs Mew in the background, registers login startup, and opens the first-administrator page in your browser.
 
-For a shell installer that supplies its own Node runtime in an existing
-WSL 2/Linux/macOS terminal, or for source setup, see the three installation
-routes in the [project README](https://github.com/s-saens/mew#get-started).
+After installation, manage Mew with the installed `mew-ide` wrapper (Linux/macOS/WSL) or `mew-ide.cmd` (native Windows):
 
-The installer prepares Mew and local Postgres without asking for configuration,
-then opens the first-administrator page in your browser. Windows users start in
-CMD or PowerShell; Mew prepares its dedicated WSL environment. OS installation
-may require administrator approval or a restart. npm may ask permission to
-download the package; `npx --yes mew-ide` suppresses that npm-owned prompt.
+- `mew-ide` — start Mew or reopen the running instance in your browser
+- `mew-ide status` — check readiness and URL
+- `mew-ide stop` — stop the background instance while preserving data and login startup
+- `mew-ide disable-autostart` — remove Mew's login startup registration (systemd, launchd, WSL Task Scheduler, or Windows Task Scheduler)
+- `mew-ide --foreground` — run in the current terminal without backgrounding
+- `mew-ide --no-autostart` — skip login registration
 
-On Linux/macOS, the normal command runs Mew in the background and registers
-login startup. Run it again to reopen Mew. `npx mew-ide status` checks readiness;
-`npx mew-ide stop` stops the instance while preserving data and login startup.
-`npx mew-ide disable-autostart` removes Mew's login registration.
-Use `--foreground` for terminal-owned execution and `--no-autostart` to omit
-login registration. Windows uses the managed installation's launcher.
+On native Windows x64 (`--native-windows`), the launcher supports the same background daemon (over per-user Windows named pipes), login startup (per-user Windows Task Scheduler), and supervised in-app self-update with automatic rollback. Document databases on native Windows require an existing PostgreSQL connection via `DATABASE_URL`. See the [PowerShell installation guide](https://github.com/s-saens/mew/blob/main/docs/guides/getting-started-en.md#install-with-powershell-windows-x64-preview).
 
-For the Windows x64 preview, run `npx mew-ide --native-windows` from CMD or
-PowerShell after publication of the matching Windows runtime and npm package.
-Use x64 Node.js 24 and press Ctrl+C to stop Mew. Mew runs directly on Windows
-in that terminal. Document databases require an existing PostgreSQL connection
-through `DATABASE_URL`. See the [preview guide](https://github.com/s-saens/mew/blob/main/docs/guides/getting-started-en.md#run-natively-on-windows-preview).
+When running under the launcher, **Menu → Updates → Update** in Mew downloads and verifies the latest runtime archive, swaps the child host atomically, updates `current-runtime.json`, and rolls back automatically if the new runtime fails to become ready.
 
-After administrator creation, the remote-access popup presents Mewlink,
-Tailscale, and Cloudflare Tunnel. Return through **Menu → Mewlink**. Provider
-login remains a browser action; installation does not register remote accounts.
-
-The initial npm package and runtime releases have not yet been published or
-accepted on clean supported hosts. Until publication, use the source installation
-in the [project README](https://github.com/s-saens/mew#readme).
+After administrator creation, the remote-access popup presents Mewlink, Tailscale, and Cloudflare Tunnel. Return through **Menu → Mewlink**. Provider login remains a browser action; installation does not register remote accounts.
 
 ## License
 

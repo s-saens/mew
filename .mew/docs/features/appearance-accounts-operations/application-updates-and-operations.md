@@ -4,9 +4,9 @@ parent: "mew-settings"
 title: "App updates and operations access"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-29"
+updated: "2026-12-02"
 status_hash: "24b9ec9b4721cf44a384c60d727d8f59e62a1ffb0c0e48aad1304d2d19c99816"
-files: ["server/mewUpdate.ts", "server/mewReleaseUpdate.ts", "server/runMewUpdate.ts", "server/updates.ts", "server/updateSessions.ts", "server/runUpdates.ts", "server/updateProcess.ts", "src/components/updates-modal.tsx", "shared/updates.ts"]
+files: ["server/mewUpdate.ts", "server/mewReleaseUpdate.ts", "server/runMewUpdate.ts", "server/updates.ts", "server/updateSessions.ts", "server/runUpdates.ts", "server/updateProcess.ts", "src/components/updates-modal.tsx", "src/components/runtime-issue-tip.tsx", "shared/updates.ts"]
 commits: []
 description: "Defines the update screen, version checks for Git, curl, npm, PowerShell, the Windows wizard and Termux, and manual installer guidance. Covers source update jobs, the saved Node executable, individual agent updates with process review, tool updates, and notifications."
 상위파일:
@@ -47,17 +47,15 @@ description: "Defines the update screen, version checks for Git, curl, npm, Powe
 
 The Mew row checks the channel that supplied the running app. Git installations compare `HEAD` with the clone's configured `origin/main`. The source update button remains available on `main` when the built-in launcher manages the running server.
 
-| Installation method | Version source |
-| --- | --- |
-| curl, including curl inside WSL | Published stable `mew-cli-vX.Y.Z` releases with the installer, standalone launcher, checksum manifest, and the runtime archive for the host |
-| npm, including npm on Windows | The npm registry's `mew-ide@latest` |
-| Native PowerShell installer | Published stable `mew-cli-vX.Y.Z` releases with `install.ps1`, the standalone CLI, Windows x64 runtime, and checksum manifest |
-| Windows setup wizard | Published stable `mew-windows-vX.Y.Z` releases with the installer EXE and its checksum |
-| Termux installer | Published `mew-termux-vX.Y.Z` releases with the installer script and source archive, including releases marked as prerelease |
+| Installation method | Version source | GUI Update behavior |
+| --- | --- | --- |
+| curl, including curl inside WSL | Published stable `vX.Y.Z` releases (with legacy `mew-cli-vX.Y.Z` compatibility) containing the installer, standalone launcher, checksum manifest, and the runtime archive for the host | One-click launcher-supervised hot-swap with automatic rollback (`MEW_SUPERVISED_UPDATE=1`) |
+| Native PowerShell installer | Published stable `vX.Y.Z` releases (with legacy `mew-cli-vX.Y.Z` compatibility) containing `install.ps1`, the standalone CLI, Windows x64 runtime, and checksum manifest | One-click launcher-supervised hot-swap with automatic rollback (`MEW_SUPERVISED_UPDATE=1`) |
+| Windows setup wizard | Published stable `mew-windows-vX.Y.Z` releases with the installer EXE and its checksum | One-click launcher-supervised hot-swap when supervised, or manual installer link |
+| Termux installer | Published `vX.Y.Z` releases (with legacy `mew-termux-vX.Y.Z` compatibility) containing `install-termux.sh` and `mew-source.tar.gz` | One-click sibling-build swap with automatic rollback |
+| Container (`MEW_INSTALL_CHANNEL=container`) | Published stable `vX.Y.Z` releases containing `SHA256SUMS` and `mew-runtime-linux-<arch>.tar.gz` | Manual OCI image pull/recreate (`docker compose pull && docker compose up -d`) shown in the `!` popover |
 
-The app compares release version numbers within each channel. When it finds a newer version, it shows both versions in **Updates**, notifies the user through Mewcat, and gives instructions for the original installer. For curl, the instructions point to the exact release installer. Users start the packaged update themselves. The browser excludes these updates from **Update All**. The server blocks the Git update job for packaged installations and also blocks build and restart jobs for prebuilt runtimes.
-
-An npm release running directly on Windows uses the npm registry and asks the user to stop Mew with Ctrl+C, then run `npx mew-ide@latest --native-windows`. [Native Windows CLI preview](../../development/windows-native.md#execution-updates-and-scheduling).
+The app compares release version numbers within each channel (preferring unified `vX.Y.Z` tags on a version tie). When it finds a newer version, it shows both versions in **Updates** and notifies the user through Mewcat. Launcher-supervised packaged installations (`curl`, `powershell`, `windows`) and Termux installations perform GUI one-click updates with automatic rollback ([ADR 0231](../../decisions/0231-unified-release-and-self-update-architecture.md)). Container deployments (`MEW_INSTALL_CHANNEL=container`) and unsupervised packaged installs display a disabled **Manual update** button, reveal image pull or installer guidance in the `!` popover, and are excluded from **Update All**; the server rejects automated Mew update API calls for them with channel-specific guidance. Standalone agent CLIs installed under `/data` remain independently updatable in containers.
 
 If installation metadata is missing or a lookup fails, the screen shows that the check is unavailable. An unrecognized packaged installation keeps the original-installer guidance. The check stays outside the Git repository and its source update state. [Installation channel decision](../../decisions/0212-installation-channel-updates.md)
 
@@ -84,7 +82,7 @@ This flow applies to individual agent updates. System tool batches run through t
 
 - Display Mew, installed standalone agent CLIs, and system tools in the unified update screen.
 - The runtime picker and the Updates screen use the same [process review](#agent-process-review) for individual agent updates.
-- For installation methods that cannot be updated automatically, display the reason and exclude them from batch updates.
+- For installation methods that cannot be updated automatically, check failures, manual release instructions, and per-item job failures, keep the table rows compact and reveal the reason, guidance, and any validated GitHub release download link on demand via a clickable warning or error `!` button (`RuntimeIssueTip`) matching the agent runtime picker. Unavailable version cells display `—`, and packaged manual updates display a disabled **Manual update** button and are excluded from batch updates.
 - Run the Mew update last, after all dependency tasks succeed.
 
 - A dedicated tmux job starts directly without a login shell, and its output opens in the existing session terminal popup. The session is retained after the job finishes so its output can be inspected.
@@ -115,6 +113,8 @@ This flow applies to individual agent updates. System tool batches run through t
 - 2026-10-19: Passed 1 isolated Chromium tests using mock update state and terminals at 1100px and 390px. Verified per-item session access and output, reopening after closing, hidden session buttons for users without `terminal` permission, absence of a Force Quit button, explicit refresh and session retention after Mew succeeds, failure retries, and horizontal overflow. Type checking, global lint, the targeted UI detector, 3 translation dictionary tests, and `npm run check:docs` also passed. Global lint has existing warnings, and the global UI text check failed due to 361 existing missing translations; this update screen had 0 new missing translations. No actual update installation, build, or server restart was run.
 
 - 2026-11-23: The project build and lint passed. Thirty-five focused tests covered release selection, Git update behavior, API guards, runtime packaging, and desktop and mobile update views. The CLI suite passed 80 tests and skipped the optional live PostgreSQL test. Five portable Windows installer tests passed. The five PowerShell tests could not complete because WSL interop timed out. Live read-only queries found downloadable curl and Termux releases. The documentation checker reported no description errors and 39 existing link errors. No installers were published and no running Mew instance was restarted.
+
+- 2026-12-02: Passed 28 tests across isolated Chromium update UI suites (`server/updates-ui.test.ts`, `server/runtime-update-actions-ui.test.ts`), translation dictionary tests (`packages/ui/src/i18n.test.ts`), and theme contrast tests (`src/utils/theme-color.test.ts`), verifying at 1100px and 390px that long inline explanations stay out of the table, clicking warning/error `!` icons reveals reasons, manual instructions, and validated GitHub release download links (while hiding invalid URLs), and `Escape` dismisses the popover without closing the modal. `npm run build`, `npx tsc -b`, and targeted `oxlint` passed (0 errors; 1 pre-existing warning in `src/components/updates-modal.tsx`). `npm run check:docs` reported 0 description errors and 0 link errors in this document (37 pre-existing link errors in unrelated documents). No running Mew instance was started, stopped, or restarted.
 
 <!-- mew:validation:end -->
 

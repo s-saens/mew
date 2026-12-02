@@ -12,18 +12,18 @@ For the prebuilt CLI execution path and first public publication, follow the [CL
 
 ## Deployment paths and prerequisites
 
-The currently supported deployment path is **native installation on Linux or macOS**. On a personal computer, `./mew setup` is sufficient; on a server, use a dedicated OS user, local binding, an HTTPS proxy (or tunnel), and a process manager as described below.
+Mew supports both **native installation** (Linux, macOS, WSL 2, or Windows) and **container deployment** (Docker and Podman via `ghcr.io/s-saens/mew` and [`compose.yaml`](../../compose.yaml)). For container deployments, see [Container deployment](container.md). On a personal computer, prebuilt installers (`install.sh` / `install.ps1`) or `./mew setup` are sufficient; on a native Linux server, use a dedicated OS user, local binding, an HTTPS proxy (or tunnel), and a process manager as described below.
 
 | Scenario | Recommended path |
 | --- | --- |
-| Solo use on your own computer | Native installation, then `./mew setup` |
-| Access from your own devices, including phones | Native installation + VPN or HTTPS tunnel |
-| Server for a small, trusted team | Native installation + `127.0.0.1` binding + HTTPS reverse proxy + systemd |
+| Solo use on your own computer | Prebuilt installer (`install.sh` / `install.ps1`) or native `./mew setup` |
+| Access from your own devices, including phones | Native or container installation + Mewlink, Tailscale, or HTTPS tunnel |
+| Server for a small, trusted team | [Container deployment](container.md) (`compose.yaml`) or native `127.0.0.1` + HTTPS reverse proxy + systemd |
 | Public or multitenant service | Not supported — the permission model and terminal features are unsuitable |
 
 The app assumes deployment at **the root path (**`/`**) of a separate hostname**. Because the client uses `/api` and WebSocket paths as absolute paths, deployment under a subpath such as `/mew` is not supported.
 
-> **Containerized app deployment is not currently supported.** The Dockerfile has been removed from this repository, so `docker compose --profile app up -d --build` does not succeed. `docker-compose.yml` is currently used only to start Postgres for the `/db` feature. Restoring a containerized app deployment path requires restoring the Dockerfile, operations contract, and security review together.
+> **Container deployment:** Official multi-arch OCI deployment (`linux/amd64`, `linux/arm64`) with separated PostgreSQL 16 is documented in [Container deployment](container.md) using [`Dockerfile`](../../Dockerfile) and [`compose.yaml`](../../compose.yaml). Running `npm run db:up` continues to start only the `postgres` service from `compose.yaml` for native development.
 
 ## Server deployment (native)
 

@@ -9,32 +9,25 @@ updated: "2026-11-29"
 
 ## User Flow
 
-After the first release and npm package are published, run `npx mew-ide` from a working folder on a computer with Node.js 24 and npm installed. Installation uses defaults without asking for a workspace, port, or database connection. The launcher downloads the versioned server, UI, dependencies, and terminal binaries, prepares browser prerequisites, and provisions [managed Postgres](managed-postgres.md). Cloning the repository, building the app, installing Docker, and compiling native dependencies are not part of the user flow. Git operations still require Git; external AI providers retain their installation and authentication requirements.
+Per [ADR 0231](../decisions/0231-unified-release-and-self-update-architecture.md), Mew distributes prebuilt installers and container images directly from unified `v<version>` GitHub Releases on `s-saens/mew` without publishing to npmjs.com. `apps/cli/` serves as the shared standalone launcher engine packed into `mew-cli-standalone.tar.gz`.
 
-The normal POSIX entry installs a durable copy of the CLI and its dependencies, registers login startup, and starts Mew in the background. The first browser opens when the host is ready. `--foreground` retains terminal-owned execution. `--no-autostart` omits login registration. Windows CMD/PowerShell defaults to the [managed WSL installation](windows-installer.md). Select `--native-windows` for the [Windows x64 preview](windows-native.md#execution-updates-and-scheduling).
+Installation uses defaults without asking for a workspace, port, or database connection. The launcher downloads the verified server, UI, dependencies, and terminal binaries, prepares browser prerequisites, and provisions [managed Postgres](managed-postgres.md) (on POSIX/WSL). Cloning the repository, building the app, installing Docker, and compiling native dependencies are not required for personal installations. Git operations still require Git; external AI providers retain their installation and authentication requirements.
 
-The [curl bootstrap](shell-installation.md) supplies a pinned private Node and
-standalone CLI without host npm, then uses this same execution contract. Inside
-existing WSL 2, login registration uses a per-user Windows task for the current
-distribution and Linux user, and browser opening uses Windows interop. Native
-Linux retains user systemd; macOS retains launchd. Source `./mew setup` remains
-the separate local-build route.
-
-The [PowerShell bootstrap](shell-installation.md#windows-powershell-bootstrap) supplies private Windows Node and the standalone CLI. It selects the same native Windows mode and identifies its release channel as `powershell`.
+The [curl bootstrap](shell-installation.md) (Linux, macOS, WSL 2) and [PowerShell bootstrap](shell-installation.md#windows-powershell-bootstrap) (native Windows x64) supply a pinned private Node 24 runtime and standalone CLI without host npm, install a durable launcher command (`~/.local/bin/mew-ide` or `%LOCALAPPDATA%\mew-bootstrap\mew-ide.cmd`), register login startup, and start Mew in the background. Inside existing WSL 2 and on native Windows, login registration uses a per-user Windows Task Scheduler task; native Linux uses user systemd; macOS uses launchd. `--foreground` retains terminal-owned execution and `--no-autostart` omits login registration. Source `./mew setup` remains the separate local-build route, and [Container deployment](../../../docs/deployment/container.md) provides the multi-arch `ghcr.io/s-saens/mew` OCI image with separated PostgreSQL via `compose.yaml`.
 
 On a fresh installation, choose the administrator email and password in the browser. The [first-administrator contract](first-owner-setup.md) retains the private, locally armed setup capability; ordinary HTTP cannot enable enrollment. After successful creation, agent setup opens first; closing it opens a popup with **Mewlink**, **Tailscale**, and **Cloudflare Tunnel**. Owners can reopen agent setup from **Menu → Agent Set**. The same popup opens from **Menu → Mewlink**. Provider accounts, network permissions, and external sign-in remain under the user's control; installation does not silently register a remote account or expose the host publicly. [Remote access](remote-access.md) owns the provider controls and limits.
 
-Existing accounts, registrations, and database contents are reused. On POSIX, running the command again reopens the existing instance through private OS-user control instead of starting another server. `npx mew-ide status` checks readiness and `npx mew-ide stop` stops that instance without deleting data or disabling the next login's startup. `npx mew-ide disable-autostart` removes only Mew's login registration. In foreground mode, Ctrl+C stops the owned host. Sleep and remote connectivity limits follow the remote-access contract.
+Existing accounts, registrations, and database contents are reused. Running `mew-ide` again reopens the existing instance through private OS-user control (a mode-0600 Unix socket on POSIX or per-user Windows named pipe `\\.\pipe\mew-control-<hash>` on native Windows) instead of starting another server. `mew-ide status` checks readiness, `mew-ide stop` stops that instance without deleting data or disabling the next login's startup, and `mew-ide disable-autostart` removes only Mew's login registration. In foreground mode, Ctrl+C stops the owned host. Sleep and remote connectivity limits follow the remote-access contract.
 
 ## Execution Contract
 
-Only `apps/cli` is the published npm package, named `mew-ide`, with `mew-ide` and `mew` executable aliases. The root source workspace also has `mew-ide` metadata but has no executable entry; do not publish the root. The npm organization name does not reserve or replace the unscoped package name.
+`apps/cli` is the standalone launcher engine bundled into `mew-cli-standalone.tar.gz` (with `mew-ide` and `mew` entry points). It is not published to npmjs.com.
 
 | Item | Boundary |
 | --- | --- |
-| npm package | `apps/cli/`, `mew-ide`, executables `mew-ide` and `mew`, version matched to the release tag |
-| Supported runtime | Node.js major 24. Linux glibc 2.35 or later and macOS 15 or later, each on x64/arm64. Windows uses the Linux archive in WSL 2 by default. The native Windows preview selects the win32 x64 archive. |
-| Executable distribution | `mew-cli-v<버전>` releases in GitHub `s-saens/mew`, `mew-runtime-<platform>-<arch>.tar.gz` |
+| Standalone launcher | `apps/cli/`, bundled as `mew-cli-standalone.tar.gz` in `v<version>` GitHub Releases |
+| Supported runtime | Node.js major 24. Linux glibc 2.35 or later and macOS 15 or later, each on x64/arm64. Native Windows selects the win32 x64 archive; WSL 2 and OCI containers (`linux/amd64`, `linux/arm64`) use the Linux archives. |
+| Executable distribution | `v<version>` releases in GitHub `s-saens/mew`, `mew-runtime-<platform>-<arch>.tar.gz`, and `ghcr.io/s-saens/mew:<version>` |
 | Default working folder | The current folder where the command is run. Change with `--workspace` |
 | Configuration | Reads XDG `mew/config.env` on POSIX or `%LOCALAPPDATA%/mew/config/config.env` on native Windows. CLI options and explicit environment variables take precedence. The working folder comes from the current run. |
 | Persistent data | Precedence: `--data-dir` → explicit `MEW_DATA_DIR` → existing config.env → the platform data directory. The default is XDG data `mew/` on POSIX or `%LOCALAPPDATA%/mew/data` on native Windows. |

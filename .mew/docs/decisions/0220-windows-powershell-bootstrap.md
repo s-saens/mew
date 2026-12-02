@@ -7,6 +7,8 @@ date: "2026-11-26"
 
 # Offer a standalone PowerShell installer for native Windows
 
+- Extended by: [ADR 0231](0231-unified-release-and-self-update-architecture.md) (unifies `vX.Y.Z` release tags and plans background daemon and GUI self-update parity)
+
 ## Context
 
 [ADR 0219](0219-windows-native-cli-preview.md) added a native Windows x64 preview through npm. A Windows user opening PowerShell for the first time may have neither Node.js nor npm.

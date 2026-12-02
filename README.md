@@ -59,23 +59,33 @@ Also available: [PDF annotation](docs/guides/editor.md#reading-and-annotating-pd
 
 ## Get started
 
-Mew runs on **Linux or macOS**, including **WSL 2 on Windows**. Choose one installation route:
+Mew runs on **Linux, macOS, Windows (WSL 2 or native x64), Android Termux, and Docker / Podman containers**. Choose one installation route:
 
 | Route | Run it from | Command |
 | --- | --- | --- |
-| 1. curl (release preview) | An existing WSL 2 Ubuntu terminal, Linux, or macOS | The one-line command below |
-| 2. npm | A computer with Node.js 24 and npm; CMD or PowerShell on Windows | `npx mew-ide` |
-| 3. Source | A terminal with the [platform prerequisites](docs/guides/getting-started-en.md#install-from-source) | Clone the repository, then `./mew setup` |
+| 1. curl (Linux / macOS / WSL 2) | A Linux, macOS, or existing WSL 2 Ubuntu terminal | The one-line `install.sh` command below |
+| 2. PowerShell (Windows native x64) | 64-bit PowerShell on Windows 10 1809+ / 11 | [PowerShell one-liner](docs/guides/getting-started-en.md#install-with-powershell-windows-x64-preview) |
+| 3. Termux (Android) | Termux terminal | `curl -fsSL https://github.com/s-saens/mew/releases/latest/download/install-termux.sh \| bash` |
+| 4. Docker / Podman (Linux amd64·arm64) | Docker Engine, Docker Compose, or rootless Podman | [Container deployment](docs/deployment/container.md) (`ghcr.io/s-saens/mew:latest` / `compose.yaml`) |
+| 5. Source | A terminal with the [platform prerequisites](docs/guides/getting-started-en.md#install-from-source) | Clone the repository, then `./mew setup` |
 
-**The curl installer is available as a release preview. npm publication and clean-platform acceptance are pending. Use source installation for regular setup.** [Release status](.mew/docs/operations/cli-release.md).
+**Prebuilt installers and container images are built from the same unified `v<version>` GitHub Release without requiring npm or Git first.** [Release status](.mew/docs/operations/cli-release.md).
 
-The curl route installs a private Node runtime and Mew without requiring npm or Git first:
+On Linux, macOS, or WSL 2, install a private Node runtime and prebuilt Mew launcher with one command:
 
 ```bash
-curl -fsSL https://github.com/s-saens/mew/releases/download/mew-cli-v0.1.5/install.sh | bash
+curl -fsSL https://github.com/s-saens/mew/releases/latest/download/install.sh | bash
 ```
 
-Both prebuilt routes prepare Postgres, use default settings, run Mew in the background, and register login startup. On Windows, npm prepares a dedicated WSL environment; curl runs inside the WSL distribution you already opened. The browser opens administrator creation, usually at `http://localhost:5000`. [Prebuilt installation details](docs/guides/getting-started-en.md#run-with-one-command-after-the-first-release).
+The installer uses default settings, prepares local Postgres (on POSIX/WSL), starts Mew in the background, and registers login startup (systemd, launchd, WSL Task Scheduler, or Windows Task Scheduler for native Windows). The browser opens administrator creation, usually at `http://localhost:5000`. Once running, update directly from **Menu → Updates → Update** in the browser with automatic rollback on failure. [Prebuilt installation details](docs/guides/getting-started-en.md#install-with-curl-after-the-first-release).
+
+To run Mew in Docker or Podman (standalone or with separated PostgreSQL 16 via [`compose.yaml`](compose.yaml)):
+
+```bash
+docker run -d --name mew -p 127.0.0.1:5000:5000 -v mew_data:/data -v "$PWD:/workspace" ghcr.io/s-saens/mew:latest
+```
+
+Check `docker logs mew` on a fresh `/data` volume for the one-time administrator setup link. See [Container deployment](docs/deployment/container.md) for Compose, Podman, non-root UID/GID mapping, and image updates.
 
 For source installation, follow your [Windows / WSL 2](docs/guides/getting-started-en.md#windows-wsl-2), [macOS](docs/guides/getting-started-en.md#macos), or [Linux](docs/guides/getting-started-en.md#linux) prerequisites, then run:
 
@@ -89,7 +99,7 @@ Source setup installs dependencies, asks for configuration, then builds and star
 
 > **Windows installer:** A separate single-file x64 wizard is implemented in source. Its first signed EXE and clean-Windows acceptance are pending. [Release status](.mew/docs/operations/cli-release.md#windows-installation-wizard).
 
-> **Windows without WSL:** The x64 preview has a PowerShell installer that supplies its own Node.js. It becomes available with the first release containing the Windows runtime and `install.ps1`. [PowerShell installation](docs/guides/getting-started-en.md#install-with-powershell-windows-x64-preview).
+> **Windows without WSL:** The native Windows x64 PowerShell installer supplies its own Node.js, supports background daemon and login autostart (`mew-ide status`, `mew-ide stop`, `mew-ide disable-autostart`), and supports GUI one-click updates. [PowerShell installation](docs/guides/getting-started-en.md#install-with-powershell-windows-x64-preview).
 
 ## Open it from another device
 

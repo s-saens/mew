@@ -7,6 +7,8 @@ date: "2026-11-23"
 
 # Check for updates through the installation channel
 
+- Partially superseded by: [ADR 0231](0231-unified-release-and-self-update-architecture.md) (unifies `vX.Y.Z` release tags and plans launcher-supervised GUI self-updates for packaged installations)
+
 ## Context
 
 Mew's existing update screen compares a Git clone with `origin/main`. The installers for curl, npm, the Windows wizard, and Termux distribute versioned releases through independent channels. A new commit can reach Git before an installer is available, and a release in one channel says little about what another channel can install.

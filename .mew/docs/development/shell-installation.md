@@ -1,7 +1,7 @@
 ---
 title: "Shell bootstrap installation"
 description: "Defines the curl installer for WSL 2, Linux, and macOS and the native Windows x64 PowerShell installer. Covers pinned private Node, standalone CLI releases, integrity and preservation checks, and host-specific launch behavior."
-updated: "2026-11-26"
+updated: "2026-12-02"
 ---
 
 # Shell bootstrap installation
@@ -10,10 +10,10 @@ The shell route complements npm and source installation. Its user-facing entry
 belongs to the [installation guide](../../../docs/guides/getting-started-en.md#install-with-curl-after-the-first-release):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/s-saens/mew/main/install.sh | bash
+curl -fsSL https://github.com/s-saens/mew/releases/latest/download/install.sh | bash
 ```
 
-The script is implemented in `install.sh`. The [release procedure](../operations/cli-release.md#initial-publication-and-subsequent-versions) records published curl assets. The Windows installer becomes available with the first CLI release that includes `install.ps1` and the Windows x64 runtime.
+The script is implemented in `install.sh`. The [release procedure](../operations/cli-release.md#initial-publication-and-subsequent-versions) records published curl assets, and [ADR 0231](../decisions/0231-unified-release-and-self-update-architecture.md) owns the unified `v<version>` release contract. The Windows installer becomes available with the first unified release that includes `install.ps1` and the Windows x64 runtime.
 
 ## Host and bootstrap contract
 
@@ -31,8 +31,13 @@ with the [official Node checksum manifest](https://nodejs.org/dist/v24.21.0/SHAS
 It installs the complete official distribution, preserving bundled notices.
 It neither modifies a system Node installation nor edits shell profiles.
 
-`MEW_INSTALL_VERSION_DEFAULT` must equal `apps/cli/package.json`'s version.
-The matching `mew-cli-v<version>` GitHub release supplies
+`install.sh` does not hardcode a release version pin (`MEW_INSTALL_VERSION_DEFAULT`
+is disallowed by `apps/cli/tools/bundle-standalone.mjs`). When `MEW_INSTALL_VERSION`
+is unset, the script resolves `https://github.com/s-saens/mew/releases/latest`
+over HTTPS-only redirects after local host/path validation succeeds, accepting
+unified `v<version>` tags (and legacy `mew-cli-v<version>` tags for backward
+compatibility). When `MEW_INSTALL_VERSION` is set (`X.Y.Z` or `vX.Y.Z`), it
+targets the unified `v<version>` tag directly. The matching GitHub release supplies
 `mew-cli-standalone.tar.gz` and `SHA256SUMS`. The standalone archive contains
 the CLI executable, source, license, and complete production dependency
 closure, including dependency notices. Node supplies npm for Mew's child tools;
@@ -114,7 +119,7 @@ than replaced.
 
 ## Windows PowerShell bootstrap
 
-The [PowerShell install command](../../../docs/guides/getting-started-en.md#install-with-powershell-windows-x64-preview) runs `install.ps1` in 64-bit PowerShell on Windows x64. It selects the highest stable `mew-cli-v<version>` release with the installer, standalone CLI, checksum manifest, and Windows x64 runtime. Pass `-Version` or set `MEW_INSTALL_VERSION` to select a version.
+The [PowerShell install command](../../../docs/guides/getting-started-en.md#install-with-powershell-windows-x64-preview) runs `install.ps1` from `https://github.com/s-saens/mew/releases/latest/download/install.ps1` in 64-bit PowerShell on Windows x64. It selects the highest stable `v<version>` release with the installer, standalone CLI, checksum manifest, and Windows x64 runtime. Pass `-Version` (`X.Y.Z` or `vX.Y.Z`) or set `MEW_INSTALL_VERSION` to select a version.
 
 The script checks the standalone CLI against the release SHA-256 manifest and verifies the pinned Windows Node executable against the [official Node checksum](https://nodejs.org/dist/v24.21.0/SHASUMS256.txt). The Windows system tar extracts only regular files and directories within the CLI package layout. The script checks package identity and publishes complete versions into `%LOCALAPPDATA%/mew-bootstrap`. A per-user file lock serializes staging. Failed updates retain the previous launcher. The launcher uses relative paths inside the bootstrap directory. It leaves PATH and login registration untouched.
 

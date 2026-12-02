@@ -1,7 +1,7 @@
 ---
 title: "First administrator setup"
-description: "Defines locally armed, one-time browser creation of the first owner, fresh-install detection, durable closure, account locking, and installer IPC. Covers token privacy, owner selection on legacy installations, local recovery after account loss, and the agent setup and remote-access welcome popups."
-updated: "2026-11-29"
+description: "Defines locally armed first-owner setup, fresh-install detection, durable closure, account locking, and installer IPC. Covers legacy multi-owner login lockout and selection without a restart, account recovery, and the agent setup and remote-access welcome popups."
+updated: "2026-12-01"
 ---
 
 # First administrator setup
@@ -21,6 +21,8 @@ Any account creation seals setup, and reading an existing populated account stor
 ## Existing installations and local recovery
 
 Both supported formats of `users.json` keep their original account keys. A sole existing owner can continue signing in. If several accounts have the owner role, authentication waits for a local operator to choose one. The CLI records that choice in the directory’s `ownerId` field under the same account lock as setup. Subsequent sign-ins and session checks use that ID. Previous account records, credentials, and personal data stay associated with their original IDs.
+
+Before selection, the password endpoint returns its generic invalid-credentials response for every owner. Legacy owner fixtures count toward this ambiguity. `select-owner` preserves credentials and personal data, and the running server reloads the changed directory on its next account lookup. Selection requires no server restart or password reset. Existing login-throttle windows still apply. [Troubleshooting and commands](../../../docs/configuration/accounts.md#upgrading-an-existing-installation).
 
 In the source checkout, pass the operation below to `npm run users --`. A packaged runtime includes the same command as `node server/usersCli.js`. Run it from that runtime directory with `MEW_DATA_DIR` set to the host’s actual data directory.
 
