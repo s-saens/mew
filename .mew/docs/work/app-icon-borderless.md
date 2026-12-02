@@ -1,6 +1,6 @@
 ---
 title: "Remove the square border from installable app icons"
-description: "Records the transition from borderless Midnight install icons to a shared rounded favicon, loading logo, web app icons, and Windows installer icon. Covers local verification and deployment status."
+description: "Records the transition from borderless Midnight install icons to a shared rounded favicon, loading logo, web app icons, and Windows installer icon. Covers mark sizing, local verification, and deployment status."
 created: "2026-10-28"
 updated: "2026-12-02"
 ---
@@ -40,3 +40,9 @@ Windows users saw a square tile when the operating system displayed the supplied
 Local checks covered the favicon and all five PNGs, the seven ICO sizes from 16 to 256 px, and the loading, homepage, and dashboard views. Generating the PNG and ICO assets a second time produced identical files. The host and central builds, type checks, lint, and icon regressions passed. The Windows wizard suite passed six tests, including packaging and icon verification. Five other tests could not launch Windows PowerShell 5.1 from the Linux test environment. Wiki metadata passed. The link checker reported 37 missing targets elsewhere in the repository.
 
 Verification covered the built assets. Windows desktop installation and a signed installer build remain unverified. Deployment was disabled.
+
+## 2026-12-02 smaller symbol
+
+Scaled the mark and its stroke to 90% around the center of the tile to give the symbol more room. The [icon contract](../development/ui-recovery-feedback.md#installable-web-app-and-startup-guidance) specifies its dimensions.
+
+A pixel regression detected the larger mark before the change and passed for the resized favicon and all five PNGs. The seven Windows ICO frames also matched the expected bounds within one pixel. The host and Mewlink builds, loading indicator and Windows icon tests, and lint passed locally. Both builds included the updated artwork. Wiki metadata passed, and the link checker reported 37 existing missing targets elsewhere. Deployment was disabled.

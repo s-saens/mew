@@ -1,6 +1,6 @@
 ---
 title: "UI installation, loading, and recovery feedback"
-description: "Workspace names and icons, installation guidance, loading, the shared PercentIndicator, session restoration, quiet recovery, and hamburger notification previews with full history. Defines retained content, acknowledgment, and retry/error feedback boundaries."
+description: "Workspace names and icon proportions, installation guidance, loading, the shared PercentIndicator, session restoration, quiet recovery, and hamburger notification previews with full history. Defines retained content, acknowledgment, and retry/error feedback boundaries."
 created: "2026-11-03"
 updated: "2026-12-02"
 상위파일: "ui-contracts.md"
@@ -12,7 +12,7 @@ The workspace browser title and Apple home screen name are `mew`. Both the direc
 
 For direct access, `index.html` links to `public/manifest.webmanifest`, PNG icons (192·512px), and an Apple touch icon (180px). In the manifest, `display` is `standalone`, and `display_override` is ordered `fullscreen` → `standalone`. Supported browsers preferentially request the `fullscreen` display mode; unsupported browsers fall back to `standalone`. Launching the installed app is separate from entering `requestFullscreen()` through the Fullscreen API, and installation alone does not guarantee keyboard lock permission or resolve interception of mobile back navigation. Installation requires a secure context over HTTPS or localhost.
 
-The favicon in `public/favicon.svg` defines the workspace icon. Its pale mark sits on a Midnight navy tile with teal and purple highlights. The tile has an 8-unit corner radius on a 64-unit canvas and no outline. Run `node tools/generate-app-icons.mjs` to render the transparent-corner PNGs for desktop installation and Apple touch, the Windows wizard's multi-size ICO, and the opaque PNGs for browsers that apply their own icon masks. The host and Mewlink manifests list separate `any` and `maskable` entries at 192 and 512 px. See the [icon work record](../work/app-icon-borderless.md).
+The favicon in `public/favicon.svg` defines the workspace icon. Its pale mark is centered on a Midnight navy tile with teal and purple highlights. Including its stroke, the mark spans 28.8 units horizontally and 36 units vertically. The tile has an 8-unit corner radius on a 64-unit canvas and no outline. Run `node tools/generate-app-icons.mjs` to render the transparent-corner PNGs for desktop installation and Apple touch, the Windows wizard's multi-size ICO, and the opaque PNGs for browsers that apply their own icon masks. The host and Mewlink manifests list separate `any` and `maskable` entries at 192 and 512 px. See the [icon work record](../work/app-icon-borderless.md).
 
 Do not add a separate offline cache or service worker to support installation. The app uses the existing host, authentication, and connections, and cannot be used for work when the host is off or the network is unavailable. Retain Mewlink's existing service worker for relaying remote static resources; do not interpret it as offline work functionality.
 

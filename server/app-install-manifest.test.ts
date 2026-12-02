@@ -31,17 +31,23 @@ test('favicon and install icons keep the pale mark on a rounded Midnight tile or
         }
         let transparent = 0
         let outerInk = 0
+        const markBounds = [size, size, 0, 0]
         for (let i = 0; i < data.length; i += 4) {
           if (data[i + 3] < 255) transparent++
-          const x = (i / 4 % size + 0.5) / size - 0.5
-          const y = (Math.floor(i / 4 / size) + 0.5) / size - 0.5
-          if (data[i] > 128 && data[i + 3] > 128 && x * x + y * y > 0.4 ** 2) outerInk++
+          if (data[i] <= 128 || data[i + 3] <= 128) continue
+          const x = i / 4 % size
+          const y = Math.floor(i / 4 / size)
+          markBounds[0] = Math.min(markBounds[0], x)
+          markBounds[1] = Math.min(markBounds[1], y)
+          markBounds[2] = Math.max(markBounds[2], x + 1)
+          markBounds[3] = Math.max(markBounds[3], y + 1)
+          if (Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) > size * 0.4) outerInk++
         }
         return {
-          transparent, outerInk,
+          transparent, outerInk, size, markBounds,
           corners: [pixel(0, 0), pixel(1, 0), pixel(0, 1), pixel(1, 1)].map(rgba => rgba[3]),
           topEdge: pixel(0.15, 0)[3],
-          teal: pixel(0.19, 0.19), purple: pixel(0.81, 0.81), mark: pixel(0.28, 0.4),
+          teal: pixel(0.19, 0.19), purple: pixel(0.81, 0.81), mark: pixel(0.30, 0.4),
         }
       }, `data:${mime};base64,${bytes.toString('base64')}`)
       const maskable = file.includes('maskable')
@@ -49,6 +55,10 @@ test('favicon and install icons keep the pale mark on a rounded Midnight tile or
       if (maskable) assert.equal(pixels.transparent, 0)
       assert.equal(pixels.topEdge, 255, 'rounding stays within the outer 15% of the tile')
       assert.equal(pixels.outerInk, 0, 'the edge has no pale frame and the mark fits the maskable safe zone')
+      // The centered mark spans 28.8 × 36 units on the 64-unit canvas.
+      const expectedBounds = [17.6, 14, 46.4, 50].map(edge => edge * pixels.size / 64)
+      expectedBounds.forEach((edge, i) => assert.ok(Math.abs(pixels.markBounds[i] - edge) <= 1,
+        `expected mark bounds ${expectedBounds}, got ${pixels.markBounds}`))
       assert.deepEqual(pixels.mark, [219, 231, 245, 255])
       for (const [actual, expected] of [[pixels.teal, [18, 56, 65, 255]], [pixels.purple, [48, 38, 76, 255]]]) {
         assert.ok(actual.every((v, i) => Math.abs(v - expected[i]) <= 2), `Midnight gradient: ${actual}`)
