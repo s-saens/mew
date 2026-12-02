@@ -1,8 +1,8 @@
 ---
 title: "Explorer selection and double-click opening"
-description: "Records explorer selection, bulk operations, explicit folder expansion, and the 2026-11-16 document self-drop fix. Covers local verification and deployment and physical-device limits."
+description: "Records explorer selection, bulk operations, explicit folder expansion, document self-drop handling, and revealing a Wiki item in Files. Covers local verification and deployment and physical-device limits."
 created: "2026-11-01"
-updated: "2026-11-02"
+updated: "2026-12-02"
 ---
 
 ## Purpose and resulting behavior
@@ -41,3 +41,11 @@ No deployment, launcher execution, or server start, stop, or restart was perform
 ## Document self-drop (2026-11-16)
 
 Dropping a leaf document onto itself previously sent a move request and showed an error. The explorer now rejects that destination before moving any selected item, as specified in the [Documents contract](../features/projects-files-search/documents-and-document-map-management.md). The isolated explorer browser regression passed for single and grouped selections. `npm run build` passed, including TypeScript, with a chunk-size warning; `npm run lint` passed with warnings. `npm run check:docs` validated descriptions but reported 39 existing repository link errors. No deployment or server lifecycle operation was performed; physical-device behavior was not checked.
+
+## Reveal a Wiki item in Files (2026-12-02)
+
+Wiki users can locate a selected item in the project's file tree while keeping their editor tabs open. See the [explorer contract](../features/projects-files-search/file-folder-exploration-and-operations.md#selection-opening-and-context-menus).
+
+The isolated Chromium workspace test verified the Wiki home file, a folder, and a nested search result. It checked the selected path in Files, the cleared search field, the open editor tabs, and menu visibility for different selections. The explorer selection and tab reveal browser regressions also passed.
+
+TypeScript, lint, and the production build passed. Lint reported warnings. The documentation check validated 812 descriptions and reported 37 missing link targets outside the changed pages. The running local server returned HTTP 200 for the new entry script and both bundles containing the menu key. All three responses matched the built files byte for byte.

@@ -9,7 +9,7 @@ import { applyTaskChanges, type TaskItem } from '../shared/task-list.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
 
-for (const mode of ['create-project', 'onboarding', 'empty-projects', 'missing-active', 'remove-last', 'delete-project', 'keyboard', 'workspace', 'documents', 'permissions', 'panels', 'worktree', 'swipes', 'fullscreen-back', 'rapid', 'desktop-layout', 'latency'] as const) test(mode === 'create-project' ? 'App creates a project directly and retries opening it without creating a duplicate' : mode === 'latency' ? 'App prepares fresh editor tabs before handoff and restores warm roots without foreground loading' : mode === 'empty-projects' ? 'App hides project work surfaces for an empty personal list despite a saved active root' : mode === 'missing-active' ? 'App offers project recovery when shortcuts remain without an active root' : mode === 'delete-project' ? 'App permanently deletes a project only after confirmation and restores project setup' : mode === 'remove-last' ? 'App returns to project setup after its last personal shortcut is removed' : mode === 'desktop-layout' ? 'App desktop account layout survives project switches with independent document contents' : mode === 'onboarding' ? 'App first-use onboarding creates a named project without exposing the startup workspace' : mode === 'rapid' ? 'App rapid project selections cancel superseded handoffs and restore the latest root' : mode === 'fullscreen-back' ? 'App shares one Back entry for mobile project selection in fullscreen' : mode === 'swipes' ? 'App mobile dock swipes select panels and explorer swipes preserve search mode' : mode === 'worktree' ? 'linked worktree swaps retain project layout and sessions and settle outgoing file saves' : mode === 'panels' ? 'App restores Tasks with Alt+T and task sessions survive close and reload' : mode === 'permissions' ? 'permission invalidation replaces pending workspace metadata and ignores the old response' : mode === 'documents' ? 'Files opens Documents as a filesystem folder with a separate navigation arrow' : mode === 'keyboard' ? 'App keyboard aliases open files and projects and create files and folders in the current explorer scope' : 'App overlaps workspace metadata, restores warm roots and ignores duplicate handoffs', { timeout: 60_000 }, async () => {
+for (const mode of ['create-project', 'onboarding', 'empty-projects', 'missing-active', 'remove-last', 'delete-project', 'keyboard', 'workspace', 'documents', 'permissions', 'panels', 'worktree', 'swipes', 'fullscreen-back', 'rapid', 'desktop-layout', 'latency'] as const) test(mode === 'create-project' ? 'App creates a project directly and retries opening it without creating a duplicate' : mode === 'latency' ? 'App prepares fresh editor tabs before handoff and restores warm roots without foreground loading' : mode === 'empty-projects' ? 'App hides project work surfaces for an empty personal list despite a saved active root' : mode === 'missing-active' ? 'App offers project recovery when shortcuts remain without an active root' : mode === 'delete-project' ? 'App permanently deletes a project only after confirmation and restores project setup' : mode === 'remove-last' ? 'App returns to project setup after its last personal shortcut is removed' : mode === 'desktop-layout' ? 'App desktop account layout survives project switches with independent document contents' : mode === 'onboarding' ? 'App first-use onboarding creates a named project without exposing the startup workspace' : mode === 'rapid' ? 'App rapid project selections cancel superseded handoffs and restore the latest root' : mode === 'fullscreen-back' ? 'App shares one Back entry for mobile project selection in fullscreen' : mode === 'swipes' ? 'App mobile dock swipes select panels and explorer swipes preserve search mode' : mode === 'worktree' ? 'linked worktree swaps retain project layout and sessions and settle outgoing file saves' : mode === 'panels' ? 'App restores Tasks with Alt+T and task sessions survive close and reload' : mode === 'permissions' ? 'permission invalidation replaces pending workspace metadata and ignores the old response' : mode === 'documents' ? 'Files opens the Wiki folder and Wiki item menus reveal its files and folders in Files' : mode === 'keyboard' ? 'App keyboard aliases open files and projects and create files and folders in the current explorer scope' : 'App overlaps workspace metadata, restores warm roots and ignores duplicate handoffs', { timeout: 60_000 }, async () => {
   const keyboardOnly = mode === 'keyboard'
   const onboarding = mode === 'onboarding'
   const directCreate = mode === 'create-project'
@@ -223,19 +223,30 @@ for (const mode of ['create-project', 'onboarding', 'empty-projects', 'missing-a
         if (mode === 'rapid' && heldUiPaths.has(name)) await new Promise<void>(resolve => heldUiResponses.push({ path: name, release: resolve }))
         return json({ state: persisted.get(name) ?? stateForProject(name) })
       }
+      if (mode === 'documents' && url.pathname === '/api/search/files') {
+        const results = url.searchParams.get('scopes') === 'docs' && url.searchParams.get('q') === 'Quick'
+          ? [{ path: 'guides/Quick start.md', project: 'docs', scope: { id: 'docs', label: 'Wiki', icon: 'i:folder' } }]
+          : []
+        return json({ version: 1, state: 'ready', results })
+      }
       if (url.pathname === '/api/tree') {
         if (blockTree) await new Promise<void>(resolve => treeWaiters.push(resolve))
         if (failTree) return route.fulfill({ status: 500, json: { error: 'refresh failed' } })
         if (url.searchParams.get('project') === '.workspace' && url.searchParams.get('path') === 'src') {
           return json({ version: 1, state: 'ready', entries: [{ name: 'child.ts', path: 'src/child.ts', type: 'file' }] })
         }
+        const guidesPath = url.searchParams.get('project') === 'docs' ? 'guides' : 'docs/guides'
+        if (url.searchParams.get('path') === guidesPath) {
+          return json({ version: 1, state: 'ready', entries: [{ name: 'Quick start.md', path: guidesPath + '/Quick start.md', type: 'file' }] })
+        }
         if (url.searchParams.get('project') === '.workspace' && url.searchParams.get('path') === 'docs') {
           return json({ version: 1, state: 'ready', entries: [
             { name: 'MOC.md', path: 'docs/MOC.md', type: 'file' },
             { name: 'example.ts', path: 'docs/example.ts', type: 'file' },
+            { name: 'guides', path: 'docs/guides', type: 'dir' },
           ] })
         }
-        return json({ version: 1, state: 'ready', entries: [...(url.searchParams.get('project') === 'docs' ? [{ name: 'MOC.md', path: 'MOC.md', type: 'file' }] : [{ name: 'assets', path: 'assets', type: 'dir' }, { name: 'docs', path: 'docs', type: 'dir' }, { name: 'src', path: 'src', type: 'dir', project: true }]), { name: captured.slice(1) + '.md', path: captured.slice(1) + '.md', type: 'file' }] })
+        return json({ version: 1, state: 'ready', entries: [...(url.searchParams.get('project') === 'docs' ? [{ name: 'MOC.md', path: 'MOC.md', type: 'file' }, { name: 'guides', path: 'guides', type: 'dir' }] : [{ name: 'assets', path: 'assets', type: 'dir' }, { name: 'docs', path: 'docs', type: 'dir' }, { name: 'src', path: 'src', type: 'dir', project: true }]), { name: captured.slice(1) + '.md', path: captured.slice(1) + '.md', type: 'file' }] })
       }
       if (url.pathname === '/api/file') {
         if (method === 'PUT') {
@@ -946,6 +957,43 @@ for (const mode of ['create-project', 'onboarding', 'empty-projects', 'missing-a
     await page.keyboard.press('ArrowLeft')
     assert.equal((await explorerScope.innerText()).trim(), '위키')
     if (mode === 'documents') {
+      const reveal = page.getByRole('menuitem', { name: '파일 브라우저에서 보기', exact: true })
+      const wikiRow = (path: string) => page.locator(`[data-tree-key="sidebar-tree:docs:/alpha"] button[data-path="${path}"]`)
+      const mainEditor = page.locator('[data-test-editor="main"]')
+      const originalTab = await mainEditor.getAttribute('data-test-active')
+      const originalTabs = await mainEditor.getByRole('button', { name: /^Select / }).allTextContents()
+      await wikiRow('MOC.md').click({ button: 'right' })
+      await page.getByRole('menu').waitFor()
+      assert.equal(await reveal.count(), 0, 'a root menu has no item to reveal')
+      await page.keyboard.press('Escape')
+      await wikiRow('MOC.md').click()
+      await wikiRow('guides').click({ modifiers: ['Control'] })
+      await wikiRow('guides').click({ button: 'right' })
+      await page.getByRole('menu').waitFor()
+      assert.equal(await reveal.count(), 0, 'revealing requires one selected wiki row')
+      await page.keyboard.press('Escape')
+      const search = page.locator('[data-explorer-search-bar]').getByRole('textbox')
+      for (const path of ['MOC.md', 'guides', 'guides/Quick start.md']) {
+        if (path.includes('/')) {
+          await search.fill('Quick')
+          await page.locator('[data-search-file="guides/Quick start.md"]').waitFor()
+        }
+        await wikiRow(path).click()
+        await wikiRow(path).click({ button: 'right' })
+        await reveal.click()
+        const target = page.locator(`[data-tree-key="sidebar-tree:root:/alpha"] button[data-path="docs/${path}"][data-selected="true"]`)
+        await target.waitFor()
+        assert.equal(await search.inputValue(), '', 'showing a search result clears the filter in Files')
+        assert.equal((await explorerScope.innerText()).trim(), '파일')
+        assert.equal(await mainEditor.getAttribute('data-test-active'), originalTab)
+        assert.deepEqual(await mainEditor.getByRole('button', { name: /^Select / }).allTextContents(), originalTabs)
+        await target.click({ button: 'right' })
+        await page.getByRole('menu').waitFor()
+        assert.equal(await reveal.count(), 0, 'the action belongs to the Wiki menu')
+        await page.keyboard.press('Escape')
+        await docsFolder.dblclick()
+        await selectExplorerScope('위키')
+      }
       for (const width of [1100, 390]) {
         await page.setViewportSize({ width, height: 700 })
         await page.evaluate(`document.documentElement.classList.toggle('dark', ${width === 390})`)

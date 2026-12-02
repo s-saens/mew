@@ -629,6 +629,8 @@ export function FileTree({
   newFileSignal,
   revealSignal,
   revealOnMount = false,
+  selectOnMount = null,
+  onShowInFileBrowser,
   onRevealHandled,
   presence,
   onSelect,
@@ -689,6 +691,8 @@ export function FileTree({
   revealSignal: number
   /** 탭 클릭으로 닫혀 있던 트리를 여는 경우 초기 복원보다 파일 위치 표시를 우선한다. */
   revealOnMount?: boolean
+  selectOnMount?: Focused
+  onShowInFileBrowser?: (path: string, type: 'file' | 'dir') => void
   onRevealHandled?: () => void
   presence: Record<string, string[]>
   onSelect: (path: string, opts?: TreeOpenOptions) => void
@@ -782,7 +786,7 @@ export function FileTree({
   const pageOpenSequence = useRef(0)
   useEffect(() => () => { pageOpenSequence.current++ }, [persistedProject])
   const revealRequestRef = useRef({
-    selectedPath, revealSignal, pending: revealOnMount || (!compact && !hadSavedOpenDirs),
+    selectedPath, revealSignal, item: selectOnMount, pending: !!selectOnMount || revealOnMount || (!compact && !hadSavedOpenDirs),
   })
   const onRevealHandledRef = useRef(onRevealHandled)
   onRevealHandledRef.current = onRevealHandled
@@ -920,20 +924,23 @@ export function FileTree({
   useEffect(() => {
     const previous = revealRequestRef.current
     if (searchActive) {
-      revealRequestRef.current = { selectedPath, revealSignal, pending: previous.revealSignal !== revealSignal }
+      // A scope switch clears search after the Files tree mounts. Keep its requested selection.
+      if (previous.item && previous.selectedPath === selectedPath && previous.revealSignal === revealSignal) return
+      revealRequestRef.current = { selectedPath, revealSignal, item: null, pending: previous.revealSignal !== revealSignal }
       return
     }
     if (previous.selectedPath !== selectedPath || previous.revealSignal !== revealSignal) {
-      revealRequestRef.current = { selectedPath, revealSignal, pending: true }
+      revealRequestRef.current = { selectedPath, revealSignal, item: null, pending: true }
     }
     const request = revealRequestRef.current
-    if (!request.pending || !selectedPath || !treeReady) return
+    const path = request.item?.path ?? selectedPath
+    if (!request.pending || !path || !treeReady) return
     restoringScrollRef.current = false
     const list = listRef.current
     if (!list) return
     // Documents의 바깥 트리도 초기 중앙 위치 보정을 끝내야 한다.
     list.dispatchEvent(new Event('mew:tree-reveal', { bubbles: true }))
-    ensureOpenChain(parentOf(documentPages ? documentPageTarget(selectedPath) : selectedPath))
+    ensureOpenChain(parentOf(documentPages ? documentPageTarget(path) : path))
     // 지연 로딩된 자식이 실제로 나타날 때까지 기다린다. 캐시 갱신마다 재스크롤하지 않는다.
     let raf = 0
     const stop = () => {
@@ -943,12 +950,17 @@ export function FileTree({
       onRevealHandledRef.current?.()
     }
     const reveal = () => {
-      const row = list.querySelector<HTMLElement>(`[data-path="${CSS.escape(selectedPath)}"], [data-page-file="${CSS.escape(selectedPath)}"]`)
+      const row = list.querySelector<HTMLElement>(`[data-path="${CSS.escape(path)}"], [data-page-file="${CSS.escape(path)}"]`)
       if (!row) {
-        materializeTreePath(list, { tree: persistedProject, path: selectedPath })
+        materializeTreePath(list, { tree: persistedProject, path })
         return
       }
       if (!row.getClientRects().length) return
+      if (request.item) {
+        setSelection({ paths: new Set([path]), anchor: path })
+        focusNode(path, request.item.type)
+        row.focus({ preventScroll: true })
+      }
       row.scrollIntoView({ block: 'nearest' })
       stop()
     }
@@ -1786,6 +1798,9 @@ export function FileTree({
         <ActionPopover
           x={popover.x}
           y={popover.y}
+          onShowInFileBrowser={documentPages && !rootMenu && !multipleSelected && onShowInFileBrowser
+            ? () => onShowInFileBrowser(popover.path, popover.type)
+            : undefined}
           onPublicShare={canManagePublicShares && !rootMenu && !multipleSelected ? () => { setShareTarget({ path: popover.path }); setPopover(null) } : undefined}
           onRename={
             rootMenu || multipleSelected || !selectionWritable

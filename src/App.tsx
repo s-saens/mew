@@ -271,7 +271,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   const [preparedAgentTabs, setPreparedAgentTabs] = useState<ReturnType<typeof fetchAgentTabs>>()
   const rootTreeCache = useRef(new WorkspaceSnapshotCache<TreeNode[]>(24))
   const rootProjectIconsCache = useRef(new WorkspaceSnapshotCache<Record<string, string>>(4))
-  const workspaceInfoRef = useRef<{ path: string; projectPath?: string; docsPath?: string } | null>(null)
+  const workspaceInfoRef = useRef<WorkspaceInfo | null>(null)
   const workspaceEpochRef = useRef(0)
   const [workspaceEpoch, setWorkspaceEpoch] = useState(0)
 
@@ -525,7 +525,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   // 사이드바에서 지금 문서 자리를 드러내라는 신호(부모 폴더 펼치기 + 스크롤). 경로가 아니라 신호인 이유는
   // **이미 열려 있는 탭을 다시 눌렀을 때**다 — 그때는 활성 경로가 그대로라 경로만 보면 아무 일도 안 일어난다
   const [revealSignal, setRevealSignal] = useState(0)
-  const [pendingSidebarReveal, setPendingSidebarReveal] = useState<{ root: string | null; project: string; path: string } | null>(null)
+  const [pendingSidebarReveal, setPendingSidebarReveal] = useState<{ root: string | null; project: string; path: string; selectType?: 'file' | 'dir' } | null>(null)
   // 탭을 끌고 있는 동안 그림자가 뜰 칸과 자리 — 손을 떼면 그 자리가 실제 분할·이동이 된다
   const [dropTarget, setDropTarget] = useState<{ paneId: string; zone: DropZone } | null>(null)
   // 칸별 에디터 손잡이(선택 영역·찾기·되돌리기)와 본문 영역 DOM(드롭 자리 판정)
@@ -759,7 +759,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     } catch (err) { showToast(err instanceof Error ? err.message : String(err)) }
   }, [showToast, saveRootProjectIcon, setRootProjectIcons])
 
-  const applyWorkspace = useCallback((info: { path: string; projectPath?: string; docsPath?: string; hasProject?: boolean }) => {
+  const applyWorkspace = useCallback((info: WorkspaceInfo) => {
     if (info.hasProject === false) {
       setHasProject(false)
       setRootProjectPath(null)
@@ -767,7 +767,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
       return
     }
     setHasProject(true)
-    onWorkspaceReady?.(info as WorkspaceInfo)
+    onWorkspaceReady?.(info)
     const previous = workspaceInfoRef.current
     // The POST response and its presence broadcast describe the same handoff.
     // Update refs synchronously so either arrival order applies it exactly once.
@@ -797,7 +797,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     // 탭·본문 캐시의 실제 경계로 사용한다.
     setProject(WORKSPACE_PROJECT)
     if (!api.scope) setContentWorkspace(info.path)
-    hostRef.current?.onScopeChanged(info as WorkspaceInfo)
+    hostRef.current?.onScopeChanged(info)
     setActiveProject(WORKSPACE_PROJECT)
     setRootProjectPath(info.path)
     if (!sameProject && !isDesktop()) setDebuggerOpen(false)
@@ -1880,7 +1880,9 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   }
 
   const rootSubprojects = useMemo(() => rootTree.filter((node) => node.project), [rootTree])
-  const docsFolderPath = workspaceInfoRef.current?.docsPath?.slice((rootProjectPath?.length ?? 0) + 1)
+  const docsFolderPath = workspaceInfoRef.current?.docs?.replaceAll('\\', '/')
+  const sidebarProject = isGuest || docsExpanded ? DEFAULT_PROJECT : WORKSPACE_PROJECT
+  const sidebarReveal = pendingSidebarReveal?.root === rootProjectPath && pendingSidebarReveal?.project === sidebarProject ? pendingSidebarReveal : null
   const rootNodes = rootTree
   const accountTreeStates = useMemo(() => accountTrees(workspaceUi.trees), [workspaceUi.trees])
   const saveAccountTreeState = useCallback((key: string, value: TreePersistenceState) => {
@@ -2040,7 +2042,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
                 focusSignal={projectSearchFocus}
                 clearSignal={projectSearchClearSignal + revealSignal}
                 readOnly={isGuest || !caps.filesRead || !caps.filesWrite}
-                project={isGuest || docsExpanded ? DEFAULT_PROJECT : WORKSPACE_PROJECT}
+                project={sidebarProject}
                 scope={isGuest || docsExpanded ? 'docs' : 'root'}
                 scopes={isGuest ? [] : rootSubprojects.map(subproject => ({ id: `subproject:${subproject.path}`, label: subproject.name, icon: subproject.icon ?? 'i:folder' }))}
                 mode={sidebarView === 'content-search' ? 'content' : 'files'}
@@ -2064,22 +2066,28 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
                     {(isGuest || (workspaceUiLoaded && sidebarStateLoadedRootRef.current === projectUiPath)) && <FileTree
                       canManagePublicShares={isOwner}
                       search={search}
-                      key={`${isGuest || docsExpanded ? DEFAULT_PROJECT : WORKSPACE_PROJECT}:${rootProjectPath ?? ''}:${workspaceUiRevision}`}
+                      key={`${sidebarProject}:${rootProjectPath ?? ''}:${workspaceUiRevision}`}
                       {...sidebarCreate.treeProps(isGuest || docsExpanded ? 'docs' : 'root')}
                       tree={isGuest || docsExpanded ? docsTree : rootNodes}
-                      project={isGuest || docsExpanded ? DEFAULT_PROJECT : WORKSPACE_PROJECT}
+                      project={sidebarProject}
                       stateKey={rootProjectPath ? `sidebar-tree:${isGuest || docsExpanded ? 'docs' : 'root'}:${projectUiPath}` : undefined}
                       accountState={rootProjectPath ? accountTreeStates[`sidebar-tree:${isGuest || docsExpanded ? 'docs' : 'root'}:${projectUiPath}`] : undefined}
                       onAccountStateChange={rootProjectPath ? (state) => saveAccountTreeState(`sidebar-tree:${isGuest || docsExpanded ? 'docs' : 'root'}:${projectUiPath}`, state) : undefined}
                       workspacePath={rootProjectPath}
                       documentsPath={workspaceInfoRef.current?.docsPath}
-                      openPaths={sidebarOpenPaths[isGuest || docsExpanded ? DEFAULT_PROJECT : WORKSPACE_PROJECT]}
-                      selectedPath={activeFile.project === (isGuest || docsExpanded ? DEFAULT_PROJECT : WORKSPACE_PROJECT) ? activeFile.path || null : null}
-                      revealOnMount={pendingSidebarReveal?.root === rootProjectPath && pendingSidebarReveal?.project === (isGuest || docsExpanded ? DEFAULT_PROJECT : WORKSPACE_PROJECT) && pendingSidebarReveal?.path === activeFile.path}
+                      openPaths={sidebarOpenPaths[sidebarProject]}
+                      selectedPath={activeFile.project === sidebarProject ? activeFile.path || null : null}
+                      revealOnMount={sidebarReveal?.path === activeFile.path}
+                      selectOnMount={sidebarReveal?.selectType ? { path: sidebarReveal.path, type: sidebarReveal.selectType } : null}
+                      onShowInFileBrowser={!isGuest && docsExpanded && docsFolderPath ? (path, type) => {
+                        setPendingSidebarReveal({ root: rootProjectPath, project: WORKSPACE_PROJECT, path: `${docsFolderPath}/${path}`, selectType: type })
+                        selectExplorerScope('files')
+                        setRevealSignal(n => n + 1)
+                      } : undefined}
                       onRevealHandled={() => setPendingSidebarReveal(null)}
                       readOnly={isGuest || !caps.filesRead || !caps.filesWrite}
                       canUseCommands={canUseTerminal && !isGuest}
-                      onOpenProject={(path) => void openSidebarProject(isGuest || docsExpanded ? DEFAULT_PROJECT : WORKSPACE_PROJECT, path)}
+                      onOpenProject={(path) => void openSidebarProject(sidebarProject, path)}
                       canOpenProjects={isOwner}
                       canUseGit={caps.git}
                       loadChildren={isGuest || docsExpanded ? loadDocsTreeChildren : loadWorkspaceTreeChildren}
@@ -2087,7 +2095,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
                       refreshSignal={treeRefreshSignal}
                       newFileSignal={{ n: 0, parentPath: null }}
                       revealSignal={revealSignal}
-                      presence={activeFile.project === (isGuest || docsExpanded ? DEFAULT_PROJECT : WORKSPACE_PROJECT) ? tabPresence : {}}
+                      presence={activeFile.project === sidebarProject ? tabPresence : {}}
                       documentsFolder={!isGuest && !docsExpanded && docsFolderPath ? {
                         path: docsFolderPath,
                         onOpen: () => { setDocsExpanded(true); sidebarCreate.selectDirectory('docs', '') },
@@ -2095,10 +2103,10 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
                       documentPages={isGuest || docsExpanded}
                       onBeforePageMutation={prepareDocumentPageMutation}
                       onPageMutation={async result => { await applyDocumentPageMutation(result); void refreshTree() }}
-                      onSelect={(path, options) => openMentionedFile(isGuest || docsExpanded ? DEFAULT_PROJECT : WORKSPACE_PROJECT, path, null, options)}
+                      onSelect={(path, options) => openMentionedFile(sidebarProject, path, null, options)}
                       onFileCreated={(relPath) => {
                         void refreshTree()
-                        openMentionedFile(isGuest || docsExpanded ? DEFAULT_PROJECT : WORKSPACE_PROJECT, relPath, null)
+                        openMentionedFile(sidebarProject, relPath, null)
                       }}
                       onFolderCreated={refreshTree}
                       onRenamed={docsExpanded ? (oldPath, newPath, type) => { remapPaths(editorTabPath(DEFAULT_PROJECT, oldPath, project), editorTabPath(DEFAULT_PROJECT, newPath, project), type); void refreshTree() } : handleRenamed}

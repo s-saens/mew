@@ -7,6 +7,7 @@ import { publicShareCopy } from './public-share-copy'
 export function FileActionMenu({
   x,
   y,
+  onShowInFileBrowser,
   onRename,
   onDuplicate,
   onCopyClip,
@@ -27,6 +28,7 @@ export function FileActionMenu({
 }: {
   x: number
   y: number
+  onShowInFileBrowser?: () => void
   /** 루트(빈 공간) 메뉴에서는 대상 경로가 없어 undefined로 숨긴다 */
   onRename?: () => void
   /** 복제 — 파일에만 제공(폴더는 undefined로 숨긴다) */
@@ -50,6 +52,7 @@ export function FileActionMenu({
 }) {
   const { t, locale } = useI18n()
   return <ActionMenu x={x} y={y} onClose={onClose} fileMenu>
+    {onShowInFileBrowser && <ActionMenuItem icon={<Folder />} onClick={onShowInFileBrowser}>{t('fileExplorer.showInFileBrowser')}</ActionMenuItem>}
     {onRename && <ActionMenuItem icon={<EditPencil />} onClick={onRename}>{t('fileExplorer.rename')}</ActionMenuItem>}
     {onDuplicate && <ActionMenuItem icon={<MultiplePagesPlus />} onClick={onDuplicate}>{t('fileExplorer.duplicate')}</ActionMenuItem>}
     {onCopyClip && <ActionMenuItem icon={<Copy />} onClick={onCopyClip}>{t('fileExplorer.copy')}</ActionMenuItem>}

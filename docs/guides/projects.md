@@ -179,6 +179,8 @@ Project operations; renaming, deleting, and opening projects in the server file 
 
 Right-click a selected item to open its menu and retain the whole selection. Right-clicking an unselected row clears the selection and opens the same root menu as right-clicking empty space. On mobile, press and hold to select the target and open its item menu. Only actions available for the selection and role are shown. Copy, Cut, and Delete operate on the whole selection; selecting a folder and its children processes the folder once. Actions for a single item, such as Rename, are hidden when multiple items are selected.
 
+To locate a Wiki item on disk, select it, right-click, and choose **Show in file browser**. The explorer switches to **Files** and selects the corresponding file or folder.
+
 - `F2` renames one selected item, `Delete` deletes the selection, `Insert` creates a new file, and `Shift+Insert` creates a new folder. Copy or cut with `Ctrl/Cmd+C` or `Ctrl/Cmd+X`, then paste in the destination folder with `Ctrl/Cmd+V`.
 - If a cut-and-paste operation partially fails, successfully moved items leave the clipboard and failed items remain available to retry. Bulk deletion stops at the first failure and leaves the remaining items selected.
 - Include the extension when entering a new filename. Omitting it creates a file without an extension.
