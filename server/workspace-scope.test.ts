@@ -138,6 +138,10 @@ test('same-account scoped HTTP, resources, snapshots, navigation, and subscripti
   assert.deepEqual(saves.map(response => response.status), [200, 200])
   assert.deepEqual(roots.map(root => fs.readFileSync(path.join(root, 'same.txt'), 'utf8')), ['saved 0', 'saved 1', 'root 2'])
   assert.equal(await (await request('/raw?project=.workspace&path=same.txt', scopes[1])).text(), 'saved 1')
+  fs.writeFileSync(path.join(roots[0], 'docs', 'previous-plan.md'), 'Earlier project')
+  const legacyDocument = '/raw?project=docs&path=previous-plan.md'
+  assert.equal((await request(legacyDocument, scopes[0], undefined, 'HEAD')).status, 200)
+  assert.equal((await request(legacyDocument, scopes[1], undefined, 'HEAD')).status, 404)
   assert.equal((await request('/file', scopes[0], { project: '.workspace', path: 'same.txt', content: 'wrong', workspace: roots[1] }, 'PUT')).status, 409)
   assert.equal((await request('/cmd-buttons?project=.workspace&workspacePath=' + encodeURIComponent(roots[1]), scopes[0])).status, 409)
   assert.equal((await request('/git/info?project=.workspace', scopes[0], undefined, 'GET', { 'x-mew-git-workspace': encodeURIComponent(roots[1]) })).status, 409)

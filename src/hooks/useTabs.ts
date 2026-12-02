@@ -14,6 +14,7 @@ import { externalAbsolutePath, externalTabPath, isExternalTabPath } from '../uti
 import { afterFirstPaint, markFileOpen, startFileOpen, type FileOpenTrace } from '../utils/fileOpenPerformance'
 import { gitDiffTarget } from '../utils/git-diff-tabs'
 import { isGitTabPath } from '../utils/gitTabs'
+import { recoverLegacyEditorTabs } from '../utils/legacy-editor-tab-recovery.ts'
 import { editorFile, mergeEditorTabs } from '../utils/editor-files'
 import { canOpenEditorFile } from '../utils/editor-open-policy.ts'
 import { uiText } from '@mew/ui/i18n-core'
@@ -87,21 +88,21 @@ function newPaneId(): string {
   return `pane-${Date.now().toString(36)}-${paneSeq}`
 }
 
-// 탭 복원은 프로젝트별로 — docs는 예전 키를 그대로 써서 기존에 열려 있던 탭을 잃지 않는다
-export function openTabsKey(project: string, workspaceScope?: string): string {
-  // `.workspace`와 `docs`는 서버 API 식별자가 모든 루트 프로젝트에서 같다. 화면 상태까지
-  // 같은 키를 쓰면 다른 루트의 README가 잠깐 보이거나 탭 목록을 덮어쓴다. scope가 없을 때는
-  // 기존 설치의 저장 키를 그대로 읽어 한 번의 호환 이관 기회를 남긴다.
-  if (workspaceScope) return `mew:open-tabs:${project}@${workspaceScope}`
-  return project === 'docs' ? 'mew:open-tabs' : `mew:open-tabs:${project}`
+function openTabsKey(project: string, workspaceScope: string): string {
+  return `mew:open-tabs:${project}@${workspaceScope}`
 }
 
-/** Browser metadata is a migration fallback; account snapshots use the same validation. */
-function loadStoredTabs(project: string, workspaceScope?: string): StoredTabs | null {
+function readStoredTabs(key: string): StoredTabs | null {
   try {
-    const raw = scopedBrowserStorage().getItem(openTabsKey(project, workspaceScope))
+    const raw = scopedBrowserStorage().getItem(key)
     return raw ? normalizeStoredTabs(JSON.parse(raw)) : null
   } catch { return null }
+}
+
+/** Rootless keys can identify copies made by old clients, but cannot establish ownership. */
+function readLegacyTabEvidence(project: string) {
+  const legacy = readStoredTabs(project === 'docs' ? 'mew:open-tabs' : `mew:open-tabs:${project}`)
+  return project === '.workspace' ? mergeEditorTabs(legacy, readStoredTabs('mew:open-tabs')) : legacy
 }
 
 function blankTab(): Tab {
@@ -212,7 +213,7 @@ export function useTabs(
   const [hydratedSession, setHydratedSession] = useState<string | null>(null)
   // 탭 껍데기를 setState로 세운 직후에는 statesRef가 아직 옛 상태다. 활성 탭의 실제 로드는
   // 다음 렌더 effect로 넘겨야 existing 탭을 다시 만들지 않고 deferredLoad만 해제할 수 있다.
-  const pendingRestoreLoadsRef = useRef(new Map<string, { paneId: string; path: string; preview: boolean; viewMode: Tab['viewMode'] }[]>())
+  const pendingRestoreLoadsRef = useRef(new Set<string>())
   const persistedTabsRef = useRef(new Map<string, string>())
   const notifiedTabsRef = useRef(new Map<string, string>())
   const receivedTabsRef = useRef(new Map<string, string>())
@@ -220,6 +221,9 @@ export function useTabs(
   const tabsCacheKey = useCallback((p: string) => `${accountScope ?? ''}\0${presentationScope ?? ''}\0${p}`, [accountScope, presentationScope])
 
   const sessionKey = `${accountScope ?? ''}\u0000${project}\u0000${workspaceScope ?? ''}\u0000${presentationScope ?? ''}`
+  const latestHydration = useRef({ sessionKey, accountTabs })
+  latestHydration.current = { sessionKey, accountTabs }
+  const checkingLegacySession = useRef<string | null>(null)
   const carryLayout = hydratedAccountRef.current === accountScope && hydratedPresentationRef.current === presentationScope && hydratedWorkspaceRef.current !== workspaceScope ? states[project] : undefined
   const state = hydratedSession === sessionKey ? states[project] ?? EMPTY : carryLayout ? { ...carryLayout, panes: carryLayout.panes.map(pane => ({ ...pane, tabs: pane.tabs.map(tab => ({ ...tab, content: '', savedContent: '', committedContent: '', editable: false, revalidating: true })) })) } : EMPTY
   const { panes, layout, focusedPaneId } = state
@@ -649,9 +653,9 @@ export function useTabs(
   // 현재 저장 scope마다 한 번만 — StrictMode의 이펙트 2회 실행도 hydratedRef가 막는다.
   useEffect(() => {
     if (hydratedRef.current === sessionKey) return
+    hydratedRef.current = null
     // 계정 원장이 기준이다. 새 기기에서 로컬 빈 상태가 서버 복원값을 덮기 전에 응답을 기다린다.
-    if (workspaceScope && !accountHydrated) return
-    hydratedRef.current = sessionKey
+    if (!workspaceScope || !presentationScope || !accountHydrated) return
     const carry = hydratedAccountRef.current === accountScope && hydratedPresentationRef.current === presentationScope && hydratedWorkspaceRef.current !== workspaceScope ? statesRef.current[project] : undefined
     if (hydratedAccountRef.current !== accountScope || hydratedWorkspaceRef.current !== workspaceScope || hydratedPresentationRef.current !== presentationScope) {
       hydratedAccountRef.current = accountScope
@@ -664,57 +668,73 @@ export function useTabs(
     // 같은 API 프로젝트(`.workspace`, `docs`)라도 루트가 바뀌면 이전 루트의 열린 탭은
     // 메모리에서도 즉시 버린다. 저장분은 workspaceScope별 키에 남아 다시 돌아올 때 복원된다.
     setHydratedSession(null)
-    // 첫 도입 때만 기존 공용 키를 읽는다. 다음 저장부터는 루트별 키로 옮겨져 서로 덮지 않는다.
-    const legacy = (scope: string) => normalizeStoredTabs(accountTabs?.[scope]) ?? loadStoredTabs(scope, presentationScope) ?? (presentationScope ? loadStoredTabs(scope) : null)
+    const savedTabs = (scope: string) => normalizeStoredTabs(accountTabs?.[scope]) ?? readStoredTabs(openTabsKey(scope, presentationScope))
     const accountStored = normalizeStoredTabs(accountTabs?.[project])
     const stored = carry ? { ...carry, panes: carry.panes.map(pane => ({ ...pane, tabs: pane.tabs.map(tab => ({ path: tab.path, preview: tab.preview, viewMode: tab.viewMode })) })) }
-      : project === '.workspace' ? mergeEditorTabs(legacy(project), accountStored ? normalizeStoredTabs(accountTabs?.docs) : legacy('docs')) : legacy(project)
-    if (accountStored) receivedTabsRef.current.set(tabsCacheKey(project), JSON.stringify(accountStored))
-    if (!stored) {
-      patch(project, () => alignEditorPaneSlots(EMPTY, desktopPaneIdsRef.current ?? [], desktopFocusedPaneIdRef.current)) // 빈 상태라도 만들어 둬야 이후 저장이 이 프로젝트를 기록한다
+      : project === '.workspace' ? mergeEditorTabs(savedTabs(project), accountStored ? normalizeStoredTabs(accountTabs?.docs) : savedTabs('docs')) : savedTabs(project)
+    const controller = new AbortController()
+    const restore = (verified: StoredTabs | null) => {
+      if (controller.signal.aborted || latestHydration.current.sessionKey !== sessionKey || latestHydration.current.accountTabs !== accountTabs) return
+      const waitedForFiles = checkingLegacySession.current === sessionKey
+      checkingLegacySession.current = null
+      hydratedRef.current = sessionKey
+      if (accountStored) receivedTabsRef.current.set(tabsCacheKey(project), JSON.stringify(accountStored))
+      // Restore all shells in one update. Looking up existing tabs while queuing a
+      // reset still sees the previous root's same-named files and can skip members.
+      const restored: ProjectTabs = alignEditorPaneSlots(verified ? {
+        panes: verified.panes.map(pane => ({
+          id: pane.id,
+          activePath: pane.activePath,
+          tabs: [...new Map(pane.tabs.map(tab => [tab.path, tab])).values()].map(tab => {
+            const supported = canOpenEditorFile(tab.path)
+            const cached = !supported || isExternalTabPath(tab.path) || gitDiffTarget(tab.path) ? undefined : getCachedFile(project, tab.path)
+            return {
+              ...blankTab(), ...tab, editable: supported && !gitDiffTarget(tab.path) && !!mediaKind(tab.path), deferredLoad: true, loading: !cached && !gitDiffTarget(tab.path) && (!supported || !mediaKind(tab.path)), revalidating: !gitDiffTarget(tab.path) && (!supported || !mediaKind(tab.path)),
+              ...(cached ? { content: cached.content, savedContent: cached.content, committedContent: cached.content } : {}),
+            }
+          }),
+        })),
+        layout: verified.layout,
+        focusedPaneId: verified.focusedPaneId,
+      } : EMPTY, desktopPaneIdsRef.current ?? [], desktopFocusedPaneIdRef.current)
+      patch(project, current => {
+        if (!waitedForFiles || !current.panes.some(pane => pane.tabs.length)) return restored
+        // File selection in the explorer can open a tab while a legacy copy is being checked.
+        // Preserve those live buffers and focus. Append any other confirmed tabs to their slots.
+        const opened = new Set(current.panes.flatMap(pane => pane.tabs.map(tab => tab.path)))
+        const slots = alignEditorPaneSlots(restored, current.panes.map(pane => pane.id))
+        return { ...current, panes: current.panes.map((pane, index) => {
+          const additions = slots.panes[index].tabs.filter(tab => !opened.has(tab.path))
+          const active = activePaneTab(pane) ?? additions.find(tab => tab.path === slots.panes[index].activePath) ?? additions[0]
+          return activatePaneTab({ ...pane, tabs: [...pane.tabs, ...additions] }, active)
+        }) }
+      })
+      pendingRestoreLoadsRef.current.add(sessionKey)
       setHydratedSession(sessionKey)
-      return
     }
-    // Restore all shells in one update. Looking up existing tabs while queuing a
-    // reset still sees the previous root's same-named files and can skip members.
-    const restored: ProjectTabs = alignEditorPaneSlots({
-      panes: stored.panes.map(pane => ({
-        id: pane.id,
-        activePath: pane.activePath,
-        tabs: [...new Map(pane.tabs.map(tab => [tab.path, tab])).values()].map(tab => {
-          const supported = canOpenEditorFile(tab.path)
-          const cached = !supported || isExternalTabPath(tab.path) || gitDiffTarget(tab.path) ? undefined : getCachedFile(project, tab.path)
-          return {
-            ...blankTab(), ...tab, editable: supported && !gitDiffTarget(tab.path) && !!mediaKind(tab.path), deferredLoad: true, loading: !cached && !gitDiffTarget(tab.path) && (!supported || !mediaKind(tab.path)), revalidating: !gitDiffTarget(tab.path) && (!supported || !mediaKind(tab.path)),
-            ...(cached ? { content: cached.content, savedContent: cached.content, committedContent: cached.content } : {}),
-          }
-        }),
-      })),
-      layout: stored.layout,
-      focusedPaneId: stored.focusedPaneId,
-    }, desktopPaneIdsRef.current ?? [], desktopFocusedPaneIdRef.current)
-    patch(project, () => restored)
-    const activeLoads = restored.panes.flatMap(pane => {
-      const active = pane.tabs.find(tab => tab.path === pane.activePath)
-      return active ? [{ paneId: pane.id, path: active.path, preview: active.preview, viewMode: active.viewMode }] : []
-    })
-    pendingRestoreLoadsRef.current.set(sessionKey, activeLoads)
-    setHydratedSession(sessionKey)
-  }, [accountHydrated, accountTabs, project, sessionKey, accountScope, workspaceScope, presentationScope, tabsCacheKey, patch, getCachedFile])
+    const result = stored && !carry
+      ? recoverLegacyEditorTabs(stored, readLegacyTabEvidence(project), project,
+          { workspacePath: workspaceScope, projectPath: presentationScope }, mewFetch, controller.signal)
+      : stored
+    if (result instanceof Promise) {
+      checkingLegacySession.current = sessionKey
+      void result.then(restore, () => restore(stored))
+    } else restore(result)
+    return () => controller.abort()
+  }, [accountHydrated, accountTabs, project, sessionKey, accountScope, workspaceScope, presentationScope, tabsCacheKey, patch, getCachedFile, mewFetch])
 
   // 위 hydration effect가 만든 모든 탭이 상태에 붙은 뒤 활성 탭만 읽는다. statesRef 동기화 effect가
   // 선언 순서상 먼저 돌기 때문에 openFileIn은 deferred tab을 찾아 본문 요청만 시작한다.
   useEffect(() => {
     if (hydratedSession !== sessionKey) return
-    const activeLoads = pendingRestoreLoadsRef.current.get(sessionKey)
-    pendingRestoreLoadsRef.current.delete(sessionKey)
-    const loads = activeLoads ?? (states[project]?.panes ?? []).flatMap(pane => {
+    const restoring = pendingRestoreLoadsRef.current.delete(sessionKey)
+    const loads = (states[project]?.panes ?? []).flatMap(pane => {
       const active = activePaneTab(pane)
       const tab = active?.deferredLoad ? active : undefined
       return tab ? [{ paneId: pane.id, path: tab.path, preview: tab.preview, viewMode: tab.viewMode }] : []
     })
     for (const load of loads) {
-      openFileIn(project, load.paneId, load.path, { restoring: !!activeLoads, preview: load.preview, viewMode: load.viewMode })
+      openFileIn(project, load.paneId, load.path, { restoring, preview: load.preview, viewMode: load.viewMode })
     }
   }, [project, sessionKey, hydratedSession, states, openFileIn])
 
@@ -891,7 +911,7 @@ export function useTabs(
   useEffect(() => {
     // scope를 갈아끼운 첫 렌더에는 아직 옛 루트 상태가 남아 있다. 그 상태를 새 루트의
     // 저장 키에 쓰지 않고 hydration 업데이트가 반영된 다음 렌더까지 기다린다.
-    if (hydratedSession !== sessionKey) return
+    if (!presentationScope || hydratedSession !== sessionKey) return
     for (const [p, s] of Object.entries(states)) {
       const payload = storedEditorTabs(s, p)
       const serialized = JSON.stringify(payload)

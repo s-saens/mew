@@ -340,6 +340,78 @@ test('replacing the active project keeps the shared header visible and the board
   await page.getByRole('menu').waitFor()
 })
 
+test('creating a project from the board opens an empty editor despite legacy browser tabs', { timeout: 45_000 }, async t => {
+  const browser = await connectTestBrowser()
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  const roots = ['/alpha']
+  const legacy = JSON.stringify({ tabs: [{ path: 'previous-plan.md', preview: false, viewMode: 'plain' }], activePath: 'previous-plan.md' })
+  const { errors } = await installApp(page, await bundleOnce(), roots, { 'mew:open-tabs': legacy })
+  await page.route('**/api/project-registry*', async route => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    assert.deepEqual(route.request().postDataJSON(), { name: 'New', git: true })
+    roots.push('/New')
+    return route.fulfill({ json: { project: { name: 'New', path: '/New', managed: true, mine: true, icon: null } } })
+  })
+  const ledger = new Map<string, { panes: { id: string; tabs: unknown[]; activePath: string | null }[]; unifiedScopes?: boolean }>()
+  const reads: string[] = []
+  await page.route('**/api/user-ui/editor-tabs*', async route => {
+    const request = route.request(), url = new URL(request.url())
+    const body = request.method() === 'PUT' ? request.postDataJSON() : null
+    if ((body?.workspacePath ?? url.searchParams.get('workspace')) !== '/New') return route.fallback()
+    if (body) ledger.set(body.project, body.state)
+    return route.fulfill({ json: { state: ledger.size ? Object.fromEntries(ledger) : null, revision: ledger.size } })
+  })
+  page.on('request', request => {
+    const url = new URL(request.url())
+    if (url.pathname === '/api/file' && url.searchParams.get('mewWorkspacePath') === '/New') reads.push(url.searchParams.get('path')!)
+  })
+
+  await page.goto(origin)
+  const previous = page.getByRole('textbox', { name: 'Editor /alpha', exact: true })
+  await previous.waitFor()
+  await page.getByRole('button', { name: /Layout|레이아웃/ }).first().click()
+  await page.getByRole('button', { name: /멀티프로젝트모드|Multi.project mode/ }).first().click()
+  await page.locator('.mew-project-board-add').click()
+  await page.locator('[data-project-draft]').getByRole('button', { name: 'Add project', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Add project', exact: true })
+  await dialog.getByRole('button', { name: 'New project', exact: true }).click()
+  const form = page.getByRole('dialog', { name: 'New project', exact: true })
+  await form.getByRole('textbox').fill('New')
+  await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === '/api/user-ui/editor-tabs' && new URL(response.url()).searchParams.get('workspace') === '/New'),
+    form.getByRole('button', { name: 'Create project', exact: true }).click(),
+  ])
+  const newEditor = page.locator('[data-test-editor-root="/New"]')
+  await newEditor.waitFor({ state: 'attached' })
+  await paint(page)
+  assert.equal(await newEditor.locator('textarea').count(), 0)
+  assert.deepEqual([...ledger.values()].flatMap(state => state.panes.flatMap(pane => pane.tabs)), [])
+
+  // An older client already saved this Documents tab under the new project.
+  const phantom = { path: 'mew:file:docs/previous-plan.md', preview: false, viewMode: 'plain' }
+  ledger.set('.workspace', { panes: [{ tabs: [phantom], id: 'main', activePath: phantom.path }], unifiedScopes: true })
+  await page.route('**/api/raw?**', route => {
+    const url = new URL(route.request().url())
+    if (url.searchParams.get('mewWorkspacePath') === '/New' && url.searchParams.get('project') === 'docs' && url.searchParams.get('path') === 'previous-plan.md' && route.request().method() === 'HEAD') {
+      return route.fulfill({ status: 404 })
+    }
+    return route.fallback()
+  })
+  await Promise.all([
+    page.waitForResponse(response => response.url().includes('/api/user-ui/editor-tabs') && response.request().method() === 'PUT' && response.request().postDataJSON().workspacePath === '/New'),
+    page.reload(),
+  ])
+  await newEditor.waitFor({ state: 'attached' })
+  await previous.waitFor()
+  await paint(page)
+  assert.equal(await page.getByRole('textbox', { name: 'Editor /New', exact: true }).count(), 0)
+  assert.equal(await previous.inputValue(), 'Alpha original')
+  assert.deepEqual(reads, [])
+  assert.deepEqual([...ledger.values()].flatMap(state => state.panes.flatMap(pane => pane.tabs)), [])
+  assert.deepEqual(errors, [])
+})
+
 test('adding a project opens a panel-scoped picker and handles cancellation and duplicate selection', { timeout: 45_000 }, async t => {
   const fixture = await bundleOnce(), browser = await connectTestBrowser()
   t.after(() => browser.close())

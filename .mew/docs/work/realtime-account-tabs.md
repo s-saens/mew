@@ -1,8 +1,8 @@
 ---
 title: "Real-time account tab synchronization"
-description: "Records the November 4 implementation of account-shared editor, agent, and terminal tabs, migration, concurrency safeguards, and local verification. Separates automated checks from application to the running server and physical-device validation."
+description: "Records the November 4 implementation of account-shared editor, agent, and terminal tabs, migration, concurrency safeguards, and the December fix for other projects inheriting legacy editor tabs. Separates automated checks from application to the running server and physical-device validation."
 created: "2026-11-04"
-updated: "2026-11-04"
+updated: "2026-12-02"
 ---
 
 ## Purpose and result
@@ -21,3 +21,11 @@ Share open tabs and selection between devices using the same account. Editor met
 ## Application boundary
 
 No deployment, launcher execution, or server start, stop, or restart is performed. The user must apply server-side changes through the project's normal lifecycle. Physical A/B-device behavior is not yet verified. Builds update `dist/` assets served by the existing instance and do not reload server code.
+
+## Other projects’ tabs after project creation — 2026-12-02
+
+A browser fixture reproduced the problem by seeding an old Documents tab, opening another project, and creating a project from the multi-project board. The old client saved the unrelated path in the new project’s editor ledger. The [editor tab contract](../development/account-tabs.md#editor-tabs) defines which records can initialize a project and when an older saved list can be repaired.
+
+All 11 multi-project browser tests passed, including creation and reload with a copied legacy tab. The account and workspace suites passed 45 checks. Another 21 checks covered tab recovery, synchronization, and cache behavior. An isolated HTTP fixture confirmed that the same Documents path returns 200 in its owning project and 404 in the new project. The wider editor-pane fixture timed out waiting for the mobile HTML preview link. Running that fixture on commit `1e50a96` also failed, during its unsupported-file checks.
+
+The project build passed locally, as did lint with warnings. Documentation validation accepted 812 descriptions and reported 37 existing broken links outside the changed documents. Verification used temporary data and browser fixtures. Deployment was off.

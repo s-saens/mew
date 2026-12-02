@@ -17,7 +17,7 @@ type Device = {
     setActivePath(path: string): void; closeTab(path: string): void; updateTabContent(path: string, content: string): void; forgetProject(project: string): void
   }
 }
-type FixtureWindow = Window & { devices: Record<string, Device>; failures: string[]; editorProject?: string; unmountFixture(): void }
+type FixtureWindow = Window & { devices: Record<string, Device>; failures: string[]; editorProject?: string; workspacePath: string | null; renderDevices(): void; unmountFixture(): void }
 const delay = () => new Promise(resolve => setTimeout(resolve, 5))
 async function until(check: () => boolean, message: string) {
   const deadline = Date.now() + 5000
@@ -40,13 +40,14 @@ import {I18nProvider} from ${JSON.stringify(new URL('../src/i18n.tsx', import.me
 const noop=()=>{};
 window.devices={};window.failures=[];
 function Device({id}){
-  const account=useAccountEditorTabs('owner@example.test','/fixture',error=>window.failures.push(String(error)));
-  const editor=useTabs(window.editorProject||'docs',noop,error=>window.failures.push(String(error)),'/fixture',account.tabs,account.change,account.hydrated,undefined,'owner@example.test','/fixture');
+  const account=useAccountEditorTabs('owner@example.test',window.workspacePath,error=>window.failures.push(String(error)));
+  const editor=useTabs(window.editorProject||'docs',noop,error=>window.failures.push(String(error)),window.workspacePath??undefined,account.tabs,account.change,account.hydrated,undefined,'owner@example.test');
   React.useEffect(()=>{window.devices[id]={account,editor}});return null;
 }
 const root=createRoot(document.getElementById('root'));
 window.unmountFixture=()=>root.unmount();
-root.render(<React.StrictMode><I18nProvider><Device id="a"/><Device id="b"/></I18nProvider></React.StrictMode>);`
+window.renderDevices=()=>root.render(<React.StrictMode><I18nProvider><Device id="a"/><Device id="b"/></I18nProvider></React.StrictMode>);
+window.renderDevices();`
   const bundle = await build({
     input: 'virtual:account-editor-tabs.tsx', write: false, platform: 'browser', output: { format: 'iife' },
     transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } },
@@ -59,13 +60,16 @@ root.render(<React.StrictMode><I18nProvider><Device id="a"/><Device id="b"/></I1
     } }],
   })
   const code = bundle.output.find(item => item.type === 'chunk')!.code
-  async function fixture(initial: Record<string, StoredState> | null, options: { holdHydration?: boolean; failHydration?: boolean; holdSave?: boolean; failSave?: boolean; holdValidation?: boolean; project?: string } = {}) {
+  async function fixture(initial: Record<string, StoredState> | null, options: { holdHydration?: boolean; failHydration?: boolean; holdSave?: boolean; failSave?: boolean; holdValidation?: boolean; project?: string; startWithoutRoot?: boolean; browserTabs?: Record<string, StoredState> } = {}) {
     const win = new Window({ url: 'http://mew-editor-tabs.test/' }) as FixtureWindow
     win.console.timeStamp = () => {}
     win.editorProject = options.project
+    win.workspacePath = options.startWithoutRoot ? null : '/fixture'
     win.addEventListener('error', event => { win.failures?.push('message' in event ? String(event.message) : event.type) })
     win.document.body.innerHTML = '<div id="root"></div>'
-    win.localStorage.setItem('mew:open-tabs:docs@/fixture', JSON.stringify(stored(['stale-device.md'])))
+    for (const [key, value] of Object.entries(options.browserTabs ?? { 'mew:open-tabs:docs@/fixture': stored(['stale-device.md']) })) {
+      win.localStorage.setItem(key, JSON.stringify(value))
+    }
     let remote = initial, revision = initial ? 1 : 0, failHydration = !!options.failHydration
     const hydration = deferred(), save = deferred(), validation = deferred()
     if (!options.holdHydration) hydration.resolve()
@@ -79,6 +83,7 @@ root.render(<React.StrictMode><I18nProvider><Device id="a"/><Device id="b"/></I1
     const response = (value: unknown, status = 200) => new win.Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } })
     win.fetch = async (input, init) => {
       const url = new URL(String(input), win.location.href)
+      if (url.pathname === '/api/workspace') return response({ hasProject: true, path: '/fixture', projectPath: '/fixture', workspaceScopeVersion: 1 })
       if (url.pathname === '/api/raw' || url.pathname === '/api/fs/raw') {
         const path = url.searchParams.get('path')!
         rawChecks.push({ route: url.pathname, path, method: init?.method })
@@ -209,6 +214,96 @@ root.render(<React.StrictMode><I18nProvider><Device id="a"/><Device id="b"/></I1
       assert.equal(JSON.stringify(f.remote).includes('stale-device.md'), false)
       assert.ok(f.writes.length <= 2, 'Only the unified-scope migration may save once per device')
       assert.equal(f.win.failures.length, 0, f.win.failures.join('; '))
+    } finally { await f.close() }
+  })
+
+  await t.test('a new project ignores unscoped editor history before and after root activation', async () => {
+    const globalTabs = stored(['from-another-project.md'])
+    const f = await fixture(null, {
+      project: '.workspace', startWithoutRoot: true, holdHydration: true,
+      browserTabs: { 'mew:open-tabs:.workspace': globalTabs, 'mew:open-tabs': stored(['another-document.md']) },
+    })
+    try {
+      await until(() => !!f.win.devices.a && !!f.win.devices.b, 'The editor mounts before the workspace is known')
+      assert.equal(f.a().hydrated, false)
+      f.win.workspacePath = '/fixture'
+      f.win.renderDevices()
+      await until(() => f.reads > 0, 'The new root requests its own tabs')
+      f.hydration.resolve()
+      await f.ready()
+      assert.deepEqual(Array.from(f.a().tabs), [])
+      assert.deepEqual(f.fileReads, [], 'Unknown and new roots never request legacy file bodies')
+      assert.ok(f.writes.every(write => write.state.panes.every(pane => pane.tabs.length === 0)))
+      assert.deepEqual(f.win.localStorage.getItem('mew:open-tabs:.workspace'), JSON.stringify(globalTabs))
+    } finally { await f.close() }
+  })
+
+  await t.test('a missing server ledger still restores browser tabs saved for the same logical project', async () => {
+    const f = await fixture(null, { project: '.workspace', browserTabs: {
+      'mew:open-tabs:.workspace@/fixture': stored(['mine.md']),
+      'mew:open-tabs:docs@/fixture': stored(['notes.md']),
+      'mew:open-tabs:.workspace@/other': stored(['foreign.md']),
+    } })
+    try {
+      await f.ready()
+      assert.deepEqual(Array.from(f.a().tabs, tab => tab.path), ['mine.md', 'mew:file:docs/notes.md'])
+      assert.deepEqual(f.remote?.['.workspace'].panes[0].tabs.map(tab => tab.path), ['mine.md', 'mew:file:docs/notes.md'])
+    } finally { await f.close() }
+  })
+
+  await t.test('restoring a copied legacy list removes missing files and saves the surviving tabs', async () => {
+    const copied = stored(['gone.md', 'keep.md'], 'gone.md')
+    const f = await fixture({ '.workspace': copied }, {
+      project: '.workspace', holdValidation: true, browserTabs: { 'mew:open-tabs:.workspace': copied },
+    })
+    try {
+      await until(() => f.rawChecks.some(check => check.path === 'gone.md'), 'Recovery checks file metadata')
+      assert.deepEqual(Array.from(f.a().tabs), [])
+      assert.equal(f.fileReads.length, 0)
+      f.missing.add('gone.md')
+      f.validation.resolve()
+      await f.ready()
+      await until(() => f.remote?.['.workspace'].panes[0].tabs.length === 1, 'The account receives the repaired metadata')
+      assert.deepEqual(Array.from(f.a().tabs, tab => tab.path), ['keep.md'])
+      assert.deepEqual(f.remote?.['.workspace'].panes[0].tabs.map(tab => tab.path), ['keep.md'])
+      assert.ok(!f.fileReads.includes('gone.md'), 'The missing file body is never restored')
+    } finally { await f.close() }
+  })
+
+  await t.test('legacy verification keeps files opened by the user while the check is pending', async () => {
+    const copied = stored(['old.md', 'keep.md'])
+    const f = await fixture({ '.workspace': copied }, {
+      project: '.workspace', holdValidation: true, browserTabs: { 'mew:open-tabs:.workspace': copied },
+    })
+    try {
+      await until(() => f.rawChecks.length >= 4, 'Both devices begin recovery')
+      f.missing.add('old.md')
+      for (const editor of [f.a(), f.b()]) await editor.openFile('opened.md', { preview: false })
+      await until(() => f.fileReads.filter(path => path === 'opened.md').length === 2, 'Both opens reach the file API')
+      f.validation.resolve()
+      await f.ready()
+      assert.deepEqual(Array.from(f.a().tabs, tab => tab.path), ['opened.md', 'keep.md'])
+      assert.equal(f.a().activePath, 'opened.md')
+      assert.equal(f.a().activeTab?.content, 'Body opened.md')
+      assert.ok(!f.fileReads.includes('old.md'))
+    } finally { await f.close() }
+  })
+
+  await t.test('a newer account snapshot supersedes a pending legacy check', async () => {
+    const copied = stored(['old.md'])
+    const f = await fixture({ '.workspace': copied }, {
+      project: '.workspace', holdValidation: true, browserTabs: { 'mew:open-tabs:.workspace': copied },
+    })
+    try {
+      await until(() => f.rawChecks.some(check => check.path === 'old.md'), 'Recovery starts')
+      f.missing.add('old.md')
+      f.update({ '.workspace': stored(['latest.md']) })
+      await f.ready()
+      f.validation.resolve()
+      await delay()
+      assert.deepEqual(Array.from(f.a().tabs, tab => tab.path), ['latest.md'])
+      assert.deepEqual(f.remote?.['.workspace'].panes[0].tabs.map(tab => tab.path), ['latest.md'])
+      assert.ok(!f.fileReads.includes('old.md'))
     } finally { await f.close() }
   })
 
