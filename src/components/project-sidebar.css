@@ -95,8 +95,6 @@
 .mew-dialog-overlay:has(> .mew-project-add-dialog) {
   padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
 }
-.mew-project-add-title-icon, .mew-project-add-choice-icon { background: color-mix(in srgb, var(--color-accent) 10%, transparent); }
-.mew-project-add-choice { overflow-wrap: anywhere; }
 .mew-project-add-choice, .mew-project-add-primary, .mew-project-add-secondary { transition: background-color 120ms, border-color 120ms; }
 .mew-project-empty {
   display: flex;

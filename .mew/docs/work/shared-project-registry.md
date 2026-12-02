@@ -1,8 +1,8 @@
 ---
 title: "Shared projects and project setup"
-description: "Records shared registry creation, discovery, personal shortcuts, and the November 6 setup and deletion work. Includes the November 7 invisible deletion-error diagnosis and direct four-choice project setup, followed by horizontal icon-and-name presentation and the immediate catalog refresh and file-preserving registration removal. Covers permanent deletion of managed projects and the fix for a pending watcher that could recreate a deleted folder."
+description: "Records shared registry creation, discovery, personal shortcuts, and the November 6 setup and deletion work. Includes the November 7 invisible deletion-error diagnosis and direct four-choice project setup, followed by the compact three-button chooser and the immediate catalog refresh and file-preserving registration removal. Covers permanent deletion of managed projects and the fix for a pending watcher that could recreate a deleted folder."
 created: "2026-11-02"
-updated: "2026-11-30"
+updated: "2026-12-02"
 ---
 
 ## Purpose and resulting behavior
@@ -272,3 +272,9 @@ All 28 focused Chromium, registry, and API tests passed. The build passed and li
 In an isolated managed project, a queued Documents watcher refresh recreated the empty `.mew/docs` directory after permanent deletion. The next catalog scan registered the folder again. The [deletion contract](../development/architecture.md#permanent-project-deletion) covers watcher cleanup and Documents initialization after deletion.
 
 The regression failed before the fix. It now verifies that the folder stays absent after both a delayed watcher refresh and a stale Documents request, and that a newly created workspace at the same path can start a watcher. All 44 focused tests and the build passed. Lint completed with warnings. Documentation descriptions passed. The link checker reported 38 errors outside the changed pages. Verification used temporary projects and the running server was not restarted.
+
+## Compact project setup choices — 2026-12-02
+
+The large icon backgrounds left wide gaps between actions. The [project-add popup](../development/ui-project-navigation.md#shared-ui-for-adding-projects-and-browsing-server-files) now groups each icon and name in a single button. The chooser’s maximum width fell from 34rem to 23rem.
+
+Six component tests and both Chromium fixtures for project addition and the catalog passed. The fixtures covered desktop, 390px and 320px viewports, light and dark themes, touch targets, and translated labels. The build passed and lint completed with warnings. A separate project-panel fixture stopped before opening the chooser because it expected the heading “Projects” and received “Project selection”. The documentation check validated 811 descriptions and reported 37 broken links outside the edited pages. Verification used local fixtures. Deployment was off.

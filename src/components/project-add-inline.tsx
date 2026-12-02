@@ -12,6 +12,12 @@ import { projectAddCopy } from './project-add-copy'
 type Mode = 'clone' | 'create'
 type Repository = Awaited<ReturnType<typeof fetchConnectedGitRepositories>>['repositories'][number]
 
+const choices = [
+  { mode: 'create', Icon: FolderPlus },
+  { mode: 'clone', Icon: GitBranch },
+  { mode: 'browse', Icon: Folder },
+] as const
+
 const iconButton = 'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40'
 const field = 'h-10 w-full min-w-0 rounded-lg border border-edge-strong bg-surface-deep px-2.5 text-sm text-ink placeholder:text-ink-secondary focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60'
 
@@ -170,7 +176,6 @@ export function ProjectAddInline({ basePath, onOpen, onProjectsChanged, onCreate
     setError(null)
   }
 
-  const choices = ['create', 'clone', 'browse'] as const
   const title = mode ? copy[mode] : copy.add
 
   return <HoverTipLayer className={`mew-project-add${onboarding ? ' mew-project-add-onboarding' : ''}`}><div className="min-w-0" data-project-add-inline data-project-add-step={!expanded ? 'closed' : mode ?? 'choices'}>
@@ -180,23 +185,21 @@ export function ProjectAddInline({ basePath, onOpen, onProjectsChanged, onCreate
       className="mew-project-add-trigger inline-flex h-8 w-full items-center justify-center rounded-lg text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
       <Plus width={18} height={18} aria-hidden="true" />
     </button>
-    {expanded && <DialogFrame labelledBy={`${id}-title`} onClose={close} busy={busy} className={`mew-project-add-dialog flex flex-col ${mode ? 'max-w-[26rem]' : 'max-w-[34rem]'}`}>
+    {expanded && <DialogFrame labelledBy={`${id}-title`} onClose={close} busy={busy} className={`mew-project-add-dialog flex flex-col ${mode ? 'max-w-[26rem]' : 'max-w-[23rem]'}`}>
       <HoverTipLayer className="flex min-h-0 flex-col">
-      <header className="mew-project-add-header flex shrink-0 items-center gap-2 border-b border-edge px-3 py-2">
+      <header className={`mew-project-add-header flex shrink-0 items-center gap-2 border-b border-edge px-3 ${mode ? 'py-2' : 'py-1'}`}>
         {mode ? <button ref={backTrigger} type="button" data-project-add-back aria-label={copy.back} data-tip={copy.back} disabled={busy} onClick={back} className={iconButton}><ArrowLeft width={18} height={18} aria-hidden="true" /></button>
-          : <span className="mew-project-add-title-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-accent"><FolderPlus width={19} height={19} aria-hidden="true" /></span>}
+          : <FolderPlus width={18} height={18} aria-hidden="true" className="shrink-0 text-accent" />}
         <h2 id={`${id}-title`} className="min-w-0 flex-1 text-sm font-semibold text-ink">{title}</h2>
         <button type="button" data-project-add-close aria-label={t('common.close')} data-tip={t('common.close')} disabled={busy} onClick={close} className={iconButton}><Xmark width={18} height={18} aria-hidden="true" /></button>
       </header>
-      <div id={`${id}-setup`} className="mew-project-add-body min-h-0 overflow-y-auto p-3">
-      {mode === null && <nav aria-label={title} className="mew-project-add-choices grid min-w-0 grid-cols-3 gap-3">
-        {choices.map((next, index) => <button key={next} ref={element => { if (next === 'browse') browseTrigger.current = element; else modeTriggers.current[next] = element }} type="button"
+      <div id={`${id}-setup`} className={`mew-project-add-body min-h-0 overflow-y-auto ${mode ? 'p-3' : 'p-2'}`}>
+      {mode === null && <nav aria-label={title} className="mew-project-add-choices grid min-w-0 grid-cols-3 gap-1.5">
+        {choices.map(({ mode: next, Icon }, index) => <button key={next} ref={element => { if (next === 'browse') browseTrigger.current = element; else modeTriggers.current[next] = element }} type="button"
           data-project-add-choice={next} data-dialog-autofocus={index === 0 || undefined} aria-label={copy[next]} disabled={busy || !!created && next !== createdMode}
           onClick={() => next === 'browse' ? setLinkOpen(true) : choose(next)}
-          className="mew-project-add-choice group flex min-w-0 flex-col items-center gap-2 rounded-lg py-1 text-center text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40">
-          <span className="mew-project-add-choice-icon flex aspect-square w-full max-w-24 shrink-0 items-center justify-center rounded-xl border border-edge text-accent group-hover:border-edge-strong group-hover:bg-surface-hover">
-            {next === 'clone' ? <GitBranch width={32} height={32} aria-hidden="true" /> : next === 'create' ? <FolderPlus width={32} height={32} aria-hidden="true" /> : next === 'browse' ? <Folder width={32} height={32} aria-hidden="true" /> : null}
-          </span>
+          className="mew-project-add-choice flex min-w-0 flex-col items-center justify-center gap-1 rounded-lg border border-edge bg-surface-raised px-1 py-2 text-center text-ink hover:border-edge-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40">
+          <Icon width={23} height={23} aria-hidden="true" className="shrink-0 text-accent" />
           <span className="mew-project-add-choice-label whitespace-nowrap text-xs font-medium leading-4 sm:text-sm">{copy[next]}</span>
         </button>)}
       </nav>}

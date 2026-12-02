@@ -1,7 +1,7 @@
 ---
 title: "Projects and file navigation"
 description: "Explains project selection, managed and external project paths, single- and multi-project modes, files, Git operations, and per-account GitHub connections. Covers setup, shortcuts, project deletion, and linked-page editing in multi-project mode."
-updated: "2026-12-01"
+updated: "2026-12-02"
 상위파일:
   - "MOC.md"
 ---
@@ -18,7 +18,7 @@ The **workspace** contains every project registered with this Mew instance. **My
 
 ### Create a project
 
-In the Projects panel, the **+** button opens a popup with three choices in a horizontal row, each with a square icon above its name: **New project**, **Git clone**, and **Browse**. The centered **+** button opens the same popup when your list is empty. Choose **New project**, enter a name, and click **Create project** to create and open it. The Git icon inside the field starts enabled; turn it off if you want a regular folder.
+In the Projects panel, the **+** button opens a popup with **New project**, **Git clone**, and **Browse** in one compact row. The centered **+** button opens the same popup when your list is empty. Choose **New project**, enter a name, and click **Create project** to create and open it. The Git icon inside the field starts enabled; turn it off if you want a regular folder.
 
 Mew stores managed projects in `~/.mew/projects/<name>` on the server. It creates `.mew/` for settings and an empty `.mew/wiki/` as the initial Wiki folder. Git-enabled projects also get `.git/` and `.gitignore`. An existing folder with the same name is never overwritten.
 

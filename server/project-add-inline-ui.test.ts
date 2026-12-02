@@ -112,13 +112,22 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await add.click()
     const choices = dialog.getByRole('navigation').getByRole('button')
     assert.equal(await choices.count(), 3)
-    const boxes = await choices.evaluateAll(elements => elements.map(element => { const box = element.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width } }))
-    assert.ok(boxes.every(box => Math.abs(box.y - boxes[0].y) <= 1) && boxes.every((box, index) => index === 0 || box.x > boxes[index - 1].x), 'the three project choices share one horizontal row')
+    const chooser = await dialog.boundingBox()
+    assert.ok(chooser && chooser.width <= 368 && chooser.height <= 155, 'the initial chooser stays compact on both desktop and mobile')
+    let previousTile: Awaited<ReturnType<typeof dialog.boundingBox>> = null
     for (const choice of await choices.all()) {
-      const icon = await choice.locator('.mew-project-add-choice-icon').boundingBox(), label = await choice.locator('.mew-project-add-choice-label').boundingBox()
-      assert.ok(icon && label)
-      assert.ok(Math.abs(icon.width - icon.height) <= 1 && icon.width >= 56, 'each action has a large square icon container')
-      assert.ok(label.y >= icon.y + icon.height && Math.abs(label.x + label.width / 2 - icon.x - icon.width / 2) <= 1, 'the short name is centered below its icon')
+      const tile = await choice.boundingBox()
+      const icon = await choice.locator('svg').boundingBox()
+      const label = await choice.locator('.mew-project-add-choice-label').boundingBox()
+      assert.ok(tile && icon && label)
+      assert.ok(tile.width >= 44 && tile.height >= 44 && tile.height <= 80, 'tiles keep a usable target with compact padding')
+      if (previousTile) {
+        const gap = tile.x - previousTile.x - previousTile.width
+        assert.ok(Math.abs(tile.y - previousTile.y) <= 1 && gap >= 4 && gap <= 8, 'choices share one closely spaced row')
+      }
+      previousTile = tile
+      const labelGap = label.y - icon.y - icon.height
+      assert.ok(labelGap >= 0 && labelGap <= 8 && Math.abs(label.x + label.width / 2 - icon.x - icon.width / 2) <= 1, 'the short name sits directly below its icon')
       assert.equal((await choice.textContent())?.trim(), await choice.getAttribute('aria-label'), 'choices show only their names without explanatory copy')
       assert.equal(await choice.locator('svg').count(), 1, 'choices omit navigation chevrons')
     }
@@ -128,10 +137,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.equal(await add.textContent(), '', 'the project panel trigger contains only the plus icon')
     assert.equal(await inline.getByRole('navigation').count(), 0, 'the popup is portaled outside the project panel')
     if (mobile) {
-      for (const target of [createMode, cloneMode, browseMode, dialog.locator('[data-project-add-close]')]) {
-        const box = await target.boundingBox()
-        assert.ok(box && box.height >= 44, 'mobile project choices keep 44px touch targets')
-      }
+      const close = await dialog.locator('[data-project-add-close]').boundingBox()
+      assert.ok(close && close.height >= 44 && close.width >= 44, 'the mobile close button keeps its touch target')
     }
     await createMode.click()
     assert.equal(await git.getAttribute('aria-pressed'), 'true')
@@ -280,8 +287,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.evaluate(locale => (globalThis as unknown as { locale: (locale: string) => void }).locale(locale), locale)
       for (const label of labels) await dialog.getByRole('navigation').getByRole('button', { name: label, exact: true }).waitFor()
       assert.equal(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth), true)
-      const labelsBoxes = await dialog.locator('.mew-project-add-choice-label').evaluateAll(elements => elements.map(element => { const box = element.getBoundingClientRect(); return { left: box.left, right: box.right } }))
-      assert.ok(labelsBoxes.every((box, index) => index === 0 || box.left >= labelsBoxes[index - 1].right + 2), `${locale} choice names do not overlap at ${viewport.width}px`)
+      const namesFit = await choices.evaluateAll(elements => elements.every(element => {
+        const tile = element.getBoundingClientRect()
+        const label = element.querySelector('.mew-project-add-choice-label')!.getBoundingClientRect()
+        return label.left >= tile.left && label.right <= tile.right && element.scrollWidth <= element.clientWidth
+      }))
+      assert.ok(namesFit, `${locale} choice names fit their own tiles at ${viewport.width}px`)
     }
     assert.deepEqual(errors, [])
     await page.close()
