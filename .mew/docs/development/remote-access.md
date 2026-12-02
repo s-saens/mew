@@ -1,6 +1,6 @@
 ---
 title: "Mewlink device registration and locally authenticated P2P access contract"
-description: "Mewlink device registration, dashboard layout and registration guidance, owner-only remote authentication, browser trust, read-only public capabilities, UI bootstrap, signaling, per-request transport limits for large project uploads, and transport verification."
+description: "Mewlink device registration, dashboard layout and empty-list guidance across screen sizes, owner-only remote authentication, browser trust, read-only public capabilities, UI bootstrap, signaling, per-request transport limits for large project uploads, and transport verification."
 created: 2026-10-07
 updated: "2026-12-02"
 ---
@@ -240,7 +240,7 @@ Username/device inputs preview the final URL. Account ID stays in copyable colla
 
 The device list keeps its heading and count on the left and the refresh button at the far right of the same row, including on narrow screens and when the list is empty. Device rows show name, online state, address, and owner-only unregister. Copy success uses check/status announcement. Inline unregister confirmation returns focus on Cancel/Esc. Mouse/keyboard share DOM tooltips; touch has no hover tooltip.
 
-When the list is empty, the dashboard asks the owner to register a device in mew. The next line shows the host's menu icon followed by **메뉴 → Mewlink → 기기 등록** (Menu → Mewlink → Register device).
+When the list is empty, the dashboard centers the device icon and registration instructions together in the space below the list heading. On short screens, the page scrolls so the instructions remain readable. The prompt asks the owner to register a device in mew. The next line shows the host's menu icon followed by **메뉴 → Mewlink → 기기 등록** (Menu → Mewlink → Register device).
 
 Public device connection uses only a **full-screen gradient and centered indicator**, matching initial HTML, without header/account menu/address card/list link. It shows `mew에 연결 중`, then transport-ready `mew를 여는 중`, and transitions only on app-ready. Brief recovery preserves app/drafts.
 

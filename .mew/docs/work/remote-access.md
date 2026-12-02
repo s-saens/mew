@@ -2,7 +2,7 @@
 title: "Mewlink remote access design and implementation record"
 created: "2026-10-05"
 updated: "2026-12-02"
-description: "Records the Mewlink dashboard registration guidance and refresh-button layout checks, alongside the original P2P remote access design, implementation stages, and release conditions."
+description: "Records the centered empty device list, registration guidance, and refresh-button layout checks, alongside the original P2P remote access design, implementation stages, and release conditions."
 상위파일:
   - "_work.md"
   - "../MOC.md"
@@ -15,6 +15,8 @@ The dashboard used to send owners to account settings. It now shows the [registr
 The release used the previous production sources plus the two dashboard changes. Both builds, the Mewlink type checks, the dashboard regression test, and nine deployment helper tests passed in the release copy. The documentation check accepted all descriptions and reported 37 existing broken links.
 
 Worker version `e11c5f91-ac5c-4077-a121-3171c759f393` received 100% of traffic. Chromium loaded the live login page, then used mock account and device responses to check the deployed empty list, refresh button alignment, and transition to a populated list. The public homepage, demo revision, and signing-key fingerprint matched the previous release.
+
+In a local follow-up, the device icon and registration instructions moved from just below the divider to the center of the available list area. Chromium checked their alignment at 853 × 1245, 1100 × 780, 390 × 844, and 844 × 390, and confirmed the registration path remained reachable by scrolling at 568 × 240. The dashboard regression, both builds, and Mewlink type checks passed. This layout change awaits deployment.
 
 ## Dashboard refresh button (2026-12-02)
 
