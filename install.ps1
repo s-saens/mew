@@ -19,7 +19,7 @@ function Get-MewReleaseVersion {
         $url = "https://api.github.com/repos/s-saens/mew/releases?per_page=100&page=$page"
         $releases = Invoke-RestMethod -UseBasicParsing -Uri $url -UserAgent 'mew-powershell-installer' -TimeoutSec 30
         foreach ($release in $releases) {
-            if ($release.draft -or $release.prerelease -or $release.tag_name -cnotmatch '^mew-cli-v((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))$') { continue }
+            if ($release.draft -or $release.prerelease -or $release.tag_name -cnotmatch '^v((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))$') { continue }
             $version = $Matches[1]
             $assets = @($release.assets | Where-Object { $_.state -ceq 'uploaded' } | ForEach-Object { $_.name })
             if ('install.ps1', 'SHA256SUMS', 'mew-cli-standalone.tar.gz', 'mew-runtime-win32-x64.tar.gz' |
@@ -84,11 +84,12 @@ function Assert-MewCli($Directory, $Version, $Checksum) {
 
 function Install-MewWindows($Version) {
     if (!$Version) { $Version = Get-MewReleaseVersion }
+    if ($Version -cmatch '^v((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))$') { $Version = $Matches[1] }
     if ($Version -cnotmatch '^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$') { throw 'Specify a stable Mew version such as 0.1.6.' }
     $nodeVersion = '24.21.0'
     $nodeHash = 'ba4e6d110e8c1592a1ecd390f6b05f3da124b13871a5be62b341a07a853c6c32'
     $archiveName = 'mew-cli-standalone.tar.gz'
-    $base = "https://github.com/s-saens/mew/releases/download/mew-cli-v$Version"
+    $base = "https://github.com/s-saens/mew/releases/download/v$Version"
     $root = Join-Path $env:LOCALAPPDATA 'mew-bootstrap'
     $tar = Join-Path $env:SystemRoot 'System32/tar.exe'
     if (![IO.File]::Exists($tar)) { throw 'Windows tar.exe is required.' }

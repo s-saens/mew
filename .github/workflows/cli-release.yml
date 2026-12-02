@@ -2,13 +2,8 @@ name: mew CLI release
 
 on:
   push:
-    tags: ['mew-cli-v*']
-  workflow_dispatch:
-    inputs:
-      publish_npm:
-        description: Publish the CLI to npm after verifying the tagged runtime release
-        type: boolean
-        default: false
+    tags: ['v*']
+  workflow_dispatch: {}
 
 permissions:
   contents: read
@@ -22,26 +17,27 @@ jobs:
     runs-on: ubuntu-22.04
     outputs:
       tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      minor: ${{ steps.version.outputs.minor }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
       - id: version
-        env:
-          PUBLISH_NPM: ${{ inputs.publish_npm }}
         run: |
           node --input-type=module <<'JS'
           import fs from 'node:fs';
           const {version} = JSON.parse(fs.readFileSync('apps/cli/package.json', 'utf8'));
-          const tag = `mew-cli-v${version}`;
+          const tag = `v${version}`;
           if (process.env.GITHUB_REF_TYPE === 'tag' && process.env.GITHUB_REF_NAME !== tag) throw new Error(`Tag must be ${tag}`);
-          if (process.env.PUBLISH_NPM === 'true' && process.env.GITHUB_REF_TYPE !== 'tag') throw new Error('Run npm publishing on a matching release tag');
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, `tag=${tag}\n`);
+          const [major, minor] = version.split('.');
+          const prerelease = version.includes('-') ? 'true' : 'false';
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `tag=${tag}\nversion=${version}\nminor=${major}.${minor}\nprerelease=${prerelease}\n`);
           JS
 
   runtime:
-    if: inputs.publish_npm != true
     needs: metadata
     strategy:
       fail-fast: false
@@ -79,14 +75,12 @@ jobs:
           if-no-files-found: error
 
   windows-native:
-    if: inputs.publish_npm != true
     needs: metadata
     uses: ./.github/workflows/windows-native-check.yml
     with:
       x64_only: true
 
   standalone:
-    if: inputs.publish_npm != true
     needs: metadata
     runs-on: ubuntu-22.04
     steps:
@@ -95,8 +89,12 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --prefix apps/cli
-      - run: node --test apps/cli/test/standalone-bundle.test.mjs
+      - run: node --test apps/cli/test/standalone-bundle.test.mjs apps/cli/test/termux-install.test.mjs
       - run: node apps/cli/tools/bundle-standalone.mjs --output artifacts
+      - name: Package deterministic Termux source archive
+        run: |
+          git archive --format=tar.gz --prefix=mew-source/ HEAD --output artifacts/mew-source.tar.gz
+          (cd artifacts && sha256sum mew-source.tar.gz > mew-source.tar.gz.sha256)
       - uses: actions/upload-artifact@v4
         with:
           name: mew-cli-standalone
@@ -104,7 +102,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: always() && github.ref_type == 'tag' && needs.metadata.result == 'success' && ((needs.runtime.result == 'success' && needs.windows-native.result == 'success' && needs.standalone.result == 'success') || inputs.publish_npm == true)
+    if: github.ref_type == 'tag' && needs.metadata.result == 'success' && needs.runtime.result == 'success' && needs.windows-native.result == 'success' && needs.standalone.result == 'success'
     needs: [metadata, runtime, windows-native, standalone]
     runs-on: ubuntu-22.04
     environment: cli-release
@@ -112,16 +110,14 @@ jobs:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
-        if: inputs.publish_npm != true
         with:
           merge-multiple: true
           path: artifacts
-      - name: Create immutable runtime release
+      - name: Create immutable unified release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ needs.metadata.outputs.tag }}
           REPOSITORY: ${{ github.repository }}
-          PUBLISH_NPM: ${{ inputs.publish_npm }}
         run: |
           mkdir -p artifacts
           cd artifacts
@@ -130,6 +126,7 @@ jobs:
             mew-runtime-darwin-x64.tar.gz mew-runtime-darwin-arm64.tar.gz
             mew-runtime-win32-x64.tar.gz
             mew-cli-standalone.tar.gz install.sh install.ps1
+            install-termux.sh mew-source.tar.gz
           )
           printf '%s\n' "${assets[@]}" | LC_ALL=C sort > expected-assets
           expected_assets="$(pwd)/expected-assets"
@@ -141,65 +138,122 @@ jobs:
               sha256sum --check --strict SHA256SUMS
             )
           }
-          if [ "$PUBLISH_NPM" != 'true' ]; then
-            cat ./*.sha256 | LC_ALL=C sort -k2 > SHA256SUMS
-            verify_assets .
-          fi
+          cat ./*.sha256 | LC_ALL=C sort -k2 > SHA256SUMS
+          verify_assets .
           if gh release view "$RELEASE_TAG" --repo "$REPOSITORY" > /dev/null 2>&1; then
             mkdir published
-            gh release download "$RELEASE_TAG" --repo "$REPOSITORY" --pattern 'mew-runtime-*.tar.gz' --pattern mew-cli-standalone.tar.gz --pattern install.sh --pattern install.ps1 --pattern SHA256SUMS --dir published
+            gh release download "$RELEASE_TAG" --repo "$REPOSITORY" \
+              --pattern 'mew-runtime-*.tar.gz' \
+              --pattern mew-cli-standalone.tar.gz \
+              --pattern install.sh \
+              --pattern install.ps1 \
+              --pattern install-termux.sh \
+              --pattern mew-source.tar.gz \
+              --pattern SHA256SUMS \
+              --dir published
             verify_assets published
-            if [ "$PUBLISH_NPM" != 'true' ]; then
-              cmp SHA256SUMS published/SHA256SUMS || { echo 'This release version already contains different asset bytes. Bump the CLI version.' >&2; exit 1; }
-            fi
+            cmp SHA256SUMS published/SHA256SUMS || { echo 'This release version already contains different asset bytes. Bump the CLI version.' >&2; exit 1; }
           else
-            if [ "$PUBLISH_NPM" = 'true' ]; then
-              echo 'Publish the tagged runtime release before publishing its CLI to npm.' >&2
-              exit 1
-            fi
-            gh release create "$RELEASE_TAG" --repo "$REPOSITORY" --verify-tag --title "mew CLI ${RELEASE_TAG#mew-cli-v}" --generate-notes "${assets[@]}" SHA256SUMS
+            gh release create "$RELEASE_TAG" --repo "$REPOSITORY" --verify-tag --latest --title "Mew ${RELEASE_TAG#v}" --generate-notes "${assets[@]}" SHA256SUMS
           fi
 
-  npm:
-    if: inputs.publish_npm == true
-    needs: [metadata, release]
+  container:
+    if: always() && needs.metadata.result == 'success' && needs.runtime.result == 'success' && (github.ref_type != 'tag' || needs.release.result == 'success')
+    needs: [metadata, runtime, release]
     runs-on: ubuntu-22.04
-    environment: npm-publish
     permissions:
       contents: read
-      id-token: write
+      packages: write
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/download-artifact@v4
         with:
-          node-version: '24'
-      - run: npm ci --prefix apps/cli
-      - run: npm test --prefix apps/cli
-      - name: Verify immutable npm version
-        id: package
+          name: mew-runtime-linux-x64
+          path: release-runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: mew-runtime-linux-arm64
+          path: release-runtime
+      - name: Verify Linux runtime archives
         run: |
-          node --input-type=module <<'JS'
-          import fs from 'node:fs';
-          import {spawnSync} from 'node:child_process';
-          const {name, version} = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-          const packed = spawnSync('npm', ['pack', '--json'], {encoding: 'utf8'});
-          if (packed.status !== 0) throw new Error(packed.stderr);
-          const [artifact] = JSON.parse(packed.stdout);
-          const existing = spawnSync('npm', ['view', `${name}@${version}`, 'dist.integrity', '--json'], {encoding: 'utf8'});
-          let publish = true;
-          if (existing.status === 0) {
-            if (JSON.parse(existing.stdout) !== artifact.integrity) throw new Error('This npm version already contains different package bytes. Bump the CLI version.');
-            publish = false;
-          } else {
-            let error;
-            try { error = JSON.parse(existing.stderr); } catch { error = JSON.parse(existing.stdout || '{}'); }
-            if (error.error?.code !== 'E404') throw new Error(existing.stderr || existing.stdout);
-          }
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, `publish=${publish}\n`);
-          JS
-        working-directory: apps/cli
-      # Configure this repository, workflow and npm-publish environment as the
-      # package's npm trusted publisher. The first package publication is manual.
-      - run: npm publish --access public
-        if: steps.package.outputs.publish == 'true'
-        working-directory: apps/cli
+          (
+            cd release-runtime
+            sha256sum --check --strict mew-runtime-linux-x64.tar.gz.sha256
+            sha256sum --check --strict mew-runtime-linux-arm64.tar.gz.sha256
+          )
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and smoke-test linux/amd64 image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: release
+          platforms: linux/amd64
+          load: true
+          tags: mew-smoke:test
+          build-args: |
+            MEW_VERSION=${{ needs.metadata.outputs.version }}
+            OCI_REVISION=${{ github.sha }}
+      - name: Smoke-test container startup and non-root layout
+        env:
+          EXPECTED_VERSION: ${{ needs.metadata.outputs.version }}
+        run: |
+          set -eu
+          test "$(docker run --rm mew-smoke:test id -u)" = "1000"
+          test "$(docker run --rm mew-smoke:test whoami)" = "mew"
+          docker run --rm mew-smoke:test sh -eu -c '
+            test "$MEW_DISTRIBUTION" = "release"
+            test "$MEW_INSTALL_CHANNEL" = "container"
+            test "$MEW_INSTALL_VERSION" = "'"$EXPECTED_VERSION"'"
+            test -x /app/bin/tmux
+            tmux -V
+          '
+          tmp_dir="$(mktemp -d)"
+          trap 'docker rm -f mew-smoke-live >/dev/null 2>&1 || true; rm -rf "$tmp_dir"' EXIT
+          mkdir -p "$tmp_dir/data" "$tmp_dir/workspace"
+          chmod 777 "$tmp_dir/data" "$tmp_dir/workspace"
+          docker run -d --name mew-smoke-live -p 127.0.0.1:15000:5000 \
+            -v "$tmp_dir/data:/data" -v "$tmp_dir/workspace:/workspace" \
+            mew-smoke:test
+          for _ in $(seq 1 30); do
+            if curl -fsS --head http://127.0.0.1:15000/ >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          curl -fsS --head http://127.0.0.1:15000/ >/dev/null
+          docker logs mew-smoke-live | grep -F '#setup='
+      - name: Resolve GHCR image tags
+        id: tags
+        env:
+          OWNER: ${{ github.repository_owner }}
+          VERSION: ${{ needs.metadata.outputs.version }}
+          MINOR: ${{ needs.metadata.outputs.minor }}
+          PRERELEASE: ${{ needs.metadata.outputs.prerelease }}
+        run: |
+          image="ghcr.io/$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')/mew"
+          {
+            echo "tags<<EOF"
+            echo "${image}:${VERSION}"
+            if [ "$PRERELEASE" != "true" ]; then
+              echo "${image}:${MINOR}"
+              echo "${image}:latest"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - name: Log in to GitHub Container Registry
+        if: github.ref_type == 'tag'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push multi-arch OCI image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: release
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.ref_type == 'tag' }}
+          tags: ${{ steps.tags.outputs.tags }}
+          build-args: |
+            MEW_VERSION=${{ needs.metadata.outputs.version }}
+            OCI_REVISION=${{ github.sha }}

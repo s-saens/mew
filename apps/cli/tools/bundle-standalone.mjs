@@ -9,6 +9,7 @@ import * as tar from 'tar'
 const cliRoot = fileURLToPath(new URL('../', import.meta.url))
 const defaultInstallerPath = fileURLToPath(new URL('../../../install.sh', import.meta.url))
 const defaultWindowsInstallerPath = fileURLToPath(new URL('../../../install.ps1', import.meta.url))
+const defaultTermuxInstallerPath = fileURLToPath(new URL('../../../install-termux.sh', import.meta.url))
 const assetName = 'mew-cli-standalone.tar.gz'
 const excluded = name => name.startsWith('.') || ['node_modules', 'test', 'tests', '__tests__', 'fixtures'].includes(name) || /\.(?:test|spec)\.[^.]+$/.test(name)
 
@@ -68,14 +69,21 @@ async function archiveEntries(directory, prefix = '') {
   return entries
 }
 
-export async function bundleStandalone({ packageRoot = cliRoot, output, installerPath = defaultInstallerPath, windowsInstallerPath = defaultWindowsInstallerPath } = {}) {
+export async function bundleStandalone({
+  packageRoot = cliRoot,
+  output,
+  installerPath = defaultInstallerPath,
+  windowsInstallerPath = defaultWindowsInstallerPath,
+  termuxInstallerPath = defaultTermuxInstallerPath,
+} = {}) {
   if (!output) throw new Error('Specify the standalone output directory with --output <directory>.')
   const metadata = JSON.parse(await fs.readFile(path.join(packageRoot, 'package.json'), 'utf8'))
   if (metadata.name !== 'mew-ide' || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(metadata.version)) throw new Error('Invalid standalone CLI package identity.')
   const installer = await fs.readFile(installerPath, 'utf8')
-  const installedVersion = /^MEW_INSTALL_VERSION_DEFAULT=["']?([\w.-]+)["']?\s*$/m.exec(installer)?.[1]
-  if (installedVersion !== metadata.version) throw new Error('install.sh must pin the standalone CLI package version.')
+  if (/^MEW_INSTALL_VERSION_DEFAULT=/m.test(installer)) throw new Error('install.sh must discover the latest release instead of hardcoding MEW_INSTALL_VERSION_DEFAULT.')
   const windowsInstaller = await fs.readFile(windowsInstallerPath)
+  const termuxInstaller = await fs.readFile(termuxInstallerPath, 'utf8')
+  if (/^(?:version=['"]?\d|checksum=['"]?[0-9a-f]{64})/im.test(termuxInstaller)) throw new Error('install-termux.sh must discover the latest release and SHA256SUMS dynamically.')
   const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-standalone-'))
   try {
     const directory = path.join(temporary, 'cli')
@@ -91,7 +99,7 @@ export async function bundleStandalone({ packageRoot = cliRoot, output, installe
     const target = path.resolve(output, assetName)
     await fs.copyFile(archive, target)
     await fs.writeFile(`${target}.sha256`, `${checksum}  ${assetName}\n`)
-    for (const [name, bytes, mode] of [['install.sh', installer, 0o755], ['install.ps1', windowsInstaller, 0o644]]) {
+    for (const [name, bytes, mode] of [['install.sh', installer, 0o755], ['install.ps1', windowsInstaller, 0o644], ['install-termux.sh', termuxInstaller, 0o755]]) {
       await fs.writeFile(path.join(output, name), bytes, { mode })
       const installerChecksum = createHash('sha256').update(bytes).digest('hex')
       await fs.writeFile(path.join(output, `${name}.sha256`), `${installerChecksum}  ${name}\n`)

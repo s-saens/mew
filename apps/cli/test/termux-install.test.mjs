@@ -9,7 +9,7 @@ import { promisify } from 'node:util'
 
 const exec = promisify(execFile)
 
-test('Termux bootstrap installs verified source, runs setup and exposes the mew command', {
+test('Termux bootstrap dynamically resolves latest release, verifies SHA256SUMS, runs setup and exposes the mew command', {
   skip: process.platform !== 'linux',
 }, async t => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-termux-test-'))
@@ -34,18 +34,42 @@ esac
 `)
   execFileSync('tar', ['-czf', archive, '-C', directory, 'source'])
   const hash = createHash('sha256').update(await fs.readFile(archive)).digest('hex')
-  const script = await fs.readFile(new URL('../../../install-termux.sh', import.meta.url), 'utf8')
-  await fs.writeFile(installer, script.replace(/^checksum=.*/m, 'checksum=' + hash))
+  const checksumsFile = path.join(directory, 'SHA256SUMS')
+  await fs.writeFile(checksumsFile, `${hash}  mew-source.tar.gz\n`)
+  await fs.copyFile(new URL('../../../install-termux.sh', import.meta.url), installer)
   for (const [name, body] of [
     ['uname', 'echo "${TEST_OS:-Android}"'],
     ['pkg', 'exit 1'],
-    ['curl', 'while [ "$1" != --output ]; do shift; done; cp "$TEST_ARCHIVE" "$2"'],
+    ['curl', `
+out=""
+url=""
+head=0
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --head) head=1; shift ;;
+    --output) out="$2"; shift 2 ;;
+    --write-out) shift 2 ;;
+    --proto|--proto-redir|--retry|--connect-timeout|--max-time) shift 2 ;;
+    -*) shift ;;
+    *) url="$1"; shift ;;
+  esac
+done
+if [ "$head" = 1 ]; then
+  printf 'https://github.com/s-saens/mew/releases/tag/%s' "\${TEST_LATEST_TAG:-v0.1.8}"
+  exit 0
+fi
+case "$url" in
+  */SHA256SUMS) cp "$TEST_CHECKSUMS" "$out" ;;
+  */mew-source.tar.gz) cp "$TEST_ARCHIVE" "$out" ;;
+  *) exit 22 ;;
+esac
+`],
   ]) {
     await fs.writeFile(path.join(bin, name), '#!/bin/sh\n' + body + '\n', { mode: 0o755 })
   }
   const env = {
     ...process.env, HOME: home, PREFIX: prefix, PATH: bin + ':' + process.env.PATH,
-    TEST_INSTALLER: installer, TEST_ARCHIVE: archive,
+    TEST_INSTALLER: installer, TEST_ARCHIVE: archive, TEST_CHECKSUMS: checksumsFile,
   }
   const run = (overrides = {}) => exec('script', ['-qec', 'cat "$TEST_INSTALLER" | bash', '/dev/null'], {
     env: { ...env, ...overrides },
@@ -79,13 +103,16 @@ esac
   await assert.rejects(fs.stat(legacyDestination + '.lock'), { code: 'ENOENT' })
 
   const updated = path.join(home, '.local/opt/mew-termux-0.1.9')
-  await fs.writeFile(installer, (await fs.readFile(installer, 'utf8'))
-    .replace(/^version=.+$/m, 'version=0.1.9')
-    .replace(/^revision=.+$/m, 'revision=' + 'e'.repeat(40)))
+  const archive2 = path.join(directory, 'source-2.tar.gz')
+  await fs.writeFile(path.join(source, 'extra.txt'), '0.1.9')
+  execFileSync('tar', ['-czf', archive2, '-C', directory, 'source'])
+  const hash2 = createHash('sha256').update(await fs.readFile(archive2)).digest('hex')
+  const checksumsFile2 = path.join(directory, 'SHA256SUMS.2')
+  await fs.writeFile(checksumsFile2, `${hash2}  mew-source.tar.gz\n`)
   await fs.mkdir(legacyDestination + '.lock')
-  await assert.rejects(run(), error => /Installation is locked/.test(error.stdout))
+  await assert.rejects(run({ TEST_LATEST_TAG: 'v0.1.9', TEST_ARCHIVE: archive2, TEST_CHECKSUMS: checksumsFile2 }), error => /Installation is locked/.test(error.stdout))
   await fs.rmdir(legacyDestination + '.lock')
-  await run()
+  await run({ MEW_INSTALL_VERSION: '0.1.9', TEST_ARCHIVE: archive2, TEST_CHECKSUMS: checksumsFile2 })
   assert.equal(await fs.readFile(path.join(updated, '.mew-install-version'), 'utf8'), '0.1.9\n')
   assert.equal((await exec('mew', ['status'], { cwd: directory, env })).stdout, '<' + path.join(updated, 'mew') + '>\n<status>\n')
   assert.equal(await fs.readFile(path.join(legacyDestination, 'setup.log'), 'utf8'), 'setup\nsetup\n')

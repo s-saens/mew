@@ -13,7 +13,7 @@ export function windowsInstallManifest(version, sums, downloads) {
     if (!/^https:\/\//.test(item?.url) || !/^[a-f0-9]{64}$/.test(item?.sha256)) throw new Error('Windows prerequisite downloads require pinned HTTPS checksums.')
   }
   return { format: 1, arch: 'x64', rootfs: downloads.rootfs, node: downloads.node,
-    runtime: { version, url: `${releaseBase}/mew-cli-v${version}/mew-runtime-linux-x64.tar.gz`, sha256: checksumFor(sums, 'mew-runtime-linux-x64.tar.gz') } }
+    runtime: { version, url: `${releaseBase}/v${version}/mew-runtime-linux-x64.tar.gz`, sha256: checksumFor(sums, 'mew-runtime-linux-x64.tar.gz') } }
 }
 
 async function executePowerShell(command, args, { detached = false } = {}) {
@@ -51,7 +51,7 @@ export async function bootstrapWindows({ version, packageRoot, options }, {
   }
   const source = path.join(packageRoot, 'windows-assets')
   for (const name of requiredAssets) await fs.access(path.join(source, name))
-  const response = await fetchImpl(`${releaseBase}/mew-cli-v${version}/SHA256SUMS`, { signal: AbortSignal.timeout(30_000) })
+  const response = await fetchImpl(`${releaseBase}/v${version}/SHA256SUMS`, { signal: AbortSignal.timeout(30_000) })
   if (!response.ok) throw new Error(`Mew ${version} runtime release is unavailable (HTTP ${response.status}).`)
   const sums = await response.text()
   if (sums.length > 64 * 1024) throw new Error('The runtime checksum list is too large.')
@@ -66,7 +66,7 @@ export async function bootstrapWindows({ version, packageRoot, options }, {
     log('Windows needs a restart. Mew setup will continue after you sign in again; existing WSL distributions are preserved.')
     return { appRoot: base, exitCode: 0, rebootRequired: true }
   }
-  if (exitCode !== 0) throw new Error(`Mew Windows preparation failed (${exitCode}). Rerun npx mew-ide to resume.`)
+  if (exitCode !== 0) throw new Error(`Mew Windows preparation failed (${exitCode}). Rerun mew-ide to resume.`)
   // The persistent controller survives the calling CMD/PowerShell session.
   await run(shell, [...command, '-Action', 'launch'], { detached: true })
   return { appRoot: base, exitCode: 0, rebootRequired: false }

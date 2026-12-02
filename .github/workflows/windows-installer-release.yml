@@ -32,9 +32,9 @@ jobs:
           $version = (Get-Content apps/cli/package.json -Raw | ConvertFrom-Json).version
           $tag = "mew-windows-v$version"
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne $tag) { throw "Tag must be $tag" }
-          git fetch --no-tags --depth=1 origin "refs/tags/mew-cli-v${version}:refs/tags/mew-cli-v${version}"
-          if ($LASTEXITCODE -ne 0) { throw 'The matching CLI runtime source tag must already exist' }
-          $runtimeCommit = git rev-parse "mew-cli-v${version}^{commit}"
+          git fetch --no-tags --depth=1 origin "refs/tags/v${version}:refs/tags/v${version}"
+          if ($LASTEXITCODE -ne 0) { throw 'The matching runtime release tag must already exist' }
+          $runtimeCommit = git rev-parse "v${version}^{commit}"
           $sourceCommit = git rev-parse HEAD
           if ($runtimeCommit -ne $sourceCommit) { throw 'Build the Windows installer from the exact CLI runtime source commit' }
           "version=$version" >> $env:GITHUB_OUTPUT
@@ -122,6 +122,6 @@ jobs:
           $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($expected -ne "$hash  mew-windows-setup-x64.exe" -or (Get-AuthenticodeSignature $exe).Status -ne 'Valid') { throw 'Installer signature or checksum validation failed' }
           if ($folder -eq 'artifacts') {
-            gh release create $env:RELEASE_TAG --repo $env:REPOSITORY --verify-tag --title "Mew Windows installer $env:RELEASE_TAG" --generate-notes $exe "$exe.sha256"
+            gh release create $env:RELEASE_TAG --repo $env:REPOSITORY --verify-tag --latest=false --title "Mew Windows installer $env:RELEASE_TAG" --generate-notes $exe "$exe.sha256"
             if ($LASTEXITCODE -ne 0) { throw 'Installer publication failed' }
           }

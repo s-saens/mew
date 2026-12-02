@@ -2,8 +2,6 @@
 # Install the prebuilt launcher in the current user's environment.
 set -euo pipefail
 
-MEW_INSTALL_VERSION_DEFAULT="0.1.5"
-
 mew_fail() { printf '[mew] %s\n' "$*" >&2; exit 1; }
 mew_log() { printf '[mew] %s\n' "$*" >&2; }
 mew_quote() {
@@ -39,6 +37,22 @@ mew_download() {
     --output "$2" "$1"
 }
 
+mew_resolve_latest_tag() {
+  local final_url tag
+  final_url=$(curl --fail --silent --show-error --location --head --proto '=https' --proto-redir '=https' \
+    --tlsv1.2 --retry 3 --connect-timeout 15 --max-time 30 \
+    --output /dev/null --write-out '%{url_effective}' \
+    'https://github.com/s-saens/mew/releases/latest') || \
+    mew_fail 'Could not determine the latest Mew release. Set MEW_INSTALL_VERSION=<version> to install a specific release.'
+  final_url="${final_url%%\?*}"
+  final_url="${final_url%%#*}"
+  case "$final_url" in
+    https://github.com/s-saens/mew/releases/tag/*) tag="${final_url#https://github.com/s-saens/mew/releases/tag/}" ;;
+    *) mew_fail 'Could not resolve the latest Mew release tag. Set MEW_INSTALL_VERSION=<version> to install a specific release.' ;;
+  esac
+  printf '%s\n' "$tag"
+}
+
 mew_hash() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}'
   else shasum -a 256 "$1" | awk '{print $1}'; fi
@@ -66,11 +80,12 @@ mew_install_main() {
   if [ "${1:-}" = '--help' ] || [ "${1:-}" = '-h' ]; then
     cat <<'HELP'
 Install Mew in an existing WSL 2, Linux, or macOS environment:
-  curl -fsSL https://raw.githubusercontent.com/s-saens/mew/main/install.sh | bash
+  curl -fsSL https://github.com/s-saens/mew/releases/latest/download/install.sh | bash
 
-The installer prepares a private Node.js and prebuilt Mew launcher, then runs
-the same automatic Postgres and browser setup as npx mew-ide. No npm or Git
-installation is required. OS package installation may require authorization.
+The installer discovers the latest published release, prepares a private Node.js
+and prebuilt Mew launcher, and runs automatic Postgres and browser setup.
+No npm or Git installation is required. OS package installation may require
+authorization.
 
 Pass launcher options with: bash install.sh --no-open --no-autostart
 Environment: MEW_INSTALL_VERSION, MEW_INSTALL_DIR, MEW_INSTALL_BIN_DIR.
@@ -78,10 +93,10 @@ HELP
     return
   fi
   [ "$(id -u)" != 0 ] || mew_fail 'Run this installer as your ordinary user, without sudo.'
-  local tool platform arch node_version node_sha version install_root bin_dir wrapper node_dir cli_dir release_base expected entry
+  local tool platform arch node_version node_sha version release_tag install_root bin_dir wrapper node_dir cli_dir release_base expected entry
   for tool in curl tar gzip awk mktemp; do command -v "$tool" >/dev/null 2>&1 || mew_fail "Required tool is missing: $tool"; done
   command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 || mew_fail 'Install sha256sum or shasum first.'
-  case "$(uname -s)" in Linux) platform=linux;; Darwin) platform=darwin;; *) mew_fail 'Run this script inside WSL 2, Linux, or macOS. Windows CMD/PowerShell uses npx mew-ide.';; esac
+  case "$(uname -s)" in Linux) platform=linux;; Darwin) platform=darwin;; *) mew_fail 'Run this script inside WSL 2, Linux, or macOS. Windows PowerShell uses install.ps1.';; esac
   case "$(uname -m)" in x86_64|amd64) arch=x64;; aarch64|arm64) arch=arm64;; *) mew_fail 'Mew supports x64 and arm64 hosts.';; esac
   node_version=24.21.0
   case "$platform-$arch" in
@@ -90,9 +105,14 @@ HELP
     darwin-x64) node_sha=1462cb3b3046b815cf8ea436d3da450ec1a9f11dac7e5a46b0ada5305d7e8097;;
     darwin-arm64) node_sha=bed7eea5325e1108f32ce5228ddd6a5f0f08a499ee42aa7442aea583702f6057;;
   esac
-  version="${MEW_INSTALL_VERSION:-$MEW_INSTALL_VERSION_DEFAULT}"
+  version=''
+  release_tag=''
   local version_pattern='^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$'
-  [[ "$version" =~ $version_pattern ]] || mew_fail 'Invalid Mew release version.'
+  if [ -n "${MEW_INSTALL_VERSION:-}" ]; then
+    version="${MEW_INSTALL_VERSION#v}"
+    [[ "$version" =~ $version_pattern ]] || mew_fail 'Invalid Mew release version.'
+    release_tag="v$version"
+  fi
   install_root="${MEW_INSTALL_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mew-bootstrap}"
   bin_dir="${MEW_INSTALL_BIN_DIR:-$HOME/.local/bin}"
   for entry in "$install_root" "$bin_dir"; do
@@ -123,7 +143,19 @@ HELP
   trap 'exit 130' INT
   trap 'exit 143' HUP TERM
   mew_tmp=$(mktemp -d "$install_root/.download.XXXXXXXX")
-  release_base="https://github.com/s-saens/mew/releases/download/mew-cli-v$version"
+  if [ -z "$version" ]; then
+    release_tag=$(mew_resolve_latest_tag)
+    local stable_v='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+    local legacy_v='^mew-cli-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+    if [[ "$release_tag" =~ $stable_v ]]; then
+      version="${release_tag#v}"
+    elif [[ "$release_tag" =~ $legacy_v ]]; then
+      version="${release_tag#mew-cli-v}"
+    else
+      mew_fail "Latest release tag ($release_tag) is not a supported Mew release. Set MEW_INSTALL_VERSION=<version> to install a specific release."
+    fi
+  fi
+  release_base="https://github.com/s-saens/mew/releases/download/$release_tag"
   mew_log "Preparing Mew $version for $platform/${arch}..."
   mew_download "$release_base/SHA256SUMS" "$mew_tmp/SHA256SUMS" || mew_fail "Mew $version is not published or could not be downloaded. Retry when the matching release is available."
   expected=$(awk '$2 == "mew-cli-standalone.tar.gz" {print $1}' "$mew_tmp/SHA256SUMS")

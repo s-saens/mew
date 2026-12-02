@@ -18,7 +18,7 @@ export function createInstallerManifest(version, sums, downloads) {
     if (!/^https:\/\//.test(item?.url) || !/^[a-f0-9]{64}$/.test(item?.sha256)) throw new Error('Installer prerequisite downloads must have pinned HTTPS identities.')
   }
   return { format: 1, arch: 'x64', rootfs: downloads.rootfs, node: downloads.node,
-    runtime: { version, url: `${repository}/mew-cli-v${version}/${name}`, sha256: matches[0][1] } }
+    runtime: { version, url: `${repository}/v${version}/${name}`, sha256: matches[0][1] } }
 }
 
 export async function buildWindowsInstaller({ root = path.resolve(directory, '../..'), output, platform = process.platform,
@@ -30,7 +30,7 @@ export async function buildWindowsInstaller({ root = path.resolve(directory, '..
   const source = path.join(root, 'apps/windows-installer'), cli = path.join(root, 'apps/cli')
   const { version } = JSON.parse(await fs.readFile(path.join(cli, 'package.json'), 'utf8'))
   const downloads = JSON.parse(await fs.readFile(path.join(source, 'downloads.json'), 'utf8'))
-  const response = await fetchImpl(`${repository}/mew-cli-v${version}/SHA256SUMS`, { signal: AbortSignal.timeout(30_000) })
+  const response = await fetchImpl(`${repository}/v${version}/SHA256SUMS`, { signal: AbortSignal.timeout(30_000) })
   if (!response.ok) throw new Error('Publish and verify the matching immutable CLI runtime release before building its Windows installer.')
   const sums = await response.text()
   if (sums.length > 64 * 1024) throw new Error('Runtime release checksum list is too large.')

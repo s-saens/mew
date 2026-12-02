@@ -19,10 +19,11 @@ $assets = @(('install.ps1', 'SHA256SUMS', 'mew-cli-standalone.tar.gz', 'mew-runt
 function Invoke-RestMethod {
     param([switch]$UseBasicParsing, $Uri, $UserAgent, $TimeoutSec)
     return ,@(
-        [pscustomobject]@{ tag_name = 'mew-cli-v0.1.5'; assets = $assets[1..3] }
-        [pscustomobject]@{ tag_name = 'mew-cli-v0.1.7'; prerelease = $true; assets = $assets }
+        [pscustomobject]@{ tag_name = 'v0.1.5'; assets = $assets[1..3] }
+        [pscustomobject]@{ tag_name = 'v0.1.7'; prerelease = $true; assets = $assets }
         [pscustomobject]@{ tag_name = 'mew-windows-v0.1.9'; assets = $assets }
-        [pscustomobject]@{ tag_name = 'mew-cli-v0.1.6'; assets = $assets }
+        [pscustomobject]@{ tag_name = 'mew-cli-v0.1.8'; assets = $assets }
+        [pscustomobject]@{ tag_name = 'v0.1.6'; assets = $assets }
     )
 }
 Assert-Equal (Get-MewReleaseVersion) '0.1.6'
@@ -59,9 +60,9 @@ try {
         param([switch]$UseBasicParsing, $Uri, $OutFile, $TimeoutSec)
         $downloads.Add($Uri)
         switch -Wildcard ($Uri) {
-            'https://github.com/s-saens/mew/releases/download/mew-cli-v0.1.*/SHA256SUMS' { [IO.File]::Copy($script:manifest, $OutFile) }
-            'https://github.com/s-saens/mew/releases/download/mew-cli-v0.1.6/mew-cli-standalone.tar.gz' { [IO.File]::Copy($script:fixture, $OutFile) }
-            'https://github.com/s-saens/mew/releases/download/mew-cli-v0.1.8/mew-cli-standalone.tar.gz' { [IO.File]::WriteAllText($OutFile, 'incomplete') }
+            'https://github.com/s-saens/mew/releases/download/v0.1.*/SHA256SUMS' { [IO.File]::Copy($script:manifest, $OutFile) }
+            'https://github.com/s-saens/mew/releases/download/v0.1.6/mew-cli-standalone.tar.gz' { [IO.File]::Copy($script:fixture, $OutFile) }
+            'https://github.com/s-saens/mew/releases/download/v0.1.8/mew-cli-standalone.tar.gz' { [IO.File]::WriteAllText($OutFile, 'incomplete') }
             'https://nodejs.org/dist/v24.21.0/win-x64/node.exe' { [IO.File]::WriteAllText($OutFile, 'node-fixture') }
             default { throw "Unexpected fixture request: $Uri" }
         }
@@ -84,7 +85,7 @@ try {
     Assert-Equal ([IO.File]::ReadAllText((Join-Path (Split-Path $installation.Entry -Parent) '../.mew-install-channel'))) 'powershell'
 
     # An identical retry reuses the private binaries and only refreshes the manifest.
-    Assert-Equal (Install-MewWindows '0.1.6').Entry $installation.Entry
+    Assert-Equal (Install-MewWindows 'v0.1.6').Entry $installation.Entry
     Assert-Equal $downloads.Count 4
     Assert-Equal ([IO.File]::ReadAllText($account)) 'keep'
     $originalWrapper = [IO.File]::ReadAllText($installation.Wrapper)

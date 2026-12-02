@@ -21,7 +21,7 @@ const temporary = async callback => {
 
 test('release manifest binds stable runtime and prerequisite identities', () => {
   assert.equal(manifest.runtime.sha256, hash)
-  assert.match(manifest.runtime.url, /mew-cli-v1\.2\.3\/mew-runtime-linux-x64\.tar\.gz$/)
+  assert.match(manifest.runtime.url, /\/v1\.2\.3\/mew-runtime-linux-x64\.tar\.gz$/)
   for (const version of ['latest', '1.2.3-beta.1', '../1.2.3']) assert.throws(() => createInstallerManifest(version, sums, downloads))
   for (const checksums of ['', sums + sums, sums.replace(hash, 'invalid')]) assert.throws(() => createInstallerManifest('1.2.3', checksums, downloads))
   assert.throws(() => createInstallerManifest('1.2.3', sums, { ...downloads, node: { ...downloads.node, url: 'http://unsafe.test/node' } }))
@@ -36,7 +36,7 @@ test('packager stages pinned payload and LF shell sources, runs only isolated np
   const output = path.join(root, 'artifacts'), commands = []
   let staged
   const executable = await buildWindowsInstaller({ root, output, platform: 'win32', compiler: 'mock-iscc', node: 'mock-node', npmCli: 'mock-npm',
-    fetchImpl: async url => { assert.match(url, /mew-cli-v1\.2\.3\/SHA256SUMS$/); return { ok: true, text: async () => sums } },
+    fetchImpl: async url => { assert.match(url, /\/v1\.2\.3\/SHA256SUMS$/); return { ok: true, text: async () => sums } },
     run(command, args) {
       commands.push([command, args])
       if (command === 'mock-node') {
@@ -342,6 +342,8 @@ test('release publication requires exact source and signing, hashes signed bytes
   assert.match(workflow, /environment: windows-installer-release/)
   assert.match(workflow, /Unsigned source artifacts must not be published/)
   assert.ok(workflow.indexOf('Get-FileHash artifacts/mew-windows-setup-x64.exe') > workflow.indexOf('sign /sha1'))
+  assert.match(workflow, /refs\/tags\/v\$\{version\}/)
+  assert.match(workflow, /--latest=false/)
   assert.match(workflow, /gh release download/)
   assert.doesNotMatch(workflow, /--clobber/)
 })

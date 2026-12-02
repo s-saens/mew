@@ -206,17 +206,26 @@ test('CLI releases require the verified Windows x64 runtime and retain manual AR
   assert.equal(job.steps[bootstrapTest].shell, 'powershell')
 })
 
-test('npm-only workflow skips runtime builds and verifies the complete existing release', async () => fixture(async (root, output) => {
+test('unified release workflow publishes all ten assets without npm publishing and rejects incomplete releases', async () => fixture(async (root, output) => {
   const workflow = parseYaml(await fs.readFile(path.join(repository, '.github/workflows/cli-release.yml'), 'utf8'))
-  assert.equal(workflow.jobs.runtime.if, 'inputs.publish_npm != true')
-  assert.equal(workflow.jobs['windows-native'].if, 'inputs.publish_npm != true')
-  assert.equal(workflow.jobs.standalone.if, 'inputs.publish_npm != true')
+  assert.equal(workflow.jobs.npm, undefined)
+  assert.ok(workflow.jobs.release.needs.includes('runtime'))
+  assert.ok(workflow.jobs.release.needs.includes('windows-native'))
   assert.ok(workflow.jobs.release.needs.includes('standalone'))
-  assert.match(workflow.jobs.release.if, /always\(\)/)
-  assert.equal(workflow.jobs.npm.environment, 'npm-publish')
-  assert.equal(workflow.jobs.npm.permissions['id-token'], 'write')
+  assert.ok(workflow.jobs.standalone.steps.some((step: { run?: string }) => step.run?.includes('mew-source.tar.gz')))
   const releaseStep = workflow.jobs.release.steps.find((step: { run?: string }) => step.run)
-  const files = ['mew-runtime-linux-x64.tar.gz', 'mew-runtime-linux-arm64.tar.gz', 'mew-runtime-darwin-x64.tar.gz', 'mew-runtime-darwin-arm64.tar.gz', 'mew-runtime-win32-x64.tar.gz', 'mew-cli-standalone.tar.gz', 'install.sh', 'install.ps1']
+  const files = [
+    'install-termux.sh',
+    'install.ps1',
+    'install.sh',
+    'mew-cli-standalone.tar.gz',
+    'mew-runtime-darwin-arm64.tar.gz',
+    'mew-runtime-darwin-x64.tar.gz',
+    'mew-runtime-linux-arm64.tar.gz',
+    'mew-runtime-linux-x64.tar.gz',
+    'mew-runtime-win32-x64.tar.gz',
+    'mew-source.tar.gz',
+  ]
   const fakeRelease = path.join(root, 'published')
   const sums = []
   for (const file of files) {
@@ -247,51 +256,23 @@ for (const line of lines) {
 }
 `)
   await fs.chmod(path.join(root, 'bin', 'sha256sum'), 0o755)
-  const env = { ...process.env, PATH: `${path.dirname(gh)}:${process.env.PATH}`, PUBLISH_NPM: 'true', FAKE_RELEASE: fakeRelease, RELEASE_TAG: 'mew-cli-v0.1.0', REPOSITORY: 'fixture/repository' }
+  const env = { ...process.env, PATH: `${path.dirname(gh)}:${process.env.PATH}`, FAKE_RELEASE: fakeRelease, RELEASE_TAG: 'v0.1.0', REPOSITORY: 'fixture/repository' }
   const run = async (name: string, additional = {}) => {
     const cwd = path.join(output, name)
-    await fs.mkdir(cwd, { recursive: true })
+    const artifacts = path.join(cwd, 'artifacts')
+    await fs.mkdir(artifacts, { recursive: true })
+    for (const file of files) {
+      await write(artifacts, file, file)
+      await write(artifacts, `${file}.sha256`, `${createHash('sha256').update(file).digest('hex')}  ${file}\n`)
+    }
     return exec('/bin/bash', ['-e', '-c', releaseStep.run], { cwd, env: { ...env, ...additional } })
   }
   await run('complete')
-  await write(fakeRelease, 'SHA256SUMS', sums.filter(line => !line.endsWith('install.ps1')).join('\n') + '\n')
-  await assert.rejects(run('missing-powershell-installer'), /Command failed/)
+  await write(fakeRelease, 'SHA256SUMS', sums.filter(line => !line.endsWith('install-termux.sh')).join('\n') + '\n')
+  await assert.rejects(run('missing-termux-installer'), /Command failed/)
   await write(fakeRelease, 'SHA256SUMS', sums.filter(line => !line.endsWith('mew-runtime-win32-x64.tar.gz')).join('\n') + '\n')
   await assert.rejects(run('missing-native-runtime'), /Command failed/)
-  await write(fakeRelease, 'SHA256SUMS', sums.slice(0, 5).join('\n') + '\n')
-  await assert.rejects(run('missing-installers'), /Command failed/)
-  await write(fakeRelease, 'SHA256SUMS', sums[0] + '\n')
-  await assert.rejects(run('subset'), /Command failed/)
   await write(fakeRelease, 'SHA256SUMS', sums.join('\n') + '\n')
   await write(fakeRelease, files[0], 'corrupted bytes')
   await assert.rejects(run('corrupt'), /Command failed/)
-  await assert.rejects(run('missing', { FAKE_MISSING: 'true' }), /Publish the tagged runtime release/)
-}))
-
-test('npm publication skips identical versions and rejects changed bytes or registry errors', async () => fixture(async (root, output) => {
-  const workflow = parseYaml(await fs.readFile(path.join(repository, '.github/workflows/cli-release.yml'), 'utf8'))
-  const npmStep = workflow.jobs.npm.steps.find((step: { id?: string }) => step.id === 'package')
-  const publishStep = workflow.jobs.npm.steps.find((step: { run?: string }) => step.run === 'npm publish --access public')
-  assert.equal(publishStep.if, "steps.package.outputs.publish == 'true'")
-  await write(root, 'bin/npm', `#!/usr/bin/env node
-const action = process.argv[2];
-if (action === 'pack') { console.log(JSON.stringify([{integrity: 'sha512-fixture'}])); process.exit(0); }
-if (action !== 'view') process.exit(1);
-const registry = process.env.FAKE_REGISTRY;
-if (registry === 'same' || registry === 'different') { console.log(JSON.stringify(registry === 'same' ? 'sha512-fixture' : 'sha512-other')); process.exit(0); }
-const code = registry === 'missing' ? 'E404' : 'E401';
-console.log(JSON.stringify({error: {code}})); console.error('npm error ' + code); process.exit(1);
-`)
-  const npm = path.join(root, 'bin', 'npm')
-  await fs.chmod(npm, 0o755)
-  const run = async (registry: string) => {
-    const cwd = path.join(output, registry), result = path.join(cwd, 'step-output')
-    await write(cwd, 'package.json', '{"name":"@fixture/mew-cli","version":"0.1.0"}')
-    await exec('/bin/bash', ['-e', '-c', npmStep.run], { cwd, env: { ...process.env, PATH: `${path.dirname(npm)}:${process.env.PATH}`, FAKE_REGISTRY: registry, GITHUB_OUTPUT: result } })
-    return fs.readFile(result, 'utf8')
-  }
-  assert.equal(await run('same'), 'publish=false\n')
-  assert.equal(await run('missing'), 'publish=true\n')
-  await assert.rejects(run('different'), /different package bytes/)
-  await assert.rejects(run('unauthorized'), /E401/)
 }))

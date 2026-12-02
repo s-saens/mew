@@ -44,7 +44,7 @@ async function fixture(t, { unsafe = false, bundleVersion = '0.1.0' } = {}) {
   await fs.writeFile(path.join(mocks, 'id'), '#!/bin/sh\nprintf "%s\\n" "${FIXTURE_UID:-1000}"\n', { mode: 0o700 })
   await fs.writeFile(path.join(mocks, 'uname'), '#!/bin/sh\nif [ "$1" = -s ]; then printf "%s\\n" "${FIXTURE_PLATFORM:-Linux}"; else printf "%s\\n" "${FIXTURE_ARCH:-x86_64}"; fi\n', { mode: 0o700 })
   for (const command of ['npm', 'npx', 'git', 'sudo']) await fs.writeFile(path.join(mocks, command), '#!/bin/sh\necho "Unexpected external installer command" >&2\nexit 99\n', { mode: 0o700 })
-  await fs.writeFile(path.join(mocks, 'curl'), `#!${process.execPath}\nimport fs from 'node:fs';\nconst args = process.argv.slice(2), url = args.at(-1), output = args[args.indexOf('--output') + 1];\nif (!args.includes('=https') || !args.includes('--proto-redir')) throw new Error('Unrestricted transport');\nfs.appendFileSync(process.env.FIXTURE_CURL_LOG, url + '\\n');\nconst file = url.endsWith('/SHA256SUMS') ? process.env.FIXTURE_CHECKSUMS : url.includes('nodejs.org') ? process.env.FIXTURE_NODE : process.env.FIXTURE_CLI;\nfs.copyFileSync(file, output);\nif (process.env.FIXTURE_BAD_DOWNLOAD && url.includes(process.env.FIXTURE_BAD_DOWNLOAD)) fs.appendFileSync(output, 'corrupt');\nif (process.env.FIXTURE_FAIL_DOWNLOAD && url.includes(process.env.FIXTURE_FAIL_DOWNLOAD)) process.exit(22);\n`, { mode: 0o700 })
+  await fs.writeFile(path.join(mocks, 'curl'), `#!${process.execPath}\nimport fs from 'node:fs';\nconst args = process.argv.slice(2), url = args.at(-1), output = args[args.indexOf('--output') + 1];\nif (!args.includes('=https') || !args.includes('--proto-redir')) throw new Error('Unrestricted transport');\nfs.appendFileSync(process.env.FIXTURE_CURL_LOG, url + '\\n');\nif (process.env.FIXTURE_FAIL_DOWNLOAD && url.includes(process.env.FIXTURE_FAIL_DOWNLOAD)) process.exit(22);\nif (args.includes('--write-out') && url.endsWith('/releases/latest')) { process.stdout.write(process.env.FIXTURE_LATEST_URL || 'https://github.com/s-saens/mew/releases/tag/v0.1.0'); process.exit(0); }\nconst file = url.endsWith('/SHA256SUMS') ? process.env.FIXTURE_CHECKSUMS : url.includes('nodejs.org') ? process.env.FIXTURE_NODE : process.env.FIXTURE_CLI;\nfs.copyFileSync(file, output);\nif (process.env.FIXTURE_BAD_DOWNLOAD && url.includes(process.env.FIXTURE_BAD_DOWNLOAD)) fs.appendFileSync(output, 'corrupt');\n`, { mode: 0o700 })
   // Mock executables are ESM even when the host's default package type differs.
   await fs.writeFile(path.join(mocks, 'package.json'), '{"type":"module"}')
   const installRoot = path.join(home, '.local/share/mew-bootstrap'), wrapper = path.join(home, '.local/bin/mew-ide')
@@ -73,11 +73,45 @@ test('curl bootstrap installs privately without npm, preserves argument boundari
   assert.equal(await fs.stat(path.join(f.env.HOME, '.local/share/mew')).catch(() => null), null)
   await f.run(['status'])
   const requests = (await fs.readFile(f.env.FIXTURE_CURL_LOG, 'utf8')).trim().split('\n')
+  assert.ok(requests.includes('https://github.com/s-saens/mew/releases/download/v0.1.0/SHA256SUMS'))
   assert.equal(requests.filter(url => url.includes('nodejs.org')).length, 1)
   assert.equal(requests.filter(url => url.endsWith('mew-cli-standalone.tar.gz')).length, 1)
   await execute(f.wrapper, ['stop'], { env: f.env })
   const launches = (await fs.readFile(f.env.MEW_TEST_LAUNCH_RECORD, 'utf8')).trim().split('\n').map(JSON.parse)
   assert.deepEqual(launches.map(item => item.args), [args, ['status'], ['stop']])
+})
+
+test('curl bootstrap resolves the latest vX.Y.Z release dynamically and supports legacy tags and v-prefixed overrides', posix, async t => {
+  const f = await fixture(t)
+  await f.run(['status'], { MEW_INSTALL_VERSION: '' })
+  let requests = (await fs.readFile(f.env.FIXTURE_CURL_LOG, 'utf8')).trim().split('\n')
+  assert.equal(requests[0], 'https://github.com/s-saens/mew/releases/latest')
+  assert.equal(requests[1], 'https://github.com/s-saens/mew/releases/download/v0.1.0/SHA256SUMS')
+
+  const legacy = await fixture(t)
+  await legacy.run(['status'], {
+    MEW_INSTALL_VERSION: '',
+    FIXTURE_LATEST_URL: 'https://github.com/s-saens/mew/releases/tag/mew-cli-v0.1.0?from=latest',
+  })
+  requests = (await fs.readFile(legacy.env.FIXTURE_CURL_LOG, 'utf8')).trim().split('\n')
+  assert.equal(requests[1], 'https://github.com/s-saens/mew/releases/download/mew-cli-v0.1.0/SHA256SUMS')
+
+  const prefixed = await fixture(t)
+  await prefixed.run(['status'], { MEW_INSTALL_VERSION: 'v0.1.0' })
+  requests = (await fs.readFile(prefixed.env.FIXTURE_CURL_LOG, 'utf8')).trim().split('\n')
+  assert.equal(requests[0], 'https://github.com/s-saens/mew/releases/download/v0.1.0/SHA256SUMS')
+
+  const rejected = await fixture(t)
+  await assert.rejects(rejected.run(['status'], {
+    MEW_INSTALL_VERSION: '',
+    FIXTURE_LATEST_URL: 'https://github.com/s-saens/mew/releases/tag/mew-windows-v0.1.0',
+  }), /not a supported Mew release/)
+  await assert.rejects(fs.stat(path.join(rejected.installRoot, '.install-lock')), { code: 'ENOENT' })
+  await assert.rejects(rejected.run(['status'], {
+    MEW_INSTALL_VERSION: '',
+    FIXTURE_FAIL_DOWNLOAD: '/releases/latest',
+  }), /Could not determine the latest Mew release/)
+  await assert.rejects(fs.stat(path.join(rejected.installRoot, '.install-lock')), { code: 'ENOENT' })
 })
 
 test('checksum and transfer failures stop before running archive contents and clean temporary state', posix, async t => {
