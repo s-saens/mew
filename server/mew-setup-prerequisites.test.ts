@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 const source = readFileSync(new URL('../mew', import.meta.url), 'utf8')
 const requirements = source.slice(source.indexOf('is_termux() {'), source.indexOf('# ── process'))
 
-function run(body: string, env: { os?: string; interactive?: number; accept?: number; nodeOk?: string; prefix?: string; available?: string } = {}) {
+function run(body: string, env: { os?: string; interactive?: number; accept?: number; nodeOk?: string; prefix?: string; available?: string; cwd?: string } = {}) {
   const script = `set -eu
 say() { printf '%s\\n' "$*"; }
 die() { printf 'error: %s\\n' "$*" >&2; exit 1; }
@@ -29,6 +29,7 @@ INSTALLED=0
 ${body}`
   return spawnSync('bash', ['-c', script], {
     encoding: 'utf8',
+    cwd: env.cwd,
     env: { ...process.env, MEW_NODE: '', PREFIX: env.prefix ?? '/data/data/com.termux/files/usr', AVAILABLE: env.available ?? 'pkg' },
   })
 }
@@ -54,6 +55,31 @@ test('Termux declined or noninteractive install gives a manual command', () => {
     assert.match(result.stderr, /pkg install/)
     assert.doesNotMatch(result.stdout, /PKG|SUDO/)
   }
+})
+
+test('npm can run the install script for the locked node-pty version', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'))
+  const { version } = lock.packages['node_modules/node-pty']
+  assert.equal(manifest.allowScripts?.[`node-pty@${version}`], true)
+})
+
+test('Termux checks the installed PTY with Node before proceeding', t => {
+  const cwd = mkdtempSync(path.join(os.tmpdir(), 'mew-termux-pty-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const pty = path.join(cwd, 'node_modules/node-pty')
+  mkdirSync(pty, { recursive: true })
+  const body = `npm() { [ "$1" = ci ]; }; install_dependencies; echo ready`
+  writeFileSync(path.join(pty, 'index.js'), "require('./build/Release/pty.node')\n")
+  const missing = run(body, { cwd })
+  assert.notEqual(missing.status, 0)
+  assert.match(missing.stderr, /pty\.node/)
+  assert.doesNotMatch(missing.stdout, /ready/)
+
+  writeFileSync(path.join(pty, 'index.js'), 'module.exports = {}\n')
+  const installed = run(body, { cwd })
+  assert.equal(installed.status, 0, installed.stderr)
+  assert.match(installed.stdout, /ready/)
 })
 
 test('existing valid Node is left alone', () => {

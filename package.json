@@ -7,6 +7,9 @@
   "workspaces": [
     "packages/*"
   ],
+  "allowScripts": {
+    "node-pty@1.1.0": true
+  },
   "scripts": {
     "dev": "vite",
     "dev:demo": "vite --config vite.demo.config.ts",

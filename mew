@@ -208,6 +208,14 @@ need_build_tools() {
   fi
 }
 
+install_dependencies() {
+  npm ci --no-audit --no-fund || return 1
+  if is_termux; then
+    "${MEW_NODE:-node}" -e "require('node-pty')" ||
+      die "Termux could not load node-pty. In the Mew installation directory, run npm rebuild node-pty --foreground-scripts to see the native build output."
+  fi
+}
+
 # ── process ─────────────────────────────────────────────────────────────────
 
 running_pid() {
@@ -367,7 +375,7 @@ cmd_setup() {
   fi
 
   say "installing dependencies..."
-  npm ci --no-audit --no-fund
+  install_dependencies
   say "building..."
   npm run build
   create_first_owner
@@ -384,7 +392,7 @@ cmd_update() {
   use_configured_node
   git pull --ff-only origin main || die "git pull failed — commit or stash your local changes first"
   say "installing dependencies..."
-  npm ci --no-audit --no-fund || die "dependency installation failed — update failed"
+  install_dependencies || die "dependency installation failed — update failed"
   say "building..."
   npm run build || die "build failed — update failed; server was not restarted"
   say "restarting..."

@@ -211,6 +211,21 @@ tail -n 60 "$HOME/.local/state/mew/mew.log"
 
 If setup prints a different log path, use that path. An HTTP readiness timeout means the process was still running at the last check, but the authentication endpoint had not returned the expected response. Setup prints the private link after this check succeeds.
 
+If the latest error says `Failed to load native module: pty.node`, open the installation directory immediately before `/node_modules/node-pty/` in that error. The log can contain entries from several installations. With npm 12, approve the installed version's build script in that directory:
+
+```bash
+npm approve-scripts node-pty
+```
+
+Then rebuild the terminal module and check that Node can load it:
+
+```bash
+npm rebuild node-pty --foreground-scripts &&
+  node -e "require('node-pty'); console.log('node-pty OK')"
+```
+
+If the rebuild fails, check the first compiler or `gyp` error in its output. Once you see `node-pty OK`, a completed application build can be started from the same directory with `bash ./mew start`. On versions with `setup-link`, run `bash ./mew setup-link` to reopen administrator setup.
+
 For a newer version, follow [Running and updating](#running-and-updating). Server-side Chrome and Playwright features are unavailable on native Termux.
 
 ### Finish setup

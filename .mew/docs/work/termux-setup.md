@@ -1,6 +1,6 @@
 ---
 title: "Termux setup prerequisites"
-description: "Records Termux prerequisites, unattended installation, first-owner HTTP readiness, startup failure diagnostics, command registration, and local verification."
+description: "Records Termux prerequisites, unattended installation, first-owner HTTP readiness, node-pty installation and recovery, command registration, and local verification."
 created: "2026-11-16"
 updated: "2026-12-02"
 ---
@@ -42,3 +42,11 @@ The [0.1.8 prerelease](https://github.com/s-saens/mew/releases/tag/mew-termux-v0
 A local regression test reproduced the reported `kill ESRCH` output by letting a child process exit during the HTTP check. The readiness check now reports process exit separately from a live process that times out, and the launcher prints the command to read the configured log. The [installation guide](../../../docs/guides/getting-started-en.md#termux-on-android) includes the command for existing installations.
 
 All 13 focused readiness, prerequisite, and installer tests passed locally. The build, shell syntax check, and lint passed. The documentation checker validated all wiki descriptions and reported 37 existing broken links. The reported device's startup error still requires its server log. Physical Android verification and release are pending.
+
+## Native terminal module
+
+The device log identified a `node-pty` load failure in the 0.1.6 and 0.1.7 installation directories. In an isolated Linux installation using Node 24 and npm 12.2.3, `npm ci` completed after skipping the package's install script. Loading the module then reproduced the reported error. Approving the locked version and rebuilding restored the native module. The [installation guide](../../../docs/guides/getting-started-en.md#termux-on-android) describes recovery for existing installations.
+
+The source manifest now approves the install script for the locked `node-pty` version. Termux source setup and update load the module with the configured Node executable after installing dependencies and before building the application.
+
+The pinned approval also passed a clean npm 12 install and module-load check on Linux. The locked PTY source cross-compiled for Android arm64 with the Android NDK. On-device loading and terminal use remain unverified. All 15 focused tests, the project build, shell syntax check, and lint passed. Documentation metadata passed, and the link check reported the same 37 existing failures.
