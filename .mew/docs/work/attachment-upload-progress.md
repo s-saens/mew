@@ -1,6 +1,6 @@
 ---
 title: "Attachment upload progress"
-description: "Records per-file upload progress, the shared PercentIndicator, large-file transfers, and the fix for agent attachments failing after 100 uploads with the same filename."
+description: "Records per-file upload progress, the shared PercentIndicator, large-file transfers, repeated agent attachment filenames, portable document uploads, and link updates after file moves."
 created: "2026-11-10"
 updated: "2026-12-02"
 ---
@@ -32,3 +32,9 @@ The build, type checks, upload and transport tests, editor and explorer regressi
 The server returned HTTP 409 when the first 100 names for an attachment were occupied. It now continues numbering until it finds a free name. See the [agent attachment contract](../features/terminals-agents-automation/agent-input-mentions-skills-and-attachments.md).
 
 An isolated upload request reproduced the failure. After the fix, the same request saved `image copy 100.png`, preserved the bytes of copy 99, and reused copy 7 when that name became free. All eight tests across the attachment, document operation, and chunked upload suites passed. The build and type checks passed. Lint passed with warnings. The documentation check reported the same 37 link errors as before the documentation edits. Applying the server change to the running instance requires a restart.
+
+## Portable project document attachments (2026-12-02)
+
+Documents copied to another computer could retain asset API URLs tied to the original Mew installation. New project document uploads now store the file in `assets/` and its document-relative path in Markdown. Moving a document, asset, or directory in the project updates affected Markdown. See the [storage decision](../decisions/0233-portable-document-attachments.md) and [move contract](../development/document-pages.md#change-handling).
+
+An isolated API test uploaded and saved a PNG in a nested Documents page, renamed the image, and moved the page. The final Markdown path resolved to the original bytes. Server File Explorer tests covered an in-project rename and a cut across filesystems. Chromium verified uploads and edits typed while an asset moved. All 100 focused upload, move, parser, client, and editor tests passed, along with four demo file operation tests. The build and type checks passed locally. Lint passed with warnings. The documentation check validated 813 descriptions and reported the same 38 link errors as before the change. Two broader checks exposed existing failures in the document-title browser fixture and demo pet manifest. The running server requires a restart to load the new handlers. Existing documents keep their original links.

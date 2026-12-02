@@ -10,6 +10,7 @@ import { mergeTaskFrontmatter, TaskFrontmatterConflict } from '../packages/edito
 import { isTaskDocumentPath } from '../shared/task-document-paths.ts'
 import { resolveWorkspaceScope, runRequestWorkspace, WorkspaceScopeError } from './workspace-scope.ts'
 import { recordChangeIp, requestIp } from './change-ip.ts'
+import { moveProjectFile, moveServerFile } from './project-file-move.ts'
 import { DocumentPages, DocumentPageError } from './document-pages.ts'
 import { saveDatabaseRowPage, remapDatabaseRowPages } from './db/rowPageIntegration.ts'
 import { saveDocumentDatabaseReferences, refreshDocumentDatabaseReferences, mutateDocumentDatabaseReferences } from './db/documentReferenceIntegration.ts'
@@ -63,12 +64,12 @@ import { cloneExternalRepository, commitDetail, commitFileDiff, commitWorkingTre
 import { createGitHubAuthRouter } from './github-auth-routes.ts'
 import { evaluateRules, isArchived } from './rules.ts'
 import { registerPdfRoutes } from './pdf.ts'
-import { copyFile, copyPathInto, createDocument, createFolder, renamePath, deletePath, moveFileInto, ConflictError } from './documents.ts'
+import { copyFile, copyPathInto, createDocument, createFolder, deletePath, moveFileInto, ConflictError } from './documents.ts'
 import { lintContent } from './lint.ts'
 import { isProjectWikiDocument, parseTitle } from './frontmatter.ts'
 import { noteAppWrite } from './appWrites.ts'
 import { updateLinkLabelsFor } from './links.ts'
-import { ASSET_DIR, isLocalAssetPath, isTemporaryAssetPath, moveAssetIntoProject } from './localAssets.ts'
+import { ASSET_DIR, DOCUMENT_ASSET_DIR, documentAssetProject, isLocalAssetPath, isTemporaryAssetPath, moveAssetIntoProject, moveDocumentAsset } from './localAssets.ts'
 import { DATA_DIR } from './dataDir.ts'
 import { createTmuxManager, createTmuxRouter } from '@mew/tmux-term/server'
 import { CmdButtonError, commandSessionName, normalizeCmdButtons, oneShotCommand, readCmdButtons, writeCmdButtons } from './cmdButtons.ts'
@@ -90,6 +91,7 @@ import { DocsRepoError, exportDocs, importDocs } from './docsRepo.ts'
 import { agentGuidanceSettings, updateAgentGuidance, GuidanceError } from './agent-guidance.ts'
 import {
   BrowseError,
+  type HandleExternalMove,
   MissingDirectoryError,
   createExternalDirectory,
   createExternalFolder,
@@ -192,7 +194,9 @@ function mewActionRunning(sessions: { name: string }[]): boolean {
 const uploads = createProjectUploads(path.join(DATA_DIR, 'uploads'), (req, res) => {
   const project = projectOf(req)
   const into = projectUploadPath(req).startsWith('/upload-into')
-  const destination = into ? String(req.body.destDir ?? '') : ASSET_DIR
+  const document = into ? undefined : req.body.documentPath
+  const targetProject = document === undefined ? project : documentAssetProject(project)
+  const destination = into ? String(req.body.destDir ?? '') : document === undefined ? ASSET_DIR : DOCUMENT_ASSET_DIR
   if (req.body.projectRoot !== undefined && req.body.projectRoot !== workspacePaths.root) {
     res.status(409).json({ error: '프로젝트가 변경되었습니다. 다시 첨부하세요.' })
     return
@@ -201,11 +205,15 @@ const uploads = createProjectUploads(path.join(DATA_DIR, 'uploads'), (req, res) 
     res.status(403).json({ error: 'archives/ 밑에는 파일을 올릴 수 없습니다' })
     return
   }
-  if (!subtreeAccess(authOf(req), project, destination, true, false)) {
+  if (document !== undefined && (typeof document !== 'string' || !document || !fileAccess(authOf(req), project, document).edit || project === DEFAULT_PROJECT && isArchived(document))) {
+    res.status(403).json({ error: '문서에 쓸 권한이 없습니다' })
+    return
+  }
+  if (!subtreeAccess(authOf(req), targetProject, destination, true, false)) {
     res.status(403).json({ error: into ? '업로드 경로에 쓸 권한이 없습니다' : '첨부 경로에 쓸 권한이 없습니다' })
     return
   }
-  return JSON.stringify([project, destination])
+  return JSON.stringify([project, destination, document])
 })
 
 function removeUploadTemp(file: Express.Multer.File | undefined) {
@@ -939,10 +947,22 @@ export function createApiApp() {
     }
   })
 
-  app.post('/fs/rename', requireFeature('serverFiles'), (req, res) => {
+  async function browseOperation(req: express.Request, operation: (move: HandleExternalMove) => string) {
+    let mutation: ReturnType<typeof moveServerFile>
+    const path = operation((from, to, transfer) => {
+      mutation = moveServerFile(from, to, transfer, rel => fileAccess(authOf(req), WORKSPACE_PROJECT, rel).edit)
+    })
+    if (mutation) {
+      for (const file of mutation.changed) noteFileContentChanged(WORKSPACE_PROJECT, file)
+      await refreshCatalogPaths(WORKSPACE_PROJECT, mutation.changed)
+    }
+    return { ok: true, path, mutation }
+  }
+
+  app.post('/fs/rename', requireFeature('serverFiles'), async (req, res) => {
     try {
       const { path: target, name } = req.body as { path?: unknown; name?: unknown }
-      res.json({ ok: true, path: renameExternalPath(target, name) })
+      res.json(await browseOperation(req, move => renameExternalPath(target, name, move)))
     } catch (err) {
       handleError(res, err)
     }
@@ -957,10 +977,10 @@ export function createApiApp() {
     }
   })
 
-  app.post('/fs/paste', requireFeature('serverFiles'), (req, res) => {
+  app.post('/fs/paste', requireFeature('serverFiles'), async (req, res) => {
     try {
       const { source, destination, mode } = req.body as { source?: unknown; destination?: unknown; mode?: unknown }
-      res.json({ ok: true, path: pasteExternalPath(source, destination, mode) })
+      res.json(await browseOperation(req, move => pasteExternalPath(source, destination, mode, move)))
     } catch (err) {
       handleError(res, err)
     }
@@ -1957,17 +1977,13 @@ export function createApiApp() {
           return
         }
       }
-      await mutateDocumentDatabaseReferences(project, [oldPath], () => {
-        const directory = fs.statSync(resolveProjectPath(project, oldPath)).isDirectory()
-        renamePath(project, oldPath, newPath)
-        return { path: newPath, moves: [{ from: oldPath, to: newPath, directory }], changed: [oldPath, newPath] }
-      })
-      noteFileContentChanged(project, oldPath)
-      noteFileContentChanged(project, newPath)
-      await refreshCatalogPaths(project, [oldPath, newPath])
+      const mutation = await mutateDocumentDatabaseReferences(project, [oldPath], () =>
+        moveProjectFile(project, oldPath, newPath, rel => fileAccess(authOf(req), project, rel).edit))
+      for (const rel of mutation.changed) noteFileContentChanged(project, rel)
+      await refreshCatalogPaths(project, mutation.changed)
       const commit = await commitFile(project, [oldPath, newPath], 'rename', `${project}: rename ${oldPath} → ${newPath}`)
       const type = fs.statSync(resolveProjectPath(project, newPath)).isDirectory() ? 'dir' : 'file'
-      res.json({ ok: true, relPath: newPath, commit, hidden: hiddenFromTree(req, newPath, type) })
+      res.json({ ok: true, relPath: newPath, mutation, commit, hidden: hiddenFromTree(req, newPath, type) })
     } catch (err) {
       handleError(res, err)
     }
@@ -2158,10 +2174,13 @@ export function createApiApp() {
     const file = req.file!
     const project = projectOf(req)
     try {
-      const relPath = moveAssetIntoProject(project, file.path, file.originalname, file.mimetype)
-      noteFileContentChanged(project, relPath)
-      await refreshCatalogPaths(project, [relPath])
-      res.json({ path: relPath, name: file.originalname, mimetype: file.mimetype })
+      const document = req.body.documentPath as string | undefined
+      const asset = document
+        ? moveDocumentAsset(project, document, file.path, file.originalname, file.mimetype)
+        : { project, path: moveAssetIntoProject(project, file.path, file.originalname, file.mimetype), href: undefined }
+      noteFileContentChanged(asset.project, asset.path)
+      await refreshCatalogPaths(asset.project, [asset.path])
+      res.json({ path: asset.path, href: asset.href, name: file.originalname, mimetype: file.mimetype })
     } catch (err) {
       handleError(res, err)
     } finally {

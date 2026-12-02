@@ -27,7 +27,7 @@ function Fixture(){const [state,setState]=React.useState(defaults);const handle=
  return <div data-fixture data-value={state.content} className="flex h-dvh flex-col"><button data-outside onClick={()=>window.outsideClicks=(window.outsideClicks??0)+1}>Outside editor</button><EditorPane {...callbacks}
  registerHandle={(_,value)=>handle.current=value} pane={{id:'main',tabs:[{...state,preview:false}],activePath:state.path}}
  onChangeContent={(_,content)=>setState(old=>({...old,content}))} onSetViewMode={(_,viewMode)=>setState(old=>({...old,viewMode}))}
- role="owner" authEmail="fixture@example.test" project="docs" focused tree={[]} presence={{}} canCollaborate={false}
+ role="owner" authEmail="fixture@example.test" project="docs" workspace={{path:'/project',docsPath:'/project/docs'}} focused tree={[]} presence={{}} canCollaborate={false}
  showSidebarButton={false} tocOpen={false} dropZone={null}/></div>;
 }createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
   const candidates = [source], styles: string[] = []
@@ -64,10 +64,15 @@ function Fixture(){const [state,setState]=React.useState(defaults);const handle=
       if (url.pathname === '/api/members') return route.fulfill({ json: { members: [] } })
       if (url.pathname === '/api/upload') {
         const body = route.request().postData() ?? ''
+        if (body.includes('filename="pasted.png"')) {
+          assert.match(body, /name="documentPath"\r\n\r\nnotes\/moved.md/)
+          return route.fulfill({ json: { path: 'assets/pasted.png', href: '../../assets/pasted.png', name: 'pasted.png', mimetype: 'image/png' } })
+        }
+        assert.match(body, /name="documentPath"\r\n\r\nfixture.md/)
         const media = mediaAttachments.find(file => body.includes(`filename="${file.name}"`))
-        if (media) return route.fulfill({ json: { path: media.name, name: media.name, mimetype: media.mimeType } })
+        if (media) return route.fulfill({ json: { path: 'assets/' + media.name, href: '../assets/' + media.name, name: media.name, mimetype: media.mimeType } })
         assert.match(body, /filename="notes.txt"/)
-        return route.fulfill({ json: { path: 'fixture.txt', name: 'notes.txt', mimetype: 'text/plain' } })
+        return route.fulfill({ json: { path: 'assets/notes.txt', href: '../assets/notes.txt', name: 'notes.txt', mimetype: 'text/plain' } })
       }
       if (url.pathname.startsWith('/api/')) return route.fulfill({ json: [] })
       return route.fulfill(url.pathname === '/app.js' ? { contentType: 'text/javascript', body: entry.code }
@@ -102,7 +107,7 @@ function Fixture(){const [state,setState]=React.useState(defaults);const handle=
       await picker.setFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('attachment') })
       await page.waitForFunction('document.querySelector("[data-fixture]").dataset.value.includes("notes.txt")')
       assert.equal((await page.locator('[data-fixture]').getAttribute('data-value'))!.trimEnd(),
-        'Alpha selected text omega.[notes.txt](/api/asset?path=fixture.txt&project=docs)')
+        'Alpha selected text omega.[notes.txt](../assets/notes.txt)')
       assert.deepEqual(await page.evaluate('window.bodyFocusRequests'), [], 'attaching does not request editing focus')
       assert.equal(await content.evaluate(el => el === el.ownerDocument.activeElement), false)
     }
@@ -119,8 +124,8 @@ function Fixture(){const [state,setState]=React.useState(defaults);const handle=
         : () => attach.tap()
       const [picker] = await Promise.all([page.waitForEvent('filechooser'), pick()])
       await picker.setFiles({ name: media.name, mimeType: media.mimeType, buffer: Buffer.from('attachment') })
-      const assetUrl = `/api/asset?path=${media.name}&project=docs`
-      const embed = content.locator(`${media.tag}[src="${assetUrl}"]`)
+      const assetUrl = `../assets/${media.name}`
+      const embed = content.locator(`${media.tag}[src="/api/raw?path=assets%2F${media.name}&project=.workspace"]`)
       await embed.waitFor()
       if (media.tag !== 'img') assert.notEqual(await embed.getAttribute('controls'), null)
       const markdown = (await page.locator('[data-fixture]').getAttribute('data-value'))!
@@ -130,6 +135,19 @@ function Fixture(){const [state,setState]=React.useState(defaults);const handle=
       assert.ok(markdown.includes(expected), markdown)
       assert.ok(markdown.startsWith('Alpha selected text omega.'), markdown)
       assert.ok(!markdown.includes('/upload'), markdown)
+    }
+    if (width >= 768) {
+      await page.evaluate("window.resetFixture({path:'notes/moved.md'})")
+      const content = page.locator('.ProseMirror')
+      await content.getByText('Alpha selected text omega.', { exact: true }).waitFor()
+      await content.click()
+      await page.evaluate(`{
+        const data = new DataTransfer();
+        data.items.add(new File(['image'], 'pasted.png', {type:'image/png'}));
+        document.querySelector('.ProseMirror').dispatchEvent(new ClipboardEvent('paste', {clipboardData:data, bubbles:true, cancelable:true}));
+      }`)
+      await content.locator('img[src="/api/raw?path=assets%2Fpasted.png&project=.workspace"]').waitFor()
+      assert.match((await page.locator('[data-fixture]').getAttribute('data-value'))!, /!\[pasted\]\(\.\.\/\.\.\/assets\/pasted\.png\)/)
     }
     for (const mode of [{}, { viewMode: 'plain' }, { path: 'fixture.ts', viewMode: 'plain' }]) {
       await page.evaluate(`window.resetFixture(${JSON.stringify(mode)})`)

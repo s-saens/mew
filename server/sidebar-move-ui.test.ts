@@ -42,7 +42,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
     await page.goto('http://mew-touch.test/')
     const file = page.locator('button[data-path="note.md"]')
     const folder = page.locator('button[data-path="folder"]')
-    await folder.click()
+    await folder.dblclick()
     await page.locator('button[data-path="folder/child.md"]').waitFor()
     await file.dragTo(folder)
     await page.waitForFunction("document.querySelector('[data-path=\"folder/note.md\"]')?.getAnimations().length")

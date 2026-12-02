@@ -3,6 +3,7 @@ import { demoJson, requireMethod, stringArray, stringField, type DemoHttpHandler
 import { DemoError, type DemoWorkspaceStore } from './workspace-store.ts'
 import type { FileFavorite } from '../../shared/file-favorites.ts'
 import { DemoDocumentPages, demoPageContent, demoWikiDocument } from './document-pages.ts'
+import { remapPagePath, rewritePageLinks } from '../../shared/document-pages.ts'
 
 const nameOf = (path: string) => path.split('/').at(-1) ?? ''
 const directoryOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
@@ -12,6 +13,32 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 function requireProjectRoot(store: DemoWorkspaceStore, project: string, root: string): void {
   if (store.projectRootPath(project) !== root) throw new DemoError('프로젝트가 변경되었습니다. 현재 프로젝트에서 다시 열어 주세요.', 409)
+}
+
+async function moveProjectFile(store: DemoWorkspaceStore, project: string, source: string, destination: string, signal: AbortSignal) {
+  const root = store.projectRootPath(project)
+  const revision = store.revision
+  const from = store.relativeFilePath(store.canonicalFilePath(source, project), project)
+  const to = store.relativeFilePath(store.canonicalFilePath(destination, project), project)
+  const moves = [{ from, to, directory: !store.hasFile(from, project) }]
+  const updates = new Map<string, string>()
+  for (const file of store.fileMetadata(project)) {
+    if (file.binary || !/\.md$/i.test(file.path) || file.path.split('/').includes('archives') || file.path.startsWith('.mew/temp/')) continue
+    const absolute = root + '/' + file.path
+    // The snapshot cache is bounded. Consume each body before loading the next one.
+    await store.loadFile(absolute, project, signal)
+    const before = store.readFile(absolute, project).content
+    const next = remapPagePath(file.path, moves)
+    const after = rewritePageLinks(before, file.path, next, moves, { relativeOnly: true })
+    if (before === after) continue
+    if (after.length > 2_000_000) throw new DemoError('데모 파일은 2MB 이하여야 합니다.', 413)
+    updates.set(next, after)
+  }
+  requireProjectRoot(store, project, root)
+  if (store.revision !== revision) throw new DemoError('파일이 변경되었습니다. 다시 시도하세요.', 409)
+  const relPath = store.movePath(from, to, project)
+  for (const [relative, content] of updates) store.writeFile(relative, content, project)
+  return { path: relPath, moves, relativeOnly: true, changed: [...new Set([from, to, ...updates.keys()])] }
 }
 
 function queryPattern(query: string, regex: boolean, caseSensitive: boolean): RegExp {
@@ -74,8 +101,10 @@ export const handleDemoFiles: DemoHttpHandler = async ({ store, request, url, bo
         : ''
       store.writeFile(relPath, content, project)
     } else if (route === '/api/new-folder') relPath = store.createDirectory(stringField(body, 'relPath'), project)
-    else if (route === '/api/rename') relPath = store.movePath(stringField(body, 'oldPath'), stringField(body, 'newPath'), project)
-    else {
+    else if (route === '/api/rename') {
+      const mutation = await moveProjectFile(store, project, stringField(body, 'oldPath'), stringField(body, 'newPath'), request.signal)
+      return demoJson({ ok: true, relPath: mutation.path, hidden: false, commit: null, mutation })
+    } else {
       const source = stringField(body, route === '/api/copy' ? 'path' : 'srcPath')
       const destination = route === '/api/copy' ? source : join(stringField(body, 'destDir'), nameOf(source))
       relPath = store.movePath(source, store.uniquePath(destination, project), project, true)
@@ -110,9 +139,15 @@ export const handleDemoFiles: DemoHttpHandler = async ({ store, request, url, bo
     if (route === '/api/fs/path') { store.deletePath(path); return demoJson({ ok: true }) }
     const source = stringField(body, route === '/api/fs/paste' ? 'source' : 'path')
     const destination = route === '/api/fs/paste' ? join(stringField(body, 'destination'), nameOf(source)) : join(directoryOf(source), stringField(body, 'name'))
-    const canonical = store.canonicalFilePath(destination)
+    const absoluteSource = join(store.workspacePath, store.canonicalFilePath(source))
+    const absoluteTarget = join(store.workspacePath, store.canonicalFilePath(destination))
+    const projectPrefix = store.projectRootPath('.workspace') + '/'
+    if ((route === '/api/fs/rename' || body.mode === 'cut') && absoluteSource.startsWith(projectPrefix) && absoluteTarget.startsWith(projectPrefix)) {
+      const mutation = await moveProjectFile(store, '.workspace', absoluteSource, absoluteTarget, request.signal)
+      return demoJson({ ok: true, path: absoluteTarget, mutation })
+    }
     store.movePath(source, destination, '.workspace', body.mode === 'copy')
-    return demoJson({ ok: true, path: join(store.workspacePath, canonical) })
+    return demoJson({ ok: true, path: absoluteTarget })
   }
   if (route === '/api/fs/favorites') {
     requireMethod(request, 'GET', 'PUT')

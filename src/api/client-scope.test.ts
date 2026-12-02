@@ -315,6 +315,33 @@ test('background installation preserves provider errors and bounds a stalled sta
   assert.equal(pollSignal.aborted, true)
 })
 
+test('server file moves synchronize open project and external tabs only for an in-project move', async t => {
+  installGlobals(t)
+  const api = await fixture()
+  const client = api.createWorkspaceClient({ workspacePath: '/repo', projectPath: '/repo' })
+  const events: string[] = []
+  const mutation = { path: 'b.md', moves: [{ from: 'a.md', to: 'b.md' }], changed: ['a.md', 'b.md'] }
+  api.configureAppRuntime({ transport: {
+    async fetch(input) { events.push(new URL(String(input), 'https://device.test').pathname); return Response.json({ ok: true, path: '/repo/b.md', mutation }) },
+    socket() { throw new Error('Unexpected socket') }, close() {},
+  } })
+  const release = client.registerDatabasePageMutations({
+    async prepare(project, includeExternal) {
+      assert.equal(project, '.workspace')
+      assert.equal(includeExternal, true)
+      events.push('prepare')
+      return () => { events.push('release') }
+    },
+    apply(change) { assert.deepEqual(change, mutation); events.push('apply') },
+  })
+  t.after(release)
+  await client.renameExternalPath('/repo/a.md', 'b.md')
+  await client.pasteExternalPath('/repo/notes/a.md', '/repo', 'cut')
+  await client.pasteExternalPath('/repo/a.md', '/repo/backup', 'copy')
+  await client.pasteExternalPath('/repo/a.md', '/repo-other', 'cut')
+  assert.deepEqual(events, ['prepare', '/api/fs/rename', 'apply', 'release', 'prepare', '/api/fs/paste', 'apply', 'release', '/api/fs/paste', '/api/fs/paste'])
+})
+
 test('embedded DB snapshots use the owning document and workspace without saving drafts or subscribing', async t => {
   installGlobals(t)
   const api = await fixture()

@@ -1024,7 +1024,8 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   }, [panes, project])
 
   const activeFile = editorFile(activePath ?? '', project)
-  const activeEditorApi = useMemo(() => createEditorApi(activeFile.project, activeFile.path), [activeFile.project, activeFile.path, createEditorApi])
+  const activeWorkspace = workspaceInfoRef.current
+  const activeEditorApi = useMemo(() => createEditorApi(activeFile.project, activeFile.path, activeWorkspace), [activeFile.project, activeFile.path, activeWorkspace, createEditorApi])
   const activeFileTree = activeFile.project === DEFAULT_PROJECT ? docsTree : tree
 
   const hasOpenFiles = panes.some((pane) => pane.tabs.length > 0)
@@ -1796,7 +1797,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     if (!root) return
     const isCurrent = () => rootProjectPathRef.current === root
     const title = fileAgentTitle(content, file.path)
-    const release = await prepareDocumentPageMutation(file.project, isExternalTabPath(file.path))
+    const release = await prepareDocumentPageMutation(file.project, isExternalTabPath(file.path) ? file.path : false)
     release()
     if (!isCurrent()) return
     setRequestedAgentTab({
@@ -2102,7 +2103,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
                       } : undefined}
                       documentPages={isGuest || docsExpanded}
                       onBeforePageMutation={prepareDocumentPageMutation}
-                      onPageMutation={async result => { await applyDocumentPageMutation(result); void refreshTree() }}
+                      onPageMutation={async (result, fileProject) => { await applyDocumentPageMutation(result, fileProject); void refreshTree() }}
                       onSelect={(path, options) => openMentionedFile(sidebarProject, path, null, options)}
                       onFileCreated={(relPath) => {
                         void refreshTree()

@@ -5,9 +5,14 @@ import { leaf, splitLeaf } from './paneTree.ts'
 
 const SCOPED_FILE_PREFIX = 'mew:file:'
 
+/** File API roots can use Windows separators. Markdown paths always use slashes. */
+function markdownRoot(path: string): string {
+  return path.replaceAll('\\', '/').replace(/\/$/, '')
+}
+
 export function workspaceDocumentFile(path: string, workspace: { path: string; docsPath?: string } | null): { project: string; path: string } {
-  const absolute = workspace ? `${workspace.path.replace(/\/$/, '')}/${path}` : path
-  const docsRoot = workspace?.docsPath?.replace(/\/$/, '')
+  const absolute = workspace ? `${markdownRoot(workspace.path)}/${path}` : path
+  const docsRoot = workspace?.docsPath && markdownRoot(workspace.docsPath)
   return docsRoot && absolute.startsWith(`${docsRoot}/`)
     ? { project: 'docs', path: absolute.slice(docsRoot.length + 1) }
     : { project: '.workspace', path }
@@ -34,10 +39,11 @@ export function editorLinkTabPath(project: string, path: string, workspace: { pa
   if (!workspace) return editorTabPath(project, path, workspaceProject)
   const root = project === 'docs' ? workspace.docsPath : project === '.workspace' ? workspace.path : `${workspace.path}/${project}`
   if (!root) return editorTabPath(project, path, workspaceProject)
-  const absolute = resolveRelativePath(`${root}/_`, path.split('/').map(encodeURIComponent).join('/'))
-  const normalizedRoot = resolveRelativePath(`${root}/_`, '.').replace(/\/$/, '')
+  const base = `${markdownRoot(root)}/_`
+  const absolute = resolveRelativePath(base, path.split('/').map(encodeURIComponent).join('/'))
+  const normalizedRoot = resolveRelativePath(base, '.').replace(/\/$/, '')
   if (absolute.startsWith(`${normalizedRoot}/`)) return editorTabPath(project, absolute.slice(normalizedRoot.length + 1), workspaceProject)
-  const workspaceRoot = workspace.path.replace(/\/$/, '')
+  const workspaceRoot = resolveRelativePath(`${markdownRoot(workspace.path)}/_`, '.').replace(/\/$/, '')
   if (absolute.startsWith(`${workspaceRoot}/`)) {
     const file = workspaceDocumentFile(absolute.slice(workspaceRoot.length + 1), workspace)
     return editorTabPath(file.project, file.path, workspaceProject)

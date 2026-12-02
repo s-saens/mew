@@ -23,6 +23,14 @@ test('existing uploaded assets and browser image URLs retain their URLs', () => 
   }
 })
 
+test('document attachments above the wiki directory resolve inside a Windows workspace', () => {
+  for (const root of ['C:\\projects\\mew', '\\\\server\\share\\mew']) {
+    const workspace = { path: root, docsPath: root + '\\.mew\\wiki' }
+    assert.deepEqual(resource(editorImageUrl('../../../assets/clipboard.png', 'guides/setup.md', 'docs', workspace)),
+      ['/api/raw', '.workspace', 'assets/clipboard.png', ''])
+  }
+})
+
 test('relative and existing API images use the captured workspace resource resolver', () => {
   for (const root of ['/worktrees/a', '/projects/b']) {
     const scope = { workspacePath: root, projectPath: root === '/worktrees/a' ? '/projects/a' : root }

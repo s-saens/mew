@@ -33,7 +33,8 @@ import { createPortal } from 'react-dom'
 import type { EditorApi, EditorCollab, EditorDrawingOptions, EditorOpenLink, TableWidths, TreeNode } from './types'
 import { ResizableImage } from './ResizableImage'
 import { ImageEditingContext, ImageSourceContext } from './editor/image-source-context'
-import { AudioNode, VideoNode, Youtube, YOUTUBE_URL_RE } from './MediaNodes'
+import { Youtube, YOUTUBE_URL_RE } from './MediaNodes'
+import { EditorAudio, EditorVideo } from './editor/MediaView'
 import { Database } from './database/Database'
 import { DbReferencePicker } from './database/DbReferencePicker'
 import { flattenFiles, prefixMatch, isExternalHref, relativeLinkPath, resolveRelativePath } from './utils/fuzzy'
@@ -332,6 +333,8 @@ export const Editor = forwardRef<
   const uploadInputRef = useRef<HTMLInputElement>(null)
   const uploadTargetRef = useRef<{ pos: number; focus: boolean } | null>(null)
   const { uploads, trackedApi } = useUploadProgress(api)
+  const uploadRef = useRef(trackedApi.uploadAsset)
+  uploadRef.current = trackedApi.uploadAsset
   const { selectUploads, dialog: uploadDialog } = useUploadConfirmation()
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [drawing, setDrawing] = useState<DrawingSession | null>(null)
@@ -613,8 +616,8 @@ export const Editor = forwardRef<
       TableKit.configure({ table: false }),
       MarkdownTable.configure({ allowTableNodeSelection: true, resizable: true }),
       ResizableImage,
-      AudioNode,
-      VideoNode,
+      EditorAudio,
+      EditorVideo,
       Youtube,
       // /db 데이터베이스 노드 — api를 주입해 노드뷰가 서버(Postgres)와 실시간으로 연동한다
       Database.configure({ api, onOpenPage: (target, options) => openLinkRef.current?.(target, options) }),
@@ -1944,12 +1947,13 @@ export const Editor = forwardRef<
   async function insertUpload(file: File, pos?: number, focus = true) {
     const ed = editorRef.current
     const targetPath = pathRef.current
+    const upload = uploadRef.current
     if (!ed || readOnlyRef.current) return
     setUploadError(null)
     try {
       const [selected] = await selectUploads([file])
       if (!selected || ed.isDestroyed || editorRef.current !== ed || pathRef.current !== targetPath || readOnlyRef.current) return
-      const { url, name, mimetype } = await trackedApi.uploadAsset(selected)
+      const { url, name, mimetype } = await upload(selected)
       if (ed.isDestroyed || editorRef.current !== ed || pathRef.current !== targetPath || readOnlyRef.current) return
       const markdown = markdownForAsset(url, name, mimetype)
       const chain = ed.chain()

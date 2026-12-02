@@ -72,6 +72,49 @@ test('new, rename, copy and delete appear in the shared explorer', async () => {
   assert.equal((await data(store, '/api/tree?path=notes&v=1')).entries.length, 1)
 })
 
+test('Files moves in the demo rebase attachment links in moved and stationary Markdown', async () => {
+  const store = new DemoWorkspaceStore()
+  store.writeFile('assets/logo.svg', '<svg/>')
+  store.writeFile('docs/guide.md', '![Logo](../assets/logo.svg)')
+  const move = (oldPath: string, newPath: string) => data(store, '/api/rename', write('POST', { project: '.workspace', oldPath, newPath }))
+  const result = await move('assets', 'docs/media')
+  assert.ok(result.mutation.changed.includes('docs/guide.md'))
+  assert.equal(store.readFile('docs/guide.md').content, '![Logo](media/logo.svg)')
+  await move('docs/guide.md', 'notes/guide.md')
+  assert.equal(store.readFile('notes/guide.md').content, '![Logo](../docs/media/logo.svg)')
+})
+
+test('demo server file browser rewrites links for renames and cuts within the open project', async () => {
+  const store = new DemoWorkspaceStore()
+  const root = `${store.workspacePath}/docs`
+  store.openWorkspace(root)
+  store.writeFile('assets/pic.svg', '<svg/>')
+  store.writeFile('notes/guide.md', '![Pic](../assets/pic.svg)')
+  store.createDirectory('media')
+  store.createDirectory('copies')
+
+  const renamed = await data(store, '/api/fs/rename', write('POST', { path: `${root}/assets/pic.svg`, name: 'diagram.svg' }))
+  assert.equal(renamed.path, `${root}/assets/diagram.svg`)
+  assert.deepEqual(renamed.mutation.moves, [{ from: 'assets/pic.svg', to: 'assets/diagram.svg', directory: false }])
+  assert.ok(renamed.mutation.changed.includes('notes/guide.md'))
+  assert.equal(store.readFile('notes/guide.md').content, '![Pic](../assets/diagram.svg)')
+
+  const paste = (mode: string, source: string, destination: string) => data(store, '/api/fs/paste', write('POST', { mode, source, destination }))
+  const copied = await paste('copy', renamed.path, `${root}/copies`)
+  assert.equal(copied.mutation, undefined)
+  assert.equal(store.readFile('notes/guide.md').content, '![Pic](../assets/diagram.svg)')
+
+  const moved = await paste('cut', renamed.path, `${root}/media`)
+  assert.equal(moved.path, `${root}/media/diagram.svg`)
+  assert.ok(moved.mutation.changed.includes('notes/guide.md'))
+  assert.equal(store.readFile('notes/guide.md').content, '![Pic](../media/diagram.svg)')
+
+  const outside = await paste('cut', moved.path, `${store.workspacePath}/src`)
+  assert.equal(outside.mutation, undefined)
+  assert.equal(store.readFile(outside.path).content, '<svg/>')
+  assert.equal(store.readFile('notes/guide.md').content, '![Pic](../media/diagram.svg)')
+})
+
 test('demo file and page creation adds descriptions only inside the Wiki', async () => {
   const store = new DemoWorkspaceStore()
   await data(store, '/api/new-document', write('POST', { relPath: 'wiki/README.md', title: 'Wiki', project: '.workspace' }))

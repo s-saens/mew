@@ -169,14 +169,18 @@ export function writeExternalFile(input: unknown, content: unknown, expectedCont
   return abs
 }
 
-export function renameExternalPath(input: unknown, name: unknown): string {
+export type ExternalMove = (source: string, target: string) => void
+export type HandleExternalMove = (source: string, target: string, move: ExternalMove) => void
+const directMove: HandleExternalMove = (source, target, move) => move(source, target)
+
+export function renameExternalPath(input: unknown, name: unknown, handleMove = directMove): string {
   const abs = resolveExistingPath(input)
   if (typeof name !== 'string' || !name.trim() || name.includes('/') || name.includes('\\')) {
     throw new BrowseError('새 이름이 올바르지 않습니다')
   }
   const target = path.join(path.dirname(abs), name.trim())
   if (fs.existsSync(target)) throw new BrowseError(`이미 존재하는 경로입니다: ${target}`)
-  fs.renameSync(abs, target)
+  handleMove(abs, target, fs.renameSync)
   return target
 }
 
@@ -195,20 +199,24 @@ function availableTarget(destDir: string, source: string): string {
   throw new BrowseError(`복사본 이름을 만들 수 없습니다: ${source}`)
 }
 
-export function pasteExternalPath(sourceInput: unknown, destInput: unknown, mode: unknown): string {
+function moveExternalCut(source: string, target: string): void {
+  try {
+    fs.renameSync(source, target)
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EXDEV') throw err
+    fs.cpSync(source, target, { recursive: true })
+    fs.rmSync(source, { recursive: true, force: true })
+  }
+}
+
+export function pasteExternalPath(sourceInput: unknown, destInput: unknown, mode: unknown, handleMove = directMove): string {
   const source = resolveExistingPath(sourceInput)
   const destDir = resolveExistingPath(destInput)
   if (!fs.statSync(destDir).isDirectory()) throw new BrowseError(`폴더가 아닙니다: ${destDir}`)
   if (source === destDir || destDir.startsWith(source + path.sep)) throw new BrowseError('폴더를 자기 자신 안으로 옮길 수 없습니다')
   const target = availableTarget(destDir, source)
   if (mode === 'cut') {
-    try {
-      fs.renameSync(source, target)
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'EXDEV') throw err
-      fs.cpSync(source, target, { recursive: true })
-      fs.rmSync(source, { recursive: true, force: true })
-    }
+    handleMove(source, target, moveExternalCut)
   } else if (mode === 'copy') {
     fs.cpSync(source, target, { recursive: true })
   } else {

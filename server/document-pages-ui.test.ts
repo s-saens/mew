@@ -29,22 +29,23 @@ test('Documents pages select before opening, support explicit modifier tabs, and
     import {editorTabPath,editorFile} from '${repo}/src/utils/editor-files.ts';
     function Fixture(){
       const [tree,setTree]=React.useState([]),[revision,setRevision]=React.useState(0),[notice,setNotice]=React.useState('');
-      const tabs=useTabs('.workspace',()=>{},setNotice,'fixture');
+      const [files,setFiles]=React.useState(false);
+      const tabs=useTabs('.workspace',()=>{},setNotice,'fixture',undefined,undefined,true,'fixture/.mew/docs');
       const refresh=()=>fetch('/api/tree?path=').then(r=>r.json()).then(({entries})=>{setTree(entries);setRevision(n=>n+1)});
       React.useEffect(()=>{refresh()},[]);
       const loadChildren=React.useCallback(rel=>fetch('/api/tree?path='+encodeURIComponent(rel)).then(r=>r.json()).then(r=>r.entries),[]);
       const selected=tabs.activePath?editorFile(tabs.activePath).path:null;
       const created=rel=>{refresh();tabs.openFile(editorTabPath('docs',rel),{preview:false})};
       return <div style={{display:'flex',height:'100vh',background:'var(--color-surface)',color:'var(--color-ink)'}}>
-        <aside style={{width:280,flexShrink:0,display:'flex',minHeight:0}}><FileTree tree={tree} project="docs" documentPages stateKey="fixture" workspacePath="fixture"
+        <aside style={{width:280,flexShrink:0,display:'flex',minHeight:0}}><FileTree key={String(files)} tree={files?[{name:'image.png',path:'image.png',type:'file'},{name:'assets',path:'assets',type:'dir',children:[]}]:tree} project={files?'.workspace':'docs'} documentPages={!files} stateKey="fixture" workspacePath="fixture"
           accountState={{openDirs:[]}} selectedPath={selected} readOnly={false} presence={{}} loadChildren={loadChildren}
           searchFocusSignal={0} newFileSignal={{n:0,parentPath:null}} revealSignal={0}
           treeInvalidation={{n:revision,project:'docs',version:revision,parents:['','dev','notes']}}
           onOpenGraph={()=>setNotice('graph')} onSelect={(rel,opts)=>tabs.openFile(editorTabPath('docs',rel),opts)}
-          onBeforePageMutation={tabs.prepareDocumentPageMutation} onPageMutation={async result=>{await tabs.applyDocumentPageMutation(result);await refresh()}}
+          onBeforePageMutation={tabs.prepareDocumentPageMutation} onPageMutation={async (result,project)=>{await tabs.applyDocumentPageMutation(result,project);await refresh()}}
           onFileCreated={created} onFolderCreated={refresh} onRenamed={()=>{}} onDeleted={(rel,type)=>{tabs.removePaths(editorTabPath('docs',rel),type);refresh()}}
           onNotice={setNotice} onOpenGit={()=>{}} registerSearchCancel={()=>{}} /></aside>
-        <main style={{padding:12,flex:1,minWidth:0}}><div data-active={tabs.activePath||''} data-tabs={JSON.stringify(tabs.tabs.map(t=>t.path))}/>
+        <main style={{padding:12,flex:1,minWidth:0}}><button onClick={()=>setFiles(true)}>Show files</button><div data-active={tabs.activePath||''} data-tabs={JSON.stringify(tabs.tabs.map(t=>t.path))}/>
           <div>{tabs.tabs.map(t=><button key={t.path} data-test-tab={t.path} onClick={()=>tabs.setActivePath(t.path)}>{editorFile(t.path).path}</button>)}</div>
           {tabs.activeTab&&<textarea aria-label="문서 본문" disabled={tabs.activeTab.revalidating||!tabs.activeTab.editable} style={{width:'100%',height:220}} value={tabs.activeTab.content} onChange={e=>tabs.updateTabContent(tabs.activePath,e.target.value)}/>}
           <span role="status">{notice}</span>
@@ -66,6 +67,9 @@ test('Documents pages select before opening, support explicit modifier tabs, and
   let releasePromotion: (() => void) | undefined
   let markPromotion: (() => void) | undefined
   const promotionStarted = new Promise<void>(resolve => { markPromotion = resolve })
+  let finishAssetMove!: () => void
+  let startAssetMove!: () => void
+  const assetMoveStarted = new Promise<void>(resolve => { startAssetMove = resolve })
   page.on('pageerror', error => errors.push(error.message))
   await page.addInitScript(() => { localStorage.setItem('mew:locale', 'ko'); localStorage.setItem('mew:ui-locale', 'ko') })
   await page.route('http://mew-pages.test/**', async route => {
@@ -88,6 +92,16 @@ test('Documents pages select before opening, support explicit modifier tabs, and
       if (method === 'PUT') { const body = route.request().postDataJSON(); saves.push(body.path); write(body.path, body.content); return json({ ok: true, commit: null }) }
       if (!fs.existsSync(path.join(root, rel))) return route.fulfill({ status: 404, json: { error: 'missing file' } })
       return json({ content: fs.readFileSync(path.join(root, rel), 'utf8'), editable: true })
+    }
+    if (url.pathname === '/api/rename') {
+      const { oldPath, newPath, project } = route.request().postDataJSON()
+      assert.deepEqual([oldPath, newPath, project], ['image.png', 'assets/image.png', '.workspace'])
+      const document = 'notes/_notes.md'
+      assert.equal(fs.readFileSync(path.join(root, document), 'utf8'), 'Draft ![shot](../../../image.png)')
+      write(document, 'Draft ![shot](../../../assets/image.png)')
+      startAssetMove()
+      await new Promise<void>(resolve => { finishAssetMove = resolve })
+      return json({ ok: true, relPath: newPath, mutation: { relativeOnly: true, path: newPath, moves: [{ from: oldPath, to: newPath }], changed: [oldPath, newPath, '.mew/docs/' + document] } })
     }
     if (url.pathname === '/api/rules') return json({ violations: [], archived: false })
     if (url.pathname === '/api/file-access') return json({ view: true, edit: true })
@@ -163,5 +177,17 @@ test('Documents pages select before opening, support explicit modifier tabs, and
     const overflow = await page.locator('aside').evaluate(el => el.scrollWidth > el.clientWidth)
     assert.equal(overflow, false)
   }
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.locator('[data-path="notes"]').dblclick()
+  const editor = page.getByRole('textbox', { name: '문서 본문' })
+  await editor.fill('Draft ![shot](../../../image.png)')
+  await page.getByRole('button', { name: 'Show files' }).click()
+  await page.locator('[data-path="image.png"]').dragTo(page.locator('[data-path="assets"]'))
+  await assetMoveStarted
+  await editor.fill('Still typing ![shot](../../../image.png)')
+  finishAssetMove()
+  await editor.filter({ hasText: 'Still typing ![shot](../../../assets/image.png)' }).waitFor()
+  await page.waitForTimeout(650)
+  assert.equal(fs.readFileSync(path.join(root, 'notes/_notes.md'), 'utf8'), 'Still typing ![shot](../../../assets/image.png)', 'a Files move also updates the open Documents draft and its next autosave')
   assert.deepEqual(errors, [])
 })

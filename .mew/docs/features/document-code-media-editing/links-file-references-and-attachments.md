@@ -4,11 +4,11 @@ parent: "mew-editor"
 title: "Links, file references, and attachments"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-30"
+updated: "2026-12-02"
 status_hash: "7de6eaf2f2c15edc7c1f36bdcbbfd8639072863ca76586cd4dcc07f7c56c6cc2"
 files: ["packages/editor/src/editor/LinkTooltip.tsx", "packages/editor/src/editor/file-link.ts", "packages/editor/src/editor/editor.css", "packages/editor/src/ResizableImage.tsx", "packages/editor/src/MediaNodes.ts", "src/components/EditorPane.tsx", "src/utils/editor-image-url.ts", "packages/editor/src/editor/image-source-context.ts", "packages/editor/src/Editor.tsx", "packages/editor/src/types.ts"]
 commits: []
-description: "Markdown links, file references, and attachments in the editor. Covers live child-page titles, arrow key navigation between text blocks and inline links, tab navigation, file mentions, relative image paths, Hotview image, audio, and video embeds, large-file confirmation, upload progress, permissions, temporary storage and Git behavior, and playback restrictions."
+description: "Markdown links, file references, and attachments in the editor. Covers live child-page titles, arrow key navigation between text blocks and inline links, tab navigation, file mentions, relative image paths, Hotview image, audio, and video embeds, large-file confirmation, upload progress, permissions, portable document assets, link repair after moves, Git behavior, and playback restrictions."
 상위파일:
   - "MOC.md"
   - "_document-code-media-editing.md"
@@ -34,7 +34,8 @@ description: "Markdown links, file references, and attachments in the editor. Co
 
 - Inserting a YouTube node and allowing actual playback are separate; deployment CSP restrictions remain.
 - Viewing an attachment also requires file permissions for the attachment itself.
-- New editor attachments are stored under `.mew/temp/assets/` without an incidental Git stage or commit. The project may ignore that directory; otherwise the files can appear as untracked changes. See [Decision 0159](../../decisions/0159-temporary-attachment-git-boundary.md).
+- New uploads into project Markdown use the project's `assets/` directory. The server returns an encoded path relative to the document. Documents tabs use their owning workspace root even when the Documents folder is nested. Uploading does not stage the asset or commit it. Keep the file with the document when sharing the project. Existing Mew asset URLs retain their original targets. [Decision 0233](../../decisions/0233-portable-document-attachments.md).
+- Moving or renaming a document, attachment, or containing folder in Mew updates relative links in editable Markdown. Server File Explorer also updates these links for moves within the active project. See [file move handling](../../development/document-pages.md#change-handling).
 
 ### Detailed contracts
 

@@ -1,8 +1,8 @@
 ---
 title: "Documents Parent and Child Document Contract"
 created: 2026-10-03
-updated: 2026-11-28
-description: "Documents parent/child storage, explicit selection and opening, title entry inside the child-page link for /page, wiki-only automatic descriptions, representative files, and link preservation on rename, including default child-page labels. Defines title previews, structural mutation ordering, draft and tab lifetimes, and compatibility discovery; links the separate database row-page contract."
+updated: "2026-12-02"
+description: "Documents parent/child storage, explicit selection and opening, title entry inside the child-page link for /page, wiki-only automatic descriptions, representative files, and relative attachment link repair in the project file explorer and link preservation on page rename, including default child-page labels. Defines title previews, structural mutation ordering, draft and tab lifetimes, and compatibility discovery; links the separate database row-page contract."
 상위파일: "MOC.md"
 ---
 
@@ -53,6 +53,8 @@ Open the new page by double-click, selection + Enter, or its link. Reuse Documen
 Titles being edited in the editor or tasks appear in the explorer immediately as they are entered. Actual file paths are adjusted after save confirmation; until then, documents open using their original paths. Renaming the same document retains its document identifier in the open editor, preserving title input focus and cursor position, body selection, and scroll position. Task save ordering and validation follow the [Task Contract](task-list.md#client-lifecycle-and-errors).
 
 ## Change Handling
+
+Project Files rename, drag, and cut/paste operations use `/api/rename`. Server File Explorer uses the same link repair when a rename or cut/paste keeps both paths inside the active project. Before moving an entry, the server resolves relative Markdown links at each document's old location. It rewrites affected links at their new locations and returns the moves and changed paths so open tabs can update their buffers. The scan includes the configured Documents folder, skips archives and generated directories, and checks edit permission before reading or writing each Markdown file. The file move and link edits roll back together on a write failure. Existing Git rename rules apply to the moved paths. Review edits to other Markdown files when committing. Moving files directly on disk bypasses Mew’s link repair.
 
 `shared/document-pages.ts` shares representative detection, path mapping, and link adjustment. It adjusts relative Markdown, reference-style, and wiki links and image paths to new locations while preserving external URLs, anchors, code, and frontmatter. When a child page changes its filename, a relative inline Markdown link from its parent or ancestor updates both its path and its default filename label. A folder representative uses the folder name as its label. Authored aliases and image descriptions retain their text. For title edits that keep the filename, see [Hotview link labels](../features/document-code-media-editing/links-file-references-and-attachments.md#scope). Only editable current documents are updated; read-only documents and archives bodies are not modified. Links outside this scope must be checked separately during external document migration.
 

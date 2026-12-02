@@ -1,6 +1,7 @@
 import type { AgentRuntimeStatus, RuntimeRemovalPreview } from '../../shared/agent-runtime-status'
 export type { AgentRuntimeStatus } from '../../shared/agent-runtime-status'
 import type { AgentExecutionOptions } from '../../shared/agent-execution-options'
+import type { DocumentPageMutation } from '../../shared/document-pages'
 import type { AgentReplyReference } from '../../shared/agent-reply'
 import type { AgentTaskBindings } from '../../shared/agent-task-bindings'
 import type { ProjectAction, ProjectActionArtifact, ProjectActionRun, ProjectActionsState } from '../../shared/project-actions'
@@ -30,6 +31,8 @@ import type { TmuxPanelApi, TmuxSession } from '@mew/tmux-term'
 import { isHiddenTmuxSession } from '@mew/tmux-term/command-session'
 import { createDbSubscriptions } from './dbSocket'
 import { compressImage } from '../utils/compressImage'
+import { isExternalTabPath } from '../utils/externalFiles'
+import { editorImageUrl } from '../utils/editor-image-url'
 import { detectInitialProject } from '../utils/active-project'
 import type { WorkspaceUiSnapshot, WorkspaceEditorTabsSnapshot } from '../../shared/workspace-ui-snapshot.ts'
 import type { CommandButtonResult } from '../../shared/command-button-result.ts'
@@ -395,6 +398,7 @@ export interface FileOpResult {
   relPath: string
   commit?: CommitResult | null
   hidden?: boolean
+  mutation?: DocumentPageMutation
 }
 
 export interface LintDiagnostic {
@@ -821,12 +825,22 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     }).then(json<{ ok: true; path: string }>)
   }
 
-  function renameExternalPath(path: string, name: string): Promise<{ ok: true; path: string }> {
-    return mewFetch('/api/fs/rename', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path, name }),
-    }).then(json<{ ok: true; path: string }>)
+  type BrowseMoveResult = { ok: true; path: string; mutation?: DocumentPageMutation }
+  function withServerFileMove(paths: string[], run: () => Promise<BrowseMoveResult>) {
+    const root = scope?.workspacePath.replaceAll('\\', '/').replace(/\/$/, '')
+    const inside = (path: string) => {
+      const absolute = path.replaceAll('\\', '/')
+      return absolute === root || absolute.startsWith(root + '/')
+    }
+    return root !== undefined && paths.every(inside)
+      ? mutations.withDocumentPageMutations('.workspace', run, result => result.mutation)
+      : run()
+  }
+
+  function renameExternalPath(path: string, name: string) {
+    return withServerFileMove([path], () => mewFetch('/api/fs/rename', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path, name }),
+    }).then(json<BrowseMoveResult>))
   }
 
   function deleteExternalPath(path: string): Promise<{ ok: true }> {
@@ -837,12 +851,13 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     source: string,
     destination: string,
     mode: 'copy' | 'cut',
-  ): Promise<{ ok: true; path: string }> {
-    return mewFetch('/api/fs/paste', {
+  ): Promise<BrowseMoveResult> {
+    const paste = () => mewFetch('/api/fs/paste', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ source, destination, mode }),
-    }).then(json<{ ok: true; path: string }>)
+    }).then(json<BrowseMoveResult>)
+    return mode === 'cut' ? withServerFileMove([source, destination], paste) : paste()
   }
 
   function createExternalFolder(parent: string, name: string): Promise<{ ok: true; path: string }> {
@@ -1652,13 +1667,13 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     )
   }
 
-  async function uploadAsset(file: File, project: string = currentProject, onProgress?: (percent: number) => void): Promise<{ url: string; name: string; mimetype: string }> {
+  async function uploadAsset(file: File, project: string = currentProject, onProgress?: (percent: number) => void, documentPath?: string): Promise<{ url: string; name: string; mimetype: string }> {
     // 큰 사진은 여기서 한 번 줄여 올린다 — 서버는 받은 바이트를 그대로 보관하므로 줄일 수 있는
     // 유일한 자리다. 대상이 아니거나 실패하면 원본이 그대로 넘어온다(compressImage는 던지지 않는다).
-    const { path, name, mimetype } = await uploadProjectFile<{ path: string; name: string; mimetype: string }>(
-      transport, '/api/upload', await compressImage(file), { project }, onProgress,
+    const { path, href, name, mimetype } = await uploadProjectFile<{ path: string; href?: string; name: string; mimetype: string }>(
+      transport, '/api/upload', await compressImage(file), { project, ...(documentPath && !isExternalTabPath(documentPath) ? { documentPath } : {}) }, onProgress,
     )
-    return { url: scopedUrl(`/api/asset?path=${encodeURIComponent(path)}&${projectQs(project)}`), name, mimetype }
+    return { url: href ?? scopedUrl(`/api/asset?path=${encodeURIComponent(path)}&${projectQs(project)}`), name, mimetype }
   }
 
   function fetchTmuxSessions(): Promise<TmuxSession[]> {
@@ -2012,7 +2027,7 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
   const editorApi: EditorApi = { fetchFile, uploadAsset: (file, onProgress) => uploadAsset(file, currentProject, onProgress), fetchLinkPreview, fetchTableLayout, saveTableLayout, db: dbApi }
 
   /** Capture a pane's file scope so background callbacks cannot follow another pane's focus. */
-  function createEditorApi(project: string, ownerPath?: string): EditorApi {
+  function createEditorApi(project: string, ownerPath?: string, workspace?: { path: string; docsPath?: string } | null): EditorApi {
     const fetchBacklinks: NonNullable<EditorApi['fetchBacklinks']> = (path, signal) =>
       mewFetch(`/api/docs/backlinks?path=${encodeURIComponent(path)}&${projectQs(project)}`, { signal })
         .then(json<import('@mew/editor').DocumentBacklinksData>)
@@ -2033,7 +2048,8 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
         return (await fetchBacklinks(path, signal)).parents[0]?.path
       },
       fetchFile: path => fetchFile(path, project),
-      uploadAsset: (file, onProgress) => uploadAsset(file, project, onProgress),
+      resolveImageUrl: (src, path) => editorImageUrl(src, path, project, workspace, appResourceUrl),
+      uploadAsset: (file, onProgress) => uploadAsset(file, project, onProgress, ownerPath),
       fetchLinkPreview,
       fetchTableLayout: path => fetchTableLayout(path, project),
       saveTableLayout: (path, tables) => saveTableLayout(path, tables, project),

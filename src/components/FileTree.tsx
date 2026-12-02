@@ -676,8 +676,8 @@ export function FileTree({
   documentPages?: boolean
   /** Pinned filesystem folder with a separate Documents navigation action. */
   documentsFolder?: { path: string; onOpen: () => void }
-  onBeforePageMutation?: () => Promise<void | (() => void)>
-  onPageMutation?: (result: DocumentPageMutation) => void | Promise<void>
+  onBeforePageMutation?: (scope?: string) => Promise<void | (() => void)>
+  onPageMutation?: (result: DocumentPageMutation, project: string) => void | Promise<void>
   /** 파일 목록 흐름에 끼우는 루트 프로젝트 명령 등 추가 항목 */
   commands?: React.ReactNode
   /** 폴더를 펼칠 때 해당 폴더의 직접 자식만 불러온다. 없으면 기존 완전 트리처럼 동작한다. */
@@ -1182,9 +1182,9 @@ export function FileTree({
   }
 
   async function changePage(action: Parameters<typeof mutateDocumentPage>[0], path: string, name = '', destination = '') {
-    const release = await onBeforePageMutation?.()
+    const release = await onBeforePageMutation?.(project)
     try {
-      const result = await mutateDocumentPage(action, path, name, destination)
+      const result = await mutateDocumentPage(action, path, name, destination, project)
       if (action === 'move') captureMove(path, result.path)
       pageOpenSequence.current++
       const remap = (path: string) => remapPagePath(path, result.moves)
@@ -1194,8 +1194,19 @@ export function FileTree({
       const remapNode = (node: TreeNode): TreeNode => ({ ...node, path: remap(node.path), name: basenameOf(remap(node.path)), ...(node.children ? { children: node.children.map(remapNode) } : {}) })
       directoryChildrenRef.current = Object.fromEntries(Object.entries(directoryChildrenRef.current).map(([parent, nodes]) => [remap(parent), nodes.map(remapNode)]))
       setDirectoryChildren(directoryChildrenRef.current)
-      await onPageMutation?.(result)
+      await onPageMutation?.(result, project)
       return result
+    } finally { release?.() }
+  }
+
+  async function renameEntry(oldPath: string, newPath: string, type: 'file' | 'dir') {
+    const release = await onBeforePageMutation?.(project)
+    try {
+      const { hidden, mutation } = await renamePath(oldPath, newPath, project)
+      if (parentOf(oldPath) !== parentOf(newPath)) captureMove(oldPath, newPath)
+      if (mutation && onPageMutation) await onPageMutation(mutation, project)
+      else onRenamed(oldPath, newPath, type)
+      if (hidden) onNotice(notAllowed())
     } finally { release?.() }
   }
 
@@ -1283,11 +1294,8 @@ export function FileTree({
           const result = await changePage('rename', current.path, name)
           setEditing(null); ensureOpenChain(parentOf(result.path)); onFolderCreated(); return
         }
-        const { hidden } = await renamePath(current.path, newPath, project)
+        await renameEntry(current.path, newPath, current.type)
         setEditing(null)
-        // 바꾼 이름이 트리에 안 뜨는 종류면(확장자·숨김 목록) 사라진 것처럼 보인다 — 이유를 알린다
-        if (hidden) onNotice(notAllowed())
-        onRenamed(current.path, newPath, current.type)
       } catch (err) {
         setEditing({ ...current, busy: false, error: err instanceof Error ? err.message : String(err) })
       }
@@ -1362,10 +1370,7 @@ export function FileTree({
         const result = await changePage('move', srcPath, '', destDir)
         ensureOpenChain(parentOf(result.path)); onFolderCreated(); return true
       }
-      const { hidden } = await renamePath(srcPath, newPath, project)
-      if (hidden) onNotice(notAllowed())
-      captureMove(srcPath, newPath)
-      onRenamed(srcPath, newPath, srcType)
+      await renameEntry(srcPath, newPath, srcType)
       setSelection(current => ({ ...current, paths: new Set([...current.paths].map(path => path === srcPath || path.startsWith(srcPath + '/') ? newPath + path.slice(srcPath.length) : path)), anchor: current.anchor === srcPath ? newPath : current.anchor }))
       return true
     } catch (err) {

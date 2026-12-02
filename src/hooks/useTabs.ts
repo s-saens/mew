@@ -32,6 +32,10 @@ function savedBuffer(current: string, submitted: string, saved: string): string 
   try { return mergeTaskFrontmatter(submitted, current, saved, false) } catch { return current }
 }
 
+function mutationRootPath(workspace: string | undefined, docs: string | undefined, project: string): string {
+  return documentAbsolutePath(workspace ?? '', docs, project, '').replaceAll('\\', '/').replace(/\/+$/, '/')
+}
+
 export type Tab = {
   /** Stable within this session, including document changes in the same tab. */
   id?: string
@@ -200,7 +204,7 @@ export function useTabs(
   const saveFailureRef = useRef<unknown>(null)
   const pageMutationRef = useRef<number | null>(null)
   const pageMutationCompletionRef = useRef<{ epoch: number; token: symbol; done: Promise<void> } | null>(null)
-  const pageMutationProjectRef = useRef('docs')
+  const pageMutationIncludesRef = useRef<(file: ReturnType<typeof editorFile>) => boolean>(() => false)
   const fileNavigationRef = useRef(new Map<string, number>())
   const fileReadSequenceRef = useRef(new Map<string, symbol>())
   const saveTimerRef = useRef<{ timer: ReturnType<typeof setTimeout>; project: string; path: string } | null>(null)
@@ -789,7 +793,7 @@ export function useTabs(
       }
       const tab = findTab(p, path)
       const file = editorFile(path, p)
-      if ((pageMutationProjectRef.current === '*' || file.project === pageMutationProjectRef.current) && pageMutationRef.current === workspaceRequestRef.current.epoch) return
+      if (pageMutationIncludesRef.current(file) && pageMutationRef.current === workspaceRequestRef.current.epoch) return
       if (!tab || tab.content === tab.savedContent || isArchivedPath(file.path, file.project) || !tab.editable) return
       const content = tab.content
       mapTabsAtPath(p, path, (t) => ({ ...t, status: 'saving' }))
@@ -938,7 +942,7 @@ export function useTabs(
       const closing = matchingPaneTab(paneOf(p, id), path, tabId)
       const mutation = pageMutationCompletionRef.current
       if (closing && closing.content !== closing.savedContent && mutation?.epoch === workspaceRequestRef.current.epoch
-        && (pageMutationProjectRef.current === '*' || editorFile(path, p).project === pageMutationProjectRef.current)) {
+        && pageMutationIncludesRef.current(editorFile(path, p))) {
         void mutation.done.then(() => {
           setTimeout(() => {
             if (workspaceRequestRef.current.epoch !== mutation.epoch || projectRef.current !== p) return
@@ -1014,7 +1018,7 @@ export function useTabs(
       const tab = activePaneTab(pane) ?? null
       if (!tab || !tab.editable) return
       const file = editorFile(tab.path, p)
-      if ((pageMutationProjectRef.current === '*' || file.project === pageMutationProjectRef.current) && pageMutationRef.current === workspaceRequestRef.current.epoch) return
+      if (pageMutationIncludesRef.current(file) && pageMutationRef.current === workspaceRequestRef.current.epoch) return
       const dirty = commit ? tab.content !== tab.committedContent : tab.content !== tab.savedContent
       if (!dirty || isArchivedPath(file.path, file.project)) return
 
@@ -1172,7 +1176,7 @@ export function useTabs(
     [patch, workspaceScope, workspaceDocsPath, dropCachedFile],
   )
 
-  const prepareDocumentPageMutation = useCallback(async (fileProject = 'docs', includeExternal = false, resumeAutosave = true, flushDirty = true) => {
+  const prepareDocumentPageMutation = useCallback(async (fileProject = 'docs', includeExternal: boolean | string = true, resumeAutosave = true, flushDirty = true) => {
     const p = projectRef.current
     const epoch = workspaceRequestRef.current.epoch
     while (pageMutationCompletionRef.current?.epoch === epoch) await pageMutationCompletionRef.current.done
@@ -1183,27 +1187,36 @@ export function useTabs(
     const done = new Promise<void>(resolve => { complete = resolve })
     pageMutationCompletionRef.current = { epoch, token, done }
     pageMutationRef.current = epoch
-    pageMutationProjectRef.current = fileProject
+    const root = mutationRootPath(workspaceScope, workspaceDocsPath, fileProject)
+    const includesFile = (file: ReturnType<typeof editorFile>) => {
+      if (fileProject === '*') return true
+      if (isExternalTabPath(file.path)) {
+        if (typeof includeExternal === 'string') return file.path === includeExternal
+        return includeExternal && Boolean(workspaceScope) && externalAbsolutePath(file.path).replaceAll('\\', '/').startsWith(root)
+      }
+      return file.project === fileProject || Boolean(workspaceScope && (mutationRootPath(workspaceScope, workspaceDocsPath, file.project) + file.path).startsWith(root))
+    }
+    pageMutationIncludesRef.current = includesFile
     const release = () => {
       complete()
       if (pageMutationCompletionRef.current?.token !== token) return
       pageMutationCompletionRef.current = null
       pageMutationRef.current = null
       if (resumeAutosave) for (const tab of stateOf(p).panes.flatMap(pane => pane.tabs)) {
-        if (fileProject === '*' || editorFile(tab.path, p).project === fileProject) setTimeout(() => { if (workspaceRequestRef.current.epoch === epoch) autosave(p, tab.path) }, 500)
+        if (includesFile(editorFile(tab.path, p))) setTimeout(() => { if (workspaceRequestRef.current.epoch === epoch) autosave(p, tab.path) }, 500)
       }
     }
     try {
       if (saveTimerRef.current) {
         const pending = saveTimerRef.current
         clearTimeout(pending.timer); saveTimerRef.current = null
-        if (fileProject !== '*' && editorFile(pending.path, pending.project).project !== fileProject) autosave(pending.project, pending.path)
+        if (!includesFile(editorFile(pending.path, pending.project))) autosave(pending.project, pending.path)
       }
       await Promise.all([...inFlightSaves.current])
       if (flushDirty && saveFailureRef.current !== previousSaveFailure) throw saveFailureRef.current
       if (workspaceRequestRef.current.epoch !== epoch) throw new Error('프로젝트가 변경되었습니다. 다시 시도하세요.')
       if (!flushDirty) return release
-      const dirty = new Map(stateOf(p).panes.flatMap(pane => pane.tabs).filter(tab => (includeExternal || !isExternalTabPath(tab.path)) && !isGitTabPath(tab.path) && (fileProject === '*' || editorFile(tab.path, p).project === fileProject) && tab.content !== tab.savedContent && tab.editable).map(tab => [tab.path, tab]))
+      const dirty = new Map(stateOf(p).panes.flatMap(pane => pane.tabs).filter(tab => (includeExternal || !isExternalTabPath(tab.path)) && !isGitTabPath(tab.path) && includesFile(editorFile(tab.path, p)) && tab.content !== tab.savedContent && tab.editable).map(tab => [tab.path, tab]))
       const saves = await Promise.allSettled([...dirty.values()].map(async tab => {
         const file = editorFile(tab.path, p), content = tab.content
         const result = isExternalTabPath(tab.path)
@@ -1218,35 +1231,65 @@ export function useTabs(
       if (workspaceRequestRef.current.epoch !== epoch) throw new Error('프로젝트가 변경되었습니다. 다시 시도하세요.')
       return release
     } catch (error) { release(); throw error }
-  }, [mapTabsAtPath, autosave, workspaceScope, saveExternalFile, saveFile])
+  }, [mapTabsAtPath, autosave, workspaceScope, workspaceDocsPath, saveExternalFile, saveFile])
 
   const applyDocumentPageMutation = useCallback(async (result: DocumentPageMutation, fileProject = 'docs') => {
+    if (workspaceRequestRef.current.scope !== workspaceScope || workspaceRequestRef.current.account !== accountScope) return
     const p = projectRef.current
     const epoch = workspaceRequestRef.current.epoch
-    const remapHistoryPath = (path: string) => {
-      if (isExternalTabPath(path) || isGitTabPath(path)) return path
+    // The same document may be open from Documents or Files. Rebase its links in
+    // the server's mutation coordinates, keeping the tab's original scope when possible.
+    const changed = new Set(result.changed)
+    const mutationRoot = mutationRootPath(workspaceScope, workspaceDocsPath, fileProject)
+    const location = (path: string) => {
+      if (isGitTabPath(path)) return
+      if (isExternalTabPath(path)) {
+        const absolute = externalAbsolutePath(path).replaceAll('\\', '/')
+        if (!workspaceScope || !absolute.startsWith(mutationRoot)) return
+        const before = absolute.slice(mutationRoot.length)
+        const after = remapPagePath(before, result.moves)
+        return { before, after, tabPath: before === after ? path : externalTabPath(mutationRoot + after) }
+      }
       const file = editorFile(path, p)
-      if (file.project !== fileProject) return path
-      const next = remapPagePath(file.path, result.moves)
-      if (result.removed && (next === result.removed.path || result.removed.directory && next.startsWith(`${result.removed.path}/`))) return null
-      return editorTabPath(fileProject, next, p)
+      const tabRoot = mutationRootPath(workspaceScope, workspaceDocsPath, file.project)
+      const absolute = tabRoot + file.path
+      if (!absolute.startsWith(mutationRoot)) return
+      const before = absolute.slice(mutationRoot.length)
+      const after = remapPagePath(before, result.moves)
+      const destination = mutationRoot + after
+      const tabPath = destination.startsWith(tabRoot)
+        ? editorTabPath(file.project, destination.slice(tabRoot.length), p)
+        : editorTabPath(fileProject, after, p)
+      return { before, after, tabPath }
+    }
+    const removed = (relative: string) => result.removed && (relative === result.removed.path || result.removed.directory && relative.startsWith(result.removed.path + '/'))
+    const remapHistoryPath = (path: string) => {
+      const target = location(path)
+      return target && removed(target.after) ? null : target?.tabPath ?? path
     }
     const mapTab = (tab: Tab): Tab => {
       const navigation = remapTabNavigation(tab.navigation, remapHistoryPath)
-      if (isExternalTabPath(tab.path) || isGitTabPath(tab.path)) return { ...tab, navigation }
-      const file = editorFile(tab.path, p)
-      if (file.project !== fileProject) return { ...tab, navigation }
-      const next = remapPagePath(file.path, result.moves)
-      dropCachedFile(p, tab.path)
-      const rewrite = (text: string) => rewritePageLinks(text, file.path, next, result.moves)
-      return { ...tab, navigation, path: editorTabPath(fileProject, next, p), content: rewrite(tab.content), savedContent: rewrite(tab.savedContent), committedContent: rewrite(tab.committedContent) }
+      const target = location(tab.path)
+      if (!target) return { ...tab, navigation }
+      const diskChanged = target.before !== target.after || changed.has(target.after)
+      if (diskChanged) dropCachedFile(p, tab.path)
+      else if (tab.content === tab.savedContent) return { ...tab, navigation }
+      if (!tab.editable || !/\.md$/i.test(target.before)) return { ...tab, navigation, path: target.tabPath }
+      const rewrite = (text: string) => rewritePageLinks(text, target.before, target.after, result.moves, result)
+      const savedContent = rewrite(tab.savedContent)
+      if (!diskChanged && savedContent !== tab.savedContent) return { ...tab, navigation }
+      return { ...tab, navigation, path: target.tabPath, content: rewrite(tab.content), savedContent, committedContent: rewrite(tab.committedContent) }
     }
     if (saveTimerRef.current) {
       const pending = saveTimerRef.current
       clearTimeout(pending.timer); saveTimerRef.current = null
-      if (editorFile(pending.path, pending.project).project !== fileProject || isExternalTabPath(pending.path)) autosave(pending.project, pending.path)
+      if (!location(pending.path)) autosave(pending.project, pending.path)
     }
-    const reads = new Map(stateOf(p).panes.flatMap(pane => pane.tabs).filter(tab => !isExternalTabPath(tab.path) && !isGitTabPath(tab.path) && editorFile(tab.path, p).project === fileProject).map(tab => {
+    const reads = new Map(stateOf(p).panes.flatMap(pane => pane.tabs).filter(tab => {
+      const target = location(tab.path)
+      return target && !removed(target.after) && !tab.deferredLoad && !mediaKind(target.tabPath)
+        && canOpenEditorFile(target.tabPath) && (target.before !== target.after || changed.has(target.after))
+    }).map(tab => {
       const mapped = mapTab(tab)
       return [mapped.path, mapped.savedContent]
     }))
@@ -1262,19 +1305,20 @@ export function useTabs(
     // A file fetch started before promotion cannot populate its newly mapped tab.
     // Refresh current paths while retaining edits made during the structural request.
     await Promise.all([...reads].map(async ([path, baseline]) => {
-      if (!canOpenEditorFile(path)) return
       const file = editorFile(path, p)
-      if (result.removed && (file.path === result.removed.path || result.removed.directory && file.path.startsWith(`${result.removed.path}/`))) return
       const key = `${epoch}\0${p}\0${path}`, token = Symbol()
       fileReadSequenceRef.current.set(key, token)
       try {
-        const { content, editable, version } = await fetchFile(file.path, file.project)
+        const external = isExternalTabPath(path)
+        const { content, editable, version } = external
+          ? { ...await fetchExternalFile(externalAbsolutePath(path)), version: undefined }
+          : await fetchFile(file.path, file.project)
         if (workspaceRequestRef.current.epoch !== epoch || fileReadSequenceRef.current.get(key) !== token) return
         const confirmed = findTab(p, path)
-        if (!confirmed || confirmed.savedContent === baseline || confirmed.savedContent === content) putCachedFile(p, path, { content, editable, version })
+        if (!external && (!confirmed || confirmed.savedContent === baseline || confirmed.savedContent === content)) putCachedFile(p, path, { content, editable, version })
         mapTabsAtPath(p, path, tab => tab.savedContent !== baseline && tab.savedContent !== content ? tab : ({ ...tab, content: tab.content === tab.savedContent ? content : savedBuffer(tab.content, tab.savedContent, content), savedContent: content, editable, loading: false, revalidating: false }))
         if (workspaceScope) {
-          const absolute = documentAbsolutePath(workspaceScope, workspaceDocsPath, file.project, file.path)
+          const absolute = external ? externalAbsolutePath(path) : documentAbsolutePath(workspaceScope, workspaceDocsPath, file.project, file.path)
           const previousTitle = splitFrontmatter(baseline).frontmatter?.title, confirmedTitle = splitFrontmatter(content).frontmatter?.title
           if (previousTitle !== undefined) clearTitlePreviews(absolute, previousTitle)
           if (confirmedTitle !== undefined) clearTitlePreviews(absolute, confirmedTitle)
@@ -1284,7 +1328,7 @@ export function useTabs(
       }
     }))
     for (const path of reads.keys()) setTimeout(() => { if (projectRef.current === p && workspaceRequestRef.current.epoch === epoch) autosave(p, path) }, 500)
-  }, [patch, autosave, mapTabsAtPath, workspaceScope, workspaceDocsPath, dropCachedFile, fetchFile, putCachedFile])
+  }, [patch, autosave, mapTabsAtPath, workspaceScope, workspaceDocsPath, accountScope, dropCachedFile, fetchFile, fetchExternalFile, putCachedFile])
 
   useEffect(() => registerDatabasePageMutations({
     prepare: prepareDocumentPageMutation,

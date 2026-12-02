@@ -1,13 +1,13 @@
 ---
 title: "Consolidate attachments and drawings under the project's temporary path"
-description: "The decision stores new attachment and drawing board files under .mew/temp while preserving read compatibility with existing paths. Defines the boundaries for Git exclusion and preservation of existing files."
+description: "The decision stores new attachment and drawing board files under .mew/temp while preserving read compatibility with existing paths. Defines the boundaries for Git exclusion and preservation of existing files. ADR 0233 supersedes the project document upload location."
 created: "2026-10-23"
-updated: "2026-10-23"
+updated: "2026-12-02"
 ---
 
 # Consolidate attachments and drawings under the project's temporary path
 
-Status: Approved.
+Status: Approved. [ADR 0233](0233-portable-document-attachments.md) supersedes the storage location for new project document attachments.
 
 ## Background
 

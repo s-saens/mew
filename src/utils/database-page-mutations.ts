@@ -1,7 +1,7 @@
 import type { DocumentPageMutation } from '../../shared/document-pages'
 
 type Handler = {
-  prepare(project: string): Promise<() => void>
+  prepare(project: string, includeExternal?: boolean): Promise<() => void>
   apply(mutation: DocumentPageMutation, project: string): void | Promise<void>
   previewTitle?(project: string, path: string, title: string): (confirmedTitle?: string) => void
 }
@@ -24,17 +24,19 @@ export function createDatabasePageMutationScope() {
     return handler?.previewTitle?.(project, path, title) ?? (() => {})
   }
 
-  /** Save drafts and pause autosave while a DB request may promote its owner document. */
-  async function withDatabasePageMutations<T>(project: string, run: () => Promise<T>): Promise<T> {
+  /** Save drafts and pause autosave while a request moves files in this project. */
+  async function withDocumentPageMutations<T>(project: string, run: () => Promise<T>, extract?: (value: T) => DocumentPageMutation | undefined): Promise<T> {
     const current = handler
     const execute = async () => {
       if (!current) return run()
       if (handler !== current) throw new Error('프로젝트가 변경되었습니다. 다시 시도하세요.')
-      const release = await current.prepare(project)
+      const release = await current.prepare(project, true)
       const changes: DocumentPageMutation[] = []
       activeChanges = changes
       try {
         const value = await run()
+        const mutation = extract?.(value)
+        if (mutation) changes.push(mutation)
         if (handler === current) for (const mutation of changes) await current.apply(mutation, project)
         return value
       } finally { activeChanges = undefined; release() }
@@ -43,7 +45,7 @@ export function createDatabasePageMutationScope() {
     queue = result.catch(() => {})
     return result
   }
-  return { collectDatabasePageMutations, registerDatabasePageMutations, previewDatabasePageTitle, withDatabasePageMutations }
+  return { collectDatabasePageMutations, registerDatabasePageMutations, previewDatabasePageTitle, withDocumentPageMutations, withDatabasePageMutations: withDocumentPageMutations }
 }
 
 export const databasePageMutations = createDatabasePageMutationScope()

@@ -67,9 +67,9 @@ test('Hotview opens the shared drawing editor and uploads a PNG without agent hi
       }
       if (url.pathname === '/api/upload') {
         uploads.push(request.postDataBuffer()!)
-        return route.fulfill({ json: { path: '.mew/temp/assets/drawing.png', name: 'drawing.png', mimetype: 'image/png' } })
+        return route.fulfill({ json: { path: 'assets/drawing.png', href: '../../assets/drawing.png', name: 'drawing.png', mimetype: 'image/png' } })
       }
-      if (url.pathname === '/api/asset') return route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4////fwAJ+wP9KobjigAAAABJRU5ErkJggg==', 'base64') })
+      if (url.pathname === '/api/raw') return route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4////fwAJ+wP9KobjigAAAABJRU5ErkJggg==', 'base64') })
       if (url.pathname === '/api/rules') return route.fulfill({ json: { violations: [], archived: false } })
       if (url.pathname === '/api/file-access') return route.fulfill({ json: { view: true, edit: true } })
       if (url.pathname === '/api/comments') return route.fulfill({ json: { threads: [] } })
@@ -103,7 +103,7 @@ test('Hotview opens the shared drawing editor and uploads a PNG without agent hi
     assert.match(uploads[0].toString('latin1'), /name="project"\r\n\r\ndocs/)
     assert.deepEqual(historyRequests, [], 'document drawings never require the agent history API')
     await page.waitForTimeout(650)
-    assert.ok(writes.some(value => value.includes('Original body') && value.includes('![drawing](/api/asset?') && value.includes('project=docs')))
+    assert.ok(writes.some(value => value.includes('Original body') && value.includes('![drawing](../../assets/drawing.png)')))
     assert.equal(await editor.evaluate(el => el.ownerDocument.activeElement === el), true)
     assert.deepEqual(errors, [])
     await page.close()

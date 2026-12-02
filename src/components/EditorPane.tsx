@@ -1,6 +1,5 @@
 import { useWorkspaceApi } from '../api/workspace-api-context'
 import { watchChildPageTitle } from '../utils/document-title-preview'
-import { editorImageUrl } from '../utils/editor-image-url.ts'
 import { PanelCloseButton } from './panel-close-button'
 import { LoadingIndicator, observeEditorViewport, useToast } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
@@ -218,7 +217,7 @@ export function EditorPane({
   onTabDrop,
 }: EditorPaneProps) {
   const api = useWorkspaceApi()
-  const { createEditorApi, fetchFile, fetchExternalFile, externalRawUrl, rawUrl, isArchivedPath, fetchComments, fetchMembers, postComment, updateComment, deleteComment, resourceUrl, fetch: requestFetch } = api
+  const { createEditorApi, fetchFile, fetchExternalFile, externalRawUrl, rawUrl, isArchivedPath, fetchComments, fetchMembers, postComment, updateComment, deleteComment, fetch: requestFetch } = api
   useUiLocale()
   const dock = useDock()
   const { t } = useI18n()
@@ -250,15 +249,14 @@ export function EditorPane({
   const canGoBack = !!navigation && navigation.index > 0
   const canGoForward = !!navigation && navigation.index < navigation.entries.length - 1
   const editorApi = useMemo(() => ({
-    ...createEditorApi(project, file.path),
-    resolveImageUrl: (src: string, documentPath: string) => editorImageUrl(src, documentPath, project, workspace, resourceUrl),
+    ...createEditorApi(project, file.path, workspace),
     fetchFile: (path: string) => {
       const target = editorLinkTabPath(project, path, workspace, tabProject)
       if (isExternalTabPath(target)) return fetchExternalFile(externalAbsolutePath(target))
       const file = editorFile(target, tabProject)
       return fetchFile(file.path, file.project)
     },
-  }), [project, file.path, workspace, tabProject, createEditorApi, fetchExternalFile, fetchFile, resourceUrl])
+  }), [project, file.path, workspace, tabProject, createEditorApi, fetchExternalFile, fetchFile])
   const docsRoot = workspace?.docsPath?.replace(/\/$/, '')
   const watchChildTitle = useMemo(() => {
     if (docsRoot === undefined) return undefined
