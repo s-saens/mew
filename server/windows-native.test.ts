@@ -73,12 +73,13 @@ test('Windows psmux persists, accepts terminal input, captures Unicode and attac
   const { createTmuxManager } = await import('../packages/tmux-term/src/server/tmux.ts')
   const pty = await import('node-pty')
   const manager = createTmuxManager({ cwd: os.tmpdir() })
-  let terminal: { kill(): void } | undefined
+  let terminal: { kill(): void; _agent?: { _inSocket?: { destroy?: () => void } } } | undefined
   let exited: { exitCode: number; signal?: number } | undefined
   t.after(async () => {
     await execute(terminalBackend.binary, terminalBackend.controlArgs(['kill-server'])).catch(() => {})
     for (let i = 0; i < 20 && !exited; i++) await new Promise(resolve => setTimeout(resolve, 50))
     if (terminal && !exited) try { terminal.kill() } catch { /* closed */ }
+    try { terminal?._agent?._inSocket?.destroy?.() } catch { /* closed */ }
     if (previous === undefined) delete process.env.MEW_MULTIPLEXER_NAMESPACE; else process.env.MEW_MULTIPLEXER_NAMESPACE = previous
   })
   await manager.create('fixture')
@@ -92,7 +93,7 @@ test('Windows psmux persists, accepts terminal input, captures Unicode and attac
   assert.ok(capture.includes('fixture 한글😀 ready'))
   assert.ok((await manager.list()).some(session => session.name === 'fixture'))
   const attached = pty.spawn(terminalBackend.binary, terminalBackend.controlArgs(['attach-session', '-t', 'fixture']), { cols: 80, rows: 24, cwd: os.tmpdir(), env: process.env as Record<string, string> })
-  terminal = attached
+  terminal = attached as typeof terminal
   let data = ''; attached.onData(chunk => { data += chunk })
   attached.onExit(info => { exited = info })
   for (let i = 0; i < 50 && !data && !exited; i++) await new Promise(resolve => setTimeout(resolve, 100))
@@ -107,20 +108,29 @@ test('Windows psmux persists, accepts terminal input, captures Unicode and attac
 
 test('Windows command runner archives final output, explicit exit, and cancellation', { skip: !enabled, timeout: 45000 }, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-win-runner-'))
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
   const runner = fileURLToPath(new URL('./agent-command-runner.ts', import.meta.url))
   async function run(command: string, cancel = false) {
     const directory = path.join(root, randomUUID()); fs.mkdirSync(directory)
-    fs.writeFileSync(path.join(directory, 'record.json'), JSON.stringify({ command, cwd: root, session: 'fixture-absent', state: 'running' }))
+    fs.writeFileSync(path.join(directory, 'record.json'), JSON.stringify({ command, cwd: directory, session: 'fixture-absent', state: 'running' }))
     const child = spawnHostProcess(process.execPath, [runner, directory], { stdio: ['ignore', 'pipe', 'pipe'] })
-    const exited = once(child, 'close'); child.stdout!.resume(); child.stderr!.resume()
-    t.after(() => { if (child.exitCode === null && child.pid) stopProcessGroup(child.pid) })
+    const exited = once(child, 'close')
+    let stderr = ''
+    child.stdout!.resume()
+    child.stderr!.setEncoding('utf8').on('data', chunk => { stderr = (stderr + chunk).slice(-1000) })
+    t.after(async () => {
+      if (child.exitCode === null && child.pid) {
+        stopProcessGroup(child.pid)
+        await Promise.race([exited.catch(() => {}), new Promise(resolve => setTimeout(resolve, 1500))])
+      }
+    })
     if (cancel) {
       for (let i = 0; i < 100 && !fs.existsSync(path.join(directory, 'started')); i++) await new Promise(resolve => setTimeout(resolve, 50))
-      assert.ok(fs.existsSync(path.join(directory, 'started')))
+      assert.ok(fs.existsSync(path.join(directory, 'started')), `Expected started marker in ${directory}; stderr=${JSON.stringify(stderr)}`)
       fs.writeFileSync(path.join(directory, 'stop'), '')
     }
-    await exited
+    const done = await Promise.race([exited.then(() => true), new Promise<false>(resolve => setTimeout(() => resolve(false), 20_000))])
+    assert.ok(done, `Runner did not exit within 20s (cancel=${cancel}, files=${JSON.stringify(fs.readdirSync(directory))}, stderr=${JSON.stringify(stderr)})`)
     return { record: JSON.parse(fs.readFileSync(path.join(directory, 'record.json'), 'utf8')), output: gunzipSync(fs.readFileSync(path.join(directory, 'output.gz'))).toString('utf8') }
   }
   const result = await run("1..2000 | ForEach-Object { [Console]::WriteLine('한글😀 fixture '+$_) }; [Console]::WriteLine('final fixture'); exit 23")

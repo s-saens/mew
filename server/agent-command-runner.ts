@@ -138,12 +138,19 @@ export async function runAgentCommand(directory: string): Promise<void> {
       // The wrapper may exit on TERM before a child that ignores it. Do not leave that group behind.
       stopProcessGroup(terminal.pid, 'SIGKILL')
     }
+    // node-pty's Windows ConPTY cleanup destroys outSocket but leaves _inSocket referenced.
+    if (terminal) {
+      const agent = (terminal as { _agent?: { _inSocket?: { destroy?: () => void } } })._agent
+      try { agent?._inSocket?.destroy?.() } catch { /* closed */ }
+    }
     clearInterval(stopTimer)
     clearTimeout(forceStop)
+    process.off('SIGTERM', interrupt)
+    process.off('SIGHUP', interrupt)
+    process.off('SIGWINCH', resize)
     process.stdin.off('data', input)
     process.stdin.pause()
     if (process.stdin.isTTY) process.stdin.setRawMode(false)
-    process.off('SIGWINCH', resize)
     try {
       if (!archiveBytes && !archiveError) fs.writeSync(archiveFd, gzipSync(''))
       fs.closeSync(archiveFd)
@@ -165,10 +172,26 @@ export async function runAgentCommand(directory: string): Promise<void> {
     record.finishedAt = Date.now()
     writeFileAtomic(recordFile, JSON.stringify(record))
     // Explicit cleanup also works when the user's tmux config has remain-on-exit enabled.
-    await exec(terminalBackend.binary, terminalBackend.controlArgs(['kill-session', '-t', record.session])).catch(() => {})
+    await exec(terminalBackend.binary, terminalBackend.controlArgs(['kill-session', '-t', record.session]), { windowsHide: true, timeout: 3_000 }).catch(() => {})
   }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  runAgentCommand(process.argv[2]).catch(error => { console.error(error); process.exitCode = 1 })
+  const flush = () => new Promise<void>(resolve => {
+    if (process.stdout.destroyed || !process.stdout.writable) { resolve(); return }
+    process.stdout.write('', () => resolve())
+  })
+  runAgentCommand(process.argv[2]).then(
+    async () => {
+      process.exitCode = 0
+      await flush()
+      if (process.platform === 'win32') process.exit(0)
+    },
+    async error => {
+      console.error(error)
+      process.exitCode = 1
+      await flush()
+      if (process.platform === 'win32') process.exit(1)
+    },
+  )
 }
