@@ -209,18 +209,45 @@ jobs:
             tmux -V
           '
           tmp_dir="$(mktemp -d)"
-          trap 'docker rm -f mew-smoke-live >/dev/null 2>&1 || true; rm -rf "$tmp_dir"' EXIT
-          mkdir -p "$tmp_dir/data" "$tmp_dir/workspace"
-          chmod 777 "$tmp_dir/data" "$tmp_dir/workspace"
+          cleanup() {
+            docker rm -f mew-smoke-live mew-smoke-bind >/dev/null 2>&1 || true
+            docker volume rm -f mew-smoke-data >/dev/null 2>&1 || true
+            rm -rf "$tmp_dir"
+          }
+          trap cleanup EXIT
+          wait_for_live() {
+            name="$1"
+            port="$2"
+            for _ in $(seq 1 30); do
+              if curl -fsS --head "http://127.0.0.1:${port}/" >/dev/null 2>&1; then
+                return 0
+              fi
+              if [ "$(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null || echo false)" != "true" ]; then
+                echo "Container $name exited unexpectedly:" >&2
+                docker logs "$name" >&2 || true
+                return 1
+              fi
+              sleep 1
+            done
+            echo "Timed out waiting for container $name on port $port:" >&2
+            docker logs "$name" >&2 || true
+            return 1
+          }
+          docker volume create mew-smoke-data >/dev/null
+          mkdir -p "$tmp_dir/workspace-vol" "$tmp_dir/data" "$tmp_dir/workspace-bind"
+          chmod 700 "$tmp_dir/data"
           docker run -d --name mew-smoke-live -p 127.0.0.1:15000:5000 \
-            -v "$tmp_dir/data:/data" -v "$tmp_dir/workspace:/workspace" \
+            -v mew-smoke-data:/data -v "$tmp_dir/workspace-vol:/workspace" \
             mew-smoke:test
-          for _ in $(seq 1 30); do
-            if curl -fsS --head http://127.0.0.1:15000/ >/dev/null 2>&1; then break; fi
-            sleep 1
-          done
-          curl -fsS --head http://127.0.0.1:15000/ >/dev/null
+          wait_for_live mew-smoke-live 15000
           docker logs mew-smoke-live | grep -F '#setup='
+          docker rm -f mew-smoke-live >/dev/null 2>&1 || true
+          docker volume rm -f mew-smoke-data >/dev/null 2>&1 || true
+          docker run -d --name mew-smoke-bind --user "$(id -u):$(id -g)" -p 127.0.0.1:15001:5000 \
+            -v "$tmp_dir/data:/data" -v "$tmp_dir/workspace-bind:/workspace" \
+            mew-smoke:test
+          wait_for_live mew-smoke-bind 15001
+          docker logs mew-smoke-bind | grep -F '#setup='
       - name: Resolve GHCR image tags
         id: tags
         env:

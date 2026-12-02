@@ -22,10 +22,11 @@ test('Dockerfile defines non-root multi-arch release and source targets with exp
 
 test('docker-entrypoint.sh checks /data writability, persists XDG/HOME under /data, and prints first-owner setup links', async () => {
   const entrypoint = await fs.readFile(path.join(root, 'docker-entrypoint.sh'), 'utf8')
-  assert.match(entrypoint, /\[ ! -w "\$DATA_DIR" \]/)
+  assert.match(entrypoint, /\[ ! -w "\$DATA_DIR" \] \|\| ! chmod 700 "\$DATA_DIR"/)
   assert.match(entrypoint, /XDG_CONFIG_HOME/)
   assert.match(entrypoint, /git config --global --add safe\.directory '\*'/)
-  assert.match(entrypoint, /node \/app\/server\/usersCli\.js setup --json/)
+  assert.match(entrypoint, /node \/app\/server\/usersCli\.js setup --json\)"/)
+  assert.doesNotMatch(entrypoint, /usersCli\.js setup --json 2>\/dev\/null \|\| true/)
   assert.match(entrypoint, /#setup=\$\{SETUP_TOKEN\}/)
   assert.match(entrypoint, /exec "\$@"/)
 })
@@ -53,4 +54,8 @@ test('cli-release.yml builds, smoke-tests, and publishes multi-arch GHCR contain
   assert.match(workflow, /mew-runtime-linux-x64\.tar\.gz\.sha256/)
   assert.match(workflow, /mew-runtime-linux-arm64\.tar\.gz\.sha256/)
   assert.match(workflow, /Smoke-test container startup/)
+  assert.doesNotMatch(workflow, /chmod 777/)
+  assert.match(workflow, /mew-smoke-data:\/data/)
+  assert.match(workflow, /--user "\$\(id -u\):\$\(id -g\)"/)
+  assert.match(workflow, /docker logs "\$name"/)
 })

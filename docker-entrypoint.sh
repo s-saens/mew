@@ -3,8 +3,8 @@ set -eu
 
 DATA_DIR="${MEW_DATA_DIR:-/data}"
 
-if [ ! -w "$DATA_DIR" ]; then
-  echo "[mew] ${DATA_DIR} is not writable by uid $(id -u)." >&2
+if [ ! -w "$DATA_DIR" ] || ! chmod 700 "$DATA_DIR" 2>/dev/null; then
+  echo "[mew] ${DATA_DIR} must be writable and owned by uid $(id -u) (0700 permissions)." >&2
   echo "[mew] Fix on the host: chown -R 1000:1000 ./data (or match your --user UID:GID)" >&2
   exit 1
 fi
@@ -30,9 +30,9 @@ fi
 
 # On a fresh installation, arm the single-use first-owner setup token and print the link.
 if [ "${1:-}" = "node" ] && [ "${2:-}" = "/app/server/serve.js" ] && [ -f "/app/server/usersCli.js" ]; then
-  SETUP_JSON="$(node /app/server/usersCli.js setup --json 2>/dev/null || true)"
+  SETUP_JSON="$(node /app/server/usersCli.js setup --json)"
   if [ -n "$SETUP_JSON" ]; then
-    SETUP_TOKEN="$(printf '%s' "$SETUP_JSON" | node -e "const d = JSON.parse(require('node:fs').readFileSync(0, 'utf8')); if (d.setupRequired && d.token) process.stdout.write(d.token);" 2>/dev/null || true)"
+    SETUP_TOKEN="$(printf '%s' "$SETUP_JSON" | node -e "const d = JSON.parse(require('node:fs').readFileSync(0, 'utf8')); if (d.setupRequired && d.token) process.stdout.write(d.token);")"
     if [ -n "$SETUP_TOKEN" ]; then
       BASE_URL="${MEW_PUBLIC_URL:-http://127.0.0.1:${MEW_TEAM_PORT:-5000}}"
       echo "[mew] First-time administrator setup required."
