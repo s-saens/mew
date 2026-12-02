@@ -4,11 +4,11 @@ parent: "mew-git"
 title: "Current project Git operations panel"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-01"
+updated: "2026-12-02"
 status_hash: "ad2d450aae96362a9d082f3989ccd04643632b17559700c16044ef32ca54d690"
 files: ["src/components/GitWorkbench.tsx", "src/components/git-workbench-tabs.tsx", "src/components/git-commit-composer.tsx", "src/utils/git-graph.ts", "src/utils/git-graph-branches.ts", "src/components/git-diff-editor.tsx", "src/components/git-changes-menu.tsx", "src/utils/git-diff-tabs.ts", "src/components/git-branch-picker.tsx", "src/components/git-panel.tsx", "src/components/github-account.tsx", "server/github-auth.ts", "server/github-auth-routes.ts", "src/components/git-ai-commit-dialog.tsx", "server/gitWorkbench.ts", "server/git-ai-commit.ts", "server/git-commit-analysis.ts", "server/git-commit-packets.ts", "server/git-diff-codec.ts", "server/git-change-intent.ts", "server/git-change-intent-cli.ts", "server/git-ai-commit-runner.ts", "server/git-ai-commit-routes.ts"]
 commits: []
-description: "The current project's Commit history and Current changes tabs, persistent commit composer, detail and diff navigation, branch and worktree operations, and Pull/Push. Defines selected-file commits and discard, plus AI work-unit analysis, review, and JSON recovery."
+description: "The current project's Commit history and Current changes tabs, full-width tab and search layout, persistent commit composer, detail and diff navigation, branch and worktree operations, and Pull/Push. Defines selected-file commits and discard, plus AI work-unit analysis, review, and JSON recovery."
 상위파일:
   - "MOC.md"
   - "_git-history.md"
@@ -30,6 +30,8 @@ description: "The current project's Commit history and Current changes tabs, per
 - The Git panel opens on **Commit history** by default. Choose **Current changes** to review and select changed files. Each tab keeps its own search and scroll position when you switch, and both tabs share file selection and the manual commit draft.
 - Hovering over graph lines or dots shows the associated actual branch names in the shared tooltip; clicking or pressing Enter/Space switches branches. If multiple branches overlap, a menu opens to select by name. Selecting the current branch performs no additional Git operations; tags, deleted branches, and lines without an associated ref have no switch action. Clicking a commit title retains the existing detail view.
 - The log retains its current HEAD scope and passes the full ref, name, type, and hash of local and remote branches pointing to the same hash for each commit through `branches`. `repositoryBranches` also includes ref hashes. The graph associates names along first-parent paths and uses the corresponding parent paths for merge lines, preventing column reuse or search from incorrectly associating another branch. Switching uses the existing branch API; for a branch in another worktree, it switches only the working root of the same project. On failure, the error, current branch, and uncommitted changes are preserved.
+
+The two tabs split the available panel width equally. In Commit history, the search field fills the space left by any repository status indicators.
 
 #### Search and selection
 
@@ -271,6 +273,8 @@ The form uses the `surface-deep` background, `surface` fields, and an icon-only 
 - 2026-10-04: Chromium regression tests verified selection of rows skipped during checkbox touch dragging, state retention when revisiting rows, selection retention after dragging ends, and existing single-click behavior. Type checks, targeted lint, and document link checks passed. No build or server restart was performed.
 
 - 2026-10-04: Chromium verified downward/upward automatic scrolling while holding a touch drag at the edge, selection of newly revealed rows, and scrolling stopping on release or cancellation.
+
+- 2026-12-02: Chromium verified that the tabs divide the row equally and the Commit history search stretches to the row padding at 1440px and 390px viewport widths. The commit search unit tests and local build passed. Targeted lint reported seven existing warnings. Documentation metadata passed, and the repository link check reported 37 existing missing targets. Verification used local fixtures and a local build.
 
 <!-- mew:validation:end -->
 

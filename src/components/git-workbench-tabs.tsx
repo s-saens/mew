@@ -22,7 +22,7 @@ export function GitWorkbenchTabs({ active, onChange, changesCount, changesTabRef
 
   return <>
     <div className="flex shrink-0 items-center border-b border-edge px-2 py-1.5 @min-[400px]:px-3">
-      <div role="tablist" aria-label="Git" className="grid w-full grid-cols-2 gap-0.5 rounded-lg border border-edge bg-surface-deep/60 p-0.5 @min-[400px]:w-auto">
+      <div role="tablist" aria-label="Git" className="grid w-full grid-cols-2 gap-0.5 rounded-lg border border-edge bg-surface-deep/60 p-0.5">
         {tabs.map(({ key, label, Icon }, index) => (
           <button key={key} ref={key === 'changes' ? changesTabRef : undefined} type="button" role="tab"
             id={`${id}-${key}-tab`} aria-controls={`${id}-${key}`} aria-selected={active === key} tabIndex={active === key ? 0 : -1}

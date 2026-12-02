@@ -241,6 +241,17 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     ], 'pass-through and merging edges are drawn once with continuous boundaries')
     const historyHeader = historyRegion.locator(':scope > div').first()
     const historySearch = historyHeader.getByRole('searchbox', { name: '커밋 기록 검색', exact: true })
+    const viewTabs = historyTab.locator('..')
+    const assertFillsRow = async (control: Locator, row: Locator, name: string) => {
+      const controlBox = await bounds(control)
+      const rowBox = await bounds(row)
+      const [leftPadding, rightPadding] = await row.evaluate(el => {
+        const style = el.ownerDocument.defaultView!.getComputedStyle(el)
+        return [parseFloat(style.paddingLeft), parseFloat(style.paddingRight)]
+      })
+      assert.ok(Math.abs(controlBox.x - rowBox.x - leftPadding) < 1, `${name} starts at the left padding`)
+      assert.ok(Math.abs(rowBox.x + rowBox.width - controlBox.x - controlBox.width - rightPadding) < 1, `${name} fills the row to the right padding`)
+    }
     await historySearch.fill('패널 작업 ?')
     assert.equal(await history.locator('[data-git-commit]').count(), 9)
     assert.equal(await history.locator('svg path').count(), 0, 'filtered history does not draw misleading connections')
@@ -261,6 +272,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.ok(await history.locator('svg path').count() > 0)
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 })
+      await assertFillsRow(viewTabs, viewTabs.locator('..'), 'Git tabs')
+      assert.ok(Math.abs((await bounds(historyTab)).width - (await bounds(changesTab)).width) < 1, 'both tabs share the available width equally')
+      await assertFillsRow(historySearch.locator('..'), historyHeader, 'commit search')
       await historySearch.fill('*작업*')
       const searchBox = await bounds(historySearch)
       const historyHeaderBox = await bounds(historyHeader)

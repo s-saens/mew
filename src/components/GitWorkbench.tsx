@@ -622,7 +622,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
             onChange={switchTab} changesCount={workingTree.files.length} changesTabRef={changesTabRef} loading={loading}
             history={<>
               <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-edge px-2 text-[11px] @min-[400px]:px-3">
-                <HoverTipLayer className="flex h-7 min-w-0 max-w-80 flex-1 items-center gap-1 rounded border border-edge bg-surface-deep px-1.5 text-ink-muted focus-within:border-accent focus-within:ring-1 focus-within:ring-accent/20">
+                <HoverTipLayer className="flex h-7 min-w-0 flex-1 items-center gap-1 rounded border border-edge bg-surface-deep px-1.5 text-ink-muted focus-within:border-accent focus-within:ring-1 focus-within:ring-accent/20">
                   <Search width={12} height={12} aria-hidden="true" className="hidden shrink-0 @min-[400px]:block" />
                   <input ref={historySearchRef} type="text" role="searchbox" value={historyQuery} onChange={event => setHistoryQuery(event.target.value)}
                     onKeyDown={event => {
