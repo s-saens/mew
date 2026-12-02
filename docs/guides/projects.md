@@ -235,7 +235,7 @@ Open **Git** in the dock or use `Ctrl/Cmd+G`, then record changes in the followi
 3. In **Current changes**, enter a title and optional description below the file list. Choose **Send** or press Enter in the title field. Complete [GitHub login](#github-login) if prompted.
 4. Check the new commit in **Commit history**. To send it to the remote repository, run **Push** separately.
 
-If changes from multiple tasks are mixed together, use **AI Auto Commit** via the robot icon to split the selected files into commits by task. Autosave only saves files and is separate from Git commits and Push.
+If changes from multiple tasks are mixed together, choose **AI Auto Commit** (the robot button to the right of **Send**) to group the selected files into commits by task. Autosave only saves files and is separate from Git commits and Push.
 
 Diffs appear in read-only editor tabs. On mobile, browser Back dismisses open popups first, then returns from a diff to **Current changes** or the commit detail that opened it. Use the Back button in commit details to return to **Commit history**.
 

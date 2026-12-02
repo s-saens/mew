@@ -4,7 +4,7 @@ import { HoverTipLayer } from '@mew/ui'
 import { useUiLocale } from '@mew/ui/i18n'
 import { uiText } from '@mew/ui/i18n-core'
 
-export function GitCommitComposer({ title, description, selectedCount, busy, committing, onTitleChange, onDescriptionChange, onSubmit }: {
+export function GitCommitComposer({ title, description, selectedCount, busy, committing, onTitleChange, onDescriptionChange, onSubmit, onOpenAiCommit }: {
   title: string
   description: string
   selectedCount: number
@@ -13,6 +13,7 @@ export function GitCommitComposer({ title, description, selectedCount, busy, com
   onTitleChange: (value: string) => void
   onDescriptionChange: (value: string) => void
   onSubmit: () => void
+  onOpenAiCommit: () => void
 }) {
   useUiLocale()
   const form = useRef<HTMLFormElement>(null)
@@ -44,6 +45,7 @@ export function GitCommitComposer({ title, description, selectedCount, busy, com
   }
 
   const sendLabel = committing ? uiText('커밋 중…') : uiText('전송')
+  const aiLabel = uiText('AI 자동 커밋')
   return <form ref={form} aria-label={uiText('커밋 작성')} className="mew-panel-surface relative shrink-0 border-t border-edge bg-surface-deep"
     style={{ height: visibleHeight }} onSubmit={event => { event.preventDefault(); onSubmit() }}>
     <div role="separator" tabIndex={0} aria-label={uiText('입력창 높이 조절')} aria-orientation="horizontal"
@@ -78,6 +80,14 @@ export function GitCommitComposer({ title, description, selectedCount, busy, com
         <button type="submit" disabled={busy || !title.trim() || selectedCount === 0} aria-label={sendLabel} data-tip={sendLabel}
           className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md bg-accent text-ink-on-accent hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-40">
           <SendDiagonal width={15} height={15} aria-hidden="true" />
+        </button>
+        <button type="button" disabled={busy} onClick={onOpenAiCommit} aria-label={aiLabel} data-tip={aiLabel}
+          className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-40">
+          <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 3v4M3 12v5m18-5v5" />
+            <rect x="5" y="7" width="14" height="14" rx="3" />
+            <path d="M9 12v2m6-2v2m-6 3h6" />
+          </svg>
         </button>
       </HoverTipLayer>
       <textarea value={description} disabled={busy} onChange={event => onDescriptionChange(event.target.value)} maxLength={20000}

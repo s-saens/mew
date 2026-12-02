@@ -702,13 +702,6 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
                   <button type="button" onClick={() => void discard()} disabled={busy || selectedFiles.size === 0} aria-label={uiText('선택한 변경사항 취소')} data-tip={uiText('선택한 변경사항 취소')} className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-danger focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-40">
                     <Undo width={14} height={14} aria-hidden="true" />
                   </button>
-                  <button type="button" disabled={busy} onClick={() => setAiOpen(true)} aria-label={uiText("AI 자동 커밋")} data-tip={uiText("AI 자동 커밋")} className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-40">
-                    <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M12 3v4M3 12v5m18-5v5" />
-                      <rect x="5" y="7" width="14" height="14" rx="3" />
-                      <path d="M9 12v2m6-2v2m-6 3h6" />
-                    </svg>
-                  </button>
                 </HoverTipLayer>
               </div>
               <div className="flex min-h-0 flex-1 flex-col">
@@ -719,7 +712,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
                 </div>
                 <GitCommitComposer title={commitTitle} description={commitDescription} selectedCount={selectedFiles.size}
                   busy={busy} committing={committing} onTitleChange={setCommitTitle} onDescriptionChange={setCommitDescription}
-                  onSubmit={() => { void commit() }} />
+                  onSubmit={() => { void commit() }} onOpenAiCommit={() => setAiOpen(true)} />
               </div>
             </>} />
         )}

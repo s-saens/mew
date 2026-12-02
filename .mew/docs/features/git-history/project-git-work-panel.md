@@ -8,7 +8,7 @@ updated: "2026-12-02"
 status_hash: "ad2d450aae96362a9d082f3989ccd04643632b17559700c16044ef32ca54d690"
 files: ["src/components/GitWorkbench.tsx", "src/components/git-workbench-tabs.tsx", "src/components/git-commit-composer.tsx", "src/utils/git-graph.ts", "src/utils/git-graph-branches.ts", "src/components/git-diff-editor.tsx", "src/components/git-changes-menu.tsx", "src/utils/git-diff-tabs.ts", "src/components/git-branch-picker.tsx", "src/components/git-panel.tsx", "src/components/github-account.tsx", "server/github-auth.ts", "server/github-auth-routes.ts", "src/components/git-ai-commit-dialog.tsx", "server/gitWorkbench.ts", "server/git-ai-commit.ts", "server/git-commit-analysis.ts", "server/git-commit-packets.ts", "server/git-diff-codec.ts", "server/git-change-intent.ts", "server/git-change-intent-cli.ts", "server/git-ai-commit-runner.ts", "server/git-ai-commit-routes.ts"]
 commits: []
-description: "The current project's Commit history and Current changes tabs, full-width tab and search layout, persistent commit composer in Current changes, detail and diff navigation, branch and worktree operations, and Pull/Push. Defines selected-file commits and discard, plus AI work-unit analysis, review, and JSON recovery."
+description: "The current project's Commit history and Current changes tabs, full-width tab and search layout, manual and AI commit controls in Current changes, detail and diff navigation, branch and worktree operations, and Pull/Push. Defines selected-file commits and discard, plus AI work-unit analysis, review, and JSON recovery."
 상위파일:
   - "MOC.md"
   - "_git-history.md"
@@ -36,7 +36,7 @@ The two tabs split the available panel width equally. In Commit history, the sea
 #### Search and selection
 
 - Changes search instantly filters paths case-insensitively. Plain input matches substrings; `*` matches 0 or more characters, including separators, and `?` one character. Wildcards match a whole relative path or filename. Search renamed files by both current and previous paths. Examples: `*.tsx`, `src/*`, `file-?.ts`.
-- The Current changes toolbar includes select-all, a selected/total file count, search, Discard, and AI Auto Commit. The search field uses a theme-colored focus border. Narrow panels leave room for typing by hiding the search icon and result count. X or Esc clears the search, and a separate empty state indicates that no paths match.
+- The Current changes toolbar includes select-all, a selected/total file count, search, and Discard. The search field uses a theme-colored focus border. Narrow panels leave room for typing by hiding the search icon and result count. X or Esc clears the search, and a separate empty state indicates that no paths match.
 - Search preserves existing selections and the commit draft. Select/deselect all and drag selection apply only to visible search results, preserving selections of hidden files. The header's selection count, commit, AI commit, and discard changes actions use the existing full selection, including hidden selections. Search persists through round trips to diffs, automatic refreshes, and closing/reopening the panel, and resets when switching projects or repositories.
 - Commit History has the same header search field and controls: count, X/Esc clear, and empty-results state. Search only loaded commits' titles, authors, full hashes, and branch/tag refs, case-insensitively. Plain input matches substrings; `*` means 0 or more characters and `?` one Unicode character, matching a whole field. Examples: `*검색*`, `abc*`, `패널 작업 ?`.
 - Retain original graph positions/colors/dots but hide connecting lines during search, avoiding relationships across omitted commits. Preserve the query through details/diffs, refresh, and reopening; reset on project/repository changes. Keep it independent of Changes search, selections, and drafts; never search the server's full history.
@@ -55,10 +55,10 @@ The two tabs split the available panel width equally. In Commit history, the sea
 - The diff header displays the filename in small text, and its document icon opens the current file in a separate editor tab. The open button is disabled for deleted files.
 - Opening a diff on mobile brings the editor to the front. Browser Back dismisses any open popup first, then restores the Current changes tab or commit detail that opened the diff. The Back button in commit details returns to Commit history, including after switching away from Git and reopening it.
 - On the initial load, only uncommitted changed files whose current contents match the save record for the current IP are selected by default.
-- Put Discard Selected Changes beside AI Auto Commit on Current changes. Disable Discard when the selection is empty or an operation is in progress. The confirmation lists target files and warns that new files will be deleted and the action cannot be undone. After confirmation, restore selected staged and unstaged changes to HEAD and delete selected new files. Preserve unselected changes and the commit draft.
+- Place Discard Selected Changes beside the file search field in Current changes. Disable Discard when the selection is empty or an operation is in progress. The confirmation lists target files and warns that new files will be deleted and the action cannot be undone. After confirmation, restore selected staged and unstaged changes to HEAD and delete selected new files. Preserve unselected changes and the commit draft.
 #### Commit and branch actions
 
-- Show the commit title and optional description at the bottom of Current changes. Send or Enter in the title field submits a manual commit of the checked files. Use the robot icon in Current changes to start AI Auto Commit.
+- Show the commit title and optional description at the bottom of Current changes. Send or Enter in the title field submits a manual commit of the checked files. The robot button immediately to the right of Send opens AI Auto Commit, even when the manual title is empty.
 - When a touch or mouse drag starts in the file checkbox area, select every item crossed if the starting item is unselected, or deselect them all if it is already selected. Crossing the same item again preserves its state; a single tap, click, or keyboard action toggles selection.
 - While dragging checkboxes, hovering near the top or bottom edge of the changes list scrolls automatically and continues selecting or deselecting newly revealed items. Releasing or canceling stops scrolling.
 - While the panel is visible, automatically refresh commit history, branch information, the uncommitted changes list, and open working-tree diffs when external edits or Git operations change them.
@@ -129,7 +129,7 @@ Clamp to mobile viewport bounds and ellipsize long names. Share hamburger backgr
 - The author field in commit history occupies only the width of the name, with a maximum width and ellipsis applied only to long names. The row's right padding is 8px.
 - Changed-file status marks (M, A, D, etc.) use the character width plus 4px padding on each side, without a fixed width. Reduce the gap between the checkbox and mark to 10px in the main list and 14px in the detail list, approximately 2/3 of the previous spacing.
 
-- Use one compact toolbar in Current changes. Place Discard and AI Auto Commit to the right of search. Both use icon buttons with translated accessible names and shared tooltips. Commit subjects use 13px text and metadata uses 12px text.
+- Use one compact toolbar in Current changes. The Discard icon button has a translated accessible name and uses the shared tooltip. Commit subjects use 13px text and metadata uses 12px text.
 - In a 36px top bar matching other panel tab bars, display the branch selector on the left and operation, account, and close buttons on the right, with the shared drag handle on desktop. Do not display a fixed Git icon or title.
 - Keep the top bar visible in detail, diff, loading, and no-repository states, with the body starting below it.
 - Provide the GitHub login button and connected account information to the left of the close button in the panel header, and do not provide child repository selection.
@@ -148,7 +148,7 @@ Clamp to mobile viewport bounds and ellipsize long names. Share hamburger backgr
 | Success | Clear the draft and keep the form visible |
 | Failure or canceled login | Keep the draft available for retry |
 
-The form uses the `surface-deep` background, `surface` fields, and an icon-only Send button with a translated accessible name and shared tooltip.
+The form uses the `surface-deep` background, `surface` fields, and two 32px icon buttons beside the title. Send and AI Auto Commit each have a translated accessible name and use the shared tooltip.
 
 - The Current changes toolbar shows selected files out of the total between the Select All checkbox and search field.
 - Display commit time using only the largest applicable unit among minutes, hours, and days.
@@ -198,6 +198,8 @@ The form uses the `surface-deep` background, `surface` fields, and an icon-only 
 - 2026-10-06: A total of 13 server, translation, permission, and Git panel Chromium checks passed. Verified preservation of staged changes outside the selection; reverting deletions, renames, new files, and changes before the first commit; rejection of invalid paths, folders, and unselected original paths; workspace and permission blocking; no requests before confirmation; cancellation; Esc; selection retention after failure; and list refresh after success. Desktop/mobile confirmation dialog captures, type checks, targeted lint, UI detector, and document boundary/link checks also passed.
 ## Verification
 
+- 2026-12-02: Moved AI Auto Commit to the right of Send in Current changes. Local Chromium tests verified both buttons fit on the title row at 1440px, 390px, and 320px and that opening AI Auto Commit preserves the manual draft. The build and targeted lint passed with warnings. Wiki descriptions passed, and the link check reported the same 37 existing errors.
+
 - 2026-12-02: Moved the manual composer to Current changes so users can select files and commit in the same tab. The Git panel and AI commit Chromium suites verified layout, draft and selection retention, and submission by Send or Enter. A 320px capture confirmed the changed-file list scrolls above the form and history uses the full tab height. The local build and targeted lint passed with warnings. Documentation checks reported the same 37 existing link errors.
 
 - 2026-12-02: Replaced the Changes drawer with Commit history and Current changes tabs and kept the manual commit form at the bottom of history. Two Chromium suites verified keyboard tab switching, independent scroll and search, draft and selection preservation, resizing, commit submission, and diff navigation. Reviewed desktop and 320px and 390px mobile captures in light and dark themes. The local build, targeted lint, and 21 related Git, history, and translation checks passed. Documentation validation reported the same 37 missing links as before. The UI literal scan reported the same 525 untranslated entries as before.
@@ -216,7 +218,7 @@ The form uses the `surface-deep` background, `surface` fields, and an icon-only 
 
 - 2026-10-05: Existing Git panel and AI commit regression tests in isolated Chromium verified that commit fields are hidden by default, the two icons are placed in the changes bar, the title receives focus automatically, the top button and Enter perform manual commits, fields hide after success, AI commits do not open the fields, and drafts are preserved. Desktop/mobile light/dark theme captures, TypeScript, targeted lint, 3 shared UI translation checks, and document boundary/link checks also passed. No build or server restart was performed.
 
-- Check that the title and description stay visible below the changed files before and after a successful submission. Verify that Send stays beside the title and is disabled for an empty title, an empty selection, or an in-progress commit. Current changes provides the robot icon for AI Auto Commit. On desktop and narrow mobile layouts, verify field colors, focus, resizing, and draft preservation in light and dark themes.
+- Check that the title and description stay visible below the changed files before and after a successful submission. Verify that Send stays beside the title and is disabled for an empty title, an empty selection, or an in-progress commit. Verify that the robot button beside Send opens AI Auto Commit and preserves the manual draft. On desktop and narrow mobile layouts, verify field colors, focus, resizing, and draft preservation in light and dark themes.
 
 - On mobile, deselect all files, then drag up and down starting from a checkbox to verify that files passed over are selected, starting from a checked file deselects them, and revisiting files does not change their state. Also check single-tap and Space toggling and touch scrolling from filenames.
 

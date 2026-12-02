@@ -192,6 +192,18 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     const title = composer.getByLabel('커밋 제목', { exact: true })
     const description = composer.getByLabel('커밋 설명', { exact: true })
     const sendButton = composer.getByRole('button', { name: '전송', exact: true })
+    const aiButton = composer.getByRole('button', { name: 'AI 자동 커밋', exact: true })
+    const assertComposerActions = async () => {
+      const [field, send, ai, form] = await Promise.all([bounds(title), bounds(sendButton), bounds(aiButton), bounds(composer)])
+      assert.ok(field.width > 0 && field.x + field.width <= send.x && send.x + send.width <= ai.x, 'title, Send and AI commit appear in order without overlap')
+      assert.ok(ai.x + ai.width <= form.x + form.width, 'AI commit stays inside the composer')
+      for (const box of [send, ai]) {
+        assert.equal(box.width, 32)
+        assert.equal(box.height, 32)
+        assert.equal(box.y, field.y, 'both commit actions align with the title')
+        assert.equal(box.height, field.height)
+      }
+    }
     const showHistory = async () => { await historyTab.click(); await historyRegion.waitFor() }
     const showChanges = async () => { await changesTab.click(); await changesRegion.waitFor() }
     await historyRegion.waitFor()
@@ -301,10 +313,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.equal(await sendButton.isDisabled(), true, 'empty title cannot be sent')
     assert.equal(await sendButton.textContent(), '', 'send uses an icon without text')
     assert.equal(await composer.getByRole('button', { name: '닫기', exact: true }).count(), 0)
-    const titleBox = await bounds(title)
-    const sendBox = await bounds(sendButton)
-    assert.ok(sendBox.x >= titleBox.x + titleBox.width, 'send sits to the right of the title')
-    assert.equal(sendBox.height, titleBox.height)
+    assert.equal(await aiButton.getAttribute('type'), 'button', 'opening AI commit cannot submit the manual form')
+    assert.equal(await aiButton.isEnabled(), true, 'AI commit is available with an empty manual title')
+    await assertComposerActions()
     const composerBox = await bounds(composer)
     const fileListBox = await bounds(changes)
     assert.ok(fileListBox.y + fileListBox.height <= composerBox.y, 'composer sits below the changed files')
@@ -319,16 +330,15 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     const changesHeader = changesRegion.locator(':scope > div').first()
     assert.equal(await changesHeader.getByRole('button', { name: '새로고침', exact: true }).count(), 0)
     const discardButton = changesRegion.getByRole('button', { name: '선택한 변경사항 취소', exact: true })
-    const aiButton = changesRegion.getByRole('button', { name: 'AI 자동 커밋', exact: true })
     const changeSearch = changesRegion.getByRole('searchbox', { name: '변경 파일 검색', exact: true })
     const selectVisible = changesRegion.getByRole('checkbox', { name: '변경 파일 전체 선택', exact: true })
     const selectedCount = () => changesRegion.getByRole('status', { name: /개 선택/ }).textContent()
     const assertChangesToolbar = async (width: number) => {
-      const [search, discard, ai] = await Promise.all([bounds(changeSearch), bounds(discardButton), bounds(aiButton)])
+      const [search, discard] = await Promise.all([bounds(changeSearch), bounds(discardButton)])
       assert.ok(search.width >= 24, 'search remains usable with the clear button visible')
-      assert.ok(search.x + search.width <= discard.x && discard.x + discard.width <= ai.x && ai.x + ai.width <= width, 'search and actions stay ordered without overlap')
-      assert.ok([discard, ai].every(box => Math.abs((box.y + box.height / 2) - (search.y + search.height / 2)) <= 2), 'search and actions share a toolbar row')
-      assert.ok([discard, ai].every(box => box.width >= 28 && box.height >= 28), 'icon actions leave a usable hit target')
+      assert.ok(search.x + search.width <= discard.x && discard.x + discard.width <= width, 'Discard fits beside the file search')
+      assert.ok(Math.abs((discard.y + discard.height / 2) - (search.y + search.height / 2)) <= 2, 'Discard aligns with the search field')
+      assert.ok(discard.width >= 28 && discard.height >= 28, 'Discard leaves a usable hit target')
     }
     await assertChangesToolbar(1440)
     const buttonStyles = await Promise.all([discardButton, aiButton].map(button =>
@@ -338,9 +348,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         return { borderWidth: style.borderTopWidth, backgroundColor: style.backgroundColor, color: style.color, iconWidth: svg?.getAttribute('width'), iconHeight: svg?.getAttribute('height') }
       })))
     for (const style of buttonStyles) {
-      assert.equal(style.borderWidth, '0px', 'changes toolbar buttons have no border')
-      assert.equal(style.backgroundColor, 'rgba(0, 0, 0, 0)', 'changes toolbar buttons use transparent background at rest')
-      assert.equal(style.color, buttonStyles[0].color, 'changes toolbar buttons share the resting icon color')
+      assert.equal(style.borderWidth, '0px', 'secondary actions have no border')
+      assert.equal(style.backgroundColor, 'rgba(0, 0, 0, 0)', 'secondary actions use a transparent background at rest')
+      assert.equal(style.color, buttonStyles[0].color, 'secondary actions share the resting icon color')
       assert.equal(style.iconWidth, '14')
       assert.equal(style.iconHeight, '14')
     }
@@ -420,6 +430,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await page.setViewportSize({ width: 320, height: 720 })
     await changeSearch.fill('*.tsx')
     await assertChangesToolbar(320)
+    await assertComposerActions()
     const [mobileHistoryTab, mobileChangesTab] = await Promise.all([bounds(historyTab), bounds(changesTab)])
     assert.ok(mobileHistoryTab.x >= 0 && mobileHistoryTab.x + mobileHistoryTab.width <= mobileChangesTab.x)
     assert.ok(mobileChangesTab.x + mobileChangesTab.width <= 320, 'both view tabs fit a narrow viewport')
@@ -699,9 +710,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     const mobileHeader = await bounds(header())
     const mobileBody = await bounds(page.locator('[data-dock-body="git"]'))
     assert.equal(mobileBody.y, mobileHeader.y + mobileHeader.height, 'mobile body does not cover the header')
-    const mobileTitle = await bounds(page.getByLabel('커밋 제목', { exact: true }))
-    const mobileSend = await bounds(sendButton)
-    assert.ok(mobileSend.x >= mobileTitle.x + mobileTitle.width && mobileSend.x + mobileSend.width <= 390, 'send fits beside the title on mobile')
+    await assertComposerActions()
     await screenshot('mobile')
     await page.evaluate("document.documentElement.classList.remove('dark')")
     await screenshot('mobile-light')
@@ -857,6 +866,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await emitRemote({ type: 'progress', progress: { phase: 'writing', percent: 68, current: 17, total: 25 } })
     await push.getByText('전송 68%', { exact: true }).waitFor()
     assert.equal(await push.isDisabled(), true)
+    assert.equal(await aiButton.isDisabled(), true, 'AI commit waits while a Git operation is busy')
     await screenshot('push-progress-mobile-dark')
     await page.locator('html').evaluate(el => el.classList.remove('dark'))
     await screenshot('push-progress-mobile-light')
@@ -948,7 +958,6 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.equal(await page.getByRole('checkbox', { name: `${selectedPath} 커밋에 포함`, exact: true }).isChecked(), true)
     discardFailure = false
     await page.setViewportSize({ width: 1440, height: 900 })
-    assert.ok((await bounds(discardButton)).x < (await bounds(aiButton)).x)
     await discardButton.click()
     await screenshot('discard-confirm-desktop')
     await confirmation.getByRole('button', { name: '변경사항 취소', exact: true }).click()
