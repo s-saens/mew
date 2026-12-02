@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { once } from 'node:events'
 import { execFile, spawn } from 'node:child_process'
-import { promisify } from 'node:util'
+import { promisify, stripVTControlCharacters } from 'node:util'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { gunzipSync } from 'node:zlib'
@@ -73,8 +73,12 @@ test('Windows psmux persists, accepts terminal input, captures Unicode and attac
   const { createTmuxManager } = await import('../packages/tmux-term/src/server/tmux.ts')
   const pty = await import('node-pty')
   const manager = createTmuxManager({ cwd: os.tmpdir() })
+  let terminal: { kill(): void } | undefined
+  let exited: { exitCode: number; signal?: number } | undefined
   t.after(async () => {
     await execute(terminalBackend.binary, terminalBackend.controlArgs(['kill-server'])).catch(() => {})
+    for (let i = 0; i < 20 && !exited; i++) await new Promise(resolve => setTimeout(resolve, 50))
+    if (terminal && !exited) try { terminal.kill() } catch { /* closed */ }
     if (previous === undefined) delete process.env.MEW_MULTIPLEXER_NAMESPACE; else process.env.MEW_MULTIPLEXER_NAMESPACE = previous
   })
   await manager.create('fixture')
@@ -87,13 +91,18 @@ test('Windows psmux persists, accepts terminal input, captures Unicode and attac
   }
   assert.ok(capture.includes('fixture 한글😀 ready'))
   assert.ok((await manager.list()).some(session => session.name === 'fixture'))
-  const terminal = pty.spawn(terminalBackend.binary, terminalBackend.controlArgs(['attach-session', '-t', 'fixture']), { cols: 80, rows: 24, cwd: os.tmpdir(), env: process.env as Record<string, string> })
-  t.after(() => { try { terminal.kill() } catch { /* closed */ } })
-  let data = ''; terminal.onData(chunk => { data += chunk })
-  terminal.resize(100, 30)
-  terminal.write("[Console]::WriteLine('attached fixture')\r")
-  for (let i = 0; i < 100 && !data.includes('attached fixture'); i++) await new Promise(resolve => setTimeout(resolve, 100))
-  assert.ok(data.includes('attached fixture'))
+  const attached = pty.spawn(terminalBackend.binary, terminalBackend.controlArgs(['attach-session', '-t', 'fixture']), { cols: 80, rows: 24, cwd: os.tmpdir(), env: process.env as Record<string, string> })
+  terminal = attached
+  let data = ''; attached.onData(chunk => { data += chunk })
+  attached.onExit(info => { exited = info })
+  for (let i = 0; i < 50 && !data && !exited; i++) await new Promise(resolve => setTimeout(resolve, 100))
+  if (!exited) {
+    attached.resize(100, 30)
+    attached.write("[Console]::WriteLine('attached fixture')\r")
+  }
+  for (let i = 0; i < 100 && !stripVTControlCharacters(data).includes('attached fixture') && !exited; i++) await new Promise(resolve => setTimeout(resolve, 100))
+  const text = stripVTControlCharacters(data)
+  assert.ok(text.includes('attached fixture'), `Expected ConPTY output to include attached fixture (exited=${JSON.stringify(exited)}): ${JSON.stringify(text.slice(-400))}`)
 })
 
 test('Windows command runner archives final output, explicit exit, and cancellation', { skip: !enabled, timeout: 45000 }, async t => {

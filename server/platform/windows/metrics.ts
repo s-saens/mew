@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { powershell, encodedPowerShell } from './storage.ts'
+import { powershell, encodedPowerShell, windowsPowerShellEnv } from './storage.ts'
 import type { ProcStat } from '../../sysStats.ts'
 const exec = promisify(execFile)
 let previous = new Map<number, { time: number; cpu: number }>()
@@ -18,7 +18,7 @@ export function windowsProcessStats(rows: { ProcessId: number; Name: string; Com
 export async function processes(gpu: Map<number, number>): Promise<ProcStat[]> {
   try {
     const script = '@(Get-CimInstance Win32_Process | Select-Object ProcessId,Name,CommandLine,WorkingSetSize,KernelModeTime,UserModeTime) | ConvertTo-Json -Compress'
-    const { stdout } = await exec(powershell(), encodedPowerShell(script), { windowsHide: true, timeout: 5000, maxBuffer: 8 * 1024 * 1024 })
+    const { stdout } = await exec(powershell(), encodedPowerShell(script), { env: windowsPowerShellEnv(), windowsHide: true, timeout: 5000, maxBuffer: 8 * 1024 * 1024 })
     return windowsProcessStats(JSON.parse(stdout), gpu)
   } catch { return [] }
 }

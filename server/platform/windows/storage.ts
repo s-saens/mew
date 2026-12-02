@@ -8,6 +8,15 @@ export const powershell = () => path.win32.join(process.env.SystemRoot || proces
 export const quotePowerShell = (value: string) => "'" + value.replaceAll("'", "''") + "'"
 export const encodedPowerShell = (script: string) => ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from("[Console]::OutputEncoding=New-Object Text.UTF8Encoding($false); " + script, 'utf16le').toString('base64')]
 
+/** Windows PowerShell 5.1 breaks module autoloading if it inherits PowerShell 7's PSModulePath. */
+export function windowsPowerShellEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const cleaned: NodeJS.ProcessEnv = {}
+  for (const [key, value] of Object.entries(env)) {
+    if (!/^psmodulepath$/i.test(key)) cleaned[key] = value
+  }
+  return cleaned
+}
+
 export function hostPaths(env = process.env, home = os.homedir()): HostPaths {
   const root = path.win32.join(env.LOCALAPPDATA || path.win32.join(home, 'AppData', 'Local'), 'mew')
   return { config: path.win32.join(root, 'config'), data: path.win32.join(root, 'data'), cache: path.win32.join(root, 'cache'), state: path.win32.join(root, 'state') }
@@ -22,6 +31,6 @@ export function protectDirectory(directory: string): void {
   fs.mkdirSync(absolute, { recursive: true })
   if (fs.lstatSync(absolute).isSymbolicLink()) throw new Error('개인 상태 폴더에 junction 또는 심볼릭 링크를 사용할 수 없습니다.')
   if (protectedPaths.has(absolute)) return
-  execFileSync(powershell(), encodedPowerShell(directoryAclScript(absolute)), { windowsHide: true, stdio: 'pipe', timeout: 15_000 })
+  execFileSync(powershell(), encodedPowerShell(directoryAclScript(absolute)), { env: windowsPowerShellEnv(), windowsHide: true, stdio: 'pipe', timeout: 15_000 })
   protectedPaths.add(absolute)
 }

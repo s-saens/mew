@@ -9,7 +9,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { createPrivateIpcServer, listenPrivateIpc, connectPrivateIpc, removeIpcEndpoint } from './platform/ipc.ts'
 import { ipcEndpoint as windowsEndpoint } from './platform/windows/ipc.ts'
-import { hostPaths as windowsPaths, directoryAclScript, protectDirectory, powershell, encodedPowerShell, quotePowerShell } from './platform/windows/storage.ts'
+import { hostPaths as windowsPaths, directoryAclScript, protectDirectory, powershell, encodedPowerShell, quotePowerShell, windowsPowerShellEnv } from './platform/windows/storage.ts'
 import { windowsEnvironment } from './platform/windows/process.ts'
 import { windowsCommand } from './platform/windows/command.ts'
 import { withinPath, validWindowsRelativePath } from './platform/common/paths.ts'
@@ -36,7 +36,7 @@ test('Windows ACL replaces inherited access with the current SID and SYSTEM', { 
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
   protectDirectory(directory)
   const script = `$acl=Get-Acl -LiteralPath ${quotePowerShell(directory)}; $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value; @{protected=$acl.AreAccessRulesProtected; sid=$sid; entries=@($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]) | ForEach-Object {$_.IdentityReference.Value})} | ConvertTo-Json -Compress`
-  const result = JSON.parse((await promisify(execFile)(powershell(), encodedPowerShell(script), { timeout: 15000 })).stdout)
+  const result = JSON.parse((await promisify(execFile)(powershell(), encodedPowerShell(script), { env: windowsPowerShellEnv(), timeout: 15000 })).stdout)
   assert.ok(result.protected)
   assert.deepEqual([...new Set(result.entries)].sort(), [result.sid, 'S-1-5-18'].sort())
 })
@@ -48,7 +48,7 @@ test('Windows command wrapper records explicit exit and drains Unicode output', 
   fs.writeFileSync(record, JSON.stringify({ command: "[Console]::WriteLine('한글😀 & |'); exit 23" }))
   fs.writeFileSync(drained, '')
   const wrapped = windowsCommand(record, completed, drained)
-  const result = await promisify(execFile)(wrapped.args[2], wrapped.args.slice(3), { timeout: 15000 }).then(() => { throw new Error('Expected command failure') }, error => error)
+  const result = await promisify(execFile)(wrapped.args[2], wrapped.args.slice(3), { env: windowsPowerShellEnv(), timeout: 15000 }).then(() => { throw new Error('Expected command failure') }, error => error)
   assert.equal(result.code, 23)
   assert.ok(result.stdout.includes('한글😀 & |'))
   assert.equal(JSON.parse(fs.readFileSync(completed, 'utf8')).exitCode, 23)
@@ -62,6 +62,7 @@ test('Windows paths isolate state and refuse drive escapes, ADS and device filen
   for (const value of ['file:token', 'CON.txt', 'aux', 'a.', 'a ', 'a\\LPT1.md', 'COM¹.log', 'control\x01']) assert.equal(validWindowsRelativePath(value), false)
   assert.ok(validWindowsRelativePath('문서/hello.md'))
   assert.deepEqual(windowsEnvironment({ Path: 'old', PATH: 'new', OPENAI_API_KEY: undefined }), { PATH: 'new', OPENAI_API_KEY: undefined })
+  assert.deepEqual(windowsPowerShellEnv({ Path: 'C:\\Windows', PSModulePath: 'C:\\Program Files\\PowerShell\\7\\Modules', psmodulepath: 'dup' }), { Path: 'C:\\Windows' })
   const endpoint = windowsEndpoint('C:\\state\\host.sock')
   assert.ok(endpoint.startsWith('\\\\.\\pipe\\mew-'))
   assert.equal(endpoint, windowsEndpoint('c:\\STATE\\host.sock'))

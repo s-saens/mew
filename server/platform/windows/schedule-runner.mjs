@@ -12,7 +12,7 @@ process.env.MEW_MULTIPLEXER = path.join(app, 'bin/psmux.exe')
 process.env.MEW_WINDOWS_PROCESS_HOST = path.join(app, 'native/windows/process-host.exe')
 await import('../../config.ts')
 const { cronMatches } = await import('../common/cron.ts')
-const { powershell, encodedPowerShell } = await import('./storage.ts')
+const { powershell, encodedPowerShell, windowsPowerShellEnv } = await import('./storage.ts')
 const execute = promisify(execFile)
 const file = path.join(options.directory, 'windows-schedules.cron')
 if (!fs.existsSync(file)) process.exit(0)
@@ -23,7 +23,7 @@ for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
   const stamp = path.join(options.directory, `.schedule-${crypto.createHash('sha256').update(line).digest('hex')}-${minute}`)
   try { fs.writeFileSync(stamp, '', { flag: 'wx', mode: 0o600 }) } catch (error) { if (error.code === 'EEXIST') continue; throw error }
   // Multiplexer control creates persistent sessions outside short-lived agent jobs.
-  try { await execute(powershell(), encodedPowerShell(matched[2]), { cwd: options.workspace || options.directory, windowsHide: true, timeout: 30_000 }) }
+  try { await execute(powershell(), encodedPowerShell(matched[2]), { cwd: options.workspace || options.directory, env: windowsPowerShellEnv(), windowsHide: true, timeout: 30_000 }) }
   catch { console.error('[mew] Windows 예약 작업 호출에 실패했습니다.') }
 }
 for (const name of fs.readdirSync(options.directory)) {
