@@ -1,3 +1,5 @@
+import { withoutProviderImageLinks } from './agent-attachment.ts'
+
 export type AgentReplyReference = {
   targetId: string
   kind: 'user' | 'turn'
@@ -11,9 +13,10 @@ const BUBBLE_ID = /^(?:[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}|(
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/
 const WHITESPACE = /\s/u
 
-export function agentReplyExcerpt(text: string): string {
+export function agentReplyExcerpt(text: string, kind?: AgentReplyReference['kind']): string {
+  const source = kind === 'user' ? withoutProviderImageLinks(text) : text
   let excerpt = '', count = 0, space = false
-  for (const character of text) {
+  for (const character of source) {
     if (WHITESPACE.test(character)) {
       space = count > 0
       continue
@@ -27,7 +30,7 @@ export function agentReplyExcerpt(text: string): string {
     excerpt += character
     if (++count === MAX_EXCERPT_POINTS) break
   }
-  return excerpt
+  return excerpt || (source !== text ? '[image]' : '')
 }
 
 export function validAgentReply(value: unknown): AgentReplyReference | undefined {
@@ -37,15 +40,16 @@ export function validAgentReply(value: unknown): AgentReplyReference | undefined
     || (targetId.startsWith('m') && kind !== 'user') || (targetId.startsWith('turn') && kind !== 'turn')
     || typeof excerpt !== 'string' || excerpt.length > MAX_EXCERPT_POINTS * 2 || excerpt !== agentReplyExcerpt(excerpt) || !excerpt
     || sessionId !== undefined && (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId))) return undefined
-  return { targetId, kind, excerpt, ...(sessionId === undefined ? {} : { sessionId }) }
+  return { targetId, kind, excerpt: agentReplyExcerpt(excerpt, kind), ...(sessionId === undefined ? {} : { sessionId }) }
 }
 
 const CLOSING = '\n</mew-reply>\n\nUser request:\n'
 
 /** Give the runtime bounded source context while leaving the authored request recoverable on replay. */
 export function agentReplyPrompt(text: string, reply: AgentReplyReference, source: string): string {
-  const quoted = source.split(/\r?\n/).map(line => `> ${line}`).join('\n')
-  const metadata = encodeURIComponent(JSON.stringify(reply))
+  const body = reply.kind === 'user' ? withoutProviderImageLinks(source) : source
+  const quoted = body.split(/\r?\n/).map(line => `> ${line}`).join('\n')
+  const metadata = encodeURIComponent(JSON.stringify({ ...reply, excerpt: agentReplyExcerpt(reply.excerpt, reply.kind) }))
   return `<mew-reply version="1" ref="${metadata}" length="${quoted.length}">\n${quoted}${CLOSING}${text}`
 }
 

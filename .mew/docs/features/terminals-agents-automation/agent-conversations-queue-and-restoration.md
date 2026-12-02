@@ -4,11 +4,11 @@ parent: "mew-agents"
 title: "Agent Conversations, Queues, and Restoration"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-01"
+updated: "2026-12-02"
 status_hash: "b325d279cf16e291b2bcddda7cc0d70268647e336403acba780cb1081da44668"
 files: ["src/components/AgentPanel.tsx", "src/components/agent-auth-panel.tsx", "src/components/agent-startup-queue.tsx", "src/utils/agent-startup-queue.ts", "src/hooks/use-agent-event-state.ts", "src/hooks/use-agent-work-history.ts", "src/utils/agent-work-loader.ts", "src/hooks/use-agent-tab-previews.ts", "src/hooks/use-agent-session-previews.ts", "src/utils/agent-tab-previews.ts", "src/utils/agentFold.ts", "src/hooks/useGridDrag.ts", "server/agentHost.ts", "server/agentWs.ts", "server/agentTranscript.ts", "server/agent-history-preview.ts", "server/agent-tab-preview.ts", "server/user-ui-routes.ts", "server/agent-session-search-service.ts", "server/agent-transcript-search.ts", "server/agent-runtime-history-search.ts"]
 commits: []
-description: "Agent conversations, centered message actions and touch target sizes, linked replies, composer feedback, queues, drafts, history search, and session restoration. Covers the Antigravity default-instruction prompt, Claude startup authentication, user-browser agent sign-in, code entry, cancellation on older hosts, retry, navigation to reply sources and file links, keyboard behavior, session conflicts, recovery indicators, and relay liveness."
+description: "Agent conversations, image attachments in restored questions, centered message actions and touch target sizes, linked replies, composer feedback, queues, drafts, history search, and session restoration. Covers the Antigravity default-instruction prompt, Claude startup authentication, user-browser agent sign-in, code entry, cancellation on older hosts, retry, navigation to reply sources and file links, keyboard behavior, session conflicts, recovery indicators, and relay liveness."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -59,6 +59,8 @@ description: "Agent conversations, centered message actions and touch target siz
 `GET /api/agent-file-link` resolves links to existing regular files against the request workspace. Project files retain their project-relative targets and normal file access checks. When the target falls outside project routing, the resolver returns an absolute server-file target only for accounts with both agent and server file access. This also covers files in workspace folders excluded from project routing, such as `.data/`. The editor opens server-file targets through its existing external tab and file APIs. Line links preserve the source line, and archives use the existing download view. See the [terminal and agent guide](../../../../docs/guides/terminal-agents.md).
 
 ### Reply to a message
+
+Reopening a question with an uploaded image shows the original text and a compact attachment button. Select the button to preview the image. Expanding, copying, or quoting the question omits the Base64 image link added by Codex during history restoration.
 
 Select Reply next to Copy. For questions, the buttons sit to the left of the bubble. For answers, they sit below the collapsed bubble or in the expanded header. Horizontal swipes in the conversation follow the [mobile tab gesture rules](../../development/ui-workspace-layout.md#mobile-dock-and-panel-switching). Messages without text, such as attachment-only messages, cannot be selected.
 

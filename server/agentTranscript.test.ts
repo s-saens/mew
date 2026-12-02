@@ -54,6 +54,36 @@ test('saved bubble IDs and reply references survive ACP chunk coalescing and cha
   assert.deepEqual(assignAgentBubbleIds(restored), restored)
 })
 
+test('old image links reconcile to the same question, attachments and settings on replay', () => {
+  const question = { ...configuredUser('Look at this'), bubbleId: '1633eecd-9caa-49bf-a894-b4a62c53e1d0' } as AgentEvent
+  const attachments: AgentEvent = { type: 'user_attachments', attachments: [
+    { project: '.workspace', path: '.mew/temp/assets/screenshot.png', mimeType: 'image/png' },
+  ] }
+  const answer = message('agent', 'Reviewed')
+  const end: AgentEvent = { type: 'turn_end', stopReason: 'end_turn', durationMs: 100 }
+  const saved = [question, attachments, message('user', '[@image](data:image/png;base64,ZmFrZQ==)'), answer, end]
+  const loaded = [message('user', 'Look at this'), message('user', ''), answer]
+  assert.equal(writeAgentTranscript('codex', '/work', 'image-replay', saved), true)
+  const restored = reconcileAgentTranscript(readAgentTranscript('codex', '/work', 'image-replay'), loaded)
+  assert.deepEqual(restored, [question, attachments, message('user', ''), answer, end])
+})
+
+test('reconciliation unwraps old reply and skill lengths before cleaning image links and preserves raw reads', () => {
+  const marker = '[@image](data:image/png;base64,ZmFrZQ==)'
+  const reply = { targetId: 'm0', kind: 'user', excerpt: 'Earlier question' }
+  const quote = '> Earlier question ' + marker
+  const skill = '<mew-context version="1">' + marker + '</mew-context>'
+  const wrapped = `<mew-reply version="1" ref="${encodeURIComponent(JSON.stringify(reply))}" length="${quote.length}">\n${quote}\n</mew-reply>\n\nUser request:\n`
+    + `<mew-selected-skills version="1" names="%5B%22example%22%5D" length="${skill.length}">\n${skill}\n</mew-selected-skills>\n\nUser request:\nLook ${marker}again`
+  const saved = [configuredUser(wrapped), message('agent', 'Reviewed')]
+  assert.equal(writeAgentTranscript('codex', '/work', 'wrapped-image-replay', saved), true)
+  const raw = readAgentTranscriptRange('codex', '/work', 'wrapped-image-replay', 0, saved.length)
+  assert.deepEqual(raw, saved)
+  const expected = [{ ...configuredUser('Look again'), reply }, saved[1]]
+  assert.deepEqual(reconcileAgentTranscript(raw, []), expected)
+  assert.deepEqual(reconcileAgentTranscript(raw, [message('user', 'Look again'), saved[1]]), expected)
+})
+
 test('앞 질문이 바뀌어도 유일하고 순서가 같은 질문과 답변의 시간은 반복 복원한다', () => {
   const saved = [...savedTurn, message('user', '유일한 질문'), message('agent', '보존할 답변'),
     { type: 'turn_end', stopReason: 'end_turn', durationMs: 9876 } as AgentEvent]

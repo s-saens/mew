@@ -25,6 +25,39 @@ test('restored selected skill prompts display the user request without changing 
   assert.equal(unchanged[0]?.kind === 'user' && unchanged[0].text, malformed)
 })
 
+test('provider image links stay out of question text and reply excerpts across history and live appends', () => {
+  const attachment = { project: '.workspace', path: '.mew/temp/assets/photo.png', mimeType: 'image/png' }
+  const token = `[[${attachment.project}:${attachment.path}]]`
+  const data = '[@image](data:image/png;base64,' + 'AAAA'.repeat(5000) + ')'
+  const question = `Open ${token}`
+  const events: AgentEvent[] = [
+    user(question), user(data), { type: 'user_attachments', attachments: [attachment] }, user('Then compare it.'),
+    agent('Done'), { ...user('Follow up'), reply: { targetId: 'm0', kind: 'user', excerpt: 'Open ' + data.slice(0, 110) } },
+  ]
+  const items = appendEventFold(appendEventFold(createEventFold('en'), events.slice(0, 1)), events.slice(1)).items
+  assert.deepEqual(items, foldEvents(events, 'en'))
+  const [first, , followUp] = items
+  assert.ok(first.kind === 'user' && followUp.kind === 'user')
+  assert.equal(first.text, question + '\nThen compare it.')
+  assert.deepEqual(first.attachments, [attachment])
+  assert.equal(followUp.reply?.excerpt, 'Open')
+  assert.equal(followUp.reply?.targetId, agentBubbleId(first))
+})
+
+test('an image-only question retains its attachment and boundary; ordinary links and assistant examples are preserved', () => {
+  const data = '[@image](data:image/webp;base64,AA+/AA==)'
+  const attachment = { project: 'demo', path: '.mew/temp/assets/photo.webp', mimeType: 'image/webp' }
+  const authored = '[@image](https://example.org/photo.png) ![@image](data:image/png;base64,AAAA)'
+  const [first, turn, last] = foldEvents([
+    user(data), { type: 'user_attachments', attachments: [attachment] }, agent(data), user(authored),
+  ], 'en')
+  assert.ok(first.kind === 'user' && turn.kind === 'turn' && last.kind === 'user')
+  assert.equal(first.text, '')
+  assert.deepEqual(first.attachments, [attachment])
+  assert.equal(turn.children[0].kind === 'agent' && turn.children[0].text, data)
+  assert.equal(last.text, authored)
+})
+
 test('한 턴은 질문 하나와 답변 묶음 하나로 접힌다', () => {
   const items = foldEvents([user('안녕'), { type: 'turn_start' }, agent('반가워'), { type: 'turn_end', stopReason: 'end_turn' }])
   assert.deepEqual(items.map((i) => i.kind), ['user', 'turn'])

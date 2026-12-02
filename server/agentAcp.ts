@@ -8,7 +8,7 @@ import { agentDisplayEvent, compactHistoryWork } from '../shared/agent-display.t
 import { randomUUID } from 'node:crypto'
 import { agentGitEnv } from './agent-git-identity.ts'
 import type { AgentAttachmentInput, AgentAttachmentRef } from '../shared/agent-attachment.ts'
-import { agentReplyPrompt, restoredAgentReplyPrompt, validAgentReply, type AgentReplyReference } from '../shared/agent-reply.ts'
+import { agentReplyPrompt, validAgentReply, type AgentReplyReference } from '../shared/agent-reply.ts'
 import { agentReplySource } from './agent-reply-context.ts'
 import type { AgentExecutionOptions } from '../shared/agent-execution-options.ts'
 import { splitCodexModelId, splitModelVariant, modelVariantId, MODEL_EFFORT_CONFIG_ID } from '../shared/codex-models.ts'
@@ -31,7 +31,7 @@ import fs from 'node:fs'
 import { killMemoryScope, memoryPressure, memoryScopeCommand, readAgentMemory, type MemoryReader } from './agent-memory.ts'
 import { agentContextText, captureAgentContext, refreshAgentContext, restoreAgentContext, saveAgentContext } from './agent-context.ts'
 import { contextBlock, stripMewContext } from './project-context-text.ts'
-import { selectedRuntimePrompt } from '../shared/selected-runtime-prompt.ts'
+import { restoreUserPrompt } from '../shared/agent-user-message.ts'
 import { currentSkillPolicy, skillLibraryPrompt, skillRuntimeEnvironment, skillRuntimeSessionOptions } from './skill-runtime-policy.ts'
 import type { AgentContextBinding } from '../shared/project-agent-context.ts'
 import { antigravityAuthUrl } from './antigravityAcp.ts'
@@ -806,15 +806,12 @@ export class AgentSession {
         if (params.update.sessionUpdate === 'user_message_chunk') {
           const content = params.update.content
           if (!Array.isArray(content) && content?.type === 'text') {
-            const unwrapped = stripLocalCommandMeta(content.text)
-            const replyPrompt = restoredAgentReplyPrompt(unwrapped)
-            const display = stripMewContext(replyPrompt?.text ?? unwrapped)
-            const text = selectedRuntimePrompt(display)?.text ?? display
-            if (!text) return
-            if (text !== content.text) {
+            const prompt = restoreUserPrompt(stripLocalCommandMeta(content.text), stripMewContext)
+            if (!prompt) return
+            if (prompt.text !== content.text) {
               this.#emit({
-                type: 'update', update: { ...params.update, content: { ...content, text } },
-                ...(replyPrompt ? { reply: replyPrompt.reply } : {}),
+                type: 'update', update: { ...params.update, content: { ...content, text: prompt.text } },
+                ...(prompt.reply ? { reply: prompt.reply } : {}),
               })
               return
             }

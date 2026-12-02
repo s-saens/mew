@@ -1,24 +1,27 @@
 import { withoutAttachmentTokens } from '../shared/agent-attachment.ts'
 import { AGENT_REPLY_CONTEXT_LIMIT, agentReplyExcerpt, type AgentReplyReference } from '../shared/agent-reply.ts'
-import { selectedRuntimePrompt } from '../shared/selected-runtime-prompt.ts'
+import { restoreUserPrompt } from '../shared/agent-user-message.ts'
 import type { AgentEvent } from './agentAcp.ts'
 
 export function agentReplySource(
   events: readonly AgentEvent[], range: { start: number; end: number } | null, reply: AgentReplyReference,
 ): string {
-  if (!range) return reply.excerpt
+  const excerpt = agentReplyExcerpt(reply.excerpt, reply.kind)
+  if (!range) return excerpt
   const position = /^(?:m|turn)(\d+)$/.exec(reply.targetId)
   const sequence = position ? Number(position[1]) : -1
-  let found = false, text = '', previousMessage: string | undefined, continuingAnswer = false
+  let source: { index: number; bubbleId?: string } | undefined
+  let text = '', previousMessage: string | undefined, continuingAnswer = false
   for (let index = range.start; index < range.end; index++) {
     const event = events[index]
     const update = event.type === 'update' ? event.update : null
     const user = update?.sessionUpdate === 'user_message_chunk'
-    if (!found) {
-      const matches = position ? index === sequence : 'bubbleId' in event && event.bubbleId === reply.targetId
+    const bubbleId = 'bubbleId' in event ? event.bubbleId : undefined
+    if (!source) {
+      const matches = position ? index === sequence : bubbleId === reply.targetId
       if (!matches) continue
-      if ((reply.kind === 'user') !== user) return reply.excerpt
-      found = true
+      if ((reply.kind === 'user') !== user) return excerpt
+      source = { index, bubbleId }
     }
     if (reply.kind === 'user') {
       if (!user) {
@@ -26,9 +29,10 @@ export function agentReplySource(
         break
       }
       const { content, messageId } = update as typeof update & { messageId?: string }
-      if (text && messageId && messageId !== previousMessage) break
-      const body = content.type === 'text' ? selectedRuntimePrompt(content.text)?.text ?? content.text : `[${content.type}]`
-      text += (text ? '\n' : '') + body.slice(0, AGENT_REPLY_CONTEXT_LIMIT - text.length)
+      if (index !== source.index && (messageId && messageId !== previousMessage || bubbleId && bubbleId !== source.bubbleId)) break
+      const body = content.type === 'text' ? restoreUserPrompt(content.text)?.text ?? '' : `[${content.type}]`
+      const authored = withoutAttachmentTokens(body)
+      if (authored.trim()) text += (text ? '\n' : '') + authored.slice(0, AGENT_REPLY_CONTEXT_LIMIT - text.length)
       previousMessage = messageId ?? previousMessage
     } else if (update?.sessionUpdate === 'agent_message_chunk') {
       const { content, messageId } = update as typeof update & { messageId?: string }
@@ -42,8 +46,7 @@ export function agentReplySource(
       || update?.sessionUpdate === 'agent_thought_chunk' || update?.sessionUpdate === 'tool_call') continuingAnswer = false
     if (text.length >= AGENT_REPLY_CONTEXT_LIMIT) break
   }
-  if (reply.kind === 'user') text = withoutAttachmentTokens(text)
   text = text.slice(0, AGENT_REPLY_CONTEXT_LIMIT).replace(/[\uD800-\uDBFF]$/, '').trim()
-  if (!text || position && agentReplyExcerpt(text) !== reply.excerpt) return reply.excerpt
+  if (!text || position && agentReplyExcerpt(text) !== excerpt) return excerpt
   return text
 }

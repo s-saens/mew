@@ -41,3 +41,67 @@ test('legacy positions use the bounded excerpt when the source identity has chan
   assert.equal(validAgentReply({ ...reply, targetId: '../not-a-bubble' }), undefined)
   assert.deepEqual(validAgentReply({ ...reply, excerpt: unicode }), { ...reply, excerpt: unicode })
 })
+
+test('user replies reserve the quote and excerpt limits for the original message text', () => {
+  const image = '[@image](data:image/png;base64,' + 'a'.repeat(AGENT_REPLY_CONTEXT_LIMIT * 2) + ')'
+  const text = 'Before\n' + image + '\nAfter'
+  const reference: AgentReplyReference = { targetId, kind: 'user', excerpt: agentReplyExcerpt(text, 'user') }
+  const events: AgentEvent[] = [
+    { type: 'update', bubbleId: targetId, update: { sessionUpdate: 'user_message_chunk', content: { type: 'text', text } } },
+  ]
+  const source = agentReplySource(events, { start: 0, end: 1 }, reference)
+  assert.match(source, /^Before\s+After$/)
+  assert.equal(reference.excerpt, 'Before After')
+  const prompt = agentReplyPrompt('Follow-up', reference, source)
+  assert.doesNotMatch(prompt, /base64|@image/)
+  assert.deepEqual(restoredAgentReplyPrompt(prompt), { reply: reference, text: 'Follow-up' })
+})
+
+test('image-only frames consume no quote space and preserve the source message boundary', () => {
+  const image = '[@image](data:image/png;base64,AAAA)'
+  const reference = { targetId, kind: 'user' as const, excerpt: '[image]' }
+  const frame = (text: string, messageId?: string, bubbleId?: string): AgentEvent => ({
+    type: 'update', bubbleId,
+    update: { sessionUpdate: 'user_message_chunk', content: { type: 'text', text }, ...(messageId ? { messageId } : {}) },
+  })
+  const before = 'a'.repeat(AGENT_REPLY_CONTEXT_LIMIT - 6)
+  const chunks = [frame(before, 'one', targetId), frame(image), frame(image), frame('After', 'one')]
+  assert.equal(agentReplySource(chunks, { start: 0, end: chunks.length }, reference), before + '\nAfter')
+  for (const next of [frame('Other question', 'two'), frame('Other question', undefined, 'another-id')]) {
+    assert.equal(agentReplySource([frame(image, 'one', targetId), next], { start: 0, end: 2 }, reference), '[image]')
+  }
+})
+
+test('legacy user replies recover the authored request and discard truncated provider image links', () => {
+  const clipped = '[@image](data:image/png;base64,' + 'a'.repeat(100)
+  const legacy = { targetId, kind: 'user' as const, sessionId: 'origin', excerpt: 'Original text ' + clipped }
+  const expected = { ...legacy, excerpt: 'Original text' }
+  const metadata = encodeURIComponent(JSON.stringify(legacy))
+  const quoted = '> Original text\n> ' + clipped
+  const request = 'Follow-up\nwith a second line'
+  const stored = `<mew-reply version="1" ref="${metadata}" length="${quoted.length}">\n${quoted}\n</mew-reply>\n\nUser request:\n${request}`
+  assert.deepEqual(restoredAgentReplyPrompt(stored), { reply: expected, text: request })
+  assert.deepEqual(validAgentReply(legacy), expected)
+  assert.equal(agentReplySource([], null, legacy), 'Original text')
+  const storedFrame: AgentEvent = { type: 'update', bubbleId: targetId, update: {
+    sessionUpdate: 'user_message_chunk', content: { type: 'text', text: stored },
+  } }
+  assert.equal(agentReplySource([storedFrame], { start: 0, end: 1 }, legacy), request)
+  assert.deepEqual(validAgentReply({ ...legacy, excerpt: clipped }), { ...expected, excerpt: '[image]' })
+  const outgoing = agentReplyPrompt(request, legacy, 'Original text\n' + clipped)
+  assert.doesNotMatch(outgoing, /base64|@image/)
+  assert.deepEqual(restoredAgentReplyPrompt(outgoing), { reply: expected, text: request })
+})
+
+test('agent answers retain literal image link examples in quotes and excerpts', () => {
+  const example = 'Example: [@image](data:image/png;base64,AAAA)'
+  const reference = { ...reply, excerpt: example }
+  const events: AgentEvent[] = [
+    { type: 'turn_start', startedAt: 1, bubbleId: targetId },
+    { type: 'update', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: example } } },
+  ]
+  assert.equal(agentReplySource(events, { start: 0, end: 2 }, reference), example)
+  const prompt = agentReplyPrompt('Follow-up', reference, example)
+  assert.ok(prompt.includes(`> ${example}\n`))
+  assert.deepEqual(restoredAgentReplyPrompt(prompt), { reply: reference, text: 'Follow-up' })
+})

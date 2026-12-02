@@ -412,6 +412,13 @@ class HistoryAgent {
     await this.conn.sessionUpdate({ sessionId, update: userChunk('<local-command-caveat>Caveat: local commands.</local-command-caveat>') })
     await this.conn.sessionUpdate({ sessionId, update: userChunk('<command-name>/model</command-name>\\n<command-args>opus</command-args>') })
     await this.conn.sessionUpdate({ sessionId, update: userChunk('이 <local-command-caveat>x</local-command-caveat> 왜 붙어?') })
+    const marker = '[@image](data:image/png;base64,ZmFrZQ==)'
+    await this.conn.sessionUpdate({ sessionId, update: userChunk(marker) })
+    const ref = encodeURIComponent(JSON.stringify({ targetId: 'm0', kind: 'user', excerpt: 'Prior question' }))
+    const quote = '> Prior question\\n> ' + marker
+    const wrapped = '<mew-reply version="1" ref="' + ref + '" length="' + quote.length + '">\\n' + quote
+      + '\\n</mew-reply>\\n\\nUser request:\\nNext ' + marker + 'question'
+    await this.conn.sessionUpdate({ sessionId, update: userChunk(wrapped) })
     return { stopReason: 'end_turn' }
   }
 }
@@ -819,7 +826,7 @@ test('API 키는 이벤트에 남기지 않고 authenticate 요청에만 싣는�
   assert.ok(events.some((event) => event.type === 'auth_complete'))
 })
 
-test('되재생된 사용자 발화에서 CLI 메타만 걷어낸다 — 창에서 친 프롬프트는 그대로 남는다', async (t) => {
+test('되재생된 사용자 발화의 CLI 메타와 이미지 표기를 정리하고 답글 본문을 보존한다', async (t) => {
   fs.mkdirSync(workspace, { recursive: true })
   const stubPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mew-acp-')), 'history-stub.mjs')
   fs.writeFileSync(stubPath, historyStubSource)
@@ -849,6 +856,8 @@ test('되재생된 사용자 발화에서 CLI 메타만 걷어낸다 — 창에�
     typed, // #run이 넣은 라이브 발화 — 태그를 쳐도 손대지 않는다
     '/model opus', // 되재생된 슬래시 커맨드는 입력한 모양으로
     '이 <local-command-caveat>x</local-command-caveat> 왜 붙어?', // 문장 안의 태그는 그대로
+    '', // An image-only question keeps its user frame and turn boundary.
+    'Next question', // The reply wrapper's length was measured before its quoted link was removed.
   ])
 })
 

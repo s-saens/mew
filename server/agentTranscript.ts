@@ -6,6 +6,8 @@ import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import { DATA_DIR, readJsonFile } from './dataDir.ts'
 import type { AgentEvent } from './agentAcp.ts'
 import { isMcpStartupEvent } from '../shared/agent-display.ts'
+import { restoreUserPrompt } from '../shared/agent-user-message.ts'
+import { stripMewContext } from './project-context-text.ts'
 import type { SessionSearchResult } from '../shared/agent-session-search.ts'
 import {
   initializeAgentSessionSearch, queryAgentSessionSearch, readAgentSessionSearchState,
@@ -202,6 +204,19 @@ export function readAgentTranscriptRange(runtime: string, cwd: string, sessionId
     .all(transcriptKey(runtime, cwd, sessionId), start, end).map(row => JSON.parse(String(row.payload)) as AgentEvent)
 }
 
+function restoreSavedImagePrompt(event: AgentEvent): AgentEvent {
+  if (event.type !== 'update' || event.update.sessionUpdate !== 'user_message_chunk') return event
+  const content = event.update.content
+  if (content.type !== 'text' || !content.text.includes('[@image](data:image/')) return event
+  const prompt = restoreUserPrompt(content.text, stripMewContext)
+  const text = prompt?.text ?? ''
+  if (text === content.text) return event
+  return {
+    ...event, update: { ...event.update, content: { ...content, text } },
+    ...(prompt?.reply ? { reply: prompt.reply } : {}),
+  }
+}
+
 /** Old transcripts receive stable addresses when the authoritative history is restored. */
 export function assignAgentBubbleIds(events: AgentEvent[]): AgentEvent[] {
   let lastUser = false, messageId: string | undefined, turnAddressed = false
@@ -270,6 +285,7 @@ function conversationTurns(events: AgentEvent[]): { events: AgentEvent[]; identi
 /** Fresh history wins; matching questions also keep Mew's settings and completion. */
 export function reconcileAgentTranscript(saved: AgentEvent[] | null, loaded: AgentEvent[]): AgentEvent[] {
   if (!saved?.length) return loaded
+  saved = saved.map(restoreSavedImagePrompt)
   // Some ACP adapters restore context without replaying conversation messages.
   if (!loaded.some(event => event.type === 'update' && ['user_message_chunk', 'agent_message_chunk', 'agent_thought_chunk', 'tool_call', 'tool_call_update'].includes(event.update.sessionUpdate))) return saved
   const cached = conversationTurns(saved), fresh = conversationTurns(loaded)

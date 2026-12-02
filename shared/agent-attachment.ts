@@ -11,6 +11,11 @@ export type AgentAttachmentInput = AgentAttachmentRef & {
 
 export const UPLOADED_ATTACHMENT_TOKEN = /\[\[([^:\]\n]+):(\.mew\/(?:temp\/assets|assets|files)\/[^\]\n]+)\]\]/g
 
+/** Codex ACP replays image blocks as text links. Older reply excerpts may end inside the payload. */
+export function withoutProviderImageLinks(text: string): string {
+  return text.replace(/(?<!!)\[@image\]\(data:image\/[\w.+-]+;base64,[A-Za-z0-9+/=_-]*(?:\)|$)/g, '')
+}
+
 export function withoutAttachmentTokens(text: string): string {
   return text.replace(UPLOADED_ATTACHMENT_TOKEN, '').replace(/\[\[mew-upload:[^\]\n]+\]\]/g, '')
 }

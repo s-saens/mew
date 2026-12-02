@@ -8,10 +8,12 @@ import { connectTestBrowser } from './test-browser.ts'
 import { documentReference } from '../src/utils/agent-attachments.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
-test('distant reply jumps request one bounded page and return to retained latest messages on desktop/mobile', { timeout: 60_000 }, () => runHistoryUiTest(true))
-test('paged conversations keep scroll position and restore account-scoped IndexedDB on desktop/mobile', { timeout: 120_000 }, () => runHistoryUiTest(false))
+test('distant reply jumps request one bounded page and return to retained latest messages on desktop/mobile', { timeout: 60_000 }, () => runHistoryUiTest('distantReply'))
+test('paged conversations keep scroll position and restore account-scoped IndexedDB on desktop/mobile', { timeout: 120_000 }, () => runHistoryUiTest('pagedHistory'))
+test('restored image questions show one preview and copy the authored text on desktop/mobile', { timeout: 60_000 }, () => runHistoryUiTest('restoredImage'))
 
-async function runHistoryUiTest(verifyDistantReply: boolean) {
+async function runHistoryUiTest(scenario: 'distantReply' | 'pagedHistory' | 'restoredImage') {
+  const verifyDistantReply = scenario === 'distantReply'
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {AgentPanel} from '${root}/src/components/AgentPanel.tsx';
@@ -76,6 +78,38 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
         if (pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, skills: [], jobs: [], commands: [], runtimes: [] } })
         return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html class="${dark ? 'dark' : ''}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}html,body,#root{height:100%;margin:0}</style><div id="root"></div><script src="/app.js"></script></html>` })
       })
+      if (scenario === 'restoredImage') {
+        const file = { project: '.workspace', path: '.mew/temp/assets/screenshot.png', mimeType: 'image/png' }
+        const questionText = 'Inspect the screenshot.'
+        const userText = (text: string) => ({ type: 'update', update: { sessionUpdate: 'user_message_chunk', content: { type: 'text', text } } })
+        const events = [
+          userText(`${questionText} [[${file.project}:${file.path}]]`),
+          userText(`[@image](data:image/png;base64,${'AAAA'.repeat(4096)})`),
+          { type: 'user_attachments', attachments: [file] },
+        ]
+        await page.addInitScript(saved => sessionStorage.setItem('fixture-events', JSON.stringify(saved)), events)
+        await page.goto('http://mew-history.test/')
+        const bubble = page.locator('[data-agent-question-bubble]')
+        const disclosure = bubble.locator('button[aria-expanded]')
+        await disclosure.waitFor()
+        assert.equal(await disclosure.getAttribute('aria-expanded'), 'false')
+        assert.equal(await disclosure.getAttribute('aria-label'), questionText)
+        await disclosure.press('Enter')
+        assert.equal(await disclosure.getAttribute('aria-expanded'), 'true')
+        assert.equal((await bubble.innerText()).trim(), questionText)
+        assert.equal(await bubble.locator('[data-agent-attachment]').count(), 1)
+        const previewButton = bubble.getByRole('button', { name: 'screenshot.png 사진 미리보기', exact: true })
+        await previewButton.click()
+        const preview = page.getByRole('dialog', { name: 'screenshot.png 사진 미리보기', exact: true })
+        const imageUrl = new URL((await preview.locator('img').getAttribute('src'))!, page.url())
+        assert.equal(imageUrl.searchParams.get('path'), file.path)
+        await preview.press('Escape')
+        await page.getByRole('button', { name: '이 질문 복사', exact: true }).click()
+        assert.equal(await page.evaluate('window.copied'), questionText)
+        assert.deepEqual(errors, [])
+        await page.close()
+        continue
+      }
       await page.goto('http://mew-history.test/')
       await page.getByText('Question 44', { exact: true }).waitFor()
       assert.equal(await page.getByText('Question 24', { exact: true }).count(), 0)
