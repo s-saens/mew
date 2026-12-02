@@ -69,6 +69,7 @@ test('install metadata references an installable app and real maskable mobile ic
   assert.match(html, /rel="manifest" href="\/manifest\.webmanifest"/)
   assert.match(html, /name="apple-mobile-web-app-capable" content="yes"/)
   assert.match(html, /rel="apple-touch-icon" sizes="180x180" href="\/app-icon-180\.png"/)
+  assert.match(html, /name="apple-mobile-web-app-title" content="mew"/)
   const manifest = JSON.parse(manifestText)
   assert.equal(manifest.id, '/')
   assert.equal(manifest.start_url, '/')
@@ -76,7 +77,8 @@ test('install metadata references an installable app and real maskable mobile ic
   assert.equal(manifest.display, 'standalone')
   assert.deepEqual(manifest.display_override, ['fullscreen', 'standalone'])
   assert.equal(manifest.prefer_related_applications, false)
-  assert.ok(manifest.name && manifest.short_name)
+  assert.equal(manifest.name, 'mew')
+  assert.equal(manifest.short_name, 'mew')
   assert.deepEqual(manifest.icons.map((icon: { sizes: string }) => icon.sizes), ['192x192', '512x512'])
   for (const icon of [...manifest.icons, { src: '/app-icon-180.png', sizes: '180x180', purpose: 'any maskable' }]) {
     assert.equal(icon.purpose, 'any maskable')

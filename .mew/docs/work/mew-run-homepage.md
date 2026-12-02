@@ -1,11 +1,17 @@
 ---
 title: "Mew.run homepage and Mewlink subdomain work"
-description: "Records the homepage and Mewlink origin split, setup-first screenshot gallery, cached layout repair, and Windows installer and connection tab changes, with local and production verification."
+description: "Records the homepage and Mewlink origin split, setup-first screenshot gallery, cached layout repair, Windows installer and connection tab changes, and homepage and install titles, with local and production verification."
 created: "2026-11-11"
-updated: "2026-11-27"
+updated: "2026-12-02"
 ---
 
 # Mew.run homepage and Mewlink subdomain work
+
+## 2026-12-02 homepage and install titles
+
+The [homepage](../features/mew-run-homepage.md#page-composition-and-copy) and [installed workspace](../development/ui-recovery-feedback.md#installable-web-app-and-startup-guidance) use the same lowercase name, `mew`, in browser tabs, homepage link previews, and web app installation prompts.
+
+The host and central builds, type checks, lint, seven host tests, seven Worker tests, and five homepage Chromium tests passed locally. Wiki metadata passed. The link checker reported 37 missing targets elsewhere in the repository. Deployment was disabled.
 
 ## 2026-11-25 setup guide and theme switch
 

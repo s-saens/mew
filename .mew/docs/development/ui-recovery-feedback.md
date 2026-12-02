@@ -1,12 +1,14 @@
 ---
 title: "UI installation, loading, and recovery feedback"
-description: "Shared installation guidance, loading, the shared PercentIndicator, session restoration, quiet recovery, and hamburger notification previews with full history. Defines retained content, acknowledgment, and retry/error feedback boundaries."
+description: "Workspace and installed app names, installation guidance, loading, the shared PercentIndicator, session restoration, quiet recovery, and hamburger notification previews with full history. Defines retained content, acknowledgment, and retry/error feedback boundaries."
 created: "2026-11-03"
-updated: "2026-11-18"
+updated: "2026-12-02"
 상위파일: "ui-contracts.md"
 ---
 
 ## Installable web app and startup guidance
+
+The workspace browser title and Apple home screen name are `mew`. Both the direct host and Mewlink device manifests use `mew` for `name` and `short_name`.
 
 For direct access, `index.html` links to `public/manifest.webmanifest`, PNG icons (192·512px), and an Apple touch icon (180px). In the manifest, `display` is `standalone`, and `display_override` is ordered `fullscreen` → `standalone`. Supported browsers preferentially request the `fullscreen` display mode; unsupported browsers fall back to `standalone`. Launching the installed app is separate from entering `requestFullscreen()` through the Fullscreen API, and installation alone does not guarantee keyboard lock permission or resolve interception of mobile back navigation. Installation requires a secure context over HTTPS or localhost.
 

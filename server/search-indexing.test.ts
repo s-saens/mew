@@ -41,7 +41,7 @@ test('workspace crawlers can fetch noindex on HTML, files, API errors and SPA ro
       const html = await response.text()
       assert.match(html, /<meta name="robots" content="noindex, nofollow"/)
       assert.match(html, /<meta name="description" content="Mew is a browser workspace/)
-      assert.match(html, /<title>mew · My Easy Workspace<\/title>/)
+      assert.match(html, /<title>mew<\/title>/)
     }
   }
 })

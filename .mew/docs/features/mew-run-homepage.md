@@ -1,8 +1,8 @@
 ---
 title: "Mew.run homepage and Mewlink entry"
-description: "Design and delivery contract for the setup-first Mew homepage, including the native Windows installer download, connection tabs, responsive screenshots, cache revalidation, command copying, themes, and accessibility."
+description: "Design and delivery contract for the setup-first Mew homepage, including browser and link preview titles, the native Windows installer download, connection tabs, responsive screenshots, cache revalidation, command copying, themes, and accessibility."
 created: "2026-11-11"
-updated: "2026-11-27"
+updated: "2026-12-02"
 ---
 
 # Mew.run homepage and Mewlink entry
@@ -29,6 +29,8 @@ Use a neutral canvas and defined surfaces in both themes. Let the product screen
 | Layout | A 1040 px content limit, a compact introduction, and a gallery that fits narrow screens |
 
 ## Page composition and copy
+
+Use lowercase `mew` for the homepage browser title and Open Graph title.
 
 1. **Navigation.** Mew wordmark, Mewlink entry, Get started, and the theme switch. A divider separates navigation from the introduction. The footer links to the source. On narrow screens, retain clear access to Mewlink and getting started without a JavaScript menu.
 2. **Hero.** Use the heading “A workspace for your files.” Introduce the browser workspace and explain that files remain on the user's machine. Offer Get started for installation and Try demo to open the sample workspace.
