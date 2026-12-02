@@ -138,10 +138,24 @@ export async function runAgentCommand(directory: string): Promise<void> {
       // The wrapper may exit on TERM before a child that ignores it. Do not leave that group behind.
       stopProcessGroup(terminal.pid, 'SIGKILL')
     }
-    // node-pty's Windows ConPTY cleanup destroys outSocket but leaves _inSocket referenced.
+    // node-pty's Windows ConPTY cleanup destroys outSocket but leaves _inSocket and the conout worker referenced.
     if (terminal) {
-      const agent = (terminal as { _agent?: { _inSocket?: { destroy?: () => void } } })._agent
+      const agent = (terminal as {
+        _agent?: {
+          _closeTimeout?: ReturnType<typeof setTimeout>
+          _inSocket?: { destroy?: () => void }
+          _outSocket?: { destroy?: () => void }
+          _conoutSocketWorker?: {
+            _drainTimeout?: ReturnType<typeof setTimeout>
+            _worker?: { terminate?: () => Promise<number> }
+          }
+        }
+      })._agent
+      if (agent?._closeTimeout) clearTimeout(agent._closeTimeout)
+      if (agent?._conoutSocketWorker?._drainTimeout) clearTimeout(agent._conoutSocketWorker._drainTimeout)
       try { agent?._inSocket?.destroy?.() } catch { /* closed */ }
+      try { agent?._outSocket?.destroy?.() } catch { /* closed */ }
+      void agent?._conoutSocketWorker?._worker?.terminate?.().catch(() => {})
     }
     clearInterval(stopTimer)
     clearTimeout(forceStop)

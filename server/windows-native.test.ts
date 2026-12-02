@@ -73,13 +73,29 @@ test('Windows psmux persists, accepts terminal input, captures Unicode and attac
   const { createTmuxManager } = await import('../packages/tmux-term/src/server/tmux.ts')
   const pty = await import('node-pty')
   const manager = createTmuxManager({ cwd: os.tmpdir() })
-  let terminal: { kill(): void; _agent?: { _inSocket?: { destroy?: () => void } } } | undefined
+  let terminal: {
+    kill(): void
+    _agent?: {
+      _closeTimeout?: ReturnType<typeof setTimeout>
+      _inSocket?: { destroy?: () => void }
+      _outSocket?: { destroy?: () => void }
+      _conoutSocketWorker?: {
+        _drainTimeout?: ReturnType<typeof setTimeout>
+        _worker?: { terminate?: () => Promise<number> }
+      }
+    }
+  } | undefined
   let exited: { exitCode: number; signal?: number } | undefined
   t.after(async () => {
     await execute(terminalBackend.binary, terminalBackend.controlArgs(['kill-server'])).catch(() => {})
-    for (let i = 0; i < 20 && !exited; i++) await new Promise(resolve => setTimeout(resolve, 50))
+    for (let i = 0; i < 20 && !exited; i++) await new Promise(resolve => setTimeout(resolve, 100))
     if (terminal && !exited) try { terminal.kill() } catch { /* closed */ }
-    try { terminal?._agent?._inSocket?.destroy?.() } catch { /* closed */ }
+    const agent = terminal?._agent
+    if (agent?._closeTimeout) clearTimeout(agent._closeTimeout)
+    if (agent?._conoutSocketWorker?._drainTimeout) clearTimeout(agent._conoutSocketWorker._drainTimeout)
+    try { agent?._inSocket?.destroy?.() } catch { /* closed */ }
+    try { agent?._outSocket?.destroy?.() } catch { /* closed */ }
+    await agent?._conoutSocketWorker?._worker?.terminate?.().catch(() => {})
     if (previous === undefined) delete process.env.MEW_MULTIPLEXER_NAMESPACE; else process.env.MEW_MULTIPLEXER_NAMESPACE = previous
   })
   await manager.create('fixture')
