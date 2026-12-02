@@ -365,7 +365,7 @@ export function WorkspaceApplication({ account, guest, renderWorkspace }: Props)
   const ownerId = board.panels[0]?.id ?? retained[0]?.id
   const renderPanel = (panel: ProjectBoardPanel) => {
     if (draft?.panel.id === panel.id) return <ProjectDraftSelector paths={services.projects.paths} icons={services.projects.icons}
-      basePath={initial.path} canUseAgent={!!services.capabilities?.agent} canManageFolders={services.role === 'owner'} onOpen={addProject} onClose={cancelDraft}
+      basePath={initial.path} canManageFolders={services.role === 'owner'} onOpen={addProject} onClose={cancelDraft}
       beforeMutation={async () => { await services.projects.saveQueue.current }} restoreFocus={restoreActiveFocus}
       onProjectsChanged={async () => { const { state } = await workspaceClient.fetchRootProjectTabs(); services.projects.setPaths(state?.paths ?? []) }} />
     const host: ProjectWorkspaceHost = {

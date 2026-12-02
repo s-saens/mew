@@ -17,11 +17,10 @@ const ProjectAddInline = deferredComponent(async () => ({ default: (await import
 const labelOf = (path: string) => path.replace(/[\\/]+$/, '').split(/[\\/]/).at(-1) || path
 
 /** Select a project before mounting a workspace in a new board panel. */
-export function ProjectDraftSelector({ paths, icons, basePath, canUseAgent, canManageFolders, onOpen, onClose, beforeMutation, onProjectsChanged, restoreFocus }: {
+export function ProjectDraftSelector({ paths, icons, basePath, canManageFolders, onOpen, onClose, beforeMutation, onProjectsChanged, restoreFocus }: {
   paths: string[]
   icons: Record<string, string>
   basePath: string
-  canUseAgent: boolean
   canManageFolders: boolean
   onOpen: (path: string) => Promise<boolean>
   onClose: () => void
@@ -82,7 +81,7 @@ export function ProjectDraftSelector({ paths, icons, basePath, canUseAgent, canM
         <Folder width={14} height={14} aria-hidden="true" />
         <h2 id={titleId} className="min-w-0 flex-1 truncate">{copy.title}</h2>
         <div className="mew-project-heading-add" inert={busy || undefined}>
-          <ProjectAddInline basePath={basePath} paths={paths} canUseAgent={canUseAgent} canManageFolders={canManageFolders}
+          <ProjectAddInline basePath={basePath} paths={paths} canManageFolders={canManageFolders}
             onOpen={open} beforeMutation={beforeMutation} onProjectsChanged={onProjectsChanged} />
         </div>
         <PanelCloseButton disabled={busy} aria-label={`${copy.title} · ${t('common.close')}`} onClick={onClose} />

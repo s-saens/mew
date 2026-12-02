@@ -10,6 +10,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-registry-'))
 process.env.MEW_DATA_DIR = path.join(temporary, 'server-data')
+process.env.GIT_CONFIG_GLOBAL = path.join(temporary, 'gitconfig')
+fs.writeFileSync(process.env.GIT_CONFIG_GLOBAL, '[init]\n\tdefaultBranch = master\n')
 const { ProjectRegistry, ProjectRegistryError } = await import('./project-registry.ts')
 const { DataFileError } = await import('./dataDir.ts')
 const { pathsForWorkspace, workspaceContext, ensureDocsRoot, UnknownProjectError } = await import('./paths.ts')
@@ -60,11 +62,12 @@ test('catalog marks paths inside the managed root by location, including nested 
   }
 })
 
-test('creation uses only the name and defaults to an initialized Git repository', async () => {
+test('creation uses only the name and initializes Git on main even when Git defaults to master', async () => {
   const store = fixture()
   const created = await store.create('A@example.test', '새 프로젝트')
   assert.equal(created.path, path.join(store.managedRoot, '새 프로젝트'))
   assert.deepEqual(fs.readdirSync(created.path).sort(), ['.git', '.gitignore', '.mew'])
+  assert.equal(execFileSync('git', ['symbolic-ref', '--short', 'HEAD'], { cwd: created.path, encoding: 'utf8' }).trim(), 'main')
   assert.equal(pathsForWorkspace(created.path, 'a@example.test').docsDir, '.mew/wiki')
   assert.ok(fs.existsSync(path.join(created.path, '.mew/wiki')))
   workspaceContext.run(pathsForWorkspace(created.path, 'a@example.test'), () => ensureDocsRoot())

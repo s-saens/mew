@@ -11,14 +11,12 @@ Start with installation complete and logged in to mew. By the end of this guide,
 
 ## 1. Add your first project
 
-With My projects empty, Mew shows only the top bar and the project panel. Click the **+** button below **Add a project** to open the setup popup. Choose **New project**, enter a name such as `hello-mew`, and click **Create project**. The Git icon inside the name field starts enabled; leave it on to track changes, or turn it off for a regular folder. Mew creates and opens the project without asking for a storage path.
+With My projects empty, click **+** below **Add a project**. Choose **New project** and enter a name such as `hello-mew`. The circle around the Git icon means Git is on. Leave it on to start on `main`, or click it to create a regular folder. Click **Create project** to open the project.
 
 The other two buttons in the row let you start from an existing repository or folder.
 
 - **Git clone** accepts a public GitHub or GitLab HTTPS repository URL without an account connection. Connect GitHub here to select a repository your account can access, including authorized private and organization repositories. This is available before you open a project.
 - **Browse** opens the server folder browser to link a folder without moving or copying its files.
-
-The secondary **Create with agent** action is available when you want help defining and building a new project. It uses the normal agent conversation controls: select a configured runtime if needed, answer the agent's first questions, and let it document and implement the project. This option requires agent access. [Runtime setup](../configuration/agent-runtimes.md).
 
 Creating, cloning, or linking registers the project with the **workspace** and adds it to your **My projects** shortcuts. Importing a workspace project adds your shortcut and opens it. The Dock and header project controls appear once you have a personal project.
 

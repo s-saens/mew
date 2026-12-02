@@ -1,7 +1,7 @@
 ---
 title: "Agent session and communication contract"
-description: "Runtime sessions, asynchronous executable readiness, installation-wide runtime removal and shared installation paths, Claude startup authentication, recovery and elapsed-time restoration across changed transcript prefixes, account tabs, project loading, Git AI Commit, CLI, memory, history previews, and scoped MCP bindings."
-updated: "2026-11-28"
+description: "Runtime sessions, asynchronous executable readiness, installation-wide runtime removal and shared installation paths, Claude startup authentication, recovery and elapsed-time restoration across changed transcript prefixes, account tabs, agent-assisted setup for open projects, Git AI Commit, CLI, memory, history previews, and scoped MCP bindings."
+updated: "2026-12-02"
 상위파일:
   - "../_docs.md"
   - "MOC.md"
@@ -22,15 +22,11 @@ The registry supplies executable candidates for lightweight presence checks. Asy
 
 The server records explicit removal in `DATA_DIR/removed-agent-runtimes.json`. Discovery still checks for retained host executables. A removed runtime reports `installed: false` until **Install** succeeds. Existing and newly started supervisors read the same state before spawning an ACP process. The [runtime lifecycle decision](../decisions/0226-agent-runtime-removal.md) describes ownership checks and reinstallation.
 
-## Agent-assisted project creation
+## Agent-assisted project setup
 
-After managed creation and a successful project switch, the app immediately opens a titled, dismissible loading frame while downloading the project-creation agent dialog. Import failures stay in this frame with an explicit retry; retrying the download reuses the created project and does not register another directory. The frame matches the final desktop/mobile dialog size.
+After opening a project, a user with agent access can choose **Set up with agent** from project actions. The popup requests a named conversation in the selected project directory. It uses the configured agent set or prompts for a runtime, then sends the setup request once the conversation is ready. The request asks the agent to inspect the existing project and configure its build and deployment actions. The normal account and project instructions, permissions, and transcript storage apply.
 
-Once loaded, `ProjectCreationAgentDialog` embeds the normal `AgentPanel` with the new project root. It requests a named conversation through `RequestedAgentTab`, initially leaving runtime selection to the existing picker. It uses normal account/project context, authentication, permissions, execution settings, transcript storage, queues, and error handling; it does not introduce a separate chat or an agent permission bypass.
-
-The popup supplies a startup prompt only for its newly requested tab. The prompt asks the agent to begin with a focused question about the intended project and wait for the user's answer before generating it. Follow-up questions clarify purpose, users, scope, and technology choices. Once agreed, the agent works in the created directory and documents requirements and implementation in the configured Documents location under the applicable Mew and project instructions, including metadata, decisions, work records, language, and verification where required. Existing `.mew` settings and files must be preserved.
-
-Bootstrap delivery waits until the user has chosen a runtime and the normal conversation is ready. It is delivered once for that requested tab; reconnecting or restoring an existing conversation does not send it again. Closing the popup leaves the normal project conversation available from the regular agent panel. Discovery is agent behavior guided by a prompt, not a guarantee that the selected provider will follow every question or complete implementation. [Project creation](../features/projects-files-search/opening-projects-tabs-and-groups.md) owns registration and UI entry, and [ADR 0118](../decisions/0118-shared-project-registry.md) records why the existing panel is reused.
+Closing the popup leaves the conversation in the project’s agent tabs. Reconnecting or reopening an existing conversation does not send the setup request again. [Project actions](../features/terminals-agents-automation/project-build-deploy-actions.md#discovery-and-recovery) describes the setup entry point.
 
 ## Git AI Commit Jobs
 

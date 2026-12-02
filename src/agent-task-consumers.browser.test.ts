@@ -6,13 +6,13 @@ import { chromium } from 'playwright-core'
 import { domBrowserExecutable } from '../server/browser-dom-executable.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
-test('task bindings configure project creation and assistant sessions', { skip: !domBrowserExecutable(), timeout: 45_000 }, async t => {
+test('task bindings configure project setup and assistant sessions', { skip: !domBrowserExecutable(), timeout: 45_000 }, async t => {
   const source = `import React from 'react'; import {createRoot} from 'react-dom/client';
     import {ProjectCreationAgentDialog} from ${JSON.stringify(path.join(root, 'src/components/ProjectCreationAgentDialog.tsx'))};
     import {useAssistantTaskSet} from ${JSON.stringify(path.join(root, 'src/hooks/use-agent-task-set.ts'))};
     import {useMewcatAssistant} from ${JSON.stringify(path.join(root, 'src/hooks/use-mewcat-assistant.ts'))};
     window.sockets=[]; class Socket {static OPEN=1;static CLOSED=3;readyState=0;constructor(url){this.url=url;window.sockets.push(this)} close(){this.readyState=3}}; window.WebSocket=Socket;
-    function Harness(){const {set,loaded,override}=useAssistantTaskSet();useMewcatAssistant({account:'owner',enabled:loaded,runtime:set?.runtime??'codex',preset:set,projectRoot:'/tmp',onAction:async()=>{}});return <><button data-manual onClick={override}>Choose runtime</button><ProjectCreationAgentDialog projectPath='/tmp' projectName='Example' onClose={()=>{}}/></>};
+    function Harness(){const {set,loaded,override}=useAssistantTaskSet();useMewcatAssistant({account:'owner',enabled:loaded,runtime:set?.runtime??'codex',preset:set,projectRoot:'/tmp',onAction:async()=>{}});return <><button data-manual onClick={override}>Choose runtime</button><ProjectCreationAgentDialog projectPath='/tmp' projectName='Example' setupTitle='Configure with agent' onClose={()=>{}}/></>};
     createRoot(document.getElementById('root')).render(<Harness/>);`
   const result = await build({ input: 'virtual:consumers.tsx', write: false, platform: 'browser', transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': '"production"', 'import.meta.hot': 'false' } }, output: { format: 'iife', codeSplitting: false }, onLog(level, log, handler) { if (log.code !== 'MODULE_LEVEL_DIRECTIVE') handler(level, log) }, plugins: [{
     name: 'fixtures',

@@ -1,6 +1,6 @@
 ---
 title: "Shared projects and project setup"
-description: "Records shared registry creation, discovery, personal shortcuts, and the November 6 setup and deletion work. Includes the November 7 invisible deletion-error diagnosis and direct four-choice project setup, followed by the compact chooser with three square buttons and the immediate catalog refresh and file-preserving registration removal. Covers permanent deletion of managed projects and the fix for a pending watcher that could recreate a deleted folder."
+description: "Records shared registry creation, discovery, personal shortcuts, and the November 6 setup and deletion work. Includes the November 7 invisible deletion-error diagnosis and direct four-choice project setup, followed by the compact chooser with three square buttons and the immediate catalog refresh and file-preserving registration removal. Covers permanent deletion of managed projects and the fix for a pending watcher that could recreate a deleted folder. Records direct project creation, the Git selection indicator, and the initial main branch."
 created: "2026-11-02"
 updated: "2026-12-02"
 ---
@@ -172,7 +172,7 @@ Verification used isolated Chromium fixtures and the local build; physical devic
 
 Investigate the reported nonworking Create with agent action. The existing agent conversation passed its normal runtime-selection and first-prompt checks after correcting a stale fixture helper name. The App entry used a deferred component with a null fallback, leaving no visible progress while its dialog downloaded and no dialog-local recovery for import failures.
 
-Use the existing deferred-dialog helper to open a titled loading frame immediately after project creation and switching. Failed imports show an explicit retry, preserving the created project. The [agent session contract](../development/agent-sessions.md#agent-assisted-project-creation) owns loading, runtime selection, and conversation behavior.
+Use the existing deferred-dialog helper to open a titled loading frame immediately after project creation and switching. Failed imports show an explicit retry, preserving the created project. The [original agent-assisted creation decision](../decisions/0118-shared-project-registry.md#decision) describes this flow.
 
 - Added an App regression that clicks Create with agent from onboarding, registers and opens the project, holds the dialog import, checks desktop/mobile frame bounds, rejects and retries the import, and verifies the resulting requested conversation and working directory. Registration occurs only once. The old entry failed the loading-frame assertion.
 - The final serial browser run passed 8 tests across `server/workspace-switch-ui.test.ts` (6 relevant App cases), `server/project-creation-agent-ui.test.ts`, and `server/deferred-dialog-ui.test.ts`. The latter checks include dismissal during loading, retry, ready-content replacement, first-prompt delivery once, reconnection, and conversation preservation. An earlier parallel run timed out in the first-prompt and keyboard tests; both passed individually and in the final serial run.
@@ -280,3 +280,9 @@ The large icon backgrounds left wide gaps between actions. The [project-add popu
 Six component tests and both Chromium fixtures for project addition and the catalog passed. The fixtures covered desktop, 390px and 320px viewports, light and dark themes, touch targets, and translated labels. The build passed and lint completed with warnings. A separate project-panel fixture stopped before opening the chooser because it expected the heading “Projects” and received “Project selection”. The documentation check validated 811 descriptions and reported 37 broken links outside the edited pages. Verification used local fixtures. Deployment was off.
 
 The three actions now use square buttons, including both icon and label. A 19rem width cap keeps the row compact while accommodating the English labels. Chromium checked each button’s rendered aspect ratio on desktop and mobile. All eight focused tests passed. The build and lint completed with warnings. Documentation validation passed for all 811 descriptions and again reported 37 broken links outside the edited pages. Verification was local.
+
+## New project form and Git initialization — 2026-12-02
+
+The form now has one creation action. A circle marks the selected Git option, and Git-enabled projects start on `main` regardless of the host’s default branch. [ADR 0232](../decisions/0232-managed-project-creation.md) records the change to the creation flow.
+
+Thirty-six registry, component, and browser tests passed locally. The registry test set Git’s default branch to `master` and checked the new repository’s HEAD. Chromium checked the circle in both themes and at desktop and mobile widths. Three onboarding tests also failed on the parent revision, two on panel height and one waiting for the empty-project panel. The build passed. Lint completed with warnings. Documentation validation accepted 812 descriptions and reported 37 broken links outside the edited pages. Deployment was off.

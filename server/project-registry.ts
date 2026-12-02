@@ -332,7 +332,7 @@ export class ProjectRegistry {
     return this.createManaged(account, name, async directory => {
       fs.mkdirSync(path.join(directory, '.mew', 'wiki'), { recursive: true })
       if (git) {
-        await simpleGit(directory).init()
+        await simpleGit(directory).init(['--initial-branch=main'])
         fs.writeFileSync(path.join(directory, '.gitignore'), '.mew/temp/\n')
       }
     })

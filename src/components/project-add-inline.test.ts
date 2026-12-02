@@ -18,7 +18,6 @@ window.fixture={calls:[], failOpen:false, registryError:false, pendingPin:false,
   mount:props=>act(async()=>{generation++;root.render(<I18nProvider><ProjectAddInline key={generation} basePath="/external" canManageFolders={false} {...props}
     beforeMutation={()=>window.fixture.calls.push(['before'])}
     onProjectsChanged={()=>window.fixture.calls.push(['changed'])}
-    onCreateWithAgent={project=>window.fixture.calls.push(['agent',project.path])}
     onOpen={path=>{window.fixture.calls.push(['open',path]);return !window.fixture.failOpen;}}/></I18nProvider>);}),
   click:selector=>act(async()=>{const button=document.querySelector(selector);if(!button)throw new Error('Missing '+selector);button.click();}),
   outside:()=>act(async()=>document.querySelector('.mew-dialog-overlay').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))),
@@ -75,7 +74,7 @@ interface Fixture {
   registryError: boolean
   pendingPin: boolean
   repositoriesError: boolean
-  mount(props?: { onboarding?: boolean; paths?: string[]; canUseAgent?: boolean; openRequested?: boolean }): Promise<void>
+  mount(props?: { onboarding?: boolean; paths?: string[]; openRequested?: boolean }): Promise<void>
   click(selector: string): Promise<void>
   outside(): Promise<void>
   input(selector: string, value: string): Promise<void>

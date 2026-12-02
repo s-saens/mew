@@ -36,7 +36,7 @@ import { workspaceEditorPreparations } from './utils/workspace-editor-preparatio
 import { createDeferredModulePreparation } from './utils/deferred-module-preparation'
 import { prepareEditorView } from './components/deferred-editor-views'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { workspaceClient, type RegisteredProject, type AuthStatus, type MewUpdateStatus, type TreeNode, type WorkspaceUiState, type WorkspaceInfo } from './api/client'
+import { workspaceClient, type AuthStatus, type MewUpdateStatus, type TreeNode, type WorkspaceUiState, type WorkspaceInfo } from './api/client'
 import { ProjectSwitcher } from './components/ProjectSwitcher'
 import { DeferredProjectCatalogPanel } from './components/deferred-project-catalog'
 import { ProjectLoadingOverlay } from './components/project-loading-overlay'
@@ -115,9 +115,6 @@ function toggleFullscreen() {
 
 const UpdatesModal = deferredDialog(async () => ({ default: (await import('./components/updates-modal')).UpdatesModal }), { title: () => uiText('업데이트'), className: 'flex max-h-[90dvh] max-w-3xl flex-col' })
 const SharedMemo = deferredComponent(async () => ({ default: (await import('./components/shared-memo')).SharedMemo }))
-const ProjectCreationAgentDialog = deferredDialog(async () => ({ default: (await import('./components/ProjectCreationAgentDialog')).ProjectCreationAgentDialog }), {
-  title: t => t('project.createWithAgent'), className: 'flex h-[min(44rem,90dvh)] max-w-3xl flex-col workspace-compact:h-full workspace-compact:rounded-none',
-})
 const ProjectAddInline = deferredComponent(async () => ({ default: (await import('./components/project-add-inline')).ProjectAddInline }), null)
 const DocumentGraph = deferredComponent(async () => ({ default: (await import('./components/DocumentGraph')).DocumentGraph }), null)
 const DocsSettingsModal = deferredComponent(async () => ({ default: (await import('./components/DocsSettingsModal')).DocsSettingsModal }), null)
@@ -304,7 +301,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   const [hasProject, setHasProject] = useState<boolean | null>(isGuest ? true : null)
   const [workspaceError, setWorkspaceError] = useState('')
   const projectView = projectWorkspaceView({ canOpenProjects, shortcutsLoaded: rootProjectTabsSynced, paths: compact && api.scope ? [api.scope.projectPath] : projectPaths, hasProject })
-  const [creationAgentProject, setCreationAgentProject] = useState<RegisteredProject | null>(null)
   const [switchingRootProject, setSwitchingRootProject] = useState(false)
   const [pendingRootProjectPath, setPendingRootProjectPath] = useState<string | null>(null)
   const rootProjectSwitchRef = useRef<{ path: string; controller: AbortController } | null>(null)
@@ -1912,14 +1908,9 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   ]
 
   const projectAdd = canOpenProjects && <ProjectAddInline paths={projectPaths} basePath={rootProjectPath ?? ''}
-    canUseAgent={caps.agent} canManageFolders={isOwner}
+    canManageFolders={isOwner}
     openRequested={openProjectDialog} onOpenRequestHandled={() => setOpenProjectDialog(false)} onboarding={projectView === 'setup'}
     beforeMutation={() => rootProjectSaveQueue.current}
-    onCreateWithAgent={async project => {
-      setPreparedAgentTabs(undefined)
-      if (!(await openAddedProject(project.path))) throw new Error(t('project.retry'))
-      setCreationAgentProject(project)
-    }}
     onOpen={openAddedProject} />
 
   useEffect(() => {
@@ -2130,7 +2121,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
         <DockWorkspace key={host?.id ?? (desktopMode ? authEmail ?? 'guest' : projectUiPath ?? 'pending-workspace')} apiRef={dockRef} initialLayout={layout} value={workspaceUi.dock} onChange={saveDockLayout} onEditorDrop={handleDockEditorDrop} foreground={mobileForegroundPanel}>
         {panes.map(renderEditorPane)}
 
-        {!creationAgentProject && projectUiPath && (caps.agent || caps.terminal) && <AgentPanel
+        {projectUiPath && (caps.agent || caps.terminal) && <AgentPanel
           preparedTabs={preparedAgentTabs} requestedTab={requestedAgentTab} onRequestedTabHandled={() => { mewcatHandledTab.current = requestedAgentTab?.id ?? null; setRequestedAgentTab(null) }}
           requestedPicker={mewcatPicker}
           onPickerRuntimeChosen={runtime => { if (mewcatPicker) { selectMewcatRuntime(runtime); setMewcatPicker(false) } }}
@@ -2256,8 +2247,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
           onClose={() => setDocsSettingsOpen(false)}
         />
       )}
-
-      {creationAgentProject && creationAgentProject.path === projectUiPath && caps.agent && <ProjectCreationAgentDialog projectPath={creationAgentProject.path} projectName={creationAgentProject.name} cacheAccount={auth.email ?? undefined} onOpenFile={openMentionedFile} onClose={() => { setPreparedAgentTabs(undefined); setCreationAgentProject(null) }} />}
 
       {serverFileExplorerOpen && caps.serverFiles && (
         <ServerFileExplorer

@@ -95,7 +95,12 @@
 .mew-dialog-overlay:has(> .mew-project-add-dialog) {
   padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
 }
-.mew-project-add-choice, .mew-project-add-primary, .mew-project-add-secondary { transition: background-color 120ms, border-color 120ms; }
+.mew-project-add-choice, .mew-project-add-primary { transition: background-color 120ms, border-color 120ms; }
+.mew-project-add-git[aria-pressed="true"] > span {
+  border: 1px solid currentColor;
+  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  color: var(--color-accent);
+}
 .mew-project-empty {
   display: flex;
   flex: 1;
@@ -115,7 +120,7 @@
   .mew-project-add-actions > button { flex: 1 1 auto; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .mew-project-add-trigger, .mew-project-add-choice, .mew-project-add-primary, .mew-project-add-secondary { transition: none; }
+  .mew-project-add-trigger, .mew-project-add-choice, .mew-project-add-primary { transition: none; }
 }
 @media (width >= 768px) {
   .mew-project-sidebar-host { display: flex; order: -9999; flex-shrink: 0; min-height: 0; }

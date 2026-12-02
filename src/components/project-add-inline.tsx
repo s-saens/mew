@@ -1,6 +1,6 @@
 import { useWorkspaceApi } from '../api/workspace-api-context'
 import { useEffect, useId, useRef, useState } from 'react'
-import { ArrowLeft, Check, Folder, FolderPlus, GitBranch, Lock, Plus, RefreshDouble, Spark, Xmark } from 'iconoir-react'
+import { ArrowLeft, Check, Folder, FolderPlus, GitBranch, Lock, Plus, RefreshDouble, Xmark } from 'iconoir-react'
 import { canAutoFocusInput, DialogFrame, HoverTipLayer, LoadingIndicator } from '@mew/ui'
 import { type fetchConnectedGitRepositories, type RegisteredProject } from '../api/client'
 import { GIT_CONNECTION_CHANGED } from '../api/git-auth-request'
@@ -26,8 +26,6 @@ export interface ProjectAddInlineProps {
   paths?: string[]
   onOpen: (path: string) => Promise<boolean | void> | boolean | void
   onProjectsChanged?: () => Promise<void> | void
-  onCreateWithAgent?: (project: RegisteredProject) => Promise<void> | void
-  canUseAgent?: boolean
   canManageFolders?: boolean
   beforeMutation?: () => Promise<unknown>
   openRequested?: boolean
@@ -35,7 +33,7 @@ export interface ProjectAddInlineProps {
   onboarding?: boolean
 }
 
-export function ProjectAddInline({ basePath, onOpen, onProjectsChanged, onCreateWithAgent, canUseAgent = true, canManageFolders = true, beforeMutation, openRequested = false, onOpenRequestHandled, onboarding = false }: ProjectAddInlineProps) {
+export function ProjectAddInline({ basePath, onOpen, onProjectsChanged, canManageFolders = true, beforeMutation, openRequested = false, onOpenRequestHandled, onboarding = false }: ProjectAddInlineProps) {
   const { fetchConnectedGitRepositories, registerProject, cloneManagedProject } = useWorkspaceApi()
   const { t, locale } = useI18n()
   const copy = projectAddCopy(locale)
@@ -143,10 +141,9 @@ export function ProjectAddInline({ basePath, onOpen, onProjectsChanged, onCreate
       if (alive.current) setBusy(false)
     }
   }
-  async function finish(project: RegisteredProject, withAgent = false) {
+  async function finish(project: RegisteredProject) {
     await onProjectsChanged?.()
-    if (withAgent && onCreateWithAgent) await onCreateWithAgent(project)
-    else if (await onOpen(project.path) === false) throw new Error(copy.openFailed)
+    if (await onOpen(project.path) === false) throw new Error(copy.openFailed)
     if (!alive.current) return
     setCreated(null)
     linked.current.clear()
@@ -158,7 +155,7 @@ export function ProjectAddInline({ basePath, onOpen, onProjectsChanged, onCreate
     setGit(true)
     setLinkOpen(false)
   }
-  function submit(withAgent = false, repositoryUrl = url.trim()) {
+  function submit(repositoryUrl = url.trim()) {
     if (mode === 'create' ? !validName && !created : !repositoryUrl && !created) return
     void run(async () => {
       await beforeMutation?.()
@@ -167,7 +164,7 @@ export function ProjectAddInline({ basePath, onOpen, onProjectsChanged, onCreate
         : (await cloneManagedProject(repositoryUrl)).project)
       setCreatedMode(mode)
       setCreated(project)
-      await finish(project, withAgent)
+      await finish(project)
     }).catch(() => {})
   }
   function choose(next: Mode) {
@@ -210,12 +207,12 @@ export function ProjectAddInline({ basePath, onOpen, onProjectsChanged, onCreate
             placeholder={t('project.namePlaceholder')} autoComplete="off" spellCheck={false} className={`${field} pr-11`}
             aria-invalid={invalidName || undefined} aria-describedby={invalidName ? `${id}-invalid` : undefined} />
           <button type="button" aria-pressed={git} aria-label={t('project.createGit')} data-tip={t('project.createGit')} disabled={locked} onClick={() => setGit(value => !value)}
-            className={`${iconButton} mew-project-add-git absolute top-1 right-1 ${git ? '!text-accent' : ''}`}><GitBranch width={16} height={16} aria-hidden="true" /></button>
+            className={`${iconButton} mew-project-add-git absolute top-1 right-1`}>
+            <span className="inline-flex size-6 items-center justify-center rounded-full" aria-hidden="true"><GitBranch width={16} height={16} /></span>
+          </button>
         </div>
         {invalidName && <p id={`${id}-invalid`} className="mt-1 break-words text-xs text-danger-ink">{t('project.invalidName')}</p>}
-        <div className="mew-project-add-actions mt-3 flex flex-wrap items-center justify-end gap-1.5">
-          {canUseAgent && onCreateWithAgent && <button type="button" disabled={busy || !validName && !created} onClick={() => submit(true)}
-            className="mew-project-add-secondary inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs text-ink-secondary hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40"><Spark width={15} height={15} aria-hidden="true" />{t('project.createWithAgent')}</button>}
+        <div className="mew-project-add-actions mt-3 flex justify-end">
           <button type="submit" disabled={busy || !validName && !created} className="mew-project-add-primary inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-accent px-3 text-sm font-medium text-ink-on-accent hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40"><Check width={16} height={16} aria-hidden="true" />{copy.confirmCreate}</button>
         </div>
       </form>}
@@ -232,7 +229,7 @@ export function ProjectAddInline({ basePath, onOpen, onProjectsChanged, onCreate
         {repositories === null && !repositoryError && <span role="status" aria-label={t('common.loading')} className="flex justify-center py-1"><LoadingIndicator /></span>}
         {repositoryError && <p role="alert" className="mt-1 break-words text-xs text-danger-ink">{repositoryError}</p>}
         {connected && repositories && <div role="group" aria-label={copy.repositories} className="max-h-52 min-w-0 overflow-y-auto">
-          {repositories.map(repository => <button key={repository.fullName} type="button" disabled={locked} onClick={() => { setUrl(repository.url); submit(false, repository.url) }}
+          {repositories.map(repository => <button key={repository.fullName} type="button" disabled={locked} onClick={() => { setUrl(repository.url); submit(repository.url) }}
             className="flex min-h-8 w-full min-w-0 items-center gap-1 rounded px-1.5 py-1 text-left text-xs text-ink hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40">
             <GitBranch width={14} height={14} className="shrink-0" aria-hidden="true" /><span className="min-w-0 flex-1 break-all">{repository.fullName}</span>
             {repository.private && <Lock width={13} height={13} className="shrink-0 text-ink-secondary" role="img" aria-label={copy.privateRepository} />}

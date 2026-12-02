@@ -1,7 +1,7 @@
 ---
 title: "Connect project documentation and configure automatic agent guidance"
 created: 2026-09-16
-updated: "2026-11-11"
+updated: "2026-12-02"
 description: "Explains project documentation and default project-setting skill setup, per-account instructions, and per-message Build/Deploy authorization and precedence. Links project Build/Deploy action configuration and covers guidance priority, preservation, verification, tests, wiki description defaults, Git, and session lifetime."
 상위파일: "MOC.md"
 ---
@@ -24,7 +24,7 @@ Documentation skills are provided as Mew default skills, so you do not need to c
 
 The default `/mew-project-setting` skill configures [Build and Deploy actions](commands.md#build-and-deploy-a-project), useful result links or downloads, and project documentation from your concept and feature specification. It defaults to writing or updating affected tests before implementation, then running them through failure and success. User instructions and other applicable skills can replace concrete guidance beyond essential Mew action and documentation integration.
 
-Use **Set up with agent** from project actions to adapt an existing project. Agent-assisted project creation asks about the concept first, then applies the enabled setup skill. Automated discovery handles supported manifests; an agent fills gaps without treating a failed setup as a reason to block project creation or editing. Configuring a deployment action does not authorize running it.
+Open the project and choose **Set up with agent** from project actions. Automated discovery handles supported manifests; an agent fills gaps without treating a failed setup as a reason to block project creation or editing. Configuring a deployment action does not authorize running it.
 
 The skill follows the normal [managed library](../configuration/agent-harness.md) rules: inspect, disable, remove, restore, or override it for a project. Generated setup prompts respect those choices. Project action buttons execute configured tasks; the agent composer's separate Build/Deploy controls choose what an agent request is authorized to do.
 

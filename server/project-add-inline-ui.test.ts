@@ -14,12 +14,12 @@ import {createRoot} from 'react-dom/client';
 import {DialogFrame} from '@mew/ui';
 import {ProjectAddInline} from '${root}/src/components/project-add-inline.tsx';
 import {I18nProvider,useI18n} from '${root}/src/i18n.tsx';
-window.opened=[];window.assisted=[];window.changed=0;window.before=0;window.failOpens=0;
-function Fixture(){const [configuration,setConfiguration]=React.useState({key:0,canUseAgent:true,canManageFolders:true,onboarding:false});const [outcome,setOutcome]=React.useState('');const [panelOpen,setPanelOpen]=React.useState(true);const [requested,setRequested]=React.useState(false);const {setLocale}=useI18n();
+window.opened=[];window.changed=0;window.before=0;window.failOpens=0;
+function Fixture(){const [configuration,setConfiguration]=React.useState({key:0,canManageFolders:true,onboarding:false});const [outcome,setOutcome]=React.useState('');const [panelOpen,setPanelOpen]=React.useState(true);const [requested,setRequested]=React.useState(false);const {setLocale}=useI18n();
  window.locale=setLocale;window.requestAdd=()=>setRequested(true);
- window.reset=(options={})=>{window.opened=[];window.assisted=[];window.changed=0;window.before=0;window.failOpens=0;setConfiguration(previous=>({key:previous.key+1,canUseAgent:true,canManageFolders:true,onboarding:false,...options}));setOutcome('');setPanelOpen(true);setRequested(false)};
+ window.reset=(options={})=>{window.opened=[];window.changed=0;window.before=0;window.failOpens=0;setConfiguration(previous=>({key:previous.key+1,canManageFolders:true,onboarding:false,...options}));setOutcome('');setPanelOpen(true);setRequested(false)};
  const open=async path=>{window.opened.push(path);if(window.failOpens>0){window.failOpens--;return false}setOutcome('Opened')};
- const contents=<section aria-label="Project fixture" style={{width:window.panelWidth,maxWidth:'100vw',padding:6,boxSizing:'border-box'}}><p className="mb-2 text-sm text-ink">My projects</p><ProjectAddInline key={configuration.key} basePath="/existing" canUseAgent={configuration.canUseAgent} canManageFolders={configuration.canManageFolders} onboarding={configuration.onboarding} openRequested={requested} onOpenRequestHandled={()=>setRequested(false)} onOpen={open} beforeMutation={async()=>{window.before++}} onProjectsChanged={()=>{window.changed++}} onCreateWithAgent={project=>{window.assisted.push(project);setOutcome('Assisted')}}/><output>{outcome}</output></section>;
+ const contents=<section aria-label="Project fixture" style={{width:window.panelWidth,maxWidth:'100vw',padding:6,boxSizing:'border-box'}}><p className="mb-2 text-sm text-ink">My projects</p><ProjectAddInline key={configuration.key} basePath="/existing" canManageFolders={configuration.canManageFolders} onboarding={configuration.onboarding} openRequested={requested} onOpenRequestHandled={()=>setRequested(false)} onOpen={open} beforeMutation={async()=>{window.before++}} onProjectsChanged={()=>{window.changed++}}/><output>{outcome}</output></section>;
  return window.mobile?(panelOpen?<DialogFrame size="settings" labelledBy="fixture-title" onClose={()=>setPanelOpen(false)} className="mew-mobile-project-panel flex h-full max-w-none flex-col"><h2 id="fixture-title">Projects</h2>{contents}</DialogFrame>:<p>Panel closed</p>):contents}
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
   const candidates = [source]
@@ -142,7 +142,15 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.ok(close && close.height >= 44 && close.width >= 44, 'the mobile close button keeps its touch target')
     }
     await createMode.click()
+    assert.equal(await dialog.getByRole('button', { name: '에이전트랑 만들기', exact: true }).count(), 0)
+    const gitIndicator = git.locator('span')
+    const indicator = await gitIndicator.boundingBox()
+    assert.ok(indicator && indicator.width === indicator.height && indicator.width > 16, 'the selected circle surrounds the branch icon')
     assert.equal(await git.getAttribute('aria-pressed'), 'true')
+    assert.equal(await gitIndicator.evaluate(element => {
+      const style = element.ownerDocument.defaultView!.getComputedStyle(element)
+      return parseFloat(style.borderRadius) >= element.clientWidth / 2 && style.borderTopStyle === 'solid' && parseFloat(style.borderTopWidth) > 0
+    }), true)
     assert.equal(await create.isDisabled(), true)
     assert.equal(await dialog.locator('select,datalist').count(), 0)
     await name.fill('../outside')
@@ -169,6 +177,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
 
     await page.evaluate('window.reset()')
     await add.click(); await createMode.click(); await name.fill('Plain'); await git.click()
+    assert.equal(await git.getAttribute('aria-pressed'), 'false')
+    assert.equal(await gitIndicator.evaluate(element => element.ownerDocument.defaultView!.getComputedStyle(element).borderTopWidth), '0px')
     await create.evaluate(element => {
       const form = element.closest('form')
       form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
@@ -178,16 +188,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.deepEqual(mutations.splice(0), [{ name: 'Plain', git: false }], 'rapid duplicate submissions perform only one mutation')
 
     await page.evaluate('window.reset()')
-    await add.click(); await createMode.click(); await name.fill('Interview')
-    await dialog.getByRole('button', { name: '에이전트랑 만들기', exact: true }).click()
-    await page.getByText('Assisted', { exact: true }).waitFor()
-    assert.deepEqual(await page.evaluate('window.opened'), [])
-    assert.equal((await page.evaluate('window.assisted') as { path: string }[])[0].path, '/managed/Interview')
-    mutations.splice(0)
-
-    await page.evaluate('window.reset({canUseAgent:false})')
     await add.click(); await createMode.click()
-    assert.equal(await dialog.getByRole('button', { name: '에이전트랑 만들기', exact: true }).count(), 0)
     await name.fill('Retry'); failMutation = true
     await create.click()
     await dialog.getByRole('alert').filter({ hasText: 'Destination already exists' }).waitFor()
