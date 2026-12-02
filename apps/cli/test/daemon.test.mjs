@@ -77,9 +77,9 @@ test('login settings preserve an external database privately without putting its
   if (process.platform !== 'win32') assert.equal((await fs.stat(settings.settingsFile)).mode & 0o777, 0o600)
 })
 
-test('installation identity uses curl and Windows payload markers', async t => {
+test('installation identity uses curl, PowerShell, and Windows payload markers', async t => {
   const { workspace } = await fixture(t)
-  assert.equal(detectInstallChannel(workspace, false), 'npm')
+  assert.equal(detectInstallChannel(workspace, false), undefined)
   assert.equal(detectInstallChannel(workspace, true), undefined)
   await fs.writeFile(path.join(workspace, '.mew-archive-sha256'), 'a'.repeat(64) + '\n')
   assert.equal(detectInstallChannel(workspace, false), 'curl')
@@ -88,7 +88,7 @@ test('installation identity uses curl and Windows payload markers', async t => {
   assert.equal(detectInstallChannel(workspace, true), undefined)
   for (const channel of ['npm', 'windows', 'unknown']) {
     await fs.writeFile(path.join(workspace, '.mew-install-channel'), channel + '\n')
-    assert.equal(detectInstallChannel(workspace, true), channel === 'unknown' ? undefined : channel)
+    assert.equal(detectInstallChannel(workspace, true), channel === 'windows' ? 'windows' : undefined)
   }
 })
 

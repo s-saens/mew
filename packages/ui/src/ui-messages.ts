@@ -829,6 +829,7 @@ export const uiMessages = {
   "Mew 업데이트 중…": ["Updating Mew…","正在更新 Mew…","Mew を更新中…"],
   "Mew 업데이트": ["Update Mew","更新 Mew","Mew を更新"],
   "Mew 수동 업데이트 필요": ["Mew requires a manual update","Mew 需要手动更新","Mew の手動更新が必要です"],
+  "수동 업데이트": ["Manual update","手动更新","手動更新"],
   "Mew 업데이트 확인": ["Check for Mew updates","检查 Mew 更新","Mew の更新を確認"],
   "{p0}개": ["{p0}","{p0} 个","{p0}件"],
   "탐색기": ["Explorer","资源管理器","エクスプローラー"],

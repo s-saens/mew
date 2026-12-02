@@ -5,13 +5,13 @@ import { hostPaths } from './platform/index.mjs'
 
 export function detectInstallChannel(packageRoot, installer) {
   const marker = path.join(packageRoot, '.mew-install-channel')
+  const markerValue = fs.existsSync(marker) ? fs.readFileSync(marker, 'utf8').trim() : ''
   if (installer) {
-    if (!fs.existsSync(marker)) return undefined
-    const channel = fs.readFileSync(marker, 'utf8').trim()
-    return channel === 'npm' || channel === 'windows' ? channel : undefined
+    return markerValue === 'windows' ? 'windows' : undefined
   }
-  if (!fs.existsSync(path.join(packageRoot, '.mew-archive-sha256'))) return 'npm'
-  return fs.existsSync(marker) && fs.readFileSync(marker, 'utf8').trim() === 'powershell' ? 'powershell' : 'curl'
+  if (markerValue === 'powershell' || markerValue === 'curl' || markerValue === 'windows') return markerValue
+  if (fs.existsSync(path.join(packageRoot, '.mew-archive-sha256'))) return 'curl'
+  return undefined
 }
 
 export function parseOptions(args, { env = process.env, cwd = process.cwd(), platform = process.platform, arch = process.arch } = {}) {
@@ -33,9 +33,13 @@ export function parseOptions(args, { env = process.env, cwd = process.cwd(), pla
     settingsFile: settingsFile ? configPath : undefined,
     legacyPidfile: path.join(locations.state, 'mew.pid'),
   }
+  let actionSet = false
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
-    if (i === 0 && ['start', 'stop', 'status', 'disable-autostart'].includes(arg)) options.action = arg
+    if (!actionSet && ['start', 'stop', 'status', 'disable-autostart'].includes(arg)) {
+      options.action = arg
+      actionSet = true
+    }
     else if (arg === '--help' || arg === '-h') options.help = true
     else if (arg === '--version' || arg === '-v') options.version = true
     else if (arg === '--no-open') options.open = false
@@ -44,7 +48,7 @@ export function parseOptions(args, { env = process.env, cwd = process.cwd(), pla
     else if (arg === '--service') { options.service = true; options.open = false; options.foreground = true; options.autostart = false }
     else if (arg === '--install-channel') {
       const channel = args[++i]
-      if (channel !== 'curl' && channel !== 'npm') throw new Error('Invalid Mew service installation channel.')
+      if (!['curl', 'powershell', 'windows'].includes(channel)) throw new Error('Invalid Mew service installation channel.')
       options.installChannel = channel
     }
     else if (arg === '--foreground') options.foreground = true
@@ -61,11 +65,7 @@ export function parseOptions(args, { env = process.env, cwd = process.cwd(), pla
   }
   if (options.nativeWindows && !options.help && !options.version) {
     if (platform !== 'win32' || arch !== 'x64') throw new Error('--native-windows requires Windows with x64 Node.js.')
-    if (options.action !== 'start' || options.installer || options.service) {
-      throw new Error('--native-windows starts Mew in the current terminal. Press Ctrl+C in that terminal to stop it.')
-    }
-    options.foreground = true
-    options.autostart = false
+    if (options.installer) throw new Error('--native-windows cannot be combined with --installer.')
     options.databaseUrl = options.databaseUrl.trim()
   }
   if (!Number.isInteger(options.port) || options.port < 0 || options.port > 65535) throw new Error('포트는 0~65535 정수여야 합니다. 0은 사용 가능한 포트를 자동으로 선택합니다.')

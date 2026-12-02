@@ -10,6 +10,54 @@ import * as tar from 'tar'
 
 const repository = 'https://github.com/s-saens/mew/releases/download'
 const archiveLimit = 1024 * 1024 * 1024
+const semverPattern = /^(\d+)\.(\d+)\.(\d+)(?:-([a-zA-Z0-9.-]+))?$/
+
+export function compareSemver(a, b) {
+  const ma = semverPattern.exec(String(a ?? '').trim())
+  const mb = semverPattern.exec(String(b ?? '').trim())
+  if (!ma || !mb) return 0
+  for (let i = 1; i <= 3; i++) {
+    const diff = Number(ma[i]) - Number(mb[i])
+    if (diff !== 0) return diff
+  }
+  if (!ma[4] && mb[4]) return 1
+  if (ma[4] && !mb[4]) return -1
+  return (ma[4] ?? '').localeCompare(mb[4] ?? '', 'en')
+}
+
+export function currentRuntimePointerPath(cacheDir) {
+  return path.join(cacheDir, 'current-runtime.json')
+}
+
+export async function readCurrentRuntimePointer(cacheDir) {
+  if (!cacheDir) return null
+  try {
+    const raw = JSON.parse(await fs.readFile(currentRuntimePointerPath(cacheDir), 'utf8'))
+    if (typeof raw?.version !== 'string' || !semverPattern.test(raw.version)) return null
+    const previousVersion = typeof raw.previousVersion === 'string' && semverPattern.test(raw.previousVersion) ? raw.previousVersion : null
+    const updatedAt = typeof raw.updatedAt === 'number' ? raw.updatedAt : null
+    return { version: raw.version, previousVersion, updatedAt }
+  } catch {
+    return null
+  }
+}
+
+export async function writeCurrentRuntimePointer(cacheDir, { version, previousVersion = null }) {
+  if (!semverPattern.test(String(version ?? ''))) throw new Error('잘못된 런타임 버전입니다.')
+  await fs.mkdir(cacheDir, { recursive: true, mode: 0o700 })
+  const target = currentRuntimePointerPath(cacheDir)
+  const temp = `${target}.${process.pid}.${Date.now()}.tmp`
+  const payload = JSON.stringify({ version, previousVersion, updatedAt: Date.now() }, null, 2) + '\n'
+  await fs.writeFile(temp, payload, { mode: 0o600 })
+  await fs.rename(temp, target)
+  return target
+}
+
+export async function resolveLaunchVersion({ cliVersion, cacheDir }) {
+  const pointer = await readCurrentRuntimePointer(cacheDir)
+  if (pointer && compareSemver(pointer.version, cliVersion) > 0) return pointer.version
+  return cliVersion
+}
 
 export function runtimeTarget(platform = process.platform, arch = process.arch, nodeVersion = process.versions.node, glibc = process.report.getReport().header.glibcVersionRuntime, kernel = os.release()) {
   if (Number(nodeVersion.split('.')[0]) !== 24) throw new Error('Node.js 24가 필요합니다. https://nodejs.org')
@@ -71,7 +119,7 @@ export async function prepareRuntime({ cacheDir, version, target, fetchImpl = fe
   await fs.mkdir(cacheDir, { recursive: true, mode: 0o700 })
   const temporary = await fs.mkdtemp(path.join(cacheDir, '.download-'))
   const filename = `mew-runtime-${target.platform}-${target.arch}.tar.gz`
-  const base = `${releaseBase}/mew-cli-v${version}`
+  const base = `${releaseBase}/v${version}`
   const archive = path.join(temporary, 'runtime.tar.gz')
   const extracted = path.join(temporary, 'runtime')
   try {

@@ -17,7 +17,7 @@ setUiLocale('ko'); window.mewUpdates=0;
 function Fixture(){const [open,setOpen]=React.useState(true);const [mew,setMew]=React.useState(window.initialMew);const [canViewSessions,setCanViewSessions]=React.useState(true);window.setMew=setMew;window.setCanViewSessions=setCanViewSessions;return <><button onClick={()=>setOpen(true)}>다시 열기</button><UpdatesModal open={open} mew={mew} mewUpdating={false} canViewSessions={canViewSessions} onMewUpdate={async()=>{window.mewUpdates++}} onRefreshMew={async()=>{}} onClose={()=>setOpen(false)} /></>};createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
   const bundle = await build({ input: 'virtual:updates.tsx', write: false, platform: 'browser', output: { format: 'iife', codeSplitting: false }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{ name: 'fixture', resolveId(id) { if (id === 'virtual:updates.tsx') return id; if (id === '@mew/tmux-term') return 'virtual:terminal.tsx'; if (id.endsWith('.css')) return 'virtual:style' }, load(id) { if (id === 'virtual:updates.tsx') return source; if (id === 'virtual:terminal.tsx') return 'export const isHiddenTmuxSession=()=>false;export function TmuxTerminal({sessionName}){return <textarea aria-label="업데이트 터미널" data-session={sessionName} defaultValue="fixture update output"/>}'; if (id === 'virtual:style') return '' } }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
-  const content = (await Promise.all(['src/components/updates-modal.tsx', 'src/components/update-process-confirmation.tsx', 'src/components/SessionTerminalPopup.tsx', 'packages/ui/src/HoverTipLayer.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
+  const content = (await Promise.all(['src/components/updates-modal.tsx', 'src/components/runtime-issue-tip.tsx', 'src/components/update-process-confirmation.tsx', 'src/components/SessionTerminalPopup.tsx', 'packages/ui/src/HoverTipLayer.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
   const css = compiler.build([...new Set((content + 'fixed inset-0 z-[1200] flex items-center justify-center bg-black/50 p-3 sm:p-6 w-full overflow-hidden rounded-xl bg-surface shadow-2xl outline-none').match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
   const browser = await connectTestBrowser()
@@ -31,6 +31,7 @@ function Fixture(){const [open,setOpen]=React.useState(true);const [mew,setMew]=
         { id: 'npm:root:react', label: 'react', category: 'dependency', current: '19.0.0', latest: '19.2.0', available: true, canUpdate: false, error: 'Mew 업데이트로 적용합니다', session: null },
         { id: 'system:uv', label: 'uv', category: 'system', current: '0.8.0', latest: '0.9.0', available: true, canUpdate: true, error: null, session: null },
         { id: 'system:node', label: 'Node.js', category: 'system', current: '22.0.0', latest: '24.0.0', available: true, canUpdate: false, error: '수동 업데이트 필요', session: null },
+        { id: 'system:tmux', label: 'tmux', category: 'system', current: '3.4', latest: null, available: false, canUpdate: false, error: '이 설치 방식에서는 자동 업데이트할 수 없습니다.', session: null },
       ] }
       const requests: string[][] = []
       const confirmations: (string | undefined)[] = []
@@ -62,6 +63,28 @@ function Fixture(){const [open,setOpen]=React.useState(true);const [mew,setMew]=
       await page.getByText('Codex CLI', { exact: true }).waitFor()
       assert.equal(await page.getByRole('columnheader', { name: '현재 버전' }).count(), 1)
       assert.equal(await page.getByRole('columnheader', { name: '최신 버전' }).count(), 1)
+      // Item reasons stay hidden until the row's exclamation icon is clicked.
+      assert.equal(await page.getByText('수동 업데이트 필요', { exact: true }).count(), 0)
+      assert.equal(await page.getByText('Mew 업데이트로 적용합니다', { exact: true }).count(), 0)
+      assert.equal(await page.getByText('이 설치 방식에서는 자동 업데이트할 수 없습니다.', { exact: true }).count(), 0)
+      const tmuxRow = page.getByRole('row').filter({ hasText: 'tmux' })
+      assert.equal(await tmuxRow.getByRole('cell', { name: '—', exact: true }).count(), 1)
+      assert.equal(await tmuxRow.getByRole('button', { name: '확인 불가', exact: true }).isDisabled(), true)
+      const tmuxWarn = tmuxRow.getByRole('button', { name: '경고 상세 보기', exact: true })
+      assert.equal(await tmuxWarn.evaluate(el => el.classList.contains('text-warning')), true)
+      await tmuxWarn.click()
+      const tmuxTip = page.getByRole('tooltip').filter({ hasText: '이 설치 방식에서는 자동 업데이트할 수 없습니다.' })
+      await tmuxTip.waitFor()
+      await page.keyboard.press('Escape')
+      await tmuxTip.waitFor({ state: 'hidden' })
+      assert.equal(await page.getByRole('dialog').count(), 1)
+      const nodeRow = page.getByRole('row').filter({ hasText: 'Node.js' })
+      await nodeRow.getByRole('button', { name: '경고 상세 보기', exact: true }).click()
+      const nodeTip = page.getByRole('tooltip').filter({ hasText: '수동 업데이트 필요' })
+      await nodeTip.waitFor()
+      await nodeRow.getByRole('button', { name: '경고 상세 보기', exact: true }).click()
+      await nodeTip.waitFor({ state: 'hidden' })
+
       const mewRow = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Mew', exact: true }) })
       assert.equal(await mewRow.getByRole('cell', { name: 'abc123', exact: true }).count(), 1)
       assert.equal(await mewRow.getByRole('cell', { name: 'def456', exact: true }).count(), 1)
@@ -69,22 +92,39 @@ function Fixture(){const [open,setOpen]=React.useState(true);const [mew,setMew]=
         ...mew, canUpdate: false, installChannel: 'curl', localHash: null, remoteHash: null,
         currentVersion: '1.2.3', latestVersion: '1.3.0', error: null,
         updateInstruction: 'Mew를 중지한 뒤 새 설치 스크립트를 실행하세요.',
-        updateUrl: 'https://github.com/s-saens/mew/releases/tag/mew-cli-v1.3.0',
+        updateUrl: 'https://github.com/s-saens/mew/releases/tag/v1.3.0',
       }
       await page.evaluate(value => (globalThis as any).setMew(value), release)
       await mewRow.getByRole('cell', { name: '1.2.3', exact: true }).waitFor()
       assert.equal(await mewRow.getByRole('cell', { name: '1.3.0', exact: true }).count(), 1)
-      assert.equal(await mewRow.getByText('Mew 수동 업데이트 필요', { exact: true }).count(), 1)
+      assert.equal(await mewRow.getByRole('button', { name: '수동 업데이트', exact: true }).isDisabled(), true)
       assert.equal(await mewRow.getByRole('button', { name: '업데이트', exact: true }).count(), 0)
-      assert.equal(await page.getByText(release.updateInstruction).count(), 1)
-      const download = page.getByRole('link', { name: '다운로드', exact: true })
+      assert.equal(await page.getByText(release.updateInstruction).count(), 0)
+      const mewWarn = mewRow.getByRole('button', { name: '경고 상세 보기', exact: true })
+      await mewWarn.click()
+      const mewTip = page.getByRole('tooltip').filter({ hasText: release.updateInstruction })
+      await mewTip.waitFor()
+      const download = mewTip.getByRole('link', { name: '다운로드', exact: true })
       assert.equal(await download.getAttribute('href'), release.updateUrl)
       await page.evaluate(value => (globalThis as any).setMew(value), { ...release, updateUrl: 'https://github.com@suspicious.test/s-saens/mew/releases/tag/v1.3.0' })
       await download.waitFor({ state: 'hidden' })
+      await page.keyboard.press('Escape')
+      await mewTip.waitFor({ state: 'hidden' })
       assert.equal(await page.getByRole('alert').count(), 0)
       assert.equal(await page.getByRole('dialog').evaluate(el => el.scrollWidth <= el.clientWidth), true)
+      // Unknown packaged install combines reason and original-installer guidance inside the popover.
+      await page.evaluate(value => (globalThis as any).setMew(value), { ...release, currentVersion: null, latestVersion: null, available: false, error: '이 설치의 업데이트 정보를 확인할 수 없습니다.', updateUrl: null })
+      assert.equal(await page.getByText('이 설치의 업데이트 정보를 확인할 수 없습니다.').count(), 0)
+      assert.equal(await mewRow.getByRole('button', { name: '확인 불가', exact: true }).isDisabled(), true)
+      await mewWarn.click()
+      const unavailableTip = page.getByRole('tooltip').filter({ hasText: '이 설치의 업데이트 정보를 확인할 수 없습니다.' })
+      await unavailableTip.waitFor()
+      assert.equal(await unavailableTip.filter({ hasText: release.updateInstruction }).count(), 1)
+      await page.keyboard.press('Escape')
+      await unavailableTip.waitFor({ state: 'hidden' })
       await page.evaluate(value => (globalThis as any).setMew(value), { ...release, currentVersion: '1.3.0', available: false })
       await mewRow.getByRole('button', { name: '최신', exact: true }).waitFor()
+      assert.equal(await mewRow.getByRole('button', { name: '경고 상세 보기', exact: true }).count(), 0)
       assert.equal(await page.getByText(release.updateInstruction).count(), 0)
       await page.evaluate(value => (globalThis as any).setMew(value), mew)
       await mewRow.getByRole('button', { name: '업데이트', exact: true }).waitFor()
@@ -137,7 +177,16 @@ function Fixture(){const [open,setOpen]=React.useState(true);const [mew,setMew]=
       assert.equal(await page.getByRole('dialog').count(), 0)
       status.job = { running: false, items: [{ id: 'agent:a', state: 'failed', error: '설치 권한 없음', session: 'mewcmd-update-agent-a' }] }
       await page.getByRole('button', { name: '다시 열기', exact: true }).click()
-      await page.getByText('설치 권한 없음', { exact: true }).waitFor()
+      const codexRow = page.getByRole('row').filter({ hasText: 'Codex CLI' })
+      await codexRow.getByRole('status').filter({ hasText: '실패' }).waitFor()
+      assert.equal(await page.getByText('설치 권한 없음', { exact: true }).count(), 0)
+      const codexErr = codexRow.getByRole('button', { name: '오류 상세 보기', exact: true })
+      assert.equal(await codexErr.evaluate(el => el.classList.contains('text-danger')), true)
+      await codexErr.click()
+      const codexTip = page.getByRole('tooltip').filter({ hasText: '설치 권한 없음' })
+      await codexTip.waitFor()
+      await page.keyboard.press('Escape')
+      await codexTip.waitFor({ state: 'hidden' })
       await page.getByRole('button', { name: 'Codex CLI 터미널 세션', exact: true }).click()
       assert.equal(await page.getByRole('textbox', { name: '업데이트 터미널' }).getAttribute('data-session'), 'mewcmd-update-agent-a')
       await page.getByRole('button', { name: '닫기', exact: true }).click()

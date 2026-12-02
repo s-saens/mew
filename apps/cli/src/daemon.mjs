@@ -1,13 +1,23 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import os from 'node:os'
 import { createHash } from 'node:crypto'
 import { createServer, createConnection } from 'node:net'
 import { spawn } from 'node:child_process'
 
-export function controlPath(options) {
+const isWindowsPipe = filename => typeof filename === 'string' && filename.startsWith('\\\\.\\pipe\\')
+
+export function controlPath(options, { platform = process.platform, env = process.env } = {}) {
+  if (platform === 'win32') {
+    let user = env.USERNAME || env.USER || ''
+    if (!user) { try { user = os.userInfo().username } catch { user = 'user' } }
+    const normalized = path.win32.resolve(options.dataDir).toLowerCase()
+    const id = createHash('sha256').update(JSON.stringify([user.toLowerCase(), normalized])).digest('hex').slice(0, 24)
+    return `\\\\.\\pipe\\mew-control-${id}`
+  }
   const id = createHash('sha256').update(path.resolve(options.dataDir)).digest('hex').slice(0, 24)
   const socket = path.join(options.stateDir, 'control', `${id}.sock`)
-  const maxBytes = process.platform === 'darwin' ? 103 : 107
+  const maxBytes = platform === 'darwin' ? 103 : 107
   if (!process.getuid || Buffer.byteLength(socket) <= maxBytes) return socket
   const key = createHash('sha256').update(path.resolve(socket)).digest('hex').slice(0, 24)
   return path.join('/tmp', `mew-control-${process.getuid()}`, `${key}.sock`)
@@ -20,13 +30,15 @@ async function checkShortControlDirectory(directory) {
   }
 }
 
-export async function requestDaemon(options, action = 'open', { timeout = 10_000 } = {}) {
-  const filename = controlPath(options)
-  const directory = path.dirname(filename)
-  if (directory !== path.join(options.stateDir, 'control')) {
-    try { await checkShortControlDirectory(directory) } catch (error) {
-      if (error.code === 'ENOENT') return null
-      throw error
+export async function requestDaemon(options, action = 'open', { timeout = 10_000, platform = process.platform, env = process.env } = {}) {
+  const filename = controlPath(options, { platform, env })
+  if (!isWindowsPipe(filename)) {
+    const directory = path.dirname(filename)
+    if (directory !== path.join(options.stateDir, 'control')) {
+      try { await checkShortControlDirectory(directory) } catch (error) {
+        if (error.code === 'ENOENT') return null
+        throw error
+      }
     }
   }
   return new Promise((resolve, reject) => {
@@ -56,22 +68,30 @@ export async function requestDaemon(options, action = 'open', { timeout = 10_000
 }
 
 /** The directory and socket are private to the OS account; setup URLs never reach disk. */
-export function daemonControl(options, { notify = message => { if (process.connected) process.send(message) }, shutdown = () => process.kill(process.pid, 'SIGTERM') } = {}) {
+export function daemonControl(options, { notify = message => { if (process.connected) process.send(message) }, shutdown, platform = process.platform, env = process.env } = {}) {
   let server, host, currentUrl, stopped = false, stopRequested = false
+  let shutdownHandler = shutdown || (() => {
+    if (platform === 'win32') process.emit('SIGTERM')
+    else process.kill(process.pid, 'SIGTERM')
+  })
   let resolveHost
   const connected = new Promise(resolve => { resolveHost = resolve })
   const sockets = new Set()
-  const filename = controlPath(options)
+  const filename = controlPath(options, { platform, env })
+  const pipe = isWindowsPipe(filename)
   return {
     get stopRequested() { return stopRequested },
+    setShutdown(handler) { if (typeof handler === 'function') shutdownHandler = handler },
     async start() {
-      const directory = path.dirname(filename)
-      await fs.mkdir(directory, { recursive: true, mode: 0o700 })
-      if (directory === path.join(options.stateDir, 'control')) await fs.chmod(directory, 0o700)
-      else await checkShortControlDirectory(directory)
-      const existing = await requestDaemon(options, 'status')
+      if (!pipe) {
+        const directory = path.dirname(filename)
+        await fs.mkdir(directory, { recursive: true, mode: 0o700 })
+        if (directory === path.join(options.stateDir, 'control')) await fs.chmod(directory, 0o700)
+        else await checkShortControlDirectory(directory)
+      }
+      const existing = await requestDaemon(options, 'status', { platform, env })
       if (existing) throw new Error('Mew is already running for this data directory.')
-      await fs.rm(filename, { force: true })
+      if (!pipe) await fs.rm(filename, { force: true })
       server = createServer(socket => {
         sockets.add(socket)
         socket.once('close', () => sockets.delete(socket))
@@ -88,7 +108,7 @@ export function daemonControl(options, { notify = message => { if (process.conne
             if (action === 'stop') {
               stopRequested = true
               socket.end(JSON.stringify({ stopping: true }) + '\n')
-              socket.once('finish', shutdown)
+              socket.once('finish', () => shutdownHandler())
               return
             }
             if (action !== 'open') throw new Error('Unknown Mew control action.')
@@ -100,7 +120,7 @@ export function daemonControl(options, { notify = message => { if (process.conne
         })
       })
       await new Promise((resolve, reject) => { server.once('error', reject); server.listen(filename, resolve) })
-      await fs.chmod(filename, 0o600)
+      if (!pipe) await fs.chmod(filename, 0o600)
     },
     host(value) { host = value; resolveHost() },
     ready(url) { currentUrl = url; notify({ type: 'mew-ready', url }) },
@@ -109,14 +129,16 @@ export function daemonControl(options, { notify = message => { if (process.conne
       if (!server) return
       for (const socket of sockets) socket.destroy()
       await new Promise(resolve => server.close(resolve))
-      await fs.rm(filename, { force: true })
+      if (!pipe) await fs.rm(filename, { force: true })
       server = null
     },
   }
 }
 
 export function serviceArguments(options) {
-  return ['--service', '--workspace', options.workspace, '--data-dir', options.dataDir, '--cache-dir', options.cacheDir,
+  return ['--service',
+    ...(options.nativeWindows ? ['--native-windows'] : []),
+    '--workspace', options.workspace, '--data-dir', options.dataDir, '--cache-dir', options.cacheDir,
     ...(options.installChannel ? ['--install-channel', options.installChannel] : []),
     ...(!options.explicitPort && options.port === 5000 ? [] : ['--port', String(options.port)]),
     ...(options.settingsFile ? ['--settings', options.settingsFile] : []),
@@ -140,7 +162,7 @@ export async function startBackground(entry, options, { node = process.execPath,
   const output = await fs.open(logPath, 'a', 0o600)
   let child
   try {
-    child = spawnImpl(node, [entry, ...serviceArguments(options)], { detached: true, stdio: ['ignore', output.fd, output.fd, 'ipc'], env: process.env })
+    child = spawnImpl(node, [entry, ...serviceArguments(options)], { detached: true, windowsHide: true, stdio: ['ignore', output.fd, output.fd, 'ipc'], env: process.env })
     return await new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         child.kill('SIGTERM')

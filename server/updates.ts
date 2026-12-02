@@ -3,7 +3,7 @@ import path from 'node:path'
 import { execHostFile as exec } from './platform/process.ts'
 import { userProcessCommands } from './platform/identity.ts'
 import { terminalBackend } from '../packages/tmux-term/src/server/backends/index.ts'
-import { MEW_APP_ROOT, isReleaseDistribution, RELEASE_UPDATE_MESSAGE } from './mewUpdate.ts'
+import { MEW_APP_ROOT, isReleaseDistribution, releaseUpdateMessage } from './mewUpdate.ts'
 import {
   claudeCliSpec, findExecutable, findRuntimeExecutable, isNpmAgentRuntime, LEGACY_OPENCODE_NPM_PACKAGE,
   NPM_RUNTIME_PACKAGES, npmAgentInstallSpec, resolvedSpec, RUNTIMES, runtimeNpmBin, runtimeNpmPackageRoot,
@@ -152,7 +152,7 @@ async function agents(): Promise<UpdateCandidate[]> {
     if (status.id === 'antigravity') {
       const row = item('agent:antigravity', status.label, 'agent', resolvedSpec('antigravity')?.cmd === antigravityCommand() ? ANTIGRAVITY_ACP_VERSION : null)
       row.lookup = async () => (await remoteJson('https://raw.githubusercontent.com/agentclientprotocol/registry/main/antigravity-acp/agent.json')).version
-      row.error = isReleaseDistribution() ? RELEASE_UPDATE_MESSAGE : '버전 고정 ACP 배포본은 Mew 업데이트로 적용합니다'
+      row.error = isReleaseDistribution() ? releaseUpdateMessage() : '버전 고정 ACP 배포본은 Mew 업데이트로 적용합니다'
       rows.push(row)
       continue
     }
@@ -236,7 +236,7 @@ async function systems(): Promise<UpdateCandidate[]> {
     try { current = (await output(executable, args)).match(/\d+\.\d+(?:\.\d+)?/)?.[0] ?? null } catch { /* unknown */ }
     const row = item(`system:${cmd}`, cmd === 'node' ? 'Node.js' : cmd, 'system', current)
     if (cmd === 'tmux' && isReleaseDistribution()) {
-      row.error = RELEASE_UPDATE_MESSAGE
+      row.error = releaseUpdateMessage()
       rows.push(row)
       continue
     }
@@ -358,7 +358,7 @@ export async function startUpdates(ids: unknown, manager: TmuxManager = updateTm
 }
 export function selectUpdates(catalog: UpdateCandidate[], ids: unknown): UpdateCandidate[] {
   if (!Array.isArray(ids) || !ids.length || ids.some(id => typeof id !== 'string')) throw new Error('업데이트 항목이 필요합니다')
-  if (isReleaseDistribution() && ids.includes('system:tmux')) throw new Error(RELEASE_UPDATE_MESSAGE)
+  if (isReleaseDistribution() && ids.includes('system:tmux')) throw new Error(releaseUpdateMessage())
   const selected = [...new Set(ids as string[])].map(id => catalog.find(row => row.id === id))
   if (selected.some(row => !row?.canUpdate || !row.command || row.id.startsWith('npm:') || row.category === 'dependency')) throw new Error('업데이트할 수 없는 항목입니다. 버전을 다시 확인해 주세요')
   if (selected.some(row => row?.category === 'agent') && selected.length !== 1) throw new Error('에이전트는 개별 업데이트만 가능합니다')

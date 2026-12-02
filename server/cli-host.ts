@@ -5,12 +5,14 @@ import type { Server } from 'node:http'
 import type { UserRecord } from './auth.ts'
 import type { RemoteStatus } from '../shared/remote-access.ts'
 import { prepareFirstOwnerSetup } from './first-owner-setup.ts'
+import { setSupervisedUpdateBridge, type SupervisedUpdateResult } from './supervisedUpdate.ts'
 
 export type CliHostMessage =
   | { type: 'setup-needed' }
   | { type: 'owner-created'; email: string; password: string }
   | { type: 'ready'; url: string; setupUrl?: string }
   | { type: 'remote-status'; status: RemoteStatus }
+  | { type: 'mew-update-request'; version: string; startedAt: number }
   | { type: 'error'; message: string; code?: 'setup-reopen-failed' }
 
 export interface CliHostChannel {
@@ -194,6 +196,7 @@ async function main(): Promise<void> {
   let runtimeStarted = false
   let shutdownRuntime: (() => void) | undefined
   const stop = () => {
+    setSupervisedUpdateBridge(null)
     if (runtimeStarted && shutdownRuntime) shutdownRuntime()
     else controller.abort()
   }
@@ -208,6 +211,39 @@ async function main(): Promise<void> {
       process.send(message, error => { if (error) stop() })
     },
     onMessage: listener => { process.on('message', listener); return () => { process.off('message', listener) } },
+  }
+  if (process.env.MEW_SUPERVISED_UPDATE === '1') {
+    setSupervisedUpdateBridge({
+      requestUpdate: (version, startedAt) => new Promise<SupervisedUpdateResult>((resolve) => {
+        let settled = false
+        let remove = () => {}
+        const finish = (result: SupervisedUpdateResult) => {
+          if (settled) return
+          settled = true
+          clearTimeout(timer)
+          remove()
+          resolve(result)
+        }
+        const timer = setTimeout(() => finish({ ok: false, error: '런처 업데이트 응답 시간이 초과됐습니다.' }), 12 * 60_000)
+        timer.unref()
+        remove = channel.onMessage(message => {
+          if (!message || typeof message !== 'object') return
+          const payload = message as { type?: unknown; ok?: unknown; version?: unknown; switching?: unknown; error?: unknown }
+          if (payload.type !== 'mew-update-result') return
+          finish({
+            ok: Boolean(payload.ok),
+            version: typeof payload.version === 'string' ? payload.version : undefined,
+            switching: Boolean(payload.switching),
+            error: typeof payload.error === 'string' ? payload.error : undefined,
+          })
+        })
+        try {
+          channel.send({ type: 'mew-update-request', version, startedAt })
+        } catch (error) {
+          finish({ ok: false, error: error instanceof Error ? error.message : String(error) })
+        }
+      }),
+    })
   }
   try {
     const { acquireInstanceLock } = await import('./instance-lock.ts')

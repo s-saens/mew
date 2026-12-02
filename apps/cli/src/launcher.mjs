@@ -1,4 +1,5 @@
 import { fork, spawn } from 'node:child_process'
+import fs from 'node:fs/promises'
 import path from 'node:path'
 import { createServer } from 'node:net'
 import { createInterface } from 'node:readline'
@@ -6,7 +7,17 @@ import qrcode from 'qrcode-terminal'
 import { acquireDataLock, checkLegacyInstance } from './lock.mjs'
 import { windowsEnvironment, browserArgs } from './platform/index.mjs'
 import { preparePostgres } from './postgres.mjs'
+import { resolveLaunchVersion, writeCurrentRuntimePointer } from './runtime.mjs'
 import { wslBrowserLaunch } from './wsl.mjs'
+
+async function writeUpdateJob(stateDir, job) {
+  if (!stateDir) return
+  await fs.mkdir(stateDir, { recursive: true, mode: 0o700 })
+  const target = path.join(stateDir, 'update-job.json')
+  const temp = `${target}.${process.pid}.${Date.now()}.tmp`
+  await fs.writeFile(temp, JSON.stringify(job) + '\n', { mode: 0o600 })
+  await fs.rename(temp, target)
+}
 
 export async function checkPort(port) {
   if (!port) return
@@ -34,6 +45,7 @@ export function runtimeEnvironment(runtime, options, env = process.env) {
     MEW_DISTRIBUTION: 'release',
     MEW_INSTALL_CHANNEL: options.installChannel || '',
     MEW_INSTALL_VERSION: options.installVersion || '',
+    ...(options.supervisedUpdate ? { MEW_SUPERVISED_UPDATE: '1' } : {}),
     MEW_OWNER_EMAIL: options.ownerEmail || '',
     MEW_WORKSPACE: options.workspace,
     MEW_DATA_DIR: options.dataDir,
@@ -47,35 +59,18 @@ export function runtimeEnvironment(runtime, options, env = process.env) {
   return process.platform === 'win32' ? windowsEnvironment(environment) : environment
 }
 
-export async function runHost(runtime, options, { log = options.installer ? console.error : console.log, error = console.error, forkImpl = fork, input = process.stdin, output = process.stdout, browser = openBrowser, onReady, onControl, reopenTimeout = 8000 } = {}) {
+export async function runHost(runtime, options, { log = options.installer ? console.error : console.log, error = console.error, forkImpl = fork, input = process.stdin, output = process.stdout, browser = openBrowser, onReady, onControl, onUpdateRequest, reopenTimeout = 8000 } = {}) {
   const child = forkImpl(path.join(runtime, 'server/cli-host.js'), [], {
     cwd: options.workspace, env: runtimeEnvironment(runtime, options), execArgv: [], stdio: options.installer ? ['inherit', process.stderr, process.stderr, 'ipc'] : ['inherit', 'inherit', 'inherit', 'ipc'],
   })
-  let ready = false, prompting = false, printedRemote = '', exitSignal = null, databaseFailed = false
+  let ready = false, prompting = false, printedRemote = '', exitSignal = null, databaseFailed = false, updateInProgress = false
   options.databaseFailure?.catch(() => { databaseFailed = true; error('The managed database stopped unexpectedly. Mew is stopping; check its local log.'); child.kill('SIGTERM') })
   const openRequests = []
   let firstReady
   const initialReady = new Promise(resolve => { firstReady = resolve })
-  onControl?.({ async reopen() {
-    await initialReady
-    if (!child.connected) throw new Error('Mew is not running.')
-    return new Promise((resolve, reject) => {
-      const request = {
-        resolve: value => { clearTimeout(timer); resolve(value) },
-        reject: error => { clearTimeout(timer); reject(error) },
-      }
-      const timer = setTimeout(() => {
-        const index = openRequests.indexOf(request)
-        if (index >= 0) openRequests.splice(index, 1)
-        reject(new Error('Mew did not return a browser address. Try reopening it.'))
-      }, reopenTimeout)
-      openRequests.push(request)
-      if (openRequests.length === 1) send({ type: 'setup-url-request' })
-    })
-  } })
   let pendingSetupRequests = 0
   const abort = new AbortController()
-  let shutdownTimer
+  let shutdownTimer, switchTimer
   const stop = signal => {
     exitSignal = signal; abort.abort()
     if (process.platform === 'win32' && child.connected) {
@@ -83,6 +78,26 @@ export async function runHost(runtime, options, { log = options.installer ? cons
       shutdownTimer = setTimeout(() => child.kill('SIGKILL'), 4000); shutdownTimer.unref()
     } else child.kill(signal)
   }
+  onControl?.({
+    stop,
+    async reopen() {
+      await initialReady
+      if (!child.connected) throw new Error('Mew is not running.')
+      return new Promise((resolve, reject) => {
+        const request = {
+          resolve: value => { clearTimeout(timer); resolve(value) },
+          reject: error => { clearTimeout(timer); reject(error) },
+        }
+        const timer = setTimeout(() => {
+          const index = openRequests.indexOf(request)
+          if (index >= 0) openRequests.splice(index, 1)
+          reject(new Error('Mew did not return a browser address. Try reopening it.'))
+        }, reopenTimeout)
+        openRequests.push(request)
+        if (openRequests.length === 1) send({ type: 'setup-url-request' })
+      })
+    },
+  })
   const interrupt = () => stop('SIGINT'), terminate = () => stop('SIGTERM')
   process.on('SIGINT', interrupt)
   process.on('SIGTERM', terminate)
@@ -102,6 +117,27 @@ export async function runHost(runtime, options, { log = options.installer ? cons
   installerInput?.on('close', () => { if (!abort.signal.aborted) stop('SIGTERM') })
   const onMessage = async message => {
     if (!message || typeof message !== 'object') return
+    if (message.type === 'mew-update-request') {
+      if (updateInProgress) {
+        send({ type: 'mew-update-result', ok: false, error: 'An update is already running.' })
+        return
+      }
+      if (!onUpdateRequest) {
+        send({ type: 'mew-update-result', ok: false, error: 'Supervised updates are not active for this launcher.' })
+        return
+      }
+      updateInProgress = true
+      const result = await onUpdateRequest({ version: message.version, startedAt: message.startedAt })
+      if (result?.ok) {
+        send({ type: 'mew-update-result', ok: true, version: result.version, switching: true })
+        switchTimer = setTimeout(() => stop('SIGTERM'), 120)
+        switchTimer.unref()
+      } else {
+        updateInProgress = false
+        send({ type: 'mew-update-result', ok: false, error: result?.error || 'Update failed.' })
+      }
+      return
+    }
     if (message.type === 'setup-needed') {
       prompting = true
       clearTimeout(timeout)
@@ -127,7 +163,7 @@ export async function runHost(runtime, options, { log = options.installer ? cons
       }
       ready = true
       firstReady()
-      onReady?.(browserUrl)
+      await onReady?.(browserUrl)
       for (const request of openRequests.splice(0)) request.resolve(browserUrl)
       if (reopening && pendingSetupRequests > 0) pendingSetupRequests--
       clearTimeout(timeout)
@@ -171,6 +207,7 @@ export async function runHost(runtime, options, { log = options.installer ? cons
     installerInput?.close()
     clearTimeout(timeout)
     clearTimeout(shutdownTimer)
+    clearTimeout(switchTimer)
     process.off('SIGINT', interrupt)
     process.off('SIGTERM', terminate)
   }
@@ -188,13 +225,107 @@ export async function launch({ prepare, options, version, target, prepareDatabas
   }
   const unlock = await acquireDataLock(options.dataDir)
   let database
+  const log = options.installer ? console.error : console.log
   try {
     await control?.start()
-    const runtime = await prepare({ cacheDir: options.cacheDir, version, target, log: options.installer ? console.error : console.log })
+    let activeVersion = await resolveLaunchVersion({ cliVersion: version, cacheDir: options.cacheDir })
+    let activeRuntime = await prepare({ cacheDir: options.cacheDir, version: activeVersion, target, log })
     if (!options.nativeWindows || options.databaseUrl?.trim()) {
-      database = await prepareDatabase(runtime, { dataDir: options.dataDir, databaseUrl: options.databaseUrl, env: runtimeEnvironment(runtime, options) })
+      database = await prepareDatabase(activeRuntime, { dataDir: options.dataDir, databaseUrl: options.databaseUrl, env: runtimeEnvironment(activeRuntime, options) })
     }
-    return await host(runtime, { ...options, installVersion: version, databaseUrl: database?.databaseUrl, databaseFailure: database?.failure })
+    let pendingUpdate = null
+    let inFlightUpdate = null
+    let isFirstRun = true
+    for (;;) {
+      let hostReady = false
+      let exitCode = 0
+      const hooks = {
+        onControl(value) {
+          control?.host(value)
+          if (value?.stop) control?.setShutdown?.(() => value.stop('SIGTERM'))
+        },
+        async onReady(url) {
+          hostReady = true
+          if (inFlightUpdate) {
+            const done = inFlightUpdate
+            inFlightUpdate = null
+            await writeUpdateJob(options.stateDir, {
+              state: 'succeeded',
+              startedAt: done.startedAt,
+              finishedAt: Date.now(),
+              message: null,
+            }).catch(() => {})
+          }
+          control?.ready(url)
+        },
+        async onUpdateRequest({ version: nextVersion, startedAt }) {
+          if (!nextVersion || typeof nextVersion !== 'string') return { ok: false, error: 'Invalid target version.' }
+          if (nextVersion === activeVersion) return { ok: false, error: `Already running Mew ${activeVersion}.` }
+          try {
+            const nextRuntime = await prepare({ cacheDir: options.cacheDir, version: nextVersion, target, log })
+            pendingUpdate = {
+              version: nextVersion,
+              previousVersion: activeVersion,
+              runtime: nextRuntime,
+              previousRuntime: activeRuntime,
+              startedAt: typeof startedAt === 'number' ? startedAt : Date.now(),
+            }
+            return { ok: true, version: nextVersion }
+          } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+          }
+        },
+      }
+      try {
+        exitCode = await host(activeRuntime, {
+          ...options,
+          installVersion: activeVersion,
+          supervisedUpdate: !options.installer,
+          open: isFirstRun ? options.open : false,
+          databaseUrl: database?.databaseUrl,
+          databaseFailure: database?.failure,
+        }, hooks)
+      } catch (error) {
+        if (!inFlightUpdate || hostReady || control?.stopRequested) throw error
+        exitCode = 1
+      }
+      isFirstRun = false
+      if (pendingUpdate && !control?.stopRequested) {
+        const next = pendingUpdate
+        pendingUpdate = null
+        inFlightUpdate = next
+        if (options.cacheDir) {
+          await writeCurrentRuntimePointer(options.cacheDir, {
+            version: next.version,
+            previousVersion: next.previousVersion,
+          })
+        }
+        activeVersion = next.version
+        activeRuntime = next.runtime
+        continue
+      }
+      if (inFlightUpdate && !hostReady && !control?.stopRequested) {
+        const failed = inFlightUpdate
+        inFlightUpdate = null
+        console.error(`[mew] Mew ${failed.version} failed to start (exit ${exitCode}); rolling back to ${failed.previousVersion}.`)
+        if (options.cacheDir) {
+          await writeCurrentRuntimePointer(options.cacheDir, {
+            version: failed.previousVersion,
+            previousVersion: failed.version,
+          }).catch(() => {})
+        }
+        await writeUpdateJob(options.stateDir, {
+          state: 'failed',
+          startedAt: failed.startedAt,
+          finishedAt: Date.now(),
+          message: `Mew ${failed.version} failed to start; rolled back to ${failed.previousVersion}.`,
+        }).catch(() => {})
+        activeVersion = failed.previousVersion
+        activeRuntime = failed.previousRuntime
+        continue
+      }
+      return exitCode
+    }
   } finally {
     try { await database?.stop() } finally { try { await control?.close() } finally { await unlock() } }
   }

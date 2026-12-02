@@ -5,7 +5,11 @@ import { getFixedPopupLayout, useOverlayDismiss } from '@mew/ui'
 import { useUiLocale } from '@mew/ui/i18n'
 import { uiText } from '@mew/ui/i18n-core'
 
-export function RuntimeIssueTip({ tone, message }: { tone: 'warning' | 'danger'; message: string }) {
+export function RuntimeIssueTip({ tone, message, link }: {
+  tone: 'warning' | 'danger'
+  message: string
+  link?: { href: string; label: string }
+}) {
   useUiLocale()
   const id = useId()
   const trigger = useRef<HTMLButtonElement>(null)
@@ -23,7 +27,7 @@ export function RuntimeIssueTip({ tone, message }: { tone: 'warning' | 'danger';
     const place = () => {
       const layout = getFixedPopupLayout(popup.parentElement)
       const { left, top, right, bottom, width, height } = layout.bounds
-      const size = layout.toStyle({ maxWidth: Math.min(320, width - 16), maxHeight: Math.min(160, height - 16) })
+      const size = layout.toStyle({ maxWidth: Math.min(320, width - 16), maxHeight: Math.min(200, height - 16) })
       popup.style.maxWidth = `${size.maxWidth}px`
       popup.style.maxHeight = `${size.maxHeight}px`
       const anchor = button.getBoundingClientRect()
@@ -48,7 +52,7 @@ export function RuntimeIssueTip({ tone, message }: { tone: 'warning' | 'danger';
       viewport?.removeEventListener('resize', place)
       viewport?.removeEventListener('scroll', place)
     }
-  }, [open, message])
+  }, [open, message, link?.href, link?.label])
 
   return <>
     <button ref={trigger} type="button"
@@ -66,6 +70,8 @@ export function RuntimeIssueTip({ tone, message }: { tone: 'warning' | 'danger';
         className={`fixed w-max select-text overflow-auto whitespace-pre-wrap wrap-anywhere rounded border border-edge-bright bg-surface-raised px-2.5 py-1.5 text-xs shadow-lg ${color}`}
         style={{ zIndex: 'var(--layer-tooltip, 1900)' }}>
         {message}
+        {link && <div className="mt-1.5"><a href={link.href} target="_blank" rel="noopener noreferrer"
+          className="inline-block font-medium text-accent underline underline-offset-2 hover:text-accent-strong">{link.label}</a></div>}
       </div>,
       portalTarget,
     )}

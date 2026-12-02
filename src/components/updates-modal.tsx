@@ -1,6 +1,7 @@
 import { useWorkspaceApi } from '../api/workspace-api-context'
 import { useEffect, useState } from 'react'
 import { DialogFrame, HoverTipLayer } from '@mew/ui'
+import { useUiLocale } from '@mew/ui/i18n'
 import { uiText } from '@mew/ui/i18n-core'
 import { RefreshDouble, Terminal, Xmark } from 'iconoir-react'
 import { type MewUpdateStatus } from '../api/client'
@@ -10,6 +11,7 @@ import type { UpdatesStatus } from '../../shared/updates'
 import { useConfirmedUpdate } from '../hooks/use-confirmed-update'
 import { UpdateProcessDialog } from './update-process-confirmation'
 import { SessionTerminalPopup } from './SessionTerminalPopup'
+import { RuntimeIssueTip } from './runtime-issue-tip'
 
 type UpdateState = UpdatesStatus['job']['items'][number]['state']
 function updateStateLabel(state: UpdateState) {
@@ -19,6 +21,7 @@ function updateStateLabel(state: UpdateState) {
 export function UpdatesModal({ open, mew, mewUpdating, onMewUpdate, onRefreshMew, onClose, canViewSessions = true }: {
   open: boolean; mew: MewUpdateStatus | null; mewUpdating: boolean; onMewUpdate: () => Promise<void>; onRefreshMew: () => Promise<void>; onClose: () => void; canViewSessions?: boolean
 }) {
+  useUiLocale()
   const { fetchUpdatesStatus } = useWorkspaceApi()
   const confirmedUpdate = useConfirmedUpdate(open)
   const [status, setStatus] = useState<UpdatesStatus | null>(null)
@@ -68,7 +71,8 @@ export function UpdatesModal({ open, mew, mewUpdating, onMewUpdate, onRefreshMew
     if (status && !status.items.some(item => item.available) && !mew?.available) resolveMewcatNotice('updates:available')
   }, [status, mew?.available])
   const available = batchUpdateIds(status?.items ?? [])
-  const button = 'whitespace-nowrap rounded border border-edge px-1.5 py-1.5 text-xs hover:bg-surface-hover disabled:opacity-40'
+  const button = 'whitespace-nowrap rounded border border-edge px-2 py-1 text-xs font-medium text-ink enabled:hover:bg-surface-hover disabled:opacity-45'
+  const primaryButton = 'whitespace-nowrap rounded border border-transparent bg-accent px-2.5 py-1 text-xs font-medium text-ink-on-accent enabled:hover:bg-accent-strong disabled:opacity-45'
   const mewFailed = mew?.job?.state === 'failed'
   const mewReady = !!mew?.canUpdate && (!!mew.available || mewFailed)
   const currentVersion = mew?.currentVersion ?? mew?.localHash
@@ -77,6 +81,8 @@ export function UpdatesModal({ open, mew, mewUpdating, onMewUpdate, onRefreshMew
   const instruction = showManualUpdate || mew?.error ? mew?.updateInstruction : null
   const updateUrl = mew?.updateUrl?.match(/^https:\/\/github\.com\/s-saens\/mew\/releases(?:\/tag\/[a-zA-Z0-9][a-zA-Z0-9.-]*)?$/)?.[0]
   const mewNote = mew?.error ?? ((mew?.available || mewFailed) && !mew?.canUpdate && !instruction ? uiText('터미널에서 업데이트해 주세요.') : null)
+  const mewIssue = [...new Set([mewNote, instruction].filter(Boolean))].join('\n\n') || null
+  const mewIssueLink = instruction && updateUrl ? { href: updateUrl, label: uiText('다운로드') } : undefined
   const popupState = popup?.id === 'mew' ? mew?.job?.state : status?.job.items.find(item => item.id === popup?.id && item.session === popup?.session)?.state
   const showSession = (id: string, label: string, session: string) => setPopup({ id, label, session })
   if (!open) return null
@@ -96,36 +102,44 @@ export function UpdatesModal({ open, mew, mewUpdating, onMewUpdate, onRefreshMew
   />
   return <DialogFrame labelledBy="updates-title" onClose={onClose} className="max-w-3xl max-h-[90dvh] flex flex-col">
     <HoverTipLayer className="contents">
-    <header className="flex items-center gap-1.5 border-b border-edge px-3 py-3 sm:px-4">
+    <header className="flex items-center gap-1.5 border-b border-edge px-3 py-2.5 sm:px-4">
       <h2 id="updates-title" className="flex-1 text-sm font-semibold">{uiText('업데이트')}</h2>
-      <button className={button} disabled={busy} onClick={() => void refresh()}>{uiText('다시 확인')}</button>
-      <button className={`${button} bg-accent text-ink-on-accent`} disabled={busy || (!available.length && !mewReady)} onClick={() => void update(available, mewReady)}>{uiText('일괄 업데이트')}</button>
+      <button type="button" className={button} disabled={busy} onClick={() => void refresh()}>{uiText('다시 확인')}</button>
+      <button type="button" className={primaryButton} disabled={busy || (!available.length && !mewReady)} onClick={() => void update(available, mewReady)}>{uiText('일괄 업데이트')}</button>
       {mew?.job?.state === 'succeeded' && <ReloadButton />}
       <button type="button" className="rounded p-1.5 hover:bg-surface-hover" aria-label={uiText('닫기')} data-tip={uiText('닫기')} onClick={onClose}><Xmark aria-hidden width={18} height={18} /></button>
     </header>
-    {error && <p role="alert" className="px-4 py-2 text-xs text-danger">{error}</p>}
-    {mewFailed && <div role="alert" className="px-4 py-2 text-xs text-danger">
+    {error && <p role="alert" className="border-b border-edge px-3 py-2 text-xs text-danger sm:px-4">{error}</p>}
+    {mewFailed && <div role="alert" className="border-b border-edge px-3 py-2 text-xs text-danger sm:px-4">
       <p>{uiText('업데이트에 실패했습니다. 실행 로그를 확인하세요.')}</p>
       {mew.job?.message && <details className="mt-1"><summary className="cursor-pointer">{uiText('실행 로그')}</summary><pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all text-ink-secondary">{mew.job.message}</pre></details>}
     </div>}
-    <div className="overflow-auto px-4 pb-3" aria-busy={busy}>
+    <div className="overflow-auto px-3 pb-3 sm:px-4" aria-busy={busy}>
       <table className="w-full table-fixed text-left text-xs">
-        <thead className="sticky top-0 bg-surface text-ink-secondary"><tr><th className="w-[32%] py-2 font-medium">{uiText('항목')}</th><th className="w-[18%] font-medium">{uiText('현재 버전')}</th><th className="w-[18%] font-medium">{uiText('최신 버전')}</th><th className="w-[32%] text-right font-medium">{uiText('업데이트')}</th></tr></thead>
+        <thead className="sticky top-0 z-10 border-b border-edge bg-surface text-ink-muted"><tr>
+          <th className="w-[26%] py-2 pr-2 font-medium sm:w-[34%]">{uiText('항목')}</th>
+          <th className="w-[15%] py-2 pr-2 font-medium sm:w-[18%]">{uiText('현재 버전')}</th>
+          <th className="w-[15%] py-2 pr-2 font-medium sm:w-[18%]">{uiText('최신 버전')}</th>
+          <th className="w-[44%] py-2 text-right font-medium sm:w-[30%]">{uiText('업데이트')}</th>
+        </tr></thead>
         <tbody>
-          <tr className="border-t border-edge align-top">
-            <td className="py-2 pr-2">Mew{mewNote && <p className="mt-1 text-ink-secondary break-words">{mewNote}</p>}{mew?.job && <UpdateProgress state={mew.job.state} />}</td>
-            <td className="py-2 break-all pr-2 tabular-nums">{currentVersion ?? '—'}</td><td className="py-2 break-all pr-2 tabular-nums">{latestVersion ?? '—'}</td>
-            <td className="py-2"><div className="flex flex-wrap items-center justify-end gap-0.5">
+          <tr className="border-t border-edge align-middle">
+            <td className="py-1.5 pr-2">
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                <span className="font-medium text-ink">Mew</span>
+                {mew?.job && <UpdateProgress state={mew.job.state} />}
+              </div>
+            </td>
+            <td className={`py-1.5 pr-2 break-all tabular-nums ${currentVersion ? 'text-ink-secondary' : 'text-ink-muted'}`}>{currentVersion ?? '—'}</td>
+            <td className={`py-1.5 pr-2 break-all tabular-nums ${latestVersion ? (mew?.available ? 'font-medium text-ink' : 'text-ink-secondary') : 'text-ink-muted'}`}>{latestVersion ?? '—'}</td>
+            <td className="py-1.5"><div className="flex flex-wrap items-center justify-end gap-0.5">
+              {mewIssue && <RuntimeIssueTip tone={mewFailed ? 'danger' : 'warning'} message={mewIssue} link={mewIssueLink} />}
               {showManualUpdate
-                ? <span className="py-1.5 text-right text-ink-secondary">{uiText('Mew 수동 업데이트 필요')}</span>
-                : <button className={button} disabled={busy || !mewReady} onClick={() => void update([], true)}>{uiText(mewUpdating || mew?.running ? '업데이트 중…' : mewFailed ? '다시 시도' : mew?.available ? '업데이트' : currentVersion && latestVersion && !mew?.error ? '최신' : '확인 불가')}</button>}
+                ? <button type="button" className={button} disabled>{uiText('수동 업데이트')}</button>
+                : <button type="button" className={button} disabled={busy || !mewReady} onClick={() => void update([], true)}>{uiText(mewUpdating || mew?.running ? '업데이트 중…' : mewFailed ? '다시 시도' : mew?.available ? '업데이트' : currentVersion && latestVersion && !mew?.error ? '최신' : '확인 불가')}</button>}
               {canViewSessions && <SessionButton label="Mew" session={mew?.session} onOpen={session => showSession('mew', 'Mew', session)} />}
             </div></td>
           </tr>
-          {instruction && <tr><td colSpan={4} className="pb-2 break-words whitespace-pre-line text-ink-secondary">
-            {instruction}
-            {updateUrl && <a href={updateUrl} target="_blank" rel="noopener noreferrer" className="ml-1.5 inline-block text-accent underline">{uiText('다운로드')}</a>}
-          </td></tr>}
           {(['agent', 'system', 'dependency'] as const).map(category => <CategoryRows key={category} category={category} status={status} busy={busy} button={button} update={ids => void update(ids)} showSession={canViewSessions ? showSession : undefined} />)}
         </tbody>
       </table>
@@ -139,14 +153,23 @@ function CategoryRows({ category, status, busy, button, update, showSession }: {
   const rows = status?.items.filter(item => item.category === category) ?? []
   if (!rows.length) return null
   return <>
-    <tr><th colSpan={4} className="pt-3 pb-2 text-ink-secondary font-medium">{uiText(category === 'agent' ? '에이전트 런타임' : category === 'system' ? '시스템 도구' : '의존성')}</th></tr>
+    <tr><th colSpan={4} className="pt-3.5 pb-1.5 text-[11px] font-semibold text-ink-muted">{uiText(category === 'agent' ? '에이전트 런타임' : category === 'system' ? '시스템 도구' : '의존성')}</th></tr>
     {rows.map(item => {
       const job = status?.job.items.find(job => job.id === item.id)
-      return <tr key={item.id} className="border-t border-edge align-top">
-        <td className="py-2 pr-2 break-words">{item.label}{(job?.error || item.error) && <p className="mt-1 text-ink-secondary break-words">{job?.error || item.error}</p>}{job && <UpdateProgress state={job.state} />}</td>
-        <td className="py-2 pr-2 break-all tabular-nums">{item.current ?? uiText('확인 불가')}</td><td className="py-2 pr-2 break-all tabular-nums">{item.latest ?? uiText('확인 불가')}</td>
-        <td className="py-2"><div className="flex flex-wrap items-center justify-end gap-0.5">
-          <button className={button} disabled={busy || !item.canUpdate} onClick={() => update([item.id])}>{uiText(job?.state === 'failed' && item.canUpdate ? '다시 시도' : item.available ? '업데이트' : item.latest && item.current ? '최신' : '확인 불가')}</button>
+      const jobFailed = job?.state === 'failed'
+      const issue = (jobFailed ? job.error : null) || item.error
+      return <tr key={item.id} className="border-t border-edge align-middle">
+        <td className="py-1.5 pr-2 break-words">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span className="font-medium text-ink">{item.label}</span>
+            {job && <UpdateProgress state={job.state} />}
+          </div>
+        </td>
+        <td className={`py-1.5 pr-2 break-all tabular-nums ${item.current ? 'text-ink-secondary' : 'text-ink-muted'}`}>{item.current ?? '—'}</td>
+        <td className={`py-1.5 pr-2 break-all tabular-nums ${item.latest ? (item.available ? 'font-medium text-ink' : 'text-ink-secondary') : 'text-ink-muted'}`}>{item.latest ?? '—'}</td>
+        <td className="py-1.5"><div className="flex flex-wrap items-center justify-end gap-0.5">
+          {issue && <RuntimeIssueTip tone={jobFailed ? 'danger' : 'warning'} message={issue} />}
+          <button type="button" className={button} disabled={busy || !item.canUpdate} onClick={() => update([item.id])}>{uiText(jobFailed && item.canUpdate ? '다시 시도' : item.available ? '업데이트' : item.latest && item.current ? '최신' : '확인 불가')}</button>
           {category !== 'dependency' && showSession && <SessionButton label={item.label} session={item.session ?? job?.session} onOpen={session => showSession(item.id, item.label, session)} />}
         </div></td>
       </tr>
@@ -155,11 +178,11 @@ function CategoryRows({ category, status, busy, button, update, showSession }: {
 }
 
 function UpdateProgress({ state }: { state: UpdateState }) {
-  return <p className={`mt-1 ${state === 'failed' ? 'text-danger' : 'text-ink-secondary'}`} role="status">{updateStateLabel(state)}</p>
+  return <span className={`text-[11px] ${state === 'failed' ? 'text-danger' : 'text-ink-secondary'}`} role="status">{updateStateLabel(state)}</span>
 }
 
 function SessionButton({ label, session, onOpen }: { label: string; session?: string | null; onOpen: (session: string) => void }) {
-  return <button type="button" className="shrink-0 rounded p-1.5 text-ink-secondary hover:bg-surface-hover hover:text-ink disabled:opacity-40"
+  return <button type="button" className="grid size-7 shrink-0 place-items-center rounded text-ink-secondary enabled:hover:bg-surface-hover enabled:hover:text-ink disabled:opacity-40"
     disabled={!session} aria-label={uiText('{p0} 터미널 세션', { p0: label })} data-tip={uiText('터미널 세션 보기')}
     onClick={() => { if (session) onOpen(session) }}><Terminal aria-hidden width={16} height={16} /></button>
 }

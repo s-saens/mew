@@ -44,8 +44,8 @@ test('release status and source management actions do not inspect or mutate the 
     assert.equal(status.supported, false)
     assert.equal(status.job, null)
     assert.match(status.error, /업데이트 정보를 확인할 수 없습니다/)
-    assert.match(status.updateInstruction, /npx mew-ide@latest/)
-    assert.match(status.updateInstruction, /curl/)
+    assert.match(status.updateInstruction, /install\.sh/)
+    assert.match(status.updateInstruction, /install\.ps1/)
 
     process.env.MEW_INSTALL_CHANNEL = 'curl'
     process.env.MEW_INSTALL_VERSION = '0.10.0'
@@ -53,7 +53,7 @@ test('release status and source management actions do not inspect or mutate the 
     t.mock.method(globalThis, 'fetch', async (url: string, options?: RequestInit) => {
       if (!url.startsWith('https://api.github.com/repos/s-saens/mew/releases?')) return originalFetch(url, options)
       const assets = ['install.sh', 'SHA256SUMS', 'mew-cli-standalone.tar.gz', `mew-runtime-${process.platform}-${process.arch}.tar.gz`]
-      return Response.json([{ tag_name: 'mew-cli-v0.11.0', draft: false, prerelease: false, assets: assets.map(name => ({ name, state: 'uploaded' })) }])
+      return Response.json([{ tag_name: 'v0.11.0', draft: false, prerelease: false, assets: assets.map(name => ({ name, state: 'uploaded' })) }])
     })
     const curlResponse = await fetch(`${base}/mew-update/status?refresh=1`)
     assert.equal(curlResponse.status, 200)
@@ -63,16 +63,45 @@ test('release status and source management actions do not inspect or mutate the 
     assert.equal(curl.canUpdate, false)
     assert.equal(curl.currentVersion, '0.10.0')
     assert.equal(curl.latestVersion, '0.11.0')
-    assert.equal(curl.updateUrl, 'https://github.com/s-saens/mew/releases/tag/mew-cli-v0.11.0')
+    assert.equal(curl.updateUrl, 'https://github.com/s-saens/mew/releases/tag/v0.11.0')
     assert.equal(curl.error, null)
     for (const action of ['build', 'restart', 'update']) {
       const response = await fetch(`${base}/mew-actions/${action}/run`, { method: 'POST' })
       assert.equal(response.status, 409)
       const error = (await response.json() as { error: string }).error
-      assert.match(error, /npx mew-ide@latest/)
-      assert.match(error, /curl/)
+      assert.match(error, /install\.sh/)
+      assert.match(error, /install\.ps1/)
     }
     assert.equal(await fs.readFile(jobPath, 'utf8'), savedJob)
+
+    // When the launcher registers a supervised update bridge, GUI one-click update is enabled.
+    const { setSupervisedUpdateBridge } = await import('./supervisedUpdate.ts')
+    const requested: Array<{ version: string; startedAt: number }> = []
+    setSupervisedUpdateBridge({
+      async requestUpdate(version, startedAt) {
+        requested.push({ version, startedAt })
+        return { ok: true, version, switching: true }
+      },
+    })
+    try {
+      const supervisedStatusResponse = await fetch(`${base}/mew-update/status?refresh=1`)
+      assert.equal(supervisedStatusResponse.status, 200)
+      const supervisedStatus = await supervisedStatusResponse.json() as MewUpdateStatus
+      assert.equal(supervisedStatus.canUpdate, true)
+      assert.equal(supervisedStatus.managedByMew, true)
+
+      const runResponse = await fetch(`${base}/mew-actions/update/run`, { method: 'POST' })
+      assert.equal(runResponse.status, 200)
+      assert.deepEqual(await runResponse.json(), { ok: true, session: null })
+      assert.equal(requested.length, 1)
+      assert.equal(requested[0].version, '0.11.0')
+
+      // Non-update source actions remain blocked on packaged distributions.
+      const buildResponse = await fetch(`${base}/mew-actions/build/run`, { method: 'POST' })
+      assert.equal(buildResponse.status, 409)
+    } finally {
+      setSupervisedUpdateBridge(null)
+    }
   } finally {
     tmuxManager.list = list
     tmuxManager.startCommand = startCommand

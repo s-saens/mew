@@ -106,7 +106,8 @@ import {
 import { createTodo, deleteTodo, listTodos, TodoError, updateTodo, type TodoChange } from './todos.ts'
 import { currentWorkspace, switchDocsRoot, switchWorkspace, switchWorktree, WorkspaceError } from './workspace.ts'
 import { collectSystemStats } from './sysStats.ts'
-import { MEW_APP_ROOT, MEW_UPDATE_SESSION, mewUpdateStatus, mewUpdateRunning, readMewUpdateJob, needsMewUpdate, writeMewUpdateJob, isPackagedMew, isReleaseDistribution, RELEASE_UPDATE_MESSAGE } from './mewUpdate.ts'
+import { MEW_APP_ROOT, MEW_UPDATE_SESSION, mewUpdateStatus, mewUpdateRunning, readMewUpdateJob, needsMewUpdate, writeMewUpdateJob, isPackagedMew, isReleaseDistribution, releaseUpdateMessage } from './mewUpdate.ts'
+import { isSupervisedUpdateAvailable, isSupervisedUpdateRunning, requestSupervisedUpdate } from './supervisedUpdate.ts'
 import { listSkills } from './skills.ts'
 import { createAgentHarnessRouter } from './agent-harness-routes.ts'
 import { createSkillLibraryRouter } from './skill-library-routes.ts'
@@ -602,7 +603,7 @@ export function createApiApp() {
 
   app.get('/mew-update/status', requireFeature('system'), async (req, res) => {
     try {
-      const running = !isPackagedMew() && (await tmuxManager.list()).some((session) => session.name === MEW_UPDATE_SESSION)
+      const running = !isReleaseDistribution() && (await tmuxManager.list()).some((session) => session.name === MEW_UPDATE_SESSION)
       res.json(await mewUpdateStatus(req.query.refresh === '1', running))
     } catch (err) {
       handleError(res, err)
@@ -619,9 +620,48 @@ export function createApiApp() {
         res.status(404).json({ error: '해당 mew 작업을 찾을 수 없습니다' })
         return
       }
-      if (isReleaseDistribution()) { res.status(409).json({ error: RELEASE_UPDATE_MESSAGE }); return }
-      if (id === 'update' && isPackagedMew()) {
-        res.status(409).json({ error: 'Mew를 중지한 뒤 새 Termux 설치 스크립트로 업데이트하세요.' })
+      if (isReleaseDistribution()) {
+        if (id !== 'update' || !isSupervisedUpdateAvailable()) {
+          res.status(409).json({ error: releaseUpdateMessage() })
+          return
+        }
+        if (updatesRunning()) { res.status(409).json({ error: '의존성 업데이트가 끝난 뒤 실행해 주세요' }); return }
+        if (mewActionStarting || isSupervisedUpdateRunning()) { res.status(409).json({ error: '이미 실행 중입니다' }); return }
+        mewActionStarting = true
+        reserved = true
+        const status = await mewUpdateStatus(true, false)
+        if (status.error) { res.status(409).json({ error: status.error }); return }
+        if (!status.canUpdate || !status.latestVersion) {
+          res.status(409).json({ error: releaseUpdateMessage() })
+          return
+        }
+        if (!needsMewUpdate(status.available, status.job)) {
+          res.status(409).json({ error: '이미 최신 버전입니다' })
+          return
+        }
+        const startedAt = Date.now()
+        const targetVersion = status.latestVersion
+        writeMewUpdateJob({ state: 'running', startedAt, finishedAt: null, message: null, workerPid: process.pid })
+        void requestSupervisedUpdate(targetVersion, startedAt).then((result) => {
+          if (!result.ok) {
+            writeMewUpdateJob({
+              state: 'failed',
+              startedAt,
+              finishedAt: Date.now(),
+              message: result.error ?? '업데이트에 실패했습니다.',
+              workerPid: process.pid,
+            })
+          }
+        }).catch((err) => {
+          writeMewUpdateJob({
+            state: 'failed',
+            startedAt,
+            finishedAt: Date.now(),
+            message: err instanceof Error ? err.message : String(err),
+            workerPid: process.pid,
+          })
+        })
+        res.json({ ok: true, session: null })
         return
       }
       if (updatesRunning()) { res.status(409).json({ error: '의존성 업데이트가 끝난 뒤 실행해 주세요' }); return }

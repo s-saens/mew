@@ -2,8 +2,9 @@ import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { ORIGINAL_INSTALLER_MESSAGE, packagedMewInstall, packagedMewUpdate, type MewInstallChannel } from './mewReleaseUpdate.ts'
+import { ORIGINAL_INSTALLER_MESSAGE, packagedMewInstall, packagedMewUpdate, releaseUpdateInstructionFor, type MewInstallChannel } from './mewReleaseUpdate.ts'
 import { stateDir } from './config.ts'
+import { isSupervisedUpdateAvailable, isSupervisedUpdateRunning } from './supervisedUpdate.ts'
 import { updateWorkerAlive } from './updateSessions.ts'
 
 const exec = promisify(execFile)
@@ -13,6 +14,9 @@ const UPDATE_JOB_FILE = path.join(stateDir(), 'update-job.json')
 const PID_FILE = path.join(stateDir(), 'mew.pid')
 
 export const RELEASE_UPDATE_MESSAGE = ORIGINAL_INSTALLER_MESSAGE
+export function releaseUpdateMessage(): string {
+  return releaseUpdateInstructionFor(MEW_APP_ROOT)
+}
 export function isReleaseDistribution(): boolean {
   const install = packagedMewInstall(MEW_APP_ROOT)
   return install !== null && install.channel !== 'termux'
@@ -106,6 +110,7 @@ export function needsMewUpdate(available: boolean, job: MewUpdateJob | null): bo
 }
 
 export function mewUpdateRunning(job: MewUpdateJob | null, sessionExists: boolean): boolean {
+  if (isSupervisedUpdateRunning()) return true
   if (job?.state === 'queued') return Date.now() - job.startedAt < 30_000
   return job?.state === 'running' && sessionExists && (!job.workerPid || updateWorkerAlive(job.workerPid))
 }
@@ -113,11 +118,40 @@ export function mewUpdateRunning(job: MewUpdateJob | null, sessionExists: boolea
 export async function mewUpdateStatus(refreshRemote: boolean, sessionExists: boolean): Promise<MewUpdateStatus> {
   const install = packagedMewInstall(MEW_APP_ROOT)
   if (install) {
+    const packaged = await packagedMewUpdate(install, refreshRemote)
+    if (install.channel === 'termux') {
+      let job = readMewUpdateJob()
+      const running = mewUpdateRunning(job, sessionExists)
+      if (!running && (job?.state === 'running' || job?.state === 'queued' && Date.now() - job.startedAt > 30_000)) {
+        job = { ...job, state: 'failed', finishedAt: Date.now(), message: '업데이트 작업이 중단되었습니다. 다시 시도해 주세요.' }
+        writeMewUpdateJob(job)
+      }
+      const isManaged = managedByMew()
+      return {
+        ...packaged,
+        canUpdate: packaged.supported && isManaged,
+        branch: null, localHash: null, remoteHash: null,
+        ahead: 0, behind: 0, dirty: false, running,
+        managedByMew: isManaged,
+        job,
+        session: sessionExists ? MEW_UPDATE_SESSION : null,
+      }
+    }
+    const supervised = isSupervisedUpdateAvailable()
+    const running = isSupervisedUpdateRunning()
+    let job = supervised ? readMewUpdateJob() : null
+    if (supervised && !running && (job?.state === 'running' || job?.state === 'queued') && (!job.workerPid || job.workerPid !== process.pid && !updateWorkerAlive(job.workerPid)) && Date.now() - job.startedAt > 30_000) {
+      job = { ...job, state: 'failed', finishedAt: Date.now(), message: '업데이트 작업이 중단되었습니다. 다시 시도해 주세요.' }
+      writeMewUpdateJob(job)
+    }
     return {
-      ...await packagedMewUpdate(install, refreshRemote),
-      canUpdate: false, branch: null, localHash: null, remoteHash: null,
-      ahead: 0, behind: 0, dirty: false, running: false,
-      managedByMew: false, job: null, session: null,
+      ...packaged,
+      canUpdate: packaged.supported && supervised,
+      branch: null, localHash: null, remoteHash: null,
+      ahead: 0, behind: 0, dirty: false, running,
+      managedByMew: supervised,
+      job,
+      session: null,
     }
   }
   let job = readMewUpdateJob()

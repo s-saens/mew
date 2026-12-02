@@ -18,7 +18,7 @@ const temporary = async t => {
 test('Windows manifest requires an unambiguous versioned Linux release and pinned prerequisites', () => {
   const manifest = windowsInstallManifest('1.2.3', sums, downloads)
   assert.equal(manifest.runtime.sha256, digest)
-  assert.match(manifest.runtime.url, /mew-cli-v1\.2\.3\/mew-runtime-linux-x64\.tar\.gz$/)
+  assert.match(manifest.runtime.url, /\/v1\.2\.3\/mew-runtime-linux-x64\.tar\.gz$/)
   for (const text of ['', sums + sums]) assert.throws(() => windowsInstallManifest('1.2.3', text, downloads))
   assert.throws(() => windowsInstallManifest('latest', sums, downloads))
   assert.throws(() => windowsInstallManifest('1.2.3', sums, { ...downloads, node: { ...downloads.node, url: 'http://example.test/node' } }))
@@ -32,7 +32,7 @@ test('Windows setup stages durable files, prepares WSL, then detaches the owned 
   const staged = path.join(root, 'durable-cli')
   await fs.mkdir(staged); await fs.writeFile(path.join(staged, 'package.json'), '{}')
   const commands = []
-  const deps = { platform: 'win32', arch: 'x64', env, fetchImpl: async url => { assert.match(url, /mew-cli-v1\.2\.3\/SHA256SUMS$/); return { ok: true, text: async () => sums } }, stage: async () => ({ directory: staged }), run: async (command, args, options) => { commands.push({ command, args, options }); return 0 } }
+  const deps = { platform: 'win32', arch: 'x64', env, fetchImpl: async url => { assert.match(url, /\/v1\.2\.3\/SHA256SUMS$/); return { ok: true, text: async () => sums } }, stage: async () => ({ directory: staged }), run: async (command, args, options) => { commands.push({ command, args, options }); return 0 } }
   const result = await bootstrapWindows({ version: '1.2.3', packageRoot, options: { action: 'start' } }, deps)
   assert.equal(result.rebootRequired, false)
   assert.equal(commands.length, 2)

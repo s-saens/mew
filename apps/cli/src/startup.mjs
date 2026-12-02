@@ -92,9 +92,59 @@ export async function stagePersistentCli({ packageRoot, version, dataDir, nodePa
 
 const xml = text => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;')
 const unitValue = text => `"${String(text).replaceAll('\\', '\\\\').replaceAll('"', '\\"').replaceAll('%', '%%').replaceAll('\n', '\\n')}"`
+const psLiteral = text => `'${String(text).replaceAll("'", "''")}'`
+const winArgQuote = arg => {
+  const value = String(arg)
+  if (value.length > 0 && !/[\s"]/.test(value)) return value
+  return `"${value.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`
+}
 const argumentsFor = ({ entry, nodePath, options }) => [nodePath, entry, ...serviceArguments(options)]
 
+function windowsTaskStartupDefinition(config, env) {
+  const hash = createHash('sha256').update(path.win32.resolve(config.options.dataDir).toLowerCase()).digest('hex').slice(0, 12)
+  const args = [config.entry, ...serviceArguments(config.options)]
+  if ([config.nodePath, config.options.workspace, ...args].some(value => typeof value !== 'string' || value.includes('\0') || value.includes('\r') || value.includes('\n'))) {
+    throw new Error('Invalid Mew startup path.')
+  }
+  const baseName = `Mew-Native-${hash}`
+  const marker = `Mew native Windows startup ${hash}`
+  const powershell = path.win32.join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+  const encoded = script => ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')]
+  const argumentLine = args.map(winArgQuote).join(' ')
+  const registerScript = [
+    "$ErrorActionPreference = 'Stop'",
+    '$sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
+    `$name = ${psLiteral(baseName)} + '-' + $sid`,
+    `$marker = ${psLiteral(marker)}`,
+    '$existing = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue',
+    "if ($existing -and ($existing.Description -ne $marker -or $existing.Principal.UserId -ne $sid)) { throw 'Refusing to modify an unrelated scheduled task.' }",
+    `$action = New-ScheduledTaskAction -Execute ${psLiteral(config.nodePath)} -Argument ${psLiteral(argumentLine)} -WorkingDirectory ${psLiteral(config.options.workspace)}`,
+    '$trigger = New-ScheduledTaskTrigger -AtLogOn -User $sid',
+    '$principal = New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Limited',
+    '$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero)',
+    'Register-ScheduledTask -TaskName $name -Description $marker -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null',
+  ].join('\n')
+  const unregisterScript = [
+    "$ErrorActionPreference = 'Stop'",
+    '$sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
+    `$name = ${psLiteral(baseName)} + '-' + $sid`,
+    `$marker = ${psLiteral(marker)}`,
+    '$existing = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue',
+    'if ($existing) {',
+    "  if ($existing.Description -ne $marker -or $existing.Principal.UserId -ne $sid) { throw 'Refusing to remove an unrelated scheduled task.' }",
+    '  Unregister-ScheduledTask -TaskName $name -Confirm:$false',
+    '}',
+  ].join('\n')
+  return {
+    kind: 'windows-task',
+    name: baseName,
+    registration: [[powershell, encoded(registerScript)]],
+    unregistration: [[powershell, encoded(unregisterScript)]],
+  }
+}
+
 export function startupDefinition(config, { platform = process.platform, env = process.env, home = os.homedir(), ...context } = {}) {
+  if (platform === 'win32') return windowsTaskStartupDefinition(config, env)
   const wsl = wslStartupDefinition(config, { platform, env, ...context })
   if (wsl) return wsl
   const hash = createHash('sha256').update(path.resolve(config.options.dataDir)).digest('hex').slice(0, 12)
@@ -112,12 +162,16 @@ export function startupDefinition(config, { platform = process.platform, env = p
     // the first-run launcher, so registration deliberately does not bootstrap it.
     return { kind: 'launchd', name, path: file, body, registration: [] }
   }
-  throw new Error('Automatic Mew startup is supported by systemd Linux and macOS launchd. Windows uses its managed WSL launcher.')
+  throw new Error('Automatic Mew startup is supported by systemd Linux, macOS launchd, WSL, and Windows Task Scheduler.')
 }
 
 export async function registerAutoStart(config, { run = runStartupCommand, ...environment } = {}) {
   const definition = startupDefinition(config, environment)
   if (definition.kind === 'wsl') { await runWslStartupCommands(definition.registration, run); return { kind: definition.kind, name: definition.name } }
+  if (definition.kind === 'windows-task') {
+    for (const [command, args] of definition.registration) await run(command, args)
+    return { kind: definition.kind, name: definition.name }
+  }
   await fs.mkdir(path.dirname(definition.path), { recursive: true, mode: 0o700 })
   await fs.writeFile(definition.path, definition.body, { mode: 0o600 })
   for (const [command, args] of definition.registration) await run(command, args)
@@ -127,6 +181,10 @@ export async function registerAutoStart(config, { run = runStartupCommand, ...en
 export async function unregisterAutoStart(config, { run = runStartupCommand, ...environment } = {}) {
   const definition = startupDefinition(config, environment)
   if (definition.kind === 'wsl') { await runWslStartupCommands(definition.unregistration, run, 'remove'); return { kind: definition.kind, name: definition.name } }
+  if (definition.kind === 'windows-task') {
+    for (const [command, args] of definition.unregistration) await run(command, args)
+    return { kind: definition.kind, name: definition.name }
+  }
   if (definition.kind === 'systemd') await run('systemctl', ['--user', 'disable', definition.name])
   await fs.rm(definition.path, { force: true })
   if (definition.kind === 'systemd') await run('systemctl', ['--user', 'daemon-reload'])

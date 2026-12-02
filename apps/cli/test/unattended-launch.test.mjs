@@ -46,19 +46,26 @@ test('unattended defaults preserve external database settings and separate durab
   assert.equal(parseOptions(['--installer']).foreground, true)
 })
 
-test('native Windows requires x64 Node and runs only a terminal-owned start', () => {
+test('native Windows requires x64 Node and supports daemon and autostart actions', () => {
   const windows = { platform: 'win32', arch: 'x64' }
   const args = ['--native-windows']
   const options = parseOptions(args, windows)
   assert.equal(options.nativeWindows, true)
-  assert.equal(options.foreground, true)
-  assert.equal(options.autostart, false)
+  assert.equal(options.foreground, false)
+  assert.equal(options.autostart, true)
   assert.equal(parseOptions([], windows).nativeWindows, undefined)
   assert.throws(() => parseOptions(args, { ...windows, arch: 'arm64' }), /requires Windows with x64/)
   assert.throws(() => parseOptions(args, { ...windows, platform: 'linux' }), /requires Windows with x64/)
-  for (const command of ['stop', 'status', 'disable-autostart', '--installer', '--service']) {
-    assert.throws(() => parseOptions([command, ...args], windows), /Press Ctrl\+C/)
+  assert.throws(() => parseOptions(['--installer', ...args], windows), /cannot be combined/)
+  for (const action of ['stop', 'status', 'disable-autostart']) {
+    assert.equal(parseOptions([...args, action], windows).action, action)
+    assert.equal(parseOptions([action, ...args], windows).action, action)
   }
+  const service = parseOptions(['--service', ...args], windows)
+  assert.equal(service.service, true)
+  assert.equal(service.nativeWindows, true)
+  assert.equal(service.foreground, true)
+  assert.equal(service.autostart, false)
 })
 
 for (const databaseUrl of ['', 'postgresql://localhost/mew']) {
