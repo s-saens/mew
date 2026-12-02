@@ -1,6 +1,6 @@
 ---
 title: "Mew.run homepage and Mewlink entry"
-description: "Design and delivery contract for the setup-first Mew homepage, including browser and link preview titles, the native Windows installer download, connection tabs, responsive screenshots, cache revalidation, command copying, themes, and accessibility."
+description: "Design and delivery contract for the setup-first Mew homepage, including browser and link preview titles, the shared favicon, the native Windows installer download, connection tabs, responsive screenshots, cache revalidation, command copying, themes, and accessibility."
 created: "2026-11-11"
 updated: "2026-12-02"
 ---
@@ -64,7 +64,7 @@ Arrange the introduction, setup controls, and screenshot gallery for narrow scre
 
 Provide a skip link, semantic landmarks, one H1, sequential headings, descriptive link text, visible keyboard focus, and sufficient contrast. Keep browser zoom available and provide intrinsic image dimensions and font fallbacks.
 
-The navigation logo contrasts with the page background in both themes. The browser tab icon follows the browser’s color scheme. The two tab groups stack on all widths. All tabs in each group fit a 320 px viewport, and commands wrap within their own blocks.
+The navigation logo and browser tab use the [workspace icon](../development/ui-recovery-feedback.md#installable-web-app-and-startup-guidance) in its original colors in both themes. The two tab groups stack on all widths. All tabs in each group fit a 320 px viewport, and commands wrap within their own blocks.
 
 Center the Cloudflare Tunnel tab label on two lines, with one word per line. Its accessible name is “Cloudflare Tunnel.”
 

@@ -1,7 +1,7 @@
 ---
 title: "Windows installation wizard"
-description: "Defines the default Windows npm and x64 wizard route through managed WSL 2, including runtime preparation, reboot resume, login startup, private control, and data-preserving repair. Links the native Windows CLI preview and records wizard release gates."
-updated: "2026-11-26"
+description: "Defines the Windows npm and x64 wizard route through managed WSL 2, including runtime preparation, installer and shortcut icons, reboot resume, login startup, private control, and data-preserving repair. Links the native Windows CLI preview and records wizard release gates."
+updated: "2026-12-02"
 ---
 
 # Windows installation wizard
@@ -17,6 +17,7 @@ The default npm entry point also uses this preparation engine. With Windows Node
 | Component | Responsibility |
 | --- | --- |
 | `apps/windows-installer/setup.iss` | Native Inno Setup wizard, per-user launcher installation, shortcut, and restart guidance. |
+| `apps/windows-installer/mew.ico` | Icon for the setup executable, Start menu shortcut, and Windows Installed apps entry. It contains 16–256 px versions of the [Mew app icon](ui-recovery-feedback.md#installable-web-app-and-startup-guidance). |
 | `installer-core.ps1` / `install.ps1` | Owned installation journal, verified downloads, fixed WSL preparation, private environment import, provisioning, and resume. |
 | `bootstrap-linux.sh` | Prepare the isolated Ubuntu runtime, versioned prebuilt files, and a non-root Mew user. |
 | `verify-linux.sh` | Check immutable file hashes, completion identity, and essential Node, CLI, and runtime executables before accepting an installed version. |

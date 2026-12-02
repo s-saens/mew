@@ -62,6 +62,29 @@ test('packager stages pinned payload and LF shell sources, runs only isolated np
   await assert.rejects(buildWindowsInstaller({ root, output, platform: 'win32', fetchImpl: async () => ({ ok: false }), run() { assert.fail('must not install or compile without release identity') } }), /matching immutable CLI runtime/)
 }))
 
+test('the wizard, Start menu shortcut and installed app entry use the multi-size Mew icon', async () => {
+  const setup = await fs.readFile(path.join(source, 'setup.iss'), 'utf8')
+  assert.match(setup, /^SetupIconFile=mew\.ico$/m)
+  assert.match(setup, /^Source: "mew\.ico"; DestDir: "\{app\}"/m)
+  assert.match(setup, /^UninstallDisplayIcon=\{app\}\\mew\.ico$/m)
+  assert.match(setup, /^Name: "\{autoprograms\}\\Mew"; .*IconFilename: "\{app\}\\mew\.ico"$/m)
+
+  const ico = await fs.readFile(path.join(source, 'mew.ico'))
+  const sizes = [16, 24, 32, 48, 64, 128, 256]
+  assert.equal(ico.readUInt32LE(0), 0x00010000)
+  assert.equal(ico.readUInt16LE(4), sizes.length)
+  for (const [i, size] of sizes.entries()) {
+    const entry = 6 + i * 16
+    assert.equal(ico[entry] || 256, size)
+    assert.equal(ico[entry + 1] || 256, size)
+    const offset = ico.readUInt32LE(entry + 12)
+    const png = ico.subarray(offset, offset + ico.readUInt32LE(entry + 8))
+    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
+    assert.equal(png.readUInt32BE(16), size)
+    assert.equal(png.readUInt32BE(20), size)
+  }
+})
+
 test('shell payloads parse without execution', { skip: process.platform === 'win32' }, () => {
   for (const file of ['bootstrap-linux.sh', 'launch-linux.sh', 'verify-linux.sh']) {
     const result = spawnSync('/bin/sh', ['-n', path.join(source, file)], { encoding: 'utf8' })

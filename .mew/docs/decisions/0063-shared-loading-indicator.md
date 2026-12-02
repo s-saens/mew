@@ -1,8 +1,8 @@
 ---
 title: "Full-entry logos and internal three-dot loading for Mew and Mewlink"
-description: "Decision to split shared loading indicators into a low-saturation logo highlight exclusively for full entry and three dots that sequentially change size inside panels, editors, and buttons. Explains the change history of the previous circular, orbital, and universal logo implementations and the verification boundaries; restoring circular indicators for attachment tags follows subsequent decision 0075."
+description: "Decision to split shared loading indicators into a low-saturation logo highlight exclusively for full entry and three dots that sequentially change size inside panels, editors, and buttons. Covers the transition to the shared borderless favicon artwork. ADR 0075 covers circular indicators for attachment tags."
 created: "2026-10-26"
-updated: "2026-10-27"
+updated: "2026-12-02"
 ---
 
 Status: Partially superseded — [ADR 0075](0075-attachment-spinner-indicator.md) replaces the three dots on attachment upload tags with a circular indicator.
@@ -32,6 +32,10 @@ Chose a moving highlight over a fixed mask instead of exact path tracing with SV
 Using the logo for waiting indicators at every size gave panels and buttons excessive visual weight. At the user's request, explicitly select the logo for full entry, restoration, and transitions, and reduce its colors to low-saturation gray-purple and blue-gray. Panels, editors, comments, attachments, Mewlink lists, and recovery use the default three dots. Replace existing agent speech-bubble skeletons with the same three dots.
 
 The three dots vary only each dot's scale and opacity with phase offsets. They follow the current text color, remain stationary, and support reduced motion, pausing, and system high contrast. The [shared UI contract](../development/ui-contracts.md#shared-loading-indicators) owns specific usage locations and sizes.
+
+## 2026-12-02 amendment to the full-entry logo
+
+The full-entry logo uses the same rounded navy artwork as the favicon and installed app. The earlier square outline came from a separate copy of the mark in CSS. Embedding the favicon in the built stylesheet gives both Mew and Mewlink the current artwork on first paint. The muted highlight still rotates over the fixed logo. The [shared UI contract](../development/ui-recovery-feedback.md#shared-loading-indicators) covers motion and system color behavior.
 
 ## Rationale and Impact
 

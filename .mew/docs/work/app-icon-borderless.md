@@ -1,8 +1,8 @@
 ---
 title: "Remove the square border from installable app icons"
-description: "Records the removal of square borders from three sizes of installable PNG icons and application of the default midnight gradient background on 2026-10-28. Describes mark preservation, regression check results, and the scope that has not been deployed."
+description: "Records the transition from borderless Midnight install icons to a shared rounded favicon, loading logo, web app icons, and Windows installer icon. Covers local verification and deployment status."
 created: "2026-10-28"
-updated: "2026-10-28"
+updated: "2026-12-02"
 ---
 
 ## Purpose and results
@@ -32,3 +32,11 @@ Following a request on 2026-10-28, replaced the solid background with the defaul
 - `npm run check:docs`: 506 descriptions passed. The full check failed due to 18 existing links to missing documents; link checks for the documents changed in this work passed.
 
 Builds, deployment, and icon updates on actual installed devices were not performed.
+
+## 2026-12-02 rounded workspace icon
+
+Windows users saw a square tile when the operating system displayed the supplied icon as drawn. The favicon now defines a rounded navy gradient tile around the original mark. Desktop install icons include transparent corners. Maskable icons extend the gradient to the edges for platforms that crop the tile. The homepage, Mewlink dashboard, loading indicator, and Windows wizard use the same artwork. See the [icon contract](../development/ui-recovery-feedback.md#installable-web-app-and-startup-guidance) and [Windows wizard](../development/windows-installer.md).
+
+Local checks covered the favicon and all five PNGs, the seven ICO sizes from 16 to 256 px, and the loading, homepage, and dashboard views. Generating the PNG and ICO assets a second time produced identical files. The host and central builds, type checks, lint, and icon regressions passed. The Windows wizard suite passed six tests, including packaging and icon verification. Five other tests could not launch Windows PowerShell 5.1 from the Linux test environment. Wiki metadata passed. The link checker reported 37 missing targets elsewhere in the repository.
+
+Verification covered the built assets. Windows desktop installation and a signed installer build remain unverified. Deployment was disabled.

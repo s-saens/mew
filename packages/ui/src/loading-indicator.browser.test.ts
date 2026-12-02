@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { build } from 'rolldown'
+import { build as buildStyles } from 'vite'
 import { chromium } from 'playwright-core'
 import { domBrowserExecutable } from '../../../server/browser-dom-executable.ts'
 
@@ -48,7 +49,14 @@ createRoot(document.getElementById('react')).render(React.createElement(React.Fr
     }],
   })
   const code = bundle.output.filter(item => item.type === 'chunk').map(item => item.code).join('\n')
-  const css = await fs.readFile(new URL('./loading-indicator.css', import.meta.url), 'utf8')
+  const styles = await buildStyles({
+    configFile: false, logLevel: 'silent',
+    build: { write: false, rolldownOptions: { input: path.join(root, 'packages/ui/src/loading-indicator.css') } },
+  })
+  assert.ok('output' in styles)
+  const stylesheet = styles.output.find(asset => asset.type === 'asset' && asset.fileName.endsWith('.css'))
+  assert.ok(stylesheet?.type === 'asset')
+  const css = stylesheet.source
   const favicon = await fs.readFile(new URL('../../../public/favicon.svg', import.meta.url), 'utf8')
   const browser = await chromium.launch({ executablePath: domBrowserExecutable(), chromiumSandbox: true })
   t.after(() => browser.close())
@@ -143,8 +151,7 @@ createRoot(document.getElementById('react')).render(React.createElement(React.Fr
     assert.equal(snapshot.rootAnimation, 'none')
     assert.match(snapshot.mask, /^url\("data:image\/svg\+xml,/)
     assert.equal(snapshot.maskMode, 'alpha')
-    assert.match(snapshot.base, /linear-gradient/)
-    assert.ok(new Set(snapshot.base.match(/rgb\([^)]+\)/g)).size >= 3, 'the logo has a multicolor base')
+    assert.equal(snapshot.base, snapshot.mask, 'the highlight clips to the same artwork as the logo')
     assert.equal(snapshot.highlightContent, '""')
     assert.match(snapshot.highlight, /conic-gradient/)
     assert.ok(new Set(snapshot.highlight.match(/rgb\([^)]+\)/g)).size >= 5, 'the highlight spans distinct gradient colors')
@@ -232,33 +239,23 @@ createRoot(document.getElementById('react')).render(React.createElement(React.Fr
   }
 
   const indicator = page.locator('.size-16')
-  const geometry = await indicator.evaluate((el, source) => {
-    const view = el.ownerDocument.defaultView!
-    const mask = view.getComputedStyle(el).maskImage
-    const dataUrl = mask.match(/^url\("(.*)"\)$/)?.[1]
-    if (!dataUrl?.startsWith('data:image/svg+xml,')) throw new Error('Expected an embedded SVG logo mask')
-    const parser = new view.DOMParser()
-    const original = parser.parseFromString(source, 'image/svg+xml').documentElement
-    const logo = parser.parseFromString(decodeURIComponent(dataUrl.slice(dataUrl.indexOf(',') + 1)), 'image/svg+xml').documentElement
-    const shapes = (svg: typeof logo) => Array.from(svg.querySelectorAll('rect,path'), shape => ({
-      tag: shape.localName,
-      attributes: Object.fromEntries(Array.from(shape.attributes)
-        .filter(attribute => attribute.name !== 'stroke')
-        .map(attribute => [attribute.name, attribute.value])),
-    }))
-    return {
-      actual: shapes(logo), expected: shapes(original),
-      viewBox: logo.getAttribute('viewBox'), originalViewBox: original.getAttribute('viewBox'),
-      fill: logo.getAttribute('fill'), originalFill: original.getAttribute('fill'),
-      strokes: Array.from(logo.querySelectorAll('rect,path'), shape => shape.getAttribute('stroke')),
+  const artworkMatches = await indicator.evaluate(async (el, original) => {
+    const doc = el.ownerDocument
+    const artwork = doc.defaultView!.getComputedStyle(el).backgroundImage
+    const url = artwork.match(/^url\("(.*)"\)$/)?.[1]
+    if (!url) throw new Error('Expected the built stylesheet to include the favicon')
+    const pixels = async (src: string) => {
+      const image = doc.createElement('img')
+      image.src = src
+      await image.decode()
+      const canvas = doc.createElement('canvas')
+      canvas.width = canvas.height = 64
+      canvas.getContext('2d')!.drawImage(image, 0, 0, 64, 64)
+      return canvas.toDataURL()
     }
+    return await pixels(url) === await pixels('data:image/svg+xml,' + encodeURIComponent(original))
   }, favicon)
-  assert.deepEqual(geometry.actual, geometry.expected, 'the mask preserves the original Mew rectangle and path geometry')
-  assert.equal(geometry.actual.length, 2)
-  assert.equal(geometry.viewBox, geometry.originalViewBox)
-  assert.equal(geometry.fill, geometry.originalFill)
-  assert.equal(geometry.fill, 'none', 'the logo mask contains strokes rather than solid filled shapes')
-  assert.deepEqual(geometry.strokes, ['white', 'white'])
+  assert.ok(artworkMatches, 'the built loading artwork renders the original favicon')
 
   const motion = await indicator.evaluate(el => {
     const view = el.ownerDocument.defaultView!
@@ -355,13 +352,14 @@ createRoot(document.getElementById('react')).render(React.createElement(React.Fr
     const style = view.getComputedStyle(el)
     return {
       systemText, background: style.backgroundColor, backgroundImage: style.backgroundImage,
-      mask: style.maskImage, colorAdjust: style.forcedColorAdjust,
+      mask: style.maskImage, maskMode: style.maskMode, colorAdjust: style.forcedColorAdjust,
       highlight: view.getComputedStyle(el, '::after').display,
     }
   })
   assert.equal(forcedColors.background, forcedColors.systemText, 'forced colors retain the full logo in the system text color')
   assert.equal(forcedColors.backgroundImage, 'none')
-  assert.equal(forcedColors.mask, reducedMotion.mask, 'high contrast retains the Mew logo geometry')
+  assert.equal(forcedColors.mask, reducedMotion.mask)
+  assert.equal(forcedColors.maskMode, 'luminance', 'the light mark stays distinct from its dark tile in system colors')
   assert.equal(forcedColors.colorAdjust, 'none')
   assert.equal(forcedColors.highlight, 'none')
   const forcedSpinner = await page.locator('.spinner-size-12').evaluate(el => {

@@ -22,18 +22,20 @@ OutputBaseFilename=mew-windows-setup-x64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=mew.ico
 SetupLogging=no
 CloseApplications=no
 RestartApplications=no
 UninstallDisplayName=Mew
-UninstallDisplayIcon={sys}\shell32.dll,71
+UninstallDisplayIcon={app}\mew.ico
 SetupMutex=MewSetup-6F77D674-A705-449D-B21D-048E72732331
 
 [Files]
+Source: "mew.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\Mew"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\launch.ps1"""; WorkingDir: "{app}"; IconFilename: "{sys}\shell32.dll"; IconIndex: 71
+Name: "{autoprograms}\Mew"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\launch.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\mew.ico"
 
 [Run]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\launch.ps1"""; Description: "Open Mew"; Flags: nowait postinstall skipifsilent runhidden; Check: CanOpenMew
