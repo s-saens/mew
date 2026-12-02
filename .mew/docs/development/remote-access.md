@@ -1,8 +1,8 @@
 ---
 title: "Mewlink device registration and locally authenticated P2P access contract"
-description: "Mewlink device registration, owner-only remote authentication, browser trust, read-only public capabilities, UI bootstrap, signaling, per-request transport limits for large project uploads, and transport verification."
+description: "Mewlink device registration, dashboard layout, owner-only remote authentication, browser trust, read-only public capabilities, UI bootstrap, signaling, per-request transport limits for large project uploads, and transport verification."
 created: 2026-10-07
-updated: "2026-12-01"
+updated: "2026-12-02"
 ---
 
 [Work and release criteria](<../work/remote-access.md>) · [Central service installation](../operations/remote-central.md) · [ADR 0195](../history/decisions/0195-mew-account-based-p2p-remote-access.md) · [Follow-up ADR 0203](../history/decisions/0203-mewlink-workers-p2p-ui.md) · [Local authentication ADR 0207](../history/decisions/0207-mewlink-device-access-local-auth.md) · [Permissions](access-control.md)
@@ -236,7 +236,9 @@ These settings protect the Mewlink account. Public device addresses still allow 
 
 Central login, code entry, username setup, account settings, and registration share the Mew symbol, IBM Plex Sans KR, purple accents, OS light/dark theme, and input/button/error styles. OAuth buttons pair provider icon/action; email-code entry hides providers. One code field supports paste/autofill; resend countdowns are not announced every second.
 
-Username/device inputs preview the final URL. Account ID stays in copyable collapsed details. Device rows show name, online state, address, and owner-only unregister. Copy success uses check/status announcement. Inline unregister confirmation returns focus on Cancel/Esc. Mouse/keyboard share DOM tooltips; touch has no hover tooltip.
+Username/device inputs preview the final URL. Account ID stays in copyable collapsed details.
+
+The device list keeps its heading and count on the left and the refresh button at the far right of the same row, including on narrow screens and when the list is empty. Device rows show name, online state, address, and owner-only unregister. Copy success uses check/status announcement. Inline unregister confirmation returns focus on Cancel/Esc. Mouse/keyboard share DOM tooltips; touch has no hover tooltip.
 
 Empty lists explain local-account-settings registration. Public device connection uses only a **full-screen gradient and centered indicator**, matching initial HTML, without header/account menu/address card/list link. It shows `mew에 연결 중`, then transport-ready `mew를 여는 중`, and transitions only on app-ready. Brief recovery preserves app/drafts.
 

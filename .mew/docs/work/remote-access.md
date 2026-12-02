@@ -1,12 +1,20 @@
 ---
 title: "Mewlink remote access design and implementation record"
 created: "2026-10-05"
-updated: "2026-10-22"
-description: "A work record preserving the initial design, implementation stages, local verification, and release conditions for Mewlink account-based P2P remote access. It distinguishes the status at the time from the current development contract, deployment verification, and task status."
+updated: "2026-12-02"
+description: "Records the Mewlink dashboard refresh-button layout fix and local verification, alongside the original P2P remote access design, implementation stages, and release conditions."
 상위파일:
   - "_work.md"
   - "../MOC.md"
 ---
+
+## Dashboard refresh button (2026-12-02)
+
+The built dashboard loaded shared heading styles after the device-list styles, placing Refresh below the count. The layout fix gives the [device heading](../development/remote-access.md#central-login-and-device-selection-ui) precedence in either stylesheet order. A Chromium regression test reproduced the issue before the fix and passed afterward. A local check of the built dashboard confirmed the button's position at widths of 390 and 1100 pixels, both with an empty list and after Refresh loaded two devices.
+
+Both project builds and Mewlink type checks passed. Lint completed with warnings outside the changed files. The documentation check accepted all descriptions and reported 37 existing broken links. Central deployment remains pending.
+
+## Original implementation record
 
 The text below preserves the initial design, implementation, and release conditions of the existing task whose review date was recorded as 2026-10-07. Its statements and checkboxes about domains, features not implemented, undeployed changes, and `done` reflect the plans and verification scope at that time.
 
