@@ -1,8 +1,8 @@
 ---
 title: "Attachment upload progress"
-description: "Records per-file upload progress, adoption of the shared PercentIndicator, the large-file confirmation and transfer changes, and local verification."
+description: "Records per-file upload progress, the shared PercentIndicator, large-file transfers, and the fix for agent attachments failing after 100 uploads with the same filename."
 created: "2026-11-10"
-updated: "2026-11-30"
+updated: "2026-12-02"
 ---
 
 ## Purpose and result
@@ -26,3 +26,9 @@ The previous 25 MiB limit rejected video attachments after the progress indicato
 An isolated workspace received a 1,000,000,001-byte file through the project upload client in 120 requests. Its SHA-256 matched the source, and the upload staging directory was empty after completion. Desktop and mobile-width Chromium tests used synthetic file sizes to verify that a 1 GB file uploads without prompting, canceling a larger file sends no bytes, and confirming proceeds. The server regressions cover byte order, duplicate final requests, destination and account checks, cancellation, and cleanup of idle parts.
 
 The build, type checks, upload and transport tests, editor and explorer regressions, and lint passed locally. Lint reported warnings. The repository documentation check validated 807 descriptions and reported 38 link errors in other files (37 missing targets and one absolute API link). The full-size transfer used local HTTP. Physical-device and full-size Mewlink transfers remain unverified. Deployment and a running-server update remain pending.
+
+## Repeated image filenames (2026-12-02)
+
+The server returned HTTP 409 when the first 100 names for an attachment were occupied. It now continues numbering until it finds a free name. See the [agent attachment contract](../features/terminals-agents-automation/agent-input-mentions-skills-and-attachments.md).
+
+An isolated upload request reproduced the failure. After the fix, the same request saved `image copy 100.png`, preserved the bytes of copy 99, and reused copy 7 when that name became free. All eight tests across the attachment, document operation, and chunked upload suites passed. The build and type checks passed. Lint passed with warnings. The documentation check reported the same 37 link errors as before the documentation edits. Applying the server change to the running instance requires a restart.

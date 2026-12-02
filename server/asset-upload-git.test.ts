@@ -92,6 +92,26 @@ test('temporary attachment uploads do not run Git hooks or change the index', { 
   assert.equal(fs.existsSync(path.join(root, '.mew/temp/assets/image copy.png')), false)
   assert.equal(git('ls-files', '--stage'), originalIndex)
 
+  await t.test('repeated image attachments use the first free name past copy 99', async () => {
+    const destination = '.mew/temp/assets'
+    const assets = path.join(root, destination)
+    for (let number = 1; number < 100; number++) {
+      const name = number === 1 ? 'image copy.png' : `image copy ${number}.png`
+      fs.writeFileSync(path.join(assets, name), `previous image ${number}`, { flag: 'wx' })
+    }
+
+    const attach = async (expectedName: string) => {
+      const response = await upload('upload-into', destination)
+      assert.equal(response.status, 200, JSON.stringify(response.body))
+      assert.equal(response.body.relPath, `${destination}/${expectedName}`)
+      assert.equal(fs.readFileSync(path.join(assets, expectedName), 'utf8'), 'image bytes')
+    }
+    await attach('image copy 100.png')
+    assert.equal(fs.readFileSync(path.join(assets, 'image copy 99.png'), 'utf8'), 'previous image 99')
+    fs.unlinkSync(path.join(assets, 'image copy 7.png'))
+    await attach('image copy 7.png')
+  })
+
   fs.writeFileSync(hook, '#!/bin/sh\nprintf hook-ran > hook-ran\n', { mode: 0o700 })
   const ordinary = await upload('upload-into', '.mew/temp/assets-neighbor')
   assert.equal(ordinary.status, 200)

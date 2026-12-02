@@ -76,13 +76,14 @@ export function copyFile(project: string, relPath: string): string {
  */
 function availableRelPath(project: string, destDir: string, base: string, ext: string): string {
   const joinDest = (name: string) => (destDir === '' || destDir === '.' ? name : `${destDir}/${name}`)
-  for (let i = 0; i < 100; i++) {
-    // i=0은 원래 이름 그대로, 이후 " copy" → " copy 2" …(같은 이름이 이미 있을 때)
-    const name = i === 0 ? `${base}${ext}` : i === 1 ? `${base} copy${ext}` : `${base} copy ${i}${ext}`
-    const candidateRel = joinDest(name)
-    if (!fs.existsSync(resolveProjectPath(project, candidateRel))) return candidateRel
+  const original = joinDest(base + ext)
+  const absolute = resolveProjectPath(project, original)
+  if (!fs.lstatSync(absolute, { throwIfNoEntry: false })) return original
+  const directory = path.dirname(absolute)
+  for (let copy = 1; ; copy++) {
+    const name = copy === 1 ? `${base} copy${ext}` : `${base} copy ${copy}${ext}`
+    if (!fs.lstatSync(path.join(directory, name), { throwIfNoEntry: false })) return joinDest(name)
   }
-  throw new ConflictError(`쓸 수 있는 이름을 만들 수 없습니다: ${base}${ext}`)
 }
 
 /**
