@@ -194,12 +194,18 @@ export async function runHost(runtime, options, { log = options.installer ? cons
       error(message.message)
     }
   }
-  child.on('message', message => { void onMessage(message).catch(failure => { error(failure.message); child.kill('SIGTERM') }) })
+  const pendingMessages = new Set()
+  child.on('message', message => {
+    const task = onMessage(message).catch(failure => { error(failure.message); child.kill('SIGTERM') }).finally(() => pendingMessages.delete(task))
+    pendingMessages.add(task)
+  })
   try {
-    return await new Promise((resolve, reject) => {
+    const { code, signal } = await new Promise((resolve, reject) => {
       child.once('error', reject)
-      child.once('exit', (code, signal) => resolve(databaseFailed ? 1 : exitSignal === 'SIGINT' ? 130 : exitSignal === 'SIGTERM' ? 143 : code ?? (signal || !ready ? 1 : 0)))
+      child.once('exit', (code, signal) => resolve({ code, signal }))
     })
+    while (pendingMessages.size) await Promise.allSettled([...pendingMessages])
+    return databaseFailed ? 1 : exitSignal === 'SIGINT' ? 130 : exitSignal === 'SIGTERM' ? 143 : code ?? (signal || !ready ? 1 : 0)
   } finally {
     firstReady()
     for (const request of openRequests.splice(0)) request.reject(new Error('Mew stopped.'))

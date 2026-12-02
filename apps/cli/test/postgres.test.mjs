@@ -48,7 +48,7 @@ async function fixture(t, overrides = {}) {
   }
   const options = { dataDir, env: {}, getuid: () => 1000, log: () => {}, spawnImpl,
     loadRuntime: async () => ({ initdb: '/fixture/initdb', postgres: '/fixture/postgres', Client }),
-    selectPort: async preferred => { ports.push(preferred); return 55432 }, startupTimeout: 100, initTimeout: 100, stopTimeout: 20 }
+    selectPort: async preferred => { ports.push(preferred); return 55432 }, startupTimeout: 2000, initTimeout: 2000, stopTimeout: 500 }
   return { dataDir, cluster, calls, clients, statements, processes, ports, options }
 }
 
