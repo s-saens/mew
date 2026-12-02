@@ -2,19 +2,20 @@ import { useWorkspaceApi } from '../api/workspace-api-context'
 import type { GitRemoteProgress } from '../../shared/git-remote-progress'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { ActionMenu, ActionMenuItem, HoverTipLayer, useDialog } from '@mew/ui'
 import { createPortal } from 'react-dom'
-import { Copy, GitBranch, GitCherryPickCommit, Label, ArrowDown, ArrowUp, Check, GitCommit, Github, OpenNewWindow, NavArrowRight, Search, SendDiagonal, Undo, Xmark } from 'iconoir-react'
+import { Copy, GitBranch, GitCherryPickCommit, Label, ArrowDown, ArrowUp, Check, GitCommit, Github, OpenNewWindow, NavArrowRight, Search, Undo, Xmark } from 'iconoir-react'
 import { relativeCommitTime } from '../utils/git-time'
 import { graphLayout, type GraphRow } from '../utils/git-graph'
 import { graphBranchTargets, type GraphBranchTargets } from '../utils/git-graph-branches'
 
 import { filterGitChanges } from '../utils/git-change-filter'
 import { filterGitHistory } from '../utils/git-history-filter'
-import type { GitWorkbenchNavigation, GitWorkbenchView } from '../utils/git-workbench-navigation'
+import type { GitWorkbenchNavigation, GitWorkbenchTab, GitWorkbenchView } from '../utils/git-workbench-navigation'
 import type { GitDiffTarget } from '../utils/git-diff-tabs'
-import { GitChangesDrawer } from './git-changes-drawer'
+import { GitCommitComposer } from './git-commit-composer'
+import { GitWorkbenchTabs } from './git-workbench-tabs'
 import { GitChangesMenu } from './git-changes-menu'
 import { GitBranchPicker } from './git-branch-picker'
 import { GitAiCommitDialog } from './git-ai-commit-dialog'
@@ -213,61 +214,6 @@ function BackIcon() {
   return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
 }
 
-function GitComposer({ id, children, onSubmit }: { id: string; children: ReactNode; onSubmit: () => void }) {
-  useUiLocale()
-  const form = useRef<HTMLFormElement>(null)
-  const drag = useRef<{ pointerId: number; y: number; height: number } | null>(null)
-  const [height, setHeight] = useState<number | null>(null)
-  const [availableHeight, setAvailableHeight] = useState(0)
-  useLayoutEffect(() => {
-    const parent = form.current?.parentElement
-    if (!parent) return
-    const measure = () => { if (parent.clientHeight > 0) setAvailableHeight(parent.clientHeight) }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(parent)
-    return () => observer.disconnect()
-  }, [])
-  const maxHeight = Math.min(availableHeight, Math.max(128, Math.floor(availableHeight * 0.7)))
-  const minHeight = Math.min(128, maxHeight)
-  const clamp = (value: number) => Math.max(minHeight, Math.min(maxHeight, value))
-  const visibleHeight = clamp(height ?? availableHeight / 3)
-  const move = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const active = drag.current
-    if (active?.pointerId === event.pointerId) setHeight(clamp(active.height + active.y - event.clientY))
-  }
-  const end = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (drag.current?.pointerId !== event.pointerId) return
-    drag.current = null
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
-  }
-  return <form id={id} ref={form} aria-label={uiText("커밋 작성")} className="mew-panel-surface relative shrink-0 border-t border-edge bg-surface-deep" style={{ height: visibleHeight }} onSubmit={event => { event.preventDefault(); onSubmit() }}>
-    <div role="separator" tabIndex={0} aria-label={uiText("입력창 높이 조절")} aria-orientation="horizontal"
-      aria-valuemin={minHeight} aria-valuemax={maxHeight} aria-valuenow={Math.round(visibleHeight)}
-      title={uiText("끌어서 입력창 높이 조절")}
-      className="group absolute inset-x-0 -top-1.5 z-20 h-3 cursor-row-resize touch-none outline-none"
-      onPointerDown={event => {
-        if (event.button !== 0 || !event.isPrimary || drag.current) return
-        event.preventDefault()
-        event.currentTarget.setPointerCapture(event.pointerId)
-        event.currentTarget.focus({ preventScroll: true })
-        drag.current = { pointerId: event.pointerId, y: event.clientY, height: form.current?.getBoundingClientRect().height ?? visibleHeight }
-      }}
-      onPointerMove={move}
-      onPointerUp={event => { move(event); end(event) }}
-      onPointerCancel={end}
-      onLostPointerCapture={end}
-      onKeyDown={event => {
-        const next = event.key === 'ArrowUp' ? visibleHeight + 12 : event.key === 'ArrowDown' ? visibleHeight - 12 : event.key === 'Home' ? minHeight : event.key === 'End' ? maxHeight : null
-        if (next !== null) { event.preventDefault(); event.stopPropagation(); setHeight(clamp(next)) }
-      }}
-    >
-      <span className="pointer-events-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-transparent group-hover:bg-accent group-focus-visible:bg-accent" />
-    </div>
-    <div className="flex h-full min-h-0 flex-col gap-1.5 overflow-auto p-2">{children}</div>
-  </form>
-}
-
 export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpenDiff, onOpenWorktree, onPrepareBranchChange, workspacePath, branchHost, actionsHost, visible = true, navigation }: {
   project: string
   repositoryPath: string
@@ -295,6 +241,8 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
   const [localView, setLocalView] = useState<GitWorkbenchView>({ kind: 'graph' })
   const view = navigation?.view ?? localView
   const setView = navigation?.onChange ?? setLocalView
+  const isListView = view.kind === 'graph' || view.kind === 'changes'
+  const changesTabRef = useRef<HTMLButtonElement>(null)
   const [detail, setDetail] = useState<GitCommitDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [detailLoading, setDetailLoading] = useState(false)
@@ -333,9 +281,6 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
   const filteredSelectedCount = filteredFiles.filter(file => selectedFiles.has(file.path)).length
   const [commitTitle, setCommitTitle] = useState('')
   const [commitDescription, setCommitDescription] = useState('')
-  const [composerOpen, setComposerOpen] = useState(false)
-  const commitFormId = useId()
-  const commitButtonRef = useRef<HTMLButtonElement>(null)
   const [aiOpen, setAiOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [refreshError, setRefreshError] = useState<string | null>(null)
@@ -375,7 +320,6 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
   useEffect(() => {
     setCommitTitle('')
     setCommitDescription('')
-    setComposerOpen(false)
     setSelectedFiles(new Set())
     setHighlightedFiles(new Set())
     highlightAnchor.current = null
@@ -439,8 +383,16 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
   useEffect(() => {
     if (view.kind !== 'diff') return
     onOpenDiff?.({ project, repositoryPath, source: view.source, file: view.file })
-    setView(view.source.kind === 'commit' ? { kind: 'commit', hash: view.source.hash } : { kind: 'graph' })
+    setView(view.source.kind === 'commit' ? { kind: 'commit', hash: view.source.hash } : { kind: 'changes' })
   }, [view, project, repositoryPath, onOpenDiff, setView])
+
+  const switchTab = (tab: GitWorkbenchTab) => {
+    if (view.kind === tab) return
+    setChangesMenu(null)
+    setGraphMenu(null)
+    setMenu(null)
+    setView({ kind: tab })
+  }
 
   const goBack = () => {
     setError(null)
@@ -480,9 +432,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
       await commitGitWorkingTree(repositoryPath, commitTitle, commitDescription, project, [...selectedFiles])
       setCommitTitle('')
       setCommitDescription('')
-      setComposerOpen(false)
       setSelectedFiles(new Set())
-      setView({ kind: 'graph' })
       onNotice(uiText("변경사항을 커밋했습니다"))
       await refresh()
     } catch (err) {
@@ -547,11 +497,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
     }
   }
 
-  const heading = view.kind === 'graph'
-    ? ''
-    : view.kind === 'commit'
-        ? detail?.subject ?? uiText("커밋 상세")
-        : view.file.path
+  const heading = view.kind === 'commit' ? detail?.subject ?? uiText("커밋 상세") : view.kind === 'diff' ? view.file.path : ''
 
   const changeBranch = async (action: 'switch' | 'create' | 'delete', ref: string, name?: string) => {
     if (busy || remotePending.current || loading || aiOpen || !info?.workspace) throw new Error(uiText('Git 작업이 이미 실행 중입니다'))
@@ -568,7 +514,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
         await onOpenWorktree(result.worktreePath)
         return
       }
-      setView({ kind: 'graph' })
+      if (!isListView) setView({ kind: 'graph' })
       await refresh()
     } finally {
       release?.()
@@ -602,7 +548,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
       })
       if (!current()) return
       setRemoteFeedback({ action, progress: null, complete: true })
-      setView({ kind: 'graph' })
+      if (!isListView) setView({ kind: 'graph' })
       await refresh()
     } catch (err) {
       if (!current()) return
@@ -656,14 +602,14 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
         </a>}
       </>, actionsHost)}
       {aiOpen && <GitAiCommitDialog key={project} project={project} files={[...selectedFiles]} onClose={() => { setAiOpen(false); void refresh() }} onFinished={() => { void refresh() }} />}
-      {(view.kind !== 'graph' || onBack) && <div className="flex h-11 shrink-0 items-center gap-2 border-b border-edge bg-surface-deep px-3">
-        {(view.kind !== 'graph' || onBack) && <button type="button" onClick={view.kind === 'graph' ? onBack : goBack} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink" aria-label={view.kind === 'graph' ? uiText("저장소 목록") : uiText("뒤로 가기")} title={view.kind === 'graph' ? uiText("저장소 목록") : uiText("뒤로 가기")}><BackIcon /></button>}
+      {(!isListView || onBack) && <div className="flex h-11 shrink-0 items-center gap-2 border-b border-edge bg-surface-deep px-3">
+        <button type="button" onClick={isListView ? onBack : goBack} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink" aria-label={isListView ? uiText("저장소 목록") : uiText("뒤로 가기")} title={isListView ? uiText("저장소 목록") : uiText("뒤로 가기")}><BackIcon /></button>
         <span className={`min-w-0 flex-1 truncate font-semibold text-ink ${view.kind === 'diff' ? 'text-[10px]' : 'text-sm'}`} title={heading}>{heading}</span>
       </div>}
 
       {(error || refreshError) && <div role="alert" className="flex shrink-0 items-center gap-2 border-b border-edge bg-danger/10 px-3 py-2 text-xs text-danger"><span className="select-text min-w-0 flex-1">{error || refreshError}</span><button type="button" onClick={() => { setError(null); setRefreshError(null) }} aria-label={uiText("오류 닫기")}>×</button></div>}
 
-      <div className={`${view.kind === 'graph' ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col`}>
+      <div className={`${isListView ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col`}>
         {loading && !info ? (
           <div className="p-5 text-center text-xs text-ink-muted">{uiText("변경사항과 커밋을 불러오는 중…")}</div>
         ) : info?.repository === false || !info ? (
@@ -672,10 +618,10 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
             <button type="button" onClick={() => void refresh()} disabled={loading} className="mt-3 rounded border border-edge-strong px-3 py-2 hover:bg-surface-hover disabled:opacity-40">{uiText("새로고침")}</button>
           </div>
         ) : (
-          <GitChangesDrawer key={`${project}:${repositoryPath}`} loading={loading} composerOpen={composerOpen} onCollapse={closeChangesMenu}
-            history={<section aria-label={uiText("커밋 기록")} className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              <div className="flex h-8 shrink-0 items-center gap-1.5 border-b border-edge px-2 text-[11px] @min-[400px]:px-3">
-                <span className="shrink-0 font-medium text-ink">{uiText("커밋 기록")}</span>
+          <GitWorkbenchTabs key={`${project}:${repositoryPath}`} active={view.kind === 'changes' ? 'changes' : 'graph'}
+            onChange={switchTab} changesCount={workingTree.files.length} changesTabRef={changesTabRef} loading={loading}
+            history={<>
+              <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-edge px-2 text-[11px] @min-[400px]:px-3">
                 <HoverTipLayer className="flex h-7 min-w-0 max-w-80 flex-1 items-center gap-1 rounded border border-edge bg-surface-deep px-1.5 text-ink-muted focus-within:border-accent focus-within:ring-1 focus-within:ring-accent/20">
                   <Search width={12} height={12} aria-hidden="true" className="hidden shrink-0 @min-[400px]:block" />
                   <input ref={historySearchRef} type="text" role="searchbox" value={historyQuery} onChange={event => setHistoryQuery(event.target.value)}
@@ -698,46 +644,40 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
                 {!!info.ahead && <span className="shrink-0 text-ink-muted">↑{info.ahead}</span>}
                 {!!info.behind && <span className="shrink-0 text-ink-muted">↓{info.behind}</span>}
               </div>
-              <div className="min-h-0 flex-1 overflow-auto overscroll-contain scroll-pb-(--git-history-clearance)" data-git-scroll="history"><HoverTipLayer className="pb-(--git-history-clearance)">
-                {commits.length === 0 ? (
-                  <div className="p-5 text-center text-xs text-ink-muted">{uiText("아직 커밋이 없습니다")}</div>
-                ) : filteredCommits.length === 0 ? (
-                  <div role="status" className="p-5 text-center text-xs text-ink-muted">{uiText("검색 결과가 없습니다")}</div>
-                ) : filteredCommits.map((entry) => (
-                  <div key={entry.hash} className="flex w-full items-center gap-2 pr-2 text-left text-[13px] hover:bg-surface-hover" style={{ height: ROW_HEIGHT, minWidth: graphWidth + 220 }}>
-                    <GraphCell row={graph.rows[commitIndices.get(entry.hash)!]} targets={graphTargets[commitIndices.get(entry.hash)!]} width={graphWidth} isolated={!!historyQuery.trim()} disabled={busy || loading || aiOpen || !info.workspace} onSelect={selectGraphBranch} />
-                    <button data-git-commit type="button"
-                    onClick={() => setView({ kind: 'commit', hash: entry.hash })}
-                    onContextMenu={(event) => { event.preventDefault(); setMenu({ commit: entry, x: event.clientX, y: event.clientY }) }}
-                    title={`${entry.subject}\n${entry.author} · ${shortDate(entry.date)} · ${entry.hash}${entry.refs.length ? `\n${entry.refs.join(', ')}` : ''}`}
-                    className="flex h-full min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-accent"
-                  >
-                    <span className="min-w-16 flex-1 truncate text-ink">{entry.subject}</span>
-                    {entry.refs.length > 0 && <span className="hidden max-w-24 shrink-0 truncate rounded bg-surface-deep px-1 text-[11px] text-accent @min-[480px]:inline">{entry.refs[0].replace(/^HEAD -> /, '')}{entry.refs.length > 1 ? ` +${entry.refs.length - 1}` : ''}</span>}
-                    <time dateTime={entry.date} className="shrink-0 whitespace-nowrap text-[12px] tabular-nums text-ink-secondary">{relativeCommitTime(entry.date, now)}</time>
-                    <span className="shrink-0 font-mono text-[12px] text-ink-secondary">{entry.hash.slice(0, 7)}</span>
-                    <span className="max-w-12 shrink-0 truncate text-[12px] text-ink-secondary @min-[480px]:max-w-20">{entry.author}</span>
-                    </button>
-                  </div>
-                ))}
-              </HoverTipLayer></div>
-            </section>}
-            actions={<HoverTipLayer className="flex min-w-0 items-center gap-1 overflow-x-auto @min-[176px]:overflow-visible">
-              <button type="button" onClick={() => void discard()} disabled={busy || selectedFiles.size === 0} aria-label={uiText('선택한 변경사항 취소')} data-tip={uiText('선택한 변경사항 취소')} className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-edge-strong text-ink-secondary hover:bg-surface-hover hover:text-danger focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:opacity-40">
-                <Undo width={14} height={14} aria-hidden="true" />
-              </button>
-              <button ref={commitButtonRef} type="button" onClick={() => { if (composerOpen) void commit(); else setComposerOpen(true) }} disabled={busy || (composerOpen && (!commitTitle.trim() || selectedFiles.size === 0))} aria-expanded={composerOpen} aria-controls={composerOpen ? commitFormId : undefined} aria-label={committing ? uiText("커밋 중…") : uiText("커밋")} data-tip={committing ? uiText("커밋 중…") : uiText("커밋")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-accent text-ink-on-accent hover:bg-accent-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink-on-accent disabled:opacity-40">
-                <GitCommit width={14} height={14} aria-hidden="true" />
-              </button>
-              <button type="button" disabled={busy} onClick={() => setAiOpen(true)} aria-label={uiText("AI 자동 커밋")} data-tip={uiText("AI 자동 커밋")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-edge-strong text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:opacity-40">
-                <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M12 3v4M3 12v5m18-5v5" />
-                  <rect x="5" y="7" width="14" height="14" rx="3" />
-                  <path d="M9 12v2m6-2v2m-6 3h6" />
-                </svg>
-              </button>
-            </HoverTipLayer>}>
-              <div className="flex h-8 shrink-0 items-center gap-1.5 border-b border-edge px-2 text-xs @min-[400px]:px-3">
+              <div className="flex min-h-0 flex-1 flex-col">
+                <div className="min-h-0 flex-1 overflow-auto overscroll-contain" data-git-scroll="history">
+                  <HoverTipLayer>
+                    {commits.length === 0 ? (
+                      <div className="p-5 text-center text-xs text-ink-muted">{uiText("아직 커밋이 없습니다")}</div>
+                    ) : filteredCommits.length === 0 ? (
+                      <div role="status" className="p-5 text-center text-xs text-ink-muted">{uiText("검색 결과가 없습니다")}</div>
+                    ) : filteredCommits.map((entry) => (
+                      <div key={entry.hash} className="flex w-full items-center gap-2 pr-2 text-left text-[13px] hover:bg-surface-hover" style={{ height: ROW_HEIGHT, minWidth: graphWidth + 220 }}>
+                        <GraphCell row={graph.rows[commitIndices.get(entry.hash)!]} targets={graphTargets[commitIndices.get(entry.hash)!]} width={graphWidth} isolated={!!historyQuery.trim()} disabled={busy || loading || aiOpen || !info.workspace} onSelect={selectGraphBranch} />
+                        <button data-git-commit type="button"
+                          onClick={() => setView({ kind: 'commit', hash: entry.hash })}
+                          onContextMenu={(event) => { event.preventDefault(); setMenu({ commit: entry, x: event.clientX, y: event.clientY }) }}
+                          title={`${entry.subject}\n${entry.author} · ${shortDate(entry.date)} · ${entry.hash}${entry.refs.length ? `\n${entry.refs.join(', ')}` : ''}`}
+                          className="flex h-full min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-accent"
+                        >
+                          <span className="min-w-16 flex-1 truncate text-ink">{entry.subject}</span>
+                          {entry.refs.length > 0 && <span className="hidden max-w-24 shrink-0 truncate rounded bg-surface-deep px-1 text-[11px] text-accent @min-[480px]:inline">{entry.refs[0].replace(/^HEAD -> /, '')}{entry.refs.length > 1 ? ` +${entry.refs.length - 1}` : ''}</span>}
+                          <time dateTime={entry.date} className="shrink-0 whitespace-nowrap text-[12px] tabular-nums text-ink-secondary">{relativeCommitTime(entry.date, now)}</time>
+                          <span className="shrink-0 font-mono text-[12px] text-ink-secondary">{entry.hash.slice(0, 7)}</span>
+                          <span className="max-w-12 shrink-0 truncate text-[12px] text-ink-secondary @min-[480px]:max-w-20">{entry.author}</span>
+                        </button>
+                      </div>
+                    ))}
+                  </HoverTipLayer>
+                </div>
+                <GitCommitComposer title={commitTitle} description={commitDescription} selectedCount={selectedFiles.size}
+                  busy={busy} committing={committing} onTitleChange={setCommitTitle} onDescriptionChange={setCommitDescription}
+                  onShowChanges={() => { switchTab('changes'); changesTabRef.current?.focus() }}
+                  onSubmit={() => { void commit() }} />
+              </div>
+            </>}
+            changes={<>
+              <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-edge px-2 text-xs @min-[400px]:px-3">
                 <input type="checkbox" aria-label={uiText("변경 파일 전체 선택")} checked={filteredFiles.length > 0 && filteredSelectedCount === filteredFiles.length} ref={node => { if (node) node.indeterminate = filteredSelectedCount > 0 && filteredSelectedCount < filteredFiles.length }} disabled={busy || filteredFiles.length === 0} onChange={event => {
                   const checked = event.target.checked
                   setSelectedFiles(current => {
@@ -747,7 +687,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
                   })
                 }} className="h-4 w-4 shrink-0 accent-accent focus-visible:outline-2 focus-visible:outline-accent" />
                 <span className="shrink-0 whitespace-nowrap text-[10px] tabular-nums text-ink-muted"><span role="status" aria-label={uiText("{count}개 선택", { count: selectedFiles.size })}>{selectedFiles.size}</span> / {workingTree.files.length}</span>
-                <HoverTipLayer className="flex h-7 min-w-0 max-w-80 flex-1 items-center gap-1 rounded border border-edge bg-surface-deep px-1.5 text-ink-muted focus-within:border-accent focus-within:ring-1 focus-within:ring-accent/20">
+                <HoverTipLayer className="flex h-7 min-w-0 flex-1 items-center gap-0.5 rounded border border-edge bg-surface-deep px-1 text-ink-muted focus-within:border-accent focus-within:ring-1 focus-within:ring-accent/20 @min-[400px]:gap-1 @min-[400px]:px-1.5">
                   <Search width={12} height={12} aria-hidden="true" className="hidden shrink-0 @min-[400px]:block" />
                   <input ref={changeSearchRef} type="text" role="searchbox" value={changeQuery} onChange={event => setChangeQuery(event.target.value)}
                     onKeyDown={event => {
@@ -761,31 +701,29 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
                     className="h-full w-full min-w-0 flex-1 bg-transparent text-[11px] text-ink outline-none placeholder:text-ink-muted" />
                   {changeQuery.trim() && <span role="status" aria-label={uiText("{count}개 표시", { count: filteredFiles.length })} className="hidden shrink-0 text-[10px] tabular-nums @min-[480px]:inline">{filteredFiles.length}</span>}
                   {changeQuery && <button type="button" onClick={() => { setChangeQuery(''); changeSearchRef.current?.focus() }} aria-label={uiText("검색 지우기")} data-tip={uiText("검색 지우기")}
-                    className="flex size-6 shrink-0 items-center justify-center rounded hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
+                    className="flex size-5 shrink-0 items-center justify-center rounded hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent @min-[400px]:size-6">
                     <Xmark width={12} height={12} aria-hidden="true" />
                   </button>}
                 </HoverTipLayer>
+                <HoverTipLayer className="flex shrink-0 items-center gap-1">
+                  <button type="button" onClick={() => void discard()} disabled={busy || selectedFiles.size === 0} aria-label={uiText('선택한 변경사항 취소')} data-tip={uiText('선택한 변경사항 취소')} className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-danger focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-40">
+                    <Undo width={14} height={14} aria-hidden="true" />
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => setAiOpen(true)} aria-label={uiText("AI 자동 커밋")} data-tip={uiText("AI 자동 커밋")} className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-40">
+                    <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M12 3v4M3 12v5m18-5v5" />
+                      <rect x="5" y="7" width="14" height="14" rx="3" />
+                      <path d="M9 12v2m6-2v2m-6 3h6" />
+                    </svg>
+                  </button>
+                </HoverTipLayer>
               </div>
-              <div className="flex min-h-0 flex-1 flex-col">
-                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-git-scroll="changes">
-                  {changeQuery.trim() && filteredFiles.length === 0
-                    ? <div role="status" className="px-3 py-5 text-center text-xs text-ink-muted">{uiText("검색 결과가 없습니다.")}</div>
-                    : <ChangedFiles compact files={filteredFiles} highlighted={highlightedFiles} onHighlight={highlightFile} onMenu={showChangesMenu} selected={selectedFiles} disabled={busy} onToggle={path => setSelectedFiles(current => { const next = new Set(current); if (next.has(path)) next.delete(path); else next.add(path); return next })} onOpen={file => openDiff(file, { kind: 'working' })} />}
-                </div>
-                {composerOpen && <GitComposer id={commitFormId} onSubmit={() => { void commit() }}>
-                  <HoverTipLayer className="flex shrink-0 items-center gap-1.5">
-                    <input autoFocus value={commitTitle} disabled={busy} onChange={(event) => setCommitTitle(event.target.value)} maxLength={500} placeholder={uiText("커밋 제목")} aria-label={uiText("커밋 제목")} className="h-7 min-w-0 flex-1 rounded border border-edge bg-surface px-2 text-sm text-ink outline-none placeholder:text-ink-muted focus:border-accent" />
-                    <button type="submit" disabled={busy || !commitTitle.trim() || selectedFiles.size === 0} aria-label={committing ? uiText("커밋 중…") : uiText("전송")} data-tip={committing ? uiText("커밋 중…") : uiText("전송")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-accent text-ink-on-accent hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40">
-                      <SendDiagonal width={14} height={14} aria-hidden="true" />
-                    </button>
-                    <button type="button" disabled={busy} onClick={() => { setComposerOpen(false); requestAnimationFrame(() => commitButtonRef.current?.focus()) }} aria-label={uiText("닫기")} data-tip={uiText("닫기")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40">
-                      <Xmark width={14} height={14} aria-hidden="true" />
-                    </button>
-                  </HoverTipLayer>
-                  <textarea value={commitDescription} disabled={busy} onChange={(event) => setCommitDescription(event.target.value)} maxLength={20000} placeholder={uiText("설명 (선택)")} aria-label={uiText("커밋 설명")} className="min-h-7 w-full flex-1 resize-none rounded border border-edge bg-surface px-2 py-1.5 text-xs text-ink outline-none placeholder:text-ink-muted focus:border-accent" />
-                </GitComposer>}
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-git-scroll="changes">
+                {changeQuery.trim() && filteredFiles.length === 0
+                  ? <div role="status" className="px-3 py-5 text-center text-xs text-ink-muted">{uiText("검색 결과가 없습니다.")}</div>
+                  : <ChangedFiles compact files={filteredFiles} highlighted={highlightedFiles} onHighlight={highlightFile} onMenu={showChangesMenu} selected={selectedFiles} disabled={busy} onToggle={path => setSelectedFiles(current => { const next = new Set(current); if (next.has(path)) next.delete(path); else next.add(path); return next })} onOpen={file => openDiff(file, { kind: 'working' })} />}
               </div>
-          </GitChangesDrawer>
+            </>} />
         )}
       </div>
 
