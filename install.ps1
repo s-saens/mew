@@ -1,7 +1,8 @@
 # Install the native Mew CLI in the current Windows user's profile.
 param(
     [string]$Version = $env:MEW_INSTALL_VERSION,
-    [switch]$InstallOnly
+    [switch]$InstallOnly,
+    [switch]$NoModifyPath
 )
 
 function Get-MewInstallItem($Path, [switch]$Directory) {
@@ -156,10 +157,93 @@ function Install-MewWindows($Version) {
         [IO.File]::WriteAllLines($command, $lines, [Text.Encoding]::ASCII)
         if ([IO.File]::Exists($wrapper)) { [IO.File]::Replace($command, $wrapper, (Join-Path $temporary 'previous.cmd')) }
         else { [IO.File]::Move($command, $wrapper) }
-        return @{ Node = $node; Entry = (Join-Path $cli 'bin/mew.mjs'); Wrapper = $wrapper }
+        $aliasWrapper = Join-Path $root 'mew.cmd'
+        $writeAlias = $true
+        $existingAlias = Get-Item -LiteralPath $aliasWrapper -Force -ErrorAction SilentlyContinue
+        if ($null -ne $existingAlias) {
+            if (($existingAlias.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $existingAlias.PSIsContainer -or
+                @(Get-Content -LiteralPath $aliasWrapper -TotalCount 2)[1] -cne '@rem Mew PowerShell bootstrap launcher') {
+                $writeAlias = $false
+                Write-Warning "Preserving an unrelated launcher at $aliasWrapper; use mew-ide.cmd instead."
+            }
+        }
+        $writtenAlias = $null
+        if ($writeAlias) {
+            $aliasCommand = Join-Path $temporary 'mew.cmd'
+            [IO.File]::WriteAllLines($aliasCommand, $lines, [Text.Encoding]::ASCII)
+            if ([IO.File]::Exists($aliasWrapper)) { [IO.File]::Replace($aliasCommand, $aliasWrapper, (Join-Path $temporary 'previous-alias.cmd')) }
+            else { [IO.File]::Move($aliasCommand, $aliasWrapper) }
+            $writtenAlias = $aliasWrapper
+        }
+        return @{ Node = $node; Entry = (Join-Path $cli 'bin/mew.mjs'); Wrapper = $wrapper; AliasWrapper = $writtenAlias }
     } finally {
         $lock.Dispose()
         if ($temporary) { Remove-Item -LiteralPath $temporary -Recurse -Force }
+    }
+}
+
+function Merge-MewPath([string]$CurrentPath, [string]$Directory) {
+    $normalized = [Environment]::ExpandEnvironmentVariables($Directory).Trim().TrimEnd('\', '/')
+    $entries = New-Object 'System.Collections.Generic.List[string]'
+    $found = $false
+    if ($CurrentPath) {
+        foreach ($part in ($CurrentPath -split ';')) {
+            $trimmed = $part.Trim()
+            if (!$trimmed) { continue }
+            $entries.Add($trimmed)
+            $candidate = [Environment]::ExpandEnvironmentVariables($trimmed).TrimEnd('\', '/')
+            if ($candidate -ieq $normalized) { $found = $true }
+        }
+    }
+    if (!$found) { $entries.Add($Directory) }
+    return @{ Path = ($entries -join ';'); Changed = (-not $found) }
+}
+
+function Register-MewUserPath([string]$Directory) {
+    try {
+        $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+        $merged = Merge-MewPath $userPath $Directory
+        if ($merged.Changed) {
+            [Environment]::SetEnvironmentVariable('Path', $merged.Path, 'User')
+        }
+        $processMerged = Merge-MewPath $env:Path $Directory
+        if ($processMerged.Changed) {
+            $env:Path = $processMerged.Path
+        }
+        return $merged.Changed
+    } catch {
+        Write-Warning "Could not add $Directory to User Path: $($_.Exception.Message)"
+        return $false
+    }
+}
+
+function Get-MewOSArchitecture {
+    $arch = $null
+    try {
+        $type = [Type]::GetType('System.Runtime.InteropServices.RuntimeInformation, mscorlib', $false)
+        if ($null -eq $type) {
+            $type = [Type]::GetType('System.Runtime.InteropServices.RuntimeInformation, System.Runtime.InteropServices.RuntimeInformation', $false)
+        }
+        if ($null -ne $type) {
+            $property = $type.GetProperty('OSArchitecture')
+            if ($null -ne $property) {
+                $arch = [string]$property.GetValue($null, $null)
+            }
+        }
+    } catch { }
+    if (!$arch) {
+        $arch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+    }
+    return $arch
+}
+
+function Assert-MewWindowsHost(
+    [string]$Architecture = (Get-MewOSArchitecture),
+    [bool]$Is64BitProcess = [Environment]::Is64BitProcess,
+    [version]$OSVersion = [Environment]::OSVersion.Version
+) {
+    if ($Architecture -notin @('X64', 'AMD64') -or !$Is64BitProcess -or $OSVersion -lt [version]'10.0.17763') {
+        throw 'Run the Mew installer from 64-bit PowerShell on Windows x64 (Windows 10 version 1809 or later).'
     }
 }
 
@@ -167,16 +251,22 @@ if ($MyInvocation.InvocationName -ne '.') {
     & {
         $ErrorActionPreference = 'Stop'
         $ProgressPreference = 'SilentlyContinue'
-        if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -cne 'X64' -or ![Environment]::Is64BitProcess -or
-            [Environment]::OSVersion.Version -lt [version]'10.0.17763') {
-            throw 'Run the Mew installer from 64-bit PowerShell on Windows x64 (Windows 10 version 1809 or later).'
-        }
+        Assert-MewWindowsHost
         $previousTls = [Net.ServicePointManager]::SecurityProtocol
         try {
             [Net.ServicePointManager]::SecurityProtocol = $previousTls -bor [Net.SecurityProtocolType]::Tls12
             $installation = Install-MewWindows $Version
         } finally { [Net.ServicePointManager]::SecurityProtocol = $previousTls }
-        Write-Host ('Mew launcher: ' + $installation.Wrapper)
+        $skipPath = $NoModifyPath -or ($env:MEW_NO_MODIFY_PATH -and $env:MEW_NO_MODIFY_PATH -notin @('0', 'false'))
+        $pathUpdated = $false
+        if (!$skipPath) {
+            $pathUpdated = Register-MewUserPath (Split-Path -LiteralPath $installation.Wrapper -Parent)
+        }
+        $launchers = if ($installation.AliasWrapper) { "$($installation.AliasWrapper), $($installation.Wrapper)" } else { $installation.Wrapper }
+        Write-Host ("Mew launchers: $launchers")
+        if ($pathUpdated) {
+            Write-Host 'Added Mew to your Windows User Path. Run: mew start | mew status | mew stop (or mew-ide ...)'
+        }
         if (!$InstallOnly) { & $installation.Node $installation.Entry --native-windows }
         if (!$InstallOnly -and $LASTEXITCODE -notin 0, 130, 143) { throw "Mew exited with code $LASTEXITCODE." }
     }

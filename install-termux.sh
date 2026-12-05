@@ -113,7 +113,7 @@ cd -- "$install_dir"
 bash ./mew setup --termux-defaults </dev/null
 
 launcher_temp=$(mktemp -d "$bin/.mew.XXXXXXXX")
-printf '#!%s/bash\n%s\nexec %q %q "$@"\n' "$bin" "$launcher_marker" "$bin/bash" "$install_dir/mew" > "$launcher_temp/mew"
+printf '#!%s/bash\n%s\nif [ "$#" -eq 0 ]; then set -- start; fi\nexec %q %q "$@"\n' "$bin" "$launcher_marker" "$bin/bash" "$install_dir/mew" > "$launcher_temp/mew"
 chmod 755 -- "$launcher_temp/mew"
 check_launcher
 if [ -e "$launcher" ] || [ -L "$launcher" ]; then
@@ -122,4 +122,13 @@ else
   mv -nT -- "$launcher_temp/mew" "$launcher"
   [ ! -e "$launcher_temp/mew" ] || fail "Preserving an existing command: $launcher"
 fi
-printf '[mew] Run mew help for commands.\n' >&2
+ide_launcher="$bin/mew-ide"
+if { [ ! -e "$ide_launcher" ] && [ ! -L "$ide_launcher" ]; } ||
+  { [ ! -L "$ide_launcher" ] && [ -f "$ide_launcher" ] && [ "$(sed -n '2p' "$ide_launcher")" = "$launcher_marker" ]; }; then
+  cp -- "$launcher" "$launcher_temp/mew-ide"
+  chmod 755 -- "$launcher_temp/mew-ide"
+  mv -fT -- "$launcher_temp/mew-ide" "$ide_launcher"
+else
+  printf '[mew] Preserving an existing command: %s; use mew instead.\n' "$ide_launcher" >&2
+fi
+printf '[mew] Run mew start | mew status | mew stop (or mew-ide ...), or mew help for commands.\n' >&2

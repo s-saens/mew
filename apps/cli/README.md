@@ -8,14 +8,14 @@ description: "The standalone mew-ide launcher engine packaged in GitHub Releases
 
 The launcher prepares Mew (and local Postgres on POSIX/WSL) without asking for configuration, runs Mew in the background, registers login startup, and opens the first-administrator page in your browser.
 
-After installation, manage Mew with the installed `mew-ide` wrapper (Linux/macOS/WSL) or `mew-ide.cmd` (native Windows):
+After installation, both `mew` and `mew-ide` are registered on `PATH` (skip with `MEW_NO_MODIFY_PATH=1` on POSIX/Windows or `-NoModifyPath` in PowerShell; existing unrelated `mew` commands are preserved with a warning), so the same commands work across Linux, macOS, WSL 2, and native Windows:
 
-- `mew-ide` — start Mew or reopen the running instance in your browser
-- `mew-ide status` — check readiness and URL
-- `mew-ide stop` — stop the background instance while preserving data and login startup
-- `mew-ide disable-autostart` — remove Mew's login startup registration (systemd, launchd, WSL Task Scheduler, or Windows Task Scheduler)
-- `mew-ide --foreground` — run in the current terminal without backgrounding
-- `mew-ide --no-autostart` — skip login registration
+- `mew` / `mew start` (or `mew-ide`) — start Mew or reopen the running instance in your browser
+- `mew status` (or `mew-ide status`) — check readiness and URL
+- `mew stop` (or `mew-ide stop`) — stop the background instance while preserving data and login startup
+- `mew disable-autostart` (or `mew-ide disable-autostart`) — remove Mew's login startup registration (systemd, launchd, WSL Task Scheduler, or Windows Task Scheduler)
+- `mew --foreground` — run in the current terminal without backgrounding
+- `mew --no-autostart` — skip login registration
 
 On native Windows x64 (`--native-windows`), the launcher supports the same background daemon (over per-user Windows named pipes), login startup (per-user Windows Task Scheduler), and supervised in-app self-update with automatic rollback. Document databases on native Windows require an existing PostgreSQL connection via `DATABASE_URL`. See the [PowerShell installation guide](https://github.com/s-saens/mew/blob/main/docs/guides/getting-started-en.md#install-with-powershell-windows-x64-preview).
 

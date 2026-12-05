@@ -82,6 +82,7 @@ try {
     $installation = Install-MewWindows
     Assert-Equal $downloads.Count 3
     Assert-Equal (Get-Content -LiteralPath $installation.Wrapper)[3] '"%~dp0node\node-v24.21.0-x64.exe" "%~dp0cli\0.1.6\bin\mew.mjs" --native-windows %*'
+    Assert-Equal ([IO.File]::ReadAllText($installation.AliasWrapper)) ([IO.File]::ReadAllText($installation.Wrapper))
     Assert-Equal ([IO.File]::ReadAllText((Join-Path (Split-Path $installation.Entry -Parent) '../.mew-install-channel'))) 'powershell'
 
     # An identical retry reuses the private binaries and only refreshes the manifest.
@@ -94,10 +95,40 @@ try {
     Assert-Equal (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'mew-bootstrap/cli/0.1.8')) $false
     Assert-Equal @(Get-ChildItem -LiteralPath (Split-Path $installation.Wrapper -Parent) -Filter '.download-*' -Force).Count 0
 
+    # Unrelated mew.cmd is preserved while mew-ide.cmd continues to work.
+    $aliasPath = $installation.AliasWrapper
+    [IO.File]::WriteAllText($aliasPath, 'unrelated-alias')
+    $preservedResult = Install-MewWindows '0.1.6'
+    Assert-Equal $preservedResult.AliasWrapper $null
+    Assert-Equal ([IO.File]::ReadAllText($aliasPath)) 'unrelated-alias'
+
+    # Merge-MewPath appends once and deduplicates case-insensitively and across trailing slashes.
+    $dir = 'C:\Users\Alice\AppData\Local\mew-bootstrap'
+    $firstMerge = Merge-MewPath 'C:\Windows\System32' $dir
+    Assert-Equal $firstMerge.Changed $true
+    Assert-Equal $firstMerge.Path "C:\Windows\System32;$dir"
+    $secondMerge = Merge-MewPath "C:\Windows\System32;c:\users\alice\appdata\local\mew-bootstrap\" $dir
+    Assert-Equal $secondMerge.Changed $false
+    Assert-Equal (Merge-MewPath '' $dir).Path $dir
+
+    # Host check works even when PSReadLine is loaded and rejects unsupported hosts.
+    $psReadLine = Get-Module -ListAvailable PSReadLine | Select-Object -First 1
+    if ($psReadLine) { Import-Module PSReadLine -ErrorAction SilentlyContinue }
+    Assert-Equal (Get-MewOSArchitecture) 'X64'
+    Assert-MewWindowsHost
+    Assert-MewWindowsHost 'AMD64' $true ([version]'10.0.17763')
+    Assert-Rejected { Assert-MewWindowsHost 'Arm64' $true ([version]'10.0.22631') } '64-bit PowerShell on Windows x64'
+    Assert-Rejected { Assert-MewWindowsHost 'X64' $false ([version]'10.0.22631') } '64-bit PowerShell on Windows x64'
+    Assert-Rejected { Assert-MewWindowsHost 'X64' $true ([version]'10.0.17762') } '64-bit PowerShell on Windows x64'
+
+    # Scriptblock invocation exercises the non-dot-sourced entrypoint guard before network calls.
+    $rawInstaller = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../../../install.ps1'))
+    Assert-Rejected { & ([scriptblock]::Create($rawInstaller)) -Version '0.1.6/../mew' -InstallOnly } 'Specify a stable Mew version'
+
     [IO.File]::WriteAllText($installation.Wrapper, 'unrelated')
     Assert-Rejected { Install-MewWindows '0.1.6' } 'Preserving an unrelated launcher'
     Assert-Equal ([IO.File]::ReadAllText($installation.Wrapper)) 'unrelated'
-    Assert-Equal $downloads.Count 6
+    Assert-Equal $downloads.Count 7
     Assert-Rejected { Install-MewWindows '0.1.6/../mew' } 'Specify a stable Mew version'
 } finally {
     $env:LOCALAPPDATA = $previousAppData

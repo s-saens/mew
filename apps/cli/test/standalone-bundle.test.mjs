@@ -123,6 +123,15 @@ test('the real standalone CLI opens help without npm or the source checkout', as
   assert.match(result.stdout, /install\.sh|install\.ps1/)
 })
 
+test('PowerShell installer remains Windows PowerShell 5.1 safe', async () => {
+  const bytes = await fs.readFile(new URL('../../../install.ps1', import.meta.url))
+  assert.ok(bytes.every(byte => byte <= 0x7f), 'install.ps1 must stay ASCII-only for Invoke-RestMethod without charset')
+  const script = bytes.toString('utf8')
+  assert.doesNotMatch(script, /\[(?:System\.)?Runtime\.InteropServices\.RuntimeInformation\]/)
+  assert.match(script, /System\.Runtime\.InteropServices\.RuntimeInformation,\s*mscorlib/)
+  assert.match(script, /Assert-MewWindowsHost/)
+})
+
 test('release workflow verifies all assets and rejects replacement bytes or incomplete releases', { skip: process.platform === 'win32' }, async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-release-fixture-'))
   t.after(() => fs.rm(root, { recursive: true, force: true }))

@@ -12,7 +12,7 @@ import { bootstrapWindows } from '../src/windows-bootstrap.mjs'
 const { version } = JSON.parse(await fs.readFile(new URL('../package.json', import.meta.url), 'utf8'))
 const help = `Mew ${version}
 
-Usage: mew-ide [start|status|stop|disable-autostart] [options]
+Usage: mew-ide [start|status|stop|disable-autostart] [options]  (alias: mew)
 
   --workspace <path>   Working folder (default: current folder)
   --data-dir <path>    Persistent accounts and conversations
@@ -74,7 +74,7 @@ async function execute(options) {
   if (options.autostart) await registerAutoStart({ entry: installed.entry, nodePath: installed.nodePath, options, version })
   const url = await startBackground(installed.entry, options, { node: installed.nodePath })
   if (options.open) openBrowser(url)
-  console.log(`Mew: ${new URL(url).origin}\nRunning in the background. Run mew-ide stop to stop it.`)
+  console.log(`Mew: ${new URL(url).origin}\nRunning in the background. Run mew stop (or mew-ide stop) to stop it.`)
   return 0
 }
 

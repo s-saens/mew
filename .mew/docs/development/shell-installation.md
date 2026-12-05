@@ -29,7 +29,10 @@ The script pins Node.js **24.21.0** and the SHA-256 of each of its four official
 `.tar.gz` archives. Update these values only after comparing the exact files
 with the [official Node checksum manifest](https://nodejs.org/dist/v24.21.0/SHASUMS256.txt).
 It installs the complete official distribution, preserving bundled notices.
-It neither modifies a system Node installation nor edits shell profiles.
+It does not modify a system Node installation, installs both `mew-ide` and
+`mew` wrappers (preserving any unrelated existing `mew` command with a warning),
+and idempotently adds `$bin_dir` to shell profiles (`# Mew CLI`) when missing
+from `PATH` unless `MEW_NO_MODIFY_PATH` is set.
 
 `install.sh` does not hardcode a release version pin (`MEW_INSTALL_VERSION_DEFAULT`
 is disallowed by `apps/cli/tools/bundle-standalone.mjs`). When `MEW_INSTALL_VERSION`
@@ -57,11 +60,10 @@ integrity, not an independent signature over a compromised publishing account.
 | `${XDG_DATA_HOME:-~/.local/share}/mew-bootstrap` | Private installation root, override with absolute `MEW_INSTALL_DIR` |
 | `<root>/node/v24.21.0-<platform>-<arch>` | Verified private Node distribution |
 | `<root>/cli/<version>` | Verified standalone CLI and production dependencies |
-| `~/.local/bin/mew-ide` | Launcher wrapper, directory override `MEW_INSTALL_BIN_DIR` |
+| `~/.local/bin/mew`, `~/.local/bin/mew-ide` | Launcher wrappers, directory override `MEW_INSTALL_BIN_DIR` |
 
-The script prints the absolute wrapper path because `~/.local/bin` may not be
-on the current shell's `PATH`. The wrapper forwards all arguments without shell
-interpolation and supplies the private Node to child tools. CLI service hosts
+When `$bin_dir` is not already on `PATH` and `MEW_NO_MODIFY_PATH` is empty, `install.sh` appends an idempotent `# Mew CLI` path guard to matching regular shell profiles (`~/.zshrc`, `~/.bashrc`, `~/.bash_profile` or `~/.profile`, and `${XDG_CONFIG_HOME:-~/.config}/fish/conf.d/mew.fish`), skipping symlinks without failing installation. The wrappers forward all arguments without shell
+interpolation and supply the private Node to child tools. CLI service hosts
 also put their actual Node directory on `PATH`, including after login.
 
 These paths are separate from account data and managed Postgres. The
@@ -121,9 +123,9 @@ than replaced.
 
 The [PowerShell install command](../../../docs/guides/getting-started-en.md#install-with-powershell-windows-x64-preview) runs `install.ps1` from `https://github.com/s-saens/mew/releases/latest/download/install.ps1` in 64-bit PowerShell on Windows x64. It selects the highest stable `v<version>` release with the installer, standalone CLI, checksum manifest, and Windows x64 runtime. Pass `-Version` (`X.Y.Z` or `vX.Y.Z`) or set `MEW_INSTALL_VERSION` to select a version.
 
-The script checks the standalone CLI against the release SHA-256 manifest and verifies the pinned Windows Node executable against the [official Node checksum](https://nodejs.org/dist/v24.21.0/SHASUMS256.txt). The Windows system tar extracts only regular files and directories within the CLI package layout. The script checks package identity and publishes complete versions into `%LOCALAPPDATA%/mew-bootstrap`. A per-user file lock serializes staging. Failed updates retain the previous launcher. The launcher uses relative paths inside the bootstrap directory. It leaves PATH and login registration untouched.
+The script checks the standalone CLI against the release SHA-256 manifest and verifies the pinned Windows Node executable against the [official Node checksum](https://nodejs.org/dist/v24.21.0/SHASUMS256.txt). The Windows system tar extracts only regular files and directories within the CLI package layout. The script checks package identity and publishes complete versions into `%LOCALAPPDATA%/mew-bootstrap`. A per-user file lock serializes staging. Failed updates retain the previous launcher. The launchers (`mew-ide.cmd` and `mew.cmd`, preserving any unrelated existing `mew.cmd`) use relative paths inside the bootstrap directory. When executed directly (not dot-sourced), `install.ps1` idempotently registers `%LOCALAPPDATA%\mew-bootstrap` on the Windows User `Path` and current session `$env:Path` unless `-NoModifyPath` or `MEW_NO_MODIFY_PATH=1` is set; login startup registration is owned by the native Windows CLI.
 
-The installer and its `mew-ide.cmd` launcher call the [native Windows CLI](windows-native.md#execution-updates-and-scheduling). The CLI downloads the app runtime, prepares browsers, owns first-run account setup, and runs in the foreground. `-InstallOnly` stages the private Node and launcher. It defers application download to the first launch. A marker identifies the PowerShell update channel. [ADR 0220](../decisions/0220-windows-powershell-bootstrap.md) records this design.
+The installer and its `mew.cmd` / `mew-ide.cmd` launchers call the [native Windows CLI](windows-native.md#execution-updates-and-scheduling). The CLI downloads the app runtime, prepares browsers, owns first-run account setup, registers per-user Windows Task Scheduler login autostart (unless `--no-autostart`), and starts the background daemon over a per-user Windows named pipe (`start`, `status`, `stop`, `disable-autostart`, or `--foreground`). `-InstallOnly` stages the private Node and launchers and defers application download to the first launch. A marker identifies the PowerShell update channel. [ADR 0220](../decisions/0220-windows-powershell-bootstrap.md) records this design.
 
 ## Packaging and verification
 
@@ -133,8 +135,11 @@ checksum. It packages from a whitelist, rejects unsupported inputs,
 retains transitive dependencies, and uses stable archive metadata. The
 [release procedure](../operations/cli-release.md) owns publication and gates.
 
-`npm run test:cli` includes isolated shell, standalone, and WSL fixtures. They
-exercise failed transfers, checksum failures, preservation, cached relaunch,
+`npm run test:cli` includes isolated shell, Termux, PowerShell, standalone, and WSL fixtures. They
+exercise failed transfers, checksum failures, preservation, `mew` and `mew-ide` dual wrappers,
+idempotent `PATH` registration and `MEW_NO_MODIFY_PATH` opt-out, Windows PowerShell 5.1 host
+checks (resolving `RuntimeInformation` from `mscorlib` to avoid `PSReadLine` collisions) and
+scriptblock entrypoint invocation, cached relaunch,
 quoted paths/arguments, dependency independence, immutable release asset
 checks, Windows task payloads, and browser capability privacy. No fixture
 registers an actual OS task or starts an application server. See the

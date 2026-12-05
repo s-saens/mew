@@ -99,7 +99,7 @@ Source setup installs dependencies, asks for configuration, then builds and star
 
 > **Windows installer:** A separate single-file x64 wizard is implemented in source. Its first signed EXE and clean-Windows acceptance are pending. [Release status](.mew/docs/operations/cli-release.md#windows-installation-wizard).
 
-> **Windows without WSL:** The native Windows x64 PowerShell installer supplies its own Node.js, supports background daemon and login autostart (`mew-ide status`, `mew-ide stop`, `mew-ide disable-autostart`), and supports GUI one-click updates. [PowerShell installation](docs/guides/getting-started-en.md#install-with-powershell-windows-x64-preview).
+> **Windows without WSL:** The native Windows x64 PowerShell installer supplies its own Node.js, adds `mew` and `mew-ide` to your User `Path`, supports background daemon and login autostart (`mew status`, `mew stop`, `mew disable-autostart`, or `mew-ide ...`), and supports GUI one-click updates. [PowerShell installation](docs/guides/getting-started-en.md#install-with-powershell-windows-x64-preview).
 
 ## Open it from another device
 

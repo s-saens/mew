@@ -14,10 +14,157 @@ mew_quote() {
   printf "%s'" "$rest"
 }
 
+mew_is_our_wrapper() {
+  [ ! -L "$1" ] && [ -f "$1" ] && [ "$(sed -n '2p' "$1")" = '# Mew bootstrap launcher' ]
+}
+
 mew_check_wrapper() {
   if [ -e "$1" ] || [ -L "$1" ]; then
-    [ ! -L "$1" ] && [ -f "$1" ] && [ "$(sed -n '2p' "$1")" = '# Mew bootstrap launcher' ] || \
+    mew_is_our_wrapper "$1" || \
       mew_fail "Preserving an existing command at $1. Set MEW_INSTALL_BIN_DIR to another directory."
+  fi
+}
+
+mew_path_contains() {
+  local target="${1%/}" old_ifs="$IFS" entry
+  [ -n "$target" ] || target="/"
+  IFS=:
+  for entry in ${PATH:-}; do
+    entry="${entry%/}"
+    [ -n "$entry" ] || entry="/"
+    if [ "$entry" = "$target" ]; then
+      IFS="$old_ifs"
+      return 0
+    fi
+  done
+  IFS="$old_ifs"
+  return 1
+}
+
+mew_quote_fish() {
+  local rest="$1" out="'"
+  while [ -n "$rest" ]; do
+    case "$rest" in
+      *\\*)
+        out="${out}${rest%%\\*}\\\\"
+        rest="${rest#*\\}"
+        ;;
+      *\'*)
+        out="${out}${rest%%\'*}\\'"
+        rest="${rest#*\'}"
+        ;;
+      *)
+        out="${out}${rest}"
+        rest=""
+        ;;
+    esac
+  done
+  printf "%s'" "$out"
+}
+
+mew_append_path_profile() {
+  local rc_file="$1" bin_dir="$2" path_expr
+  if [ -L "$rc_file" ]; then
+    mew_log "Skipping symlinked shell profile: $rc_file"
+    return 1
+  fi
+  if [ -e "$rc_file" ] && [ ! -f "$rc_file" ]; then
+    mew_log "Skipping non-regular shell profile: $rc_file"
+    return 1
+  fi
+  if [ -f "$rc_file" ] && grep -Fq '# Mew CLI' "$rc_file" 2>/dev/null; then
+    return 1
+  fi
+  local rc_dir
+  rc_dir=$(dirname "$rc_file")
+  [ -d "$rc_dir" ] || mkdir -p "$rc_dir" 2>/dev/null || return 1
+  if [ "$bin_dir" = "$HOME/.local/bin" ]; then
+    path_expr='"$HOME/.local/bin"'
+  else
+    path_expr=$(mew_quote "$bin_dir")
+  fi
+  {
+    if [ -s "$rc_file" ] && [ -n "$(tail -c 1 "$rc_file" 2>/dev/null || true)" ]; then
+      printf '\n'
+    fi
+    printf '# Mew CLI\ncase ":${PATH}:" in\n  *:%s:*) ;;\n  *) export PATH=%s:"$PATH" ;;\nesac\n' "$path_expr" "$path_expr"
+  } >> "$rc_file" 2>/dev/null || return 1
+  return 0
+}
+
+mew_append_fish_path() {
+  local bin_dir="$1" fish_dir="${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d" fish_file
+  fish_file="$fish_dir/mew.fish"
+  if [ -L "$fish_file" ]; then
+    mew_log "Skipping symlinked fish config: $fish_file"
+    return 1
+  fi
+  if [ -f "$fish_file" ] && grep -Fq '# Mew CLI' "$fish_file" 2>/dev/null; then
+    return 1
+  fi
+  mkdir -p "$fish_dir" 2>/dev/null || return 1
+  printf '# Mew CLI\nfish_add_path -g %s\n' "$(mew_quote_fish "$bin_dir")" > "$fish_file" 2>/dev/null || return 1
+  printf '%s\n' "$fish_file"
+  return 0
+}
+
+mew_register_path() {
+  local bin_dir="$1" platform="$2"
+  mew_path_contains "$bin_dir" && return 0
+  [ -z "${MEW_NO_MODIFY_PATH:-}" ] || return 0
+  [ -n "${HOME:-}" ] && [ -d "$HOME" ] || return 0
+  local shell_path="${SHELL:-}" shell_name targets="" rc_file updated="" first_updated="" fish_added=""
+  shell_name="${shell_path##*/}"
+  if [ "$shell_name" = zsh ] || [ -f "$HOME/.zshrc" ]; then
+    targets="$targets"$'\n'"$HOME/.zshrc"
+  fi
+  if [ "$shell_name" = bash ] || [ -f "$HOME/.bashrc" ]; then
+    targets="$targets"$'\n'"$HOME/.bashrc"
+    if [ -f "$HOME/.bash_profile" ]; then
+      targets="$targets"$'\n'"$HOME/.bash_profile"
+    elif [ "$platform" = darwin ] || [ "$shell_name" = bash ]; then
+      targets="$targets"$'\n'"$HOME/.profile"
+    fi
+  fi
+  if [ -z "$targets" ]; then
+    targets="$HOME/.profile"
+  fi
+  local seen=""
+  while IFS= read -r rc_file; do
+    [ -n "$rc_file" ] || continue
+    case "$seen" in
+      *"|$rc_file|"*) continue ;;
+    esac
+    seen="${seen}|${rc_file}|"
+    if mew_append_path_profile "$rc_file" "$bin_dir"; then
+      if [ -z "$updated" ]; then
+        updated="$rc_file"
+        first_updated="$rc_file"
+      else
+        updated="$updated, $rc_file"
+      fi
+    fi
+  done <<EOF
+$targets
+EOF
+  if [ "$shell_name" = fish ] || [ -d "${XDG_CONFIG_HOME:-$HOME/.config}/fish" ]; then
+    if fish_added=$(mew_append_fish_path "$bin_dir"); then
+      if [ -z "$updated" ]; then
+        updated="$fish_added"
+      else
+        updated="$updated, $fish_added"
+      fi
+    fi
+  fi
+  if [ -n "$updated" ]; then
+    mew_log "Added $bin_dir to PATH in: $updated"
+    if [ -n "$first_updated" ]; then
+      mew_log "Open a new terminal (or run: . $(mew_quote "$first_updated")) to use 'mew' and 'mew-ide'."
+    else
+      mew_log "Open a new terminal to use 'mew' and 'mew-ide'."
+    fi
+  elif ! grep -Fq '# Mew CLI' "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc" 2>/dev/null; then
+    mew_log "Add $bin_dir to your PATH to run 'mew' and 'mew-ide' from any directory."
   fi
 }
 
@@ -88,12 +235,12 @@ No npm or Git installation is required. OS package installation may require
 authorization.
 
 Pass launcher options with: bash install.sh --no-open --no-autostart
-Environment: MEW_INSTALL_VERSION, MEW_INSTALL_DIR, MEW_INSTALL_BIN_DIR.
+Environment: MEW_INSTALL_VERSION, MEW_INSTALL_DIR, MEW_INSTALL_BIN_DIR, MEW_NO_MODIFY_PATH.
 HELP
     return
   fi
   [ "$(id -u)" != 0 ] || mew_fail 'Run this installer as your ordinary user, without sudo.'
-  local tool platform arch node_version node_sha version release_tag install_root bin_dir wrapper node_dir cli_dir release_base expected entry
+  local tool platform arch node_version node_sha version release_tag install_root bin_dir wrapper mew_alias node_dir cli_dir release_base expected entry
   for tool in curl tar gzip awk mktemp; do command -v "$tool" >/dev/null 2>&1 || mew_fail "Required tool is missing: $tool"; done
   command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 || mew_fail 'Install sha256sum or shasum first.'
   case "$(uname -s)" in Linux) platform=linux;; Darwin) platform=darwin;; *) mew_fail 'Run this script inside WSL 2, Linux, or macOS. Windows PowerShell uses install.ps1.';; esac
@@ -212,8 +359,21 @@ JS
   chmod 700 "$wrapper_tmp"
   mew_check_wrapper "$wrapper"
   mv -f "$wrapper_tmp" "$wrapper"
-  mew_log "Launcher installed: $wrapper"
-  mew_log "Later: $wrapper status | $wrapper stop"
+  mew_alias="$bin_dir/mew"
+  local installed_launchers="$wrapper"
+  if [ ! -e "$mew_alias" ] && [ ! -L "$mew_alias" ] || mew_is_our_wrapper "$mew_alias"; then
+    local alias_tmp
+    alias_tmp=$(mktemp "$bin_dir/.mew.XXXXXXXX")
+    cp "$mew_tmp/mew-ide" "$alias_tmp"
+    chmod 700 "$alias_tmp"
+    mv -f "$alias_tmp" "$mew_alias"
+    installed_launchers="$mew_alias, $wrapper"
+  else
+    mew_log "Preserving an existing command at $mew_alias; use $wrapper instead."
+  fi
+  mew_log "Launchers installed: $installed_launchers"
+  mew_register_path "$bin_dir" "$platform"
+  mew_log "Later: mew start | mew status | mew stop (or mew-ide start | mew-ide status | mew-ide stop)"
   rm -rf "$mew_tmp"
   rmdir "$mew_lock"
   trap - EXIT HUP INT TERM

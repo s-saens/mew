@@ -56,18 +56,18 @@ Open 64-bit PowerShell in your project folder on Windows 10 version 1809 or late
 & ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing 'https://github.com/s-saens/mew/releases/latest/download/install.ps1')))
 ```
 
-The script selects the newest stable `v<version>` release containing the required Windows assets, installs into `%LOCALAPPDATA%\mew-bootstrap`, starts Mew in the background, registers a per-user Windows login task, and opens Mew in the browser. Accounts and conversations default to `%LOCALAPPDATA%\mew\data`.
+The script selects the newest stable `v<version>` release containing the required Windows assets, installs into `%LOCALAPPDATA%\mew-bootstrap`, creates `mew.cmd` and `mew-ide.cmd` (preserving any unrelated existing `mew.cmd`), adds `%LOCALAPPDATA%\mew-bootstrap` to your Windows User `Path` and current PowerShell session (skip with `-NoModifyPath` or `MEW_NO_MODIFY_PATH=1`), starts Mew in the background, registers a per-user Windows login task, and opens Mew in the browser. Accounts and conversations default to `%LOCALAPPDATA%\mew\data`.
 
-Manage the background instance with `mew-ide.cmd`:
+Manage the background instance with `mew` (or `mew-ide`) from PowerShell or Command Prompt:
 
 ```powershell
-& "$env:LOCALAPPDATA\mew-bootstrap\mew-ide.cmd"                    # Reopen or start Mew
-& "$env:LOCALAPPDATA\mew-bootstrap\mew-ide.cmd" status             # Check status and URL
-& "$env:LOCALAPPDATA\mew-bootstrap\mew-ide.cmd" stop               # Stop Mew while preserving data
-& "$env:LOCALAPPDATA\mew-bootstrap\mew-ide.cmd" disable-autostart  # Remove the Windows login task
+mew                    # Reopen or start Mew (also: mew start / mew-ide)
+mew status             # Check status and URL
+mew stop               # Stop Mew while preserving data
+mew disable-autostart  # Remove the Windows login task
 ```
 
-Use `--foreground` for terminal-owned execution or `--no-autostart` to omit login registration. Append `-InstallOnly` to the initial command to install the launcher and private Node.js without starting yet, or `-Version <version>` to pin a published release. Native Windows runs directly without WSL; browser desktop streaming remains a Linux/WSL feature, and document databases require an existing PostgreSQL connection via `DATABASE_URL`. [Preview scope and release status](../../.mew/docs/development/windows-native.md#execution-updates-and-scheduling).
+If you opted out of `Path` registration, call `& "$env:LOCALAPPDATA\mew-bootstrap\mew.cmd"` (or `mew-ide.cmd`) directly. Use `--foreground` for terminal-owned execution or `--no-autostart` to omit login registration. Append `-InstallOnly` to the initial command to install the launchers and private Node.js without starting yet, or `-Version <version>` to pin a published release. Native Windows runs directly without WSL; browser desktop streaming remains a Linux/WSL feature, and document databases require an existing PostgreSQL connection via `DATABASE_URL`. [Preview scope and release status](../../.mew/docs/development/windows-native.md#execution-updates-and-scheduling).
 
 ### Install with curl (after the first release)
 
@@ -83,15 +83,16 @@ In WSL, curl uses the distribution and Linux user you already opened. Windows in
 
 Native Linux uses user systemd for login startup; macOS uses a user LaunchAgent. The same Linux/macOS versions, CPU architectures listed above apply.
 
-The convenience command is installed at `~/.local/bin/mew-ide`. The script prints its absolute path and does not change your shell profile. If that directory is not on `PATH`, use the full path:
+The convenience commands are installed at `~/.local/bin/mew` and `~/.local/bin/mew-ide` (any unrelated existing `mew` command is preserved with a warning). When `~/.local/bin` is not already on `PATH`, the installer adds it to your shell profile (`~/.zshrc`, `~/.bashrc`, `~/.profile`, or fish `conf.d/mew.fish`) unless `MEW_NO_MODIFY_PATH=1` is set. Open a new terminal (or source the updated profile printed by the installer) and run:
 
 ```bash
-~/.local/bin/mew-ide
-~/.local/bin/mew-ide status
-~/.local/bin/mew-ide stop
+mew                    # Reopen or start Mew (also: mew start / mew-ide)
+mew status             # Check status and URL
+mew stop               # Stop Mew while preserving data
+mew disable-autostart  # Remove Mew's login registration
 ```
 
-Running the command again reopens Mew. `stop` preserves account and database data. `disable-autostart` removes Mew's login registration. See [Running and updating](#running-and-updating) for updates.
+Running `mew` or `mew-ide` again reopens Mew. `stop` preserves account and database data. `disable-autostart` removes Mew's login registration. See [Running and updating](#running-and-updating) for updates.
 
 ### Install from source
 
@@ -200,7 +201,7 @@ The installer discovers the latest published `v<version>` release (or falls back
 
 Termux is experimental and full setup has not been verified. When running the source setup directly in Termux, it offers to install a missing Node LTS and npm, compiler, make, Python, and tmux using `pkg` without sudo. If Node fails to start because of mismatched Termux libraries, update the installed Termux packages with `pkg update` and `pkg upgrade`, then check `node --version` before retrying.
 
-After setup, run `mew help`, `mew status`, `mew start`, `mew stop`, or `mew logs` from any folder. The installer puts the command in Termux's `$PREFIX/bin`. To replace an expired or exposed link on a running instance, run `mew setup-link`.
+After setup, run `mew`, `mew start`, `mew status`, `mew stop`, `mew logs`, or `mew help` (or `mew-ide ...`) from any folder. The installer puts both commands in Termux's `$PREFIX/bin` (which is already on `PATH`). To replace an expired or exposed link on a running instance, run `mew setup-link`.
 
 If setup reports that the server process exited (older installers print `kill ESRCH`), read the last startup error in the server log. At the default location, run:
 
@@ -391,8 +392,8 @@ Open **Menu → Updates → Check Again** to compare your running version with t
 | How you installed Mew | How to update |
 | --- | --- |
 | Cloned the Git repository and ran `./mew setup` | Click **Update** in Mew when the built-in launcher manages it, or run `./mew update` from the clone. For systemd or another supervisor, use the [deployment procedure](../deployment/native.md#4-updates-backups-and-failure-checks). |
-| Ran the curl installer (`install.sh`) | Click **Update** in **Menu → Updates** (hot-swaps the runtime with automatic rollback). For manual CLI updates, run `mew-ide stop` and rerun the `install.sh` command. |
-| Ran the PowerShell installer (`install.ps1`) | Click **Update** in **Menu → Updates** (hot-swaps the runtime with automatic rollback). For manual CLI updates, run `mew-ide.cmd stop` and rerun the [PowerShell install command](#install-with-powershell-windows-x64-preview). |
+| Ran the curl installer (`install.sh`) | Click **Update** in **Menu → Updates** (hot-swaps the runtime with automatic rollback). For manual CLI updates, run `mew stop` (or `mew-ide stop`) and rerun the `install.sh` command. |
+| Ran the PowerShell installer (`install.ps1`) | Click **Update** in **Menu → Updates** (hot-swaps the runtime with automatic rollback). For manual CLI updates, run `mew stop` (or `mew-ide stop`) and rerun the [PowerShell install command](#install-with-powershell-windows-x64-preview). |
 | Ran the Windows setup wizard | Click **Update** in **Menu → Updates** inside the managed WSL instance, or download and run the newer setup EXE from the release shown in **Updates**. |
 | Ran the Termux installer (`install-termux.sh`) | Click **Update** in **Menu → Updates** (builds the verified source archive in a sibling directory and swaps atomically with rollback), or run `mew stop` and rerun `install-termux.sh`. |
 

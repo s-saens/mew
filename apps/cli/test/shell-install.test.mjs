@@ -206,3 +206,58 @@ test('login runtime can invoke its private Node even when the login PATH has no 
   const result = await execute('node', ['-p', 'process.execPath'], { env: environment })
   assert.equal(await fs.realpath(result.stdout.trim()), await fs.realpath(process.execPath))
 })
+
+test('curl bootstrap installs mew alongside mew-ide, preserves unrelated mew, and registers PATH idempotently', posix, async t => {
+  const f = await fixture(t)
+  const mewAlias = path.join(path.dirname(f.wrapper), 'mew')
+  await fs.writeFile(path.join(f.env.HOME, '.zshrc'), '# user zshrc without trailing newline')
+  await fs.mkdir(path.join(f.env.HOME, '.config/fish'), { recursive: true })
+
+  const { stderr } = await f.run(['status'], { SHELL: '/bin/bash' })
+  assert.match(stderr, /Added .* to PATH in:/)
+  assert.equal((await fs.stat(mewAlias)).mode & 0o777, 0o700)
+  await execute(mewAlias, ['stop'], { env: f.env })
+
+  const bashrc = await fs.readFile(path.join(f.env.HOME, '.bashrc'), 'utf8')
+  const profile = await fs.readFile(path.join(f.env.HOME, '.profile'), 'utf8')
+  const zshrc = await fs.readFile(path.join(f.env.HOME, '.zshrc'), 'utf8')
+  const fishConfig = await fs.readFile(path.join(f.env.HOME, '.config/fish/conf.d/mew.fish'), 'utf8')
+  assert.match(bashrc, /# Mew CLI\ncase ":\$\{PATH\}:" in/)
+  assert.match(profile, /# Mew CLI\ncase ":\$\{PATH\}:" in/)
+  assert.match(zshrc, /^# user zshrc without trailing newline\n# Mew CLI\n/)
+  assert.match(fishConfig, /# Mew CLI\nfish_add_path -g '/)
+
+  // Verify the written PATH snippet executes cleanly under POSIX sh even when HOME has spaces and apostrophes.
+  const profilePath = path.join(f.env.HOME, '.profile')
+  const resolved = await execute('sh', ['-c', '. "$1" && command -v mew && command -v mew-ide && mew status', 'sh', profilePath], {
+    env: { ...f.env, PATH: '/usr/bin:/bin' },
+  })
+  assert.match(resolved.stdout, /mew\n.*mew-ide\n/)
+
+  // Custom bin_dir with spaces and apostrophe also produces valid POSIX shell and fish PATH snippets.
+  const custom = await fixture(t)
+  const customBin = path.join(custom.env.HOME, "custom's bin")
+  await fs.mkdir(path.join(custom.env.HOME, '.config/fish'), { recursive: true })
+  await custom.run(['status'], { SHELL: '/bin/zsh', MEW_INSTALL_BIN_DIR: customBin })
+  const customZshrc = path.join(custom.env.HOME, '.zshrc')
+  const customResolved = await execute('sh', ['-c', '. "$1" && command -v mew && command -v mew-ide', 'sh', customZshrc], {
+    env: { ...custom.env, PATH: '/usr/bin:/bin' },
+  })
+  assert.match(customResolved.stdout, /custom's bin\/mew\n.*custom's bin\/mew-ide\n/)
+
+  // Rerunning install.sh does not duplicate PATH entries.
+  await f.run(['status'], { SHELL: '/bin/bash' })
+  const bashrcAfter = await fs.readFile(path.join(f.env.HOME, '.bashrc'), 'utf8')
+  assert.equal(bashrcAfter, bashrc)
+
+  // Unrelated existing `mew` command is preserved while `mew-ide` still updates.
+  const preserved = await fixture(t)
+  const preservedMew = path.join(path.dirname(preserved.wrapper), 'mew')
+  await fs.mkdir(path.dirname(preservedMew), { recursive: true })
+  await fs.writeFile(preservedMew, '#!/bin/sh\necho custom-mew\n', { mode: 0o755 })
+  const optOut = await preserved.run(['status'], { MEW_NO_MODIFY_PATH: '1', SHELL: '/bin/bash' })
+  assert.match(optOut.stderr, /Preserving an existing command at .*\/mew; use .*\/mew-ide instead\./)
+  assert.equal(await fs.readFile(preservedMew, 'utf8'), '#!/bin/sh\necho custom-mew\n')
+  assert.equal(await fs.stat(path.join(preserved.env.HOME, '.bashrc')).catch(() => null), null)
+  assert.equal(await fs.stat(path.join(preserved.env.HOME, '.profile')).catch(() => null), null)
+})
