@@ -48,7 +48,7 @@ async function fixture(t, { unsafe = false, bundleVersion = '0.1.0' } = {}) {
   // Mock executables are ESM even when the host's default package type differs.
   await fs.writeFile(path.join(mocks, 'package.json'), '{"type":"module"}')
   const installRoot = path.join(home, '.local/share/mew-bootstrap'), wrapper = path.join(home, '.local/bin/mew-ide')
-  const env = { ...process.env, HOME: home, XDG_DATA_HOME: path.join(home, '.local/share'), PATH: mocks + path.delimiter + process.env.PATH,
+  const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), XDG_DATA_HOME: path.join(home, '.local/share'), PATH: mocks + path.delimiter + process.env.PATH,
     MEW_INSTALL_DIR: installRoot, MEW_INSTALL_BIN_DIR: path.dirname(wrapper), MEW_INSTALL_VERSION: '0.1.0',
     MEW_TEST_LAUNCH_RECORD: path.join(directory, 'launches.jsonl'), FIXTURE_CURL_LOG: path.join(directory, 'curl.log'),
     FIXTURE_NODE: nodeArchive, FIXTURE_CLI: cliArchive, FIXTURE_CHECKSUMS: checksums,
