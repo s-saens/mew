@@ -1,7 +1,7 @@
 ---
 title: "Shell bootstrap installation"
 description: "Defines the curl installer for WSL 2, Linux, and macOS and the native Windows x64 PowerShell installer. Covers pinned private Node, standalone CLI releases, integrity and preservation checks, and host-specific launch behavior."
-updated: "2026-12-02"
+updated: "2026-12-08"
 ---
 
 # Shell bootstrap installation
@@ -90,7 +90,7 @@ the script arrived through a pipe so OS authorization can still use the
 invoking terminal. Browser preparation may require OS authorization; Linux
 arm64 retains the explicit compatible Chrome requirement.
 
-Native Linux registers a user systemd service; macOS registers a LaunchAgent.
+Native Linux registers a user systemd service guarded by path conditions, bounded restart burst, and `RestartPreventExitStatus=78`; macOS registers a `RunAtLoad` LaunchAgent without unbounded `KeepAlive` respawning.
 An existing WSL installation instead registers a Windows per-user login task:
 
 - Invoke the same distribution and Linux user with fixed private Node and

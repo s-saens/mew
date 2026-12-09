@@ -14,6 +14,7 @@ After installation, both `mew` and `mew-ide` are registered on `PATH` (skip with
 - `mew status` (or `mew-ide status`) — check readiness and URL
 - `mew stop` (or `mew-ide stop`) — stop the background instance while preserving data and login startup
 - `mew disable-autostart` (or `mew-ide disable-autostart`) — remove Mew's login startup registration (systemd, launchd, WSL Task Scheduler, or Windows Task Scheduler)
+- `mew remove` (or `mew uninstall`) — stop Mew, remove login startup, binaries, launchers, PATH entries, and Mew data after interactive confirmation (`--keep-data` preserves accounts, conversations, config, and local Postgres; `--dry-run` previews without changing files; `-y`/`--yes` skips confirmation; workspace folders are never deleted)
 - `mew --foreground` — run in the current terminal without backgrounding
 - `mew --no-autostart` — skip login registration
 

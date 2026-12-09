@@ -417,6 +417,185 @@ cmd_status() {
   say "log:       $LOG"
 }
 
+is_safe_remove_target() {
+  local target="$1"
+  [ -n "$target" ] || return 1
+  [ ! -L "$target" ] || return 1
+  case "$target" in
+    /|"$HOME"|"${PREFIX:-}"|"${XDG_CONFIG_HOME:-}"|"${XDG_DATA_HOME:-}"|"${XDG_STATE_HOME:-}"|"${XDG_CACHE_HOME:-}") return 1 ;;
+  esac
+  return 0
+}
+
+cmd_remove() {
+  local keep_data=false assume_yes=false dry_run=false
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --keep-data) keep_data=true ;;
+      -y|--yes) assume_yes=true ;;
+      --dry-run) dry_run=true ;;
+      *) die "unknown option: $1 (usage: mew remove [--keep-data] [--yes] [--dry-run])" ;;
+    esac
+    shift
+  done
+
+  load_config
+
+  local cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/mew"
+  local data_dir="${MEW_DATA_DIR:-}"
+  if [ -z "$data_dir" ]; then
+    if [ -d "$APP/.data" ] && [ ! -L "$APP/.data" ]; then
+      data_dir="$APP/.data"
+    else
+      data_dir="${XDG_DATA_HOME:-$HOME/.local/share}/mew"
+    fi
+  fi
+
+  local is_termux_install=false
+  if [ -f "$APP/.mew-termux-source" ] && [ ! -L "$APP/.mew-termux-source" ]; then
+    is_termux_install=true
+  fi
+
+  local install_dirs=()
+  local cand
+  shopt -s nullglob
+  for cand in "$HOME/.local/opt"/mew-termux-*; do
+    if [ -d "$cand" ] && [ ! -L "$cand" ]; then
+      if { [ -f "$cand/.mew-termux-source" ] && [ ! -L "$cand/.mew-termux-source" ]; } || [[ "$cand" == *.lock ]]; then
+        if is_safe_remove_target "$cand"; then
+          install_dirs+=("$cand")
+        fi
+      fi
+    fi
+  done
+  shopt -u nullglob
+  if $is_termux_install && is_safe_remove_target "$APP"; then
+    local seen=false existing
+    for existing in ${install_dirs[@]+"${install_dirs[@]}"}; do
+      if [ "$existing" = "$APP" ]; then seen=true; break; fi
+    done
+    if ! $seen; then install_dirs+=("$APP"); fi
+  fi
+
+  local wrappers=() preserved_wrappers=()
+  if [ -n "${PREFIX:-}" ] && [[ "$PREFIX" == /* ]]; then
+    local name wrapper_path
+    for name in mew mew-ide; do
+      wrapper_path="$PREFIX/bin/$name"
+      if [ -e "$wrapper_path" ] || [ -L "$wrapper_path" ]; then
+        if [ ! -L "$wrapper_path" ] && [ -f "$wrapper_path" ] && [ "$(sed -n '2p' "$wrapper_path" 2>/dev/null || true)" = '# Mew Termux launcher' ]; then
+          wrappers+=("$wrapper_path")
+        elif $is_termux_install || is_termux; then
+          preserved_wrappers+=("$wrapper_path")
+        fi
+      fi
+    done
+  fi
+
+  local data_paths=()
+  local path_candidate existing_path dup
+  for path_candidate in "$data_dir" "$CONFIG_DIR" "$STATE_DIR" "$cache_dir"; do
+    if [ -e "$path_candidate" ] && is_safe_remove_target "$path_candidate"; then
+      dup=false
+      for existing_path in ${data_paths[@]+"${data_paths[@]}"}; do
+        if [ "$existing_path" = "$path_candidate" ]; then dup=true; break; fi
+      done
+      if ! $dup; then data_paths+=("$path_candidate"); fi
+    fi
+  done
+
+  if $keep_data; then
+    say "Mew removal plan (keeping accounts, conversations, configuration, and local database):"
+  else
+    say "Mew removal plan (full removal):"
+  fi
+  say "  - Stop running Mew server (if running)"
+  local item
+  for item in ${install_dirs[@]+"${install_dirs[@]}"}; do
+    say "  - Remove Termux installation: $item"
+  done
+  for item in ${wrappers[@]+"${wrappers[@]}"}; do
+    say "  - Remove launcher: $item"
+  done
+  if $keep_data; then
+    if [ ${#data_paths[@]} -gt 0 ]; then
+      say "Preserved (--keep-data):"
+      for item in "${data_paths[@]}"; do
+        say "  - Keep: $item"
+      done
+    fi
+  elif [ ${#data_paths[@]} -gt 0 ]; then
+    say "Data to delete (accounts, conversations, config, local Postgres, logs):"
+    for item in "${data_paths[@]}"; do
+      say "  - Delete: $item"
+    done
+  fi
+  for item in ${preserved_wrappers[@]+"${preserved_wrappers[@]}"}; do
+    say "  - Preserving unrelated command: $item"
+  done
+  if ! $is_termux_install; then
+    say "Source repository preserved: $APP (delete manually if no longer needed)."
+  fi
+  say "User workspace folders are never deleted."
+
+  if $dry_run; then
+    say "Dry run complete. No files were changed."
+    return 0
+  fi
+
+  if ! $assume_yes; then
+    if [ ! -t 0 ]; then
+      local hint="mew remove --yes"
+      if $keep_data; then hint="mew remove --keep-data --yes"; fi
+      die "Refusing to remove Mew without confirmation in a non-interactive terminal. Preview with \"mew remove --dry-run\" or confirm with \"$hint\"."
+    fi
+    local prompt answer=""
+    if $keep_data; then
+      prompt="Remove Mew installation and launchers (data will be kept)? [y/N] "
+    else
+      prompt="Remove Mew and delete accounts, conversations, config, and local database? [y/N] "
+    fi
+    read -r -p "$prompt" answer || true
+    case "$(printf '%s' "$answer" | tr '[:upper:]' '[:lower:]')" in
+      y|yes) ;;
+      *) say "Removal cancelled. No files were changed."; return 0 ;;
+    esac
+  fi
+
+  stop_server || true
+  if ! $keep_data; then
+    local lock_name lock_file lock_pid
+    for lock_name in server.lock cli-host.lock; do
+      lock_file="$data_dir/$lock_name"
+      if [ -f "$lock_file" ] && [ ! -L "$lock_file" ]; then
+        lock_pid=$(sed -n 's/.*"pid"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$lock_file" | head -n 1 || true)
+        if [ -n "$lock_pid" ] && kill -0 "$lock_pid" 2>/dev/null; then
+          die "Refusing to delete $data_dir: another Mew process (pid $lock_pid) still holds $lock_name. Stop it first and retry."
+        fi
+      fi
+    done
+  fi
+  cd "${HOME:-/}" 2>/dev/null || cd /
+
+  for item in ${wrappers[@]+"${wrappers[@]}"}; do
+    rm -f -- "$item"
+  done
+  if ! $keep_data; then
+    for item in ${data_paths[@]+"${data_paths[@]}"}; do
+      rm -rf -- "$item"
+    done
+  fi
+  for item in ${install_dirs[@]+"${install_dirs[@]}"}; do
+    rm -rf -- "$item"
+  done
+
+  if $keep_data; then
+    say "Mew installation and launchers were removed. Your accounts, conversations, and configuration were preserved."
+  else
+    say "Mew was completely removed. Your workspace folders were not touched."
+  fi
+}
+
 usage() {
   cat <<'EOF'
 mew — a browser workspace for a folder on your machine
@@ -429,6 +608,7 @@ mew — a browser workspace for a folder on your machine
   ./mew update          fast-forward origin/main, rebuild, restart
   ./mew status          what is running, and where things live
   ./mew logs            follow the log (ctrl-c to stop)
+  ./mew remove [options]     remove Mew (alias: uninstall); options: --keep-data, -y|--yes, --dry-run
   ./mew users <args>    owner: setup --json | list | reset <owner-email> | select-owner <existing-owner-id> | recover-owner [new-email] | unlink-mewlink <owner-link-id>
 EOF
 }
@@ -443,6 +623,7 @@ case "${1:-setup}" in
   stop) if is_termux; then load_config; fi; stop_server ;;
   restart) load_config; use_configured_node; stop_server; start_server; say "$(url)" ;;
   logs) mkdir -p "$STATE_DIR"; touch "$LOG"; tail -f -n 100 "$LOG" ;;
+  remove | uninstall) shift; cmd_remove "$@" ;;
   users) shift; load_config; use_configured_node; "${MEW_NODE:-node}" server/usersCli.ts "$@" ;;
   help | -h | --help) usage ;;
   *) usage; exit 1 ;;

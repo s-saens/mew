@@ -65,6 +65,7 @@ mew                    # Reopen or start Mew (also: mew start / mew-ide)
 mew status             # Check status and URL
 mew stop               # Stop Mew while preserving data
 mew disable-autostart  # Remove the Windows login task
+mew remove             # Completely remove Mew (use --keep-data to keep accounts/config; alias: mew uninstall)
 ```
 
 If you opted out of `Path` registration, call `& "$env:LOCALAPPDATA\mew-bootstrap\mew.cmd"` (or `mew-ide.cmd`) directly. Use `--foreground` for terminal-owned execution or `--no-autostart` to omit login registration. Append `-InstallOnly` to the initial command to install the launchers and private Node.js without starting yet, or `-Version <version>` to pin a published release. Native Windows runs directly without WSL; browser desktop streaming remains a Linux/WSL feature, and document databases require an existing PostgreSQL connection via `DATABASE_URL`. [Preview scope and release status](../../.mew/docs/development/windows-native.md#execution-updates-and-scheduling).
@@ -90,9 +91,10 @@ mew                    # Reopen or start Mew (also: mew start / mew-ide)
 mew status             # Check status and URL
 mew stop               # Stop Mew while preserving data
 mew disable-autostart  # Remove Mew's login registration
+mew remove             # Completely remove Mew (use --keep-data to keep accounts/config/DB; alias: mew uninstall)
 ```
 
-Running `mew` or `mew-ide` again reopens Mew. `stop` preserves account and database data. `disable-autostart` removes Mew's login registration. See [Running and updating](#running-and-updating) for updates.
+Running `mew` or `mew-ide` again reopens Mew. `stop` preserves account and database data. `disable-autostart` removes Mew's login registration. `remove` (or `uninstall`) stops Mew, unregisters login startup, removes Mew's launchers, PATH entries, private Node, runtimes, and Mew data after confirmation (`--keep-data` preserves accounts, conversations, config, and local Postgres; `--dry-run` previews; `-y`/`--yes` skips the prompt; workspace folders are never deleted). See [Running and updating](#running-and-updating) for updates.
 
 ### Install from source
 

@@ -92,6 +92,10 @@ export async function stagePersistentCli({ packageRoot, version, dataDir, nodePa
 
 const xml = text => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;')
 const unitValue = text => `"${String(text).replaceAll('\\', '\\\\').replaceAll('"', '\\"').replaceAll('%', '%%').replaceAll('\n', '\\n')}"`
+const unitConditionPath = text => String(text).replaceAll('%', '%%')
+const unitConditions = paths => paths
+  .filter(([, value]) => typeof value === 'string' && value.startsWith('/') && !value.endsWith('\\'))
+  .map(([key, value]) => `${key}=${unitConditionPath(value)}`)
 const psLiteral = text => `'${String(text).replaceAll("'", "''")}'`
 const winArgQuote = arg => {
   const value = String(arg)
@@ -149,15 +153,43 @@ export function startupDefinition(config, { platform = process.platform, env = p
   if (wsl) return wsl
   const hash = createHash('sha256').update(path.resolve(config.options.dataDir)).digest('hex').slice(0, 12)
   const args = argumentsFor(config)
-  if (args.some(value => typeof value !== 'string' || value.includes('\0') || value.includes('\r'))) throw new Error('Invalid Mew startup path.')
+  if ([config.options.workspace, ...args].some(value => typeof value !== 'string' || value.includes('\0') || value.includes('\r') || value.includes('\n'))) throw new Error('Invalid Mew startup path.')
   if (platform === 'linux') {
     const name = `mew-${hash}.service`, file = path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'systemd', 'user', name)
-    const body = `[Unit]\nDescription=Mew workspace\nAfter=network.target\n\n[Service]\nType=simple\nWorkingDirectory=${unitValue(config.options.workspace)}\nExecStart=${args.map(unitValue).join(' ')}\nRestart=on-failure\nRestartSec=5\nTimeoutStopSec=30\n\n[Install]\nWantedBy=default.target\n`
+    const conditions = unitConditions([
+      ['ConditionPathExists', config.nodePath],
+      ['ConditionPathExists', config.entry],
+      ['ConditionPathIsDirectory', config.options.workspace],
+    ])
+    const body = [
+      '[Unit]',
+      'Description=Mew workspace',
+      'After=network.target',
+      ...conditions,
+      'StartLimitIntervalSec=60',
+      'StartLimitBurst=3',
+      '',
+      '[Service]',
+      'Type=simple',
+      `WorkingDirectory=${unitValue(config.options.workspace)}`,
+      `ExecStart=${args.map(unitValue).join(' ')}`,
+      'Restart=on-failure',
+      'RestartSec=5',
+      'RestartPreventExitStatus=78',
+      'TimeoutStopSec=30',
+      '',
+      '[Install]',
+      'WantedBy=default.target',
+      '',
+    ].join('\n')
     return { kind: 'systemd', name, path: file, body, registration: [['systemctl', ['--user', 'daemon-reload']], ['systemctl', ['--user', 'enable', name]]] }
   }
   if (platform === 'darwin') {
     const name = `run.mew.workspace.${hash}`, file = path.join(home, 'Library', 'LaunchAgents', name + '.plist')
-    const body = `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>Label</key><string>${name}</string><key>ProgramArguments</key><array>${args.map(value => `<string>${xml(value)}</string>`).join('')}</array><key>WorkingDirectory</key><string>${xml(config.options.workspace)}</string><key>RunAtLoad</key><true/><key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict></dict></plist>\n`
+    // Use RunAtLoad without KeepAlive (matching Windows/WSL AtLogOn tasks):
+    // launchd has no restart-burst cap, so KeepAlive with SuccessfulExit=false
+    // would respawn forever if the launcher, Node binary, or workspace folder is deleted.
+    const body = `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>Label</key><string>${name}</string><key>ProgramArguments</key><array>${args.map(value => `<string>${xml(value)}</string>`).join('')}</array><key>WorkingDirectory</key><string>${xml(config.options.workspace)}</string><key>RunAtLoad</key><true/></dict></plist>\n`
     // launchd reads user LaunchAgents at the next login. Loading it now would race
     // the first-run launcher, so registration deliberately does not bootstrap it.
     return { kind: 'launchd', name, path: file, body, registration: [] }
@@ -178,7 +210,7 @@ export async function registerAutoStart(config, { run = runStartupCommand, ...en
   return { kind: definition.kind, name: definition.name, path: definition.path }
 }
 
-export async function unregisterAutoStart(config, { run = runStartupCommand, ...environment } = {}) {
+export async function unregisterAutoStart(config, { run = runStartupCommand, unload = false, uid = process.getuid?.(), ...environment } = {}) {
   const definition = startupDefinition(config, environment)
   if (definition.kind === 'wsl') { await runWslStartupCommands(definition.unregistration, run, 'remove'); return { kind: definition.kind, name: definition.name } }
   if (definition.kind === 'windows-task') {
@@ -188,5 +220,9 @@ export async function unregisterAutoStart(config, { run = runStartupCommand, ...
   if (definition.kind === 'systemd') await run('systemctl', ['--user', 'disable', definition.name])
   await fs.rm(definition.path, { force: true })
   if (definition.kind === 'systemd') await run('systemctl', ['--user', 'daemon-reload'])
+  if (definition.kind === 'launchd' && unload && Number.isInteger(uid)) {
+    try { await run('launchctl', ['bootout', `gui/${uid}/${definition.name}`]) }
+    catch { /* Ignore if the agent is not currently loaded in launchd. */ }
+  }
   return { kind: definition.kind, name: definition.name, path: definition.path }
 }

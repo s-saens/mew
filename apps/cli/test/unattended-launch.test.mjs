@@ -44,6 +44,11 @@ test('unattended defaults preserve external database settings and separate durab
   assert.equal(parseOptions(['--service']).open, false)
   assert.equal(parseOptions(['--service']).autostart, false)
   assert.equal(parseOptions(['--installer']).foreground, true)
+  const missing = path.join(os.tmpdir(), `mew-missing-${Date.now()}-${Math.random().toString(16).slice(2)}`)
+  assert.throws(() => parseOptions(['--service', '--workspace', missing]), error => error.exitCode === 78)
+  for (const action of ['stop', 'status', 'disable-autostart']) {
+    assert.equal(parseOptions([action, '--workspace', missing]).action, action)
+  }
 })
 
 test('native Windows requires x64 Node and supports daemon and autostart actions', () => {

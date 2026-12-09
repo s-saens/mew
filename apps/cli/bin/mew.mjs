@@ -8,11 +8,12 @@ import { launch, runHost, openBrowser } from '../src/launcher.mjs'
 import { daemonControl, requestDaemon, startBackground, saveLaunchSettings } from '../src/daemon.mjs'
 import { stagePersistentCli, registerAutoStart, unregisterAutoStart } from '../src/startup.mjs'
 import { bootstrapWindows } from '../src/windows-bootstrap.mjs'
+import { removeMew } from '../src/remove.mjs'
 
 const { version } = JSON.parse(await fs.readFile(new URL('../package.json', import.meta.url), 'utf8'))
 const help = `Mew ${version}
 
-Usage: mew-ide [start|status|stop|disable-autostart] [options]  (alias: mew)
+Usage: mew-ide [start|status|stop|disable-autostart|remove|uninstall] [options]  (alias: mew)
 
   --workspace <path>   Working folder (default: current folder)
   --data-dir <path>    Persistent accounts and conversations
@@ -24,24 +25,36 @@ Usage: mew-ide [start|status|stop|disable-autostart] [options]  (alias: mew)
   --no-open           Do not open the browser
   --owner-email <mail> Explicit legacy account automation
   --installer         Private Windows installer transport
+  --keep-data         With remove/uninstall: keep accounts, conversations, config, and local Postgres
+  -y, --yes           With remove/uninstall: skip confirmation prompt
+  --dry-run           With remove/uninstall: preview what would be removed without changing files
   -h, --help          Show help
   -v, --version       Show version
 
 Installed via install.sh (Linux/macOS/WSL) or install.ps1 (Windows), which supply Node.js 24.
 Mew prepares local Postgres automatically on Linux, macOS, and WSL.
 Run again to reopen Mew. Use stop to stop it without deleting data.
+Use remove (or uninstall) to remove Mew cleanly; add --keep-data to preserve accounts and conversations.
 Existing source data: --data-dir <existing-installation>/.data`
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 async function execute(options) {
   if (process.platform === 'win32' && !options.nativeWindows) {
+    if (options.action === 'remove') {
+      throw new Error('Use "mew remove" from your native Windows installation (mew.cmd), or uninstall the managed WSL app from Windows Settings > Apps.')
+    }
     if (options.action === 'start') runtimeTarget()
     const result = await bootstrapWindows({ version, packageRoot, options })
     return result.exitCode ?? 0
   }
+  if (options.action === 'remove') {
+    await removeMew(options, { packageRoot, entry: fileURLToPath(import.meta.url), version })
+    return 0
+  }
   if (options.action === 'disable-autostart') {
-    await unregisterAutoStart({ entry: fileURLToPath(import.meta.url), nodePath: process.execPath, options, version })
+    const unload = process.platform === 'darwin' && !(await requestDaemon(options, 'status'))
+    await unregisterAutoStart({ entry: fileURLToPath(import.meta.url), nodePath: process.execPath, options, version }, { unload })
     console.log('Mew login startup is disabled. Existing files and running work are preserved.')
     return 0
   }
@@ -88,5 +101,5 @@ try {
   }
 } catch (error) {
   console.error(`[mew] ${error.message}`)
-  process.exitCode = 1
+  process.exitCode = Number.isInteger(error?.exitCode) ? error.exitCode : 1
 }
