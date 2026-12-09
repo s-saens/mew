@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { randomUUID } from 'node:crypto'
 import { workspacePaths } from './paths.ts'
 import { withWorkspaceUpgrade } from './reqAuth.ts'
 import { watchSocketAccess } from './access-socket.ts'
@@ -14,15 +15,19 @@ import * as Y from 'yjs'
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
 import { createRoomDoc, type RoomDoc } from './roomDoc.ts'
 import {
+  META_SEED_DONE,
   SYNC_STEP1,
   decodeMessage,
   encodeAwarenessFrame,
+  encodeRoomMeta,
   encodeSyncStep1,
   encodeSyncStep2,
   encodeSyncUpdate,
 } from './syncCodec.ts'
 
 const WS_PATH = '/api/collab'
+const SEED_WAIT_MS = 2000
+const LINEAGE_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
 
 /**
  * 방에 붙은 상대 하나. 실제 WebSocket이거나, 디스크→방 브리지의 인프로세스 클라이언트다
@@ -33,6 +38,8 @@ interface Client {
   rejectUpdate?(): void
   /** 브리지처럼 방 자신이 띄운 클라이언트. 방을 살려두는 근거가 되지 않는다 — closeRoomIfEmpty 참고 */
   local: boolean
+  /** 재연결 클라이언트가 이전에 동기화했던 방 계보(lineage). 빈 방의 첫 시더일 때만 계승된다. */
+  requestedLineage?: string | null
 }
 
 interface Room {
@@ -42,6 +49,16 @@ interface Room {
   // 즉시 커서를 지워주기 위함 (y-websocket 서버 구현의 doc.conns 패턴과 동일)
   clients: Map<Client, Set<number>>
   destroyed: boolean
+  /** 메모리 전용 파일 방의 CRDT 계보. 디스크 영속 메모 방은 재시작 후에도 ID가 유지되므로 null. */
+  lineage: string | null
+  /** 첫 시딩(내용 주입 또는 빈 파일 확인)이 끝났는지 여부 */
+  seeded: boolean
+  /** 빈 방의 초기 시딩 권한을 가진 단일 클라이언트 */
+  seeder: Client | null
+  /** 초기 시딩이 끝나기를 기다리는 동시 접속 클라이언트들 */
+  pendingSync: Set<Client>
+  /** 시더가 응답 없이 멈췄을 때 대기자를 풀어주는 안전 타이머 */
+  seedTimer: NodeJS.Timeout | null
 }
 
 /** 방에 인프로세스로 붙은 클라이언트의 손잡이 */
@@ -90,9 +107,25 @@ function toUint8Array(raw: Buffer | ArrayBuffer | Buffer[]): Uint8Array {
   return raw
 }
 
+function sanitizeLineage(raw: string | null): string | null {
+  return raw && LINEAGE_PATTERN.test(raw) ? raw : null
+}
+
+function isDocPopulated(doc: RoomDoc): boolean {
+  const sv = doc.stateVector()
+  return sv.length > 1 || (sv.length === 1 && sv[0] !== 0)
+}
+
+function clearSeedTimer(room: Room) {
+  if (room.seedTimer) {
+    clearTimeout(room.seedTimer)
+    room.seedTimer = null
+  }
+}
+
 function broadcast(room: Room, frame: Uint8Array, exclude: Client | null) {
   for (const client of room.clients.keys()) {
-    if (client !== exclude) client.send(frame)
+    if (client !== exclude && !room.pendingSync.has(client)) client.send(frame)
   }
 }
 
@@ -108,6 +141,9 @@ function realClientCount(room: Room): number {
 
 function closeRoomIfEmpty(roomKey: string, room: Room) {
   if (realClientCount(room) > 0) return
+  clearSeedTimer(room)
+  room.seeder = null
+  room.pendingSync.clear()
   // 에이전트 에디터가 방에 매여 있으므로, 상태를 버리기 전에 먼저 떼어낸다
   try {
     if (!isMemoRoom(roomKey)) lifecycle?.onClose(roomKey, publicRoom(room))
@@ -121,9 +157,10 @@ function closeRoomIfEmpty(roomKey: string, room: Room) {
   rooms.delete(roomKey)
 }
 
-/** 방에 붙은 상대 하나를 받아들이고, 따라잡을 것을 전부 보낸다 (ws·인프로세스 공통 경로) */
-function admit(room: Room, client: Client) {
-  room.clients.set(client, new Set())
+function sendInitialSync(room: Room, client: Client) {
+  if (!client.local && room.lineage !== null) {
+    client.send(encodeRoomMeta(room.lineage, !room.seeded && room.seeder === client))
+  }
 
   // step1(내 상태 벡터)로 상대의 편집분을 요청하고,
   client.send(encodeSyncStep1(room.doc.stateVector()))
@@ -139,16 +176,96 @@ function admit(room: Room, client: Client) {
   }
 }
 
+function completeSeeding(room: Room) {
+  if (room.seeded) return
+  room.seeded = true
+  room.seeder = null
+  clearSeedTimer(room)
+  if (room.pendingSync.size === 0) return
+  const waiting = Array.from(room.pendingSync)
+  room.pendingSync.clear()
+  for (const client of waiting) {
+    if (room.clients.has(client)) sendInitialSync(room, client)
+  }
+}
+
+function promoteNextSeeder(room: Room, adoptLineage: boolean) {
+  clearSeedTimer(room)
+  if (room.destroyed || room.seeded) return
+  const iterator = room.pendingSync.values().next()
+  if (iterator.done) {
+    room.seeder = null
+    return
+  }
+  const next = iterator.value
+  room.pendingSync.delete(next)
+  room.seeder = next
+  if (adoptLineage && room.lineage !== null) {
+    room.lineage = next.requestedLineage ?? randomUUID()
+  }
+  if (room.clients.has(next)) sendInitialSync(room, next)
+  if (room.pendingSync.size > 0) armSeedTimer(room)
+}
+
+function armSeedTimer(room: Room) {
+  if (room.seedTimer || room.seeded || room.pendingSync.size === 0) return
+  room.seedTimer = setTimeout(() => {
+    room.seedTimer = null
+    promoteNextSeeder(room, false)
+  }, SEED_WAIT_MS)
+}
+
+/** 방에 붙은 상대 하나를 받아들이고, 따라잡을 것을 전부 보낸다 (ws·인프로세스 공통 경로) */
+function admit(room: Room, client: Client) {
+  room.clients.set(client, new Set())
+
+  if (!room.seeded && isDocPopulated(room.doc)) {
+    room.seeded = true
+    room.seeder = null
+    clearSeedTimer(room)
+  }
+
+  if (client.local || room.seeded) {
+    sendInitialSync(room, client)
+    return
+  }
+
+  // 빈 파일 방에는 한 번에 하나의 클라이언트만 시딩 권한을 준다. 동시에 열린 다른 탭·기기는
+  // 첫 시딩이 끝난 뒤 전체 상태를 받아 합류하므로 같은 본문이 두 번 삽입되지 않는다.
+  if (room.seeder === null) {
+    room.seeder = client
+    if (room.lineage !== null && client.requestedLineage) {
+      room.lineage = client.requestedLineage
+    }
+    sendInitialSync(room, client)
+    return
+  }
+
+  room.pendingSync.add(client)
+  armSeedTimer(room)
+}
+
 /** 상대가 보낸 프레임 하나를 처리한다 (ws·인프로세스 공통 경로) */
 function handleFrame(room: Room, client: Client, bytes: Uint8Array) {
   if (room.destroyed) return
   const message = decodeMessage(bytes)
   if (!message) return // 알 수 없거나 잘린 프레임 — 무시한다
 
+  if (message.channel === 'meta') {
+    if (message.metaType === META_SEED_DONE && client === room.seeder && !room.seeded) {
+      completeSeeding(room)
+    }
+    return
+  }
+
   if (message.channel === 'awareness') {
     applyAwarenessUpdate(room.awareness, message.payload, client)
     return
   }
+
+  // 초기 시딩이 끝나기 전 대기 중인 클라이언트의 sync 프레임(특히 onopen의 step1)에
+  // 빈 step2를 돌려주면 이중 시딩 게이트가 뚫린다 — 합류 시 sendInitialSync가 전체 상태를 보낸다.
+  if (room.pendingSync.has(client)) return
 
   if (message.syncType === SYNC_STEP1) {
     // 상대의 상태 벡터 요청 — 그 기준 diff를 돌려준다
@@ -165,6 +282,9 @@ function handleFrame(room: Room, client: Client, bytes: Uint8Array) {
     console.error('[mew] collab 업데이트 적용 실패:', err)
     client.rejectUpdate?.()
     return
+  }
+  if (!room.seeded && isDocPopulated(room.doc)) {
+    completeSeeding(room)
   }
   if (diff) broadcast(room, encodeSyncUpdate(diff), client)
 }
@@ -210,7 +330,18 @@ function getRoom(roomKey: string): Room {
   const doc = roomKey === SHARED_MEMO_ROOM ? createSharedMemoDoc()
     : privateMemoOwner(roomKey) ? createPrivateMemoDoc(roomKey) : createRoomDoc()
   const awareness = new Awareness(new Y.Doc())
-  const room: Room = { doc, awareness, clients: new Map(), destroyed: false }
+  const durable = isMemoRoom(roomKey)
+  const room: Room = {
+    doc,
+    awareness,
+    clients: new Map(),
+    destroyed: false,
+    lineage: durable ? null : randomUUID(),
+    seeded: durable || isDocPopulated(doc),
+    seeder: null,
+    pendingSync: new Set(),
+    seedTimer: null,
+  }
   rooms.set(roomKey, room)
 
   awareness.on(
@@ -230,7 +361,7 @@ function getRoom(roomKey: string): Room {
 
   // 방이 완전히 구성된 뒤에 브리지에 알린다
   try {
-    if (!isMemoRoom(roomKey)) lifecycle?.onOpen(roomKey, publicRoom(room))
+    if (!durable) lifecycle?.onOpen(roomKey, publicRoom(room))
   } catch (err) {
     console.error('[mew] collab onOpen 실패:', err)
   }
@@ -270,6 +401,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
       if (ws.readyState === WebSocket.OPEN) ws.send(frame)
     },
     local: false,
+    requestedLineage: sanitizeLineage(url.searchParams.get('lineage')),
   }
   admit(room, client)
 
@@ -282,7 +414,13 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
     if (room.destroyed) return
     const owned = room.clients.get(client)
     room.clients.delete(client)
+    room.pendingSync.delete(client)
     if (owned && owned.size > 0) removeAwarenessStates(room.awareness, Array.from(owned), null)
+    if (client === room.seeder && !room.seeded) {
+      promoteNextSeeder(room, true)
+    } else if (room.pendingSync.size === 0) {
+      clearSeedTimer(room)
+    }
     closeRoomIfEmpty(roomKey, room)
   }))
 })

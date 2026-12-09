@@ -8,12 +8,17 @@ import * as encoding from 'lib0/encoding'
 import { writeSyncStep1, writeSyncStep2, writeUpdate, messageYjsSyncStep1, messageYjsSyncStep2, messageYjsUpdate } from 'y-protocols/sync'
 import { encodeAwarenessUpdate, Awareness } from 'y-protocols/awareness'
 import {
+  MESSAGE_META,
   MESSAGE_SYNC,
+  META_ROOM_EPOCH,
+  META_SEED_DONE,
   SYNC_STEP1,
   SYNC_STEP2,
   SYNC_UPDATE,
   decodeMessage,
   encodeAwarenessFrame,
+  encodeRoomMeta,
+  encodeSeedDone,
   encodeSyncStep1,
   encodeSyncStep2,
   encodeSyncUpdate,
@@ -86,6 +91,19 @@ test('만든 프레임을 되읽으면 원래 payload가 나온다', () => {
   assert.deepEqual(decodeMessage(encodeSyncStep2(payload)), { channel: 'sync', syncType: SYNC_STEP2, payload })
   assert.deepEqual(decodeMessage(encodeSyncUpdate(payload)), { channel: 'sync', syncType: SYNC_UPDATE, payload })
   assert.deepEqual(decodeMessage(encodeAwarenessFrame(payload)), { channel: 'awareness', payload })
+  assert.deepEqual(decodeMessage(encodeRoomMeta('lineage-1', true)), {
+    channel: 'meta',
+    metaType: META_ROOM_EPOCH,
+    lineage: 'lineage-1',
+    needsSeed: true,
+  })
+  assert.deepEqual(decodeMessage(encodeRoomMeta('lineage-2', false)), {
+    channel: 'meta',
+    metaType: META_ROOM_EPOCH,
+    lineage: 'lineage-2',
+    needsSeed: false,
+  })
+  assert.deepEqual(decodeMessage(encodeSeedDone()), { channel: 'meta', metaType: META_SEED_DONE })
 })
 
 test('신뢰할 수 없는 바이트에 던지지 않고 null을 준다', () => {
@@ -96,4 +114,9 @@ test('신뢰할 수 없는 바이트에 던지지 않고 null을 준다', () => 
   assert.equal(decodeMessage(new Uint8Array([MESSAGE_SYNC])), null, '종류가 잘림')
   assert.equal(decodeMessage(new Uint8Array([MESSAGE_SYNC, SYNC_UPDATE])), null, 'payload가 잘림')
   assert.equal(decodeMessage(new Uint8Array([MESSAGE_SYNC, SYNC_UPDATE, 200, 1])), null, '길이가 실제보다 큼')
+  assert.equal(decodeMessage(new Uint8Array([MESSAGE_META])), null, 'meta 종류가 잘림')
+  assert.equal(decodeMessage(new Uint8Array([MESSAGE_META, 9])), null, '알 수 없는 meta 종류')
+  assert.equal(decodeMessage(new Uint8Array([MESSAGE_META, META_ROOM_EPOCH, 0, 1])), null, '빈 lineage 거부')
+  assert.equal(decodeMessage(new Uint8Array([MESSAGE_META, META_ROOM_EPOCH, 1, 97])), null, 'needsSeed 플래그 누락')
+  assert.equal(decodeMessage(new Uint8Array([MESSAGE_META, META_ROOM_EPOCH, 1, 97, 2])), null, '잘못된 needsSeed 플래그')
 })

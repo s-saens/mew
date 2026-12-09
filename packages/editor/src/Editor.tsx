@@ -1655,6 +1655,7 @@ export const Editor = forwardRef<
         editor.commands.setContent(body, { emitUpdate: false })
       }, SEED_ORIGIN)
     }
+    collab.markSeeded?.()
   }, [editor, collab?.synced, collab?.ydoc, body])
 
   useEffect(() => {

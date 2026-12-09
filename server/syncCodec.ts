@@ -9,14 +9,19 @@
 import * as encoding from 'lib0/encoding'
 import * as decoding from 'lib0/decoding'
 
-/** 바깥 채널 — 이 방으로 오는 메시지가 sync인지 awareness인지 */
+/** 바깥 채널 — 이 방으로 오는 메시지가 sync인지 awareness인지 제어 메타인지 */
 export const MESSAGE_SYNC = 0
 export const MESSAGE_AWARENESS = 1
+export const MESSAGE_META = 2
 
 /** sync 채널 안의 메시지 종류 (y-protocols/sync의 messageYjsSyncStep1·Step2·Update와 같은 값) */
 export const SYNC_STEP1 = 0
 export const SYNC_STEP2 = 1
 export const SYNC_UPDATE = 2
+
+/** meta 채널 안의 제어 메시지 종류 — 방의 CRDT 계보(lineage)와 빈 방 초기 시딩 완료를 맞춘다 */
+export const META_ROOM_EPOCH = 0
+export const META_SEED_DONE = 1
 
 function frame(channel: number, syncType: number, payload: Uint8Array): Uint8Array {
   const encoder = encoding.createEncoder()
@@ -48,9 +53,29 @@ export function encodeAwarenessFrame(payload: Uint8Array): Uint8Array {
   return encoding.toUint8Array(encoder)
 }
 
+/** 현재 방의 CRDT 계보와 시딩 권한(needsSeed)을 알린다. 오래된 방의 Y.Doc이 새 방에 합쳐져 본문이 복제되는 걸 막는다. */
+export function encodeRoomMeta(lineage: string, needsSeed: boolean): Uint8Array {
+  const encoder = encoding.createEncoder()
+  encoding.writeVarUint(encoder, MESSAGE_META)
+  encoding.writeVarUint(encoder, META_ROOM_EPOCH)
+  encoding.writeVarString(encoder, lineage)
+  encoding.writeVarUint(encoder, needsSeed ? 1 : 0)
+  return encoding.toUint8Array(encoder)
+}
+
+/** 빈 파일의 초기 시딩 검사를 마쳤음을 서버에 알린다 — 대기 중인 동시 접속자를 즉시 합류시킨다. */
+export function encodeSeedDone(): Uint8Array {
+  const encoder = encoding.createEncoder()
+  encoding.writeVarUint(encoder, MESSAGE_META)
+  encoding.writeVarUint(encoder, META_SEED_DONE)
+  return encoding.toUint8Array(encoder)
+}
+
 export type DecodedMessage =
   | { channel: 'sync'; syncType: number; payload: Uint8Array }
   | { channel: 'awareness'; payload: Uint8Array }
+  | { channel: 'meta'; metaType: typeof META_ROOM_EPOCH; lineage: string; needsSeed: boolean }
+  | { channel: 'meta'; metaType: typeof META_SEED_DONE }
 
 /**
  * 프레임 하나를 읽는다. 알 수 없는 채널이거나 잘린 프레임이면 null —
@@ -67,6 +92,20 @@ export function decodeMessage(bytes: Uint8Array): DecodedMessage | null {
     }
     if (channel === MESSAGE_AWARENESS) {
       return { channel: 'awareness', payload: decoding.readVarUint8Array(decoder) }
+    }
+    if (channel === MESSAGE_META) {
+      const metaType = decoding.readVarUint(decoder)
+      if (metaType === META_ROOM_EPOCH) {
+        const lineage = decoding.readVarString(decoder)
+        if (!lineage || !decoding.hasContent(decoder)) return null
+        const flag = decoding.readVarUint(decoder)
+        if (flag !== 0 && flag !== 1) return null
+        return { channel: 'meta', metaType: META_ROOM_EPOCH, lineage, needsSeed: flag === 1 }
+      }
+      if (metaType === META_SEED_DONE) {
+        return { channel: 'meta', metaType: META_SEED_DONE }
+      }
+      return null
     }
     return null
   } catch {

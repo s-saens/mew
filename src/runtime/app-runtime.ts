@@ -16,6 +16,7 @@ export interface CollaborationSession {
   awareness: Awareness
   synced: boolean
   connected: boolean
+  markSeeded?: () => void
 }
 
 export interface CollaborationProvider {

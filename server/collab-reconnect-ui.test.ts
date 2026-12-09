@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import http from 'node:http'
 import { build } from 'rolldown'
 import { connectTestBrowser } from './test-browser.ts'
+import { attachCollabWebSocket } from './collab.ts'
 
 test('collab recovers stalled handshakes and sync without losing local edits', { timeout: 30_000 }, async () => {
   const source = `
@@ -117,4 +119,148 @@ root.render(<Fixture/>);`
     assert.equal(await page.evaluate('window.sockets.length'), 8, 'unmount cancels pending retries and removes the verified recovery listener')
     assert.deepEqual(errors, [])
   } finally { await browser.close() }
+})
+
+test('concurrent opens and stale reconnects after room eviction never duplicate document content', { timeout: 30_000 }, async () => {
+  const source = `
+import {connectCollab} from ${JSON.stringify(new URL('../src/utils/collab-connection.ts', import.meta.url).pathname)};
+const sessions = {};
+window.sessions = sessions;
+window.openSession = (id, path, initialBody) => {
+  const sockets = [];
+  const state = { collab: null, sockets, paused: false, close: null };
+  const close = connectCollab({
+    project: 'zui${process.pid}',
+    path,
+    authEmail: 'owner@example.test',
+    openSocket: (url) => {
+      if (state.paused) {
+        const blocked = {
+          readyState: 3, binaryType: 'arraybuffer',
+          send() {}, close() {},
+          onopen: null, onmessage: null, onclose: null,
+        };
+        setTimeout(() => blocked.onclose?.({}), 0);
+        return blocked;
+      }
+      const ws = new WebSocket(url);
+      sockets.push(ws);
+      return ws;
+    },
+  }, (collab) => {
+    state.collab = collab;
+    if (collab.synced) {
+      const ytext = collab.ydoc.getText('content');
+      if (ytext.length === 0 && initialBody) {
+        collab.ydoc.transact(() => ytext.insert(0, initialBody), 'seed');
+      }
+      collab.markSeeded?.();
+    }
+  });
+  state.close = close;
+  sessions[id] = state;
+};
+window.pauseSession = (id) => {
+  const s = sessions[id];
+  s.paused = true;
+  const active = s.sockets.at(-1);
+  if (active && active.readyState <= 1) active.close();
+};
+window.resumeSession = (id) => {
+  sessions[id].paused = false;
+  window.dispatchEvent(new Event('mew:remote-reconnected'));
+};
+window.closeAllSessions = () => {
+  for (const s of Object.values(sessions)) s.close?.();
+};`
+  const bundle = await build({
+    input: 'virtual:collab-dedup.ts', write: false, platform: 'browser', output: { format: 'esm' },
+    plugins: [{ name: 'collab-dedup-fixture', resolveId(id) { if (id === 'virtual:collab-dedup.ts') return id }, load(id) { if (id === 'virtual:collab-dedup.ts') return source } }],
+  })
+  const chunk = bundle.output.find(item => item.type === 'chunk')!
+  const server = http.createServer((req, res) => {
+    if (req.url === '/app.js') {
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' })
+      res.end(chunk.code)
+      return
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+    res.end('<div id="root"></div><script type="module" src="/app.js"></script>')
+  })
+  attachCollabWebSocket(server as unknown as Parameters<typeof attachCollabWebSocket>[0])
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address() as { port: number }
+  const browser = await connectTestBrowser()
+  try {
+    const page = await browser.newPage()
+    page.setDefaultTimeout(5_000)
+    const errors: string[] = []
+    page.on('pageerror', error => errors.push(error.message))
+    await page.goto(`http://127.0.0.1:${port}/`)
+    await page.waitForFunction('typeof window.openSession === "function"')
+
+    const body = '↳ Diary\n<div data-mew-db="schedule-1"></div>'
+
+    // Scenario 1: Two sessions open the same empty room concurrently before either seeds.
+    await page.evaluate(`(() => {
+      window.openSession('c1', 'Home-concurrent.md', ${JSON.stringify(body)});
+      window.openSession('c2', 'Home-concurrent.md', ${JSON.stringify(body)});
+    })()`)
+    await page.waitForFunction('window.sessions.c1.collab?.synced && window.sessions.c2.collab?.synced')
+    await page.waitForTimeout(80)
+    assert.equal(await page.evaluate("window.sessions.c1.collab.ydoc.getText('content').toString()"), body)
+    assert.equal(await page.evaluate("window.sessions.c2.collab.ydoc.getText('content').toString()"), body)
+
+    // Scenario 2: Mobile client syncs Gen 1, drops off so the server evicts Gen 1, a fresh client seeds Gen 2,
+    // and then the stale mobile client wakes up and reconnects.
+    await page.evaluate(`window.openSession('mobile', 'Home-evicted.md', ${JSON.stringify(body)})`)
+    await page.waitForFunction('window.sessions.mobile.collab?.synced && window.sessions.mobile.collab?.connected')
+    await page.evaluate('window.mobileGen1Doc = window.sessions.mobile.collab.ydoc')
+    assert.equal(await page.evaluate("window.sessions.mobile.collab.ydoc.getText('content').toString()"), body)
+
+    // Disconnect mobile and pause its retries so the server closes Gen 1 cleanly.
+    await page.evaluate("window.pauseSession('mobile')")
+    await page.waitForFunction('window.sessions.mobile.collab?.connected === false')
+    await page.waitForTimeout(80)
+
+    // Fresh desktop tab opens Home-evicted.md and seeds Gen 2 under new CRDT IDs.
+    await page.evaluate(`window.openSession('desktop', 'Home-evicted.md', ${JSON.stringify(body)})`)
+    await page.waitForFunction('window.sessions.desktop.collab?.synced && window.sessions.desktop.collab?.connected')
+    assert.equal(await page.evaluate("window.sessions.desktop.collab.ydoc.getText('content').toString()"), body)
+
+    // Mobile wakes up and reconnects to Gen 2 -> must reset its stale Gen 1 Y.Doc instead of duplicating.
+    await page.evaluate("window.resumeSession('mobile')")
+    await page.waitForFunction('window.sessions.mobile.collab?.synced && window.sessions.mobile.collab?.connected')
+    await page.waitForTimeout(80)
+
+    assert.equal(await page.evaluate('window.sessions.mobile.collab.ydoc !== window.mobileGen1Doc'), true, 'stale client must replace its Y.Doc when joining a new room lineage')
+    assert.equal(await page.evaluate('window.mobileGen1Doc.isDestroyed'), true, 'retired stale Y.Doc must be destroyed')
+    assert.equal(await page.evaluate("window.sessions.mobile.collab.ydoc.getText('content').toString()"), body, 'reconnected mobile client must not duplicate document body')
+    assert.equal(await page.evaluate("window.sessions.desktop.collab.ydoc.getText('content').toString()"), body, 'desktop client must not receive duplicated content from stale reconnect')
+
+    // Subsequent edits continue to sync normally across both sessions.
+    await page.evaluate("const t = window.sessions.mobile.collab.ydoc.getText('content'); t.insert(t.length, '\\n+ mobile edit')")
+    await page.waitForFunction("window.sessions.desktop.collab.ydoc.getText('content').toString().endsWith('+ mobile edit')")
+
+    // Scenario 3: Brief disconnect against the SAME live room preserves Y.Doc identity and offline edits.
+    await page.evaluate('window.mobileGen2Doc = window.sessions.mobile.collab.ydoc')
+    await page.evaluate("window.pauseSession('mobile')")
+    await page.waitForFunction('window.sessions.mobile.collab?.connected === false')
+    await page.evaluate("const t = window.sessions.mobile.collab.ydoc.getText('content'); t.insert(t.length, '\\n+ offline edit')")
+    await page.evaluate("window.resumeSession('mobile')")
+    await page.waitForFunction('window.sessions.mobile.collab?.connected === true')
+    await page.waitForFunction("window.sessions.desktop.collab.ydoc.getText('content').toString().endsWith('+ offline edit')")
+    assert.equal(await page.evaluate('window.sessions.mobile.collab.ydoc === window.mobileGen2Doc'), true, 'same-lineage reconnect keeps the active Y.Doc and undo history')
+    assert.equal(
+      await page.evaluate("window.sessions.desktop.collab.ydoc.getText('content').toString()"),
+      `${body}\n+ mobile edit\n+ offline edit`,
+    )
+
+    await page.evaluate('window.closeAllSessions()')
+    assert.deepEqual(errors, [])
+  } finally {
+    await browser.close()
+    server.closeAllConnections()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
 })

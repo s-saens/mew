@@ -9,6 +9,9 @@ import { guestName, identityColor } from './collabColor'
 
 const MESSAGE_SYNC = 0
 const MESSAGE_AWARENESS = 1
+const MESSAGE_META = 2
+const META_ROOM_EPOCH = 0
+const META_SEED_DONE = 1
 const RETRY_MIN_MS = 300
 const RETRY_MAX_MS = 3000
 const SYNC_TIMEOUT_MS = 10_000
@@ -47,29 +50,56 @@ export function connectCollab(
   let retryDelay = RETRY_MIN_MS
   // 서버에서 온 메시지를 적용할 때 이 값을 origin으로 넘겨, 되돌려 보내지 않게 걸러낸다
   const remoteOrigin = {}
+  const user = { name: authEmail ? authEmail.split('@')[0] : guestName(), color: identityColor(authEmail) }
 
-  const ydoc = new Y.Doc()
-  const awareness = new Awareness(ydoc)
+  let ydoc = new Y.Doc()
+  let awareness = new Awareness(ydoc)
   let synced = false
   let connected = false
-  const emit = () => onChange({ ydoc, awareness, synced, connected })
-  emit()
-
-  const name = authEmail ? authEmail.split('@')[0] : guestName()
-  awareness.setLocalStateField('user', { name, color: identityColor(authEmail) })
+  let knownLineage: string | null = null
+  let serverSupportsMeta = false
+  let socketReady = false
+  let socketNeedsSeed = false
+  let seedCompleted = false
+  let needsAwarenessAnnounce = false
+  const retiredCleanups = new Set<() => void>()
 
   function send(buf: Uint8Array<ArrayBuffer>) {
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(buf)
   }
 
+  function sendSeedDone() {
+    if (!serverSupportsMeta || !socketNeedsSeed || !ws || ws.readyState !== WebSocket.OPEN) return
+    socketNeedsSeed = false
+    const encoder = encoding.createEncoder()
+    encoding.writeVarUint(encoder, MESSAGE_META)
+    encoding.writeVarUint(encoder, META_SEED_DONE)
+    send(encoding.toUint8Array(encoder))
+  }
+
+  function announceLocalAwareness() {
+    const localState = awareness.getLocalState()
+    if (localState === null) return
+    const awarenessEncoder = encoding.createEncoder()
+    encoding.writeVarUint(awarenessEncoder, MESSAGE_AWARENESS)
+    encoding.writeVarUint8Array(awarenessEncoder, encodeAwarenessUpdate(awareness, [awareness.clientID]))
+    send(encoding.toUint8Array(awarenessEncoder))
+  }
+
+  const markSeeded = () => {
+    seedCompleted = true
+    sendSeedDone()
+  }
+
+  const emit = () => onChange({ ydoc, awareness, synced, connected, markSeeded })
+
   const onDocumentUpdate = (update: Uint8Array, origin: unknown) => {
-    if (origin === remoteOrigin) return
+    if (origin === remoteOrigin || !socketReady) return
     const encoder = encoding.createEncoder()
     encoding.writeVarUint(encoder, MESSAGE_SYNC)
     writeUpdate(encoder, update)
     send(encoding.toUint8Array(encoder))
   }
-  ydoc.on('update', onDocumentUpdate)
 
   const onAwarenessUpdate = ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => {
     if (origin === remoteOrigin) return
@@ -79,7 +109,50 @@ export function connectCollab(
     encoding.writeVarUint8Array(encoder, encodeAwarenessUpdate(awareness, changed))
     send(encoding.toUint8Array(encoder))
   }
-  awareness.on('update', onAwarenessUpdate)
+
+  function attachDoc(nextDoc: Y.Doc, nextAwareness: Awareness) {
+    nextAwareness.setLocalStateField('user', user)
+    nextDoc.on('update', onDocumentUpdate)
+    nextAwareness.on('update', onAwarenessUpdate)
+  }
+
+  /**
+   * Reconnecting to a freshly recreated room whose CRDT lineage differs from ours would merge
+   * two independent sets of CRDT IDs and duplicate the document body. Swap to a fresh Y.Doc
+   * before processing the new room's sync frames.
+   */
+  function resetDocument(nextLineage: string) {
+    const oldDoc = ydoc
+    const oldAwareness = awareness
+    oldAwareness.setLocalState(null)
+    oldDoc.off('update', onDocumentUpdate)
+    oldAwareness.off('update', onAwarenessUpdate)
+
+    // Defer destruction until after React/Tiptap/CodeMirror rebind to the replacement Y.Doc.
+    let done = false
+    const destroyRetired = () => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      retiredCleanups.delete(destroyRetired)
+      oldAwareness.destroy()
+      oldDoc.destroy()
+    }
+    const timer = setTimeout(destroyRetired, 0)
+    retiredCleanups.add(destroyRetired)
+
+    ydoc = new Y.Doc()
+    awareness = new Awareness(ydoc)
+    attachDoc(ydoc, awareness)
+    knownLineage = nextLineage
+    seedCompleted = false
+    synced = false
+    connected = false
+    needsAwarenessAnnounce = true
+  }
+
+  attachDoc(ydoc, awareness)
+  emit()
 
   function clearSyncTimer() {
     if (syncTimer !== null) clearTimeout(syncTimer)
@@ -99,6 +172,8 @@ export function connectCollab(
     socket.onopen = socket.onmessage = socket.onclose = null
     socket.close()
     connected = false
+    socketReady = false
+    socketNeedsSeed = false
     emit()
     removeAwarenessStates(awareness, [...awareness.getStates().keys()].filter(id => id !== awareness.clientID), remoteOrigin)
     retryTimer = setTimeout(connect, retryDelay)
@@ -108,9 +183,14 @@ export function connectCollab(
   function connect() {
     if (cancelled) return
     retryTimer = null
+    socketReady = false
+    socketNeedsSeed = false
     const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
     const roomKey = `${project}:${path}`
-    const socket = openSocket(`${protocol}//${location.host}/api/collab?room=${encodeURIComponent(roomKey)}`)
+    const query = knownLineage !== null
+      ? `room=${encodeURIComponent(roomKey)}&lineage=${encodeURIComponent(knownLineage)}`
+      : `room=${encodeURIComponent(roomKey)}`
+    const socket = openSocket(`${protocol}//${location.host}/api/collab?${query}`)
     ws = socket
     socket.binaryType = 'arraybuffer'
     // Bound both the WebSocket handshake and the first document response.
@@ -124,13 +204,7 @@ export function connectCollab(
       send(encoding.toUint8Array(syncEncoder))
 
       // 재연결 시 서버 쪽 방이 (마지막 클라이언트가 나가서) 새로 생겼을 수 있으니 내 상태를 다시 알린다
-      const localState = awareness.getLocalState()
-      if (localState !== null) {
-        const awarenessEncoder = encoding.createEncoder()
-        encoding.writeVarUint(awarenessEncoder, MESSAGE_AWARENESS)
-        encoding.writeVarUint8Array(awarenessEncoder, encodeAwarenessUpdate(awareness, [awareness.clientID]))
-        send(encoding.toUint8Array(awarenessEncoder))
-      }
+      announceLocalAwareness()
     }
 
     socket.onmessage = (event) => {
@@ -138,7 +212,26 @@ export function connectCollab(
       const decoder = decoding.createDecoder(new Uint8Array(event.data as ArrayBuffer))
       const messageType = decoding.readVarUint(decoder)
       switch (messageType) {
+        case MESSAGE_META: {
+          const metaType = decoding.readVarUint(decoder)
+          if (metaType === META_ROOM_EPOCH) {
+            const serverLineage = decoding.readVarString(decoder)
+            const needsSeed = decoding.hasContent(decoder) && decoding.readVarUint(decoder) !== 0
+            if (serverLineage) {
+              serverSupportsMeta = true
+              if (knownLineage !== null && knownLineage !== serverLineage) {
+                resetDocument(serverLineage)
+              } else {
+                knownLineage = serverLineage
+              }
+              socketNeedsSeed = needsSeed
+              socketReady = true
+            }
+          }
+          break
+        }
         case MESSAGE_SYNC: {
+          socketReady = true
           const encoder = encoding.createEncoder()
           encoding.writeVarUint(encoder, MESSAGE_SYNC)
           const syncMessageType = readSyncMessage(decoder, encoder, ydoc, remoteOrigin)
@@ -151,6 +244,11 @@ export function connectCollab(
             retryDelay = RETRY_MIN_MS
             synced = true
             connected = true
+            if (needsAwarenessAnnounce) {
+              needsAwarenessAnnounce = false
+              announceLocalAwareness()
+            }
+            if (socketNeedsSeed && seedCompleted) sendSeedDone()
             emit()
           }
           break
@@ -190,6 +288,7 @@ export function connectCollab(
     }
     ydoc.off('update', onDocumentUpdate)
     awareness.off('update', onAwarenessUpdate)
+    for (const destroyRetired of Array.from(retiredCleanups)) destroyRetired()
     awareness.destroy()
     ydoc.destroy()
   }

@@ -36,6 +36,8 @@ export interface EditorCollab {
   awareness: Awareness
   /** 첫 sync 응답 전에는 방이 "비어 있는지" 신뢰할 수 없다 — 시딩은 이 값이 true가 된 뒤에만 */
   synced: boolean
+  /** 초기 시딩 검사가 끝났음을 협업 계층에 알린다 — 빈 파일에서 동시 접속 대기를 즉시 해제한다 */
+  markSeeded?: () => void
 }
 
 // ── /db 데이터베이스 뷰 (노션 유사) ──────────────────────────────────────────

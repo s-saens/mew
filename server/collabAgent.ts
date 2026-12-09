@@ -158,6 +158,7 @@ function joinRoom(room: CollabRoom, ydoc: Y.Doc, awareness: Awareness): RoomConn
       applyAwarenessUpdate(awareness, message.payload, REMOTE_ORIGIN)
       return
     }
+    if (message.channel !== 'sync') return
     if (message.syncType === SYNC_STEP1) {
       send(encodeSyncStep2(Y.encodeStateAsUpdate(ydoc, message.payload)))
       return

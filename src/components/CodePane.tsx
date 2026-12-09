@@ -437,6 +437,7 @@ const PreparedCodePane = forwardRef<CodePaneHandle, CodePaneProps & { language: 
     if (ytext.length === 0 && valueRef.current) {
       collab.ydoc.transact(() => ytext.insert(0, valueRef.current), SEED_ORIGIN)
     }
+    collab.markSeeded?.()
   }, [collab?.synced, collab?.ydoc])
 
   // 외부 갱신(파일 fetch 완료, 다른 세션의 변경 반영 등)을 에디터에 흘려넣는다.

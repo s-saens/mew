@@ -47,6 +47,7 @@ function connectClient(port: number, roomKey: string) {
       applyAwarenessUpdate(awareness, message.payload, REMOTE)
       return
     }
+    if (message.channel !== 'sync') return
     if (message.syncType === SYNC_STEP1) {
       ws.send(encodeSyncStep2(Y.encodeStateAsUpdate(doc, message.payload)))
       return

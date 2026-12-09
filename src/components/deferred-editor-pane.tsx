@@ -34,12 +34,12 @@ function CollaborationPreparation({ scope, project, path, authEmail, trace, onPr
   onPrepared: (scope: string, session: Collab | null) => void
 }) {
   const session = useCollab(project, path, authEmail)
-  const ydoc = session?.ydoc, awareness = session?.awareness, synced = session?.synced, connected = session?.connected
+  const ydoc = session?.ydoc, awareness = session?.awareness, synced = session?.synced, connected = session?.connected, markSeeded = session?.markSeeded
   useEffect(() => { markFileOpen(trace, 'collaboration-start') }, [trace])
   useEffect(() => { if (synced) markFileOpen(trace, 'collaboration-synced') }, [trace, synced])
   useLayoutEffect(() => {
-    onPrepared(scope, ydoc && awareness ? { ydoc, awareness, synced: !!synced, connected: !!connected } : null)
-  }, [scope, ydoc, awareness, synced, connected, onPrepared])
+    onPrepared(scope, ydoc && awareness ? { ydoc, awareness, synced: !!synced, connected: !!connected, markSeeded } : null)
+  }, [scope, ydoc, awareness, synced, connected, markSeeded, onPrepared])
   useLayoutEffect(() => () => onPrepared(scope, null), [scope, onPrepared])
   return null
 }
