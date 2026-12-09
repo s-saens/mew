@@ -81,7 +81,7 @@ export function buildMewcatDraftPreview(
     durations[action] = Number.isFinite(ms) && ms >= 50 && ms <= 60000
       ? ms
       : fallback.durations[action]
-    enabled[action] = requiredMewpetAction(action) ? true : entry.enabled
+    enabled[action] = requiredMewpetAction(action) ? true : entry.enabled && entry.hasImage
     const strip = strips[action]
     if (strip) sprites[action] = strip
     else if (!entry.hasImage) removed[action] = true

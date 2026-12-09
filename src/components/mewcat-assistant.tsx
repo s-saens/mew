@@ -34,7 +34,7 @@ export function MewcatAssistant({ state, runtime, onConnect, onRuntimeChange, em
   const submit = () => { if (state.ask(draft.trim())) setDraft('') }
   const allow = state.permission?.options.find(option => option.kind === 'allow_once')
   const deny = state.permission?.options.find(option => option.kind === 'reject_once' || option.kind === 'reject_always')
-  return <section ref={scroll} className={embedded ? 'mewcat-assistant p-2.5' : 'mewcat-assistant border-t border-edge p-2.5'} aria-label={t('mewcat.assistant.title')}>
+  return <section ref={scroll} className={embedded ? 'mewcat-assistant p-2.5' : 'mewcat-assistant border-t border-edge p-2.5'} aria-label={embedded ? undefined : t('mewcat.assistant.title')}>
     {(!embedded || runtime) && <div className="mb-2 flex items-center gap-2">
       {!embedded && <h2 className="flex-1 text-xs font-medium text-ink">{t('mewcat.assistant.title')}</h2>}
       {runtime && <span className={`${embedded ? 'flex-1 ' : ''}truncate text-[11px] text-ink-secondary`}>{runtimes.find(item => item.id === runtime)?.label ?? runtime}</span>}

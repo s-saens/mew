@@ -14,8 +14,8 @@ export function MewcatResources({ anchorRef, onClose, assistant, onOpenSettings 
       <header className="mewcat-notification-header">
         <h2 className="text-xs font-medium text-ink">{t('mewcat.assistant.title')}</h2>
         <div className="flex items-center gap-1">
-          {onOpenSettings && <button type="button" className="mewcat-notification-button shrink-0 text-ink-secondary" onClick={onOpenSettings} aria-label={t('settings.mewcat')} data-tip={t('settings.mewcat')}><Settings width={16} height={16} /></button>}
-          <button type="button" className="mewcat-notification-button shrink-0 text-ink-secondary" onClick={onClose} aria-label={t('common.close')}><Xmark width={16} height={16} /></button>
+          {onOpenSettings && <button type="button" className="mewcat-notification-button shrink-0 text-ink-secondary" onClick={onOpenSettings} aria-label={t('settings.mewcat')} data-tip={t('settings.mewcat')}><Settings width={16} height={16} aria-hidden="true" /></button>}
+          <button type="button" className="mewcat-notification-button shrink-0 text-ink-secondary" onClick={onClose} aria-label={t('common.close')}><Xmark width={16} height={16} aria-hidden="true" /></button>
         </div>
       </header>
       {assistant}

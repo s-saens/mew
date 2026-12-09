@@ -18,9 +18,12 @@ import {Mewcat} from '${root}/src/components/Mewcat.tsx';
 import {SettingsModal} from '${root}/src/components/SettingsModal.tsx';
 import {loadFontPreferences} from '${root}/src/utils/fontPreferences.ts';
 import {loadMewcatSkin,saveMewcatSkin} from '${root}/src/utils/mewcatSkin.ts';
+import {publishMewcatNotice,clearMewcatNotices} from '${root}/src/utils/mewcat-notifications.ts';
 import {setBrowserStorageScope,scopedBrowserStorage} from '${root}/packages/ui/src/browser-storage-scope.ts';
 Object.defineProperty(document,'fullscreenEnabled',{value:false});
 Math.random=()=>0.45;
+window.publishNotice=()=>publishMewcatNotice({kind:'done',source:'Preview',message:'Toast during preview'});
+window.clearNotices=clearMewcatNotices;
 setBrowserStorageScope('test-account','preview');
 scopedBrowserStorage().setItem('mew:locale','ko');
 function Fixture(){
@@ -215,7 +218,23 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.clock.runFor(1300)
       assert.ok(['idle', 'walk', 'run'].includes((await cat.getAttribute('data-activity')) ?? ''), 'apex descends and resumes roaming')
 
-      // Disabling a basic motion disables both its preview button and dependent transition preview buttons
+      // Active toast notifications do not cancel a clicked motion preview
+      await page.evaluate('window.publishNotice()')
+      await page.clock.runFor(50)
+      assert.equal(await cat.getAttribute('data-notification'), 'true')
+      const xBeforeToastWalk = await cat.evaluate(el => el.getBoundingClientRect().left)
+      await walkButton.click()
+      await page.clock.runFor(450)
+      assert.equal(await cat.getAttribute('data-activity'), 'walk', 'clicked walk preview stays active during a toast notification')
+      assert.notEqual(Math.round(await cat.evaluate(el => el.getBoundingClientRect().left)), Math.round(xBeforeToastWalk), 'clicked walk preview still moves during a toast notification')
+      await page.evaluate('window.clearNotices()')
+
+      // Removing a basic motion image disables both its preview button and dependent transition preview buttons
+      await settings.getByRole('button', { name: '공중 상승 이미지 제거', exact: true }).click()
+      assert.equal(await settings.getByRole('button', { name: '공중 상승 모션으로 전환', exact: true }).isDisabled(), true)
+      assert.equal(await settings.getByRole('button', { name: '바닥 → 점프 모션으로 전환', exact: true }).isDisabled(), true)
+
+      // Disabling a basic motion also disables dependent transitions
       await settings.getByLabel('공중 상승 활성화', { exact: true }).uncheck()
       assert.equal(await settings.getByRole('button', { name: '공중 상승 모션으로 전환', exact: true }).isDisabled(), true)
       assert.equal(await settings.getByRole('button', { name: '바닥 → 점프 모션으로 전환', exact: true }).isDisabled(), true)

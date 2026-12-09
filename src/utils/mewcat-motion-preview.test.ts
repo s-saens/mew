@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { parseMewpetMotion } from '../../shared/mewpet-motion.ts'
+import { mewpetMotionEnabled, parseMewpetMotion } from '../../shared/mewpet-motion.ts'
 import { MEWCAT_ALL_SPRITE_ACTIONS, type MewcatAnimation, type SpriteSkin, type SpriteStrip } from './mewcat-sprites.ts'
 import {
   buildMewcatDraftPreview,
@@ -118,6 +118,7 @@ describe('mewcat-motion-preview', () => {
     assert.equal(resolved.sprites.run, undefined)
     assert.equal(resolved.motion.enabled.run, false, 'unattached optional motions are disabled until provided')
     assert.equal(resolved.motion.enabled.jump, false)
+    assert.equal(mewpetMotionEnabled('takeoff', draft.motion), false, 'dependent transitions disable when basic motion lacks an image')
   })
 
   it('delivers draft preview updates synchronously before motion requests', () => {

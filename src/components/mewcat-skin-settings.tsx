@@ -155,7 +155,7 @@ export function MewcatSkinSettings({ skin, onChange }: { skin: MewcatSkinSelecti
     </div>
     <div className="mt-2 grid grid-cols-3 gap-2">
       {options.map(option => <div key={option.id ?? 'none'} className="min-w-0">
-        <button type="button" disabled={busy} onClick={() => onChange(option.id)} aria-pressed={skin === option.id} aria-label={option.id === MEWPET_DEFAULT_SKIN_ID ? uiText('{name} (기본)', { name: option.name }) : undefined}
+        <button type="button" disabled={busy} onClick={() => { setPreviewActive(false); setMewcatDraftPreview(null); onChange(option.id) }} aria-pressed={skin === option.id} aria-label={option.id === MEWPET_DEFAULT_SKIN_ID ? uiText('{name} (기본)', { name: option.name }) : undefined}
           className={`w-full min-w-0 rounded border p-2 text-left disabled:opacity-40 ${skin === option.id ? 'border-accent bg-accent/10 text-ink' : 'border-edge-strong bg-surface text-ink-secondary hover:bg-surface-raised'}`}>
           <span className="flex h-14 items-end justify-center rounded bg-surface-hover">
             {option.sprite ? <span className="h-12 w-12"><MewcatSprite strip={option.sprite} /></span> : <span className="self-center text-sm text-ink-muted">—</span>}
