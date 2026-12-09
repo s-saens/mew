@@ -10,9 +10,18 @@ export const imageNode = Node.create({
 
   addAttributes() {
     return {
-      src: { default: null },
-      alt: { default: null },
-      title: { default: null },
+      src: {
+        default: null,
+        parseHTML: (element) => element.getAttribute('src'),
+      },
+      alt: {
+        default: null,
+        parseHTML: (element) => element.getAttribute('alt'),
+      },
+      title: {
+        default: null,
+        parseHTML: (element) => element.getAttribute('title'),
+      },
       width: {
         default: null,
         parseHTML: (element) => {
@@ -37,14 +46,17 @@ export const imageNode = Node.create({
       markdown: {
         serialize(state: any, node: any) {
           const { src, alt, title, width } = node.attrs
+          const srcText = src == null ? '' : String(src)
+          const altText = alt == null ? '' : String(alt)
+          const titleText = title == null ? '' : String(title)
           if (width) {
             // 크기가 지정되면 순수 마크다운으로 표현할 수 없어 HTML img로 저장
-            const altAttr = alt ? ` alt="${String(alt).replace(/"/g, '&quot;')}"` : ''
-            const titleAttr = title ? ` title="${String(title).replace(/"/g, '&quot;')}"` : ''
-            state.write(`<img src="${src}"${altAttr}${titleAttr} width="${width}">`)
+            const altAttr = altText ? ` alt="${altText.replace(/"/g, '&quot;')}"` : ''
+            const titleAttr = titleText ? ` title="${titleText.replace(/"/g, '&quot;')}"` : ''
+            state.write(`<img src="${srcText}"${altAttr}${titleAttr} width="${width}">`)
           } else {
-            const titlePart = title ? ` "${String(title).replace(/"/g, '\\"')}"` : ''
-            state.write(`![${state.esc(alt ?? '')}](${src}${titlePart})`)
+            const titlePart = titleText ? ` "${titleText.replace(/"/g, '\\"')}"` : ''
+            state.write(`![${state.esc(altText)}](${srcText}${titlePart})`)
           }
           state.closeBlock(node)
         },

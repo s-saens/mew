@@ -46,6 +46,23 @@ test('moveAssetIntoProject: 확장자 없는 붙여넣기는 MIME으로 렌더 �
   }
 })
 
+test('moveAssetIntoProject: docs 뷰 요청도 위키 폴더가 아니라 워크스페이스 루트 .mew/temp/assets에 저장한다', () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-asset-docs-'))
+  const tempPath = path.join(tempDir, 'upload')
+  fs.writeFileSync(tempPath, Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+
+  let savedPath = ''
+  try {
+    const relPath = moveAssetIntoProject('docs', tempPath, 'shot.png', 'image/png')
+    savedPath = resolveProjectPath('.workspace', relPath)
+    assert.equal(fs.existsSync(savedPath), true)
+    assert.equal(fs.existsSync(resolveProjectPath('docs', relPath)), false)
+  } finally {
+    if (savedPath) fs.rmSync(savedPath, { force: true })
+    fs.rmSync(tempDir, { recursive: true, force: true })
+  }
+})
+
 test('isLocalAssetPath: UUID asset만 공개하고 다른 .mew 파일과 경로 변형은 막는다', () => {
   assert.equal(isLocalAssetPath('.mew/temp/assets/123e4567-e89b-42d3-a456-426614174000.webp'), true)
   assert.equal(isLocalAssetPath('.mew/temp/assets/comments.json'), false)

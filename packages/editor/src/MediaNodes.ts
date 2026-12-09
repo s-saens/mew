@@ -7,7 +7,10 @@ export const AudioNode = Node.create({
 
   addAttributes() {
     return {
-      src: { default: null },
+      src: {
+        default: null,
+        parseHTML: (element) => element.getAttribute('src'),
+      },
     }
   },
 
@@ -38,7 +41,10 @@ export const VideoNode = Node.create({
 
   addAttributes() {
     return {
-      src: { default: null },
+      src: {
+        default: null,
+        parseHTML: (element) => element.getAttribute('src'),
+      },
     }
   },
 

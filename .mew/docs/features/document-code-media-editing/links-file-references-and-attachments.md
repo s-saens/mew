@@ -6,9 +6,9 @@ status: "implemented"
 created: "2026-09-18"
 updated: "2026-12-02"
 status_hash: "7de6eaf2f2c15edc7c1f36bdcbbfd8639072863ca76586cd4dcc07f7c56c6cc2"
-files: ["packages/editor/src/editor/LinkTooltip.tsx", "packages/editor/src/editor/file-link.ts", "packages/editor/src/editor/editor.css", "packages/editor/src/ResizableImage.tsx", "packages/editor/src/MediaNodes.ts", "src/components/EditorPane.tsx", "src/utils/editor-image-url.ts", "packages/editor/src/editor/image-source-context.ts", "packages/editor/src/Editor.tsx", "packages/editor/src/types.ts"]
+files: ["packages/editor/src/editor/LinkTooltip.tsx", "packages/editor/src/editor/file-link.ts", "packages/editor/src/editor/editor.css", "packages/editor/src/ResizableImage.tsx", "packages/editor/src/MediaNodes.ts", "src/components/EditorPane.tsx", "src/utils/editor-image-url.ts", "packages/editor/src/editor/image-source-context.ts", "packages/editor/src/Editor.tsx", "packages/editor/src/editor/uploadInsertion.ts", "packages/editor/src/types.ts"]
 commits: []
-description: "Markdown links, file references, and attachments in the editor. Covers live child-page titles, arrow key navigation between text blocks and inline links, tab navigation, file mentions, relative image paths, Hotview image, audio, and video embeds, large-file confirmation, upload progress, permissions, portable document assets, link repair after moves, Git behavior, and playback restrictions."
+description: "Markdown links, file references, and attachments in the editor. Covers live child-page titles, arrow key navigation between text blocks and inline links, tab navigation, file mentions, relative image paths, Hotview image, audio, and video embeds, multi-file upload selection and ordered insertion, large-file confirmation, upload progress, permissions, portable document assets, link repair after moves, Git behavior, and playback restrictions."
 상위파일:
   - "MOC.md"
   - "_document-code-media-editing.md"
@@ -20,8 +20,8 @@ description: "Markdown links, file references, and attachments in the editor. Co
 
 ### Scope
 
-- Provides link insertion and editing, file mentions, file uploads and drops, image pasting, and resizing.
-- In editable mobile Hotview, **Attach file** uses the same file picker as **Upload File** in the slash menu. Both embed images, audio, and video based on the upload's media type and insert links for other files. The paperclip inserts at the cursor or the start of the selection.
+- Provides link insertion and editing, file mentions, multi-file uploads and drops, multi-media pasting, and resizing.
+- In editable mobile Hotview, **Attach file** uses the same multi-file picker as **Upload File** in the slash menu. Both embed images, audio, and video based on the upload's media type and insert links for other files, uploading multiple selected, dropped, or pasted files sequentially and inserting them in order (separating consecutive inline links with a space) without shifting mobile focus away from outside the body. The paperclip inserts at the cursor or the start of the selection.
 - Apply the [large-file confirmation](../../../../docs/guides/editor.md#uploading-large-files) before uploading a selected, dropped, or pasted file. Canceling leaves the document without a link to that file.
 - Show each pending file’s name and [PercentIndicator](../../development/ui-recovery-feedback.md#percent-indicator), including images, video, audio, and other files. Keep the indicator visible while the server completes the request.
 - Hotview `@` file candidates are queried across the current file's entire project scope. For Documents documents, the scope is all of Documents, including folders collapsed in the explorer or not yet queried. Existing file viewing permissions apply, and case-insensitive filename prefix autocomplete displays up to 8 candidates.
@@ -65,6 +65,8 @@ description: "Markdown links, file references, and attachments in the editor. Co
 
 <!-- mew:validation:start -->
 ## Verification
+
+- `packages/editor/src/editor/uploadInsertion.test.ts` and `server/mobile-editor-keyboard-ui.test.ts` verify `multiple` file-picker selection on mobile **Attach file** and desktop `/upload`, sequential multi-file uploads, ordered insertion with inline link spacing, multi-image paste, multi-file drop, concurrent edit position tracking, large-file confirmation filtering, partial failure retention, and preservation of mobile non-focus state (`focus = false`). Uploads and document hosts use isolated test doubles.
 
 - `server/editor-file-mentions-ui.test.ts` verifies candidate queries for deep folders absent from the explorer on desktop and mobile, one request per menu opening, switching between Documents and regular project scopes and blocking late responses, link storage with titles and special-character paths, and fallback to existing candidates on query failure. File and tree APIs use isolated test doubles.
 

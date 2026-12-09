@@ -367,3 +367,45 @@ test('리스트가 아닌 일반 문단 부분 복사는 예전과 같다', () =
   const out = ((e.storage as any).markdown.serializer.serialize(content) as string).trim()
   assert.equal(out, e.state.doc.textBetween(1, 4).trim())
 })
+
+test('숫자·불리언 형태의 alt·title·src를 가진 이미지와 미디어도 문자열 속성을 유지하고 직렬화에 실패하지 않는다', () => {
+  const e = makeEditor('본문')
+  try {
+    e.chain().insertContent('![1796118581624](../../../../assets/1796118581624.jpg)').run()
+    e.chain().insertContent('![001](a.png "123")').run()
+    e.chain().insertContent('![true](b.png "false")').run()
+    e.chain().insertContent('<img src="123" alt="0" title="false" width="240">').run()
+    e.chain().insertContent('<audio src="456" controls></audio>').run()
+    e.chain().insertContent('<video src="true" controls></video>').run()
+
+    const images: Array<{ src: unknown; alt: unknown; title: unknown; width: unknown }> = []
+    const media: Array<{ type: string; src: unknown }> = []
+    e.state.doc.descendants((node) => {
+      if (node.type.name === 'image') images.push({ ...node.attrs } as { src: unknown; alt: unknown; title: unknown; width: unknown })
+      if (node.type.name === 'audio' || node.type.name === 'video') media.push({ type: node.type.name, src: node.attrs.src })
+    })
+    assert.deepEqual(images, [
+      { src: '../../../../assets/1796118581624.jpg', alt: '1796118581624', title: null, width: null },
+      { src: 'a.png', alt: '001', title: '123', width: null },
+      { src: 'b.png', alt: 'true', title: 'false', width: null },
+      { src: '123', alt: '0', title: 'false', width: 240 },
+    ])
+    assert.deepEqual(media, [
+      { type: 'audio', src: '456' },
+      { type: 'video', src: 'true' },
+    ])
+
+    const saved = md(e)
+    assert.match(saved, /!\[1796118581624\]\(\.\.\/\.\.\/\.\.\/\.\.\/assets\/1796118581624\.jpg\)/)
+    assert.match(saved, /!\[001\]\(a\.png "123"\)/)
+    assert.match(saved, /!\[true\]\(b\.png "false"\)/)
+    assert.match(saved, /<img src="123" alt="0" title="false" width="240">/)
+    assert.match(saved, /<audio src="456" controls><\/audio>/)
+    assert.match(saved, /<video src="true" controls><\/video>/)
+    e.commands.setContent(saved)
+    assert.equal(md(e), saved)
+  } finally {
+    e.destroy()
+  }
+})
+

@@ -43,6 +43,7 @@ import { splitFrontmatter, joinFrontmatter, replaceFrontmatterBody, todayDate, t
 import { sourceLineOfPos } from './utils/sourceLine'
 import { clipboardTextSerializer } from './utils/clipboardText'
 import { isSvgMarkup, svgFileName } from './utils/svgPaste'
+import { insertUploadedFiles } from './editor/uploadInsertion'
 import { MobileKeyBar, useMobileLayout } from '@mew/mobile-keys'
 import { pathFromDrag } from '@mew/ui'
 import { FrontmatterPanel } from './editor/FrontmatterPanel'
@@ -128,14 +129,6 @@ const COLLAB_FIELD = 'default'
 // 초기 시딩(setContent)을 이 origin으로 감싸면 undo 스택에 올라가지 않는 "무시된" 편집이 된다 —
 // 그렇지 않으면 시딩된 본문 전체가 사용자의 첫 undo 몇 번 만에 통째로 사라질 수 있다
 const SEED_ORIGIN = Symbol('editor-seed')
-
-function markdownForAsset(url: string, name: string, mimetype: string): string {
-  const alt = name.replace(/\.[^.]+$/, '')
-  if (mimetype.startsWith('image/')) return `![${alt}](${url})`
-  if (mimetype.startsWith('audio/')) return `<audio src="${url}" controls></audio>`
-  if (mimetype.startsWith('video/')) return `<video src="${url}" controls></video>`
-  return `[${name}](${url})`
-}
 
 function isPasteableMedia(mimetype: string): boolean {
   return mimetype.startsWith('image/') || mimetype.startsWith('audio/') || mimetype.startsWith('video/')
@@ -987,21 +980,27 @@ export const Editor = forwardRef<
             event.stopPropagation()
             const file = new File([text], svgFileName(text), { type: 'image/svg+xml' })
             // ProseMirror의 이벤트 처리가 끝난 뒤로 미룬다 (아래 파일 붙여넣기와 같은 이유)
-            setTimeout(() => insertUpload(file), 0)
+            setTimeout(() => insertUploads([file]), 0)
             return true
           }
         }
 
+        let hasPasteableMediaItem = false
+        const pastedFiles: File[] = []
         for (let i = 0; i < dt.items.length; i++) {
           const item = dt.items[i]
           if (item.kind !== 'file' || !isPasteableMedia(item.type)) continue
+          hasPasteableMediaItem = true
+          const file = item.getAsFile()
+          if (file) pastedFiles.push(file)
+        }
+        if (hasPasteableMediaItem) {
           event.preventDefault()
           // Prevent the container-level onPaste fallback from uploading again
           event.stopPropagation()
-          const file = item.getAsFile()
-          if (file) {
+          if (pastedFiles.length > 0) {
             // Defer to after ProseMirror finishes event handling
-            setTimeout(() => insertUpload(file), 0)
+            setTimeout(() => insertUploads(pastedFiles), 0)
           }
           return true
         }
@@ -1023,12 +1022,12 @@ export const Editor = forwardRef<
           return true
         }
         if (!dt.files || dt.files.length === 0) return false
-        const file = dt.files[0]
+        const files = Array.from(dt.files)
         event.preventDefault()
         event.stopPropagation()
         // 마우스를 놓은 위치에 정확히 삽입 (기본 커서 위치가 아님)
         const dropPos = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos
-        setTimeout(() => insertUpload(file, dropPos), 0)
+        setTimeout(() => insertUploads(files, dropPos), 0)
         return true
       },
       handleDOMEvents: {
@@ -1946,25 +1945,22 @@ export const Editor = forwardRef<
   // editorRef.current를 쓰는 이유는 위 editorRef 선언부 주석 참고 — handlePaste·handleDrop이
   // 생성 시점 클로저에 얼어붙어 이 함수를 호출하는데, 그때 캡처된 editor는 아직 null이거나
   // 곧 파괴될 이전 인스턴스라 editor.chain()이 "Cannot read properties of null" 크래시를 냈다.
-  async function insertUpload(file: File, pos?: number, focus = true) {
+  async function insertUploads(files: File[], pos?: number, focus = true) {
     const ed = editorRef.current
     const targetPath = pathRef.current
     const upload = uploadRef.current
-    if (!ed || readOnlyRef.current) return
-    setUploadError(null)
-    try {
-      const [selected] = await selectUploads([file])
-      if (!selected || ed.isDestroyed || editorRef.current !== ed || pathRef.current !== targetPath || readOnlyRef.current) return
-      const { url, name, mimetype } = await upload(selected)
-      if (ed.isDestroyed || editorRef.current !== ed || pathRef.current !== targetPath || readOnlyRef.current) return
-      const markdown = markdownForAsset(url, name, mimetype)
-      const chain = ed.chain()
-      if (focus) chain.focus()
-      if (pos != null) chain.insertContentAt(pos, markdown).run()
-      else chain.insertContent(markdown).run()
-    } catch (err) {
-      setUploadError(err instanceof Error ? err.message : uiText("업로드 실패"))
-    }
+    if (!ed) return
+    await insertUploadedFiles({
+      editor: ed,
+      files,
+      pos,
+      focus,
+      selectUploads,
+      upload,
+      isActive: () => !ed.isDestroyed && editorRef.current === ed && pathRef.current === targetPath && !readOnlyRef.current,
+      onClearError: () => setUploadError(null),
+      onError: (err) => setUploadError(err instanceof Error ? err.message : uiText("업로드 실패")),
+    })
   }
 
   // 사이드바에서 끌어다 놓은 파일 경로를 놓은 자리에 적는다. 마크다운으로 해석되지 않게 텍스트 노드로
@@ -2017,11 +2013,11 @@ export const Editor = forwardRef<
   }
 
   function handleUploadInputChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0]
+    const files = Array.from(event.target.files ?? [])
     const target = uploadTargetRef.current
     event.target.value = ''
     uploadTargetRef.current = null
-    if (file && target) void insertUpload(file, target.pos, target.focus)
+    if (files.length > 0 && target) void insertUploads(files, target.pos, target.focus)
   }
 
   // 핸들러가 참조하는 ref 동기화 — editorProps 핸들러는 생성 시점 클로저에 얼어붙어(위 ref 선언부
@@ -2048,7 +2044,7 @@ export const Editor = forwardRef<
       className={`editor-root relative flex h-full flex-col overflow-auto bg-surface-deep${frontmatter ? ' has-frontmatter' : ''}`}
     >
       {uploadDialog}
-      <input ref={uploadInputRef} type="file" onChange={handleUploadInputChange} style={{ display: 'none' }} />
+      <input ref={uploadInputRef} type="file" multiple onChange={handleUploadInputChange} style={{ display: 'none' }} />
       {/* 찾기 바는 스크롤 컨테이너(.editor-root)에 sticky로 붙는 높이 0짜리 앵커 안에 둔다 — 본문을 밀지
           않으면서 스크롤을 내려도 화면 위에 남는다. 앵커 없이 absolute만 쓰면 문서 맨 위에 박혀 같이 밀려 올라간다.
           프론트매터 패널보다 앞에 둬야 문서 최상단에서도 지금과 같은 위치에 뜬다. */}

@@ -93,6 +93,19 @@ test('owner uploads publish complete files across chunks and preserve session bo
     setFileRule('member@example.test', '.workspace', 'assets', 'view')
     assert.equal((await send('docs', 'guide/setup.md', 'member')).status, 403)
     assert.equal((await fs.readdir(path.join(root, 'assets'))).length, 3)
+
+    const fallback = form('temp image')
+    fallback.set('project', 'docs')
+    fallback.set('file', new Blob(['temp image'], { type: 'image/png' }), 'paste.png')
+    setFileRule('member@example.test', '.workspace', '.mew/temp/assets', 'view')
+    assert.equal((await request(server, '/api/upload', fallback, 'member')).status, 403)
+    const uploaded = await request(server, '/api/upload', fallback)
+    assert.equal(uploaded.status, 200)
+    assert.equal(uploaded.body.project, '.workspace')
+    assert.match(String(uploaded.body.path), /^\.mew\/temp\/assets\/[0-9a-f-]+\.png$/)
+    assert.equal(await fs.readFile(path.join(root, String(uploaded.body.path)), 'utf8'), 'temp image')
+    await assert.rejects(fs.stat(path.join(root, '.mew/wiki/.mew')), { code: 'ENOENT' })
+    await fs.rm(path.join(root, '.mew/temp'), { recursive: true, force: true })
   })
 
   await t.test('saved document attachments still resolve after renaming the image and moving the page', async () => {

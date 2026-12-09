@@ -1670,10 +1670,10 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
   async function uploadAsset(file: File, project: string = currentProject, onProgress?: (percent: number) => void, documentPath?: string): Promise<{ url: string; name: string; mimetype: string }> {
     // 큰 사진은 여기서 한 번 줄여 올린다 — 서버는 받은 바이트를 그대로 보관하므로 줄일 수 있는
     // 유일한 자리다. 대상이 아니거나 실패하면 원본이 그대로 넘어온다(compressImage는 던지지 않는다).
-    const { path, href, name, mimetype } = await uploadProjectFile<{ path: string; href?: string; name: string; mimetype: string }>(
+    const { project: assetProject, path, href, name, mimetype } = await uploadProjectFile<{ project?: string; path: string; href?: string; name: string; mimetype: string }>(
       transport, '/api/upload', await compressImage(file), { project, ...(documentPath && !isExternalTabPath(documentPath) ? { documentPath } : {}) }, onProgress,
     )
-    return { url: href ?? scopedUrl(`/api/asset?path=${encodeURIComponent(path)}&${projectQs(project)}`), name, mimetype }
+    return { url: href ?? scopedUrl(`/api/asset?path=${encodeURIComponent(path)}&${projectQs(assetProject ?? project)}`), name, mimetype }
   }
 
   function fetchTmuxSessions(): Promise<TmuxSession[]> {

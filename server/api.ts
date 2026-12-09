@@ -195,7 +195,7 @@ const uploads = createProjectUploads(path.join(DATA_DIR, 'uploads'), (req, res) 
   const project = projectOf(req)
   const into = projectUploadPath(req).startsWith('/upload-into')
   const document = into ? undefined : req.body.documentPath
-  const targetProject = document === undefined ? project : documentAssetProject(project)
+  const targetProject = into ? project : documentAssetProject(project)
   const destination = into ? String(req.body.destDir ?? '') : document === undefined ? ASSET_DIR : DOCUMENT_ASSET_DIR
   if (req.body.projectRoot !== undefined && req.body.projectRoot !== workspacePaths.root) {
     res.status(409).json({ error: '프로젝트가 변경되었습니다. 다시 첨부하세요.' })
@@ -2177,10 +2177,10 @@ export function createApiApp() {
       const document = req.body.documentPath as string | undefined
       const asset = document
         ? moveDocumentAsset(project, document, file.path, file.originalname, file.mimetype)
-        : { project, path: moveAssetIntoProject(project, file.path, file.originalname, file.mimetype), href: undefined }
+        : { project: documentAssetProject(project), path: moveAssetIntoProject(project, file.path, file.originalname, file.mimetype), href: undefined }
       noteFileContentChanged(asset.project, asset.path)
       await refreshCatalogPaths(asset.project, [asset.path])
-      res.json({ path: asset.path, href: asset.href, name: file.originalname, mimetype: file.mimetype })
+      res.json({ project: asset.project, path: asset.path, href: asset.href, name: file.originalname, mimetype: file.mimetype })
     } catch (err) {
       handleError(res, err)
     } finally {

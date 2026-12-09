@@ -61,7 +61,7 @@ export function moveDocumentAsset(project: string, documentPath: string, tempPat
 /** multer 임시 파일을 프로젝트의 .mew/temp/assets로 옮기고 프로젝트 상대 경로를 돌려준다. */
 export function moveAssetIntoProject(project: string, tempPath: string, originalName: string, contentType: string): string {
   const relPath = `${ASSET_DIR}/${crypto.randomUUID()}${safeExtension(originalName, contentType)}`
-  const destination = resolveProjectPath(project, relPath)
+  const destination = resolveProjectPath(documentAssetProject(project), relPath)
   fs.mkdirSync(path.dirname(destination), { recursive: true })
   try {
     fs.renameSync(tempPath, destination)

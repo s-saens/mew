@@ -8,6 +8,7 @@ import { connectTestBrowser } from './test-browser.ts'
 
 const mediaAttachments = [
   { name: 'photo.png', mimeType: 'image/png', tag: 'img' },
+  { name: '1796118581624.jpg', mimeType: 'image/jpeg', tag: 'img' },
   { name: 'clip.mp4', mimeType: 'video/mp4', tag: 'video' },
   { name: 'voice.mp3', mimeType: 'audio/mpeg', tag: 'audio' },
 ] as const
@@ -64,15 +65,17 @@ function Fixture(){const [state,setState]=React.useState(defaults);const handle=
       if (url.pathname === '/api/members') return route.fulfill({ json: { members: [] } })
       if (url.pathname === '/api/upload') {
         const body = route.request().postData() ?? ''
-        if (body.includes('filename="pasted.png"')) {
-          assert.match(body, /name="documentPath"\r\n\r\nnotes\/moved.md/)
-          return route.fulfill({ json: { path: 'assets/pasted.png', href: '../../assets/pasted.png', name: 'pasted.png', mimetype: 'image/png' } })
+        const filename = /filename="([^"]+)"/.exec(body)?.[1] ?? ''
+        if (filename.startsWith('pasted')) {
+          assert.match(body, /name="documentPath"\r\n\r\nnotes\/moved\.md/)
+          return route.fulfill({ json: { path: `assets/${filename}`, href: `../../assets/${filename}`, name: filename, mimetype: 'image/png' } })
         }
-        assert.match(body, /name="documentPath"\r\n\r\nfixture.md/)
-        const media = mediaAttachments.find(file => body.includes(`filename="${file.name}"`))
+        assert.match(body, /name="documentPath"\r\n\r\nfixture\.md/)
+        const media = mediaAttachments.find(file => file.name === filename)
         if (media) return route.fulfill({ json: { path: 'assets/' + media.name, href: '../assets/' + media.name, name: media.name, mimetype: media.mimeType } })
-        assert.match(body, /filename="notes.txt"/)
-        return route.fulfill({ json: { path: 'assets/notes.txt', href: '../assets/notes.txt', name: 'notes.txt', mimetype: 'text/plain' } })
+        if (filename === 'dropped-2.png') return route.fulfill({ json: { path: 'assets/dropped-2.png', href: '../assets/dropped-2.png', name: 'dropped-2.png', mimetype: 'image/png' } })
+        assert.match(filename, /^(?:notes|second|dropped-1)\.txt$/)
+        return route.fulfill({ json: { path: `assets/${filename}`, href: `../assets/${filename}`, name: filename, mimetype: 'text/plain' } })
       }
       if (url.pathname.startsWith('/api/')) return route.fulfill({ json: [] })
       return route.fulfill(url.pathname === '/app.js' ? { contentType: 'text/javascript', body: entry.code }
@@ -104,50 +107,119 @@ function Fixture(){const [state,setState]=React.useState(defaults);const handle=
       assert.deepEqual(misalignedKeys, [], 'editor actions and the lower arrows align with Esc when Attach is present')
       await page.evaluate('window.bodyFocusRequests=[]')
       const [picker] = await Promise.all([page.waitForEvent('filechooser'), attach.tap()])
+      assert.ok(picker.isMultiple(), 'mobile editor attachment picker allows multiple selection')
       await picker.setFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('attachment') })
       await page.waitForFunction('document.querySelector("[data-fixture]").dataset.value.includes("notes.txt")')
       assert.equal((await page.locator('[data-fixture]').getAttribute('data-value'))!.trimEnd(),
         'Alpha selected text omega.[notes.txt](../assets/notes.txt)')
       assert.deepEqual(await page.evaluate('window.bodyFocusRequests'), [], 'attaching does not request editing focus')
       assert.equal(await content.evaluate(el => el === el.ownerDocument.activeElement), false)
+
+      await page.evaluate('window.resetFixture({})')
+      await content.getByText('Alpha selected text omega.', { exact: true }).waitFor()
+      await pressBody(content, 40)
+      await page.keyboard.press('End')
+      await page.locator('[data-outside]').tap()
+      await page.evaluate('window.bodyFocusRequests=[]')
+      const [multiPicker] = await Promise.all([page.waitForEvent('filechooser'), attach.tap()])
+      assert.ok(multiPicker.isMultiple())
+      await multiPicker.setFiles([
+        { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('first') },
+        { name: 'second.txt', mimeType: 'text/plain', buffer: Buffer.from('second') },
+        { name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from('third') },
+      ])
+      await page.waitForFunction('document.querySelector("[data-fixture]").dataset.value.includes("photo.png")')
+      assert.equal((await page.locator('[data-fixture]').getAttribute('data-value'))!.trimEnd(),
+        'Alpha selected text omega.[notes.txt](../assets/notes.txt) [second.txt](../assets/second.txt)\n\n![photo](../assets/photo.png)')
+      assert.deepEqual(await page.evaluate('window.bodyFocusRequests'), [], 'multi-attaching does not request editing focus')
+      assert.equal(await content.evaluate(el => el === el.ownerDocument.activeElement), false)
     }
-    if (width !== 320) for (const media of mediaAttachments) {
+    if (width !== 320) {
+      for (const media of mediaAttachments) {
+        await page.evaluate('window.resetFixture({})')
+        const content = page.locator('.ProseMirror')
+        await content.getByText('Alpha selected text omega.', { exact: true }).waitFor()
+        await pressBody(content, 40)
+        await page.keyboard.press('End')
+        const fromSlashMenu = width >= 768
+        if (fromSlashMenu) await page.keyboard.type(' /upload')
+        const pick = fromSlashMenu
+          ? () => page.getByRole('button', { name: '파일 업로드 파일 첨부' }).click()
+          : () => attach.tap()
+        const [picker] = await Promise.all([page.waitForEvent('filechooser'), pick()])
+        assert.ok(picker.isMultiple(), 'editor file picker allows multiple selection')
+        await picker.setFiles({ name: media.name, mimeType: media.mimeType, buffer: Buffer.from('attachment') })
+        const assetUrl = `../assets/${media.name}`
+        const embed = content.locator(`${media.tag}[src="/api/raw?path=assets%2F${media.name}&project=.workspace"]`)
+        await embed.waitFor()
+        if (media.tag !== 'img') assert.notEqual(await embed.getAttribute('controls'), null)
+        const markdown = (await page.locator('[data-fixture]').getAttribute('data-value'))!
+        const expected = media.tag === 'img'
+          ? `![${media.name.replace(/\.[^.]+$/, '')}](${assetUrl})`
+          : `<${media.tag} src="${assetUrl}" controls></${media.tag}>`
+        assert.ok(markdown.includes(expected), markdown)
+        assert.ok(markdown.startsWith('Alpha selected text omega.'), markdown)
+        assert.ok(!markdown.includes('/upload'), markdown)
+      }
+    }
+    if (width >= 768) {
       await page.evaluate('window.resetFixture({})')
       const content = page.locator('.ProseMirror')
       await content.getByText('Alpha selected text omega.', { exact: true }).waitFor()
       await pressBody(content, 40)
       await page.keyboard.press('End')
-      const fromSlashMenu = width >= 768
-      if (fromSlashMenu) await page.keyboard.type(' /upload')
-      const pick = fromSlashMenu
-        ? () => page.getByRole('button', { name: '파일 업로드 파일 첨부' }).click()
-        : () => attach.tap()
-      const [picker] = await Promise.all([page.waitForEvent('filechooser'), pick()])
-      await picker.setFiles({ name: media.name, mimeType: media.mimeType, buffer: Buffer.from('attachment') })
-      const assetUrl = `../assets/${media.name}`
-      const embed = content.locator(`${media.tag}[src="/api/raw?path=assets%2F${media.name}&project=.workspace"]`)
-      await embed.waitFor()
-      if (media.tag !== 'img') assert.notEqual(await embed.getAttribute('controls'), null)
-      const markdown = (await page.locator('[data-fixture]').getAttribute('data-value'))!
-      const expected = media.tag === 'img'
-        ? `![photo](${assetUrl})`
-        : `<${media.tag} src="${assetUrl}" controls></${media.tag}>`
-      assert.ok(markdown.includes(expected), markdown)
-      assert.ok(markdown.startsWith('Alpha selected text omega.'), markdown)
-      assert.ok(!markdown.includes('/upload'), markdown)
-    }
-    if (width >= 768) {
+      await page.keyboard.type(' /upload')
+      const [multiSlashPicker] = await Promise.all([
+        page.waitForEvent('filechooser'),
+        page.getByRole('button', { name: '파일 업로드 파일 첨부' }).click(),
+      ])
+      assert.ok(multiSlashPicker.isMultiple())
+      await multiSlashPicker.setFiles([
+        { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('one') },
+        { name: 'second.txt', mimeType: 'text/plain', buffer: Buffer.from('two') },
+        { name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from('three') },
+      ])
+      await page.waitForFunction('document.querySelector("[data-fixture]").dataset.value.includes("photo.png")')
+      const multiMarkdown = (await page.locator('[data-fixture]').getAttribute('data-value'))!.trimEnd()
+      assert.equal(multiMarkdown, 'Alpha selected text omega. [notes.txt](../assets/notes.txt) [second.txt](../assets/second.txt)\n\n![photo](../assets/photo.png)')
+
       await page.evaluate("window.resetFixture({path:'notes/moved.md'})")
-      const content = page.locator('.ProseMirror')
       await content.getByText('Alpha selected text omega.', { exact: true }).waitFor()
       await content.click()
       await page.evaluate(`{
         const data = new DataTransfer();
         data.items.add(new File(['image'], 'pasted.png', {type:'image/png'}));
+        data.items.add(new File(['image2'], 'pasted-2.png', {type:'image/png'}));
         document.querySelector('.ProseMirror').dispatchEvent(new ClipboardEvent('paste', {clipboardData:data, bubbles:true, cancelable:true}));
       }`)
       await content.locator('img[src="/api/raw?path=assets%2Fpasted.png&project=.workspace"]').waitFor()
-      assert.match((await page.locator('[data-fixture]').getAttribute('data-value'))!, /!\[pasted\]\(\.\.\/\.\.\/assets\/pasted\.png\)/)
+      await content.locator('img[src="/api/raw?path=assets%2Fpasted-2.png&project=.workspace"]').waitFor()
+      const pastedMd = (await page.locator('[data-fixture]').getAttribute('data-value'))!
+      assert.match(pastedMd, /!\[pasted\]\(\.\.\/\.\.\/assets\/pasted\.png\)/)
+      assert.match(pastedMd, /!\[pasted-2\]\(\.\.\/\.\.\/assets\/pasted-2\.png\)/)
+      assert.ok(pastedMd.indexOf('pasted.png') < pastedMd.indexOf('pasted-2.png'), pastedMd)
+
+      await page.evaluate('window.resetFixture({})')
+      await content.getByText('Alpha selected text omega.', { exact: true }).waitFor()
+      await page.evaluate(`{
+        const el = document.querySelector('.ProseMirror');
+        const rect = el.getBoundingClientRect();
+        const data = new DataTransfer();
+        data.items.add(new File(['first'], 'dropped-1.txt', { type: 'text/plain' }));
+        data.items.add(new File(['second'], 'dropped-2.png', { type: 'image/png' }));
+        el.dispatchEvent(new DragEvent('drop', {
+          dataTransfer: data,
+          clientX: rect.right - 4,
+          clientY: rect.top + 10,
+          bubbles: true,
+          cancelable: true,
+        }));
+      }`)
+      await content.locator('img[src="/api/raw?path=assets%2Fdropped-2.png&project=.workspace"]').waitFor()
+      const droppedMd = (await page.locator('[data-fixture]').getAttribute('data-value'))!
+      assert.match(droppedMd, /\[dropped-1\.txt\]\(\.\.\/assets\/dropped-1\.txt\)/)
+      assert.match(droppedMd, /!\[dropped-2\]\(\.\.\/assets\/dropped-2\.png\)/)
+      assert.ok(droppedMd.indexOf('dropped-1.txt') < droppedMd.indexOf('dropped-2.png'), droppedMd)
     }
     for (const mode of [{}, { viewMode: 'plain' }, { path: 'fixture.ts', viewMode: 'plain' }]) {
       await page.evaluate(`window.resetFixture(${JSON.stringify(mode)})`)
