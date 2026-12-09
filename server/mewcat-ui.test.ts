@@ -6,6 +6,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { build } from 'rolldown'
 import { compile } from '@tailwindcss/node'
+import { mewcatAssistantMessages } from '../src/components/mewcat-assistant-copy.ts'
 import { mewcatNotificationCopy } from '../src/components/mewcat-notification-copy.ts'
 import { LOCALES } from '../src/i18n-locales.ts'
 import { connectTestBrowser } from './test-browser.ts'
@@ -16,6 +17,7 @@ const require = createRequire(`${root}/package.json`)
 type MewcatFixture = {
   setLocale: (locale: string) => void
   clearNotices: () => void
+  setAssistantEnabled: (enabled: boolean) => void
 }
 
 test('Mewcat notices and header resources fit themes, open targets and stop polling when permission is revoked', { timeout: 60_000 }, async () => {
@@ -42,13 +44,13 @@ window.addAll=()=>['complete','stopped','error','permission','cpu','memory','gpu
 window.complete=(source='Codex · mew')=>publishMewcatNotice({key:'completion',kind:'complete',level:'success',source,target:{tabId:'completed-agent',cwd:'/workspace'}});
 window.notify=()=>publishMewcatNotice({key:'sample',kind:'memory',level:'warning',source:'95%',target:'system'});
 window.addEventListener('mew:open-notification',event=>window.openedTarget=event.detail.target);
-function Fixture(){window.setLocale=useI18n().setLocale;const [open,setOpen]=React.useState(false);const [allowed,setAllowed]=React.useState(true);const [petKey,setPetKey]=React.useState(0);window.remountCat=()=>setPetKey(key=>key+1);window.setAllowed=setAllowed;return <><header style={{height:48,display:"flex",justifyContent:"flex-end"}}>{allowed&&<HeaderResources onOpen={()=>setOpen(true)}/>}</header><div style={{padding:24,maxWidth:480}}><MewcatNotificationSettings/></div><Mewcat key={petKey} skin="mew"/>{open&&<SystemStatsModal onClose={()=>setOpen(false)}/>}</>}
+function Fixture(){window.setLocale=useI18n().setLocale;const [open,setOpen]=React.useState(false);const [allowed,setAllowed]=React.useState(true);const [assistantEnabled,setAssistantEnabled]=React.useState(true);const [petKey,setPetKey]=React.useState(0);window.remountCat=()=>setPetKey(key=>key+1);window.setAllowed=setAllowed;window.setAssistantEnabled=setAssistantEnabled;return <><header style={{height:48,display:"flex",justifyContent:"flex-end"}}>{allowed&&<HeaderResources onOpen={()=>setOpen(true)}/>}</header><div style={{padding:24,maxWidth:480}}><MewcatNotificationSettings/></div><Mewcat key={petKey} skin="mew" assistant={{account:'mewcat-ui',enabled:assistantEnabled,runtime:null,projectRoot:null,onAction:async()=>{},onRuntimeChange:()=>{},onConnect:()=>{}}}/>{open&&<SystemStatsModal onClose={()=>setOpen(false)}/>}</>}
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
   const bundle = await build({ input: 'virtual:mewcat.tsx', write: false, platform: 'browser', output: { format: 'iife', codeSplitting: false }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{ name: 'fixture', resolveId(id) { if (id === 'virtual:mewcat.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' }, load(id) { if (id === 'virtual:mewcat.tsx') return source; if (id === 'virtual:style') return '' } }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')
   assert.ok(chunk && chunk.type === 'chunk')
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
-  const uiSource = (await Promise.all(['mewcat-notifications.tsx', 'mewcat-resources.tsx', 'header-resources.tsx', 'SystemStatsModal.tsx'].map(file => fs.readFile(`${root}/src/components/${file}`, 'utf8')))).join('\n')
+  const uiSource = (await Promise.all(['mewcat-notifications.tsx', 'mewcat-resources.tsx', 'mewcat-assistant.tsx', 'header-resources.tsx', 'SystemStatsModal.tsx'].map(file => fs.readFile(`${root}/src/components/${file}`, 'utf8')))).join('\n')
   const toastSource = await fs.readFile(`${root}/packages/ui/src/Toast.tsx`, 'utf8')
   const css = compiler.build((uiSource + toastSource).match(/[A-Za-z0-9_:[\]/.%!#()-]+/g) ?? [])
   const petFiles = await mewpetUiFixture()
@@ -109,18 +111,22 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       const cat = page.getByRole('button', { name: '뮤펫', exact: true })
       await cat.evaluate(el => el.addEventListener('pointerdown', () => { (el.ownerDocument.defaultView as unknown as { tappedCatX: number }).tappedCatX = el.getBoundingClientRect().x }, { once: true }))
       if (mobile) await cat.tap({ force: true, position: { x: 24, y: 35 } }); else await cat.click({ force: true, position: { x: 24, y: 35 } })
-      const summary = page.getByRole('complementary', { name: '최근 알림', exact: true })
+      const summary = page.getByRole('complementary', { name: '뮤펫 도우미', exact: true })
       const resources = page.locator('header').getByRole('button', { name: '시스템 자원 보기', exact: true })
       await page.locator('header button[data-tip*="CPU 24%"]').waitFor()
       assert.match(await resources.getAttribute('data-tip') ?? '', /RAM 50% · GPU 62%/)
       const resourceDescription = await resources.getAttribute('aria-describedby')
       assert.ok(resourceDescription)
       assert.equal(await page.locator(`[id="${resourceDescription}"]`).textContent(), 'CPU 24% · RAM 50% · GPU 62%')
-      assert.equal(await summary.getByText('최근 알림이 없어요.', { exact: true }).count(), 1)
+      assert.equal(await summary.getByText('최근 알림', { exact: true }).count(), 0)
+      assert.equal(await summary.getByText('최근 알림이 없어요.', { exact: true }).count(), 0)
       for (const locale of LOCALES) {
         await page.evaluate(locale => (globalThis as unknown as MewcatFixture).setLocale(locale), locale)
-        await bubble.getByText(mewcatNotificationCopy[locale].empty, { exact: true }).waitFor()
-        assert.equal(await bubble.getAttribute('aria-label'), mewcatNotificationCopy[locale].recent)
+        const assistantCopy = mewcatAssistantMessages(locale)
+        await bubble.getByText(assistantCopy['mewcat.assistant.guide'], { exact: true }).waitFor()
+        assert.equal(await bubble.getAttribute('aria-label'), assistantCopy['mewcat.assistant.title'])
+        assert.equal(await bubble.getByText(mewcatNotificationCopy[locale].recent, { exact: true }).count(), 0)
+        assert.equal(await bubble.getByText(mewcatNotificationCopy[locale].empty, { exact: true }).count(), 0)
         assert.match(await page.locator('header button[aria-describedby]').getAttribute('data-tip') ?? '', /RAM 50%/)
       }
       await page.evaluate('window.addAll()')
@@ -129,13 +135,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       for (const locale of LOCALES) {
         await page.evaluate(locale => (globalThis as unknown as MewcatFixture).setLocale(locale), locale)
         const copy = mewcatNotificationCopy[locale]
-        await bubble.getByText(copy.complete, { exact: true }).waitFor()
-        for (const kind of ['stopped', 'error', 'permission', 'cpu', 'memory', 'gpu', 'temperature', 'testBody'] as const) {
-          assert.equal(await bubble.getByText(copy[kind], { exact: true }).count(), 1)
-        }
-        assert.equal(await bubble.getByText('Original agent', { exact: true }).count(), 8, 'user source remains unchanged')
+        const assistantCopy = mewcatAssistantMessages(locale)
+        await bubble.getByText(assistantCopy['mewcat.assistant.guide'], { exact: true }).waitFor()
+        assert.equal(await bubble.getByText(copy.complete, { exact: true }).count(), 0)
+        assert.equal(await bubble.getByText('Original agent', { exact: true }).count(), 0)
         const catName = locale === 'ko' ? '뮤펫' : 'Mewpet'
-        assert.equal(await bubble.getByRole('button', { name: `${copy.dismiss}: ${catName}`, exact: true }).count(), 1)
         assert.equal(await page.locator('.mewcat').getAttribute('aria-label'), catName)
         assert.equal(await page.evaluate('document.documentElement.lang'), locale)
         assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true)
@@ -147,11 +151,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         fixture.setLocale('ko')
       })
       await page.evaluate('window.addRecent()')
-      await summary.getByText('Newest agent', { exact: true }).waitFor()
-      assert.match(await summary.locator('li').first().innerText(), /Newest agent/)
-      await summary.getByRole('button', { name: '알림 닫기: Newest agent', exact: true }).click()
-      assert.equal(await summary.locator('li').count(), 1)
-      assert.equal(await summary.getByText('Older agent', { exact: true }).count(), 1)
+      assert.equal(await summary.getByText('Newest agent', { exact: true }).count(), 0)
+      assert.equal(await summary.getByText('Older agent', { exact: true }).count(), 0)
       cpu = 37
       const refreshStarted = Date.now()
       await page.locator('header button[data-tip*="CPU 37%"]').waitFor({ timeout: 3000 })
@@ -265,18 +266,19 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       const deniedSamples = samples
       await page.clock.runFor(1000)
       assert.equal(samples, deniedSamples, 'no resource requests without permission')
-      // A new request replaces an open resource summary and survives navigation until answered.
+      // A new request replaces an open assistant bubble and stays active until answered.
       await page.evaluate("window.approval('approval-resource')")
       await toast.getByText(mewcatNotificationCopy.ko.permission, { exact: false }).waitFor()
       assert.equal(await summary.count(), 0)
       assert.equal(await bubble.count(), 0)
       await page.screenshot({ path: `/tmp/mew-approval-pet-${width}-${light ? 'light' : 'dark'}.png` })
-      await cat.focus(); await page.keyboard.press('Enter')
-      await summary.getByText(mewcatNotificationCopy.ko.permission, { exact: true }).click()
-      assert.deepEqual(await page.evaluate('window.openedTarget'), { tabId: 'waiting', cwd: '/workspace' })
-      await page.keyboard.press('Escape')
       await page.evaluate("window.resolveApproval('approval-resource')")
       await bubble.waitFor({ state: 'detached' })
+      // Without assistant permission, clicking Mewpet does not open a popup.
+      await page.evaluate(() => (globalThis as unknown as MewcatFixture).setAssistantEnabled(false))
+      await page.locator('.mewcat').click({ force: true, position: { x: 24, y: 35 } })
+      assert.equal(await bubble.count(), 0)
+      await page.evaluate(() => (globalThis as unknown as MewcatFixture).setAssistantEnabled(true))
       // Fullscreen onboarding yields to an actual approval, then resumes afterwards.
       await page.evaluate("Object.defineProperty(document,'fullscreenEnabled',{value:true});document.documentElement.requestFullscreen=async()=>{};window.remountCat()")
       await page.clock.runFor(32)

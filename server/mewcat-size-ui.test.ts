@@ -129,7 +129,7 @@ function Fixture(){
  const change=value=>{saveMewcatSkin(value);setSkin(value)};
  return <><button id="settings" onClick={()=>setOpen(true)}>Settings</button>
  <nav style={{position:'fixed',bottom:0,height:48,width:'100%',background:'var(--color-surface-raised)'}}>Dock</nav>
- <Mewcat onOpenSettings={()=>{setMewcatRequest(value=>value+1);setOpen(true)}} skin={skin} portalTarget={open&&!desktop?settingsHost:new URLSearchParams(location.search).has('portal')?document.getElementById('viewer'):null}/>
+ <Mewcat onOpenSettings={()=>{setMewcatRequest(value=>value+1);setOpen(true)}} skin={skin} assistant={{account:'size-test',enabled:true,runtime:null,projectRoot:null,onAction:async()=>{},onRuntimeChange:()=>{},onConnect:()=>{}}} portalTarget={open&&!desktop?settingsHost:new URLSearchParams(location.search).has('portal')?document.getElementById('viewer'):null}/>
  {open&&<SettingsModal mewcatRequest={mewcatRequest} mewcatHostRef={setSettingsHost} email={null} displayName={null} avatarDataUrl={null} canEditIgnore={false} theme="dark" themeColor="#4432a8" fontPreferences={loadFontPreferences()} mewcatSkin={skin} mewcatHideDesktop={false} onMewcatSkinChange={change} onMewcatHideDesktopChange={()=>{}} onFontPreferencesChange={()=>{}} onThemeColorChange={()=>{}} onToggleTheme={()=>{}} onClose={()=>{setOpen(false);setMewcatRequest(0)}} onLoggedOut={()=>{}} onProfileChanged={()=>{}}/>}</>
 }
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);

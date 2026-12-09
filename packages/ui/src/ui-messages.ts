@@ -280,6 +280,7 @@ export const uiMessages = {
   "재생 시간 (초)": ["Playback time (s)", "播放时间（秒）", "再生時間（秒）"],
   "{action} 재생 시간 (초)": ["{action} playback time (s)", "{action}播放时间（秒）", "{action}の再生時間（秒）"],
   "{action} 활성화": ["Enable {action}", "启用{action}", "{action}を有効にする"],
+  "{action} 모션으로 전환": ["Switch to {action} motion", "切换到{action}动作", "{action}モーションに切り替え"],
   "스킨 이름과 활성화한 동작의 이미지를 입력하세요.": ["Enter a skin name and images for enabled actions.", "请输入皮肤名称并上传已启用动作的图片。", "スキン名と有効な動作の画像を入力してください。"],
   "재생 시간은 0.05~60초, 이동 속도는 0.1~5배로 입력하세요.": ["Enter a playback time of 0.05–60 seconds and movement speed of 0.1–5×.", "播放时间请输入0.05–60秒，移动速度请输入0.1–5倍。", "再生時間は0.05〜60秒、移動速度は0.1〜5倍で入力してください。"],
   "프레임 수": ["Frames", "帧数", "フレーム数"],

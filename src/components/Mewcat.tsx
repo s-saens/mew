@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { useMewcatAssistant, type MewcatAssistantOptions } from '../hooks/use-mewcat-assistant'
 import { MewcatAssistant } from './mewcat-assistant'
 import { useI18n } from '../i18n'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useMewcatNotices, useNotificationPreferences } from '../utils/mewcat-notifications'
 import { MewcatNotifications } from './mewcat-notifications'
 import { MewcatFullscreenGuide, MewcatInstallGuide } from './mewcat-fullscreen-guide'
@@ -14,7 +14,8 @@ import { MewcatBreak } from './mewcat-break'
 import { useMewcatBreak } from '../hooks/use-mewcat-break'
 import type { MewcatSkin } from '../utils/mewcatSkin'
 import { useMewcatSpriteSkin } from '../hooks/use-mewcat-sprite-skins'
-import { MEWCAT_CYCLE_MS, roamActivity, spriteAction, transitionAction, type MewcatActivity as Activity, type MewcatTransitionAction, type SpriteSkin } from '../utils/mewcat-sprites'
+import { MEWCAT_CYCLE_MS, roamActivity, spriteAction, transitionAction, type MewcatActivity as Activity, type MewcatAnimation, type MewcatTransitionAction, type SpriteSkin } from '../utils/mewcat-sprites'
+import { getMewcatDraftPreview, resolveMewcatPreviewSkin, subscribeMewcatPreview, useMewcatDraftPreview } from '../utils/mewcat-motion-preview'
 import { MewcatSprite } from './mewcat-sprite'
 import { paintSpriteFrame } from '../utils/mewcat-sprite-render'
 import { useMewcatSize } from '../utils/mewcat-size-preferences'
@@ -41,7 +42,9 @@ function nextActivity(): 'idle' | 'walk' | 'run' { const options = ['idle', 'wal
 
 /** 화면 맨 아래를 자유롭게 오가며, 눌러서 잠깐 놀아 줄 수 있는 Mew의 고양이. */
 export function Mewcat({ skin, hidden = false, portalTarget, assistant, onOpenSettings }: { onOpenSettings?: () => void; hidden?: boolean; portalTarget?: HTMLElement | null; skin: MewcatSkin | null; assistant?: MewcatAssistantOptions & { onConnect: () => void; onRuntimeChange: (runtime: string) => void } }) {
-  const spriteSkin = useMewcatSpriteSkin(skin)
+  const savedSpriteSkin = useMewcatSpriteSkin(skin)
+  const draftPreview = useMewcatDraftPreview()
+  const spriteSkin = useMemo(() => resolveMewcatPreviewSkin(savedSpriteSkin, draftPreview), [savedSpriteSkin, draftPreview])
   const [activated, setActivated] = useState(false)
   const startup = useStartupGuide()
   const helper = useMewcatAssistant(assistant ? { ...assistant, enabled: assistant.enabled && activated } : { account: 'guest', enabled: false, runtime: null, projectRoot: null, onAction: async () => {} })
@@ -55,31 +58,34 @@ export function Mewcat({ skin, hidden = false, portalTarget, assistant, onOpenSe
   useEffect(() => {
     if (approvalId !== undefined) setBubbleOpen(false)
   }, [approvalId])
-  const showBubble = bubbleOpen && skin !== null
+  const canOpenBubble = !!assistant?.enabled
+  const showBubble = bubbleOpen && skin !== null && canOpenBubble
   const visibleGuide = approvalId === undefined ? startup.guide : null
   useEffect(() => {
-    if (hidden || remainingMs !== null || skin === null) setBubbleOpen(false)
-  }, [hidden, remainingMs, skin])
+    if (hidden || remainingMs !== null || skin === null || !canOpenBubble) setBubbleOpen(false)
+  }, [hidden, remainingMs, skin, canOpenBubble])
   if (hidden) return null
-  const content = remainingMs !== null ? <MewcatBreak remainingMs={remainingMs}><MewcatActive spriteSkin={spriteSkin} attention={false} giant /></MewcatBreak> : <>
+  const content = remainingMs !== null ? <MewcatBreak remainingMs={remainingMs}><MewcatActive spriteSkin={spriteSkin} baseSpriteSkin={savedSpriteSkin} attention={false} giant /></MewcatBreak> : <>
     <MewcatNotifications hasCat={skin !== null}>
-      {noticeId => skin !== null && <MewcatActive spriteSkin={spriteSkin} anchorRef={anchorRef}
+      {noticeId => skin !== null && <MewcatActive spriteSkin={spriteSkin} baseSpriteSkin={savedSpriteSkin} anchorRef={anchorRef}
         attention={!!visibleGuide || showBubble || noticeId !== undefined} noticeId={noticeId}
-        onTap={() => { setActivated(true); setBubbleOpen(open => !open) }} onDrag={closeBubble} expanded={showBubble} />}
+        onTap={canOpenBubble ? () => { setActivated(true); setBubbleOpen(open => !open) } : undefined} onDrag={closeBubble} expanded={showBubble} />}
     </MewcatNotifications>
     {visibleGuide ? visibleGuide === 'install'
       ? <MewcatInstallGuide anchorRef={spriteSkin ? anchorRef : undefined} install={startup.install} onInstalled={startup.installed} hidden={startup.preferences.install} onHiddenChange={value => startup.setHidden('install', value)} onClose={() => startup.dismiss('install')} />
       : <MewcatFullscreenGuide anchorRef={spriteSkin ? anchorRef : undefined} hidden={startup.preferences.fullscreen} onHiddenChange={value => startup.setHidden('fullscreen', value)} onClose={() => startup.dismiss('fullscreen')} />
-      : showBubble ? <MewcatResources onOpenSettings={onOpenSettings ? () => { closeBubble(); onOpenSettings() } : undefined} anchorRef={anchorRef} assistant={assistant?.enabled ? <MewcatAssistant state={helper} runtime={assistant.runtime} onConnect={() => { closeBubble(); assistant.onConnect() }} onRuntimeChange={assistant.onRuntimeChange} /> : undefined} onClose={closeBubble} /> : null}
+      : showBubble && assistant ? <MewcatResources onOpenSettings={onOpenSettings ? () => { closeBubble(); onOpenSettings() } : undefined} anchorRef={anchorRef} assistant={<MewcatAssistant embedded state={helper} runtime={assistant.runtime} onConnect={() => { closeBubble(); assistant.onConnect() }} onRuntimeChange={assistant.onRuntimeChange} />} onClose={closeBubble} /> : null}
   </>
   return portalTarget ? createPortal(content, portalTarget) : content
 }
 
-function MewcatActive({ spriteSkin, anchorRef, attention, noticeId, giant = false, onTap, onDrag, expanded }: { spriteSkin?: SpriteSkin; anchorRef?: RefObject<HTMLDivElement | null>; attention: boolean; noticeId?: number; giant?: boolean; onTap?: () => void; onDrag?: () => void; expanded?: boolean }) {
+function MewcatActive({ spriteSkin, baseSpriteSkin, anchorRef, attention, noticeId, giant = false, onTap, onDrag, expanded }: { spriteSkin?: SpriteSkin; baseSpriteSkin?: SpriteSkin; anchorRef?: RefObject<HTMLDivElement | null>; attention: boolean; noticeId?: number; giant?: boolean; onTap?: () => void; onDrag?: () => void; expanded?: boolean }) {
   const { t } = useI18n()
   const size = useMewcatSize()
   const sizeRef = useRef(size)
   const resizeRef = useRef<(() => void) | null>(null)
+  const baseSpriteSkinRef = useRef(baseSpriteSkin ?? spriteSkin)
+  baseSpriteSkinRef.current = baseSpriteSkin ?? spriteSkin
   const spriteSkinRef = useRef(spriteSkin)
   spriteSkinRef.current = spriteSkin
   useLayoutEffect(() => { resizeRef.current?.() }, [spriteSkin])
@@ -213,8 +219,10 @@ function MewcatActive({ spriteSkin, anchorRef, attention, noticeId, giant = fals
         y = Math.max(bounds.minY, y)
         if (y >= bounds.ground) {
           y = bounds.ground
-          verticalVelocity = 0
-          setActivity('land', performance.now(), cycle('land'))
+          if (verticalVelocity >= 0) {
+            verticalVelocity = 0
+            setActivity('land', performance.now(), cycle('land'))
+          }
         }
       } else y = bounds.ground
       render()
@@ -281,7 +289,7 @@ function MewcatActive({ spriteSkin, anchorRef, attention, noticeId, giant = fals
           verticalVelocity = Math.max(0, -verticalVelocity * WALL_BOUNCE)
         }
         if (activity === 'jump' && verticalVelocity >= 0) setActivity('fall', now)
-        if (y >= bounds.ground) {
+        if (y >= bounds.ground && verticalVelocity >= 0) {
           y = bounds.ground
           horizontalVelocity = 0
           verticalVelocity = 0
@@ -361,6 +369,109 @@ function MewcatActive({ spriteSkin, anchorRef, attention, noticeId, giant = fals
     // Claim the native touch gesture too: cancelling pointerdown alone can leave
     // the browser suppressing the first tap after a fast touch drag.
     const onTouchStart = (event: TouchEvent) => event.preventDefault()
+    const previewMotion = (action: MewcatAnimation, now: number) => {
+      if (pointerId !== undefined || !spriteSkinRef.current) return
+      if (!enabled(action) || !spriteSkinRef.current.sprites[action]) return
+      pendingRoam = undefined
+      jumpAfterStop = false
+      if (action === 'idle' || action === 'walk' || action === 'run') {
+        horizontalVelocity = 0
+        verticalVelocity = 0
+        y = bounds.ground
+        const duration = action === 'idle'
+          ? Math.max(1800, cycle('idle') * 2)
+          : action === 'walk'
+            ? Math.max(2600, cycle('walk') * 3)
+            : Math.max(2000, cycle('run') * 4)
+        const same = activity === action
+        setActivity(action, now, duration, !same)
+        if (same) activityStarted = now
+        return
+      }
+      if (action === 'jump') {
+        y = bounds.ground
+        launch(now)
+        activityStarted = now
+        return
+      }
+      if (action === 'fall') {
+        horizontalVelocity = 0
+        verticalVelocity = 0
+        y = Math.max(bounds.minY, bounds.ground - Math.max(128, bounds.size * 2.5))
+        setActivity('fall', now, 0, false)
+        activityStarted = now
+        return
+      }
+      if (action === 'love' || action === 'struggle') {
+        horizontalVelocity = 0
+        verticalVelocity = 0
+        y = bounds.ground
+        setActivity(action, now, Math.max(1200, cycle(action) * 2), false)
+        activityStarted = now
+        return
+      }
+      const duration = cycle(action)
+      if (action === 'takeoff') {
+        horizontalVelocity = 0
+        verticalVelocity = 0
+        y = bounds.ground
+        activity = enabled('jump') ? 'takeoff' : 'idle'
+        transition = { action, from: 'idle', started: now, duration }
+        activityStarted = now
+        activityEnds = enabled('jump') ? now + duration : now + duration + cycle('idle')
+        return
+      }
+      if (action === 'landing') {
+        horizontalVelocity = 0
+        verticalVelocity = 0
+        y = bounds.ground
+        activity = 'land'
+        transition = { action, from: 'fall', started: now, duration }
+        activityStarted = now
+        activityEnds = now + duration
+        return
+      }
+      if (action === 'apex') {
+        horizontalVelocity = 0
+        verticalVelocity = 0
+        if (enabled('fall') && spriteSkinRef.current.sprites.fall) {
+          const fallHeight = Math.max(128, bounds.size * 2.5, 0.5 * 1600 * Math.pow(Math.min(duration / 1000, 0.8), 2))
+          y = Math.max(bounds.minY, bounds.ground - fallHeight)
+          activity = 'fall'
+          transition = { action, from: 'jump', started: now, duration }
+          activityStarted = now
+          activityEnds = 0
+        } else {
+          y = bounds.ground
+          activity = 'idle'
+          transition = { action, from: 'jump', started: now, duration }
+          activityStarted = now
+          activityEnds = now + duration + cycle('idle')
+        }
+        return
+      }
+      const [from, rawTo] = action.split('-') as ['idle' | 'walk' | 'run', 'idle' | 'walk' | 'run']
+      const to: Activity = rawTo === 'run' && !enabled('run') ? 'idle' : rawTo
+      horizontalVelocity = 0
+      verticalVelocity = 0
+      y = bounds.ground
+      activity = to
+      transition = { action, from, started: now, duration }
+      activityStarted = now
+      const afterDuration = to === 'idle'
+        ? Math.max(1200, cycle('idle') * 2)
+        : to === 'walk'
+          ? Math.max(2000, cycle('walk') * 3)
+          : Math.max(1800, cycle('run') * 3)
+      activityEnds = now + duration + afterDuration
+    }
+    const unsubscribePreview = subscribeMewcatPreview(request => {
+      spriteSkinRef.current = resolveMewcatPreviewSkin(baseSpriteSkinRef.current, getMewcatDraftPreview())
+      bounds = movementBounds(cat, giant, sizeRef.current, groundInset())
+      if (request) previewMotion(request, performance.now())
+      else if (pointerId === undefined && activity !== 'jump' && activity !== 'fall' && activity !== 'struggle') y = bounds.ground
+      render()
+    })
     const viewport = window.visualViewport
     const keyboard = getVirtualKeyboard()
     cat.addEventListener('pointerdown', onPointerDown)
@@ -379,6 +490,7 @@ function MewcatActive({ spriteSkin, anchorRef, attention, noticeId, giant = fals
     resize()
     animationFrame = window.requestAnimationFrame(tick)
     return () => {
+      unsubscribePreview()
       resizeRef.current = null
       window.cancelAnimationFrame(animationFrame)
       cat.removeEventListener('pointerdown', onPointerDown)

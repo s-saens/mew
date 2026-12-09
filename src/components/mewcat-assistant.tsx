@@ -6,7 +6,7 @@ import { useI18n } from '../i18n'
 import { type AgentRuntimeStatus } from '../api/client'
 import type { MewcatAssistantState } from '../hooks/use-mewcat-assistant'
 
-export function MewcatAssistant({ state, runtime, onConnect, onRuntimeChange }: { state: MewcatAssistantState; runtime: string | null; onConnect: () => void; onRuntimeChange: (runtime: string) => void }) {
+export function MewcatAssistant({ state, runtime, onConnect, onRuntimeChange, embedded = false }: { state: MewcatAssistantState; runtime: string | null; onConnect: () => void; onRuntimeChange: (runtime: string) => void; embedded?: boolean }) {
   const { fetchAgentRuntimes } = useWorkspaceApi()
   const { t } = useI18n()
   const [draft, setDraft] = useState('')
@@ -34,15 +34,15 @@ export function MewcatAssistant({ state, runtime, onConnect, onRuntimeChange }: 
   const submit = () => { if (state.ask(draft.trim())) setDraft('') }
   const allow = state.permission?.options.find(option => option.kind === 'allow_once')
   const deny = state.permission?.options.find(option => option.kind === 'reject_once' || option.kind === 'reject_always')
-  return <section ref={scroll} className="mewcat-assistant border-t border-edge p-2.5" aria-label={t('mewcat.assistant.title')}>
-    <div className="mb-2 flex items-center gap-2">
-      <h2 className="flex-1 text-xs font-medium text-ink">{t('mewcat.assistant.title')}</h2>
-      {runtime && <span className="truncate text-[11px] text-ink-secondary">{runtimes.find(item => item.id === runtime)?.label ?? runtime}</span>}
+  return <section ref={scroll} className={embedded ? 'mewcat-assistant p-2.5' : 'mewcat-assistant border-t border-edge p-2.5'} aria-label={t('mewcat.assistant.title')}>
+    {(!embedded || runtime) && <div className="mb-2 flex items-center gap-2">
+      {!embedded && <h2 className="flex-1 text-xs font-medium text-ink">{t('mewcat.assistant.title')}</h2>}
+      {runtime && <span className={`${embedded ? 'flex-1 ' : ''}truncate text-[11px] text-ink-secondary`}>{runtimes.find(item => item.id === runtime)?.label ?? runtime}</span>}
       {runtime && <>
         <button type="button" className="mewcat-notification-button text-ink-secondary disabled:opacity-40" disabled={state.busy || !state.ready || !state.messages.length} onClick={state.newConversation} aria-label={t('mewcat.assistant.clear')} title={t('mewcat.assistant.clear')}><span className="px-1 text-[11px]">{t('mewcat.assistant.clear')}</span></button>
         <button type="button" className="mewcat-notification-button text-ink-secondary" disabled={state.busy} onClick={() => setSettings(value => !value)} aria-expanded={settings} aria-label={t('mewcat.assistant.change')} title={t('mewcat.assistant.change')}><Settings width={16} height={16} /></button>
       </>}
-    </div>
+    </div>}
     {settings && <div className="mb-2 flex flex-col gap-2">
       <SelectField compact popupClassName="mewcat-assistant-menu" label={t('mewcat.assistant.agent')} value={runtime ?? ''} options={runtimes.map(item => ({ value: item.id, label: item.label }))} onChange={value => { onRuntimeChange(value); setSettings(false) }} />
       <button type="button" className="min-h-9 rounded border border-edge px-2 text-xs text-ink hover:bg-surface-raised" onClick={onConnect}>{t('mewcat.assistant.connect')}</button>

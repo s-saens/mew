@@ -1,5 +1,5 @@
 import { mewpetMotionEnabled, parseMewpetMotion, requiredMewpetAction, type MewpetStride } from '../../shared/mewpet-motion'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { hasUiMessage, uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 import { Download, EditPencil, Plus, Refresh, Trash, Upload, Xmark } from 'iconoir-react'
@@ -8,6 +8,7 @@ import { useCustomSpriteSkins } from '../hooks/use-mewcat-sprite-skins'
 import { type MewcatSkin, type MewcatSkinSelection } from '../utils/mewcatSkin'
 import { MEWCAT_ALL_SPRITE_ACTIONS, MEWCAT_SPRITE_ACTIONS, MEWCAT_TRANSITION_ACTIONS, MAX_SPRITE_FRAMES, validSpriteDimensions, type MewcatAnimation, type SavedSpriteSkin, type SpriteImage, type SpriteSkin, type SpriteStrip } from '../utils/mewcat-sprites'
 import { deleteSpriteSkin, loadSpriteSkins, prepareSpriteStrip, readSpriteImage, saveSpriteSkin } from '../utils/mewcat-sprite-storage'
+import { buildMewcatDraftPreview, requestMewcatMotion, setMewcatDraftPreview, type MewcatDraftPreviewInput } from '../utils/mewcat-motion-preview'
 import { MewcatSprite } from './mewcat-sprite'
 import { uuid } from '../utils/uuid'
 import { mewFetch } from '../utils/remote-transport'
@@ -22,6 +23,22 @@ const inputClass = 'h-9 min-w-0 rounded border border-edge-strong bg-surface-dee
 type DraftAction = { image: SpriteImage | null; frames: string; duration: string; enabled: boolean; fileName: string }
 type Draft = { id?: string; name: string; movementSpeed: string; stride?: MewpetStride; actions: Record<MewcatAnimation, DraftAction> }
 
+function isReadySpriteStrip(image: SpriteImage | null, frames: number): image is SpriteStrip {
+  return Boolean(image && 'src' in image && image.frames === frames)
+}
+
+function toDraftPreviewInput(draft: Draft): MewcatDraftPreviewInput {
+  return {
+    movementSpeed: draft.movementSpeed,
+    stride: draft.stride,
+    actions: Object.fromEntries(MEWCAT_ALL_SPRITE_ACTIONS.map(action => [action, {
+      duration: draft.actions[action].duration,
+      enabled: draft.actions[action].enabled,
+      hasImage: !!draft.actions[action].image,
+    }])) as MewcatDraftPreviewInput['actions'],
+  }
+}
+
 function createDraft(skin?: SpriteSkin): Draft {
   const motion = parseMewpetMotion(skin?.motion)
   return { id: skin?.id, name: skin?.name ?? '', movementSpeed: String(motion.movementSpeed), stride: motion.stride, actions: Object.fromEntries(MEWCAT_ALL_SPRITE_ACTIONS.map(action => [action, {
@@ -35,8 +52,55 @@ export function MewcatSkinSettings({ skin, onChange }: { skin: MewcatSkinSelecti
   const custom = useCustomSpriteSkins()
   const sampleSkin = custom.skins.find(item => item.id === skin) ?? custom.skins.find(item => item.id === MEWPET_DEFAULT_SKIN_ID)
   const [draft, setDraft] = useState<Draft>()
+  const [previewActive, setPreviewActive] = useState(false)
+  const [previewStrips, setPreviewStrips] = useState<Partial<Record<MewcatAnimation, SpriteStrip>>>({})
+  const previewStripsRef = useRef<Partial<Record<MewcatAnimation, SpriteStrip>>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const draftBaseMotion = draft?.id ? custom.skins.find(item => item.id === draft.id)?.motion : sampleSkin?.motion
+  const draftPreview = useMemo(() => (
+    draft ? buildMewcatDraftPreview(toDraftPreviewInput(draft), previewStrips, draftBaseMotion) : null
+  ), [draft, previewStrips, draftBaseMotion])
+  useEffect(() => {
+    setMewcatDraftPreview(previewActive && draftPreview ? draftPreview : null)
+  }, [previewActive, draftPreview])
+  useEffect(() => () => setMewcatDraftPreview(null), [])
+  const openDraft = (next?: SpriteSkin) => {
+    previewStripsRef.current = {}
+    setPreviewStrips({})
+    setPreviewActive(false)
+    setMewcatDraftPreview(null)
+    setDraft(createDraft(next))
+    setError('')
+  }
+  const closeDraft = () => {
+    previewStripsRef.current = {}
+    setPreviewStrips({})
+    setPreviewActive(false)
+    setMewcatDraftPreview(null)
+    setDraft(undefined)
+    setError('')
+  }
+  const onPreviewChange = useCallback((action: MewcatAnimation, strip?: SpriteStrip) => {
+    if (strip) previewStripsRef.current[action] = strip
+    else delete previewStripsRef.current[action]
+    setPreviewStrips(current => {
+      if (current[action] === strip) return current
+      if (strip) return { ...current, [action]: strip }
+      const next = { ...current }
+      delete next[action]
+      return next
+    })
+  }, [])
+  const previewMotion = (action: MewcatAnimation, strip: SpriteStrip) => {
+    if (!draft || skin === null) return
+    const strips = { ...previewStripsRef.current, [action]: strip }
+    previewStripsRef.current = strips
+    const preview = buildMewcatDraftPreview(toDraftPreviewInput(draft), strips, draftBaseMotion)
+    setPreviewActive(true)
+    setMewcatDraftPreview(preview)
+    requestMewcatMotion(action)
+  }
   const options: { id: MewcatSkinSelection; name: string; sprite?: SpriteStrip; managed?: boolean }[] = [
     { id: null, name: t('settings.mewcatNone') },
     ...custom.skins.map(item => ({ id: item.id as MewcatSkin, name: item.translated && hasUiMessage(item.name) ? uiText(item.name) : item.name, sprite: item.sprites.idle, managed: item.managed })),
@@ -63,7 +127,7 @@ export function MewcatSkinSettings({ skin, onChange }: { skin: MewcatSkinSelecti
     try {
       const saved = await saveSpriteSkin({ id: draft.id ?? `custom:${uuid()}`, name: draft.name.trim(), motion, sprites })
       onChange(saved.id as MewcatSkin)
-      setDraft(undefined)
+      closeDraft()
     } catch (error) { setError(error instanceof Error ? error.message : uiText('저장 실패')) }
     finally { setBusy(false) }
   }
@@ -72,11 +136,13 @@ export function MewcatSkinSettings({ skin, onChange }: { skin: MewcatSkinSelecti
     try {
       await deleteSpriteSkin(id)
       if (skin === id) onChange(MEWPET_DEFAULT_SKIN_ID)
-      if (draft?.id === id) setDraft(undefined)
+      if (draft?.id === id) closeDraft()
     } catch (error) { setError(error instanceof Error ? error.message : uiText('스킨을 삭제하지 못했습니다.')) }
     finally { setBusy(false) }
   }
-  const editorRow = (action: MewcatAnimation) => draft && <SpriteEditorRow key={action} action={action} sampleUrl={sampleSkin?.sampleUrls[action]} value={draft.actions[action]} disabled={busy} onError={setError}
+  const editorRow = (action: MewcatAnimation) => draft && <SpriteEditorRow key={action} action={action} sampleUrl={sampleSkin?.sampleUrls[action]} value={draft.actions[action]} disabled={busy}
+    canPlay={skin !== null && !!draftPreview && mewpetMotionEnabled(action, draftPreview.motion)}
+    onPreview={previewMotion} onPreviewChange={onPreviewChange} onError={setError}
     onAttach={(image, fileName) => setDraft(current => current ? { ...current, actions: { ...current.actions, [action]: { ...current.actions[action], image, fileName } } } : current)}
     onChange={value => { setError(''); setDraft(current => current ? { ...current, actions: { ...current.actions, [action]: value } } : current) }} />
   return <div className="mewcat-skin-settings">
@@ -84,7 +150,7 @@ export function MewcatSkinSettings({ skin, onChange }: { skin: MewcatSkinSelecti
       <div className="text-sm font-medium text-ink">{t('settings.mewcat')}</div>
       <div className="flex items-center gap-1">
         <button type="button" className={iconButton} disabled={busy || custom.loading} title={t('common.refresh')} aria-label={t('common.refresh')} onClick={() => void loadSpriteSkins(true)}><Refresh /></button>
-        {custom.canManage && <button type="button" className="inline-flex min-h-9 items-center gap-1 rounded px-2 text-sm text-ink hover:bg-surface-hover disabled:opacity-40" disabled={busy || !!draft} onClick={() => { setDraft(createDraft()); setError('') }}><Plus className="h-4 w-4" />{uiText('스킨 추가')}</button>}
+        {custom.canManage && <button type="button" className="inline-flex min-h-9 items-center gap-1 rounded px-2 text-sm text-ink hover:bg-surface-hover disabled:opacity-40" disabled={busy || !!draft} onClick={() => openDraft()}><Plus className="h-4 w-4" />{uiText('스킨 추가')}</button>}
       </div>
     </div>
     <div className="mt-2 grid grid-cols-3 gap-2">
@@ -97,7 +163,7 @@ export function MewcatSkinSettings({ skin, onChange }: { skin: MewcatSkinSelecti
           <span className="mt-1 block truncate text-sm font-medium" title={option.name}>{option.name}</span>
         </button>
         {option.id && custom.canManage && <div className="flex justify-end">
-          <button type="button" className={iconButton} disabled={busy} title={uiText('스킨 수정')} aria-label={`${uiText('스킨 수정')}: ${option.name}`} onClick={() => { setDraft(createDraft(custom.skins.find(item => item.id === option.id))); setError('') }}><EditPencil /></button>
+          <button type="button" className={iconButton} disabled={busy} title={uiText('스킨 수정')} aria-label={`${uiText('스킨 수정')}: ${option.name}`} onClick={() => openDraft(custom.skins.find(item => item.id === option.id))}><EditPencil /></button>
           {option.managed && <button type="button" className={iconButton} disabled={busy} title={uiText('스킨 삭제')} aria-label={`${uiText('스킨 삭제')}: ${option.name}`} onClick={() => void remove(option.id!)}><Trash /></button>}
         </div>}
       </div>)}
@@ -107,7 +173,7 @@ export function MewcatSkinSettings({ skin, onChange }: { skin: MewcatSkinSelecti
     {draft && <div className="mt-3 border-t border-edge pt-3">
       <div className="flex items-center gap-2">
         <label className="flex min-w-0 flex-1 items-center gap-2 text-sm text-ink">{uiText('스킨 이름')}<input className={`${inputClass} flex-1`} value={draft.name} maxLength={40} disabled={busy} onChange={event => { setError(''); setDraft({ ...draft, name: event.target.value }) }} /></label>
-        <button type="button" className={iconButton} disabled={busy} title={t('common.cancel')} aria-label={t('common.cancel')} onClick={() => { setDraft(undefined); setError('') }}><Xmark /></button>
+        <button type="button" className={iconButton} disabled={busy} title={t('common.cancel')} aria-label={t('common.cancel')} onClick={closeDraft}><Xmark /></button>
       </div>
       <label className="mt-2 flex items-center gap-2 text-sm text-ink">{uiText('이동 속도 (배)')}<input type="number" min={0.1} max={5} step={0.1} className={`${inputClass} w-20`} value={draft.movementSpeed} disabled={busy} onChange={event => setDraft({ ...draft, movementSpeed: event.target.value })} /></label>
       <p className="mt-2 text-xs leading-relaxed text-ink-muted">{uiText('PNG·WebP · 같은 크기의 프레임을 가로 한 줄로')}</p>
@@ -128,25 +194,40 @@ export function MewcatSkinSettings({ skin, onChange }: { skin: MewcatSkinSelecti
   </div>
 }
 
-function SpriteEditorRow({ action, sampleUrl, value, disabled, onAttach, onChange, onError }: { action: MewcatAnimation; sampleUrl?: string; value: DraftAction; disabled: boolean; onAttach: (image: SpriteImage, fileName: string) => void; onChange: (value: DraftAction) => void; onError: (error: string) => void }) {
-  const [preview, setPreview] = useState<SpriteStrip>()
+function SpriteEditorRow({ action, sampleUrl, value, disabled, canPlay, onAttach, onChange, onPreview, onPreviewChange, onError }: { action: MewcatAnimation; sampleUrl?: string; value: DraftAction; disabled: boolean; canPlay: boolean; onAttach: (image: SpriteImage, fileName: string) => void; onChange: (value: DraftAction) => void; onPreview: (action: MewcatAnimation, strip: SpriteStrip) => void; onPreviewChange: (action: MewcatAnimation, strip?: SpriteStrip) => void; onError: (error: string) => void }) {
+  const [prepared, setPrepared] = useState<{ image: SpriteImage; frames: number; strip: SpriteStrip }>()
   const [reading, setReading] = useState(false)
   const uploadGeneration = useRef(0)
   useEffect(() => () => { uploadGeneration.current++ }, [])
   const name = uiText(actionNames[action])
   const optional = !requiredMewpetAction(action)
-  const invalid = !!value.image && !validSpriteDimensions(value.image.width, value.image.height, Number(value.frames))
+  const frames = Number(value.frames)
+  const invalid = !!value.image && !validSpriteDimensions(value.image.width, value.image.height, frames)
+  const reused = !invalid && isReadySpriteStrip(value.image, frames) ? value.image : undefined
+  const activePrepared = prepared && !invalid && !reused && prepared.image === value.image && prepared.frames === frames ? prepared.strip : undefined
+  const preview = reused ?? activePrepared
+  const canPreview = Boolean(preview && canPlay && !disabled && !reading)
   useEffect(() => {
     let active = true
     let strip: SpriteStrip | undefined
-    setPreview(undefined)
-    if (value.image && !invalid) void prepareSpriteStrip({ ...value.image, frames: Number(value.frames) }).then(result => {
+    const image = value.image
+    if (image && !invalid && !reused) void prepareSpriteStrip({ ...image, frames }).then(result => {
       strip = result
-      if (active) setPreview(result)
+      if (active) setPrepared({ image, frames, strip: result })
       else URL.revokeObjectURL(result.src)
     }).catch(() => {})
-    return () => { active = false; if (strip) URL.revokeObjectURL(strip.src) }
-  }, [value.image, value.frames, invalid])
+    return () => {
+      active = false
+      if (strip) {
+        const src = strip.src
+        window.setTimeout(() => URL.revokeObjectURL(src), 1000)
+      }
+    }
+  }, [value.image, frames, invalid, reused])
+  useEffect(() => {
+    onPreviewChange(action, preview)
+    return () => onPreviewChange(action, undefined)
+  }, [action, preview, onPreviewChange])
   const attach = async (file?: File) => {
     if (!file) return
     const generation = ++uploadGeneration.current
@@ -161,7 +242,16 @@ function SpriteEditorRow({ action, sampleUrl, value, disabled, onAttach, onChang
   }
   return <div className="py-2">
     <div className="flex flex-wrap items-center gap-2">
-      <span className="h-12 w-12 shrink-0 rounded bg-surface-hover">{preview && <MewcatSprite strip={preview} action={action} duration={Number(value.duration) * 1000} playing={value.enabled && Number(value.duration) >= 0.05 && Number(value.duration) <= 60} />}</span>
+      <button
+        type="button"
+        disabled={!canPreview}
+        aria-label={uiText('{action} 모션으로 전환', { action: name })}
+        data-tip={canPreview ? uiText('{action} 모션으로 전환', { action: name }) : undefined}
+        onClick={() => preview && onPreview(action, preview)}
+        className="block h-12 w-12 shrink-0 rounded bg-surface-hover p-0 transition-[box-shadow,transform] enabled:cursor-pointer enabled:hover:ring-2 enabled:hover:ring-accent/60 enabled:active:scale-95 focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default"
+      >
+        {preview && <MewcatSprite strip={preview} action={action} duration={Number(value.duration) * 1000} playing={value.enabled && Number(value.duration) >= 0.05 && Number(value.duration) <= 60} />}
+      </button>
       <div className="min-w-0 flex-1 basis-[calc(100%-3.5rem)] sm:basis-0">
         <label className="flex items-center gap-1 text-sm font-medium text-ink"><input type="checkbox" className="h-4 w-4 accent-accent" checked={value.enabled} disabled={disabled || !optional} aria-label={uiText('{action} 활성화', { action: name })} onChange={event => onChange({ ...value, enabled: event.target.checked })} />{name}{!optional && <span className="text-xs text-ink-muted">{uiText('필수')}</span>}</label>
         <div className="truncate text-xs text-ink-muted" title={value.fileName}>{value.fileName || 'PNG · WebP'}</div>

@@ -12,7 +12,7 @@ import { LOCALES } from '../src/i18n-locales.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
 const require = createRequire(`${root}/package.json`)
-type Fixture = { setLocale: (locale: string) => void; setFixtureTheme: (id: string) => void; current: { receive: (message: object) => void }; prompts: string[]; actions: object[]; connections: number; runtime: string }
+type Fixture = { setLocale: (locale: string) => void; setFixtureTheme: (id: string) => void; notify: () => void; current: { receive: (message: object) => void }; prompts: string[]; actions: object[]; connections: number; runtime: string }
 
 test('Mewcat assistant supports translated connection, chat, IME, actions, replay and agent switching on desktop and mobile', { timeout: 60_000 }, async () => {
   const source = `
@@ -22,7 +22,9 @@ import React from '${require.resolve('react')}';
 import {createRoot} from '${require.resolve('react-dom/client')}';
 import {I18nProvider,useI18n} from '${root}/src/i18n.tsx';
 import {Mewcat} from '${root}/src/components/Mewcat.tsx';
+import {publishMewcatNotice} from '${root}/src/utils/mewcat-notifications.ts';
 import {applyThemePalette,THEME_PRESETS} from '${root}/src/utils/theme-color.ts';
+window.notify=()=>publishMewcatNotice({key:'assistant-hidden-notice',kind:'complete',level:'success',source:'Notice source'});
 window.setFixtureTheme=id=>applyThemePalette(THEME_PRESETS.find(theme=>theme.id===id).palette);
 window.actions=[];window.prompts=[];window.connections=0;
 const meta={sessionId:'assistant-session',busy:false,queued:[],canLoad:true,canList:false,turns:0};
@@ -63,12 +65,18 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await petFiles.route(page)
       await page.goto('http://assistant.test/')
       await page.locator('.mewcat-sprite').waitFor()
+      await page.evaluate(() => (globalThis as unknown as Fixture).notify())
       await page.locator('.mewcat').click({ position: { x: 24, y: 35 } })
       const popup = page.locator('.mewcat-notifications')
+      assert.equal(await popup.getByText('최근 알림', { exact: true }).count(), 0)
+      assert.equal(await popup.getByText('최근 알림이 없어요.', { exact: true }).count(), 0)
+      assert.equal(await popup.getByText('Notice source', { exact: true }).count(), 0)
       for (const locale of LOCALES) {
         await page.evaluate(locale => (globalThis as unknown as Fixture).setLocale(locale), locale)
         const c = mewcatAssistantMessages(locale)
         await popup.getByRole('button', { name: c['mewcat.assistant.connect'], exact: true }).waitFor()
+        assert.equal(await popup.getAttribute('aria-label'), c['mewcat.assistant.title'])
+        assert.equal(await popup.getByRole('heading', { name: c['mewcat.assistant.title'], exact: true }).count(), 1)
         assert.equal(await popup.getByText(c['mewcat.assistant.guide'], { exact: true }).count(), 1)
       }
       await page.evaluate(() => (globalThis as unknown as Fixture).setLocale('ko'))

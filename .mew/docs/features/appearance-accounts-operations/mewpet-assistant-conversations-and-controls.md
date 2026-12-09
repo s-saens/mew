@@ -15,20 +15,20 @@ description: "Contract for the Mewpet assistant's independent agent conversation
 
 ## Requirements
 
-- Ask questions and execute Mew features in the area between recent notifications and system resources in the Mewpet popup.
+- Clicking Mewpet opens a speech bubble showing only the Mewpet assistant (with Mewpet settings and close controls in the header), without displaying recent notifications.
 - Automatically inject Mew's built-in MCP into the selected agent without requiring the user to establish a separate MCP connection.
 - Apply the current language to the UI, instructions for subsequent AI responses, and new document creation.
 
 ### Scope
 
 - Provide runtime selection and authentication guidance, assistant-specific conversations, streaming responses, Stop, Clear Conversation History, and restoration.
-- Navigate notifications, conversations, input, and resources with a single scroll area for the entire popup. Clear Conversation History resets both the displayed history and the current conversation context.
+- Navigate conversations and input with a single scroll area for the entire popup. Clear Conversation History resets both the displayed history and the current conversation context.
 - Provide current context and product help, project creation and opening, Documents setup, file and panel opening, and request drafts for project work conversations.
-- Preserve existing notifications, resources, account permissions, and documents.
+- Preserve existing notifications (in the header menu and live toasts), resources, account permissions, and documents.
 
 ### Boundaries and limitations
 
-- Allow owner and manager accounts to create and open projects; Documents setup is owner-only. Accounts without agent permission cannot use the conversation area.
+- Allow owner and manager accounts to create and open projects; Documents setup is owner-only. Accounts without agent permission cannot open the Mewpet assistant popup.
 - Do not modify existing runtime MCP settings. Do not mark tool failures or disconnections as completed.
 - Deletion, deployment, app builds, and updates are outside the tool scope. The user sends project work drafts.
 - Session restoration and actual tool connections depend on ACP runtime support; verification with actual provider accounts is separate.
@@ -42,7 +42,7 @@ Decision: [ADR 0184](../../history/decisions/0184-mewcat-assistant-session-mcp.m
 
 ### Purpose and entry point
 
-Help novice developers and general users working on multiple projects ask questions and execute requested features without studying Mew settings. Clicking Mewpet displays a conversation area between the existing recent notifications and the system resources at the bottom. Accounts without agent permission can use only the existing notifications and resources. Resources follow the existing system permission.
+Help novice developers and general users working on multiple projects ask questions and execute requested features without studying Mew settings. Clicking Mewpet displays only the Mewpet assistant popup, while recent notifications remain in the header menu and system resources remain in the top bar. Accounts without agent permission do not open the popup when clicking Mewpet (the tap petting motion still plays).
 
 - The gear button at the top of the speech bubble closes the bubble and opens the **Mewpet** section in Settings directly. It immediately displays the section contents on mobile as well; if Settings is already open, it navigates to the Mewpet section in the same window. This is separate from the assistant's runtime selection gear.
 - When no runtime is selected: **Connect Agent** opens the runtime list in the agent panel. The user selects a runtime and completes any required installation and login. The selected runtime is also used for the assistant.
@@ -52,7 +52,7 @@ Help novice developers and general users working on multiple projects ask questi
 - Display the runtime selection list above the speech bubble so conversation content does not obstruct clicks or touches on options. Preserve the shared `SelectField` positioning, keyboard, touch, and closing behavior.
 - In gradient themes, display the popup background and speech bubble tail at 75% opacity, matching the hamburger menu, and apply a 6px backdrop blur to the body. Keep the inner conversation bubbles and input field solid, and do not blur text or icons. In solid-color themes, use the existing opaque background. Follow the [Popup theme contract](../../development/ui-foundations.md#theme-colors-and-derived-accents) for shared behavior.
 - The question input placeholder is “I want to build a note-taking app.” Send with the Send button or Enter; Shift+Enter inserts a line break, and Enter during IME composition does not send.
-- Stream responses in speech bubbles, and navigate recent notifications, conversations, input, and resources with a single scroll area for the entire popup. Do not give the notification list or conversation area separate height limits or scrolling. Follow new responses when the user is viewing the bottom, and preserve the scroll position while the user reads earlier history. Provide progress status, Stop, Approve/Reject, and reconnection after failure. Conversations and tasks persist when the popup is closed.
+- Stream responses in speech bubbles, and navigate conversations and input with a single scroll area for the entire popup. Do not give the conversation area a separate height limit or scrolling. Follow new responses when the user is viewing the bottom, and preserve the scroll position while the user reads earlier history. Provide progress status, Stop, Approve/Reject, and reconnection after failure. Conversations and tasks persist when the popup is closed.
 
 ### Conversation ownership and restoration
 

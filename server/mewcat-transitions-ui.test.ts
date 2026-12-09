@@ -56,12 +56,13 @@ import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {I18nProvider} from '${root}/src/i18n.tsx';
 import {Mewcat} from '${root}/src/components/Mewcat.tsx';
 import {setMewcatSize} from '${root}/src/utils/mewcat-size-preferences.ts';
-import {publishMewcatNotice} from '${root}/src/utils/mewcat-notifications.ts';
+import {publishMewcatNotice,useMewcatNotices} from '${root}/src/utils/mewcat-notifications.ts';
 Object.defineProperty(document,'fullscreenEnabled',{value:false});
 setMewcatSize(Number(new URLSearchParams(location.search).get('size')||48));
 window.requestAttention=()=>publishMewcatNotice({key:'jump-stop',kind:'memory',level:'warning',source:'95%',target:'system'});
 window.roamRandom=0.4; Math.random=()=>window.roamRandom;
-createRoot(document.getElementById('root')).render(<I18nProvider><Mewcat skin={new URLSearchParams(location.search).get('skin')||'capybara'}/></I18nProvider>);`
+function Fixture(){window.notices=useMewcatNotices();return <Mewcat skin={new URLSearchParams(location.search).get('skin')||'capybara'} assistant={{account:'transitions-test',enabled:true,runtime:null,projectRoot:null,onAction:async()=>{},onRuntimeChange:()=>{},onConnect:()=>{}}}/>}
+createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
   const bundle = await build({ input: 'virtual:transitions.tsx', write: false, platform: 'browser', output: { format: 'iife', codeSplitting: false }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{ name: 'fixture', resolveId(id) { if (id === 'virtual:transitions.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' }, load(id) { if (id === 'virtual:transitions.tsx') return source; if (id === 'virtual:style') return '' } }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
@@ -253,8 +254,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Mewcat skin={n
 
       const point = await grabPoint(cat)
       await page.touchscreen.tap(point.x, point.y)
-      const recent = page.locator('.mewcat-notifications')
-      assert.equal(await recent.getByText('95%', { exact: true }).count(), 1, 'roaming preserves the unread notice')
+      const bubble = page.locator('.mewcat-notifications')
+      await bubble.waitFor()
+      assert.equal(await bubble.getByText('95%', { exact: true }).count(), 0, 'the Mewpet bubble shows only the assistant and hides recent notices')
+      assert.equal(await page.evaluate('window.notices.some(notice => notice.source === "95%")'), true, 'roaming preserves the unread notice')
       await page.evaluate('window.roamRandom=0.95')
       await page.clock.runFor(4000)
       assert.equal(await cat.getAttribute('data-activity'), 'idle', 'the open bubble still pauses autonomous motion')
