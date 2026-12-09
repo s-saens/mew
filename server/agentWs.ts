@@ -5,7 +5,7 @@ import type { MewcatClientMessage, MewcatActionRequest } from '../shared/mewcat-
 import { validHistoryRequest, validHistoryDetailsRequest, type HistoryRequest, type HistoryPage, type HistoryPosition, type HistoryPreview, type HistoryDetailsRequest } from '../shared/agent-history.ts'
 import { agentDisplayMessage } from '../shared/agent-display.ts'
 import { validAgentConnectionProbeId, type AgentConnectionPing, type AgentConnectionPong, type AgentConnectionReady } from '../shared/agent-connection.ts'
-import { attachmentPrompt, type AgentAttachmentInput } from '../shared/agent-attachment.ts'
+import { AGENT_IMAGE_MIME_TYPES, MAX_AGENT_IMAGE_BYTES, attachmentPrompt, isUploadedAttachmentPath, type AgentAttachmentInput } from '../shared/agent-attachment.ts'
 import { validAgentReply, type AgentReplyReference } from '../shared/agent-reply.ts'
 import { watchSocketAccess } from './access-socket.ts'
 import { webSocketOriginAllowed } from './websocket-origin.ts'
@@ -67,8 +67,7 @@ type ClientMessage = MewcatClientMessage
 
 type AgentImage = { data: string; mimeType: string }
 
-const IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
-const MAX_AGENT_IMAGE_DATA_CHARS = Math.ceil(10 * 1024 * 1024 * 4 / 3)
+const MAX_AGENT_IMAGE_DATA_CHARS = Math.ceil(MAX_AGENT_IMAGE_BYTES * 4 / 3)
 const MAX_AGENT_IMAGE_TOTAL_CHARS = Math.ceil(20 * 1024 * 1024 * 4 / 3)
 
 function validImages(value: unknown): AgentImage[] {
@@ -77,7 +76,7 @@ function validImages(value: unknown): AgentImage[] {
     typeof image?.data === 'string'
     && image.data.length <= MAX_AGENT_IMAGE_DATA_CHARS
     && typeof image?.mimeType === 'string'
-    && IMAGE_MIME_TYPES.has(image.mimeType),
+    && AGENT_IMAGE_MIME_TYPES.has(image.mimeType),
   )
   return images.reduce((total, image) => total + image.data.length, 0) <= MAX_AGENT_IMAGE_TOTAL_CHARS ? images : []
 }
@@ -86,20 +85,20 @@ function validImageRefs(value: unknown): AgentImageRef[] {
   if (!Array.isArray(value)) return []
   return value.filter((image): image is AgentImageRef =>
     typeof image?.path === 'string'
-    && /^\.mew\/(?:assets|files)\//.test(image.path)
+    && isUploadedAttachmentPath(image.path)
     && typeof image?.mimeType === 'string'
-    && IMAGE_MIME_TYPES.has(image.mimeType),
+    && AGENT_IMAGE_MIME_TYPES.has(image.mimeType),
   )
 }
 
-function validAttachments(value: unknown, runtime: string): AgentAttachmentInput[] | undefined {
+function validAttachments(value: unknown): AgentAttachmentInput[] | undefined {
   if (!Array.isArray(value)) return undefined
   const files: AgentAttachmentInput[] = value.filter(file =>
     typeof file?.project === 'string' && typeof file?.path === 'string'
-    && /^\.mew\/(?:assets|files)\//.test(file.path) && typeof file?.mimeType === 'string',
+    && isUploadedAttachmentPath(file.path) && typeof file?.mimeType === 'string',
   ).map(file => ({
     project: file.project, path: file.path, mimeType: file.mimeType,
-    image: runtime === 'codex' ? validImages([file.image])[0] : undefined,
+    image: validImages([file.image])[0],
   }))
   if (validImages(files.flatMap(file => file.image ? [file.image] : [])).length !== files.filter(file => file.image).length) {
     throw new Error('첨부 사진의 전체 크기가 제한을 초과했습니다')
@@ -302,12 +301,12 @@ async function handleConnection(
       else if (msg.type === 'prompt') {
         const prompt = rolePending ? `${preset.role}\n\n---\n\n${msg.text}` : msg.text
         rolePending = false
-        // Codex ACP는 이미지 블록을 지원한다. 다른 런타임에는 파일 경로 참조만 보낸다.
-        const images = runtime === 'codex' ? validImages(msg.images) : []
+        // 실제 전송 블록(image/audio/resource_link)은 AgentSession이 런타임의 ACP promptCapabilities에 맞춰 고른다.
+        const images = validImages(msg.images)
         const imageRefs = validImageRefs(msg.imageRefs)
         // 첨부 경로는 에이전트가 읽게 하되, 대화 창에는 사용자가 쓴 프롬프트만 남긴다.
         const displayText = typeof msg.displayText === 'string' ? msg.displayText : msg.text
-        const attachments = validAttachments(msg.attachments, runtime)?.map(({ project, path, mimeType }) => ({ project, path, mimeType }))
+        const attachments = validAttachments(msg.attachments)?.map(({ project, path, mimeType }) => ({ project, path, mimeType }))
         const reply = validAgentReply(msg.reply)
         const settings = validSettings(msg.settings)
         const skipMewInstructions = runtime === 'antigravity' && settings?.disableMewInstructions === true
@@ -333,7 +332,7 @@ async function handleConnection(
       else if (msg.type === 'begin_edit_queued') live.send({ type: 'begin_edit_queued', index: msg.index, expect: msg.expect })
       else if (msg.type === 'cancel_edit_queued') live.send({ type: 'cancel_edit_queued', index: msg.index, expect: msg.expect })
       else if (msg.type === 'edit_queued') {
-        const attachments = validAttachments(msg.attachments, runtime)
+        const attachments = validAttachments(msg.attachments)
         const settings = validSettings(msg.settings)
         const skipMewInstructions = runtime === 'antigravity' && settings?.disableMewInstructions === true
         const rawPrompt = attachments ? attachmentPrompt(msg.text, attachments) : msg.text

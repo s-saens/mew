@@ -1,0 +1,1243 @@
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
+import {
+  Check,
+  Eye,
+  MediaImage,
+  MusicDoubleNote,
+  Pause,
+  Play,
+  SoundHigh,
+  SoundOff,
+  Undo,
+  VideoCamera,
+  Xmark,
+} from 'iconoir-react'
+import { DialogFrame, HoverTipLayer, LoadingIndicator } from '@mew/ui'
+import { uiText } from '@mew/ui/i18n-core'
+import { useUiLocale } from '@mew/ui/i18n'
+import {
+  IMAGE_SCALE_MIN,
+  QUALITY_MAX,
+  QUALITY_MIN,
+  VIDEO_FPS_OPTIONS,
+  VIDEO_SCALE_MIN,
+  audioBitrateForQuality,
+  clampPercent,
+  clampTrimRange,
+  createAudioPresetSettings,
+  createImagePresetSettings,
+  createVideoPresetSettings,
+  estimateAudioOutputBytes,
+  estimateVideoOutputBytes,
+  formatMediaBytes,
+  formatMediaDuration,
+  isOpusAudioEncoderSupported,
+  isTrimModified,
+  prepMediaKind,
+  probeMediaFile,
+  processAgentAudio,
+  processAgentImage,
+  processAgentVideo,
+  reductionPercent,
+  scaledDimensions,
+  wavSampleRateForQuality,
+  type AudioPrepSettings,
+  type ImagePrepSettings,
+  type MediaPrepSettings,
+  type MediaProbeInfo,
+  type PrepMediaKind,
+  type ProcessedMediaResult,
+  type VideoPrepSettings,
+} from '../utils/agent-media-compress'
+
+export interface AgentMediaPrepDialogProps {
+  files: File[]
+  onConfirm: (files: File[]) => void
+  onCancel: () => void
+}
+
+interface MediaBatchEntry {
+  id: string
+  order: number
+  file: File
+  kind: PrepMediaKind | null
+}
+
+interface MediaPrepItemState {
+  id: string
+  order: number
+  file: File
+  kind: PrepMediaKind
+  sourceUrl: string
+  probe: MediaProbeInfo | null
+  probing: boolean
+  settings: MediaPrepSettings
+  imagePreview: (ProcessedMediaResult & { url: string | null }) | null
+  imageComputing: boolean
+}
+
+type PresetChoice = 'optimal' | 'compact' | 'high' | 'original'
+
+function initialSettingsForKind(kind: PrepMediaKind, animatedOrVector = false): MediaPrepSettings {
+  if (kind === 'image') return createImagePresetSettings(animatedOrVector ? 'original' : 'optimal', 0, 0)
+  if (kind === 'video') return createVideoPresetSettings('optimal', 0, 0, 0)
+  return createAudioPresetSettings('optimal', 0)
+}
+
+function MediaKindGlyph({ kind, size = 14 }: { kind: PrepMediaKind; size?: number }) {
+  if (kind === 'image') return <MediaImage width={size} height={size} aria-hidden="true" />
+  if (kind === 'video') return <VideoCamera width={size} height={size} aria-hidden="true" />
+  return <MusicDoubleNote width={size} height={size} aria-hidden="true" />
+}
+
+interface TrimBarProps {
+  duration: number
+  trimStart: number
+  trimEnd: number
+  currentTime: number
+  playing: boolean
+  waveform: number[] | null
+  disabled?: boolean
+  onTogglePlay: () => void
+  onSeek: (time: number) => void
+  onChange: (nextStart: number, nextEnd: number) => void
+  onReset: () => void
+}
+
+function MediaTrimBar({
+  duration,
+  trimStart,
+  trimEnd,
+  currentTime,
+  playing,
+  waveform,
+  disabled,
+  onTogglePlay,
+  onSeek,
+  onChange,
+  onReset,
+}: TrimBarProps) {
+  const trackRef = useRef<HTMLDivElement>(null)
+  const [dragging, setDragging] = useState<'start' | 'end' | 'seek' | null>(null)
+  const modified = isTrimModified(trimStart, trimEnd, duration)
+  const span = Math.max(0, trimEnd - trimStart)
+  const startPct = duration > 0 ? (trimStart / duration) * 100 : 0
+  const endPct = duration > 0 ? (trimEnd / duration) * 100 : 100
+  const playPct = duration > 0 ? Math.max(0, Math.min(100, (currentTime / duration) * 100)) : 0
+
+  const timeFromClientX = useCallback((clientX: number) => {
+    const rect = trackRef.current?.getBoundingClientRect()
+    if (!rect || rect.width <= 0 || duration <= 0) return 0
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width))
+    return Math.round(ratio * duration * 100) / 100
+  }, [duration])
+
+  const applyHandle = useCallback((role: 'start' | 'end' | 'seek', time: number) => {
+    if (role === 'start') {
+      const clamped = clampTrimRange(Math.min(time, trimEnd - 0.2), trimEnd, duration)
+      onChange(clamped.trimStart, clamped.trimEnd)
+      onSeek(clamped.trimStart)
+    } else if (role === 'end') {
+      const clamped = clampTrimRange(trimStart, Math.max(time, trimStart + 0.2), duration)
+      onChange(clamped.trimStart, clamped.trimEnd)
+      onSeek(clamped.trimEnd)
+    } else {
+      onSeek(Math.max(trimStart, Math.min(trimEnd, time)))
+    }
+  }, [duration, onChange, onSeek, trimEnd, trimStart])
+
+  const handlePointerDown = (role: 'start' | 'end' | 'seek') => (event: ReactPointerEvent<HTMLElement>) => {
+    if (disabled || duration <= 0) return
+    event.stopPropagation()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    setDragging(role)
+    applyHandle(role, timeFromClientX(event.clientX))
+  }
+
+  const handlePointerMove = (role: 'start' | 'end' | 'seek') => (event: ReactPointerEvent<HTMLElement>) => {
+    if (dragging !== role) return
+    applyHandle(role, timeFromClientX(event.clientX))
+  }
+
+  const handlePointerUp = (role: 'start' | 'end' | 'seek') => (event: ReactPointerEvent<HTMLElement>) => {
+    if (dragging !== role) return
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+    setDragging(null)
+  }
+
+  const handleKeyDown = (role: 'start' | 'end') => (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (disabled || duration <= 0) return
+    const step = event.shiftKey ? 0.1 : 0.5
+    let next: number | null = null
+    if (event.key === 'ArrowLeft') next = (role === 'start' ? trimStart : trimEnd) - step
+    else if (event.key === 'ArrowRight') next = (role === 'start' ? trimStart : trimEnd) + step
+    else if (event.key === 'Home') next = role === 'start' ? 0 : trimStart + 0.2
+    else if (event.key === 'End') next = role === 'start' ? trimEnd - 0.2 : duration
+    if (next === null) return
+    event.preventDefault()
+    applyHandle(role, next)
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5 rounded-lg border border-edge bg-surface-raised/80 px-2.5 py-2">
+      <div className="flex items-center justify-between gap-2 text-[11px] text-ink-muted">
+        <div className="flex items-center gap-1.5 font-medium text-ink">
+          <span>{uiText('구간 자르기')}</span>
+          <span className="tabular-nums text-ink-secondary">
+            {formatMediaDuration(trimStart)} – {formatMediaDuration(trimEnd)} ({formatMediaDuration(span)})
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onReset}
+          disabled={disabled || !modified}
+          aria-label={uiText('구간 초기화')}
+          data-tip={uiText('구간 초기화')}
+          className="flex h-6 w-6 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-35"
+        >
+          <Undo width={13} height={13} aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onTogglePlay}
+          disabled={disabled || duration <= 0}
+          aria-label={playing ? uiText('일시정지') : uiText('선택 구간 재생')}
+          data-tip={playing ? uiText('일시정지') : uiText('선택 구간 재생')}
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-edge-strong bg-surface text-ink transition-colors hover:bg-surface-hover disabled:opacity-40"
+        >
+          {playing
+            ? <Pause width={14} height={14} aria-hidden="true" />
+            : <Play width={14} height={14} aria-hidden="true" />}
+        </button>
+
+        <div
+          ref={trackRef}
+          onPointerDown={handlePointerDown('seek')}
+          onPointerMove={handlePointerMove('seek')}
+          onPointerUp={handlePointerUp('seek')}
+          onPointerCancel={handlePointerUp('seek')}
+          className={`relative flex-1 select-none touch-none overflow-visible rounded-md border border-edge-strong bg-surface-deep/70 ${waveform ? 'h-10' : 'h-7'}`}
+        >
+          {waveform && waveform.length > 0 && (
+            <div className="pointer-events-none absolute inset-x-1 inset-y-1 flex items-center gap-[1.5px]">
+              {waveform.map((peak, idx) => {
+                const posPct = ((idx + 0.5) / waveform.length) * 100
+                const inRange = posPct >= startPct && posPct <= endPct
+                return (
+                  <span
+                    key={idx}
+                    className={`flex-1 rounded-full ${inRange ? 'bg-accent/80' : 'bg-ink-muted/30'}`}
+                    style={{ height: `${Math.max(12, Math.round(peak * 100))}%` }}
+                  />
+                )
+              })}
+            </div>
+          )}
+
+          {/* Dimmed excluded edges */}
+          <div
+            className="pointer-events-none absolute inset-y-0 left-0 rounded-l-md bg-black/35"
+            style={{ width: `${startPct}%` }}
+          />
+          <div
+            className="pointer-events-none absolute inset-y-0 right-0 rounded-r-md bg-black/35"
+            style={{ width: `${Math.max(0, 100 - endPct)}%` }}
+          />
+
+          {/* Selected range highlight border */}
+          <div
+            className="pointer-events-none absolute inset-y-0 border-y-2 border-accent bg-accent/10"
+            style={{ left: `${startPct}%`, width: `${Math.max(0, endPct - startPct)}%` }}
+          />
+
+          {/* Playhead */}
+          {duration > 0 && (
+            <div
+              className="pointer-events-none absolute inset-y-0 w-0.5 bg-ink-bright"
+              style={{ left: `${playPct}%` }}
+            />
+          )}
+
+          {/* Start handle */}
+          <div
+            role="slider"
+            tabIndex={disabled ? -1 : 0}
+            aria-label={uiText('시작 지점')}
+            aria-valuemin={0}
+            aria-valuemax={Math.round(Math.max(0, trimEnd - 0.2) * 100) / 100}
+            aria-valuenow={trimStart}
+            aria-valuetext={formatMediaDuration(trimStart)}
+            onPointerDown={handlePointerDown('start')}
+            onPointerMove={handlePointerMove('start')}
+            onPointerUp={handlePointerUp('start')}
+            onPointerCancel={handlePointerUp('start')}
+            onKeyDown={handleKeyDown('start')}
+            style={{ left: `${startPct}%` }}
+            className="absolute inset-y-0 -ml-2.5 flex w-5 cursor-ew-resize items-center justify-center focus:outline-none"
+          >
+            <span className="h-full w-2 rounded-l-sm bg-accent shadow-sm ring-1 ring-black/25" />
+          </div>
+
+          {/* End handle */}
+          <div
+            role="slider"
+            tabIndex={disabled ? -1 : 0}
+            aria-label={uiText('끝 지점')}
+            aria-valuemin={Math.round(Math.min(duration, trimStart + 0.2) * 100) / 100}
+            aria-valuemax={Math.round(duration * 100) / 100}
+            aria-valuenow={trimEnd}
+            aria-valuetext={formatMediaDuration(trimEnd)}
+            onPointerDown={handlePointerDown('end')}
+            onPointerMove={handlePointerMove('end')}
+            onPointerUp={handlePointerUp('end')}
+            onPointerCancel={handlePointerUp('end')}
+            onKeyDown={handleKeyDown('end')}
+            style={{ left: `${endPct}%` }}
+            className="absolute inset-y-0 -ml-2.5 flex w-5 cursor-ew-resize items-center justify-center focus:outline-none"
+          >
+            <span className="h-full w-2 rounded-r-sm bg-accent shadow-sm ring-1 ring-black/25" />
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaPrepDialogProps) {
+  useUiLocale()
+  const titleId = useId()
+
+  const initialEntries = useMemo<MediaBatchEntry[]>(() => files.map((file, index) => ({
+    id: `media-${index}`,
+    order: index,
+    file,
+    kind: prepMediaKind(file),
+  })), [files])
+
+  const nonMediaEntries = useMemo(() => initialEntries.filter(entry => entry.kind === null), [initialEntries])
+
+  const [items, setItems] = useState<MediaPrepItemState[]>(() => initialEntries
+    .filter((entry): entry is MediaBatchEntry & { kind: PrepMediaKind } => entry.kind !== null)
+    .map(entry => ({
+      id: entry.id,
+      order: entry.order,
+      file: entry.file,
+      kind: entry.kind,
+      sourceUrl: URL.createObjectURL(entry.file),
+      probe: null,
+      probing: true,
+      settings: initialSettingsForKind(entry.kind),
+      imagePreview: null,
+      imageComputing: false,
+    })))
+
+  const [activeId, setActiveId] = useState<string>(() => items[0]?.id ?? '')
+  const [opusSupported, setOpusSupported] = useState(true)
+  const [comparingOriginal, setComparingOriginal] = useState(false)
+  const [processing, setProcessing] = useState(false)
+  const [progressPercent, setProgressPercent] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  const [currentTime, setCurrentTime] = useState(0)
+
+  const mediaElRef = useRef<HTMLVideoElement | HTMLAudioElement | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
+  const itemsRef = useRef(items)
+  itemsRef.current = items
+
+  // Revoke object URLs on unmount
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort()
+      for (const item of itemsRef.current) {
+        URL.revokeObjectURL(item.sourceUrl)
+        if (item.imagePreview?.url) URL.revokeObjectURL(item.imagePreview.url)
+      }
+    }
+  }, [])
+
+  // Probe Opus support + all media files on mount
+  useEffect(() => {
+    let cancelled = false
+    void isOpusAudioEncoderSupported().then(supported => {
+      if (!cancelled) setOpusSupported(supported)
+    })
+    for (const item of itemsRef.current) {
+      void probeMediaFile(item.file).then(probe => {
+        if (cancelled) return
+        setItems(current => current.map(entry => {
+          if (entry.id !== item.id) return entry
+          let nextSettings: MediaPrepSettings
+          if (entry.kind === 'image') {
+            nextSettings = createImagePresetSettings(probe.animatedOrVector ? 'original' : 'optimal', probe.width, probe.height)
+          } else if (entry.kind === 'video') {
+            nextSettings = createVideoPresetSettings('optimal', probe.width, probe.height, probe.duration)
+          } else {
+            nextSettings = createAudioPresetSettings('optimal', probe.duration)
+          }
+          return { ...entry, probe, probing: false, settings: nextSettings }
+        }))
+      })
+    }
+    return () => { cancelled = true }
+  }, [])
+
+  const activeIndex = useMemo(() => {
+    const idx = items.findIndex(item => item.id === activeId)
+    return idx >= 0 ? idx : 0
+  }, [activeId, items])
+
+  const activeItem = items[activeIndex] ?? null
+
+  // Reset playback state when switching items
+  useEffect(() => {
+    setComparingOriginal(false)
+    setPlaying(false)
+    if (activeItem && (activeItem.kind === 'video' || activeItem.kind === 'audio')) {
+      const s = activeItem.settings as VideoPrepSettings | AudioPrepSettings
+      setCurrentTime(s.trimStart)
+    } else {
+      setCurrentTime(0)
+    }
+  }, [activeItem?.id])
+
+  // Live image compression preview for active image (debounced for smooth sliders)
+  const activeImageSettingsKey = activeItem?.kind === 'image' && !activeItem.probing
+    ? `${activeItem.id}:${activeItem.settings.preset}:${(activeItem.settings as ImagePrepSettings).scalePercent}:${(activeItem.settings as ImagePrepSettings).quality}`
+    : null
+
+  useEffect(() => {
+    if (!activeImageSettingsKey || !activeItem || activeItem.kind !== 'image') return
+    if (!activeItem.probe?.decodable) return
+    let cancelled = false
+    const targetId = activeItem.id
+    const targetFile = activeItem.file
+    const targetSettings = activeItem.settings as ImagePrepSettings
+
+    setItems(current => current.map(entry => entry.id === targetId ? { ...entry, imageComputing: true } : entry))
+    const timer = setTimeout(() => {
+      void processAgentImage(targetFile, targetSettings).then(result => {
+        if (cancelled) return
+        const nextUrl = result.keptOriginal ? null : URL.createObjectURL(result.file)
+        setItems(current => current.map(entry => {
+          if (entry.id !== targetId) return entry
+          if (entry.imagePreview?.url) URL.revokeObjectURL(entry.imagePreview.url)
+          return {
+            ...entry,
+            imageComputing: false,
+            imagePreview: { ...result, url: nextUrl },
+          }
+        }))
+      }).catch(() => {
+        if (cancelled) return
+        setItems(current => current.map(entry => entry.id === targetId ? { ...entry, imageComputing: false } : entry))
+      })
+    }, 60)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [activeImageSettingsKey])
+
+  // Precompute non-active raster images once probed so total size readout is accurate
+  const pendingBackgroundImageIds = useMemo(() => items
+    .filter(item => item.kind === 'image' && !item.probing && item.probe?.decodable && !item.imagePreview && !item.imageComputing && item.id !== activeItem?.id)
+    .map(item => item.id)
+    .join(','), [activeItem?.id, items])
+
+  useEffect(() => {
+    if (!pendingBackgroundImageIds) return
+    let cancelled = false
+    const ids = pendingBackgroundImageIds.split(',').filter(Boolean)
+    for (const id of ids) {
+      const target = itemsRef.current.find(entry => entry.id === id)
+      if (!target || target.kind !== 'image') continue
+      void processAgentImage(target.file, target.settings as ImagePrepSettings).then(result => {
+        if (cancelled) return
+        const nextUrl = result.keptOriginal ? null : URL.createObjectURL(result.file)
+        setItems(current => current.map(entry => {
+          if (entry.id !== id) return entry
+          if (entry.imagePreview?.url) URL.revokeObjectURL(entry.imagePreview.url)
+          return { ...entry, imagePreview: { ...result, url: nextUrl } }
+        }))
+      }).catch(() => {})
+    }
+    return () => { cancelled = true }
+  }, [pendingBackgroundImageIds])
+
+  const updateActiveSettings = useCallback((updater: (current: MediaPrepItemState) => MediaPrepSettings) => {
+    if (!activeItem) return
+    const targetId = activeItem.id
+    setItems(current => current.map(entry => entry.id === targetId ? { ...entry, settings: updater(entry) } : entry))
+  }, [activeItem])
+
+  const applyPreset = (preset: PresetChoice) => {
+    updateActiveSettings(item => {
+      const probe = item.probe
+      if (item.kind === 'image') {
+        return createImagePresetSettings(preset, probe?.width ?? 0, probe?.height ?? 0)
+      }
+      if (item.kind === 'video') {
+        const prev = item.settings as VideoPrepSettings
+        return createVideoPresetSettings(preset, probe?.width ?? 0, probe?.height ?? 0, probe?.duration ?? 0, prev)
+      }
+      const prev = item.settings as AudioPrepSettings
+      return createAudioPresetSettings(preset, probe?.duration ?? 0, prev)
+    })
+  }
+
+  const applyToAllSameKind = () => {
+    if (!activeItem) return
+    const sourceKind = activeItem.kind
+    const sourceSettings = activeItem.settings
+    setItems(current => current.map(entry => {
+      if (entry.kind !== sourceKind || entry.id === activeItem.id) return entry
+      const probe = entry.probe
+      if (sourceKind === 'image') {
+        const s = sourceSettings as ImagePrepSettings
+        const next = s.preset !== 'custom'
+          ? createImagePresetSettings(s.preset, probe?.width ?? 0, probe?.height ?? 0)
+          : { ...s }
+        if (entry.imagePreview?.url) URL.revokeObjectURL(entry.imagePreview.url)
+        return { ...entry, settings: next, imagePreview: null }
+      }
+      if (sourceKind === 'video') {
+        const s = sourceSettings as VideoPrepSettings
+        const prev = entry.settings as VideoPrepSettings
+        const next = s.preset !== 'custom'
+          ? createVideoPresetSettings(s.preset, probe?.width ?? 0, probe?.height ?? 0, probe?.duration ?? 0, {
+              mute: s.mute,
+              trimStart: prev.trimStart,
+              trimEnd: prev.trimEnd,
+            })
+          : { ...prev, preset: 'custom' as const, scalePercent: s.scalePercent, quality: s.quality, fps: s.fps, mute: s.mute }
+        return { ...entry, settings: next }
+      }
+      const s = sourceSettings as AudioPrepSettings
+      const prev = entry.settings as AudioPrepSettings
+      const next = s.preset !== 'custom'
+        ? createAudioPresetSettings(s.preset, probe?.duration ?? 0, { trimStart: prev.trimStart, trimEnd: prev.trimEnd })
+        : { ...prev, preset: 'custom' as const, quality: s.quality }
+      return { ...entry, settings: next }
+    }))
+  }
+
+  const removeItem = (id: string) => {
+    if (processing) return
+    const target = items.find(item => item.id === id)
+    if (target) {
+      URL.revokeObjectURL(target.sourceUrl)
+      if (target.imagePreview?.url) URL.revokeObjectURL(target.imagePreview.url)
+    }
+    const next = items.filter(item => item.id !== id)
+    if (next.length === 0) {
+      if (nonMediaEntries.length > 0) onConfirm(nonMediaEntries.map(entry => entry.file))
+      else onCancel()
+      return
+    }
+    setItems(next)
+    if (activeId === id) setActiveId(next[0].id)
+  }
+
+  const seekActiveMedia = useCallback((timeSec: number) => {
+    const el = mediaElRef.current
+    if (el) el.currentTime = timeSec
+    setCurrentTime(timeSec)
+  }, [])
+
+  const togglePlayback = useCallback(() => {
+    const el = mediaElRef.current
+    if (!el || !activeItem || (activeItem.kind !== 'video' && activeItem.kind !== 'audio')) return
+    const settings = activeItem.settings as VideoPrepSettings | AudioPrepSettings
+    if (!el.paused) {
+      el.pause()
+      setPlaying(false)
+      return
+    }
+    if (el.currentTime < settings.trimStart || el.currentTime >= settings.trimEnd - 0.05) {
+      el.currentTime = settings.trimStart
+      setCurrentTime(settings.trimStart)
+    }
+    void el.play().then(() => setPlaying(true)).catch(() => setPlaying(false))
+  }, [activeItem])
+
+  const handleMediaTimeUpdate = () => {
+    const el = mediaElRef.current
+    if (!el || !activeItem || (activeItem.kind !== 'video' && activeItem.kind !== 'audio')) return
+    const settings = activeItem.settings as VideoPrepSettings | AudioPrepSettings
+    setCurrentTime(el.currentTime)
+    if (!el.paused && settings.trimEnd > 0 && el.currentTime >= settings.trimEnd) {
+      el.pause()
+      el.currentTime = settings.trimStart
+      setCurrentTime(settings.trimStart)
+      setPlaying(false)
+    }
+  }
+
+  const handleConfirm = async () => {
+    if (processing) return
+    const controller = new AbortController()
+    abortRef.current = controller
+    setProcessing(true)
+    setProgressPercent(0)
+    try {
+      const resultsByOrder = new Map<number, File>()
+      for (const nonMedia of nonMediaEntries) resultsByOrder.set(nonMedia.order, nonMedia.file)
+
+      const total = items.length
+      for (let i = 0; i < total; i++) {
+        if (controller.signal.aborted) return
+        const item = items[i]
+        const base = i / total
+        const weight = 1 / total
+        const report = (ratio: number) => {
+          setProgressPercent(Math.min(99, Math.round((base + ratio * weight) * 100)))
+        }
+        if (item.kind === 'image') {
+          if (item.imagePreview && !item.imageComputing) {
+            resultsByOrder.set(item.order, item.imagePreview.file)
+          } else {
+            const processed = await processAgentImage(item.file, item.settings as ImagePrepSettings)
+            resultsByOrder.set(item.order, processed.file)
+          }
+          report(1)
+        } else if (item.kind === 'video') {
+          const probe = item.probe ?? await probeMediaFile(item.file)
+          const processed = await processAgentVideo(item.file, probe, item.settings as VideoPrepSettings, {
+            onProgress: report,
+            signal: controller.signal,
+          })
+          resultsByOrder.set(item.order, processed.file)
+        } else {
+          const processed = await processAgentAudio(item.file, item.settings as AudioPrepSettings, {
+            onProgress: report,
+            signal: controller.signal,
+          })
+          resultsByOrder.set(item.order, processed.file)
+        }
+      }
+      if (controller.signal.aborted) return
+      setProgressPercent(100)
+      const ordered = [...resultsByOrder.entries()].sort((a, b) => a[0] - b[0]).map(([, file]) => file)
+      onConfirm(ordered)
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setProcessing(false)
+        setProgressPercent(0)
+        return
+      }
+      setProcessing(false)
+      setProgressPercent(0)
+    } finally {
+      abortRef.current = null
+    }
+  }
+
+  const handleCancelOrAbort = () => {
+    if (processing) {
+      abortRef.current?.abort()
+      setProcessing(false)
+      setProgressPercent(0)
+      return
+    }
+    onCancel()
+  }
+
+  const sameKindCount = activeItem ? items.filter(item => item.kind === activeItem.kind).length : 0
+
+  const estimateForItem = useCallback((item: MediaPrepItemState): { bytes: number; exact: boolean } => {
+    if (item.kind === 'image') {
+      if (item.imagePreview) return { bytes: item.imagePreview.file.size, exact: true }
+      return { bytes: item.file.size, exact: item.settings.preset === 'original' }
+    }
+    if (item.kind === 'video') {
+      const probe = item.probe ?? { width: 0, height: 0, duration: 0, decodable: false }
+      const s = item.settings as VideoPrepSettings
+      const exact = s.preset === 'original' && !isTrimModified(s.trimStart, s.trimEnd, probe.duration) && !s.mute
+      return { bytes: estimateVideoOutputBytes(item.file.size, probe, s), exact }
+    }
+    const probe = item.probe ?? { duration: 0, decodable: false }
+    const s = item.settings as AudioPrepSettings
+    const exact = s.preset === 'original' && !isTrimModified(s.trimStart, s.trimEnd, probe.duration)
+    return { bytes: estimateAudioOutputBytes(item.file.size, probe, s, opusSupported), exact }
+  }, [opusSupported])
+
+  const totals = useMemo(() => {
+    let original = 0
+    let target = 0
+    let allExact = true
+    for (const item of items) {
+      original += item.file.size
+      const est = estimateForItem(item)
+      target += est.bytes
+      if (!est.exact) allExact = false
+    }
+    return { original, target, allExact, delta: reductionPercent(original, target) }
+  }, [estimateForItem, items])
+
+  if (!activeItem) return null
+
+  const activeEstimate = estimateForItem(activeItem)
+  const activeDelta = reductionPercent(activeItem.file.size, activeEstimate.bytes)
+  const activeProbe = activeItem.probe
+  const totalAttachCount = items.length + nonMediaEntries.length
+
+  const activeSummaryText = (() => {
+    if (activeItem.kind === 'image') {
+      const s = activeItem.settings as ImagePrepSettings
+      const origDims = activeProbe?.decodable ? `${activeProbe.width}×${activeProbe.height} · ` : ''
+      const outDims = activeProbe?.decodable
+        ? (() => {
+            if (activeItem.imagePreview?.keptOriginal) return `${activeProbe.width}×${activeProbe.height} · `
+            const d = scaledDimensions(activeProbe.width, activeProbe.height, s.scalePercent, false)
+            return `${d.width}×${d.height} · `
+          })()
+        : ''
+      const origLabel = `${origDims}${formatMediaBytes(activeItem.file.size)}`
+      const nextLabel = `${outDims}${formatMediaBytes(activeEstimate.bytes)}`
+      const pct = activeDelta < 0 ? ` (${activeDelta}%)` : ''
+      return `${origLabel} → ${nextLabel}${pct}`
+    }
+    if (activeItem.kind === 'video') {
+      const s = activeItem.settings as VideoPrepSettings
+      const origDims = activeProbe?.decodable && activeProbe.width > 0 ? `${activeProbe.width}×${activeProbe.height} · ` : ''
+      const outDims = activeProbe?.decodable && activeProbe.width > 0
+        ? (() => {
+            const d = scaledDimensions(activeProbe.width, activeProbe.height, s.scalePercent, true)
+            return `${d.width}×${d.height} · `
+          })()
+        : ''
+      const nextBytes = activeEstimate.exact
+        ? formatMediaBytes(activeEstimate.bytes)
+        : uiText('예상 {p0}', { p0: formatMediaBytes(activeEstimate.bytes) })
+      const pct = activeDelta < 0 ? ` (${activeDelta}%)` : ''
+      return `${origDims}${formatMediaBytes(activeItem.file.size)} → ${outDims}${nextBytes}${pct}`
+    }
+    const nextBytes = activeEstimate.exact
+      ? formatMediaBytes(activeEstimate.bytes)
+      : uiText('예상 {p0}', { p0: formatMediaBytes(activeEstimate.bytes) })
+    const pct = activeDelta < 0 ? ` (${activeDelta}%)` : ''
+    return `${formatMediaBytes(activeItem.file.size)} → ${nextBytes}${pct}`
+  })()
+
+  const imagePreviewSrc = activeItem.kind === 'image'
+    ? (comparingOriginal ? activeItem.sourceUrl : (activeItem.imagePreview?.url ?? activeItem.sourceUrl))
+    : ''
+
+  const presets: { id: PresetChoice; label: string }[] = [
+    { id: 'optimal', label: uiText('에이전트 최적') },
+    { id: 'compact', label: uiText('최대 압축') },
+    { id: 'high', label: activeItem.kind === 'audio' ? uiText('고음질') : uiText('고화질') },
+    { id: 'original', label: uiText('원본') },
+  ]
+
+  return (
+    <DialogFrame
+      labelledBy={titleId}
+      busy={processing}
+      onClose={handleCancelOrAbort}
+      overlayClassName="p-2 sm:p-4"
+      className="flex max-h-[94dvh] max-w-2xl flex-col text-ink"
+    >
+      <HoverTipLayer
+        data-media-prep-dialog
+        onKeyDown={event => {
+          if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !processing) {
+            event.preventDefault()
+            void handleConfirm()
+          }
+        }}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        {/* Compact Header */}
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-edge px-3 py-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-surface-raised text-ink-secondary">
+              <MediaKindGlyph kind={activeItem.kind} size={14} />
+            </span>
+            <h2 id={titleId} className="truncate text-[13px] font-semibold text-ink-bright">
+              {activeItem.file.name || uiText('미디어 첨부')}
+            </h2>
+            {items.length > 1 && (
+              <span className="shrink-0 rounded-full bg-surface-raised px-1.5 py-0.5 text-[11px] tabular-nums text-ink-secondary">
+                {activeIndex + 1}/{items.length}
+              </span>
+            )}
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            {activeItem.kind === 'image' && activeItem.imagePreview && !activeItem.imagePreview.keptOriginal && (
+              <button
+                type="button"
+                onPointerDown={() => setComparingOriginal(true)}
+                onPointerUp={() => setComparingOriginal(false)}
+                onPointerLeave={() => setComparingOriginal(false)}
+                onPointerCancel={() => setComparingOriginal(false)}
+                onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') setComparingOriginal(true) }}
+                onKeyUp={() => setComparingOriginal(false)}
+                onBlur={() => setComparingOriginal(false)}
+                aria-label={uiText('원본 비교')}
+                data-tip={uiText('원본 비교')}
+                className={`flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors ${comparingOriginal
+                  ? 'border-accent bg-accent text-ink-on-accent'
+                  : 'border-edge-strong bg-surface-raised text-ink-secondary hover:bg-surface-hover hover:text-ink'}`}
+              >
+                <Eye width={13} height={13} aria-hidden="true" />
+                <span className="hidden sm:inline">{comparingOriginal ? uiText('원본 보는 중') : uiText('원본 비교')}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleCancelOrAbort}
+              aria-label={uiText('닫기')}
+              data-tip={uiText('닫기')}
+              className="flex h-7 w-7 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink"
+            >
+              <Xmark width={16} height={16} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        {/* Preview Stage */}
+        <div className="relative flex min-h-[144px] flex-1 flex-col items-center justify-center overflow-hidden bg-surface-deep/75 px-3 py-2.5">
+          {activeItem.probing ? (
+            <LoadingIndicator size={20} />
+          ) : !activeProbe?.decodable ? (
+            <div className="flex flex-col items-center gap-1.5 text-center text-ink-secondary">
+              <MediaKindGlyph kind={activeItem.kind} size={28} />
+              <p className="text-[12px]">{uiText('미리보기를 불러올 수 없어 원본으로 첨부합니다.')}</p>
+            </div>
+          ) : activeItem.kind === 'image' ? (
+            <div className="relative flex max-h-[38dvh] w-full items-center justify-center">
+              <img
+                src={imagePreviewSrc}
+                alt={activeItem.file.name}
+                className="max-h-[38dvh] max-w-full rounded-md object-contain shadow-sm"
+              />
+              {comparingOriginal && (
+                <span className="pointer-events-none absolute top-1.5 left-1.5 rounded-md bg-black/75 px-2 py-0.5 text-[11px] font-medium text-white">
+                  {uiText('원본 보는 중')}
+                </span>
+              )}
+            </div>
+          ) : activeItem.kind === 'video' ? (
+            <div className="relative flex max-h-[36dvh] w-full items-center justify-center">
+              {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+              <video
+                key={activeItem.id}
+                ref={el => { mediaElRef.current = el }}
+                src={activeItem.sourceUrl}
+                muted={(activeItem.settings as VideoPrepSettings).mute}
+                playsInline
+                onTimeUpdate={handleMediaTimeUpdate}
+                onPlay={() => setPlaying(true)}
+                onPause={() => setPlaying(false)}
+                onEnded={() => setPlaying(false)}
+                onClick={togglePlayback}
+                className="max-h-[36dvh] max-w-full cursor-pointer rounded-md bg-black object-contain shadow-sm"
+              />
+            </div>
+          ) : (
+            <div className="flex w-full max-w-md flex-col items-center gap-2 py-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-full border border-edge-strong bg-surface text-accent shadow-sm">
+                <MusicDoubleNote width={22} height={22} aria-hidden="true" />
+              </div>
+              {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+              <audio
+                key={activeItem.id}
+                ref={el => { mediaElRef.current = el }}
+                src={activeItem.sourceUrl}
+                onTimeUpdate={handleMediaTimeUpdate}
+                onPlay={() => setPlaying(true)}
+                onPause={() => setPlaying(false)}
+                onEnded={() => setPlaying(false)}
+                className="sr-only"
+              />
+              <div className="text-[12px] font-medium tabular-nums text-ink">
+                {formatMediaDuration(currentTime)} / {formatMediaDuration(activeProbe.duration)}
+              </div>
+            </div>
+          )}
+
+          {/* Size & status readout pill */}
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-[11px]">
+            <span
+              data-media-prep-summary
+              className="rounded-full border border-edge-strong bg-surface/95 px-2.5 py-0.5 font-medium tabular-nums text-ink"
+            >
+              {activeSummaryText}
+            </span>
+            {activeItem.kind === 'image' && activeItem.imagePreview?.originalWasSmaller && (
+              <span className="rounded-full bg-surface-raised px-2 py-0.5 text-ink-secondary">
+                {uiText('원본이 더 작아 원본 유지')}
+              </span>
+            )}
+            {activeItem.kind === 'image' && activeProbe?.animatedOrVector && activeItem.settings.preset === 'original' && (
+              <span className="rounded-full bg-surface-raised px-2 py-0.5 text-ink-secondary">
+                {uiText('GIF/SVG는 기본적으로 원본을 유지합니다.')}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Controls Section */}
+        <div className="flex shrink-0 flex-col gap-2 overflow-y-auto border-t border-edge bg-surface px-3 py-2.5">
+          {/* Trim Bar for Video and Audio */}
+          {(activeItem.kind === 'video' || activeItem.kind === 'audio') && activeProbe?.decodable && activeProbe.duration > 0 && (
+            <MediaTrimBar
+              duration={activeProbe.duration}
+              trimStart={(activeItem.settings as VideoPrepSettings | AudioPrepSettings).trimStart}
+              trimEnd={(activeItem.settings as VideoPrepSettings | AudioPrepSettings).trimEnd}
+              currentTime={currentTime}
+              playing={playing}
+              waveform={activeItem.kind === 'audio' ? activeProbe.waveform : null}
+              disabled={processing}
+              onTogglePlay={togglePlayback}
+              onSeek={seekActiveMedia}
+              onChange={(nextStart, nextEnd) => {
+                updateActiveSettings(item => ({ ...item.settings, trimStart: nextStart, trimEnd: nextEnd }))
+              }}
+              onReset={() => {
+                updateActiveSettings(item => ({ ...item.settings, trimStart: 0, trimEnd: activeProbe.duration }))
+                seekActiveMedia(0)
+              }}
+            />
+          )}
+
+          {/* Preset Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <div className="flex flex-wrap items-center gap-1" role="group" aria-label={uiText('미디어 첨부')}>
+              {presets.map(preset => {
+                const selected = activeItem.settings.preset === preset.id
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    disabled={processing}
+                    aria-pressed={selected}
+                    onClick={() => applyPreset(preset.id)}
+                    className={`rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${selected
+                      ? 'border-accent bg-accent text-ink-on-accent hover:bg-accent-strong'
+                      : 'border-edge-strong bg-surface-raised text-ink-secondary hover:bg-surface-hover hover:text-ink'}`}
+                  >
+                    {preset.label}
+                  </button>
+                )
+              })}
+            </div>
+            {sameKindCount > 1 && (
+              <button
+                type="button"
+                disabled={processing}
+                onClick={applyToAllSameKind}
+                className="flex items-center gap-1 rounded-md border border-edge-strong bg-surface-raised px-2 py-1 text-[11px] font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-40"
+              >
+                <Check width={12} height={12} aria-hidden="true" />
+                <span>{uiText('전체 적용')}</span>
+              </button>
+            )}
+          </div>
+
+          {/* Sliders & Per-Kind Options */}
+          {activeProbe?.decodable && activeItem.kind === 'image' && (() => {
+            const s = activeItem.settings as ImagePrepSettings
+            return (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <label className="flex items-center gap-2 text-[12px]">
+                  <span className="w-10 shrink-0 text-ink-secondary">{uiText('크기')}</span>
+                  <input
+                    type="range"
+                    min={IMAGE_SCALE_MIN}
+                    max={100}
+                    step={1}
+                    disabled={processing}
+                    aria-label={uiText('크기')}
+                    value={s.scalePercent}
+                    onChange={e => {
+                      const nextScale = clampPercent(Number(e.target.value), IMAGE_SCALE_MIN, 100)
+                      updateActiveSettings(item => {
+                        const prev = item.settings as ImagePrepSettings
+                        return {
+                          preset: 'custom',
+                          scalePercent: nextScale,
+                          quality: prev.preset === 'original' ? 75 : prev.quality,
+                        }
+                      })
+                    }}
+                    className="h-1.5 flex-1 cursor-pointer accent-accent"
+                  />
+                  <span className="w-10 shrink-0 text-right tabular-nums text-ink">{s.scalePercent}%</span>
+                </label>
+
+                <label className="flex items-center gap-2 text-[12px]">
+                  <span className="w-10 shrink-0 text-ink-secondary">{uiText('품질')}</span>
+                  <input
+                    type="range"
+                    min={QUALITY_MIN}
+                    max={QUALITY_MAX}
+                    step={1}
+                    disabled={processing}
+                    aria-label={uiText('품질')}
+                    value={Math.min(QUALITY_MAX, Math.max(QUALITY_MIN, s.quality))}
+                    onChange={e => {
+                      const nextQuality = clampPercent(Number(e.target.value), QUALITY_MIN, QUALITY_MAX)
+                      updateActiveSettings(item => {
+                        const prev = item.settings as ImagePrepSettings
+                        return {
+                          preset: 'custom',
+                          scalePercent: prev.scalePercent,
+                          quality: nextQuality,
+                        }
+                      })
+                    }}
+                    className="h-1.5 flex-1 cursor-pointer accent-accent"
+                  />
+                  <span className="w-10 shrink-0 text-right tabular-nums text-ink">
+                    {s.preset === 'original' ? '100%' : `${s.quality}%`}
+                  </span>
+                </label>
+              </div>
+            )
+          })()}
+
+          {activeProbe?.decodable && activeItem.kind === 'video' && (() => {
+            const s = activeItem.settings as VideoPrepSettings
+            return (
+              <div className="flex flex-col gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <label className="flex items-center gap-2 text-[12px]">
+                    <span className="w-10 shrink-0 text-ink-secondary">{uiText('크기')}</span>
+                    <input
+                      type="range"
+                      min={VIDEO_SCALE_MIN}
+                      max={100}
+                      step={1}
+                      disabled={processing}
+                      aria-label={uiText('크기')}
+                      value={s.scalePercent}
+                      onChange={e => {
+                        const nextScale = clampPercent(Number(e.target.value), VIDEO_SCALE_MIN, 100)
+                        updateActiveSettings(item => {
+                          const prev = item.settings as VideoPrepSettings
+                          return {
+                            ...prev,
+                            preset: 'custom',
+                            scalePercent: nextScale,
+                            quality: prev.preset === 'original' ? 60 : prev.quality,
+                          }
+                        })
+                      }}
+                      className="h-1.5 flex-1 cursor-pointer accent-accent"
+                    />
+                    <span className="w-10 shrink-0 text-right tabular-nums text-ink">{s.scalePercent}%</span>
+                  </label>
+
+                  <label className="flex items-center gap-2 text-[12px]">
+                    <span className="w-10 shrink-0 text-ink-secondary">{uiText('화질')}</span>
+                    <input
+                      type="range"
+                      min={QUALITY_MIN}
+                      max={QUALITY_MAX}
+                      step={1}
+                      disabled={processing}
+                      aria-label={uiText('화질')}
+                      value={Math.min(QUALITY_MAX, Math.max(QUALITY_MIN, s.quality))}
+                      onChange={e => {
+                        const nextQuality = clampPercent(Number(e.target.value), QUALITY_MIN, QUALITY_MAX)
+                        updateActiveSettings(item => ({
+                          ...(item.settings as VideoPrepSettings),
+                          preset: 'custom',
+                          quality: nextQuality,
+                        }))
+                      }}
+                      className="h-1.5 flex-1 cursor-pointer accent-accent"
+                    />
+                    <span className="w-10 shrink-0 text-right tabular-nums text-ink">
+                      {s.preset === 'original' ? '100%' : `${s.quality}%`}
+                    </span>
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div className="flex items-center gap-1">
+                    <span className="mr-1 text-ink-secondary">{uiText('프레임')}</span>
+                    {VIDEO_FPS_OPTIONS.map(fps => {
+                      const active = s.fps === fps
+                      return (
+                        <button
+                          key={fps}
+                          type="button"
+                          disabled={processing}
+                          aria-pressed={active}
+                          onClick={() => updateActiveSettings(item => {
+                            const prev = item.settings as VideoPrepSettings
+                            return { ...prev, preset: 'custom', fps, quality: prev.preset === 'original' ? 60 : prev.quality }
+                          })}
+                          className={`rounded border px-1.5 py-0.5 tabular-nums transition-colors ${active
+                            ? 'border-accent bg-accent text-ink-on-accent hover:bg-accent-strong'
+                            : 'border-edge-strong bg-surface-raised text-ink-secondary hover:bg-surface-hover hover:text-ink'}`}
+                        >
+                          {fps}
+                        </button>
+                      )
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={processing}
+                    aria-pressed={s.mute}
+                    onClick={() => updateActiveSettings(item => ({ ...(item.settings as VideoPrepSettings), mute: !(item.settings as VideoPrepSettings).mute }))}
+                    className={`flex items-center gap-1 rounded-md border px-2 py-0.5 font-medium transition-colors ${s.mute
+                      ? 'border-accent bg-accent text-ink-on-accent hover:bg-accent-strong'
+                      : 'border-edge-strong bg-surface-raised text-ink-secondary hover:bg-surface-hover hover:text-ink'}`}
+                  >
+                    {s.mute
+                      ? <SoundOff width={13} height={13} aria-hidden="true" />
+                      : <SoundHigh width={13} height={13} aria-hidden="true" />}
+                    <span>{uiText('오디오 제거')}</span>
+                  </button>
+                </div>
+              </div>
+            )
+          })()}
+
+          {activeProbe?.decodable && activeItem.kind === 'audio' && (() => {
+            const s = activeItem.settings as AudioPrepSettings
+            const detail = s.preset === 'original'
+              ? '100%'
+              : opusSupported
+                ? `${Math.round(audioBitrateForQuality(s.quality) / 1000)} kbps`
+                : `${Math.round(wavSampleRateForQuality(s.quality) / 1000)} kHz`
+            return (
+              <label className="flex items-center gap-2 text-[12px]">
+                <span className="w-10 shrink-0 text-ink-secondary">{uiText('품질')}</span>
+                <input
+                  type="range"
+                  min={QUALITY_MIN}
+                  max={QUALITY_MAX}
+                  step={1}
+                  disabled={processing}
+                  aria-label={uiText('품질')}
+                  value={Math.min(QUALITY_MAX, Math.max(QUALITY_MIN, s.quality))}
+                  onChange={e => {
+                    const nextQuality = clampPercent(Number(e.target.value), QUALITY_MIN, QUALITY_MAX)
+                    updateActiveSettings(item => ({
+                      ...(item.settings as AudioPrepSettings),
+                      preset: 'custom',
+                      quality: nextQuality,
+                    }))
+                  }}
+                  className="h-1.5 flex-1 cursor-pointer accent-accent"
+                />
+                <span className="w-16 shrink-0 text-right tabular-nums text-ink">{detail}</span>
+              </label>
+            )
+          })()}
+
+          {/* Multi-file strip */}
+          {(items.length > 1 || nonMediaEntries.length > 0) && (
+            <div className="flex items-center gap-1.5 overflow-x-auto pt-0.5">
+              {items.map(item => {
+                const selected = item.id === activeItem.id
+                return (
+                  <div
+                    key={item.id}
+                    className={`group relative flex shrink-0 items-center rounded-md border transition-colors ${selected
+                      ? 'border-accent bg-accent/10'
+                      : 'border-edge-strong bg-surface-raised hover:border-edge-bright'}`}
+                  >
+                    <button
+                      type="button"
+                      disabled={processing}
+                      onClick={() => setActiveId(item.id)}
+                      className="flex items-center gap-1.5 py-1 pr-6 pl-1.5 text-[11px] text-ink"
+                    >
+                      {item.kind === 'image' && item.probe?.decodable ? (
+                        <img
+                          src={item.imagePreview?.url ?? item.sourceUrl}
+                          alt=""
+                          className="h-6 w-6 rounded object-cover"
+                        />
+                      ) : (
+                        <span className="flex h-6 w-6 items-center justify-center rounded bg-surface-deep text-ink-secondary">
+                          <MediaKindGlyph kind={item.kind} size={13} />
+                        </span>
+                      )}
+                      <span className="max-w-[96px] truncate">{item.file.name}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={processing}
+                      onClick={() => removeItem(item.id)}
+                      aria-label={uiText('{p0} 제거', { p0: item.file.name })}
+                      data-tip={uiText('{p0} 제거', { p0: item.file.name })}
+                      className="absolute right-1 flex h-4 w-4 items-center justify-center rounded text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink"
+                    >
+                      <Xmark width={11} height={11} aria-hidden="true" />
+                    </button>
+                  </div>
+                )
+              })}
+              {nonMediaEntries.length > 0 && (
+                <span className="shrink-0 rounded-md border border-dashed border-edge-strong px-2 py-1 text-[11px] text-ink-secondary">
+                  {uiText('일반 파일 {count}개 함께 첨부', { count: nonMediaEntries.length })}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-edge bg-surface-raised/60 px-3 py-2">
+          {processing ? (
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-deep">
+                <div
+                  className="h-full rounded-full bg-accent transition-[width] duration-150"
+                  style={{ width: `${Math.max(5, progressPercent)}%` }}
+                />
+              </div>
+              <span className="shrink-0 text-[11px] font-medium tabular-nums text-ink-secondary">
+                {uiText('압축 중… {p0}%', { p0: progressPercent })}
+              </span>
+            </div>
+          ) : (
+            <div className="min-w-0 truncate text-[11px] tabular-nums text-ink-secondary">
+              {formatMediaBytes(totals.original)} →{' '}
+              <span className="font-medium text-ink">
+                {totals.allExact ? formatMediaBytes(totals.target) : uiText('예상 {p0}', { p0: formatMediaBytes(totals.target) })}
+              </span>
+              {totals.delta < 0 ? ` (${totals.delta}%)` : ''}
+            </div>
+          )}
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleCancelOrAbort}
+              className="rounded-lg border border-edge-strong bg-surface px-3 py-1.5 text-[12px] font-medium text-ink transition-colors hover:bg-surface-hover"
+            >
+              {uiText('취소')}
+            </button>
+            <button
+              type="button"
+              data-dialog-autofocus
+              disabled={processing}
+              onClick={() => void handleConfirm()}
+              className="rounded-lg bg-accent px-3.5 py-1.5 text-[12px] font-medium text-ink-on-accent transition-colors hover:bg-accent-strong disabled:opacity-45"
+            >
+              {totalAttachCount > 1
+                ? uiText('첨부 ({count})', { count: totalAttachCount })
+                : uiText('첨부')}
+            </button>
+          </div>
+        </div>
+      </HoverTipLayer>
+    </DialogFrame>
+  )
+}

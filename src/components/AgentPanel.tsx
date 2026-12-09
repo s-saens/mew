@@ -19,8 +19,10 @@ import { RuntimeUpdateAction, useRuntimeUpdates } from './runtime-update-actions
 import { AgentAttachmentIcon } from './agent-attachment-icon'
 import { historyDisplayText } from '../utils/agent-history-display'
 import { AgentDocumentReferences, AgentDocumentTag } from './agent-document-tag'
-import { attachmentKind, conversationAttachments, documentReferenceTokens, uploadedAttachmentTokens, withoutAttachmentTokens } from '../utils/agent-attachments'
+import { attachmentKind, conversationAttachments, documentReferenceTokens, replaceComposerAttachmentToken, uploadedAttachmentTokens, withoutAttachmentTokens } from '../utils/agent-attachments'
 import { AgentMediaPreviewDialog } from './agent-media-preview-dialog'
+import { AgentMediaPrepDialog } from './AgentMediaPrepDialog'
+import { prepMediaKind } from '../utils/agent-media-compress'
 import { scopedBrowserStorage } from '@mew/ui/browser-storage-scope'
 import { workspaceViewportBottom } from '../utils/workspace-viewport'
 import { isMewTransportSuspended } from '../utils/remote-transport.ts'
@@ -41,7 +43,7 @@ import { expandHistoryWork } from '../../shared/agent-history'
 import type { HistoryPreview } from '../../shared/agent-history'
 import { MAX_HISTORY_QUERY_LENGTH } from '../../shared/agent-session-search'
 import { PanelTitle } from './panel-title'
-import type { AgentAttachmentInput } from '../../shared/agent-attachment'
+import { AGENT_IMAGE_MIME_TYPES, MAX_AGENT_IMAGE_BYTES, normalizeAttachmentMimeType, type AgentAttachmentInput } from '../../shared/agent-attachment'
 import { panelModelState, splitModelVariant, hasModelEffort, modelVariantId, MODEL_EFFORT_CONFIG_ID } from '../../shared/codex-models'
 import { WORKSPACE_PROJECT } from '../utils/active-project'
 import { uuid } from '../utils/uuid'
@@ -394,17 +396,35 @@ function queuedAttachmentInput(file: AgentAttachment): AgentAttachmentInput {
   return { project: file.project, path: file.relPath, mimeType: file.mimeType, image: file.image }
 }
 
+function previewableMediaKind(file: Pick<AgentAttachment, 'mimeType' | 'relPath' | 'isImage'>): 'image' | 'video' | 'audio' | null {
+  if (file.isImage) return 'image'
+  const kind = attachmentKind(file.mimeType, file.relPath)
+  return kind === 'image' || kind === 'video' || kind === 'audio' ? kind : null
+}
+
 function AgentAttachmentTag({ attachment, onPreview }: {
   attachment: AgentAttachment
   onPreview: (file: AgentAttachment) => void
 }) {
   const { rawUrl } = useWorkspaceApi()
+  const mediaKind = previewableMediaKind(attachment)
+  const name = attachment.relPath.split('/').pop() ?? attachment.relPath
+  const previewLabel = mediaKind === 'video'
+    ? uiText('{p0} 동영상 미리보기', { p0: name })
+    : mediaKind === 'audio'
+      ? uiText('{p0} 음성 미리보기', { p0: name })
+      : uiText('{p0} 사진 미리보기', { p0: name })
+  const previewTitle = mediaKind === 'video'
+    ? uiText('동영상 미리보기')
+    : mediaKind === 'audio'
+      ? uiText('음성 미리보기')
+      : uiText('사진 미리보기')
   return (
-    <span data-agent-attachment title={attachment.relPath.split('/').pop()} className="mx-0.5 inline-flex h-6 items-center rounded-md bg-surface p-1 align-middle text-xs text-ink-secondary">
-      {(attachment.isImage || attachmentKind(attachment.mimeType, attachment.relPath) === 'video') ? <button type="button" onClick={() => onPreview(attachment)}
-        className="flex h-4 items-center justify-center rounded hover:text-ink focus-visible:outline-2 focus-visible:outline-accent" aria-label={attachment.isImage ? uiText("{p0} 사진 미리보기", { p0: attachment.relPath.split('/').pop() }) : uiText("{p0} 동영상 미리보기", { p0: attachment.relPath.split('/').pop() })} title={attachment.isImage ? uiText("사진 미리보기") : uiText("동영상 미리보기")}>
+    <span data-agent-attachment title={name} className="mx-0.5 inline-flex h-6 items-center rounded-md bg-surface p-1 align-middle text-xs text-ink-secondary">
+      {mediaKind ? <button type="button" onClick={() => onPreview(attachment)}
+        className="flex h-4 items-center justify-center rounded hover:text-ink focus-visible:outline-2 focus-visible:outline-accent" aria-label={previewLabel} title={previewTitle}>
         <AgentAttachmentIcon mimeType={attachment.mimeType} path={attachment.relPath} />
-      </button> : <a href={rawUrl(attachment.relPath, attachment.project)} target="_blank" rel="noreferrer" aria-label={attachment.relPath.split('/').pop()} className="flex h-4 items-center justify-center rounded hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
+      </button> : <a href={rawUrl(attachment.relPath, attachment.project)} target="_blank" rel="noreferrer" aria-label={name} className="flex h-4 items-center justify-center rounded hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
         <AgentAttachmentIcon mimeType={attachment.mimeType} path={attachment.relPath} />
       </a>}
     </span>
@@ -432,8 +452,31 @@ function agentMessageContent(text: string, files: AgentAttachment[], onPreview: 
   return content
 }
 
-const AGENT_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
-const MAX_AGENT_IMAGE_BYTES = 10 * 1024 * 1024
+const ATTACHMENT_EXTENSION_BY_MIME: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+  'audio/mpeg': 'mp3',
+  'audio/mp3': 'mp3',
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+  'audio/mp4': 'm4a',
+  'audio/m4a': 'm4a',
+  'audio/x-m4a': 'm4a',
+  'audio/aac': 'aac',
+  'audio/ogg': 'ogg',
+  'audio/opus': 'opus',
+  'audio/flac': 'flac',
+  'audio/webm': 'weba',
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+  'video/quicktime': 'mov',
+  'video/mpeg': 'mpeg',
+  'video/avi': 'avi',
+  'video/x-msvideo': 'avi',
+  'application/pdf': 'pdf',
+}
 
 function attachmentExtension(path: string): string {
   const name = path.split('/').pop() ?? path
@@ -444,23 +487,20 @@ function attachmentExtension(path: string): string {
 /** 캡처 프로그램은 Clipboard File의 이름을 빈 문자열이나 `blob`으로 주기도 한다. */
 function namedAttachment(file: File): File {
   if (file.name && /\.[^./]+$/.test(file.name)) return file
-  const extension = file.type === 'image/jpeg' ? 'jpg'
-    : file.type === 'image/png' ? 'png'
-      : file.type === 'image/webp' ? 'webp'
-        : file.type === 'image/gif' ? 'gif'
-          : 'bin'
+  const extension = ATTACHMENT_EXTENSION_BY_MIME[normalizeAttachmentMimeType(file.type)] ?? 'bin'
   return new File([file], `clipboard-${Date.now()}.${extension}`, { type: file.type, lastModified: file.lastModified })
 }
 
 async function imageForAgent(file: File): Promise<AgentAttachment['image']> {
-  if (!AGENT_IMAGE_TYPES.has(file.type) || file.size > MAX_AGENT_IMAGE_BYTES) return undefined
+  const mimeType = normalizeAttachmentMimeType(file.type)
+  if (!AGENT_IMAGE_MIME_TYPES.has(mimeType) || file.size > MAX_AGENT_IMAGE_BYTES) return undefined
   const dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
     reader.onerror = () => reject(new Error(uiText("사진을 읽지 못했습니다: {p0}", { p0: file.name || uiText("이름 없는 이미지") })))
     reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error(uiText("사진 데이터를 읽지 못했습니다")))
     reader.readAsDataURL(file)
   })
-  return { data: dataUrl.slice(dataUrl.indexOf(',') + 1), mimeType: file.type }
+  return { data: dataUrl.slice(dataUrl.indexOf(',') + 1), mimeType }
 }
 
 function loadTabs(workspacePath: string | null): AgentTab[] {
@@ -2399,7 +2439,7 @@ function AgentSessionView({
   const [attachments, setAttachments] = useState<AgentAttachment[]>([])
   const [attachmentProgress, setAttachmentProgress] = useState<Record<string, number>>({})
   const pendingAttachmentResults = useRef(new Map<string, string>())
-  const [previewAttachment, setPreviewAttachment] = useState<AgentAttachment | null>(null)
+  const [previewAttachment, setPreviewAttachment] = useState<(AgentAttachment & { occurrence?: number }) | null>(null)
   const initialControls = useMemo(() => readAgentControlCache(runtime, tabId, cwd), [cwd, runtime, tabId])
   const [confirmedModels, setModels] = useState<ModelState | null>(() => initialControls.models)
   const [confirmedModes, setModes] = useState<ModeState | null>(() => initialControls.modes)
@@ -3478,14 +3518,36 @@ function AgentSessionView({
   const [savingDefaults, setSavingDefaults] = useState(false)
   const [attachingQueued, setAttachingQueued] = useState(false)
   const queuedEditVersionRef = useRef(0)
-  const [drawingContext, setDrawingContext] = useState<{ projectRoot: string; target: 'composer' | 'queue'; queueVersion: number; initialImage?: { src: string; name: string } } | null>(null)
+  const [drawingContext, setDrawingContext] = useState<{ projectRoot: string; target: 'composer' | 'queue'; queueVersion: number; initialImage?: { src: string; name: string }; replace?: { token: string; occurrence: number } } | null>(null)
   const drawingContextRef = useRef(drawingContext)
   drawingContextRef.current = drawingContext
   const drawingWorkspaceRef = useRef(fileWorkspace)
   drawingWorkspaceRef.current = fileWorkspace
+  const [mediaPrep, setMediaPrep] = useState<{ files: File[]; projectRoot: string; resolve: (files: File[]) => void } | null>(null)
+  const mediaPrepRef = useRef(mediaPrep)
+  mediaPrepRef.current = mediaPrep
+  const prepareMedia = useCallback((files: File[], projectRoot: string): Promise<File[]> => {
+    if (!files.some(file => prepMediaKind(file) !== null)) return Promise.resolve(files)
+    return new Promise<File[]>(resolve => {
+      setMediaPrep(current => {
+        current?.resolve([])
+        return { files, projectRoot, resolve }
+      })
+    })
+  }, [])
+  useEffect(() => () => {
+    mediaPrepRef.current?.resolve([])
+  }, [])
   useEffect(() => {
     if (!visible || drawingContext && drawingContext.projectRoot !== fileWorkspace) setDrawingContext(null)
-  }, [drawingContext, fileWorkspace, visible])
+    if (!visible || (mediaPrep && mediaPrep.projectRoot !== fileWorkspace)) {
+      if (mediaPrep) {
+        const { resolve } = mediaPrep
+        setMediaPrep(null)
+        resolve([])
+      }
+    }
+  }, [drawingContext, fileWorkspace, mediaPrep, visible])
   // 대기 큐 재정렬 — 편집 중에는 인덱스를 그대로 지켜야 하므로 큐 전체의 드래그를 잠시 막는다.
   const queueDrag = useGridDrag({
     enabled: connected && !!meta && queued.length > 1 && editingQueued === null,
@@ -3706,7 +3768,7 @@ function AgentSessionView({
 
   const focusComposerInput = () => agentInputRef.current?.focus()
 
-  const attachFiles = useCallback(async (files: File[], target: 'composer' | 'queue' = 'composer', scope?: { projectRoot: string; isCurrent: () => boolean }): Promise<boolean> => {
+  const attachFiles = useCallback(async (files: File[], target: 'composer' | 'queue' = 'composer', scope?: { projectRoot: string; isCurrent: () => boolean; replace?: { token: string; occurrence: number } }): Promise<boolean> => {
     if ((target === 'queue' ? attachingQueued : attaching) || files.length === 0) return false
     const version = queuedEditVersionRef.current
     const projectRoot = scope?.projectRoot ?? drawingWorkspaceRef.current
@@ -3722,12 +3784,43 @@ function AgentSessionView({
     try {
       const selected = await selectUploads(files)
       if (!selected.length || !isCurrent() || version !== queuedEditVersionRef.current) return false
-      pending = selected.map(() => `[[mew-upload:${uuid()}]]`)
+      const prepared = scope ? selected : await prepareMedia(selected, projectRoot)
+      if (!prepared.length || !isCurrent() || version !== queuedEditVersionRef.current) return false
+      if (scope?.replace) {
+        const file = prepared[0]
+        if (!file || !isCurrent()) return false
+        const named = namedAttachment(file)
+        const image = await imageForAgent(named)
+        if (!isCurrent()) return false
+        const { relPath } = await uploadInto(named, '.mew/temp/assets', WORKSPACE_PROJECT, projectRoot)
+        if (!isCurrent() || (target === 'queue' && version !== queuedEditVersionRef.current)) return false
+        const saved = { project: WORKSPACE_PROJECT, mimeType: named.type, relPath, extension: attachmentExtension(relPath), isImage: named.type.startsWith('image/'), image }
+        const token = `[[${WORKSPACE_PROJECT}:${relPath}]]`
+        const replaced = agentInputRef.current?.replaceAttachment?.(scope.replace.token, token, scope.replace.occurrence)
+        if (replaced === false) return false
+        if (replaced === undefined) {
+          let matched = false
+          const swap = (text: string) => {
+            const next = replaceComposerAttachmentToken(text, scope.replace!.token, token, scope.replace!.occurrence)
+            if (next === null) return text
+            matched = true
+            return next
+          }
+          if (target === 'queue') setEditingQueued(current => current ? { ...current, text: swap(current.text) } : current)
+          else setDraft(swap)
+          if (!matched) return false
+        }
+        if (target === 'queue') {
+          setEditingQueued(current => current ? { ...current, attachments: [...current.attachments.filter(file => file.project !== saved.project || file.relPath !== saved.relPath), saved] } : current)
+        } else setAttachments(current => [...current.filter(file => file.project !== saved.project || file.relPath !== saved.relPath), saved])
+        return true
+      }
+      pending = prepared.map(() => `[[mew-upload:${uuid()}]]`)
       setAttachmentProgress(current => ({ ...current, ...Object.fromEntries(pending.map(token => [token, 0])) }))
       agentInputRef.current?.insertText?.(pending.join(''))
       agentInputRef.current?.focus()
       // 서버가 이름 충돌을 순서대로 피하므로 동시에 올리지 않는다.
-      for (const [index, file] of selected.entries()) {
+      for (const [index, file] of prepared.entries()) {
         if (!isCurrent()) return false
         const named = namedAttachment(file)
         const image = await imageForAgent(named)
@@ -3765,7 +3858,7 @@ function AgentSessionView({
         if (version === queuedEditVersionRef.current) setAttachingQueued(false)
       } else setAttaching(false)
     }
-  }, [attaching, attachingQueued, selectUploads, uploadInto, setDraft])
+  }, [attaching, attachingQueued, prepareMedia, selectUploads, uploadInto, setDraft])
 
   const saveDrawingAttachment = async (file: File) => {
     const context = drawingContext
@@ -3773,7 +3866,7 @@ function AgentSessionView({
     const isCurrent = () => drawingContextRef.current === context && drawingWorkspaceRef.current === context.projectRoot
       && (context.target !== 'queue' || queuedEditVersionRef.current === context.queueVersion)
     if (!isCurrent()) throw new Error(uiText('작업 폴더나 편집 중인 메시지가 변경되었습니다'))
-    const attached = await attachFiles([file], context.target, { projectRoot: context.projectRoot, isCurrent })
+    const attached = await attachFiles([file], context.target, { projectRoot: context.projectRoot, isCurrent, replace: context.replace })
     if (!attached) throw new Error(uiText('그림을 첨부하지 못했습니다. 다시 시도해 주세요'))
     setDrawingContext(null)
     requestAnimationFrame(() => agentInputRef.current?.focus())
@@ -4318,6 +4411,22 @@ function AgentSessionView({
       </div>
 
       {uploadDialog}
+      {mediaPrep && (
+        <AgentMediaPrepDialog
+          files={mediaPrep.files}
+          onConfirm={(preparedFiles) => {
+            const { resolve } = mediaPrep
+            setMediaPrep(null)
+            resolve(preparedFiles)
+          }}
+          onCancel={() => {
+            const { resolve } = mediaPrep
+            setMediaPrep(null)
+            resolve([])
+            requestAnimationFrame(() => agentInputRef.current?.focus())
+          }}
+        />
+      )}
       {errorDetail && visible && dockBodyVisible && workspaceView?.active !== false && <AgentErrorDialog title={errorDetail.title} detail={errorDetail.detail} onClose={() => setErrorDetail(null)} />}
       {commandPopup && <AgentCommandPopup key={commandPopup.id} command={commandPopup} onClose={() => setCommandPopupId(null)} onCancel={() => send({ type: 'cancel' })} onChanged={() => { void cli.refresh().catch(() => {}) }} />}
 
@@ -4613,9 +4722,10 @@ function AgentSessionView({
               const ref = uploadedAttachmentTokens(token)[0]!
               const file = (editingQueued?.attachments ?? attachments).find(file => file.project === ref.project && file.relPath === ref.path)
                 ?? { project: ref.project, relPath: ref.path, mimeType: '', extension: attachmentExtension(ref.path), isImage: attachmentKind('', ref.path) === 'image' }
+              const mediaKind = previewableMediaKind(file)
               return { name: file.relPath.split('/').pop() ?? file.relPath, mimeType: file.mimeType,
-                preview: (file.isImage || attachmentKind(file.mimeType, file.relPath) === 'video') ? () => setPreviewAttachment(file) : undefined,
-                href: (file.isImage || attachmentKind(file.mimeType, file.relPath) === 'video') ? undefined : rawUrl(file.relPath, file.project) }
+                preview: mediaKind ? (occurrence) => setPreviewAttachment({ ...file, occurrence }) : undefined,
+                href: mediaKind ? undefined : rawUrl(file.relPath, file.project) }
             }}
             onChange={(next) => {
               if (editingQueued) {
@@ -4766,11 +4876,17 @@ function AgentSessionView({
       </div>
       {previewAttachment && (
         <AgentMediaPreviewDialog
-          kind={previewAttachment.isImage ? 'image' : 'video'}
+          kind={previewableMediaKind(previewAttachment) ?? 'video'}
           src={rawUrl(previewAttachment.relPath, previewAttachment.project)}
           name={previewAttachment.relPath.split('/').pop() ?? previewAttachment.relPath}
           onEdit={previewAttachment.isImage && !composerCliMode && !composerAttaching ? () => {
-            setDrawingContext({ projectRoot: fileWorkspace, target: editingQueued ? 'queue' : 'composer', queueVersion: queuedEditVersionRef.current, initialImage: { src: rawUrl(previewAttachment.relPath, previewAttachment.project), name: previewAttachment.relPath.split('/').pop() ?? uiText('사진') } })
+            setDrawingContext({
+              projectRoot: fileWorkspace,
+              target: editingQueued ? 'queue' : 'composer',
+              queueVersion: queuedEditVersionRef.current,
+              initialImage: { src: rawUrl(previewAttachment.relPath, previewAttachment.project), name: previewAttachment.relPath.split('/').pop() ?? uiText('사진') },
+              replace: { token: `[[${previewAttachment.project}:${previewAttachment.relPath}]]`, occurrence: previewAttachment.occurrence ?? 0 },
+            })
             setPreviewAttachment(null)
           } : undefined}
           onClose={() => setPreviewAttachment(null)}
@@ -4897,7 +5013,7 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
         )}
         {/* 설정줄은 작업 버블과 같은 전체 폭, 사용자 발화만 오른쪽으로 들여쓴다. */}
         <div className="ml-3 space-y-2">
-        {preview && <AgentMediaPreviewDialog kind={preview.isImage ? 'image' : 'video'} src={rawUrl(preview.relPath, preview.project)} name={preview.relPath.split('/').pop() ?? preview.relPath} onClose={() => setPreview(null)} />}
+        {preview && <AgentMediaPreviewDialog kind={previewableMediaKind(preview) ?? 'video'} src={rawUrl(preview.relPath, preview.project)} name={preview.relPath.split('/').pop() ?? preview.relPath} onClose={() => setPreview(null)} />}
         {(item.reply || questionText || files.length > 0) && (
           <div className={`grid grid-cols-[auto_minmax(0,1fr)] items-start gap-y-2 ${questionText ? 'gap-x-0.5' : ''}`}>
             {item.reply && <div className="col-start-2"><AgentReplyLink reply={item.reply} onJump={onJumpToReply} /></div>}

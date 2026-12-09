@@ -6,7 +6,7 @@ import { EditorView, keymap, placeholder as inputPlaceholder } from '@codemirror
 import { defaultKeymap, history, historyKeymap, isolateHistory } from '@codemirror/commands'
 import { composerAttachmentPattern, composerAttachments, refreshComposerAttachments, type ComposerAttachment } from './agent-composer-attachments'
 import { ComposerDocument } from '../utils/agent-composer-document'
-import { documentReferenceTokens } from '../utils/agent-attachments'
+import { documentReferenceTokens, findComposerAttachmentRange } from '../utils/agent-attachments'
 import { composerDocuments, refreshComposerDocuments } from './agent-composer-documents'
 import type { OpenAgentDocument } from './agent-document-tag'
 
@@ -20,6 +20,7 @@ export interface MentionInputHandle {
   readonly element?: HTMLElement
   isOnVisualBoundary?(direction: 'up' | 'down'): boolean
   insertText?(text: string): void
+  replaceAttachment?(token: string, replacement: string, occurrence?: number): boolean
 }
 
 export function AgentComposerInput(props: {
@@ -77,10 +78,13 @@ export function AgentComposerInput(props: {
             bottom: parseFloat(view.dom.ownerDocument.defaultView!.getComputedStyle(view.dom).getPropertyValue('--agent-composer-bottom-inset')) || 0,
           })),
           history(),
-          composerAttachments(token => {
-            const result = latest.current.resolvePendingToken?.(token)
-            return latest.current.attachmentForToken?.(result || token)
-          }),
+          composerAttachments(
+            token => {
+              const result = latest.current.resolvePendingToken?.(token)
+              return latest.current.attachmentForToken?.(result || token)
+            },
+            token => latest.current.resolvePendingToken?.(token) || token,
+          ),
           composerDocuments(() => latest.current.onOpenFile),
           EditorView.clipboardOutputFilter.of(text => document.canonical(text)),
           EditorView.clipboardInputFilter.of(text => document.editor(text)),
@@ -137,6 +141,24 @@ export function AgentComposerInput(props: {
       },
       insertText(text) {
         view.dispatch(view.state.replaceSelection(document.editor(text)), { scrollIntoView: true, userEvent: 'input', annotations: isolateHistory.of('full') })
+      },
+      replaceAttachment(token, replacement, occurrence = 0) {
+        const range = findComposerAttachmentRange(
+          view.state.doc.toString(),
+          token,
+          occurrence,
+          raw => latest.current.resolvePendingToken?.(raw) || raw,
+        )
+        if (!range) return false
+        const insert = document.editor(replacement)
+        view.dispatch({
+          changes: { from: range.from, to: range.to, insert },
+          selection: { anchor: range.from + insert.length },
+          scrollIntoView: true,
+          userEvent: 'input',
+          annotations: isolateHistory.of('full'),
+        })
+        return true
       },
       isOnVisualBoundary(direction) {
         const { head, empty } = view.state.selection.main

@@ -203,7 +203,7 @@ class PrimeAdapter {
   async initialize() {
     return {
       protocolVersion: PROTOCOL_VERSION,
-      agentCapabilities: { loadSession: true, sessionCapabilities: { list: {}, resume: {} } },
+      agentCapabilities: { loadSession: true, promptCapabilities: { image: true }, sessionCapabilities: { list: {}, resume: {} } },
       agentInfo: { name: 'mew-prime-adapter', title: 'Prime Agent', version: 'rpc' },
     }
   }
@@ -242,7 +242,11 @@ class PrimeAdapter {
     try {
       // 공식 RPC의 응답은 prompt admission일 뿐이다. 실제 답변·도구 이벤트는 이후 JSONL로 흐르고
       // turn_end에서 끝난다.
-      await this.rpc.request('prompt', { message: prompt.map((item: any) => item.text ?? '').join('') })
+      const message = prompt.map((item: any) => item.type === 'text' && typeof item.text === 'string' ? item.text : '').join('')
+      const images = prompt
+        .filter((item: any) => item?.type === 'image' && typeof item.data === 'string' && typeof item.mimeType === 'string')
+        .map((item: any) => ({ type: 'image', data: item.data, mimeType: item.mimeType }))
+      await this.rpc.request('prompt', images.length > 0 ? { message, images } : { message })
     } catch (error) {
       this.#turnDone = null
       throw error

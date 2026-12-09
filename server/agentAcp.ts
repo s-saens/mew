@@ -7,7 +7,8 @@ import { HistoryIndex, validHistoryDetailsRequest, type HistoryRequest, type His
 import { agentDisplayEvent, compactHistoryWork } from '../shared/agent-display.ts'
 import { randomUUID } from 'node:crypto'
 import { agentGitEnv } from './agent-git-identity.ts'
-import type { AgentAttachmentInput, AgentAttachmentRef } from '../shared/agent-attachment.ts'
+import { AGENT_IMAGE_MIME_TYPES, type AgentAttachmentInput, type AgentAttachmentRef } from '../shared/agent-attachment.ts'
+import { buildAgentPromptContentBlocks } from './agent-prompt-media.ts'
 import { agentReplyPrompt, validAgentReply, type AgentReplyReference } from '../shared/agent-reply.ts'
 import { agentReplySource } from './agent-reply-context.ts'
 import { splitCodexModelId, splitModelVariant, modelVariantId, MODEL_EFFORT_CONFIG_ID } from '../shared/codex-models.ts'
@@ -1020,7 +1021,7 @@ export class AgentSession {
     if (this.#authRequired || !this.#sessionId) throw new Error('먼저 에이전트에 로그인하세요')
     settings = { ...this.#currentMessageSettings(), ...settings }
     attachments = attachments?.map(file => ({
-      ...file, image: images[imageRefs.findIndex(ref => ref.path === file.path)],
+      ...file, image: file.image ?? images[imageRefs.findIndex(ref => ref.path === file.path)],
     }))
     reply = validAgentReply(reply)
     if (reply && !reply.sessionId) reply = { ...reply, sessionId: this.#sessionId }
@@ -1161,7 +1162,7 @@ export class AgentSession {
       kind: 'prompt', text: next, promptText, reply: item.reply, settings: settings ? { ...item.settings, ...settings } : item.settings,
       attachments: files ?? item.attachments,
       images: files ? files.flatMap(file => file.image ? [file.image] : []) : item.images,
-      imageRefs: files ? files.filter(file => ['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.mimeType))
+      imageRefs: files ? files.filter(file => AGENT_IMAGE_MIME_TYPES.has(file.mimeType))
         .map(file => ({ path: file.path, mimeType: file.mimeType })) : item.imageRefs,
     }
     if (this.busy) this.#broadcast(this.#metaEvent())
@@ -1277,16 +1278,21 @@ export class AgentSession {
     // startedAt·durationMs는 이벤트에 새겨 나간다 — 되받은 히스토리에서도 턴 걸린 시간을 그대로 본다
     this.#emit({ type: 'turn_start', startedAt: turnStartedAt, bubbleId: randomUUID() })
     this.#broadcast(this.#metaEvent())
-    const prompt: ContentBlock[] = [
-      { type: 'text', text: promptText },
-      ...(context ? [{ type: 'text' as const, text: context }] : []),
-      ...images.map((image) => ({ type: 'image' as const, data: image.data, mimeType: image.mimeType })),
-    ]
     const currentSettings = this.#currentMessageSettings()
     this.#promptSettingsActive = !!settings && (['modelId', 'thinkingId', 'modeId'] as const)
       .some(key => settings[key] !== undefined && settings[key] !== currentSettings[key])
     Promise.resolve().then(async () => {
       if (this.#promptSettingsActive && settings) await this.#applyMessageSettings(settings)
+      const prompt: ContentBlock[] = await buildAgentPromptContentBlocks({
+        promptText,
+        context,
+        images,
+        imageRefs,
+        attachments,
+        promptCapabilities: this.#caps.promptCapabilities,
+        workspaceRoot: this.#context.projectRoot || this.cwd,
+        account: this.#account,
+      })
       let progressed = false
       for (let retries = 0; ; retries++) {
         if (abort.signal.aborted || this.#disposed) return { stopReason: 'cancelled' }

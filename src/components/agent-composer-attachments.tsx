@@ -4,7 +4,7 @@ import { isolateHistory } from '@codemirror/commands'
 import { createRoot, type Root } from 'react-dom/client'
 import { PercentIndicator } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
-import { attachmentKind } from '../utils/agent-attachments'
+import { attachmentKind, COMPOSER_ATTACHMENT_TOKEN, composerAttachmentOccurrence } from '../utils/agent-attachments'
 import { AgentAttachmentIcon } from './agent-attachment-icon'
 
 export type ComposerAttachment = {
@@ -12,23 +12,30 @@ export type ComposerAttachment = {
   mimeType: string
   pending?: boolean
   progress?: number
-  preview?: () => void
+  preview?: (occurrence?: number) => void
   href?: string
 }
 
 export const refreshComposerAttachments = StateEffect.define<null>()
-export const composerAttachmentPattern = /\[\[(?:[^:\]\n]+:\.mew\/(?:assets|files)\/[^\]\n]+|mew-upload:[^\]\n]+)\]\]/g
+export const composerAttachmentPattern = COMPOSER_ATTACHMENT_TOKEN
 
 class AttachmentWidget extends WidgetType {
   root?: Root
   readonly token: string
   readonly file: ComposerAttachment
   readonly resolve: (token: string) => ComposerAttachment | undefined
-  constructor(token: string, file: ComposerAttachment, resolve: (token: string) => ComposerAttachment | undefined) {
+  readonly canonicalize: (token: string) => string
+  constructor(
+    token: string,
+    file: ComposerAttachment,
+    resolve: (token: string) => ComposerAttachment | undefined,
+    canonicalize: (token: string) => string,
+  ) {
     super()
     this.token = token
     this.file = file
     this.resolve = resolve
+    this.canonicalize = canonicalize
   }
   eq(other: AttachmentWidget) {
     return this.token === other.token && this.file.name === other.file.name && this.file.mimeType === other.file.mimeType && this.file.pending === other.file.pending && this.file.progress === other.file.progress && this.file.href === other.file.href
@@ -45,13 +52,27 @@ class AttachmentWidget extends WidgetType {
       view.dispatch({ changes: { from, to: from + this.token.length }, selection: { anchor: from }, userEvent: 'delete', annotations: isolateHistory.of('full') })
       view.focus()
     }
-    const video = attachmentKind(this.file.mimeType, this.file.name) === 'video'
-    const label = video ? uiText('{p0} 동영상 미리보기', { p0: this.file.name }) : uiText('{p0} 사진 미리보기', { p0: this.file.name })
+    const kind = attachmentKind(this.file.mimeType, this.file.name)
+    const label = kind === 'video'
+      ? uiText('{p0} 동영상 미리보기', { p0: this.file.name })
+      : kind === 'audio'
+        ? uiText('{p0} 음성 미리보기', { p0: this.file.name })
+        : uiText('{p0} 사진 미리보기', { p0: this.file.name })
+    const title = kind === 'video'
+      ? uiText('동영상 미리보기')
+      : kind === 'audio'
+        ? uiText('음성 미리보기')
+        : uiText('사진 미리보기')
     this.root.render(<>
       {this.file.pending ? <PercentIndicator percent={this.file.progress ?? 0} label={uiText('첨부 중…')} />
         : this.file.href ? <a href={this.file.href} target="_blank" rel="noreferrer" aria-label={this.file.name}>
           <AgentAttachmentIcon mimeType={this.file.mimeType} path={this.file.name} />
-        </a> : <button type="button" aria-label={label} title={video ? uiText('동영상 미리보기') : uiText('사진 미리보기')} onClick={() => this.resolve(this.token)?.preview?.()}>
+        </a> : <button type="button" aria-label={label} title={title} onClick={() => {
+          const pos = view.posAtDOM(dom)
+          const canonical = this.canonicalize(this.token)
+          const occurrence = composerAttachmentOccurrence(view.state.doc.toString(), pos, canonical, this.canonicalize)
+          this.resolve(this.token)?.preview?.(occurrence)
+        }}>
           <AgentAttachmentIcon mimeType={this.file.mimeType} path={this.file.name} />
         </button>}
       <button type="button" data-attachment-remove aria-label={uiText('{p0} 첨부 제거', { p0: this.file.name.split('.').at(-1) ?? this.file.name })} title={uiText('첨부 제거')} onClick={remove}>
@@ -67,7 +88,10 @@ class AttachmentWidget extends WidgetType {
   ignoreEvent() { return true }
 }
 
-export function composerAttachments(resolve: (token: string) => ComposerAttachment | undefined): Extension {
+export function composerAttachments(
+  resolve: (token: string) => ComposerAttachment | undefined,
+  canonicalize: (token: string) => string = token => token,
+): Extension {
   const plugin = ViewPlugin.fromClass(class {
     decorations: DecorationSet = Decoration.none
     drag: { id: number; pointerType: string; from: number; to: number; token: string; x: number; y: number; originX: number; originY: number; active: boolean; moved: boolean; target: number | null; dom: HTMLElement } | null = null
@@ -93,7 +117,7 @@ export function composerAttachments(resolve: (token: string) => ComposerAttachme
       const ranges = []
       for (const match of this.view.state.doc.toString().matchAll(composerAttachmentPattern)) {
         const file = resolve(match[0])
-        if (file) ranges.push(Decoration.replace({ widget: new AttachmentWidget(match[0], file, resolve) }).range(match.index, match.index + match[0].length))
+        if (file) ranges.push(Decoration.replace({ widget: new AttachmentWidget(match[0], file, resolve, canonicalize) }).range(match.index, match.index + match[0].length))
       }
       this.decorations = Decoration.set(ranges)
     }

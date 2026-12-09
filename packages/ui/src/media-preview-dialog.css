@@ -3,6 +3,10 @@
 .media-preview-content { position: relative; display: flex; align-items: center; justify-content: center; }
 .media-preview-content > :is(img, video) { display: block; max-height: calc(100dvh - 3rem); max-width: calc(100vw - 3rem); border-radius: 6px; object-fit: contain; }
 .media-preview-content > video { width: min(60rem, calc(100vw - 3rem)); background: black; }
+.media-preview-content.is-audio { min-width: min(24rem, calc(100vw - 3rem)); max-width: calc(100vw - 3rem); padding: 1rem 1rem 1.125rem; border: 1px solid var(--color-border-subtle, rgb(255 255 255 / .14)); border-radius: 10px; background: var(--color-surface-elevated, var(--color-surface, #1c1c1e)); color: var(--color-ink, white); }
+.media-preview-audio { display: flex; width: 100%; flex-direction: column; gap: 0.75rem; }
+.media-preview-audio-name { max-width: calc(100% - 2.5rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; font-weight: 500; }
+.media-preview-audio > audio { display: block; width: min(24rem, calc(100vw - 5rem)); }
 .media-preview-actions { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
 .media-preview-actions button { display: flex; width: 32px; height: 32px; align-items: center; justify-content: center; border-radius: 50%; background: rgb(0 0 0 / .65); color: white; }
 .media-preview-actions button:hover { background: rgb(0 0 0 / .85); }

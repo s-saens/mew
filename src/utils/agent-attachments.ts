@@ -30,10 +30,56 @@ export function documentReferenceTokens(text: string): FileReference[] {
   return [...legacy, ...titled].sort((a, b) => a.from - b.from)
 }
 
+export const COMPOSER_ATTACHMENT_TOKEN = /\[\[(?:[^:\]\n]+:\.mew\/(?:temp\/assets|assets|files)\/[^\]\n]+|mew-upload:[^\]\n]+)\]\]/g
+
 export function uploadedAttachmentTokens(text: string): FileReference[] {
   return [...text.matchAll(UPLOADED_ATTACHMENT_TOKEN)].map(match => ({
     from: match.index, to: match.index + match[0].length, token: match[0], project: match[1], path: match[2],
   }))
+}
+
+export function composerAttachmentOccurrence(
+  text: string,
+  position: number,
+  targetToken: string,
+  canonicalize: (token: string) => string = token => token,
+): number {
+  let occurrence = 0
+  for (const match of text.matchAll(COMPOSER_ATTACHMENT_TOKEN)) {
+    if (match.index >= position) break
+    if (canonicalize(match[0]) === targetToken) occurrence++
+  }
+  return occurrence
+}
+
+export function findComposerAttachmentRange(
+  text: string,
+  targetToken: string,
+  occurrence = 0,
+  canonicalize: (token: string) => string = token => token,
+): { from: number; to: number } | null {
+  let seen = 0
+  let first: { from: number; to: number } | null = null
+  for (const match of text.matchAll(COMPOSER_ATTACHMENT_TOKEN)) {
+    if (canonicalize(match[0]) !== targetToken) continue
+    const range = { from: match.index, to: match.index + match[0].length }
+    if (!first) first = range
+    if (seen === occurrence) return range
+    seen++
+  }
+  return first
+}
+
+export function replaceComposerAttachmentToken(
+  text: string,
+  targetToken: string,
+  replacement: string,
+  occurrence = 0,
+  canonicalize: (token: string) => string = token => token,
+): string | null {
+  const range = findComposerAttachmentRange(text, targetToken, occurrence, canonicalize)
+  if (!range) return null
+  return text.slice(0, range.from) + replacement + text.slice(range.to)
 }
 
 export function attachmentKind(mimeType: string, path: string): 'image' | 'video' | 'audio' | 'file' {

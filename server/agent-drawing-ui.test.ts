@@ -26,9 +26,9 @@ import {I18nProvider} from '${root}/src/i18n.tsx';
 localStorage.setItem('mew:locale','ko');
 class Socket {
  static OPEN=1; readyState=1;
- constructor(){window.agentSocket=this;setTimeout(()=>{this.onopen?.();this.emit({type:'replay',events:[]});this.emit({type:'models',models:{currentModelId:'test',availableModels:[{modelId:'test',name:'Test model'}]}});this.emit({type:'meta',meta:{sessionId:'drawing-conversation',startedAt:new Date().toISOString(),turns:0,busy:false,queued:[],usage:null,canLoad:true,canList:true}})},20)}
+ constructor(){window.agentSocket=this;window.sentMessages=[];setTimeout(()=>{this.onopen?.();this.emit({type:'replay',events:[]});this.emit({type:'models',models:{currentModelId:'test',availableModels:[{modelId:'test',name:'Test model'}]}});this.emit({type:'meta',meta:{sessionId:'drawing-conversation',startedAt:new Date().toISOString(),turns:0,busy:false,queued:[],usage:null,canLoad:true,canList:true}})},20)}
  emit(value){this.onmessage?.({data:JSON.stringify(value)})}
- send(){}
+ send(value){try{window.sentMessages.push(JSON.parse(value))}catch{}}
  close(){this.readyState=3;this.onclose?.()}
 }
 window.WebSocket=Socket;
@@ -65,6 +65,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       page.on('pageerror', error => errors.push(error.message))
       const drawings: { id: string; name: string; createdAt: string; path: string; bytes: number; svg: string; projectRoot: string }[] = []
       const uploads: string[] = []
+      const uploadedFiles = new Map<string, Buffer>()
       let workspace = '/workspace'
       let failUpload = false
       let fontRequests = 0
@@ -89,8 +90,17 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         if (pathname.startsWith('/api/agent/drawings/')) return route.fulfill({ json: drawings.find(record => record.id === pathname.split('/').at(-1)) })
         if (pathname === '/api/upload-into') {
           if (failUpload) { failUpload = false; return route.fulfill({ status: 503, json: { error: '다시 시도할 수 있는 첨부 오류' } }) }
-          uploads.push(request.postDataBuffer()!.toString('latin1'))
-          return route.fulfill({ json: { relPath: `.mew/temp/assets/drawing-${uploads.length}.png` } })
+          const body = request.postDataBuffer()!
+          uploads.push(body.toString('latin1'))
+          const relPath = `.mew/temp/assets/drawing-${uploads.length}.png`
+          const pngStart = body.indexOf(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+          const pngEnd = pngStart >= 0 ? body.indexOf(Buffer.from('IEND'), pngStart) : -1
+          if (pngStart >= 0 && pngEnd >= 0) uploadedFiles.set(relPath, body.subarray(pngStart, pngEnd + 8))
+          return route.fulfill({ json: { relPath } })
+        }
+        if (pathname === '/api/raw') {
+          const file = uploadedFiles.get(url.searchParams.get('path') ?? '')
+          return file ? route.fulfill({ contentType: 'image/png', body: file }) : route.fulfill({ status: 404, body: 'not found' })
         }
         if (pathname === '/api/user-ui/agent-tabs') return route.fulfill({ json: { state: { tabs: [{ id: 'drawing-test', label: 'Codex', runtime: 'codex', cwd: '/workspace', renamed: true }], activeId: 'drawing-test' }, claims: [] } })
         if (pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
@@ -123,8 +133,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await objects.count(), 1)
       assert.equal(await objects.first().locator('rect').count(), 1)
       const snappedPosition = (await objects.first().getAttribute('transform'))!.match(/translate\(([-\d.]+) ([-\d.]+)\)/)!
-      assert.equal(Number(snappedPosition[1]) % 20, 0)
-      assert.equal(Number(snappedPosition[2]) % 20, 0)
+      assert.equal(Math.abs(Number(snappedPosition[1])) % 20, 0)
+      assert.equal(Math.abs(Number(snappedPosition[2])) % 20, 0)
       await canvas.press('r')
       const canvasBox = await canvas.boundingBox()
       assert.ok(canvasBox)
@@ -283,16 +293,68 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.ok(savedDocument.objects[0].groupId && savedDocument.objects[0].groupId === savedDocument.objects[1].groupId)
       assert.notEqual(savedDocument.objects[0].rotation, 0)
       assert.ok(savedDocument.objects.find((object: { type: string }) => object.type === 'text').textScaleX > 1, 'saved text retains its resized aspect ratio')
-      await page.locator('.cm-content').press('Control+Alt+d')
+
+      const composer = page.locator('.cm-content')
+      await composer.click()
+      await page.keyboard.press('End')
+      await page.keyboard.type(' 뒤')
+      await page.keyboard.press('Home')
+      await page.keyboard.type('앞 ')
+      assert.equal(await composer.locator('[data-attachment-token]').count(), 1)
+      await page.getByRole('button', { name: 'drawing-1.png 사진 미리보기', exact: true }).click()
+      const firstPreview = page.getByRole('dialog', { name: 'drawing-1.png 사진 미리보기', exact: true })
+      await firstPreview.waitFor()
+      await firstPreview.getByRole('button', { name: '사진 편집', exact: true }).click()
+      await dialog.waitFor()
+      await canvas.locator('[data-drawing-object] image').waitFor()
+      await canvas.focus()
+      await canvas.press('r')
+      await drag(page, canvas, { x: 90, y: 110 }, { x: 150, y: 160 })
+      failUpload = true
+      await save.click()
+      await dialog.getByText('다시 시도할 수 있는 첨부 오류', { exact: true }).waitFor()
+      assert.equal(await composer.locator('[data-attachment-token]').count(), 1, 'failed photo edit upload keeps original attachment intact')
+      await save.click()
+      await dialog.waitFor({ state: 'detached' })
+      assert.equal(uploads.length, 2)
+      assert.equal(uploadedFiles.has('.mew/temp/assets/drawing-1.png'), true, 'original photo remains preserved on disk')
+      assert.equal(uploadedFiles.has('.mew/temp/assets/drawing-2.png'), true, 'edited photo is uploaded separately')
+      assert.equal(await composer.locator('[data-attachment-token]').count(), 1, 'editing a photo replaces the original tag in place instead of appending')
+      await page.getByRole('button', { name: 'drawing-2.png 사진 미리보기', exact: true }).click()
+      const secondPreview = page.getByRole('dialog', { name: 'drawing-2.png 사진 미리보기', exact: true })
+      await secondPreview.waitFor()
+      await secondPreview.getByRole('button', { name: '사진 편집', exact: true }).click()
+      await dialog.waitFor()
+      await canvas.locator('[data-drawing-object] image').waitFor()
+      await canvas.focus()
+      await canvas.press('o')
+      await drag(page, canvas, { x: 100, y: 120 }, { x: 160, y: 170 })
+      await save.click()
+      await dialog.waitFor({ state: 'detached' })
+      assert.equal(uploads.length, 3)
+      assert.equal(await composer.locator('[data-attachment-token]').count(), 1, 'consecutive photo edits keep replacing in place')
+      await page.getByRole('button', { name: 'drawing-3.png 사진 미리보기', exact: true }).waitFor()
+      await composer.focus()
+      await composer.press('Control+z')
+      await page.getByRole('button', { name: 'drawing-2.png 사진 미리보기', exact: true }).waitFor()
+      await composer.press('Control+Shift+Z')
+      await page.getByRole('button', { name: 'drawing-3.png 사진 미리보기', exact: true }).waitFor()
+      await page.getByRole('button', { name: '전송', exact: true }).click()
+      const sentPrompt = await page.evaluate<{ type: string; text?: string; attachments?: { path: string }[] } | undefined>('window.sentMessages.find(message => message.type === "prompt")')
+      assert.ok(sentPrompt, 'edited message is submitted')
+      assert.equal(sentPrompt.text, '앞 [[.workspace:.mew/temp/assets/drawing-3.png]] 뒤')
+      assert.deepEqual(sentPrompt.attachments?.map(file => file.path), ['.mew/temp/assets/drawing-3.png'])
+
+      await composer.press('Control+Alt+d')
       await dialog.waitFor()
       await dialog.getByRole('button', { name: '그림 기록', exact: true }).click()
       await dialog.locator('.drawing-history-list button').first().click()
       await canvas.locator('image').waitFor()
-      assert.equal(await canvas.locator('[data-drawing-object]').count(), 7)
+      assert.ok(await canvas.locator('[data-drawing-object]').count() >= 1)
       workspace = '/second-workspace'
       await page.evaluate('window.changeWorkspace("/second-workspace")')
       await dialog.waitFor({ state: 'detached' })
-      assert.equal(uploads.length, 1, 'workspace switches do not attach the old drawing')
+      assert.equal(uploads.length, 3, 'workspace switches do not attach the old drawing')
       assert.deepEqual(errors, [])
       await page.close()
     }

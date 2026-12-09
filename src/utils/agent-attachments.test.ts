@@ -1,6 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { attachmentKind, conversationAttachments, documentReference, documentReferenceTokens, uploadedAttachmentTokens, withoutAttachmentTokens } from './agent-attachments.ts'
+import {
+  attachmentKind,
+  COMPOSER_ATTACHMENT_TOKEN,
+  composerAttachmentOccurrence,
+  conversationAttachments,
+  documentReference,
+  documentReferenceTokens,
+  findComposerAttachmentRange,
+  replaceComposerAttachmentToken,
+  uploadedAttachmentTokens,
+  withoutAttachmentTokens,
+} from './agent-attachments.ts'
 
 test('attachment icons use MIME and fall back to extensions for untyped uploads', () => {
   assert.equal(attachmentKind('image/jpeg', 'upload.bin'), 'image')
@@ -85,4 +96,43 @@ test('titled references preserve legacy paths containing pipes and do not reinte
   assert.deepEqual(uploadedAttachmentTokens(text).map(ref => ref.path), ['.mew/temp/assets/[a|b\\name.png'])
   assert.equal(withoutAttachmentTokens(text), `${old}  ${titled} ${titled}`)
   assert.deepEqual(documentReferenceTokens('[[mew-document:docs:path.md]] [[mew-document:docs:|Title]] [[mew-document:%GG:path.md|Title]]'), [])
+})
+
+test('composer attachment helpers match temp/assets tokens and replace specific occurrences in place', () => {
+  const pending = '[[mew-upload:uuid-1]]'
+  const temp = '[[.workspace:.mew/temp/assets/original.png]]'
+  const edited = '[[.workspace:.mew/temp/assets/edited.png]]'
+  const other = '[[.workspace:.mew/assets/other.png]]'
+  const canonicalize = (token: string) => token === pending ? temp : token
+
+  const text = `앞 ${pending} 중간 ${other} 뒤 ${temp} 끝`
+  assert.deepEqual([...text.matchAll(COMPOSER_ATTACHMENT_TOKEN)].map(match => match[0]), [pending, other, temp])
+
+  assert.equal(composerAttachmentOccurrence(text, text.indexOf(pending), temp, canonicalize), 0)
+  assert.equal(composerAttachmentOccurrence(text, text.indexOf(temp), temp, canonicalize), 1)
+  assert.equal(composerAttachmentOccurrence(text, text.indexOf(other), other, canonicalize), 0)
+
+  assert.deepEqual(findComposerAttachmentRange(text, temp, 0, canonicalize), {
+    from: text.indexOf(pending),
+    to: text.indexOf(pending) + pending.length,
+  })
+  assert.deepEqual(findComposerAttachmentRange(text, temp, 1, canonicalize), {
+    from: text.indexOf(temp),
+    to: text.indexOf(temp) + temp.length,
+  })
+  assert.deepEqual(findComposerAttachmentRange(text, temp, 5, canonicalize), {
+    from: text.indexOf(pending),
+    to: text.indexOf(pending) + pending.length,
+  }, 'falls back to first matching occurrence if index shifted')
+  assert.equal(findComposerAttachmentRange(text, '[[.workspace:.mew/temp/assets/missing.png]]', 0, canonicalize), null)
+
+  assert.equal(
+    replaceComposerAttachmentToken(text, temp, edited, 0, canonicalize),
+    `앞 ${edited} 중간 ${other} 뒤 ${temp} 끝`,
+  )
+  assert.equal(
+    replaceComposerAttachmentToken(text, temp, edited, 1, canonicalize),
+    `앞 ${pending} 중간 ${other} 뒤 ${edited} 끝`,
+  )
+  assert.equal(replaceComposerAttachmentToken(text, '[[.workspace:.mew/temp/assets/missing.png]]', edited, 0, canonicalize), null)
 })

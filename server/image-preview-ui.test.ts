@@ -27,7 +27,8 @@ function Fixture(){const [preview,setPreview]=useState(null);return <main>
  <button onClick={()=>setPreview({kind:'image',editable:true})}>Editable image</button>
  <button onClick={()=>setPreview({kind:'image',editable:false})}>Read-only image</button>
  <button onClick={()=>setPreview({kind:'video',editable:true})}>Video</button>
- {preview&&<MediaPreviewDialog src={preview.kind==='image'?image:'/sample.mp4'} name="sample" kind={preview.kind} onClose={()=>{window.previewEvents.closes++;setPreview(null)}} onEdit={preview.editable?()=>{window.previewEvents.edits++}:undefined}/>}
+ <button onClick={()=>setPreview({kind:'audio',editable:true})}>Audio</button>
+ {preview&&<MediaPreviewDialog src={preview.kind==='image'?image:preview.kind==='audio'?'/sample.mp3':'/sample.mp4'} name="sample" kind={preview.kind} onClose={()=>{window.previewEvents.closes++;setPreview(null)}} onEdit={preview.editable?()=>{window.previewEvents.edits++}:undefined}/>}
  </main>}
 window.setTheme(false);
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
@@ -56,7 +57,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await page.route('https://mew-image-preview.test/**', route => {
       const pathname = new URL(route.request().url()).pathname
       if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
-      if (pathname === '/sample.mp4') return route.fulfill({ status: 204, body: '' })
+      if (pathname === '/sample.mp4' || pathname === '/sample.mp3') return route.fulfill({ status: 204, body: '' })
       return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}\nhtml,body,#root{height:100%;margin:0}</style><div id="root"></div><script src="/app.js"></script></html>` })
     })
     const events = () => page.locator('#root').evaluate(element => (element.ownerDocument.defaultView as unknown as { previewEvents: { closes: number; edits: number } }).previewEvents)
@@ -132,6 +133,17 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await videoDialog.waitFor({ state: 'detached' })
       assert.equal((await events()).closes, 4)
 
+      await page.getByRole('button', { name: 'Audio', exact: true }).click()
+      const audioDialog = page.getByRole('dialog', { name: 'sample 음성 미리보기', exact: true })
+      await audioDialog.waitFor()
+      assert.equal(await audioDialog.locator('img').count(), 0)
+      assert.equal(await audioDialog.locator('video').count(), 0)
+      assert.equal(await audioDialog.locator('audio').getAttribute('controls'), '')
+      assert.equal(await audioDialog.getByRole('button', { name: '사진 편집', exact: true }).count(), 0, 'audio never exposes image editing even with a callback')
+      await audioDialog.getByRole('button', { name: '음성 미리보기 닫기', exact: true }).click()
+      await audioDialog.waitFor({ state: 'detached' })
+      assert.equal((await events()).closes, 5)
+
       await page.emulateMedia({ reducedMotion: 'reduce' })
       await opener.click(); await dialog.waitFor()
       const immediate = await dialog.getByRole('button', { name: '사진 미리보기 닫기', exact: true }).evaluate(element => {
@@ -139,7 +151,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         button.click()
         return (element.ownerDocument.defaultView as unknown as { previewEvents: { closes: number } }).previewEvents.closes
       })
-      assert.equal(immediate, 5, 'reduced motion dismisses without waiting for a fade')
+      assert.equal(immediate, 6, 'reduced motion dismisses without waiting for a fade')
       await dialog.waitFor({ state: 'detached' })
       assert.equal(await focused(opener), true)
       assert.deepEqual(errors, [])

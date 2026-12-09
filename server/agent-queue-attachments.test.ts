@@ -20,7 +20,7 @@ import { AgentSideConnection, ndJsonStream, PROTOCOL_VERSION } from ${JSON.strin
 let modelId = 'alpha', effort = 'low', modeId = 'default'
 const config = () => [{id:'effort',name:'Effort',category:'thought_level',type:'select',currentValue:effort,options:[{value:'low',name:'Low'},{value:'high',name:'High'}]}]
 new AgentSideConnection(conn => ({
-  initialize: async () => ({ protocolVersion: PROTOCOL_VERSION, agentCapabilities: {} }),
+  initialize: async () => ({ protocolVersion: PROTOCOL_VERSION, agentCapabilities: { promptCapabilities: { image: true } } }),
   newSession: async () => ({ sessionId: 'attachments', models:{currentModelId:modelId,availableModels:[{modelId:'alpha',name:'Alpha'},{modelId:'beta',name:'Beta'}]}, modes:{currentModeId:modeId,availableModes:[{id:'default',name:'Default'},{id:'bypassPermissions',name:'Bypass'}]},configOptions:config() }),
   unstable_setSessionModel: async (value) => { modelId=value.modelId; return {} },
   setSessionMode: async (value) => { modeId=value.modeId; return {} },
@@ -36,6 +36,7 @@ new AgentSideConnection(conn => ({
 `)
 process.env.MEW_AGENT_CMD = process.env.MEW_AGENT_CODEX_CMD = process.execPath
 process.env.MEW_AGENT_ARGS = process.env.MEW_AGENT_CODEX_ARGS = stub
+process.env.MEW_AGENT_CLAUDE_CLI_CMD = path.join(root, 'no-claude-cli')
 const { attachAgentWebSocket } = await import('./agentWs.ts')
 const { shutdownAgentHostsForWorkspace } = await import('./agentHost.ts')
 
@@ -66,19 +67,19 @@ test('WS and supervisor relay queue attachment metadata and edit file refs for C
     const send = (value: unknown) => ws.send(JSON.stringify(value))
     const meta = () => events.findLast(event => event.type === 'meta')?.meta
     await until(() => !!meta()?.sessionId)
-    const file: AgentAttachmentInput = { project: '.workspace', path: '.mew/assets/photo.png', mimeType: 'image/png' }
+    const file: AgentAttachmentInput = { project: '.workspace', path: '.mew/temp/assets/photo.png', mimeType: 'image/png' }
     const pdf = { project: '.workspace', path: '.mew/assets/notes.pdf', mimeType: 'application/pdf' }
     const legacy = { project: 'test', path: '.mew/files/old.pdf', mimeType: 'application/pdf' }
     const image = { data: 'aW1hZ2U=', mimeType: 'image/png' }
     const attachments = [file, pdf, legacy]
     send({ type: 'prompt', text: 'uploads', displayText: '', attachments, images: [image], imageRefs: [file] })
     await until(() => events.filter(event => event.type === 'turn_end').length === 1)
-    assert.deepEqual(events.findLast(event => event.type === 'user_attachments'), { type: 'user_attachments', attachments }, 'current uploads and legacy references survive the WS relay, including attachment-only messages')
+    assert.deepEqual(events.findLast(event => event.type === 'user_attachments'), { type: 'user_attachments', attachments }, 'current temp uploads and legacy references survive the WS relay, including attachment-only messages')
     const legacyImage = { path: '.mew/files/old.png', mimeType: 'image/png' }
     const imageRefs = [{ path: file.path, mimeType: file.mimeType }, legacyImage]
     send({ type: 'prompt', text: 'image refs', images: [image], imageRefs })
     await until(() => events.filter(event => event.type === 'turn_end').length === 2)
-    assert.deepEqual(events.findLast(event => event.type === 'user_images'), { type: 'user_images', images: imageRefs }, 'older clients retain image references from either upload directory')
+    assert.deepEqual(events.findLast(event => event.type === 'user_images'), { type: 'user_images', images: imageRefs }, 'older clients retain image references from any upload directory')
     const source = events.findLast(event => event.type === 'update' && event.update.sessionUpdate === 'user_message_chunk')
     assert.ok(source?.type === 'update' && source.bubbleId)
     const replyReference: AgentReplyReference = {
@@ -87,7 +88,7 @@ test('WS and supervisor relay queue attachment metadata and edit file refs for C
     send({ type: 'set_mode', modeId: 'default' })
     await until(() => events.findLast(event => event.type === 'modes')?.modes.currentModeId === 'default')
     send({ type: 'prompt', text: 'hold' })
-    send({ type: 'prompt', text: 'original\n[[.workspace:.mew/assets/photo.png]]', displayText: 'original', attachments: [file], images: [image], imageRefs: [file], reply: replyReference })
+    send({ type: 'prompt', text: 'original\n[[.workspace:.mew/temp/assets/photo.png]]', displayText: 'original', attachments: [file], images: [image], imageRefs: [file], reply: replyReference })
     send({ type: 'begin_edit_queued', index: 0, expect: 'original' })
     await until(() => meta()?.queuedAttachments?.[0]?.length === 1)
     assert.deepEqual(meta()?.queuedAttachments, [[file]])
@@ -109,10 +110,10 @@ test('WS and supervisor relay queue attachment metadata and edit file refs for C
     assert.ok(reply?.type === 'update' && reply.update.sessionUpdate === 'agent_message_chunk')
     const blocks = JSON.parse((reply.update.content as { text: string }).text) as { type: string; text?: string; data?: string }[]
     assert.deepEqual(restoredAgentReplyPrompt(blocks[0].text!), {
-      reply: replyReference, text: 'edited\n[[.workspace:.mew/assets/photo.png]]\n[[.workspace:.mew/assets/notes.pdf]]',
+      reply: replyReference, text: 'edited\n[[.workspace:.mew/temp/assets/photo.png]]\n[[.workspace:.mew/assets/notes.pdf]]',
     })
     assert.match(blocks[0].text!, /\n> image refs\n/)
-    assert.deepEqual(blocks.filter(block => block.type === 'image').map(block => block.data), runtime === 'codex' ? [image.data] : [])
+    assert.deepEqual(blocks.filter(block => block.type === 'image').map(block => block.data), [image.data])
     await until(() => meta()?.busy === false)
     const settingsLog = fs.readFileSync(path.join(root, 'settings-log'), 'utf8').trim().split('\n').map(line => JSON.parse(line))
     assert.deepEqual(settingsLog.at(-1), { modelId:'alpha', effort:'high', modeId:'default', text:blocks[0].text }, 'queued execution uses the edited IDs through WS and supervisor')
