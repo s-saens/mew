@@ -1,14 +1,11 @@
 import type { MewcatActivity, MewcatAnimation, SpriteStrip } from './mewcat-sprites'
 
-export function paintSpriteFrame(svg: SVGSVGElement, strip: SpriteStrip, frame: number, action: MewcatActivity | MewcatAnimation = 'idle'): void {
-  const scale = action === 'fall' || action === 'land' ? 0.83 : 1
-  if (svg.dataset.source === strip.src && svg.dataset.frame === String(frame) && svg.dataset.scale === String(scale)) return
+export function paintSpriteFrame(svg: SVGSVGElement, strip: SpriteStrip, frame: number, _action: MewcatActivity | MewcatAnimation = 'idle'): void {
+  if (svg.dataset.source === strip.src && svg.dataset.frame === String(frame)) return
   svg.dataset.source = strip.src
   svg.dataset.frame = String(frame)
-  svg.dataset.scale = String(scale)
   const width = strip.width / strip.frames
-  const viewWidth = width / scale, viewHeight = strip.height / scale
-  svg.setAttribute('viewBox', `${(width - viewWidth) / 2} ${strip.height - viewHeight} ${viewWidth} ${viewHeight}`)
+  svg.setAttribute('viewBox', `0 0 ${width} ${strip.height}`)
   const image = svg.querySelector('image')!
   image.setAttribute('href', strip.src)
   image.setAttribute('width', String(strip.width))

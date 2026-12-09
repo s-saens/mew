@@ -6,31 +6,45 @@
   "sprites": {
     "idle": {
       "file": "idle.webp",
-      "frames": 8
+      "frames": 8,
+      "width": 1024,
+      "height": 128
     },
     "walk": {
       "file": "walk.webp",
-      "frames": 8
+      "frames": 8,
+      "width": 1024,
+      "height": 128
     },
     "run": {
       "file": "run.webp",
-      "frames": 8
+      "frames": 8,
+      "width": 1024,
+      "height": 128
     },
     "jump": {
       "file": "jump.webp",
-      "frames": 8
+      "frames": 8,
+      "width": 1024,
+      "height": 128
     },
     "fall": {
       "file": "fall.webp",
-      "frames": 8
+      "frames": 8,
+      "width": 1024,
+      "height": 128
     },
     "love": {
       "file": "love.webp",
-      "frames": 8
+      "frames": 8,
+      "width": 1024,
+      "height": 128
     },
     "struggle": {
       "file": "struggle.webp",
-      "frames": 8
+      "frames": 8,
+      "width": 1024,
+      "height": 128
     }
   }
 }

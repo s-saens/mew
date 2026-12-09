@@ -54,7 +54,7 @@ description: "Mewpet roaming, pauses for visible notification toasts, placement 
 
 `src/hooks/use-mewcat-bubble.ts` follows character transforms without React updates. While character position, bubble size, content size, and viewport remain unchanged, animation frames must not read layout or rewrite dimensions. Resize observers and viewport/scroll events invalidate measurements; movement still updates the bubble position. Disconnect observers and listeners when the bubble closes. `server/rendering-work-ui.test.ts` verifies idle measurement counts, movement, content growth, and viewport clamping.
 
-Display descending sprites at 83% of their original scale to reduce the difference that makes the diagonal body length look larger than during ascent. Keep the bottom-center anchor and apply the same scale to the actual Mewpet, settings preview, and image hit testing. Also apply this scale to descending frames reused when no separate landing image exists. Keep the original images, movement, gravity, and playback durations.
+Display all motions—including ascent, descent, landing, and optional transitions—at true 1:1 sprite scale (`viewBox="0 0 width height"`) with consistent bottom-center grounding and matched visible character volume across strips, rather than applying a runtime scale reduction to descending frames. Keep the same 1:1 scale for the actual Mewpet, settings preview, and image hit testing.
 
 ### App installation and fullscreen guides at startup
 
@@ -481,6 +481,8 @@ Questions and answers below recent notifications, agent connections, and automat
 
 <!-- mew:validation:start -->
 ## Verification
+
+- 2026-12-05: Redrew 8-frame quadruped `walk` cycles for `capybara`, `black-capybara`, and `dopey-black-cat`, normalized visible character volume (`sqrt(area)` within ±0.9%–1.5% of `idle`), centered horizontal mass, aligned grounded foot baselines across all 16 motions of all 3 active skins (plus built-in `public/mewcat/capybara/` and `assets/mewpet/capybara/source/`), and removed the hardcoded 83% runtime descent scale hack in `src/utils/mewcat-sprite-render.ts`. Verified via skin/sprite unit tests, UI tests, TypeScript check, lint, doc checks, and production build without restarting the Mew server.
 
 - 2026-11-29: Reproduced a pet that could be thrown but stayed idle after its notification toast expired. The unread queue kept the pet paused. The mobile Chromium regression now checks that the pet runs after the toast expires, keeps the unread item, pauses while the user reads the list, and jumps after the list closes. All 17 focused tests passed, including animation, fullscreen, grabbing, and notification delivery. The local build, TypeScript checks, and lint passed with warnings. Wiki descriptions passed, and the link checker reported 38 missing targets outside this page. Physical Brave and deployment were outside local verification.
 
