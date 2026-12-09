@@ -10,7 +10,6 @@ import type { ColumnType } from './schema.ts'
 import * as svc from './databaseService.ts'
 import { capturePageMutations } from './page-mutations.ts'
 import { RowPageError } from './rowPages.ts'
-import { scopedDatabaseDocument } from './scopedDocument.ts'
 
 // 프로젝트명은 클라이언트 detectProject와 동일 규칙 — 네임스페이스를 이 형태로 한정한다.
 const PROJECT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
@@ -28,6 +27,12 @@ function fileProjectOf(req: express.Request): string {
 function projectOf(req: express.Request): string {
   const project = fileProjectOf(req)
   return project === WORKSPACE_PROJECT ? DEFAULT_PROJECT : project
+}
+
+function accessOf(req: express.Request, write = false): svc.DatabaseAccessOptions {
+  return {
+    allowUnboundLegacy: !workspaceContext.getStore()?.explicit || canReadUnboundDatabase(authOf(req), write),
+  }
 }
 
 /** :id 가 uuid 형태가 아니면 곧장 404 — 잘못된 형식을 Postgres uuid 캐스팅 에러(500)로 흘리지 않는다 */
@@ -58,41 +63,19 @@ function handleDbError(res: express.Response, err: unknown) {
   res.status(500).json({ error: 'Internal error' })
 }
 
-export function createDbRouter(readScopedView = svc.getScopedDatabaseView): express.Router {
+export function createDbRouter(): express.Router {
   const r = express.Router()
   r.use((req, res, next) => {
     const auth = authOf(req)
     const write = !['GET', 'HEAD'].includes(req.method)
-    const project = workspaceContext.getStore()?.explicit ? fileProjectOf(req) : projectOf(req)
-    if (!canUse(auth, 'database') || !unrestrictedFiles(auth, project, write)) {
+    const fileProject = fileProjectOf(req)
+    const catalogProject = projectOf(req)
+    if (
+      !canUse(auth, 'database')
+      || !unrestrictedFiles(auth, fileProject, write)
+      || (catalogProject !== fileProject && !unrestrictedFiles(auth, catalogProject, write))
+    ) {
       res.status(403).json({ error: '파일 접근 권한이 없습니다' }); return
-    }
-    next()
-  })
-
-  r.get('/:id', async (req, res, next) => {
-    if (!workspaceContext.getStore()?.explicit) { next(); return }
-    if (!requireUuid(res, req.params.id)) return
-    try {
-      const fileProject = fileProjectOf(req)
-      const document = await scopedDatabaseDocument(authOf(req), fileProject, req.query.documentPath, req.params.id)
-      if (!document) {
-        res.status(404).json({ error: '저장된 문서에서 데이터베이스를 찾을 수 없습니다' })
-        return
-      }
-      res.json(await readScopedView(projectOf(req), req.params.id, document, {
-        allowUnboundLegacy: canReadUnboundDatabase(authOf(req)),
-        allRows: req.query.allRows === 'true',
-      }))
-    } catch (err) {
-      handleDbError(res, err)
-    }
-  })
-
-  r.use((_req, res, next) => {
-    if (workspaceContext.getStore()?.explicit) {
-      res.status(503).json({ error: '데이터베이스 목록과 편집은 싱글프로젝트모드에서 사용할 수 있습니다' })
-      return
     }
     next()
   })
@@ -106,7 +89,7 @@ export function createDbRouter(readScopedView = svc.getScopedDatabaseView): expr
   // 목록
   r.get('/', async (req, res) => {
     try {
-      res.json(await svc.listDatabases(projectOf(req)))
+      res.json(await svc.listDatabases(projectOf(req), accessOf(req)))
     } catch (err) {
       handleDbError(res, err)
     }
@@ -150,7 +133,7 @@ export function createDbRouter(readScopedView = svc.getScopedDatabaseView): expr
   r.get('/:id', async (req, res) => {
     if (!requireUuid(res, req.params.id)) return
     try {
-      res.json(await svc.getView(projectOf(req), req.params.id, req.query.allRows === 'true'))
+      res.json(await svc.getView(projectOf(req), req.params.id, req.query.allRows === 'true', accessOf(req)))
     } catch (err) {
       handleDbError(res, err)
     }
@@ -165,7 +148,7 @@ export function createDbRouter(readScopedView = svc.getScopedDatabaseView): expr
         res.status(400).json({ error: 'title이 필요합니다' })
         return
       }
-      res.json(await svc.renameDatabase(projectOf(req), req.params.id, title))
+      res.json(await svc.renameDatabase(projectOf(req), req.params.id, title, accessOf(req, true)))
     } catch (err) {
       handleDbError(res, err)
     }
@@ -175,7 +158,7 @@ export function createDbRouter(readScopedView = svc.getScopedDatabaseView): expr
   r.delete('/:id', async (req, res) => {
     if (!requireUuid(res, req.params.id)) return
     try {
-      await svc.deleteDatabase(projectOf(req), req.params.id)
+      await svc.deleteDatabase(projectOf(req), req.params.id, accessOf(req, true))
       res.json({ ok: true })
     } catch (err) {
       handleDbError(res, err)
@@ -186,7 +169,7 @@ export function createDbRouter(readScopedView = svc.getScopedDatabaseView): expr
   r.post('/:id/rows', async (req, res) => {
     if (!requireUuid(res, req.params.id)) return
     try {
-      res.json(await svc.insertRow(projectOf(req), req.params.id))
+      res.json(await svc.insertRow(projectOf(req), req.params.id, accessOf(req, true)))
     } catch (err) {
       handleDbError(res, err)
     }
@@ -201,7 +184,7 @@ export function createDbRouter(readScopedView = svc.getScopedDatabaseView): expr
         res.status(400).json({ error: 'columnId가 필요합니다' })
         return
       }
-      const saved = await svc.updateCell(projectOf(req), req.params.id, req.params.rowId, columnId, value)
+      const saved = await svc.updateCell(projectOf(req), req.params.id, req.params.rowId, columnId, value, accessOf(req, true))
       res.json({ value: saved })
     } catch (err) {
       handleDbError(res, err)
@@ -212,7 +195,7 @@ export function createDbRouter(readScopedView = svc.getScopedDatabaseView): expr
   r.delete('/:id/rows/:rowId', async (req, res) => {
     if (!requireUuid(res, req.params.id)) return
     try {
-      await svc.deleteRow(projectOf(req), req.params.id, req.params.rowId)
+      await svc.deleteRow(projectOf(req), req.params.id, req.params.rowId, accessOf(req, true))
       res.json({ ok: true })
     } catch (err) {
       handleDbError(res, err)
@@ -230,6 +213,7 @@ export function createDbRouter(readScopedView = svc.getScopedDatabaseView): expr
         typeof name === 'string' ? name : '',
         type as ColumnType,
         options,
+        accessOf(req, true),
       )
       res.json(col)
     } catch (err) {
@@ -242,7 +226,7 @@ export function createDbRouter(readScopedView = svc.getScopedDatabaseView): expr
     try {
       const { option, ...edit } = req.body ?? {}
       if (typeof option !== 'string' || !option) throw new svc.DbValidationError('선택 항목이 필요합니다')
-      res.json(await svc.editColumnOption(projectOf(req), req.params.id, req.params.columnId, option, edit))
+      res.json(await svc.editColumnOption(projectOf(req), req.params.id, req.params.columnId, option, edit, accessOf(req, true)))
     } catch (error) { handleDbError(res, error) }
   })
 
@@ -255,7 +239,7 @@ export function createDbRouter(readScopedView = svc.getScopedDatabaseView): expr
         res.status(400).json({ error: 'name, type 또는 options가 필요합니다' })
         return
       }
-      const col = await svc.updateColumn(projectOf(req), req.params.id, req.params.columnId, { name, type, options })
+      const col = await svc.updateColumn(projectOf(req), req.params.id, req.params.columnId, { name, type, options }, accessOf(req, true))
       res.json(col)
     } catch (err) {
       handleDbError(res, err)
@@ -266,7 +250,7 @@ export function createDbRouter(readScopedView = svc.getScopedDatabaseView): expr
   r.delete('/:id/columns/:columnId', async (req, res) => {
     if (!requireUuid(res, req.params.id)) return
     try {
-      await svc.deleteColumn(projectOf(req), req.params.id, req.params.columnId)
+      await svc.deleteColumn(projectOf(req), req.params.id, req.params.columnId, accessOf(req, true))
       res.json({ ok: true })
     } catch (err) {
       handleDbError(res, err)

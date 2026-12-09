@@ -1910,11 +1910,10 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     }).then(dbJson<DbView>)
   }
 
-  function dbGetView(id: string, project: string = currentProject, options?: { allRows?: boolean }, documentPath?: string): Promise<DbView> {
+  function dbGetView(id: string, project: string = currentProject, options?: { allRows?: boolean }): Promise<DbView> {
     const query = new URLSearchParams({ project })
     if (options?.allRows) query.set('allRows', 'true')
-    if (scope && documentPath) query.set('documentPath', documentPath)
-    return mewFetch(`${DB_BASE}/${encodeURIComponent(id)}?${query}`).then(scope ? json<DbView> : dbJson<DbView>)
+    return mewFetch(`${DB_BASE}/${encodeURIComponent(id)}?${query}`).then(dbJson<DbView>)
   }
 
   function dbRemove(id: string, project: string = currentProject): Promise<void> {
@@ -1994,7 +1993,7 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
       list: () => dbList(project),
       create: (title, table) => dbCreate(title, project, ownerPath, table),
       attachExternal: (schema, table, title) => dbAttachExternal(schema, table, title, project),
-      getView: (id, options) => dbGetView(id, project, options, ownerPath),
+      getView: (id, options) => dbGetView(id, project, options),
       remove: id => dbRemove(id, project),
       rename: (id, title) => dbRename(id, title, project),
       insertRow: id => dbInsertRow(id, project),
@@ -2009,12 +2008,12 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project, option, ...edit }),
       }).then(dbJson<DbColumn>),
       deleteColumn: (id, columnId) => dbDeleteColumn(id, columnId, project),
-      subscribe: scope ? () => () => {} : (id, listener) => subscribeDb(id, listener, project),
+      subscribe: (id, listener) => subscribeDb(id, listener, project),
     }
     return new Proxy(api, {
       get(target, key: keyof EditorDbApi) {
         const method = target[key]
-        if (key === 'subscribe' || key === 'list' || key === 'previewPageTitle' || (key === 'getView' && scope) || !method) return method
+        if (key === 'subscribe' || key === 'list' || key === 'previewPageTitle' || !method) return method
         return (...args: unknown[]) => withDatabasePageMutations(project ?? currentProject, () => Reflect.apply(method, target, args))
       },
     })

@@ -59,14 +59,17 @@ async function bootstrap(): Promise<void> {
     ADD COLUMN IF NOT EXISTS workspace_root text,
     ADD COLUMN IF NOT EXISTS file_root text`)
   await exec(`CREATE INDEX IF NOT EXISTS databases_project_idx ON mew.databases (project)`)
+  await exec(`CREATE INDEX IF NOT EXISTS databases_workspace_root_idx ON mew.databases (workspace_root, project)`)
   await exec(`CREATE TABLE IF NOT EXISTS mew.database_references (
     database_id uuid NOT NULL REFERENCES mew.databases(id) ON DELETE CASCADE,
     project text NOT NULL,
     path text NOT NULL,
     line integer NOT NULL CHECK (line > 0),
     occurrence integer NOT NULL CHECK (occurrence >= 0),
+    workspace_root text,
     PRIMARY KEY (database_id, project, path, occurrence)
   )`)
+  await exec(`ALTER TABLE mew.database_references ADD COLUMN IF NOT EXISTS workspace_root text`)
   await exec(`CREATE INDEX IF NOT EXISTS database_references_document_idx ON mew.database_references (project, path)`)
   await exec(`
     CREATE TABLE IF NOT EXISTS mew.columns (

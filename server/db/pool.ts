@@ -20,11 +20,10 @@ export type Exec = <T extends QueryResultRow = Record<string, unknown>>(
 let pool: Pool | null = null
 
 export function isDbConfigured(): boolean {
-  return !workspaceContext.getStore()?.explicit && typeof process.env.DATABASE_URL === 'string' && process.env.DATABASE_URL.length > 0
+  return typeof process.env.DATABASE_URL === 'string' && process.env.DATABASE_URL.length > 0
 }
 
 export function getPool(): Pool {
-  if (workspaceContext.getStore()?.explicit) throw new DbNotConfiguredError('멀티프로젝트모드에서는 저장된 문서의 데이터베이스만 조회할 수 있습니다.')
   return configuredPool()
 }
 

@@ -26,6 +26,8 @@ import { DbNotConfiguredError, getPool, isDbConfigured } from './db/pool.ts'
 import { attachDbWebSocket } from './db/socket.ts'
 import { readWorkspaceScope, workspaceScopeUrl, WORKSPACE_SCOPE_VERSION, type WorkspaceScope } from '../shared/workspace-scope.ts'
 
+process.env.DATABASE_URL = ''
+
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 const owner = { role: 'owner' as const, email: 'scoped-owner@example.test', mustChangePassword: false }
 const git = (root: string, ...args: string[]) => execFileSync('git', ['-C', root, ...args], { stdio: 'pipe', encoding: 'utf8' }).trim()
@@ -91,8 +93,8 @@ test('same-account scoped HTTP, resources, snapshots, navigation, and subscripti
     for (let i = 0; i < 200; i++) { if (check()) return; await pause(10) }
     assert.fail('Expected socket message did not arrive')
   }
-  async function rejectedSocket(route: string): Promise<number | undefined> {
-    const ws = new WebSocket(origin.replace('http:', 'ws:') + route, { headers: { Cookie: cookie } })
+  async function rejectedSocket(route: string, headers: Record<string, string> = { Cookie: cookie }): Promise<number | undefined> {
+    const ws = new WebSocket(origin.replace('http:', 'ws:') + route, { headers })
     sockets.push(ws)
     ws.on('error', () => {})
     return new Promise(resolve => ws.once('unexpected-response', (_req, response) => { response.resume(); resolve(response.statusCode); ws.terminate() }))
@@ -146,56 +148,27 @@ test('same-account scoped HTTP, resources, snapshots, navigation, and subscripti
   assert.equal((await request('/cmd-buttons?project=.workspace&workspacePath=' + encodeURIComponent(roots[1]), scopes[0])).status, 409)
   assert.equal((await request('/git/info?project=.workspace', scopes[0], undefined, 'GET', { 'x-mew-git-workspace': encodeURIComponent(roots[1]) })).status, 409)
   assert.equal((await request('/user-ui/editor-tabs?workspace=' + encodeURIComponent(roots[1]), scopes[0])).status, 409)
-  assert.equal((await request('/db?project=docs', scopes[0])).status, 503, 'scoped database operations fail before accessing any Postgres pool')
+  assert.equal((await request('/db?project=docs', scopes[0])).status, 503, 'unconfigured Postgres returns 503 for scoped DB requests')
   assert.equal((await request('/file', scopes[0], { project: '.workspace', path: 'ordinary.md', content: '# Ordinary document', workspace: roots[0] }, 'PUT')).status, 200, 'ordinary Markdown remains independent of optional database integration')
-  await t.test('scoped linked-page saves preserve current metadata and isolate the edited file', async () => {
-    const boundPage = '---\n_mew_database: 11111111-1111-4111-8111-111111111111\n_mew_row: 22222222-2222-4222-8222-222222222222\nscore: 1\n---\nBound page'
-    const files = roots.map(root => path.join(root, 'bound.md'))
-    const save = (content: string, expectedContent?: string) => request('/file', scopes[0], {
-      project: '.workspace', path: 'bound.md', content, expectedContent, workspace: roots[0],
-    }, 'PUT')
-    assert.equal((await save(boundPage)).status, 503, 'a scoped save cannot create a bound page')
-    assert.equal(fs.existsSync(files[0]), false)
-
-    for (const file of files) fs.writeFileSync(file, boundPage)
-    const bodyEdit = boundPage.replace('Bound page', 'First body edit')
-    assert.equal((await save(bodyEdit)).status, 200, 'an existing linked page accepts a body edit without a baseline')
-    assert.equal(fs.readFileSync(files[0], 'utf8'), bodyEdit)
-
-    const newerMetadata = bodyEdit.replace('score: 1', 'score: 2 # changed by the table')
-    fs.writeFileSync(files[0], newerMetadata)
-    const submitted = bodyEdit.replace('First body edit', 'Second body edit')
-    const merged = newerMetadata.replace('First body edit', 'Second body edit')
-    const response = await save(submitted, bodyEdit)
-    assert.equal(response.status, 200)
-    assert.equal((await response.json() as { content: string }).content, merged)
-    assert.deepEqual(files.map(file => fs.readFileSync(file, 'utf8')), [merged, boundPage, boundPage])
-
-    assert.equal((await save(bodyEdit.replace('First body edit', 'Conflicting body edit'), bodyEdit)).status, 409)
-    assert.equal((await save(merged.replace('score: 2', 'score: 3'), merged)).status, 503)
-    assert.equal((await save('Second body edit', merged)).status, 503)
-    assert.equal(fs.readFileSync(files[0], 'utf8'), merged)
-
-    const rebound = merged.replace('22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333')
-    fs.writeFileSync(files[0], rebound)
-    assert.equal((await save(merged.replace('Second body edit', 'Stale draft'), merged)).status, 409)
-    assert.equal(fs.readFileSync(files[0], 'utf8'), rebound)
-    fs.unlinkSync(files[0])
-    assert.equal((await save(merged.replace('Second body edit', 'Stale draft'), merged)).status, 409)
-    assert.equal(fs.existsSync(files[0]), false)
-
-    fs.writeFileSync(files[0], merged)
-    const drafts = ['Concurrent edit A', 'Concurrent edit B'].map(body => merged.replace('Second body edit', body))
-    const responses = await Promise.all(drafts.map(draft => save(draft, merged)))
-    assert.deepEqual(responses.map(result => result.status).sort(), [200, 409])
-    assert.equal(fs.readFileSync(files[0], 'utf8'), drafts[responses.findIndex(result => result.ok)])
-  })
+  const boundPage = '---\n_mew_database: 11111111-1111-4111-8111-111111111111\n_mew_row: 22222222-2222-4222-8222-222222222222\nscore: 1\n---\nBound page'
+  assert.equal((await request('/file', scopes[0], { project: '.workspace', path: 'bound.md', content: boundPage, workspace: roots[0] }, 'PUT')).status, 200, 'saving markdown stays isolated to the scoped workspace without explicit-mode property restrictions')
+  assert.equal(fs.readFileSync(path.join(roots[0], 'bound.md'), 'utf8'), boundPage)
+  assert.equal(fs.existsSync(path.join(roots[1], 'bound.md')), false)
   const malformed = await fetch(origin + '/api/workspace?mewWorkspacePath=' + encodeURIComponent(roots[0]) + '&mewWorkspacePath=' + encodeURIComponent(roots[1]), { headers: { Cookie: cookie } })
   assert.equal(malformed.status, 400)
   const guest = await fetch(origin + workspaceScopeUrl('/api/raw?project=.workspace&path=same.txt', scopes[0]))
   assert.equal(guest.status, 403)
   assert.equal(await rejectedSocket('/api/collab?room=docs%3Anote.md&mewWorkspacePath='), 400, 'invalid WebSocket scope is rejected during upgrade')
-  assert.equal(await rejectedSocket(workspaceScopeUrl('/api/db/ws', scopes[0])), 401, 'scoped database subscriptions are blocked before upgrade without opening Postgres')
+  assert.equal(await rejectedSocket(workspaceScopeUrl('/api/db/ws', scopes[0]), {}), 403, 'unauthenticated scoped database WebSocket is rejected before upgrade')
+  assert.equal(await rejectedSocket('/api/db/ws', {}), 401, 'unauthenticated database WebSocket is rejected before upgrade')
+  const dbWs0 = await connect('/api/db/ws', scopes[0]), dbWs1 = await connect('/api/db/ws', scopes[1])
+  dbWs0.ws.send(JSON.stringify({ type: 'subscribe', project: 'docs', dbId: 'shared-db' }))
+  dbWs1.ws.send(JSON.stringify({ type: 'subscribe', project: 'docs', dbId: 'shared-db' }))
+  await pause(50)
+  runRequestWorkspace({ url: workspaceScopeUrl('/api/db', scopes[0]) }, owner, () => publishDbEvent('docs', 'shared-db', { type: 'title', title: 'Workspace 0' }))
+  await until(() => dbWs0.messages.some(message => message.type === 'db.event' && message.dbId === 'shared-db'))
+  assert.equal(dbWs1.messages.some(message => message.type === 'db.event'), false, 'database WebSocket events stay isolated per workspace')
+  dbWs0.ws.close(); dbWs1.ws.close()
   assert.throws(() => request('/file?project=.workspace&path=same.txt&mewWorkspacePath=' + encodeURIComponent(roots[1]), scopes[0]), /범위/, 'URL helper rejects contradictory scopes before sending')
 
   const source = createLiveSource({ url: workspaceScopeUrl('/api/live/ws', scopes[0]), headers: {}, socket: { remoteAddress: '127.0.0.1' } } as http.IncomingMessage, { kind: 'git', project: '.workspace', path: '' }, () => owner)
@@ -327,9 +300,20 @@ test('database event keys include the captured actual root', () => {
   } finally { remove.forEach(dispose => dispose()) }
 })
 
-test('explicit database isolation guard prevents opening a pool without touching database configuration', () => {
-  workspaceContext.run({ ...pathsForWorkspace('/scope/a', owner.email), explicit: true, projectPath: '/scope/a' }, () => {
-    assert.equal(isDbConfigured(), false)
-    assert.throws(getPool, DbNotConfiguredError)
-  })
+test('explicit workspaces use database configuration with parity to single-project mode', () => {
+  const originalUrl = process.env.DATABASE_URL
+  try {
+    delete process.env.DATABASE_URL
+    workspaceContext.run({ ...pathsForWorkspace('/scope/a', owner.email), explicit: true, projectPath: '/scope/a' }, () => {
+      assert.equal(isDbConfigured(), false)
+      assert.throws(getPool, DbNotConfiguredError)
+    })
+    process.env.DATABASE_URL = 'postgres://parity.invalid/test'
+    workspaceContext.run({ ...pathsForWorkspace('/scope/a', owner.email), explicit: true, projectPath: '/scope/a' }, () => {
+      assert.equal(isDbConfigured(), true)
+    })
+  } finally {
+    if (originalUrl === undefined) delete process.env.DATABASE_URL
+    else process.env.DATABASE_URL = originalUrl
+  }
 })

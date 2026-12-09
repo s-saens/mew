@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { DEFAULT_PROJECT, WORKSPACE_PROJECT } from '../paths.ts'
 import { withWorkspaceUpgrade } from '../reqAuth.ts'
 import { watchSocketAccess } from '../access-socket.ts'
 import { webSocketOriginAllowed } from '../websocket-origin.ts'
@@ -34,13 +35,14 @@ function registerClient(ws: WebSocket, allowed: (project: string) => boolean) {
     const project = typeof msg.project === 'string' ? msg.project : null
     const dbId = typeof msg.dbId === 'string' ? msg.dbId : null
     if (!project || !dbId) return
-    if (!allowed(project)) { ws.terminate(); return }
+    const catalogProject = project === WORKSPACE_PROJECT ? DEFAULT_PROJECT : project
+    if (!allowed(project) || (catalogProject !== project && !allowed(catalogProject))) { ws.terminate(); return }
     const key = roomKey(project, dbId)
 
     if (msg.type === 'subscribe') {
       if (subs.has(key) || subs.size >= MAX_SUBS_PER_CONN) return
-      const unsub = subscribeDb(project, dbId, (event: DbEvent) => {
-        if (!allowed(project)) { ws.terminate(); return }
+      const unsub = subscribeDb(catalogProject, dbId, (event: DbEvent) => {
+        if (!allowed(project) || (catalogProject !== project && !allowed(catalogProject))) { ws.terminate(); return }
         if (ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({ type: 'db.event', project, dbId, event }))
         }

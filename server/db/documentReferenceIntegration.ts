@@ -5,6 +5,7 @@ import { isTreeExcludedSegment } from '../tree.ts'
 import type { DocumentPageMove, DocumentPageMutation } from '../../shared/document-pages.ts'
 import { isDbConfigured, exec } from './pool.ts'
 import { ensureCatalog } from './schema.ts'
+import { currentWorkspaceRoot } from './catalog.ts'
 import { remapDatabaseReferences, syncDatabaseReferences } from './documentReferences.ts'
 
 type SavedDocument = { path: string; content: string | null; previous?: string }
@@ -14,20 +15,23 @@ type ReferenceAdapter = {
   sync(project: string, documents: SavedDocument[]): Promise<void>
   remap(project: string, moves: DocumentPageMove[]): Promise<void>
   resolve(project: string, relative: string): string
+  scopeKey?(project: string): string
 }
 const hasMarker = (content: string) => /data-mew-db\s*=/i.test(content)
 
 /** Serialize disk mutations and watcher reconciliation so a move cannot delete its last reference midway. */
 export function createDocumentReferenceIntegration(adapter: ReferenceAdapter) {
   const pending = new Map<string, Promise<unknown>>()
+  const keyOf = (project: string) => adapter.scopeKey ? adapter.scopeKey(project) : project
   function normalized(project: string, relative: string): string {
     return path.relative(adapter.resolve(project, ''), adapter.resolve(project, relative)).split(path.sep).join('/')
   }
   function serialize<T>(project: string, operation: () => Promise<T>): Promise<T> {
-    const previous = pending.get(project) ?? Promise.resolve()
+    const key = keyOf(project)
+    const previous = pending.get(key) ?? Promise.resolve()
     const task = previous.catch(() => {}).then(operation)
-    pending.set(project, task)
-    void task.finally(() => { if (pending.get(project) === task) pending.delete(project) }).catch(() => {})
+    pending.set(key, task)
+    void task.finally(() => { if (pending.get(key) === task) pending.delete(key) }).catch(() => {})
     return task
   }
   async function optional(operation: () => Promise<void>) {
@@ -96,29 +100,39 @@ export function createDocumentReferenceIntegration(adapter: ReferenceAdapter) {
   }
 }
 
-// Cache metadata paths only; ordinary Markdown edits never require a DB query after this lazy load.
+// Cache metadata paths per workspace+project; ordinary Markdown edits never require a DB query after this lazy load.
 const registeredByProject = new Map<string, Promise<string[]>>()
+const workspaceProjectKey = (project: string) => `${currentWorkspaceRoot()}\0${project}`
 const integration = createDocumentReferenceIntegration({
   configured: isDbConfigured,
   resolve: resolveProjectPath,
+  scopeKey: workspaceProjectKey,
   async sync(project, documents) {
     await syncDatabaseReferences(project, documents)
-    registeredByProject.delete(project)
+    registeredByProject.delete(workspaceProjectKey(project))
   },
   async remap(project, moves) {
     await remapDatabaseReferences(project, moves)
-    registeredByProject.delete(project)
+    registeredByProject.delete(workspaceProjectKey(project))
   },
   async registeredPaths(project, prefixes) {
-    let registered = registeredByProject.get(project)
+    const key = workspaceProjectKey(project)
+    const root = currentWorkspaceRoot()
+    let registered = registeredByProject.get(key)
     if (!registered) {
       registered = (async () => {
         await ensureCatalog()
-        const { rows } = await exec<{ path: string }>('SELECT DISTINCT path FROM mew.database_references WHERE project = $1', [project])
+        const { rows } = await exec<{ path: string }>(
+          `SELECT DISTINCT r.path
+             FROM mew.database_references r JOIN mew.databases d ON d.id = r.database_id
+            WHERE r.project = $1
+              AND (r.workspace_root = $2 OR (r.workspace_root IS NULL AND d.workspace_root = $2))`,
+          [project, root],
+        )
         return rows.map(row => row.path)
       })()
-      registeredByProject.set(project, registered)
-      void registered.catch(() => { if (registeredByProject.get(project) === registered) registeredByProject.delete(project) })
+      registeredByProject.set(key, registered)
+      void registered.catch(() => { if (registeredByProject.get(key) === registered) registeredByProject.delete(key) })
     }
     return (await registered).filter(relative => prefixes.some(prefix => !prefix || relative === prefix || relative.startsWith(`${prefix}/`)))
   },

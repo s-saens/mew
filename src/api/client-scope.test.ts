@@ -342,36 +342,52 @@ test('server file moves synchronize open project and external tabs only for an i
   assert.deepEqual(events, ['prepare', '/api/fs/rename', 'apply', 'release', 'prepare', '/api/fs/paste', 'apply', 'release', '/api/fs/paste', '/api/fs/paste'])
 })
 
-test('embedded DB snapshots use the owning document and workspace without saving drafts or subscribing', async t => {
+test('scoped DB clients forward workspace scope, run page mutation hooks, and open isolated live subscriptions', async t => {
   installGlobals(t)
   const api = await fixture()
   const reads: URL[] = []
+  type Socket = { url: URL; readyState: number; close(): void; closed: boolean; send(data: string): void; messages: string[]; onopen?(): void; onmessage?(event: { data: string }): void }
+  const sockets: Socket[] = []
   api.configureAppRuntime({ transport: {
     async fetch(input) {
       const url = new URL(String(input), 'https://device.test')
       reads.push(url)
-      return Response.json({ title: url.searchParams.get('mewWorkspacePath'), editable: false })
+      return Response.json({ title: url.searchParams.get('mewWorkspacePath'), editable: true })
     },
-    socket() { throw new Error('Snapshot opened a live subscription') }, close() {},
+    socket(input) {
+      const socket: Socket = { url: new URL(input), readyState: 0, closed: false, messages: [], send(data) { this.messages.push(data) }, close() { this.closed = true } }
+      sockets.push(socket)
+      return socket as unknown as WebSocket
+    },
+    close() {},
   } })
   const a = api.createWorkspaceClient({ workspacePath: '/worktrees/a', projectPath: '/projects/a' })
   const b = api.createWorkspaceClient({ workspacePath: '/projects/b', projectPath: '/projects/b' })
   const documentPath = 'Projects/My plan & goals.md'
   const dbA = a.createEditorApi('docs', documentPath).db
   const dbB = b.createEditorApi('.workspace', documentPath).db
-  for (const client of [a, b]) {
-    client.registerDatabasePageMutations({ async prepare() { throw new Error('Snapshot attempted to save drafts') }, apply() {} })
-  }
+  const prepared: string[] = []
+  a.registerDatabasePageMutations({ async prepare(project) { prepared.push(`a:${project}`); return () => {} }, apply() {} })
+  b.registerDatabasePageMutations({ async prepare(project) { prepared.push(`b:${project}`); return () => {} }, apply() {} })
   b.setProject('later')
   const [first, second] = await Promise.all([dbA.getView('shared'), dbB.getView('shared', { allRows: true })])
   assert.equal(first.title, '/worktrees/a')
   assert.equal(second.title, '/projects/b')
-  assert.deepEqual(reads.map(url => [url.pathname, ...['project', 'documentPath', 'mewProjectPath', 'allRows'].map(key => url.searchParams.get(key))]), [
-    ['/api/db/shared', 'docs', documentPath, '/projects/a', null],
-    ['/api/db/shared', '.workspace', documentPath, '/projects/b', 'true'],
+  assert.deepEqual(prepared.sort(), ['a:docs', 'b:.workspace'])
+  assert.deepEqual(reads.map(url => [url.pathname, ...['project', 'mewWorkspacePath', 'mewProjectPath', 'allRows'].map(key => url.searchParams.get(key))]), [
+    ['/api/db/shared', 'docs', '/worktrees/a', '/projects/a', null],
+    ['/api/db/shared', '.workspace', '/projects/b', '/projects/b', 'true'],
   ])
-  dbA.subscribe('shared', () => {})()
-  dbB.subscribe('shared', () => {})()
+  const received: string[] = []
+  const offA = dbA.subscribe('shared', () => { received.push('a') })
+  const offB = dbB.subscribe('shared', () => { received.push('b') })
+  assert.equal(sockets.length, 2, 'distinct workspaces open isolated DB WebSockets')
+  assert.deepEqual(sockets.map(socket => socket.url.searchParams.get('mewWorkspacePath')), ['/worktrees/a', '/projects/b'])
+  for (const socket of sockets) { socket.readyState = 1; socket.onopen?.() }
+  sockets[0].onmessage?.({ data: JSON.stringify({ type: 'db.event', project: 'docs', dbId: 'shared', event: { type: 'title', title: 'Only A' } }) })
+  assert.deepEqual(received, ['a'])
+  offA(); offB()
+  assert.deepEqual(sockets.map(socket => socket.closed), [true, true])
 })
 
 test('single-project DB subscriptions share their connection and close after the final consumer', async t => {

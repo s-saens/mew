@@ -14,7 +14,7 @@ import { moveProjectFile, moveServerFile } from './project-file-move.ts'
 import { DocumentPages, DocumentPageError } from './document-pages.ts'
 import { saveDatabaseRowPage, remapDatabaseRowPages } from './db/rowPageIntegration.ts'
 import { saveDocumentDatabaseReferences, refreshDocumentDatabaseReferences, mutateDocumentDatabaseReferences } from './db/documentReferenceIntegration.ts'
-import { hasDatabasePageBinding, RowPageError } from './db/rowPages.ts'
+import { RowPageError } from './db/rowPages.ts'
 import { DbValidationError } from './db/databaseService.ts'
 import { DocumentGraphIndex } from './document-graph.ts'
 import { subscribeFileCatalog } from './fileCatalog.ts'
@@ -155,7 +155,7 @@ import { resetTreeWatchers, watchProjectTree } from './watcher.ts'
 import { measure, measureSync } from './perfMarks.ts'
 import { authOf, requireAuthenticated, requireRole, requireFeature, requireAnyFeature, seesEveryFile } from './reqAuth.ts'
 import { withWorkspaceUiSnapshot } from './workspace-ui-snapshot.ts'
-import { canUse, fileAccess, filterTreeForAccess, subtreeAccess, unrestrictedFiles } from './access-policy.ts'
+import { canReadUnboundDatabase, canUse, fileAccess, filterTreeForAccess, subtreeAccess, unrestrictedFiles } from './access-policy.ts'
 import { createMewlinkAdminRouter } from './mewlink-auth-routes.ts'
 import { listUsers, userProfile } from './auth.ts'
 
@@ -1371,7 +1371,7 @@ export function createApiApp() {
         if (!mutation) throw new DocumentPageError('알 수 없는 문서 작업입니다', 400)
         return mutation
       })
-      await remapDatabaseRowPages(project, result.moves)
+      await remapDatabaseRowPages(project, result.moves, !workspaceContext.getStore()?.explicit || canReadUnboundDatabase(authOf(req), true))
       for (const rel of result.changed) noteFileContentChanged(project, rel)
       await refreshCatalogPaths(project, result.changed)
       if (projectRoot(project) !== root) { res.status(409).json({ error: '프로젝트가 변경되었습니다. 다시 시도하세요.' }); return }
@@ -1501,12 +1501,28 @@ export function createApiApp() {
     }
   })
 
+  const allowUnboundLegacyDatabase = (req: express.Request, write = false) =>
+    !workspaceContext.getStore()?.explicit || canReadUnboundDatabase(authOf(req), write)
+  const mayEditDatabase = (req: express.Request, project: string) =>
+    canUse(authOf(req), 'database')
+    && unrestrictedFiles(authOf(req), project, true)
+    && (project !== WORKSPACE_PROJECT || unrestrictedFiles(authOf(req), DEFAULT_PROJECT, true))
+
   // 커밋 시점 내용을 디스크에 쓰고 커밋한다 — "내부 링크 라벨 = title" 동기화까지 PUT /file과
   // 동일하게 처리해야 하므로 그 로직을 공유한다.
-  async function writeAndCommit(project: string, relPath: string, content: string, action: 'add' | 'update', commitMessage?: string, mayEdit: (relPath: string) => boolean = () => true, mayEditDatabase = false) {
+  async function writeAndCommit(
+    project: string,
+    relPath: string,
+    content: string,
+    action: 'add' | 'update',
+    commitMessage?: string,
+    mayEdit: (relPath: string) => boolean = () => true,
+    canEditDatabase = false,
+    allowUnboundLegacy = true,
+  ) {
     const absPath = resolveProjectPath(project, relPath)
     const previous = fs.existsSync(absPath) ? fs.readFileSync(absPath, 'utf8') : ''
-    const sharedContent = await saveDatabaseRowPage(project, relPath, content, undefined, mayEditDatabase)
+    const sharedContent = await saveDatabaseRowPage(project, relPath, content, undefined, canEditDatabase, allowUnboundLegacy)
     if (sharedContent !== null) content = sharedContent
     else {
       fs.mkdirSync(path.dirname(absPath), { recursive: true })
@@ -1571,11 +1587,16 @@ export function createApiApp() {
           res.status(409).json({ error: '태스크 문서가 삭제되거나 이동되었습니다. 목록을 다시 불러오세요.' })
           return
         }
-        if (!workspaceContext.getStore()?.explicit || ![previous, expectedContent, content].some(hasDatabasePageBinding)) {
-          content = mergeTaskFrontmatter(expectedContent, content, previous)
-        }
+        content = mergeTaskFrontmatter(expectedContent, content, previous)
       }
-      const sharedContent = await saveDatabaseRowPage(project, relPath, content, expectedContent, canUse(authOf(req), 'database') && unrestrictedFiles(authOf(req), project, true))
+      const sharedContent = await saveDatabaseRowPage(
+        project,
+        relPath,
+        content,
+        expectedContent,
+        mayEditDatabase(req, project),
+        allowUnboundLegacyDatabase(req, true),
+      )
       if (sharedContent !== null) content = sharedContent
       const saved = content !== submittedContent ? { content } : {}
       if (sharedContent === null) {
@@ -1625,7 +1646,16 @@ export function createApiApp() {
         return
       }
       await requireGitConnection(projectRoot(project))
-      const result = await writeAndCommit(project, relPath, content, 'update', `${project}: revert ${relPath} to ${hash.slice(0, 7)}`, target => fileAccess(authOf(req), project, target).edit, canUse(authOf(req), 'database') && unrestrictedFiles(authOf(req), project, true))
+      const result = await writeAndCommit(
+        project,
+        relPath,
+        content,
+        'update',
+        `${project}: revert ${relPath} to ${hash.slice(0, 7)}`,
+        target => fileAccess(authOf(req), project, target).edit,
+        mayEditDatabase(req, project),
+        allowUnboundLegacyDatabase(req, true),
+      )
       res.json({ ok: true, ...result })
     } catch (err) {
       handleError(res, err)
@@ -1830,7 +1860,16 @@ export function createApiApp() {
         res.json({ ok: true, count: 0, commit: null })
         return
       }
-      const { commit } = await writeAndCommit(project, relPath, content, 'update', `${project}: replace in ${relPath} (${count})`, target => fileAccess(authOf(req), project, target).edit, canUse(authOf(req), 'database') && unrestrictedFiles(authOf(req), project, true))
+      const { commit } = await writeAndCommit(
+        project,
+        relPath,
+        content,
+        'update',
+        `${project}: replace in ${relPath} (${count})`,
+        target => fileAccess(authOf(req), project, target).edit,
+        mayEditDatabase(req, project),
+        allowUnboundLegacyDatabase(req, true),
+      )
       res.json({ ok: true, count, commit })
     } catch (err) {
       if (err instanceof SyntaxError) {

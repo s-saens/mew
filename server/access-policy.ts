@@ -154,10 +154,10 @@ export function unrestrictedFiles(auth: RequestAuth, project: string, write = fa
 }
 
 /** Legacy catalog rows have no workspace identity against which to check file exceptions. */
-export function canReadUnboundDatabase(auth: RequestAuth): boolean {
+export function canReadUnboundDatabase(auth: RequestAuth, write = false): boolean {
   if (auth.role !== 'owner' || !auth.email || !canUse(auth, 'serverFiles')) return false
   return Object.values(load().workspaces).every(subjects =>
-    !subjects[subjectOf(auth)]?.some(rule => !rule.view))
+    !subjects[subjectOf(auth)]?.some(rule => !rule.view || (write && !rule.edit)))
 }
 
 /** Queued feature work keeps its original root even when the active UI root changes. */

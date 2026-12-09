@@ -6,10 +6,10 @@ import type { DbSummary, EditorDbApi, EditorOpenLink } from '@mew/editor'
 import { DialogFrame } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
 import { PanelCloseButton } from './panel-close-button'
-import { dbApi, getProject } from '../api/client'
+import { useWorkspaceApi } from '../api/workspace-api-context'
 import { useI18n } from '../i18n'
 
-export function DatabaseListModal({ onClose, onOpenPage, api = dbApi, project = getProject(), initialDbId, readonly = false, showCatalog = true }: {
+export function DatabaseListModal({ onClose, onOpenPage, api: apiProp, project: projectProp, initialDbId, readonly = false, showCatalog = true }: {
   onClose: () => void
   onOpenPage?: EditorOpenLink
   api?: EditorDbApi
@@ -18,6 +18,9 @@ export function DatabaseListModal({ onClose, onOpenPage, api = dbApi, project = 
   readonly?: boolean
   showCatalog?: boolean
 }) {
+  const workspaceApi = useWorkspaceApi()
+  const api = apiProp ?? workspaceApi.dbApi
+  const project = projectProp ?? workspaceApi.getProject()
   const { t } = useI18n()
   const titleId = useId()
   const [items, setItems] = useState<DbSummary[] | null>(null)

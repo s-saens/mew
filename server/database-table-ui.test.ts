@@ -681,3 +681,123 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
     }
   } finally { await browser.close() }
 })
+
+test('date cells fit localized dates without clipping or excess right margin', { timeout: 30_000 }, async () => {
+  const source = `import React from ${JSON.stringify(import.meta.resolve('react'))};
+import {createRoot} from ${JSON.stringify(import.meta.resolve('react-dom/client'))};
+import {DatabaseTable} from ${JSON.stringify(path.join(root, 'packages/editor/src/database/DatabaseTable.tsx'))};
+import {DatabaseRowDialog} from ${JSON.stringify(path.join(root, 'packages/editor/src/database/DatabaseRowDialog.tsx'))};
+const initial={id:'diary',title:'Diary',columns:[
+  {id:'title',name:'제목',type:'text',options:[],optionColors:{}},
+  {id:'date',name:'날짜',type:'date',options:[],optionColors:{}},
+],rows:[
+  {id:'r1',cells:{title:'첫 기록',date:'2025-12-31'}},
+  {id:'r2',cells:{title:'둘째 기록',date:'2026-11-30'}},
+  {id:'r3',cells:{title:'셋째 기록',date:''}},
+]};
+function Fixture(){
+  const [rows,setRows]=React.useState(initial.rows);
+  const [open,setOpen]=React.useState(false);
+  const ctrl={
+    view:{...initial,rows},editable:true,loading:false,error:null,changingColumn:false,columnMenu:null,setColumnMenu(){},
+    localCell(rowId,colId,val){setRows(rs=>rs.map(r=>r.id===rowId?{...r,cells:{...r.cells,[colId]:val}}:r));},
+    commitCell(rowId,colId,val){window.committed.push([rowId,colId,val]);},
+    addRow(){},addColumn(){},deleteRow(){},deleteColumn(){},renameColumn(){},changeColumnType(){},renameDatabase(){},updateColumnOptions(){},editColumnOption(){},
+  };
+  return <><button onClick={()=>setOpen(true)}>Details</button><DatabaseTable ctrl={ctrl}/>{open&&<DatabaseRowDialog ctrl={ctrl} row={rows[0]} onClose={()=>setOpen(false)}/>}</>;
+}
+window.committed=[];
+createRoot(document.getElementById('root')).render(<Fixture/>);`
+  const { code, css } = await databaseFixture(source)
+  const browser = await connectTestBrowser()
+  try {
+    for (const width of [1100, 390]) for (const theme of ['dark', 'light']) {
+      const context = await browser.newContext({ viewport: { width, height: 800 }, isMobile: width < 500, hasTouch: width < 500 })
+      const page = await context.newPage()
+      page.setDefaultTimeout(4000)
+      const errors: string[] = []
+      page.on('pageerror', err => errors.push(err.message))
+      await page.route('http://mew-date.test/**', route => route.fulfill(route.request().url().endsWith('/app.js')
+        ? { contentType: 'text/javascript', body: code }
+        : { contentType: 'text/html', body: `<!doctype html><html lang="ko" class="${theme}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><body class="bg-surface-deep text-ink"><div id="root"></div><script type="module" src="/app.js"></script></body></html>` }))
+      await page.goto('http://mew-date.test/')
+      await page.locator('.mew-database-table input[type="date"]').first().waitFor()
+
+      const cdp = await context.newCDPSession(page)
+      await cdp.send('DOM.enable')
+      const { root: doc } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true })
+      type ShadowBoxes = { inputRight: number; editWidth: number; editRight: number; fieldsWidth: number; fieldsRight: number; indicatorLeft: number; indicatorRight: number }
+      const dateInputs: ShadowBoxes[] = []
+      type DomNode = { nodeId: number; localName?: string; attributes?: string[]; children?: DomNode[]; shadowRoots?: DomNode[] }
+      const findDateInputs = (node: DomNode) => {
+        const clsIdx = node.attributes?.indexOf('class') ?? -1
+        const cls = clsIdx >= 0 ? node.attributes![clsIdx + 1] : ''
+        if (node.localName === 'input' && cls.split(/\s+/).includes('mew-db-date')) return [node]
+        const found: DomNode[] = []
+        for (const child of node.children ?? []) found.push(...findDateInputs(child))
+        for (const sr of node.shadowRoots ?? []) found.push(...findDateInputs(sr))
+        return found
+      }
+      const findPseudo = (node: DomNode, target: string): DomNode | null => {
+        const pseudoIdx = node.attributes?.indexOf('pseudo') ?? -1
+        if (pseudoIdx >= 0 && node.attributes?.[pseudoIdx + 1] === target) return node
+        for (const child of node.children ?? []) { const hit = findPseudo(child, target); if (hit) return hit }
+        for (const sr of node.shadowRoots ?? []) { const hit = findPseudo(sr, target); if (hit) return hit }
+        return null
+      }
+      for (const node of findDateInputs(doc as DomNode)) {
+        const inputBox = (await cdp.send('DOM.getBoxModel', { nodeId: node.nodeId })).model
+        const edit = findPseudo(node, '-webkit-datetime-edit')!
+        const fields = findPseudo(node, '-webkit-datetime-edit-fields-wrapper')!
+        const indicator = findPseudo(node, '-webkit-calendar-picker-indicator')!
+        const editBox = (await cdp.send('DOM.getBoxModel', { nodeId: edit.nodeId })).model
+        const fieldsBox = (await cdp.send('DOM.getBoxModel', { nodeId: fields.nodeId })).model
+        const indicatorBox = (await cdp.send('DOM.getBoxModel', { nodeId: indicator.nodeId })).model
+        dateInputs.push({
+          inputRight: inputBox.border[2],
+          editWidth: editBox.content[2] - editBox.content[0],
+          editRight: editBox.content[2],
+          fieldsWidth: fieldsBox.content[2] - fieldsBox.content[0],
+          fieldsRight: fieldsBox.content[2],
+          indicatorLeft: indicatorBox.border[0],
+          indicatorRight: indicatorBox.border[2],
+        })
+      }
+      assert.equal(dateInputs.length, 3)
+      for (const box of dateInputs) {
+        assert.ok(box.fieldsRight <= box.editRight + 0.5, 'date fields fit inside datetime-edit without right-side clipping')
+        assert.ok(box.editWidth - box.fieldsWidth <= 1, 'datetime-edit does not leave excess internal trailing space')
+        assert.ok(box.indicatorLeft >= box.fieldsRight - 0.5, 'picker indicator sits after date fields without overlapping')
+        assert.ok(box.inputRight - box.indicatorRight <= 4.5, 'right padding after the picker indicator stays compact')
+      }
+
+      const metrics = await page.locator('.mew-database-table').evaluate(table => {
+        const rows = [...table.querySelectorAll('tbody tr')].map(tr => tr.getBoundingClientRect().height)
+        const cell = table.querySelector('tbody tr:first-child td:last-child')!
+        const input = cell.querySelector('input[type="date"]')!
+        return {
+          rows,
+          cellRightGap: cell.getBoundingClientRect().right - input.getBoundingClientRect().right,
+          inputPaddingRight: table.ownerDocument.defaultView!.getComputedStyle(input).paddingRight,
+        }
+      })
+      assert.equal(metrics.rows[0], width < 500 ? 35 : 31, 'populated date rows keep standard compact row height')
+      assert.equal(metrics.inputPaddingRight, '4px')
+      assert.ok(metrics.cellRightGap <= 2.5)
+
+      const firstDate = page.locator('.mew-database-table input[type="date"]').first()
+      await firstDate.fill('2026-12-05')
+      await firstDate.press('Enter')
+      assert.deepEqual(await page.locator('.mew-database-table').evaluate(() => (globalThis as { committed?: unknown[] }).committed), [['r1', 'date', '2026-12-05']])
+
+      await page.getByRole('button', { name: 'Details', exact: true }).click()
+      const dialogDate = page.getByRole('dialog').locator('input[type="date"]')
+      await dialogDate.waitFor()
+      assert.equal(await dialogDate.inputValue(), '2026-12-05')
+
+      assert.deepEqual(errors, [])
+      await context.close()
+    }
+  } finally { await browser.close() }
+})
+

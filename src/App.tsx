@@ -239,7 +239,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   const isGuest = role === 'guest'
   const isOwner = role === 'owner'
   const canOpenProjects = !isGuest
-  const caps = useMemo(() => ({ ...(auth.capabilities ?? defaultCapabilities(role)), ...(compact ? { database: false } : {}) }), [auth.capabilities, role, compact])
+  const caps = useMemo(() => ({ ...(auth.capabilities ?? defaultCapabilities(role)) }), [auth.capabilities, role])
   const canUseTerminal = caps.terminal
   const canDebug = caps.terminal && isOwner
 

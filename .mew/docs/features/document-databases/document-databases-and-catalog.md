@@ -4,7 +4,7 @@ parent: "mew-database"
 title: "Document Databases·Full List"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-02"
+updated: "2026-12-05"
 status_hash: "ea759314baf1dca2105e78500c7277302e925451b58b01f45479cf00db9e02ad"
 files: ["src/components/explorer-database-button.tsx", "src/components/DatabaseListModal.tsx", "packages/editor/src/database/DatabaseTable.tsx", "packages/editor/src/database/databaseNavigation.ts", "packages/editor/src/database/DatabaseCollection.tsx", "packages/editor/src/database/DatabaseBoard.tsx", "packages/editor/src/database/DatabaseCalendar.tsx", "packages/editor/src/database/DatabaseGantt.tsx", "packages/editor/src/database/DatabaseRowDialog.tsx", "packages/editor/src/database/databaseLayout.ts", "packages/editor/src/database/databaseSchema.ts", "server/db/databaseService.ts", "server/db/documentReferences.ts", "server/db/documentReferenceIntegration.ts", "server/db/rowPages.ts", "server/db/routes.ts"]
 commits: []
@@ -75,7 +75,7 @@ Table dimensions preserve compact rows and touch targets:
 
 | Element | Size |
 | --- | --- |
-| Text, number, date, and page-title cells | 14px text; cell padding adds 2px on every side of the existing controls (text inputs retain 8px horizontal and 4px vertical padding, or 6px vertically for coarse pointers) |
+| Text, number, date, and page-title cells | 14px text; cell padding adds 2px on every side of the existing controls (text inputs retain 8px horizontal and 4px vertical padding, or 6px vertically for coarse pointers; date inputs size to localized fields with 8px left, 4px right, compact indicator padding, and 3px/5px coarse vertical padding to match row heights) |
 | Headers | 10px horizontal and 4px vertical padding around existing 24px desktop or 32px touch controls |
 | Standard text rows, including dividers | About 31px desktop or 35px touch; selection tags can increase height |
 | View tabs | At least 28px desktop; 40px touch targets |
@@ -243,7 +243,7 @@ Changing the primary column to page creates `<대표열 값>.md` for each row di
 
 - `server/database-entrypoints-ui.test.ts`: Verifies the explorer toolbar placement after document/file creation controls, alignment, file-scroll isolation, keyboard activation, tooltips, and guest/permission visibility at 320px, 390px, and 1280px. The editor action remains beside the AI action.
 - `server/database-links-ui.test.ts`: Verifies Ctrl/Cmd+click, normal clicks, exclusion of code examples, invalid UUIDs, read-only behavior, and missing-DB errors in the actual Plain editor pane. Also checks document project scope, body preservation, cell editing, and the shared popup's theme-specific backgrounds, blur, mobile boundaries, closing, and focus restoration.
-- `server/database-table-ui.test.ts`: Verifies editor/standalone table input fonts, compact row/header heights, cell padding, the field grid's 6px corners, content-based block and column widths, and internal horizontal scrolling at 390px and 1100px in dark and light themes. Also checks that long DB titles do not widen the overall block, border colors match regular Markdown tables, titles have no background or border, and column header backgrounds have 20% opacity. Verifies per-column sort button cycling, `aria-sort`, keyboard and touch operation, independent per-table state, and read-only sorting.
+- `server/database-table-ui.test.ts`: Verifies editor/standalone table input fonts, compact row/header heights, cell padding, the field grid's 6px corners, content-based block and column widths, unclipped localized date inputs with compact indicator/right margins (including populated and empty cells and row details), and internal horizontal scrolling at 390px and 1100px in dark and light themes. Also checks that long DB titles do not widen the overall block, border colors match regular Markdown tables, titles have no background or border, and column header backgrounds have 20% opacity. Verifies per-column sort button cycling, `aria-sort`, keyboard and touch operation, independent per-table state, and read-only sorting.
 - The same test verifies matching borderless addition bars, icon-only labels, placement outside the data grid, exact row/column dimensions, absence of blank table cells, row activation, and read-only/busy behavior. See the [addition bar work record](../../work/database-addition-bars.md).
 - `packages/editor/src/database/databaseSort.test.ts`: Verifies numbers, dates, checkboxes, text, pages, options, empty and equal values, preservation of original order, clearing sorting, and deleted columns.
 - `server/database-table-ui.test.ts` also covers header right-clicks, header keyboard menus, SVG focus restoration, absence of type menus on data cells, primary text↔page conversion, regular-column choices, empty DBs, and read-only/busy restrictions at 390px and 1100px. See the [header menu work record](../../work/database-column-header-menu.md) for execution results and application boundaries.

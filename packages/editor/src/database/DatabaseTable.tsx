@@ -376,7 +376,24 @@ export function DatabaseCell({
     return <div className="select-text min-h-6 px-2 py-1 text-xs text-ink pointer-coarse:min-h-7 pointer-coarse:py-1.5">{value == null ? '' : String(value)}</div>
   }
 
-  const inputType = col.type === 'number' ? 'number' : col.type === 'date' ? 'date' : 'text'
+  if (col.type === 'date') {
+    return (
+      <input
+        type="date"
+        aria-label={col.name}
+        required={primary}
+        value={value == null ? '' : String(value)}
+        onChange={(e) => onLocal(e.target.value)}
+        onBlur={(e) => onCommit(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) (e.target as HTMLInputElement).blur()
+        }}
+        className="mew-db-date block w-full min-w-0 bg-transparent py-[3px] pl-2 pr-1 text-xs text-ink outline-none focus:bg-surface pointer-coarse:py-[5px]"
+      />
+    )
+  }
+
+  const inputType = col.type === 'number' ? 'number' : 'text'
   return (
     <ContentSizedInput
       type={inputType}
@@ -394,10 +411,9 @@ export function DatabaseCell({
 }
 
 function ContentSizedInput({ value, type = 'text', className, fill = true, ...props }: InputHTMLAttributes<HTMLInputElement> & { fill?: boolean }) {
-  const nativeControl = type === 'number' || type === 'date'
   return <span className={`relative block w-max ${fill ? 'min-w-full' : 'shrink-0'}`}>
     <span aria-hidden="true" className={`invisible block whitespace-pre ${className ?? ''}`}>
-      <span className={nativeControl ? 'pr-5' : undefined}>{String(value ?? '') || (type === 'date' ? '0000-00-00' : '\u00a0')}</span>
+      <span className={type === 'number' ? 'pr-5' : undefined}>{String(value ?? '') || '\u00a0'}</span>
     </span>
     <input {...props} type={type} value={value} className={`absolute inset-0 h-full w-full min-w-0 ${className ?? ''}`} />
   </span>

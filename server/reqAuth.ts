@@ -111,7 +111,7 @@ export function requireAnyFeature(...features: Feature[]) {
 }
 
 export function authorizeFeature(feature: Feature) {
-  return (req: IncomingMessage) => requestScopeAllowed(req) && (feature !== 'database' || !requestWorkspaceScope(req)) && canUse(resolveAuth(req), feature)
+  return (req: IncomingMessage) => requestScopeAllowed(req) && canUse(resolveAuth(req), feature)
 }
 
 // mustChangePassword 상태는 셸(tmux)·문서 편집(collab) 둘 다 전면 차단한다 — HTTP 쪽 attachAuthContext와
@@ -135,7 +135,7 @@ export function authorizeCollab(req: IncomingMessage): boolean {
 }
 
 export function authorizeDatabase(req: IncomingMessage, project = 'docs'): boolean {
-  return requestScopeAllowed(req) && !requestWorkspaceScope(req) && canUse(resolveAuth(req), 'database') && unrestrictedFiles(resolveAuth(req), project)
+  return requestScopeAllowed(req) && canUse(resolveAuth(req), 'database') && unrestrictedFiles(resolveAuth(req), project)
 }
 
 function requestScopeAllowed(req: IncomingMessage): boolean {

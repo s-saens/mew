@@ -315,6 +315,16 @@
   font-size: inherit;
   line-height: inherit;
 }
+.mew-db-date::-webkit-datetime-edit {
+  padding: 0;
+  max-width: fit-content;
+}
+.mew-db-date::-webkit-calendar-picker-indicator {
+  margin: 0;
+  margin-inline-start: auto;
+  padding: 0;
+  padding-inline-start: 4px;
+}
 
 /* 넓은 표(리사이즈로 min-width가 커진 표)는 문서가 아니라 표 안에서 좌우 스크롤한다 —
    문서 화면에 가로 스크롤이 생기면 안 된다.

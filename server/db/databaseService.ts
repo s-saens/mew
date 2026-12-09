@@ -131,20 +131,29 @@ export async function attachExternal(
   })
 }
 
-export async function listDatabases(project: string): Promise<DatabaseSummary[]> {
+export interface DatabaseAccessOptions {
+  allowUnboundLegacy?: boolean
+}
+
+export async function listDatabases(project: string, options: DatabaseAccessOptions = {}): Promise<DatabaseSummary[]> {
   await ensureCatalog()
-  const [databases, references] = await Promise.all([catalog.listDatabaseRows(exec, project), listDatabaseReferences(project)])
+  const allowUnboundLegacy = options.allowUnboundLegacy ?? true
+  const [databases, references] = await Promise.all([
+    catalog.listDatabaseRows(exec, project, allowUnboundLegacy),
+    listDatabaseReferences(project, allowUnboundLegacy),
+  ])
   return databases.map(db => ({ ...summary(db), references: references.get(db.id) ?? [] }))
 }
 
-export async function getView(project: string, id: string, allRows = false): Promise<DatabaseView> {
+export async function getView(project: string, id: string, allRows = false, options: DatabaseAccessOptions = {}): Promise<DatabaseView> {
   await ensureCatalog()
-  const db = await getDatabaseOrThrow(exec, project, id)
+  const allowUnboundLegacy = options.allowUnboundLegacy ?? true
+  const db = await getDatabaseOrThrow(exec, project, id, allowUnboundLegacy)
   if (db.kind === 'external') {
     const columns = await catalog.listColumns(exec, db.id)
     return view(db, columns, await readExternalRows(db, columns, allRows))
   }
-  const result = await withManagedChange(project, id, async () => undefined)
+  const result = await withManagedChange(project, id, async () => undefined, undefined, allowUnboundLegacy)
   return { ...result.view, rows: allRows ? result.view.rows : result.view.rows.slice(0, ROW_LIMIT) }
 }
 
@@ -172,7 +181,7 @@ export async function getScopedDatabaseView(project: string, id: string, documen
   })
 }
 
-export async function insertRow(project: string, id: string): Promise<RowData> {
+export async function insertRow(project: string, id: string, options: DatabaseAccessOptions = {}): Promise<RowData> {
   const result = await withManagedChange(project, id, async (tx, db, columns) => {
     const target = tableRef(db)
     const titleCol = columns[0]
@@ -183,31 +192,45 @@ export async function insertRow(project: string, id: string): Promise<RowData> {
       [title],
     )
     return String(inserted.rows[0].id)
-  })
+  }, undefined, options.allowUnboundLegacy ?? true)
   const row = result.view.rows.find((candidate) => candidate.id === result.value)!
   publishDbEvent(project, id, { type: 'row.insert', row })
   return row
 }
 
-export async function updateCell(project: string, id: string, rowId: string, columnId: string, value: unknown): Promise<unknown> {
+export async function updateCell(
+  project: string,
+  id: string,
+  rowId: string,
+  columnId: string,
+  value: unknown,
+  options: DatabaseAccessOptions = {},
+): Promise<unknown> {
   assertRowId(rowId)
   const { value: saved } = await withManagedChange(project, id, async (tx, db, columns) => {
     return setCell(tx, db, columns, rowId, columnId, value)
-  })
+  }, undefined, options.allowUnboundLegacy ?? true)
   publishDbEvent(project, id, { type: 'row.update', rowId, columnId, value: saved })
   return saved
 }
 
-export async function deleteRow(project: string, id: string, rowId: string): Promise<void> {
+export async function deleteRow(project: string, id: string, rowId: string, options: DatabaseAccessOptions = {}): Promise<void> {
   assertRowId(rowId)
   await withManagedChange(project, id, async (tx, db) => {
     const { rowCount } = await tx(`DELETE FROM ${tableRef(db)} WHERE id = $1`, [rowId])
     if (!rowCount) throw new DbObjectNotFoundError('행을 찾을 수 없습니다')
-  }, rowId)
+  }, rowId, options.allowUnboundLegacy ?? true)
   publishDbEvent(project, id, { type: 'row.delete', rowId })
 }
 
-export async function addColumn(project: string, id: string, name: string, type: ColumnType, options?: unknown): Promise<ColumnDef> {
+export async function addColumn(
+  project: string,
+  id: string,
+  name: string,
+  type: ColumnType,
+  options?: unknown,
+  access: DatabaseAccessOptions = {},
+): Promise<ColumnDef> {
   if (!isColumnType(type)) throw new DbValidationError('알 수 없는 컬럼 타입입니다')
   if (type === 'page') throw new DbValidationError('대표열만 페이지로 전환할 수 있습니다')
   const { value: col } = await withManagedChange(project, id, async (tx, db, columns) => {
@@ -218,7 +241,7 @@ export async function addColumn(project: string, id: string, name: string, type:
     await tx(`ALTER TABLE ${tableRef(db)} ADD COLUMN ${quoteIdent(pgName)} ${COLUMN_TYPES[type].pg}`)
     const position = await catalog.nextColumnPosition(tx, db.id)
     return catalog.insertColumn(tx, { database_id: db.id, name: clean, pg_name: pgName, type, position, options: choices })
-  })
+  }, undefined, access.allowUnboundLegacy ?? true)
   return colDef(col)
 }
 
@@ -228,7 +251,13 @@ export interface ColumnUpdate {
   options?: unknown
 }
 
-export async function updateColumn(project: string, id: string, columnId: string, update: ColumnUpdate): Promise<ColumnDef> {
+export async function updateColumn(
+  project: string,
+  id: string,
+  columnId: string,
+  update: ColumnUpdate,
+  access: DatabaseAccessOptions = {},
+): Promise<ColumnDef> {
   const { view: updated } = await withManagedChange(project, id, async (tx, db, columns) => {
     const col = columns.find((candidate) => candidate.id === columnId)
     if (!col) throw new DbObjectNotFoundError('컬럼을 찾을 수 없습니다')
@@ -263,15 +292,28 @@ export async function updateColumn(project: string, id: string, columnId: string
       await tx(`UPDATE ${tableRef(db)} SET ${quoteIdent(col.pg_name)} = $1 WHERE id = $2`, [row.value, row.id])
     }
     await catalog.updateColumnDefinition(tx, col.id, nextType, options)
-  })
+  }, undefined, access.allowUnboundLegacy ?? true)
   return updated.columns.find((col) => col.id === columnId)!
 }
 
-export async function renameColumn(project: string, id: string, columnId: string, name: string): Promise<ColumnDef> {
-  return updateColumn(project, id, columnId, { name })
+export async function renameColumn(
+  project: string,
+  id: string,
+  columnId: string,
+  name: string,
+  access: DatabaseAccessOptions = {},
+): Promise<ColumnDef> {
+  return updateColumn(project, id, columnId, { name }, access)
 }
 
-export async function editColumnOption(project: string, id: string, columnId: string, option: string, edit: OptionEdit): Promise<ColumnDef> {
+export async function editColumnOption(
+  project: string,
+  id: string,
+  columnId: string,
+  option: string,
+  edit: OptionEdit,
+  access: DatabaseAccessOptions = {},
+): Promise<ColumnDef> {
   const { view: updated } = await withManagedChange(project, id, async (tx, db, columns) => {
     const col = columns.find(column => column.id === columnId)
     if (!col) throw new DbObjectNotFoundError('컬럼을 찾을 수 없습니다')
@@ -293,45 +335,47 @@ export async function editColumnOption(project: string, id: string, columnId: st
     }
     await catalog.updateColumnDefinition(tx, col.id, col.type, next.options)
     await tx('UPDATE mew.columns SET option_colors = $2::jsonb WHERE id = $1', [col.id, JSON.stringify(next.optionColors)])
-  })
+  }, undefined, access.allowUnboundLegacy ?? true)
   return updated.columns.find(column => column.id === columnId)!
 }
 
-export async function deleteColumn(project: string, id: string, columnId: string): Promise<void> {
+export async function deleteColumn(project: string, id: string, columnId: string, access: DatabaseAccessOptions = {}): Promise<void> {
   await withManagedChange(project, id, async (tx, db, columns) => {
     const col = columns.find((candidate) => candidate.id === columnId)
     if (!col) throw new DbObjectNotFoundError('컬럼을 찾을 수 없습니다')
     if (col.id === columns[0].id) throw new DbValidationError('대표열은 삭제할 수 없습니다')
     await tx(`ALTER TABLE ${tableRef(db)} DROP COLUMN ${quoteIdent(col.pg_name)}`)
     await catalog.deleteColumnRow(tx, columnId)
-  })
+  }, undefined, access.allowUnboundLegacy ?? true)
 }
 
-export async function renameDatabase(project: string, id: string, title: string): Promise<DatabaseSummary> {
+export async function renameDatabase(project: string, id: string, title: string, options: DatabaseAccessOptions = {}): Promise<DatabaseSummary> {
   await ensureCatalog()
-  const db = await getDatabaseOrThrow(exec, project, id)
+  const allowUnboundLegacy = options.allowUnboundLegacy ?? true
+  const db = await getDatabaseOrThrow(exec, project, id, allowUnboundLegacy)
   const clean = cleanTitle(title)
   if (db.kind === 'managed') {
     await withManagedChange(project, id, async (tx, current) => {
-      await catalog.updateDatabaseTitle(tx, project, id, clean)
+      await catalog.updateDatabaseTitle(tx, project, id, clean, allowUnboundLegacy)
       current.title = clean
-    })
-  } else await catalog.updateDatabaseTitle(exec, project, id, clean)
+    }, undefined, allowUnboundLegacy)
+  } else await catalog.updateDatabaseTitle(exec, project, id, clean, allowUnboundLegacy)
   publishDbEvent(project, id, { type: 'title', title: clean })
   return { ...summary(db), title: clean }
 }
 
-export async function deleteDatabase(project: string, id: string): Promise<void> {
+export async function deleteDatabase(project: string, id: string, options: DatabaseAccessOptions = {}): Promise<void> {
   await ensureCatalog()
-  const db = await getDatabaseOrThrow(exec, project, id)
+  const allowUnboundLegacy = options.allowUnboundLegacy ?? true
+  const db = await getDatabaseOrThrow(exec, project, id, allowUnboundLegacy)
   await withTransaction(async (tx) => {
     if (db.kind === 'managed') await tx(`DROP TABLE IF EXISTS ${tableRef(db)}`)
-    await catalog.deleteDatabaseRow(tx, project, id)
+    await catalog.deleteDatabaseRow(tx, project, id, allowUnboundLegacy)
   })
 }
 
-async function getDatabaseOrThrow(q: Exec, project: string, id: string): Promise<DatabaseRow> {
-  const db = await catalog.getDatabaseRow(q, project, id)
+async function getDatabaseOrThrow(q: Exec, project: string, id: string, allowUnboundLegacy = true): Promise<DatabaseRow> {
+  const db = await catalog.getDatabaseRow(q, project, id, allowUnboundLegacy)
   if (!db) throw new DbObjectNotFoundError('데이터베이스를 찾을 수 없습니다')
   return db
 }
@@ -341,6 +385,7 @@ async function withManagedChange<T>(
   id: string,
   operation: (tx: Exec, db: DatabaseRow, columns: ColumnRow[]) => Promise<T>,
   deletedRowId?: string,
+  allowUnboundLegacy = true,
 ): Promise<{ value: T; view: DatabaseView }> {
   await ensureCatalog()
   return withRowPageFileLock(project, async () => {
@@ -349,8 +394,14 @@ async function withManagedChange<T>(
     let result: { value: T; view: DatabaseView }
     try {
       result = await withTransaction(async (tx) => {
-        await tx(`SELECT id FROM mew.databases WHERE id = $1 AND project = $2 FOR UPDATE`, [id, project])
-        const db = await getDatabaseOrThrow(tx, project, id)
+        await tx(
+          `SELECT id FROM mew.databases
+            WHERE id = $1 AND project = $2
+              AND (workspace_root = $3 OR ($4::boolean AND workspace_root IS NULL))
+            FOR UPDATE`,
+          [id, project, catalog.currentWorkspaceRoot(), allowUnboundLegacy],
+        )
+        const db = await getDatabaseOrThrow(tx, project, id, allowUnboundLegacy)
         if (db.kind !== 'managed') throw new DbReadOnlyError('참조(external) 데이터베이스는 편집할 수 없습니다')
         let columns = await ensurePrimary(tx, db)
         const initial = view(db, columns, await readManagedRows(db, columns, tx))
@@ -362,7 +413,7 @@ async function withManagedChange<T>(
         columns = await catalog.listColumns(tx, id)
         const current = view(db, columns, await readManagedRows(db, columns, tx))
         if (JSON.stringify(initial.columns) !== JSON.stringify(current.columns)) events.push({ type: 'schema', columns: current.columns })
-        pageChanges = await syncDatabasePages(project, current, tx, deletedRowId)
+        pageChanges = await syncDatabasePages(project, current, tx, deletedRowId, allowUnboundLegacy)
         const decorated = await decoratePageRows(project, current, tx)
         return { value, view: decorated }
       })

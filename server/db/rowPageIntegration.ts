@@ -1,11 +1,29 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { isDbConfigured, exec } from './pool.ts'
+import { currentWorkspaceRoot } from './catalog.ts'
 import { getView } from './databaseService.ts'
-import { projectRoot, resolveProjectPath, workspaceContext } from '../paths.ts'
-import { withRowPageDraft, withDeferredRowPageMoves, withRowPageFileLock, RowPageError, hasDatabasePageBinding, mergeScopedRowPageBody } from './rowPages.ts'
+import { DEFAULT_PROJECT, projectRoot, resolveProjectPath, WORKSPACE_PROJECT } from '../paths.ts'
+import { withRowPageDraft, withDeferredRowPageMoves, RowPageError, hasDatabasePageBinding } from './rowPages.ts'
 import type { DocumentPageMove } from '../../shared/document-pages.ts'
 import { remapPagePath } from '../../shared/document-pages.ts'
+
+function normalizeRowPageTarget(project: string, relative: string): { project: string; relative: string } {
+  if (project !== WORKSPACE_PROJECT) return { project, relative }
+  try {
+    const file = resolveProjectPath(project, relative)
+    const docsRoot = fs.realpathSync(projectRoot(DEFAULT_PROJECT))
+    let ancestor = file
+    const suffix: string[] = []
+    while (!fs.existsSync(ancestor)) { suffix.unshift(path.basename(ancestor)); ancestor = path.dirname(ancestor) }
+    const canonical = path.join(fs.realpathSync(ancestor), ...suffix)
+    const insideDocs = path.relative(docsRoot, canonical).split(path.sep).join('/')
+    if (insideDocs && insideDocs !== '..' && !insideDocs.startsWith('../') && !path.isAbsolute(insideDocs)) {
+      return { project: DEFAULT_PROJECT, relative: insideDocs }
+    }
+  } catch { /* Fall back to the submitted project if docsRoot does not exist yet. */ }
+  return { project, relative }
+}
 
 function canonicalPath(project: string, relative: string): string {
   const file = resolveProjectPath(project, relative), root = fs.realpathSync(projectRoot(project))
@@ -18,54 +36,41 @@ function canonicalPath(project: string, relative: string): string {
   return normalized
 }
 
-async function boundDatabase(project: string, relative: string): Promise<string | null> {
+async function boundDatabase(project: string, relative: string, allowUnboundLegacy = true): Promise<string | null> {
   if (!isDbConfigured() || !/\.md$/i.test(relative)) return null
   relative = canonicalPath(project, relative)
   if (!(await exec("SELECT to_regclass('mew.row_pages') AS name")).rows[0]?.name) return null
+  const root = currentWorkspaceRoot()
   const { rows } = await exec<{ database_id: string }>(`SELECT p.database_id FROM mew.row_pages p
-    JOIN mew.databases d ON d.id = p.database_id WHERE d.project = $1 AND p.path = $2
-    AND (SELECT type FROM mew.columns WHERE database_id = d.id ORDER BY position, created_at LIMIT 1) = 'page'`, [project, relative])
+    JOIN mew.databases d ON d.id = p.database_id
+    WHERE d.project = $1 AND p.path = $2
+      AND (d.workspace_root = $3 OR ($4::boolean AND d.workspace_root IS NULL))
+      AND (SELECT type FROM mew.columns WHERE database_id = d.id ORDER BY position, created_at LIMIT 1) = 'page'`,
+    [project, relative, root, allowUnboundLegacy])
   return rows[0]?.database_id ?? null
 }
 
 /** Autosaves validate the complete shared row before any submitted file is written. */
-export async function saveDatabaseRowPage(project: string, relative: string, content: string, expected?: string, allowed = true): Promise<string | null> {
+export async function saveDatabaseRowPage(
+  project: string,
+  relative: string,
+  content: string,
+  expected?: string,
+  allowed = true,
+  allowUnboundLegacy = true,
+): Promise<string | null> {
   // Ordinary Markdown saves remain independent of an optional or unavailable Postgres.
   if (!/\.md$/i.test(relative)) return null
+  const target = normalizeRowPageTarget(project, relative)
+  project = target.project
+  relative = target.relative
   let previous = ''
   const file = resolveProjectPath(project, relative)
   try { previous = fs.readFileSync(file, 'utf8') } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
   const bound = [content, expected ?? '', previous].some(hasDatabasePageBinding)
-  if (workspaceContext.getStore()?.explicit) {
-    if (!bound) return null
-    return withRowPageFileLock(project, () => {
-      const target = resolveProjectPath(project, canonicalPath(project, relative))
-      let fd: number
-      try { fd = fs.openSync(target, 'r+') }
-      catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-        if (hasDatabasePageBinding(expected ?? previous)) {
-          throw new RowPageError('연결된 페이지가 이동 또는 삭제되었습니다. 페이지를 다시 열어 주세요.', 409)
-        }
-        throw new RowPageError('연결된 데이터베이스 페이지를 만들려면 싱글프로젝트모드에서 여세요.', 503)
-      }
-      try {
-        if (!fs.fstatSync(fd).isFile()) throw new RowPageError('일반 파일만 수정할 수 있습니다', 400)
-        const current = fs.readFileSync(fd, 'utf8')
-        const merged = mergeScopedRowPageBody(current, content, expected)
-        if (merged !== current) {
-          const bytes = Buffer.from(merged)
-          let offset = 0
-          while (offset < bytes.length) offset += fs.writeSync(fd, bytes, offset, bytes.length - offset, offset)
-          fs.ftruncateSync(fd, bytes.length)
-        }
-        return merged
-      } finally { fs.closeSync(fd) }
-    })
-  }
   if (!bound && !/[0-9a-f-]{36}\.md$/i.test(relative)) return null
   relative = canonicalPath(project, relative)
-  const id = await boundDatabase(project, relative)
+  const id = await boundDatabase(project, relative, allowUnboundLegacy)
   if (!id) {
     if (hasDatabasePageBinding(expected ?? previous) && !fs.existsSync(file)) {
       throw new RowPageError('연결된 페이지가 이동 또는 삭제되었습니다. 페이지를 다시 열어 주세요.', 409)
@@ -73,7 +78,7 @@ export async function saveDatabaseRowPage(project: string, relative: string, con
     return null
   }
   if (!allowed) throw new RowPageError('연결된 데이터베이스를 변경할 권한이 없습니다', 403)
-  await withRowPageDraft(project, relative, content, () => getView(project, id), expected)
+  await withRowPageDraft(project, relative, content, () => getView(project, id, false, { allowUnboundLegacy }), expected)
   return fs.readFileSync(resolveProjectPath(project, relative), 'utf8')
 }
 
@@ -81,23 +86,28 @@ export async function saveDatabaseRowPage(project: string, relative: string, con
 export async function refreshDatabaseRowPages(project: string, paths: readonly string[]): Promise<void> {
   if (!isDbConfigured()) return
   const ids = new Set<string>()
-  for (const relative of paths) {
-    if (!/\.md$/i.test(relative)) continue
+  const targets = new Map<string, string>()
+  for (const rawRelative of paths) {
+    if (!/\.md$/i.test(rawRelative)) continue
+    const { project: targetProject, relative } = normalizeRowPageTarget(project, rawRelative)
     let content: string
-    try { content = fs.readFileSync(resolveProjectPath(project, relative), 'utf8') } catch { continue }
+    try { content = fs.readFileSync(resolveProjectPath(targetProject, relative), 'utf8') } catch { continue }
     if (!hasDatabasePageBinding(content)) continue
     try {
-      const id = await boundDatabase(project, relative)
-      if (id) ids.add(id)
+      const id = await boundDatabase(targetProject, relative)
+      if (id) {
+        ids.add(id)
+        targets.set(id, targetProject)
+      }
     } catch { /* Optional DB outages must not break the file tree. */ }
   }
   for (const id of ids) {
-    try { await withDeferredRowPageMoves(() => getView(project, id)) }
+    try { await withDeferredRowPageMoves(() => getView(targets.get(id) ?? project, id)) }
     catch (error) { console.error('[mew] database page sync:', (error as Error).message) }
   }
 }
 
-export async function remapDatabaseRowPages(project: string, moves: DocumentPageMove[]): Promise<void> {
+export async function remapDatabaseRowPages(project: string, moves: DocumentPageMove[], allowUnboundLegacy = true): Promise<void> {
   if (!isDbConfigured() || !moves.length) return
   // Only row-page moves need DB metadata. Ordinary document operations still work
   // when an optional Postgres connection is unavailable.
@@ -121,13 +131,24 @@ export async function remapDatabaseRowPages(project: string, moves: DocumentPage
   if (!containsPage) return
   try {
     if (!(await exec("SELECT to_regclass('mew.row_pages') AS name")).rows[0]?.name) return
-    const records = await exec<{ database_id: string; row_id: string; path: string }>(`SELECT p.database_id, p.row_id, p.path FROM mew.row_pages p
-      JOIN mew.databases d ON d.id = p.database_id WHERE d.project = $1`, [project])
+    const root = currentWorkspaceRoot()
+    const records = await exec<{ database_id: string; row_id: string; path: string }>(
+      `SELECT p.database_id, p.row_id, p.path FROM mew.row_pages p
+        JOIN mew.databases d ON d.id = p.database_id
+       WHERE d.project = $1
+         AND (d.workspace_root = $2 OR ($3::boolean AND d.workspace_root IS NULL))`,
+      [project, root, allowUnboundLegacy],
+    )
     for (const record of records.rows) {
       const updated = remapPagePath(record.path, moves)
       if (updated !== record.path) await exec('UPDATE mew.row_pages SET path = $1 WHERE database_id = $2 AND row_id = $3', [updated, record.database_id, record.row_id])
     }
-    const databases = await exec<{ id: string; owner_path: string | null }>('SELECT id, owner_path FROM mew.databases WHERE project = $1 AND owner_path IS NOT NULL', [project])
+    const databases = await exec<{ id: string; owner_path: string | null }>(
+      `SELECT id, owner_path FROM mew.databases
+        WHERE project = $1 AND owner_path IS NOT NULL
+          AND (workspace_root = $2 OR ($3::boolean AND workspace_root IS NULL))`,
+      [project, root, allowUnboundLegacy],
+    )
     for (const db of databases.rows) {
       const updated = remapPagePath(db.owner_path!, moves)
       if (updated !== db.owner_path) await exec('UPDATE mew.databases SET owner_path = $1 WHERE id = $2', [updated, db.id])

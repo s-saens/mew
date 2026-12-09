@@ -11,6 +11,7 @@ import { ConflictError } from '../documents.ts'
 import { isProjectWikiDocument } from '../frontmatter.ts'
 import type { DatabaseView } from './databaseService.ts'
 import type { Exec } from './pool.ts'
+import { currentWorkspaceRoot } from './catalog.ts'
 import { saveDocumentDatabaseReferences } from './documentReferenceIntegration.ts'
 import { documentPageTarget, representativeName, remapPagePath, rewritePageLinks, type DocumentPageMove, type DocumentPageMutation } from '../../shared/document-pages.ts'
 
@@ -82,31 +83,6 @@ function boundPage(content: string): ReturnType<typeof frontmatter> | null {
 
 export function hasDatabasePageBinding(content: string): boolean {
   return boundPage(content) !== null
-}
-
-/** Save only the body when the request cannot identify a Postgres catalog by root. */
-export function mergeScopedRowPageBody(current: string, incoming: string, expected = current): string {
-  const disk = boundPage(current), base = boundPage(expected)
-  if (!disk && !base) {
-    throw new RowPageError('연결된 데이터베이스 페이지를 만들려면 싱글프로젝트모드에서 여세요.', 503)
-  }
-  if (!disk || !base) {
-    throw new RowPageError('연결된 페이지가 이동, 삭제 또는 교체되었습니다. 페이지를 다시 열어 주세요.', 409)
-  }
-  if (disk.doc.get('_mew_database') !== base.doc.get('_mew_database') || disk.doc.get('_mew_row') !== base.doc.get('_mew_row')) {
-    throw new RowPageError('페이지의 데이터베이스 연결이 바뀌었습니다. 페이지를 다시 열어 주세요.', 409)
-  }
-  const next = boundPage(incoming)
-  const withoutClosingNewline = (header: string) => header.replace(/\r?\n$/, '')
-  if (!next || withoutClosingNewline(next.header) !== withoutClosingNewline(base.header)) {
-    throw new RowPageError('멀티프로젝트모드에서는 본문을 저장할 수 있습니다. 속성을 바꾸려면 싱글프로젝트모드에서 여세요.', 503)
-  }
-  const { body } = next
-  if (body === base.body) return current
-  if (disk.body !== base.body && disk.body !== body) {
-    throw new RowPageError('다른 곳에서 본문을 수정했습니다. 페이지를 다시 열어 주세요.', 409)
-  }
-  return (disk.header.endsWith('\n') || !body ? disk.header : disk.header + '\n') + body
 }
 
 function field(column: { id: string; name: string }, primary: string): string { return column.id === primary ? 'title' : column.name }
@@ -200,14 +176,25 @@ export function rowPageName(title: string): string {
   return name
 }
 
-async function remapBindings(q: Exec, project: string, moves: DocumentPageMove[]): Promise<void> {
-  const databases = await q<{ id: string; owner_path: string }>('SELECT id, owner_path FROM mew.databases WHERE project = $1 AND owner_path IS NOT NULL', [project])
+async function remapBindings(q: Exec, project: string, moves: DocumentPageMove[], allowUnboundLegacy = true): Promise<void> {
+  const root = currentWorkspaceRoot()
+  const databases = await q<{ id: string; owner_path: string }>(
+    `SELECT id, owner_path FROM mew.databases
+      WHERE project = $1 AND owner_path IS NOT NULL
+        AND (workspace_root = $2 OR ($3::boolean AND workspace_root IS NULL))`,
+    [project, root, allowUnboundLegacy],
+  )
   for (const database of databases.rows) {
     const next = remapPagePath(database.owner_path, moves)
     if (next !== database.owner_path) await q('UPDATE mew.databases SET owner_path = $1 WHERE id = $2', [next, database.id])
   }
-  const pages = await q<{ database_id: string; row_id: string; path: string }>(`SELECT p.database_id, p.row_id, p.path FROM mew.row_pages p
-    JOIN mew.databases d ON d.id = p.database_id WHERE d.project = $1`, [project])
+  const pages = await q<{ database_id: string; row_id: string; path: string }>(
+    `SELECT p.database_id, p.row_id, p.path FROM mew.row_pages p
+      JOIN mew.databases d ON d.id = p.database_id
+     WHERE d.project = $1
+       AND (d.workspace_root = $2 OR ($3::boolean AND d.workspace_root IS NULL))`,
+    [project, root, allowUnboundLegacy],
+  )
   for (const page of pages.rows) {
     const next = remapPagePath(page.path, moves)
     if (next !== page.path) await q('UPDATE mew.row_pages SET path = $1 WHERE database_id = $2 AND row_id = $3', [next, page.database_id, page.row_id])
@@ -251,7 +238,7 @@ function removeBoundRowPage(project: string, dbId: string, rowId: string, relati
 }
 
 /** File writes participate in the caller's DB transaction through explicit undo/commit. */
-export async function syncDatabasePages(project: string, view: DatabaseView, q: Exec, deletedRowId?: string): Promise<{ rollback(): void; commit(): Promise<void>; mutation?: DocumentPageMutation }> {
+export async function syncDatabasePages(project: string, view: DatabaseView, q: Exec, deletedRowId?: string, allowUnboundLegacy = true): Promise<{ rollback(): void; commit(): Promise<void>; mutation?: DocumentPageMutation }> {
   const pending = new Map<string, string>(), before = new Map<string, string | null>(), madeDirs: string[] = []
   const moves: DocumentPageMove[] = [], removals = new Set<string>()
   const renames: DocumentPageMutation[] = [], renameUndos: Array<() => void> = []
@@ -313,7 +300,7 @@ export async function syncDatabasePages(project: string, view: DatabaseView, q: 
         if (view.ownerPath) view.ownerPath = remapPagePath(view.ownerPath, change.moves)
       }
       const renamed = combinedMutation(view.ownerPath ?? '', renames)
-      if (renamed) await remapBindings(q, project, renamed.moves)
+      if (renamed) await remapBindings(q, project, renamed.moves, allowUnboundLegacy)
       let ownerPath = view.ownerPath
       if (!ownerPath || read(project, ownerPath) === null) {
         const matches = markdownFiles(project).filter(relative => read(project, relative)?.includes(`data-mew-db="${view.id}"`))
@@ -415,7 +402,7 @@ export async function syncDatabasePages(project: string, view: DatabaseView, q: 
         const rewritten = rewritePageLinks(content, relative, next, moves)
         if (next !== relative || rewritten !== original) pending.set(next, rewritten)
       }
-      await remapBindings(q, project, moves)
+      await remapBindings(q, project, moves, allowUnboundLegacy)
     }
     for (const relative of removals) before.set(relative, fs.existsSync(absolute(project, relative)) ? fs.readFileSync(absolute(project, relative), 'utf8') : null)
     for (const [relative, content] of pending) {

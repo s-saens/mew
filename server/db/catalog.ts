@@ -3,6 +3,7 @@
 import type { Exec } from './pool.ts'
 import type { ColumnType } from './schema.ts'
 import { realpathSync } from 'node:fs'
+import path from 'node:path'
 import { DEFAULT_PROJECT, projectRoot, UnknownProjectError, WORKSPACE_PROJECT, workspacePaths } from '../paths.ts'
 
 export interface DatabaseRow {
@@ -27,6 +28,11 @@ export interface ColumnRow {
   position: number
   options: string[]
   option_colors?: Record<string, number>
+}
+
+export function currentWorkspaceRoot(): string {
+  try { return realpathSync(workspacePaths.root) }
+  catch { return path.resolve(workspacePaths.root) }
 }
 
 /** Resolve the file namespace without creating a missing Documents folder during a snapshot. */
@@ -58,9 +64,9 @@ export async function insertDatabase(
   const { rows } = await q<DatabaseRow>(
     `INSERT INTO mew.databases (project, title, kind, phys_schema, phys_table, created_by, owner_path, workspace_root, file_root)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-     RETURNING id, project, title, kind, phys_schema, phys_table, created_by, owner_path`,
+     RETURNING id, project, title, kind, phys_schema, phys_table, created_by, owner_path, workspace_root, file_root`,
     [input.project, input.title, input.kind, input.phys_schema, input.phys_table, input.created_by, input.owner_path ?? null,
-      realpathSync(workspacePaths.root), databaseFileRoot(input.fileProject)],
+      currentWorkspaceRoot(), databaseFileRoot(input.fileProject)],
   )
   return rows[0]
 }
@@ -72,35 +78,50 @@ export async function getScopedDatabaseRow(q: Exec, project: string, id: string,
     WHERE d.id = $1 AND d.project = $2
       AND ((to_jsonb(d)->>'workspace_root' = $3 AND to_jsonb(d)->>'file_root' = ANY($4::text[]))
         OR ($5::boolean AND to_jsonb(d)->>'workspace_root' IS NULL AND to_jsonb(d)->>'file_root' IS NULL))`,
-    [id, project, realpathSync(workspacePaths.root), fileRoots, allowUnboundLegacy])
+    [id, project, currentWorkspaceRoot(), fileRoots, allowUnboundLegacy])
   return rows[0] ?? null
 }
 
-// 프로젝트 단위로 스코프 — 다른 프로젝트의 dbId로는 절대 조회되지 않는다 (격리 보장).
-export async function getDatabaseRow(q: Exec, project: string, id: string): Promise<DatabaseRow | null> {
+// 프로젝트 + 워크스페이스 루트 단위로 스코프 — 다른 워크스페이스·프로젝트의 dbId는 조회/수정되지 않는다 (격리 보장).
+export async function getDatabaseRow(q: Exec, project: string, id: string, allowUnboundLegacy = true): Promise<DatabaseRow | null> {
   const { rows } = await q<DatabaseRow>(
-    `SELECT id, project, title, kind, phys_schema, phys_table, created_by, owner_path
-       FROM mew.databases WHERE id = $1 AND project = $2`,
-    [id, project],
+    `SELECT id, project, title, kind, phys_schema, phys_table, created_by, owner_path, workspace_root, file_root
+       FROM mew.databases
+      WHERE id = $1 AND project = $2
+        AND (workspace_root = $3 OR ($4::boolean AND workspace_root IS NULL))`,
+    [id, project, currentWorkspaceRoot(), allowUnboundLegacy],
   )
   return rows[0] ?? null
 }
 
-export async function listDatabaseRows(q: Exec, project: string): Promise<DatabaseRow[]> {
+export async function listDatabaseRows(q: Exec, project: string, allowUnboundLegacy = true): Promise<DatabaseRow[]> {
   const { rows } = await q<DatabaseRow>(
-    `SELECT id, project, title, kind, phys_schema, phys_table, created_by, owner_path
-       FROM mew.databases WHERE project = $1 ORDER BY created_at`,
-    [project],
+    `SELECT id, project, title, kind, phys_schema, phys_table, created_by, owner_path, workspace_root, file_root
+       FROM mew.databases
+      WHERE project = $1
+        AND (workspace_root = $2 OR ($3::boolean AND workspace_root IS NULL))
+      ORDER BY created_at`,
+    [project, currentWorkspaceRoot(), allowUnboundLegacy],
   )
   return rows
 }
 
-export async function deleteDatabaseRow(q: Exec, project: string, id: string): Promise<void> {
-  await q(`DELETE FROM mew.databases WHERE id = $1 AND project = $2`, [id, project])
+export async function deleteDatabaseRow(q: Exec, project: string, id: string, allowUnboundLegacy = true): Promise<void> {
+  await q(
+    `DELETE FROM mew.databases
+      WHERE id = $1 AND project = $2
+        AND (workspace_root = $3 OR ($4::boolean AND workspace_root IS NULL))`,
+    [id, project, currentWorkspaceRoot(), allowUnboundLegacy],
+  )
 }
 
-export async function updateDatabaseTitle(q: Exec, project: string, id: string, title: string): Promise<void> {
-  await q(`UPDATE mew.databases SET title = $3 WHERE id = $1 AND project = $2`, [id, project, title])
+export async function updateDatabaseTitle(q: Exec, project: string, id: string, title: string, allowUnboundLegacy = true): Promise<void> {
+  await q(
+    `UPDATE mew.databases SET title = $3
+      WHERE id = $1 AND project = $2
+        AND (workspace_root = $4 OR ($5::boolean AND workspace_root IS NULL))`,
+    [id, project, title, currentWorkspaceRoot(), allowUnboundLegacy],
+  )
 }
 
 export async function insertColumn(

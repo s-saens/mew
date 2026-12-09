@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { DEFAULT_PROJECT, projectRoot, UnknownProjectError, workspacePaths } from './paths.ts'
+import { DEFAULT_PROJECT, pathsForWorkspace, projectRoot, UnknownProjectError, workspaceContext, workspacePaths } from './paths.ts'
 import { readIgnoreSet } from './ignoreList.ts'
 import { isTreeExcludedSegment } from './tree.ts'
 import { broadcastTree } from './presence.ts'
@@ -96,6 +96,7 @@ export async function collectWatchDirsAsync(root: string, ignore: Set<string> = 
 // filename을 잃은 OS 이벤트에서만 안전하게 전체 watch 집합을 다시 확인한다.
 class TreeWatcher {
   readonly workspace = workspacePaths.root
+  private readonly scope = workspaceContext.getStore() ?? pathsForWorkspace(workspacePaths.root, null)
   private readonly key: string
   private readonly project: string
   private readonly root: string
@@ -115,14 +116,16 @@ class TreeWatcher {
     this.key = key
   }
 
-  async start() {
-    warmFileCatalog(this.project)
-    const snapshot = await readyFileCatalog(this.project)
-    const skip = noDescend(readIgnoreSet())
-    const dirs = [...snapshot.childrenByParent.keys()]
-      .filter((relDir) => relDir.split('/').filter(Boolean).every((segment) => !skip.has(segment) && !isTreeExcludedSegment(segment)))
-      .map((relDir) => relDir ? path.join(this.root, ...relDir.split('/')) : this.root)
-    await this.sync(new Set(dirs))
+  start() {
+    return workspaceContext.run(this.scope, async () => {
+      warmFileCatalog(this.project)
+      const snapshot = await readyFileCatalog(this.project)
+      const skip = noDescend(readIgnoreSet())
+      const dirs = [...snapshot.childrenByParent.keys()]
+        .filter((relDir) => relDir.split('/').filter(Boolean).every((segment) => !skip.has(segment) && !isTreeExcludedSegment(segment)))
+        .map((relDir) => relDir ? path.join(this.root, ...relDir.split('/')) : this.root)
+      await this.sync(new Set(dirs))
+    })
   }
 
   /** 현재 디스크 구조에 맞춰 watch 집합을 맞춘다 — 새 디렉터리엔 watch를 걸고, 사라진 것은 닫는다 */
@@ -216,39 +219,41 @@ class TreeWatcher {
     }
     this.refreshing = true
     try {
-      do {
-        this.refreshAgain = false
-        const parents = [...this.pendingParents]
-        const content = [...this.pendingContent]
-        const watchTargets = [...this.pendingWatchTargets]
-        const fullSync = this.needsFullSync
-        this.pendingParents.clear()
-        this.pendingContent.clear()
-        this.pendingWatchTargets.clear()
-        this.needsFullSync = false
-        if (this.closed) return
-        if (!fs.existsSync(this.workspace)) {
-          this.close()
-          return
-        }
-        await refreshDocumentDatabaseReferences(this.project, content)
-        await refreshDatabaseRowPages(this.project, content)
-        for (const relPath of content) noteFileContentChanged(this.project, relPath)
-        const changedParents = this.project === DEFAULT_PROJECT ? wikiLabelParents(content) : new Set<string>()
-        if (fullSync) {
-          if (await reconcileFileCatalog(this.project) || this.project === DEFAULT_PROJECT) changedParents.add('')
-          await this.sync()
-        } else {
-          for (const parent of parents) {
-            if (await refreshFileCatalogParent(this.project, parent)) changedParents.add(parent)
+      await workspaceContext.run(this.scope, async () => {
+        do {
+          this.refreshAgain = false
+          const parents = [...this.pendingParents]
+          const content = [...this.pendingContent]
+          const watchTargets = [...this.pendingWatchTargets]
+          const fullSync = this.needsFullSync
+          this.pendingParents.clear()
+          this.pendingContent.clear()
+          this.pendingWatchTargets.clear()
+          this.needsFullSync = false
+          if (this.closed) return
+          if (!fs.existsSync(this.workspace)) {
+            this.close()
+            return
           }
-          for (const target of watchTargets) await this.syncTarget(target)
-        }
-        if (changedParents.size) {
-          const status = fileCatalogStatus(this.project)
-          broadcastTree({ type: 'tree', project: this.project, version: status.version, parents: [...changedParents] })
-        }
-      } while (this.refreshAgain && !this.closed)
+          await refreshDocumentDatabaseReferences(this.project, content)
+          await refreshDatabaseRowPages(this.project, content)
+          for (const relPath of content) noteFileContentChanged(this.project, relPath)
+          const changedParents = this.project === DEFAULT_PROJECT ? wikiLabelParents(content) : new Set<string>()
+          if (fullSync) {
+            if (await reconcileFileCatalog(this.project) || this.project === DEFAULT_PROJECT) changedParents.add('')
+            await this.sync()
+          } else {
+            for (const parent of parents) {
+              if (await refreshFileCatalogParent(this.project, parent)) changedParents.add(parent)
+            }
+            for (const target of watchTargets) await this.syncTarget(target)
+          }
+          if (changedParents.size) {
+            const status = fileCatalogStatus(this.project)
+            broadcastTree({ type: 'tree', project: this.project, version: status.version, parents: [...changedParents] })
+          }
+        } while (this.refreshAgain && !this.closed)
+      })
     } finally {
       this.refreshing = false
     }
