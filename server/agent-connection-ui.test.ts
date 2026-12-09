@@ -200,6 +200,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       page.on('pageerror', error => errors.push(error.message))
       let fresh = false
       const savedTabs = new Map<boolean, AgentTabsState>()
+      let savedAntigravityInstructions: { disableMewInstructions: boolean } | null = null
       let failCommands = false
       let signInStarts = 0
       let failedStatusChecks = 0
@@ -213,6 +214,13 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         const pathname = new URL(route.request().url()).pathname
         if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
         if (pathname === '/api/upload-into') return route.fulfill({ json: { relPath: '.mew/assets/startup.png' } })
+        if (pathname === '/api/user-ui/antigravity-instructions') {
+          if (route.request().method() === 'PUT') {
+            const payload = route.request().postDataJSON() as { state: { disableMewInstructions: boolean }; initialize?: boolean }
+            if (!payload.initialize || !savedAntigravityInstructions) savedAntigravityInstructions = payload.state
+          }
+          return route.fulfill({ json: { state: savedAntigravityInstructions } })
+        }
         if (pathname === '/api/user-ui/agent-tabs') {
           await tabsReady
           if (route.request().method() === 'PUT') {
@@ -275,6 +283,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       if (mode === 'antigravity') {
         await checkAntigravityInstructionChoice(page, width === 390, dark, async () => {
           fresh = true
+          await page.evaluate('localStorage.clear()')
           await page.goto('http://mew-connection.test/?fresh')
         })
         assert.deepEqual(errors, [])

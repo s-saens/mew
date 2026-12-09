@@ -46,9 +46,10 @@ export function refreshAgentContext(binding: AgentContextBinding): AgentContextB
 }
 
 export function agentContextText(binding: AgentContextBinding, cwd: string, locale?: string, disableMewInstructions = false): string {
+  if (disableMewInstructions) return ''
   const settings = readProjectAgentSettings(binding.projectRoot) ?? defaultAgentSettings(path.relative(binding.projectRoot, binding.docsRoot))
-  if (settings.enabled && !disableMewInstructions) ensureAgentGuidance()
-  const text = describeAgentContext(binding, settings, cwd, locale, disableMewInstructions)
+  if (settings.enabled) ensureAgentGuidance()
+  const text = describeAgentContext(binding, settings, cwd, locale)
   return text ? contextBlock(text) : ''
 }
 

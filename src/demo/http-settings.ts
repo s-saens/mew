@@ -6,6 +6,11 @@ import type { TmuxSession } from '../../packages/tmux-term/src/types.ts'
 import type { StoredTabs } from '../hooks/useTabs.ts'
 import { demoHostSession } from './http-host.ts'
 import { parseThemeSettings, type ThemeSettings } from '../../shared/theme.ts'
+import {
+  AntigravityInstructionsError,
+  parseAntigravityInstructionsState,
+  type AntigravityInstructionsState,
+} from '../../shared/antigravity-instructions.ts'
 
 const runtimes: AgentRuntimeStatus[] = ['codex', 'claude', 'antigravity', 'hermes', 'kimi', 'openclaw', 'opencode', 'cursor', 'prime', 'tmux'].map(id => ({
   id, label: id === 'codex' ? 'Demo agent' : `${id} · Demo`, surface: id === 'tmux' ? 'terminal' : 'acp',
@@ -43,6 +48,16 @@ export const handleDemoSettings: DemoHttpHandler = ({ store, request, url, body,
     if (method === 'PUT' && (!body.initialize || !state)) {
       state = parseThemeSettings(body.state)
       store.setState('theme', state)
+    }
+    return demoJson({ state })
+  }
+  if (route === '/api/user-ui/antigravity-instructions') {
+    requireMethod(request, 'GET', 'PUT')
+    let state = store.getState<AntigravityInstructionsState | null>('antigravity-instructions', null)
+    if (method === 'PUT' && (!body.initialize || !state)) {
+      try { state = parseAntigravityInstructionsState(body.state) }
+      catch (err) { throw new DemoError(err instanceof AntigravityInstructionsError ? err.message : 'Invalid Antigravity instructions setting', 400) }
+      store.setState('antigravity-instructions', state)
     }
     return demoJson({ state })
   }

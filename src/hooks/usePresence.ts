@@ -103,6 +103,8 @@ export function usePresence(
             setParticipants(mine)
           } else if (msg.type === 'theme') {
             window.dispatchEvent(new Event('mew:theme-changed'))
+          } else if (msg.type === 'antigravity-instructions') {
+            window.dispatchEvent(new Event('mew:antigravity-instructions-changed'))
           } else if (msg.type === 'projects-deleted') {
             window.dispatchEvent(new Event('mew:projects-deleted'))
           } else if (msg.type === 'editor-tabs' || msg.type === 'agent-tabs') {

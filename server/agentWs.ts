@@ -309,7 +309,18 @@ async function handleConnection(
         const displayText = typeof msg.displayText === 'string' ? msg.displayText : msg.text
         const attachments = validAttachments(msg.attachments, runtime)?.map(({ project, path, mimeType }) => ({ project, path, mimeType }))
         const reply = validAgentReply(msg.reply)
-        live.send({ type: 'prompt', text: displayText, promptText: assistant ? assistant.prompt(prompt) : promptForRuntime(runtime, cwd, prompt, msg.skills), images, imageRefs, settings: validSettings(msg.settings), attachments, reply })
+        const settings = validSettings(msg.settings)
+        const skipMewInstructions = runtime === 'antigravity' && settings?.disableMewInstructions === true
+        live.send({
+          type: 'prompt',
+          text: displayText,
+          promptText: assistant ? assistant.prompt(prompt) : skipMewInstructions ? prompt : promptForRuntime(runtime, cwd, prompt, msg.skills),
+          images,
+          imageRefs,
+          settings,
+          attachments,
+          reply,
+        })
       }
       else if (msg.type === 'cancel') live.send({ type: 'cancel' })
       else if (msg.type === 'permission') live.send({ type: 'permission', id: msg.id, optionId: msg.optionId })
@@ -323,13 +334,16 @@ async function handleConnection(
       else if (msg.type === 'cancel_edit_queued') live.send({ type: 'cancel_edit_queued', index: msg.index, expect: msg.expect })
       else if (msg.type === 'edit_queued') {
         const attachments = validAttachments(msg.attachments, runtime)
+        const settings = validSettings(msg.settings)
+        const skipMewInstructions = runtime === 'antigravity' && settings?.disableMewInstructions === true
+        const rawPrompt = attachments ? attachmentPrompt(msg.text, attachments) : msg.text
         live.send({
           type: 'edit_queued',
-          settings: validSettings(msg.settings),
+          settings,
           index: msg.index,
           text: msg.text,
           expect: msg.expect,
-          promptText: promptForRuntime(runtime, cwd, attachments ? attachmentPrompt(msg.text, attachments) : msg.text, msg.skills),
+          promptText: skipMewInstructions ? rawPrompt : promptForRuntime(runtime, cwd, rawPrompt, msg.skills),
           attachments,
         })
       }

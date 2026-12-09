@@ -7,7 +7,7 @@ import path from 'node:path'
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-user-ui-state-'))
 process.env.MEW_DATA_DIR = dir
 
-const { readAgentSessionClaims, readAgentTabs, readEditorTabs, readRootProjects, readWorkspaceUi, writeAgentTabs, writeEditorTabs, writeRootProjects, writeWorkspaceUi } = await import('./userUiState.ts')
+const { readAccountAntigravityInstructions, readAgentSessionClaims, readAgentTabs, readEditorTabs, readRootProjects, readWorkspaceUi, writeAccountAntigravityInstructions, writeAgentTabs, writeEditorTabs, writeRootProjects, writeWorkspaceUi } = await import('./userUiState.ts')
 
 test('계정마다 루트 프로젝트 탭과 아이콘을 분리해 영속화한다', () => {
   const saved = writeRootProjects('You@Example.com', {
@@ -97,6 +97,16 @@ test('editor tabs are shared per account and workspace while project writes pres
   assert.deepEqual(writeEditorTabs(email, root, 'docs', empty), { state: { docs: empty, '.workspace': files }, revision: 3 })
   writeWorkspaceUi(email, root, { tabs: { docs }, marker: 'stale device layout' })
   assert.deepEqual(readEditorTabs(email, root), { state: { docs: empty, '.workspace': files }, revision: 3 }, 'whole-workspace saves cannot reopen closed editor tabs')
+})
+
+test('antigravity instructions choice persists per account and initialize never overwrites an existing choice', () => {
+  const email = 'Antigravity@example.com'
+  assert.equal(readAccountAntigravityInstructions(email), null)
+  assert.deepEqual(writeAccountAntigravityInstructions(email, { disableMewInstructions: true }, true), { disableMewInstructions: true })
+  assert.deepEqual(readAccountAntigravityInstructions(email.toLowerCase()), { disableMewInstructions: true })
+  assert.deepEqual(writeAccountAntigravityInstructions(email, { disableMewInstructions: false }, true), { disableMewInstructions: true })
+  assert.deepEqual(writeAccountAntigravityInstructions(email, { disableMewInstructions: false }, false), { disableMewInstructions: false })
+  assert.equal(readAccountAntigravityInstructions('other-antigravity@example.com'), null)
 })
 
 test('editor tabs freeze legacy migration and initialize each project only once', () => {

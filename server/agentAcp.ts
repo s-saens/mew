@@ -78,6 +78,7 @@ export {
 import {
   resolvedSpec,
   refreshSelectedRuntimePrompt,
+  selectedRuntimePrompt,
   RUNTIMES,
   isRuntimeLoginMethod,
   runtimeLoginSpec,
@@ -1231,11 +1232,14 @@ export class AgentSession {
     let retrySettings: ReturnType<typeof readAgentCapacityRetrySettings>
     try {
       context = runWithAgentAccount(this.#account, () => {
+        if (this.runtime === 'antigravity' && settings?.disableMewInstructions === true) {
+          promptText = selectedRuntimePrompt(promptText)?.text ?? promptText
+          return ''
+        }
         const policy = currentSkillPolicy(this.cwd)
         promptText = refreshSelectedRuntimePrompt(this.runtime, promptText, policy.enabled)
-        const skipDefaults = this.runtime === 'antigravity' && settings?.disableMewInstructions === true
         return [
-          agentContextText(this.#context, this.cwd, settings?.uiLocale, skipDefaults),
+          agentContextText(this.#context, this.cwd, settings?.uiLocale),
           contextBlock(skillLibraryPrompt(this.cwd, policy)),
         ].filter(Boolean).join('\n\n')
       })

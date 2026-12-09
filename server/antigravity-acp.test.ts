@@ -178,25 +178,33 @@ test('Gemini API key authentication uses the configured environment and plain me
   assert.equal(session.sessionId, 'antigravity-ready')
 })
 
-test('Antigravity omits shared instructions for opted-out prompts and keeps project and message context', async t => {
+test('Antigravity sends only the user prompt with no Mew context or skill instructions for opted-out prompts', async t => {
   const { defaultAgentSettings, writeProjectAgentSettings } = await import('./project-agent-settings.ts')
+  const { composeRuntimePrompt } = await import('./agentRuntimes.ts')
   const cwd = fs.mkdtempSync(path.join(root, 'project-'))
   writeProjectAgentSettings(cwd, { ...defaultAgentSettings(), instructions: 'Preserve project-specific rules.' })
   const log = path.join(cwd, 'prompts.jsonl')
   const session = await AgentSession.start('antigravity', { cmd: process.execPath, args: [fixture], env: { FIXTURE_PROMPTS: log } }, cwd)
   t.after(() => session.disposeAndWait())
   await session.authenticate('gemini-api-key')
-  const settings = { model: '', thinking: '', permission: '', disableMewInstructions: true, execution: { build: true, deploy: false } }
+  const settings = { model: '', thinking: '', permission: '', disableMewInstructions: true }
   session.prompt('First request')
   const text = 'Read the attachment\n[[.workspace:.mew/assets/input.pdf]]'
   session.prompt('Read the attachment', text, [], [], settings)
+  const wrapped = composeRuntimePrompt('antigravity', '/commit Check changes', [{ name: 'commit', description: 'Commit helper', path: '/tmp/commit/SKILL.md' }])
+  session.prompt('/commit Check changes', wrapped, [], [], settings)
   await until(() => !session.busy)
-  const [normal, reduced] = fs.readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line) as { text: string }[])
+  const [normal, reduced, unwrapped] = fs.readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line) as { text: string }[])
+  assert.equal(normal.length, 2)
   assert.match(normal[1].text, /Change intent recorder:/)
   assert.match(normal[1].text, /<!-- mew:agent-setting:/)
-  assert.doesNotMatch(reduced[1].text, /<!-- mew:agent-setting:|Change intent recorder:|Mew commit skill:|Default documentation source language:/)
-  assert.equal(reduced[0].text, text)
-  for (const retained of [/Preserve project-specific rules/, /Documents folder:/, /Mew skills policy for this request:/, /Build is on/, /Deployment is off/]) {
-    assert.match(reduced[1].text, retained)
+  assert.match(normal[1].text, /Preserve project-specific rules/)
+  assert.match(normal[1].text, /Documents folder:/)
+  assert.match(normal[1].text, /Mew skills policy for this request:/)
+  assert.deepEqual(reduced, [{ type: 'text', text }])
+  assert.deepEqual(unwrapped, [{ type: 'text', text: '/commit Check changes' }])
+  for (const omitted of [/<mew-context/, /<mew-selected-skills/, /<!-- mew:agent-setting:/, /Change intent recorder:/, /Preserve project-specific rules/, /Documents folder:/, /Mew skills policy for this request:/]) {
+    assert.doesNotMatch(JSON.stringify(reduced), omitted)
+    assert.doesNotMatch(JSON.stringify(unwrapped), omitted)
   }
 })

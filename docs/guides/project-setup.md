@@ -32,7 +32,7 @@ The skill follows the normal [managed library](../configuration/agent-harness.md
 
 By default, Mew sends its chat-based (ACP) agents the project root, working folder, Documents location, and brief guidance on finding and updating documentation. This works without creating a separate AGENTS.md. You can configure additional documentation entry points and project instructions.
 
-In an empty Antigravity conversation, Mew asks whether to turn off its default instructions to reduce usage. Choose **OK** to turn them off for this conversation or **Cancel** to keep them. To remember either answer for your account in this browser, turn on **Apply to future chats** before choosing. Project instructions and your Build and Deploy selections still apply.
+In an empty Antigravity conversation, Mew asks whether to turn off its default instructions to reduce usage. Choose **OK** to send only your input without injected Mew instructions, project context, or skill catalog blocks for this conversation, or **Cancel** to keep them. To remember either answer for your Mew account across projects and devices on the same Mew instance, turn on **Apply to future chats** before choosing.
 
 The guidance asks agents to follow the project README and existing instructions, find wiki pages by path and frontmatter `description`, and find other documents by path, heading, or text. Instructions on updating owning documents, ADRs, work records, and similar items are passed according to the account's **Documentation** selections. It does not automatically copy full document bodies, company-specific policies, or brand rules. It is neither mandatory system-role instructions nor a feature that verifies document access.
 

@@ -21,14 +21,14 @@ function defaultInstructions(binding: AgentContextBinding, cwd: string, locale?:
 }
 
 export function describeAgentContext(binding: AgentContextBinding, settings: ProjectAgentSettings, cwd: string, locale?: string, disableMewInstructions = false): string {
-  if (!settings.enabled) return ''
+  if (!settings.enabled || disableMewInstructions) return ''
   const candidates = [path.join(binding.projectRoot, 'AGENTS.md'), path.join(binding.projectRoot, 'README.md'),
     ...['AGENT.md', 'README.md'].map(p => path.join(binding.docsRoot, p)),
     ...settings.entrypoints.map(p => path.join(binding.projectRoot, p))]
   if (cwd !== binding.projectRoot) candidates.push(path.join(cwd, 'AGENTS.md'), path.join(cwd, 'README.md'), path.join(cwd, 'docs/AGENT.md'), path.join(cwd, 'docs/README.md'))
   const entries = [...new Set(candidates)].filter(p => { try { return fs.statSync(p).isFile() } catch { return false } })
   return [
-    ...(disableMewInstructions ? [] : defaultInstructions(binding, cwd, locale)),
+    ...defaultInstructions(binding, cwd, locale),
     `Project root: ${JSON.stringify(binding.projectRoot)}`,
     `Working directory: ${JSON.stringify(cwd)}`,
     `Documents folder: ${JSON.stringify(binding.docsRoot)}`,

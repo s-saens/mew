@@ -9,6 +9,10 @@ import { normalizeIconValue } from './svgIcon.ts'
 import type { FileFavoritePreferences } from '../shared/file-favorites.ts'
 import { parseThemeSettings, ThemeSettingsError, type ThemeSettings } from '../shared/theme.ts'
 import type { AgentTabState, AgentTabsState } from '../shared/agent-tabs.ts'
+import {
+  parseAntigravityInstructionsState,
+  type AntigravityInstructionsState,
+} from '../shared/antigravity-instructions.ts'
 
 // 계정별 작업 맥락과 공유 테마를 저장한다. 화면 크기·초안처럼
 // 기기 성격인 값까지 넣지 않는다(ADR 0093).
@@ -27,6 +31,7 @@ export type StoredEditorTabsSnapshot = { state: Record<string, StoredWorkspaceUi
 
 type UserUiState = {
   theme?: ThemeSettings
+  antigravityInstructions?: AntigravityInstructionsState
   activeWorkspace?: string
   activeProjectPath?: string
   fileFavorites?: FileFavoritePreferences
@@ -48,6 +53,24 @@ export function writeAccountTheme(email: string, input: unknown, initialize = fa
   const all = readAll(), key = normalizeEmail(email), previous = userState(all, key)
   if (initialize && previous.theme) return parseThemeSettings(previous.theme, { persisted: true })
   all[key] = { ...previous, theme: value }
+  writeAll(all)
+  return value
+}
+
+export function readAccountAntigravityInstructions(email: string): AntigravityInstructionsState | null {
+  const saved = userState(readAll(), email).antigravityInstructions
+  if (!saved) return null
+  try { return parseAntigravityInstructionsState(saved) } catch { return null }
+}
+
+/** Initial browser migration must never overwrite an Antigravity instructions choice saved by another device. */
+export function writeAccountAntigravityInstructions(email: string, input: unknown, initialize = false): AntigravityInstructionsState {
+  const value = parseAntigravityInstructionsState(input)
+  const all = readAll(), key = normalizeEmail(email), previous = userState(all, key)
+  if (initialize && previous.antigravityInstructions) {
+    try { return parseAntigravityInstructionsState(previous.antigravityInstructions) } catch { /* Replace malformed entry. */ }
+  }
+  all[key] = { ...previous, antigravityInstructions: value }
   writeAll(all)
   return value
 }

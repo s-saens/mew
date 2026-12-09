@@ -14,7 +14,7 @@ import { attachAuthContext, resolveAuth } from './reqAuth.ts'
 import { attachPresenceWebSocket } from './presence.ts'
 import { setFeature } from './access-policy.ts'
 import { WORKSPACE_ROOT, setWorkspaceRoot } from './paths.ts'
-import { readRootProjects, writeRootProjects, readEditorTabs, readAccountTheme, readWorkspaceUi, writeWorkspaceUi, writeAgentTabs, writeActiveWorkspace, type StoredEditorTabsSnapshot } from './userUiState.ts'
+import { readAccountAntigravityInstructions, readRootProjects, writeRootProjects, readEditorTabs, readAccountTheme, readWorkspaceUi, writeWorkspaceUi, writeAgentTabs, writeActiveWorkspace, type StoredEditorTabsSnapshot } from './userUiState.ts'
 import { THEME_PRESETS } from '../shared/theme.ts'
 
 test('account UI routes preserve request identity, per-route permissions and API responses', { timeout: 15_000 }, async t => {
@@ -43,6 +43,7 @@ test('account UI routes preserve request identity, per-route permissions and API
   })
   const theme = { palette: THEME_PRESETS[0].palette, custom: [] }
   const themeBody = { state: theme }
+  const antigravityBody = { state: { disableMewInstructions: true } }
   const projectsBody = { paths: [root], icons: {} }
   const tabsBody = { workspacePath: root, tabs: [], activeId: null }
   const editorTabsBody = { workspacePath: root, project: 'docs', state: { panes: [] } }
@@ -65,7 +66,7 @@ test('account UI routes preserve request identity, per-route permissions and API
 
   await t.test('all account UI endpoints reject guests before reading or writing account data', async () => {
     for (const [route, body] of [
-      ['/theme', themeBody], ['/root-projects', projectsBody],
+      ['/theme', themeBody], ['/antigravity-instructions', antigravityBody], ['/root-projects', projectsBody],
       ['/agent-tabs' + workspaceQuery, tabsBody], ['/workspace' + workspaceQuery, workspaceBody],
       ['/editor-tabs' + workspaceQuery, editorTabsBody],
     ] as const) {
@@ -73,6 +74,7 @@ test('account UI routes preserve request identity, per-route permissions and API
       assert.equal((await request(route, undefined, body)).status, 403, `guest PUT ${route}`)
     }
     assert.deepEqual(await json('/theme', cookies[0]), { state: null })
+    assert.deepEqual(await json('/antigravity-instructions', cookies[0]), { state: null })
     assert.deepEqual(await json('/workspace' + workspaceQuery, cookies[0]), { state: null })
     assert.deepEqual(await json('/editor-tabs' + workspaceQuery, cookies[0]), { state: null, revision: 0 })
   })
@@ -83,6 +85,8 @@ test('account UI routes preserve request identity, per-route permissions and API
     try {
       assert.equal((await request('/agent-tabs' + workspaceQuery, cookies[0])).status, 403)
       assert.equal((await request('/agent-tabs', cookies[0], tabsBody)).status, 403)
+      assert.equal((await request('/antigravity-instructions', cookies[0])).status, 403)
+      assert.equal((await request('/antigravity-instructions', cookies[0], antigravityBody)).status, 403)
       for (const [route, body] of [
         ['/theme', themeBody], ['/root-projects', projectsBody], ['/workspace' + workspaceQuery, workspaceBody], ['/editor-tabs' + workspaceQuery, editorTabsBody],
       ] as const) {
@@ -92,6 +96,7 @@ test('account UI routes preserve request identity, per-route permissions and API
       setFeature(alice, 'terminal', true)
       assert.equal((await request('/agent-tabs' + workspaceQuery, cookies[0])).status, 200)
       assert.equal((await request('/agent-tabs', cookies[0], tabsBody)).status, 200)
+      assert.equal((await request('/antigravity-instructions', cookies[0])).status, 403)
     } finally {
       setFeature(alice, 'agent', true)
       setFeature(alice, 'terminal', null)
@@ -103,6 +108,12 @@ test('account UI routes preserve request identity, per-route permissions and API
     assert.deepEqual(await json('/theme?email=' + bob, cookies[0]), { state: theme })
     assert.equal((await request('/theme', cookies[1])).status, 403)
     assert.equal(readAccountTheme(bob), null)
+
+    await json('/antigravity-instructions', cookies[0], { ...antigravityBody, email: bob })
+    assert.deepEqual(await json('/antigravity-instructions?email=' + bob, cookies[0]), antigravityBody)
+    assert.deepEqual(await json('/antigravity-instructions', cookies[0], { state: { disableMewInstructions: false }, initialize: true }), antigravityBody)
+    assert.equal((await request('/antigravity-instructions', cookies[1])).status, 403)
+    assert.equal(readAccountAntigravityInstructions(bob), null)
 
     await json('/root-projects', cookies[0], { ...projectsBody, icons: { [root]: 'i:stale' }, email: bob })
     writeRootProjects(bob, { paths: [otherRoot], icons: {} })
@@ -136,6 +147,9 @@ test('account UI routes preserve request identity, per-route permissions and API
     const invalidTheme = await request('/theme', cookies[0], { state: [] })
     assert.equal(invalidTheme.status, 400)
     assert.deepEqual(await invalidTheme.json(), { error: 'Invalid theme settings' })
+    const invalidAntigravity = await request('/antigravity-instructions', cookies[0], { state: { disableMewInstructions: 'yes' } })
+    assert.equal(invalidAntigravity.status, 400)
+    assert.deepEqual(await invalidAntigravity.json(), { error: 'Invalid Antigravity instructions setting' })
     const invalidWorkspace = await request('/workspace', cookies[0], { workspacePath: root, state: [] })
     assert.equal(invalidWorkspace.status, 500)
     assert.deepEqual(await invalidWorkspace.json(), { error: 'Internal error' })
@@ -164,7 +178,7 @@ test('account UI routes preserve request identity, per-route permissions and API
       const signals: unknown[] = []
       ws.on('message', raw => {
         const message = JSON.parse(raw.toString())
-        if (message.type === 'editor-tabs' || message.type === 'agent-tabs') signals.push(message)
+        if (message.type === 'editor-tabs' || message.type === 'agent-tabs' || message.type === 'antigravity-instructions') signals.push(message)
       })
       await once(ws, 'open')
       return signals
@@ -181,7 +195,7 @@ test('account UI routes preserve request identity, per-route permissions and API
     }
     await json('/editor-tabs', cookies[0], editorTabsBody)
     await flushSignals()
-    const expected = [{ type: 'editor-tabs', workspacePath: root }]
+    const expected: unknown[] = [{ type: 'editor-tabs', workspacePath: root }]
     assert.deepEqual(aliceOne, expected)
     assert.deepEqual(aliceTwo, expected)
 
@@ -205,6 +219,17 @@ test('account UI routes preserve request identity, per-route permissions and API
     assert.deepEqual(await failedAgent.json(), { error: 'Internal error' })
     assert.equal(logged.mock.callCount(), 2)
     await flushSignals()
+    assert.deepEqual(aliceOne, expected)
+    assert.deepEqual(aliceTwo, expected)
+
+    const invalidAntigravity = await request('/antigravity-instructions', cookies[0], { state: [] })
+    assert.equal(invalidAntigravity.status, 400)
+    await flushSignals()
+    assert.deepEqual(aliceOne, expected)
+
+    await json('/antigravity-instructions', cookies[0], antigravityBody)
+    await flushSignals()
+    expected.push({ type: 'antigravity-instructions' })
     assert.deepEqual(aliceOne, expected)
     assert.deepEqual(aliceTwo, expected)
   })

@@ -33,6 +33,25 @@ test('account themes migrate once, notify presence and stay in the visitor memor
   } finally { factory.close(); store.close(); other.close() }
 })
 
+test('demo antigravity instructions migrate once, notify presence and validate input', async () => {
+  const store = new DemoWorkspaceStore(), other = new DemoWorkspaceStore(), factory = createDemoSocketFactory(store)
+  const socket = factory('ws://demo.test/api/presence'), messages: { type: string }[] = []
+  socket.onmessage = event => messages.push(JSON.parse(String(event.data)))
+  try {
+    await new Promise(resolve => setTimeout(resolve, 0))
+    assert.deepEqual(await data(store, '/api/user-ui/antigravity-instructions'), { state: null })
+    assert.deepEqual(await data(store, '/api/user-ui/antigravity-instructions', write('PUT', { state: { disableMewInstructions: true }, initialize: true })), { state: { disableMewInstructions: true } })
+    assert.deepEqual(await data(store, '/api/user-ui/antigravity-instructions', write('PUT', { state: { disableMewInstructions: false }, initialize: true })), { state: { disableMewInstructions: true } })
+    assert.deepEqual(await data(other, '/api/user-ui/antigravity-instructions'), { state: null })
+    const invalid = await demoFetch(store, '/api/user-ui/antigravity-instructions', write('PUT', { state: { disableMewInstructions: 'bad' } }))
+    assert.equal(invalid.status, 400)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    assert.equal(messages.filter(message => message.type === 'antigravity-instructions').length, 1)
+    store.reset()
+    assert.deepEqual(await data(store, '/api/user-ui/antigravity-instructions'), { state: null })
+  } finally { factory.close(); store.close(); other.close() }
+})
+
 test('file saves, version revalidation, search and Git agree through HTTP', async () => {
   const store = new DemoWorkspaceStore()
   const initial = await data(store, '/api/file?project=docs&path=welcome.md')

@@ -279,6 +279,7 @@ export function createDemoSocketFactory(store: DemoWorkspaceStore): DemoSocketFa
 
   const unsubscribe = store.subscribe(event => {
     if (event.type === 'state' && event.key === 'theme') for (const socket of presence) socket.emit({ type: 'theme' })
+    if (event.type === 'state' && event.key === 'antigravity-instructions') for (const socket of presence) socket.emit({ type: 'antigravity-instructions' })
     if (event.type === 'files' || event.type === 'reset') for (const socket of presence) socket.emit({ type: 'tree', project: '.workspace', version: store.revision })
     if (event.type === 'state' && event.key?.includes('comment')) for (const socket of presence) socket.emit({ type: 'comments' })
     if (event.type === 'state' && event.key?.startsWith('db-event:')) {

@@ -35,6 +35,10 @@ import { editorImageUrl } from '../utils/editor-image-url'
 import { detectInitialProject } from '../utils/active-project'
 import type { WorkspaceUiSnapshot, WorkspaceEditorTabsSnapshot } from '../../shared/workspace-ui-snapshot.ts'
 import type { CommandButtonResult } from '../../shared/command-button-result.ts'
+import {
+  fetchAntigravityInstructions as readAntigravityInstructions,
+  saveAntigravityInstructions as writeAntigravityInstructions,
+} from './antigravity-instructions.ts'
 
 export type { TreeNode } from '@mew/editor'
 export type { TmuxSession } from '@mew/tmux-term'
@@ -2106,6 +2110,8 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     saveAgentTabs,
     fetchWorkspaceUi,
     saveWorkspaceUi,
+    fetchAntigravityInstructions: readAntigravityInstructions,
+    saveAntigravityInstructions: writeAntigravityInstructions,
     fetchProjects,
     fetchAgentSets,
     fetchAgentTaskBindings,
@@ -2304,6 +2310,8 @@ export const {
   saveAgentTabs,
   fetchWorkspaceUi,
   saveWorkspaceUi,
+  fetchAntigravityInstructions,
+  saveAntigravityInstructions,
   fetchProjects,
   fetchAgentSets,
   fetchAgentTaskBindings,

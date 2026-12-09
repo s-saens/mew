@@ -1,6 +1,7 @@
 import express from 'express'
 import { authOf, requireAuthenticated, requireAnyFeature, requireFeature, resolveAuth } from './reqAuth.ts'
-import { readAccountTheme, writeAccountTheme, readAgentSessionClaims, readAgentTabs, readEditorTabs, readRootProjects, readWorkspaceUi, writeEditorTabs, writeRootProjects, writeWorkspaceUi } from './userUiState.ts'
+import { readAccountAntigravityInstructions, readAccountTheme, writeAccountAntigravityInstructions, writeAccountTheme, readAgentSessionClaims, readAgentTabs, readEditorTabs, readRootProjects, readWorkspaceUi, writeEditorTabs, writeRootProjects, writeWorkspaceUi } from './userUiState.ts'
+import { AntigravityInstructionsError } from '../shared/antigravity-instructions.ts'
 import { readRootProjectIcons } from './projectIcons.ts'
 import { broadcastAccount } from './presence.ts'
 import { saveAgentTabs } from './agent-tab-state.ts'
@@ -32,6 +33,23 @@ export function createUserUiRouter(handleError: (res: express.Response, error: u
       broadcastAccount(email, { type: 'theme' })
       res.json({ state })
     } catch (err) { handleError(res, err) }
+  })
+
+  router.get('/antigravity-instructions', requireFeature('agent'), (req, res) => {
+    try { res.json({ state: readAccountAntigravityInstructions(authOf(req).email!) }) }
+    catch (err) { handleError(res, err) }
+  })
+
+  router.put('/antigravity-instructions', requireFeature('agent'), (req, res) => {
+    try {
+      const email = authOf(req).email!
+      const state = writeAccountAntigravityInstructions(email, req.body?.state, req.body?.initialize === true)
+      broadcastAccount(email, { type: 'antigravity-instructions' })
+      res.json({ state })
+    } catch (err) {
+      if (err instanceof AntigravityInstructionsError) { res.status(err.status).json({ error: err.message }); return }
+      handleError(res, err)
+    }
   })
 
   router.get('/root-projects', requireAuthenticated, (req, res) => {

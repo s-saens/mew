@@ -61,8 +61,13 @@ export class WorkspacePresence {
       for (const view of this.views.values()) if (!message.workspacePath || !view.scope || message.workspacePath === view.scope.workspacePath) view.tree(message)
     } else if (message.type === 'workspace') {
       for (const view of this.views.values()) if (!view.scope || message.workspacePath === view.scope.workspacePath) view.workspace?.()
-    } else if (message.type === 'theme' || message.type === 'projects-deleted' || message.type === 'permissions') {
-      window.dispatchEvent(new Event(message.type === 'theme' ? 'mew:theme-changed' : message.type === 'permissions' ? 'mew:permissions-changed' : 'mew:projects-deleted'))
+    } else if (message.type === 'theme' || message.type === 'antigravity-instructions' || message.type === 'projects-deleted' || message.type === 'permissions') {
+      window.dispatchEvent(new Event(
+        message.type === 'theme' ? 'mew:theme-changed'
+          : message.type === 'antigravity-instructions' ? 'mew:antigravity-instructions-changed'
+            : message.type === 'permissions' ? 'mew:permissions-changed'
+              : 'mew:projects-deleted',
+      ))
       if (message.type === 'permissions') for (const view of this.views.values()) view.tree()
     } else if (message.type === 'editor-tabs' || message.type === 'agent-tabs') {
       if (typeof message.workspacePath === 'string') window.dispatchEvent(new CustomEvent(`mew:${message.type}-changed`, { detail: { workspacePath: message.workspacePath } }))
