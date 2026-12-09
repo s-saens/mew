@@ -15,7 +15,8 @@
     },
     {
       "name": "All",
-      "command": "npm run build &&\ncd mewlink &&\nnpm run deploy && \ncd .. &&\n./mew restart && \ngit push origin"
+      "command": "npm run build &&\ncd mewlink &&\nnpm run deploy && \ncd .. &&\n./mew restart && \ngit push origin",
+      "oneShot": true
     }
   ]
 }

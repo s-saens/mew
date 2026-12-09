@@ -1,7 +1,7 @@
 ---
 title: "Development setup and rules"
 created: 2026-09-29
-updated: "2026-11-11"
+updated: "2026-12-08"
 description: "Repository execution rules: per-message Build/Deploy authorization, npm build, wiki description and link validation, separate launcher/server lifecycle restrictions, and required UI rules. Links isolated browser, Postgres, and CLI checks."
 상위파일:
   - "../MOC.md"
@@ -43,7 +43,7 @@ This checks wiki descriptions, including wiki history, and local links. MOC regi
 
 If this clone still uses a Liiiiv shared hook, remove that local setting with `git config --local --unset core.hooksPath`. Mew owns its rules and checks.
 
-Normal UI tests launch test-owned headless Chrome/Chromium through the shared test helper; follow the [browser-testing prerequisites and limits](browser-testing.md). Browser tests under `server/` use the Node TypeScript configuration without DOM globals. In Playwright callbacks, use `locator.evaluate` and the element's `ownerDocument` rather than a direct `document` reference.
+Normal UI tests launch test-owned headless Chrome/Chromium through the shared test helper; follow the [browser-testing prerequisites and limits](browser-testing.md). `npm test` caps Node test-runner concurrency at `3` by default (override with `MEW_TEST_CONCURRENCY`) to avoid excessive parallel browser and worker memory pressure. Browser tests under `server/` use the Node TypeScript configuration without DOM globals. In Playwright callbacks, use `locator.evaluate` and the element's `ownerDocument` rather than a direct `document` reference.
 
 If a terminal edit unexpectedly reverts, an open Mew editor may have saved stale content. Recheck the file, then ask the user to close that editor or choose **Revert File**.
 

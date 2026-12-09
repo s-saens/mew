@@ -1,7 +1,7 @@
 ---
 title: "Development setup"
 description: "Contributor prerequisites, managed browser preparation, development commands, validation, and links to contribution conditions and repository-specific agent execution rules."
-updated: "2026-12-01"
+updated: "2026-12-08"
 ---
 
 # Development setup
@@ -13,7 +13,7 @@ npm ci
 npm run browsers:install  # Prepare Chromium for UI tests
 npm run dev     # Private development UI, port 4999
 npx tsc -b      # Type checks without an application bundle
-npm test
+npm test        # Caps Node test concurrency at 3 (override with MEW_TEST_CONCURRENCY)
 npm run lint
 npm run check:docs
 ```

@@ -64,10 +64,17 @@ export function parseDomBrowserCommand(raw: string): DomBrowserCommand {
   throw new Error('잘못된 브라우저 요청입니다.')
 }
 
+export interface DomBrowserSessionOptions {
+  initialUrl?: string
+  storageDir?: string
+}
+
 export class DomBrowserSession {
   readonly account: string
   private socket: WebSocket
   private allowed: () => boolean
+  private readonly initialUrl?: string
+  private readonly persistentStorageDir?: string
   private get blockedPorts(): ReadonlySet<number> { return domBrowserBlockedPorts() }
   private browser?: Browser
   private context?: BrowserContext
@@ -104,11 +111,21 @@ export class DomBrowserSession {
   private viewport = { width: 1100, height: 700 }
   private storageStates = new Map<BrowserEngine, Awaited<ReturnType<BrowserContext['storageState']>>>()
 
-  constructor(account: string, socket: WebSocket, allowed: () => boolean) {
+  constructor(account: string, socket: WebSocket, allowed: () => boolean, options: DomBrowserSessionOptions = {}) {
     this.account = account; this.socket = socket; this.allowed = allowed
+    this.initialUrl = options.initialUrl
+    this.persistentStorageDir = options.storageDir
     sessions.add(this)
     this.lifetime = setTimeout(() => { this.send({ type: 'error', message: '브라우저 세션이 만료됐습니다. 다시 열어 주세요.' }); void this.close() }, 30 * 60_000)
     this.lifetime.unref()
+    if (this.initialUrl) {
+      const targetUrl = this.initialUrl
+      this.commands = this.commands.then(async () => {
+        if (this.active() && !this.page) await this.command({ type: 'navigate', url: targetUrl })
+      }).catch(error => {
+        this.send({ type: 'error', message: error instanceof Error ? error.message : '브라우저 요청을 처리하지 못했습니다.' })
+      })
+    }
     socket.on('message', (raw, binary) => {
       if (!this.active()) return
       if (binary) { this.send({ type: 'error', message: '잘못된 브라우저 요청입니다.' }); return }
@@ -185,10 +202,15 @@ export class DomBrowserSession {
     const { chromium } = await import('playwright-core')
     const launchOptions = { executablePath, chromiumSandbox: true, headless: true, args: ['--disable-dev-shm-usage'] }
     const contextOptions = { viewport: this.viewport, colorScheme: this.colorScheme, serviceWorkers: 'block' as const, acceptDownloads: false }
-    const browser = await chromium.launch(launchOptions)
-    this.browser = browser
-    if (!this.active()) { await browser.close(); throw new Error('브라우저 세션이 닫혔습니다.') }
-    this.context = await browser.newContext({ ...contextOptions, storageState: this.storageStates.get(this.engine!) })
+    if (this.persistentStorageDir) {
+      this.context = await chromium.launchPersistentContext(path.join(this.persistentStorageDir, this.engine!), { ...launchOptions, ...contextOptions })
+    } else {
+      const browser = await chromium.launch(launchOptions)
+      this.browser = browser
+      if (!this.active()) { await browser.close(); throw new Error('브라우저 세션이 닫혔습니다.') }
+      this.context = await browser.newContext({ ...contextOptions, storageState: this.storageStates.get(this.engine!) })
+    }
+    if (!this.active()) { await this.context.close(); throw new Error('브라우저 세션이 닫혔습니다.') }
     const context = this.context
     await context.route('**/*', async route => {
       const request = route.request()
