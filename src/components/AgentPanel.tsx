@@ -5128,7 +5128,14 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
                       <span>{uiText("작업 상세")}</span>
                     </button>
                     {detailsOpen && (
-                      <div className="space-y-2 border-t border-edge px-2 py-1.5">
+                      <div
+                        data-agent-work-details-body
+                        onClick={event => {
+                          if (event.target instanceof Element && event.target.closest('button, a')) return
+                          if (!hasSelection()) toggle(detailsKey)
+                        }}
+                        className="space-y-2 border-t border-edge px-2 py-1.5"
+                      >
                         {deferred && (workError ? <div data-agent-work-error className="flex items-center gap-2 text-xs text-ink-secondary">
                           <span>{t('history.contentLoadFailed')}</span>
                           <button type="button" onClick={() => onLoadWork(item)} className="shrink-0 rounded px-1 hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-ink">{uiText("다시 시도")}</button>
