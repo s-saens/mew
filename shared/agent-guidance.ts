@@ -1,7 +1,8 @@
 import type { AgentCapacityRetrySettings } from './agent-capacity-retry.ts'
-import type { AgentBuildVerificationSnapshot } from './agent-build-verification.ts'
 
 export const gitWorkingGuidance = 'Use the repository’s main branch in its existing working folder for ordinary tasks. Do not create task branches or Git worktrees, or perform automatic merges, unless the user explicitly requests them. Before editing, inspect the current branch and Git status. If main is already checked out in another working folder, use that existing checkout rather than creating another one. Preserve all existing staged, unstaged, and untracked work; do not automatically stash, reset, clean, overwrite, or delete existing branches or worktrees to change the working folder. If main is unavailable or cannot be used safely, report the specific blocker instead of inventing a branch workflow. Follow the separate commit preference, and do not push unless the user requests it. Skip this guidance outside Git repositories; explicit user instructions and repository restrictions still apply.'
+
+export const buildDeployDefaultGuidance = 'Do not run project builds or deployments by default, even when older saved guidance requires a build; leave builds and deployments for the user to run directly from the top Command Button, unless the user explicitly asks for them in the current request. Applicable type checks, automated tests, lint, and documentation checks remain required. Neither builds nor deployments authorize starting, stopping, or restarting the Mew launcher or servers without a separate explicit user request.'
 
 export const guidanceOptions = {
   commit: {
@@ -92,5 +93,4 @@ export type GuidanceSnapshot = {
   instructions?: string
   settings: Record<GuidanceKey, string>
   capacityRetry?: AgentCapacityRetrySettings
-  buildVerification?: AgentBuildVerificationSnapshot
 }

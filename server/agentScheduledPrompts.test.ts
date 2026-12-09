@@ -7,7 +7,6 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import type { AgentHostCommand } from './agentHost.ts'
-import type { AgentExecutionOptions } from '../shared/agent-execution-options.ts'
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-agent-schedule-'))
 process.env.MEW_DATA_DIR = path.join(directory, 'data')
@@ -35,7 +34,7 @@ const hooks = registerHooks({
 const transport = await import(transportUrl) as { connections: Array<{
   runtime: string; tab: string; cwd: string; sessionId: string; account: string | null; messages: AgentHostCommand[]; closed: boolean
 }> }
-const { scheduleAgentPrompt, updateAgentScheduledPrompt, listAgentScheduledPrompts, startAgentScheduledPrompts, AgentScheduledPromptError } = await import('./agentScheduledPrompts.ts')
+const { scheduleAgentPrompt, updateAgentScheduledPrompt, listAgentScheduledPrompts, startAgentScheduledPrompts } = await import('./agentScheduledPrompts.ts')
 const { upsertUser } = await import('./auth.ts')
 upsertUser('schedule@example.test', { role: 'owner', hash: '', mustChangePassword: false, createdAt: 1, passwordChangedAt: 0 })
 const { runWithAgentAccount } = await import('./agent-account-settings.ts')
@@ -55,61 +54,46 @@ test.after(() => {
 })
 test.beforeEach(reset)
 
-test('one-time schedules validate and persist independent execution choices while retaining legacy omissions', () => {
-  const execution = { build: false, deploy: true }
-  const job = scheduleAgentPrompt({ ...input(), execution })
-  execution.build = true
-  assert.deepEqual(job.execution, { build: false, deploy: true }, 'saved request captures its own values')
-  assert.deepEqual(saved()[0].execution, { build: false, deploy: true })
-  assert.deepEqual(listAgentScheduledPrompts(scope)[0].execution, { build: false, deploy: true })
-  const legacy = scheduleAgentPrompt(input())
-  assert.equal(Object.hasOwn(legacy, 'execution'), false)
-  assert.equal(Object.hasOwn(saved()[1], 'execution'), false)
-  for (const execution of [null, [], {}, { build: false }, { build: 'false', deploy: false }, { build: false, deploy: false, extra: true }]) {
-    assert.throws(() => scheduleAgentPrompt({ ...input(), execution }), AgentScheduledPromptError)
-  }
-  assert.equal(saved().length, 2, 'invalid requests do not mutate the schedule')
+test('one-time schedules persist without execution options', () => {
+  const job = scheduleAgentPrompt({ ...input(), reply })
+  assert.equal(Object.hasOwn(job, 'execution'), false)
+  assert.equal(Object.hasOwn(saved()[0], 'execution'), false)
+  assert.equal(listAgentScheduledPrompts(scope).length, 1)
 })
 
-test('editing or rescheduling retains the reply and captured execution choices', () => {
-  const job = scheduleAgentPrompt({ ...input(), execution: { build: false, deploy: true }, reply })
+test('editing or rescheduling retains the reply and strips legacy execution fields', () => {
+  const job = scheduleAgentPrompt({ ...input(), reply })
+  fs.writeFileSync(file, JSON.stringify([{ ...saved()[0], execution: { build: false, deploy: true } }]))
   const edited = updateAgentScheduledPrompt({ ...input(), id: job.id, text: 'Edited scheduled request', at: new Date(Date.now() + 90_000).toISOString() })
-  assert.deepEqual(edited.execution, { build: false, deploy: true })
+  assert.equal(Object.hasOwn(edited, 'execution'), false)
+  assert.equal(Object.hasOwn(saved()[0], 'execution'), false)
   assert.equal(saved()[0].text, 'Edited scheduled request')
-  assert.deepEqual(saved()[0].execution, { build: false, deploy: true })
   assert.deepEqual(edited.reply, reply)
   assert.deepEqual(saved()[0].reply, reply)
-  const replaced = updateAgentScheduledPrompt({ ...input(), id: job.id, execution: { build: true, deploy: false } })
-  assert.deepEqual(replaced.execution, { build: true, deploy: false })
-  assert.throws(() => updateAgentScheduledPrompt({ ...input(), id: job.id, execution: { build: true } }), AgentScheduledPromptError)
-  assert.deepEqual(saved()[0].execution, { build: true, deploy: false })
-  const legacy = scheduleAgentPrompt(input())
-  const legacyEdit = updateAgentScheduledPrompt({ ...input(), id: legacy.id, text: 'Legacy edit' })
-  assert.equal(Object.hasOwn(legacyEdit, 'execution'), false)
 })
 
-test('restored schedules deliver their saved execution and account through the actual timer dispatch', { timeout: 5_000 }, async () => {
-  const choices: AgentExecutionOptions[] = [
-    { build: true, deploy: false }, { build: false, deploy: true },
-    { build: false, deploy: false }, { build: true, deploy: true },
-  ]
-  for (const execution of choices) runWithAgentAccount('schedule@example.test', () => scheduleAgentPrompt({ ...input(), execution, reply }))
+test('restored schedules (including legacy entries with execution) deliver their reply and account through the actual timer dispatch', { timeout: 5_000 }, async () => {
+  runWithAgentAccount('schedule@example.test', () => scheduleAgentPrompt({ ...input(), reply }))
   scheduleAgentPrompt(input())
-  fs.writeFileSync(file, JSON.stringify(saved().map(job => ({ ...job, at: new Date(Date.now() - 1_000).toISOString() }))))
+  fs.writeFileSync(file, JSON.stringify(saved().map((job, index) => ({
+    ...job,
+    ...(index === 0 ? { execution: { build: true, deploy: false } } : {}),
+    at: new Date(Date.now() - 1_000).toISOString(),
+  }))))
   startAgentScheduledPrompts()
   const deadline = Date.now() + 3_000
-  while (transport.connections.length < 5 || saved().length) {
+  while (transport.connections.length < 2 || saved().length) {
     assert.ok(Date.now() < deadline, 'restored schedules should dispatch and leave the pending file')
     await new Promise(resolve => setTimeout(resolve, 10))
   }
-  assert.equal(transport.connections.length, 5)
+  assert.equal(transport.connections.length, 2)
   for (const [index, connection] of transport.connections.entries()) {
     assert.equal(connection.closed, true)
     assert.equal(connection.runtime, scope.runtime)
     assert.equal(connection.tab, scope.tab)
     assert.equal(connection.cwd, scope.cwd)
     assert.equal(connection.sessionId, 'saved-session')
-    assert.equal(connection.account, index < choices.length ? 'schedule@example.test' : null)
+    assert.equal(connection.account, index === 0 ? 'schedule@example.test' : null)
     assert.equal(connection.messages.length, 1)
     const message = connection.messages[0]
     assert.equal(message.type, 'prompt')
@@ -117,11 +101,8 @@ test('restored schedules deliver their saved execution and account through the a
     assert.equal(message.automatic, true)
     assert.equal(message.text, input().text)
     assert.equal(message.promptText, message.text)
-    if (index < choices.length) {
-      assert.deepEqual(message.settings, { model: '', thinking: '', permission: '', execution: choices[index] })
-      assert.deepEqual(message.reply, reply)
-    }
-    else assert.equal(Object.hasOwn(message, 'settings'), false, 'legacy schedules retain existing guidance behavior')
+    assert.equal(Object.hasOwn(message, 'settings'), false, 'scheduled prompts do not carry legacy execution settings')
+    if (index === 0) assert.deepEqual(message.reply, reply)
   }
 })
 
@@ -146,10 +127,10 @@ test('existing cron entries with a retired account stop before opening their pro
 })
 
 test('a scheduled Antigravity prompt retains its instruction choice through editing and dispatch', async () => {
-  const draft = { ...input(), runtime: 'antigravity', disableMewInstructions: true }
+  const draft = { ...input(), runtime: 'antigravity', disableMewInstructions: true, skills: ['commit'] }
   const job = scheduleAgentPrompt(draft)
   assert.equal(saved()[0].disableMewInstructions, true)
-  const edited = updateAgentScheduledPrompt({ ...input(), runtime: draft.runtime, id: job.id, text: 'Run later' })
+  const edited = updateAgentScheduledPrompt({ ...input(), runtime: draft.runtime, id: job.id, text: '/commit Run later', skills: ['commit'] })
   assert.equal(edited.disableMewInstructions, true)
   fs.writeFileSync(file, JSON.stringify([{ ...edited, at: new Date(Date.now() - 1_000).toISOString() }]))
   startAgentScheduledPrompts()
@@ -162,5 +143,6 @@ test('a scheduled Antigravity prompt retains its instruction choice through edit
   assert.ok(message.type === 'prompt')
   assert.equal(message.settings?.disableMewInstructions, true)
   assert.equal(message.text, edited.text)
+  assert.equal(message.promptText, edited.text)
   assert.equal(scheduleAgentPrompt({ ...input(), disableMewInstructions: true }).disableMewInstructions, undefined)
 })

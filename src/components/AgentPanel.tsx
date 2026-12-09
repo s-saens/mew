@@ -6,13 +6,11 @@ import { useAgentControlSelection } from '../hooks/use-agent-control-selection'
 import { useAgentPromptFeedback } from '../hooks/use-agent-prompt-feedback'
 import { HeaderSelect } from './agent-header-select'
 import { AgentPromptDrafts } from './agent-prompt-drafts'
-import { AgentExecutionToggles } from './agent-execution-toggles'
 import { AntigravityInstructionPrompt } from './antigravity-instruction-prompt'
 import { AgentReplyLink, AgentReplyPreview } from './agent-reply-preview'
 import { agentBubbleId, agentReplyReference } from '../utils/agent-replies'
 import type { AgentReplyReference } from '../../shared/agent-reply'
 import { usesTouchKeyboard } from '@mew/ui/virtual-keyboard'
-import { useAgentExecutionOptions } from '../hooks/use-agent-execution-options'
 import { useAntigravityInstructions } from '../hooks/use-antigravity-instructions'
 import { useAgentInputDraft } from '../hooks/use-agent-input-draft'
 import { RuntimeInstallAction } from './RuntimeInstallProgress'
@@ -3470,7 +3468,6 @@ function AgentSessionView({
   const queued = queueMeta?.queued ?? []
   const usage = meta?.usage ?? null
 
-  const [execution, setExecution] = useAgentExecutionOptions(cacheAccount, notificationWorkspace, tabId, runtime)
   const lastQuestion = runtime === 'antigravity' ? items.findLast(item => item.kind === 'user') : undefined
   const historyDisabled = lastQuestion ? lastQuestion.settings?.disableMewInstructions === true : meta?.turns ? false : undefined
   const { disableMewInstructions, showAntigravityInstructionPrompt, chooseAntigravityInstructions } = useAntigravityInstructions(
@@ -3793,7 +3790,6 @@ function AgentSessionView({
       sessionId: meta.sessionId,
       text: message,
       reply: replyTarget ?? undefined,
-      execution,
       ...(disableMewInstructions && { disableMewInstructions }),
       skills: selectedSkillNames(message, skills),
       at: new Date(at).toISOString(),
@@ -3878,7 +3874,6 @@ function AgentSessionView({
   const modeOptions = modes?.availableModes.map((mode) => ({ id: mode.id, label: MODE_LABEL[mode.id] ?? mode.name })) ?? [{ id: '', label: uiText("권한") }]
   const messageSettings = useMemo<AgentMessageSettings>(() => ({
     uiLocale,
-    execution,
     ...(disableMewInstructions && { disableMewInstructions }),
     modelId: models?.currentModelId,
     thinkingId: thinking?.currentValue,
@@ -3887,7 +3882,7 @@ function AgentSessionView({
     model: currentModel ?? models?.currentModelId ?? '—',
     thinking: thinking?.options.find((option) => option.id === thinking.currentValue)?.name ?? thinking?.currentValue ?? '—',
     permission: modes ? (MODE_LABEL[modes.currentModeId] ?? modes.currentModeId) : '—',
-  }), [uiLocale, execution, disableMewInstructions, currentModel, models?.currentModelId, modes, thinking])
+  }), [uiLocale, disableMewInstructions, currentModel, models?.currentModelId, modes, thinking])
   useEffect(() => {
     if (!startupReady || !connected || !meta?.sessionId || auth || loadingSession || historyPreview || restoreFailureRef.current) return
     startupQueue.flush(prompt => {
@@ -4574,12 +4569,6 @@ function AgentSessionView({
               className={`flex h-6 w-8 shrink-0 items-center justify-center rounded border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-secondary disabled:opacity-40 ${composerCliMode ? 'border-accent bg-accent text-ink-on-accent' : 'border-transparent text-ink-secondary hover:bg-surface-raised hover:text-ink'}`}>
               <TerminalIcon width={16} height={16} aria-hidden="true" />
             </button>
-            <AgentExecutionToggles value={editingQueued?.settings.execution ?? execution}
-              disabled={composerCliMode}
-              onChange={next => {
-                if (editingQueued) setEditingQueued(current => current ? { ...current, settings: { ...current.settings, execution: next } } : current)
-                else setExecution(next)
-              }} />
             <HeaderSelect className="flex-1" caretEnd value={composerModelId} options={modelOptions} onPick={(modelId) => { if (editingQueued) editQueueModel(modelId); else send({ type: 'set_model', modelId: selectModel(modelId) }) }} title={uiText("모델")} searchable disabled={!selectableModels || selectableModels.availableModels.length < 2} onReturnToInput={focusComposerInput} onSubmit={submit} />
             <HeaderSelect value={composerThinkingId} options={composerThinkingOptions} onReturnToInput={focusComposerInput} onSubmit={submit} onPick={(value) => {
               if (editingQueued) setEditingQueued(current => current ? { ...current, settings: { ...current.settings, thinkingId: value, thinking: composerThinkingOptions.find(option => option.id === value)?.label ?? value, ...(hasModelEffort(runtime) ? { modelId: modelVariantId(runtime, models?.availableModels ?? [], composerModelId, value) } : {}) } } : current)
@@ -4593,7 +4582,7 @@ function AgentSessionView({
               <button type="button" aria-label={uiText("에이전트 기본값 저장")} disabled={savingDefaults || !!editingQueued || composerCliMode || !connected}
                 onPointerDown={keepFocusOnPress} onClick={() => {
                   setSavingDefaults(true)
-                  void api.saveAgentDefault(runtime, { modelId: models?.currentModelId, thinkingId: thinking?.currentValue, modeId: modes?.currentModeId, execution })
+                  void api.saveAgentDefault(runtime, { modelId: models?.currentModelId, thinkingId: thinking?.currentValue, modeId: modes?.currentModeId })
                     .then(() => showDefaultsToast(uiText("저장했습니다.")))
                     .catch((error: unknown) => setErrorDetail({ title: uiText("에이전트 기본값 저장 실패"), detail: String(error) }))
                     .finally(() => setSavingDefaults(false))

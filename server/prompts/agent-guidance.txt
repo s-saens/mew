@@ -48,14 +48,6 @@ When adding or changing behavior or fixing a bug, you must write or update autom
 Keep modules, components, and functions focused on a single responsibility. Prefer small, cohesive files, explicit interfaces, and clear dependency direction. Separate domain logic from UI and I/O where it improves understanding or testing. Use clear names, straightforward control flow, and explicit error handling; reuse existing abstractions and avoid duplication, dead code, and speculative abstractions. Split code when it improves understanding, testing, or maintenance, without arbitrary size limits or excessive tiny wrappers. Keep changes within the task and avoid unrelated rewrites.
 <!-- /mew:agent-setting:codeQuality -->
 
-<!-- mew:agent-setting:buildVerification -->
-<!-- mew:agent-build-verification:v1 {"mode":"required","command":"","scope":"implementation","fixFailures":true} -->
-After code, feature, dependency, or build configuration changes, run the project build before reporting completion. Documentation-only changes do not require a build.
-Choose the build command from the project's documented build process, package manager, and existing build script; for an npm project with a build script, use npm run build. If the project has no build system, report build verification as not applicable. Do not invent a build command or install a toolchain just to satisfy this instruction.
-Fix build failures and rerun the build before reporting completion. If a failure or missing prerequisite blocks success, report the actual failure and keep the work explicitly incomplete.
-Respect explicit user instructions and project execution restrictions. Applicable tests, type checks, lint, and documentation checks remain required; they do not replace build verification.
-<!-- /mew:agent-setting:buildVerification -->
-
 <!-- mew:agent-setting:debugger -->
 Use an available debugger when logs and tests do not adequately explain a bug or runtime behavior. Inspect variables and call stacks at relevant breakpoints. Follow existing execution and permission restrictions, and clean up debug connections and temporary processes afterward.
 <!-- /mew:agent-setting:debugger -->

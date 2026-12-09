@@ -70,7 +70,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
         const pathname = new URL(route.request().url()).pathname
         if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
         if (pathname === '/api/user-ui/agent-tabs') return route.fulfill({ json: { state: { tabs: [{ id: 'first', label: runtime, runtime, cwd: '/workspace', ...(initial === 'failed-restore' ? { sessionIds: { [JSON.stringify([runtime, '/workspace'])]: 'missing' } } : {}) }], activeId: 'first' }, claims: [] } })
-        if (pathname === `/api/agent-defaults/${runtime}` && initial === 'defaults') return route.fulfill({ json: { settings: { execution: { build: false, deploy: true } } } })
+        if (pathname === `/api/agent-defaults/${runtime}` && initial === 'defaults') return route.fulfill({ json: { settings: { modelId: 'astra[high]', modeId: 'default', execution: { build: false, deploy: true } } } })
         if (pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
         if (pathname === '/api/projects') return route.fulfill({ json: [] })
         if (pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, skills: [], jobs: [], commands: [], runtimes: [] } })
@@ -88,8 +88,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
       await permission.filter({ hasText: '승인 필요' }).waitFor()
       assert.equal(await page.evaluate('window.messages.some(message => message.type === "prompt")'), false, `${initial}: controls load without sending a prompt`)
       if (initial === 'defaults') {
-        await page.getByRole('button', { name: '빌드', pressed: false }).waitFor()
-        await page.getByRole('button', { name: '배포', pressed: true }).waitFor()
+        assert.equal(await page.getByRole('button', { name: '빌드' }).count(), 0)
+        assert.equal(await page.getByRole('button', { name: '배포' }).count(), 0)
       }
       if (initial !== 'live') {
         for (const [control, title, options] of [
@@ -136,7 +136,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
       const saveDefaults = page.getByRole('button', { name: '에이전트 기본값 저장', exact: true })
       const [savedRequest] = await Promise.all([page.waitForRequest(request => request.method() === 'PUT' && request.url().includes('/agent-defaults/')), saveDefaults.click()])
       assert.equal(defaultWrites.length, 1, 'the settings button saves the current runtime defaults')
-      assert.deepEqual(savedRequest.postDataJSON(), { modelId: 'astra[high]', thinkingId: 'high', modeId: 'default', execution: { build: true, deploy: false } })
+      assert.deepEqual(savedRequest.postDataJSON(), { modelId: 'astra[high]', thinkingId: 'high', modeId: 'default' })
       await draft.fill('')
       await savePrompt.click()
       await savedPrompts.getByRole('menuitem', { name: '프롬프트 삭제: 보관할 프롬프트', exact: true }).click()

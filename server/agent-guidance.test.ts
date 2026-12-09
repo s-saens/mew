@@ -9,9 +9,8 @@ import { agentContextText } from './agent-context.ts'
 import { describeAgentContext } from './project-context-text.ts'
 import { defaultAgentSettings, writeProjectAgentSettings } from './project-agent-settings.ts'
 import { readExternalFile, writeExternalFile } from './fsBrowse.ts'
-import { documentationGuidanceKeys, guidanceOptions } from '../shared/agent-guidance.ts'
+import { buildDeployDefaultGuidance, documentationGuidanceKeys, guidanceOptions } from '../shared/agent-guidance.ts'
 import { runWithAgentAccount } from './agent-account-settings.ts'
-import { agentBuildVerificationText, defaultAgentBuildVerificationSettings } from '../shared/agent-build-verification.ts'
 
 test('shared guidance survives initialization and editor changes reach every project on the next request', () => {
   const a = path.join(DATA_DIR, 'a'), b = path.join(DATA_DIR, 'b')
@@ -693,151 +692,52 @@ test('additional guidance is account-wide while project instructions stay local 
   })
 })
 
-test('the default Mew-wide guidance does not prohibit building or restarting other projects', () => {
+test('the default Mew-wide guidance instructs agents not to run builds or deployments by default while preserving required checks', () => {
   runWithAgentAccount('default-guidance-scopes@example.test', () => {
     const guidance = readAgentGuidance()
-    assert.doesNotMatch(guidance, /Coding agents must not|must not (?:run.*build|build|restart)|user (?:runs|performs) builds/i)
+    assert.ok(guidance.includes(buildDeployDefaultGuidance))
+    assert.match(guidance, /Do not run project builds or deployments by default/)
+    assert.match(guidance, /Command Button/)
+    assert.match(guidance, /type checks, automated tests, lint, and documentation checks remain required/)
+    assert.match(guidance, /starting, stopping, or restarting the Mew launcher or servers without a separate explicit user request/)
   })
 })
 
-test('build verification defaults reach existing guidance without changing stored files or revisions', async () => {
-  const { agentGuidanceSettings, agentGuidancePath } = await import('./agent-guidance.ts')
-  const expected = agentBuildVerificationText(defaultAgentBuildVerificationSettings)
-  runWithAgentAccount('build-verification-default@example.test', () => {
-    assert.equal(readAgentGuidance().split(expected).length - 1, 1, 'fresh template and runtime default agree')
-    const state = agentGuidanceSettings()
-    assert.deepEqual(state.buildVerification, { value: defaultAgentBuildVerificationSettings, custom: false })
-    assert.equal(state.content.split(expected).length - 1, 1)
-  })
-  for (const content of ['# Existing instructions\n\nKeep the project deployment policy.\n', '']) {
-    fs.writeFileSync(AGENT_GUIDANCE_PATH, content)
-    const state = agentGuidanceSettings()
-    assert.deepEqual(state.buildVerification, { value: defaultAgentBuildVerificationSettings, custom: false })
-    assert.equal(readAgentGuidance().split(expected).length - 1, 1)
-    assert.equal(agentGuidanceSettings().revision, state.revision)
-    assert.equal(fs.readFileSync(agentGuidancePath(), 'utf8'), content)
-  }
-})
-
-test('build verification settings persist per account and apply to every project on the next request', async () => {
-  const { agentGuidanceSettings, updateAgentGuidance, GuidanceError } = await import('./agent-guidance.ts')
-  const roots = ['build-verification-a', 'build-verification-b'].map(name => path.join(DATA_DIR, name))
-  for (const root of roots) fs.mkdirSync(root, { recursive: true })
-  const context = (root: string) => agentContextText({ projectRoot: root, docsRoot: path.join(root, 'docs') }, root)
-  runWithAgentAccount('build-verification-account@example.test', () => {
-    let state = agentGuidanceSettings()
-    const before = state
-    const settings = { mode: 'required' as const, command: 'pnpm build', scope: 'all' as const, fixFailures: false }
-    state = updateAgentGuidance({ key: 'buildVerification', value: settings, revision: state.revision })
-    assert.deepEqual(state.buildVerification, { value: settings, custom: false })
-    assert.deepEqual(state.settings, before.settings)
-    assert.deepEqual(state.capacityRetry, before.capacityRetry)
-    assert.notEqual(state.revision, before.revision)
-    assert.throws(() => updateAgentGuidance({ key: 'buildVerification', value: defaultAgentBuildVerificationSettings, revision: before.revision }), (error: unknown) => error instanceof GuidanceError && error.status === 409)
-    for (const root of roots) {
-      assert.ok(context(root).includes(agentBuildVerificationText(settings)))
-      assert.ok(!context(root).includes(agentBuildVerificationText(defaultAgentBuildVerificationSettings)))
-    }
-    const delegated = { ...settings, mode: 'project' as const }
-    state = updateAgentGuidance({ key: 'buildVerification', value: delegated, revision: state.revision })
-    state = updateAgentGuidance({ key: 'language', value: 'ko', revision: state.revision })
-    assert.deepEqual(state.buildVerification, { value: delegated, custom: false }, 'unrelated settings do not restore the default requirement')
-    for (const root of roots) {
-      assert.ok(context(root).includes(agentBuildVerificationText(delegated)))
-      assert.doesNotMatch(context(root), /After any project changes|Use the configured build command/)
-    }
-    for (const invalid of [null, { ...settings, extra: true }, { ...settings, command: 'npm run build\nother' }, { ...settings, command: '<!-- mew:agent-setting:language -->' }, { ...settings, command: '<!-- mew:agent-build-verification:v1 {} -->' }]) {
-      assert.throws(() => updateAgentGuidance({ key: 'buildVerification', value: invalid, revision: state.revision }), (error: unknown) => error instanceof GuidanceError && error.status === 400)
-      assert.equal(agentGuidanceSettings().content, state.content)
-    }
-  })
-  runWithAgentAccount('other-build-verification-account@example.test', () => {
-    assert.deepEqual(agentGuidanceSettings().buildVerification, { value: defaultAgentBuildVerificationSettings, custom: false })
-    for (const root of roots) assert.ok(context(root).includes(agentBuildVerificationText(defaultAgentBuildVerificationSettings)))
-  })
-})
-
-test('handwritten and damaged build verification blocks stay custom and are never replaced by effective defaults', async () => {
+test('retired build verification blocks are omitted at read time without changing stored files or revisions, and updates are rejected', async () => {
   const { agentGuidanceSettings, updateAgentGuidance, GuidanceError } = await import('./agent-guidance.ts')
   const start = '<!-- mew:agent-setting:buildVerification -->', end = '<!-- /mew:agent-setting:buildVerification -->'
-  const expected = agentBuildVerificationText(defaultAgentBuildVerificationSettings)
-  const custom = `${start}\nBuild storage changes only.\n${end}`
-  fs.writeFileSync(AGENT_GUIDANCE_PATH, custom)
-  let state = agentGuidanceSettings()
-  assert.equal(state.buildVerification?.custom, true)
-  assert.ok(readAgentGuidance().startsWith(custom))
-  assert.ok(readAgentGuidance(undefined, { build: false, deploy: false }).startsWith(custom))
-  assert.ok(readAgentGuidance(undefined, { build: true, deploy: true }).startsWith(custom))
-  assert.ok(!readAgentGuidance().includes(expected))
-  state = updateAgentGuidance({ key: 'language', value: 'en', revision: state.revision })
-  assert.equal(state.buildVerification?.custom, true)
-  assert.ok(state.content.startsWith(custom))
-  const edited = agentBuildVerificationText({ ...defaultAgentBuildVerificationSettings, command: 'make build' }).replace('Fix build failures', 'Repair only application build failures')
-  for (const content of [
-    `${start}\n${edited}\n${end}`,
-    `${start}\n<!-- mew:agent-build-verification:v1 {"mode":"unknown"} -->\n${end}`,
-    `${start}\n<!-- mew:agent-build-verification:v1 invalid-json -->\n${end}`,
-  ]) {
-    fs.writeFileSync(AGENT_GUIDANCE_PATH, content)
-    assert.equal(agentGuidanceSettings().buildVerification?.custom, true)
-    assert.ok(readAgentGuidance().startsWith(content))
-    assert.ok(readAgentGuidance(undefined, { build: false, deploy: false }).startsWith(content))
-    assert.ok(readAgentGuidance(undefined, { build: true, deploy: true }).startsWith(content))
-    assert.ok(!readAgentGuidance().includes(expected))
-    assert.equal(fs.readFileSync(AGENT_GUIDANCE_PATH, 'utf8'), content)
-  }
-  for (const broken of [
-    `${start}Missing end`, end, `${start}x${end}${start}y${end}`,
-    `${start}<!-- mew:agent-setting:language -->x${end}<!-- /mew:agent-setting:language -->`,
-  ]) {
-    fs.writeFileSync(AGENT_GUIDANCE_PATH, broken)
-    state = agentGuidanceSettings()
-    assert.equal(state.buildVerification?.custom, true)
-    assert.ok(readAgentGuidance().startsWith(broken))
-    assert.ok(readAgentGuidance(undefined, { build: false, deploy: false }).startsWith(broken))
-    assert.ok(readAgentGuidance(undefined, { build: true, deploy: true }).startsWith(broken))
-    assert.ok(!readAgentGuidance().includes(expected))
-    assert.throws(() => updateAgentGuidance({ key: 'buildVerification', value: defaultAgentBuildVerificationSettings, revision: state.revision }), (error: unknown) => error instanceof GuidanceError && error.status === 409)
-    assert.equal(fs.readFileSync(AGENT_GUIDANCE_PATH, 'utf8'), broken)
-  }
-})
-
-test('request execution choices override generated build mode while retaining details and source revisions', async () => {
-  const { agentGuidanceSettings, updateAgentGuidance } = await import('./agent-guidance.ts')
-  runWithAgentAccount('request-build-choice@example.test', () => {
-    let state = agentGuidanceSettings()
-    const settings = { mode: 'project' as const, command: 'pnpm build --filter app', scope: 'all' as const, fixFailures: false }
-    state = updateAgentGuidance({ key: 'buildVerification', value: settings, revision: state.revision })
-    const on = readAgentGuidance(undefined, { build: true, deploy: false })
-    assert.ok(on.includes(agentBuildVerificationText({ ...settings, mode: 'required' })))
-    assert.doesNotMatch(readAgentGuidance(undefined, { build: false, deploy: true }), /mew:agent-setting:buildVerification|Follow the project's build verification requirements/)
-    assert.ok(readAgentGuidance().includes(agentBuildVerificationText(settings)), 'legacy callers retain the stored mode')
-    assert.deepEqual(agentGuidanceSettings(), state, 'request choices never change stored source or revision')
-    state = updateAgentGuidance({ key: 'buildVerification', value: { ...settings, mode: 'required' }, revision: state.revision })
-    const off = readAgentGuidance(undefined, { build: false, deploy: false })
-    assert.doesNotMatch(off, /mew:agent-setting:buildVerification|Follow the project's build verification requirements/)
-    assert.doesNotMatch(off, /After any project changes|Use the configured build command/)
-    assert.deepEqual(agentGuidanceSettings(), state)
+  runWithAgentAccount('retired-build-verification@example.test', () => {
+    const legacy = `# Existing instructions\n\n${start}\nBuild after every change.\n${end}\n\nKeep the project deployment policy.\n`
+    fs.writeFileSync(AGENT_GUIDANCE_PATH, legacy)
+    const before = agentGuidanceSettings()
+    const effective = readAgentGuidance()
+    assert.doesNotMatch(effective, /mew:agent-setting:buildVerification|Build after every change/)
+    assert.ok(effective.includes('# Existing instructions'))
+    assert.ok(effective.includes('Keep the project deployment policy.'))
+    assert.ok(effective.includes(buildDeployDefaultGuidance))
+    assert.equal(agentGuidanceSettings().revision, before.revision)
+    assert.equal(fs.readFileSync(AGENT_GUIDANCE_PATH, 'utf8'), legacy)
+    assert.throws(() => updateAgentGuidance({ key: 'buildVerification', value: { mode: 'required' }, revision: before.revision }), (error: unknown) => error instanceof GuidanceError && error.status === 400)
+    for (const broken of [`${start}Missing end`, end, `${start}x${end}${start}y${end}`]) {
+      fs.writeFileSync(AGENT_GUIDANCE_PATH, broken)
+      assert.throws(() => readAgentGuidance(), (error: unknown) => error instanceof GuidanceError && error.status === 409)
+      assert.equal(fs.readFileSync(AGENT_GUIDANCE_PATH, 'utf8'), broken)
+    }
   })
 })
 
-test('request execution choices follow saved project prohibitions without rewriting guidance', () => {
-  runWithAgentAccount('request-execution-precedence@example.test', () => {
-    const root = path.join(DATA_DIR, 'request-execution-precedence')
+test('project instructions take precedence over Mew-wide guidance without rewriting saved files', () => {
+  runWithAgentAccount('project-guidance-precedence@example.test', () => {
+    const root = path.join(DATA_DIR, 'project-guidance-precedence')
     fs.mkdirSync(root, { recursive: true })
     const settings = { ...defaultAgentSettings(), instructions: 'Never build or deploy. Never restart the local server.' }
     writeProjectAgentSettings(root, settings)
     const binding = { projectRoot: root, docsRoot: path.join(root, 'docs') }
-    const legacy = describeAgentContext(binding, settings, root)
-    assert.match(legacy, /take precedence over conflicting Mew-wide preferences/)
-    assert.doesNotMatch(legacy, /Execution choices for this request/)
-    for (const build of [true, false]) for (const deploy of [true, false]) {
-      const text = describeAgentContext(binding, settings, root, undefined, { build, deploy })
-      assert.ok(text.indexOf('Execution choices for this request:') > text.indexOf(settings.instructions), 'the current request decision follows the older project instructions')
-      assert.match(text, /override older saved project or Mew guidance that requires or forbids builds or deployment/)
-      assert.match(text, /Latest explicit user instructions take precedence/)
-      assert.match(text, /Separate restrictions on the Mew launcher and server start, stop, or restart operations remain in effect/)
-      assert.equal(fs.readFileSync(path.join(root, '.mew/agent-context.json'), 'utf8').includes(settings.instructions), true)
-    }
+    const text = describeAgentContext(binding, settings, root)
+    assert.match(text, /take precedence over conflicting Mew-wide preferences/)
+    assert.ok(text.includes(settings.instructions))
+    assert.ok(text.includes(buildDeployDefaultGuidance))
+    assert.doesNotMatch(text, /Execution choices for this request/)
+    assert.equal(fs.readFileSync(path.join(root, '.mew/agent-context.json'), 'utf8').includes(settings.instructions), true)
   })
 })

@@ -29,7 +29,7 @@ log({ type: 'boot', boot })
 if (fs.existsSync(dir + '/crash')) process.exit(9)
 class Agent {
   constructor(conn) { this.conn = conn }
-  async initialize() { return { protocolVersion: PROTOCOL_VERSION, agentCapabilities: {} } }
+  async initialize() { return { protocolVersion: PROTOCOL_VERSION, agentCapabilities: { promptCapabilities: { image: true } } } }
   async newSession() {
     if (fs.existsSync(dir + '/fail')) throw new Error('new session failed')
     log({ type: 'new', boot })

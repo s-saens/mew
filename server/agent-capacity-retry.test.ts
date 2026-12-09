@@ -41,7 +41,7 @@ import fs from 'node:fs';
 let calls=0, model='chosen', heldModel=false;
 const capacity=${JSON.stringify(capacity)};
 new AgentSideConnection(conn=>({
- initialize:async()=>({protocolVersion:PROTOCOL_VERSION,agentCapabilities:{},authMethods:[{id:'login',name:'Login'}]}),
+ initialize:async()=>({protocolVersion:PROTOCOL_VERSION,agentCapabilities:{promptCapabilities:{image:true}},authMethods:[{id:'login',name:'Login'}]}),
  newSession:async()=>({sessionId:'same-capacity-session',models:{currentModelId:'chosen',availableModels:[{modelId:'chosen',name:'Chosen'},{modelId:'other',name:'Other'}]}}),
  unstable_setSessionModel:async({modelId})=>{
    const hold=${JSON.stringify(holdModel)};

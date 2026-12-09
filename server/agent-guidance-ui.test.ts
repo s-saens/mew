@@ -5,7 +5,6 @@ import path from 'node:path'
 import { build } from 'rolldown'
 import { compile } from '@tailwindcss/node'
 import { connectTestBrowser } from './test-browser.ts'
-import { defaultAgentBuildVerificationSettings } from '../shared/agent-build-verification.ts'
 import { documentationGuidanceKeys, type DocumentationGuidanceKey } from '../shared/agent-guidance.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -38,7 +37,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       let releaseSave: (() => void) | undefined, releaseLoad: (() => void) | undefined
       let heldLoad = false
       const documentationSettings = Object.fromEntries(documentationGuidanceKeys.map(key => [key, 'required'])) as Record<DocumentationGuidanceKey, string>
-      let state = { path: '/data/agent-guidance.md', content: '# Guidance', instructions: '', revision: 'first', buildVerification: { value: { ...defaultAgentBuildVerificationSettings }, custom: false }, capacityRetry: { delaySeconds: 30, maxRetries: 20 }, settings: { commit: 'inherit', commitLanguage: 'en', language: 'inherit', detail: 'custom', subagents: 'inherit', debugger: 'enabled', testing: 'required', codeQuality: 'required', ...documentationSettings } }
+      let state = { path: '/data/agent-guidance.md', content: '# Guidance', instructions: '', revision: 'first', capacityRetry: { delaySeconds: 30, maxRetries: 20 }, settings: { commit: 'inherit', commitLanguage: 'en', language: 'inherit', detail: 'custom', subagents: 'inherit', debugger: 'enabled', testing: 'required', codeQuality: 'required', ...documentationSettings } }
       let projectState = { projectRoot: '/project', revision: 'project1', settings: { version: 1, enabled: true, docsDir: 'notes', entrypoints: ['AGENTS.md'], instructions: 'Existing project rule' } }
       const errors: string[] = []
       page.on('pageerror', error => errors.push(error.message))
@@ -64,10 +63,8 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
             assert.equal(input.revision, state.revision)
             updates++
             assert.notEqual(input.key, 'branch', 'retired branch settings are never submitted')
-            if (input.key === 'buildVerification') {
-              assert.deepEqual(Object.keys(input.value).sort(), Object.keys(defaultAgentBuildVerificationSettings).sort())
-              state = { ...state, revision: `updated-${updates}`, buildVerification: { value: input.value, custom: false } }
-            } else if (input.key === 'capacityRetry') {
+            assert.notEqual(input.key, 'buildVerification', 'retired build verification settings are never submitted')
+            if (input.key === 'capacityRetry') {
               assert.deepEqual(Object.keys(input.value).sort(), ['delaySeconds', 'maxRetries'])
               state = { ...state, revision: `updated-${updates}`, capacityRetry: input.value }
             } else if (input.key === 'instructions') state = { ...state, revision: `updated-${updates}`, instructions: input.value.trim() }

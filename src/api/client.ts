@@ -1,6 +1,5 @@
 import type { AgentRuntimeStatus, RuntimeRemovalPreview } from '../../shared/agent-runtime-status'
 export type { AgentRuntimeStatus } from '../../shared/agent-runtime-status'
-import type { AgentExecutionOptions } from '../../shared/agent-execution-options'
 import type { DocumentPageMutation } from '../../shared/document-pages'
 import type { AgentReplyReference } from '../../shared/agent-reply'
 import type { AgentTaskBindings } from '../../shared/agent-task-bindings'
@@ -112,7 +111,6 @@ export interface AgentCwdSuggestions {
 
 export interface AgentScheduledPrompt {
   disableMewInstructions?: boolean
-  execution?: AgentExecutionOptions
   reply?: AgentReplyReference
   id: string
   runtime: string
@@ -287,7 +285,6 @@ export interface AgentRuntimeDefault {
   modelId?: string
   thinkingId?: string
   modeId?: string
-  execution?: { build: boolean; deploy: boolean }
 }
 
 export interface TodoItem {
@@ -706,7 +703,6 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     sessionId: string
     text: string
     reply?: AgentReplyReference
-    execution?: AgentExecutionOptions
     disableMewInstructions?: boolean
     skills: string[]
     at: string

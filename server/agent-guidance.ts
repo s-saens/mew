@@ -4,10 +4,8 @@ import { createHash } from 'node:crypto'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { agentSettingsPath } from './agent-account-settings.ts'
 import { DATA_DIR, writeFileAtomic } from './dataDir.ts'
-import { documentationGuidanceKeys, gitWorkingGuidance, guidanceOptions, type GuidanceKey, type GuidanceSnapshot } from '../shared/agent-guidance.ts'
+import { buildDeployDefaultGuidance, documentationGuidanceKeys, gitWorkingGuidance, guidanceOptions, type GuidanceKey, type GuidanceSnapshot } from '../shared/agent-guidance.ts'
 import { agentCapacityRetryMetadata, agentCapacityRetryValidationError, defaultAgentCapacityRetrySettings, type AgentCapacityRetrySettings } from '../shared/agent-capacity-retry.ts'
-import { agentBuildVerificationText, agentBuildVerificationValidationError, defaultAgentBuildVerificationSettings, type AgentBuildVerificationSettings, type AgentBuildVerificationSnapshot } from '../shared/agent-build-verification.ts'
-import type { AgentExecutionOptions } from '../shared/agent-execution-options.ts'
 
 export const AGENT_GUIDANCE_PATH = path.join(DATA_DIR, 'agent-guidance.md')
 export const agentGuidancePath = () => agentSettingsPath('agent-guidance.md')
@@ -41,11 +39,11 @@ export function ensureAgentGuidance(): string {
 }
 
 /** No cache: edits apply to the next request. Preview alone does not create state. */
-export function readAgentGuidance(locale?: string, execution?: AgentExecutionOptions): string {
-  try { return effectiveGuidance(fs.readFileSync(agentGuidancePath(), 'utf8').trim(), locale, execution) }
+export function readAgentGuidance(locale?: string): string {
+  try { return effectiveGuidance(fs.readFileSync(agentGuidancePath(), 'utf8').trim(), locale) }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-    return effectiveGuidance(seed().toString('utf8').trim(), locale, execution)
+    return effectiveGuidance(seed().toString('utf8').trim(), locale)
   }
 }
 
@@ -58,30 +56,18 @@ export function readAgentCapacityRetrySettings(): AgentCapacityRetrySettings {
   }
 }
 
-function effectiveGuidance(content: string, locale?: string, execution?: AgentExecutionOptions): string {
+function effectiveGuidance(content: string, locale?: string): string {
   content = withoutRetiredBranchGuidance(content)
+  content = withoutRetiredBuildVerificationGuidance(content)
   // Retry timing belongs to the supervisor, not the agent's instruction text.
   try {
     const retry = isolatedRegion(content, 'capacityRetry')
     if (retry) content = content.slice(0, retry.from) + content.slice(retry.to)
   } catch { /* Preserve handwritten text surrounding damaged markers. */ }
   let defaults = withDocumentationDefaults(content)
-  defaults = withBuildVerificationDefault(withTestingDefault(withDebuggerDefault(withCommitLanguageDefault(defaults))))
+  defaults = withTestingDefault(withDebuggerDefault(withCommitLanguageDefault(defaults)))
   defaults = withCodeQualityDefault(defaults)
-  if (execution) {
-    const build = buildVerificationSnapshot(defaults)
-    if (!build.custom) {
-      const block = isolatedRegion(defaults, 'buildVerification')
-      if (block) {
-        const [start, end] = markers('buildVerification')
-        const replacement = execution.build
-          ? `${start}\n${agentBuildVerificationText({ ...build.value, mode: 'required' })}\n${end}`
-          : ''
-        defaults = defaults.slice(0, block.from) + replacement + defaults.slice(block.to)
-      }
-    }
-  }
-  content = `${defaults}\n\n${gitWorkingGuidance}`
+  content = `${defaults}\n\n${gitWorkingGuidance}\n\n${buildDeployDefaultGuidance}`
   return withCommitLanguageSnapshot(resolveCommitLanguage(resolveGuidanceLanguage(withSkillUsageDefault(content), locale), locale))
 }
 
@@ -270,12 +256,6 @@ function withDebuggerDefault(content: string): string {
   return `${content}${content ? '\n\n' : ''}${start}\n${guidanceOptions.debugger.enabled}\n${end}`
 }
 
-function withBuildVerificationDefault(content: string): string {
-  const [start, end] = markers('buildVerification')
-  if (content.includes(start) || content.includes(end)) return content
-  return `${content}${content ? '\n\n' : ''}${start}\n${agentBuildVerificationText(defaultAgentBuildVerificationSettings)}\n${end}`
-}
-
 function region(content: string, key: GuidanceRegionKey) {
   const [start, end] = markers(key)
   const from = content.indexOf(start), closing = content.indexOf(end)
@@ -306,6 +286,15 @@ function withoutRetiredBranchGuidance(content: string): string {
   return content
 }
 
+function withoutRetiredBuildVerificationGuidance(content: string): string {
+  const block = isolatedRegion(content, 'buildVerification')
+  if (block) return content.slice(0, block.from) + content.slice(block.to)
+  if (markers('buildVerification').some(marker => content.includes(marker))) {
+    throw new GuidanceError('이전 빌드 검증 설정 구간이 손상되었습니다. 파일 보기에서 설정 표시를 확인하세요.', 409)
+  }
+  return content
+}
+
 function capacityRetrySettings(content: string): AgentCapacityRetrySettings {
   try {
     const block = isolatedRegion(content, 'capacityRetry')
@@ -314,23 +303,6 @@ function capacityRetrySettings(content: string): AgentCapacityRetrySettings {
     if (value && !agentCapacityRetryValidationError(value)) return { ...value as AgentCapacityRetrySettings }
   } catch { /* Invalid or damaged metadata uses the safe default policy. */ }
   return { ...defaultAgentCapacityRetrySettings }
-}
-
-function buildVerificationSnapshot(content: string): AgentBuildVerificationSnapshot {
-  const fallback = () => ({ value: { ...defaultAgentBuildVerificationSettings }, custom: true })
-  try {
-    const block = isolatedRegion(content, 'buildVerification')
-    if (!block) {
-      const damaged = markers('buildVerification').some(marker => content.includes(marker))
-      return { value: { ...defaultAgentBuildVerificationSettings }, custom: damaged }
-    }
-    const metadata = block.text.split('\n', 1)[0].match(/^<!-- mew:agent-build-verification:v1 (.+) -->$/)
-    if (!metadata) return fallback()
-    const value: unknown = JSON.parse(metadata[1])
-    if (agentBuildVerificationValidationError(value)) return fallback()
-    const settings = value as AgentBuildVerificationSettings
-    return { value: settings, custom: block.text !== agentBuildVerificationText(settings) }
-  } catch { return fallback() }
 }
 
 function snapshot(content: string): GuidanceSnapshot {
@@ -347,7 +319,7 @@ function snapshot(content: string): GuidanceSnapshot {
   }
   let instructions = ''
   try { instructions = region(content, 'instructions')?.text ?? '' } catch { /* Keep file editing available for damaged markers. */ }
-  return { path: agentGuidancePath(), content, revision: revisionOf(content), instructions, settings, capacityRetry: capacityRetrySettings(content), buildVerification: buildVerificationSnapshot(content) }
+  return { path: agentGuidancePath(), content, revision: revisionOf(content), instructions, settings, capacityRetry: capacityRetrySettings(content) }
 }
 
 export function agentGuidanceSettings(): GuidanceSnapshot {
@@ -356,8 +328,8 @@ export function agentGuidanceSettings(): GuidanceSnapshot {
 
 export function updateAgentGuidance(input: unknown): GuidanceSnapshot {
   const value = input as { key?: unknown; value?: unknown; revision?: unknown } | null
-  if (!value || typeof value.key !== 'string' || (!['instructions', 'capacityRetry', 'buildVerification'].includes(value.key) && !Object.hasOwn(guidanceOptions, value.key))) throw new GuidanceError('올바른 설정 항목을 선택하세요.')
-  const key = value.key as Exclude<GuidanceRegionKey, 'branch'>
+  if (!value || typeof value.key !== 'string' || (!['instructions', 'capacityRetry'].includes(value.key) && !Object.hasOwn(guidanceOptions, value.key))) throw new GuidanceError('올바른 설정 항목을 선택하세요.')
+  const key = value.key as Exclude<GuidanceRegionKey, 'branch' | 'buildVerification'>
   if (typeof value.revision !== 'string') throw new GuidanceError('올바른 설정값을 선택하세요.')
   let text: string
   if (key === 'instructions') {
@@ -367,10 +339,6 @@ export function updateAgentGuidance(input: unknown): GuidanceSnapshot {
     const validationError = agentCapacityRetryValidationError(value.value)
     if (validationError) throw new GuidanceError(validationError)
     text = agentCapacityRetryMetadata(value.value as AgentCapacityRetrySettings)
-  } else if (key === 'buildVerification') {
-    const validationError = agentBuildVerificationValidationError(value.value)
-    if (validationError) throw new GuidanceError(validationError)
-    text = agentBuildVerificationText(value.value as AgentBuildVerificationSettings)
   } else {
     const options = guidanceOptions[key] as Record<string, string>
     if (typeof value.value !== 'string' || !Object.hasOwn(options, value.value)) throw new GuidanceError('올바른 설정값을 선택하세요.')
