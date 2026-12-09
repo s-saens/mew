@@ -206,17 +206,68 @@ export function resizeObjectFromHandle(object: DrawingObject, handle: ResizeHand
   return resizeObject(object, width, height, center)
 }
 
+export const MIN_CANVAS_SIZE = 16
+
+/** Resize a finite canvas rectangle from an edge or corner while keeping opposite edges anchored. */
+export function resizeCanvasBounds(
+  bounds: Bounds,
+  handle: ResizeHandle,
+  point: Point,
+  options: { preserveAspect?: boolean; minSize?: number } = {},
+): Bounds {
+  const min = Math.max(1, options.minSize ?? MIN_CANVAS_SIZE)
+  const west = handle.includes('w'), east = handle.includes('e'), north = handle.includes('n'), south = handle.includes('s')
+  const right0 = bounds.x + bounds.width, bottom0 = bounds.y + bounds.height
+  let left = bounds.x, top = bounds.y
+  let width = bounds.width, height = bounds.height
+  if (west) {
+    left = Math.min(right0 - min, Math.round(point.x))
+    width = Math.max(min, right0 - left)
+  } else if (east) {
+    width = Math.max(min, Math.round(point.x) - left)
+  }
+  if (north) {
+    top = Math.min(bottom0 - min, Math.round(point.y))
+    height = Math.max(min, bottom0 - top)
+  } else if (south) {
+    height = Math.max(min, Math.round(point.y) - top)
+  }
+  if (options.preserveAspect && handle.length === 2 && bounds.width > 0 && bounds.height > 0) {
+    const scale = Math.max(min / bounds.width, min / bounds.height, Math.max(width / bounds.width, height / bounds.height))
+    width = Math.max(min, Math.round(bounds.width * scale))
+    height = Math.max(min, Math.round(bounds.height * scale))
+    if (west) left = right0 - width
+    if (north) top = bottom0 - height
+  }
+  return { x: left + 0, y: top + 0, width, height }
+}
+
+const pathDataCache = new WeakMap<readonly DrawingPoint[], { open?: string; closed?: string }>()
+
+export const formatPathNumber = (value: number) => Number.isFinite(value) ? String(Math.round(value * 1000) / 1000) : '0'
+
 export function pathData(points: readonly DrawingPoint[], closed = false): string {
   if (!points.length) return ''
-  const n = (value: number) => Number.isFinite(value) ? String(Math.round(value * 1000) / 1000) : '0'
-  let path = `M ${n(points[0].x)} ${n(points[0].y)}`
+  let entry = pathDataCache.get(points)
+  const cached = closed ? entry?.closed : entry?.open
+  if (cached !== undefined) return cached
+  const parts: string[] = [`M ${formatPathNumber(points[0].x)} ${formatPathNumber(points[0].y)}`]
   const count = points.length - 1 + (closed && points.length > 1 ? 1 : 0)
   for (let index = 0; index < count; index++) {
     const a = points[index % points.length], b = points[(index + 1) % points.length]
-    if (a.out || b.in) { const c1 = a.out ?? a, c2 = b.in ?? b; path += ` C ${n(c1.x)} ${n(c1.y)} ${n(c2.x)} ${n(c2.y)} ${n(b.x)} ${n(b.y)}` }
-    else path += ` L ${n(b.x)} ${n(b.y)}`
+    if (a.out || b.in) {
+      const c1 = a.out ?? a, c2 = b.in ?? b
+      parts.push(` C ${formatPathNumber(c1.x)} ${formatPathNumber(c1.y)} ${formatPathNumber(c2.x)} ${formatPathNumber(c2.y)} ${formatPathNumber(b.x)} ${formatPathNumber(b.y)}`)
+    } else {
+      parts.push(` L ${formatPathNumber(b.x)} ${formatPathNumber(b.y)}`)
+    }
   }
-  return path + (closed ? ' Z' : '')
+  if (closed) parts.push(' Z')
+  const result = parts.join('')
+  if (!entry) { entry = {}; pathDataCache.set(points, entry) }
+  if (closed) entry.closed = result
+  else entry.open = result
+  return result
 }
 
 function distanceToSegment(point: Point, a: Point, b: Point): number {

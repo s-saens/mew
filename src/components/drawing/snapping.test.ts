@@ -13,6 +13,8 @@ test('grid nearest rounding works at negative coordinates and independently of v
   assert.deepEqual(snapDrawingPoint({ x: -31, y: 39 }, grid, 1, targets).point, { x: -40, y: 40 })
   const off = { ...grid, snap: false }
   assert.deepEqual(snapDrawingPoint({ x: -31, y: 39 }, off, 1, targets).point, { x: -31, y: 39 })
+  const nearZero = snapDrawingPoint({ x: -4, y: -4 }, grid).point
+  assert.ok(Object.is(nearZero.x, 0) && Object.is(nearZero.y, 0))
 })
 
 test('object point snapping chooses nearest edge or center on each axis and supplies guides', () => {

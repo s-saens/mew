@@ -1,11 +1,11 @@
-import { ActionMenu, ActionMenuItem, ActionMenuSeparator, DialogFrame, HoverTipLayer, useOverlayDismiss } from '@mew/ui'
+import { ActionMenu, ActionMenuItem, ActionMenuSeparator, DialogFrame, HoverTipLayer, LoadingIndicator, useOverlayDismiss } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
-import { ArrowDown, ArrowUp, Circle, ClockRotateRight, Copy, CursorPointer, DesignNib, DragHandGesture, EditPencil, Group, HelpCircle, Magnet, Maximize, Minus, Plus, Redo, Square, Text, Trash, Undo, ViewGrid, Xmark, OnePointCircle } from 'iconoir-react'
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { createDocument, createObject, drawingId, DRAWING_MIME, DrawingHistory, expandSelection, normalizeDocument, reorderObjects, type Bounds, type DrawingDocument, type DrawingObject, type DrawingViewport, type LayerAction, type Point } from './model'
-import { hitTestObject, normalizePathObject, objectBounds, objectLocalToWorld, resizeObject, resizeObjectFromHandle, resizeSelection, rotateSelection, selectionBounds, translateSelection, type ResizeHandle } from './geometry'
-import { parseSvgDocument, rasterizeSvg, serializeSvg } from './svg'
+import { ArrowDown, ArrowUp, Circle, ClockRotateRight, Copy, CursorPointer, DesignNib, DragHandGesture, EditPencil, Group, HelpCircle, Magnet, Maximize, Minus, Plus, Redo, Refresh, Square, Text, Trash, Undo, ViewGrid, Xmark, OnePointCircle } from 'iconoir-react'
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { canvasBounds, createDocument, createObject, drawingId, DRAWING_MIME, DrawingHistory, expandSelection, normalizeDocument, reorderObjects, sameDocument, type Bounds, type DrawingDocument, type DrawingObject, type DrawingViewport, type LayerAction, type Point } from './model'
+import { formatPathNumber, hitTestObject, normalizePathObject, objectBounds, objectLocalToWorld, resizeCanvasBounds, resizeObject, resizeObjectFromHandle, resizeSelection, rotateSelection, selectionBounds, translateSelection, type ResizeHandle } from './geometry'
+import { parseSvgDocument, rasterizeDocument, serializeSvg } from './svg'
 import { embeddedDrawingFontCss, loadDrawingFont } from './fonts'
 import type { DrawingSummary } from './storage'
 import { useWorkspaceApi } from '../../api/workspace-api-context'
@@ -13,38 +13,78 @@ import { DrawingObjectView } from './DrawingObjectView'
 import { DrawingInspector, DrawingPaintPopover, NumberField, PaintButtons, type PaintTarget } from './DrawingInspector'
 import { FreehandSampler, finalizeFreehand } from './freehand'
 import { buildSnapTargets, snapDrawingBounds, snapDrawingPoint, type SnapGuide, type SnapTargets } from './snapping'
-import { loadDrawingImage } from './images'
+import { getCachedBitmap, loadDrawingImage, rememberDecodedBitmap } from './images'
 import './drawing.css'
 
 type Tool = 'select' | 'hand' | 'rect' | 'ellipse' | 'line' | 'path' | 'freehand' | 'text'
+interface LiveStroke { id: string; stroke: string; strokeWidth: number; d: string }
 type Gesture = {
-  mode: 'pan' | 'move' | 'draw' | 'marquee' | 'resize' | 'rotate' | 'pen' | 'freehand' | 'pinch'
+  mode: 'pan' | 'move' | 'draw' | 'marquee' | 'resize' | 'rotate' | 'pen' | 'freehand' | 'pinch' | 'resize-canvas'
+  pointerId?: number; pinchIds?: [number, number]
   start: Point; screen: Point; base: DrawingDocument; ids: string[]; view: DrawingViewport
   object?: DrawingObject; handle?: ResizeHandle; bounds?: Bounds; angle?: number
   distance?: number; midpoint?: Point
   samples?: FreehandSampler; targets?: SnapTargets
+  livePathD?: string; livePointCount?: number
+  previousSelection?: string[]; previousPen?: DrawingObject | null
 }
 let copiedObjects: DrawingObject[] = []
+let textMeasureCtx: CanvasRenderingContext2D | null = null
 const HANDLES: ResizeHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 const HANDLE_POSITIONS: Point[] = [{ x: 0, y: 0 }, { x: .5, y: 0 }, { x: 1, y: 0 }, { x: 1, y: .5 }, { x: 1, y: 1 }, { x: .5, y: 1 }, { x: 0, y: 1 }, { x: 0, y: .5 }]
+const STROKE_PRESETS = [2, 4, 8, 16] as const
 const TOOL_KEYS: Record<string, Tool> = { v: 'select', h: 'hand', r: 'rect', o: 'ellipse', l: 'line', p: 'path', b: 'freehand', t: 'text' }
 const editable = (target: EventTarget | null) => target instanceof Element && !!target.closest('input, textarea, [contenteditable="true"]')
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 const boundedZoom = (zoom: number) => Math.max(.05, Math.min(16, zoom))
 const round = (n: number, step: number) => Math.round(n / step) * step
+const worldTransformOf = (v: DrawingViewport) => `translate(${v.x} ${v.y}) scale(${v.zoom})`
+const gridPixelStep = (gridSize: number, zoom: number) => {
+  const scaled = gridSize * zoom
+  return gridSize * Math.max(1, Math.ceil(8 / Math.max(0.001, scaled))) * zoom
+}
+
+function getTextMeasureContext(): CanvasRenderingContext2D {
+  if (!textMeasureCtx) textMeasureCtx = document.createElement('canvas').getContext('2d')!
+  return textMeasureCtx
+}
+
+function measureText(object: DrawingObject): DrawingObject {
+  if (object.type !== 'text') return object
+  const ctx = getTextMeasureContext()
+  const fontSize = object.fontSize ?? 24
+  ctx.font = `${object.fontWeight ?? 400} ${fontSize}px ${JSON.stringify(object.fontFamily ?? 'Arial')}`
+  const lines = (object.text ?? '').split('\n')
+  return { ...object, width: (Math.max(20, ...lines.map(line => ctx.measureText(line).width)) + 2) * (object.textScaleX ?? 1), height: Math.max(1, lines.length) * fontSize * 1.2 * (object.textScaleY ?? 1) }
+}
+
+function fitViewportForRect(stageWidth: number, stageHeight: number, target: Bounds, maxZoom = 2): DrawingViewport {
+  const padX = stageWidth > 220 ? 48 : 16
+  const padY = stageHeight > 220 ? 128 : 24
+  const availW = Math.max(40, stageWidth - padX)
+  const availH = Math.max(40, stageHeight - padY)
+  const zoom = boundedZoom(Math.min(availW / Math.max(1, target.width), availH / Math.max(1, target.height), maxZoom))
+  return { zoom, x: stageWidth / 2 - (target.x + target.width / 2) * zoom, y: stageHeight / 2 - (target.y + target.height / 2) * zoom }
+}
+
+const DrawingObjectsLayer = memo(function DrawingObjectsLayer({ objects }: { objects: readonly DrawingObject[] }) {
+  return <>{objects.map(object => <DrawingObjectView key={object.id} object={object} />)}</>
+})
 
 export function DrawingEditor({ onClose, onSave, context: destination = 'agent', projectRoot: requestedRoot, initialImage }: { onClose: () => void; onSave: (file: File) => Promise<void>; context?: 'agent' | 'document'; projectRoot?: string; initialImage?: { src: string; name: string } }) {
   const { drawingStorage } = useWorkspaceApi()
   const { getDrawingScope, loadDrawing, saveDrawing } = drawingStorage
   useUiLocale()
-  const titleId = useId(), gridId = useId(), clipId = useId()
-  const history = useRef(new DrawingHistory())
+  const titleId = useId(), clipId = useId()
+  const history = useRef(new DrawingHistory(undefined, 80, { immutable: true }))
   const [doc, setDoc] = useState<DrawingDocument>(() => history.current.current)
   const docRef = useRef(doc); docRef.current = doc
   const [selected, setSelected] = useState<string[]>([])
+  const selectedRef = useRef(selected); selectedRef.current = selected
   const [tool, setTool] = useState<Tool>('select')
-  const [view, setView] = useState<DrawingViewport>({ x: 0, y: 0, zoom: 1 })
-  const viewRef = useRef(view); viewRef.current = view
+  const [, setView] = useState<DrawingViewport>({ x: 0, y: 0, zoom: 1 })
+  const viewRef = useRef<DrawingViewport>({ x: 0, y: 0, zoom: 1 })
+  const view = viewRef.current
   const [paint, setPaint] = useState<PaintTarget | null>(null)
   const [paintCustom, setPaintCustom] = useState(false)
   const [defaults, setDefaults] = useState(() => ({ fill: 'none', stroke: getComputedStyle(document.documentElement).getPropertyValue('--color-ink').trim() || '#1f2937', strokeWidth: 2 }))
@@ -52,10 +92,11 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
   const [panel, setPanel] = useState<'grid' | 'history' | 'shortcuts' | null>(null)
   const [marquee, setMarquee] = useState<Bounds | null>(null)
   const [pen, setPen] = useState<DrawingObject | null>(null)
-  const [stroke, setStroke] = useState<DrawingObject | null>(null)
+  const [liveStroke, setLiveStroke] = useState<LiveStroke | null>(null)
   const [guides, setGuides] = useState<SnapGuide[]>([])
   const penRef = useRef(pen); penRef.current = pen
   const [textId, setTextId] = useState<string | null>(null)
+  const textIdRef = useRef(textId); textIdRef.current = textId
   const textBase = useRef<DrawingDocument | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -70,19 +111,53 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
   const projectRoot = useRef<string | null>(requestedRoot ?? null)
   const scopePromise = useRef<ReturnType<typeof getDrawingScope> | null>(null)
   const initialized = useRef(false)
-  const saved = useRef(JSON.stringify(createDocument()))
-  const savedExport = useRef<{ document: string; svgName: string; png: File } | null>(null)
+  const savedDocRef = useRef<DrawingDocument>(history.current.current)
+  const savedExport = useRef<{ doc: DrawingDocument; svgName: string; png: File } | null>(null)
   const svgRef = useRef<SVGSVGElement>(null), stageRef = useRef<HTMLDivElement>(null)
+  const objectsGroupRef = useRef<SVGGElement>(null), liveStrokeGroupRef = useRef<SVGGElement>(null), overlayGroupRef = useRef<SVGGElement>(null), originGroupRef = useRef<SVGGElement>(null)
+  const liveStrokePathRef = useRef<SVGPathElement>(null), gridLayerRef = useRef<HTMLDivElement>(null), zoomButtonRef = useRef<HTMLButtonElement>(null)
+  const stageRectRef = useRef<DOMRect | null>(null)
   const frame = useRef<number | null>(null), queuedMove = useRef<(() => void) | null>(null)
+  const wheelFrame = useRef<number | null>(null), wheelSettleTimer = useRef<number | null>(null)
+  const wheelDelta = useRef({ dx: 0, dy: 0, zoomDelta: 0, clientX: 0, clientY: 0 })
   const gesture = useRef<Gesture | null>(null)
   const space = useRef(false)
   const pointers = useRef(new Map<number, Point>())
   const [panning, setPanning] = useState(false)
+  const [canvasHover, setCanvasHover] = useState<ResizeHandle | null>(null)
+  const [canvasResizing, setCanvasResizing] = useState<ResizeHandle | null>(null)
   const [size, setSize] = useState({ width: 1, height: 1 })
   const selectedIds = useMemo(() => new Set(selected), [selected])
   const selectedObjects = useMemo(() => doc.objects.filter(object => selectedIds.has(object.id)), [doc.objects, selectedIds])
   const bounds = useMemo(() => selectionBounds(selectedObjects), [selectedObjects])
-  const activeText = doc.objects.find(object => object.id === textId)
+  const activeText = useMemo(() => textId ? doc.objects.find(object => object.id === textId) : undefined, [doc.objects, textId])
+
+  const getStageRect = useCallback((refresh = false): DOMRect => {
+    if (!refresh && stageRectRef.current) return stageRectRef.current
+    const rect = stageRef.current!.getBoundingClientRect()
+    stageRectRef.current = rect
+    return rect
+  }, [])
+
+  const applyViewportDom = useCallback((next: DrawingViewport) => {
+    viewRef.current = next
+    const transform = worldTransformOf(next)
+    objectsGroupRef.current?.setAttribute('transform', transform)
+    liveStrokeGroupRef.current?.setAttribute('transform', transform)
+    overlayGroupRef.current?.setAttribute('transform', transform)
+    originGroupRef.current?.setAttribute('transform', `translate(${next.x} ${next.y})`)
+    if (gridLayerRef.current) {
+      const step = gridPixelStep(docRef.current.grid.size, next.zoom)
+      gridLayerRef.current.style.backgroundSize = `${step}px ${step}px`
+      gridLayerRef.current.style.backgroundPosition = `${next.x}px ${next.y}px`
+    }
+    if (zoomButtonRef.current) zoomButtonRef.current.textContent = `${Math.round(next.zoom * 100)}%`
+  }, [])
+
+  const commitView = useCallback((next: DrawingViewport) => {
+    applyViewportDom(next)
+    setView(next)
+  }, [applyViewportDom])
 
   const preview = (next: DrawingDocument) => { docRef.current = next; setDoc(next) }
   const commit = (next: DrawingDocument) => { preview(history.current.commit(next)) }
@@ -91,7 +166,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
   const requestClose = () => {
     if (busy) return
     settleGesture(true)
-    if (JSON.stringify(docRef.current) !== saved.current || penRef.current) setConfirmClose(true)
+    if (!sameDocument(docRef.current, savedDocRef.current) || penRef.current) setConfirmClose(true)
     else onClose()
   }
   useOverlayDismiss(() => {
@@ -114,15 +189,15 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
       const next = { ...createDocument(), canvas: { width: image.width, height: image.height }, objects: [image] }
       initialized.current = true
       const baseline = history.current.reset(next)
-      preview(baseline); saved.current = JSON.stringify(baseline)
+      preview(baseline); savedDocRef.current = baseline
       const stage = stageRef.current!
-      const zoom = Math.min(1, stage.clientWidth / image.width, stage.clientHeight / image.height)
-      setView({ x: stage.clientWidth / 2, y: stage.clientHeight / 2, zoom })
+      stageRectRef.current = stage.getBoundingClientRect()
+      commitView(fitViewportForRect(stage.clientWidth, stage.clientHeight, { x: -image.width / 2, y: -image.height / 2, width: image.width, height: image.height }, 1))
       setImageLoaded(true)
     }).catch(error => { if (!controller.signal.aborted) setError(uiText('이미지를 추가하지 못했습니다.') + ' ' + (error instanceof Error ? error.message : '')) })
       .finally(() => { if (!controller.signal.aborted) setImageLoading(false) })
     return () => controller.abort()
-  }, [initialImage?.src, loadAttempt])
+  }, [initialImage?.src, loadAttempt, commitView])
 
   useEffect(() => {
     if (destination === 'document') return
@@ -134,54 +209,107 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     }).catch(error => { scopePromise.current = null; if (active) setError(String(error instanceof Error ? error.message : error)) }).finally(() => { if (active) setRecordsLoading(false) })
     return () => { active = false }
   }, [destination, requestedRoot, getDrawingScope])
-  useEffect(() => () => { if (frame.current !== null) cancelAnimationFrame(frame.current) }, [])
+
+  useEffect(() => () => {
+    if (frame.current !== null) cancelAnimationFrame(frame.current)
+    if (wheelFrame.current !== null) cancelAnimationFrame(wheelFrame.current)
+    if (wheelSettleTimer.current !== null) window.clearTimeout(wheelSettleTimer.current)
+  }, [])
 
   useEffect(() => {
     const stage = stageRef.current!
     let previous = { width: 0, height: 0 }
+    const invalidateRect = () => { stageRectRef.current = null }
     const observer = new ResizeObserver(() => {
-      const width = stage.clientWidth, height = stage.clientHeight
+      const rect = stage.getBoundingClientRect()
+      const width = rect.width, height = rect.height
+      stageRectRef.current = rect
       setSize({ width, height })
       if (!initialized.current && !initialImage && width > 0 && height > 0) {
         initialized.current = true
         const next = { ...docRef.current, canvas: { width, height } }
         const baseline = history.current.reset(next)
-        preview(baseline); saved.current = JSON.stringify(baseline)
+        preview(baseline); savedDocRef.current = baseline
       }
       const dx = (width - previous.width) / 2, dy = (height - previous.height) / 2
-      setView(current => ({ ...current, x: current.x + dx, y: current.y + dy }))
+      const next = { ...viewRef.current, x: viewRef.current.x + dx, y: viewRef.current.y + dy }
+      viewRef.current = next
+      setView(next)
       previous = { width, height }
     })
     observer.observe(stage)
     const release = (event: Event) => { if (event instanceof KeyboardEvent && event.code !== 'Space') return; space.current = false; setPanning(false) }
     window.addEventListener('keyup', release)
     window.addEventListener('blur', release)
-    return () => { observer.disconnect(); window.removeEventListener('keyup', release); window.removeEventListener('blur', release) }
-  }, [])
+    window.addEventListener('resize', invalidateRect)
+    window.addEventListener('scroll', invalidateRect, true)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('keyup', release)
+      window.removeEventListener('blur', release)
+      window.removeEventListener('resize', invalidateRect)
+      window.removeEventListener('scroll', invalidateRect, true)
+    }
+  }, [initialImage])
 
   const zoomAt = useCallback((zoom: number, point?: Point) => {
-    setView(current => {
-      const at = point ?? { x: stageRef.current!.clientWidth / 2, y: stageRef.current!.clientHeight / 2 }
-      const next = boundedZoom(zoom), ratio = next / current.zoom
-      return { zoom: next, x: at.x - (at.x - current.x) * ratio, y: at.y - (at.y - current.y) * ratio }
-    })
-  }, [])
+    const current = viewRef.current
+    const at = point ?? { x: stageRef.current!.clientWidth / 2, y: stageRef.current!.clientHeight / 2 }
+    const nextZoom = boundedZoom(zoom), ratio = nextZoom / current.zoom
+    commitView({ zoom: nextZoom, x: at.x - (at.x - current.x) * ratio, y: at.y - (at.y - current.y) * ratio })
+  }, [commitView])
+
   useEffect(() => {
     const stage = stageRef.current!
+    const flushWheel = () => {
+      wheelFrame.current = null
+      const pending = wheelDelta.current
+      const { dx, dy, zoomDelta, clientX, clientY } = pending
+      pending.dx = 0; pending.dy = 0; pending.zoomDelta = 0
+      const current = viewRef.current
+      let next = current
+      if (zoomDelta !== 0) {
+        const rect = getStageRect()
+        const at = { x: clientX - rect.left, y: clientY - rect.top }
+        const nextZoom = boundedZoom(current.zoom * Math.exp(-zoomDelta * .008))
+        const ratio = nextZoom / current.zoom
+        next = { zoom: nextZoom, x: at.x - (at.x - current.x) * ratio, y: at.y - (at.y - current.y) * ratio }
+      }
+      if (dx !== 0 || dy !== 0) {
+        next = { ...next, x: next.x - dx, y: next.y - dy }
+      }
+      if (next === current) return
+      const needsOverlaySync = selectedRef.current.length > 0 || textIdRef.current !== null || penRef.current !== null
+      if (needsOverlaySync) {
+        commitView(next)
+      } else {
+        applyViewportDom(next)
+        if (wheelSettleTimer.current !== null) window.clearTimeout(wheelSettleTimer.current)
+        wheelSettleTimer.current = window.setTimeout(() => {
+          wheelSettleTimer.current = null
+          setView(viewRef.current)
+        }, 120)
+      }
+    }
     const wheel = (event: WheelEvent) => {
       if (event.target instanceof Element && event.target.closest('button,input,[data-drawing-panel]')) return
       event.preventDefault()
       if (event.ctrlKey || event.metaKey || event.altKey) {
-        const rect = stage.getBoundingClientRect()
-        zoomAt(viewRef.current.zoom * Math.exp(-event.deltaY * .008), { x: event.clientX - rect.left, y: event.clientY - rect.top })
-      } else setView(current => ({ ...current, x: current.x - event.deltaX, y: current.y - event.deltaY }))
+        wheelDelta.current.zoomDelta += event.deltaY
+        wheelDelta.current.clientX = event.clientX
+        wheelDelta.current.clientY = event.clientY
+      } else {
+        wheelDelta.current.dx += event.deltaX
+        wheelDelta.current.dy += event.deltaY
+      }
+      if (wheelFrame.current === null) wheelFrame.current = requestAnimationFrame(flushWheel)
     }
     stage.addEventListener('wheel', wheel, { passive: false })
     return () => stage.removeEventListener('wheel', wheel)
-  }, [zoomAt])
+  }, [applyViewportDom, commitView, getStageRect])
 
-  function pointOf(event: { clientX: number; clientY: number }): Point {
-    const rect = stageRef.current!.getBoundingClientRect()
+  function pointOf(event: { clientX: number; clientY: number }, refresh = false): Point {
+    const rect = getStageRect(refresh)
     return { x: event.clientX - rect.left, y: event.clientY - rect.top }
   }
   function worldAt(point: Point, viewport = viewRef.current): Point { return { x: (point.x - viewport.x) / viewport.zoom, y: (point.y - viewport.y) / viewport.zoom } }
@@ -193,14 +321,19 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
   }
   function snapTargets(ids: string[] = []) { return docRef.current.grid.objectSnap ? buildSnapTargets(docRef.current.objects, ids) : undefined }
   function hit(point: Point) {
+    const canvas = docRef.current.canvas ? canvasBounds(docRef.current.canvas) : null
+    if (canvas && (point.x < canvas.x || point.x > canvas.x + canvas.width || point.y < canvas.y || point.y > canvas.y + canvas.height)) return undefined
     const objects = docRef.current.objects
     for (let i = objects.length - 1; i >= 0; i--) if (hitTestObject(objects[i], point, 6 / viewRef.current.zoom)) return objects[i]
   }
-  function fit(objects = docRef.current.objects) {
-    const b = selectionBounds(objects, objects.map(object => object.id))
-    if (!b) { setView({ x: size.width / 2, y: size.height / 2, zoom: 1 }); return }
-    const zoom = boundedZoom(Math.min((size.width - 96) / Math.max(1, b.width), (size.height - 96) / Math.max(1, b.height), 2))
-    setView({ zoom, x: size.width / 2 - (b.x + b.width / 2) * zoom, y: size.height / 2 - (b.y + b.height / 2) * zoom })
+  function fit(objects?: DrawingObject[]) {
+    const b = objects
+      ? selectionBounds(objects, objects.map(object => object.id))
+      : (initialImage && docRef.current.canvas
+        ? canvasBounds(docRef.current.canvas)
+        : selectionBounds(docRef.current.objects, docRef.current.objects.map(object => object.id)) ?? (docRef.current.canvas ? canvasBounds(docRef.current.canvas) : null))
+    if (!b) { commitView({ x: size.width / 2, y: size.height / 2, zoom: 1 }); return }
+    commitView(fitViewportForRect(size.width, size.height, b, 2))
   }
   function finishText() {
     if (!textId) return
@@ -226,59 +359,106 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     if (keep) queuedMove.current?.()
     queuedMove.current = null
     const active = gesture.current
-    const changed = !!active && (active.mode === 'freehand' || ['draw', 'move', 'resize', 'rotate'].includes(active.mode) && docRef.current !== active.base)
+    const changed = !!active && (active.mode === 'freehand' || ['draw', 'move', 'resize', 'rotate', 'resize-canvas'].includes(active.mode) && docRef.current !== active.base)
     if (active?.mode === 'freehand' && keep) commit({ ...active.base, objects: [...active.base.objects, finalizeFreehand(active.samples!.points, active.object)] })
-    if (active && ['draw', 'move', 'resize', 'rotate'].includes(active.mode)) {
+    if (active && ['draw', 'move', 'resize', 'rotate', 'resize-canvas'].includes(active.mode)) {
       if (keep) commit(docRef.current)
       else preview(active.base)
     }
-    gesture.current = null; setMarquee(null); setStroke(null); setGuides([]); setPanning(false)
+    if (active && (active.mode === 'pan' || active.mode === 'pinch')) setView(viewRef.current)
+    gesture.current = null; setMarquee(null); setLiveStroke(null); setGuides([]); setPanning(false); setCanvasResizing(null)
     for (const id of pointers.current.keys()) if (svgRef.current?.hasPointerCapture(id)) svgRef.current.releasePointerCapture(id)
     pointers.current.clear()
     return changed
   }
-  function chooseTool(next: Tool) { settleGesture(true); finishText(); if (penRef.current) finishPen(); setTool(next); if (next !== 'select') setSelected([]); setPaint(null); setPanel(null); focusCanvas() }
+  function chooseTool(next: Tool) { settleGesture(true); finishText(); if (penRef.current) finishPen(); setTool(next); setCanvasHover(null); if (next !== 'select') setSelected([]); setPaint(null); setPanel(null); focusCanvas() }
+
+  function startPinch(pinchView: DrawingViewport) {
+    const entries = [...pointers.current.entries()]
+    if (entries.length < 2) return
+    const [[idA, a], [idB, b]] = entries
+    const midpoint = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+    gesture.current = {
+      mode: 'pinch',
+      pinchIds: [idA, idB],
+      start: worldAt(midpoint, pinchView),
+      screen: midpoint,
+      base: history.current.current,
+      ids: [],
+      view: pinchView,
+      distance: distance(a, b),
+      midpoint,
+    }
+    setPanning(true); setCanvasHover(null); setMarquee(null); setLiveStroke(null); setGuides([]); setCanvasResizing(null)
+  }
 
   function pointerDown(event: ReactPointerEvent<SVGSVGElement>) {
     if (busy || imageLoading || !imageLoaded || (event.button !== 0 && event.button !== 1)) return
     event.preventDefault(); focusCanvas()
     if (textId) finishText()
-    const screen = pointOf(event), start = worldAt(screen), base = docRef.current
+    const screen = pointOf(event, true)
     pointers.current.set(event.pointerId, screen)
     event.currentTarget.setPointerCapture(event.pointerId)
-    if (pointers.current.size === 2) {
-      const [a, b] = [...pointers.current.values()]
-      if (gesture.current?.mode !== 'pan') preview(history.current.current)
-      gesture.current = { mode: 'pinch', start, screen, base: history.current.current, ids: [], view: viewRef.current, distance: distance(a, b), midpoint: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } }
-      setMarquee(null); setStroke(null); setGuides([]); return
+    if (pointers.current.size >= 2) {
+      const prev = gesture.current
+      if (prev?.mode === 'pinch') return
+      if (frame.current !== null) { cancelAnimationFrame(frame.current); frame.current = null }
+      if (prev?.mode === 'pan') {
+        queuedMove.current?.()
+        queuedMove.current = null
+      } else {
+        queuedMove.current = null
+        if (docRef.current !== history.current.current) preview(history.current.current)
+        if (prev?.previousSelection !== undefined) {
+          selectedRef.current = prev.previousSelection
+          setSelected(prev.previousSelection)
+        }
+        if (prev?.mode === 'pen') {
+          penRef.current = prev.previousPen ?? null
+          setPen(prev.previousPen ?? null)
+        }
+      }
+      startPinch(viewRef.current)
+      return
     }
+    const start = worldAt(screen), base = docRef.current, currentView = viewRef.current
     if (space.current || tool === 'hand' || event.button === 1) {
-      gesture.current = { mode: 'pan', start, screen, base, ids: [], view: viewRef.current }; setPanning(true); return
+      gesture.current = { mode: 'pan', pointerId: event.pointerId, start, screen, base, ids: [], view: currentView }; setPanning(true); setCanvasHover(null); return
     }
-    const canvas = base.canvas
-    if (canvas && tool !== 'select' && (Math.abs(start.x) > canvas.width / 2 || Math.abs(start.y) > canvas.height / 2)) return
     const target = event.target as Element
     const handle = target.getAttribute('data-resize-handle') as ResizeHandle | null
-    if (handle && bounds) { gesture.current = { mode: 'resize', start, screen, base, ids: selected, view, bounds, handle, object: selectedObjects.length === 1 ? selectedObjects[0] : undefined, targets: snapTargets(selected) }; return }
+    if (handle && bounds) { gesture.current = { mode: 'resize', pointerId: event.pointerId, start, screen, base, ids: selected, view: currentView, bounds, handle, object: selectedObjects.length === 1 ? selectedObjects[0] : undefined, targets: snapTargets(selected) }; return }
     if (target.closest('[data-rotate-handle]') && bounds) {
       const center = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }
-      gesture.current = { mode: 'rotate', start, screen, base, ids: selected, view, bounds, angle: Math.atan2(start.y - center.y, start.x - center.x) }; return
+      gesture.current = { mode: 'rotate', pointerId: event.pointerId, start, screen, base, ids: selected, view: currentView, bounds, angle: Math.atan2(start.y - center.y, start.x - center.x) }; return
     }
+    const canvasHandle = target.getAttribute('data-canvas-resize') as ResizeHandle | null
+    if (canvasHandle && base.canvas) {
+      setContext(null); setPaint(null); setPanel(null)
+      setCanvasResizing(canvasHandle)
+      gesture.current = { mode: 'resize-canvas', pointerId: event.pointerId, start, screen, base, ids: [], view: currentView, bounds: canvasBounds(base.canvas), handle: canvasHandle, targets: snapTargets() }
+      return
+    }
+    const canvas = base.canvas ? canvasBounds(base.canvas) : null
+    if (canvas && tool !== 'select' && (start.x < canvas.x || start.x > canvas.x + canvas.width || start.y < canvas.y || start.y > canvas.y + canvas.height)) return
     setContext(null); setPaint(null); setPanel(null)
     if (tool === 'freehand') {
-      const samples = new FreehandSampler(view.zoom)
+      const previousSelection = selectedRef.current
+      const samples = new FreehandSampler(currentView.zoom)
       samples.append(start)
       const object = createObject('path', { ...defaults, fill: 'none', x: 0, y: 0, width: 0, height: 0, points: [start] })
-      setSelected([]); setStroke(object)
-      gesture.current = { mode: 'freehand', start, screen, base, ids: [], view, object, samples }; return
+      const initialD = `M ${formatPathNumber(start.x)} ${formatPathNumber(start.y)}`
+      setSelected([])
+      setLiveStroke({ id: object.id, stroke: object.stroke, strokeWidth: object.strokeWidth, d: initialD })
+      gesture.current = { mode: 'freehand', pointerId: event.pointerId, start, screen, base, ids: [], view: currentView, object, samples, livePathD: initialD, livePointCount: 1, previousSelection }; return
     }
     if (tool === 'path') {
       const previous = penRef.current
-      if (previous && (previous.points?.length ?? 0) > 2 && distance(start, objectLocalToWorld(previous, previous.points![0])) < 10 / view.zoom) { finishPen(true); return }
+      if (previous && (previous.points?.length ?? 0) > 2 && distance(start, objectLocalToWorld(previous, previous.points![0])) < 10 / currentView.zoom) { finishPen(true); return }
       const targets = snapTargets(), at = snapped(start, event.altKey, targets)
       const next = previous ? { ...previous, points: [...previous.points!, at] } : createObject('path', { ...defaults, x: 0, y: 0, width: 0, height: 0, points: [at] })
       penRef.current = next; setPen(next)
-      gesture.current = { mode: 'pen', start: at, screen, base, ids: [], view, targets }; return
+      gesture.current = { mode: 'pen', pointerId: event.pointerId, start: at, screen, base, ids: [], view: currentView, targets, previousPen: previous }; return
     }
     if (tool === 'text') {
       const at = snapped(start, event.altKey, snapTargets())
@@ -286,40 +466,63 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
       preview({ ...base, objects: [...base.objects, object] }); startText(object); return
     }
     if (tool !== 'select') {
+      const previousSelection = selectedRef.current
       const targets = snapTargets(), at = snapped(start, event.altKey, targets)
       const object = createObject(tool, { ...defaults, x: at.x, y: at.y, width: 0, height: 0, ...(tool === 'line' ? { fill: 'none', points: [{ x: 0, y: 0 }, { x: 0, y: 0 }] } : {}) })
       preview({ ...base, objects: [...base.objects, object] }); setSelected([object.id])
-      gesture.current = { mode: 'draw', start: at, screen, base, ids: [object.id], object, view, targets }; return
+      gesture.current = { mode: 'draw', pointerId: event.pointerId, start: at, screen, base, ids: [object.id], object, view: currentView, targets, previousSelection }; return
     }
     const object = hit(start)
     if (object) {
+      const previousSelection = selectedRef.current
       const group = expandSelection(base.objects, [object.id])
       const ids = event.shiftKey ? selected.includes(object.id) ? selected.filter(id => !group.includes(id)) : [...new Set([...selected, ...group])] : selected.includes(object.id) ? selected : group
       setSelected(ids)
-      gesture.current = { mode: 'move', start, screen, base, ids, view, bounds: selectionBounds(base.objects, ids) ?? undefined, targets: snapTargets(ids) }; return
+      gesture.current = { mode: 'move', pointerId: event.pointerId, start, screen, base, ids, view: currentView, bounds: selectionBounds(base.objects, ids) ?? undefined, targets: snapTargets(ids), previousSelection }; return
     }
+    const previousSelection = selectedRef.current
     const ids = event.shiftKey ? selected : []
     setSelected(ids); setMarquee({ x: start.x, y: start.y, width: 0, height: 0 })
-    gesture.current = { mode: 'marquee', start, screen, base, ids, view }
+    gesture.current = { mode: 'marquee', pointerId: event.pointerId, start, screen, base, ids, view: currentView, previousSelection }
   }
 
-  function movePointer(event: { pointerId: number; clientX: number; clientY: number; shiftKey: boolean; altKey: boolean }) {
-    const screen = pointOf(event)
-    if (pointers.current.has(event.pointerId)) pointers.current.set(event.pointerId, screen)
+  function movePointer(event: { pointerId: number; screen: Point; shiftKey: boolean; altKey: boolean }) {
+    const screen = event.screen
     const g = gesture.current
     if (!g) return
     if (g.mode === 'pinch') {
-      const [a, b] = [...pointers.current.values()]
+      const a = g.pinchIds ? pointers.current.get(g.pinchIds[0]) : undefined
+      const b = g.pinchIds ? pointers.current.get(g.pinchIds[1]) : undefined
       if (!a || !b) return
       const zoom = boundedZoom(g.view.zoom * distance(a, b) / Math.max(1, g.distance!))
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, anchor = worldAt(g.midpoint!, g.view)
-      setView({ zoom, x: mid.x - anchor.x * zoom, y: mid.y - anchor.y * zoom }); return
+      const next = { zoom, x: mid.x - anchor.x * zoom, y: mid.y - anchor.y * zoom }
+      if (selectedRef.current.length > 0 || textIdRef.current !== null || penRef.current !== null) commitView(next)
+      else applyViewportDom(next)
+      return
     }
-    if (g.mode === 'pan') { setView({ ...g.view, x: g.view.x + screen.x - g.screen.x, y: g.view.y + screen.y - g.screen.y }); return }
-    const world = worldAt(screen)
+    if (g.pointerId !== undefined && event.pointerId !== g.pointerId) return
+    if (g.mode === 'pan') {
+      const next = { ...g.view, x: g.view.x + screen.x - g.screen.x, y: g.view.y + screen.y - g.screen.y }
+      if (selectedRef.current.length > 0 || textIdRef.current !== null || penRef.current !== null) commitView(next)
+      else applyViewportDom(next)
+      return
+    }
     if (g.mode === 'freehand') {
-      setStroke({ ...g.object!, points: [...g.samples!.points] }); return
+      const points = g.samples!.points
+      const previousCount = g.livePointCount ?? 0
+      if (points.length > previousCount) {
+        let addition = ''
+        for (let i = previousCount; i < points.length; i++) {
+          addition += ` L ${formatPathNumber(points[i].x)} ${formatPathNumber(points[i].y)}`
+        }
+        g.livePathD = (g.livePathD ?? '') + addition
+        g.livePointCount = points.length
+        liveStrokePathRef.current?.setAttribute('d', g.livePathD)
+      }
+      return
     }
+    const world = worldAt(screen)
     if (g.mode === 'pen') {
       const current = penRef.current
       if (!current || distance(screen, g.screen) < 3) return
@@ -332,6 +535,26 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
       setMarquee(box)
       const ids = g.base.objects.filter(object => { const b = objectBounds(object); return b.x >= box.x && b.y >= box.y && b.x + b.width <= box.x + box.width && b.y + b.height <= box.y + box.height }).map(object => object.id)
       setSelected(expandSelection(g.base.objects, [...new Set([...g.ids, ...ids])]))
+      return
+    }
+    if (g.mode === 'resize-canvas') {
+      const b = g.bounds!, h = g.handle!
+      const dx = world.x - g.start.x, dy = world.y - g.start.y
+      let target: Point = {
+        x: (h.includes('w') ? b.x : b.x + b.width) + dx,
+        y: (h.includes('n') ? b.y : b.y + b.height) + dy,
+      }
+      if (!event.altKey && g.targets) {
+        const snappedTarget = snapDrawingPoint(target, { ...docRef.current.grid, snap: false }, viewRef.current.zoom, g.targets)
+        setGuides(snappedTarget.guides.filter(guide => guide.axis === 'x' ? (h.includes('w') || h.includes('e')) : (h.includes('n') || h.includes('s'))))
+        target = {
+          x: (h.includes('w') || h.includes('e')) ? snappedTarget.point.x : target.x,
+          y: (h.includes('n') || h.includes('s')) ? snappedTarget.point.y : target.y,
+        }
+      } else {
+        setGuides([])
+      }
+      preview({ ...g.base, canvas: resizeCanvasBounds(b, h, target, { preserveAspect: event.shiftKey }) })
       return
     }
     let objects = g.base.objects
@@ -381,21 +604,43 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     preview({ ...g.base, objects })
   }
   function pointerMove(event: ReactPointerEvent<SVGSVGElement>) {
+    const tracked = pointers.current.has(event.pointerId)
     const active = gesture.current
+    if (!tracked && !active) return
+    const screen = pointOf(event)
+    if (tracked) pointers.current.set(event.pointerId, screen)
     if (!active) return
-    if (active.mode === 'freehand' && pointers.current.has(event.pointerId)) {
-      const rect = stageRef.current!.getBoundingClientRect()
-      const samples = event.nativeEvent.getCoalescedEvents?.() ?? []
-      for (const sample of [...samples, event]) active.samples!.append(worldAt({ x: sample.clientX - rect.left, y: sample.clientY - rect.top }))
+    if (active.mode === 'pinch') {
+      if (!active.pinchIds?.includes(event.pointerId)) return
+    } else if (active.pointerId !== undefined && event.pointerId !== active.pointerId) {
+      return
     }
-    const snapshot = { pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY, shiftKey: event.shiftKey, altKey: event.altKey }
+    if (active.mode === 'freehand' && tracked) {
+      const rect = getStageRect()
+      const coalesced = event.nativeEvent.getCoalescedEvents?.()
+      if (coalesced && coalesced.length > 0) {
+        for (const sample of coalesced) active.samples!.append(worldAt({ x: sample.clientX - rect.left, y: sample.clientY - rect.top }))
+      }
+      active.samples!.append(worldAt({ x: event.clientX - rect.left, y: event.clientY - rect.top }))
+    }
+    const snapshot = { pointerId: event.pointerId, screen, shiftKey: event.shiftKey, altKey: event.altKey }
     queuedMove.current = () => movePointer(snapshot)
     if (frame.current === null) frame.current = requestAnimationFrame(() => { frame.current = null; queuedMove.current?.(); queuedMove.current = null })
   }
   function pointerUp(event: ReactPointerEvent<SVGSVGElement>, cancelled = false) {
+    const g = gesture.current
+    if (g?.mode === 'pinch' && g.pinchIds && !g.pinchIds.includes(event.pointerId)) {
+      pointers.current.delete(event.pointerId)
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
+      return
+    }
+    if (g && g.mode !== 'pinch' && g.pointerId !== undefined && event.pointerId !== g.pointerId) {
+      pointers.current.delete(event.pointerId)
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
+      return
+    }
     if (frame.current !== null) { cancelAnimationFrame(frame.current); frame.current = null }
     queuedMove.current?.(); queuedMove.current = null
-    const g = gesture.current
     if (g?.mode === 'freehand' && !cancelled) g.samples!.append(worldAt(pointOf(event)))
     pointers.current.delete(event.pointerId)
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
@@ -405,23 +650,29 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
       const object = finalizeFreehand(g.samples!.points, g.object)
       commit({ ...g.base, objects: [...g.base.objects, object] })
     }
-    else if (['draw', 'move', 'resize', 'rotate'].includes(g.mode)) {
+    else if (['draw', 'move', 'resize', 'rotate', 'resize-canvas'].includes(g.mode)) {
       let next = docRef.current
       if (g.mode === 'draw') {
         const object = next.objects.find(object => object.id === g.object!.id)!
         if (object && object.width < 2 && object.height < 2) {
-          const width = object.type === 'line' ? 120 : 120, height = object.type === 'line' ? 0 : 80
+          const width = 120, height = object.type === 'line' ? 0 : 80
           next = { ...next, objects: next.objects.map(item => item.id === object.id ? { ...item, width, height, ...(item.type === 'line' ? { points: [{ x: 0, y: 0 }, { x: width, y: height }] } : {}) } : item) }
         }
         setTool('select')
       }
       commit(next)
     }
+    if (g.mode === 'pan' || g.mode === 'pinch') setView(viewRef.current)
     if (g.mode === 'marquee') setMarquee(null)
-    gesture.current = null; setStroke(null); setGuides([]); setPanning(false)
-    if (pointers.current.size === 1 && g.mode === 'pinch') {
-      const remaining = [...pointers.current.values()][0]
-      gesture.current = { mode: 'pan', start: worldAt(remaining), screen: remaining, base: docRef.current, ids: [], view: viewRef.current }
+    gesture.current = null; setLiveStroke(null); setGuides([]); setPanning(false); setCanvasResizing(null)
+    if (!cancelled && g.mode === 'pinch') {
+      if (pointers.current.size >= 2) {
+        startPinch(viewRef.current)
+      } else if (pointers.current.size === 1) {
+        const [[remainingId, remaining]] = [...pointers.current.entries()]
+        gesture.current = { mode: 'pan', pointerId: remainingId, start: worldAt(remaining), screen: remaining, base: docRef.current, ids: [], view: viewRef.current }
+        setPanning(true)
+      }
     }
   }
 
@@ -429,14 +680,6 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     const ids = new Set(selected)
     updateObjects(docRef.current.objects.map(object => ids.has(object.id) ? measureText({ ...object, ...patch }) : object))
     if (patch.fontWeight || patch.fontFamily) for (const object of docRef.current.objects.filter(object => ids.has(object.id) && object.type === 'text')) void refreshTextFont(object)
-  }
-  function measureText(object: DrawingObject): DrawingObject {
-    if (object.type !== 'text') return object
-    const ctx = document.createElement('canvas').getContext('2d')!
-    const fontSize = object.fontSize ?? 24
-    ctx.font = `${object.fontWeight ?? 400} ${fontSize}px ${JSON.stringify(object.fontFamily ?? 'Arial')}`
-    const lines = (object.text ?? '').split('\n')
-    return { ...object, width: (Math.max(20, ...lines.map(line => ctx.measureText(line).width)) + 2) * (object.textScaleX ?? 1), height: Math.max(1, lines.length) * fontSize * 1.2 * (object.textScaleY ?? 1) }
   }
   async function refreshTextFont(object: DrawingObject) {
     try {
@@ -523,6 +766,9 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
         if (file.size > 20 * 1024 * 1024) throw new Error(uiText('이미지는 20MB 이하로 추가해 주세요.'))
         const src = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(file) })
         const image = new Image(); image.src = src; await image.decode()
+        if (typeof createImageBitmap === 'function') {
+          try { rememberDecodedBitmap(src, await createImageBitmap(image)) } catch { /* ignore */ }
+        }
         const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight)), width = image.naturalWidth * scale, height = image.naturalHeight * scale
         const center = at ?? worldAt({ x: size.width / 2, y: size.height / 2 })
         const point = snapped({ x: center.x - width / 2 + inserted.length * 20, y: center.y - height / 2 + inserted.length * 20 })
@@ -540,28 +786,31 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     busyRef.current = true; setBusy(true); setError('')
     try {
       let current = docRef.current
-      await Promise.all(current.objects.filter(object => object.type === 'text').map(object => loadDrawingFont(object.fontFamily ?? 'Arial', object.text)))
-      const measured = { ...current, objects: current.objects.map(measureText) }
-      if (measured.objects.some((object, index) => object.width !== current.objects[index].width || object.height !== current.objects[index].height)) commit(measured)
-      current = docRef.current
-      const serialized = JSON.stringify(current), svgName = name.trim() || uiText('그림')
+      const textObjects = current.objects.filter(object => object.type === 'text')
+      if (textObjects.length) {
+        await Promise.all(textObjects.map(object => loadDrawingFont(object.fontFamily ?? 'Arial', object.text)))
+        const measured = { ...current, objects: current.objects.map(measureText) }
+        if (measured.objects.some((object, index) => object.width !== current.objects[index].width || object.height !== current.objects[index].height)) commit(measured)
+        current = docRef.current
+      }
+      const svgName = name.trim() || uiText('그림')
       let cached = savedExport.current
-      if (!cached || cached.document !== serialized || cached.svgName !== svgName) {
-        const fontCss = await embeddedDrawingFontCss(current.objects.filter(object => object.type === 'text'))
-        const svg = serializeSvg(current, { padding: 24, fontCss })
-        const blob = await rasterizeSvg(svg, { scale: 2 })
+      if (!cached || !sameDocument(cached.doc, current) || cached.svgName !== svgName) {
+        const fontCss = textObjects.length ? await embeddedDrawingFontCss(current.objects.filter(object => object.type === 'text')) : ''
+        const blob = await rasterizeDocument(current, { padding: 24, fontCss, scale: 2, resolveImage: getCachedBitmap })
         let filename = `${svgName}.png`
         if (destination === 'agent') {
+          const svg = serializeSvg(current, { padding: 24, fontCss })
           const scope = projectRoot.current ?? (await (scopePromise.current ?? getDrawingScope(requestedRoot))).projectRoot
           const record = await saveDrawing(svg, svgName, scope)
-          setRecords(records => [record, ...records]); saved.current = serialized
+          setRecords(records => [record, ...records]); savedDocRef.current = current
           filename = `${record.id}.png`
         }
-        cached = { document: serialized, svgName, png: new File([blob], filename, { type: 'image/png' }) }
+        cached = { doc: current, svgName, png: new File([blob], filename, { type: 'image/png' }) }
         savedExport.current = cached
       }
       await onSave(cached.png)
-      saved.current = serialized
+      savedDocRef.current = current
       onClose()
     } catch (err) { setError(err instanceof Error ? err.message : uiText('그림을 저장하지 못했습니다. 다시 시도해 주세요.')) }
     finally { busyRef.current = false; setBusy(false) }
@@ -573,7 +822,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     try {
       const stored = await loadDrawing(record.id, projectRoot.current ?? undefined), restored = parseSvgDocument(stored.svg)
       if (!restored) throw new Error(uiText('이 그림의 편집 데이터를 읽을 수 없습니다.'))
-      commit(restored); saved.current = JSON.stringify(docRef.current); setName(record.name); setSelected([]); setPanel(null); setPen(null); fit(restored.objects)
+      commit(restored); savedDocRef.current = docRef.current; setName(record.name); setSelected([]); setPanel(null); setPen(null); fit(restored.objects)
       for (const object of restored.objects.filter(object => object.type === 'text')) void loadDrawingFont(object.fontFamily ?? 'Arial', object.text).catch(() => {})
     } catch (err) { setError(err instanceof Error ? err.message : uiText('그림을 불러오지 못했습니다.')) }
     finally { busyRef.current = false; setBusy(false) }
@@ -600,7 +849,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
       if (key === 'g') group(event.shiftKey)
       if (key === '[' || key === ']') layer(key === '[' ? event.shiftKey ? 'back' : 'backward' : event.shiftKey ? 'front' : 'forward')
       if (key === 's') void save()
-      if (key === '0') setView({ zoom: 1, x: size.width / 2, y: size.height / 2 })
+      if (key === '0') commitView({ zoom: 1, x: size.width / 2, y: size.height / 2 })
       return
     }
     if (event.altKey) return
@@ -613,8 +862,8 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
       event.preventDefault(); const amount = event.shiftKey ? 10 : 1
       updateObjects(translateSelection(doc.objects, selected, { x: key === 'arrowleft' ? -amount : key === 'arrowright' ? amount : 0, y: key === 'arrowup' ? -amount : key === 'arrowdown' ? amount : 0 })); return
     }
-    if (key === '=' || key === '+' || key === '-') { event.preventDefault(); zoomAt(view.zoom * (key === '-' ? 1 / 1.2 : 1.2)); return }
-    if (key === '0') { event.preventDefault(); setView({ ...view, x: size.width / 2, y: size.height / 2 }); return }
+    if (key === '=' || key === '+' || key === '-') { event.preventDefault(); zoomAt(viewRef.current.zoom * (key === '-' ? 1 / 1.2 : 1.2)); return }
+    if (key === '0') { event.preventDefault(); commitView({ ...viewRef.current, x: size.width / 2, y: size.height / 2 }); return }
     if (key === '1') { event.preventDefault(); fit(); return }
     if (key === '2' && selected.length) { event.preventDefault(); fit(selectedObjects); return }
     if (key === "'") { event.preventDefault(); commit({ ...doc, grid: { ...doc.grid, ...(event.shiftKey ? { snap: !doc.grid.snap } : { visible: !doc.grid.visible }) } }); return }
@@ -627,9 +876,35 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
   const single = selectedObjects.length === 1 ? selectedObjects[0] : undefined
   const box = single ? { x: single.x, y: single.y, width: single.width, height: single.height } : bounds
   const rotation = single?.rotation ?? 0
-  const gridScale = doc.grid.size * view.zoom
-  const gridStep = doc.grid.size * Math.max(1, Math.ceil(8 / gridScale))
+  const worldTransform = worldTransformOf(view)
+  const gridStepPx = gridPixelStep(doc.grid.size, view.zoom)
   const selectionTransform = box ? `translate(${box.x} ${box.y}) rotate(${rotation} ${box.width / 2} ${box.height / 2})` : ''
+  const activeStrokeWidth = single?.strokeWidth ?? defaults.strokeWidth
+  const showStrokeWidth = tool === 'freehand' || tool === 'path' || tool === 'line' || tool === 'rect' || tool === 'ellipse' || selectedObjects.some(object => object.type !== 'text' && object.type !== 'image')
+  const canvasRect = doc.canvas ? canvasBounds(doc.canvas) : null
+  const canResizeCanvas = !!canvasRect && !panning && tool !== 'hand' && !textId && !pen
+  const activeCanvasHandle = canvasResizing ?? (canResizeCanvas ? canvasHover : null)
+  const edgeOuter = 8 / view.zoom, edgeInner = tool === 'select' ? 4 / view.zoom : 0, edgeThickness = edgeOuter + edgeInner
+  const cornerOuter = 10 / view.zoom, cornerInner = tool === 'select' ? 6 / view.zoom : 0, cornerSize = cornerOuter + cornerInner
+  const canvasHandles: Array<{ handle: ResizeHandle; x: number; y: number; width: number; height: number }> = canvasRect ? [
+    { handle: 'n', x: canvasRect.x + cornerInner, y: canvasRect.y - edgeOuter, width: Math.max(0, canvasRect.width - cornerInner * 2), height: edgeThickness },
+    { handle: 's', x: canvasRect.x + cornerInner, y: canvasRect.y + canvasRect.height - edgeInner, width: Math.max(0, canvasRect.width - cornerInner * 2), height: edgeThickness },
+    { handle: 'w', x: canvasRect.x - edgeOuter, y: canvasRect.y + cornerInner, width: edgeThickness, height: Math.max(0, canvasRect.height - cornerInner * 2) },
+    { handle: 'e', x: canvasRect.x + canvasRect.width - edgeInner, y: canvasRect.y + cornerInner, width: edgeThickness, height: Math.max(0, canvasRect.height - cornerInner * 2) },
+    { handle: 'nw', x: canvasRect.x - cornerOuter, y: canvasRect.y - cornerOuter, width: cornerSize, height: cornerSize },
+    { handle: 'ne', x: canvasRect.x + canvasRect.width - cornerInner, y: canvasRect.y - cornerOuter, width: cornerSize, height: cornerSize },
+    { handle: 'se', x: canvasRect.x + canvasRect.width - cornerInner, y: canvasRect.y + canvasRect.height - cornerInner, width: cornerSize, height: cornerSize },
+    { handle: 'sw', x: canvasRect.x - cornerOuter, y: canvasRect.y + canvasRect.height - cornerInner, width: cornerSize, height: cornerSize },
+  ] : []
+  const canvasSizeTip = canvasResizing && canvasRect ? (() => {
+    const ax = canvasResizing.includes('w') ? canvasRect.x : canvasResizing.includes('e') ? canvasRect.x + canvasRect.width : canvasRect.x + canvasRect.width / 2
+    const ay = canvasResizing.includes('n') ? canvasRect.y : canvasResizing.includes('s') ? canvasRect.y + canvasRect.height : canvasRect.y + canvasRect.height / 2
+    const ox = canvasResizing.includes('w') ? -52 : canvasResizing.includes('e') ? 14 : -42
+    const oy = canvasResizing.includes('n') ? -34 : canvasResizing.includes('s') ? 14 : -13
+    const left = Math.max(12, Math.min(Math.max(12, size.width - 108), ax * view.zoom + view.x + ox))
+    const top = Math.max(58, Math.min(Math.max(58, size.height - 68), ay * view.zoom + view.y + oy))
+    return { left, top }
+  })() : null
 
   return <DialogFrame labelledBy={titleId} onClose={requestClose} busy={busy} className="drawing-dialog">
     <HoverTipLayer className="drawing-editor" >
@@ -640,43 +915,89 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
         else if (pasteString(event.clipboardData.getData('text/plain'))) event.preventDefault()
         else if (copiedObjects.length && !event.clipboardData.getData('text/plain')) { event.preventDefault(); duplicate(copiedObjects) }
       }}>
-        <header className="drawing-header"><div className="drawing-heading"><DesignNib aria-hidden="true" /><h2 id={titleId}>{uiText('그림판')}</h2></div>
+        <header className="drawing-header">
+          <div className="drawing-heading"><DesignNib aria-hidden="true" /><h2 id={titleId}>{uiText('그림판')}</h2></div>
           <input className="drawing-name" aria-label={uiText('그림 이름')} placeholder={uiText('제목 없는 그림')} value={name} onChange={event => setName(event.target.value)} maxLength={120} disabled={busy} />
           <div className="drawing-header-actions">
+            {canvasRect && <span className="drawing-dimensions" aria-hidden="true">{Math.round(canvasRect.width)} × {Math.round(canvasRect.height)}</span>}
             {destination === 'agent' && iconButton(uiText('그림 기록'), <ClockRotateRight />, () => setPanel(panel === 'history' ? null : 'history'), { active: panel === 'history' })}
-            <button type="button" className="drawing-save" disabled={busy || imageLoading || !imageLoaded || !doc.objects.length && !pen} onClick={() => void save()}>{uiText(busy ? '저장 중…' : '저장')}</button>
+            <button type="button" className="drawing-save" disabled={busy || imageLoading || !imageLoaded || !doc.objects.length && !pen} onClick={() => void save()}>
+              {busy && <LoadingIndicator size={13} variant="spinner" />}
+              <span>{uiText(busy ? '저장 중…' : '저장')}</span>
+            </button>
             {iconButton(uiText('닫기'), <Xmark />, requestClose)}
           </div>
         </header>
-        {error && <div className="drawing-error" role="alert"><span>{error}</span><button type="button" aria-label={uiText('오류 닫기')} onClick={() => setError('')}><Xmark /></button></div>}
-        {imageLoading && <div role="status" className="drawing-error">{uiText('불러오는 중…')}</div>}
-        {initialImage && !imageLoading && !imageLoaded && <button type="button" onClick={() => setLoadAttempt(value => value + 1)}>{uiText('다시 시도')}</button>}
-        <div ref={stageRef} className="drawing-stage" inert={busy || imageLoading || !imageLoaded} data-tool={tool} data-panning={panning || undefined} onDragOver={event => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy' } }} onDrop={event => { event.preventDefault(); void insertImages([...event.dataTransfer.files], worldAt(pointOf(event))) }}>
+        {error && !(!imageLoading && !imageLoaded) && <div className="drawing-error" role="alert"><span>{error}</span><button type="button" aria-label={uiText('오류 닫기')} onClick={() => setError('')}><Xmark /></button></div>}
+        <div ref={stageRef} className="drawing-stage" inert={busy || imageLoading || !imageLoaded} data-tool={tool} data-panning={panning || undefined} data-canvas-resize={canvasResizing || undefined} onDragOver={event => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy' } }} onDrop={event => { event.preventDefault(); void insertImages([...event.dataTransfer.files], worldAt(pointOf(event, true))) }}>
+          {doc.grid.visible && <div ref={gridLayerRef} className="drawing-grid-layer" aria-hidden="true" style={{ backgroundSize: `${gridStepPx}px ${gridStepPx}px`, backgroundPosition: `${view.x}px ${view.y}px` }} />}
           <svg ref={svgRef} data-drawing-canvas tabIndex={0} aria-label={uiText('그림 캔버스')} role="application" onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={event => pointerUp(event)} onPointerCancel={event => pointerUp(event, true)}
             onDoubleClick={event => {
               if (penRef.current) { finishPen(); return }
-              const object = hit(worldAt(pointOf(event)))
+              const object = hit(worldAt(pointOf(event, true)))
               if (object?.type === 'text') startText(object)
             }} onContextMenu={event => {
               event.preventDefault()
               if (busy) return
               finishText()
-              const object = hit(worldAt(pointOf(event)))
+              const object = hit(worldAt(pointOf(event, true)))
               if (object && !selected.includes(object.id)) setSelected(expandSelection(doc.objects, [object.id]))
               if (!object) setSelected([])
               setContext({ x: event.clientX, y: event.clientY }); setPaint(null)
             }} onKeyDown={event => {
               if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') {
-                event.preventDefault(); const rect = svgRef.current!.getBoundingClientRect(); setContext({ x: rect.left + size.width / 2, y: rect.top + size.height / 2 })
+                event.preventDefault(); const rect = getStageRect(true); setContext({ x: rect.left + size.width / 2, y: rect.top + size.height / 2 })
               }
             }}>
-            <defs>{doc.canvas && <clipPath id={clipId}><rect x={-doc.canvas.width / 2} y={-doc.canvas.height / 2} width={doc.canvas.width} height={doc.canvas.height} /></clipPath>}<pattern id={gridId} width={gridStep * view.zoom} height={gridStep * view.zoom} patternUnits="userSpaceOnUse" x={view.x} y={view.y}><circle cx={0} cy={0} r={.8} fill="var(--color-ink-muted)" /></pattern></defs>
-            {doc.grid.visible && <rect width="100%" height="100%" fill={`url(#${gridId})`} pointerEvents="none" />}
-            <g transform={`translate(${view.x} ${view.y}) scale(${view.zoom})`}>
-              {doc.canvas && <rect data-canvas-bounds x={-doc.canvas.width / 2} y={-doc.canvas.height / 2} width={doc.canvas.width} height={doc.canvas.height} fill="transparent" stroke="var(--color-edge-bright)" strokeWidth={1 / view.zoom} />}
-              <g clipPath={doc.canvas ? `url(#${clipId})` : undefined}>
-              {doc.objects.map(object => <DrawingObjectView key={object.id} object={object} />)}
-              {stroke && <DrawingObjectView object={stroke} />}
+            {canvasRect && <defs><clipPath id={clipId}><rect x={canvasRect.x} y={canvasRect.y} width={canvasRect.width} height={canvasRect.height} /></clipPath></defs>}
+            <g ref={objectsGroupRef} transform={worldTransform} clipPath={canvasRect ? `url(#${clipId})` : undefined}>
+              <DrawingObjectsLayer objects={doc.objects} />
+            </g>
+            <g ref={liveStrokeGroupRef} transform={worldTransform} clipPath={canvasRect ? `url(#${clipId})` : undefined}>
+              {liveStroke && <g data-drawing-object={liveStroke.id}><path ref={liveStrokePathRef} d={liveStroke.d} fill="none" stroke={liveStroke.stroke} strokeWidth={liveStroke.strokeWidth} strokeLinecap="round" strokeLinejoin="round" /></g>}
+            </g>
+            <g ref={overlayGroupRef} transform={worldTransform}>
+              {canvasRect && <>
+                <rect data-canvas-bounds x={canvasRect.x} y={canvasRect.y} width={canvasRect.width} height={canvasRect.height} fill="transparent" stroke="none" pointerEvents="none" />
+                <rect className="drawing-canvas-frame" data-active={canvasResizing ? 'true' : undefined} x={canvasRect.x} y={canvasRect.y} width={canvasRect.width} height={canvasRect.height} fill="none" strokeWidth={(canvasResizing ? 1.5 : 1) / view.zoom} pointerEvents="none" />
+                {canResizeCanvas && <g className="drawing-canvas-handles">
+                  {canvasHandles.map(item => (
+                    <rect
+                      key={item.handle}
+                      data-canvas-resize={item.handle}
+                      x={item.x}
+                      y={item.y}
+                      width={item.width}
+                      height={item.height}
+                      fill="transparent"
+                      onPointerEnter={() => setCanvasHover(item.handle)}
+                      onPointerLeave={() => setCanvasHover(current => current === item.handle ? null : current)}
+                    />
+                  ))}
+                  {activeCanvasHandle && <>
+                    {activeCanvasHandle.includes('n') && <line x1={canvasRect.x} y1={canvasRect.y} x2={canvasRect.x + canvasRect.width} y2={canvasRect.y} stroke="var(--color-accent)" strokeWidth={2 / view.zoom} pointerEvents="none" />}
+                    {activeCanvasHandle.includes('s') && <line x1={canvasRect.x} y1={canvasRect.y + canvasRect.height} x2={canvasRect.x + canvasRect.width} y2={canvasRect.y + canvasRect.height} stroke="var(--color-accent)" strokeWidth={2 / view.zoom} pointerEvents="none" />}
+                    {activeCanvasHandle.includes('w') && <line x1={canvasRect.x} y1={canvasRect.y} x2={canvasRect.x} y2={canvasRect.y + canvasRect.height} stroke="var(--color-accent)" strokeWidth={2 / view.zoom} pointerEvents="none" />}
+                    {activeCanvasHandle.includes('e') && <line x1={canvasRect.x + canvasRect.width} y1={canvasRect.y} x2={canvasRect.x + canvasRect.width} y2={canvasRect.y + canvasRect.height} stroke="var(--color-accent)" strokeWidth={2 / view.zoom} pointerEvents="none" />}
+                    {(activeCanvasHandle === 'n' || activeCanvasHandle === 's') && (() => {
+                      const pillW = Math.min(canvasRect.width * 0.5, 28 / view.zoom), pillH = 4 / view.zoom
+                      const py = activeCanvasHandle === 'n' ? canvasRect.y : canvasRect.y + canvasRect.height
+                      return <rect x={canvasRect.x + (canvasRect.width - pillW) / 2} y={py - pillH / 2} width={pillW} height={pillH} rx={pillH / 2} fill="var(--color-accent)" pointerEvents="none" />
+                    })()}
+                    {(activeCanvasHandle === 'w' || activeCanvasHandle === 'e') && (() => {
+                      const pillH = Math.min(canvasRect.height * 0.5, 28 / view.zoom), pillW = 4 / view.zoom
+                      const px = activeCanvasHandle === 'w' ? canvasRect.x : canvasRect.x + canvasRect.width
+                      return <rect x={px - pillW / 2} y={canvasRect.y + (canvasRect.height - pillH) / 2} width={pillW} height={pillH} rx={pillW / 2} fill="var(--color-accent)" pointerEvents="none" />
+                    })()}
+                    {activeCanvasHandle.length === 2 && (() => {
+                      const cx = activeCanvasHandle.includes('w') ? canvasRect.x : canvasRect.x + canvasRect.width
+                      const cy = activeCanvasHandle.includes('n') ? canvasRect.y : canvasRect.y + canvasRect.height
+                      const s = 8 / view.zoom
+                      return <rect x={cx - s / 2} y={cy - s / 2} width={s} height={s} rx={1.5 / view.zoom} fill="var(--color-surface)" stroke="var(--color-accent)" strokeWidth={1.75 / view.zoom} pointerEvents="none" />
+                    })()}
+                  </>}
+                </g>}
+              </>}
               {pen && <><DrawingObjectView object={pen} />{pen.points?.map((point, index) => <g key={index}>
                 {point.in && <path d={`M${point.in.x} ${point.in.y} L${point.x} ${point.y} L${point.out!.x} ${point.out!.y}`} fill="none" stroke="var(--color-accent)" strokeWidth={1 / view.zoom} />}
                 <circle cx={point.x} cy={point.y} r={4 / view.zoom} fill="var(--color-surface)" stroke="var(--color-accent)" strokeWidth={1.5 / view.zoom} />
@@ -684,16 +1005,16 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
               </g>)}</>}
               {guides.map((guide, index) => <line key={index} data-snap-guide x1={guide.axis === 'x' ? guide.value : guide.from - 12 / view.zoom} x2={guide.axis === 'x' ? guide.value : guide.to + 12 / view.zoom} y1={guide.axis === 'y' ? guide.value : guide.from - 12 / view.zoom} y2={guide.axis === 'y' ? guide.value : guide.to + 12 / view.zoom} stroke="var(--color-accent)" strokeWidth={1 / view.zoom} strokeDasharray={`${4 / view.zoom} ${3 / view.zoom}`} pointerEvents="none" />)}
               {marquee && <rect {...marquee} fill="color-mix(in srgb, var(--color-accent) 12%, transparent)" stroke="var(--color-accent)" strokeWidth={1 / view.zoom} />}
-              </g>
               {box && !textId && <g transform={selectionTransform} className="drawing-selection">
-                <rect width={Math.max(1, box.width)} height={Math.max(1, box.height)} fill="none" stroke="var(--color-accent)" strokeWidth={1 / view.zoom} pointerEvents="none" />
+                <rect width={Math.max(1, box.width)} height={Math.max(1, box.height)} fill="none" stroke="var(--color-accent)" strokeWidth={1.25 / view.zoom} pointerEvents="none" />
                 <line x1={box.width / 2} x2={box.width / 2} y1={0} y2={-27 / view.zoom} stroke="var(--color-accent)" strokeWidth={1 / view.zoom} pointerEvents="none" />
-                <g data-rotate-handle transform={`translate(${box.width / 2} ${-33 / view.zoom}) scale(${1 / view.zoom})`} role="button" aria-label={uiText('회전')}><circle r={11} fill="var(--color-surface)" stroke="var(--color-accent)" /><path d="M-4 2a5 5 0 1 1 7-5M3-6v4h4" fill="none" stroke="var(--color-accent)" strokeWidth={1.5} /></g>
-                {HANDLES.map((handle, index) => <rect key={handle} data-resize-handle={handle} x={box.width * HANDLE_POSITIONS[index].x - 4 / view.zoom} y={box.height * HANDLE_POSITIONS[index].y - 4 / view.zoom} width={8 / view.zoom} height={8 / view.zoom} fill="var(--color-surface)" stroke="var(--color-accent)" strokeWidth={1 / view.zoom} />)}
+                <g data-rotate-handle transform={`translate(${box.width / 2} ${-33 / view.zoom}) scale(${1 / view.zoom})`} role="button" aria-label={uiText('회전')}><circle r={11} fill="var(--color-surface)" stroke="var(--color-accent)" strokeWidth={1.25} /><path d="M-4 2a5 5 0 1 1 7-5M3-6v4h4" fill="none" stroke="var(--color-accent)" strokeWidth={1.5} /></g>
+                {HANDLES.map((handle, index) => <rect key={handle} data-resize-handle={handle} x={box.width * HANDLE_POSITIONS[index].x - 4 / view.zoom} y={box.height * HANDLE_POSITIONS[index].y - 4 / view.zoom} width={8 / view.zoom} height={8 / view.zoom} rx={1.5 / view.zoom} fill="var(--color-surface)" stroke="var(--color-accent)" strokeWidth={1.25 / view.zoom} />)}
               </g>}
             </g>
-            <g className="drawing-origin" transform={`translate(${view.x} ${view.y})`} pointerEvents="none"><path d="M-12 0H12M0-12V12" /><circle r={3} /><text x={8} y={-8}>0, 0</text></g>
+            <g ref={originGroupRef} className="drawing-origin" transform={`translate(${view.x} ${view.y})`} pointerEvents="none"><path d="M-12 0H12M0-12V12" /><circle r={3} /><text x={8} y={-8}>0, 0</text></g>
           </svg>
+          {canvasSizeTip && canvasRect && <div className="drawing-canvas-size-tip" style={{ left: canvasSizeTip.left, top: canvasSizeTip.top }} aria-hidden="true">{Math.round(canvasRect.width)} × {Math.round(canvasRect.height)}</div>}
           {activeText && <div className="drawing-text-frame" style={{ left: activeText.x * view.zoom + view.x, top: activeText.y * view.zoom + view.y, width: activeText.width * view.zoom, height: activeText.height * view.zoom, transform: `rotate(${activeText.rotation}deg)` }}><textarea className="drawing-text-editor" aria-label={uiText('그림 텍스트')} autoFocus value={activeText.text ?? ''} spellCheck={false}
             style={{ left: 0, top: 0, width: Math.max(180, activeText.width / (activeText.textScaleX ?? 1) * view.zoom), minHeight: Math.max(40, activeText.height / (activeText.textScaleY ?? 1) * view.zoom), fontFamily: activeText.fontFamily, fontSize: (activeText.fontSize ?? 24) * view.zoom, fontWeight: activeText.fontWeight, color: activeText.fill === 'none' ? '#1f2937' : activeText.fill, transform: `scale(${activeText.textScaleX ?? 1}, ${activeText.textScaleY ?? 1})`, transformOrigin: '0 0' }}
             onChange={event => {
@@ -716,16 +1037,34 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
             <PaintButtons fill={single?.fill ?? defaults.fill} stroke={single?.stroke ?? defaults.stroke} active={paint} onActive={target => { setPaint(paint === target ? null : target); setPaintCustom(false) }} />
             {paint && !context && <DrawingPaintPopover key={`${paint}-${paintCustom}`} target={paint} value={single?.[paint] ?? defaults[paint]} onChange={changePaint} onClose={() => setPaint(null)} custom={paintCustom} />}
           </div>
-          {(tool === 'freehand' || tool === 'path' || tool === 'line' || tool === 'rect' || tool === 'ellipse' || selectedObjects.some(object => object.type !== 'text' && object.type !== 'image')) && <div className="drawing-stroke-width"><NumberField label={uiText('선 두께')} value={single?.strokeWidth ?? defaults.strokeWidth} min={.5} max={100} suffix="px" onChange={changeStrokeWidth} /></div>}
+          {showStrokeWidth && <div className="drawing-stroke-width">
+            <div className="drawing-stroke-presets" role="group" aria-label={uiText('선 두께')}>
+              {STROKE_PRESETS.map(preset => (
+                <button
+                  key={preset}
+                  type="button"
+                  className="drawing-stroke-preset"
+                  aria-label={`${preset}px`}
+                  aria-pressed={activeStrokeWidth === preset}
+                  data-tip={`${preset}px`}
+                  onClick={() => changeStrokeWidth(preset)}
+                >
+                  <span style={{ width: Math.min(13, Math.max(3, Math.round(preset * 0.75 + 2))), height: Math.min(13, Math.max(3, Math.round(preset * 0.75 + 2))) }} />
+                </button>
+              ))}
+            </div>
+            <span className="drawing-toolbar-separator" />
+            <NumberField label={uiText('선 두께')} value={activeStrokeWidth} min={.5} max={100} suffix="px" onChange={changeStrokeWidth} />
+          </div>}
           <div className="drawing-bottom-left">{iconButton(uiText('실행 취소'), <Undo />, () => undo(), { shortcut: '⌘/Ctrl Z', disabled: !history.current.canUndo })}{iconButton(uiText('다시 실행'), <Redo />, () => undo(true), { shortcut: '⌘/Ctrl ⇧ Z', disabled: !history.current.canRedo })}</div>
           <div className="drawing-bottom-right">
             {iconButton(uiText('스냅 설정'), <Magnet />, () => setPanel(panel === 'grid' ? null : 'grid'), { active: panel === 'grid' })}
-            {iconButton(uiText('원점으로'), <OnePointCircle />, () => setView({ ...view, x: size.width / 2, y: size.height / 2 }), { shortcut: '0' })}
+            {iconButton(uiText('원점으로'), <OnePointCircle />, () => commitView({ ...viewRef.current, x: size.width / 2, y: size.height / 2 }), { shortcut: '0' })}
             {iconButton(uiText('모두 보기'), <Maximize />, () => fit(), { shortcut: '1' })}
             <span className="drawing-toolbar-separator" />
-            {iconButton(uiText('축소'), <Minus />, () => zoomAt(view.zoom / 1.2), { shortcut: '−' })}
-            <button type="button" className="drawing-zoom" aria-label={uiText('확대 비율 초기화')} onClick={() => zoomAt(1)}>{Math.round(view.zoom * 100)}%</button>
-            {iconButton(uiText('확대'), <Plus />, () => zoomAt(view.zoom * 1.2), { shortcut: '+' })}
+            {iconButton(uiText('축소'), <Minus />, () => zoomAt(viewRef.current.zoom / 1.2), { shortcut: '−' })}
+            <button ref={zoomButtonRef} type="button" className="drawing-zoom" aria-label={uiText('확대 비율 초기화')} onClick={() => zoomAt(1)}>{Math.round(view.zoom * 100)}%</button>
+            {iconButton(uiText('확대'), <Plus />, () => zoomAt(viewRef.current.zoom * 1.2), { shortcut: '+' })}
             {iconButton(uiText('단축키'), <HelpCircle />, () => setPanel(panel === 'shortcuts' ? null : 'shortcuts'), { shortcut: '?' })}
           </div>
           {panel && <DrawingPanel onClose={() => setPanel(null)} type={panel}>
@@ -744,6 +1083,8 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
           </DrawingPanel>}
           {pen && <button type="button" className="drawing-pen-done" onClick={() => finishPen()}>{uiText('곡선 완성')}</button>}
         </div>
+        {imageLoading && <div role="status" className="drawing-stage-overlay"><div className="drawing-stage-status"><LoadingIndicator size={16} variant="spinner" /><span>{uiText('불러오는 중…')}</span></div></div>}
+        {initialImage && !imageLoading && !imageLoaded && <div role="alert" className="drawing-stage-overlay"><div className="drawing-stage-retry"><p>{error || uiText('이미지를 추가하지 못했습니다.')}</p><button type="button" className="drawing-retry-btn" onClick={() => setLoadAttempt(value => value + 1)}><Refresh aria-hidden="true" /><span>{uiText('다시 시도')}</span></button></div></div>}
         {context && <ActionMenu x={context.x} y={context.y} onClose={() => { setContext(null); setPaint(null) }} label={uiText('개체 편집')} trigger={svgRef.current}>
           {!!selectedObjects.length && bounds && <><DrawingInspector objects={selectedObjects} bounds={bounds} onPatch={patch} onGeometry={changeGeometry} onFont={family => void font(family)} paint={paint} setPaint={setPaint} /><ActionMenuSeparator /></>}
           <ActionMenuItem icon={<Copy />} disabled={!selected.length} hint="⌘/Ctrl C" onClick={() => copy()}>{uiText('복사')}</ActionMenuItem>

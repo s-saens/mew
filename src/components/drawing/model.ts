@@ -21,7 +21,8 @@ export interface DrawingObject extends Bounds {
   closed?: boolean
 }
 export interface DrawingGrid { size: number; visible: boolean; snap: boolean; objectSnap?: boolean; snapTolerance?: number }
-export interface DrawingDocument { version: 1; objects: DrawingObject[]; grid: DrawingGrid; canvas?: { width: number; height: number } }
+export interface DrawingCanvas { x?: number; y?: number; width: number; height: number }
+export interface DrawingDocument { version: 1; objects: DrawingObject[]; grid: DrawingGrid; canvas?: DrawingCanvas }
 export interface DrawingViewport extends Point { zoom: number }
 export type Viewport = DrawingViewport
 export type SelectionIds = readonly string[] | ReadonlySet<string>
@@ -52,6 +53,10 @@ export function createDocument(): DrawingDocument {
   return { version: 1, objects: [], grid: { size: 20, visible: true, snap: true } }
 }
 
+export function canvasBounds(canvas: DrawingCanvas): Bounds {
+  return { x: canvas.x ?? -canvas.width / 2, y: canvas.y ?? -canvas.height / 2, width: canvas.width, height: canvas.height }
+}
+
 export function cloneObject(object: DrawingObject): DrawingObject {
   return { ...object, ...(object.points ? { points: object.points.map(p => ({ ...p, ...(p.in ? { in: { ...p.in } } : {}), ...(p.out ? { out: { ...p.out } } : {}) })) } : {}) }
 }
@@ -65,9 +70,23 @@ function paint(value: unknown, fallback: string): string {
   return /^(?:none|transparent|#[\da-f]{3,8}|[a-z]+|(?:rgba?|hsla?|oklch|oklab)\([\d\s.,%+\-/a-z]+\))$/i.test(value) ? value : fallback
 }
 
+const VALIDATED_IMAGES = new Set<string>()
+const EMBEDDED_IMAGE_PREFIX = /^data:image\/(?:png|jpe?g|webp|gif|avif);base64,/i
+const EMBEDDED_IMAGE_BODY = /^[a-z\d+/=\s]+$/i
+
 /** Embedded raster images keep saved drawings portable and safe to render. */
 export function isEmbeddedImage(value: unknown): value is string {
-  return typeof value === 'string' && /^data:image\/(?:png|jpe?g|webp|gif|avif);base64,[a-z\d+/=\s]+$/i.test(value)
+  if (typeof value !== 'string') return false
+  if (VALIDATED_IMAGES.has(value)) return true
+  const prefix = EMBEDDED_IMAGE_PREFIX.exec(value)
+  if (!prefix || prefix[0].length >= value.length) return false
+  if (!EMBEDDED_IMAGE_BODY.test(value.slice(prefix[0].length))) return false
+  if (VALIDATED_IMAGES.size >= 24) {
+    const oldest = VALIDATED_IMAGES.values().next().value
+    if (oldest !== undefined) VALIDATED_IMAGES.delete(oldest)
+  }
+  VALIDATED_IMAGES.add(value)
+  return true
 }
 
 export function normalizeDocument(value: unknown): DrawingDocument | null {
@@ -118,7 +137,13 @@ export function normalizeDocument(value: unknown): DrawingDocument | null {
   }
   const grid = raw.grid && typeof raw.grid === 'object' ? raw.grid as Record<string, unknown> : {}
   const canvas = raw.canvas as Record<string, unknown> | undefined
-  return { version: 1, objects, ...(canvas && typeof canvas === 'object' ? { canvas: { width: number(canvas.width, 512, 1, 1_000_000), height: number(canvas.height, 384, 1, 1_000_000) } } : {}), grid: {
+  const normalizedCanvas: DrawingCanvas | undefined = canvas && typeof canvas === 'object' ? {
+    ...(canvas.x !== undefined ? { x: number(canvas.x, 0) } : {}),
+    ...(canvas.y !== undefined ? { y: number(canvas.y, 0) } : {}),
+    width: number(canvas.width, 512, 1, 1_000_000),
+    height: number(canvas.height, 384, 1, 1_000_000),
+  } : undefined
+  return { version: 1, objects, ...(normalizedCanvas ? { canvas: normalizedCanvas } : {}), grid: {
     size: number(grid.size, 20, 2, 1000), visible: grid.visible !== false, snap: grid.snap !== false,
     ...(typeof grid.objectSnap === 'boolean' ? { objectSnap: grid.objectSnap } : {}),
     ...(grid.snapTolerance !== undefined ? { snapTolerance: number(grid.snapTolerance, 6, 1, 24) } : {}),
@@ -164,19 +189,28 @@ export function reorderObjects(objects: readonly DrawingObject[], ids: Selection
   return blocks.flat()
 }
 
-function sameDocument(a: DrawingDocument, b: DrawingDocument): boolean {
-  if (a.canvas?.width !== b.canvas?.width || a.canvas?.height !== b.canvas?.height) return false
+export function sameDocument(a: DrawingDocument, b: DrawingDocument): boolean {
+  if (a === b) return true
+  if (Boolean(a.canvas) !== Boolean(b.canvas)) return false
+  if (a.canvas && b.canvas) {
+    const ac = canvasBounds(a.canvas), bc = canvasBounds(b.canvas)
+    if (ac.x !== bc.x || ac.y !== bc.y || ac.width !== bc.width || ac.height !== bc.height) return false
+  }
   if (a.objects.length !== b.objects.length || a.grid.size !== b.grid.size || a.grid.visible !== b.grid.visible || a.grid.snap !== b.grid.snap ||
     (a.grid.objectSnap ?? false) !== (b.grid.objectSnap ?? false) || (a.grid.snapTolerance ?? 6) !== (b.grid.snapTolerance ?? 6)) return false
+  if (a.objects === b.objects) return true
   for (let index = 0; index < a.objects.length; index++) {
     const left = a.objects[index], right = b.objects[index]
+    if (left === right) continue
     for (const key of ['id', 'type', 'x', 'y', 'width', 'height', 'rotation', 'fill', 'stroke', 'strokeWidth', 'groupId', 'text', 'fontFamily', 'fontSize', 'fontWeight', 'textScaleX', 'textScaleY', 'src', 'closed'] as const) {
       if (left[key] !== right[key]) return false
     }
+    if (left.points === right.points) continue
     if (left.points?.length !== right.points?.length) return false
     if (left.points && right.points) {
       for (let pointIndex = 0; pointIndex < left.points.length; pointIndex++) {
         const l = left.points[pointIndex], r = right.points[pointIndex]
+        if (l === r) continue
         if (l.x !== r.x || l.y !== r.y || l.in?.x !== r.in?.x || l.in?.y !== r.in?.y || l.out?.x !== r.out?.x || l.out?.y !== r.out?.y) return false
       }
     }
@@ -188,19 +222,27 @@ export class DrawingHistory {
   private states: DrawingDocument[]
   private cursor = 0
   private limit: number
-  constructor(initial = createDocument(), limit = 80) { this.states = [cloneDocument(initial)]; this.limit = Math.max(2, limit) }
-  get current(): DrawingDocument { return cloneDocument(this.states[this.cursor]) }
+  private immutable: boolean
+  constructor(initial = createDocument(), limit = 80, options?: { immutable?: boolean }) {
+    this.immutable = !!options?.immutable
+    this.states = [this.snapshot(initial)]
+    this.limit = Math.max(2, limit)
+  }
+  private snapshot(document: DrawingDocument): DrawingDocument {
+    return this.immutable ? document : cloneDocument(document)
+  }
+  get current(): DrawingDocument { return this.snapshot(this.states[this.cursor]) }
   get canUndo(): boolean { return this.cursor > 0 }
   get canRedo(): boolean { return this.cursor < this.states.length - 1 }
   commit(document: DrawingDocument): DrawingDocument {
     if (sameDocument(this.states[this.cursor], document)) return this.current
     this.states = this.states.slice(0, this.cursor + 1)
-    this.states.push(cloneDocument(document))
+    this.states.push(this.snapshot(document))
     if (this.states.length > this.limit) this.states.shift()
     this.cursor = this.states.length - 1
     return this.current
   }
   undo(): DrawingDocument { if (this.canUndo) this.cursor--; return this.current }
   redo(): DrawingDocument { if (this.canRedo) this.cursor++; return this.current }
-  reset(document = createDocument()): DrawingDocument { this.states = [cloneDocument(document)]; this.cursor = 0; return this.current }
+  reset(document = createDocument()): DrawingDocument { this.states = [this.snapshot(document)]; this.cursor = 0; return this.current }
 }

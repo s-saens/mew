@@ -170,6 +170,197 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await image.getAttribute('src'), '/original.png', 'a late upload cannot replace an image in the next file with the same stable API')
       await page.getByRole('button', { name: 'Switch file', exact: true }).click()
       assert.equal(await image.getAttribute('src'), '/original.png', 'the stale upload also leaves the original file unchanged')
+
+      hold = false
+      await openDrawing()
+      const handleCursor = (dir: string) => canvas.locator(`[data-canvas-resize="${dir}"]`).evaluate(el => (el.ownerDocument.defaultView as unknown as { getComputedStyle: (node: unknown) => { cursor: string } }).getComputedStyle(el).cursor)
+      assert.equal(await handleCursor('e'), 'ew-resize')
+      assert.equal(await handleCursor('s'), 'ns-resize')
+      assert.equal(await handleCursor('se'), 'nwse-resize')
+      assert.equal(await handleCursor('ne'), 'nesw-resize')
+
+      const samplePngPixel = (pngBuf: Buffer, side: 'left' | 'right') => page.locator('body').evaluate(async (body, args) => {
+        const doc = body.ownerDocument
+        const img = doc.createElement('img') as unknown as { src: string; decode: () => Promise<void>; naturalWidth: number; naturalHeight: number }
+        img.src = `data:image/png;base64,${args.base64}`
+        await img.decode()
+        const c = doc.createElement('canvas')
+        c.width = img.naturalWidth; c.height = img.naturalHeight
+        const ctx = c.getContext('2d')!
+        ctx.drawImage(img as never, 0, 0)
+        const px = args.side === 'right' ? c.width - 4 : 4
+        return [...ctx.getImageData(px, Math.floor(c.height / 2), 1, 1).data]
+      }, { base64: pngBuf.toString('base64'), side })
+
+      const readCanvasBounds = () => bounds.evaluate(element => Object.fromEntries(['x', 'y', 'width', 'height'].map(key => [key, Number(element.getAttribute(key))])))
+      const cropBox = await bounds.boundingBox(); assert.ok(cropBox)
+      const eastHandle = await canvas.locator('[data-canvas-resize="e"]').boundingBox(); assert.ok(eastHandle)
+      const dragStartX = eastHandle.x + eastHandle.width / 2
+      const dragStartY = eastHandle.y + eastHandle.height / 2
+      await page.mouse.move(dragStartX, dragStartY)
+      await page.mouse.down()
+      await page.mouse.move(dragStartX - cropBox.width / 2, dragStartY, { steps: 6 })
+      await drawing.locator('.drawing-canvas-size-tip').waitFor()
+      await page.mouse.up()
+
+      const cropped = await readCanvasBounds()
+      assert.equal(cropped.x, -120, 'dragging the right border keeps the left edge anchored')
+      assert.equal(cropped.y, -80)
+      assert.equal(cropped.height, 160)
+      assert.ok(cropped.width >= 100 && cropped.width <= 130, `expected cropped width near 120, got ${cropped.width}`)
+
+      await canvas.press('Control+z')
+      assert.deepEqual(await readCanvasBounds(), { x: -120, y: -80, width: 240, height: 160 }, 'undo restores uncropped canvas')
+      await canvas.press('Control+Shift+z')
+      assert.deepEqual(await readCanvasBounds(), cropped, 'redo re-applies canvas crop')
+
+      const uploadsBeforeCrop = uploads.length
+      await drawing.getByRole('button', { name: '저장', exact: true }).click()
+      await drawing.waitFor({ state: 'detached' })
+      await closePreview()
+      assert.equal(uploads.length, uploadsBeforeCrop + 1)
+      const croppedPng = uploads[uploads.length - 1]
+      assert.equal(croppedPng.readUInt32BE(16), cropped.width * 2, 'exported PNG width matches cropped canvas width at scale 2')
+      assert.equal(croppedPng.readUInt32BE(20), 320, 'exported PNG height matches cropped canvas height at scale 2')
+      const rightEdgePixel = await samplePngPixel(croppedPng, 'right')
+      assert.ok(rightEdgePixel[0] > 200 && rightEdgePixel[1] < 100 && rightEdgePixel[2] < 100, `expected cropped image to contain only left red half, got rgba(${rightEdgePixel.join(',')})`)
+
+      await page.getByRole('button', { name: 'Reset', exact: true }).click()
+      await openDrawing()
+      const westBox = await bounds.boundingBox(); assert.ok(westBox)
+      const westHandle = await canvas.locator('[data-canvas-resize="w"]').boundingBox(); assert.ok(westHandle)
+      const westStartX = westHandle.x + westHandle.width / 2
+      const westStartY = westHandle.y + westHandle.height / 2
+      await page.mouse.move(westStartX, westStartY)
+      await page.mouse.down()
+      await page.mouse.move(westStartX + westBox.width / 2, westStartY, { steps: 6 })
+      await page.mouse.up()
+      const westCropped = await readCanvasBounds()
+      assert.equal(westCropped.x + westCropped.width, 120, 'dragging the left border keeps the right edge anchored at 120')
+      assert.ok(westCropped.x >= -10 && westCropped.x <= 15, `expected left edge shifted near 0, got ${westCropped.x}`)
+      await drawing.getByRole('button', { name: '저장', exact: true }).click()
+      await drawing.waitFor({ state: 'detached' })
+      await closePreview()
+      const blueCropPng = uploads[uploads.length - 1]
+      assert.equal(blueCropPng.readUInt32BE(16), westCropped.width * 2)
+      assert.equal(blueCropPng.readUInt32BE(20), 320)
+      const leftEdgePixel = await samplePngPixel(blueCropPng, 'left')
+      assert.ok(leftEdgePixel[2] > 200 && leftEdgePixel[0] < 80, `expected west-cropped image to contain only right blue half, got rgba(${leftEdgePixel.join(',')})`)
+
+      if (width === 390) {
+        await page.getByRole('button', { name: 'Reset', exact: true }).click()
+        await openDrawing()
+        const readView = () => canvas.locator(':scope > g').first().evaluate(el => {
+          const match = (el.getAttribute('transform') ?? '').match(/translate\(([-\d.]+)\s+([-\d.]+)\)\s+scale\(([-\d.]+)\)/)
+          if (!match) throw new Error(`unexpected world transform: ${el.getAttribute('transform')}`)
+          return { x: Number(match[1]), y: Number(match[2]), zoom: Number(match[3]) }
+        })
+        const imageObject = canvas.locator('[data-drawing-object]').first()
+        const initialObjectTransform = await imageObject.getAttribute('transform')
+        const initialView = await readView()
+        const stageBox = await bounds.boundingBox()
+        assert.ok(stageBox)
+        const cx = stageBox.x + stageBox.width / 2
+        const cy = stageBox.y + stageBox.height / 2
+        const session = await page.context().newCDPSession(page)
+        try {
+          // 1. Staggered 2-finger pan directly on top of the image: finger 1 lands & nudges slightly before finger 2.
+          await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx - 35, y: cy - 10, id: 1 }] })
+          await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: cx - 32, y: cy - 8, id: 1 }] })
+          await page.waitForTimeout(25)
+          await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx - 32, y: cy - 8, id: 1 }, { x: cx + 35, y: cy + 10, id: 2 }] })
+          for (let step = 1; step <= 8; step++) {
+            const dx = (40 * step) / 8
+            const dy = (55 * step) / 8
+            await session.send('Input.dispatchTouchEvent', {
+              type: 'touchMove',
+              touchPoints: [
+                { x: cx - 32 + dx, y: cy - 8 + dy, id: 1 },
+                { x: cx + 35 + dx, y: cy + 10 + dy, id: 2 },
+              ],
+            })
+          }
+          // Lift finger 2 first, then pan slightly with remaining finger 1 before lifting (smooth handoff, no teleport).
+          await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ x: cx + 35 + 40, y: cy + 10 + 55, id: 2 }] })
+          for (let step = 1; step <= 3; step++) {
+            await session.send('Input.dispatchTouchEvent', {
+              type: 'touchMove',
+              touchPoints: [{ x: cx - 32 + 40 + (15 * step) / 3, y: cy - 8 + 55 - (10 * step) / 3, id: 1 }],
+            })
+          }
+          await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+          await page.waitForTimeout(30)
+
+          const afterPan = await readView()
+          assert.equal(await canvas.locator('[data-resize-handle]').count(), 0, 'two-finger pan on image does not leave image selected')
+          assert.equal(await imageObject.getAttribute('transform'), initialObjectTransform, 'two-finger pan does not move the image in world space')
+          assert.ok(Math.abs(afterPan.zoom - initialView.zoom) < 0.02, `parallel two-finger pan keeps zoom stable: ${initialView.zoom} -> ${afterPan.zoom}`)
+          assert.ok(Math.abs((afterPan.x - initialView.x) - 55) < 5, `expected viewport x delta near +55, got ${afterPan.x - initialView.x}`)
+          assert.ok(Math.abs((afterPan.y - initialView.y) - 45) < 5, `expected viewport y delta near +45, got ${afterPan.y - initialView.y}`)
+
+          // 2. Two-finger pinch zoom with an unrelated 3rd finger touch that must not break the active pinch.
+          const canvasBox = await canvas.boundingBox()
+          assert.ok(canvasBox)
+          const midX = canvasBox.x + canvasBox.width / 2
+          const midY = canvasBox.y + canvasBox.height / 2
+          const beforePinch = await readView()
+          const anchorWorldX = (midX - canvasBox.x - beforePinch.x) / beforePinch.zoom
+          const anchorWorldY = (midY - canvasBox.y - beforePinch.y) / beforePinch.zoom
+
+          await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: midX - 30, y: midY, id: 10 }] })
+          await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: midX - 30, y: midY, id: 10 }, { x: midX + 30, y: midY, id: 11 }] })
+          for (let step = 1; step <= 6; step++) {
+            const half = 30 + (30 * step) / 6
+            await session.send('Input.dispatchTouchEvent', {
+              type: 'touchMove',
+              touchPoints: [
+                { x: midX - half, y: midY, id: 10 },
+                { x: midX + half, y: midY, id: 11 },
+              ],
+            })
+          }
+          // Unrelated 3rd finger touches down, moves, and lifts during pinch.
+          await session.send('Input.dispatchTouchEvent', {
+            type: 'touchStart',
+            touchPoints: [
+              { x: midX - 60, y: midY, id: 10 },
+              { x: midX + 60, y: midY, id: 11 },
+              { x: midX, y: midY + 90, id: 12 },
+            ],
+          })
+          await session.send('Input.dispatchTouchEvent', {
+            type: 'touchMove',
+            touchPoints: [
+              { x: midX - 60, y: midY, id: 10 },
+              { x: midX + 60, y: midY, id: 11 },
+              { x: midX + 20, y: midY + 110, id: 12 },
+            ],
+          })
+          await session.send('Input.dispatchTouchEvent', {
+            type: 'touchEnd',
+            touchPoints: [{ x: midX + 20, y: midY + 110, id: 12 }],
+          })
+          await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ x: midX + 60, y: midY, id: 11 }] })
+          await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+          await page.waitForTimeout(30)
+
+          const afterPinch = await readView()
+          const expectedZoom = beforePinch.zoom * 2
+          assert.ok(Math.abs(afterPinch.zoom - expectedZoom) < 0.05 * expectedZoom, `expected 2x pinch zoom (${expectedZoom}), got ${afterPinch.zoom}`)
+          const anchoredScreenX = canvasBox.x + afterPinch.x + anchorWorldX * afterPinch.zoom
+          const anchoredScreenY = canvasBox.y + afterPinch.y + anchorWorldY * afterPinch.zoom
+          assert.ok(Math.abs(anchoredScreenX - midX) < 4, `pinch midpoint x drifted: ${anchoredScreenX} vs ${midX}`)
+          assert.ok(Math.abs(anchoredScreenY - midY) < 4, `pinch midpoint y drifted: ${anchoredScreenY} vs ${midY}`)
+          assert.equal(await canvas.locator('[data-drawing-object]').count(), 1)
+          assert.equal(await canvas.locator('[data-resize-handle]').count(), 0)
+        } finally {
+          await session.detach()
+        }
+        await drawing.getByRole('button', { name: '닫기', exact: true }).click()
+        await drawing.waitFor({ state: 'detached' })
+        await closePreview()
+      }
+
       assert.deepEqual(drawingRequests, [], 'document attachment editing never uses agent drawing history')
       assert.deepEqual(errors, [])
     } catch (error) {

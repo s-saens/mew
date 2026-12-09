@@ -40,7 +40,7 @@ function nearest(value: number, targets: readonly SnapTarget[], threshold: numbe
   return result && Math.abs(result.value - value) <= threshold ? result : undefined
 }
 
-const gridValue = (value: number, grid: DrawingGrid) => grid.snap && Number.isFinite(grid.size) && grid.size > 0 ? Math.round(value / grid.size) * grid.size : value
+const gridValue = (value: number, grid: DrawingGrid) => grid.snap && Number.isFinite(grid.size) && grid.size > 0 ? Math.round(value / grid.size) * grid.size + 0 : value
 
 export function snapDrawingPoint(point: Point, grid: DrawingGrid, zoom = 1, targets?: SnapTargets): PointSnapResult {
   const result = { x: gridValue(point.x, grid), y: gridValue(point.y, grid) }

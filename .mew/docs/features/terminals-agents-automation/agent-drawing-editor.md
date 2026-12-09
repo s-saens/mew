@@ -26,6 +26,8 @@ Both entry points use `DeferredDrawingEditor` with a local error boundary around
 
 Draw while panning the workspace without setting a canvas width or height in advance. The origin `(0, 0)` is marked with a crosshair and axes. Positive X points right and positive Y points down, with units in workspace-coordinate px. Zooming the view does not change these coordinate values.
 
+When editing a finite canvas (such as an opened image or bounded drawing), hovering the canvas border edges or corners switches to resize cursors (`ew-resize`, `ns-resize`, `nwse-resize`, `nesw-resize`) and highlights the active edge. Dragging any edge or corner resizes the canvas interactively while keeping the opposite edge/corner and all objects stationary in world space (holding `Shift` on a corner preserves aspect ratio; holding `Alt` bypasses object edge snapping). Shrinking the canvas smaller than underlying images or objects crops overflowing content live on screen via clipping and exports only the active canvas bounds in SVG and PNG output. Canvas resizes support single-step Undo/Redo.
+
 **Go to Origin** or `0` centers the origin on the screen at the current zoom level. `Ctrl/Cmd+0` returns to a centered origin at 100%. `1` fits all objects in the view, and `2` fits the selected objects. The zoom range is 5–1600%. The wheel pans the view, and `Ctrl/Cmd/Alt+휠` zooms around the pointer. The pan tool, Space+drag, middle-button drag, two-finger panning, and pinching are also supported.
 
 The canvas background is transparent and shows the surrounding theme surface. New strokes use the theme's foreground color captured when the board opens; saved colors remain explicit. Saved SVGs and PNGs retain transparency and exclude the grid, origin, guides, and selection indicators.

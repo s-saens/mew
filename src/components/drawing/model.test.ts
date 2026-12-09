@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { DrawingHistory, cloneDocument, createDocument, createObject, expandSelection, normalizeDocument, reorderObjects } from './model.ts'
-import { hitTestObject, normalizePathObject, objectBounds, objectCenter, objectLocalToWorld, objectWorldToLocal, pathData, resizeObjectFromHandle, resizeSelection, rotateSelection, screenToWorld, selectionBounds, snapPoint, translateSelection, worldToScreen } from './geometry.ts'
+import { DrawingHistory, canvasBounds, cloneDocument, createDocument, createObject, expandSelection, normalizeDocument, reorderObjects, sameDocument } from './model.ts'
+import { MIN_CANVAS_SIZE, hitTestObject, normalizePathObject, objectBounds, objectCenter, objectLocalToWorld, objectWorldToLocal, pathData, resizeCanvasBounds, resizeObjectFromHandle, resizeSelection, rotateSelection, screenToWorld, selectionBounds, snapPoint, translateSelection, worldToScreen } from './geometry.ts'
 import { drawingExportBounds, parseSvgDocument, serializeSvg } from './svg.ts'
 
 function near(actual: number, expected: number, epsilon = 1e-7) { assert.ok(Math.abs(actual - expected) < epsilon, `${actual} should be near ${expected}`) }
@@ -316,3 +316,66 @@ test('path bounds reuse local extrema on translations and invalidate immutable g
   const openBounds = objectBounds(closed), closedBounds = objectBounds({ ...closed, closed: true })
   assert.ok(closedBounds.width > openBounds.width)
 })
+
+test('immutable history preserves structural sharing and sameDocument detects changes without stringifying', () => {
+  const image = createObject('image', { src: 'data:image/png;base64,aGVsbG8=', width: 400, height: 300 })
+  const initial = { ...createDocument(), objects: [image] }
+  const history = new DrawingHistory(initial, 80, { immutable: true })
+  const stroke = createObject('path', { points: [{ x: 0, y: 0 }, { x: 40, y: 20 }] })
+  const next = { ...initial, objects: [...initial.objects, stroke] }
+  assert.equal(sameDocument(initial, { ...initial, objects: [image] }), true)
+  assert.equal(sameDocument(initial, next), false)
+  const committed = history.commit(next)
+  assert.equal(committed.objects[0], image, 'unchanged image object keeps reference identity')
+  assert.equal(history.undo().objects[0], image)
+  assert.equal(history.redo().objects[0], image)
+  assert.equal(sameDocument(committed, history.current), true)
+  const svgWithoutMeta = serializeSvg(committed, { includeMetadata: false })
+  assert.equal(svgWithoutMeta.includes('<metadata'), false)
+  assert.ok(svgWithoutMeta.includes('<image href="data:image/png;base64,aGVsbG8="'))
+})
+
+test('canvasBounds and resizeCanvasBounds anchor opposite edges, clamp min size, and support aspect lock', () => {
+  const initial = canvasBounds({ width: 240, height: 160 })
+  assert.deepEqual(initial, { x: -120, y: -80, width: 240, height: 160 })
+
+  const cropRight = resizeCanvasBounds(initial, 'e', { x: 0, y: 12 })
+  assert.deepEqual(cropRight, { x: -120, y: -80, width: 120, height: 160 })
+
+  const cropLeft = resizeCanvasBounds(initial, 'w', { x: 20, y: 0 })
+  assert.deepEqual(cropLeft, { x: 20, y: -80, width: 100, height: 160 })
+
+  const cropTop = resizeCanvasBounds(initial, 'n', { x: 50, y: -10 })
+  assert.deepEqual(cropTop, { x: -120, y: -10, width: 240, height: 90 })
+
+  const cropBottom = resizeCanvasBounds(initial, 's', { x: 0, y: 20 })
+  assert.deepEqual(cropBottom, { x: -120, y: -80, width: 240, height: 100 })
+
+  const clampedWest = resizeCanvasBounds(initial, 'w', { x: 500, y: 0 })
+  assert.deepEqual(clampedWest, { x: 120 - MIN_CANVAS_SIZE, y: -80, width: MIN_CANVAS_SIZE, height: 160 })
+
+  const aspectCorner = resizeCanvasBounds(initial, 'nw', { x: 0, y: -20 }, { preserveAspect: true })
+  assert.equal(aspectCorner.x + aspectCorner.width, 120)
+  assert.equal(aspectCorner.y + aspectCorner.height, 80)
+  near(aspectCorner.width / aspectCorner.height, 240 / 160, 0.05)
+
+  const noNegZero = resizeCanvasBounds({ x: -100, y: -100, width: 200, height: 200 }, 'w', { x: -0, y: 0 })
+  assert.equal(Object.is(noNegZero.x, -0), false)
+})
+
+test('cropped offset canvas preserves origin in normalizeDocument, sameDocument, and SVG round-trip', () => {
+  const centered = { ...createDocument(), canvas: { width: 240, height: 160 } }
+  const explicitCentered = { ...createDocument(), canvas: { x: -120, y: -80, width: 240, height: 160 } }
+  assert.equal(sameDocument(centered, explicitCentered), true)
+
+  const cropped = { ...createDocument(), canvas: { x: -120, y: -80, width: 100, height: 120 } }
+  assert.equal(sameDocument(centered, cropped), false)
+  assert.deepEqual(normalizeDocument(cropped)!.canvas, { x: -120, y: -80, width: 100, height: 120 })
+  assert.deepEqual(drawingExportBounds(cropped), { x: -120, y: -80, width: 100, height: 120 })
+
+  const svg = serializeSvg(cropped)
+  assert.match(svg, /^<svg\b[^>]*width="100" height="120" viewBox="-120 -80 100 120"/)
+  assert.deepEqual(parseSvgDocument(svg), cropped)
+})
+
+
