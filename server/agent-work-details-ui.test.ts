@@ -23,7 +23,7 @@ message('user',prefix+' question '+i),{type:'turn_start'},
 {type:'update',update:{sessionUpdate:'agent_thought_chunk',content:{type:'text',text:prefix+' reasoning '+i}}},
 {type:'update',update:{sessionUpdate:'tool_call',toolCallId:prefix+'-tool-'+i,title:prefix+' inspect file '+i,status:'completed'}},
 message('agent',prefix+' answer '+i),{type:'turn_end',stopReason:'end_turn',durationMs:1200}
-]).flat();
+]).flat().slice(0,prefix==='Running'?-1:undefined);
 const generations=new Map();
 function makePage(generation,prefix,request={}){const events=records(prefix);generations.set(generation,events);const index=new HistoryIndex(generation);events.forEach(event=>index.push(event));const page=index.page(events,'conversation',{turns:3,...request});return {...page,events:compactHistoryWork(page.events)}}
 const meta={type:'meta',meta:{sessionId:'conversation',startedAt:new Date().toISOString(),turns:6,busy:false,queued:[],usage:null,canLoad:true,canList:true}};
@@ -201,6 +201,20 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
       await page.evaluate('[...window.pendingDetails.keys()].forEach(window.finishDetail)')
       await page.waitForFunction('window.pendingDetails.size===0')
       assert.equal(await page.getByText('Stale reasoning 5', { exact: true }).count(), 0)
+
+      // Expansion state carries over by bubble key, and expanded details would hydrate on their own.
+      const expandedDetails = page.locator('[data-agent-work-details] button[aria-label="작업 상세"][aria-expanded="true"]')
+      while (await expandedDetails.count()) await expandedDetails.first().click()
+      await page.evaluate("window.replaceGeneration('running-generation','Running',{turns:6});window.emitBusy(true)")
+      const runningTurn = turns.last()
+      await page.getByText('Running question 5', { exact: true }).waitFor()
+      const runningToggle = runningTurn.locator('[data-agent-turn-header] button[aria-expanded]')
+      if (await runningToggle.getAttribute('aria-expanded') !== 'true') await runningToggle.click()
+      const runningDetails = runningTurn.getByRole('button', { name: '작업 상세', exact: true })
+      await page.waitForFunction('[...window.pendingDetails.keys()].forEach(window.finishDetail), !!document.querySelector("[data-agent-work-live]")')
+      await runningTurn.locator('[data-agent-work-live]').getByText('Running inspect file 5').waitFor()
+      assert.equal(await runningDetails.getAttribute('aria-expanded'), 'false', 'a running answer shows its work feed without expanding details')
+
       assert.deepEqual(errors, [])
       t.diagnostic(`${width}px ${dark ? 'dark' : 'light'}: StrictMode lifecycle, deferred loading, retry, concurrency, same-frame errors, live tool updates, stale generation and hidden-document pause checked`)
       await page.close()

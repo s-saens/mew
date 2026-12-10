@@ -111,6 +111,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
       await turnButton.click()
       await waiting.waitFor()
       assert.equal(await turnButton.getAttribute('aria-expanded'), 'true', 'expanded empty replies retain their dots')
+      assert.equal(await page.locator('[data-agent-turn-header] [data-agent-reply-pending]:visible').count(), 1, 'expanded replies show their dots in the header bar')
       assert.equal(await waiting.locator('.mew-loading-dot').count(), 3)
 
       await emit(page, "window.socket.emit(window.reply('The new answer'))")

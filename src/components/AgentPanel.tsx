@@ -5181,6 +5181,7 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
             className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-2.5 text-left text-ink-secondary focus-visible:outline-2 focus-visible:outline-ink">
             <span className={`size-1.25 shrink-0 rounded-full ${BUBBLE_DOT[state]}`} title={BUBBLE_LABEL[state]} aria-label={BUBBLE_LABEL[state]} />
             {durationMs != null && <span data-agent-duration className="min-w-0 truncate text-[11px] leading-4 tabular-nums text-ink-muted">{formatDuration(durationMs)}</span>}
+            {waitingForReply && <AgentReplyPending label={t('common.loading')} active={loadingActive} />}
             {timestamp != null && <span data-agent-timestamp className="ml-auto min-w-0 truncate text-[11px] leading-4 tabular-nums text-ink-muted">{formatTurnTimestamp(timestamp)}</span>}
           </button>
           {actions}
@@ -5197,8 +5198,7 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
           </button>
         </div>}
         {open && (
-          <div className="space-y-2 px-3 py-2">
-            {waitingForReply && <AgentReplyPending label={t('common.loading')} active={loadingActive} />}
+          <div className="space-y-2 px-3 py-2 empty:hidden">
             {details.length === 0 && item.plan && item.plan.length > 0 && workDetailsNode}
             {item.children.map((child) => {
               if (details.includes(child)) return child === details[0] ? workDetailsNode : null

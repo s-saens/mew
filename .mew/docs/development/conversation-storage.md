@@ -92,7 +92,7 @@ The browser expands each run into lightweight markers matching its original sequ
 
 **Prefetch and visibility.** 200ms after first display, prefetch up to 2,048 events for the latest 3 answers in the visible tab into memory. Run at most 2 requests concurrently; pending requests for expanded details take priority. Stop new requests in inactive tabs or hidden browsers and resume when visible. Receive/cache in-flight responses.
 
-Background responses alone do not assemble or render collapsed details. Once all details for an expanded turn arrive, fill only its markers and reassemble once.
+Background responses alone do not assemble or render collapsed details, except for an expanded answer that has not finished: its details are retrieved and filled immediately, because its compact live feed renders them. Once all details for an expanded turn arrive, fill only its markers and reassemble once.
 
 **Retrieval.** Use `{type:'history_details',requestId,generation,start,end}` on the existing authenticated tab WS, checking the current generation and valid range.
 

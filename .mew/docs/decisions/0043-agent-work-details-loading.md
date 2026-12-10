@@ -2,7 +2,7 @@
 title: "Displaying Agent Conversations First and Deferring Work Detail Retrieval"
 description: "Display questions and answers from the most recent 3 turns first, and separate thinking and tool calls using markers that preserve sequence positions, bounded background retrieval, and retrieval on expansion. Defines projection before IPC, retrieval from memory, compatibility with older supervisors, and the boundaries of verification and production application."
 created: 2026-10-22
-updated: 2026-10-22
+updated: 2026-12-10
 ---
 
 ## Status
@@ -22,6 +22,8 @@ A new view starts with the most recent 3 turns and reads earlier segments on scr
 After the initial display, prefetch details for visible tabs with bounded concurrency, prioritizing expanded turns. Keep background results in memory and fill the corresponding markers on expansion. Retrieval checks the current generation within the existing authenticated tab WS and supervisor IPC, with limits on segments, bytes, and time, plus retries. Connection or generation replacement invalidates stale retrievals.
 
 The supervisor converts segments in memory to display form and removes original tool results before IPC transmission. Older supervisors retain the existing path. Preserve SQLite and ACP originals and execution context; do not add a separate DB schema or raw tool result retrieval API. [Conversation Storage](../development/conversation-storage.md#lazy-loading-of-collapsed-work-details) owns the specific contract and figures.
+
+On 2026-12-10, an expanded answer that has not finished was exempted from waiting for detail expansion: it fills its markers immediately so the compact live feed can render.
 
 ## Rationale and Impact
 

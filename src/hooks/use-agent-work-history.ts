@@ -66,7 +66,9 @@ export function useAgentWorkHistory({ history, socket, items, expanded, enabled,
     if (!generation) return
     if (generationRef.current !== generation) reset(generation)
     const opened = setTimeout(() => {
-      for (const item of items) if (item.kind === 'turn' && expanded.has(`${item.key}:details`) && !errors[item.key]) load(item)
+      // An open unfinished answer shows its work feed without expanding details, so it hydrates too.
+      for (const item of items) if (item.kind === 'turn' && !errors[item.key]
+        && (expanded.has(`${item.key}:details`) || (!item.done && expanded.has(item.key)))) load(item)
     }, 0)
     // Give the first conversation paint and input a head start. Hidden tabs do not prefetch.
     const timer = setTimeout(() => {
