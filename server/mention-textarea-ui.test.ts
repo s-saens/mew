@@ -17,7 +17,7 @@ function Fixture(){const [value,setValue]=useState('');return <>
 <div data-parent-scroll style={{position:'fixed',top:80,left:16,right:16,height:'calc(100vh - 96px)',overflowY:'auto'}}>
 <div style={{height:1200,paddingTop:200}}>
 <section data-clipped-panel style={{height:200,display:'flex',flexDirection:'column',justifyContent:'flex-end',overflow:'hidden',position:'relative',background:'var(--color-surface-deep)',border:'1px solid var(--color-edge)'}}>
-<div data-input-shell style={{height:72,display:'flex',flexShrink:0}}><MentionTextarea value={value} onChange={setValue} options={options} maxResults={Infinity} submitHint="멘션 테스트 입력" style={{height:'100%'}} className="block h-full w-full resize-none rounded bg-surface px-2 py-1.5 text-sm text-ink outline-none"/></div>
+<div data-input-shell style={{height:72,display:'flex',flexShrink:0}}><MentionTextarea value={value} onChange={setValue} options={options} triggers={[{trigger:'/',options:['chinese-technical-docs','compact-docs','english-technical-docs','japanese-technical-docs','korean-technical-docs','commit'].map(name=>({id:name,label:name,insert:'/'+name}))}]} maxResults={Infinity} submitHint="멘션 테스트 입력" style={{height:'100%'}} className="block h-full w-full resize-none rounded bg-surface px-2 py-1.5 text-sm text-ink outline-none"/></div>
 </section></div></div></>}
 createRoot(document.getElementById('root')).render(<Fixture/>);`
   const candidates = [source]
@@ -49,6 +49,12 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
         await input.waitFor()
         await outer.evaluate(el => { el.scrollTop = 120 })
         const initialParentScroll = await outer.evaluate(el => el.scrollTop)
+        await input.fill('/DoCs')
+        assert.equal(await page.getByRole('button', { name: /technical-docs|compact-docs/ }).count(), 5)
+        await page.getByRole('button', { name: 'compact-docs', exact: true }).click()
+        assert.equal(await input.inputValue(), '/compact-docs ')
+        await input.fill('@01')
+        assert.equal(await page.getByRole('button', { name: '문서 01 Documents/reference-01.md', exact: true }).count(), 0, '@ mentions retain prefix matching')
         await input.fill('@')
         const first = page.getByRole('button', { name: '문서 01 Documents/reference-01.md', exact: true })
         const last = page.getByRole('button', { name: '문서 30 Documents/reference-30.md', exact: true })

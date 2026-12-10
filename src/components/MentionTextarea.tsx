@@ -135,9 +135,11 @@ export function MentionTextarea({
     if (!mention) return []
     const activeOptions = optionSets.find((set) => set.trigger === mention.trigger)?.options ?? []
     return activeOptions
-      .filter((option) => prefixMatch(mention.query, option.label))
+      .filter((option) => mention.trigger === '/'
+        ? option.label.toLowerCase().includes(mention.query.toLowerCase())
+        : prefixMatch(mention.query, option.label))
       .sort((a, b) => {
-        // 인라인 자동완성은 입력으로 시작하는 후보만 보인다. 유형 우선순위가 있는 @ 목록은
+        // 유형 우선순위가 있는 @ 목록은
         // 프로젝트 → 폴더 → 파일을 유지하고, 같은 종류 및 일반 멘션은 가나다순으로 정렬한다.
         if (a.sortPriority !== undefined || b.sortPriority !== undefined) {
           const aPriority = a.sortPriority ?? Number.MAX_SAFE_INTEGER

@@ -36,7 +36,7 @@ Common settings are shared by accounts using the server OS user. The API require
 
 ## Applying the current inventory
 
-`server/skills.ts` uses the library resolver for suggestions and selected skills. Documentation routing receives only enabled resolved entrypoints and preserves project language requirements. The optional commit workflow uses the enabled resolved commit source; disabling it leaves the built-in Git plan format and execution validation available without applying the disabled workflow.
+The composer `/` menu matches enabled skill names case-insensitively anywhere in the name. `@` mentions retain prefix matching. `server/skills.ts` uses the library resolver for suggestions and selected skills. Documentation routing receives only enabled resolved entrypoints and preserves project language requirements. The optional commit workflow uses the enabled resolved commit source; disabling it leaves the built-in Git plan format and execution validation available without applying the disabled workflow.
 
 Mew supplies the current active skill catalog and selection policy at each ACP prompt, including queued requests when they execute. The policy remains independent of the automatic project-document guidance setting. Disabled skills and unimported external candidates are not eligible for automatic selection. A parent documentation workflow can read its packaged dependencies for its requested task without exposing them as independent general writing instructions.
 

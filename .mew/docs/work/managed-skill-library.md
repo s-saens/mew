@@ -24,3 +24,7 @@ Replace scattered native source rows with one effective skill per name, common/p
 ## Application limits
 
 No deployment, launcher execution, or application server start/stop/restart was performed. The build updates local frontend assets, but running server code requires the user's normal restart operation. No live provider conversation or native subagent was used to establish provider behavior; Codex configuration parsing and fake ACP requests are local evidence only. Other adapters receive the catalog as guidance without verified native suppression. Existing conversation text, old unversioned persisted selection hints, and external CLI behavior remain outside retroactive library changes.
+
+## Composer skill search update
+
+The `/` skill menu now matches a case-insensitive substring of the skill name; `@` mentions keep prefix matching. The desktop and mobile Chromium fixture verified five `docs` matches, selection, and the existing mention behavior. The app type check passed; targeted lint reported warnings without errors. The documentation check passed all 820 descriptions but reported 36 existing missing links. No build, deployment, or server restart was performed.
