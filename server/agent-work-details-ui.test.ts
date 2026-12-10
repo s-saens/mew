@@ -59,8 +59,9 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
-  const content = await fs.readFile(`${root}/src/components/AgentPanel.tsx`, 'utf8')
+  const content = (await Promise.all(['src/components/AgentPanel.tsx', 'src/components/agent-work-details.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
+    + await fs.readFile(`${root}/src/components/agent-work-details.css`, 'utf8')
     + await fs.readFile(`${root}/packages/ui/src/loading-indicator.css`, 'utf8')
   const browser = await connectTestBrowser()
   try {

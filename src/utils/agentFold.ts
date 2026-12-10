@@ -1,8 +1,9 @@
 import type { HistoryPage, HistoryPosition, HistoryPreview } from '../../shared/agent-history.ts'
 import type { AgentAttachmentRef } from '../../shared/agent-attachment.ts'
+import type { AgentBackgroundTask } from '../../shared/agent-background-task.ts'
 import { agentReplyExcerpt, type AgentReplyReference } from '../../shared/agent-reply.ts'
 import type { AgentConnectionReady, AgentConnectionPong } from '../../shared/agent-connection.ts'
-import { isMcpStartupEvent } from '../../shared/agent-display.ts'
+import { extractToolDisplay, isMcpStartupEvent, normalizeToolTitle, type ToolDisplayMeta } from '../../shared/agent-display.ts'
 import { restoreUserPrompt } from '../../shared/agent-user-message.ts'
 import { uiText, getUiLocale } from '@mew/ui/i18n-core'
 // 에이전트 창이 받은 이벤트 흐름을 화면 항목으로 접는다. 그리는 쪽은 components/AgentPanel.tsx.
@@ -53,6 +54,7 @@ export type SessionMeta = {
   canLoad: boolean
   canList: boolean
   mcpServers?: string[]
+  backgroundTasks?: AgentBackgroundTask[]
 }
 
 export type SessionInfo = import('../../shared/agent-session-search').SessionSearchResult
@@ -75,6 +77,12 @@ export type AgentAuthState = {
 
 export type AgentAuthUrl = { id: string; url: string; message: string }
 
+export type PlanEntry = {
+  content: string
+  status: 'pending' | 'in_progress' | 'completed'
+  priority?: string
+}
+
 export type SessionUpdate =
   | {
     sessionUpdate: 'user_message_chunk' | 'agent_message_chunk' | 'agent_thought_chunk'
@@ -82,10 +90,11 @@ export type SessionUpdate =
     messageId?: string
     content: { type: string; text?: string }
   }
-  | { sessionUpdate: 'tool_call'; toolCallId: string; title: string; status?: string; kind?: string }
-  | { sessionUpdate: 'tool_call_update'; toolCallId: string; title?: string | null; status?: string | null }
-  // 그리지 않는 나머지(plan·available_commands_update·current_mode_update 등)는 아래 분기에서 그냥 흘려보낸다
-  | { sessionUpdate: 'plan' | 'available_commands_update' | 'current_mode_update' }
+  | { sessionUpdate: 'tool_call'; toolCallId: string; title: string; status?: string; kind?: string; display?: ToolDisplayMeta }
+  | { sessionUpdate: 'tool_call_update'; toolCallId: string; title?: string | null; status?: string | null; kind?: string | null; display?: ToolDisplayMeta }
+  | { sessionUpdate: 'plan'; entries?: PlanEntry[] }
+  // 그리지 않는 나머지(available_commands_update·current_mode_update 등)는 아래 분기에서 그냥 흘려보낸다
+  | { sessionUpdate: 'available_commands_update' | 'current_mode_update' }
 
 export type AgentEvent =
   | { type: 'work_pending'; count: number }
@@ -100,9 +109,9 @@ export type AgentEvent =
   | { type: 'user_attachments'; attachments: AgentAttachmentRef[] }
   | { type: 'permission'; id: string; toolCall: { title?: string | null }; options: PermissionOption[] }
   | { type: 'permission_done'; id: string }
-  // startedAt·durationMs — 서버(agentAcp.ts)가 턴 시작·끝에 새겨 보낸다. 옛 서버 이벤트에는 없을 수 있다
+  // startedAt·endedAt·durationMs — 서버(agentAcp.ts)가 턴 시작·끝에 새겨 보낸다. 옛 서버 이벤트에는 없을 수 있다
   | { type: 'turn_start'; startedAt?: number; bubbleId?: string }
-  | { type: 'turn_end'; stopReason: string; durationMs?: number }
+  | { type: 'turn_end'; stopReason: string; durationMs?: number; endedAt?: number }
   | { type: 'error'; message: string; accessIssue?: AccessIssue }
   | AgentConnectionReady
   | AgentConnectionPong
@@ -120,7 +129,13 @@ export type AgentEvent =
   // 재접속했을 때 지나간 대화를 한 덩어리로 받는다 — 창은 그린 대화를 이걸로 통째로 갈아끼운다
   | { type: 'replay'; events: AgentEvent[]; restored?: boolean; restoreFailure?: { sessionId: string; message: string } }
 
-export type ToolEntry = { id: string; title: string; status: string }
+export type ToolEntry = {
+  id: string
+  title: string
+  status: string
+  kind?: string
+  display?: ToolDisplayMeta
+}
 
 export type InnerItem =
   | { key: string; kind: 'deferred_work'; start: number; end: number }
@@ -133,8 +148,8 @@ export type Item =
   | { key: string; kind: 'user'; text: string; images: { path: string; mimeType: string }[]; attachments: AgentAttachmentRef[]; settings?: AgentMessageSettings; messageId?: string; bubbleId?: string; reply?: AgentReplyReference }
   // stopReason — 턴이 어떻게 끝났나('end_turn'·'cancelled'·'error' 등, ACP 값 그대로).
   // 되받은 히스토리에는 turn_end가 없어 null로 남는다
-  // startedAt(에포크 ms)·durationMs — 작업 버블의 걸린 시간 표시용. 옛 히스토리는 null이다
-  | { key: string; kind: 'turn'; children: InnerItem[]; done: boolean; stopReason: string | null; startedAt: number | null; durationMs: number | null; bubbleId?: string }
+  // startedAt·endedAt(에포크 ms)·durationMs — 작업 버블의 시각·걸린 시간 표시용. 옛 히스토리는 null이다
+  | { key: string; kind: 'turn'; children: InnerItem[]; done: boolean; stopReason: string | null; startedAt: number | null; endedAt: number | null; durationMs: number | null; bubbleId?: string; plan?: PlanEntry[] }
   | { key: string; kind: 'error'; text: string }
 
 /** 밀리초를 "15초"·"36분 32초"·"2시간 3분 4초" 꼴로 — 0인 윗 단위는 떼고, 초는 반올림한다 */
@@ -148,6 +163,13 @@ export function formatDuration(ms: number): string {
   if (minutes) parts.push(uiText("{p0}분", { p0: minutes }))
   if (seconds || parts.length === 0) parts.push(uiText("{p0}초", { p0: seconds }))
   return parts.join(' ')
+}
+
+/** 에포크 ms를 로컬 시각 기준 "YYYY.MM.DD HH:mm:ss" 꼴로 포맷한다 */
+export function formatTurnTimestamp(ms: number): string {
+  const date = new Date(ms)
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
 }
 
 /**
@@ -226,24 +248,31 @@ export function appendEventFold(previous: EventFold, events: AgentEvent[]): Even
   const ensureTurn = (eventIdx: number): TurnItem => {
     const t = currentTurn()
     if (t) return t
-    const turn: TurnItem = { key: `turn${eventIdx}`, kind: 'turn', children: [], done: false, stopReason: null, startedAt: null, durationMs: null }
+    const turn: TurnItem = { key: `turn${eventIdx}`, kind: 'turn', children: [], done: false, stopReason: null, startedAt: null, endedAt: null, durationMs: null }
     turnIdx = items.length
     pushItem(turn)
     return turn
   }
 
-  const pushTool = (id: string, title: string, status: string, eventIdx: number) => {
+  const pushTool = (id: string, title: string, status: string, eventIdx: number, kind?: string, display?: ToolDisplayMeta) => {
     const turn = ensureTurn(eventIdx)
     const kids = turn.children
     const last = kids.at(-1)
+    const entry: ToolEntry = {
+      id,
+      title,
+      status,
+      ...(kind ? { kind } : {}),
+      ...(display ? { display } : {}),
+    }
     if (toolIndex === previous.toolIndex) toolIndex = new Map(toolIndex)
     if (last && last.kind === 'tool_group') {
       toolIndex.set(id, { turn: turnIdx, child: kids.length - 1, entry: last.tools.length })
       const group = editChild(turnIdx, kids.length - 1)
-      if (group.kind === 'tool_group') group.tools.push({ id, title, status })
+      if (group.kind === 'tool_group') group.tools.push(entry)
     } else {
       toolIndex.set(id, { turn: turnIdx, child: kids.length, entry: 0 })
-      kids.push({ key: `tg${eventIdx}`, kind: 'tool_group', tools: [{ id, title, status }] })
+      kids.push({ key: `tg${eventIdx}`, kind: 'tool_group', tools: [entry] })
     }
   }
 
@@ -261,7 +290,7 @@ export function appendEventFold(previous: EventFold, events: AgentEvent[]): Even
     }
     if (event.type === 'turn_start') {
       const turn = ensureTurn(i)
-      if (event.startedAt != null) turn.startedAt = event.startedAt
+      if (typeof event.startedAt === 'number' && Number.isFinite(event.startedAt)) turn.startedAt = event.startedAt
       if (event.bubbleId) turn.bubbleId = event.bubbleId
       continue
     }
@@ -294,6 +323,8 @@ export function appendEventFold(previous: EventFold, events: AgentEvent[]): Even
         // 서버가 새긴 걸린 시간. 옛 이벤트(필드 없음)면 startedAt으로 계산하고, 그것도 없으면 null
         if (event.durationMs != null) t.durationMs = event.durationMs
         else if (t.startedAt != null) t.durationMs = Date.now() - t.startedAt
+        if (typeof event.endedAt === 'number' && Number.isFinite(event.endedAt)) t.endedAt = event.endedAt
+        else if (t.startedAt != null && t.durationMs != null) t.endedAt = t.startedAt + t.durationMs
       }
       turnIdx = -1
       continue
@@ -387,7 +418,8 @@ export function appendEventFold(previous: EventFold, events: AgentEvent[]): Even
       continue
     }
     if (update.sessionUpdate === 'tool_call') {
-      pushTool(update.toolCallId, update.title, update.status ?? 'pending', i)
+      const display = update.display ?? extractToolDisplay(update as unknown as Record<string, unknown>)
+      pushTool(update.toolCallId, normalizeToolTitle(update.title), update.status ?? 'pending', i, update.kind, display)
       continue
     }
     if (update.sessionUpdate === 'tool_call_update') {
@@ -396,8 +428,34 @@ export function appendEventFold(previous: EventFold, events: AgentEvent[]): Even
         const group = editChild(loc.turn, loc.child)
         if (group.kind === 'tool_group') {
           const entry = group.tools[loc.entry]
-          group.tools[loc.entry] = { ...entry, ...(update.title ? { title: update.title } : {}), ...(update.status ? { status: update.status } : {}) }
+          const nextDisplay = update.display ?? extractToolDisplay(update as unknown as Record<string, unknown>)
+          const mergedDisplay = nextDisplay
+            ? { ...(entry.display ?? {}), ...nextDisplay }
+            : entry.display
+          group.tools[loc.entry] = {
+            ...entry,
+            ...(update.title ? { title: normalizeToolTitle(update.title) } : {}),
+            ...(update.status ? { status: update.status } : {}),
+            ...(update.kind ? { kind: update.kind } : {}),
+            ...(mergedDisplay ? { display: mergedDisplay } : {}),
+          }
         }
+      }
+      continue
+    }
+    if (update.sessionUpdate === 'plan' && Array.isArray(update.entries)) {
+      const entries: PlanEntry[] = update.entries.slice(0, 50).flatMap(entry => {
+        if (!entry || typeof entry.content !== 'string') return []
+        const content = entry.content.replace(/\s+/g, ' ').trim()
+        if (!content) return []
+        const bounded = content.length > 200 ? `${content.slice(0, 199).trimEnd()}…` : content
+        const status = entry.status === 'completed' || entry.status === 'in_progress' || entry.status === 'pending'
+          ? entry.status : 'pending'
+        return [{ content: bounded, status, ...(typeof entry.priority === 'string' ? { priority: entry.priority } : {}) }]
+      })
+      if (entries.length > 0) {
+        const turn = ensureTurn(i)
+        turn.plan = entries
       }
     }
   }

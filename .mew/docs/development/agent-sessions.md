@@ -1,6 +1,6 @@
 ---
 title: "Agent session and communication contract"
-description: "Runtime readiness, removal and shared paths, Claude startup authentication, Antigravity quota holds, session and elapsed-time restoration, account tabs, agent-assisted setup, Git AI Commit and CLI commands in hc, memory, history previews, and MCP bindings."
+description: "Runtime readiness, removal and shared paths, Claude startup authentication, Antigravity quota holds, session and elapsed-time restoration, account tabs, agent-assisted setup, Git AI Commit and CLI commands in hc, memory, history previews, MCP bindings, and Claude background task reporting with runtime-started follow-up turns."
 updated: "2026-12-10"
 상위파일:
   - "../_docs.md"
@@ -123,6 +123,18 @@ The main messages are listed below. Complete types follow `ClientMessage` and `S
 - `GET /api/agent-cwd?path=&base=` validates address bar input as an absolute directory on the server filesystem (owner/manager). An empty `path` means the current workspace; relative paths are resolved against `base`.
 
 - `GET /api/agent-cwd/suggestions?input=&base=&entered=` returns subdirectories matching the prefix of the last path component being entered, or children of an already entered directory (owner/manager).
+
+### Runtime Background Tasks and Follow-up Turns
+
+Claude Code keeps background shell commands, async subagents, and monitors running between turns and wakes the model when one finishes. [ADR 0238](../decisions/0238-claude-background-task-reporting.md) records why Mew learns about them through an adapter preload.
+
+- **Reporting:** `AgentSession` adds `--import=<server/claude-acp-background-tasks.mjs>` to `NODE_OPTIONS` for the `claude` runtime only. The preload acts only inside `claude-agent-acp/dist/index.js` without `--cli`, removes itself from `NODE_OPTIONS` before the SDK starts the Claude CLI, and wraps `ClaudeAcpAgent.prototype.ensureConsumer`. It forwards the SDK's `background_tasks_changed` as `_mew/background_tasks` `{sessionId, tasks:[{id, kind, description}]}` and `session_state_changed` as `_mew/session_state` `{sessionId, state}`. If the adapter shape changes, the preload logs once to stderr and reports nothing; the adapter still starts.
+- **Task set:** `server/agent-background-tasks.ts` validates notifications (at most 50 tasks, 300-character fields) and replaces the session's set, keeping `startedAt` for tasks already listed. `SessionMeta.backgroundTasks` carries the current ACP session's tasks; every change broadcasts `meta`. Respawning the adapter clears all sets.
+- **Follow-up turns:** a `running` state for the current session while no Mew prompt, CLI task, or session load is active starts a follow-up turn. Mew sets `busy`, emits `turn_start` with a new bubble ID, and queues new prompts behind it. The matching `idle` emits `turn_end` (`end_turn`) and drains the FIFO queue. `running` during a Mew prompt and the `idle` after it are ignored. `session/load` and new conversations release an open follow-up because the replaced session's `idle` is filtered by session ID. `cancel` reaches the adapter, which interrupts the follow-up.
+- **Shutdown:** while any session on the process has live tasks, the 30-minute idle shutdown is not armed. An unexpected adapter exit adds the number of interrupted background tasks to the exit error. The browser confirms tab close and `새 대화` when the tab reports background tasks, because `close_session` ends the runtime and its tasks.
+- **Limits:** other runtimes report no tasks. The set is per process and is lost when the runtime restarts or the OS kills it. Elapsed time combines the server's start time with the browser clock. A follow-up that starts between a Mew prompt's last update and its completion still streams but is not marked busy.
+
+`server/agent-background-tasks.test.ts` covers message mapping, the tap, the pinned adapter's `ensureConsumer`, preload option handling, validation, and a real adapter launch with the preload. `server/agent-background-session.test.ts` uses a stub adapter to verify the task meta, the idle-shutdown guard, follow-up turn ordering, and FIFO holding.
 
 ### History Search
 

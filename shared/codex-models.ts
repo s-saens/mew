@@ -37,3 +37,11 @@ export function panelModelState<T extends { currentModelId: string; availableMod
   }
   return { currentModelId: splitModelVariant(runtime, models.currentModelId, models.availableModels).model, availableModels: [...availableModels.values()] }
 }
+
+/** Claude ACP advertises aliases ("opus", "default") with unversioned names; the version lives in the description. */
+export function claudeModelName(name: string, description?: string | null) {
+  const version = /\b([A-Z][A-Za-z]+) (\d+(?:\.\d+)*)\b/.exec(description?.split(' · ')[0] ?? '')
+  if (!version || name.includes(version[0])) return name
+  const [label, family] = version
+  return name.startsWith(family) ? label + name.slice(family.length) : `${name} · ${label}`
+}

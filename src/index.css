@@ -4,6 +4,7 @@
 @import '@mew/ui/tab-scroll-area.css';
 @import './components/header-control.css';
 @import './components/project-sidebar.css';
+@import './components/agent-work-details.css';
 @import './workspace/workspace-compact.css';
 @plugin '@tailwindcss/typography';
 @variant dark (&:where(.dark, .dark *));
@@ -230,6 +231,11 @@ body {
 :root.theme-gradient .mew-workspace :where(div, section, main, aside, article, header, footer).bg-surface-deep:not(.absolute, .fixed, .sticky, .mew-overlay-surface, [data-tree-sticky-depth], [data-floating-panel], [role='dialog'], [role='dialog'] *, [role='menu'], [role='menu'] *, [role='listbox'], [role='listbox'] *, [data-agent-loading], [data-agent-loading] *),
 :root.theme-gradient .mew-workspace .cm-editor:not([role='dialog'] *) {
   background-color: transparent;
+}
+
+/* An open tab overview covers its whole panel, above portaled and maximized panel bodies. */
+[data-dock-panel]:not([data-floating-panel]):has([data-tab-overview]) {
+  z-index: 21 !important;
 }
 
 @keyframes theme-background-drift {

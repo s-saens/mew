@@ -28,6 +28,17 @@ export function antigravityCommand() {
   return path.join(antigravityInstallDir(), 'agy_acp_server.par')
 }
 
+/** Antigravity can report a failed turn as a final text notice followed by end_turn. */
+export function antigravityQuotaNotice(text: string): string | null {
+  const trimmed = text.trim()
+  const line = trimmed.slice(trimmed.lastIndexOf('\n') + 1).trim()
+  const notice = /^(?:⚠\uFE0F?\s*(?:API error(?: \(attempt \d+\))?:\s*)?)?RESOURCE_EXHAUSTED \(code 429\):\s*|^⚠\uFE0F?\s*/i.exec(line)
+  if (!notice && line !== trimmed) return null
+  const message = line.slice(notice?.[0].length ?? 0)
+  const quota = /^(?:usage limit reached|individual quota reached|you have exhausted your quota on this model)(?:[.!]|$)/i.exec(message)
+  return quota && (notice || quota[0] === message) ? line : null
+}
+
 /** OAuth URLs stay in transient auth events; never copy stderr into transcripts or logs. */
 export function antigravityAuthUrl(line: string): string | null {
   for (const raw of line.match(/https:\/\/[^\s<>"']+/g) ?? []) {

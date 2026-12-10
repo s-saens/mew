@@ -76,3 +76,9 @@ Three Chromium tests passed at 390px and 1100px in both themes. They measured ic
 The fixed 8px icon gap pushed Stop and Reply toward opposite edges of their hover backgrounds. Both now use the same square button as Copy, with the icon centered on both axes. [Button sizes and placement](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#task-bubble-status).
 
 Three Chromium tests passed with mouse and emulated touch at 1100px and 390px in both themes. They covered button geometry, stopping a running answer, copying text, and replying from a bubble. The local build and lint passed with warnings. Documentation descriptions passed, and the link checker reported the same 37 errors as before the change. Verification used a local build.
+
+## Compact reply tag (2026-12-10)
+
+The full-width reply cards repeated a source label and up to a full line of the quoted message. Composer, sent, queued, and scheduled replies now share one small tag with the reply icon and the first five words; it sits inside the input or bubble. [Reply feature contract](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#reply-to-a-message).
+
+Type check and the tag text test passed. Two attachment expectations in the agent history and connection UI tests were out of date: audio attachments open a preview instead of linking, and uploads wait for the media preparation dialog. After updating the tests, all eight passed. No build was run.

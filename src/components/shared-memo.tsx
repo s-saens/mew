@@ -10,6 +10,7 @@ import { editorApi } from '../api/client'
 import type { SharedMemoSession } from '../hooks/use-shared-memo'
 import { PresenceDots } from './PresenceDots'
 import { DockGrip, DockInlineBody } from './DockWorkspace'
+import { TabOverview } from './tab-overview'
 import { CodePane } from './CodePane'
 import { SHARED_MEMO_PATH } from '../../shared/shared-memo'
 import { memoCopy, memoTabName } from './memo-copy'
@@ -26,7 +27,7 @@ function MemoBody({ id, collab, value, onChange, viewMode, showMobileKeyBar }: {
   return <>
     {/* Both views use one fragment. Keep visited Hotview editors alive for undo and remote updates. */}
     <div hidden={viewMode !== 'hotview'} className="h-full">
-      <Editor ref={editorRef} value={value} onChange={onChange} api={memoApi} collab={collab} readOnly={!collab.connected} showMobileKeyBar={showMobileKeyBar} />
+      <Editor ref={editorRef} value={value} onChange={onChange} api={memoApi} collab={collab} readOnly={!collab.connected} editPending={!collab.connected} showMobileKeyBar={showMobileKeyBar} />
     </div>
     {viewMode === 'plain' && <CodePane path={id} value={value}
       onChange={content => editorRef.current?.setRawContent(content)} readOnly={!collab.connected} />}
@@ -46,6 +47,8 @@ export function SharedMemo({ session, open }: { session: SharedMemoSession; open
   return <div ref={root} role="region" aria-label={uiText('메모')} tabIndex={-1} className="mew-panel-surface shared-memo flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface text-ink">
     <HoverTipLayer data-dock-tab-bar className="flex h-9 shrink-0 items-center border-b border-edge bg-surface-deep">
       <DockGrip group="memo" />
+      <TabOverview items={visibleTabs.map(tab => ({ id: tab.id, label: tab.name, active: selected === tab.id, icon: <Notes width={14} height={14} aria-hidden="true" /> }))}
+        onSelect={selectTab} />
       <TabScrollArea className="h-full min-w-0 flex-1" viewportClassName="flex h-full items-center" role="tablist" aria-label={uiText('메모')}>
         {visibleTabs.map(tab => <div key={tab.id} role="tab" tabIndex={0} aria-selected={selected === tab.id}
           onClick={() => selectTab(tab.id)} onKeyDown={event => {

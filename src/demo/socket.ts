@@ -143,7 +143,8 @@ export function createDemoSocketFactory(store: DemoWorkspaceStore): DemoSocketFa
       } catch (error) { broadcast(session, { type: 'error', message: error instanceof Error ? error.message : '데모 문서를 바꾸지 못했습니다.' }, true) }
       session.busy = false
       session.turns++
-      broadcast(session, { type: 'turn_end', stopReason: 'end_turn', durationMs: Date.now() - startedAt }, true)
+      const endedAt = Date.now()
+      broadcast(session, { type: 'turn_end', stopReason: 'end_turn', durationMs: endedAt - startedAt, endedAt }, true)
       meta(session)
       const next = session.queued.shift()
       if (next) run(session, next)
@@ -173,7 +174,7 @@ export function createDemoSocketFactory(store: DemoWorkspaceStore): DemoSocketFa
       if (type === 'prompt' && typeof message.text === 'string' && message.text.trim()) run(active, { text: message.text, displayText: typeof message.displayText === 'string' ? message.displayText : undefined, settings: message.settings as AgentMessageSettings | undefined })
       else if (type === 'cancel' || type === 'close_session') {
         clearTimeout(active.timer); active.timer = undefined
-        if (active.busy) broadcast(active, { type: 'turn_end', stopReason: 'cancelled' }, true)
+        if (active.busy) broadcast(active, { type: 'turn_end', stopReason: 'cancelled', endedAt: Date.now() }, true)
         active.busy = false
         if (type === 'close_session') {
           active.queued = []

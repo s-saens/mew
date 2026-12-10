@@ -744,16 +744,17 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
       overlayClassName="p-2 sm:p-4"
       className="flex max-h-[94dvh] max-w-2xl flex-col text-ink"
     >
-      <HoverTipLayer
-        data-media-prep-dialog
-        onKeyDown={event => {
-          if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !processing) {
-            event.preventDefault()
-            void handleConfirm()
-          }
-        }}
-        className="flex min-h-0 flex-1 flex-col"
-      >
+      <HoverTipLayer className="flex min-h-0 flex-1 flex-col">
+        <div
+          data-media-prep-dialog
+          onKeyDown={event => {
+            if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !processing) {
+              event.preventDefault()
+              void handleConfirm()
+            }
+          }}
+          className="flex min-h-0 flex-1 flex-col"
+        >
         {/* Compact Header */}
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-edge px-3 py-2">
           <div className="flex min-w-0 items-center gap-1.5">
@@ -1236,6 +1237,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
                 : uiText('첨부')}
             </button>
           </div>
+        </div>
         </div>
       </HoverTipLayer>
     </DialogFrame>

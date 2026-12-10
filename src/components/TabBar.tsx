@@ -2,6 +2,7 @@ import { PanelTitle } from './panel-title'
 import { TabScrollArea, useDragReorder } from '@mew/ui'
 import { PresenceDots } from './PresenceDots'
 import { externalFileName, isExternalTabPath } from '../utils/externalFiles'
+import { TabOverview } from './tab-overview'
 
 export interface TabBarItem {
   id?: string
@@ -9,6 +10,10 @@ export interface TabBarItem {
   preview: boolean
   label?: string
 }
+
+const tabName = (tab: TabBarItem) => tab.label ?? (isExternalTabPath(tab.path)
+  ? externalFileName(tab.path)
+  : tab.path.split('/').pop() ?? tab.path)
 
 export function TabBar({
   tabs,
@@ -42,24 +47,27 @@ export function TabBar({
     onDrop: (i, x, y) => onDrop?.(tabs[i]?.path ?? '', x, y, tabs[i]?.id),
   })
 
+  const isActive = (tab: TabBarItem) => activeId && tab.id ? tab.id === activeId : tab.path === activePath
   return (
     <div className="flex h-9 min-w-0 flex-1 items-center border-b border-edge bg-surface-deep">
+      {tabs.length > 0 && <TabOverview
+        items={tabs.map(tab => ({ id: tab.id ?? tab.path, label: tabName(tab), active: isActive(tab) }))}
+        onSelect={id => { const tab = tabs.find(tab => (tab.id ?? tab.path) === id); if (tab) onActivate(tab.path, tab.id) }}
+        onReorder={onReorder} />}
       <TabScrollArea className="h-full min-w-0 flex-1" viewportClassName="flex h-full items-center">
         {tabs.length === 0 && <PanelTitle kind={'editor'} />}
         {tabs.map((tab, i) => {
-          const isActive = activeId && tab.id ? tab.id === activeId : tab.path === activePath
-          const fileName = tab.label ?? (isExternalTabPath(tab.path)
-              ? externalFileName(tab.path)
-              : tab.path.split('/').pop() ?? tab.path)
+          const active = isActive(tab)
+          const fileName = tabName(tab)
           return (
             <div
               key={tab.id ?? tab.path}
               data-editor-tab-id={tab.id}
               {...drag.getItemProps(i)}
-              role="tab" tabIndex={0} aria-selected={isActive} aria-keyshortcuts="Shift+Enter"
+              role="tab" tabIndex={0} aria-selected={active} aria-keyshortcuts="Shift+Enter"
               onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onActivate(tab.path, tab.id) } }}
               className={`group flex h-full shrink-0 cursor-pointer items-center gap-1.5 border-r border-edge px-3 text-xs select-none [-webkit-touch-callout:none] ${
-                isActive ? 'bg-surface-raised text-ink' : 'bg-surface text-ink-secondary hover:bg-surface-raised'
+                active ? 'bg-surface-raised text-ink' : 'bg-surface text-ink-secondary hover:bg-surface-raised'
               } ${drag.dragIndex === i ? 'opacity-70 ring-1 ring-inset ring-accent' : ''}`}
               onClick={() => {
                 if (drag.consumeClick()) return

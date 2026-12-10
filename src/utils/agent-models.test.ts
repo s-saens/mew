@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { panelModelState, splitModelVariant, modelVariantId } from '../../shared/codex-models.ts'
+import { panelModelState, splitModelVariant, modelVariantId, claudeModelName } from '../../shared/codex-models.ts'
 
 test('Codex panel groups efforts without removing meaningful model name qualifiers', () => {
   const models = { currentModelId: 'astra[high]', availableModels: [
@@ -38,4 +38,13 @@ test('Antigravity groups advertised effort labels while preserving opaque execut
   assert.deepEqual(splitModelVariant('antigravity', 'missing', availableModels), { model: 'missing', effort: null })
   assert.equal(modelVariantId('antigravity', availableModels, 'Gemini Pro', 'low'), 'oauth-unrelated-id')
   assert.equal(modelVariantId('antigravity', availableModels, 'Gemini Pro', 'medium'), undefined)
+})
+
+test('Claude alias labels gain the version advertised in the description', () => {
+  assert.equal(claudeModelName('Opus', 'Opus 5.5 · Most capable for complex work'), 'Opus 5.5')
+  assert.equal(claudeModelName('Sonnet (1M context)', 'Sonnet 5 for long sessions · Billed as extra usage'), 'Sonnet 5 (1M context)')
+  assert.equal(claudeModelName('Default (recommended)', 'Use the default model (currently Opus 5.5) · $5/$25 per Mtok'), 'Default (recommended) · Opus 5.5')
+  assert.equal(claudeModelName('Opus 5.5', 'Opus 5.5 · Most capable'), 'Opus 5.5')
+  assert.equal(claudeModelName('Custom', 'Custom model · $1 per Mtok'), 'Custom')
+  assert.equal(claudeModelName('Haiku', null), 'Haiku')
 })

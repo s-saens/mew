@@ -40,7 +40,7 @@ test('Codex publishes device login without exposing commands', () => {
 
 const sdkUrl = import.meta.resolve('@agentclientprotocol/sdk')
 
-test('Codex replaces the adapter device method with the host CLI methods after ACP initializes', async (t) => {
+test('Codex lists the host device login before the adapter API key after ACP initializes', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-codex-auth-'))
   const stub = path.join(dir, 'adapter.mjs')
   fs.writeFileSync(stub, `
@@ -48,6 +48,7 @@ import {AgentSideConnection,ndJsonStream,PROTOCOL_VERSION,RequestError} from ${J
 import {Readable,Writable} from 'node:stream';
 new AgentSideConnection(() => ({
   initialize: async () => ({protocolVersion: PROTOCOL_VERSION, authMethods: [
+    {id: 'openai-api-key', name: 'OpenAI API key'},
     {id: 'chat-gpt-device-code', name: 'Adapter device login', _meta: {'terminal-auth': {command: 'unused', args: []}}},
   ]}),
   newSession: async () => { throw RequestError.authRequired() },
@@ -60,7 +61,10 @@ new AgentSideConnection(() => ({
   const detach = session.attach(event => events.push(event))
   t.after(detach)
   const auth = events.find(event => event.type === 'auth')
-  assert.deepEqual(auth?.methods.map(method => method.id), [RUNTIME_LOGIN_METHOD_ID])
+  assert.deepEqual(auth?.methods.map(({ id, kind, surface }) => [id, kind, surface]), [
+    [RUNTIME_LOGIN_METHOD_ID, 'terminal', 'browser'],
+    ['openai-api-key', 'api-key', undefined],
+  ])
   assert.deepEqual(session.terminalAuthSpec(RUNTIME_LOGIN_METHOD_ID).args, ['login', '--device-auth'])
 })
 
@@ -699,11 +703,15 @@ test('ACP 한 턴: 스트리밍·승인 왕복·CLI 기본 파일 도구 유지'
   assert.match(text, /caps:\{/, '에이전트가 받은 클라이언트 capability를 되돌려 준다')
   assert.doesNotMatch(text, /"readTextFile":\s*true/, 'fs.readTextFile을 광고하지 않는다')
   assert.doesNotMatch(text, /"writeTextFile":\s*true/, 'fs.writeTextFile을 광고하지 않는다')
-  // durationMs는 실제 걸린 시간이라 값이 고정되지 않는다 — 필드만 확인한다
+  // durationMs·endedAt은 실제 실행 시각이라 값이 고정되지 않는다 — 필드와 순서만 확인한다
+  const start = events.find((event) => event.type === 'turn_start')
   const last = events.at(-1)
+  assert.ok(start?.type === 'turn_start')
   assert.ok(last?.type === 'turn_end')
   assert.equal(last.stopReason, 'end_turn')
   assert.equal(typeof last.durationMs, 'number')
+  assert.equal(typeof last.endedAt, 'number')
+  assert.ok((last.endedAt ?? 0) >= start.startedAt)
 })
 
 test('500개가 넘는 완료 턴도 질문과 답변 전체를 디스크 복원한다', async (t) => {

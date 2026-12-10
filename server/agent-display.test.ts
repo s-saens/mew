@@ -26,10 +26,126 @@ test('display projection preserves the rendered conversation and approvals witho
   assert.deepEqual(foldEvents(projected as AgentEvent[], 'ko'), foldEvents(events as AgentEvent[], 'ko'))
   assert.equal(projected[3], events[3], 'approval payloads retain their complete tool request and options')
   assert.equal(projected[6], events[6], 'answer text is untouched')
-  assert.deepEqual(projected[2], { ...events[2], update: { sessionUpdate: 'tool_call', toolCallId: 'tool', title: 'Read a file', status: 'pending', kind: 'read' } })
+  assert.deepEqual(projected[2], { ...events[2], update: { sessionUpdate: 'tool_call', toolCallId: 'tool', title: 'Read a file', status: 'pending', kind: 'read', display: { path: '/fixture' } } })
   assert.deepEqual(projected[5], { ...events[5], update: { sessionUpdate: 'tool_call_update', toolCallId: 'tool', title: null, status: 'completed' } })
   assert.ok(JSON.stringify(projected).length < JSON.stringify(events).length / 100)
   assert.equal(agentDisplayEvent(projected[2]), projected[2], 'already projected events are reused')
+})
+
+test('extracts bounded Antigravity, Codex and plan display metadata while discarding large payloads', () => {
+  const raw = [
+    { type: 'turn_start', startedAt: 10 },
+    {
+      type: 'update',
+      update: {
+        sessionUpdate: 'plan',
+        entries: [
+          { content: 'Inspect transcripts', status: 'completed', priority: 'high' },
+          { content: 'Render live work progress', status: 'in_progress' },
+        ],
+      },
+    },
+    {
+      type: 'update',
+      update: {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'ag-read',
+        title: 'Running view_file',
+        kind: 'read',
+        status: 'in_progress',
+        locations: [{ path: '/repo/src/App.tsx', line: 40 }],
+        rawInput: { AbsolutePath: '/repo/src/App.tsx', StartLine: 40, EndLine: 95, toolSummary: 'Read App entry', body: 'z'.repeat(100_000) },
+      },
+    },
+    {
+      type: 'update',
+      update: {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'ag-read',
+        status: 'completed',
+        rawOutput: 'Inspect App entry',
+      },
+    },
+    {
+      type: 'update',
+      update: {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'ag-edit',
+        title: 'Running replace_file_content',
+        kind: 'edit',
+        status: 'in_progress',
+        rawInput: JSON.stringify({ TargetFile: '/repo/src/App.tsx', Description: 'Update header', ReplacementContent: 'a'.repeat(50_000) }),
+      },
+    },
+    {
+      type: 'update',
+      update: {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'ag-edit',
+        status: 'completed',
+        content: [{ type: 'diff', path: '/repo/src/App.tsx', oldText: 'line1\nold2\nline3', newText: 'line1\nnew2a\nnew2b\nline3' }],
+        rawOutput: 'Tool execution failed',
+      },
+    },
+    {
+      type: 'update',
+      update: {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'codex-sh',
+        title: `/usr/bin/zsh -lc "npm test && ${'echo ok; '.repeat(120)}"`,
+        kind: 'execute',
+        status: 'in_progress',
+        rawInput: { command: '/usr/bin/zsh -lc "npm test -- --reporter=spec"' },
+      },
+    },
+    {
+      type: 'update',
+      update: {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'codex-sh',
+        status: 'failed',
+        _meta: { terminal_exit: { exit_code: 2 } },
+      },
+    },
+    { type: 'turn_end', stopReason: 'end_turn', durationMs: 42 },
+  ]
+  const projected = raw.map(agentDisplayEvent)
+  assert.deepEqual(foldEvents(projected as AgentEvent[], 'ko'), foldEvents(raw as AgentEvent[], 'ko'))
+  const folded = foldEvents(projected as AgentEvent[], 'ko')
+  assert.equal(folded.length, 1)
+  const turn = folded[0]
+  assert.equal(turn.kind, 'turn')
+  assert.deepEqual(turn.plan, [
+    { content: 'Inspect transcripts', status: 'completed', priority: 'high' },
+    { content: 'Render live work progress', status: 'in_progress' },
+  ])
+  const group = turn.children.find(child => child.kind === 'tool_group')
+  assert.ok(group && group.kind === 'tool_group')
+  assert.deepEqual(group.tools[0].display, {
+    summary: 'Inspect App entry',
+    path: '/repo/src/App.tsx',
+    line: 40,
+    endLine: 95,
+  })
+  assert.deepEqual(group.tools[1].display, {
+    summary: 'Update header',
+    path: '/repo/src/App.tsx',
+    diff: { added: 2, removed: 1 },
+  })
+  assert.deepEqual(group.tools[2].display, {
+    command: 'npm test -- --reporter=spec',
+    exitCode: 2,
+  })
+  assert.ok((projected[6] as { update: { title: string } }).update.title.length <= 400)
+  assert.equal(agentDisplayEvent(projected[6]), projected[6], 're-projecting bounded oversized tool_call reuses reference')
+  assert.ok(JSON.stringify(projected).length < JSON.stringify(raw).length / 50)
+  // Plan updates defer cleanly alongside tool_call entries during history compaction
+  const compacted = compactHistoryWork(projected as AgentEvent[])
+  assert.deepEqual(compacted.filter(event => event.type === 'work_pending'), [
+    { type: 'work_pending', count: 2 },
+    { type: 'work_pending', count: 1 },
+    { type: 'work_pending', count: 1 },
+  ])
 })
 
 test('MCP startup diagnostics keep their identity through deferred history without becoming answer turns', () => {

@@ -99,7 +99,7 @@ export function useAgentPromptFeedback(items: Item[]) {
     const index = feedback.afterKey !== null && anchor === -1 ? result.length : anchor + 1
     if (!feedback.echoed) result.splice(index, 0, feedback.user)
     if (feedback.waiting) result.push({ key: `${feedback.user.key}:reply`, kind: 'turn', children: [],
-      done: false, stopReason: null, startedAt: null, durationMs: null })
+      done: false, stopReason: null, startedAt: null, endedAt: null, durationMs: null })
     return result
   }, [feedback, items])
   return { displayItems, waiting: feedback?.waiting ?? false, replyKey: feedback ? `${feedback.user.key}:reply` : null,

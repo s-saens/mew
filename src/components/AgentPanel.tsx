@@ -9,6 +9,7 @@ import { AgentPromptDrafts } from './agent-prompt-drafts'
 import { AntigravityInstructionPrompt } from './antigravity-instruction-prompt'
 import { AgentReplyLink, AgentReplyPreview } from './agent-reply-preview'
 import { agentBubbleId, agentReplyReference } from '../utils/agent-replies'
+import { splitTurnChildren } from '../utils/agent-turn-parts'
 import type { AgentReplyReference } from '../../shared/agent-reply'
 import { usesTouchKeyboard } from '@mew/ui/virtual-keyboard'
 import { useAntigravityInstructions } from '../hooks/use-antigravity-instructions'
@@ -39,6 +40,7 @@ import { useAgentMessageJump } from '../hooks/use-agent-message-jump'
 import { AgentStartupQueue } from '../utils/agent-startup-queue'
 import { AgentStartupQueueView } from './agent-startup-queue'
 import { AgentCapacityRetryNotice } from './agent-capacity-retry-notice'
+import { AgentBackgroundTasks } from './agent-background-tasks'
 import { expandHistoryWork } from '../../shared/agent-history'
 import type { HistoryPreview } from '../../shared/agent-history'
 import { MAX_HISTORY_QUERY_LENGTH } from '../../shared/agent-session-search'
@@ -75,7 +77,8 @@ import {
   type ReactNode,
 } from 'react'
 import { flushSync } from 'react-dom'
-import { EditPencil, NavArrowRight, NavArrowUp, RefreshDouble, Send as SendIcon, Terminal as TerminalIcon, Undo, Xmark } from 'iconoir-react'
+import { EditPencil, NavArrowUp, RefreshDouble, Send as SendIcon, Terminal as TerminalIcon, Undo, Xmark } from 'iconoir-react'
+import { AgentWorkProgress, AgentWorkDetails } from './agent-work-details.tsx'
 import { AgentCommandBubble, AgentCommandPopup } from './agent-command-bubble'
 import { AgentLoadingBubbles, AgentReplyPending } from './agent-loading-bubbles'
 import { useAgentCommands } from '../hooks/use-agent-commands'
@@ -135,6 +138,7 @@ import {
 import {
   foldEvents,
   formatDuration,
+  formatTurnTimestamp,
   isTurnComplete,
   type AgentAuthState,
   type AgentAuthUrl,
@@ -149,6 +153,9 @@ import {
 } from '../utils/agentFold'
 
 import { DeferredDrawingEditor } from './drawing/deferred-drawing-editor'
+import { TabOverview } from './tab-overview'
+import { lastExchange, leadingWords, trailingWords } from '../utils/agent-tab-summary'
+import type { AgentTabPreview } from '../utils/agent-tab-previews'
 
 /** ACP가 주는 이름은 영어다 — 아는 모드만 우리 말로 바꾸고 나머지는 그대로 쓴다 */
 const MODE_LABEL: Record<string, string> = {
@@ -177,7 +184,7 @@ const ACTIVE_TAB_KEY = 'mew:agent-active-tab'
 const LEGACY_PENDING_TAB_LABEL = '새 대화'
 
 /** 탭 줄이 그리는 살아 있는 값 — 대화가 아니라 상태라 localStorage에 남기지 않는다 */
-type TabInfo = { busy: boolean; awaitingApproval: boolean; sessionId: string }
+type TabInfo = { busy: boolean; awaitingApproval: boolean; sessionId: string; backgroundTasks: number }
 
 // 새 탭은 반드시 서버에서 확인한 cwd가 있어야 한다. 복원 데이터 호환 때문에 AgentTab.cwd 자체는
 // null을 허용하지만, 새 탭 생성 경로까지 허용하면 렌더 필터에서 빠져 빈 화면만 남는다.
@@ -570,13 +577,6 @@ function labelOf(items: Item[]): string {
   return line.length > 24 ? `${line.slice(0, 24)}…` : line
 }
 
-const STATUS_LABEL: Record<string, string> = {
-  get pending() { return uiText("대기") },
-  get in_progress() { return uiText("실행 중") },
-  get completed() { return uiText("완료") },
-  get failed() { return uiText("실패") },
-}
-
 /** 버블 상태 — 색은 한 곳에서만 정한다(턴 버블·작업 묶음·작업 한 줄이 같은 뜻이면 같은 색이어야 한다) */
 type BubbleState = 'awaitingApproval' | 'running' | 'failed' | 'cancelled' | 'done'
 const BUBBLE_DOT: Record<BubbleState, string> = {
@@ -601,10 +601,27 @@ function turnState(item: Extract<Item, { kind: 'turn' }>, busy: boolean | null):
   return 'done'
 }
 
-function toolState(status: string): BubbleState {
-  if (status === 'failed') return 'failed'
-  if (status === 'completed') return 'done'
-  return 'running'
+/** Overview lines for one agent tab: question start, answer end, and the answer bubble's state dot. */
+function AgentTabOverviewDetail({ items, info }: { items: Item[]; info?: TabInfo }) {
+  const { question, answer, turn } = lastExchange(items)
+  const state: BubbleState | null = info?.awaitingApproval ? 'awaitingApproval' : info?.busy ? 'running' : turn ? turnState(turn, false) : null
+  const tail = trailingWords(answer)
+  return <>
+    {question && <div data-tab-overview-question className="truncate leading-5 text-ink-secondary">{leadingWords(question)}</div>}
+    {(tail || state) && <div data-tab-overview-answer className="flex min-w-0 items-center gap-1.5 leading-5 text-ink-muted">
+      {state && <span data-tab-overview-state={state} className={`size-1.5 shrink-0 rounded-full ${state === 'running' ? 'animate-pulse ' : ''}${BUBBLE_DOT[state]}`} title={BUBBLE_LABEL[state]} aria-label={BUBBLE_LABEL[state]} />}
+      {/* RTL clipping keeps the answer's end visible when even the shortened tail overflows. */}
+      <span dir="rtl" className="min-w-0 flex-1 overflow-hidden whitespace-nowrap text-left"><span dir="ltr">{tail}</span></span>
+    </div>}
+  </>
+}
+
+/** Saved previews of tabs not yet opened in this view, folded once per preview. */
+const overviewPreviewItems = new WeakMap<AgentTabPreview, Item[]>()
+function previewItems(preview: AgentTabPreview): Item[] {
+  let items = overviewPreviewItems.get(preview)
+  if (!items) overviewPreviewItems.set(preview, items = foldEvents(expandHistoryWork(preview.events), undefined, preview.start))
+  return items
 }
 
 const nf = { format: (value: number) => new Intl.NumberFormat(getUiLocale()).format(value) }
@@ -943,9 +960,11 @@ function AgentTabBar({
   onCloseTab,
   onReopenTab,
   onClosePanel,
+  overviewDetail,
   group,
 }: {
   group?: string
+  overviewDetail?: (id: string) => ReactNode
   tabs: AgentTab[]
   activeId: string | null
   /** 선택기는 아직 저장되는 탭이 아니지만, 탭 줄에서는 `+`가 현재 탭처럼 선다. */
@@ -974,6 +993,11 @@ function AgentTabBar({
   return (
     <div data-dock-tab-bar data-agent-tab-bar={group ?? ''} tabIndex={-1} ref={scopeRef} className="flex h-9 shrink-0 items-center border-b border-edge bg-surface-deep">
       {group && <DockGrip group={group} />}
+      {tabs.length > 0 && <TabOverview detail={overviewDetail} onSelect={onActivate} onReorder={onReorder}
+        items={tabs.map(tab => {
+          const runtime = runtimeOf(tab.runtime ?? DEFAULT_RUNTIME_ID)
+          return { id: tab.id, label: tab.label, active: !pickerOpen && tab.id === activeId, icon: <runtime.Glyph /> }
+        })} />}
       <TabScrollArea className="h-full min-w-0 flex-1" viewportClassName="flex h-full items-center">
         {tabs.length === 0 && <PanelTitle kind={group?.startsWith('terminal') ? 'terminal' : 'agent'} />}
         {tabs.map((tab, i) => {
@@ -1606,6 +1630,20 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   const [infos, setInfos] = useState<Record<string, TabInfo>>({})
   const [closeTarget, setCloseTarget] = useState<string | null>(null)
   const savedPreviews = useAgentTabPreviews(cacheAccount, workspacePath, tabs, activeId, allowAgent && tabsSynced)
+  // Opened sessions publish their current conversation here without re-rendering the panel.
+  const tabItemsRef = useRef(new Map<string, Item[]>())
+  const reportTabItems = useCallback((id: string, items: Item[] | null) => {
+    if (items) tabItemsRef.current.set(id, items)
+    else tabItemsRef.current.delete(id)
+  }, [])
+  const overviewDetail = (id: string) => {
+    const tab = tabs.find(candidate => candidate.id === id)
+    if (!tab?.runtime || !tab.cwd || isTerminalRuntime(tab.runtime)) return null
+    const sessionId = sessionIdOf(tab, tab.runtime, tab.cwd)
+    const preview = sessionId ? savedPreviews.get({ id, runtime: tab.runtime, cwd: tab.cwd, sessionId }) : null
+    const items = tabItemsRef.current.get(id) ?? (preview ? previewItems(preview) : null)
+    return items || infos[id] ? <AgentTabOverviewDetail items={items ?? []} info={infos[id]} /> : null
+  }
   useEffect(() => {
     const running = tabs.filter(tab => allowAgent && tabsSynced && tab.runtime && !isTerminalRuntime(tab.runtime) && opened.has(tab.id) && infos[tab.id]?.busy).length
     onRunningAgentsChange?.(running)
@@ -1903,16 +1941,19 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   const closeTab = (id: string) => {
     const tab = tabs.find(candidate => candidate.id === id)
     if (!tab) return
-    if (!isTerminalRuntime(tab.runtime) && infos[id]?.busy) {
+    if (!isTerminalRuntime(tab.runtime) && (infos[id]?.busy || (infos[id]?.backgroundTasks ?? 0) > 0)) {
       setCloseTarget(id)
       return
     }
     finishCloseTab(id)
   }
   const closingTab = tabs.find(tab => tab.id === closeTarget)
+  const closingBackgroundTasks = closingTab ? infos[closingTab.id]?.backgroundTasks ?? 0 : 0
   const closeConfirmation = closingTab && <ConfirmDialog
     message={uiText("{p0} 에이전트가 작업 중입니다. 탭을 닫을까요?", { p0: closingTab.label })}
-    detail={uiText("탭을 닫으면 진행 중인 작업이 종료됩니다.")}
+    detail={closingBackgroundTasks > 0
+      ? uiText("탭을 닫으면 진행 중인 작업과 백그라운드 작업 {p0}개가 종료됩니다.", { p0: closingBackgroundTasks })
+      : uiText("탭을 닫으면 진행 중인 작업이 종료됩니다.")}
     confirmLabel={uiText("닫기")} danger
     onCancel={() => setCloseTarget(null)}
     onConfirm={() => { setCloseTarget(null); finishCloseTab(closingTab.id) }}
@@ -2085,7 +2126,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
 
   const setTabInfo = useCallback((id: string, runtime: string, cwd: string, info: TabInfo) => {
     setInfos((prev) =>
-      prev[id]?.busy === info.busy && prev[id]?.awaitingApproval === info.awaitingApproval && prev[id]?.sessionId === info.sessionId ? prev : { ...prev, [id]: info },
+      prev[id]?.busy === info.busy && prev[id]?.awaitingApproval === info.awaitingApproval && prev[id]?.sessionId === info.sessionId && prev[id]?.backgroundTasks === info.backgroundTasks ? prev : { ...prev, [id]: info },
     )
     if (info.sessionId) { setTabs((prev) => withSessionId(prev, id, runtime, cwd, info.sessionId)); onRuntimeReady?.(runtime) }
   }, [onRuntimeReady])
@@ -2139,6 +2180,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               onLabel={setTabLabel}
               onProjectMention={labelProjectTab}
               onInfo={setTabInfo}
+              onItems={reportTabItems}
               onForgetSession={forgetTabSession}
               onRegister={register}
               onOpenFile={onOpenFile}
@@ -2157,7 +2199,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
         <AgentTabBar group={group} tabs={list} activeId={selected} pickerOpen={picking} infos={infos} onActivate={activate}
           onAdd={() => { focusGroup(group); setPickerGroup(group); setPickerOpen(true) }}
           onRename={renameTab} onReorder={(from, to) => { const a = tabs.findIndex((tab) => tab.id === list[from]?.id), b = tabs.findIndex((tab) => tab.id === list[to]?.id); if (a >= 0 && b >= 0) reorderTabs(a, b) }}
-          onCloseTab={closeTab} onReopenTab={() => reopenTab(group)} onClosePanel={() => { if (!dock.desktop || !dock.closeGroup(group)) (terminal ? onCloseTerminal ?? onClose : onClose)() }} />
+          onCloseTab={closeTab} onReopenTab={() => reopenTab(group)} overviewDetail={overviewDetail} onClosePanel={() => { if (!dock.desktop || !dock.closeGroup(group)) (terminal ? onCloseTerminal ?? onClose : onClose)() }} />
         {(!tabsSynced || picking || terminal && (!list.length || openRuntimeError)) && <DockInlineBody group={group} className="relative flex min-h-0 flex-1 flex-col bg-surface-deep">
         <AgentDockContent onReopen={() => reopenTab(group)} onAdd={() => { focusGroup(group); setPickerGroup(group); setPickerOpen(true) }}>
         {!tabsSynced && (() => {
@@ -2186,7 +2228,8 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   return (
     <div
       ref={shortcutScopeRef}
-      className="flex h-full w-full flex-col bg-surface-deep"
+      data-tab-overview-host
+      className="relative flex h-full w-full flex-col bg-surface-deep"
       onMouseDown={dropOutsideFocus}
       onClick={dropInputFocusAfterPress}
     >
@@ -2203,6 +2246,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
         onCloseTab={closeTab}
         onReopenTab={() => reopenTab()}
         onClosePanel={onClose}
+        overviewDetail={overviewDetail}
       />
       {!tabsSynced && !pickerOpen && (() => {
         const tab = tabs.find((candidate) => candidate.id === activeId)
@@ -2326,6 +2370,7 @@ function AgentSessionView({
   onLabel,
   onProjectMention,
   onInfo,
+  onItems,
   onForgetSession,
   onRegister,
   onOpenFile,
@@ -2361,6 +2406,7 @@ function AgentSessionView({
   onLabel: (tabId: string, label: string) => void
   onProjectMention: (tabId: string, name: string) => void
   onInfo: (tabId: string, runtime: string, cwd: string, info: TabInfo) => void
+  onItems: (tabId: string, items: Item[] | null) => void
   onForgetSession: (tabId: string, runtime: string, cwd: string) => void
   onRegister: (tabId: string, send: ((payload: Record<string, unknown>) => void) | null) => void
   onOpenFile: OpenWorkspaceFile
@@ -2574,7 +2620,7 @@ function AgentSessionView({
       editor.style.setProperty('--agent-composer-bottom-inset', `${actionInset}px`)
       const gap = parseFloat(contentStyle.rowGap) || 0
       const contentHeight = settings.getBoundingClientRect().height
-        + gap + (reply ? reply.getBoundingClientRect().height + gap : 0)
+        + gap + (reply ? reply.getBoundingClientRect().height : 0)
         + (parseFloat(getComputedStyle(editor).minHeight) || 0)
         + actionInset
       const height = Math.ceil(contentHeight + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
@@ -2785,6 +2831,8 @@ function AgentSessionView({
   }, [setEvents, takePendingEvents])
   const liveDisplayItems = useMemo(() => historyPreview ? foldEvents(historyPreview.events, uiLocale, historyPreview.start) : promptItems,
     [historyPreview, promptItems, uiLocale])
+  useEffect(() => { onItems(tabId, liveDisplayItems) }, [liveDisplayItems, onItems, tabId])
+  useEffect(() => () => onItems(tabId, null), [onItems, tabId])
   const expandMessage = useCallback((key: string) => {
     setExpanded(previous => previous.has(key) ? previous : new Set(previous).add(key))
   }, [])
@@ -3270,11 +3318,13 @@ function AgentSessionView({
 
   // 돌고 있는 턴의 걸린 시간을 1초마다 흘린다 — 끝난 턴은 서버가 새긴 durationMs로 고정이다
   const anyTurnRunning = items.some((item) => item.kind === 'turn' && !item.done)
+  const backgroundTasks = useMemo(() => connected && !historyPreview ? meta?.backgroundTasks ?? [] : [], [connected, historyPreview, meta?.backgroundTasks])
+  const ticking = anyTurnRunning || backgroundTasks.length > 0
   useEffect(() => {
-    if (!anyTurnRunning) return
+    if (!ticking) return
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
-  }, [anyTurnRunning])
+  }, [ticking])
 
   // 대화가 자라도 **바닥에 붙어 있을 때만** 따라 내려간다 — 위로 올려 읽는 중(펼친 작업 버블을 읽는
   // 중이 대부분이다)이면 자리를 그대로 둔다. 누르면 바닥으로 가고, 스스로
@@ -3487,8 +3537,8 @@ function AgentSessionView({
 
   useEffect(() => {
     if (restoreFailureRef.current) return
-    onInfo(tabId, runtime, cwd, { busy: promptWaiting || startupPrompts.length > 0 || connected && ((meta?.busy ?? false) || cli.records.some(command => command.state === 'running')), awaitingApproval: connected && pending, sessionId: meta?.sessionId ?? '' })
-  }, [connected, cwd, meta?.busy, meta?.sessionId, cli.records, pending, onInfo, runtime, tabId, startupPrompts.length, promptWaiting])
+    onInfo(tabId, runtime, cwd, { busy: promptWaiting || startupPrompts.length > 0 || connected && ((meta?.busy ?? false) || cli.records.some(command => command.state === 'running')), awaitingApproval: connected && pending, sessionId: meta?.sessionId ?? '', backgroundTasks: connected ? meta?.backgroundTasks?.length ?? 0 : 0 })
+  }, [connected, cwd, meta?.busy, meta?.sessionId, meta?.backgroundTasks?.length, cli.records, pending, onInfo, runtime, tabId, startupPrompts.length, promptWaiting])
 
   /** 다른 탭이 붙들고 있는 세션 — 이 탭에서 또 열지 못하게 막는다 */
   const takenIds = useMemo(
@@ -3687,6 +3737,13 @@ function AgentSessionView({
     clearAgentEventCache(runtime, tabId, cwd)
   }, [busy, cwd, onForgetSession, runtime, send, setEvents, tabId, clearStartupPrompts])
 
+  // close_session ends the runtime process, and with it every background task.
+  const [confirmNewConversation, setConfirmNewConversation] = useState(false)
+  const requestNewConversation = () => {
+    if (backgroundTasks.length > 0) setConfirmNewConversation(true)
+    else clearSession()
+  }
+
   const submit = () => {
     if (historyPreview) return
     if (editingQueued) {
@@ -3738,7 +3795,7 @@ function AgentSessionView({
       eventsRef.current = []
       pendingRef.current = []
       setEvents([])
-      onInfo(tabId, runtime, cwd, { busy: meta.busy, awaitingApproval: false, sessionId: meta.sessionId })
+      onInfo(tabId, runtime, cwd, { busy: meta.busy, awaitingApproval: false, sessionId: meta.sessionId, backgroundTasks: meta.backgroundTasks?.length ?? 0 })
     }
     // 진행 중이어도 막지 않는다 — 서버가 줄을 세웠다가 턴이 끝나면 이어서 돈다
     const prompt: StartupPrompt = { type: 'prompt', text, displayText: text, reply: replyTarget ?? undefined, images, imageRefs,
@@ -4189,8 +4246,8 @@ function AgentSessionView({
             onLabel(tabId, session.title || session.sessionId.slice(0, 8))
             send({ type: 'load_session', sessionId: session.sessionId })
           }}
-          // 새 대화는 작업·큐 상태와 관계없이 현재 세션을 바로 닫는다.
-          onNewConversation={clearSession}
+          // 새 대화는 작업·큐 상태와 관계없이 현재 세션을 닫는다. 백그라운드 작업만 함께 끝나므로 확인한다.
+          onNewConversation={requestNewConversation}
           refreshDisabled={busy || (meta?.queued.length ?? 0) > 0 || takenIds.includes(meta?.sessionId ?? '')}
           onRefresh={runtime === 'codex' && meta?.canLoad ? () => {
             if (!meta.sessionId) return
@@ -4240,12 +4297,12 @@ function AgentSessionView({
                 setLoadingSession(meta.sessionId)
                 send({ type: 'load_session', sessionId: meta.sessionId })
               } else {
-                clearSession()
+                requestNewConversation()
               }
             }}
           />
           {onOpenGuidanceFile && <AgentGuidanceButton workspacePath={notificationWorkspace} onOpenFile={onOpenGuidanceFile} />}
-          <AgentQuotaBattery runtime={runtime} account={cacheAccount} enabled={visible && connected && !auth} />
+          <AgentQuotaBattery runtime={runtime} account={cacheAccount} model={currentModel} enabled={visible && connected && !auth} />
         </div>
 
         {showInfo && (
@@ -4297,6 +4354,7 @@ function AgentSessionView({
 
       {auth ? (
         <AgentAuthPanel
+          glyph={<currentRuntime.Glyph />}
           runtime={currentRuntime.label}
           state={auth}
           urlRequest={authUrl}
@@ -4372,7 +4430,7 @@ function AgentSessionView({
               className={highlighted ? 'rounded-lg ring-2 ring-accent' : undefined}
             ><AgentConversationItem item={item} expanded={expanded} showSettings={settingsChanges.has(item.key)}
             workError={workErrors[item.key]} onLoadWork={loadWorkDetails}
-            project={project} readOnly={!!historyPreview || !!targetView} loadingActive={visible} busy={item.key === pendingReplyKey ? null : !historyPreview && !targetView && item.kind === 'turn' && !item.done ? meta?.activeTask === 'cli' ? false : meta?.busy ?? null : false}
+            project={project} workspacePath={fileWorkspace || cwd} readOnly={!!historyPreview || !!targetView} loadingActive={visible} busy={item.key === pendingReplyKey ? null : !historyPreview && !targetView && item.kind === 'turn' && !item.done ? meta?.activeTask === 'cli' ? false : meta?.busy ?? null : false}
             now={item.kind === 'turn' && !item.done ? now : 0} toggle={toggle} send={send} onOpenFile={onOpenFile} onOpenError={setErrorDetail}
             onRunCommand={allowTerminal ? runCodeCommand : undefined} codeRunDisabled={codeRunDisabled || (item.kind === 'turn' && !item.done && !targetView)} onReply={reply} onJumpToReply={jumpToMessage} /></div>
           })())}
@@ -4427,10 +4485,18 @@ function AgentSessionView({
           }}
         />
       )}
+      {confirmNewConversation && <ConfirmDialog
+        message={uiText("백그라운드 작업 {p0}개가 실행 중입니다. 새 대화를 시작할까요?", { p0: backgroundTasks.length })}
+        detail={uiText("새 대화를 시작하면 이 세션의 백그라운드 작업이 종료됩니다.")}
+        confirmLabel={uiText("새 대화")} danger
+        onCancel={() => setConfirmNewConversation(false)}
+        onConfirm={() => { setConfirmNewConversation(false); clearSession() }}
+      />}
       {errorDetail && visible && dockBodyVisible && workspaceView?.active !== false && <AgentErrorDialog title={errorDetail.title} detail={errorDetail.detail} onClose={() => setErrorDetail(null)} />}
       {commandPopup && <AgentCommandPopup key={commandPopup.id} command={commandPopup} onClose={() => setCommandPopupId(null)} onCancel={() => send({ type: 'cancel' })} onChanged={() => { void cli.refresh().catch(() => {}) }} />}
 
       {!historyPreview && connected && meta?.capacityRetry && <AgentCapacityRetryNotice state={meta.capacityRetry} now={now} onCancel={() => send({ type: 'cancel' })} />}
+      <AgentBackgroundTasks tasks={backgroundTasks} now={now} />
       <AgentStartupQueueView entries={startupPrompts} onCancel={cancelStartupPrompt} />
       {(queued.length > 0 || scheduled.length > 0) && (
         <div data-agent-queue className="relative z-10 max-h-[109px] shrink-0 space-y-1 overflow-y-auto overscroll-contain border-t border-edge bg-surface px-3 py-1.5 text-xs">
@@ -4702,13 +4768,13 @@ function AgentSessionView({
           </div>
         </div>
           {defaultsToast}
+          <div data-agent-input className={`relative flex min-h-0 flex-1 flex-col rounded bg-surface ${composerCliMode ? 'ring-1 ring-inset ring-accent/40' : ''}`}>
           <AgentReplyPreview ref={composerReplyRef} target={showReplyPreview ? replyTarget : null}
             onJump={jumpToMessage}
             onDismiss={() => {
               setReplyTarget(null)
               if (!usesTouchKeyboard()) focusComposerInput()
             }} />
-          <div data-agent-input className={`relative flex min-h-0 flex-1 rounded bg-surface ${composerCliMode ? 'ring-1 ring-inset ring-accent/40' : ''}`}>
           <div ref={composerEditorRef} className="flex min-h-8 flex-1">
           <MentionTextarea
             key={editingQueued ? `queue:${editingQueued.index}` : 'draft'}
@@ -4951,12 +5017,13 @@ const AgentMarkdownText = memo(function AgentMarkdownText({ text, onOpenFile, on
   />
 })
 
-const AgentConversationItem = memo(function AgentConversationItem({ item, expanded, showSettings, project, busy, now, loadingActive,
+const AgentConversationItem = memo(function AgentConversationItem({ item, expanded, showSettings, project, workspacePath, busy, now, loadingActive,
   toggle, send, onOpenFile, onOpenError, readOnly, onRunCommand, codeRunDisabled, workError, onLoadWork, onReply, onJumpToReply }: {
   item: Item
   expanded: Set<string>
   showSettings: boolean
   project: string
+  workspacePath?: string | null
   busy: boolean | null
   loadingActive: boolean
   now: number
@@ -4978,9 +5045,8 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
   const [preview, setPreview] = useState<AgentAttachment | null>(null)
   const open = expanded.has(item.key)
   const questionText = item.kind === 'user' ? withoutAttachmentTokens(item.text).trim() : ''
-  const answerText = useMemo(() => item.kind === 'turn'
-    ? item.children.flatMap(child => child.kind === 'agent' ? [child.text] : []).join('\n\n')
-    : '', [item])
+  const turnParts = useMemo(() => item.kind === 'turn' ? splitTurnChildren(item.children) : null, [item])
+  const answerText = useMemo(() => turnParts?.answers.map(child => child.text).join('\n\n') ?? '', [turnParts])
   const hasAnswer = /\S/.test(answerText)
   const actionSize = item.kind === 'turn' && open ? 'size-8' : 'size-6 pointer-coarse:size-8'
   const replyAvailable = onReply && (!!questionText || hasAnswer)
@@ -5014,14 +5080,13 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
         {/* 설정줄은 작업 버블과 같은 전체 폭, 사용자 발화만 오른쪽으로 들여쓴다. */}
         <div className="ml-3 space-y-2">
         {preview && <AgentMediaPreviewDialog kind={previewableMediaKind(preview) ?? 'video'} src={rawUrl(preview.relPath, preview.project)} name={preview.relPath.split('/').pop() ?? preview.relPath} onClose={() => setPreview(null)} />}
-        {(item.reply || questionText || files.length > 0) && (
+        {(questionText || files.length > 0) && (
           <div className={`grid grid-cols-[auto_minmax(0,1fr)] items-start gap-y-2 ${questionText ? 'gap-x-0.5' : ''}`}>
-            {item.reply && <div className="col-start-2"><AgentReplyLink reply={item.reply} onJump={onJumpToReply} /></div>}
             {questionText && <div className="col-start-1 flex h-9 items-center">
               <CopyButton text={questionText} label={uiText("이 질문 복사")} className={actionSize} />
               {replyButton}
             </div>}
-            {(questionText || files.length > 0) && (hasReferences ? <div
+            {(questionText || files.length > 0) && (hasReferences || item.reply ? <div
               data-agent-question-bubble
               onClick={event => {
                 if ((event.target as Element).closest('button, a')) return
@@ -5038,7 +5103,9 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
                   if (!open && event.currentTarget.scrollHeight > event.currentTarget.clientHeight) toggle(item.key)
                 }}
                 className={`relative min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] select-text ${open ? 'block' : 'line-clamp-2'}`}>
-                {agentMessageContent(item.text.trim(), files, setPreview, onOpenFile)}
+                {item.reply ? <><AgentReplyLink reply={item.reply} onJump={onJumpToReply} />{' '}
+                  <span>{agentMessageContent(item.text.trim(), files, setPreview, onOpenFile)}</span></>
+                  : agentMessageContent(item.text.trim(), files, setPreview, onOpenFile)}
               </span>
             </div> : <button type="button" aria-expanded={open} onClick={toggleQuestion}
               className="col-start-2 flex min-w-0 items-start gap-2 rounded-lg rounded-tr-none bg-surface-raised px-3 py-2 text-left text-ink">
@@ -5053,7 +5120,7 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
   if (item.kind === 'turn') {
     const state = turnState(item, busy)
     // 마지막 답변을 패널 폭에 맞춰 두 줄로 요약한다.
-    const lastAgent = item.children.findLast((c) => c.kind === 'agent')
+    const lastAgent = turnParts?.answers.at(-1)
     const waitingForReply = state === 'running' && !(lastAgent?.kind === 'agent' && lastAgent.text.trim())
       && !item.children.some(child => child.kind === 'error')
     const summary = lastAgent && lastAgent.kind === 'agent'
@@ -5073,8 +5140,10 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
       : item.startedAt != null
         ? Math.max(0, now - item.startedAt)
         : null
-    const details = item.children.filter(child => child.kind === 'thought' || child.kind === 'tool_group' || child.kind === 'deferred_work')
+    const timestamp = item.endedAt ?? item.startedAt
+    const details = turnParts?.details ?? []
     const deferred = details.some(child => child.kind === 'deferred_work')
+    const running = !isTurnComplete(item, busy)
     const detailsKey = `${item.key}:details`
     const detailsOpen = expanded.has(detailsKey)
     const canStop = busy === true && !item.done
@@ -5089,6 +5158,22 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
         {replyButton}
       </div>
     )
+    const workDetailsNode = (
+      <AgentWorkDetails
+        key={detailsKey}
+        details={details}
+        plan={item.plan}
+        deferred={deferred}
+        detailsOpen={detailsOpen}
+        running={running}
+        workError={workError}
+        project={project}
+        workspacePath={workspacePath}
+        onToggle={() => toggle(detailsKey)}
+        onRetry={() => onLoadWork(item)}
+        onOpenFile={onOpenFile}
+      />
+    )
     const bubble = (
       <div data-agent-turn className="min-w-0 rounded-lg rounded-tl-none border border-edge bg-surface">
         {open && <div data-agent-turn-header className="sticky -top-3 z-20 flex h-8 items-center rounded-tr-lg border-b border-edge bg-surface">
@@ -5096,68 +5181,34 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
             className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-2.5 text-left text-ink-secondary focus-visible:outline-2 focus-visible:outline-ink">
             <span className={`size-1.25 shrink-0 rounded-full ${BUBBLE_DOT[state]}`} title={BUBBLE_LABEL[state]} aria-label={BUBBLE_LABEL[state]} />
             {durationMs != null && <span data-agent-duration className="min-w-0 truncate text-[11px] leading-4 tabular-nums text-ink-muted">{formatDuration(durationMs)}</span>}
+            {timestamp != null && <span data-agent-timestamp className="ml-auto min-w-0 truncate text-[11px] leading-4 tabular-nums text-ink-muted">{formatTurnTimestamp(timestamp)}</span>}
           </button>
           {actions}
         </div>}
         {!open && <div data-agent-turn-header className="min-h-9">
           <button type="button" aria-expanded={false} onClick={() => { if (!hasSelection()) toggle(item.key) }}
-            className="flex w-full min-w-0 items-start px-3 py-2 text-left text-xs text-ink-secondary hover:text-ink">
+            className="flex w-full min-w-0 items-start gap-2 px-3 py-2 text-left text-xs text-ink-secondary hover:text-ink">
               <span className="min-w-0 flex-1 line-clamp-2 break-words [overflow-wrap:anywhere] text-ink">
                 <span className={`mr-2 inline-block h-1.5 w-1.5 rounded-full align-middle ${BUBBLE_DOT[state]}`} title={BUBBLE_LABEL[state]} aria-label={BUBBLE_LABEL[state]} />
                 <span data-agent-summary className="select-text">{waitingForReply
                   ? <AgentReplyPending label={t('common.loading')} active={loadingActive} /> : summary}</span>
               </span>
+              {state === 'running' && !deferred && <AgentWorkProgress details={details} plan={item.plan} />}
           </button>
         </div>}
         {open && (
           <div className="space-y-2 px-3 py-2">
             {waitingForReply && <AgentReplyPending label={t('common.loading')} active={loadingActive} />}
+            {details.length === 0 && item.plan && item.plan.length > 0 && workDetailsNode}
             {item.children.map((child) => {
+              if (details.includes(child)) return child === details[0] ? workDetailsNode : null
               if (child.kind === 'agent')
                 // 답변은 마크다운이다 — 목록·굵기·코드블럭을 글자 그대로 두지 않고 그린다
                 // (prose = @tailwindcss/typography, 다크는 index.css의 .dark 변형을 그대로 탄다)
                 return (
                   <AgentMarkdownText key={child.key} text={child.text} onOpenFile={onOpenFile} onRunCommand={onRunCommand} codeRunDisabled={codeRunDisabled} />
                 )
-              if (child.kind === 'thought' || child.kind === 'tool_group' || child.kind === 'deferred_work') {
-                if (child !== details[0]) return null
-                return (
-                  <div key={detailsKey} data-agent-work-details className="rounded border border-edge bg-surface-deep">
-                    <button type="button" aria-expanded={detailsOpen} onClick={() => toggle(detailsKey)} className="flex w-full items-center gap-1.5 px-2 py-1 text-left text-xs text-ink-secondary hover:text-ink focus-visible:outline-2 focus-visible:outline-ink">
-                      <NavArrowRight aria-hidden="true" className={`size-3 shrink-0 ${detailsOpen ? 'rotate-90' : ''}`} />
-                      <span>{uiText("작업 상세")}</span>
-                    </button>
-                    {detailsOpen && (
-                      <div
-                        data-agent-work-details-body
-                        onClick={event => {
-                          if (event.target instanceof Element && event.target.closest('button, a')) return
-                          if (!hasSelection()) toggle(detailsKey)
-                        }}
-                        className="space-y-2 border-t border-edge px-2 py-1.5"
-                      >
-                        {deferred && (workError ? <div data-agent-work-error className="flex items-center gap-2 text-xs text-ink-secondary">
-                          <span>{t('history.contentLoadFailed')}</span>
-                          <button type="button" onClick={() => onLoadWork(item)} className="shrink-0 rounded px-1 hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-ink">{uiText("다시 시도")}</button>
-                        </div> : <div data-agent-work-loading role="status" className="text-xs text-ink-muted">{uiText("불러오는 중…")}</div>)}
-                        {!deferred && details.map(detail => detail.kind === 'thought' ? (
-                          <div key={detail.key} className="select-text whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-xs text-ink-secondary italic">{detail.text}</div>
-                        ) : detail.kind === 'tool_group' ? (
-                          <div key={detail.key} className="space-y-0.5">
-                            {detail.tools.map(tool => (
-                              <div key={tool.id} className="flex items-start gap-2 text-xs text-ink-secondary">
-                                <span className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${BUBBLE_DOT[toolState(tool.status)]}`} />
-                                <span className="select-text min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{tool.title}</span>
-                                <span className="shrink-0">{STATUS_LABEL[tool.status] ?? tool.status}</span>
-                              </div>
-                            ))}
-                          </div>
-                        ) : null)}
-                      </div>
-                    )}
-                  </div>
-                )
-              }
+              if (child.kind === 'thought' || child.kind === 'tool_group' || child.kind === 'deferred_work') return null
               if (child.kind === 'permission')
                 return (
                   <div key={child.key} className="rounded border border-edge-bright bg-surface-deep px-2 py-1.5">

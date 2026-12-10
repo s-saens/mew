@@ -6,9 +6,9 @@ status: "implemented"
 created: "2026-09-18"
 updated: "2026-12-10"
 status_hash: "b325d279cf16e291b2bcddda7cc0d70268647e336403acba780cb1081da44668"
-files: ["src/components/AgentPanel.tsx", "src/components/agent-auth-panel.tsx", "src/components/agent-startup-queue.tsx", "src/utils/agent-startup-queue.ts", "src/hooks/use-agent-event-state.ts", "src/hooks/use-agent-work-history.ts", "src/utils/agent-work-loader.ts", "src/hooks/use-agent-tab-previews.ts", "src/hooks/use-agent-session-previews.ts", "src/utils/agent-tab-previews.ts", "src/utils/agentFold.ts", "src/hooks/useGridDrag.ts", "server/agentHost.ts", "server/agentWs.ts", "server/agentTranscript.ts", "server/agent-history-preview.ts", "server/agent-tab-preview.ts", "server/user-ui-routes.ts", "server/agent-session-search-service.ts", "server/agent-transcript-search.ts", "server/agent-runtime-history-search.ts"]
+files: ["src/components/AgentPanel.tsx", "src/components/agent-background-tasks.tsx", "src/components/agent-auth-panel.tsx", "src/components/agent-startup-queue.tsx", "src/utils/agent-startup-queue.ts", "src/hooks/use-agent-event-state.ts", "src/hooks/use-agent-work-history.ts", "src/utils/agent-work-loader.ts", "src/hooks/use-agent-tab-previews.ts", "src/hooks/use-agent-session-previews.ts", "src/utils/agent-tab-previews.ts", "src/utils/agentFold.ts", "src/hooks/useGridDrag.ts", "server/agentHost.ts", "server/agentWs.ts", "server/agentTranscript.ts", "server/agent-history-preview.ts", "server/agent-tab-preview.ts", "server/user-ui-routes.ts", "server/agent-session-search-service.ts", "server/agent-transcript-search.ts", "server/agent-runtime-history-search.ts", "server/agent-background-tasks.ts", "server/claude-acp-background-tasks.mjs"]
 commits: []
-description: "Agent conversations, collapsed answer done/total progress counts, expanded work details, image attachments in restored questions, centered message actions and touch target sizes, linked replies, reply waiting indicators, composer feedback, queues, drafts, history search, and session restoration. Covers the Antigravity default-instruction prompt and its linked reply excerpts, Claude startup authentication, Codex device-code priority, user-browser agent sign-in, code entry, cancellation on older hosts, retry, navigation to reply sources and file links, keyboard behavior, session conflicts, recovery indicators, and relay liveness."
+description: "Agent conversations, collapsed answer done/total progress counts, expanded work details, image attachments in restored questions, centered message actions and touch target sizes, linked replies, reply waiting indicators, composer feedback, queues, Claude background tasks and their follow-up turns, drafts, history search, and session restoration. Covers the Antigravity default-instruction prompt and its linked reply excerpts, Claude startup authentication, Codex device-code priority, user-browser agent sign-in, code entry, cancellation on older hosts, retry, navigation to reply sources and file links, keyboard behavior, session conflicts, recovery indicators, and relay liveness."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -64,9 +64,9 @@ Reopening a question with an uploaded image shows the original text and a compac
 
 Select Reply next to Copy. For questions, the buttons sit to the left of the bubble. For answers, they sit below the collapsed bubble or in the expanded header. Horizontal swipes in the conversation follow the [mobile tab gesture rules](../../development/ui-workspace-layout.md#mobile-dock-and-panel-switching). Messages without text, such as attachment-only messages, cannot be selected.
 
-A compact card above the input shows the source and a single-line excerpt. Selecting another message replaces the preview. Cancel reply removes the preview and keeps the draft. On mobile, tapping Cancel reply leaves an open keyboard visible and a closed keyboard hidden, even if the editor still has focus after dismissal.
+A small tag at the top of the input shows the reply icon, the first five words of the excerpt, and a cancel button, without a source label. The accessible name still states the source. Selecting another message replaces the tag. Cancel reply removes the tag and keeps the draft. On mobile, tapping Cancel reply leaves an open keyboard visible and a closed keyboard hidden, even if the editor still has focus after dismissal.
 
-Sending, queueing, or scheduling a reply requires text or an attachment. A successful submission clears the selection. The sent bubble shows the reply as a compact reference above its message body. Edits to queued or scheduled reply text keep the reference. Stored replies from before this change still display their Markdown quotes.
+Sending, queueing, or scheduling a reply requires text or an attachment. A successful submission clears the selection. The sent bubble shows the same tag, without the cancel button, inline before its message body. Queued and scheduled messages use that tag too. Edits to queued or scheduled reply text keep the reference. Stored replies from before this change still display their Markdown quotes.
 
 Select the reference in the composer or sent bubble to expand, focus, and highlight its source in the same conversation. If the source is outside the loaded range, Mew opens the relevant history range. Use **Return to latest** to resume reading current messages. If the source is unavailable, the excerpt still identifies the selected text.
 
@@ -192,7 +192,7 @@ Preliminary display does not change the tab's session pointer, device history, o
 
 ### Confirmation when closing a working tab
 
-An agent tab's `×`, `Alt+W`, and `Ctrl/Cmd+W` delivered to the app use the same close path. If the tab's `infos[id].busy` is true, the shared confirmation dialog identifies the target tab and warns that ongoing work will end. Both ACP responses and CLI execution in agent conversations follow the existing busy state. Regular shell tabs retain their existing termination behavior, and idle agent tabs close immediately.
+An agent tab's `×`, `Alt+W`, and `Ctrl/Cmd+W` delivered to the app use the same close path. If the tab's `infos[id].busy` is true or it reports running [background tasks](#background-tasks), the shared confirmation dialog identifies the target tab and warns that ongoing work will end; with background tasks, the detail also states how many will stop. Both ACP responses and CLI execution in agent conversations follow the existing busy state. Regular shell tabs retain their existing termination behavior, and idle agent tabs close immediately.
 
 After removing a tab, focus the tab bar in the same agent or terminal group. Keep focus in that panel even if closing the last tab reveals the runtime selector or an empty panel. Repeatedly pressing `Alt+W` closes only remaining tabs in the same group; when no tabs remain to close, it does not move to editor tabs. If a detached group disappears, move focus to the default panel's tab bar of the same type.
 
@@ -201,6 +201,14 @@ The confirmation dialog defaults focus to `취소`. Cancel, Esc, and Back preser
 Validation: `server/agent-close-ui.test.ts` runs the actual AgentPanel and shared confirmation dialog in isolated Chromium on desktop and mobile in light and dark themes. It verifies confirmation for shortcuts during active work and `×` on inactive tabs, preservation on Cancel and Esc, default focus on Cancel, no session or command termination before confirmation, termination of only the target tab, immediate closing of idle tabs, and repeated close-key input in the modal. Servers and sockets are replaced with fixture responses.
 
 The same checks also verify repeated `Alt+W` starting with focus in the conversation input, closing remaining tabs and the last tab after close confirmation, and that additional close keystrokes in an empty panel are not passed to the editor.
+
+### Background tasks
+
+Claude can leave shell commands, subagents, and monitors running in the background after a turn ends. A strip above the pending queue lists them under `백그라운드 작업 <count> · 끝나면 이어서 진행`. Each row shows a pulsing dot, the task description (subagents start with `하위 에이전트 ·`), and the elapsed time. The strip scrolls past about four rows and disappears when the last task ends. History previews and disconnected tabs hide it.
+
+When a task finishes, Claude continues on its own in a new answer bubble that runs like a normal turn. Messages sent meanwhile wait in the queue and run after it, and Stop ends it.
+
+Starting `새 대화` while tasks run opens a confirmation that the session's background tasks will end. Cancel, Esc, and Back keep the session. Tabs with background tasks also confirm before closing, even when idle. Other runtimes do not report background tasks. The [session contract](../../development/agent-sessions.md#runtime-background-tasks-and-follow-up-turns) owns the protocol, follow-up rules, and limits.
 
 ### Status bubbles
 
@@ -357,7 +365,7 @@ Set the top-right corner radius of user chat bubbles and the top-left corner rad
 
 Do not show expand arrows in collapsed question, answer, or task groups. Expand by clicking the collapsed content or pressing Enter or Space on its focused button, and announce the state with `aria-expanded`. Collapse an expanded answer by clicking its top or bottom bar, or by pressing Enter or Space on its focused collapse control. While reading long answers, the bottom bar sticks to the bottom edge of the conversation viewport and does not move above its own answer bubble's top. Retain a background and divider so content does not show through behind the bar, and hide it for collapsed answers.
 
-Place question Copy and Reply side by side outside the bubble background on the left in both collapsed and expanded states. Indent the question row by 12px. Place the button hit areas edge to edge, with 2px between the controls and the bubble. Give the rest of the row to the bubble. Align any reply reference above the question body.
+Place question Copy and Reply side by side outside the bubble background on the left in both collapsed and expanded states. Indent the question row by 12px. Place the button hit areas edge to edge, with 2px between the controls and the bubble. Give the rest of the row to the bubble. Keep any reply tag inside the question bubble, before the message body.
 
 Right-align the answer actions in a row below the collapsed bubble or inside the expanded header. Show Copy when the answer contains text, Reply when reply selection is available, and Stop while the task is running. Copy uses the full answer text available so far. Selecting an action preserves the disclosure state.
 
@@ -434,6 +442,8 @@ Completed tasks preserve the full transcript at termination. Thus, even after th
 
 <!-- mew:validation:start -->
 ## Verification
+
+- 2026-12-10: Background tasks. `server/agent-background-tasks.test.ts` (6) and `server/agent-background-session.test.ts` (1) passed, and removing the idle-shutdown guard made the session test fail. A real Claude adapter run with the preload and a haiku model reported a background `sleep` as one `local_bash` task, emptied the set when it ended, and started a follow-up turn (`running`, reply, `idle`) without a client prompt. In `server/agent-connection-ui.test.ts`, the new task strip, subagent prefix, elapsed time, `새 대화` confirmation and cancel, and tab-close detail passed at 1100px dark. The test then fails at its existing `png 첨부 제거` attachment step, which fails the same way without this change, so the 390px and light passes did not run. App and Node type checks passed. No build or server restart was performed.
 
 - `server/agent-connection-ui.test.ts` covers quiet connection loading, preserved drafts and conversation DOM, continuous fast recovery, foreground liveness, fatal errors, and no prompt replay. `server/agent-connection-probe.test.ts` covers relay probes before ACP readiness, bounded IDs, exclusion from agent commands and transcripts, and permission checks. `server/mewcat-assistant-reconnect-ui.test.ts` checks neutral assistant recovery, preserved conversation, the assistant's retry limit, permanent runtime errors, and no prompt replay. `server/agent-command-recovery-ui.test.ts` checks retained CLI records during continuous read recovery, body deadlines, stale read replacement, suspension, late responses, immediate permission and malformed-response errors, scoped explicit retry, preserved command execution errors, idempotency keys, and polling cleanup on unmount. Record executed checks and application limits in the [fast recovery work record](../../work/fast-agent-recovery.md); the earlier retry-limit removal remains in its [work record](../../work/continuous-agent-panel-recovery.md).
 

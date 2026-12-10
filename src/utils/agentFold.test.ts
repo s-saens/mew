@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { appendEventFold, createEventFold, foldEvents, formatDuration, isTurnComplete, type AgentEvent } from './agentFold.ts'
+import { appendEventFold, createEventFold, foldEvents, formatDuration, formatTurnTimestamp, isTurnComplete, type AgentEvent } from './agentFold.ts'
 import { agentBubbleId, agentReplyReference } from './agent-replies.ts'
 import { composeRuntimePrompt } from '../../server/agentRuntimes.ts'
 
@@ -66,7 +66,7 @@ test('한 턴은 질문 하나와 답변 묶음 하나로 접힌다', () => {
 })
 
 test('reply references stay separate from user text and point to the same bubble across history positions', () => {
-  const reply = { targetId: 'answer-id', kind: 'turn', excerpt: 'First part Second part', sessionId: 'session-id' } as const
+  const reply = { targetId: 'answer-id', kind: 'turn', excerpt: 'Second part', sessionId: 'session-id' } as const
   const history: AgentEvent[] = [
     { ...user('Initial question'), bubbleId: 'question-id' },
     { type: 'turn_start', bubbleId: 'answer-id' },
@@ -207,18 +207,26 @@ test('첨부 사진은 바로 앞 사용자 메시지에 붙어 별도 버블로
   assert.deepEqual(message.images, [{ path: '.mew/files/photo.png', mimeType: 'image/png' }])
 })
 
-test('턴은 서버가 새긴 걸린 시간을 durationMs로 들고, 없으면 null이다', () => {
+test('턴은 서버가 새긴 걸린 시간과 완료 시각을 들고, 없으면 null이다', () => {
   const items = foldEvents([user('안녕'), { type: 'turn_start', startedAt: 1000 }, { type: 'turn_end', stopReason: 'end_turn', durationMs: 3632000 }])
   const turn = items[1]
   assert.ok(turn.kind === 'turn')
   assert.equal(turn.startedAt, 1000)
   assert.equal(turn.durationMs, 3632000)
+  assert.equal(turn.endedAt, 3633000)
+
+  const explicit = foldEvents([user('안녕'), { type: 'turn_end', stopReason: 'end_turn', durationMs: 500, endedAt: 9500 }])
+  const explicitTurn = explicit[1]
+  assert.ok(explicitTurn.kind === 'turn')
+  assert.equal(explicitTurn.startedAt, null)
+  assert.equal(explicitTurn.endedAt, 9500)
 
   // 옛 이벤트(필드 없음) — 시간을 모르는 히스토리라 감추는 게 맞다
   const legacy = foldEvents([user('안녕'), { type: 'turn_start' }, { type: 'turn_end', stopReason: 'end_turn' }])
   const legacyTurn = legacy[1]
   assert.ok(legacyTurn.kind === 'turn')
   assert.equal(legacyTurn.durationMs, null)
+  assert.equal(legacyTurn.endedAt, null)
 })
 
 test('끝난 턴은 어댑터가 남긴 진행 중 도구도 완료로 닫는다', () => {
@@ -241,6 +249,11 @@ test('formatDuration은 0인 윗 단위를 떼고 초 단위로 끝낸다', () =
   assert.equal(formatDuration(2 * 3_600_000 + 5 * 60_000 + 4_000), '2시간 5분 4초')
   assert.equal(formatDuration(59_900), '1분') // 반올림 — 59.9초는 1분이 된다
   assert.equal(formatDuration(0), '0초')
+})
+
+test('formatTurnTimestamp는 로컬 시각을 YYYY.MM.DD HH:mm:ss로 포맷한다', () => {
+  assert.equal(formatTurnTimestamp(new Date(2026, 0, 5, 9, 4, 7).getTime()), '2026.01.05 09:04:07')
+  assert.equal(formatTurnTimestamp(new Date(2026, 11, 9, 23, 19, 38).getTime()), '2026.12.09 23:19:38')
 })
 
 test('프레임 경계가 청크·사진·도구·승인 사이에 있어도 같은 대화를 복원한다', () => {

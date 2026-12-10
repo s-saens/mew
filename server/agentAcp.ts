@@ -11,7 +11,7 @@ import { AGENT_IMAGE_MIME_TYPES, type AgentAttachmentInput, type AgentAttachment
 import { buildAgentPromptContentBlocks } from './agent-prompt-media.ts'
 import { agentReplyPrompt, validAgentReply, type AgentReplyReference } from '../shared/agent-reply.ts'
 import { agentReplySource } from './agent-reply-context.ts'
-import { splitCodexModelId, splitModelVariant, modelVariantId, MODEL_EFFORT_CONFIG_ID } from '../shared/codex-models.ts'
+import { splitCodexModelId, splitModelVariant, modelVariantId, MODEL_EFFORT_CONFIG_ID, claudeModelName } from '../shared/codex-models.ts'
 // ACP(Agent Client Protocol) 클라이언트 — 에이전트를 child process로 띄우고 **워크스페이스**에 묶는다.
 // 벤더 전환은 spawn 대상 교체다(런타임 등록표 RUNTIMES). 자체 어댑터 인터페이스는 두지 않는다 — ACP가 인터페이스다.
 // 결정 기준본: docs/decisions/0034-mew-agent-panel-acp-reintroduction.md,
@@ -34,7 +34,7 @@ import { contextBlock, stripMewContext } from './project-context-text.ts'
 import { restoreUserPrompt } from '../shared/agent-user-message.ts'
 import { currentSkillPolicy, skillLibraryPrompt, skillRuntimeEnvironment, skillRuntimeSessionOptions } from './skill-runtime-policy.ts'
 import type { AgentContextBinding } from '../shared/project-agent-context.ts'
-import { antigravityAuthUrl } from './antigravityAcp.ts'
+import { antigravityAuthUrl, antigravityQuotaNotice } from './antigravityAcp.ts'
 import { accessIssueFromError, type AccessIssue } from '../shared/agent-access.ts'
 import { readClaudeLoginStatus } from './agentAccount.ts'
 import { readAgentCapacityRetrySettings } from './agent-guidance.ts'
@@ -64,6 +64,8 @@ import { UsageReader, type Usage } from './agentUsage.ts'
 import { readAgentTranscript, reconcileAgentTranscript, assignAgentBubbleIds, writeAgentTranscript } from './agentTranscript.ts'
 import { listSessionsFromDisk, stripLocalCommandMeta } from './agentSessionList.ts'
 import { readAgentDefault, type AgentRuntimeDefault } from './agentDefaults.ts'
+import { BACKGROUND_TASKS_METHOD, SESSION_STATE_METHOD, backgroundTaskNotification, nextBackgroundTasks, sessionStateNotification, withBackgroundTaskPreload } from './agent-background-tasks.ts'
+import type { AgentBackgroundTask } from '../shared/agent-background-task.ts'
 export {
   acpRuntimeList,
   agentSetRuntimeList,
@@ -186,6 +188,8 @@ export type SessionMeta = {
   canList: boolean
   /** Shared Mew MCP server names actually bound to the current ACP session. */
   mcpServers?: string[]
+  /** Runtime background tasks still running for the current ACP session. */
+  backgroundTasks?: AgentBackgroundTask[]
 }
 
 /** 브라우저에 보여 줄 인증 방법. 비밀값과 실행 명령은 서버 밖으로 내보내지 않는다. */
@@ -211,7 +215,7 @@ export type AgentEvent =
   | { type: 'permission'; id: string; toolCall: ToolCallUpdate; options: PermissionOption[] }
   | { type: 'permission_done'; id: string }
   | { type: 'turn_start'; startedAt: number; bubbleId?: string }
-  | { type: 'turn_end'; stopReason: string; durationMs: number }
+  | { type: 'turn_end'; stopReason: string; durationMs: number; endedAt?: number }
   | { type: 'error'; message: string; accessIssue?: AccessIssue }
   | { type: 'models'; models: SessionModelState }
   | { type: 'modes'; modes: SessionModeState }
@@ -281,9 +285,11 @@ class ClaudeSignInRequired extends Error {
 
 function isAuthRequiredError(err: unknown): boolean {
   if (accessIssueFromError(err) || isModelCapacityError(err)) return false
-  if (err && typeof err === 'object' && (err as { code?: unknown }).code === -32000) return true
-  const message = err instanceof Error ? err.message : String(err)
-  return /authentication required|auth_required|not logged in|please (?:run \/login|log in|sign in)/i.test(message)
+  const record = recordOf(err)
+  const message = typeof record?.message === 'string' ? record.message : String(err)
+  if (/authentication required|auth_required|not logged in|please (?:run \/login|log in|sign in)/i.test(message)) return true
+  // Some providers reuse the ACP authentication error code for rate limits.
+  return record?.code === -32000 && !/\b(?:RESOURCE_EXHAUSTED|TOO_MANY_REQUESTS|429[: ]+too many requests)\b/i.test(describeError(err))
 }
 
 function recordOf(value: unknown): Record<string, unknown> | null {
@@ -358,7 +364,9 @@ function normalizeAuthMethods(runtime: string, methods: AuthMethod[]): AuthMetho
   // terminal type/args가 SDK 0.14에서 사라지는 런타임과 initialize 자체가 실패하는 런타임 모두가
   // 같은 GUI 경로를 쓴다. 어댑터가 이미 더 구체적인 terminal 방법을 주면 중복 카드는 만들지 않는다.
   if (runtimeAuth && !normalized.some((method) => method.kind === 'terminal')) {
-    normalized.push(...runtimeLoginMethods(runtime))
+    const loginMethods = runtimeLoginMethods(runtime)
+    if (runtime === 'codex') return [...loginMethods, ...normalized]
+    normalized.push(...loginMethods)
   }
   return normalized
 }
@@ -438,6 +446,10 @@ export class AgentSession {
   #memoryContinuation: QueuedPrompt | null = null
   #memoryPaused = false
   #memoryTimer: NodeJS.Timeout
+  /** Live runtime background tasks by ACP session; earlier sessions on the same process still keep it alive. */
+  #backgroundTasks = new Map<string, AgentBackgroundTask[]>()
+  /** Start time of a turn the runtime began on its own (background task follow-up); Mew queues prompts behind it. */
+  #followUpStartedAt: number | null = null
   busy = false
 
   #mcpServers: McpServer[] = []
@@ -479,6 +491,8 @@ export class AgentSession {
     delete env.MEW_AGENT_RESUME_SESSION
     delete env.MEW_AGENT_CONTEXT
     delete env[AGENT_ACCOUNT_ENV]
+    if (this.runtime === 'claude') env.NODE_OPTIONS = withBackgroundTaskPreload(env.NODE_OPTIONS)
+    this.#backgroundTasks.clear()
     // detached — 어댑터를 프로세스 그룹 리더로 띄운다. 어댑터는 세션마다 CLI를 하나씩 밑에 두는데,
     // 어댑터만 죽이면 그 손자들이 고아로 남는다(#killTree가 그룹째 보낼 수 있어야 한다).
     const command = memoryScopeCommand(spec.cmd, spec.args)
@@ -523,7 +537,9 @@ export class AgentSession {
       if (!this.#disposed && child === this.#child) {
         const hint = command.scoped && (signal === 'SIGKILL' || code === 137)
           ? ' OS 메모리 한도에 의한 종료 가능성이 있습니다. mew-agents.slice의 memory.events와 사용자 journal을 확인하세요.' : ''
-        this.#failStartup(`에이전트가 종료됐습니다 (code=${code} signal=${signal}).${hint}`)
+        const lost = [...this.#backgroundTasks.values()].reduce((sum, tasks) => sum + tasks.length, 0)
+        const tasks = lost > 0 ? ` 실행 중이던 백그라운드 작업 ${lost}개도 함께 중단됐습니다.` : ''
+        this.#failStartup(`에이전트가 종료됐습니다 (code=${code} signal=${signal}).${hint}${tasks}`)
       }
     })
     const stream = ndJsonStream(
@@ -843,6 +859,16 @@ export class AgentSession {
         })
       },
       extNotification: async (method, params) => {
+        if (method === BACKGROUND_TASKS_METHOD) {
+          const reported = backgroundTaskNotification(params)
+          if (reported) this.#setBackgroundTasks(reported.sessionId, reported.tasks)
+          return
+        }
+        if (method === SESSION_STATE_METHOD) {
+          const reported = sessionStateNotification(params)
+          if (reported?.sessionId === this.#sessionId) this.#onRuntimeState(reported.state)
+          return
+        }
         if (method !== 'elicitation/complete') return
         const id = typeof params.elicitationId === 'string' ? params.elicitationId : ''
         if (id) this.#closeAuthUrl(id)
@@ -1038,10 +1064,12 @@ export class AgentSession {
     }
     const memoryResumed = automatic ? false : this.#admitMemory()
     // Explicit new submission resumes a quota-paused queue; edits/reconnects do not.
-    const resume = memoryResumed || !this.busy && (this.#accessIssue !== null || !automatic && this.#capacityPaused)
-    if (resume) this.#accessIssue = null
-    if (resume && !automatic) this.#capacityPaused = false
-    if (this.busy || this.#queue.length > 0 || this.#memoryContinuation || this.#clearFailed || this.#capacityPaused) {
+    const resume = !automatic && !this.busy && (memoryResumed || this.#accessIssue !== null || this.#capacityPaused)
+    if (resume) {
+      this.#accessIssue = null
+      this.#capacityPaused = false
+    }
+    if (this.busy || this.#queue.length > 0 || this.#memoryContinuation || this.#clearFailed || this.#capacityPaused || this.#accessIssue) {
       this.#queue.push(item)
       this.#broadcast(this.#metaEvent())
       if (resume) this.#drainQueue()
@@ -1229,11 +1257,12 @@ export class AgentSession {
   }
 
   #run({ text, promptText, images, imageRefs, settings, attachments, reply }: QueuedPrompt) {
+    const omitMewInstructions = this.runtime === 'antigravity' && settings?.disableMewInstructions === true
     let context: string
     let retrySettings: ReturnType<typeof readAgentCapacityRetrySettings>
     try {
       context = runWithAgentAccount(this.#account, () => {
-        if (this.runtime === 'antigravity' && settings?.disableMewInstructions === true) {
+        if (omitMewInstructions) {
           promptText = selectedRuntimePrompt(promptText)?.text ?? promptText
           return ''
         }
@@ -1265,7 +1294,7 @@ export class AgentSession {
     this.#turns += 1
     const turnStartedAt = Date.now()
     if (reply) {
-      const range = reply.sessionId === this.#sessionId ? this.#history.bubbleRange(reply.targetId) : null
+      const range = !omitMewInstructions && reply.sessionId === this.#sessionId ? this.#history.bubbleRange(reply.targetId) : null
       promptText = agentReplyPrompt(promptText, reply, agentReplySource(this.#events, range, reply))
     }
     // 사용자 발화도 이벤트 버퍼에 남긴다 — 재접속한 창이 대화를 그대로 복원하려면 여기 있어야 한다
@@ -1281,6 +1310,10 @@ export class AgentSession {
     const currentSettings = this.#currentMessageSettings()
     this.#promptSettingsActive = !!settings && (['modelId', 'thinkingId', 'modeId'] as const)
       .some(key => settings[key] !== undefined && settings[key] !== currentSettings[key])
+    const emitTurnEnd = (stopReason: string) => {
+      const endedAt = Date.now()
+      this.#emit({ type: 'turn_end', stopReason, durationMs: endedAt - turnStartedAt, endedAt })
+    }
     Promise.resolve().then(async () => {
       if (this.#promptSettingsActive && settings) await this.#applyMessageSettings(settings)
       const prompt: ContentBlock[] = await buildAgentPromptContentBlocks({
@@ -1315,6 +1348,8 @@ export class AgentSession {
           ] : prompt
           const response = await this.#conn.prompt({ sessionId: this.#sessionId, prompt: content })
           if (abort.signal.aborted || response.stopReason === 'cancelled') return { stopReason: 'cancelled' }
+          const quotaNotice = this.runtime === 'antigravity' ? antigravityQuotaNotice(attempt.reply) : null
+          if (quotaNotice) throw new Error(quotaNotice)
           terminal = terminalCapacityMessage(attempt.reply, attempt.chunks)
           if (!terminal) return response
           failure = new Error(terminal)
@@ -1344,18 +1379,18 @@ export class AgentSession {
         }
       }
     })
-      .then((res) => { if (!this.#disposed) this.#emit({ type: 'turn_end', stopReason: res.stopReason, durationMs: Date.now() - turnStartedAt }) })
+      .then((res) => { if (!this.#disposed) emitTurnEnd(res.stopReason) })
       .catch((err: unknown) => {
         if (this.#disposed) return
         const accessIssue = accessIssueFromError(err)
         if (accessIssue) {
           this.#accessIssue = accessIssue
           this.#emit({ type: 'error', message: describeError(err), accessIssue })
-          this.#emit({ type: 'turn_end', stopReason: 'error', durationMs: Date.now() - turnStartedAt })
+          emitTurnEnd('error')
           return
         }
         if (isAuthRequiredError(err) && this.#authMethods.length > 0) {
-          this.#emit({ type: 'turn_end', stopReason: 'error', durationMs: Date.now() - turnStartedAt })
+          emitTurnEnd('error')
           this.#enterAuth(err)
           return
         }
@@ -1364,7 +1399,7 @@ export class AgentSession {
           ? `${describeError(err)}\n${retrySettings.maxRetries > 0 ? `자동 재시도 ${retrySettings.maxRetries}회를 마쳤습니다.` : '자동 재시도가 비활성화되어 있습니다.'} 대기열을 보류했습니다. 새 메시지를 보내면 다시 진행합니다.`
           : describeError(err)
         this.#emit({ type: 'error', message })
-        this.#emit({ type: 'turn_end', stopReason: 'error', durationMs: Date.now() - turnStartedAt })
+        emitTurnEnd('error')
       })
       .finally(async () => {
         if (this.#promptSettingsActive && !this.#disposed) {
@@ -1536,6 +1571,11 @@ export class AgentSession {
     // 일부 어댑터가 방금 불러온 대화까지 "사용자 인터럽트"로 기록한다. 실제로 돌고 있거나
     // 승인/대기열이 있을 때만 먼저 정리한다.
     if (this.busy || this.#pending.size > 0 || this.#queue.length > 0) this.cancel()
+    // The replaced session's closing idle is filtered by session ID, so release its follow-up here.
+    if (this.#followUpStartedAt !== null) {
+      this.#followUpStartedAt = null
+      this.busy = false
+    }
     this.#resetHistory()
     for (const item of this.#queue) if (item.kind === 'cli') item.cancel()
     this.#queue = []
@@ -1615,7 +1655,7 @@ export class AgentSession {
       if (model && typeof model.currentValue === 'string' && Array.isArray(model.options)) {
         const availableModels = model.options.flatMap((item: any) => 'options' in item ? item.options : [item])
           .filter((item: any) => typeof item?.value === 'string')
-          .map((item: any) => ({ modelId: item.value, name: typeof item.name === 'string' ? item.name : item.value }))
+          .map((item: any) => ({ modelId: item.value, name: typeof item.name === 'string' ? item.name : item.value, description: item.description }))
         this.#claudeModelConfigId = model.id
         this.#useModels({ currentModelId: model.currentValue, availableModels })
       }
@@ -1651,6 +1691,7 @@ export class AgentSession {
 
   /** 모델 상태를 갈아끼운다 — 창에 흘리는 김에 런타임별 후보 목록도 같이 채운다 */
   #useModels(models: SessionModelState) {
+    if (this.runtime === 'claude') models = { ...models, availableModels: models.availableModels.map(item => ({ ...item, name: claudeModelName(item.name, item.description) })) }
     this.#models = models
     knownModels.set(
       `${this.#account ?? ''} ${this.runtime}`,
@@ -1820,8 +1861,44 @@ export class AgentSession {
         canLoad: this.#caps.loadSession === true,
         canList: this.#caps.sessionCapabilities?.list != null,
         mcpServers: [...this.#boundSharedMcpServers],
+        backgroundTasks: this.#backgroundTasks.get(this.#sessionId) ?? [],
       },
     }
+  }
+
+  /** Mirrors a runtime-started turn as a normal busy turn so the queue, idle timer, and UI wait for it. */
+  #onRuntimeState(state: 'running' | 'idle') {
+    if (state === 'running') {
+      if (this.busy || this.#activePrompt || this.#loadingEvents || this.#disposed) return
+      if (this.#idleTimer) {
+        clearTimeout(this.#idleTimer)
+        this.#idleTimer = null
+      }
+      this.busy = true
+      this.#followUpStartedAt = Date.now()
+      this.#emit({ type: 'turn_start', startedAt: this.#followUpStartedAt, bubbleId: randomUUID() })
+      this.#broadcast(this.#metaEvent())
+      return
+    }
+    const startedAt = this.#followUpStartedAt
+    if (startedAt === null) return
+    this.#followUpStartedAt = null
+    const endedAt = Date.now()
+    this.#emit({ type: 'turn_end', stopReason: 'end_turn', durationMs: endedAt - startedAt, endedAt })
+    this.busy = false
+    this.#drainQueue()
+  }
+
+  #setBackgroundTasks(sessionId: string, reported: Parameters<typeof nextBackgroundTasks>[1]) {
+    const tasks = nextBackgroundTasks(this.#backgroundTasks.get(sessionId) ?? [], reported, Date.now())
+    if (tasks.length > 0) this.#backgroundTasks.set(sessionId, tasks)
+    else this.#backgroundTasks.delete(sessionId)
+    if (this.#idleTimer && tasks.length > 0) {
+      clearTimeout(this.#idleTimer)
+      this.#idleTimer = null
+    }
+    this.#broadcast(this.#metaEvent())
+    this.#armIdleTimer()
   }
 
   async #pushMeta() {
@@ -1854,6 +1931,8 @@ export class AgentSession {
       this.#queue.length > 0 ||
       this.#memoryPaused ||
       this.#memoryContinuation !== null ||
+      // Idle shutdown would kill the CLI and every background task it still runs.
+      this.#backgroundTasks.size > 0 ||
       this.#authenticating ||
       this.#pendingElicitations.size > 0 ||
       this.#idleTimer ||

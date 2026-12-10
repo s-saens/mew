@@ -22,12 +22,12 @@ import {HistoryIndex} from '${root}/shared/agent-history.ts';
 import * as cache from '${root}/src/utils/agent-history-cache.ts';
 localStorage.setItem('mew:locale','ko');window.cache=cache;window.requests=[];window.openedFiles=[];
 Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text}}});
-const events=JSON.parse(sessionStorage.getItem('fixture-events')||'[]');if(!events.length)for(let i=0;i<45;i++)events.push({type:'update',...(${verifyDistantReply}&&i===44?{reply:{targetId:'older-answer',kind:'turn',excerpt:'Answer 1',sessionId:'conversation'}}:{}),update:{sessionUpdate:'user_message_chunk',content:{type:'text',text:'Question '+i}}},{type:'turn_start',...(${verifyDistantReply}&&i===1?{bubbleId:'older-answer'}:{})},{type:'update',update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'Answer '+i+' '+(i===42||i===43?'long readable answer\\n\\n'.repeat(65):i===40?'long readable answer '.repeat(100):i===44?'short':'long readable answer '.repeat(15))}}},...(i===44?[
+const events=JSON.parse(sessionStorage.getItem('fixture-events')||'[]');if(!events.length)for(let i=0;i<45;i++)events.push({type:'update',...(${verifyDistantReply}&&i===44?{reply:{targetId:'older-answer',kind:'turn',excerpt:'Answer 1',sessionId:'conversation'}}:{}),update:{sessionUpdate:'user_message_chunk',content:{type:'text',text:'Question '+i}}},{type:'turn_start',...(${verifyDistantReply}&&i===1?{bubbleId:'older-answer'}:{}),...(i===42?{startedAt:new Date(2026,3,18,14,30,5).getTime()-125000}:{})},{type:'update',update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'Answer '+i+' '+(i===42||i===43?'long readable answer\\n\\n'.repeat(65):i===40?'long readable answer '.repeat(100):i===44?'short':'long readable answer '.repeat(15))}}},...(i===44?[
 {type:'update',update:{sessionUpdate:'tool_call',toolCallId:'saved-tool-1',title:'Read project requirements',status:'completed'}},
 {type:'update',update:{sessionUpdate:'agent_thought_chunk',content:{type:'text',text:'Considering project requirements'}}},
 {type:'update',update:{sessionUpdate:'tool_call',toolCallId:'saved-tool-2',title:'Inspect renderer',status:'failed'}},
 {type:'update',update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'Saved final answer'}}},
-]:[]),{type:'turn_end',stopReason:'end_turn',durationMs:i===40||i===44?90000:i===41?45296000:i===42?125000:undefined});
+]:[]),{type:'turn_end',stopReason:'end_turn',durationMs:i===40||i===44?90000:i===41?45296000:i===42?125000:undefined,...(i===42?{endedAt:new Date(2026,3,18,14,30,5).getTime()}:{})});
 const index=new HistoryIndex('browser-generation');events.forEach(event=>index.push(event));
 const meta={type:'meta',meta:{sessionId:'conversation',startedAt:new Date().toISOString(),turns:45,busy:false,queued:location.search.includes('slow')?[]:['Saved queue task'],queuedKinds:['prompt'],queuedAttachments:[[{project:'test',path:'notes.md',mimeType:'text/markdown'}]],queuedSettings:[{model:'Cached model',thinking:'High',permission:'Default'}],usage:null,canLoad:true,canList:true}};
 class Socket {
@@ -58,8 +58,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
-  const content = (await Promise.all(['src/components/AgentPanel.tsx', 'src/components/agent-reply-preview.tsx', 'src/components/copy-button.tsx', 'src/components/agent-attachment-icon.tsx', 'src/components/agent-document-tag.tsx', 'src/components/MentionTextarea.tsx', 'packages/ui/src/action-menu.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
+  const content = (await Promise.all(['src/components/AgentPanel.tsx', 'src/components/agent-work-details.tsx', 'src/components/agent-reply-preview.tsx', 'src/components/copy-button.tsx', 'src/components/agent-attachment-icon.tsx', 'src/components/agent-document-tag.tsx', 'src/components/MentionTextarea.tsx', 'packages/ui/src/action-menu.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
+    + await fs.readFile(`${root}/src/components/agent-work-details.css`, 'utf8')
+    + await fs.readFile(`${root}/packages/ui/src/loading-indicator.css`, 'utf8')
   const browser = await connectTestBrowser()
   try {
     for (const width of [1100, 390]) for (const dark of [false, true]) {
@@ -118,8 +120,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
         const repliedQuestion = page.getByRole('button', { name: 'Question 44', exact: true })
         const referenceBounds = (await reference.boundingBox())!
         const questionBounds = (await repliedQuestion.boundingBox())!
-        assert.equal(referenceBounds.x, questionBounds.x, 'the reference starts at the bubble edge')
-        assert.equal(referenceBounds.width, questionBounds.width, 'the reference and bubble share a column')
+        assert.ok(referenceBounds.x >= questionBounds.x && referenceBounds.y >= questionBounds.y
+          && referenceBounds.x + referenceBounds.width <= questionBounds.x + questionBounds.width, 'the reply tag sits inside the bubble')
+        assert.ok(referenceBounds.height <= 28, 'the reply tag stays compact')
         await reference.click()
         const oldAnswer = page.locator('[data-agent-message-id="older-answer"]')
         await oldAnswer.locator('[data-agent-turn-footer]').waitFor()
@@ -170,7 +173,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       }
       const savedActions = await collapsedActions(savedTurn, 2)
       await savedActions.getByRole('button', { name: '이 답변 복사', exact: true }).click()
-      assert.equal(await page.evaluate('window.copied'), 'Answer 44 short\n\nSaved final answer', 'collapsed copy includes all answer text and excludes work details')
+      assert.equal(await page.evaluate('window.copied'), 'Saved final answer', 'collapsed copy includes only the answer after work, excluding progress notes and work details')
       assert.equal(await savedHeader.locator('button[aria-expanded]').getAttribute('aria-expanded'), 'false')
       await savedHeader.locator('button[aria-expanded]').click()
       const savedDetails = savedTurn.locator('[data-agent-work-details]')
@@ -178,7 +181,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       assert.equal(await savedDetails.count(), 1, 'thoughts between tool groups share one disclosure')
       assert.equal(await savedToggle.getAttribute('aria-expanded'), 'false', 'restored details start collapsed')
       assert.equal(await savedTurn.getByText('Considering project requirements', { exact: true }).count(), 0)
-      assert.equal(await savedTurn.locator('.mew-agent-markdown').count(), 2, 'ordinary answers stay outside details')
+      assert.equal(await savedTurn.locator('.mew-agent-markdown').count(), 1, 'only the answer after work renders outside details')
       await savedToggle.press('Enter')
       assert.equal(await savedToggle.getAttribute('aria-expanded'), 'true')
       const detailText = await savedDetails.innerText()
@@ -190,12 +193,13 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       assert.ok(detailBounds.scroll <= detailBounds.client, 'details fit desktop and mobile widths')
       await savedTurn.screenshot({ path: `/tmp/mew-work-details-${width}-${dark ? 'dark' : 'light'}.png` })
       await savedTurn.getByRole('button', { name: '이 답변 복사', exact: true }).click()
-      assert.equal(await page.evaluate('window.copied'), 'Answer 44 short\n\nSaved final answer', 'copy excludes thoughts and tools')
+      assert.equal(await page.evaluate('window.copied'), 'Saved final answer', 'copy excludes progress notes, thoughts and tools')
+      assert.ok(detailText.includes('Answer 44 short'), 'progress note written before work moves into task details')
       const composer = page.locator('[data-keep-keyboard] [contenteditable="true"]')
       await composer.fill('Existing draft')
       await savedTurn.getByRole('button', { name: '답글 달기', exact: true }).click()
       const replyPreview = page.locator('[data-agent-reply-preview]')
-      await replyPreview.getByText('Answer 44 short Saved final answer', { exact: true }).waitFor()
+      await replyPreview.getByText('Saved final answer', { exact: true }).waitFor()
       assert.equal(await composer.innerText(), 'Existing draft', 'reply keeps the editable draft')
       assert.equal(await savedTurn.locator('[data-agent-turn-footer]').count(), 1, 'reply leaves the answer expanded')
       await replyPreview.getByRole('button', { name: '답장 취소' }).click()
@@ -299,16 +303,33 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
           const rect = el.getBoundingClientRect()
           const dot = el.querySelector('[aria-label]:not(button)')!.getBoundingClientRect()
           const time = el.querySelector('[data-agent-duration]')!.getBoundingClientRect()
+          const timestamp = el.querySelector('[data-agent-timestamp]')?.getBoundingClientRect()
           const actions = el.querySelector('[data-agent-turn-actions]')!.getBoundingClientRect()
-          return { left: rect.left, right: rect.right, dot: dot.left, dotRight: dot.right, time: time.left, actionsRight: actions.right }
+          return {
+            left: rect.left,
+            right: rect.right,
+            dot: dot.left,
+            dotRight: dot.right,
+            time: time.left,
+            timeRight: time.right,
+            timestampLeft: timestamp?.left ?? null,
+            timestampRight: timestamp?.right ?? null,
+            actionsLeft: actions.left,
+            actionsRight: actions.right,
+          }
         })
         assert.ok(positions.dot >= positions.left && positions.dotRight <= positions.time, 'status dot precedes elapsed time on the left')
+        if (positions.timestampLeft != null && positions.timestampRight != null) {
+          assert.ok(positions.timeRight <= positions.timestampLeft, 'timestamp stays to the right of elapsed duration')
+          assert.ok(positions.timestampRight <= positions.actionsLeft, 'timestamp fits to the left of header actions')
+        }
         assert.ok(positions.actionsRight <= positions.right, 'actions fit inside the header')
       }
       const shortHeader = page.locator('[data-agent-turn-header]').filter({ has: page.locator('[data-agent-summary]').filter({ hasText: 'Saved final answer' }) })
       assert.equal(await shortHeader.locator('..').locator('[data-agent-duration]').count(), 0, 'short collapsed answers hide duration')
       const oldHeader = page.locator('[data-agent-turn-header]').filter({ has: page.getByText(/^Answer 43 /) })
       assert.equal(await oldHeader.locator('[data-agent-duration]').count(), 0, 'older transcripts without duration have no time placeholder')
+      assert.equal(await oldHeader.locator('[data-agent-timestamp]').count(), 0, 'older transcripts without timestamp have no timestamp placeholder')
       const questionTop = (number: number) => page.getByText(`Question ${number}`, { exact: true }).evaluate(el => {
         const question = el.closest('[data-agent-question]')!
         const scroller = question.closest('[data-agent-conversation]')!.firstElementChild!
@@ -323,6 +344,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       }
       const answer42Header = page.locator('[data-agent-turn-header]').filter({ has: page.getByText(/^Answer 42 /) })
       const answer42 = page.locator('[data-agent-turn]').filter({ hasText: 'Answer 42' })
+      assert.equal(await answer42.locator('[data-agent-timestamp]').count(), 0, 'collapsed answers hide timestamp')
       await answer42Header.locator('button[aria-expanded]').click()
       const middle = await questionTop(42) + 500
       await scroll.evaluate((el, top) => { el.scrollTop = top; el.dispatchEvent(new Event('scroll')) }, middle)
@@ -341,6 +363,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       const fullWidth = await answer42.evaluate(el => ({ bubble: el.getBoundingClientRect().width, available: el.parentElement!.getBoundingClientRect().width }))
       assert.ok(Math.abs(fullWidth.bubble - fullWidth.available) <= 1, 'expanded answer uses the full available width')
       assert.equal(await expandedHeader.locator('[data-agent-duration]').textContent(), '2분 5초')
+      assert.equal(await expandedHeader.locator('[data-agent-timestamp]').textContent(), '2026.04.18 14:30:05')
       await assertHeaderAlignment(expandedHeader)
       await assertActionButtons(expandedHeader.locator('[data-agent-turn-actions] button'), 2, 32)
       const headerBounds = await expandedHeader.evaluate(el => {
@@ -505,9 +528,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       await page.evaluate(`
         window.socket.emit({type:'update',update:{sessionUpdate:'user_message_chunk',content:{type:'text',text:'Question 45'}}});
         window.socket.emit({type:'turn_start',startedAt:Date.now()-90000});
-        window.socket.emit({type:'update',update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'Running answer '+('streamed paragraph\\n\\n'.repeat(65))}}});
         window.socket.emit({type:'update',update:{sessionUpdate:'agent_thought_chunk',content:{type:'text',text:'Live reasoning'}}});
         window.socket.emit({type:'update',update:{sessionUpdate:'tool_call',toolCallId:'live-tool',title:'Live tool',status:'in_progress'}});
+        window.socket.emit({type:'update',update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'Running answer '+('streamed paragraph\\n\\n'.repeat(65))}}});
         window.socket.emit({type:'meta',meta:{sessionId:'conversation',busy:true,turns:45,queued:[]}});
       `)
       const runningHeader = page.locator('[data-agent-turn-header]').last()
@@ -529,6 +552,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
         socket.emit({ type: 'update', update: { sessionUpdate: 'tool_call_update', toolCallId: 'live-tool', status: 'completed' } })
         socket.emit({ type: 'update', update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'More live reasoning' } } })
         socket.emit({ type: 'update', update: { sessionUpdate: 'tool_call', toolCallId: 'live-tool-2', title: 'Second live tool', status: 'failed' } })
+        socket.emit({ type: 'update', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Running answer continues ' + 'streamed paragraph\n\n'.repeat(65) } } })
       })
       await liveDetails.getByText('Second live tool', { exact: true }).waitFor()
       assert.equal(await liveDetails.count(), 1)
@@ -540,6 +564,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       await scroll.evaluate((el, top) => { el.scrollTop = top; el.dispatchEvent(new Event('scroll')) }, await questionTop(45) + 500)
       const runningFooter = runningTurn.locator('[data-agent-turn-footer]')
       assert.equal(await runningHeader.locator('[data-agent-duration]').isVisible(), true, 'running duration appears in the sticky header')
+      assert.match(await runningHeader.locator('[data-agent-timestamp]').textContent() ?? '', /^\d{4}\.\d{2}\.\d{2} \d{2}:\d{2}:\d{2}$/, 'running timestamp appears in the sticky header')
       await assertHeaderAlignment(runningHeader)
       await scroll.screenshot({ path: `/tmp/mew-running-answer-${width}-${dark ? 'dark' : 'light'}.png` })
       await runningHeader.getByRole('button', { name: '중단', exact: true }).click()
@@ -577,13 +602,19 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       const media = page.locator('[data-agent-attachments]').last()
       await media.getByRole('link', { name: 'notes.pdf', exact: true }).waitFor()
       const verifyMedia = async () => {
-        for (const file of attachments.filter(file => !/^(image|video)\//.test(file.mimeType))) {
+        for (const file of attachments.filter(file => !/^(image|video|audio)\//.test(file.mimeType))) {
           const link = media.getByRole('link', { name: file.path.split('/').at(-1)!, exact: true }).last()
           const url = new URL((await link.getAttribute('href'))!, page.url())
           assert.equal(url.searchParams.get('path'), file.path)
           assert.equal(url.searchParams.get('project'), file.project)
         }
         assert.equal(await media.locator('svg').count(), 4)
+        await media.getByRole('button', { name: 'voice.mp3 음성 미리보기', exact: true }).click()
+        const audioDialog = page.getByRole('dialog', { name: 'voice.mp3 음성 미리보기', exact: true })
+        const audioUrl = new URL((await audioDialog.locator('audio').getAttribute('src'))!, page.url())
+        assert.equal(audioUrl.searchParams.get('path'), '.mew/assets/voice.mp3')
+        await audioDialog.press('Escape')
+        await audioDialog.waitFor({ state: 'detached' })
         const bubble = media.locator('..')
         assert.notEqual(await bubble.getAttribute('data-agent-question-bubble'), null, 'attachments share the user message bubble')
         assert.equal(await media.innerText(), '첨부 확인', 'tags show icons without extension labels or raw paths')
