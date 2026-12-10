@@ -12,6 +12,7 @@ import { cachedAgentRuntimes, subscribeAgentRuntimes, updateAgentRuntimesCache }
 import { AgentAccountCard } from './AgentAccountCard'
 import { RUNTIMES } from './agentRuntimes'
 import { RuntimeInstallAction } from './RuntimeInstallProgress'
+import { RuntimeSettingsContent, RuntimeSettingsSkeleton } from './runtime-settings-content'
 import { RuntimeLaunchSettings } from './RuntimeLaunchSettings'
 
 const iconButton = 'grid size-10 shrink-0 place-items-center rounded-full text-ink-secondary hover:bg-surface-hover hover:text-ink disabled:opacity-40'
@@ -176,7 +177,7 @@ function RuntimeSettingsModal({ runtimeId, label, onClose }: { runtimeId: string
   const showInstallation = connector || !runtime?.installed || installing || !!runtime.installation || installation.installFailure?.id === runtimeId
 
   return <DialogFrame labelledBy={id} onClose={onClose} busy={!!busy} overlayClassName="runtime-settings-overlay" className="flex max-h-full max-w-lg flex-col sm:rounded-2xl">
-    <HoverTipLayer className="flex min-h-0 flex-col">
+    <RuntimeSettingsContent>
       <header className="flex shrink-0 items-center gap-3 px-4 pb-3 pt-4 sm:px-5">
         <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-xl border border-accent/20 bg-accent/10 text-accent [&>span]:size-6 [&_svg]:size-6"><Glyph /></span>
         <div className="min-w-0 flex-1">
@@ -196,6 +197,7 @@ function RuntimeSettingsModal({ runtimeId, label, onClose }: { runtimeId: string
       </div>
       {error && <p role="alert" className="shrink-0 break-words border-b border-danger/40 px-4 py-2 text-xs text-danger">{error}</p>}
       <div role="tabpanel" id={id + 'overview-panel'} aria-labelledby={id + 'overview'} hidden={view !== 'overview'} className="min-h-0 divide-y divide-edge overflow-y-auto overscroll-contain px-4 sm:px-5">
+        {!runtime && !runtimeLoadFailed && <RuntimeSettingsSkeleton />}
         {runtimeLoadFailed && <p role="alert" className="py-4 text-sm text-danger">{uiText('설치 상태를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.')}</p>}
         {runtime && <>
           {showInstallation && <section className="py-3.5">
@@ -223,7 +225,7 @@ function RuntimeSettingsModal({ runtimeId, label, onClose }: { runtimeId: string
       </div>
       <div role="tabpanel" id={id + 'advanced-panel'} aria-labelledby={id + 'advanced'} hidden={view !== 'advanced'} className={view === 'advanced' ? 'flex min-h-0 flex-col' : undefined}>
         {settingsError ? <p role="alert" className="p-4 text-sm text-danger">{settingsError}</p>
-          : settings === undefined ? <p role="status" className="p-4 text-sm text-ink-secondary">{uiText('불러오는 중…')}</p>
+          : settings === undefined ? <div className="px-4 sm:px-5"><RuntimeSettingsSkeleton /></div>
           : <RuntimeLaunchSettings runtimeId={runtimeId} settings={settings} onSave={save} busy={!!busy} />}
       </div>
       <div role="tabpanel" id={id + 'management-panel'} aria-labelledby={id + 'management'} hidden={view !== 'management'} className="min-h-0 divide-y divide-edge overflow-y-auto overscroll-contain px-4 sm:px-5">
@@ -240,7 +242,7 @@ function RuntimeSettingsModal({ runtimeId, label, onClose }: { runtimeId: string
           <button type="button" aria-label={uiText('런타임 삭제')} className={actionButton + ' border-danger/35 text-danger hover:bg-danger/10'} disabled={actionsDisabled || !canRemove} onClick={confirmRemoval}>{uiText('삭제')}</button>
         </div>
       </div>
-    </HoverTipLayer>
+    </RuntimeSettingsContent>
     {confirm && <ConfirmDialog {...confirmCopy[confirm]} confirmLabel={confirmCopy[confirm].label} danger onConfirm={() => applyAction(confirm)} onCancel={() => setConfirm(null)} />}
   </DialogFrame>
 }

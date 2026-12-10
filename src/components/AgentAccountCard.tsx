@@ -1,3 +1,4 @@
+import { RuntimeSettingsSkeleton } from './runtime-settings-content'
 import { useWorkspaceApi } from '../api/workspace-api-context'
 import { useCallback, useEffect, useState } from 'react'
 import { HoverTipLayer } from '@mew/ui/hover-tip-layer'
@@ -69,7 +70,7 @@ export function AgentAccountCard({ runtime, issue = null, queued = false, embedd
         </HoverTipLayer>
       </div>
       <div aria-live="polite" aria-busy={loading} className="space-y-1.5 text-sm text-ink-secondary">
-        {loading ? <p>{c.loading}</p> : error ? <p role="alert">{c.failed}</p>
+        {loading ? <RuntimeSettingsSkeleton label={c.loading} /> : error ? <p role="alert">{c.failed}</p>
           : authentication === 'signed_out' ? <p className="pl-6 text-xs">{c.signedOut}</p>
           : <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1">
               <dt>{c.account}</dt><dd className="break-words text-end font-medium text-ink">{identity}</dd>

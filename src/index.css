@@ -502,6 +502,27 @@ strong {
   .mew-dialog-overlay[data-size="settings"] { --dialog-gutter-x: 16px; }
 }
 
+/* Measure the natural content independently of the animated frame. */
+.runtime-settings-overlay { container-type: size; }
+.runtime-settings-content {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100cqh - 2px);
+}
+@media (width < 640px) {
+  .runtime-settings-content { max-height: calc(100cqh - 2px - env(safe-area-inset-bottom, 0px)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .runtime-settings-size { transition: height 200ms ease-out; }
+  .runtime-settings-content :is([role="tabpanel"]:not([hidden]), section, form, dl, [role="alert"], [aria-live] + div, fieldset .grid) {
+    animation: runtime-settings-reveal 180ms ease-out;
+  }
+}
+@keyframes runtime-settings-reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 @media (width < 640px) {
   .mew-dialog-overlay.runtime-settings-overlay {
     justify-content: flex-end;

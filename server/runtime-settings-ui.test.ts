@@ -68,9 +68,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><RuntimeSetting
     let removesFiles = false
     let removal: 'uninstalled' | 'disconnected' | undefined
     let polls = 0
-    await page.route('http://mew-settings.test/**', route => {
+    let releaseStatus!: () => void
+    const initialStatus = new Promise<void>(resolve => { releaseStatus = resolve })
+    await page.route('http://mew-settings.test/**', async route => {
       const req = route.request(), pathname = new URL(req.url()).pathname
       if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript; charset=utf-8', body: chunk.code })
+      if (pathname === '/api/agent-runtimes') await initialStatus
       if (pathname === '/api/agent-runtimes') return route.fulfill({ json: { runtimes: [
         { id: 'codex', label: 'Codex', surface: 'acp', installed, connectorInstalled: true, installing: false, installable: true, uninstallable: true, logoutable: true, cliInstalled: installed || !removesFiles, removal },
         { id: 'claude', label: 'Claude Agent', surface: 'acp', installed: true, connectorInstalled: true, installing: false, installable: true, uninstallable: true, logoutable: true },
@@ -123,6 +126,14 @@ createRoot(document.getElementById('root')).render(<I18nProvider><RuntimeSetting
     const command = dialog.getByLabel('Codex 연결 프로그램 실행 파일', { exact: true })
 
     await open.click()
+    await dialog.getByRole('tabpanel').getByRole('status').waitFor()
+    assert.ok((await dialog.getByRole('tabpanel').boundingBox())!.height > 60)
+    const frame = dialog.locator('.runtime-settings-size')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    assert.equal(await frame.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).transitionDuration), '0s')
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    assert.equal(await frame.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).transitionProperty), 'height')
+    releaseStatus()
     await dialog.getByText('dev@example.test').waitFor()
     await dialog.getByText('연결 프로그램', { exact: true }).waitFor()
     await dialog.getByText('Codex CLI', { exact: true }).waitFor()
