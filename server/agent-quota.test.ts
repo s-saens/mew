@@ -44,3 +44,28 @@ test('full quota list includes additional Codex buckets and Claude model windows
   assert.equal(claude[2].name, 'fable')
   assert.equal(shortestQuota(claude)?.remainingPercent, 28)
 })
+
+test('Antigravity CLI usage groups summarize only the selected model group and skip disabled buckets', () => {
+  const usage = { groups: [
+    { name: 'Gemini Models', description: 'Models within this group: Gemini 4 Neon, Gemini 4 Carbon, Orchestrator (Neon)', buckets: [
+      { id: 'gemini-weekly', window: 'weekly', remaining_fraction: 0, reset_time: '2099-12-14T12:16:49Z' },
+      { id: 'gemini-5h', window: '5h', disabled: true, remaining_fraction: 1 },
+    ] },
+    { name: 'Claude and GPT models', description: 'Models within this group: Claude Opus 5.5, Claude Sonnet 5.5.', buckets: [
+      { id: '3p-weekly', window: 'weekly', remaining_fraction: 0.93 },
+      { id: '3p-5h', window: '5h', remaining_fraction: 0.425 },
+      { id: 'bad', window: 'fortnight', remaining_fraction: 0.5 },
+      { id: 'bad', window: '5h', remaining_fraction: 1.2 },
+    ] },
+  ] }
+  const windows = quotaWindows('antigravity', usage)
+  assert.deepEqual(windows.map(row => [row.name, row.windowMinutes, row.remainingPercent]), [['Gemini Models', 10080, 0], ['Claude and GPT models', 10080, 93], ['Claude and GPT models', 300, 42.5]])
+  assert.deepEqual(windows[1].models, ['Claude Opus 5.5', 'Claude Sonnet 5.5'])
+  assert.equal(shortestQuota(windows, Date.now(), 'Gemini 4 Neon')?.remainingPercent, 0, 'a weekly-exhausted group stays exhausted')
+  assert.equal(shortestQuota(windows, Date.now(), 'Gemini 4 Neon (High)')?.remainingPercent, 0, 'effort variants match their base model')
+  assert.equal(shortestQuota(windows, Date.now(), 'Orchestrator (Neon)')?.name, 'Gemini Models')
+  assert.equal(shortestQuota(windows, Date.now(), 'Claude Sonnet 5.5')?.remainingPercent, 42.5)
+  assert.equal(shortestQuota(windows), null, 'an unknown model never borrows another group')
+  assert.equal(shortestQuota(windows, Date.now(), 'Gemini 4'), null)
+  assert.equal(shortestQuota(quotaWindows('antigravity', { groups: [{ name: 'All', buckets: [{ window: '5h', remaining_fraction: 0.5 }] }] }))?.remainingPercent, 50, 'groups without a model list summarize normally')
+})

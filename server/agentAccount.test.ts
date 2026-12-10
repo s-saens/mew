@@ -19,7 +19,26 @@ test('billing failures override misleading auth wrappers, but ordinary forbidden
   assert.equal(accessIssueFromError('Your credit balance is too low'), 'credits_exhausted')
   for (const message of ['Authentication required', '403 Forbidden', '429 Too many requests', 'rate limit reached', 'You need permission to read this file']) assert.equal(accessIssueFromError({ code: -32000, message }), null)
   assert.equal(Object.hasOwn(SUBSCRIPTION_URLS, 'antigravity'), false)
-  assert.equal(runtimeAccountSpec('antigravity'), null)
+})
+
+test('Antigravity quota uses only the official agy CLI usage command and never claims the ACP account', async () => {
+  const bin = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-agy-bin-'))
+  const previous = process.env.PATH
+  try {
+    process.env.PATH = bin
+    assert.equal(runtimeAccountSpec('antigravity'), null, 'without agy there is no quota source')
+    await fs.writeFile(path.join(bin, process.platform === 'win32' ? 'agy.exe' : 'agy'), '', { mode: 0o755 })
+    assert.deepEqual(runtimeAccountSpec('antigravity')?.args, ['usage', '--json'])
+  } finally {
+    process.env.PATH = previous
+    await fs.rm(bin, { recursive: true, force: true })
+  }
+  const output = { status: 'SUCCESS', usage: { total_tokens: 0 }, command: { name: 'usage', data: { groups: [{ name: 'Gemini Models', buckets: [{ window: 'weekly', remaining_fraction: 0.25 }] }] } } }
+  const account = parseRuntimeAccount('antigravity', output)
+  assert.equal(account.authentication, 'unknown')
+  assert.equal(account.account, null)
+  assert.deepEqual(account.quota?.map(row => row.remainingPercent), [25])
+  assert.deepEqual(parseRuntimeAccount('antigravity', { ...output, status: 'ERROR' }).quota, [])
 })
 
 test('account projection preserves unknown/free/API distinctions and excludes credentials', () => {

@@ -1,4 +1,4 @@
-export type QuotaWindow = { remainingPercent: number; windowMinutes: number; resetsAt: string | null; name?: string; secondaryBucket?: boolean }
+export type QuotaWindow = { remainingPercent: number; windowMinutes: number; resetsAt: string | null; name?: string; secondaryBucket?: boolean; models?: string[] }
 
 const object = (v: unknown): Record<string, unknown> => v && typeof v === 'object' ? v as Record<string, unknown> : {}
 const label = (value: string) => [...value].filter(char => char.charCodeAt(0) >= 32 && char.charCodeAt(0) !== 127).join('').slice(0, 100)
@@ -60,11 +60,28 @@ export function quotaWindows(runtime: string, input: unknown): QuotaWindow[] {
       add(row.utilization, 10080, row.resets_at)
       if (windows.length > previous) Object.assign(windows[previous], { name, secondaryBucket: true })
     }
+  } else if (runtime === 'antigravity') {
+    // `agy usage --json` groups share one limit set across the models each group lists.
+    const minutes: Record<string, number> = { '5h': 300, daily: 1440, weekly: 10080 }
+    for (const value of Array.isArray(data.groups) ? data.groups : []) {
+      const group = object(value), name = label(String(group.name ?? ''))
+      const listed = /Models within this group:\s*([^\n]+?)\.?$/m.exec(String(group.description ?? ''))?.[1]
+      const models = listed?.split(',').map(model => label(model.trim())).filter(Boolean).slice(0, 50) ?? []
+      for (const bucketValue of Array.isArray(group.buckets) ? group.buckets : []) {
+        const bucket = object(bucketValue), fraction = number(bucket.remaining_fraction)
+        if (bucket.disabled === true || fraction === null || fraction < 0 || fraction > 1) continue
+        const previous = windows.length
+        add(100 - Math.round(fraction * 10_000) / 100, minutes[String(bucket.window)], bucket.reset_time)
+        if (windows.length > previous) Object.assign(windows[previous], name ? { name } : {}, models.length ? { models } : {})
+      }
+    }
   }
   return windows
 }
 
-export function shortestQuota(windows: QuotaWindow[], now = Date.now()): QuotaWindow | null {
-  return windows.filter(w => !w.secondaryBucket && (!w.resetsAt || Date.parse(w.resetsAt) > now))
+/** Grouped limits summarize only the selected model's group; an unknown model stays unknown. */
+export function shortestQuota(windows: QuotaWindow[], now = Date.now(), model?: string | null): QuotaWindow | null {
+  const inGroup = (row: QuotaWindow) => !!model && !!row.models?.some(name => model === name || model.startsWith(`${name} (`))
+  return (windows.some(row => row.models) ? windows.filter(inGroup) : windows).filter(w => !w.secondaryBucket && (!w.resetsAt || Date.parse(w.resetsAt) > now))
     .sort((a, b) => a.windowMinutes - b.windowMinutes || a.remainingPercent - b.remainingPercent)[0] ?? null
 }

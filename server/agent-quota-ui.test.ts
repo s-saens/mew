@@ -13,7 +13,7 @@ test('quota battery displays shortest headroom in desktop/mobile themes, coalesc
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {I18nProvider} from '${root}/src/i18n.tsx';
 import {AgentQuotaBattery} from '${root}/src/components/AgentQuotaBattery.tsx';
-window.renderBattery=(runtime,account='test')=>root.render(React.createElement(I18nProvider,null,React.createElement('div',{className:'flex gap-1 bg-surface p-3'},[0,1].map(key=>React.createElement(AgentQuotaBattery,{key,runtime,account,enabled:true})))));
+window.renderBattery=(runtime,account='test',model)=>root.render(React.createElement(I18nProvider,null,React.createElement('div',{className:'flex gap-1 bg-surface p-3'},[0,1].map(key=>React.createElement(AgentQuotaBattery,{key,runtime,account,model,enabled:true})))));
 const root=createRoot(document.getElementById('root')); window.renderBattery('codex');`
   const bundle = await build({ input: 'virtual:quota', platform: 'browser', write: false, output: { format: 'esm' }, transform: { jsx: 'react-jsx' }, plugins: [{ name: 'quota-fixture', resolveId(id) { if (id === 'virtual:quota') return id; if (id.endsWith('.css')) return 'virtual:style' }, load(id) { if (id === 'virtual:quota') return source; if (id === 'virtual:style') return '' } }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
@@ -37,7 +37,8 @@ const root=createRoot(document.getElementById('root')); window.renderBattery('co
           const runtime = pathname.split('/')[3]
           const quota = unavailable ? [] : runtime === 'codex' ? [{ remainingPercent: 28, windowMinutes: 10080, resetsAt: null }]
             : runtime === 'claude' ? [{ remainingPercent: 0, windowMinutes: 300, resetsAt: null }, { remainingPercent: 90, windowMinutes: 10080, resetsAt: null }]
-            : runtime === 'kimi' ? [{ remainingPercent: 99.8, windowMinutes: 300, resetsAt: null }] : []
+            : runtime === 'kimi' ? [{ remainingPercent: 99.8, windowMinutes: 300, resetsAt: null }]
+            : runtime === 'antigravity' ? [{ remainingPercent: 0, windowMinutes: 10080, resetsAt: null, name: 'Gemini Models', models: ['Gemini 4 Neon'] }, { remainingPercent: 100, windowMinutes: 300, resetsAt: null, name: 'Claude and GPT models', models: ['Claude Opus 5.5'] }] : []
           return route.fulfill({ json: { account: { runtime, quota } } })
         }
         return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html class="${width === 1100 ? 'dark' : ''}"><meta charset="utf-8"><style>${css}</style><div id="root"></div><script src="/app.js"></script></html>` })
@@ -81,6 +82,23 @@ const root=createRoot(document.getElementById('root')); window.renderBattery('co
       await page.evaluate("window.renderBattery('codex','different-user')")
       await page.getByRole('meter', { name: '구독 한도 1주 · 28% 남음' }).first().waitFor()
       assert.equal(reads, 4, 'account switch uses a separate cache')
+      await page.evaluate("window.renderBattery('antigravity','test','Gemini 4 Neon')")
+      const optIn = page.getByRole('button', { name: '구독 잔여량 조회 켜기' }).first()
+      await optIn.waitFor()
+      assert.equal(reads, 4, 'Antigravity CLI is not run before opt-in')
+      await optIn.click()
+      await page.getByRole('meter', { name: '구독 한도 1주 · Gemini Models · 0% 남음' }).first().waitFor()
+      assert.equal(reads, 5)
+      assert.equal(await page.evaluate("localStorage.getItem('mew:agent-quota-opt-in:test:antigravity')"), '1')
+      await page.getByRole('meter').first().click()
+      await popup.waitFor()
+      assert.equal(await popup.getByText('agy CLI 계정 기준').isVisible(), true)
+      assert.equal(await popup.getByText('100%', { exact: true }).isVisible(), true, 'popup keeps every group')
+      await page.screenshot({ path: path.join(os.tmpdir(), `mew-quota-antigravity-${width}.png`) })
+      await popup.getByRole('button', { name: '잔여량 조회 끄기' }).click()
+      await popup.waitFor({ state: 'hidden' })
+      await optIn.waitFor()
+      assert.equal(await page.evaluate("localStorage.getItem('mew:agent-quota-opt-in:test:antigravity')"), null)
       unavailable = true
       await page.evaluate("window.renderBattery('codex','unknown')")
       await page.getByRole('img', { name: '구독 잔여량을 확인할 수 없음' }).first().waitFor()

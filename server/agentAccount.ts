@@ -3,7 +3,7 @@ import { agentSettingsAccount } from './agent-account-settings.ts'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { spawnHostProcess, stopProcessGroup } from './platform/process.ts'
 import { createInterface } from 'node:readline'
-import { RUNTIMES, claudeCliSpec, resolvedSpec, resolvedTerminalSpec, type SpawnSpec } from './agentRuntimes.ts'
+import { RUNTIMES, claudeCliSpec, findExecutable, resolvedSpec, resolvedTerminalSpec, type SpawnSpec } from './agentRuntimes.ts'
 import { accessIssueFromError, SUBSCRIPTION_URLS, type RuntimeAccount } from '../shared/agent-access.ts'
 import { quotaWindows } from '../shared/agent-quota.ts'
 
@@ -66,9 +66,12 @@ export function parseRuntimeAccount(runtime: string, input: unknown, usageInput?
     result.authentication = data.isAuthenticated === true ? 'connected' : data.isAuthenticated === false ? 'signed_out' : 'unknown'
     result.account = text(record(data.userInfo).email)
     result.plan = text(data.membershipType)
+  } else if (runtime === 'antigravity') {
+    // The `agy` CLI keeps its own login, so success proves only that session: quota without an ACP account claim.
+    if (data.status === 'SUCCESS') result.quota = quotaWindows(runtime, record(data.command).data)
   }
   result.subscription = subscription(result.plan)
-  if (result.authentication !== 'connected') result.quota = []
+  if (result.authentication !== 'connected' && runtime !== 'antigravity') result.quota = []
   if (result.subscription === 'unknown' && result.plan && !result.note) result.note = '공급자가 반환한 플랜 표시만으로 유료 구독 여부를 확정할 수 없습니다. 구독 페이지에서 확인해 주세요.'
   return result
 }
@@ -81,6 +84,11 @@ export function runtimeAccountSpec(runtime: string): SpawnSpec | null {
   if (runtime === 'kimi') return { ...spec, args: ['web', '--host', '127.0.0.1', '--port', '0', '--no-open', '--log-level', 'error'] }
   if (runtime === 'codex') return { cmd: spec.env?.CODEX_PATH || 'codex', env: spec.env, args: ['app-server'] }
   if (runtime === 'cursor') return { ...spec, args: ['status', '--format', 'json'] }
+  if (runtime === 'antigravity') {
+    // The managed ACP server has no quota method; use the unmodified official CLI in headless mode.
+    const cli = findExecutable('agy')
+    return cli ? { cmd: cli, args: ['usage', '--json'], env: spec.env } : null
+  }
   return null
 }
 
