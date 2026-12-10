@@ -1,8 +1,8 @@
 ---
 title: "Automatic retry for insufficient model capacity: implementation and verification"
-description: "Records per-account retry settings for temporary model capacity shortages, implementation of same-turn requests, cancellation, and queue preservation, and results of type, settings API, isolated UI, and document checks. Distinguishes existing link errors from the status of no app build and not applied to production."
+description: "Records per-account retry settings for temporary model capacity shortages, same-turn requests, cancellation, queue preservation, and verification. Includes the Antigravity quota hold and reply prompt size follow-up."
 created: "2026-10-26"
-updated: "2026-10-27"
+updated: "2026-12-10"
 ---
 
 Implementation and verification record for 2026-10-26~27. The current contract follows the [session contract](../development/agent-sessions.md#automatic-retry-for-insufficient-model-capacity) and [conversation feature document](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#automatic-retry-for-insufficient-model-capacity), configuration follows the [usage guide](../../../docs/guides/project-setup.md#model-congestion-retries), and the rationale follows [Decision 0074](../decisions/0074-agent-capacity-retry.md).
@@ -29,3 +29,9 @@ Retries only explicit temporary capacity shortages in ACP chat within the same l
 ## Production application and limitations
 
 No app build, deployment, or server startup, shutdown, or restart was performed. The user will apply the changes to production. No tests that induce actual provider overload were performed, and restoration of wait timers after server or independent supervisor termination is not included.
+
+## Antigravity quota follow-up on 2026-12-10
+
+Reduce duplicate input and prevent scheduled submissions from reopening an ACP queue blocked by a provider quota error. The opt-out uses the [linked reply excerpt](../development/conversation-storage.md#reply-references), and explicit Antigravity quota notices trigger the [session queue hold](../development/agent-sessions.md#automatic-retry-for-insufficient-model-capacity). Google's maintainer confirmed the server-side rollback of the custom-agent multiplier on 2026-11-30. [Antigravity CLI issue 1890](https://github.com/google-antigravity/antigravity-cli/issues/1890).
+
+Local checks passed for 88 tests, with 2 optional memory integration tests skipped. TypeScript and targeted lint passed. All 815 wiki descriptions passed validation. The repository link check reported the same 37 missing targets found before the changes. Live quota savings remain unmeasured. The changes are local to the source checkout.

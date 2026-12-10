@@ -30,9 +30,9 @@ Both shared and private memos save automatically on the server and remain across
 
 ## Active mew Sessions
 
-After logging in, click the **Active Sessions button** on the right side of the header to open the list of connected sessions. The button shows the total session count inside a square icon. Each entry shows the browser, device, current project and file, and connection time. The tab you are using is labeled **Current Session**, and tabs behind other screens are labeled **Background**.
+After logging in, open the **system resources** popup from the resource gauges in the header. The **Active sessions** section shows the total session count and the list of connected sessions; **History** opens connection history. The popup requires system resource permission. Each entry shows the browser, device, current project and file, and connection time. The tab you are using is labeled **Current Session**, and tabs behind other screens are labeled **Background**.
 
-The number in the header and the total in the dialog count sessions per browser tab or window. If one person opens two tabs, the count is 2; it also includes other devices signed in as the owner. At 100 or more, the icon displays **99+**, and the tooltip shows the actual count.
+The session total counts sessions per browser tab or window. If one person opens two tabs, the count is 2; it also includes other devices signed in as the owner.
 
 The list updates automatically as sessions connect and disconnect. If no list is available yet or the connection is lost, the header shows 1 and the open dialog shows a connecting status. If the list received from the server is empty, it shows 0. This button and list are not exposed to guests.
 

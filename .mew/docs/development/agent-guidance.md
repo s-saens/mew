@@ -1,7 +1,7 @@
 ---
 title: "Agent guidance and context delivery"
-description: "Stable owner-scoped guidance, migration of installation defaults, revision APIs, settings presets, wiki-only descriptions and migration of saved description defaults, and account/project context delivery. Defines direct work on main, retirement of account branch strategies, per-message Build/Deploy authorization and precedence, generated-build suppression, saved-guidance preservation, the Antigravity conversation opt-out, runtime boundaries, and failure handling for interactive and scheduled sessions."
-updated: "2026-11-29"
+description: "Owns bundled compact default instructions, owner-scoped storage, read-time migration of exact former presets, revision APIs, and account/project context delivery. Covers wiki-only descriptions, direct work on main, per-message Build/Deploy precedence, saved-guidance preservation, the Antigravity opt-out and shorter reply quotes, and interactive and scheduled runtime boundaries."
+updated: "2026-12-10"
 상위파일: "agent-sessions.md"
 ---
 
@@ -18,6 +18,9 @@ The installation owner keeps the existing account folder. During upgrade, only t
 ### Shared source and settings API
 
 **Source priority.** Use `DATA_DIR/agent-accounts/<정규화 계정 ID SHA-256>/agent-guidance.md`. Initial creation falls back to that account's `agent-guidance.txt`, then `server/prompts/agent-guidance.txt`. Preserve existing MD/TXT; previews use the same priority without creating files.
+
+- **Fresh installations.** Source and prebuilt runtimes include the compact seed in `server/prompts/agent-guidance.txt`. Its tagged settings match `shared/agent-guidance.ts`, which also supplies Git and build/deploy defaults at request time.
+- **Existing installations.** Exact former default text in an isolated settings section still reads as the same preset and uses the current wording at request time. The runtime preserves custom or damaged sections, explicit project-only selections, and saved MD/TXT text and revisions.
 
 | API | Contract |
 | --- | --- |
@@ -120,7 +123,7 @@ These values are Mew execution policy, excluded from agent text and independent 
 
 `AgentSession.#run` sends mew guidance as a separate ACP text block from the user prompt and attachments. `agent-context.ts` combines the project and Documents paths pinned to the session with the settings at execution time. Queued, scheduled, and one-shot runners share this path.
 
-Antigravity conversations can omit all injected Mew instructions and context from ACP requests—including shared Mew guidance, project context and instructions, the enabled-skills catalog, and automatic Mew skill prompt wrappers—so only the user's input prompt is sent. This choice applies to the current conversation across browser reloads. If the user remembers the choice, Mew persists it per account on the server and syncs it across projects and devices on the same Mew instance so new Antigravity conversations reuse it without asking again. Existing conversations keep their own choice. The choice leaves the saved account and project guidance intact. See the [empty conversation controls](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#empty-conversation).
+Antigravity conversations can omit injected Mew guidance, project context and instructions, the enabled-skills catalog, and automatic Mew skill wrappers. Mew still sends user-selected attachments and uses the short [reply excerpt](conversation-storage.md#reply-references) for linked replies. This choice applies to the current conversation across browser reloads. If the user remembers the choice, Mew persists it per account on the server and syncs it across projects and devices on the same Mew instance so new Antigravity conversations reuse it without asking again. Existing conversations keep their own choice. The choice leaves the saved account and project guidance intact. See the [empty conversation controls](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#empty-conversation).
 
 Before launching a detached supervisor, the parent captures the connection information and passes it through `MEW_AGENT_CONTEXT`. That environment variable is removed from child ACP processes. Recurring schedule commands pass the connection through `--context`.
 

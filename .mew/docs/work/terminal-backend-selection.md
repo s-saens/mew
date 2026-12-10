@@ -1,23 +1,25 @@
 ---
 title: "Terminal backend selection"
-description: "Records the addition of per-tab default shell, tmux, Zellij, and GNU Screen selection, local verification, and remaining runtime and deployment limits."
+description: "Records per-tab default shell, tmux, Zellij, GNU Screen, and herdr-core (hc) selection, on-demand hc installation, local verification, and remaining runtime and deployment limits."
 created: "2026-11-12"
-updated: "2026-11-12"
+updated: "2026-12-10"
 ---
 
 ## Purpose and result
 
-Allow a project terminal tab to use the default shell or a selected multiplexer. The terminal panel's `+` opens a picker, unavailable executables are disabled, and the chosen type is retained with account tab metadata. Existing tmux tabs retain their session path. The [terminal contract](../features/terminals-agents-automation/tmux-shell-terminals.md) defines selection, session lifetimes, recovery, and input; [ADR 0170](../decisions/0170-terminal-backends.md) records the design choice.
+Allow a project terminal tab to use the default shell or a selected multiplexer (`tmux`, `zellij`, `screen`, or `hc` / `herdr-core`). The terminal panel's `+` opens a picker, unavailable executables are disabled, `hc` exposes an on-demand **Install** action backed by `POST /api/terminal-backends/:id/install`, and the chosen type is retained with account tab metadata. Existing tmux tabs retain their session path. The [terminal contract](../features/terminals-agents-automation/tmux-shell-terminals.md) defines selection, session lifetimes, recovery, and input; [ADR 0170](../decisions/0170-terminal-backends.md) records the design choice.
 
 ## Local verification
 
-- `node --test packages/tmux-term/src/server/direct-terminal.test.ts server/agentTerminal.test.ts`: 11 tests passed. The direct PTY tests exercise a real default shell, multiple connections, disconnect and replay, termination, and authorization. An installed GNU Screen is also exercised through session creation, input, and termination. Zellij was not installed and its execution remains unverified.
-- `node --test server/terminal-picker-ui.test.ts server/terminal-keybar-ui.test.ts`: both browser tests passed, including backend availability, selection, and exited-session behavior.
-- `node --test server/terminal-panel-picker-ui.test.ts`: passed with the dock's add button, backend selection, session requests, and restored tab types.
-- `npm run build` passed, including TypeScript checking. `npm run lint` passed with existing warnings.
-- `server/agent-new-tab-ui.test.ts` failed during an agent-tab transition before reaching the terminal checks; the same failure occurred with the pre-change panel source.
-- `npm run check:docs`: 806 descriptions passed; link validation failed on 39 existing missing or invalid targets, including deleted MOC and decision index paths. The new links in this work were not reported as errors.
+- 2026-12-10 (`herdr-core` / `hc` addition):
+  - `node --test packages/tmux-term/src/server/direct-terminal.test.ts server/agentTerminal.test.ts server/terminal-picker-ui.test.ts server/terminal-panel-picker-ui.test.ts`: 20 tests passed. Covers `hc` name normalization (`<= 32` chars), platform/arch installer specs, executable discovery, create/reattach/PTY/kill+rm lifecycle with a stub `herdr-core` script, Git bootstrap argv passing, installer allowlist rejection, in-UI `Install` button flow (`POST /api/terminal-backends/hc/install`), keyboard selection (`5`), and tab creation/restoration.
+  - `npx tsc -b --noEmit` and targeted `npx oxlint` on all 13 changed files passed with 0 errors and 0 warnings.
+  - `server/agent-new-tab-ui.test.ts` failed during an unrelated agent-tab transition on pre-existing `AgentPanel.tsx` working-tree edits.
+  - A real `herdr-core` binary was not installed on this host, so live `hc` daemon behavior and network download via `releases.herdr.dev` were verified through stubs/unit specs rather than a live install.
+- 2026-11-12 (initial backend selection):
+  - `node --test packages/tmux-term/src/server/direct-terminal.test.ts server/agentTerminal.test.ts`: 11 tests passed (real default shell + GNU Screen; Zellij not installed).
+  - `node --test server/terminal-picker-ui.test.ts server/terminal-keybar-ui.test.ts server/terminal-panel-picker-ui.test.ts`: passed.
 
 ## Application boundary
 
-No deployment, launcher, or server start, stop, or restart was performed. Direct-shell sessions end when the server stops; raw replay is bounded and may not reconstruct a truncated control sequence or alternate screen exactly. Physical-device behavior and real Zellij sessions remain to be verified.
+No build, deployment, launcher, or server start, stop, or restart was performed. Direct-shell sessions end when the server stops; raw replay is bounded and may not reconstruct a truncated control sequence or alternate screen exactly. Physical-device behavior and live Zellij and `herdr-core` binaries remain to be verified on hosts with those tools installed.

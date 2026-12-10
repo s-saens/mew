@@ -1,6 +1,6 @@
 ---
 title: "OS execution layer and Windows native support"
-description: "Owns the Windows native x64 foreground CLI preview for npm and PowerShell and its psmux, Job Object, ACL, named-pipe, and scheduling contracts. Covers WSL defaults, release CI, and Windows acceptance limits."
+description: "Native Windows x64 CLI contract for bundled herdr-core and legacy psmux, ConPTY, Job Objects, ACLs, named pipes, scheduling, and WSL defaults."
 updated: "2026-11-26"
 상위파일:
   - "architecture.md"
@@ -33,12 +33,12 @@ The default npm path, `npx mew-ide` from Windows CMD or PowerShell, and the setu
 
 | Responsibility | Linux/macOS | Windows |
 | --- | --- | --- |
-| Terminal | Existing tmux/node-pty | psmux/ConPTY, version- and hash-pinned exe |
+| Terminal | herdr-core with legacy tmux reattachment | herdr-core and its ConPTY files, with legacy psmux reattachment |
 | Agent processes | Existing separate process group | `native/windows/process-host.exe` places a suspended child in a Job Object, then runs it. Closing the handle terminates all descendants |
 | Internal IPC | Existing owner-only Unix socket | Named pipe hashed from the OS user and state path, mutual HMAC challenge-response using a private state key |
 | Private state | Existing XDG paths/POSIX modes | `%LOCALAPPDATA%/mew/{config,data,cache,state}`, file ACLs for the current SID and SYSTEM |
 | Shell commands | Existing sh/user shell | Fixed server invocations preserve argv; user commands use a PowerShell wrapper |
-| App releases | Platform-specific native dependencies/tmux | Platform-specific native dependencies/psmux/process host, internal workspace junction metadata |
+| App releases | Platform-specific native dependencies and pinned herdr-core | Platform-specific native dependencies, pinned herdr-core and ConPTY, legacy psmux, process host, and workspace junction metadata |
 
 ## Security and lifecycle
 

@@ -128,7 +128,7 @@ If you already have Ubuntu installed, check it from PowerShell with `wsl -l -v`.
 
 ```bash
 sudo apt update
-sudo apt install -y git curl ca-certificates build-essential python3 tmux
+sudo apt install -y git curl ca-certificates build-essential python3
 mkdir -p ~/apps
 cd ~/apps
 git clone https://github.com/s-saens/mew.git
@@ -159,7 +159,7 @@ Wait for the installation window to finish. If the tools are already installed, 
 Follow the installer's **Next steps** to add Homebrew to your shell, then run:
 
 ```bash
-brew install tmux python
+brew install python
 ```
 
 **3. Install mew.** In the same Terminal window:
@@ -181,7 +181,7 @@ On Debian or Ubuntu:
 
 ```bash
 sudo apt update
-sudo apt install -y git curl ca-certificates build-essential python3 tmux
+sudo apt install -y git curl ca-certificates build-essential python3
 mkdir -p ~/apps
 cd ~/apps
 git clone https://github.com/s-saens/mew.git
@@ -201,7 +201,7 @@ pkg install -y curl && curl -fsSL https://github.com/s-saens/mew/releases/latest
 
 The installer discovers the latest published `v<version>` release (or falls back to legacy `mew-termux-v*` releases), verifies `mew-source.tar.gz` against `SHA256SUMS`, installs into `~/.local/opt/mew-termux-<version>`, and reuses existing settings and data. Once installed, you can also update directly from **Menu → Updates → Update** in Mew. A fresh setup uses `~/mew-workspace` and picks a port starting at 5000. It prepares a local PostgreSQL database when no external `DATABASE_URL` is configured. After the local authentication endpoint responds, setup prints the first-owner link and opens it in the phone browser when `termux-open-url` is available. Keep the link private.
 
-Termux is experimental and full setup has not been verified. When running the source setup directly in Termux, it offers to install a missing Node LTS and npm, compiler, make, Python, and tmux using `pkg` without sudo. If Node fails to start because of mismatched Termux libraries, update the installed Termux packages with `pkg update` and `pkg upgrade`, then check `node --version` before retrying.
+Termux is experimental and full setup has not been verified. When running the source setup directly in Termux, it offers to install a missing Node LTS and npm, compiler, make, and Python using `pkg` without sudo. The official hc builds do not target Android, so Mew-managed CLI jobs require a compatible hc installation. If Node fails to start because of mismatched Termux libraries, update the installed Termux packages with `pkg update` and `pkg upgrade`, then check `node --version` before retrying.
 
 After setup, run `mew`, `mew start`, `mew status`, `mew stop`, `mew logs`, or `mew help` (or `mew-ide ...`) from any folder. The installer puts both commands in Termux's `$PREFIX/bin` (which is already on `PATH`). To replace an expired or exposed link on a running instance, run `mew setup-link`.
 
@@ -305,7 +305,7 @@ This creates a public HTTPS entry point; mew's account permissions still apply. 
 
 ## Requirements and permissions
 
-The server runs on Linux or macOS; Windows uses WSL 2. It needs Node 22.18+ or 24+, with Node 24 recommended. Terminals use tmux and a locally compiled `node-pty`, which is why setup needs Python and a C/C++ toolchain. Docker is optional for Postgres; running the mew app in a container is not currently supported.
+The server runs on Linux or macOS; Windows uses WSL 2. It needs Node 22.18+ or 24+, with Node 24 recommended. Source setup needs Python and a C/C++ toolchain to compile `node-pty`. Select **Terminal → + → Install** beside herdr-core to enable managed terminals and CLI jobs on a supported source installation. Docker is optional for Postgres; running the mew app in a container is not currently supported.
 
 Keep the owner login private. Terminals and agents run with the host OS user’s permissions. Give visitors a read-only file or folder link. [Security](../operations/security.md).
 
@@ -431,7 +431,7 @@ Deleting the clone leaves these files in place. Back them up along with your wor
 To connect from a phone or another computer, follow [Remote access](#remote-access). The default server binding is local to the host. A personal `./mew start` installation does not register an automatic startup service.
 
 
-On macOS, mew repairs a missing execute permission on `node-pty` 1.1.0's `spawn-helper` before opening a terminal. If a terminal stays blank, check the server log for `[mew:tmux]` errors.
+On macOS, mew repairs a missing execute permission on `node-pty` 1.1.0's `spawn-helper` before opening a terminal. If a terminal stays blank, check the server log for `[mew:terminal]` errors.
 
 <a id="documentation"></a>
 

@@ -1,29 +1,34 @@
 ---
 title: "Product search visibility operations"
-description: "Configuration conditions for search and AI citations on the public product site, plus procedures for production rollout and remeasurement. Distinct from the noindex contract for installed workspaces; includes required agent build verification and user-owned server lifecycle operations."
-updated: "2026-10-31"
+description: "Public-site SEO/AI-citation setup conditions, rollout checks, and 14-day remeasurement plan. Separate from workspace noindex policy; splits agent build checks from operator rollout."
+updated: "2026-12-09"
+상위파일: "_business.md"
 ---
 
-## Configuration conditions for the public product site
+# Product search visibility operations
 
-Confirm the primary public address and ownership of the site's source and deployment, then configure it in the following order. Do not create arbitrary canonical URLs, sitemaps, or `llms.txt` for workspaces installed at different addresses on each host.
+Scope: public product site SEO & AI citations. Separate from installed-host rules ([workspace policy](../../../docs/operations/search-discovery.md) — host `noindex`; [baseline](../research/search-discovery-baseline.md) — prior assessment).
 
-1. Provide the product's actual features, installation instructions, and source links in HTML received without logging in. Do not include private work documents, conversations, or device lists.
-2. Add unique title, description, canonical, and sharing metadata to actual public pages. Match structured data to facts visible on the page.
-3. Include only public canonical URLs in the sitemap and link to it from robots. Verify that nonexistent public pages actually return 404.
-4. The operator determines policies for allowing search and real-time retrieval crawlers and training crawlers. List only verified product, installation, and support documentation in `llms.txt`. The existence of this file alone does not guarantee AI citations.
-5. The operator verifies ownership in Google Search Console, Bing Webmaster Tools, and Naver Search Advisor and submits the sitemap. Do not mark registration complete without an account or verification token.
+## Public site setup
 
-Create a public blog after defining real recurring questions to answer, original sources, reviewers, and a publishing cadence. Do not mass-generate question-specific pages or publishing schedules without search query or inquiry data.
+**Prerequisite**: Confirm primary public URL and source/deployment ownership first. Never generate arbitrary canonical URLs, sitemaps, or `llms.txt` for per-host workspaces.
 
+1. **Public HTML (no login)**: Real features, install steps, source links; exclude private docs, conversations, device lists.
+2. **Metadata**: Unique `title`, `description`, `canonical`, sharing tags on real public pages; structured data matches visible facts.
+3. **Sitemap & robots**: Public canonical URLs only in sitemap, linked from `robots.txt`; nonexistent pages → `404`.
+4. **Crawlers & `llms.txt`**: Operator sets allow policies (search, real-time retrieval, training). `llms.txt` lists verified product/install/support docs only — presence ≠ guaranteed AI citations.
+5. **Search consoles**: Operator verifies ownership & submits sitemap in Google Search Console, Bing Webmaster Tools, Naver Search Advisor. Do not mark done without account/token.
 
-## Production rollout and remeasurement
+- **Blog gate**: Start only with recurring real questions, original sources, reviewers, and cadence; no mass Q&A pages or schedules without search/inquiry data.
 
-The agent checks source code and runs the required build after implementation changes under the [execution rules](../development/getting-started.md); the operator restarts servers and deploys centrally. Passing local checks does not mean changes have been applied to production or have achieved search results.
+## Rollout & verification
 
-On 2026-10-23, the isolated HTTP fixture was checked with `curl` to verify robots' 200 and text body, and HTML's `X-Robots-Tag`, title, description, and robots metadata. The 5 checks in `server/search-indexing.test.ts`, `server/remote-ui.test.ts`, and `server/vite-config.test.ts` also passed, along with type checking, linting of changed TypeScript, and documentation description/link checks. The P2P checks cover the actual dispatcher forwarding installation HTML metadata and headers; they did not verify deployment or search crawling of the central public service.
-
-Immediately after rollout, the operator checks the following at the public entry point. Use the address of a host you manage for `HOST`.
+- **Split**: Agent verifies source & runs required builds ([execution rules](../development/getting-started.md)); operator restarts servers & runs central deployment. Local pass ≠ production rollout or search gains.
+- **Local evidence (`2026-10-23`)**:
+  - HTTP fixture (`curl`): `robots.txt` `200` + text body; HTML `X-Robots-Tag`, `title`, `description`, `robots` tags.
+  - Tests/checks: 5 checks passed (`server/search-indexing.test.ts`, `server/remote-ui.test.ts`, `server/vite-config.test.ts`), typecheck, changed-TS lint, doc description/link checks.
+  - P2P limit: Checked dispatcher forwarding of host HTML metadata/headers only — did **not** verify central public deployment or crawling.
+- **Post-rollout operator checks** (`HOST` = operator-managed host):
 
 ```bash
 curl -sS -D - "$HOST/robots.txt"
@@ -31,15 +36,18 @@ curl -sS -I "$HOST/"
 curl -sS "$HOST/" | rg '<title|name="(description|robots)"'
 ```
 
-robots must return the text response above, and `X-Robots-Tag` in HTML and file responses must contain `noindex`. For P2P, check the HTML metadata and forwarded headers of the same installation separately. For the central public introduction, verify in its owning deployment that it does not inherit the host's `noindex`.
+  - Installed host: expected `robots.txt` text; HTML & file responses carry `X-Robots-Tag` containing `noindex`.
+  - P2P: Verify HTML metadata & forwarded headers for the same installation separately.
+  - Central public site: Verify in its owning deployment that host `noindex` is not inherited.
 
-Assuming rollout on 2026-10-23, the proposed first remeasurement date is **2026-11-06**. No automatic schedule was created. If the actual rollout date differs, adjust it to 14 days after that date.
+## Remeasurement (+14 days)
 
-| Measurement target | Baseline immediately after rollout | Check after 14 days |
+- **Date**: Proposed **2026-11-06** (assuming `2026-10-23` rollout; shift to rollout + 14 days if different). No automatic schedule.
+- **Status**: Impressions, clicks, citations are **unmeasured** — never log `0` or claim gains.
+
+| Target | Baseline (post-rollout) | +14d check |
 | --- | --- | --- |
-| Workspace | `noindex` in HTML and headers, guest/login permissions | Check exclusion status if you have Search Console access. Do not enter private paths into public search boxes. |
-| Public site SEO and Naver | Record impressions, clicks, and indexing status for the past 28 days in GSC, Bing, and Search Advisor | Compare the same metrics and pages, excluding the most recent 2~3 days for which aggregation is incomplete. |
-| Public site AI citations | Record 5~10 actual product and installation questions and the source URLs from ChatGPT search, Perplexity, and Naver | Record citation presence and URLs again for the same questions and services. |
-| Public content | Record the URL, target question, original source, actual modification date, and impressions/clicks for each article | Check the proportion of articles that received impressions or citations and whether facts need updating. |
-
-Current impression, click, and citation counts are **unmeasured**. Do not record them as 0 or claim improvement.
+| Workspace | HTML/header `noindex`, guest/login auth | Check exclusion in Search Console if available; never enter private paths into public search |
+| Public SEO & Naver | 28d impressions, clicks, indexing (GSC, Bing, Search Advisor) | Compare same metrics/pages; exclude last 2~3 incomplete days |
+| AI citations | 5~10 real product/install queries + cited URLs (ChatGPT search, Perplexity, Naver) | Re-check citation presence & URLs on same queries/services |
+| Public content | Per-article URL, question, source, modified date, impressions/clicks | Share earning impressions/citations; flag outdated facts |

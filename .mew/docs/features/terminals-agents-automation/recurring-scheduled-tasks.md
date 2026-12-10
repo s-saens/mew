@@ -8,7 +8,7 @@ updated: "2026-11-29"
 status_hash: "22df98974f68c23b059856338742901e4fe6b29962fd3ba08bfcaaee9009b0db"
 files: ["src/components/ScheduleModal.tsx", "server/schedules.ts", "server/runAgentJob.ts"]
 commits: []
-description: "Feature contract for repeatedly running prompts using a folder and an agent set's runtime, model, and roles. Describes owner validation for account-bound jobs, creation, editing, deletion, running immediately, dedicated-session output, and the execution, update, and verification boundaries of POSIX crontab and Windows per-user Task Scheduler."
+description: "Defines recurring agent tasks, owner validation, scheduled and immediate hc execution, session cleanup, saved output, and platform scheduling limits."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -20,7 +20,7 @@ description: "Feature contract for repeatedly running prompts using a folder and
 
 ### Scope
 
-- Provides scheduled task creation, editing, deletion, Run Now, and output viewing in dedicated sessions.
+- Scheduled tasks support creation, editing, deletion, Run Now, and output viewing in a live terminal or saved log.
 - The popup can be closed with the X button in the upper-right corner.
 
 ### Boundaries and limitations
@@ -28,7 +28,7 @@ description: "Feature contract for repeatedly running prompts using a folder and
 - Before an account-bound cron or Task Scheduler job starts an agent, the runner checks that its saved account is the active owner and may enter the workspace. Older installation-wide jobs without an account keep their execution scope. Retiring an account does not terminate already-running OS processes. [Single-owner decision](../../decisions/0228-single-owner-workspace.md).
 
 - This is separate from one-time scheduled messages in agent tabs.
-- Follows the current limitation of sending input to the same session when the execution interval is shorter than the task duration, as well as the log management rules.
+- Skip a scheduled launch when the previous run is still active. After exit, the terminal is removed and the popup shows recent text from the saved job log.
 
 ### Detailed contracts
 
@@ -37,7 +37,7 @@ description: "Feature contract for repeatedly running prompts using a folder and
 <!-- mew:implementation:start -->
 ## Implementation details
 
-- POSIX retains the existing user crontab. On Windows, a single per-user Task Scheduler entry running as the current user with standard privileges reads the 5-field cron expressions and PowerShell commands in `windows-schedules.cron` every minute. It prevents duplicate execution within the same minute and updates the registered runner path at server startup after the npx executable changes. Actual OS task registration and verification of logout, sleep, and long-running execution are application gates in the [Windows Execution Contract](../../development/windows-native.md).
+- POSIX uses the existing user crontab. Windows uses a single per-user Task Scheduler entry that evaluates the saved cron expressions and PowerShell commands each minute. Both run the hc launcher with the installation identity and job directory. Mew refreshes generated entries when hc becomes available and preserves user-written cron lines. [Windows execution contract](../../development/windows-native.md).
 
 - A shared X icon, translated accessible name, and tooltip appear to the right of the title, and the button is disabled during saving, like the existing close path.
 - The list prominently displays the execution time to the left of the title, with the recurrence interval, agent set, project, and last run below the title. Schedules without a fixed time display the execution interval or cron expression on the left. Spacing between the popup, items, and edit fields remains compact.
@@ -46,7 +46,7 @@ description: "Feature contract for repeatedly running prompts using a folder and
 - Manual input mode for the execution interval is retained even when the current cron expression matches a standard interval.
 - Saving a schedule stores a snapshot of the agent set on the server so that recurring execution and Run Now use the same model and roles. Changes to the set are applied when the schedule is saved again; existing snapshots of deleted sets and older runtime-only schedules are retained. New schedules require an agent set selection.
 
-- Provides scheduled task creation, editing, deletion, Run Now, and output viewing in dedicated sessions.
+- Scheduled tasks support creation, editing, deletion, Run Now, and output viewing in a live terminal or saved log.
 
 <!-- mew:implementation:end -->
 

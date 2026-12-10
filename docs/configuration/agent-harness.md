@@ -1,8 +1,8 @@
 ---
 title: "Skills and MCP Management"
 created: 2026-09-17
-updated: "2026-12-01"
-description: "Manage common/project skills and grouped MCP connections with separate usage and authentication. Covers the default project-setting skill, project overrides, service groups, safe Cloudflare consolidation, direct-browser OAuth, tool discovery, session sync, imports, and removable skill defaults."
+updated: "2026-12-09"
+description: "Manage common/project skills and grouped MCP connections with separate usage and authentication. Covers the default project-setting and compact-docs skills, project overrides, service groups, safe Cloudflare consolidation, direct-browser OAuth, tool discovery, session sync, imports, and removable skill defaults."
 상위파일: "MOC.md"
 ---
 
@@ -40,7 +40,7 @@ The main list contains one effective row per skill name. Each row shows its scop
 - **Off** keeps the skill and removes it from Mew suggestions and automatic workflow selection. **Delete** removes a managed copy or a default registration after confirmation. External originals remain untouched. Removing a project override does not silently activate its common fallback.
 - **Default skills** lets you explicitly restore a removed default. Normal reads, updates, and session startup do not register removed defaults again.
 
-Mew provides four documentation workflows, a commit workflow, and `mew-project-setting`. The documentation workflows include their editing and translation helpers; those internal dependencies are not separate active rows. Packaged sources remain read-only, while their registration and enablement are controllable. A same-name project skill can customize a packaged workflow.
+Mew provides four documentation workflows, a commit workflow, `mew-project-setting`, and `compact-docs`. The documentation workflows include their editing and translation helpers; those internal dependencies are not separate active rows. Packaged sources remain read-only, while their registration and enablement are controllable. A same-name project skill can customize a packaged workflow.
 
 Changes enter the catalog supplied with the next agent request, including queued requests when they execute. Mew's Codex and Claude sessions suppress their native automatic skill catalog; other runtimes receive the same selection policy without verified native suppression. Existing conversation text is retained. This setting does not restrict file tools or change CLIs launched outside Mew.
 
@@ -74,6 +74,10 @@ Use `/mew-project-setting` in the agent composer to configure a new project, ada
 The skill maintains Mew documentation through the project's existing owners and document descriptions. It defaults to writing or updating tests before implementation, including tests for changed features. User instructions or other skills can replace concrete guidance beyond the necessary Mew actions and documentation setup, including the default TDD workflow. Existing project rules and execution restrictions still apply; preparing a deployment action does not authorize deploying it.
 
 Manage its enablement, removal, and restoration like other default skills. To customize its instructions for one project, add a project skill named `mew-project-setting`; this overrides the common source without modifying the package.
+
+## Compact Docs Skill
+
+Use `/compact-docs` in the agent composer to compress prose-heavy wiki or technical documents into concise bullets, tables, and scoped links without losing context. The [default skill](../../resources/skills/compact-docs/SKILL.md) trims narrative padding while preserving scope, conditions, exceptions, brief rationale, protected verbatim elements (such as commands, paths, dates, and unmeasured markers), and valid frontmatter. Manage its enablement, removal, restoration, and project-level overrides like other default skills.
 
 ## Mew-Specific Commit Skill
 

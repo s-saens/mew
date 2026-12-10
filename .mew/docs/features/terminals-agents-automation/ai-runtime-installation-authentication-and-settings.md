@@ -4,15 +4,23 @@ parent: "mew-agents"
 title: "AI runtime installation, authentication, and execution settings"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-29"
+updated: "2026-12-10"
 status_hash: "ce50d3fa70fce93520dfd200e419db9b718cebd2b370a52a9250e624fc80aed1"
 files: ["src/components/RuntimeInstallProgress.tsx", "src/components/runtime-update-actions.tsx", "src/components/runtime-issue-tip.tsx", "src/hooks/use-runtime-install.ts", "src/components/AgentPanel.tsx", "src/components/RuntimeSettingsModal.tsx", "src/components/RuntimeLaunchSettings.tsx", "src/components/agentRuntimes.tsx", "server/agentRuntimes.ts", "server/agentRuntimeInstall.ts", "server/agentDefaults.ts"]
 commits: []
-description: "Defines runtime picker warnings, installation output, agent update process review and terminal actions, the responsive settings dialog, and session defaults. Covers provider installation, verified file removal, disconnection, reinstallation, and bundled connector readiness for the nine selectable AI agents."
+description: "Runtime sign-in layout, picker warnings, installation output, hc agent update sessions and completion status, process review, settings loading placeholders and transitions, and provider installation, recovery, and removal."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
 ---
+
+## Settings dialog
+
+While runtime, account, or launch settings load, the active panel shows a placeholder. The dialog eases to the new content height as data arrives or tabs change. With reduced motion enabled, the content appears immediately.
+
+## Runtime sign-in
+
+The sign-in panel shows the selected runtime’s icon and name above its available methods. During browser approval, the panel groups the verification code, browser link, and any required input together.
 
 ## Requirements
 
@@ -36,7 +44,7 @@ description: "Defines runtime picker warnings, installation output, agent update
 <!-- mew:implementation:start -->
 ## Implementation details
 
-- The runtime picker renders before the separate update check completes. Installed rows offer available, automatically supported individual updates. When Mew finds processes using the installation, the picker offers the same [process review](../appearance-accounts-operations/application-updates-and-operations.md#agent-process-review) as the Updates screen. Codex and Claude map to their host CLI updates, including supported official standalone Codex installations. The terminal action becomes usable when the current update session exists and disappears from the row on success. An open popup stays available to show the result. A failed update can offer **Retry** alongside its terminal. To reopen retained output after success, use the [update screen](../appearance-accounts-operations/application-updates-and-operations.md#execution-and-session-viewing).
+- The runtime picker renders before its update check finishes. Installed agents offer an update when available. The terminal action shows live output while the worker runs. On success, the update and terminal actions are disabled until a new update is available. On failure, the issue control shows the saved error. [Update contract](../appearance-accounts-operations/application-updates-and-operations.md#execution-and-session-viewing).
 - When an update action becomes a terminal action, its button keeps the update label's width and aligns the terminal icon with the label's right edge. The button height and right padding stay the same.
 
 - Installation starts a server-side command and replaces the install action with a terminal button. The read-only popup polls output approximately once per second, follows new output, and preserves the scroll position while the user reads earlier output. Closing it leaves the attempt running. The picker stays open after installation so the user can inspect the result or select the installed runtime. Failed attempts retain their output and offer a retry.
@@ -54,6 +62,7 @@ description: "Defines runtime picker warnings, installation output, agent update
 - The composer settings row saves the selected model, effort, permission, Build, and Deploy as one account- and runtime-specific default. New tabs use the saved execution choices; existing tab-local choices remain intact. Session initialization applies the saved model, effort, and permission. The separate prompt button manages saved drafts.
 - `AgentPanel` groups Codex's composite model list by base model. `AgentSession` synchronizes supported effort levels and actual model IDs on model changes, Thinking changes, and ACP configuration updates ([display contract](agent-conversations-queue-and-restoration.md#model-and-effort-selection)).
 - Claude ACP configuration options provide the model and permission lists and supported effort levels on new or restored sessions and on later updates. Model changes use the advertised configuration option; queued message settings use the same interface. Older adapters that provide legacy model state continue to use the legacy model request.
+- Claude advertises aliases (`opus`, `default`) whose names omit the version. `AgentSession` adds the family and version from each option's description to the label (`Opus 5.5`, `Sonnet 5 (1M context)`, `Default (recommended) · Opus 5.5`) while keeping the alias as the model ID. Codex and Antigravity names already carry versions and stay unchanged.
 
 <!-- mew:implementation:end -->
 

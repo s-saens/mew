@@ -1,8 +1,8 @@
 ---
 title: "Documentation and code quality guidance: implementation and verification"
-description: "Records the original seven documentation presets and the addition of focused document structure, clean-code guidance, and the progression from the root README exception to wiki-only descriptions, with source-preserving defaults, settings verification, and server application boundaries."
+description: "Records documentation and code quality preset changes, wiki-only descriptions, and compaction of bundled Mew defaults. Includes source-preserving upgrades, fresh-account and packaged-runtime verification, and rollout limits."
 created: "2026-10-26"
-updated: "2026-11-02"
+updated: "2026-12-10"
 ---
 
 Implementation record for 2026-10-26. The current specification follows the [default guidance usage guide](../../../docs/guides/project-setup.md#documentation-guidance) and [session contract](../development/agent-sessions.md), and the rationale follows [Decision 0073](../decisions/0073-documentation-guidance-options.md).
@@ -52,3 +52,10 @@ The 64 focused guidance, document, and project setup tests passed. The existing 
 Apply [ADR 0191](../decisions/0191-wiki-only-descriptions.md) to generated agent defaults, setup templates, new Markdown and representative pages, database row pages, legacy task creation, and the repository description check. Preserve stored account guidance and document metadata. Use path and text search for other documentation.
 
 The build and lint passed with existing warnings. Of 102 tests in the focused run, 99 passed, two reproduced existing failures, and one requires a dedicated Postgres instance. The existing failures are CLI preview for a nonexistent project directory and the demo pet sprite fixture. The scoped rerun passed 99 tests with one Postgres skip. The isolated guidance settings browser test passed. Wiki description validation passed for 783 files. Repository link validation reported the same 39 errors as before the change. Verification was local. Deployment and server lifecycle operations were outside the request.
+
+## 2026-12-10 — Compact bundled defaults
+
+- Shortened the shipped guidance template from 7,467 to 6,295 bytes and matched its tagged presets to the runtime defaults. New accounts receive the compact wording from the bundled seed. Existing accounts receive compact wording for recognized former presets at request time. See the [guidance contract](../development/agent-guidance.md#shared-source-and-settings-api).
+- Passed 63 focused agent guidance, settings, context, and release tests. A staged runtime with isolated data seeded a fresh account and delivered the compact testing preset once. TypeScript `tsc -b --noEmit` and changed-file lint passed.
+- Wiki description validation passed for 814 files. The repository link check reported 37 missing targets outside the changed documents.
+- Verification was local. The application build, deployment, and server lifecycle operations were outside this run.

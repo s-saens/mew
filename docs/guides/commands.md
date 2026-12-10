@@ -1,6 +1,6 @@
 ---
 title: "Command Buttons and Scheduled Tasks"
-description: "Explains project command buttons and saved one-shot output, results and publishing, Build/Deploy actions, recurring schedules, Git identity, and system resources."
+description: "Explains project command buttons and execution history, results and publishing, Build/Deploy actions, scheduled hc runs, Git identity, and system resources."
 updated: "2026-12-01"
 상위파일:
   - "../../.mew/docs/_docs.md"
@@ -55,8 +55,8 @@ These have similar names but are separate features. The top bar's ▶ is for **p
 | --- | --- | --- |
 | Configuration file | `<프로젝트>/.mew/cmd-button.json` | `.data/term-button.json` (**global** — shared across all projects and tabs) |
 | How to edit | Use `＋ 명령 추가` in the UI, long-press (right-click) a row, or edit the file directly | Use `+` in the UI or long-press (right-click) a button |
-| Execution location | Dedicated hidden session `mewcmd-<해시>` | Currently open tmux session |
-| Executed by | Server (dedicated tmux session) | Client (types directly into the terminal WebSocket) |
+| Execution location | Dedicated hc terminal | Currently open terminal tab |
+| Executed by | Server in the project folder | Client through the current terminal connection |
 
 ## Top Bar Project ▶ Button (.mew/cmd-button.json)
 
@@ -78,20 +78,20 @@ File format:
 ```json
 {
   "commands": [
-    { "name": "빌드", "command": "npm run build", "oneShot": true },
-    { "name": "개발 서버", "command": "npm run dev" }
+    { "name": "Build", "command": "npm run build" },
+    { "name": "Dev server", "command": "npm run dev" }
   ]
 }
 ```
 
-- Clicking ▶ runs the command in a tmux session with **the project folder as its cwd**. Each button uses its own session (`mewcmd-<해시>`); a non-one-shot command can be sent again to its existing session.
+- Clicking ▶ starts the command in a dedicated hc terminal in the project folder. Each button can have one active run. Long-running commands such as development servers stay available while the process runs.
 - Root project commands also include the actual folder path in the session identifier, so commands with the same name in different projects run separately. Root commands started before this change are not automatically terminated, and their running status may not appear in the new menu. Check their output or terminate them in the existing terminal. Subdirectory command identifiers remain unchanged.
-- **▶ in a running row becomes ■ (Stop)** — clicking it kills only that command's session (`DELETE /api/tmux/sessions/:name`). Running status is determined by the server-provided `running` value, so if the session is killed elsewhere, the button returns to ▶ on the next refresh.
-- Command sessions **do not appear in the regular terminal tab list**. View a session with the terminal icon in its row. In the popup, **Terminate** ends the session, while **Close** closes only the popup and keeps it running. With `oneShot: true`, the session closes after completion, but its latest output and exit code remain available through the terminal icon, including after reopening Mew. The popup shows recent output and offers the full compressed log for download. A later completed run replaces the saved result.
+- **▶ in a running row becomes ■ (Stop)**. Stop asks the command runner to end that run and save the output it has captured.
+- While the command runs, the terminal icon opens its live output. After it exits, **View run history** opens the saved output and exit code. Choose from up to ten recent runs and download the full compressed output from the selected run. Command terminals close automatically after exit.
 - **The server always reads the command string to execute from the file** — it does not trust commands in the execution request body. (Editing uses a separate path: saving the entire list with `PUT` makes the next execution read the new file contents.)
 - Editing: use `＋ 명령 추가` at the bottom of the dropdown; **long-press or right-click** an existing row to edit or delete it. Saving writes the entire list, overwriting the same file you may have edited manually (it is normalized to `{ "commands": [...] }`, and other top-level keys are not preserved). **Renaming changes the session name hash** — previously started sessions remain alive but are no longer visible through this button.
 - Names must be unique within a project (duplicates return 400 because the two commands would share one session).
-- Server: `server/cmdButtons.ts` manages configuration and session names; `server/command-button-results.ts` retains one-shot results. The `/api/cmd-buttons*` routes enforce terminal access and project scope. Client: `src/components/CommandButtonMenu.tsx` opens the shared terminal popup and its one-shot result view. The command menu is **portaled to body and displayed with fixed positioning** so the header's overflow does not clip it.
+- `server/cmdButtons.ts` reads the configuration. `server/command-button-results.ts` saves execution records under Mew’s data directory. Result, archive, and stop requests use the same project scope and terminal permissions. [Command button contract](../../.mew/docs/features/terminals-agents-automation/project-command-buttons.md).
 
 ## Terminal buttons (.data/term-button.json)
 
@@ -136,13 +136,13 @@ The schedule list prominently displays the execution time to the left of the tit
 - New schedules select an existing agent set. If no set exists, create one in the agent panel first. `GET/PUT /api/schedules` also returns the available `agentSets` and validates the save request's `agentSetId` against the server's authoritative records. Roles and models sent by the client are not trusted as execution settings.
 - The selected set's ID, name, runtime, model, and role are saved as the schedule's `agentSet` snapshot. Set edits take effect **when the schedule is saved again**, and saved schedules remain even if the set is deleted. Legacy runtime-only schedules can still be read, run, and saved, but new schedules or changes to the execution target require selecting a set.
 - **The source is** `.data/schedules.json`**; crontab is derived.** Each save removes and rewrites only lines marked with `# mew-job:<id>` — manually written cron lines are left untouched and are also shown read-only in the window.
-- **Execution takes place inside a dedicated tmux session for the job.** The cron line does only three things — `tmux new-session -d -s <세션> -c <설정한 폴더>` (let it fail if the session already exists and reuse that session) → `send-keys -l <에이전트 명령>` → `send-keys Enter`. This uses the same structure as command buttons, so the screen remains in the session after unattended execution finishes and can be inspected as is through each row's **terminal icon** (the same `SessionTerminalPopup`).
-- The session name is `mewcmd-job-<id 앞 8자>`. It uses the same prefix as command buttons, so it **does not appear in the terminal tab list** (the `isCommandSession` filter), and the popup's \*\*\[Terminate\]\*\* kills that session (`DELETE /api/tmux/sessions/:name`). The popup's **Run** button and `POST /api/schedules/run` use **the exact same session and command** as cron — you can test without waiting for the scheduled time. The run request body accepts only the job `id`.
+- Every scheduled run starts in a dedicated hc terminal. Use the terminal icon for live output or the most recent text from the saved job log after exit.
+- **Run Now** uses the same job identity, directory, and agent command as the OS scheduler. It accepts the saved job ID.
 - **The prompt is not inlined into the shell.** It is written to `.data/schedules/<id>.prompt`, and the command reads that file — avoiding quotes, newlines, and `%`, which cron interprets as a stdin delimiter (command-side `%` is escaped).
-- The execution command uses a shared ACP runner rather than agent-specific templates: `node server/runAgentJob.ts --runtime <id> --prompt-file <프롬프트파일> --log-file <로그> --cwd <폴더>`. The runner starts the ACP runtime using the same registry in `server/agentRuntimes.ts` ([ADR 0060](../../.mew/docs/history/decisions/0060-mew-shared-agent-runtime-registry.md)). There is no place for users to enter a command string. At save time, `node` and `tmux` are **resolved to fixed absolute paths** using `command -v` — cron's PATH cannot find them by name alone.
+- The shared ACP runner takes the runtime, prompt file, log file, and working directory from the saved job. The scheduler uses the absolute Node executable and the installation’s hc session namespace.
 - Schedules with a selected set add `--agent-set-file .data/schedules/<id>.agent-set.json`. The set snapshot file is synchronized on save and removed when the schedule is deleted. The role is not placed in a shell string; the runner checks that the runtime matches, applies the specified model, and then sends the set role, a separator, and the job prompt in the same first turn. If applying the model fails, it does not run with another model. An empty model ID uses the runtime default.
 - The 5 cron fields allow only `[A-Za-z0-9*/,-]` (preventing crontab injection). Output appears on the session screen while `runAgentJob.ts` also appends it to `.data/schedules/<id>.log`; that file's mtime is the window's "Last Run." **Logs do not shrink automatically** — delete them manually if they grow large.
-- If the next scheduled time arrives while the previous run is still active, **the command is typed directly into the same session** (= it goes into the running agent's stdin). Do not set an interval shorter than the execution time.
+- A scheduled launch is skipped while the preceding run of the same job is still active.
 - Deleting a job also kills its session when you save — because it is a hidden session that cannot be accessed anywhere in the UI.
 
 ## System resources popup

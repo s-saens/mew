@@ -1,8 +1,8 @@
 ---
 title: "Agent runtime settings improvements"
-description: "Records the responsive settings layout, picker and update actions, provider sign-in recovery, Kimi login region selection, and installation and removal checks for all nine AI runtimes."
+description: "Records settings loading and motion, the responsive layout, picker and update actions, provider sign-in recovery, Kimi login region selection, Codex device-code priority, and installation and removal checks for all nine AI runtimes."
 created: "2026-11-17"
-updated: "2026-12-01"
+updated: "2026-12-10"
 ---
 
 # Agent runtime settings improvements
@@ -98,3 +98,17 @@ Local Chromium checks covered the 639px and 640px boundary, all three tabs at 36
 The `.com` login started Kimi Code 2.8.1 without a region flag. The CLI issued a `.ai` approval link, which Mew correctly filtered out for the selected method. The panel kept showing its preparation message. Both buttons now pass the selected region to the CLI. See the [runtime matrix](../../../docs/configuration/agent-runtimes.md#model-and-permission-defaults-and-runtime-selection).
 
 The regression test failed against the previous command and passed after the fix. All 56 focused tests passed, including checks for both regions, the host login command, and device-link parsing. The production build and type check passed. Lint completed with warnings. Documentation metadata passed, and the link checker reported the same 37 missing targets as before the change. Live approval with a mainland account remains unverified.
+
+## Codex login method order on 2026-12-10
+
+The Codex connector’s API key appeared above ChatGPT device-code sign-in. Mew now sends its registered device-code method first when it supplies that method. See the [login screen contract](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#login-screen).
+
+The login-order regression failed before the fix and passed afterward. All 55 focused server tests and the Chromium sign-in scenario passed. TypeScript and lint on both changed TypeScript files passed. Documentation metadata passed. The link checker reported the same 37 missing targets as before the change. Verification used fixtures. The project build, live provider approval, server restart, and deployment were outside this verification.
+
+## Runtime sign-in layout
+
+The runtime icon and title identify the account connection panel throughout sign-in. The approval area groups the provider code with its copy action and browser link. The sign-in and Claude authentication browser tests passed locally, as did the app type check. Scoped lint completed with warnings, and the documentation check reported 36 missing link targets elsewhere. Build and deployment were skipped.
+
+## Loading and resizing the settings dialog
+
+Loading placeholders reserve space for runtime status, account details, and launch settings. The dialog animates changes in content height and fades in new sections. The runtime settings browser test covered delayed status, reduced motion, mobile and desktop placement, and scrolling lengthy forms with the save action in view. App and Node type checks passed. Scoped lint reported one existing warning. The documentation check reported 36 existing missing link targets. Build and deployment were skipped.

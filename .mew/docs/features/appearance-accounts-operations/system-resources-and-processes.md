@@ -4,11 +4,11 @@ parent: "mew-settings"
 title: "System resources and process view"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-16"
+updated: "2026-12-10"
 status_hash: "20544b07271a698d27b55dfdbbdbc97abb3472a36115cbbbcdffed7759ae2d9f"
-files: ["src/App.tsx", "src/components/header-resources.tsx", "src/components/SystemStatsModal.tsx", "server/sysStats.ts", "server/gpu-stats.ts", "server/resource-sample-cache.ts", "src/components/network-usage-panel.tsx"]
+files: ["src/App.tsx", "src/components/header-resources.tsx", "src/components/SystemStatsModal.tsx", "server/sysStats.ts", "server/gpu-stats.ts", "server/resource-sample-cache.ts", "src/components/network-usage-panel.tsx", "src/components/active-sessions-panel.tsx"]
 commits: []
-description: "Defines server resource snapshots, platform memory estimates, shared collection intervals, and asynchronous cached Windows-only NVIDIA discovery under WSL. Covers header gauges, the resource popup, overload notifications, unsupported measurements, and the current tab's network totals and speeds."
+description: "Defines server resource snapshots, platform memory estimates, shared collection intervals, and asynchronous cached Windows-only NVIDIA discovery under WSL. Covers header gauges, the resource popup, overload notifications, unsupported measurements, the current tab's network totals and speeds, and the embedded active session section."
 상위파일:
   - "MOC.md"
   - "_appearance-accounts-operations.md"
@@ -40,7 +40,7 @@ description: "Defines server resource snapshots, platform memory estimates, shar
 ## Implementation details
 
 - Display CPU, memory, GPU, temperatures, processes, and recent trends while the popup is open.
-- Integrate the totals and speed tables from [Network usage](network-usage.md) below CPU, memory, and GPU and above the process list. Display network totals for the current tab even while server resources are loading or their retrieval has failed.
+- Integrate the totals and speed tables from [Network usage](network-usage.md) below CPU, memory, and GPU, followed by the [active sessions](../collaboration-comments-chat/participants-and-active-sessions.md) section for logged-in users, then the process list. Display network totals for the current tab even while server resources are loading or their retrieval has failed.
 - Close the popup with the X button on the right side of the title row. Display it even in loading and error states, and provide a translated accessible name and a keyboard focus indicator.
 
 ### Header identity

@@ -1,8 +1,8 @@
 ---
 title: "UI workspace panels, Dock, and gestures"
-description: "Workspace geometry, safe areas, Dock layout, mobile project panel appearance, panel borders, debugger gutter markers, tab motion, and mobile tab swipes over agent messages. Covers the Git commit form in Current changes, layout restoration, retired tools in saved layouts, and project app tabs on the viewing device."
+description: "Workspace geometry, safe areas, Dock layout, mobile project panel appearance, panel borders, debugger gutter markers, tab motion, the panel-covering tab overview with agent question, answer, and status previews, and mobile tab swipes over agent messages. Covers the Git commit form in Current changes, layout restoration, retired tools in saved layouts, and project app tabs on the viewing device."
 created: "2026-11-03"
-updated: "2026-12-01"
+updated: "2026-12-10"
 상위파일: "ui-contracts.md"
 ---
 
@@ -41,6 +41,21 @@ Default Tab navigation also follows `scroll-behavior` in the shared CSS. Keyboar
 Record the rationale and boundaries for shared adoption in [ADR 0066](../decisions/0066-active-tab-auto-scroll.md), and the directional arrows and shared component extension in [ADR 0067](../decisions/0067-tab-scroll-arrows.md).
 
 Validation on 2026-10-26: `server/tab-auto-scroll-ui.test.ts` confirmed new tabs, return with Ctrl+1, reselection of the same tab, rapid consecutive switching, DOM focus, virtual `+`, resizing, restoration from hidden state, reduced motion, yielding to dragging, and preservation of outer scrolling and input focus on 960px·390px screens. Existing tab-dragging Chromium checks, 13 tab/focus unit checks, TypeScript, lint, and documentation checks also passed. Lint has existing warnings; the app was not built, and changes were not applied to the server.
+
+## Tab overview
+
+Editor, agent, terminal, and memo tab bars show a shared `TabOverview` button (`src/components/tab-overview.tsx`) at their left edge, outside `TabScrollArea` and right of the desktop panel handle (`DockGrip`). The button appears only while the bar has tabs and does not scroll with them.
+
+Pressing it covers the whole panel, tab bar included, until a tab is chosen or the overview closes:
+
+| Part | Behavior |
+| --- | --- |
+| Host | Portals into the nearest `[data-dock-panel]`, or a positioned `[data-tab-overview-host]` outside the Dock, so tab-bar opacity and floating-panel drag areas do not apply. An open overview raises its non-floating Dock panel to `z-index: 21` so the cover stays above portaled agent and terminal bodies on mobile and above maximized bodies on desktop. |
+| Header | The close toggle occupies the opening button's position, followed by the tab count. Esc inside the cover, mobile Back, and the toggle close it and return focus to the button. |
+| Rows | Each tab shows a reorder handle (when the bar supports reordering), its icon, name, and 1-based position, matching the agent runtime picker rows. The current tab is outlined and receives focus on open. Clicking a row or pressing `1`–`9` activates that tab and closes the cover. Handle drags and ArrowUp/ArrowDown on a handle reorder tabs through the bar's existing reorder callback. |
+| Agent rows | Add the first six words of the latest question (trailing `…`) and the last six words of the answer bubble that followed it (leading `…`). A dot before the answer uses the answer bubble's `BUBBLE_DOT` color and label: running, awaiting approval, done, failed, or cancelled. Opened tabs read their live conversation; tabs not yet opened in this view fold their saved history preview without starting an agent connection. A pending question shows no earlier answer. Terminal rows show only the basic fields. |
+
+The cover uses the shared light-theme overlay surface. Memo tabs have no reorder handle because memo order is fixed. Record the rationale in [ADR 0237](../decisions/0237-tab-overview.md) and verification in the [implementation record](../work/tab-overview.md).
 
 ## Drag reordering motion
 
@@ -218,13 +233,11 @@ At the user's request on 2026-10-05, the remaining desktop floating handle was a
 
 Fullscreen is available on both desktop and mobile through a standalone icon button on the right side of the header, without a duplicate menu entry. The fullscreen, notifications, hamburger order remains, along with existing visibility conditions for logged-in users/editable guests, the fullscreen toggle, and `Alt+Enter` behavior. It provides a translated accessible name and the shared bottom hover tooltip.
 
-The app header containing the current project selector is 44px tall at widths of 768px or more and 36px tall on smaller screens. Fullscreen, active sessions, notifications, hamburger, layout, and resources use borderless square buttons measuring 32px on desktop and 28px on mobile, with 4px gaps. Standard icons are 16px, layout previews are 20×15px, and the resource bar group is 24×20px. The hamburger shows only an icon on both desktop and mobile and provides a translated accessible name and shared tooltip. The project selector truncates the name within the remaining horizontal space, and the workspace below starts immediately under the header. Open menus use `z-index: 1050` to appear above docking boundaries and browser popups. Dialogs opened from a menu appear after the menu closes.
+The app header containing the current project selector is 36px tall at every width, matching panel tab bars and title bars (`data-dock-tab-bar`, the Git top bar) and the project selector heading, including the mobile full-screen project panel. Fullscreen, notifications, hamburger, layout, and resources use borderless square buttons measuring 32px on desktop and 28px on mobile, with 4px gaps. Standard icons are 16px, layout previews are 20×15px, and the resource bar group is 24×20px. The hamburger shows only an icon on both desktop and mobile and provides a translated accessible name and shared tooltip. The project selector truncates the name within the remaining horizontal space, and the workspace below starts immediately under the header. Open menus use `z-index: 1050` to appear above docking boundaries and browser popups. Dialogs opened from a menu appear after the menu closes.
 
-The two classes in `header-control.ts` and `header-control.css` own the shared header appearance and are imported once in `src/index.css`. Active sessions also share the same size, color, hover, and focus rules through `headerIconControlClassName`. The default color is `ink-secondary`, hover and open states use `ink` and `surface-hover`, and keyboard focus consistently uses a 2px accent outline. Resource bars use neutral text colors for their fill, while notification badges retain their existing semantic accent color.
+The two classes in `header-control.ts` and `header-control.css` own the shared header appearance and are imported once in `src/index.css`. The default color is `ink-secondary`, hover and open states use `ink` and `surface-hover`, and keyboard focus consistently uses a 2px accent outline. Resource bars use neutral text colors for their fill, while notification badges retain their existing semantic accent color.
 
-Logged-in users can see the total active session count in the header's `ActiveSessionsButton`. The number appears inside a square outline measuring 16×16px, the same size as the fullscreen icon. The outline uses a 1px border and 2px corners, and its color follows shared header buttons through `currentColor`. The number is 9px; counts of 100 or more are abbreviated as **99+** at 7px, with the actual count provided in the translated accessible name and shared tooltip. Pressing it opens the existing sessions and connection history dialog. Content wraps within the screen width, and long lists scroll internally. It displays 1 when the list is unavailable or connecting, and 0 when the actual list is empty; disconnection clears the previous list. An open dialog displays the connecting state. Session aggregation, details, and permissions follow the [presence contract](collaboration.md#active-mew-sessions-presence).
-
-2026-10-19 square session icon verification: `server/active-sessions-ui.test.ts` and `server/header-controls-ui.test.ts` passed with 1 test each, along with TypeScript and lint (existing warnings). Light and dark theme captures at 1100px desktop and 390px mobile widths confirmed the square outline, number, and alignment with surrounding buttons. No build or server restart was performed.
+Active sessions are not a header control; they appear in the system resources popup ([presence contract](collaboration.md#active-mew-sessions-presence)).
 
 Previous profile display verification (2026-10-19): 3 connected-user aggregation unit tests passed, along with 1 test each in `active-sessions-ui.test.ts`, `network-usage-ui.test.ts`, `layout-presets-ui.test.ts`, and `header-controls-ui.test.ts`. The unified header at the time was checked for light/dark display at 320, 390, and 1100px, button alignment, size, color, hover, focus, tooltips, keyboard operation, popup dismissal, and horizontal overflow prevention. Dark captures at 1100px and light captures at 390px were reviewed, and TypeScript, lint (existing warnings), and documentation checks also passed. No build or server restart was performed.
 

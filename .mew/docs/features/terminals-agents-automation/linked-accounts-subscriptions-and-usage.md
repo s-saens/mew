@@ -4,11 +4,11 @@ parent: "mew-agents"
 title: "View Connected Accounts, Subscriptions, and Usage"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-10-04"
+updated: "2026-12-10"
 status_hash: "1e4c050b97fab4559073b246c0c69f70ffdffecde6ba5a18e4cd996fd21bd2e0"
 files: ["src/components/AgentAccountCard.tsx", "src/components/AgentQuotaBattery.tsx", "shared/agent-quota.ts", "server/agentAccount.ts", "server/agentUsage.ts"]
 commits: []
-description: "A feature contract covering the display of agent-connected accounts, plans, limits, session tokens, and API-equivalent costs. Describes the remaining-percentage battery, popups by period, differentiation between expired authentication and exhausted limits, and differences from subscription charges."
+description: "A feature contract covering the display of agent-connected accounts, plans, limits, session tokens, and API-equivalent costs. Describes the remaining-percentage battery, opt-in Antigravity CLI quota, popups by period, differentiation between expired authentication and exhausted limits, and differences from subscription charges."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -22,7 +22,7 @@ description: "A feature contract covering the display of agent-connected account
 
 - Display accounts, plans, limits, session tokens, and API-equivalent costs for supported runtimes, and open official subscription pages.
 
-- View the remaining percentage of the shortest aggregation-period limit for Codex, Claude, and Kimi Code directly in the rounded battery at the far right of the session toolbar.
+- View the remaining percentage of the shortest aggregation-period limit for Codex, Claude, Kimi Code, and Antigravity directly in the rounded battery at the far right of the session toolbar. Antigravity checks start only after the user turns them on from the battery.
 
 - Click the battery number to view limits for all periods and models and reset times in a popup directly below it.
 - Display each limit in the popup on one line in the order `기간 — 게이지 — 잔여율`.
@@ -43,6 +43,7 @@ description: "A feature contract covering the display of agent-connected account
 
 - Normalize provider-published limits to a shared remaining percentage and select the shortest period. Display the battery with a number and background fill, distinguishing unavailable data from exhausted limits. Detailed refresh and display behavior follows the Account and Limit Display Specification.
 - Use Claude's read-only SDK control queries; do not read the authentication store directly or send model prompts.
+- After a per-browser, per-account opt-in, run the unmodified official `agy usage --json` for Antigravity. Summarize only the limit group that lists the selected model, and report quota without claiming the ACP account ([ADR 0236](../../decisions/0236-antigravity-quota-through-agy-cli.md)).
 
 - Convert the battery into a keyboard-operable button and provide a popup for all limits, screen-boundary adjustment, and closing by outside press, Esc, or Back.
 
@@ -59,6 +60,8 @@ description: "A feature contract covering the display of agent-connected account
   - Verify that the period, gauge, and remaining percentage appear on the same line on desktop and mobile.
 
 - 2026-10-04 automated verification: Passed 11 tests for selecting each provider's shortest period, remaining-percentage normalization, CLI read-only control, and desktop/mobile battery display, along with type, lint, document boundary, and link checks. Existing account popup regression tests also passed. A separate model/queue UI regression test failed while waiting for the Other model display after queue editing, and the same failure was reproduced with the code before the battery changes. An actual Claude subscription account could not be verified because this environment used an API key connection.
+
+- 2026-12-10 Antigravity battery: `server/agent-quota.test.ts`, `server/agentAccount.test.ts`, and `server/agent-quota-ui.test.ts` passed 14 tests. They cover group normalization, model-group selection, disabled and malformed buckets, the fixed `agy usage --json` command, no ACP account claim, and opt-in, opt-out, and no CLI run before opt-in on desktop and mobile. The app type check passed, and lint reported no new findings. The parser was checked against local `agy` 1.5.27 output. The battery was not checked in the running Mew UI.
 
 - 2026-10-04 all-limits popup: Passed automated verification for including additional buckets and per-model limits separately from summary selection, desktop/mobile screen boundaries, opening, and closing by pressing again, pressing outside, or pressing Esc.
 

@@ -1,4 +1,4 @@
- # mew : my easy workspace
+# mew : my easy workspace
 
 **A browser workspace for your documents, code, and AI agents.**
 
@@ -46,10 +46,15 @@ See changed files and commit history without leaving the workspace. Open a diff,
 
 Each server has one owner. Continue editing from another signed-in device, keep document comments, or publish a read-only file or folder link. On a phone, switch between the editor and tools with the bottom dock.
 
-<p>
-  <img src="docs/assets/screenshots/mobile.png" width="300" alt="Mew on a phone showing the Atlas Web launch plan and bottom dock">
-  <img src="docs/assets/screenshots/mobile-agent.png" width="300" alt="Mew on a phone showing an English agent conversation about the Atlas Web launch checklist">
-</p>
+<br/>
+
+<img src="docs/assets/screenshots/mobile.png" alt="Mew on a phone showing the Atlas Web launch plan and bottom dock" width="300">
+
+<br/>
+
+<img src="docs/assets/screenshots/mobile-agent.png" alt="Mew on a phone showing an English agent conversation about the Atlas Web launch checklist" width="300">
+
+<br/>
 
 *Read the plan, then switch to the agent conversation from the same phone. Browser captures at a mobile viewport; see [capture details](docs/guides/overview.md#capture-details).*
 
@@ -63,13 +68,13 @@ Mew runs on **Linux, macOS, Windows (WSL 2 or native x64), Android Termux, and D
 
 | Route | Run it from | Command |
 | --- | --- | --- |
-| 1. curl (Linux / macOS / WSL 2) | A Linux, macOS, or existing WSL 2 Ubuntu terminal | The one-line `install.sh` command below |
-| 2. PowerShell (Windows native x64) | 64-bit PowerShell on Windows 10 1809+ / 11 | [PowerShell one-liner](docs/guides/getting-started-en.md#install-with-powershell-windows-x64-preview) |
-| 3. Termux (Android) | Termux terminal | `curl -fsSL https://github.com/s-saens/mew/releases/latest/download/install-termux.sh \| bash` |
-| 4. Docker / Podman (Linux amd64·arm64) | Docker Engine, Docker Compose, or rootless Podman | [Container deployment](docs/deployment/container.md) (`ghcr.io/s-saens/mew:latest` / `compose.yaml`) |
-| 5. Source | A terminal with the [platform prerequisites](docs/guides/getting-started-en.md#install-from-source) | Clone the repository, then `./mew setup` |
+| 1\. curl (Linux / macOS / WSL 2) | A Linux, macOS, or existing WSL 2 Ubuntu terminal | The one-line `install.sh` command below |
+| 2\. PowerShell (Windows native x64) | 64-bit PowerShell on Windows 10 1809+ / 11 | [PowerShell one-liner](docs/guides/getting-started-en.md#install-with-powershell-windows-x64-preview) |
+| 3\. Termux (Android) | Termux terminal | `curl -fsSL https://github.com/s-saens/mew/releases/latest/download/install-termux.sh | bash` |
+| 4\. Docker / Podman (Linux amd64·arm64) | Docker Engine, Docker Compose, or rootless Podman | [Container deployment](docs/deployment/container.md) (`ghcr.io/s-saens/mew:latest` / `compose.yaml`) |
+| 5\. Source | A terminal with the [platform prerequisites](docs/guides/getting-started-en.md#install-from-source) | Clone the repository, then `./mew setup` |
 
-**Prebuilt installers and container images are built from the same unified `v<version>` GitHub Release without requiring npm or Git first.** [Release status](.mew/docs/operations/cli-release.md).
+**Prebuilt installers and container images are built from the same unified** `v<version>` **GitHub Release without requiring npm or Git first.** [Release status](.mew/docs/operations/cli-release.md).
 
 On Linux, macOS, or WSL 2, install a private Node runtime and prebuilt Mew launcher with one command:
 
@@ -79,7 +84,7 @@ curl -fsSL https://github.com/s-saens/mew/releases/latest/download/install.sh | 
 
 The installer uses default settings, prepares local Postgres (on POSIX/WSL), starts Mew in the background, and registers login startup (systemd, launchd, WSL Task Scheduler, or Windows Task Scheduler for native Windows). The browser opens administrator creation, usually at `http://localhost:5000`. Once running, update directly from **Menu → Updates → Update** in the browser with automatic rollback on failure. [Prebuilt installation details](docs/guides/getting-started-en.md#install-with-curl-after-the-first-release).
 
-To run Mew in Docker or Podman (standalone or with separated PostgreSQL 16 via [`compose.yaml`](compose.yaml)):
+To run Mew in Docker or Podman (standalone or with separated PostgreSQL 16 via `compose.yaml`):
 
 ```bash
 docker run -d --name mew -p 127.0.0.1:5000:5000 -v mew_data:/data -v "$PWD:/workspace" ghcr.io/s-saens/mew:latest

@@ -8,7 +8,7 @@ updated: "2026-12-02"
 status_hash: "24b9ec9b4721cf44a384c60d727d8f59e62a1ffb0c0e48aad1304d2d19c99816"
 files: ["server/mewUpdate.ts", "server/mewReleaseUpdate.ts", "server/runMewUpdate.ts", "server/updates.ts", "server/updateSessions.ts", "server/runUpdates.ts", "server/updateProcess.ts", "src/components/updates-modal.tsx", "src/components/runtime-issue-tip.tsx", "shared/updates.ts"]
 commits: []
-description: "Defines the update screen, version checks for Git, curl, npm, PowerShell, the Windows wizard and Termux, and manual installer guidance. Covers source update jobs, the saved Node executable, individual agent updates with process review, tool updates, and notifications."
+description: "Defines update checks and actions for Mew, agents, and tools, including process review, live hc sessions, automatic terminal cleanup, and persisted status or failure details."
 상위파일:
   - "MOC.md"
   - "_appearance-accounts-operations.md"
@@ -28,7 +28,7 @@ description: "Defines the update screen, version checks for Git, curl, npm, Powe
 - For Codex CLI installed through the official standalone installer, resolve the launcher to the active release and verify that the CLI supports `update`. Compare against the OpenAI stable channel, with GitHub Releases as a fallback, and run `codex update` through the selected launcher. Identified npm installations continue to use their npm prefix and the npm registry.
 - Run the Mew update last, after all dependency tasks succeed.
 
-- Run Mew, agent, and tool updates in dedicated tmux sessions, and retain output and results in those sessions. Tasks continue when the update screen is closed; reopen a session using the item's terminal icon.
+- Source Mew, agent, and tool updates use dedicated hc terminals and continue after the update screen closes. Packaged Mew updates use the launcher supervisor.
 - Git-based Mew updates run pull, dependency installation, build, and restart in order. On build failure, keep the running server and provide failure status, logs, and a retry option.
 - Even if an update fails after pull, retries are not blocked merely because the Git commit is up to date. Reopening the page restores the job state and access to the session.
 
@@ -70,10 +70,10 @@ This flow applies to individual agent updates. System tool batches run through t
 ### Execution and Session Viewing
 
 - The update screen and update execution follow the existing `system` permission. Viewing sessions also requires the `terminal` permission; the terminal icon is hidden without this permission.
-- Each item's Update button starts the job. The adjacent terminal icon becomes enabled when a session exists and provides the accessible name **Item name terminal session**. Live output and retained logs are available in the same terminal popup used by command buttons.
+- The Update button starts a job. The terminal icon opens live output and is unavailable after the terminal exits. A successful agent update displays completion. A failed update exposes its saved error and offers a retry when available.
 - Individual updates use a separate session for each item. System tool batch updates run sequentially in a single session, and each row in that queue opens the same session.
-- Closing the terminal popup or update screen does not terminate the session. Update terminal popups do not have a Force Quit button. Running status and session existence are tracked separately, so sessions can be reopened after success or failure to inspect output and the exit result.
-- Updating the same item again replaces its previous completed session. For system tool batch updates, the next batch run also replaces the previous batch session, so previous output remains available until a new run starts.
+- Closing the popup leaves the worker running. Its terminal is removed at process exit. Update popups provide no force-stop action.
+- The next update records its own job state. Batch tool jobs save a status and bounded error per item.
 - When Mew restarts, the browser's terminal connection may disconnect. Update jobs and sessions continue outside the server process, and the same session can be opened after reconnecting to Mew.
 - Once a Mew update is confirmed successful, a **Refresh** icon is provided in the update screen header and Mew terminal popup. The user clicks it to reload the browser; there is no automatic refresh. This button does not start another update job or server restart.
 
@@ -85,7 +85,7 @@ This flow applies to individual agent updates. System tool batches run through t
 - For installation methods that cannot be updated automatically, check failures, manual release instructions, and per-item job failures, keep the table rows compact and reveal the reason, guidance, and any validated GitHub release download link on demand via a clickable warning or error `!` button (`RuntimeIssueTip`) matching the agent runtime picker. Unavailable version cells display `—`, and packaged manual updates display a disabled **Manual update** button and are excluded from batch updates.
 - Run the Mew update last, after all dependency tasks succeed.
 
-- A dedicated tmux job starts directly without a login shell, and its output opens in the existing session terminal popup. The session is retained after the job finishes so its output can be inspected.
+- Each update worker starts directly in hc. It saves status and bounded failure details before exit, and hc removes the terminal automatically. [ADR 0235](../../decisions/0235-herdr-core-and-command-history.md).
 - Agent and tool queues and per-item session associations are saved in `dependency-update-job.json` and executed by a separate worker. State is restored after the Mew server stops or restarts; if a previously running worker has disappeared, remaining queued and running items are marked as failed.
 - Startup failures and job interruptions are recorded as failures, and the screen provides error logs and retries. Jobs that fail after pull can also rerun the entire update.
 

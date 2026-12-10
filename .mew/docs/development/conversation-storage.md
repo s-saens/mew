@@ -1,8 +1,8 @@
 ---
 title: "Conversation Storage and Range Synchronization"
 created: 2026-09-30
-updated: "2026-12-02"
-description: "Conversation persistence and recovery in SQLite, attachment and reply metadata, message-targeted history, and range and work-detail synchronization. Covers provider image links in restored questions, provider authority, pre-restoration previews, the device cache, and incremental rendering of pending and confirmed replies."
+updated: "2026-12-10"
+description: "Conversation persistence and recovery in SQLite, attachment and reply metadata, runtime reply excerpts for Antigravity, message-targeted history, and range and work-detail synchronization. Covers provider image links in restored questions, provider authority, pre-restoration previews, the device cache, and incremental rendering of pending and confirmed replies."
 상위파일: "MOC.md"
 ---
 
@@ -66,7 +66,7 @@ Binary search of the question boundary array finds the preceding range and `user
 
 Addressable user messages and agent answers carry Mew bubble IDs in their transcript events. The supervisor assigns IDs to older bubbles on authoritative restoration and persists them with the transcript. A reply stores `targetId`, source `kind`, a normalized `excerpt` of up to 180 Unicode code points, and the originating `sessionId` when known. The user-written text remains the display body, including after provider replay. Previously stored Markdown-quoted replies retain their text.
 
-Resolve targets within the authorized conversation. When submitting a reply, the supervisor reads the source text from the matching turn and limits runtime context to 12,000 UTF-16 code units. It uses the excerpt if the source is unavailable. A versioned prompt wrapper lets Mew recover the user-written text and reply metadata from provider replay.
+Resolve targets within the authorized conversation. When submitting a reply, the supervisor reads the source text from the matching turn and limits runtime context to 12,000 UTF-16 code units. It uses the excerpt if the source is unavailable or when the Antigravity conversation opts out of Mew instructions. A versioned prompt wrapper lets Mew recover the user-written text and reply metadata from provider replay.
 
 Codex ACP can replay an uploaded image as a user text frame containing `[@image](data:image/…;base64,…)`. Mew removes this link when restoring user questions and folding previously saved events for display. The same cleanup precedes the reply excerpt and runtime quote limits so image data cannot displace text that follows it. Uploaded file references continue to identify the preview, and new prompts still send image blocks to the runtime.
 

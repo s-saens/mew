@@ -4,11 +4,11 @@ parent: "mew-agents"
 title: "Shell terminals and multiplexers"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-01"
+updated: "2026-12-10"
 status_hash: "b19a2771f0bfb2f727bc14539350c69b524d222b67a2322b322f359fefd6a804"
-files: ["src/components/AgentPanel.tsx", "src/components/TerminalPicker.tsx", "src/components/TermButtonBar.tsx", "src/components/CommandButtonMenu.tsx", "server/termButtons.ts", "packages/tmux-term/src/TmuxTerminal.tsx", "packages/tmux-term/src/server/tmuxWs.ts", "packages/tmux-term/src/server/direct-terminal.ts", "server/agentTerminal.ts"]
+files: ["src/components/AgentPanel.tsx", "src/components/TerminalPicker.tsx", "src/components/TermButtonBar.tsx", "src/components/CommandButtonMenu.tsx", "server/termButtons.ts", "packages/tmux-term/src/TmuxTerminal.tsx", "packages/tmux-term/src/server/tmuxWs.ts", "packages/tmux-term/src/server/direct-terminal.ts", "packages/tmux-term/src/server/herdr-core.ts", "server/agentTerminal.ts"]
 commits: []
-description: "Per-project shell, tmux, Zellij, and GNU Screen tabs: backend selection, session lifetimes, browser requests, restoration, input, mobile controls, and connection recovery."
+description: "Default herdr-core terminals and auto-removed CLI jobs, per-tab system shell and multiplexer choices, on-demand hc installation, legacy tmux reattachment, and terminal connection behavior."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -23,7 +23,7 @@ description: "Per-project shell, tmux, Zellij, and GNU Screen tabs: backend sele
 - The terminal's default background is transparent, allowing the panel background to show through. Text, cursors, the ANSI palette, and the selection-mode screen follow mew's light and dark themes.
 
 - Shell tabs show their current one-based position in muted gray immediately before the close button, following the shared [tab position contract](agent-sets-and-tab-creation.md#scope).
-- Choose the default shell, tmux, Zellij, or GNU Screen from the terminal panel’s `+` picker. Missing executables are shown as unavailable. Tabs retain their selected type, working directory, and terminal command buttons.
+- Use herdr-core (`hc`) by default. It appears first in the terminal picker, and Enter on the picker opens it when installed. The system shell, Zellij, and GNU Screen remain available. A source installation with missing hc offers **Install** on supported platforms.
 - Detects localhost TCP listening ports opened by project commands and opens the app from the same command row.
 - Unifies the input area's background, input field, and send button design with the agent panel.
 
@@ -41,11 +41,11 @@ description: "Per-project shell, tmux, Zellij, and GNU Screen tabs: backend sele
 
 - The agent panel prepares `TmuxTerminal` through `DeferredAgentTerminal` only when a terminal session surface renders. Restoring background agent metadata does not download xterm. While code loads, display the shared busy indicator and retain current session props. Canceling the surface cannot attach its old session after loading completes; reopening reuses the downloaded module. Backend session creation, restoration, authorization, and termination retain their existing owners. The [startup contract](../../development/browser-startup.md#workspace-initialization) defines the module boundary.
 
-- The `+` picker and an empty terminal panel show the available terminal types; keyboard new-tab shortcuts open the same picker. Number keys select available entries. `GET /api/terminal-backends` reports executable availability, and unavailable options cannot be selected. Existing tmux tabs keep their runtime and session path. The selected runtime is shared with account tab metadata under the [account tab contract](../../development/account-tabs.md).
+- `GET /api/terminal-backends` reports availability and automatic installation support. `POST /api/terminal-backends/hc/install` invokes the official user-space installer under terminal permissions and update locks. Packaged runtimes include hc. Account tabs retain their selected runtime. A saved tmux tab reconnects to its existing session and starts on hc when it next needs a new session. [Account tab contract](../../development/account-tabs.md).
 
 - Selecting a loopback link in terminal output opens the running app on the viewing device through the workspace app preview. Shells start with their normal environment. [Project app tabs](../../development/app-preview.md).
 
-- The default shell is a server-owned PTY using `$SHELL` or `/bin/sh` on POSIX and the default command interpreter on Windows. It survives browser disconnection while the server remains running but ends with the server. Zellij and GNU Screen attach to named sessions and can reconnect after a server restart; their executables must be installed. Their server-owned PTY and the default shell replay up to 256 Ki UTF-16 code units of recent raw terminal output on reconnection; a truncated control sequence or alternate-screen state may not restore exactly. Closing the tab terminates its session; closing the panel or browser does not. Existing tmux uses its existing backend, including psmux on native Windows. See [ADR 0170](../../decisions/0170-terminal-backends.md) and the [OS execution contract](../../development/windows-native.md).
+- The system shell uses a server-owned PTY. It survives browser disconnection while the server is running. hc, Zellij, and GNU Screen can reconnect after a Mew restart while their host sessions remain available. Closing a tab terminates its session, while closing the panel or browser leaves it running. hc uses an installation-scoped core and removes its terminals at process exit. The existing WebSocket path also reattaches to legacy tmux or psmux sessions. [ADR 0235](../../decisions/0235-herdr-core-and-command-history.md).
 
 - The command menu is wider to show more of each name, with smaller text, spacing, and control widths. Specific dimensions follow the [shared UI contract](../../development/ui-overlays.md#dropdowns-and-selection-components).
 

@@ -1,8 +1,8 @@
 ---
 title: "Project selection panel appearance"
-description: "Records project selector appearance, add controls, the mobile current-project highlight, and browser verification of project name priority and left-truncated paths."
+description: "Records project selector appearance, add controls, the mobile current-project highlight, and browser verification of project name priority and left-truncated paths, and the 36px header, tab bar, and selector heading alignment."
 created: "2026-11-17"
-updated: "2026-11-28"
+updated: "2026-12-10"
 ---
 
 The panel-scoped project selector now exposes the workspace background and hides the underlying project while open. Its title bar matches the project panel height and colors, and the Korean title reads **프로젝트 선택**. The current layout contract is in [workspace layout](../development/ui-workspace-layout.md).
@@ -26,3 +26,9 @@ The Chromium regression reproduced the 12px left gap before the change and verif
 At 240px, a long external path shortened even an ordinary name such as `BookStorage`. The catalog now gives the name priority and clips the beginning of the path. See the [navigation contract](../development/ui-project-navigation.md#header-project-switcher).
 
 The Chromium path regression reproduced the original clipping and passed after the fix. It also verified that an oversized name leaves room for a path suffix and the row controls. The catalog panel test and build passed. Lint completed with warnings. The broader sidebar test failed at its menu-role assertion on both the previous layout and the updated layout. Documentation metadata passed, with the same 39 link errors as before the change. Verification was local.
+
+## Uniform 36px top rows — December 10, 2026
+
+The app header was 44px at widths of 768px or more, while panel tab bars, panel title bars, and the project selector heading were 36px; the mobile full-screen project panel heading was 44px. All of them are now 36px at every width. The mobile panel heading buttons shrink from 36px to 32px to fit. The [layout contract](../development/ui-workspace-layout.md) owns the measurement.
+
+Verification: `workspace-safe-area-ui.test.ts` now asserts a 36px header at every scenario width and passed. `multi-project-app.browser.test.ts` passed after its compact Sidebar check waited for the deferred search control; without the wait it failed intermittently (2 of 5 runs) with this change and passed 4 of 4 runs at the previous heights. `project-board.browser.test.ts` passed. `header-controls-ui`, `project-sidebar-ui`, `header-menu-switch-ui`, `action-menu-ui`, and `dock-maximize-ui` fail identically with the previous heights. `npm run build` passed. Visual review on a physical device was not performed.
