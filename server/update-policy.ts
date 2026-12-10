@@ -1,10 +1,11 @@
 import path from 'node:path'
+import { isHostScriptName } from './agent-host-script.ts'
 /** Match agent hosts and CLI process arguments, including script-based npm executables. */
 export function agentProcessRunning(processes: string, runtime: string, commands: string[]): boolean {
   return processes.split('\n').some(line => {
     const args = line.trim().split(/\s+/)
     const host = args.indexOf('--host')
-    if (host >= 0 && args[host + 1] === runtime && args.some(arg => path.basename(arg) === 'agentHost.ts')) return true
+    if (host >= 0 && args[host + 1] === runtime && args.some(isHostScriptName)) return true
     return args.some(arg => commands.some(command => arg === command || path.basename(arg) === path.basename(command)))
   })
 }

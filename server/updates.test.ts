@@ -103,6 +103,7 @@ test('Prime release lookup follows the official installer channel and validates 
 test('running agent detection includes detached hosts, configured paths and script CLIs', async () => {
   const { agentProcessRunning } = await import('./update-policy.ts')
   assert.equal(agentProcessRunning('/usr/bin/node /app/server/agentHost.ts --host prime tab /workspace', 'prime', ['prime-agent']), true)
+  assert.equal(agentProcessRunning('/usr/bin/node /app/server/agentHost.bundle.mjs --host prime tab /workspace', 'prime', ['prime-agent']), true)
   assert.equal(agentProcessRunning('/opt/bin/prime-agent --mode rpc', 'prime', ['prime-agent']), true)
   assert.equal(agentProcessRunning('node /opt/npm/prime-agent/dist/cli.js --mode rpc', 'prime', ['/opt/npm/prime-agent/dist/cli.js']), true)
   assert.equal(agentProcessRunning('/usr/bin/node /app/server/agentHost.ts --host codex tab /workspace', 'prime', ['prime-agent']), false)

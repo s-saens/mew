@@ -11,6 +11,7 @@ import type { AgentAttachmentInput } from '../shared/agent-attachment.ts'
 // 감독과 그 아래 ACP/CLI는 그대로 작업을 마친다(ADR 0048).
 import './config.ts'
 import { agentGitEnv } from './agent-git-identity.ts'
+import { agentHostScript, hostScripts } from './agent-host-script.ts'
 import { captureAgentContext } from './agent-context.ts'
 import type { AgentContextBinding } from '../shared/project-agent-context.ts'
 import { assertRuntimeCanStart } from './updateSessions.ts'
@@ -20,7 +21,6 @@ import { createPrivateIpcServer, connectPrivateIpc, listenPrivateIpc, ipcEndpoin
 import fs from 'node:fs'
 import net, { type Socket } from 'node:net'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import {
   AGENT_IDLE_MS,
   AgentSession,
@@ -42,7 +42,6 @@ import type { AgentReplyReference } from '../shared/agent-reply.ts'
 const TAB_ID = /^[A-Za-z0-9_-]{1,64}$/
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/
 const HOST_DIR = path.join(DATA_DIR, 'agent')
-const HOST_FILE = fileURLToPath(import.meta.url)
 const CONNECT_TIMEOUT_MS = 5_000
 const REQUEST_TIMEOUT_MS = 30_000
 const MAX_LINE_BYTES = 64 * 1024 * 1024
@@ -784,7 +783,7 @@ function spawnHost(
       env.MEW_AGENT_MCP_SERVERS = JSON.stringify(mcpServers)
       if (resumeSessionId) env.MEW_AGENT_RESUME_SESSION = resumeSessionId
       else delete env.MEW_AGENT_RESUME_SESSION
-      const child = spawnHostProcess(process.execPath, [HOST_FILE, '--host', runtime, tab, cwd], {
+      const child = spawnHostProcess(process.execPath, [agentHostScript(), '--host', runtime, tab, cwd], {
         cwd,
         detached: true,
         stdio: ['ignore', logFd, logFd],
@@ -887,13 +886,13 @@ export function shutdownAgentHostsForWorkspaceSoon(cwd: string) {
         return
       }
       const args = await processCommandLine(meta.pid)
-      if (!args.includes(HOST_FILE) || !/(?:\s|")--host(?:\s|")/.test(args)) return
+      if (!hostScripts().some(script => args.includes(script)) || !/(?:\s|")--host(?:\s|")/.test(args)) return
       try { process.kill(meta.pid, 'SIGTERM') } catch { /* already gone */ }
     })))
     .catch(() => {})
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === HOST_FILE && process.argv[2] === '--host') {
+if (process.argv[1] && hostScripts().includes(path.resolve(process.argv[1])) && process.argv[2] === '--host') {
   const [, , , runtime = '', tab = '', cwd = ''] = process.argv
   const resumeSessionId = process.env.MEW_AGENT_RESUME_SESSION || null
   void runHost(runtime, tab, cwd, resumeSessionId).catch((err) => {

@@ -4,6 +4,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { setTimeout as delay } from 'node:timers/promises'
 import { claudeCliSpec, findRuntimeExecutable, isNpmAgentRuntime, LEGACY_OPENCODE_NPM_PACKAGE, NPM_CONNECTORS, NPM_RUNTIME_PACKAGES, resolvedSpec, RUNTIMES } from './agentRuntimes.ts'
+import { hostScripts } from './agent-host-script.ts'
 import { readUpdateProcessImages, type ProcessImage } from './platform/update-process-inventory.ts'
 
 export interface RuntimeUpdateProcess {
@@ -20,7 +21,6 @@ function realPath(file: string | undefined): string | undefined {
   } catch { /* A process or its installation can disappear during discovery. */ }
 }
 
-const supervisorPath = path.join(import.meta.dirname, 'agentHost.ts')
 const interpreter = /^(?:node(?:js)?|bun|python(?:\d+(?:\.\d+)*)?|perl|ruby|(?:ba|da|z|k)?sh|cmd|powershell|pwsh)(?:\.exe)?$/i
 const genericLauncher = /^(?:env|npx|npm|pnpm|yarn|uv|uvx|corepack)(?:\.(?:exe|cmd))?$/i
 
@@ -126,7 +126,7 @@ export function classifyRuntimeUpdateProcess(runtime: string, row: ProcessImage,
   if (!executable) return
   const script = interpreter.test(path.basename(executable)) ? realPath(row.args[1]) : undefined
   const [,, mode, hostRuntime, tab, cwd] = row.args
-  const host = /^(?:node|nodejs)(?:\.exe)?$/i.test(path.basename(executable)) && !!script && script === realPath(supervisorPath) &&
+  const host = /^(?:node|nodejs)(?:\.exe)?$/i.test(path.basename(executable)) && !!script && hostScripts().some(file => script === realPath(file)) &&
     mode === '--host' && hostRuntime === runtime && /^[a-zA-Z0-9_-]{1,64}$/.test(tab ?? '') && path.isAbsolute(cwd ?? '')
   const entry = row.args[1] === '--use-system-ca' ? realPath(row.args[2]) : script
   const bundled = entry && targets.get(executable + '\0' + entry)

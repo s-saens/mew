@@ -22,6 +22,7 @@ native/remote-desktop/runtime/
 native/remote-desktop/capture-macos.dylib*
 dist
 dist-ssr
+/server/agentHost.bundle.*
 dist-demo
 *.local
 

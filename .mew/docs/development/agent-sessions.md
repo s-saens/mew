@@ -52,6 +52,10 @@ Closing the popup leaves the conversation in the project’s agent tabs. Reconne
 - The UI displays actual commit results and reloads the change list and log. It does not overwrite the user's manual title or description or automatically push after completion.
 - `git-ai-commit.test.ts` uses temporary repositories, mock ACP, and isolated tmux sessions to check split commits, preservation of staged changes outside the selection, change detection, permissions, cancellation, failure, and reconnection. `git-ai-commit-ui.test.ts` checks desktop and mobile set selection, creation, logs, actual result display, manual draft preservation, cancellation, and restoration. Temporary repositories and mock ACP also check large staged diffs exceeding 4 MB, full original restoration, lossless restoration, packet budgets, dictionary references, complete evidence coverage, a single call for a single packet, batch original requests, new sessions, original rechecks, full-content commits, invalid plans, cancellation, tool approvals, and edits during analysis. Actual summary and grouping quality from paid agents is not automatically validated.
 
+## Host process script
+
+Each supervisor runs `server/agentHost.bundle.mjs` while that bundle is current, and `server/agentHost.ts` otherwise. `npm run build` or `node tools/bundle-agent-host.mjs` creates the bundle. [ADR 0239](../decisions/0239-bundled-agent-host.md) owns the freshness rule and limits.
+
 ## Tab Ledger and Restoration
 
 When switching only worktrees within the same logical project, `AgentPanel.workspacePath` remains `projectPath` and serves as the identifier for the account tab ledger, active tab, and session connections. `workingPath` is `path`, the selected actual working root, and is used to query the default cwd for new sessions. Existing `tab.cwd` and the cwd of running sessions are unchanged, and panels are not remounted. Selecting a regular project also changes the logical project identifier. Follows the [Worktree Switching Contract](ui-project-navigation.md#switching-worktrees-within-the-same-project).
