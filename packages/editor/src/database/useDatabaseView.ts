@@ -40,6 +40,8 @@ export interface DatabaseController {
   deleteRow: (rowId: string) => void
   commitCell: (rowId: string, columnId: string, value: unknown) => void
   localCell: (rowId: string, columnId: string, value: unknown) => void
+  /** Live page-title preview without re-rendering the entire table on every keystroke. */
+  previewCellTitle?: (rowId: string, columnId: string, value: string) => void
   addColumn: (type: DbColumnType, name?: string) => Promise<DbColumn | undefined>
   renameColumn: (columnId: string, name: string) => void
   deleteColumn: (columnId: string) => void
@@ -49,8 +51,9 @@ export interface DatabaseController {
 }
 
 export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, readonly = false): DatabaseController {
-  const [view, setView] = useState<DbView | null>(null)
-  const [loading, setLoading] = useState(true)
+  const initialCached = dbId && api?.peekView ? api.peekView(dbId) : null
+  const [view, setView] = useState<DbView | null>(initialCached)
+  const [loading, setLoading] = useState(!initialCached && Boolean(dbId && api))
   const [error, setError] = useState<string | null>(null)
   const [changingColumn, setChangingColumn] = useState<string | null>(null)
   const viewRef = useRef(view)
@@ -68,12 +71,12 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
 
   const retainPageTitleDrafts = useCallback((next: DbView): DbView => {
     const primary = next.columns[0]
-    if (primary?.type !== 'page') return next
+    if (primary?.type !== 'page' || pageTitleDrafts.current.size === 0) return next
     for (const [rowId, draft] of pageTitleDrafts.current) next = setCell(next, rowId, primary.id, draft.value)
     return next
   }, [])
 
-  // 최초 로드
+  // 최초 로드 (캐시 히트 시 즉시 렌더 후 백그라운드 재검증)
   useEffect(() => {
     if (!dbId || !api) {
       setLoading(false)
@@ -81,12 +84,18 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
     }
     let cancelled = false
     const sequence = ++pagePathReadSequence.current
-    setLoading(true)
+    const cached = api.peekView?.(dbId) ?? null
+    if (cached) {
+      setView(prev => prev?.id === dbId ? prev : cached)
+      setLoading(false)
+    } else {
+      setLoading(true)
+    }
     api
       .getView(dbId)
       .then((v) => {
         if (!cancelled && sequence === pagePathReadSequence.current) {
-          setView(v)
+          setView(retainPageTitleDrafts(v))
           setError(null)
         }
       })
@@ -99,7 +108,7 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
     return () => {
       cancelled = true
     }
-  }, [dbId, api])
+  }, [dbId, api, retainPageTitleDrafts])
 
   // 실시간 구독 — 서버 방송을 리듀서로 접어 넣는다(자기 에코 포함)
   useEffect(() => {
@@ -170,18 +179,22 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
     [api, dbId, scope, retainPageTitleDrafts],
   )
 
-  const localCell = useCallback((rowId: string, columnId: string, value: unknown) => {
+  const previewCellTitle = useCallback((rowId: string, columnId: string, value: string) => {
     const current = viewRef.current, row = current?.rows.find(item => item.id === rowId)
     if (current?.kind === 'managed' && current.columns[0]?.type === 'page' && current.columns[0].id === columnId && row?.pagePath) {
-      const title = String(value ?? ''), previous = pageTitleDrafts.current.get(rowId)
+      const previous = pageTitleDrafts.current.get(rowId)
       pageTitleDrafts.current.set(rowId, {
-        value: title,
+        value,
         baseline: previous?.baseline ?? String(row.cells[columnId] ?? ''),
-        finish: api?.previewPageTitle?.(row.pagePath, title) ?? (() => {}),
+        finish: api?.previewPageTitle?.(row.pagePath, value) ?? (() => {}),
       })
     }
-    setView((prev) => (prev ? setCell(prev, rowId, columnId, value) : prev))
   }, [api])
+
+  const localCell = useCallback((rowId: string, columnId: string, value: unknown) => {
+    previewCellTitle(rowId, columnId, String(value ?? ''))
+    setView((prev) => (prev ? setCell(prev, rowId, columnId, value) : prev))
+  }, [previewCellTitle])
 
   const setTitleDraft = useCallback((title: string) => {
     setView((prev) => (prev ? { ...prev, title } : prev))
@@ -204,12 +217,19 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
   const createRow = useCallback(async (cells: Record<string, unknown> = {}) => {
     if (!api || !dbId) return
     try {
-      let row = await api.insertRow(dbId)
+      const entries = Object.entries(cells)
+      let row = entries.length > 0 ? await api.insertRow(dbId, cells) : await api.insertRow(dbId)
       setView(prev => prev ? applyDbEvent(prev, { type: 'row.insert', row }) : prev)
-      for (const [columnId, value] of Object.entries(cells)) {
-        const saved = await api.updateCell(dbId, row.id, columnId, value)
-        row = { ...row, cells: { ...row.cells, [columnId]: saved } }
-        setView(prev => prev ? setCell(prev, row.id, columnId, saved) : prev)
+      // Fallback for mock/legacy APIs that ignore the optional cells argument on insertRow.
+      for (const [columnId, value] of entries) {
+        const current = row.cells[columnId]
+        const matches = current === value || (Array.isArray(current) && Array.isArray(value)
+          && current.length === value.length && current.every((item, i) => item === value[i]))
+        if (!matches) {
+          const saved = await api.updateCell(dbId, row.id, columnId, value)
+          row = { ...row, cells: { ...row.cells, [columnId]: saved } }
+          setView(prev => prev ? setCell(prev, row.id, columnId, saved) : prev)
+        }
       }
       setError(null)
       return row
@@ -235,7 +255,7 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
       if (!api || !dbId) return
       try {
         const baseName = requestedName ?? TYPE_LABELS[type]
-        const names = new Set(view?.columns.map(column => column.name))
+        const names = new Set(viewRef.current?.columns.map(column => column.name))
         let name = baseName, suffix = 2
         while (names.has(name)) name = `${baseName} ${suffix++}`
         const col = await api.addColumn(dbId, name, type)
@@ -256,7 +276,7 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
         setError(e instanceof Error ? e.message : uiText("열 추가 실패"))
       }
     },
-    [api, dbId, view?.columns],
+    [api, dbId],
   )
 
   const renameColumn = useCallback(
@@ -337,6 +357,7 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
     deleteRow,
     commitCell,
     localCell,
+    previewCellTitle,
     addColumn,
     renameColumn,
     deleteColumn,

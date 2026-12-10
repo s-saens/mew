@@ -333,6 +333,9 @@ export function EditorPane({
       ? preparedCollaboration.session : null
   const collab = collabPath && collabSession?.synced ? collabSession : null
   const collaborationPending = !!collabPath && !collab
+  const permanentlyReadOnly = isGuest || !activeTab || isArchivedPath(activeTab.path, project) || (!loading && !revalidating && !activeTab.editable)
+  const editPending = !permanentlyReadOnly && (loading || revalidating || collaborationPending)
+  const hotviewReadOnly = permanentlyReadOnly || editPending
 
   // 하단 상태줄 — 파일 종류를 가리지 않아야 하므로 뷰어(Editor)가 아니라 칸이 그린다.
   const [selChars, setSelChars] = useState(0)
@@ -1125,7 +1128,8 @@ export function EditorPane({
                       api={editorApi}
                       allowVoiceRecording={!isExternalTabPath(activeTab.path)}
                       onChange={(content) => onChangeContent(activeTab.path, content)}
-                      readOnly={loading || revalidating || collaborationPending || !activeTab.editable || isArchivedPath(activeTab.path, project)}
+                      readOnly={hotviewReadOnly}
+                      editPending={editPending}
                       path={externalAbsolutePath(activeTab.path)}
                       fileLinkContext={workspace?.docsPath ? {
                         path: isExternalTabPath(activeTab.path) ? externalAbsolutePath(activeTab.path) : `${project === 'docs' ? workspace.docsPath : project === '.workspace' ? workspace.path : `${workspace.path}/${project}`}/${activeTab.path}`,

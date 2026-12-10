@@ -11,11 +11,13 @@ import { featureReferences, isFeatureDocument } from '../utils/feature-frontmatt
 import type { FileLinkContext } from './file-link'
 
 // Properties live outside TipTap so editing a value cannot break the YAML structure.
-export function FrontmatterPanel({ data, lineNumbers, onChange, readOnly, docPath = '', fileLinkContext, onOpenLink, optionsApi, databaseApi }: {
+export function FrontmatterPanel({ data, lineNumbers, onChange, readOnly, editPending, docPath = '', fileLinkContext, onOpenLink, optionsApi, databaseApi }: {
   data: FrontmatterData
   lineNumbers?: { title?: number; fields: number[] }
   onChange: (next: FrontmatterData) => void
   readOnly?: boolean
+  /** True while editing is temporarily locked (e.g. revalidating or syncing collaboration), not permanently read-only. */
+  editPending?: boolean
   docPath?: string
   fileLinkContext?: FileLinkContext
   onOpenLink?: EditorOpenLink
@@ -233,12 +235,13 @@ export function FrontmatterPanel({ data, lineNumbers, onChange, readOnly, docPat
           readOnly={readOnly} busy={saving} onChange={next => { void setField(i, next) }} onOpenFile={onOpenLink} />
           : <FrontmatterFieldValue key={`${i}:${field.type ?? ''}`} field={field} readOnly={readOnly} busy={saving} onChange={value => { void setField(i, { ...field, value }) }}
             onCreate={next => setField(i, next)} onOpen={() => { void refreshOptions(field) }} onOpenLink={openLink} />}
-        {!readOnly && <button type="button" disabled={saving} aria-label={uiText('필드 삭제')}
-          onClick={() => removeField(i)}
-          className="shrink-0 rounded px-1.5 py-0.5 text-xs text-ink-faint opacity-0 hover:bg-surface-hover hover:text-ink group-hover:opacity-100 focus-visible:opacity-100">×</button>}
+        {(!readOnly || editPending) && <button type="button" disabled={saving || readOnly} aria-label={uiText('필드 삭제')}
+          onClick={() => { if (!readOnly) removeField(i) }}
+          className="shrink-0 rounded px-1.5 py-0.5 text-xs text-ink-faint opacity-0 enabled:hover:bg-surface-hover enabled:hover:text-ink enabled:group-hover:opacity-100 enabled:focus-visible:opacity-100">×</button>}
       </div> })}
-      {!readOnly && <button type="button" disabled={saving} onClick={() => onChange({ ...data, fields: [...data.fields, { key: nextFieldKey(data.fields), value: '' }] })}
-        className="mt-1 self-start rounded px-1.5 py-1 text-xs text-ink-muted hover:bg-surface-hover hover:text-ink">{uiText('+ 필드 추가')}</button>}
+      {(!readOnly || editPending) && <button type="button" disabled={saving || readOnly}
+        onClick={() => { if (!readOnly) onChange({ ...data, fields: [...data.fields, { key: nextFieldKey(data.fields), value: '' }] }) }}
+        className="mt-1 self-start rounded px-1.5 py-1 text-xs text-ink-muted enabled:hover:bg-surface-hover enabled:hover:text-ink disabled:cursor-default">{uiText('+ 필드 추가')}</button>}
     </div>
     {optionsError && <div role="alert" className="mt-1 text-xs text-danger-strong">{optionsError}</div>}
     {!readOnly && !saving && menu && data.fields[menu.index] && <FrontmatterFieldMenu field={effectiveField(data.fields[menu.index])} anchor={menu.anchor}

@@ -59,7 +59,19 @@ export const handleDemoDatabase: DemoHttpHandler = async ({ store, request, url,
   if (segments[1] === 'rows') {
     if (segments.length === 2) {
       requireMethod(request, 'POST')
-      const row = { id: crypto.randomUUID(), pos: view.rows.length ? Math.max(...view.rows.map(item => item.pos)) + 1 : 0, cells: Object.fromEntries(view.columns.map(column => [column.id, column.type === 'checkbox' ? false : column.type === 'multi_select' ? [] : ''])) }
+      const providedCells = body.cells && typeof body.cells === 'object' && !Array.isArray(body.cells)
+        ? body.cells as Record<string, unknown>
+        : undefined
+      const row = {
+        id: crypto.randomUUID(),
+        pos: view.rows.length ? Math.max(...view.rows.map(item => item.pos)) + 1 : 0,
+        cells: Object.fromEntries(view.columns.map(column => {
+          const initial = providedCells && Object.prototype.hasOwnProperty.call(providedCells, column.id)
+            ? providedCells[column.id]
+            : undefined
+          return [column.id, initial !== undefined ? initial : column.type === 'checkbox' ? false : column.type === 'multi_select' ? [] : '']
+        })),
+      }
       view.rows.push(row); save(view, { type: 'row.insert', row }); return demoJson(row)
     }
     requireMethod(request, 'PATCH', 'DELETE')

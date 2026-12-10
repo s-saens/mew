@@ -21,17 +21,56 @@ export function serializeDatabaseLayout(value: DatabaseLayout): string { return 
 
 export function databaseRowTitle(row: DbRow, columns: DbColumn[]): string { return String(row.cells[columns[0]?.id] ?? '') }
 export function searchDatabaseRows(rows: DbRow[], query: string, locale?: string): DbRow[] {
-  const terms = query.trim().toLocaleLowerCase(locale).split(/\s+/).filter(Boolean)
-  return terms.length ? rows.filter(row => terms.every(term => Object.values(row.cells).some(value => String(value ?? '').toLocaleLowerCase(locale).includes(term)))) : rows
+  const trimmed = query.trim()
+  if (!trimmed) return rows
+  const terms = trimmed.toLocaleLowerCase(locale).split(/\s+/).filter(Boolean)
+  if (!terms.length) return rows
+  if (terms.length === 1) {
+    const term = terms[0]
+    return rows.filter(row => {
+      for (const key in row.cells) {
+        const value = row.cells[key]
+        if (value != null && value !== '' && String(value).toLocaleLowerCase(locale).includes(term)) return true
+      }
+      return false
+    })
+  }
+  return rows.filter(row => {
+    const lowered: string[] = []
+    for (const key in row.cells) {
+      const value = row.cells[key]
+      if (value != null && value !== '') lowered.push(String(value).toLocaleLowerCase(locale))
+    }
+    return terms.every(term => lowered.some(text => text.includes(term)))
+  })
 }
 export type DatabaseGroup = { key: string; label: string; value: string | boolean | null; rows: DbRow[] }
 export function groupDatabaseRows(rows: DbRow[], column: DbColumn): DatabaseGroup[] {
-  const values: (string | boolean)[] = column.type === 'checkbox' ? [false, true] : [...new Set([...(column.options ?? []), ...rows.flatMap(row => typeof row.cells[column.id] === 'string' && row.cells[column.id] ? [row.cells[column.id] as string] : [])])]
-  const groups: DatabaseGroup[] = values.map(value => ({ key: JSON.stringify(value), label: String(value), value, rows: [] as DbRow[] }))
-  groups.push({ key: 'null', label: '', value: null, rows: [] })
+  const seen = new Set<string | boolean>()
+  const groups: DatabaseGroup[] = []
+  const byValue = new Map<string | boolean, DatabaseGroup>()
+  const addGroup = (value: string | boolean) => {
+    if (seen.has(value)) return
+    seen.add(value)
+    const group: DatabaseGroup = { key: JSON.stringify(value), label: String(value), value, rows: [] }
+    groups.push(group)
+    byValue.set(value, group)
+  }
+  if (column.type === 'checkbox') {
+    addGroup(false)
+    addGroup(true)
+  } else {
+    if (column.options) for (const opt of column.options) addGroup(opt)
+    for (const row of rows) {
+      const v = row.cells[column.id]
+      if (typeof v === 'string' && v) addGroup(v)
+    }
+  }
+  const emptyGroup: DatabaseGroup = { key: 'null', label: '', value: null, rows: [] }
+  groups.push(emptyGroup)
   for (const row of rows) {
     const value = row.cells[column.id]
-    const group = groups.find(group => group.value === value) ?? groups[groups.length - 1]
+    const group = (typeof value === 'string' || typeof value === 'boolean') ? (byValue.get(value) ?? emptyGroup) : emptyGroup
     group.rows.push(row)
   }
   return groups
@@ -49,10 +88,22 @@ export function databaseDateRange(row: DbRow, dateColumn: string, startDateColum
 }
 export function groupCalendarRows(rows: DbRow[], days: string[], dateColumn: string, startDateColumn?: string): Map<string, DbRow[]> {
   const groups = new Map<string, DbRow[]>([['', []], ...days.map(day => [day, []] as [string, DbRow[]])])
+  const undated = groups.get('')!
+  const firstDay = days[0], lastDay = days[days.length - 1]
   for (const row of rows) {
     const range = databaseDateRange(row, dateColumn, startDateColumn)
-    if (!range) groups.get('')!.push(row)
-    else for (const day of days) if (day >= range.start && day <= range.end) groups.get(day)!.push(row)
+    if (!range) { undated.push(row); continue }
+    if (range.start === range.end) {
+      const bucket = groups.get(range.start)
+      if (bucket) bucket.push(row)
+      continue
+    }
+    if (!firstDay || range.end < firstDay || range.start > lastDay) continue
+    for (const day of days) {
+      if (day < range.start) continue
+      if (day > range.end) break
+      groups.get(day)!.push(row)
+    }
   }
   return groups
 }

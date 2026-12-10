@@ -17,7 +17,8 @@ window.sessions=[];window.writes=[];
 configureAppRuntime({collaboration:{close(){},open(identity,onState){const ydoc=new Y.Doc(),awareness=new Awareness(ydoc),entry={...identity,ydoc,closed:false,destroyed:false,updates:0};window.sessions.push(entry);ydoc.on('destroy',()=>entry.destroyed=true);ydoc.on('update',()=>entry.updates++);entry.sync=()=>onState({ydoc,awareness,synced:true,connected:true});onState({ydoc,awareness,synced:false,connected:true});return{close(){entry.closed=true;awareness.destroy();ydoc.destroy()}}}}});
 const noop=()=>{},callbacks=Object.fromEntries(['registerHandle','registerElement','registerTabBar','onFocus','onActivate','onPin','onCloseTab','onReorder','onSetViewMode','onOpenLink','onOpenHistory','onSetTocOpen','onOpenSidebar','onTabDragMove','onTabDrop'].map(key=>[key,noop]));
 function Fixture(){const q=new URLSearchParams(location.search),[visible,setVisible]=React.useState(q.has('open')),[path,setPath]=React.useState(q.get('path')??'README.md'),[project,setProject]=React.useState('docs'),[workspace,setWorkspace]=React.useState('/fixture'),[email,setEmail]=React.useState('first@test'),[version,setVersion]=React.useState(0),[verified,setVerified]=React.useState(false),[denied,setDenied]=React.useState(false),[trace]=React.useState(startFileOpen);
-const tab={id:'active',path,openTrace:trace,viewMode:q.get('mode')??'hotview',content:verified?'# Verified server body':'# Unverified cache',editable:verified&&!denied,revalidating:!verified,status:denied?'error':'idle',statusMessage:denied?'Permission denied':undefined,deferredLoad:q.has('deferred'),anchorPreview:q.has('anchor')?{lineStart:1,lineEnd:2}:undefined};
+const prefix=q.has('frontmatter')?'---\\ntitle: Test doc\\ndescription: Memo\\n---\\n\\n':'';
+const tab={id:'active',path,openTrace:trace,viewMode:q.get('mode')??'hotview',content:prefix+(verified?'# Verified server body':'# Unverified cache'),editable:verified&&!denied,revalidating:!verified,status:denied?'error':'idle',statusMessage:denied?'Permission denied':undefined,deferredLoad:q.has('deferred'),anchorPreview:q.has('anchor')?{lineStart:1,lineEnd:2}:undefined};
 return <div style={{height:700,display:'flex',flexDirection:'column'}}><nav><button onClick={()=>setVisible(true)}>Open</button><button onClick={()=>setVisible(false)}>Close</button><button onClick={()=>setVerified(true)}>Verify</button><button onClick={()=>{setVerified(true);setDenied(true)}}>Deny</button><button onClick={()=>setVersion(value=>value+1)}>Permission change</button><button onClick={()=>setPath('other.md')}>Other file</button><button onClick={()=>setProject('other')}>Other project</button><button onClick={()=>setWorkspace('/other')}>Other workspace</button><button onClick={()=>setEmail('other@test')}>Other account</button><button onClick={()=>window.sessions.at(-1)?.sync()}>Synchronize</button></nav>
 <DeferredEditorPane {...callbacks} accessVersion={String(version)} visible={visible} onChangeContent={(path,content)=>window.writes.push({path,content})} pane={{id:'main',activePath:path,activeTabId:'active',tabs:[tab]}} authEmail={email} role={q.has('guest')?'guest':'owner'} isGuest={q.has('guest')} canCollaborate={!q.has('disabled')} workspace={{path:workspace}} project={project} tree={[]} presence={{}} focused showSidebarButton={false} tocOpen={false} dropZone={null}/></div>}
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
@@ -41,7 +42,7 @@ async function install(page: Page, fixture: Awaited<ReturnType<typeof fixtureBun
     if (path === '/api/comments') return route.fulfill({ json: { threads: [] } })
     if (path === '/api/members') return route.fulfill({ json: { members: [] } })
     if (path.startsWith('/api/')) return route.fulfill({ json: [] })
-    return route.fulfill({ contentType: 'text/html', body: `<div id="root"></div><script type="module" src="${fixture.entry}"></script>` })
+    return route.fulfill({ contentType: 'text/html', body: `<style>.frontmatter-property{position:relative}.frontmatter-handle{position:absolute}</style><div id="root"></div><script type="module" src="${fixture.entry}"></script>` })
   })
   return { release, errors }
 }
@@ -120,6 +121,67 @@ test('cancelled preparation destroys its document and excludes non-primary or un
     assert.equal(await blocked.evaluate('window.sessions.length'), 0, query)
     await blocked.close()
     current.release()
+    assert.deepEqual(current.errors, [])
+  }
+})
+
+test('frontmatter add-field button renders during pending revalidation and collaboration sync without shifting layout', { skip: !domBrowserExecutable(), timeout: 25_000 }, async t => {
+  const fixture = await fixtureBundle(), browser = await chromium.launch({ executablePath: domBrowserExecutable(), chromiumSandbox: true })
+  t.after(() => browser.close())
+  const page = await browser.newPage(), state = await install(page, fixture, false)
+  await page.goto('http://early-collaboration.test/?open=1&frontmatter=1', { waitUntil: 'domcontentloaded' })
+  await page.locator('.frontmatter-panel').waitFor()
+  await page.locator('.ProseMirror').filter({ hasText: 'Unverified cache' }).waitFor()
+
+  const addButtonLabel = /^\+ (필드 추가|Add field)$/
+  const addButton = page.locator('.frontmatter-panel').getByRole('button', { name: addButtonLabel })
+  await addButton.waitFor()
+  assert.equal(await addButton.isDisabled(), true, 'add-field button stays disabled while revalidating')
+  const metrics = async () => {
+    const panel = await page.locator('.frontmatter-panel').boundingBox()
+    const body = await page.locator('.ProseMirror').boundingBox()
+    const button = await addButton.boundingBox()
+    return { panelHeight: panel!.height, bodyOffset: body!.y - panel!.y, bodyTop: body!.y, buttonHeight: button!.height }
+  }
+  const initial = await metrics()
+  assert.ok(initial.buttonHeight > 0, 'add-field button occupies its layout slot immediately')
+  const writesBeforeDisabledClick = await page.evaluate('window.writes.length') as number
+  await addButton.click({ force: true })
+  assert.equal(await page.evaluate('window.writes.length'), writesBeforeDisabledClick, 'clicking disabled add-field button while revalidating does not mutate')
+
+  await page.getByRole('button', { name: 'Verify', exact: true }).click()
+  await page.waitForFunction('window.sessions.length===1')
+  await paint(page)
+  assert.equal(await page.locator('.ProseMirror').getAttribute('contenteditable'), 'false')
+  assert.equal(await addButton.isDisabled(), true, 'add-field button stays disabled while collaboration is pending')
+  const pending = await metrics()
+  assert.ok(Math.abs(pending.panelHeight - initial.panelHeight) < 0.5, 'frontmatter height does not shift after revalidation')
+  assert.ok(Math.abs(pending.bodyOffset - initial.bodyOffset) < 0.5, 'editor body offset below frontmatter does not shift after revalidation')
+
+  await page.getByRole('button', { name: 'Synchronize', exact: true }).click()
+  await page.locator('.ProseMirror[contenteditable="true"]').waitFor()
+  await paint(page)
+  assert.equal(await addButton.isDisabled(), false, 'add-field button becomes enabled once collaboration syncs')
+  const ready = await metrics()
+  assert.ok(Math.abs(ready.panelHeight - initial.panelHeight) < 0.5, 'frontmatter height does not shift after collaboration sync')
+  assert.ok(Math.abs(ready.bodyOffset - initial.bodyOffset) < 0.5, 'editor body offset below frontmatter does not shift after collaboration sync')
+  assert.ok(Math.abs(ready.bodyTop - pending.bodyTop) < 0.5, 'editor body top does not shift after collaboration sync')
+
+  const writesBeforeEnabledClick = await page.evaluate('window.writes.length') as number
+  await addButton.click()
+  await page.waitForFunction(count => window.writes.length > count, writesBeforeEnabledClick)
+  const lastWrite = await page.evaluate('window.writes.at(-1).content') as string
+  assert.match(lastWrite, /(?:필드|Field\s?)1:/i, 'clicking enabled add-field button adds a new frontmatter field')
+  assert.deepEqual(state.errors, [])
+  await page.close()
+
+  for (const query of ['guest=1', 'path=archives/README.md']) {
+    const readonlyPage = await browser.newPage(), current = await install(readonlyPage, fixture, false)
+    await readonlyPage.goto('http://early-collaboration.test/?open=1&frontmatter=1&' + query, { waitUntil: 'domcontentloaded' })
+    await readonlyPage.locator('.frontmatter-panel').waitFor()
+    await paint(readonlyPage)
+    assert.equal(await readonlyPage.locator('.frontmatter-panel').getByRole('button', { name: addButtonLabel }).count(), 0, query)
+    await readonlyPage.close()
     assert.deepEqual(current.errors, [])
   }
 })

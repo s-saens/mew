@@ -95,9 +95,11 @@ export interface EditorDbApi {
   create: (title: string, table?: DatabaseTableData) => Promise<DbView>
   attachExternal: (schema: string, table: string, title?: string) => Promise<DbView>
   getView: (id: string, options?: { allRows?: boolean }) => Promise<DbView>
+  /** Synchronous warm cache peek for instant stale-while-revalidate mounts. */
+  peekView?: (id: string, options?: { allRows?: boolean }) => DbView | null
   remove: (id: string) => Promise<void>
   rename: (id: string, title: string) => Promise<void>
-  insertRow: (id: string) => Promise<DbRow>
+  insertRow: (id: string, cells?: Record<string, unknown>) => Promise<DbRow>
   updateCell: (id: string, rowId: string, columnId: string, value: unknown) => Promise<unknown>
   /** Preview a linked page title without changing its path; settle only this draft after saving. */
   previewPageTitle?: (path: string, title: string) => (confirmedTitle?: string) => void

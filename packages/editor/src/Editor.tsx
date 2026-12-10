@@ -18,7 +18,8 @@ import Blockquote from '@tiptap/extension-blockquote'
 import HorizontalRule from '@tiptap/extension-horizontal-rule'
 import { EditorLink as Link, isFileLinkHref } from './editor/file-link'
 import type { FileLinkContext } from './editor/file-link'
-import { TaskItem, TaskList } from '@tiptap/extension-list'
+import { TaskList } from '@tiptap/extension-list'
+import { EditorTaskItem as TaskItem } from './editor/taskItem'
 import { TableKit } from '@tiptap/extension-table'
 import { MarkdownTable } from './editor/tableMarkdown'
 import { attachBlockGutter } from './editor/blockGutter'
@@ -263,6 +264,8 @@ export const Editor = forwardRef<
     /** 호스트 앱의 서버 연동 — 렌더 간 identity가 안정적인 객체를 넘길 것 */
     api: EditorApi
     readOnly?: boolean
+    /** True while editing is temporarily locked (e.g. revalidating or syncing collaboration), not permanently read-only. */
+    editPending?: boolean
     allowVoiceRecording?: boolean
     path?: string
     fileLinkContext?: FileLinkContext
@@ -285,7 +288,7 @@ export const Editor = forwardRef<
     showMobileKeyBar?: boolean
   }
 >(function Editor(
-  { value, onChange, api, readOnly, allowVoiceRecording = true, path = '', fileLinkContext, tree = [], onOpenLink, onCreateChildPage, renderDrawingEditor, onSelectionChars, collab, collaborationPending, commentThreads, onCommentClick, onAnnotationOpen, onStartComment, showMobileKeyBar = true },
+  { value, onChange, api, readOnly, editPending, allowVoiceRecording = true, path = '', fileLinkContext, tree = [], onOpenLink, onCreateChildPage, renderDrawingEditor, onSelectionChars, collab, collaborationPending, commentThreads, onCommentClick, onAnnotationOpen, onStartComment, showMobileKeyBar = true },
   ref,
 ) {
   useUiLocale()
@@ -2059,6 +2062,7 @@ export const Editor = forwardRef<
           lineNumbers={frontmatterLineNumbers}
           onChange={handleFrontmatterChange}
           readOnly={readOnly}
+          editPending={editPending || collaborationPending}
           docPath={path}
           fileLinkContext={fileLinkContext}
           optionsApi={frontmatter.fields.some(field => field.key === '_mew_database') ? undefined : api.frontmatterOptions}

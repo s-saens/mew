@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { SelectField, TabScrollArea } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
@@ -17,6 +17,7 @@ import { DatabaseLayoutIcon } from './DatabaseLayoutIcon'
 
 const layoutLabel = (mode: DatabaseLayoutMode) => ({ table: uiText('표'), cards: uiText('카드'), board: uiText('보드'), calendar: uiText('캘린더'), gantt: uiText('간트') })[mode]
 const ADD_START_DATE = '__add-start-date__'
+const EMPTY_COLUMNS: DbColumn[] = []
 const layoutSelectTrigger = 'flex min-h-8 w-full min-w-0 items-center gap-2 rounded border-0 bg-transparent px-2 text-left text-xs text-ink-secondary hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60 pointer-coarse:min-h-10'
 function readLayout(id: string | undefined): DatabaseLayout {
   try { return normalizeDatabaseLayout(JSON.parse(scopedBrowserStorage().getItem(`mew:db-layout:${id}`) ?? 'null')) }
@@ -32,17 +33,17 @@ export function DatabaseCollection({ ctrl, initialLayout, onLayoutChange, onOpen
   const [query, setQuery] = useState(''), [searchOpen, setSearchOpen] = useState(false)
   const [selectedRow, setSelectedRow] = useState<string | null>(null), [creating, setCreating] = useState(false)
   const [addingStartDate, setAddingStartDate] = useState(false)
-  const serialized = JSON.stringify(initialLayout)
+  const serialized = initialLayout ? JSON.stringify(initialLayout) : undefined
   useEffect(() => { setLayout(serialized ? normalizeDatabaseLayout(JSON.parse(serialized)) : readLayout(view?.id)) }, [serialized, view?.id])
   const rows = useMemo(() => searchDatabaseRows(view?.rows ?? [], query, locale), [view?.rows, query, locale])
-  const columns = view?.columns ?? [], primary = columns[0]?.id
-  const properties = columns.filter(column => column.id !== primary)
-  const fields = layout.visibleFields ? properties.filter(column => layout.visibleFields!.includes(column.id)) : properties.slice(0, 4)
-  const groupColumns = columns.filter(column => column.type === 'select' || column.type === 'checkbox')
-  const dateColumns = columns.filter(column => column.type === 'date')
-  const groupColumn = groupColumns.find(column => column.id === layout.groupColumn) ?? groupColumns[0]
-  const dateColumn = dateColumns.find(column => column.id === layout.dateColumn) ?? dateColumns[0]
-  const startDateColumn = dateColumns.find(column => column.id === layout.startDateColumn && column.id !== dateColumn?.id)
+  const columns = view?.columns ?? EMPTY_COLUMNS, primary = columns[0]?.id
+  const properties = useMemo(() => columns.filter(column => column.id !== primary), [columns, primary])
+  const fields = useMemo(() => layout.visibleFields ? properties.filter(column => layout.visibleFields!.includes(column.id)) : properties.slice(0, 4), [properties, layout.visibleFields])
+  const groupColumns = useMemo(() => columns.filter(column => column.type === 'select' || column.type === 'checkbox'), [columns])
+  const dateColumns = useMemo(() => columns.filter(column => column.type === 'date'), [columns])
+  const groupColumn = useMemo(() => groupColumns.find(column => column.id === layout.groupColumn) ?? groupColumns[0], [groupColumns, layout.groupColumn])
+  const dateColumn = useMemo(() => dateColumns.find(column => column.id === layout.dateColumn) ?? dateColumns[0], [dateColumns, layout.dateColumn])
+  const startDateColumn = useMemo(() => dateColumns.find(column => column.id === layout.startDateColumn && column.id !== dateColumn?.id), [dateColumns, layout.startDateColumn, dateColumn?.id])
   const editable = ctrl.editable && !ctrl.changingColumn
   const updateLayout = (next: Partial<DatabaseLayout>) => {
     const value = normalizeDatabaseLayout({ ...latestLayout.current, ...next })
@@ -51,20 +52,27 @@ export function DatabaseCollection({ ctrl, initialLayout, onLayoutChange, onOpen
     if (onLayoutChange) onLayoutChange(value)
     else if (!initialLayout && view?.id) writeBrowserStorage(`mew:db-layout:${view.id}`, JSON.stringify(value))
   }
-  const openRow = (row: DbRow) => setSelectedRow(row.id)
-  const openPage: EditorOpenLink | undefined = onOpenPage ? (path, options) => { setSelectedRow(null); onOpenPage(path, options) } : undefined
-  const create = async (cells: Record<string, unknown> = {}) => {
-    if (!editable || creating) return
-    if (!ctrl.createRow) { ctrl.addRow(); return }
+  const openRow = useCallback((row: DbRow) => setSelectedRow(row.id), [setSelectedRow])
+  const openPage: EditorOpenLink | undefined = useMemo(
+    () => (onOpenPage ? (path, options) => { setSelectedRow(null); onOpenPage(path, options) } : undefined),
+    [onOpenPage, setSelectedRow],
+  )
+  const creatingRef = useRef(false)
+  const { createRow, addRow, localCell, commitCell } = ctrl
+  const create = useCallback(async (cells: Record<string, unknown> = {}) => {
+    if (!editable || creatingRef.current) return
+    if (!createRow) { addRow(); return }
+    creatingRef.current = true
     setCreating(true)
-    try { const row = await ctrl.createRow(cells); if (row) setSelectedRow(row.id) }
-    finally { setCreating(false) }
-  }
-  const move = (row: DbRow, column: DbColumn, value: unknown) => {
+    try { const row = await createRow(cells); if (row) setSelectedRow(row.id) }
+    finally { creatingRef.current = false; setCreating(false) }
+  }, [editable, createRow, addRow])
+  const handleCreate = useCallback((cells: Record<string, unknown> = {}) => { void create(cells) }, [create])
+  const move = useCallback((row: DbRow, column: DbColumn, value: unknown) => {
     if (!editable) return
-    ctrl.localCell(row.id, column.id, value)
-    ctrl.commitCell(row.id, column.id, value)
-  }
+    localCell(row.id, column.id, value)
+    commitCell(row.id, column.id, value)
+  }, [editable, localCell, commitCell])
   const chooseStartDate = async (value: string) => {
     if (value !== ADD_START_DATE) { updateLayout({ startDateColumn: value || undefined }); return }
     if (!editable || addingStartDate) return
@@ -115,12 +123,12 @@ export function DatabaseCollection({ ctrl, initialLayout, onLayoutChange, onOpen
   </div>
   let content
   if (view && layout.mode === 'cards') content = rows.length ? <div className="grid gap-2 p-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 240px), 1fr))' }}>{rows.map(row => <DatabaseRowCard key={row.id} row={row} columns={columns} fields={fields} onOpen={openRow} onOpenPage={openPage} databaseId={view.id} />)}</div> : empty(uiText('항목 없음'))
-  if (view && layout.mode === 'board') content = groupColumn ? <DatabaseBoard view={view} rows={rows} column={groupColumn} fields={fields} editable={editable} busy={creating} onOpen={openRow} onOpenPage={openPage} onCreate={cells => { void create(cells) }} onMove={move} /> : empty(uiText('선택 또는 체크박스 열을 추가해 항목을 그룹으로 나누세요.'), editable ? () => ctrl.addColumn('select') : undefined, uiText('선택 열 추가'))
-  if (view && layout.mode === 'calendar') content = dateColumn ? <DatabaseCalendar view={view} rows={rows} column={dateColumn} startColumn={startDateColumn} editable={editable} busy={creating} onOpen={openRow} onCreate={cells => { void create(cells) }} /> : empty(uiText('날짜 열을 추가하면 항목을 캘린더에 표시할 수 있습니다.'), editable ? () => ctrl.addColumn('date') : undefined, uiText('날짜 열 추가'))
+  if (view && layout.mode === 'board') content = groupColumn ? <DatabaseBoard view={view} rows={rows} column={groupColumn} fields={fields} editable={editable} busy={creating} onOpen={openRow} onOpenPage={openPage} onCreate={handleCreate} onMove={move} /> : empty(uiText('선택 또는 체크박스 열을 추가해 항목을 그룹으로 나누세요.'), editable ? () => ctrl.addColumn('select') : undefined, uiText('선택 열 추가'))
+  if (view && layout.mode === 'calendar') content = dateColumn ? <DatabaseCalendar view={view} rows={rows} column={dateColumn} startColumn={startDateColumn} editable={editable} busy={creating} onOpen={openRow} onCreate={handleCreate} /> : empty(uiText('날짜 열을 추가하면 항목을 캘린더에 표시할 수 있습니다.'), editable ? () => ctrl.addColumn('date') : undefined, uiText('날짜 열 추가'))
   if (view && layout.mode === 'gantt') content = dateColumn ? <DatabaseGantt view={view} rows={rows} column={dateColumn} startColumn={startDateColumn} editable={editable} onOpen={openRow} onMove={move} /> : empty(uiText('날짜 열을 추가하면 항목을 간트에 표시할 수 있습니다.'), editable ? () => ctrl.addColumn('date') : undefined, uiText('날짜 열 추가'))
   const selected = selectedRow ? view?.rows.find(row => row.id === selectedRow) : undefined
   return <>
-    <DatabaseTable ctrl={ctrl} onOpenPage={openPage} toolbar={toolbar} content={content} wide={layout.mode !== 'table'} visibleRows={rows} onAddRow={layout.mode === 'table' ? undefined : () => { void create() }} onConvertToTable={onConvertToTable} />
+    <DatabaseTable ctrl={ctrl} onOpenPage={openPage} toolbar={toolbar} content={content} wide={layout.mode !== 'table'} visibleRows={rows} onAddRow={layout.mode === 'table' ? undefined : handleCreate} onConvertToTable={onConvertToTable} />
     {selected && <DatabaseRowDialog key={selected.id} ctrl={ctrl} row={selected} onClose={() => setSelectedRow(null)} onOpenPage={openPage} dateColumns={dated && dateColumn ? { start: startDateColumn, end: dateColumn } : undefined} />}
   </>
 }

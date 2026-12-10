@@ -1243,7 +1243,9 @@ export function useTabs(
       pageMutationCompletionRef.current = null
       pageMutationRef.current = null
       if (resumeAutosave) for (const tab of stateOf(p).panes.flatMap(pane => pane.tabs)) {
-        if (includesFile(editorFile(tab.path, p))) setTimeout(() => { if (workspaceRequestRef.current.epoch === epoch) autosave(p, tab.path) }, 500)
+        if (tab.editable && tab.content !== tab.savedContent && includesFile(editorFile(tab.path, p))) {
+          setTimeout(() => { if (workspaceRequestRef.current.epoch === epoch) autosave(p, tab.path) }, 500)
+        }
       }
     }
     try {

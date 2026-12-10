@@ -352,9 +352,28 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       await editable.locator('p').first().click()
       await page.keyboard.type('[] ')
       assert.equal(await editable.locator('li[data-type="taskItem"]').count(), 1, await editable.innerHTML())
+      const cdp = await page.context().newCDPSession(page)
+      try {
+        for (const text of ['ㅇ', '어', 'ㅇ', '']) {
+          await cdp.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length })
+        }
+      } finally {
+        await cdp.detach()
+      }
+      await page.waitForTimeout(80)
+      assert.equal(
+        await editable.evaluate(el => {
+          const taskP = el.querySelector('li[data-type="taskItem"] p')
+          const sel = el.ownerDocument.getSelection()
+          return Boolean(taskP && sel?.anchorNode && taskP.contains(sel.anchorNode))
+        }),
+        true,
+        'caret stays inside task item after deleting a composing Korean character',
+      )
       await page.keyboard.type('새 할 일')
       await page.waitForFunction(`window.value.includes('- [ ] 새 할 일')`)
       const checkbox = editable.locator('input[type="checkbox"]').first()
+      assert.match((await checkbox.getAttribute('aria-label')) ?? '', /새 할 일/)
       await checkbox.check()
       await page.waitForFunction(`window.value.includes('- [x] 새 할 일')`)
       await editable.locator('li[data-type="taskItem"] p').first().click()

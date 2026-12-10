@@ -24,7 +24,7 @@ import type { FileFavorite } from '../../shared/file-favorites'
 import type { FileVersion } from '../../shared/file-version'
 export type { FileVersion } from '../../shared/file-version'
 import type { MissingDirectory } from '../../shared/external-path'
-import type { EditorApi, EditorDbApi, DbColumn, DbColumnType, DbRow, DbSummary, DbView, TableWidths } from '@mew/editor'
+import type { EditorApi, EditorDbApi, DbColumn, DbColumnType, DbEvent, DbRow, DbSummary, DbView, TableWidths } from '@mew/editor'
 import { flattenFiles, resolveRelativePath } from '@mew/editor/fuzzy'
 import type { TmuxPanelApi, TmuxSession } from '@mew/tmux-term'
 import { isHiddenTmuxSession } from '@mew/tmux-term/command-session'
@@ -1883,6 +1883,72 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
   // 모든 요청은 활성 프로젝트로 스코프된다(프로젝트 격리). 변경은 서버에서 requireAuthenticated.
 
   const DB_BASE = '/api/db'
+  const DB_VIEW_CACHE_MAX = 64
+  const dbViewCache = new Map<string, DbView>()
+  const inFlightDbViews = new Map<string, Promise<DbView>>()
+  const knownNonPageDbs = new Set<string>()
+
+  const dbScopeKey = (project: string, id: string) => `${project}\0${id}`
+  const dbCacheKey = (project: string, id: string, allRows = false) => `${project}\0${id}\0${allRows ? '1' : '0'}`
+
+  function rememberDbView(project: string, view: DbView, allRows = false): DbView {
+    const scopeKey = dbScopeKey(project, view.id)
+    if (Array.isArray(view.columns) && view.columns.length > 0) {
+      if (view.columns[0]?.type === 'page') knownNonPageDbs.delete(scopeKey)
+      else knownNonPageDbs.add(scopeKey)
+    }
+    const key = dbCacheKey(project, view.id, allRows)
+    if (dbViewCache.has(key)) dbViewCache.delete(key)
+    else if (dbViewCache.size >= DB_VIEW_CACHE_MAX) {
+      const oldest = dbViewCache.keys().next().value
+      if (oldest !== undefined) dbViewCache.delete(oldest)
+    }
+    dbViewCache.set(key, view)
+    return view
+  }
+
+  function forgetDbView(project: string, id: string): void {
+    knownNonPageDbs.delete(dbScopeKey(project, id))
+    dbViewCache.delete(dbCacheKey(project, id, false))
+    dbViewCache.delete(dbCacheKey(project, id, true))
+  }
+
+  function patchCachedDbViews(project: string, id: string, patch: (view: DbView) => DbView): void {
+    for (const allRows of [false, true]) {
+      const key = dbCacheKey(project, id, allRows)
+      const current = dbViewCache.get(key)
+      if (current) dbViewCache.set(key, patch(current))
+    }
+  }
+
+  function applyDbEventToCachedView(view: DbView, event: DbEvent): DbView {
+    switch (event.type) {
+      case 'row.insert':
+        return view.rows.some(r => r.id === event.row.id) ? view : { ...view, rows: [...view.rows, event.row] }
+      case 'row.update':
+        return {
+          ...view,
+          rows: view.rows.map(r => r.id === event.rowId ? { ...r, cells: { ...r.cells, [event.columnId]: event.value } } : r),
+        }
+      case 'row.delete':
+        return { ...view, rows: view.rows.filter(r => r.id !== event.rowId) }
+      case 'schema': {
+        const valid = new Set(event.columns.map(c => c.id))
+        return {
+          ...view,
+          columns: event.columns,
+          rows: view.rows.map(r => {
+            const cells: Record<string, unknown> = {}
+            for (const c of event.columns) cells[c.id] = c.id in r.cells ? r.cells[c.id] : null
+            for (const key of Object.keys(r.cells)) if (!valid.has(key)) delete cells[key]
+            return { ...r, cells }
+          }),
+        }
+      }
+      case 'title':
+        return { ...view, title: event.title }
+    }
+  }
 
   async function dbJson<T>(response: Response): Promise<T> {
     const value = await json<T>(response)
@@ -1899,7 +1965,7 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ title, project, ownerPath, table }),
-    }).then(dbJson<DbView>)
+    }).then(dbJson<DbView>).then(view => rememberDbView(project, view, false))
   }
 
   function dbAttachExternal(schema: string, table: string, title?: string, project: string = currentProject): Promise<DbView> {
@@ -1907,17 +1973,37 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ schema, table, title, project }),
-    }).then(dbJson<DbView>)
+    }).then(dbJson<DbView>).then(view => rememberDbView(project, view, false))
   }
 
   function dbGetView(id: string, project: string = currentProject, options?: { allRows?: boolean }): Promise<DbView> {
+    const allRows = Boolean(options?.allRows)
+    const key = dbCacheKey(project, id, allRows)
+    const existing = inFlightDbViews.get(key)
+    if (existing) return existing
     const query = new URLSearchParams({ project })
-    if (options?.allRows) query.set('allRows', 'true')
-    return mewFetch(`${DB_BASE}/${encodeURIComponent(id)}?${query}`).then(dbJson<DbView>)
+    if (allRows) query.set('allRows', 'true')
+    const request = mewFetch(`${DB_BASE}/${encodeURIComponent(id)}?${query}`)
+      .then(dbJson<DbView>)
+      .then(view => rememberDbView(project, view, allRows))
+      .finally(() => {
+        if (inFlightDbViews.get(key) === request) inFlightDbViews.delete(key)
+      })
+    inFlightDbViews.set(key, request)
+    return request
+  }
+
+  function dbPeekView(id: string, project: string = currentProject, options?: { allRows?: boolean }): DbView | null {
+    const allRows = Boolean(options?.allRows)
+    return dbViewCache.get(dbCacheKey(project, id, allRows))
+      ?? (!allRows ? dbViewCache.get(dbCacheKey(project, id, true)) : undefined)
+      ?? null
   }
 
   function dbRemove(id: string, project: string = currentProject): Promise<void> {
-    return mewFetch(`${DB_BASE}/${encodeURIComponent(id)}?${projectQs(project)}`, { method: 'DELETE' }).then(dbJson<{ ok: true }>).then(() => {})
+    return mewFetch(`${DB_BASE}/${encodeURIComponent(id)}?${projectQs(project)}`, { method: 'DELETE' })
+      .then(dbJson<{ ok: true }>)
+      .then(() => { forgetDbView(project, id) })
   }
 
   function dbRename(id: string, title: string, project: string = currentProject): Promise<void> {
@@ -1927,15 +2013,22 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
       body: JSON.stringify({ title, project }),
     })
       .then(dbJson<DbSummary>)
-      .then(() => {})
+      .then(summary => {
+        patchCachedDbViews(project, id, v => ({ ...v, title: summary.title }))
+      })
   }
 
-  function dbInsertRow(id: string, project: string = currentProject): Promise<DbRow> {
+  function dbInsertRow(id: string, project: string = currentProject, cells?: Record<string, unknown>): Promise<DbRow> {
     return mewFetch(`${DB_BASE}/${encodeURIComponent(id)}/rows`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ project }),
-    }).then(dbJson<DbRow>)
+      body: JSON.stringify(cells ? { project, cells } : { project }),
+    })
+      .then(dbJson<DbRow>)
+      .then(row => {
+        patchCachedDbViews(project, id, v => applyDbEventToCachedView(v, { type: 'row.insert', row }))
+        return row
+      })
   }
 
   function dbUpdateCell(id: string, rowId: string, columnId: string, value: unknown, project: string = currentProject): Promise<unknown> {
@@ -1945,7 +2038,10 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
       body: JSON.stringify({ columnId, value, project }),
     })
       .then(dbJson<{ value: unknown }>)
-      .then((r) => r.value)
+      .then((r) => {
+        patchCachedDbViews(project, id, v => applyDbEventToCachedView(v, { type: 'row.update', rowId, columnId, value: r.value }))
+        return r.value
+      })
   }
 
   function dbDeleteRow(id: string, rowId: string, project: string = currentProject): Promise<void> {
@@ -1953,7 +2049,9 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
       method: 'DELETE',
     })
       .then(dbJson<{ ok: true }>)
-      .then(() => {})
+      .then(() => {
+        patchCachedDbViews(project, id, v => applyDbEventToCachedView(v, { type: 'row.delete', rowId }))
+      })
   }
 
   function dbAddColumn(id: string, name: string, type: DbColumnType, project: string = currentProject): Promise<DbColumn> {
@@ -1961,7 +2059,16 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, type, project }),
-    }).then(dbJson<DbColumn>)
+    })
+      .then(dbJson<DbColumn>)
+      .then(col => {
+        patchCachedDbViews(project, id, v =>
+          v.columns.some(c => c.id === col.id)
+            ? v
+            : { ...v, columns: [...v.columns, col], rows: v.rows.map(r => ({ ...r, cells: { ...r.cells, [col.id]: null } })) },
+        )
+        return col
+      })
   }
 
   function dbRenameColumn(id: string, columnId: string, name: string, project: string = currentProject): Promise<DbColumn> {
@@ -1969,15 +2076,28 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, project }),
-    }).then(dbJson<DbColumn>)
+    })
+      .then(dbJson<DbColumn>)
+      .then(col => {
+        patchCachedDbViews(project, id, v => ({ ...v, columns: v.columns.map(c => c.id === columnId ? col : c) }))
+        return col
+      })
   }
 
   function dbUpdateColumn(id: string, columnId: string, change: { type?: DbColumnType; options?: string[] }, project: string = currentProject): Promise<DbColumn> {
+    if (change.type !== undefined) forgetDbView(project, id)
     return mewFetch(`${DB_BASE}/${encodeURIComponent(id)}/columns/${encodeURIComponent(columnId)}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...change, project }),
-    }).then(dbJson<DbColumn>)
+    })
+      .then(dbJson<DbColumn>)
+      .then(col => {
+        if (change.type === undefined) {
+          patchCachedDbViews(project, id, v => ({ ...v, columns: v.columns.map(c => c.id === columnId ? col : c) }))
+        }
+        return col
+      })
   }
 
   function dbDeleteColumn(id: string, columnId: string, project: string = currentProject): Promise<void> {
@@ -1985,8 +2105,12 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
       method: 'DELETE',
     })
       .then(dbJson<{ ok: true }>)
-      .then(() => {})
+      .then(() => {
+        patchCachedDbViews(project, id, v => ({ ...v, columns: v.columns.filter(c => c.id !== columnId) }))
+      })
   }
+
+  const ALWAYS_WRAP_DB_METHODS = new Set<keyof EditorDbApi>(['create', 'attachExternal', 'remove', 'changeColumnType'])
 
   function createDbApi(project?: string, ownerPath?: string): EditorDbApi {
     const api: EditorDbApi = {
@@ -1994,9 +2118,10 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
       create: (title, table) => dbCreate(title, project, ownerPath, table),
       attachExternal: (schema, table, title) => dbAttachExternal(schema, table, title, project),
       getView: (id, options) => dbGetView(id, project, options),
+      peekView: (id, options) => dbPeekView(id, project, options),
       remove: id => dbRemove(id, project),
       rename: (id, title) => dbRename(id, title, project),
-      insertRow: id => dbInsertRow(id, project),
+      insertRow: (id, cells) => dbInsertRow(id, project, cells),
       updateCell: (id, rowId, columnId, value) => dbUpdateCell(id, rowId, columnId, value, project),
       previewPageTitle: (path, title) => previewDatabasePageTitle(project ?? currentProject, path, title),
       deleteRow: (id, rowId) => dbDeleteRow(id, rowId, project),
@@ -2008,13 +2133,27 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project, option, ...edit }),
       }).then(dbJson<DbColumn>),
       deleteColumn: (id, columnId) => dbDeleteColumn(id, columnId, project),
-      subscribe: (id, listener) => subscribeDb(id, listener, project),
+      subscribe: (id, listener) => subscribeDb(id, (event) => {
+        const effProject = project ?? currentProject
+        if (event.type === 'schema' && event.columns[0]?.type === 'page') {
+          knownNonPageDbs.delete(dbScopeKey(effProject, id))
+        }
+        patchCachedDbViews(effProject, id, v => applyDbEventToCachedView(v, event))
+        listener(event)
+      }, project),
     }
     return new Proxy(api, {
       get(target, key: keyof EditorDbApi) {
         const method = target[key]
-        if (key === 'subscribe' || key === 'list' || key === 'previewPageTitle' || !method) return method
-        return (...args: unknown[]) => withDatabasePageMutations(project ?? currentProject, () => Reflect.apply(method, target, args))
+        if (key === 'subscribe' || key === 'list' || key === 'previewPageTitle' || key === 'peekView' || !method) return method
+        return (...args: unknown[]) => {
+          const effProject = project ?? currentProject
+          const dbId = typeof args[0] === 'string' ? args[0] : ''
+          if (dbId && !ALWAYS_WRAP_DB_METHODS.has(key) && knownNonPageDbs.has(dbScopeKey(effProject, dbId))) {
+            return Reflect.apply(method, target, args)
+          }
+          return withDatabasePageMutations(effProject, () => Reflect.apply(method, target, args))
+        }
       },
     })
   }
