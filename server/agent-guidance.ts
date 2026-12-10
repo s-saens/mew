@@ -4,14 +4,15 @@ import { createHash } from 'node:crypto'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { agentSettingsPath } from './agent-account-settings.ts'
 import { DATA_DIR, writeFileAtomic } from './dataDir.ts'
-import { buildDeployDefaultGuidance, documentationGuidanceKeys, gitWorkingGuidance, guidanceOptions, type GuidanceKey, type GuidanceSnapshot } from '../shared/agent-guidance.ts'
+import { buildDeployDefaultGuidance, gitWorkingGuidance, guidanceOptions, type GuidanceKey, type GuidanceSnapshot } from '../shared/agent-guidance.ts'
 import { agentCapacityRetryMetadata, agentCapacityRetryValidationError, defaultAgentCapacityRetrySettings, type AgentCapacityRetrySettings } from '../shared/agent-capacity-retry.ts'
 
 export const AGENT_GUIDANCE_PATH = path.join(DATA_DIR, 'agent-guidance.md')
 export const agentGuidancePath = () => agentSettingsPath('agent-guidance.md')
 const legacyPath = () => agentSettingsPath('agent-guidance.txt')
 const template = new URL('./prompts/agent-guidance.txt', import.meta.url)
-const skillUsageGuidance = 'Do not announce skill use in opening or progress messages. If you used skills, end the final response with a single line listing only the skills actually used, without duplicates: "사용된 스킬: <names>" for Korean responses, "Used skills: <names>" for English responses, or an equivalent label in the response language. Omit this line when no skills were used. Follow higher-priority instructions when they require a skill announcement.'
+const skillUsageGuidance = 'Do not announce skill use in opening or progress messages unless higher-priority instructions require it. End the final response with one line naming only the skills used, without duplicates. Use "사용된 스킬: <names>" in Korean, "Used skills: <names>" in English, or the equivalent in the response language. Omit this line when no skills were used.'
+const formerSkillUsageGuidance = 'Do not announce skill use in opening or progress messages. If you used skills, end the final response with a single line listing only the skills actually used, without duplicates: "사용된 스킬: <names>" for Korean responses, "Used skills: <names>" for English responses, or an equivalent label in the response language. Omit this line when no skills were used. Follow higher-priority instructions when they require a skill announcement.'
 export type CommitLanguageSnapshot = { commitLanguage: string; responseLanguage: string | null }
 const commitLanguageContext = new AsyncLocalStorage<CommitLanguageSnapshot>()
 
@@ -64,9 +65,7 @@ function effectiveGuidance(content: string, locale?: string): string {
     const retry = isolatedRegion(content, 'capacityRetry')
     if (retry) content = content.slice(0, retry.from) + content.slice(retry.to)
   } catch { /* Preserve handwritten text surrounding damaged markers. */ }
-  let defaults = withDocumentationDefaults(content)
-  defaults = withTestingDefault(withDebuggerDefault(withCommitLanguageDefault(defaults)))
-  defaults = withCodeQualityDefault(defaults)
+  const defaults = withSettingDefaults(withoutFormerFreeformDefaults(content))
   content = `${defaults}\n\n${gitWorkingGuidance}\n\n${buildDeployDefaultGuidance}`
   return withCommitLanguageSnapshot(resolveCommitLanguage(resolveGuidanceLanguage(withSkillUsageDefault(content), locale), locale))
 }
@@ -127,7 +126,7 @@ function handwrittenGuidance(content: string): string {
 }
 
 function withSkillUsageDefault(content: string): string {
-  return content.includes(skillUsageGuidance) ? content : `${content}${content ? '\n\n' : ''}${skillUsageGuidance}`
+  return content.includes(skillUsageGuidance) || content.includes(formerSkillUsageGuidance) ? content : `${content}${content ? '\n\n' : ''}${skillUsageGuidance}`
 }
 
 function resolveGuidanceLanguage(content: string, locale?: string): string {
@@ -167,34 +166,68 @@ type GuidanceRegionKey = GuidanceKey | 'branch' | 'instructions' | 'capacityRetr
 const regionKeys: GuidanceRegionKey[] = [...Object.keys(guidanceOptions) as GuidanceKey[], 'branch', 'instructions', 'capacityRetry', 'buildVerification']
 const markers = (key: GuidanceRegionKey) => [`<!-- mew:agent-setting:${key} -->`, `<!-- /mew:agent-setting:${key} -->`]
 
-const formerDocumentationDefaults = {
+const formerSettingDefaults: Partial<Record<GuidanceKey, readonly string[]>> = {
+  debugger: ['Use an available debugger when logs and tests do not adequately explain a bug or runtime behavior. Inspect variables and call stacks at relevant breakpoints. Follow existing execution and permission restrictions, and clean up debug connections and temporary processes afterward.'],
+  testing: ['When adding or changing behavior or fixing a bug, you must write or update automated tests that verify the affected behavior. For bug fixes, include a regression test. Run the relevant tests before completing the task, following project execution restrictions. If tests cannot run, report the blocker and do not claim they passed. Documentation-only changes do not require new tests.'],
+  codeQuality: ['Keep modules, components, and functions focused on a single responsibility. Prefer small, cohesive files, explicit interfaces, and clear dependency direction. Separate domain logic from UI and I/O where it improves understanding or testing. Use clear names, straightforward control flow, and explicit error handling; reuse existing abstractions and avoid duplication, dead code, and speculative abstractions. Split code when it improves understanding, testing, or maintenance, without arbitrary size limits or excessive tiny wrappers. Keep changes within the task and avoid unrelated rewrites.'],
+  documentation: ['When code, features, configuration, or operating procedures change, update the owning canonical documentation in the same task. Update the existing source of truth instead of duplicating it, and link related usage, implementation, and operational documents when their contracts change.'],
+  decisionRecords: ['Record significant architecture or technology choices, shared contract changes, and reversals of established decisions in an ADR or the project’s existing decision record format. Include context, the decision, alternatives, rationale, consequences, and status. Link superseded decisions and keep their history. Routine edits do not need an ADR; follow the project’s existing location and numbering.'],
+  workRecords: ['For implementation work, record the purpose, resulting behavior, checks actually performed, outcomes, and remaining limitations in the project’s existing work or change record. Distinguish local verification from deployment or operational application. Keep current contracts in their owning documents and link to them; do not create duplicate permanent logs for routine prose edits.'],
+  documentWriting: ['Write documentation for its intended reader and task, using clear, concise language and the project’s terminology and format. Separate current contracts, instructions, decisions, and historical work. Preserve facts, conditions, code, links, and uncertainty; do not invent verification results or rewrite unrelated documents.'],
   documentStructure: [
     'Organize documentation into small, focused files for a specific topic and intended reader. Separate independently maintained contracts, usage guides, decisions, and historical records when useful, while keeping closely related content together. Keep one canonical source for each fact or contract and link to it instead of duplicating it. Use clear filenames and accurate descriptions so agents can retrieve only the relevant documents. Preserve the project’s established documentation structure and description-first discovery; do not require MOC navigation or registration. Split documents when it improves retrieval or maintenance, without arbitrary line limits or excessive fragmentation.',
+    'Organize documentation into small, focused files for a specific topic and intended reader. Separate independently maintained contracts, usage guides, decisions, and historical records when useful, while keeping closely related content together. Keep one canonical source for each fact or contract and link to it instead of duplicating it. Use clear filenames and headings so agents can retrieve relevant sections. Preserve the project’s established documentation structure. Mew does not require MOC navigation or registration. Split documents when it improves retrieval or maintenance, without arbitrary line limits or excessive fragmentation.',
   ],
   documentDescriptions: [
     'Give every new or changed documentation file an accurate, non-empty frontmatter description, and update it when the document’s scope or status changes. Describe the subject and coverage so agents can select relevant current documents without reading every body. Preserve the project’s established metadata format.',
     'Keep the project-root README.md free of description frontmatter by default. Give other new or changed documentation files an accurate, non-empty frontmatter description, and update it when the document’s scope or status changes. Describe the subject and coverage so agents can select relevant current documents without reading every body. Preserve the project’s established metadata format.',
+    'Give new or changed project wiki Markdown files under .mew/wiki/, .mew/docs/, or wiki/ an accurate, non-empty frontmatter description. Describe the subject and coverage in the project’s metadata format. Update it when the scope or status changes. Omit new discovery descriptions elsewhere by default, including the project-root README.md and public docs/. Preserve existing metadata and follow applicable project requirements.',
   ],
+  documentLinks: ['When documentation files or headings move or change names, update existing incoming links and relevant anchors in the same task. Link to canonical sources rather than copying facts. Follow the project’s link conventions; no MOC update is required by Mew.'],
+  documentChecks: ['After documentation changes, run the project’s existing documentation checks for metadata, links, or formatting as applicable, following execution restrictions. If no checker exists, inspect changed metadata and local links directly without introducing a new toolchain. Report only checks actually performed and any failures or blockers.'],
 }
 
-function isFormerDocumentationDefault(key: GuidanceKey, text: string): boolean {
-  return (key === 'documentStructure' || key === 'documentDescriptions') && formerDocumentationDefaults[key].includes(text)
+const defaultPresets: Partial<{ [Key in GuidanceKey]: keyof typeof guidanceOptions[Key] }> = {
+  documentation: 'required',
+  decisionRecords: 'required',
+  workRecords: 'required',
+  documentWriting: 'required',
+  documentStructure: 'required',
+  documentDescriptions: 'required',
+  documentLinks: 'required',
+  documentChecks: 'required',
+  commitLanguage: 'en',
+  debugger: 'enabled',
+  testing: 'required',
+  codeQuality: 'required',
 }
 
-function withDocumentationDefaults(content: string): string {
-  try {
-    for (const key of ['documentStructure', 'documentDescriptions'] as const) {
-      const block = isolatedRegion(content, key)
-      if (block && isFormerDocumentationDefault(key, block.text)) {
-        const current = content.slice(block.from, block.to).replace(block.text, guidanceOptions[key].required)
+function withSettingDefaults(content: string): string {
+  for (const [key, preset] of Object.entries(defaultPresets) as [GuidanceKey, string][]) {
+    const [start, end] = markers(key)
+    const currentText = (guidanceOptions[key] as Record<string, string>)[preset]
+    if (!content.includes(start) && !content.includes(end)) {
+      content += `${content ? '\n\n' : ''}${start}\n${currentText}\n${end}`
+      continue
+    }
+    const formerTexts = formerSettingDefaults[key]
+    if (!formerTexts) continue
+    try {
+      const block = region(content, key)
+      if (block && formerTexts.includes(block.text) && isolatedRegion(content, key)) {
+        const current = content.slice(block.from, block.to).replace(block.text, currentText)
         content = content.slice(0, block.from) + current + content.slice(block.to)
       }
-    }
-  } catch { /* Preserve damaged settings blocks. */ }
+    } catch { /* Preserve damaged settings blocks. */ }
+  }
+  return content
+}
 
+function withoutFormerFreeformDefaults(content: string): string {
   // Replace only complete former default paragraphs outside setting blocks.
   // The stored file, custom prose, examples, and explicit settings stay intact.
   const legacy = 'When code, features, or operating procedures change, update the owning canonical documentation in the same task. Give every new or changed document an accurate frontmatter description, and update existing links when paths move; no MOC update is required. Preserve historical sources; keep secrets and temporary debugging logs out of docs.'
+  const formerDiscoveryGuidance = 'Before acting, follow applicable project instructions and read the project README. Use Documents entrypoints. For the project wiki, scan document paths and frontmatter description fields before reading relevant sections. For other documentation, use paths, headings, and text search. Select only relevant current documents without requiring MOC navigation or registration. If a referenced path is missing, report it instead of guessing another project.'
   const legacyMetadata = 'Give every new or changed document an accurate frontmatter description, and update existing links when paths move; no MOC update is required.'
   let regions: ReturnType<typeof region>[] | undefined
   try { regions = regionKeys.map(key => region(content, key)) } catch { /* Preserve damaged files for editor repair. */ }
@@ -212,10 +245,13 @@ function withDocumentationDefaults(content: string): string {
       }
       if (fence || protectedRegions.some(block => block && block.from <= from && from < block.to)) return line
       const text = line.replace(/\r$/, '')
+      if (text === formerSkillUsageGuidance) return skillUsageGuidance
       if (text === legacy) return 'Preserve historical sources; keep secrets and temporary debugging logs out of docs.'
       if (text === legacyMetadata) return ''
-      if (text === 'Before acting, follow applicable project instructions and read the project README. Use Documents entrypoints, then scan document paths and frontmatter description fields to select only the current documents relevant to the task before reading their bodies. Do not use MOC navigation or require map registration. If a referenced path is missing, report it instead of guessing another project.' || text === 'Use Documents entrypoints and maps to find only the current documents relevant to the task.') {
-        return 'Before acting, follow applicable project instructions and read the project README. Use Documents entrypoints. For the project wiki, scan document paths and frontmatter description fields before reading relevant sections. For other documentation, use paths, headings, and text search. Select only relevant current documents without requiring MOC navigation or registration. If a referenced path is missing, report it instead of guessing another project.'
+      if (text === formerDiscoveryGuidance || text === 'Before acting, follow applicable project instructions and read the project README. Use Documents entrypoints, then scan document paths and frontmatter description fields to select only the current documents relevant to the task before reading their bodies. Do not use MOC navigation or require map registration. If a referenced path is missing, report it instead of guessing another project.' || text === 'Use Documents entrypoints and maps to find only the current documents relevant to the task.') {
+        return `- Before work, follow project instructions, read the project README, and use Documents entrypoints.
+- Scan wiki paths and frontmatter descriptions. Search other docs by path, heading, or text. Read only relevant current sections. MOC navigation and registration are optional.
+- Report missing referenced paths and stay in the current project.`
       }
       if (text === 'Update map links for new or moved documents.') return 'For new or moved documents, no MOC update is required.'
       if (text.startsWith('Before an authorized commit, record a brief task purpose and explicit changed file paths ')) {
@@ -224,36 +260,7 @@ function withDocumentationDefaults(content: string): string {
       return line
     }).join('\n')
   }
-  for (const key of documentationGuidanceKeys) {
-    const [start, end] = markers(key)
-    if (!content.includes(start) && !content.includes(end)) content += `${content ? '\n\n' : ''}${start}\n${guidanceOptions[key].required}\n${end}`
-  }
   return content
-}
-
-function withCommitLanguageDefault(content: string): string {
-  const [start, end] = markers('commitLanguage')
-  if (content.includes(start) || content.includes(end)) return content
-  return `${content}${content ? '\n\n' : ''}${start}\n${guidanceOptions.commitLanguage.en}\n${end}`
-}
-
-function withTestingDefault(content: string): string {
-  const [start, end] = markers('testing')
-  if (content.includes(start) || content.includes(end)) return content
-  return `${content}${content ? '\n\n' : ''}${start}\n${guidanceOptions.testing.required}\n${end}`
-}
-
-function withCodeQualityDefault(content: string): string {
-  const [start, end] = markers('codeQuality')
-  if (content.includes(start) || content.includes(end)) return content
-  return `${content}${content ? '\n\n' : ''}${start}\n${guidanceOptions.codeQuality.required}\n${end}`
-}
-
-function withDebuggerDefault(content: string): string {
-  const [start, end] = markers('debugger')
-  // Preserve explicit/custom blocks, including damaged markers, for editor repair.
-  if (content.includes(start) || content.includes(end)) return content
-  return `${content}${content ? '\n\n' : ''}${start}\n${guidanceOptions.debugger.enabled}\n${end}`
 }
 
 function region(content: string, key: GuidanceRegionKey) {
@@ -310,11 +317,10 @@ function snapshot(content: string): GuidanceSnapshot {
   for (const key of Object.keys(guidanceOptions) as GuidanceKey[]) {
     try {
       const block = region(content, key)
-      if (block && isFormerDocumentationDefault(key, block.text)) {
-        settings[key] = 'required'
-        continue
-      }
-      settings[key] = block ? Object.entries(guidanceOptions[key]).find(([, text]) => text === block.text)?.[0] ?? 'custom' : key === 'testing' || key === 'codeQuality' || documentationGuidanceKeys.some(docKey => docKey === key) ? 'required' : key === 'debugger' ? 'enabled' : key === 'commitLanguage' ? 'en' : 'inherit'
+      const preset = defaultPresets[key] ?? 'inherit'
+      settings[key] = !block || formerSettingDefaults[key]?.includes(block.text)
+        ? preset
+        : Object.entries(guidanceOptions[key]).find(([, text]) => text === block.text)?.[0] ?? 'custom'
     } catch { settings[key] = 'custom' }
   }
   let instructions = ''

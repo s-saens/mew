@@ -16,10 +16,10 @@ const block = (text: string) => `${start}\n${text}\n${end}`
 function assertMainGuidance(content: string) {
   assert.equal(content.split(gitWorkingGuidance).length - 1, 1)
   assert.doesNotMatch(content, /mew:agent-setting:branch|mew:branch-guidance|Retired automation/)
-  assert.match(content, /Use the repository’s main branch in its existing working folder/)
-  assert.match(content, /Do not create task branches or Git worktrees, or perform automatic merges/)
-  assert.match(content, /Preserve all existing staged, unstaged, and untracked work/)
-  assert.match(content, /do not push unless the user requests it/)
+  assert.match(content, /use main in its existing checkout/)
+  assert.match(content, /Create task branches or worktrees or perform automatic merges only on explicit request/)
+  assert.match(content, /Preserve staged, unstaged, and untracked work/)
+  assert.match(content, /Push only on request/)
 }
 
 test('new and empty accounts use main without creating a guidance file or configurable strategy', () => {

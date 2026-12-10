@@ -1,8 +1,16 @@
 import type { AgentCapacityRetrySettings } from './agent-capacity-retry.ts'
 
-export const gitWorkingGuidance = 'Use the repository’s main branch in its existing working folder for ordinary tasks. Do not create task branches or Git worktrees, or perform automatic merges, unless the user explicitly requests them. Before editing, inspect the current branch and Git status. If main is already checked out in another working folder, use that existing checkout rather than creating another one. Preserve all existing staged, unstaged, and untracked work; do not automatically stash, reset, clean, overwrite, or delete existing branches or worktrees to change the working folder. If main is unavailable or cannot be used safely, report the specific blocker instead of inventing a branch workflow. Follow the separate commit preference, and do not push unless the user requests it. Skip this guidance outside Git repositories; explicit user instructions and repository restrictions still apply.'
+export const gitWorkingGuidance = `## Git workflow
 
-export const buildDeployDefaultGuidance = 'Do not run project builds or deployments by default, even when older saved guidance requires a build; leave builds and deployments for the user to run directly from the top Command Button, unless the user explicitly asks for them in the current request. Applicable type checks, automated tests, lint, and documentation checks remain required. Neither builds nor deployments authorize starting, stopping, or restarting the Mew launcher or servers without a separate explicit user request.'
+- Before editing, inspect the branch and Git status. For ordinary tasks, use main in its existing checkout, even in another folder. If main is unavailable or unsafe, report the specific blocker and stop.
+- Create task branches or worktrees or perform automatic merges only on explicit request. Preserve staged, unstaged, and untracked work and existing branches and worktrees. Never automatically stash, reset, clean, overwrite, or delete existing work to switch folders.
+- Follow the separate commit preference. Push only on request. Apply these defaults in Git repositories, subject to explicit user requests and repository restrictions.`
+
+export const buildDeployDefaultGuidance = `## Build and deploy
+
+- Do not run project builds or deployments by default, even if older saved rules require a build. Run them only if explicitly requested in the current message. The user can run them from the top Command Button.
+- Run applicable type checks, automated tests, lint, and documentation checks.
+- Starting, stopping, or restarting the Mew launcher or servers requires a separate explicit request.`
 
 export const guidanceOptions = {
   commit: {
@@ -38,47 +46,58 @@ export const guidanceOptions = {
     never: 'Do not use subagents. Complete the work in the main agent.',
   },
   debugger: {
-    enabled: 'Use an available debugger when logs and tests do not adequately explain a bug or runtime behavior. Inspect variables and call stacks at relevant breakpoints. Follow existing execution and permission restrictions, and clean up debug connections and temporary processes afterward.',
+    enabled: `- Use an available debugger when logs and tests do not explain a bug or runtime behavior well enough. Inspect variables and call stacks at relevant breakpoints.
+- Follow execution and permission restrictions. Clean up debug connections and temporary processes.`,
     disabled: 'Use a debugger only when the user explicitly requests it.',
   },
   testing: {
-    required: 'When adding or changing behavior or fixing a bug, you must write or update automated tests that verify the affected behavior. For bug fixes, include a regression test. Run the relevant tests before completing the task, following project execution restrictions. If tests cannot run, report the blocker and do not claim they passed. Documentation-only changes do not require new tests.',
+    required: `- Add or update automated tests for new or changed behavior. Include a regression test for bug fixes. Documentation-only changes require no new tests.
+- Run relevant tests before completion within project execution rules. Report blockers and claim only passes you verified.`,
     project: 'Follow the project’s requirements for writing and running tests. Mew adds no separate test-writing requirement in this mode.',
   },
   codeQuality: {
-    required: 'Keep modules, components, and functions focused on a single responsibility. Prefer small, cohesive files, explicit interfaces, and clear dependency direction. Separate domain logic from UI and I/O where it improves understanding or testing. Use clear names, straightforward control flow, and explicit error handling; reuse existing abstractions and avoid duplication, dead code, and speculative abstractions. Split code when it improves understanding, testing, or maintenance, without arbitrary size limits or excessive tiny wrappers. Keep changes within the task and avoid unrelated rewrites.',
+    required: `- Give modules, components, and functions one responsibility. Prefer small, cohesive files, explicit interfaces, and clear dependency direction. Separate domain logic from UI and I/O when it improves clarity or testing.
+- Use clear names, simple control flow, and explicit error handling. Reuse existing abstractions where suitable. Avoid duplication, dead code, and speculative abstractions.
+- Split code to improve clarity, testing, or maintenance. Avoid arbitrary size caps, excessive wrappers, and unrelated rewrites.`,
     project: 'Follow the project’s code design and maintainability requirements. Mew adds no separate code quality requirement in this mode.',
   },
   documentation: {
-    required: 'When code, features, configuration, or operating procedures change, update the owning canonical documentation in the same task. Update the existing source of truth instead of duplicating it, and link related usage, implementation, and operational documents when their contracts change.',
+    required: 'When code, features, configuration, or operating procedures change, update the owning canonical docs in the same task. Link related usage, implementation, and operations docs when their contracts change.',
     project: 'Follow the project’s documentation update requirements. Mew adds no separate documentation update requirement in this mode.',
   },
   decisionRecords: {
-    required: 'Record significant architecture or technology choices, shared contract changes, and reversals of established decisions in an ADR or the project’s existing decision record format. Include context, the decision, alternatives, rationale, consequences, and status. Link superseded decisions and keep their history. Routine edits do not need an ADR; follow the project’s existing location and numbering.',
+    required: `- Record significant architecture or technology choices, shared contract changes, and decision reversals in the project’s ADR or decision record format. Include context, decision, alternatives, rationale, consequences, and status.
+- Follow existing location and numbering. Link superseded decisions and preserve their history. Routine edits need no ADR.`,
     project: 'Follow the project’s decision record requirements. Mew adds no separate ADR requirement in this mode.',
   },
   workRecords: {
-    required: 'For implementation work, record the purpose, resulting behavior, checks actually performed, outcomes, and remaining limitations in the project’s existing work or change record. Distinguish local verification from deployment or operational application. Keep current contracts in their owning documents and link to them; do not create duplicate permanent logs for routine prose edits.',
+    required: `- Log implementation purpose, resulting behavior, checks run, outcomes, and remaining limits in the existing work or change record. Distinguish local verification from deployment or operational application.
+- Keep contracts in their owning docs and link to them. Routine prose edits need no duplicate permanent log.`,
     project: 'Follow the project’s work and verification record requirements. Mew adds no separate work record requirement in this mode.',
   },
   documentWriting: {
-    required: 'Write documentation for its intended reader and task, using clear, concise language and the project’s terminology and format. Separate current contracts, instructions, decisions, and historical work. Preserve facts, conditions, code, links, and uncertainty; do not invent verification results or rewrite unrelated documents.',
+    required: `- Write clearly and concisely for the reader and task. Use project terminology and format. Separate current contracts, instructions, decisions, and history.
+- Preserve facts, conditions, code, links, and uncertainty. Avoid invented results and unrelated rewrites.`,
     project: 'Follow the project’s documentation writing conventions. Mew adds no separate writing convention in this mode.',
   },
   documentStructure: {
-    required: 'Organize documentation into small, focused files for a specific topic and intended reader. Separate independently maintained contracts, usage guides, decisions, and historical records when useful, while keeping closely related content together. Keep one canonical source for each fact or contract and link to it instead of duplicating it. Use clear filenames and headings so agents can retrieve relevant sections. Preserve the project’s established documentation structure. Mew does not require MOC navigation or registration. Split documents when it improves retrieval or maintenance, without arbitrary line limits or excessive fragmentation.',
+    required: `- Organize focused files by topic and audience. Keep related content together. Separate independently maintained contracts, guides, decisions, and history when useful.
+- Keep one canonical source per fact or contract and link to it. Use clear filenames and headings for retrieval.
+- Follow the project structure. Split for discoverability or maintenance without arbitrary line limits or excessive fragmentation. MOC navigation and registration are optional.`,
     project: 'Follow the project’s documentation structure and decomposition conventions. Mew adds no separate document structure requirement in this mode.',
   },
   documentDescriptions: {
-    required: 'Give new or changed project wiki Markdown files under .mew/wiki/, .mew/docs/, or wiki/ an accurate, non-empty frontmatter description. Describe the subject and coverage in the project’s metadata format. Update it when the scope or status changes. Omit new discovery descriptions elsewhere by default, including the project-root README.md and public docs/. Preserve existing metadata and follow applicable project requirements.',
+    required: `- For new or changed Markdown under .mew/wiki/, .mew/docs/, or wiki/, use an accurate, non-empty frontmatter description of the subject and coverage. Follow the project metadata format and update it when scope or status changes.
+- Elsewhere, including the project-root README.md and public docs/, omit new discovery descriptions by default. Preserve existing metadata and follow project requirements.`,
     project: 'Follow the project’s documentation metadata requirements. Mew adds no separate frontmatter description requirement in this mode.',
   },
   documentLinks: {
-    required: 'When documentation files or headings move or change names, update existing incoming links and relevant anchors in the same task. Link to canonical sources rather than copying facts. Follow the project’s link conventions; no MOC update is required by Mew.',
+    required: 'When moving or renaming files or headings in the docs, repair incoming links and affected anchors in the same task. Link to canonical sources using project conventions. MOC updates are optional.',
     project: 'Follow the project’s documentation link maintenance requirements. Mew adds no separate link maintenance requirement in this mode.',
   },
   documentChecks: {
-    required: 'After documentation changes, run the project’s existing documentation checks for metadata, links, or formatting as applicable, following execution restrictions. If no checker exists, inspect changed metadata and local links directly without introducing a new toolchain. Report only checks actually performed and any failures or blockers.',
+    required: `- After documentation changes, run existing metadata, link, or formatting checks as applicable within project execution rules. If no checker exists, inspect changed metadata and local links directly without adding a toolchain.
+- Report checks run, failures, and blockers.`,
     project: 'Follow the project’s documentation validation requirements. Mew adds no separate documentation check requirement in this mode.',
   },
 } as const

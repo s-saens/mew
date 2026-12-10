@@ -4,13 +4,55 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { DATA_DIR } from './dataDir.ts'
-import { AGENT_GUIDANCE_PATH, captureCommitLanguageSnapshot, ensureAgentGuidance, readAgentGuidance, readCommitLanguageGuidance, runWithCommitLanguageSnapshot } from './agent-guidance.ts'
+import { AGENT_GUIDANCE_PATH, agentGuidanceSettings, captureCommitLanguageSnapshot, ensureAgentGuidance, readAgentGuidance, readCommitLanguageGuidance, runWithCommitLanguageSnapshot } from './agent-guidance.ts'
 import { agentContextText } from './agent-context.ts'
 import { describeAgentContext } from './project-context-text.ts'
 import { defaultAgentSettings, writeProjectAgentSettings } from './project-agent-settings.ts'
 import { readExternalFile, writeExternalFile } from './fsBrowse.ts'
-import { buildDeployDefaultGuidance, documentationGuidanceKeys, guidanceOptions } from '../shared/agent-guidance.ts'
+import { buildDeployDefaultGuidance, documentationGuidanceKeys, gitWorkingGuidance, guidanceOptions } from '../shared/agent-guidance.ts'
 import { runWithAgentAccount } from './agent-account-settings.ts'
+
+test('a new account sends the bundled defaults once without copying another owner’s instructions', () => {
+  const root = fs.mkdtempSync(path.join(DATA_DIR, 'fresh-guidance-project-'))
+  fs.writeFileSync(AGENT_GUIDANCE_PATH, 'Existing installation instructions')
+  runWithAgentAccount('fresh-install@example.test', () => {
+    const context = agentContextText({ projectRoot: root, docsRoot: path.join(root, 'docs') }, root)
+    const { content, settings } = agentGuidanceSettings()
+    assert.equal(content, fs.readFileSync(new URL('./prompts/agent-guidance.txt', import.meta.url), 'utf8'))
+    assert.doesNotMatch(context, /Existing installation instructions/)
+    for (const key of [...documentationGuidanceKeys, 'testing', 'codeQuality'] as const) {
+      assert.equal(settings[key], 'required')
+      assert.equal(context.split(guidanceOptions[key].required).length - 1, 1, key)
+    }
+    for (const text of [guidanceOptions.debugger.enabled, guidanceOptions.commitLanguage.en, gitWorkingGuidance, buildDeployDefaultGuidance]) {
+      assert.equal(context.split(text).length - 1, 1)
+    }
+    assert.equal(settings.debugger, 'enabled')
+    assert.equal(settings.commitLanguage, 'en')
+  })
+  fs.unlinkSync(AGENT_GUIDANCE_PATH)
+})
+
+test('previous exact presets use compact wording while customized sections and stored revisions stay intact', () => {
+  const previousTesting = 'When adding or changing behavior or fixing a bug, you must write or update automated tests that verify the affected behavior. For bug fixes, include a regression test. Run the relevant tests before completing the task, following project execution restrictions. If tests cannot run, report the blocker and do not claim they passed. Documentation-only changes do not require new tests.'
+  const previousLinks = 'When documentation files or headings move or change names, update existing incoming links and relevant anchors in the same task. Link to canonical sources rather than copying facts. Follow the project’s link conventions; no MOC update is required by Mew.'
+  const customLinks = `${previousLinks} Add our release-note links too.`
+  const block = (key: string, text: string) => `<!-- mew:agent-setting:${key} -->\n${text}\n<!-- /mew:agent-setting:${key} -->`
+  runWithAgentAccount('previous-defaults@example.test', () => {
+    const { path: file } = agentGuidanceSettings()
+    const stored = `${block('testing', previousTesting)}\n\n${block('documentLinks', customLinks)}\n`
+    fs.writeFileSync(file, stored)
+    const state = agentGuidanceSettings()
+    assert.equal(state.settings.testing, 'required')
+    assert.equal(state.settings.documentLinks, 'custom')
+    const context = readAgentGuidance()
+    assert.ok(context.includes(block('testing', guidanceOptions.testing.required)))
+    assert.ok(!context.includes(previousTesting))
+    assert.ok(context.includes(block('documentLinks', customLinks)))
+    assert.equal(fs.readFileSync(file, 'utf8'), stored)
+    assert.equal(agentGuidanceSettings().revision, state.revision)
+  })
+})
 
 test('shared guidance survives initialization and editor changes reach every project on the next request', () => {
   const a = path.join(DATA_DIR, 'a'), b = path.join(DATA_DIR, 'b')
@@ -156,8 +198,8 @@ test('description navigation replaces only former default guidance and does not 
   fs.writeFileSync(path.join(root, 'docs/MOC.md'), '# Legacy map')
   fs.writeFileSync(path.join(root, 'docs/README.md'), '# Rules')
   const context = describeAgentContext({ projectRoot: root, docsRoot: path.join(root, 'docs') }, defaultAgentSettings(), root)
-  assert.match(context, /For the project wiki, scan document paths and frontmatter description fields/)
-  assert.match(context, /For other documentation, use paths, headings, and text search/)
+  assert.match(context, /Scan wiki paths and frontmatter descriptions/)
+  assert.match(context, /Search other docs by path, heading, or text/)
   assert.match(context, /no MOC update is required/)
   assert.match(context, /Keep my custom rules and maps unchanged/)
   assert.doesNotMatch(context, /docs\/MOC\.md/)
@@ -380,10 +422,10 @@ test('former documentation defaults narrow discovery and descriptions to the wik
       assert.equal(state.settings[key], 'required')
       assert.ok(effective.includes(block(key, guidanceOptions[key].required)))
     }
-    assert.match(effective, /For the project wiki, scan document paths and frontmatter description fields/)
-    assert.match(effective, /For other documentation, use paths, headings, and text search/)
+    assert.match(effective, /Scan wiki paths and frontmatter descriptions/)
+    assert.match(effective, /Search other docs by path, heading, or text/)
     assert.match(effective, /under \.mew\/wiki\/, \.mew\/docs\/, or wiki\//)
-    assert.match(effective, /Omit new discovery descriptions elsewhere by default/)
+    assert.match(effective, /Elsewhere, .* omit new discovery descriptions by default/)
     assert.ok(!effective.includes(oldBoot))
     assert.equal(fs.readFileSync(AGENT_GUIDANCE_PATH, 'utf8'), stored)
     assert.equal(agentGuidanceSettings().revision, state.revision)
@@ -698,8 +740,8 @@ test('the default Mew-wide guidance instructs agents not to run builds or deploy
     assert.ok(guidance.includes(buildDeployDefaultGuidance))
     assert.match(guidance, /Do not run project builds or deployments by default/)
     assert.match(guidance, /Command Button/)
-    assert.match(guidance, /type checks, automated tests, lint, and documentation checks remain required/)
-    assert.match(guidance, /starting, stopping, or restarting the Mew launcher or servers without a separate explicit user request/)
+    assert.match(guidance, /Run applicable type checks, automated tests, lint, and documentation checks/)
+    assert.match(guidance, /Starting, stopping, or restarting the Mew launcher or servers requires a separate explicit request/)
   })
 })
 
@@ -707,8 +749,9 @@ test('retired build verification blocks are omitted at read time without changin
   const { agentGuidanceSettings, updateAgentGuidance, GuidanceError } = await import('./agent-guidance.ts')
   const start = '<!-- mew:agent-setting:buildVerification -->', end = '<!-- /mew:agent-setting:buildVerification -->'
   runWithAgentAccount('retired-build-verification@example.test', () => {
+    const { path: file } = agentGuidanceSettings()
     const legacy = `# Existing instructions\n\n${start}\nBuild after every change.\n${end}\n\nKeep the project deployment policy.\n`
-    fs.writeFileSync(AGENT_GUIDANCE_PATH, legacy)
+    fs.writeFileSync(file, legacy)
     const before = agentGuidanceSettings()
     const effective = readAgentGuidance()
     assert.doesNotMatch(effective, /mew:agent-setting:buildVerification|Build after every change/)
@@ -716,12 +759,12 @@ test('retired build verification blocks are omitted at read time without changin
     assert.ok(effective.includes('Keep the project deployment policy.'))
     assert.ok(effective.includes(buildDeployDefaultGuidance))
     assert.equal(agentGuidanceSettings().revision, before.revision)
-    assert.equal(fs.readFileSync(AGENT_GUIDANCE_PATH, 'utf8'), legacy)
+    assert.equal(fs.readFileSync(file, 'utf8'), legacy)
     assert.throws(() => updateAgentGuidance({ key: 'buildVerification', value: { mode: 'required' }, revision: before.revision }), (error: unknown) => error instanceof GuidanceError && error.status === 400)
     for (const broken of [`${start}Missing end`, end, `${start}x${end}${start}y${end}`]) {
-      fs.writeFileSync(AGENT_GUIDANCE_PATH, broken)
+      fs.writeFileSync(file, broken)
       assert.throws(() => readAgentGuidance(), (error: unknown) => error instanceof GuidanceError && error.status === 409)
-      assert.equal(fs.readFileSync(AGENT_GUIDANCE_PATH, 'utf8'), broken)
+      assert.equal(fs.readFileSync(file, 'utf8'), broken)
     }
   })
 })
