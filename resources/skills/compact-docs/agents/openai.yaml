@@ -1,0 +1,4 @@
+interface:
+  display_name: "Compact docs"
+  short_description: "Compress prose docs into scannable bullets, tables, and scoped links without losing context"
+  default_prompt: "$compact-docs: Compress the requested documentation into concise bullets, tables, and scoped links while preserving all facts, conditions, and rationale."

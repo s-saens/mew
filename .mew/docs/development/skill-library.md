@@ -1,6 +1,6 @@
 ---
 title: "Managed skill library"
-description: "Defines common/project skill resolution, persistent enablement and removal, source-preserving imports, default project setup, document compression, and documentation skills, management APIs, and shared prompt/runtime application. Distinguishes native adapter controls from guidance and filesystem access."
+description: "Defines common/project skill resolution, persistent enablement and removal, source-preserving imports, default project setup, document compression, and documentation skills, management APIs, composer substring search, and shared prompt/runtime application. Distinguishes native adapter controls from guidance and filesystem access."
 created: "2026-11-05"
 updated: "2026-12-09"
 ---
