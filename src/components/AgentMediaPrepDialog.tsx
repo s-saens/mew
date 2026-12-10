@@ -15,6 +15,8 @@ import {
 } from 'iconoir-react'
 import { DialogFrame, HoverTipLayer, LoadingIndicator } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
+import { DeferredDrawingEditor } from './drawing/deferred-drawing-editor'
+import type { DrawingEditorHandle } from './drawing/DrawingEditor'
 import { useUiLocale } from '@mew/ui/i18n'
 import {
   IMAGE_SCALE_MIN,
@@ -70,6 +72,9 @@ interface MediaPrepItemState {
   file: File
   kind: PrepMediaKind
   sourceUrl: string
+  /** The unedited image the canvas draws on; sourceUrl follows the edited result. */
+  originalUrl: string
+  originalName: string
   probe: MediaProbeInfo | null
   probing: boolean
   settings: MediaPrepSettings
@@ -329,17 +334,23 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
       order: entry.order,
       file: entry.file,
       kind: entry.kind,
-      sourceUrl: URL.createObjectURL(entry.file),
+      sourceUrl: '',
+      originalUrl: URL.createObjectURL(entry.file),
+      originalName: entry.file.name,
       probe: null,
       probing: true,
       settings: initialSettingsForKind(entry.kind),
       imagePreview: null,
       imageComputing: false,
-    })))
+    }))
+    .map(item => ({ ...item, sourceUrl: item.originalUrl })))
 
   const [activeId, setActiveId] = useState<string>(() => items[0]?.id ?? '')
   const [opusSupported, setOpusSupported] = useState(true)
-  const [comparingOriginal, setComparingOriginal] = useState(false)
+  const [showCompressed, setShowCompressed] = useState(false)
+  const [canvasIds, setCanvasIds] = useState<string[]>([])
+  const editorsRef = useRef(new Map<string, DrawingEditorHandle>())
+  const editedRef = useRef(new Map<string, File>())
   const [processing, setProcessing] = useState(false)
   const [progressPercent, setProgressPercent] = useState(0)
   const [playing, setPlaying] = useState(false)
@@ -356,6 +367,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
       abortRef.current?.abort()
       for (const item of itemsRef.current) {
         URL.revokeObjectURL(item.sourceUrl)
+        URL.revokeObjectURL(item.originalUrl)
         if (item.imagePreview?.url) URL.revokeObjectURL(item.imagePreview.url)
       }
     }
@@ -394,9 +406,19 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
 
   const activeItem = items[activeIndex] ?? null
 
+  // Images open straight onto the drawing canvas. 20MB is the drawing editor's input limit.
+  const isDrawable = (item: MediaPrepItemState) => item.kind === 'image' && !!item.probe?.decodable
+    && (item.file.size <= 20 * 1024 * 1024 || canvasIds.includes(item.id))
+  const activeDrawable = !!activeItem && isDrawable(activeItem)
+
+  // Visited canvases stay mounted (hidden) so switching files keeps drawings and undo history.
+  useEffect(() => {
+    if (activeDrawable) setCanvasIds(ids => ids.includes(activeItem.id) ? ids : [...ids, activeItem.id])
+  }, [activeDrawable, activeItem?.id])
+
   // Reset playback state when switching items
   useEffect(() => {
-    setComparingOriginal(false)
+    setShowCompressed(false)
     setPlaying(false)
     if (activeItem && (activeItem.kind === 'video' || activeItem.kind === 'audio')) {
       const s = activeItem.settings as VideoPrepSettings | AudioPrepSettings
@@ -408,7 +430,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
 
   // Live image compression preview for active image (debounced for smooth sliders)
   const activeImageSettingsKey = activeItem?.kind === 'image' && !activeItem.probing
-    ? `${activeItem.id}:${activeItem.settings.preset}:${(activeItem.settings as ImagePrepSettings).scalePercent}:${(activeItem.settings as ImagePrepSettings).quality}`
+    ? `${activeItem.id}:${activeItem.sourceUrl}:${activeItem.settings.preset}:${(activeItem.settings as ImagePrepSettings).scalePercent}:${(activeItem.settings as ImagePrepSettings).quality}`
     : null
 
   useEffect(() => {
@@ -532,6 +554,8 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
     const target = items.find(item => item.id === id)
     if (target) {
       URL.revokeObjectURL(target.sourceUrl)
+      URL.revokeObjectURL(target.originalUrl)
+      editedRef.current.delete(id)
       if (target.imagePreview?.url) URL.revokeObjectURL(target.imagePreview.url)
     }
     const next = items.filter(item => item.id !== id)
@@ -579,6 +603,18 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
     }
   }
 
+  const applyDrawing = async (id: string, file: File) => {
+    editedRef.current.set(id, file)
+    const probe = await probeMediaFile(file)
+    const sourceUrl = URL.createObjectURL(file)
+    setItems(current => current.map(item => {
+      if (item.id !== id) return item
+      if (item.sourceUrl !== item.originalUrl) URL.revokeObjectURL(item.sourceUrl)
+      if (item.imagePreview?.url) URL.revokeObjectURL(item.imagePreview.url)
+      return { ...item, file, sourceUrl, probe, imagePreview: null, imageComputing: false }
+    }))
+  }
+
   const handleConfirm = async () => {
     if (processing) return
     const controller = new AbortController()
@@ -586,6 +622,11 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
     setProcessing(true)
     setProgressPercent(0)
     try {
+      // Finishes open text/strokes and exports changes the debounce has not delivered yet.
+      // Snapshot: a flush re-renders the editor, which re-registers its handle in the live map.
+      for (const editor of [...editorsRef.current.values()]) {
+        if (!await editor.flush()) { setProcessing(false); return }
+      }
       const resultsByOrder = new Map<number, File>()
       for (const nonMedia of nonMediaEntries) resultsByOrder.set(nonMedia.order, nonMedia.file)
 
@@ -599,10 +640,11 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
           setProgressPercent(Math.min(99, Math.round((base + ratio * weight) * 100)))
         }
         if (item.kind === 'image') {
-          if (item.imagePreview && !item.imageComputing) {
+          const edited = editedRef.current.get(item.id)
+          if (!edited && item.imagePreview && !item.imageComputing) {
             resultsByOrder.set(item.order, item.imagePreview.file)
           } else {
-            const processed = await processAgentImage(item.file, item.settings as ImagePrepSettings)
+            const processed = await processAgentImage(edited ?? item.file, item.settings as ImagePrepSettings)
             resultsByOrder.set(item.order, processed.file)
           }
           report(1)
@@ -646,6 +688,13 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
       return
     }
     onCancel()
+  }
+
+  // Escape, Back and backdrop clicks step out of drawing input first and never discard a drawing.
+  const handleDismiss = () => {
+    if (!processing && activeItem && editorsRef.current.get(activeItem.id)?.dismiss()) return
+    if (!processing && editedRef.current.size > 0) return
+    handleCancelOrAbort()
   }
 
   const sameKindCount = activeItem ? items.filter(item => item.kind === activeItem.kind).length : 0
@@ -725,9 +774,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
     return `${formatMediaBytes(activeItem.file.size)} → ${nextBytes}${pct}`
   })()
 
-  const imagePreviewSrc = activeItem.kind === 'image'
-    ? (comparingOriginal ? activeItem.sourceUrl : (activeItem.imagePreview?.url ?? activeItem.sourceUrl))
-    : ''
+  const compressedUrl = activeItem.kind === 'image' ? activeItem.imagePreview?.url : null
 
   const presets: { id: PresetChoice; label: string }[] = [
     { id: 'optimal', label: uiText('에이전트 최적') },
@@ -740,9 +787,9 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
     <DialogFrame
       labelledBy={titleId}
       busy={processing}
-      onClose={handleCancelOrAbort}
+      onClose={handleDismiss}
       overlayClassName="p-2 sm:p-4"
-      className="flex max-h-[94dvh] max-w-2xl flex-col text-ink"
+      className={`flex max-h-[94dvh] flex-col text-ink ${items.some(isDrawable) ? 'h-[94dvh] max-w-5xl' : 'max-w-2xl'}`}
     >
       <HoverTipLayer className="flex min-h-0 flex-1 flex-col">
         <div
@@ -771,24 +818,24 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
             )}
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            {activeItem.kind === 'image' && activeItem.imagePreview && !activeItem.imagePreview.keptOriginal && (
+            {compressedUrl && (
               <button
                 type="button"
-                onPointerDown={() => setComparingOriginal(true)}
-                onPointerUp={() => setComparingOriginal(false)}
-                onPointerLeave={() => setComparingOriginal(false)}
-                onPointerCancel={() => setComparingOriginal(false)}
-                onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') setComparingOriginal(true) }}
-                onKeyUp={() => setComparingOriginal(false)}
-                onBlur={() => setComparingOriginal(false)}
-                aria-label={uiText('원본 비교')}
-                data-tip={uiText('원본 비교')}
-                className={`flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors ${comparingOriginal
+                onPointerDown={() => setShowCompressed(true)}
+                onPointerUp={() => setShowCompressed(false)}
+                onPointerLeave={() => setShowCompressed(false)}
+                onPointerCancel={() => setShowCompressed(false)}
+                onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') setShowCompressed(true) }}
+                onKeyUp={() => setShowCompressed(false)}
+                onBlur={() => setShowCompressed(false)}
+                aria-label={uiText('압축 결과 보기')}
+                data-tip={uiText('압축 결과 보기')}
+                className={`flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors ${showCompressed
                   ? 'border-accent bg-accent text-ink-on-accent'
                   : 'border-edge-strong bg-surface-raised text-ink-secondary hover:bg-surface-hover hover:text-ink'}`}
               >
                 <Eye width={13} height={13} aria-hidden="true" />
-                <span className="hidden sm:inline">{comparingOriginal ? uiText('원본 보는 중') : uiText('원본 비교')}</span>
+                <span className="hidden sm:inline">{uiText('압축 결과 보기')}</span>
               </button>
             )}
             <button
@@ -804,8 +851,29 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
         </div>
 
         {/* Preview Stage */}
-        <div className="relative flex min-h-[144px] flex-1 flex-col items-center justify-center overflow-hidden bg-surface-deep/75 px-3 py-2.5">
-          {activeItem.probing ? (
+        <div className={`relative flex flex-1 flex-col items-center justify-center overflow-hidden bg-surface-deep/75 ${activeDrawable ? 'min-h-[260px] pb-2' : 'min-h-[144px] px-3 py-2.5'}`}>
+          {canvasIds.map(id => {
+            const item = items.find(entry => entry.id === id)
+            if (!item) return null
+            return (
+              <div key={id} data-media-prep-canvas inert={processing} hidden={id !== activeItem.id} className="relative min-h-0 w-full flex-1">
+                <DeferredDrawingEditor
+                  context="attachment"
+                  initialImage={{ src: item.originalUrl, name: item.originalName }}
+                  onClose={handleCancelOrAbort}
+                  onSave={file => applyDrawing(id, file)}
+                  onHandle={handle => { if (handle) editorsRef.current.set(id, handle); else editorsRef.current.delete(id) }}
+                />
+              </div>
+            )
+          })}
+          {activeDrawable ? (
+            showCompressed && compressedUrl && (
+              <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-surface-deep p-3">
+                <img src={compressedUrl} alt={activeItem.file.name} className="max-h-full max-w-full object-contain" />
+              </div>
+            )
+          ) : activeItem.probing ? (
             <LoadingIndicator size={20} />
           ) : !activeProbe?.decodable ? (
             <div className="flex flex-col items-center gap-1.5 text-center text-ink-secondary">
@@ -815,15 +883,10 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
           ) : activeItem.kind === 'image' ? (
             <div className="relative flex max-h-[38dvh] w-full items-center justify-center">
               <img
-                src={imagePreviewSrc}
+                src={showCompressed && compressedUrl ? compressedUrl : activeItem.sourceUrl}
                 alt={activeItem.file.name}
                 className="max-h-[38dvh] max-w-full rounded-md object-contain shadow-sm"
               />
-              {comparingOriginal && (
-                <span className="pointer-events-none absolute top-1.5 left-1.5 rounded-md bg-black/75 px-2 py-0.5 text-[11px] font-medium text-white">
-                  {uiText('원본 보는 중')}
-                </span>
-              )}
             </div>
           ) : activeItem.kind === 'video' ? (
             <div className="relative flex max-h-[36dvh] w-full items-center justify-center">
@@ -886,7 +949,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
         </div>
 
         {/* Controls Section */}
-        <div className="flex shrink-0 flex-col gap-2 overflow-y-auto border-t border-edge bg-surface px-3 py-2.5">
+        <div className="flex max-h-[32dvh] shrink-0 flex-col gap-2 overflow-y-auto border-t border-edge bg-surface px-3 py-2.5">
           {/* Trim Bar for Video and Audio */}
           {(activeItem.kind === 'video' || activeItem.kind === 'audio') && activeProbe?.decodable && activeProbe.duration > 0 && (
             <MediaTrimBar

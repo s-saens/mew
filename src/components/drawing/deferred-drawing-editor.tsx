@@ -28,8 +28,10 @@ function DrawingStatus({ onClose, failed = false }: { onClose: () => void; faile
 }
 
 export function DeferredDrawingEditor(props: ComponentProps<typeof DrawingEditor>) {
-  return <AppErrorBoundary fallback={<DrawingStatus onClose={props.onClose} failed />}>
-    <Suspense fallback={<DrawingStatus onClose={props.onClose} />}>
+  // An embedded editor must not open a second dialog while its chunk loads or fails.
+  const embedded = props.context === 'attachment'
+  return <AppErrorBoundary fallback={embedded ? <div role="alert" className="p-3 text-sm text-ink"><ErrorRecovery /></div> : <DrawingStatus onClose={props.onClose} failed />}>
+    <Suspense fallback={embedded ? <LoadingIndicator /> : <DrawingStatus onClose={props.onClose} />}>
       <LazyDrawingEditor {...props} />
     </Suspense>
   </AppErrorBoundary>

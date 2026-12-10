@@ -71,7 +71,16 @@ const DrawingObjectsLayer = memo(function DrawingObjectsLayer({ objects }: { obj
   return <>{objects.map(object => <DrawingObjectView key={object.id} object={object} />)}</>
 })
 
-export function DrawingEditor({ onClose, onSave, context: destination = 'agent', projectRoot: requestedRoot, initialImage }: { onClose: () => void; onSave: (file: File) => Promise<void>; context?: 'agent' | 'document'; projectRoot?: string; initialImage?: { src: string; name: string } }) {
+export interface DrawingEditorHandle {
+  /** Finishes in-progress input and hands any unexported change to onSave. False when the export failed. */
+  flush: () => Promise<boolean>
+  /** Cancels one level of in-progress input. False when there was nothing to cancel. */
+  dismiss: () => boolean
+}
+
+/** context="attachment" renders only the canvas and tools, inside the caller's dialog, and exports on every change. */
+export function DrawingEditor({ onClose, onSave, context: destination = 'agent', projectRoot: requestedRoot, initialImage, onHandle }: { onClose: () => void; onSave: (file: File) => Promise<void>; context?: 'agent' | 'document' | 'attachment'; projectRoot?: string; initialImage?: { src: string; name: string }; onHandle?: (handle: DrawingEditorHandle | null) => void }) {
+  const embedded = destination === 'attachment'
   const { drawingStorage } = useWorkspaceApi()
   const { getDrawingScope, loadDrawing, saveDrawing } = drawingStorage
   useUiLocale()
@@ -81,13 +90,13 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
   const docRef = useRef(doc); docRef.current = doc
   const [selected, setSelected] = useState<string[]>([])
   const selectedRef = useRef(selected); selectedRef.current = selected
-  const [tool, setTool] = useState<Tool>('select')
+  const [tool, setTool] = useState<Tool>(embedded ? 'freehand' : 'select')
   const [, setView] = useState<DrawingViewport>({ x: 0, y: 0, zoom: 1 })
   const viewRef = useRef<DrawingViewport>({ x: 0, y: 0, zoom: 1 })
   const view = viewRef.current
   const [paint, setPaint] = useState<PaintTarget | null>(null)
   const [paintCustom, setPaintCustom] = useState(false)
-  const [defaults, setDefaults] = useState(() => ({ fill: 'none', stroke: getComputedStyle(document.documentElement).getPropertyValue('--color-ink').trim() || '#1f2937', strokeWidth: 2 }))
+  const [defaults, setDefaults] = useState(() => ({ fill: 'none', stroke: embedded ? '#ef4444' : getComputedStyle(document.documentElement).getPropertyValue('--color-ink').trim() || '#1f2937', strokeWidth: 2 }))
   const [context, setContext] = useState<Point | null>(null)
   const [panel, setPanel] = useState<'grid' | 'history' | 'shortcuts' | null>(null)
   const [marquee, setMarquee] = useState<Bounds | null>(null)
@@ -169,16 +178,17 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     if (!sameDocument(docRef.current, savedDocRef.current) || penRef.current) setConfirmClose(true)
     else onClose()
   }
-  useOverlayDismiss(() => {
-    if (busy) return
+  const dismiss = () => {
     settleGesture(false)
-    if (textId) { finishText(); return }
-    if (penRef.current) { setPen(null); return }
-    if (paint) { setPaint(null); return }
-    if (panel) { setPanel(null); return }
-    if (selected.length) { setSelected([]); return }
-    requestClose()
-  })
+    if (textId) { finishText(); return true }
+    if (penRef.current) { setPen(null); return true }
+    if (paint) { setPaint(null); return true }
+    if (panel) { setPanel(null); return true }
+    if (selected.length) { setSelected([]); return true }
+    return false
+  }
+  // An embedded editor leaves Escape/Back to the owning dialog, which calls dismiss() first.
+  useOverlayDismiss(!embedded && (() => { if (!busy && !dismiss()) requestClose() }))
 
   useEffect(() => {
     if (!initialImage) return
@@ -190,6 +200,8 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
       initialized.current = true
       const baseline = history.current.reset(next)
       preview(baseline); savedDocRef.current = baseline
+      // Photo pixels, not screen pixels: keep annotations legible on large images.
+      if (embedded) setDefaults(current => ({ ...current, strokeWidth: Math.max(4, Math.round(Math.max(image.width, image.height) / 300)) }))
       const stage = stageRef.current!
       stageRectRef.current = stage.getBoundingClientRect()
       commitView(fitViewportForRect(stage.clientWidth, stage.clientHeight, { x: -image.width / 2, y: -image.height / 2, width: image.width, height: image.height }, 1))
@@ -200,7 +212,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
   }, [initialImage?.src, loadAttempt, commitView])
 
   useEffect(() => {
-    if (destination === 'document') return
+    if (destination !== 'agent') return
     let active = true
     const pending = getDrawingScope(requestedRoot); scopePromise.current = pending
     void pending.then(result => {
@@ -250,7 +262,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
       window.removeEventListener('resize', invalidateRect)
       window.removeEventListener('scroll', invalidateRect, true)
     }
-  }, [initialImage])
+  }, [initialImage?.src])
 
   const zoomAt = useCallback((zoom: number, point?: Point) => {
     const current = viewRef.current
@@ -462,7 +474,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     }
     if (tool === 'text') {
       const at = snapped(start, event.altKey, snapTargets())
-      const object = createObject('text', { x: at.x, y: at.y, width: 200, height: 32, fill: defaults.fill === 'none' ? defaults.stroke : defaults.fill, stroke: 'none', fontFamily: 'Arial' })
+      const object = createObject('text', { x: at.x, y: at.y, width: 200, height: 32, fill: defaults.fill === 'none' ? defaults.stroke : defaults.fill, stroke: 'none', fontFamily: 'Arial', ...(embedded && docRef.current.canvas ? { fontSize: Math.max(24, Math.round(Math.max(docRef.current.canvas.width, docRef.current.canvas.height) / 30)) } : {}) })
       preview({ ...base, objects: [...base.objects, object] }); startText(object); return
     }
     if (tool !== 'select') {
@@ -778,7 +790,39 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     } catch (err) { setError(uiText('이미지를 추가하지 못했습니다.') + ' ' + (err instanceof Error ? err.message : '')) }
   }
 
+  const exporting = useRef(Promise.resolve(true))
+  function flush(finalize: boolean) {
+    if (finalize) { settleGesture(true); finishText(); if (penRef.current) finishPen() }
+    return exporting.current = exporting.current.then(async () => {
+      const source = docRef.current
+      if (!source.objects.length || sameDocument(source, savedDocRef.current)) return true
+      try {
+        const textObjects = source.objects.filter(object => object.type === 'text')
+        await Promise.all(textObjects.map(object => loadDrawingFont(object.fontFamily ?? 'Arial', object.text)))
+        const current = textObjects.length ? { ...source, objects: source.objects.map(measureText) } : source
+        const fontCss = textObjects.length ? await embeddedDrawingFontCss(textObjects) : ''
+        const blob = await rasterizeDocument(current, { padding: 24, fontCss, scale: 1, resolveImage: getCachedBitmap })
+        await onSave(new File([blob], `${name || uiText('그림')}.png`, { type: 'image/png' }))
+        savedDocRef.current = source
+        return true
+      } catch (err) { setError(err instanceof Error ? err.message : uiText('그림을 저장하지 못했습니다. 다시 시도해 주세요.')); return false }
+    })
+  }
+  useEffect(() => {
+    if (!embedded || !imageLoaded) return
+    let timer = window.setTimeout(function emit() {
+      if (gesture.current) timer = window.setTimeout(emit, 300)
+      else void flush(false)
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [doc, imageLoaded])
+  useEffect(() => {
+    onHandle?.({ flush: () => flush(true), dismiss })
+    return () => onHandle?.(null)
+  })
+
   async function save() {
+    if (embedded) { await flush(true); return }
     if (busyRef.current || imageLoading || !imageLoaded) return
     settleGesture(true)
     finishText(); if (penRef.current) finishPen()
@@ -906,8 +950,8 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     return { left, top }
   })() : null
 
-  return <DialogFrame labelledBy={titleId} onClose={requestClose} busy={busy} className="drawing-dialog">
-    <HoverTipLayer className="drawing-editor" >
+  const Layer = embedded ? 'div' : HoverTipLayer
+  const editor = <Layer className={embedded ? 'drawing-editor drawing-embedded' : 'drawing-editor'}>
       <div className="drawing-editor-content" onKeyDown={keyboard} onPaste={event => {
         if (editable(event.target) || busy) return
         const files = [...event.clipboardData.files].filter(file => file.type.startsWith('image/'))
@@ -915,7 +959,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
         else if (pasteString(event.clipboardData.getData('text/plain'))) event.preventDefault()
         else if (copiedObjects.length && !event.clipboardData.getData('text/plain')) { event.preventDefault(); duplicate(copiedObjects) }
       }}>
-        <header className="drawing-header">
+        {!embedded && <header className="drawing-header">
           <div className="drawing-heading"><DesignNib aria-hidden="true" /><h2 id={titleId}>{uiText('그림판')}</h2></div>
           <input className="drawing-name" aria-label={uiText('그림 이름')} placeholder={uiText('제목 없는 그림')} value={name} onChange={event => setName(event.target.value)} maxLength={120} disabled={busy} />
           <div className="drawing-header-actions">
@@ -927,7 +971,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
             </button>
             {iconButton(uiText('닫기'), <Xmark />, requestClose)}
           </div>
-        </header>
+        </header>}
         {error && !(!imageLoading && !imageLoaded) && <div className="drawing-error" role="alert"><span>{error}</span><button type="button" aria-label={uiText('오류 닫기')} onClick={() => setError('')}><Xmark /></button></div>}
         <div ref={stageRef} className="drawing-stage" inert={busy || imageLoading || !imageLoaded} data-tool={tool} data-panning={panning || undefined} data-canvas-resize={canvasResizing || undefined} onDragOver={event => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy' } }} onDrop={event => { event.preventDefault(); void insertImages([...event.dataTransfer.files], worldAt(pointOf(event, true))) }}>
           {doc.grid.visible && <div ref={gridLayerRef} className="drawing-grid-layer" aria-hidden="true" style={{ backgroundSize: `${gridStepPx}px ${gridStepPx}px`, backgroundPosition: `${view.x}px ${view.y}px` }} />}
@@ -1102,7 +1146,10 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
           <ActionMenuItem icon={<Trash />} danger disabled={!selected.length} hint="Delete" onClick={remove}>{uiText('삭제')}</ActionMenuItem>
         </ActionMenu>}
       </div>
-    </HoverTipLayer>
+  </Layer>
+  if (embedded) return editor
+  return <DialogFrame labelledBy={titleId} onClose={requestClose} busy={busy} className="drawing-dialog">
+    {editor}
     {confirmClose && <DialogFrame labelledBy={`${titleId}-discard`} onClose={() => setConfirmClose(false)} className="max-w-sm">
       <div className="drawing-discard"><h3 id={`${titleId}-discard`}>{uiText('저장하지 않은 그림을 닫을까요?')}</h3><div><button type="button" onClick={() => setConfirmClose(false)}>{uiText('계속 편집')}</button><button type="button" onClick={onClose}>{uiText('닫기')}</button></div></div>
     </DialogFrame>}

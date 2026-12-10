@@ -45,7 +45,7 @@ export function getCachedBitmap(src: string): ImageBitmap | undefined {
 }
 
 export async function loadDrawingImage(src: string, signal?: AbortSignal): Promise<DrawingObject> {
-  const response = await mewFetch(src, { signal })
+  const response = await (src.startsWith('blob:') ? fetch(src, { signal }) : mewFetch(src, { signal }))
   if (!response.ok) throw new Error(uiText('이미지를 추가하지 못했습니다.'))
   const blob = await response.blob()
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
