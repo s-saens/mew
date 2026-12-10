@@ -8,14 +8,14 @@ import {createRoot} from ${JSON.stringify(import.meta.resolve('react-dom/client'
 import {ProjectCatalogPanel} from ${JSON.stringify(new URL('./project-catalog-panel.tsx', import.meta.url).pathname)};
 import {I18nProvider} from ${JSON.stringify(new URL('../i18n.tsx', import.meta.url).pathname)};
 window.IS_REACT_ACT_ENVIRONMENT=true;
-const root=createRoot(document.getElementById('root'));
+let root;
 let finishFull, finishSnapshot, fullSignal;
 window.opened=[];
 window.fetch=(input,init)=>new Promise(resolve=>{
   const deliver=projects=>resolve(new Response(JSON.stringify({projects}),{headers:{'Content-Type':'application/json'}}));
   if(String(input).includes('snapshot=1')) finishSnapshot=deliver; else { finishFull=deliver; fullSignal=init.signal; }
 });
-window.fixture={mount:()=>act(async()=>root.render(<I18nProvider><ProjectCatalogPanel selection paths={[]} onOpen={path=>window.opened.push(path)}/></I18nProvider>)),
+window.fixture={mount:()=>act(async()=>(root=createRoot(document.getElementById('root'))).render(<I18nProvider><ProjectCatalogPanel selection paths={[]} onOpen={path=>window.opened.push(path)}/></I18nProvider>)),
   snapshot:projects=>act(async()=>finishSnapshot(projects)), full:projects=>act(async()=>finishFull(projects)),
   select:()=>act(async()=>document.querySelector(".mew-project-catalog-open").click()),
   canceled:()=>fullSignal.aborted, opened:()=>window.opened, close:()=>act(async()=>root.unmount())};`
@@ -70,4 +70,51 @@ test('selecting a saved project cancels discovery and opens it immediately', asy
     assert.equal(fixture.canceled(), true)
     assert.deepEqual(Array.from(fixture.opened()), ['/saved'])
   } finally { await fixture.close(); win.happyDOM.abort() }
+})
+
+test('reopening the selector shows the last catalog before any response arrives', async () => {
+  const win = new Window({ url: 'https://catalog.test', console, settings: { disableErrorCapturing: true } })
+  class TestMessageChannel {
+    port1: { onmessage: (() => void) | null } = { onmessage: null }
+    port2 = { postMessage: () => setTimeout(() => this.port1.onmessage?.(), 0) }
+  }
+  Object.assign(win, { MessageChannel: TestMessageChannel })
+  win.document.body.innerHTML = '<div id="root"></div>'
+  win.eval(chunk.code)
+  const fixture = (win as unknown as { fixture: { mount(): Promise<void>; full(value: unknown): Promise<void>; close(): Promise<void> } }).fixture
+  try {
+    await fixture.mount()
+    assert.ok(win.document.querySelector('[role="status"]'), 'the first open waits for saved rows')
+    await fixture.full([project('saved'), project('discovered')])
+    await fixture.close()
+    await fixture.mount()
+    assert.ok(win.document.querySelector('[data-catalog-project="/discovered"]'), 'cached rows render on reopen')
+    assert.equal(win.document.querySelector('[role="status"]'), null, 'no loading indicator while revalidating')
+    await fixture.full([project('saved')])
+    assert.equal(win.document.querySelector('[data-catalog-project="/discovered"]'), null, 'revalidation replaces cached rows')
+  } finally { await fixture.close(); win.happyDOM.abort() }
+})
+
+test('a new page shows stored rows only for the same access identity and stores fresh results', async () => {
+  for (const identity of ['owner-v1', 'member-v2']) {
+    const win = new Window({ url: 'https://catalog.test', console, settings: { disableErrorCapturing: true } })
+    class TestMessageChannel {
+      port1: { onmessage: (() => void) | null } = { onmessage: null }
+      port2 = { postMessage: () => setTimeout(() => this.port1.onmessage?.(), 0) }
+    }
+    Object.assign(win, { MessageChannel: TestMessageChannel })
+    win.localStorage.setItem('mew:access-version', identity)
+    win.localStorage.setItem('mew:project-catalog', JSON.stringify({ identity: 'owner-v1', projects: [project('stored')] }))
+    win.document.body.innerHTML = '<div id="root"></div>'
+    win.eval(chunk.code)
+    const fixture = (win as unknown as { fixture: { mount(): Promise<void>; full(value: unknown): Promise<void>; close(): Promise<void> } }).fixture
+    try {
+      await fixture.mount()
+      const stored = win.document.querySelector('[data-catalog-project="/stored"]')
+      if (identity === 'owner-v1') assert.ok(stored, 'stored rows render before any response')
+      else assert.equal(stored, null, 'another identity never sees stored rows')
+      await fixture.full([project('fresh')])
+      assert.deepEqual(JSON.parse(win.localStorage.getItem('mew:project-catalog')!), { identity, projects: [project('fresh')] })
+    } finally { await fixture.close(); win.happyDOM.abort() }
+  }
 })

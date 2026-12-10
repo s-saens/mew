@@ -51,7 +51,7 @@ export default function AppBootstrap({ initialAuth }: { initialAuth?: AuthStatus
     setContentIdentity(status.email)
     const permissionVersion = JSON.stringify([status.email, status.role, status.accessRevision, status.capabilities])
     try {
-      if (scopedBrowserStorage().getItem('mew:access-version') !== permissionVersion) clearFileContentCache()
+      if (scopedBrowserStorage().getItem('mew:access-version') !== permissionVersion) { clearFileContentCache(); scopedBrowserStorage().removeItem('mew:project-catalog') }
       scopedBrowserStorage().setItem('mew:access-version', permissionVersion)
     } catch { clearFileContentCache() }
     setAuth(status)

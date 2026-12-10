@@ -7,6 +7,7 @@ import { useI18n } from '../i18n'
 import { projectHierarchy } from '../utils/project-hierarchy'
 import { ProjectIcon } from './ProjectIcon'
 import { projectAddCopy } from './project-add-copy'
+import { cachedProjectCatalog, loadProjectCatalogSnapshot, nextProjectCatalogVersion, rememberProjectCatalog } from './project-catalog-cache'
 
 export function ProjectCatalogPanel({ paths, onOpen, onProjectsChanged, beforeMutation, onBusyChange, selection = false, onFavoritesChange, activePath, onContextMenu, renderActions, deletedProject }: {
   paths: string[]
@@ -23,7 +24,7 @@ export function ProjectCatalogPanel({ paths, onOpen, onProjectsChanged, beforeMu
 }) {
   const { fetchProjectRegistry, addMyProject } = useWorkspaceApi()
   const { t, locale } = useI18n()
-  const [projects, setProjects] = useState<RegisteredProject[] | null>(null)
+  const [projects, setProjects] = useState<RegisteredProject[] | null>(() => cachedProjectCatalog(fetchProjectRegistry))
   const [search, setSearch] = useState('')
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [otherOrder, setOtherOrder] = useState<string[]>([])
@@ -36,6 +37,7 @@ export function ProjectCatalogPanel({ paths, onOpen, onProjectsChanged, beforeMu
   const [imported, setImported] = useState(() => new Set<string>())
   const content = useRef<HTMLDivElement>(null)
   const alive = useRef(true)
+  const firstLoad = useRef(true)
   const pathsKey = paths.join('\0')
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   useEffect(() => {
@@ -52,12 +54,18 @@ export function ProjectCatalogPanel({ paths, onOpen, onProjectsChanged, beforeMu
     setLoading(true)
     setError(null)
     let complete = false
-    // Show the registered catalog while the full discovery runs. A late snapshot
-    // must never replace a completed discovery response.
-    void fetchProjectRegistry(controller.signal, true).then(result => {
-      if (!controller.signal.aborted && !complete) setProjects(result.projects)
+    // Cached rows are already visible; show the saved catalog while the full discovery
+    // runs. A late snapshot must never replace a completed discovery response.
+    void loadProjectCatalogSnapshot(fetchProjectRegistry, !firstLoad.current).then(rows => {
+      if (!controller.signal.aborted && !complete) setProjects(rows)
     }).catch(() => {})
-    fetchProjectRegistry(controller.signal).then(result => { complete = true; if (!controller.signal.aborted) setProjects(result.projects) }).catch((err: unknown) => {
+    firstLoad.current = false
+    const version = nextProjectCatalogVersion()
+    fetchProjectRegistry(controller.signal).then(result => {
+      complete = true
+      const rows = rememberProjectCatalog(fetchProjectRegistry, version, result.projects, true)
+      if (!controller.signal.aborted) setProjects(rows)
+    }).catch((err: unknown) => {
       if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err))
     }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => { controller.abort(); if (discoveryRequest.current === controller) discoveryRequest.current = null }

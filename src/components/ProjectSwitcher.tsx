@@ -8,6 +8,7 @@ import { ProjectIcon } from './ProjectIcon'
 import { CommandButtonMenu } from './CommandButtonMenu'
 import { PanelCloseButton } from './panel-close-button'
 import { DeferredProjectCatalogPanel as ProjectCatalogPanel } from './deferred-project-catalog'
+import { cachedProjectCatalog, loadProjectCatalogSnapshot, prepareProjectCatalog } from './project-catalog-cache'
 import { projectPanelCopy } from './project-panel-copy'
 import { projectDeleteCopy } from './project-delete-copy'
 import { ProjectDeleteDialog } from './project-delete-dialog'
@@ -15,6 +16,7 @@ import { ProjectSelectionFrame } from './project-selection-frame'
 import { WORKSPACE_PROJECT } from '../utils/active-project'
 import { projectHierarchy, type ProjectHierarchyRow } from '../utils/project-hierarchy'
 import { useWorkspaceDesktop, useWorkspaceView } from '../workspace/workspace-view-context'
+import { useWorkspaceApi } from '../api/workspace-api-context'
 
 const IconPicker = lazy(() => import('./IconPicker').then(module => ({ default: module.IconPicker })))
 
@@ -60,6 +62,7 @@ export function ProjectSwitcher({ paths, activePath, pendingPath, fallbackLabel,
   const active = view?.active ?? true
   const sidebarEnabled = !view?.compact && sidebarRequested
   const { t, locale } = useI18n()
+  const { fetchProjectRegistry } = useWorkspaceApi()
   const copy = projectPanelCopy(locale)
   const deleteCopy = projectDeleteCopy(locale)
   const [catalogBusy, setCatalogBusy] = useState(false)
@@ -87,6 +90,18 @@ export function ProjectSwitcher({ paths, activePath, pendingPath, fallbackLabel,
     for (const path of paths) counts.set(labelOf(path), (counts.get(labelOf(path)) ?? 0) + 1)
     return counts
   }, [paths])
+
+  // Opening intent (hover, focus, press) starts the selector code and saved rows before the click lands.
+  function prepareCatalog() {
+    if (canOpen) prepareProjectCatalog(fetchProjectRegistry)
+  }
+
+  // Saved rows only (no code download) once the workspace settles, so even the first open shows projects at once.
+  useEffect(() => {
+    if (!canOpen || !active) return
+    const timer = setTimeout(() => { if (!cachedProjectCatalog(fetchProjectRegistry)) void loadProjectCatalogSnapshot(fetchProjectRegistry).catch(() => {}) }, 2000)
+    return () => clearTimeout(timer)
+  }, [canOpen, active, fetchProjectRegistry])
 
   function closeMenu() {
     if (!active || catalogBusy) return
@@ -287,6 +302,7 @@ export function ProjectSwitcher({ paths, activePath, pendingPath, fallbackLabel,
         aria-controls={sidebarEnabled && showingSidebar ? panelId : mobile && menu ? panelId : undefined}
         title={activePath ?? label} className="flex h-full min-w-0 select-none items-center gap-1.5 px-2.5 text-xs text-ink hover:bg-surface-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
         style={{ WebkitTouchCallout: 'none' }}
+        onPointerEnter={prepareCatalog} onFocus={prepareCatalog}
         onClick={() => { if (Date.now() >= suppressClickUntil.current) openMenu() }}
         onContextMenu={event => { if (canChangeIcon && activePath) { event.preventDefault(); openContextMenu(activePath, event.clientX, event.clientY) } }}
         onKeyDown={event => {
@@ -296,6 +312,7 @@ export function ProjectSwitcher({ paths, activePath, pendingPath, fallbackLabel,
         }}
         onPointerDown={event => {
           cancelHold()
+          prepareCatalog()
           if (!canChangeIcon || !activePath || event.pointerType === 'mouse' || !event.isPrimary) return
           const path = activePath
           hold.current = { x: event.clientX, y: event.clientY, timer: setTimeout(() => {
