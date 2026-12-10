@@ -29,7 +29,7 @@ test('the tap reports from the adapter consumer start without altering the messa
   const sent: unknown[] = []
   class Agent {
     client = { extNotification: async (method: string, params: unknown) => { sent.push({ method, params }) } }
-    ensureConsumer(session: { consumer?: Promise<void>; query: { next: () => Promise<IteratorResult<unknown>> } }) {
+    ensureConsumer(session: { consumer?: Promise<void>; query: { next: () => Promise<IteratorResult<unknown>> } }, _sessionId: string) {
       session.consumer ??= (async () => { for (let next = await session.query.next(); !next.done; next = await session.query.next()); })()
     }
   }
