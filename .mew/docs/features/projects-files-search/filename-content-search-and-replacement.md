@@ -4,11 +4,11 @@ parent: "mew-projects"
 title: "Filename and Content Search and Replacement"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-03"
+updated: "2026-12-10"
 status_hash: "79a1e8766564a2bf356422b60d751638dcc7b3a1ae78f96ce4deb3c240d57085"
 files: ["src/components/FileTree.tsx", "src/components/explorer-search-preview.tsx", "src/utils/explorer-search.ts", "src/components/SearchPanel.tsx", "server/fileNameSearch.ts", "server/search.ts", "server/search-pattern.ts", "server/searchCatalog.ts"]
 commits: []
-description: "Explorer search with a borderless 36px header, keyboard-aware focus on desktop and touch devices, literal filename and path matching, wildcards and RE2 regular expressions, Documents/Files scopes, hierarchical results, previews, and replacement limits. Covers FTS v2 project-scoped queries, candidate extraction, Unicode supplementation, source verification, instrumentation, and removed RAG functionality."
+description: "Explorer search with a borderless 36px header, keyboard-aware focus on desktop and touch devices, literal filename and path matching, wildcards and RE2 regular expressions, Documents/Files scopes, hierarchical results, previews, and replacement limits. Covers ranked-match-only visibility and access checks for filename search, FTS v2 project-scoped queries, candidate extraction, Unicode supplementation, source verification, instrumentation, and removed RAG functionality."
 상위파일:
   - "MOC.md"
   - "_projects-files-search.md"
@@ -85,6 +85,10 @@ of selected paths, `allowedFiles` means the total number of paths that passed sc
 FTS candidates were used. `files` may contain the path count before applying the scanner's 4,000 file limit. Do not include
 search terms, file paths, accounts, or content in log fields. Browser transfer and rendering time are not included.
 
+### Filename search cost
+
+Filename search scores every catalog path in memory first, then sorts the matches. Tree visibility and per-file access checks resolve paths on disk, so they run only on ranked matches, in order, until 50 results pass. Visibility checks name and hidden-list rules before resolving the canonical path. Accounts without file exceptions (`unrestrictedFiles`) skip per-file access checks in both filename and content search. Returned files are still checked against the current canonical target on every request. In a 23k-file workspace, warm queries dropped from about 2.9 s to 5–50 ms; the removed costs were per-file `realpath` calls in visibility, access, and a per-file project-root lookup.
+
 When the search box is empty, retain the existing explorer and per-folder lazy loading. During search, create and display only the necessary ancestors of returned paths, without additional queries for the full tree or the body text of matching files. Do not provide a separate sorting toolbar.
 
 When expanding Documents or regular folders, restore remembered expansion states for internal folders if available; otherwise, start with all internal folders collapsed. Expand subprojects the same way to browse their files; only the separate arrow switches the active project. On initial
@@ -105,6 +109,8 @@ Display results in the file view under their actual parent folders, and results 
 
 <!-- mew:validation:start -->
 ## Verification
+
+- 2026-12-10: Filename search warm queries on this repository (about 23k catalog files) measured about 2.9 s before and 5–50 ms after, for owner and member visibility, in an isolated in-process benchmark. Passed filename search, catalog, catalog-visibility, tree, search, search API, index, and access-policy tests, including a new regression that access is checked only for ranked matches until the page fills. `search-panel-ui.test.ts` failed with a locator timeout; it mocks the API and bundles the working-tree `src/`, which had concurrent unrelated edits. Lint passed on changed files; `tsc` reported errors only in an unrelated test file. No build or server restart was performed.
 
 - 2026-10-24: Passed 58 integrated regression tests covering search, catalog, file reading, access control, and platform behavior; skipped 2 Windows-only tests on Linux. Verified wildcard JSON/SSE result parity, dirty-file supplementation, index disabling, short Unicode searches, case-conversion differences, actual v1→v2 rebuilding, project intersection, and exclusion of scope metadata from body searches. Passed TypeScript and full lint checks (existing warnings). Recorded reproduction commands, measurement intervals, and production areas not measured in [isolated performance measurements](../../research/search-catalog-performance.md). No app build or server restart was performed.
 

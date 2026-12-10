@@ -269,11 +269,23 @@ async function catalogTextPaths(project: string): Promise<string[]> {
   return flattenTextFiles(await listCatalogFiles(project))
 }
 
+/** Per-file access resolves paths on disk; accounts without file exceptions skip it for whole-project searches. */
+function searchViewAccess(req: express.Request): (project: string, relPath: string) => boolean {
+  const auth = authOf(req)
+  const unrestricted = new Map<string, boolean>()
+  return (project, relPath) => {
+    let open = unrestricted.get(project)
+    if (open === undefined) unrestricted.set(project, open = unrestrictedFiles(auth, project))
+    return open || fileAccess(auth, project, relPath).view
+  }
+}
+
 async function scopedSearchFiles(req: express.Request): Promise<ScopedSearchFiles[]> {
   const project = projectOf(req)
+  const canView = searchViewAccess(req)
   if (project !== WORKSPACE_PROJECT) {
     const all = await catalogTextPaths(project)
-    const allowed = all.filter((relPath) => fileAccess(authOf(req), project, relPath).view)
+    const allowed = all.filter((relPath) => canView(project, relPath))
     return [{ project, all, allowed, owner: null }]
   }
 
@@ -286,13 +298,13 @@ async function scopedSearchFiles(req: express.Request): Promise<ScopedSearchFile
   const subprojects = root.entries.filter((node) => node.type === 'dir' && node.project)
   const selectedSubs = subprojects.filter((node) => requested.has(`subproject:${node.path}`))
   const workspaceAllowed = workspaceAll.filter((relPath) => {
-    if (!fileAccess(authOf(req), WORKSPACE_PROJECT, relPath).view) return false
+    if (!canView(WORKSPACE_PROJECT, relPath)) return false
     if (requested.size === 0 || requested.has('root')) return true
     return selectedSubs.some((node) => relPath.startsWith(`${node.path}/`))
   })
   const includeDocs = requested.size === 0 || requested.has('docs')
   const docsAllowed = includeDocs
-    ? docsAll.filter((relPath) => fileAccess(authOf(req), DEFAULT_PROJECT, relPath).view)
+    ? docsAll.filter((relPath) => canView(DEFAULT_PROJECT, relPath))
     : []
   return [
     {
@@ -1721,7 +1733,7 @@ export function createApiApp() {
         regex: req.query.regex === '1',
         scopes: String(req.query.scopes ?? '').split(',').filter(Boolean),
         showAll: seesEveryFile(authOf(req).role),
-        allowed: (project, relPath) => fileAccess(authOf(req), project, relPath).view,
+        allowed: searchViewAccess(req),
       }))
     } catch (err) {
       if (err instanceof SyntaxError) {

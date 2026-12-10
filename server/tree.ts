@@ -289,8 +289,7 @@ export function createPathVisibility(
     if (!(error instanceof UnknownProjectError)) return () => false
   }
   const f = filtersFor(project, opts)
-  return (relPath, type) => {
-    try { resolve?.(relPath) } catch { return false }
+  const namesVisible = (relPath: string, type?: 'file' | 'dir') => {
     const segments = relPath.split('/').filter((s) => s.length > 0)
     if (segments.length === 0) return false
     let downloadOnly = false
@@ -300,6 +299,12 @@ export function createPathVisibility(
       if (i === segments.length - 1 && type !== 'dir') return fileVisible(name, f, downloadOnly)
       if (DOWNLOAD_ONLY_DIRS.has(name)) downloadOnly = true
     }
+    return true
+  }
+  // Name rules are pure string checks; only resolve (one realpath) paths those rules already allow.
+  return (relPath, type) => {
+    if (!namesVisible(relPath, type)) return false
+    try { resolve?.(relPath) } catch { return false }
     return true
   }
 }

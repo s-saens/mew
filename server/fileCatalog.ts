@@ -163,6 +163,19 @@ export async function listCatalogChildren(
   }))
 }
 
+/**
+ * Unfiltered catalog files plus the visibility check. Visibility resolves each path on disk, so callers that
+ * only return a few matches check just those instead of the whole project.
+ */
+export async function catalogFilesWithVisibility(project: string, opts: TreeOptions = {}): Promise<{
+  files: readonly TreeNode[]
+  isVisible: (relPath: string) => boolean
+}> {
+  const snapshot = await readyFileCatalog(project)
+  const visible = createPathVisibility(project, opts)
+  return { files: snapshot.files, isVisible: relPath => visible(relPath, 'file') }
+}
+
 export async function listCatalogFiles(project: string, opts: TreeOptions = {}): Promise<TreeNode[]> {
   const snapshot = await readyFileCatalog(project)
   return visible(snapshot.files, project, opts)

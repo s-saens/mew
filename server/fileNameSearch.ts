@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { DEFAULT_PROJECT, projectRoot, WORKSPACE_PROJECT } from './paths.ts'
-import { fileCatalogStatus, listCatalogChildren, listCatalogFiles } from './fileCatalog.ts'
+import { catalogFilesWithVisibility, fileCatalogStatus, listCatalogChildren } from './fileCatalog.ts'
 import { measureSync } from './perfMarks.ts'
 import { compileSearchPattern } from './search-pattern.ts'
 
@@ -91,14 +91,17 @@ export async function searchFileNames(query: string, opts: FileNameSearchOptions
 }> {
   const requested = new Set(opts.scopes)
   const all = requested.size === 0
-  const [workspaceFiles, docsFiles, workspaceRoot] = await Promise.all([
-    listCatalogFiles(WORKSPACE_PROJECT, { showAll: opts.showAll }),
-    all || requested.has('docs') ? listCatalogFiles(DEFAULT_PROJECT, { showAll: opts.showAll }) : Promise.resolve([]),
+  const includeDocs = all || requested.has('docs')
+  const [workspace, docs, workspaceRoot] = await Promise.all([
+    catalogFilesWithVisibility(WORKSPACE_PROJECT, { showAll: opts.showAll }),
+    includeDocs ? catalogFilesWithVisibility(DEFAULT_PROJECT, { showAll: opts.showAll }) : null,
     listCatalogChildren(WORKSPACE_PROJECT, '', { showAll: opts.showAll }),
   ])
+  const visible = (item: FileNameSearchResult) => (item.project === WORKSPACE_PROJECT ? workspace : docs)?.isVisible(item.path) === true
   const subprojects = workspaceRoot.entries.filter((node) => node.type === 'dir' && node.project)
+  const rootScope = { id: 'root', label: path.basename(projectRoot(WORKSPACE_PROJECT)), icon: 'i:folder' }
   const candidates: FileNameSearchResult[] = []
-  for (const file of workspaceFiles) {
+  for (const file of workspace.files) {
     const subproject = subprojects.find((node) => file.path.startsWith(`${node.path}/`))
     if (!all && !requested.has('root') && (!subproject || !requested.has(`subproject:${subproject.path}`))) continue
     candidates.push({
@@ -106,25 +109,31 @@ export async function searchFileNames(query: string, opts: FileNameSearchOptions
       project: WORKSPACE_PROJECT,
       scope: subproject
         ? { id: `subproject:${subproject.path}`, label: subproject.name, icon: 'i:folder' }
-        : { id: 'root', label: path.basename(projectRoot(WORKSPACE_PROJECT)), icon: 'i:folder' },
+        : rootScope,
     })
   }
-  if (all || requested.has('docs')) {
-    for (const file of docsFiles) {
+  if (docs) {
+    for (const file of docs.files) {
       candidates.push({ path: file.path, project: DEFAULT_PROJECT, scope: { id: 'docs', label: 'Documents', icon: 'i:notes' } })
     }
   }
   const score = fileNameScorer(query, opts.caseSensitive, opts.regex)
-  const ranked = measureSync('filename.rank', { candidates: candidates.length }, () => candidates
-    .filter(item => !opts.allowed || opts.allowed(item.project, item.path))
-    .map((item) => ({
-      item,
-      score: score(item.path),
-    }))
-    .filter((row): row is { item: FileNameSearchResult; score: number } => row.score !== null)
-    .sort((a, b) => a.score - b.score || a.item.path.localeCompare(b.item.path) || a.item.project.localeCompare(b.item.project))
-    .slice(0, 50)
-    .map((row) => row.item))
+  const ranked = measureSync('filename.rank', { candidates: candidates.length }, () => {
+    const sorted = candidates
+      .map((item) => ({
+        item,
+        score: score(item.path),
+      }))
+      .filter((row): row is { item: FileNameSearchResult; score: number } => row.score !== null)
+      .sort((a, b) => a.score - b.score || a.item.path.localeCompare(b.item.path) || a.item.project.localeCompare(b.item.project))
+    // Visibility and access checks resolve paths on disk, so only check ranked matches until the page is full.
+    const page: FileNameSearchResult[] = []
+    for (const { item } of sorted) {
+      if (page.length === 50) break
+      if (visible(item) && (!opts.allowed || opts.allowed(item.project, item.path))) page.push(item)
+    }
+    return page
+  })
   const workspaceStatus = fileCatalogStatus(WORKSPACE_PROJECT)
   const docsStatus = fileCatalogStatus(DEFAULT_PROJECT)
   const state = workspaceStatus.state === 'stale' || docsStatus.state === 'stale'

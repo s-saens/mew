@@ -128,3 +128,26 @@ test('파일명 root 범위는 Documents 중복을 상한 전에 제외하고 �
     fs.rmSync(root, { recursive: true, force: true })
   }
 })
+
+test('filename search checks access only for ranked matches until the result page is full', async () => {
+  const original = WORKSPACE_ROOT
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mew-filename-access-')))
+  setWorkspaceRoot(root)
+  try {
+    for (let index = 0; index < 200; index++) fs.writeFileSync(path.join(root, `other-${index}.txt`), '')
+    for (let index = 0; index < 70; index++) fs.writeFileSync(path.join(root, `hit-${String(index).padStart(2, '0')}.md`), '')
+    const checked: string[] = []
+    const result = await searchFileNames('hit-', {
+      caseSensitive: false, showAll: true, scopes: ['root'],
+      allowed: (_project, relPath) => { checked.push(relPath); return relPath !== 'hit-00.md' },
+    })
+    assert.equal(result.results.length, 50)
+    assert.equal(result.results[0].path, 'hit-01.md', 'denied matches stay out of the page')
+    assert.equal(checked.length, 51, 'access is not checked for non-matches or after the page is full')
+    assert.ok(checked.every(relPath => relPath.startsWith('hit-')))
+  } finally {
+    resetFileCatalogs()
+    setWorkspaceRoot(original)
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
