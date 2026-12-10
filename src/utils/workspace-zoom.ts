@@ -1,6 +1,10 @@
 export const WORKSPACE_ZOOM_KEY = 'mew:workspace-zoom'
 export const ZOOM_LEVELS = [50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200] as const
 
+export function workspaceZoomRatio(): number {
+  return parseFloat(getComputedStyle(document.documentElement).zoom) || 1
+}
+
 export function loadWorkspaceZoom(): number {
   try {
     const value = Number(localStorage.getItem(WORKSPACE_ZOOM_KEY))

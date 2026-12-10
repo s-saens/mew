@@ -26,6 +26,7 @@ import { AgentMediaPrepDialog } from './AgentMediaPrepDialog'
 import { prepMediaKind } from '../utils/agent-media-compress'
 import { scopedBrowserStorage } from '@mew/ui/browser-storage-scope'
 import { workspaceViewportBottom } from '../utils/workspace-viewport'
+import { workspaceZoomRatio } from '../utils/workspace-zoom'
 import { isMewTransportSuspended } from '../utils/remote-transport.ts'
 import { agentRecoveryDelay } from '../utils/recovery-policy'
 import { AgentConnectionWatch } from '../utils/agent-connection-watch.ts'
@@ -212,10 +213,10 @@ function initialAgentInputHeight() {
   try {
     const saved = Number(scopedBrowserStorage().getItem(AGENT_INPUT_HEIGHT_KEY))
     if (Number.isFinite(saved) && saved > 0) {
-      return Math.min(agentInputMaxHeight(window.innerHeight), saved)
+      return saved
     }
   } catch { /* localStorage를 쓸 수 없어도 기본 높이로 연다 */ }
-  return Math.min(agentInputMaxHeight(window.innerHeight), DEFAULT_AGENT_INPUT_HEIGHT)
+  return DEFAULT_AGENT_INPUT_HEIGHT
 }
 
 function ResizableQueueTextarea({
@@ -2616,11 +2617,12 @@ function AgentSessionView({
     const measure = () => {
       const style = getComputedStyle(composer)
       const contentStyle = getComputedStyle(settings.parentElement!)
-      const actionInset = Math.ceil(actions.getBoundingClientRect().height) + 4
+      const zoom = workspaceZoomRatio()
+      const actionInset = Math.ceil(actions.getBoundingClientRect().height / zoom) + 4
       editor.style.setProperty('--agent-composer-bottom-inset', `${actionInset}px`)
       const gap = parseFloat(contentStyle.rowGap) || 0
-      const contentHeight = settings.getBoundingClientRect().height
-        + gap + (reply ? reply.getBoundingClientRect().height : 0)
+      const contentHeight = (settings.getBoundingClientRect().height + (reply?.getBoundingClientRect().height ?? 0)) / zoom
+        + gap
         + (parseFloat(getComputedStyle(editor).minHeight) || 0)
         + actionInset
       const height = Math.ceil(contentHeight + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
@@ -2656,11 +2658,12 @@ function AgentSessionView({
     if (!active) return
     let frame = 0
     const measure = () => {
+      const zoom = workspaceZoomRatio()
       const bounds = sessionRef.current?.getBoundingClientRect()
-      const panelHeight = Math.round(bounds?.height || window.innerHeight)
+      const panelHeight = (bounds?.height || window.innerHeight) / zoom
       const visibleBottom = workspaceViewportBottom()
       const bottomGuard = desktop ? 0 : MOBILE_AGENT_INPUT_BOTTOM_GUARD_PX
-      const viewportOverlap = bounds ? Math.max(0, bounds.bottom - visibleBottom) : 0
+      const viewportOverlap = bounds ? Math.max(0, bounds.bottom - visibleBottom) / zoom : 0
       // 평상시에는 p-2만 남겨 네 방향 여백을 같게 한다. 안전 간격은 소프트 키보드가
       // 실제로 패널 아래를 덮을 때만 더한다.
       const coveredBottom = viewportOverlap > 0 ? viewportOverlap + bottomGuard : 0
@@ -2670,7 +2673,7 @@ function AgentSessionView({
       // 입력칸 앞의 실제 고정 영역을 잰다. 도구줄뿐 아니라 대기·예약 메시지가 생겨도
       // 그 높이를 입력칸 최대치에서 빼므로 composer가 panel 아래로 밀려나지 않는다.
       const fixedContentHeight = bounds && scrollBounds && composerBounds
-        ? Math.max(0, composerBounds.top - bounds.top - scrollBounds.height)
+        ? Math.max(0, composerBounds.top - bounds.top - scrollBounds.height) / zoom
         : 32
       const maxInputHeight = agentInputMaxHeight(panelHeight, bottomInset, fixedContentHeight, minInputHeight)
       setViewportMetrics((current) => current.maxInputHeight === maxInputHeight && current.bottomInset === bottomInset
@@ -2686,6 +2689,7 @@ function AgentSessionView({
     if (scrollRef.current) observer?.observe(scrollRef.current)
     if (composerRef.current) observer?.observe(composerRef.current)
     window.addEventListener('resize', scheduleMeasure)
+    window.addEventListener('mew:workspace-zoom', scheduleMeasure)
     window.visualViewport?.addEventListener('resize', scheduleMeasure)
     window.visualViewport?.addEventListener('scroll', scheduleMeasure)
     measure()
@@ -2693,6 +2697,7 @@ function AgentSessionView({
       window.cancelAnimationFrame(frame)
       observer?.disconnect()
       window.removeEventListener('resize', scheduleMeasure)
+      window.removeEventListener('mew:workspace-zoom', scheduleMeasure)
       window.visualViewport?.removeEventListener('resize', scheduleMeasure)
       window.visualViewport?.removeEventListener('scroll', scheduleMeasure)
     }
@@ -2705,11 +2710,9 @@ function AgentSessionView({
     inputResizeCleanupRef.current?.()
 
     const pointerId = e.pointerId
-    const startY = e.clientY
-    // 조절 대상은 textarea만이 아니라 버튼까지 포함하는 composer 컨테이너다.
-    // textarea는 그 안쪽 높이를 항상 전부 채운다.
-    const startHeight = e.currentTarget.parentElement?.getBoundingClientRect().height
-      ?? inputHeight
+    const zoom = workspaceZoomRatio()
+    const startY = e.clientY / zoom
+    const startHeight = visibleInputHeight
     const previousCursor = document.body.style.cursor
     const previousUserSelect = document.body.style.userSelect
     document.body.style.cursor = 'row-resize'
@@ -2717,7 +2720,8 @@ function AgentSessionView({
 
     const onMove = (event: PointerEvent) => {
       if (event.pointerId !== pointerId) return
-      setInputHeight(resizedHeightFromTop(startHeight, startY, event.clientY, minInputHeight, maxInputHeight))
+      const height = resizedHeightFromTop(startHeight, startY, event.clientY / zoom, minInputHeight, maxInputHeight)
+      setInputHeight(height === startHeight ? inputHeight : height)
     }
     const cleanup = () => {
       window.removeEventListener('pointermove', onMove)
@@ -2734,14 +2738,15 @@ function AgentSessionView({
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onEnd)
     window.addEventListener('pointercancel', onEnd)
-  }, [inputHeight, maxInputHeight, minInputHeight])
+  }, [inputHeight, visibleInputHeight, maxInputHeight, minInputHeight])
 
   const resizeInputWithKeyboard = useCallback((e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
     e.preventDefault()
     const delta = e.key === 'ArrowUp' ? 12 : -12
-    setInputHeight((height) => Math.min(maxInputHeight, Math.max(minInputHeight, height + delta)))
-  }, [maxInputHeight, minInputHeight])
+    const height = Math.min(maxInputHeight, Math.max(minInputHeight, visibleInputHeight + delta))
+    if (height !== visibleInputHeight) setInputHeight(height)
+  }, [visibleInputHeight, maxInputHeight, minInputHeight])
 
   /** 첫·마지막 시각적 줄에서만 터미널처럼 이전·다음 전송을 순회한다. */
   const navigateAgentHistory = useCallback((direction: 'up' | 'down'): boolean => {

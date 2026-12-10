@@ -4,7 +4,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { build } from 'rolldown'
 import { compile } from '@tailwindcss/node'
-import type { Locator } from 'playwright-core'
+import type { Locator, Page } from 'playwright-core'
 import { connectTestBrowser } from './test-browser.ts'
 import type { AgentAttachmentInput } from '../shared/agent-attachment.ts'
 import type { AgentCommandRecord } from '../shared/agent-command.ts'
@@ -20,7 +20,29 @@ async function composerValue(input: Locator): Promise<string> {
   }).join('\n'))
 }
 
-test('CLI composer, code block execution, live-to-saved popup, keyboard focus and reload on desktop/mobile', { timeout: 45_000 }, async () => {
+test('CLI composer, code block execution, live-to-saved popup, keyboard focus and reload on desktop/mobile', { timeout: 45_000 }, () => runComposerFixture())
+
+test('agent composer grows upward when dragged at 50% workspace zoom', { timeout: 15_000 }, () =>
+  runComposerFixture(async (page, composer) => {
+    const resizeHandle = composer.getByRole('separator', { name: '입력창 높이 조절' })
+    await resizeHandle.waitFor()
+    await page.evaluate(`(() => {
+      document.documentElement.style.zoom = '50%'
+      window.dispatchEvent(new Event('mew:workspace-zoom'))
+    })()`)
+    const before = (await composer.boundingBox())!
+    const handle = (await resizeHandle.boundingBox())!
+    const x = handle.x + handle.width / 2
+    const y = handle.y + handle.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x, y - 20)
+    await page.mouse.up()
+    const after = (await composer.boundingBox())!
+    assert.ok(Math.abs(after.height - before.height - 20) < 1, `drag at 50% zoom should grow by 20 screen pixels: ${before.height} → ${after.height}`)
+  }))
+
+async function runComposerFixture(checkResize?: (page: Page, composer: Locator) => Promise<void>) {
   const source = `
 import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
@@ -81,7 +103,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     + await fs.readFile(`${root}/packages/ui/src/loading-indicator.css`, 'utf8')
   const browser = await connectTestBrowser()
   try {
-    for (const width of [1100, 390]) {
+    for (const width of checkResize ? [1100] : [1100, 390]) {
       const page = await browser.newPage({ viewport: { width, height: 844 }, locale: 'ko-KR' })
       page.setDefaultTimeout(6000)
       const errors: string[] = []
@@ -153,6 +175,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(documentReads, 0, 'Documents is loaded on demand')
       assert.equal(await draft.getAttribute('contenteditable'), 'true', 'mobile keyboards receive a rich editing host')
       const composer = page.locator('[data-keep-keyboard]')
+      if (checkResize) {
+        await checkResize(page, composer)
+        assert.deepEqual(errors, [])
+        await page.close()
+        continue
+      }
       await draft.pressSequentially('! ')
       await page.getByRole('button', { name: '명령 실행', exact: true }).waitFor()
       assert.equal(await toggle.getAttribute('aria-pressed'), 'true')
@@ -901,4 +929,4 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.close()
     }
   } finally { await browser.close() }
-})
+}

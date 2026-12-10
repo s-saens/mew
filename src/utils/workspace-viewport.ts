@@ -1,4 +1,5 @@
 import { fullscreenKeyboardOverlay, getVirtualKeyboard, viewportZoomRatio, virtualKeyboardViewportBottom } from '@mew/ui/virtual-keyboard'
+import { workspaceZoomRatio } from './workspace-zoom'
 
 /** Zoom changes CSS pixel coverage, while the fixed dock stays in the layout viewport. */
 export function workspaceViewportBottom() {
@@ -6,7 +7,7 @@ export function workspaceViewportBottom() {
   // The overflow-hidden root is a separate clipping boundary during fullscreen
   // keyboard transitions, even while the viewport APIs still report older sizes.
   const root = document.documentElement
-  const rootZoom = parseFloat(getComputedStyle(root).zoom) || 1
+  const rootZoom = workspaceZoomRatio()
   const layoutHeight = rootZoom === 1 ? root.clientHeight || window.innerHeight : window.innerHeight
   // On the document root, clientHeight reports the layout viewport rather than
   // the rendered box. Fullscreen can clip that box before any viewport shrinks.
@@ -33,7 +34,7 @@ export function observeWorkspaceViewport() {
       const overlay = fullscreenKeyboardOverlay() ? true : previousOverlay
       if (keyboard.overlaysContent !== overlay) keyboard.overlaysContent = overlay
     }
-    const rootZoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1
+    const rootZoom = workspaceZoomRatio()
     style.setProperty('--app-height', `${workspaceViewportBottom() / rootZoom}px`)
   }
   const schedule = () => {
