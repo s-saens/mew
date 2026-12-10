@@ -376,6 +376,7 @@ export const uiMessages = {
   "diff 열기": ["Open diff", "打开差异", "差分を開く"],
   "변경 파일 작업": ["Changed file actions", "变更文件操作", "変更ファイルの操作"],
   "압축 결과 보기": ["Show compressed result", "查看压缩结果", "圧縮結果を表示"],
+  "탐색기에서 보기": ["Show in explorer", "在资源管理器中显示", "エクスプローラーで表示"],
   "커밋 대상에 포함": ["Include in commit", "包含在提交中", "コミット対象に含める"],
   "커밋 대상에서 제외": ["Exclude from commit", "从提交中排除", "コミット対象から除外"],
   "취소 (Discard)": ["Discard", "放弃更改", "変更を破棄"],

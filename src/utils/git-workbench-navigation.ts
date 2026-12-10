@@ -8,6 +8,9 @@ export type GitWorkbenchView =
 
 export type GitWorkbenchTab = 'graph' | 'changes'
 
+/** The list shown when the Git panel opens, switches repositories, or returns from a detail view. */
+export const DEFAULT_GIT_WORKBENCH_VIEW: GitWorkbenchView = { kind: 'changes' }
+
 export interface GitWorkbenchNavigation {
   view: GitWorkbenchView
   onChange: (view: GitWorkbenchView) => void

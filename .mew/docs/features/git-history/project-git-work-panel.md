@@ -8,7 +8,7 @@ updated: "2026-12-02"
 status_hash: "ad2d450aae96362a9d082f3989ccd04643632b17559700c16044ef32ca54d690"
 files: ["src/components/GitWorkbench.tsx", "src/components/git-workbench-tabs.tsx", "src/components/git-commit-composer.tsx", "src/utils/git-graph.ts", "src/utils/git-graph-branches.ts", "src/components/git-diff-editor.tsx", "src/components/git-changes-menu.tsx", "src/utils/git-diff-tabs.ts", "src/components/git-branch-picker.tsx", "src/components/git-panel.tsx", "src/components/github-account.tsx", "server/github-auth.ts", "server/github-auth-routes.ts", "src/components/git-ai-commit-dialog.tsx", "server/gitWorkbench.ts", "server/git-ai-commit.ts", "server/git-commit-analysis.ts", "server/git-commit-packets.ts", "server/git-diff-codec.ts", "server/git-change-intent.ts", "server/git-change-intent-cli.ts", "server/git-ai-commit-runner.ts", "server/git-ai-commit-routes.ts"]
 commits: []
-description: "The current project's Commit history and Current changes tabs, search layout, commit controls, detail and diff navigation, branch and worktree operations, and Pull/Push. Covers the selection-dependent Discard button, selected-file commits, and AI work-unit analysis, review, and JSON recovery."
+description: "The current project's Commit history and Current changes tabs, search layout, commit controls, detail, diff, and explorer navigation, branch and worktree operations, and Pull/Push. Covers the selection-dependent Discard button, selected-file commits, and AI work-unit analysis, review, and JSON recovery."
 상위파일:
   - "MOC.md"
   - "_git-history.md"
@@ -26,8 +26,9 @@ description: "The current project's Commit history and Current changes tabs, sea
 
 - The default shortcut for opening/closing the Git panel is `Ctrl/Cmd+G`. User reassigned combinations in shortcut settings are preserved.
 
+- Right-click a changed file and choose **Show in explorer** to reveal the clicked file in the project file tree.
 - Provides a commit graph, changed files, diffs, and commits of the checked files' working-tree contents.
-- The Git panel opens on **Commit history** by default. Use **Current changes** to select files and write a commit. Switching tabs preserves each list’s search and scroll position, the checked files, and the draft.
+- The Git panel opens on **Current changes** by default, so uncommitted work is visible first. Switch to **Commit history** to browse commits. The same default applies when switching repositories and when returning from a detail view. Switching tabs preserves each list’s search and scroll position, the checked files, and the draft.
 - Hovering over graph lines or dots shows the associated actual branch names in the shared tooltip; clicking or pressing Enter/Space switches branches. If multiple branches overlap, a menu opens to select by name. Selecting the current branch performs no additional Git operations; tags, deleted branches, and lines without an associated ref have no switch action. Clicking a commit title retains the existing detail view.
 - The log retains its current HEAD scope and passes the full ref, name, type, and hash of local and remote branches pointing to the same hash for each commit through `branches`. `repositoryBranches` also includes ref hashes. The graph associates names along first-parent paths and uses the corresponding parent paths for merge lines, preventing column reuse or search from incorrectly associating another branch. Switching uses the existing branch API; for a branch in another worktree, it switches only the working root of the same project. On failure, the error, current branch, and uncommitted changes are preserved.
 
@@ -53,7 +54,7 @@ The two tabs split the available panel width equally. In Commit history, the sea
 
 - Double-clicking a changed file, clicking its right chevron, or pressing Enter on its file button opens the diff in a **read-only tab in the editor panel**. The Git panel's list, search, selection, draft, and scroll position are preserved. Reopening the same repository, file, and diff source activates the same tab in the current editor pane, distinct from regular file tabs and diffs from other commits. File diffs in past commit details also appear in editor tabs.
 - The diff header displays the filename in small text, and its document icon opens the current file in a separate editor tab. The open button is disabled for deleted files.
-- Opening a diff on mobile brings the editor to the front. Browser Back dismisses any open popup first, then restores the Current changes tab or commit detail that opened the diff. The Back button in commit details returns to Commit history, including after switching away from Git and reopening it.
+- Opening a diff on mobile brings the editor to the front. Browser Back dismisses any open popup first, then restores the Current changes tab or commit detail that opened the diff. The Back button in commit details returns to the default list (Current changes), including after switching away from Git and reopening it.
 - On the initial load, only uncommitted changed files whose current contents match the save record for the current IP are selected by default.
 - Show Discard Selected Changes as a red trash icon to the right of search when at least one file is checked. Disable it during Git operations. The confirmation lists target files and warns that new files will be deleted and the action cannot be undone. After confirmation, restore selected staged and unstaged changes to HEAD and delete selected new files. Preserve unselected changes and the commit draft.
 #### Commit and branch actions
@@ -101,7 +102,7 @@ The two tabs split the available panel width equally. In Commit history, the sea
 
 - `src/utils/git-graph.ts` maintains active columns by parent hash. New branches start in empty columns without shifting other branches' columns or colors. Draw lines above the current commit only when an actual preceding connection exists, and draw each passing line only once across the entire row. At merges, connect to the existing parent column and reuse vacated columns. During search, display only dots as before.
 
-- App registers the current Git screen for each root project with `useWorkspacePanelDismissals`. Each tab and commit detail has a distinct screen key so mobile browser Back can restore the view that opened a diff. The detail Back button supplies Commit history as its parent screen.
+- App registers the current Git screen for each root project with `useWorkspacePanelDismissals`. Each tab and commit detail has a distinct screen key so mobile browser Back can restore the view that opened a diff. The detail Back button supplies the default list (Current changes) as its parent screen.
 
 - Apply colors by status letter in the shared changed-file list in `GitWorkbench.tsx`. Existing theme-specific semantic color tokens preserve type distinctions regardless of light or dark theme or the user's accent color.
 

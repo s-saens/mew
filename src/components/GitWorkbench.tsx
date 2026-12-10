@@ -12,7 +12,7 @@ import { graphBranchTargets, type GraphBranchTargets } from '../utils/git-graph-
 
 import { filterGitChanges } from '../utils/git-change-filter'
 import { filterGitHistory } from '../utils/git-history-filter'
-import type { GitWorkbenchNavigation, GitWorkbenchTab, GitWorkbenchView } from '../utils/git-workbench-navigation'
+import { DEFAULT_GIT_WORKBENCH_VIEW, type GitWorkbenchNavigation, type GitWorkbenchTab, type GitWorkbenchView } from '../utils/git-workbench-navigation'
 import type { GitDiffTarget } from '../utils/git-diff-tabs'
 import { GitCommitComposer } from './git-commit-composer'
 import { GitWorkbenchTabs } from './git-workbench-tabs'
@@ -214,12 +214,13 @@ function BackIcon() {
   return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
 }
 
-export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpenDiff, onOpenWorktree, onPrepareBranchChange, workspacePath, branchHost, actionsHost, visible = true, navigation }: {
+export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpenDiff, onRevealFile, onOpenWorktree, onPrepareBranchChange, workspacePath, branchHost, actionsHost, visible = true, navigation }: {
   project: string
   repositoryPath: string
   onNotice: (message: string) => void
   onBack?: () => void
   onOpenDiff?: (target: GitDiffTarget) => void
+  onRevealFile?: (project: string, path: string) => void
   onOpenWorktree?: (path: string) => Promise<void>
   onPrepareBranchChange?: () => Promise<() => void>
   workspacePath?: string
@@ -238,7 +239,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
   const [info, setInfo] = useState<GitRepositoryInfo | null>(null)
   const [commits, setCommits] = useState<GitLogEntry[]>([])
   const [workingTree, setWorkingTree] = useState<GitWorkingTreeDetail>({ files: [] })
-  const [localView, setLocalView] = useState<GitWorkbenchView>({ kind: 'graph' })
+  const [localView, setLocalView] = useState<GitWorkbenchView>(DEFAULT_GIT_WORKBENCH_VIEW)
   const view = navigation?.view ?? localView
   const setView = navigation?.onChange ?? setLocalView
   const isListView = view.kind === 'graph' || view.kind === 'changes'
@@ -268,7 +269,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set())
   const [highlightedFiles, setHighlightedFiles] = useState<Set<string>>(new Set())
   const highlightAnchor = useRef<string | null>(null)
-  const [changesMenu, setChangesMenu] = useState<{ files: string[]; x: number; y: number } | null>(null)
+  const [changesMenu, setChangesMenu] = useState<{ files: string[]; path: string; x: number; y: number } | null>(null)
   const closeChangesMenu = useCallback(() => setChangesMenu(null), [])
   const [historyQuery, setHistoryQuery] = useState('')
   const historySearchRef = useRef<HTMLInputElement>(null)
@@ -299,7 +300,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
       const nextInfo = await fetchGitRepository(repositoryPath, project)
       if (version !== refreshVersion.current) return
       setInfo(nextInfo)
-      if (!nextInfo.repository) { setCommits([]); setWorkingTree({ files: [] }); setView({ kind: 'graph' }); return }
+      if (!nextInfo.repository) { setCommits([]); setWorkingTree({ files: [] }); setView(DEFAULT_GIT_WORKBENCH_VIEW); return }
       const [log, nextWorkingTree] = await Promise.all([
         fetchGitLog(repositoryPath, project),
         fetchGitWorkingTree(repositoryPath, project),
@@ -329,7 +330,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
   }, [project, repositoryPath])
 
   useEffect(() => {
-    setView({ kind: 'graph' })
+    setView(DEFAULT_GIT_WORKBENCH_VIEW)
     setInfo(null)
     setCommits([])
     setWorkingTree({ files: [] })
@@ -395,7 +396,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
 
   const goBack = () => {
     setError(null)
-    if (!navigation?.back()) setView({ kind: 'graph' })
+    if (!navigation?.back()) setView(DEFAULT_GIT_WORKBENCH_VIEW)
   }
 
   const highlightFile = (path: string, event: ReactMouseEvent) => {
@@ -420,7 +421,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
     if (busy) return
     const files = highlightedFiles.has(path) ? workingTree.files.filter(file => highlightedFiles.has(file.path)).map(file => file.path) : [path]
     if (!highlightedFiles.has(path)) { setHighlightedFiles(new Set(files)); highlightAnchor.current = path }
-    setChangesMenu({ files, x, y })
+    setChangesMenu({ files, path, x, y })
   }
 
   const commit = async () => {
@@ -513,7 +514,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
         await onOpenWorktree(result.worktreePath)
         return
       }
-      if (!isListView) setView({ kind: 'graph' })
+      if (!isListView) setView(DEFAULT_GIT_WORKBENCH_VIEW)
       await refresh()
     } finally {
       release?.()
@@ -547,7 +548,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
       })
       if (!current()) return
       setRemoteFeedback({ action, progress: null, complete: true })
-      if (!isListView) setView({ kind: 'graph' })
+      if (!isListView) setView(DEFAULT_GIT_WORKBENCH_VIEW)
       await refresh()
     } catch (err) {
       if (!current()) return
@@ -737,6 +738,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
       )}
 
       {changesMenu && <GitChangesMenu x={changesMenu.x} y={changesMenu.y} onClose={closeChangesMenu}
+        onReveal={onRevealFile ? () => { onRevealFile(project, [repositoryPath, changesMenu.path].filter(Boolean).join('/')); setChangesMenu(null) } : undefined}
         onInclude={() => { setSelectedFiles(current => new Set([...current, ...changesMenu.files])); setChangesMenu(null) }}
         onExclude={() => { setSelectedFiles(current => new Set([...current].filter(path => !changesMenu.files.includes(path)))); setChangesMenu(null) }}
         onDiscard={() => { void discard(changesMenu.files) }} />}

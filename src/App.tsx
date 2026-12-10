@@ -98,7 +98,7 @@ import { IconPackProvider } from './components/icon-pack-context'
 import { externalTabPath, isExternalTabPath } from './utils/externalFiles'
 import { loadSidebarState, saveSidebarState } from './utils/sidebarState'
 import { gitDiffTabPath, gitDiffTarget } from './utils/git-diff-tabs'
-import { gitWorkbenchScreenKey, type GitWorkbenchView } from './utils/git-workbench-navigation'
+import { DEFAULT_GIT_WORKBENCH_VIEW, gitWorkbenchScreenKey, type GitWorkbenchView } from './utils/git-workbench-navigation'
 import type { GitPanelState } from './utils/git-panel-state'
 import { normalizeDirectoryChildren, normalizeTreeCenterAnchor } from './utils/treePersistence'
 import { observeWorkspaceViewport } from './utils/workspace-viewport'
@@ -1131,8 +1131,8 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   }
   const saveDockLayout = useCallback((dock: DockState) => setWorkspaceUi((previous) => ({ ...previous, dock })), [])
   const saveGitPanelState = useCallback((git: GitPanelState) => setWorkspaceUi((previous) => ({ ...previous, git })), [])
-  const [gitScreen, setGitScreen] = useState<{ scope: string | null; view: GitWorkbenchView }>({ scope: rootProjectPath, view: { kind: 'graph' } })
-  const gitView = useMemo<GitWorkbenchView>(() => gitScreen.scope === rootProjectPath ? gitScreen.view : { kind: 'graph' }, [gitScreen, rootProjectPath])
+  const [gitScreen, setGitScreen] = useState<{ scope: string | null; view: GitWorkbenchView }>({ scope: rootProjectPath, view: DEFAULT_GIT_WORKBENCH_VIEW })
+  const gitView = useMemo<GitWorkbenchView>(() => gitScreen.scope === rootProjectPath ? gitScreen.view : DEFAULT_GIT_WORKBENCH_VIEW, [gitScreen, rootProjectPath])
   const changeGitView = useCallback((view: GitWorkbenchView) => setGitScreen({ scope: rootProjectPath, view }), [rootProjectPath])
 
   // 경로별로 지금 몇 개의 세션이 이 문서를 "포커스"하고 있는지 (열어만 둔 탭은 안 셈)
@@ -2174,14 +2174,20 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
             view: gitView,
             onChange: changeGitView,
             back: () => {
-              const list: GitWorkbenchView = { kind: 'graph' }
+              const list: GitWorkbenchView = DEFAULT_GIT_WORKBENCH_VIEW
               return navigateWorkspaceBack({
                 panel: 'git',
                 screen: { key: gitWorkbenchScreenKey(list), restore: () => changeGitView(list) },
               })
             },
           }}
-          onNotice={showToast} onOpenDiff={target => {
+          onNotice={showToast} onRevealFile={(project, path) => {
+            setPendingSidebarReveal({ root: rootProjectPath, project, path, selectType: 'file' })
+            setSidebarView('files')
+            setDocsExpanded(project === DEFAULT_PROJECT)
+            openWorkspacePanel('sidebar')
+            setRevealSignal(n => n + 1)
+          }} onOpenDiff={target => {
             openFile(gitDiffTabPath(target), { preview: false, forceNewTab: true })
             showMobileEditor()
             dockRef.current?.restore()

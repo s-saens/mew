@@ -66,7 +66,7 @@ function Fixture(){
         registerHandle={noop} registerElement={noop} registerTabBar={noop} onFocus={noop} onActivate={editor.setActivePath} onPin={editor.pinTab} onCloseTab={editor.closeTab} onReorder={editor.reorderTabs} onSetViewMode={editor.setTabViewMode} onChangeContent={editor.updateTabContent}
         onOpenLink={noop} onOpenHistory={noop} onSetTocOpen={noop} onOpenSidebar={noop} onTabDragMove={noop} onTabDrop={noop}
         onOpenDiffFile={(project,path)=>{window.openedFile={project,path};editor.setActivePath(null);setForeground(null)}} /> : <><div className="h-9 shrink-0 border-b border-edge px-3 text-xs">README.md</div><textarea aria-label="편집기" className="h-full w-full bg-surface-deep p-3" defaultValue="문서 편집 중"/></>}</DockPanel>
-      <GitPanel visible={open} initialState={git} workspacePath={workspacePath} onChange={saveGit} onOpenWorktree={async path=>{window.openedWorktree=path}} navigation={{view:screen,onChange:setScreen,back:backToGitList}} onOpenDiff={target=>{window.openedDiff=target;editor.openFile(gitDiffTabPath(target),{preview:false,forceNewTab:true});setForeground(null)}} onNotice={message=>window.notices.push(message)} onClose={dismiss} onPanelFocus={()=>setForeground('git')} nextTabSignal={next} previousTabSignal={previous} closeTabSignal={close}/>
+      <GitPanel visible={open} initialState={git} workspacePath={workspacePath} onChange={saveGit} onRevealFile={(project,path)=>{window.revealedFile={project,path}}} onOpenWorktree={async path=>{window.openedWorktree=path}} navigation={{view:screen,onChange:setScreen,back:backToGitList}} onOpenDiff={target=>{window.openedDiff=target;editor.openFile(gitDiffTabPath(target),{preview:false,forceNewTab:true});setForeground(null)}} onNotice={message=>window.notices.push(message)} onClose={dismiss} onPanelFocus={()=>setForeground('git')} nextTabSignal={next} previousTabSignal={previous} closeTabSignal={close}/>
     </DockWorkspace>
   </div>
 }
@@ -420,6 +420,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     const changesMenu = page.getByRole('menu', { name: '변경 파일 작업' })
     await changesMenu.waitFor()
     await screenshot('desktop-ordinary-selection-menu')
+    const revealedPath = await fileButtons.nth(4).locator('span[title]').last().getAttribute('title')
+    await changesMenu.getByRole('menuitem', { name: '탐색기에서 보기', exact: true }).click()
+    assert.deepEqual(await changes.evaluate(el => (el.ownerDocument.defaultView as any).revealedFile), { project: '.workspace', path: revealedPath })
+    await fileButtons.nth(4).click({ button: 'right' })
     assert.equal(await highlights.count(), 6, 'right click preserves the selected group')
     await changesMenu.getByRole('menuitem', { name: '커밋 대상에 포함', exact: true }).click()
     assert.equal(await changes.getByRole('checkbox', { checked: true }).count(), checkedBefore + 6)
