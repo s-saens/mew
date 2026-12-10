@@ -4,18 +4,16 @@ import { agentSettingsAccount } from './agent-account-settings.ts'
 // 프롬프트는 셸에 인라인하지 않고 <DATA_DIR>/schedules/<id>.prompt 파일로 떨어뜨린 뒤 명령이 읽어간다
 // — 따옴표·개행·크론의 %(=stdin 구분자) 같은 escape 지뢰를 통째로 피하려는 것.
 //
-// 실행은 잡 전용 tmux 세션 안에서 이뤄진다(명령어 버튼과 같은 구조) — 크론 줄이 하는 일은
-// "세션을 설정한 폴더에서 띄우고, 에이전트 명령을 그 셸에 타이핑한다"뿐이다. 덕분에 무인 실행이
-// 끝난 뒤에도 화면이 세션에 남아 있어 예약 작업 창의 터미널 아이콘으로 그대로 들여다볼 수 있다.
+// Scheduled and manual runs use the same detached terminal command. The agent runner owns its log.
 import fs from 'node:fs'
 import { captureAgentContext } from './agent-context.ts'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { terminalBackend } from '../packages/tmux-term/src/server/backends/index.ts'
 import { quotePowerShell } from '../packages/tmux-term/src/server/backends/psmux.ts'
 import { fileURLToPath } from 'node:url'
-import { COMMAND_SESSION_PREFIX } from '@mew/tmux-term/server'
+import { stripVTControlCharacters } from 'node:util'
+import { COMMAND_SESSION_PREFIX, findHerdrCoreExecutable, managedHerdrEnv } from '@mew/tmux-term/server'
 import { DATA_DIR, readJsonFile, writeFileAtomic } from './dataDir.ts'
 import { WORKSPACE_ROOT, projectRoot } from './paths.ts'
 import { readCrontab, writeCrontab } from './crontab.ts'
@@ -44,7 +42,7 @@ export interface AgentJobView extends AgentJob {
   command: string
   /** 로그 파일 수정 시각(=마지막 실행). 아직 한 번도 안 돌았으면 null */
   lastRun: string | null
-  /** 이 잡 전용 tmux 세션 이름 — 터미널 창으로 열어 볼 때 쓴다 */
+  /** This job's terminal while its process is running. */
   session: string
   /** 그 세션이 지금 떠 있는지 */
   running: boolean
@@ -55,6 +53,7 @@ export class ScheduleError extends Error {}
 const JOBS_FILE = path.join(DATA_DIR, 'schedules.json')
 const JOBS_DIR = path.join(DATA_DIR, 'schedules')
 const RUNNER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'runAgentJob.ts')
+const TERMINAL_RUNNER = fileURLToPath(new URL('./runScheduledTerminal.ts', import.meta.url))
 const MARKER = '# mew-job:'
 const MAX_JOBS = 50
 const MAX_NAME_LEN = 80
@@ -88,6 +87,21 @@ function resolveBin(bin: string): string {
 export const promptFile = (id: string) => path.join(JOBS_DIR, `${id}.prompt`)
 export const logFile = (id: string) => path.join(JOBS_DIR, `${id}.log`)
 export const agentSetFile = (id: string) => path.join(JOBS_DIR, `${id}.agent-set.json`)
+
+export function readScheduleOutput(id: string): string {
+  if (!ID_RE.test(id)) throw new ScheduleError('예약 작업 id가 올바르지 않습니다')
+  let fd: number
+  try { fd = fs.openSync(logFile(id), 'r') }
+  catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return ''; throw error }
+  try {
+    const { size } = fs.fstatSync(fd)
+    const bytes = Buffer.alloc(Math.min(size, 512 * 1024))
+    const read = fs.readSync(fd, bytes, 0, bytes.length, size - bytes.length)
+    return stripVTControlCharacters(bytes.toString('utf8', 0, read))
+  } finally {
+    fs.closeSync(fd)
+  }
+}
 
 /**
  * 잡 전용 tmux 세션 이름. 명령어 버튼과 같은 프리픽스라 터미널 탭 목록에서는 걸러져 보이지 않고
@@ -125,24 +139,12 @@ export function agentCommand(job: AgentJob): string {
 }
 
 /**
- * 크론 줄의 명령 부분 — 잡 전용 세션을 설정한 폴더에서 띄우고 에이전트 명령을 타이핑한다.
- * 세션이 이미 있으면 new-session이 실패하고(2>/dev/null) 그 세션을 그대로 재사용한다.
+ * The scheduler starts the same hc command as Run now, with the installation data directory
+ * passed explicitly because scheduled processes do not inherit the server environment.
  */
 export function buildCommand(job: AgentJob): string {
-  if (process.platform === 'win32') {
-    const mux = '& ' + [terminalBackend.binary, ...terminalBackend.controlArgs([])].map(quotePowerShell).join(' ')
-    const args = terminalBackend.sessionArgs(jobSessionName(job.id), jobCwd(job.project)).map(quotePowerShell).join(' ')
-    return `${mux} ${args} 2>$null; ${mux} send-keys -t ${quotePowerShell(jobSessionName(job.id))} -l ${quotePowerShell(agentCommand(job))}; ${mux} send-keys -t ${quotePowerShell(jobSessionName(job.id))} Enter`
-  }
-  const tmux = shQuote(resolveBin('tmux'))
-  const session = jobSessionName(job.id)
-  const cmd = [
-    `${tmux} new-session -d -s ${session} -c ${shQuote(jobCwd(job.project))} 2>/dev/null`,
-    `${tmux} send-keys -t ${session} -l ${shQuote(agentCommand(job))}`,
-    `${tmux} send-keys -t ${session} Enter`,
-  ].join('; ')
-  // crontab에서 %는 개행/stdin 구분자다 — 명령 안에 살아 있으면 줄이 잘린다
-  return cmd.replaceAll('%', '\\%')
+  const cmd = [process.execPath, TERMINAL_RUNNER, DATA_DIR, managedHerdrEnv().HC_SESSION!, jobSessionName(job.id), jobCwd(job.project), agentCommand(job)].map(shQuote).join(' ')
+  return process.platform === 'win32' ? `& ${cmd}` : cmd.replaceAll('%', '\\%')
 }
 
 function jobLine(job: AgentJob): string {
@@ -273,4 +275,14 @@ export async function saveSchedules(input: unknown): Promise<AgentJob[]> {
   writeJobs(jobs)
   await writeCrontab(mergeCrontab(await readCrontab(), jobs))
   return jobs
+}
+
+/** Upgrade generated scheduler entries after hc becomes available. */
+export async function migrateScheduledTerminals(): Promise<void> {
+  if (!findHerdrCoreExecutable()) return
+  const jobs = readJobs()
+  if (!jobs.some(job => job.enabled)) return
+  const before = await readCrontab()
+  if (!before.split('\n').some(line => line.includes(MARKER) && !line.includes(TERMINAL_RUNNER))) return
+  await writeCrontab(mergeCrontab(before, jobs))
 }

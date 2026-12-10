@@ -1,18 +1,15 @@
 import './test-isolated-data.ts'
 import assert from 'node:assert/strict'
-import { execFile, execFileSync } from 'node:child_process'
-import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { promisify } from 'node:util'
 import { gunzipSync } from 'node:zlib'
-import { createTmuxManager } from '@mew/tmux-term/server'
+import { createTerminalManager } from '@mew/tmux-term/server'
 import { CommandButtonResultStore, CommandButtonRunningError } from './command-button-results.ts'
 import { upsertUser } from './auth.ts'
+import { isolateHerdr } from './terminal-herdr-fixture.ts'
 
-const exec = promisify(execFile)
 const owner = 'command-results@example.test'
 const firstSession = 'mewcmd-1111111111111111'
 const secondSession = 'mewcmd-2222222222222222'
@@ -20,7 +17,7 @@ const secondSession = 'mewcmd-2222222222222222'
 test('a pending start is exclusive and a failed start restores the previous result', async t => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-button-store-'))
   t.after(() => fs.rmSync(temp, { recursive: true, force: true }))
-  const manager = createTmuxManager({ cwd: temp })
+  const manager = createTerminalManager({ cwd: temp })
   let listCalls = 0
   manager.list = async () => {
     if (listCalls++ === 0) throw new Error('server exited unexpectedly')
@@ -52,25 +49,13 @@ test('a pending start is exclusive and a failed start restores the previous resu
   assert.throws(() => store.archive('../escape'))
 })
 
-let tmux: string | undefined
-try { tmux = execFileSync('which', ['tmux'], { encoding: 'utf8' }).trim() } catch { /* optional */ }
-
-test('one-shot results survive tmux exit, replace the previous run, and remain scoped', { skip: !tmux, timeout: 45_000 }, async t => {
+test('command output survives hc exit, remains scoped, and can be opened by run after a restart', { timeout: 45_000 }, async t => {
+  const fixture = isolateHerdr(t)
+  if (!fixture) return
   upsertUser(owner, { displayName: 'Command Results', hash: 'fixture', role: 'owner', mustChangePassword: false, createdAt: 0, passwordChangedAt: 0 })
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-button-results-'))
-  const oldNamespace = process.env.MEW_MULTIPLEXER_NAMESPACE
-  const namespace = `mew-button-test-${crypto.randomBytes(8).toString('hex')}`
-  process.env.MEW_MULTIPLEXER_NAMESPACE = namespace
-  const manager = createTmuxManager({ cwd: temp })
+  const temp = fixture.directory
+  const manager = createTerminalManager({ cwd: temp })
   const store = new CommandButtonResultStore(manager, path.join(temp, 'results'))
-  t.after(async () => {
-    await exec(tmux!, ['-L', namespace, 'kill-server']).catch(() => {})
-    if (oldNamespace === undefined) delete process.env.MEW_MULTIPLEXER_NAMESPACE
-    else process.env.MEW_MULTIPLEXER_NAMESPACE = oldNamespace
-    fs.rmSync(temp, { recursive: true, force: true })
-  })
-  // Keep the isolated tmux server alive between fast one-shot sessions.
-  await manager.create('test-anchor', temp)
   const waitFor = async (predicate: () => Promise<boolean>) => {
     const deadline = Date.now() + 12_000
     while (!await predicate()) {
@@ -87,13 +72,17 @@ test('one-shot results survive tmux exit, replace the previous run, and remain s
   }
 
   assert.equal(await store.result(firstSession), null)
-  await store.start(firstSession, 'printf "first stdout\\n"; printf "last stderr\\n" >&2; printf "identity=%s\\n" "$GIT_AUTHOR_EMAIL"; test -t 0 && printf "tty ready\\n"', temp, owner)
+  await manager.list()
+  process.env.MEW_TEST_HC_LAUNCH_ENV = 'current-server'
+  t.after(() => { delete process.env.MEW_TEST_HC_LAUNCH_ENV })
+  await store.start(firstSession, 'printf "first stdout\\n"; printf "last stderr\\n" >&2; printf "identity=%s\\n" "$GIT_AUTHOR_EMAIL"; printf "env=%s\\n" "$MEW_TEST_HC_LAUNCH_ENV"; test -t 0 && printf "tty ready\\n"', temp, owner)
   const success = await finished(firstSession)
   assert.equal(success.state, 'completed')
   assert.equal(success.exitCode, 0)
   assert.match(success.text!, /first stdout/)
   assert.match(success.text!, /last stderr/)
   assert.match(success.text!, /identity=command-results@example\.test/)
+  assert.match(success.text!, /env=current-server/)
   assert.match(success.text!, /tty ready/)
   assert.match(gunzipSync(fs.readFileSync(store.archive(firstSession)!)).toString(), /last stderr/)
 
@@ -110,12 +99,23 @@ test('one-shot results survive tmux exit, replace the previous run, and remain s
   const replacement = await finished(firstSession)
   assert.match(replacement.text!, /new ending/)
   assert.doesNotMatch(replacement.text!, /first stdout/)
-  assert.equal(fs.existsSync(path.join(temp, 'results', firstSession, 'previous')), false)
-  assert.match((await new CommandButtonResultStore(manager, path.join(temp, 'results')).result(secondSession))!.text!, /other project/)
+  const restored = new CommandButtonResultStore(createTerminalManager({ cwd: temp }), path.join(temp, 'results'))
+  assert.deepEqual(restored.history(firstSession).map(run => run.id), [replacement.runId, success.runId])
+  assert.match((await restored.result(firstSession, success.runId))!.text!, /first stdout/)
+  assert.match(gunzipSync(fs.readFileSync(restored.archive(firstSession, success.runId)!)).toString(), /last stderr/)
+  assert.equal(await restored.result(secondSession, success.runId), null)
+  assert.match((await restored.result(secondSession))!.text!, /other project/)
 
   await store.start(firstSession, 'head -c 600000 /dev/zero | tr "\\0" x; printf END', temp, owner)
   const large = await finished(firstSession)
   assert.equal(large.previewTruncated, true)
   assert.ok(large.text!.endsWith('END'))
   assert.equal(gunzipSync(fs.readFileSync(store.archive(firstSession)!)).length, 600003)
+
+  await store.start(firstSession, 'printf "before stop"; sleep 30', temp, owner)
+  await waitFor(async () => (await manager.capture(firstSession)).includes('before stop'))
+  await store.stop(firstSession)
+  const stopped = await finished(firstSession)
+  assert.equal(stopped.state, 'interrupted')
+  assert.match(stopped.text!, /before stop/)
 })

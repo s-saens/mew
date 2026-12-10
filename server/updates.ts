@@ -19,7 +19,7 @@ import { prepareRuntimeUpdate } from './runtime-update-review.ts'
 import { discoverRuntimeUpdateProcesses } from './runtime-update-processes.ts'
 import { agentProcessRunning, newer, primeReleaseUrl, primeReleaseVersion } from './update-policy.ts'
 import type { UpdateItem, UpdateJob, UpdatesStatus } from '../shared/updates.ts'
-import { createTmuxManager, type TmuxManager } from '@mew/tmux-term/server'
+import { createTerminalManager, type TmuxManager } from '@mew/tmux-term/server'
 import { readUpdateQueue, replaceUpdateSession, setPreparingRuntimeUpdate, updateSessionName, updateWorkerCommand, writeUpdateQueue, type StoredUpdateQueue } from './updateSessions.ts'
 export { newer } from './update-policy.ts'
 
@@ -30,7 +30,7 @@ let checking: Promise<UpdatesStatus> | null = null
 let checkedDuringUpdate = false
 let starting = false
 const queueRunning = () => readUpdateQueue()?.job.running ?? false
-const updateTmux = createTmuxManager({ cwd: MEW_APP_ROOT })
+const updateTmux = createTerminalManager({ cwd: MEW_APP_ROOT })
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
 async function output(cmd: string, args: string[]) {
   const result = await exec(cmd, args, { cwd: MEW_APP_ROOT, timeout: 15_000, maxBuffer: 4 * 1024 * 1024 })

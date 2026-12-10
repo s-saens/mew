@@ -160,25 +160,21 @@ need_build_tools() {
     command -v cc >/dev/null 2>&1 || missing+=(clang)
     command -v make >/dev/null 2>&1 || missing+=(make)
     command -v python3 >/dev/null 2>&1 || missing+=(python)
-    command -v tmux >/dev/null 2>&1 || missing+=(tmux)
   elif [ "$os" = Darwin ]; then
     xcode-select -p >/dev/null 2>&1 || missing+=("xcode-command-line-tools")
     command -v cc >/dev/null 2>&1 || missing+=("xcode-command-line-tools")
     command -v make >/dev/null 2>&1 || missing+=("xcode-command-line-tools")
     command -v python3 >/dev/null 2>&1 || missing+=(python3)
-    command -v tmux >/dev/null 2>&1 || missing+=(tmux)
   else
     command -v cc >/dev/null 2>&1 || command -v gcc >/dev/null 2>&1 || missing+=(build-essential)
     command -v make >/dev/null 2>&1 || missing+=(build-essential)
     command -v python3 >/dev/null 2>&1 || missing+=(python3)
-    command -v tmux >/dev/null 2>&1 || missing+=(tmux)
   fi
   [ ${#missing[@]} -eq 0 ] && return 0
 
   local pkgs; pkgs=$(printf '%s\n' "${missing[@]}" | sort -u | tr '\n' ' ')
   say "Missing system packages: $pkgs"
   say "  compiler/python3 — needed to build the terminal (node-pty)"
-  say "  tmux             — the terminal panel itself"
   if is_termux; then
     if $unattended || { interactive && yes_no "Install missing Termux packages with pkg?" y; }; then
       pkg install -y "${missing[@]}"
@@ -190,7 +186,6 @@ need_build_tools() {
     say ""
     say "On macOS:"
     printf '%s\n' "${missing[@]}" | grep -qx "xcode-command-line-tools" && say "  xcode-select --install"
-    printf '%s\n' "${missing[@]}" | grep -qx "tmux" && brew_missing+=(tmux)
     printf '%s\n' "${missing[@]}" | grep -qx "python3" && brew_missing+=(python)
     [ ${#brew_missing[@]} -gt 0 ] && say "  brew install ${brew_missing[*]}"
     if printf '%s\n' "${missing[@]}" | grep -qx "xcode-command-line-tools"; then

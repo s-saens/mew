@@ -4,8 +4,6 @@ import crypto from 'node:crypto'
 import { projectDirectory } from './subprojects.ts'
 import { WORKSPACE_PROJECT } from './paths.ts'
 import { COMMAND_SESSION_PREFIX } from '@mew/tmux-term/server'
-import { terminalBackend } from '../packages/tmux-term/src/server/backends/index.ts'
-import { quotePowerShell } from '../packages/tmux-term/src/server/backends/psmux.ts'
 
 // 프로젝트별 명령어 버튼 설정 — <프로젝트>/.mew/cmd-button.json 을 읽고 쓴다.
 // 파일은 { "commands": [ { "name": "빌드", "command": "npm run build" }, ... ] } 형태.
@@ -15,7 +13,7 @@ import { quotePowerShell } from '../packages/tmux-term/src/server/backends/psmux
 export interface CmdButton {
   name: string
   command: string
-  /** true면 실행 후 명령이 끝나는 즉시 그 tmux 세션을 스스로 닫는다(배포·빌드 등 일회성 명령용) */
+  /** Preserved in configurations written by earlier Mew versions. */
   oneShot?: boolean
 }
 
@@ -107,10 +105,4 @@ export function commandSessionName(project: string, name: string, directory = ''
   const identity = scoped ? fs.realpathSync(projectDirectory(project, directory)) : project
   const hash = crypto.createHash('sha256').update(scoped ? JSON.stringify([identity, name]) : `${identity} ${name}`).digest('hex').slice(0, 16)
   return `${COMMAND_SESSION_PREFIX}${hash}`
-}
-
-/** 명령이 끝난 뒤 자기 숨김 tmux 세션을 닫는 one-shot 명령 — 프로젝트 버튼과 안내 실행이 공유한다. */
-export function oneShotCommand(command: string, session: string): string {
-  if (process.platform === 'win32') return `try { ${command} } finally { & ${[terminalBackend.binary, ...terminalBackend.controlArgs(['kill-session', '-t', session])].map(quotePowerShell).join(' ')} }`
-  return `${command}; tmux kill-session -t ${session}`
 }

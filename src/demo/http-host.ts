@@ -16,13 +16,19 @@ export function demoHostSession(store: DemoWorkspaceStore, session: string, labe
 export const handleDemoHost: DemoHttpHandler = ({ store, request, url, body }) => {
   const route = url.pathname, method = request.method
   if (route === '/api/system-stats') { requireMethod(request, 'GET'); return demoJson(demoSystemStats()) }
+  const scheduledOutput = route.match(/^\/api\/schedules\/([^/]+)\/output$/)
+  if (scheduledOutput) {
+    requireMethod(request, 'GET')
+    const output = store.getState(`demo-schedule-output:${decodeURIComponent(scheduledOutput[1])}`, '')
+    return demoJson({ output })
+  }
   if (route === '/api/schedules' || route === '/api/schedules/run') {
     let jobs = store.getState<AgentJobView[]>('host-schedules', demoScheduleJobs(store.workspaceInfo().path))
     if (route.endsWith('/run')) {
       requireMethod(request, 'POST')
       const job = jobs.find(item => item.id === stringField(body, 'id'))
       if (!job) throw new DemoError('예약 작업을 찾을 수 없습니다.', 404)
-      demoHostSession(store, job.session, `${job.name}\r\n${job.prompt}`)
+      store.setState(`demo-schedule-output:${job.id}`, `${job.name}\n${job.prompt}\nDemo output`)
       job.lastRun = new Date().toISOString(); job.running = false
       store.setState('host-schedules', jobs); return demoJson({ ok: true, session: job.session })
     }

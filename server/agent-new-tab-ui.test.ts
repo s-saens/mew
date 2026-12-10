@@ -304,7 +304,7 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
         await page.getByRole('tab', { name: /first/ }).click()
         await moveTab(1, 'second')
         await moveTab(1, null)
-        await page.getByRole('button', { name: /^기본 터미널/ }).waitFor()
+        await page.getByRole('button', { name: /^시스템 셸/ }).waitFor()
         assert.equal(await page.getByRole('button', { name: /Zellij/ }).isDisabled(), true)
         await moveTab(1, 'first')
         await moveTab(-1, null)
@@ -313,7 +313,7 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
         let count = 2
         for (const surface of [page.getByRole('tab', { name: /first/ }), page.locator('[data-test-terminal]:visible')]) for (const combo of ['Control+t', 'Meta+t']) {
           await surface.focus(); await page.keyboard.press(combo)
-          await page.getByRole('button', { name: /^기본 터미널/ }).click()
+          await page.getByRole('button', { name: /^시스템 셸/ }).click()
           await page.waitForFunction('document.querySelectorAll("[role=tab]").length===' + ++count)
           assert.equal(await page.evaluate('window.fileCreates'), 2, 'terminal bar and PTY create terminal tabs instead of files')
         }

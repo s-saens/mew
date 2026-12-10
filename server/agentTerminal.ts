@@ -1,30 +1,90 @@
 import crypto from 'node:crypto'
-import { AGENT_TERMINAL_SESSION_PREFIX, createDirectTerminal, directTerminalNames, stopDirectTerminal, type DirectTerminalKind, type TmuxManager } from '@mew/tmux-term/server'
+import {
+  AGENT_TERMINAL_SESSION_PREFIX,
+  createDirectTerminal,
+  directTerminalNames,
+  ensureHerdrTerminal,
+  findHerdrCoreExecutable,
+  herdrCoreInstallSpec,
+  herdrCoreInstallSupported,
+  herdrTerminalName,
+  managedHerdrEnv,
+  stopDirectTerminal,
+  type DirectTerminalKind,
+  type TmuxManager,
+} from '@mew/tmux-term/server'
 import { findExecutable, RUNTIMES, resolvedTerminalSpec } from './agentRuntimes.ts'
 import { spawnSpecCommand } from './spawnSpecCommand.ts'
 import { agentGitEnv } from './agent-git-identity.ts'
 import { workspaceContext } from './paths.ts'
+import { execHostFile } from './platform/process.ts'
 import { terminalGitBootstrap } from './terminal-git-bootstrap.ts'
 import type { WorkspaceScope } from '../shared/workspace-scope.ts'
 
 export { AGENT_TERMINAL_SESSION_PREFIX }
 const TAB_ID = /^[A-Za-z0-9_-]{1,64}$/
+const INSTALL_TIMEOUT_MS = 5 * 60_000
+const installingBackends = new Set<string>()
 
 export class AgentTerminalError extends Error {}
 export type AgentTerminalIdentity = WorkspaceScope & { account: string }
+export interface TerminalBackendInfo {
+  id: string
+  label: string
+  installed: boolean
+  installable?: boolean
+  installing?: boolean
+}
 type TerminalOptions = { allowLegacy?: boolean }
 export function isDirectTerminal(runtime: string): runtime is DirectTerminalKind {
-  return runtime === 'shell' || runtime === 'zellij' || runtime === 'screen'
+  return runtime === 'shell' || runtime === 'zellij' || runtime === 'screen' || runtime === 'hc'
 }
 export function isShellTerminal(runtime: string): boolean { return runtime === 'tmux' || isDirectTerminal(runtime) }
 
-export function terminalBackends() {
+export function terminalBackends(): TerminalBackendInfo[] {
+  const hcInstalled = !!findHerdrCoreExecutable()
   return [
+    {
+      id: 'hc',
+      label: 'herdr-core (hc)',
+      installed: hcInstalled,
+      installable: !hcInstalled && herdrCoreInstallSupported() ? true : undefined,
+      installing: installingBackends.has('hc') || undefined,
+    },
     { id: 'shell', label: 'Terminal', installed: true },
-    { id: 'tmux', label: 'tmux', installed: !!findExecutable(process.env.MEW_MULTIPLEXER || (process.platform === 'win32' ? 'psmux' : 'tmux')) },
     { id: 'zellij', label: 'Zellij', installed: !!findExecutable('zellij') },
     { id: 'screen', label: 'GNU Screen', installed: !!findExecutable('screen') },
   ]
+}
+
+/** Run only the fixed official installer for allowlisted terminal backends. */
+export async function installTerminalBackend(id: string): Promise<{ backends: TerminalBackendInfo[]; output: string }> {
+  if (id !== 'hc') throw new AgentTerminalError('자동 설치를 지원하지 않는 터미널 백엔드입니다')
+  if (installingBackends.has(id)) throw new AgentTerminalError('이 터미널 백엔드를 설치하고 있습니다')
+  if (findHerdrCoreExecutable()) return { backends: terminalBackends(), output: '이미 설치되어 있습니다.' }
+  if (!herdrCoreInstallSupported()) throw new AgentTerminalError('현재 OS 또는 아키텍처에서는 herdr-core 자동 설치를 지원하지 않습니다')
+
+  const spec = herdrCoreInstallSpec()
+  installingBackends.add(id)
+  try {
+    const result = await execHostFile(spec.cmd, spec.args, {
+      env: spec.env ? { ...process.env, ...spec.env } : process.env,
+      timeout: INSTALL_TIMEOUT_MS,
+      maxBuffer: 1024 * 1024,
+    })
+    const output = [result.stdout, result.stderr].filter(Boolean).join('\n').trim()
+    if (!findHerdrCoreExecutable()) {
+      throw new AgentTerminalError(output ? `설치는 끝났지만 herdr-core 실행 파일을 찾지 못했습니다.\n${output}` : '설치는 끝났지만 herdr-core 실행 파일을 찾지 못했습니다.')
+    }
+    return { backends: terminalBackends(), output }
+  } catch (error) {
+    if (error instanceof AgentTerminalError) throw error
+    const detail = error as { stdout?: string; stderr?: string; message?: string }
+    const output = [detail.stderr, detail.stdout].filter(Boolean).join('\n').trim()
+    throw new AgentTerminalError(output || detail.message || 'herdr-core 설치에 실패했습니다')
+  } finally {
+    installingBackends.delete(id)
+  }
 }
 
 function selectedSession(names: Set<string>, runtime: string, tab: string, identity: AgentTerminalIdentity | undefined, options: TerminalOptions): string {
@@ -50,12 +110,31 @@ export async function startAgentTerminal(
   options: TerminalOptions = {},
 ): Promise<{ session: string }> {
   if (isDirectTerminal(runtime)) {
-    if (!terminalBackends().find(item => item.id === runtime)?.installed) throw new AgentTerminalError(`${runtime} is not installed`)
+    const hcExecutable = runtime === 'hc' ? findHerdrCoreExecutable() : null
+    if (runtime === 'hc' ? !hcExecutable : !terminalBackends().find(item => item.id === runtime)?.installed) {
+      throw new AgentTerminalError(`${runtime} is not installed`)
+    }
     const names = new Set(directTerminalNames())
     const qualified = directSessionName(runtime, tab, identity)
     const legacy = directSessionName(runtime, tab)
     const session = !names.has(qualified) && options.allowLegacy && names.has(legacy) ? legacy : qualified
     const account = identity?.account ?? workspaceContext.getStore()?.account
+    if (runtime === 'hc') {
+      if (!names.has(session)) {
+        const bootstrap = account ? terminalGitBootstrap(agentGitEnv(process.env, account)) : undefined
+        const env = managedHerdrEnv()
+        let reattached = false
+        try {
+          ({ reattached } = await ensureHerdrTerminal(hcExecutable!, herdrTerminalName(session), cwd, env, bootstrap?.argv))
+          if (reattached) bootstrap?.cleanup()
+          createDirectTerminal(session, runtime, cwd, env, undefined, { command: hcExecutable!, reattached })
+        } catch (error) {
+          bootstrap?.cleanup()
+          throw error
+        }
+      }
+      return { session }
+    }
     const env = !names.has(session) && account ? agentGitEnv(process.env, account) : process.env
     createDirectTerminal(session, runtime, cwd, env)
     return { session }
@@ -87,7 +166,7 @@ export async function stopAgentTerminal(manager: TmuxManager, runtime: string, t
     const qualified = directSessionName(runtime, tab, identity)
     const legacy = directSessionName(runtime, tab)
     const session = !names.has(qualified) && options.allowLegacy && names.has(legacy) ? legacy : qualified
-    await stopDirectTerminal(session, runtime)
+    await stopDirectTerminal(session, runtime, runtime === 'hc' ? { command: findHerdrCoreExecutable() ?? undefined, env: managedHerdrEnv() } : undefined)
 
     return
   }

@@ -12,7 +12,6 @@ import { DATA_DIR } from './dataDir.ts'
 import { setFeature } from './access-policy.ts'
 import { WORKSPACE_PROJECT } from './paths.ts'
 import { readActiveWorkspace, writeActiveWorkspace } from './userUiState.ts'
-import { commandWithGitIdentity } from './command-git-identity.ts'
 
 type Button = { name: string; command: string; session: string; running: boolean; previewUrls: string[] }
 
@@ -55,7 +54,7 @@ test('project command scopes read, save and run their own root without changing 
   const list = t.mock.method(tmuxManager, 'list', async () => [] as Array<{ name: string; windows: number; attached: boolean; createdAt: number }>)
   const capture = t.mock.method(tmuxManager, 'capture', async (session: string) => session.endsWith('unknown') ? '' : 'Local: http://localhost:5173/')
   const runs: Array<{ session: string; command: string; cwd: string | undefined }> = []
-  t.mock.method(tmuxManager, 'runCommand', async (session: string, command: string, cwd?: string) => { runs.push({ session, command, cwd }) })
+  t.mock.method(tmuxManager, 'startCommand', async (session: string, command: string, cwd?: string) => { runs.push({ session, command, cwd }) })
   const [active, other] = await Promise.all([read(), read(roots[1])])
   assert.equal(active[0].command, commands[0][0].command)
   assert.equal(other[0].command, commands[1][0].command)
@@ -70,7 +69,14 @@ test('project command scopes read, save and run their own root without changing 
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(roots[1], '.mew/cmd-button.json'), 'utf8')).commands, updated)
   const started = await request(roots[1], 'POST', { name: 'Run', command: 'untrusted request command' })
   assert.equal(started.status, 200)
-  assert.deepEqual(runs, [{ session: other[0].session, command: commandWithGitIdentity('echo updated-b', email), cwd: roots[1] }])
+  assert.equal(runs.length, 1)
+  assert.equal(runs[0].session, other[0].session)
+  assert.equal(runs[0].cwd, roots[1])
+  assert.match(runs[0].command, /agent-command-runner\.ts/)
+  const firstResultFile = path.join(DATA_DIR, 'command-button-results', other[0].session, 'current', 'record.json')
+  const firstResult = JSON.parse(fs.readFileSync(firstResultFile, 'utf8'))
+  assert.equal(firstResult.command, 'echo updated-b')
+  assert.equal(firstResult.owner, email)
   assert.equal(readActiveWorkspace(email), roots[0], 'reading, saving and running never switch roots')
   list.mock.mockImplementation(async () => [{ name: other[0].session, windows: 1, attached: false, createdAt: 0 }])
   t.mock.method(tmuxManager, 'listPanePids', async () => [])
@@ -93,7 +99,7 @@ test('project command scopes read, save and run their own root without changing 
   list.mock.mockImplementation(async () => [])
 
   const oneShot = [{ name: 'Run', command: 'printf result', oneShot: true }]
-  t.mock.method(tmuxManager, 'startCommand', async () => {})
+  fs.writeFileSync(firstResultFile, JSON.stringify({ ...firstResult, state: 'completed', finishedAt: Date.now(), exitCode: 0 }))
   assert.equal((await request(roots[1], 'PUT', { buttons: oneShot })).status, 200)
   assert.equal((await request(roots[1], 'POST', { name: 'Run' })).status, 200)
   const resultDir = path.join(DATA_DIR, 'command-button-results', other[0].session, 'current')

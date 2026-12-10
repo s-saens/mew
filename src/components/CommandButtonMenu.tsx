@@ -1,6 +1,6 @@
 import { useWorkspaceApi } from '../api/workspace-api-context'
 import { ActionMenuSurface, canAutoFocusInput, getFixedPopupLayout, HoverTipLayer, LoadingIndicator, MenuReorderHandle, useDragReorder, type DragItemProps } from '@mew/ui'
-import { CloudUpload, Eye, Globe, Hammer, RefreshDouble } from 'iconoir-react'
+import { Clock, CloudUpload, Eye, Globe, Hammer, RefreshDouble } from 'iconoir-react'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 // 프로젝트 탭의 ▶ 아이콘 버튼 = 명령어 버튼. 누르면 그 프로젝트의 <프로젝트>/.mew/cmd-button.json 에
@@ -17,7 +17,6 @@ import { createPortal } from 'react-dom'
 import { useOverlayDismiss } from '@mew/ui'
 import { type CmdButtonState } from '../api/client'
 import { ApiResponseError } from '../api/response'
-import { SessionTerminalPopup } from './SessionTerminalPopup'
 import { CommandButtonResultPopup } from './CommandButtonResultPopup'
 import { WORKSPACE_PROJECT } from '../utils/active-project'
 import { captureCommandMenuShortcut, focusFirstCommand, navigateCommandMenu } from '../utils/command-menu-keyboard'
@@ -73,7 +72,7 @@ function ScopedCommandButtonMenu({
   alwaysOpen = false,
   triggerRef,
 }: CommandButtonMenuProps) {
-  const { fetchCmdButtons, fetchCmdButtonResult, cmdButtonArchiveUrl, runCmdButton, killTmuxSession, saveCmdButtons } = useWorkspaceApi()
+  const { fetchCmdButtons, fetchCmdButtonResult, cmdButtonArchiveUrl, runCmdButton, stopCmdButton, saveCmdButtons } = useWorkspaceApi()
   const openPreview = useProjectPreview()
   const locale = useUiLocale(), actionCopy = projectActionsCopy(locale), releaseCopy = projectReleaseCopy(locale)
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
@@ -92,7 +91,7 @@ function ScopedCommandButtonMenu({
   const [busyName, setBusyName] = useState<string | null>(null)
   const [popup, setPopup] = useState<CmdButtonState | null>(null)
   const popupName = popup?.name
-  const fetchPopupResult = useCallback(() => fetchCmdButtonResult(project, popupName ?? '', directory, workspacePath), [fetchCmdButtonResult, project, popupName, directory, workspacePath])
+  const fetchPopupResult = useCallback((run?: string) => fetchCmdButtonResult(project, popupName ?? '', directory, workspacePath, run), [fetchCmdButtonResult, project, popupName, directory, workspacePath])
   const runPopup = useCallback(() => runCmdButton(project, popupName ?? '', directory, workspacePath), [runCmdButton, project, popupName, directory, workspacePath])
   const [editing, setEditing] = useState<Editing | null>(null)
   const [panel, setPanel] = useState<ProjectActionPanel>(null)
@@ -278,7 +277,7 @@ function ScopedCommandButtonMenu({
     setBusyName(button.name)
     setError(null)
     try {
-      await killTmuxSession(button.session)
+      await stopCmdButton(project, button.name, directory, workspacePath)
       refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : uiText("종료 실패"))
@@ -440,23 +439,13 @@ function ScopedCommandButtonMenu({
         />
       )}
 
-      {popup?.oneShot ? (
+      {popup && (
         <CommandButtonResultPopup
           button={popup}
           fetchResult={fetchPopupResult}
-          archiveUrl={cmdButtonArchiveUrl(project, popup.name, directory, workspacePath)}
+          archiveUrl={run => cmdButtonArchiveUrl(project, popup.name, directory, workspacePath, run)}
           onRun={runPopup}
-          onClose={() => setPopup(null)}
-          onChanged={refresh}
-        />
-      ) : popup && (
-        <SessionTerminalPopup
-          title={popup.name}
-          subtitle={popup.command}
-          idleNote={popup.command}
-          session={popup.session}
-          running={popup.running}
-          onRun={() => runCmdButton(project, popup.name, directory, workspacePath)}
+          onStop={() => stopCmdButton(project, popup.name, directory, workspacePath)}
           onClose={() => setPopup(null)}
           onChanged={refresh}
         />
@@ -569,10 +558,10 @@ function CmdRow({
         type="button"
         onClick={onOpenSession}
         className="mew-action-menu-item mew-action-menu-icon"
-        title={uiText("터미널 세션 보기")}
-        aria-label={uiText("{p0} 터미널 세션", { p0: button.name })}
+        title={uiText(button.running ? '터미널 세션 보기' : '실행 기록 보기')}
+        aria-label={button.running ? uiText('{p0} 터미널 세션', { p0: button.name }) : `${button.name} ${uiText('실행 기록 보기')}`}
       >
-        <TerminalGlyph />
+        {button.running ? <TerminalGlyph /> : <Clock width={16} height={16} aria-hidden />}
       </button>
       {shortcut && <span className="mew-action-menu-hint mew-command-shortcut" aria-hidden="true"><kbd className="whitespace-nowrap font-sans text-[11px]">{shortcut}</kbd></span>}
     </div>
@@ -663,14 +652,6 @@ function CmdButtonEditor({
           autoCorrect="off"
           className="mb-3 w-full resize-none rounded border border-edge-strong bg-surface px-2 py-1.5 font-mono text-sm text-ink outline-none placeholder:text-ink-faint focus:border-edge-bright"
         />
-
-        <label className="mb-3 flex items-center gap-1.5 text-xs text-ink-secondary">
-          <input
-            type="checkbox"
-            checked={draft.oneShot}
-            onChange={(e) => setDraft({ ...draft, oneShot: e.target.checked })}
-          />
-          {uiText("완료 후 터미널 종료")}</label>
 
         {error && <div className="select-text mb-2 text-xs text-danger-strong">{error}</div>}
 

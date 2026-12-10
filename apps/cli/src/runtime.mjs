@@ -99,6 +99,7 @@ export async function validateRuntime(directory, version, target) {
   }
   await Promise.all(['server/cli-host.js', 'dist/index.html'].map(file => fs.access(path.join(directory, file))))
   await fs.access(path.join(directory, 'bin', target.platform === 'win32' ? 'psmux.exe' : 'tmux'), constants.X_OK)
+  if (manifest.herdrCoreVersion) await fs.access(path.join(directory, 'bin', target.platform === 'win32' ? 'herdr-core.exe' : 'herdr-core'), constants.X_OK)
   if (target.platform === 'win32') await fs.access(path.join(directory, 'native/windows/process-host.exe'))
   return directory
 }

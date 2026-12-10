@@ -9,6 +9,7 @@ import { preparePtyHelper } from './pty-helper.ts'
 import { terminalBackend } from './backends/index.ts'
 import { sameWebSocketOrigin } from './websocket-origin.ts'
 import { connectDirectTerminal } from './direct-terminal.ts'
+import { managedHerdrAttach } from './terminal-manager.ts'
 
 const DEFAULT_WS_PATH = '/api/tmux/ws'
 const MIN_COLS = 10
@@ -61,44 +62,55 @@ export function attachTmuxWebSocket(
       socket.destroy()
       return
     }
-    const cols = clamp(Number(url.searchParams.get('cols')), MIN_COLS, MAX_COLS, 80)
-    const rows = clamp(Number(url.searchParams.get('rows')), MIN_ROWS, MAX_ROWS, 24)
+    const cols = clamp(Number(url.searchParams.get('cols') ?? 80), MIN_COLS, MAX_COLS, 80)
+    const rows = clamp(Number(url.searchParams.get('rows') ?? 24), MIN_ROWS, MAX_ROWS, 24)
 
-    wss.handleUpgrade(req, socket, head, (ws) => {
-      opts.onConnection?.(ws, req)
-      const authorized = () => opts.authorize?.(req) ?? true
-      ws.send(Buffer.from('mew-terminal-v2'))
-      if (session.startsWith('mewdirect-')) connectDirectTerminal(session, ws, cols, rows, authorized)
-      else handleConnection(ws, session, cols, rows, opts.cwd, authorized)
+    const direct = session.startsWith('mewdirect-')
+    const upgrade = (herdr: Awaited<ReturnType<typeof managedHerdrAttach>>) => {
+      if (socket.destroyed) return
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        opts.onConnection?.(ws, req)
+        const authorized = () => opts.authorize?.(req) ?? true
+        ws.send(Buffer.from('mew-terminal-v2'))
+        if (direct) connectDirectTerminal(session, ws, cols, rows, authorized)
+        else handleConnection(ws, session, cols, rows, opts.cwd, authorized, herdr)
+      })
+    }
+    if (direct) upgrade(null)
+    else void managedHerdrAttach(session).then(upgrade, () => {
+      if (!socket.destroyed) socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n')
     })
   })
 }
 
-function handleConnection(ws: WebSocket, session: string, cols: number, rows: number, cwd: string, authorized: () => boolean) {
-  // copy-mode 복사(기본값 external)에 더해 내부 애플리케이션의 OSC 52까지 바깥(xterm.js)으로
-  // 통과시킨다 — 클라이언트의 OSC 52 핸들러가 브라우저 클립보드로 옮긴다. 멱등이라 attach마다 실행해도 안전.
-  execFile(terminalBackend.binary, terminalBackend.controlArgs(['set-option', '-s', 'set-clipboard', 'on']), () => {})
-
+function handleConnection(ws: WebSocket, session: string, cols: number, rows: number, cwd: string, authorized: () => boolean, herdr: Awaited<ReturnType<typeof managedHerdrAttach>>) {
   let ptyProcess: pty.IPty
+  const legacy = !herdr
   try {
+    if (!authorized()) { ws.terminate(); return }
+    if (legacy) execFile(terminalBackend.binary, terminalBackend.controlArgs(['set-option', '-s', 'set-clipboard', 'on']), () => {})
     preparePtyHelper()
-    ptyProcess = pty.spawn(terminalBackend.binary, terminalBackend.controlArgs(['attach-session', '-t', session]), {
+    ptyProcess = pty.spawn(herdr?.command ?? terminalBackend.binary, herdr?.args ?? terminalBackend.controlArgs(['attach-session', '-t', session]), {
       name: 'xterm-256color',
       cols,
       rows,
       cwd,
-      env: process.env as Record<string, string>,
+      env: (herdr?.env ?? process.env) as Record<string, string>,
     })
   } catch (err) {
-    console.error('[mew:tmux] PTY startup failed:', err)
-    ws.send(Buffer.from('\r\n[mew] Terminal failed to start. Check the server log for node-pty/tmux errors.\r\n'))
+    console.error('[mew:terminal] PTY startup failed:', err)
+    if (ws.readyState !== WebSocket.OPEN) return
+    ws.send(Buffer.from('\r\n[mew] Terminal failed to start. Check the server log.\r\n'))
     ws.close(1011, 'PTY startup failed')
     return
   }
   let ptyAlive = true
   const markPtyDead = () => {
     ptyAlive = false
-    if (ws.readyState === WebSocket.OPEN) ws.close()
+    if (ws.readyState === WebSocket.OPEN) {
+      if (legacy) ws.close()
+      else ws.close(4001, 'Terminal exited')
+    }
   }
   const writePty = (data: string) => {
     if (!authorized()) { ws.terminate(); return }
@@ -144,7 +156,7 @@ function handleConnection(ws: WebSocket, session: string, cols: number, rows: nu
       }
     } else if (msg.type === 'resize' && typeof msg.cols === 'number' && typeof msg.rows === 'number') {
       resizePty(clamp(msg.cols, MIN_COLS, MAX_COLS, cols), clamp(msg.rows, MIN_ROWS, MAX_ROWS, rows))
-    } else if (msg.type === 'exitCopyMode') {
+    } else if (msg.type === 'exitCopyMode' && legacy) {
       // 클라이언트의 "맨 아래" 버튼 — 위로 스크롤하면 tmux가 copy-mode로 들어가 라이브 출력이
       // 멈춘 것처럼 보인다. copy-mode -q는 모드에 있을 때만 취소하고 아니면 아무 일도 하지 않으므로
       // (멱등) 상태를 먼저 조회할 필요가 없다. PTY에 키를 쓰지 않는 이유도 이것 — 모드가 아닐 때

@@ -20,7 +20,7 @@ import { DocumentGraphIndex } from './document-graph.ts'
 import { subscribeFileCatalog } from './fileCatalog.ts'
 import { RuntimeUpdateReviewRequired } from './runtime-update-review.ts'
 import { assertAgentIdle, updatesStatus, startUpdates, updatesRunning } from './updates.ts'
-import { replaceUpdateSession, retainedUpdateCommand } from './updateSessions.ts'
+import { replaceUpdateSession } from './updateSessions.ts'
 import type { GitRemoteEvent, GitRemoteProgress } from '../shared/git-remote-progress.ts'
 import { GitConnectionError } from './git-connections.ts'
 import { gitRequestContext, requireGitConnection } from './git-execution.ts'
@@ -71,11 +71,10 @@ import { noteAppWrite } from './appWrites.ts'
 import { updateLinkLabelsFor } from './links.ts'
 import { ASSET_DIR, DOCUMENT_ASSET_DIR, documentAssetProject, isLocalAssetPath, isTemporaryAssetPath, moveAssetIntoProject, moveDocumentAsset } from './localAssets.ts'
 import { DATA_DIR } from './dataDir.ts'
-import { createTmuxManager, createTmuxRouter } from '@mew/tmux-term/server'
-import { CmdButtonError, commandSessionName, normalizeCmdButtons, oneShotCommand, readCmdButtons, writeCmdButtons } from './cmdButtons.ts'
+import { createTerminalManager, createTmuxRouter } from '@mew/tmux-term/server'
+import { CmdButtonError, commandSessionName, normalizeCmdButtons, readCmdButtons, writeCmdButtons } from './cmdButtons.ts'
 import { CommandButtonResultStore, CommandButtonRunningError } from './command-button-results.ts'
 import { addCommandPreviewUrls } from './command-preview-urls.ts'
-import { commandWithGitIdentity } from './command-git-identity.ts'
 import { createProjectActionsRouter } from './project-actions-routes.ts'
 import { createProjectPipelinesRouter } from './project-pipelines-routes.ts'
 import { createReleaseProvidersRouter } from './release-providers-routes.ts'
@@ -117,7 +116,7 @@ import { createSharedMcpRouter } from './shared-mcp-routes.ts'
 import { createMcpManagementRouter } from './mcp-management-routes.ts'
 import { createAgentDrawingsRouter } from './agent-drawings.ts'
 import { readCrontab } from './crontab.ts'
-import { agentCommand, jobCwd, jobSessionName, jobViews, otherLines, readJobs, saveSchedules, ScheduleError } from './schedules.ts'
+import { agentCommand, jobCwd, jobSessionName, jobViews, migrateScheduledTerminals, otherLines, readJobs, readScheduleOutput, saveSchedules, ScheduleError } from './schedules.ts'
 import { AgentSetError, readSets, writeSets } from './agentSets.ts'
 import { readTaskBindings, writeTaskBindings } from './agent-task-bindings.ts'
 import { GitAiCommitStore } from './git-ai-commit.ts'
@@ -130,7 +129,7 @@ import { readRuntimeAccount } from './agentAccount.ts'
 import { AgentDefaultError, readAgentDefault, writeAgentDefault } from './agentDefaults.ts'
 import { AgentCwdError, resolveAgentCwd, suggestAgentCwds } from './agentCwd.ts'
 import { AgentScheduledPromptError, cancelAgentScheduledPrompt, listAgentScheduledPrompts, scheduleAgentPrompt, updateAgentScheduledPrompt } from './agentScheduledPrompts.ts'
-import { AgentTerminalError, isShellTerminal, startAgentTerminal, stopAgentTerminal, terminalBackends } from './agentTerminal.ts'
+import { AgentTerminalError, installTerminalBackend, isShellTerminal, startAgentTerminal, stopAgentTerminal, terminalBackends } from './agentTerminal.ts'
 import { currentWorkspaceScope } from './workspace-scope.ts'
 import { AgentCommandStore } from './agent-commands.ts'
 import { createAgentCommandRouter } from './agent-command-routes.ts'
@@ -160,7 +159,7 @@ import { createMewlinkAdminRouter } from './mewlink-auth-routes.ts'
 import { listUsers, userProfile } from './auth.ts'
 
 /** tmux 세션은 워크스페이스 루트에서 시작한다 */
-export const tmuxManager = createTmuxManager({ cwd: workspacePaths.root })
+export const tmuxManager = createTerminalManager({ cwd: workspacePaths.root })
 const commandButtonResults = new CommandButtonResultStore(tmuxManager)
 let defaultTerminalCwd = tmuxManager.cwd
 Object.defineProperty(tmuxManager, 'cwd', {
@@ -700,8 +699,8 @@ export function createApiApp() {
       }
       try {
         // Start the worker directly; interactive shell startup must not swallow the command.
-        if (id === 'update') await replaceUpdateSession(tmuxManager, action.session, retainedUpdateCommand(action.command), MEW_APP_ROOT)
-        else await tmuxManager.startCommand(action.session, oneShotCommand(action.command, action.session), MEW_APP_ROOT)
+        if (id === 'update') await replaceUpdateSession(tmuxManager, action.session, action.command, MEW_APP_ROOT)
+        else await tmuxManager.startCommand(action.session, action.command, MEW_APP_ROOT)
       } catch (err) {
         if (id === 'update') writeMewUpdateJob({ state: 'failed', startedAt: Date.now(), finishedAt: Date.now(), message: err instanceof Error ? err.message : String(err) })
         throw err
@@ -2320,6 +2319,16 @@ export function createApiApp() {
     res.json({ backends: terminalBackends() })
   })
 
+  app.post('/terminal-backends/:id/install', requireFeature('terminal'), async (req, res) => {
+    if (updatesRunning()) { res.status(409).json({ error: '의존성 업데이트가 끝난 뒤 실행해 주세요' }); return }
+    try {
+      const installed = await installTerminalBackend(String(req.params.id))
+      await migrateScheduledTerminals().catch(error => console.error('[mew:schedules] Terminal migration failed:', error))
+      res.json(installed)
+    }
+    catch (err) { handleError(res, err) }
+  })
+
   app.get('/agent-runtimes/:id/models', requireFeature('agent'), async (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
     const runtime = String(req.params.id)
@@ -2465,6 +2474,15 @@ export function createApiApp() {
     } catch (err) {
       handleError(res, err)
     }
+  })
+
+  app.get('/schedules/:id/output', requireFeature('schedules'), (req, res) => {
+    const id = String(req.params.id)
+    try {
+      if (!readJobs().some(job => job.id === id)) { res.status(404).json({ error: '해당 예약 작업을 찾을 수 없습니다' }); return }
+      res.setHeader('Cache-Control', 'no-store')
+      res.json({ output: readScheduleOutput(id) })
+    } catch (err) { handleError(res, err) }
   })
 
   app.put('/schedules', requireFeature('schedules'), async (req, res) => {
@@ -2636,17 +2654,30 @@ export function createApiApp() {
       const session = requestedCommandSession(req)
       if (!session) { res.status(404).json({ error: '해당 명령어 버튼을 찾을 수 없습니다' }); return }
       res.setHeader('Cache-Control', 'no-store')
-      res.json({ result: await commandButtonResults.result(session) })
+      const run = typeof req.query.run === 'string' ? req.query.run : undefined
+      const result = await commandButtonResults.result(session, run)
+      const running = !run && !result && (await tmuxManager.list()).some(row => row.name === session)
+      res.json({ result, running, history: commandButtonResults.history(session) })
     } catch (err) { handleError(res, err) }
   })
 
   app.get('/cmd-buttons/archive', requireFeature('terminal'), (req, res) => {
     try {
       const session = requestedCommandSession(req)
-      const file = session && commandButtonResults.archive(session)
+      const run = typeof req.query.run === 'string' ? req.query.run : undefined
+      const file = session && commandButtonResults.archive(session, run)
       if (!file) { res.status(404).json({ error: '저장된 출력이 없습니다' }); return }
       res.setHeader('Cache-Control', 'no-store')
       res.download(file, 'command-output.log.gz')
+    } catch (err) { handleError(res, err) }
+  })
+
+  app.post('/cmd-buttons/stop', requireFeature('terminal'), async (req, res) => {
+    try {
+      const session = requestedCommandSession(req)
+      if (!session) { res.status(404).json({ error: '해당 명령어 버튼을 찾을 수 없습니다' }); return }
+      await commandButtonResults.stop(session)
+      res.json({ ok: true })
     } catch (err) { handleError(res, err) }
   })
 
@@ -2689,8 +2720,7 @@ export function createApiApp() {
         return
       }
       const session = commandSessionName(project, button.name, directory as string)
-      if (button.oneShot) await commandButtonResults.start(session, button.command, root, authOf(req).email!)
-      else await tmuxManager.runCommand(session, commandWithGitIdentity(button.command, authOf(req).email!), root)
+      await commandButtonResults.start(session, button.command, root, authOf(req).email!)
       res.json({ ok: true, session })
     } catch (err) {
       if (err instanceof CommandButtonRunningError) { res.status(409).json({ error: err.message }); return }

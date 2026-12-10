@@ -33,7 +33,7 @@ import {
 } from './agentAcp.ts'
 import { isRuntimeLoginMethod, runtimeLoginSpec } from './agentRuntimes.ts'
 import { DATA_DIR } from './dataDir.ts'
-import { createTmuxManager } from '@mew/tmux-term/server'
+import { createTerminalManager } from '@mew/tmux-term/server'
 import { AgentCommandStore, type AgentCommandInput } from './agent-commands.ts'
 import { queueAgentCommand } from './agent-command-queue.ts'
 import type { AgentCommandRecord } from '../shared/agent-command.ts'
@@ -553,7 +553,7 @@ async function handleHostMessage(
         : request.type === 'list_sessions'
         ? await session.listSessions()
         : request.type === 'queue_command'
-          ? queueAgentCommand(session, new AgentCommandStore(createTmuxManager({ cwd: session.cwd })), request.owner, request.input)
+          ? queueAgentCommand(session, new AgentCommandStore(createTerminalManager({ cwd: session.cwd })), request.owner, request.input)
           : session.terminalAuthSpec(String(request.methodId ?? ''))
       sendLine(peer.socket, { type: 'response', id: String(message.id), ok: true, value })
     } catch (err) {

@@ -28,6 +28,8 @@ export function stateDir(): string {
 }
 
 loadConfigEnvironment()
+const terminalDataDir = path.resolve(process.env.MEW_DATA_DIR ?? defaultDataDir())
+process.env.MEW_HC_SESSION ??= `mew-${createHash('sha256').update(process.platform === 'win32' ? terminalDataDir.toLowerCase() : terminalDataDir).digest('hex').slice(0, 12)}`
 if (process.platform === 'win32') {
   const data = process.env.MEW_DATA_DIR ?? defaultDataDir()
   protectDirectory(data)

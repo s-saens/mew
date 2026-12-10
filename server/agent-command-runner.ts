@@ -1,4 +1,4 @@
-// Runs inside the command's tmux pane; survives mew/browser restarts and owns output + cleanup.
+// The command runner survives Mew/browser restarts and writes the result before exiting.
 import fs from 'node:fs'
 import crypto from 'node:crypto'
 import path from 'node:path'
@@ -185,8 +185,10 @@ export async function runAgentCommand(directory: string): Promise<void> {
     record.previewTruncated = truncated
     record.finishedAt = Date.now()
     writeFileAtomic(recordFile, JSON.stringify(record))
-    // Explicit cleanup also works when the user's tmux config has remain-on-exit enabled.
-    await exec(terminalBackend.binary, terminalBackend.controlArgs(['kill-session', '-t', record.session]), { windowsHide: true, timeout: 3_000 }).catch(() => {})
+    // A worker started on a legacy backend still owns its tmux cleanup.
+    if (!process.env.HC_TERMINAL_ID) {
+      await exec(terminalBackend.binary, terminalBackend.controlArgs(['kill-session', '-t', record.session]), { windowsHide: true, timeout: 3_000 }).catch(() => {})
+    }
   }
 }
 

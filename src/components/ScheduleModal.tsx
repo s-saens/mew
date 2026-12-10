@@ -4,8 +4,6 @@ import { useUiLocale } from '@mew/ui/i18n'
 // 예약 에이전트 작업 창 — "언제 / 어느 폴더에서 / 어떤 에이전트셋으로 / 어떤 프롬프트를" 을 GUI로 등록한다.
 // 도구 줄의 시계 아이콘으로 연다. 실제 실행은 서버가 이 목록으로 crontab을 다시 써서 이뤄지고,
 // 생성된 크론 줄은 각 작업의 "명령어"에서 그대로 볼 수 있다(읽기 전용).
-// 크론 줄이 하는 일은 잡 전용 tmux 세션을 띄우고 에이전트를 타이핑하는 것이라, 각 줄의 터미널
-// 아이콘으로 그 세션을 열어 무인 실행 화면을 그대로 볼 수 있다(명령어 버튼과 같은 창).
 import { useCallback, useEffect, useState } from 'react'
 import { SelectField, useOverlayDismiss } from '@mew/ui'
 import { Xmark } from 'iconoir-react'
@@ -134,7 +132,7 @@ function ScheduleFields({ cron, disabled, onChange }: { cron: string; disabled: 
 }
 
 export function ScheduleModal({ onClose }: { onClose: () => void }) {
-  const { fetchSchedules, fetchProjects, saveSchedules, runSchedule, fetchAgentTaskBindings } = useWorkspaceApi()
+  const { fetchSchedules, fetchProjects, saveSchedules, runSchedule, fetchAgentTaskBindings, fetchScheduleOutput } = useWorkspaceApi()
   useUiLocale()
   const [jobs, setJobs] = useState<AgentJobView[] | null>(null)
   const [agentSets, setAgentSets] = useState<AgentSet[]>([])
@@ -143,7 +141,9 @@ export function ScheduleModal({ onClose }: { onClose: () => void }) {
   const [projects, setProjects] = useState<string[]>([])
   const [openId, setOpenId] = useState<string | null>(null)
   const [showCommand, setShowCommand] = useState<string | null>(null)
-  const [session, setSession] = useState<AgentJobView | null>(null)
+  const [sessionId, setSessionId] = useState<string | null>(null)
+  const session = jobs?.find(job => job.id === sessionId)
+  const [savedOutput, setSavedOutput] = useState<{ id: string; text: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [defaultSetId, setDefaultSetId] = useState<string | undefined>()
@@ -168,6 +168,23 @@ export function ScheduleModal({ onClose }: { onClose: () => void }) {
         /* 세션 표시 갱신 실패는 조용히 넘긴다 — 편집 중인 내용은 그대로 둔다 */
       })
   }, [fetchSchedules])
+
+  const showingLive = !!session?.running
+  useEffect(() => {
+    if (!sessionId) return
+    const timer = window.setInterval(refreshSessions, 2000)
+    return () => window.clearInterval(timer)
+  }, [sessionId, refreshSessions])
+
+  const lastRun = session?.lastRun
+  useEffect(() => {
+    if (!sessionId || showingLive) return
+    let alive = true
+    void fetchScheduleOutput(sessionId)
+      .then(({ output }) => { if (alive) setSavedOutput({ id: sessionId, text: output }) })
+      .catch(error => { if (alive) setSavedOutput({ id: sessionId, text: String(error) }) })
+    return () => { alive = false }
+  }, [sessionId, showingLive, lastRun, fetchScheduleOutput])
 
   useEffect(() => {
     void fetchAgentTaskBindings().then(({ bindings }) => setDefaultSetId(bindings.schedule)).catch(() => {}).finally(() => setBindingsLoaded(true))
@@ -272,7 +289,7 @@ export function ScheduleModal({ onClose }: { onClose: () => void }) {
                     {job.session && (
                       <button
                         type="button"
-                        onClick={() => setSession(job)}
+                        onClick={() => { setSavedOutput(null); setSessionId(job.id) }}
                         title={uiText("작업 터미널 열기")}
                         aria-label={uiText("{p0} 터미널 세션", { p0: job.name || uiText("예약 작업") })}
                         className="flex h-11 w-8 shrink-0 items-center justify-center rounded text-ink-faint hover:bg-surface-hover hover:text-ink"
@@ -391,13 +408,19 @@ export function ScheduleModal({ onClose }: { onClose: () => void }) {
 
       {session && (
         <SessionTerminalPopup
+          key={`${session.id}:${session.running}`}
           title={session.name || uiText("(이름 없음)")}
           subtitle={`${describeSchedule(session.cron)} · ${session.agentSet?.name || runtimeLabel(session.agent, runtimes)} · ${session.project || uiText("워크스페이스 루트")}`}
           session={session.session}
           running={session.running}
+          canStop={session.running}
+          canRunAfterCompletion
           onRun={() => runSchedule(session.id)}
-          onClose={() => setSession(null)}
+          onClose={() => setSessionId(null)}
           onChanged={refreshSessions}
+          completedContent={!session.running && savedOutput?.id === session.id && savedOutput.text
+            ? <pre tabIndex={0} aria-label={uiText('저장된 터미널 출력')} className="h-full select-text overflow-auto whitespace-pre p-3 font-mono text-xs text-ink">{savedOutput.text}</pre>
+            : undefined}
         />
       )}
     </div>

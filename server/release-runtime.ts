@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import ts from 'typescript'
 import { installReleaseTmux, TMUX_VERSION } from './release-tmux.ts'
+import { installReleaseHerdr, HERDR_CORE_VERSION } from './release-herdr.ts'
 import { installReleasePsmux, PSMUX_VERSION, compileWindowsProcessHost, encodeWindowsRuntimeLinks } from './release-psmux.ts'
 import { execHostFile } from './platform/process.ts'
 
@@ -17,7 +18,7 @@ const RESOURCE = /\.(?:ts|tsx|js|mjs|cjs|json|css|svg|txt|png|webp|woff2?|ttf|wa
 const SKILL_RESOURCE = /\.(?:md|ya?ml|py|txt|json|png|svg|tsv|csv|toml)$/
 const EXCLUDED = /(?:^|\/)(?:\.[^/]+|node_modules|dist|target|build|runtime|fixtures)(?:\/|$)|(?:\.test|\.browser\.test|-fixture)\.[^/]+$|\.d\.(?:ts|mts)$/
 const SOURCE_DIRS = ['server', 'shared', 'packages', 'resources/help', 'resources/skills', 'resources/skills/.vendor']
-const EXCLUDED_RUNTIME_FILES = new Set(['browser-dependencies.ts', 'dom-browser.ts', 'browser-dom-history.ts', 'release-runtime.ts', 'release-tmux.ts', 'release-psmux.ts', 'release-windows-verify.ts'])
+const EXCLUDED_RUNTIME_FILES = new Set(['browser-dependencies.ts', 'dom-browser.ts', 'browser-dom-history.ts', 'release-runtime.ts', 'release-herdr.ts', 'release-tmux.ts', 'release-psmux.ts', 'release-windows-verify.ts'])
 
 export interface RuntimeManifest {
   version: string
@@ -27,6 +28,7 @@ export interface RuntimeManifest {
   entrypoint: string
   tmuxVersion?: string
   psmuxVersion?: string
+  herdrCoreVersion?: string
 }
 
 function outputPath(file: string) { return file.replace(/\.(?:ts|tsx)$/, '.js') }
@@ -216,7 +218,7 @@ export async function packageRuntime(root: string, output: string) {
   const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-release-'))
   const directory = path.join(temporary, 'runtime')
   try {
-    await stageRuntimeSources(root, directory, { version, platform: process.platform, arch: process.arch, nodeMajor: 24, entrypoint: 'server/cli-host.js', ...(process.platform === 'win32' ? { psmuxVersion: PSMUX_VERSION } : { tmuxVersion: TMUX_VERSION }) })
+    await stageRuntimeSources(root, directory, { version, platform: process.platform, arch: process.arch, nodeMajor: 24, entrypoint: 'server/cli-host.js', herdrCoreVersion: HERDR_CORE_VERSION, ...(process.platform === 'win32' ? { psmuxVersion: PSMUX_VERSION } : { tmuxVersion: TMUX_VERSION }) })
     if (process.platform === 'win32') await compileWindowsProcessHost(root, directory)
     // The isolated installation preserves npm's workspace and executable links.
     const install = process.platform === 'win32' ? execHostFile : exec
@@ -230,6 +232,7 @@ export async function packageRuntime(root: string, output: string) {
     await verifyNativeDependencies(directory)
     if (process.platform === 'win32') await installReleasePsmux(directory, temporary, process.arch)
     else await installReleaseTmux(directory, temporary, process.platform, process.arch)
+    await installReleaseHerdr(directory, temporary)
     await validateCompiledImports(directory)
     await validateRuntimeLinks(directory)
     if (process.platform === 'win32') await encodeWindowsRuntimeLinks(directory)

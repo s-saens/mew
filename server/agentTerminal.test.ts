@@ -8,7 +8,7 @@ import type { TmuxManager, TmuxSession } from '@mew/tmux-term/server'
 const fixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-terminal-account-'))
 process.env.MEW_DATA_DIR = fixtureDir
 const { upsertUser } = await import('./auth.ts')
-const { agentTerminalSessionName, isShellTerminal, startAgentTerminal, stopAgentTerminal, terminalBackends } = await import('./agentTerminal.ts')
+const { agentTerminalSessionName, installTerminalBackend, isShellTerminal, startAgentTerminal, stopAgentTerminal, terminalBackends } = await import('./agentTerminal.ts')
 for (const email of ['owner', 'member', 'other']) {
   upsertUser(email, { displayName: email, hash: 'unused', role: email === 'owner' ? 'owner' : 'member', mustChangePassword: false, createdAt: 0, passwordChangedAt: 0 })
 }
@@ -132,12 +132,71 @@ test('direct shell uses scoped identities without touching tmux', { skip: proces
     assert.equal(first.session, repeat.session)
     assert.notEqual(first.session, second.session)
     assert.equal(fake.creates.length, 0)
-    assert.deepEqual(terminalBackends().map(item => item.id), ['shell', 'tmux', 'zellij', 'screen'])
-    assert.equal(terminalBackends()[0].installed, true)
+    assert.deepEqual(terminalBackends().map(item => item.id), ['hc', 'shell', 'zellij', 'screen'])
+    assert.equal(terminalBackends().find(item => item.id === 'shell')?.installed, true)
     assert.equal(isShellTerminal('screen'), true)
+    assert.equal(isShellTerminal('hc'), true)
     assert.equal(isShellTerminal('codex'), false)
   } finally {
     await stopAgentTerminal(fake.manager, 'shell', 'direct-tab', scope)
     await stopAgentTerminal(fake.manager, 'shell', 'direct-tab', other)
   }
+})
+
+test('hc terminal uses scoped herdr-core names, passes Git bootstrap argv, and cleans up on close', { skip: process.platform === 'win32' }, async () => {
+  const fake = fakeTmux()
+  const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-agent-hc-'))
+  const logFile = path.join(binDir, 'hc.log')
+  const stateFile = path.join(binDir, 'live.txt')
+  const fakeHc = path.join(binDir, 'herdr-core')
+  fs.writeFileSync(fakeHc, `#!/bin/sh
+printf '%s\\n' "$*" >> ${JSON.stringify(logFile)}
+cmd="$1"
+shift
+case "$cmd" in
+  get)
+    target="$2"
+    if [ -f ${JSON.stringify(stateFile)} ] && grep -qx "$target" ${JSON.stringify(stateFile)}; then
+      printf '{"name":"%s","state":"live"}\\n' "$target"
+      exit 0
+    fi
+    exit 1
+    ;;
+  connect)
+    ${JSON.stringify(process.execPath)} -e 'const fs = require("node:fs"); const { method, params } = JSON.parse(fs.readFileSync(0, "utf8")); const [shell, file] = params.argv; if (shell !== "/bin/sh" || !file || !fs.readFileSync(file, "utf8").includes("MEW_GIT_ACCOUNT_CAPABILITY_FILE")) process.exit(9); fs.unlinkSync(file); fs.appendFileSync(process.argv[1], params.name + "\\n"); fs.appendFileSync(process.argv[2], [method, params.name, params.rm].join(" ") + "\\n"); process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: 1, result: {} }) + "\\n");' ${JSON.stringify(stateFile)} ${JSON.stringify(logFile)}
+    ;;
+  attach)
+    sleep 30
+    ;;
+  kill|rm)
+    exit 0
+    ;;
+esac
+`, { mode: 0o755 })
+  const previousPath = process.env.PATH
+  process.env.PATH = `${binDir}${path.delimiter}${previousPath ?? ''}`
+  const scope = { account: 'owner', projectPath: '/project', workspacePath: '/project' }
+  try {
+    const hcBackend = terminalBackends().find(item => item.id === 'hc')
+    assert.equal(hcBackend?.installed, true)
+    const started = await startAgentTerminal(fake.manager, 'hc', 'hc-tab', process.cwd(), scope)
+    const repeated = await startAgentTerminal(fake.manager, 'hc', 'hc-tab', process.cwd(), scope)
+    assert.equal(started.session, repeated.session)
+    assert.match(started.session, /^mewdirect-[0-9a-f]{24}$/)
+    await stopAgentTerminal(fake.manager, 'hc', 'hc-tab', scope)
+    const log = fs.readFileSync(logFile, 'utf8')
+    const expectedHcName = `mew-${started.session.slice('mewdirect-'.length)}`
+    assert.match(log, new RegExp(`terminal\\.run ${expectedHcName} true`))
+    assert.match(log, new RegExp(`kill ${expectedHcName}`))
+    assert.match(log, new RegExp(`rm ${expectedHcName}`))
+  } finally {
+    process.env.PATH = previousPath
+    fs.rmSync(binDir, { recursive: true, force: true })
+  }
+})
+
+test('installTerminalBackend rejects non-allowlisted terminal backends', async () => {
+  await assert.rejects(installTerminalBackend('tmux'), /자동 설치를 지원하지 않는/)
+  await assert.rejects(installTerminalBackend('zellij'), /자동 설치를 지원하지 않는/)
+  await assert.rejects(installTerminalBackend('../bad'), /자동 설치를 지원하지 않는/)
 })

@@ -70,7 +70,7 @@ async function listTmuxSessions(): Promise<TmuxSession[]> {
   } catch (err) {
     // tmux 서버 자체가 안 떠 있으면 "no server running"으로 실패한다 — 세션이 0개인 정상 상태.
     const message = err instanceof Error ? err.message : String(err)
-    if (/no server running|no such file or directory/i.test(message)) return []
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT' || /no server running|no such file or directory/i.test(message)) return []
     throw err
   }
 }

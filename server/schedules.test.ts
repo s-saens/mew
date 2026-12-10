@@ -17,12 +17,16 @@ test('셋 스냅샷·프롬프트 파일을 동기화하고 삭제 시 함께 �
     const result = spawnSync(process.execPath, ['--input-type=module', '-e', `
       import assert from 'node:assert/strict';
       import fs from 'node:fs';
-      import { writeJobs, readJobs, agentSetFile, promptFile } from ${JSON.stringify(new URL('./schedules.ts', import.meta.url).href)};
+      import { writeJobs, readJobs, agentSetFile, promptFile, logFile, readScheduleOutput } from ${JSON.stringify(new URL('./schedules.ts', import.meta.url).href)};
       const job = ${JSON.stringify({ ...base, agent: preset.runtime, agentSet: preset })};
       writeJobs([job]);
       assert.deepEqual(readJobs(), [job]);
       assert.deepEqual(JSON.parse(fs.readFileSync(agentSetFile(job.id), 'utf8')), job.agentSet);
       assert.equal(fs.readFileSync(promptFile(job.id), 'utf8'), job.prompt + '\\n');
+      assert.equal(readScheduleOutput(job.id), '');
+      fs.writeFileSync(logFile(job.id), '\\x1b[31msaved output\\x1b[0m');
+      assert.equal(readScheduleOutput(job.id), 'saved output');
+      assert.throws(() => readScheduleOutput('../escape'));
       writeJobs([]);
       assert.equal(fs.existsSync(agentSetFile(job.id)), false);
       assert.equal(fs.existsSync(promptFile(job.id)), false);
@@ -104,16 +108,16 @@ test('명령에는 프롬프트 본문이 아니라 프롬프트 파일 경로�
   assert.ok(!/(^|[^\\])%/.test(cmd), `크론 %가 escape되지 않음: ${cmd}`)
 })
 
-test('크론 줄은 잡 전용 tmux 세션을 설정한 폴더에서 띄우고 명령을 타이핑한다', () => {
+test('the cron entry starts the scoped terminal runner with the job name and cwd', () => {
   const [job] = normalizeJobs([base])
   const session = jobSessionName(job.id)
   const cmd = buildCommand(job)
 
   assert.ok(session.startsWith('mewcmd-'), `터미널 탭에서 숨겨지는 이름이 아님: ${session}`)
   assert.ok(/^[a-zA-Z0-9_-]{1,50}$/.test(session), `tmux 세션 이름 규칙 위반: ${session}`)
-  assert.ok(cmd.includes(`new-session -d -s ${session} -c `), cmd)
-  assert.ok(cmd.includes(`send-keys -t ${session} -l `), cmd)
-  assert.ok(cmd.endsWith(`send-keys -t ${session} Enter`), cmd)
+  assert.ok(cmd.includes('runScheduledTerminal.ts'), cmd)
+  assert.ok(cmd.includes(`'${session}'`), cmd)
+  assert.ok(!cmd.includes('send-keys'), cmd)
 })
 
 test('손으로 쓴 크론 줄은 보존하고 mew 줄만 교체한다', () => {

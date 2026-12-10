@@ -121,6 +121,17 @@ test('runtime validation requires the declared browser installer and its package
   await assert.rejects(validateRuntime(runtime, fixture.version, fixture.target), { code: 'ENOENT' })
 })
 
+test('runtime validation requires a declared herdr-core executable', async t => {
+  const fixture = await runtimeFixture(t)
+  const runtime = await prepareRuntime({ ...fixture, fetchImpl: async url => new Response(url.endsWith('SHA256SUMS') ? `${fixture.checksum}  ${fixture.filename}\n` : fixture.bytes) })
+  const manifestFile = path.join(runtime, 'mew-runtime.json')
+  const manifest = JSON.parse(await fs.readFile(manifestFile, 'utf8'))
+  await fs.writeFile(manifestFile, JSON.stringify({ ...manifest, herdrCoreVersion: '0.1.23' }))
+  await assert.rejects(validateRuntime(runtime, fixture.version, fixture.target), { code: 'ENOENT' })
+  await fs.writeFile(path.join(runtime, 'bin', 'herdr-core'), 'fixture', { mode: 0o755 })
+  assert.equal(await validateRuntime(runtime, fixture.version, fixture.target), runtime)
+})
+
 test('an actual escaping tar link rejects cleanly and removes the temporary download', async t => {
   const fixture = await runtimeFixture(t)
   const header = new tar.Header({ path: 'escape', type: 'SymbolicLink', linkpath: '../outside', size: 0 })

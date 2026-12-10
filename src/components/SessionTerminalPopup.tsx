@@ -69,6 +69,8 @@ export function SessionTerminalPopup({
   completedContent,
   onStop,
   canStop = true,
+  canRunAfterCompletion = false,
+  headerActions,
   footerActions,
 }: {
   title: string
@@ -95,6 +97,8 @@ export function SessionTerminalPopup({
   completedContent?: ReactNode
   onStop?: () => Promise<unknown>
   canStop?: boolean
+  canRunAfterCompletion?: boolean
+  headerActions?: ReactNode
   footerActions?: ReactNode
 }) {
   const { killTmuxSession, openSocket } = useWorkspaceApi()
@@ -157,6 +161,12 @@ export function SessionTerminalPopup({
     }
   }
 
+  const runButton = <button type="button" onClick={run} disabled={busy}
+    className="flex items-center gap-1.5 rounded bg-accent px-3 py-1.5 text-sm text-ink-on-accent disabled:opacity-50">
+    <PlayGlyph className="h-3.5 w-3.5" />
+    {t('terminal.run')}
+  </button>
+
   return createPortal(
     <div
       data-cmd-overlay
@@ -191,6 +201,7 @@ export function SessionTerminalPopup({
               </div>
             )}
           </div>
+          {headerActions}
           {started && completedContent === undefined && <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-[10px] text-ink-secondary">{t('terminal.runningSession')}</span>}
         </div>
 
@@ -207,15 +218,7 @@ export function SessionTerminalPopup({
               {idleNote && (
                 <code className="max-w-full truncate rounded bg-surface px-2 py-1 font-mono text-xs text-ink-secondary">{idleNote}</code>
               )}
-              <button
-                type="button"
-                onClick={run}
-                disabled={busy}
-                className="flex items-center gap-1.5 rounded bg-accent px-3 py-1.5 text-sm text-ink-on-accent disabled:opacity-50"
-              >
-                <PlayGlyph className="h-3.5 w-3.5" />
-                {t('terminal.run')}
-              </button>
+              {runButton}
             </div>
           )}
         </div>
@@ -231,6 +234,7 @@ export function SessionTerminalPopup({
             }`}>{statusNote}</span>
           ) : null}
           {footerActions}
+          {completed && canRunAfterCompletion && runButton}
           {canStop && completedContent === undefined && <button
             type="button"
             onClick={kill}

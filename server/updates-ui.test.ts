@@ -198,9 +198,7 @@ function Fixture(){const [open,setOpen]=React.useState(true);const [mew,setMew]=
       await page.getByRole('button', { name: '일괄 업데이트', exact: true }).click()
       status.job = { running: false, items: requests[2].map(id => ({ id, state: 'succeeded', error: null, session: 'mewcmd-updates-system' })) }
       await page.waitForFunction(() => (globalThis as any).mewUpdates === 1)
-      await page.getByRole('button', { name: 'uv 터미널 세션', exact: true }).click()
-      assert.equal(await page.getByRole('textbox', { name: '업데이트 터미널' }).getAttribute('data-session'), 'mewcmd-updates-system')
-      await page.getByRole('button', { name: '닫기', exact: true }).click()
+      assert.equal(await page.getByRole('button', { name: 'uv 터미널 세션', exact: true }).isDisabled(), true)
       await page.evaluate(() => (globalThis as any).setMew({ localHash: 'def456', remoteHash: 'def456', available: false, canUpdate: true, session: 'mewcmd-mew-update', job: { state: 'failed', startedAt: 1, finishedAt: 2, message: 'build failed: ' + 'long-error/'.repeat(100) } }))
       await page.getByRole('alert').filter({ hasText: '업데이트에 실패했습니다.' }).waitFor()
       await page.getByText('실행 로그', { exact: true }).click()

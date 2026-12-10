@@ -29,7 +29,7 @@ async function fixture(page: Page): Promise<Fixture> {
   return page.locator('#root').evaluate(el => (el.ownerDocument.defaultView as unknown as { fx: Fixture }).fx)
 }
 
-test('one-shot command popup restores output and follows new and fast executions', { timeout: 45_000 }, async t => {
+test('command popup can select archived runs and follows new and fast executions', { timeout: 45_000 }, async t => {
   const root = path.resolve(import.meta.dirname, '..')
   const source = `
 import React from 'react';
@@ -43,13 +43,14 @@ window.fx = {result:location.search.includes('idle')?null:location.search.includ
 function App(){
   const [open,setOpen]=React.useState(true);
   const button={name:'Fixture',command:'current command',session:'mewcmd-fixture',oneShot:true,running:location.search.includes('live'),ports:[]};
-  async function fetchResult(){
-    const result=window.fx.result ? {...window.fx.result} : null;
+  async function fetchResult(run){
+    const history=location.search.includes('history') ? [{id:'latest',startedAt:2,state:'completed'},{id:'older',startedAt:1,state:'failed'}] : undefined;
+    const result=run === 'older' ? {runId:'older',command:'older command',state:'failed',exitCode:7,text:'older historical output',archived:true} : window.fx.result ? {...window.fx.result} : null;
     if(window.fx.holdNext){ window.fx.holdNext=false; window.fx.holding=true; await new Promise(resolve=>{window.fx.release=resolve}); window.fx.holding=false; }
-    return {result};
+    return {result,history};
   }
   async function onRun(){window.fx.runs++;if(window.fx.failRun)throw new Error('run failed');window.fx.result=window.fx.nextRun;}
-  return <I18nProvider><button onClick={()=>setOpen(true)}>Reopen</button>{open && <CommandButtonResultPopup button={button} onClose={()=>setOpen(false)} onChanged={()=>window.fx.changes++} onRun={onRun} fetchResult={fetchResult} archiveUrl="/archive"/>}</I18nProvider>;
+  return <I18nProvider><button onClick={()=>setOpen(true)}>Reopen</button>{open && <CommandButtonResultPopup button={button} onClose={()=>setOpen(false)} onChanged={()=>window.fx.changes++} onRun={onRun} fetchResult={fetchResult} archiveUrl={run=>run?'/archive?run='+run:'/archive'}/>}</I18nProvider>;
 }
 createRoot(document.getElementById('root')).render(<App/>);`
   const bundle = await build({ input: 'virtual:command-result.tsx', write: false, platform: 'browser', onwarn(warning, warn) { if (warning.code !== 'MODULE_LEVEL_DIRECTIVE') warn(warning) }, output: { format: 'iife', codeSplitting: false }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
@@ -62,7 +63,11 @@ createRoot(document.getElementById('root')).render(<App/>);`
     },
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
-  const content = (await Promise.all(['src/components/SessionTerminalPopup.tsx', 'src/components/CommandButtonResultPopup.tsx'].map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
+  const content = (await Promise.all([
+    'src/components/SessionTerminalPopup.tsx',
+    'src/components/CommandButtonResultPopup.tsx',
+    'packages/ui/src/select-field.tsx',
+  ].map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
   const compiler = await compile(await fs.readFile(path.join(root, 'src/index.css'), 'utf8'), { base: path.join(root, 'src'), onDependency() {} })
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
   const browser = await connectTestBrowser()
@@ -76,6 +81,15 @@ createRoot(document.getElementById('root')).render(<App/>);`
     await page.goto(`http://command-result.test/${query}`)
     return { page, errors }
   }
+
+  const history = await openPage('?history', 390)
+  await history.page.getByText('saved success output').waitFor()
+  await history.page.getByRole('combobox', { name: '실행 기록 보기' }).click()
+  await history.page.getByRole('option', { name: /실패/ }).click()
+  await history.page.getByText('older historical output').waitFor()
+  assert.equal(await history.page.getByRole('link', { name: '전체 출력 다운로드' }).getAttribute('href'), '/archive?run=older')
+  assert.deepEqual(history.errors, [])
+  await history.page.close()
 
   for (const width of [1100, 390]) {
     const { page, errors } = await openPage('', width)

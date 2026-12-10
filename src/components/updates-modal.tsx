@@ -83,10 +83,13 @@ export function UpdatesModal({ open, mew, mewUpdating, onMewUpdate, onRefreshMew
   const mewNote = mew?.error ?? ((mew?.available || mewFailed) && !mew?.canUpdate && !instruction ? uiText('터미널에서 업데이트해 주세요.') : null)
   const mewIssue = [...new Set([mewNote, instruction].filter(Boolean))].join('\n\n') || null
   const mewIssueLink = instruction && updateUrl ? { href: updateUrl, label: uiText('다운로드') } : undefined
-  const popupState = popup?.id === 'mew' ? mew?.job?.state : status?.job.items.find(item => item.id === popup?.id && item.session === popup?.session)?.state
+  const popupJob = status?.job.items.find(item => item.id === popup?.id)
+  const popupItem = status?.items.find(item => item.id === popup?.id)
+  const popupState = popup?.id === 'mew' ? mew?.job?.state : popupJob?.state
+  const popupSession = popup?.id === 'mew' ? mew?.session : popupJob ? popupJob.session : popupItem?.session
   const showSession = (id: string, label: string, session: string) => setPopup({ id, label, session })
   if (!open) return null
-  if (popup && canViewSessions) return <SessionTerminalPopup
+  if (popup && canViewSessions && (popupSession === popup.session || popup.id === 'mew' && popupState === 'succeeded')) return <SessionTerminalPopup
     key={popup.session}
     title={popup.label}
     session={popup.session}
@@ -157,6 +160,7 @@ function CategoryRows({ category, status, busy, button, update, showSession }: {
     {rows.map(item => {
       const job = status?.job.items.find(job => job.id === item.id)
       const jobFailed = job?.state === 'failed'
+      const finished = job?.state === 'succeeded' && (status?.checkedAt === 0 || !item.available)
       const issue = (jobFailed ? job.error : null) || item.error
       return <tr key={item.id} className="border-t border-edge align-middle">
         <td className="py-1.5 pr-2 break-words">
@@ -169,8 +173,8 @@ function CategoryRows({ category, status, busy, button, update, showSession }: {
         <td className={`py-1.5 pr-2 break-all tabular-nums ${item.latest ? (item.available ? 'font-medium text-ink' : 'text-ink-secondary') : 'text-ink-muted'}`}>{item.latest ?? '—'}</td>
         <td className="py-1.5"><div className="flex flex-wrap items-center justify-end gap-0.5">
           {issue && <RuntimeIssueTip tone={jobFailed ? 'danger' : 'warning'} message={issue} />}
-          <button type="button" className={button} disabled={busy || !item.canUpdate} onClick={() => update([item.id])}>{uiText(jobFailed && item.canUpdate ? '다시 시도' : item.available ? '업데이트' : item.latest && item.current ? '최신' : '확인 불가')}</button>
-          {category !== 'dependency' && showSession && <SessionButton label={item.label} session={item.session ?? job?.session} onOpen={session => showSession(item.id, item.label, session)} />}
+          <button type="button" className={button} disabled={busy || finished || !item.canUpdate} onClick={() => update([item.id])}>{uiText(jobFailed && item.canUpdate ? '다시 시도' : item.available && !finished ? '업데이트' : item.latest && item.current ? '최신' : '확인 불가')}</button>
+          {category !== 'dependency' && showSession && <SessionButton label={item.label} session={job?.state === 'succeeded' ? null : item.session ?? job?.session} onOpen={session => showSession(item.id, item.label, session)} />}
         </div></td>
       </tr>
     })}

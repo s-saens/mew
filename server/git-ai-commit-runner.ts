@@ -20,7 +20,7 @@ import { runWithCommitLanguageSnapshot } from './agent-guidance.ts'
 type CommitSession = Pick<AgentSession, 'attach' | 'setModel' | 'runOnce' | 'answerPermission' | 'cancel' | 'disposeAndWait'> & Partial<Pick<AgentSession, 'setThinking'>>
 type StartSession = (runtime: string, cwd: string) => Promise<CommitSession>
 
-/** A separate process inside tmux owns the ACP lifetime and durable result. */
+/** A separate terminal process owns the ACP lifetime and durable result. */
 export async function runAutomaticCommit(directory: string, start: StartSession = (runtime, cwd) => AgentSession.start(runtime, undefined, cwd), timeoutMs = 10 * 60_000): Promise<void> {
   const input = JSON.parse(fs.readFileSync(path.join(directory, 'input.json'), 'utf8')) as GitAiCommitInput
   let job = JSON.parse(fs.readFileSync(path.join(directory, 'state.json'), 'utf8')) as GitAiCommitJob
@@ -249,6 +249,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   } catch (error) { console.error(error); process.exitCode = 1 }
   finally {
     // Also clean up when the user's tmux config enables remain-on-exit.
-    if (session && /^mewcmd-git-[a-f0-9-]{36}$/.test(session)) execFile(terminalBackend.binary, terminalBackend.controlArgs(['kill-session', '-t', session]), () => {})
+    if (!process.env.HC_TERMINAL_ID && session && /^mewcmd-git-[a-f0-9-]{36}$/.test(session)) execFile(terminalBackend.binary, terminalBackend.controlArgs(['kill-session', '-t', session]), () => {})
   }
 }

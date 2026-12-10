@@ -50,7 +50,8 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
         runs++; running = true; ports = [3333, 5555, 12345, 65535]
         return route.fulfill({ json: { ok: true, session: 'mewcmd-dev' } })
       }
-      if (url.pathname === '/api/tmux/sessions/mewcmd-dev' && route.request().method() === 'DELETE') {
+      if (url.pathname === '/api/cmd-buttons/stop' && route.request().method() === 'POST') {
+        assert.equal(url.searchParams.get('name'), entries[0].name)
         stops++; running = false; ports = []
         await new Promise<void>(resolve => { releaseStop = resolve })
         return route.fulfill({ json: { ok: true } })

@@ -81,7 +81,7 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
         if (request.method() === 'PUT') { const body = request.postDataJSON(); state = { tabs: body.tabs, activeId: body.activeId }; return route.fulfill({ json: { state } }) }
         return route.fulfill({ json: { state, claims: [] } })
       }
-      if (pathname === '/api/terminal-backends') return route.fulfill({ json: { backends: [{ id: 'shell', label: 'Shell', installed: true }, { id: 'tmux', label: 'tmux', installed: true }, { id: 'zellij', label: 'Zellij', installed: false }, { id: 'screen', label: 'Screen', installed: true }] } })
+      if (pathname === '/api/terminal-backends') return route.fulfill({ json: { backends: [{ id: 'hc', label: 'herdr-core (hc)', installed: true }, { id: 'shell', label: 'Shell', installed: true }, { id: 'zellij', label: 'Zellij', installed: false }, { id: 'screen', label: 'Screen', installed: true }] } })
       const terminal = pathname.match(/^\/api\/agent-runtimes\/([^/]+)\/terminal\//)
       if (terminal) { if (request.method() === 'POST') starts.push(terminal[1]); return route.fulfill({ json: { ok: true, session: 'fixture-shell' } }) }
       if (pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
@@ -92,8 +92,8 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
     await page.evaluate('window.showTerminal()')
     await page.getByRole('tab', { name: /first/ }).waitFor()
     await page.getByRole('button', { name: '새 탭', exact: true }).click()
-    await page.getByRole('button', { name: /^기본 터미널/ }).click()
-    await page.getByRole('tab', { name: /기본 터미널/, selected: true }).waitFor()
+    await page.getByRole('button', { name: /^시스템 셸/ }).click()
+    await page.getByRole('tab', { name: /시스템 셸/, selected: true }).waitFor()
     await page.getByRole('button', { name: '새 탭', exact: true }).click()
     assert.equal(await page.getByRole('button', { name: /Zellij/ }).isDisabled(), true)
     const saved = page.waitForResponse(response => response.url().includes('/api/user-ui/agent-tabs') && response.request().method() === 'PUT' && response.request().postDataJSON().tabs.some((tab: { runtime: string }) => tab.runtime === 'screen'))
@@ -101,11 +101,18 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
     await page.getByRole('tab', { name: /GNU Screen/, selected: true }).waitFor()
     await page.waitForFunction("document.querySelectorAll('[role=tab]').length === 3")
     await saved
-    assert.deepEqual(state.tabs.map(tab => tab.runtime), ['tmux', 'shell', 'screen'])
-    assert.ok(starts.includes('shell') && starts.includes('screen'))
+    await page.getByRole('button', { name: '새 탭', exact: true }).click()
+    const savedHc = page.waitForResponse(response => response.url().includes('/api/user-ui/agent-tabs') && response.request().method() === 'PUT' && response.request().postDataJSON().tabs.some((tab: { runtime: string }) => tab.runtime === 'hc'))
+    await page.getByRole('button', { name: /^herdr-core \(hc\)/ }).click()
+    await page.getByRole('tab', { name: /herdr-core \(hc\)/, selected: true }).waitFor()
+    await page.waitForFunction("document.querySelectorAll('[role=tab]').length === 4")
+    await savedHc
+    assert.deepEqual(state.tabs.map(tab => tab.runtime), ['tmux', 'shell', 'screen', 'hc'])
+    assert.ok(starts.includes('shell') && starts.includes('screen') && starts.includes('hc'))
     await page.evaluate('window.showTerminal()')
-    await page.getByRole('tab', { name: /기본 터미널/ }).waitFor()
+    await page.getByRole('tab', { name: /시스템 셸/ }).waitFor()
     await page.getByRole('tab', { name: /GNU Screen/ }).waitFor()
-    assert.equal(await page.getByRole('tab').count(), 3)
+    await page.getByRole('tab', { name: /herdr-core \(hc\)/ }).waitFor()
+    assert.equal(await page.getByRole('tab').count(), 4)
   } finally { await browser.close() }
 })

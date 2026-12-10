@@ -3,7 +3,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import type { TmuxManager } from '@mew/tmux-term/server'
 import { stateDir } from './config.ts'
-import { quotePowerShell, windowsShell } from '../packages/tmux-term/src/server/backends/psmux.ts'
+import { quotePowerShell } from '../packages/tmux-term/src/server/backends/psmux.ts'
 import type { UpdateJob } from '../shared/updates.ts'
 import type { SpawnSpec } from './agentRuntimes.ts'
 
@@ -37,16 +37,9 @@ export function updateSessionName(ids: string[]): string {
   return `mewcmd-update-${crypto.createHash('sha256').update(ids[0]).digest('hex').slice(0, 16)}`
 }
 
-/** Run before entering an interactive shell so shell startup cannot consume the update command. */
-export function retainedUpdateCommand(command: string): string {
-  return process.platform === 'win32'
-    ? `${command}; & ${quotePowerShell(windowsShell())} -NoLogo -NoProfile -NoExit`
-    : `${command}; ENV= exec /bin/sh -i`
-}
-
 export function updateWorkerCommand(file: string): string {
   const quote = process.platform === 'win32' ? quotePowerShell : quoteShell
-  return retainedUpdateCommand(`${process.platform === 'win32' ? '& ' : ''}${quote(process.execPath)} ${quote(file)}`)
+  return `${process.platform === 'win32' ? '& ' : ''}${quote(process.execPath)} ${quote(file)}`
 }
 
 export function updateWorkerAlive(pid: number | null | undefined): boolean {

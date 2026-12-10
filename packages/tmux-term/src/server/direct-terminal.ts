@@ -1,24 +1,40 @@
 import * as pty from 'node-pty'
 import { execFile } from 'node:child_process'
 import { WebSocket } from 'ws'
+import { findHerdrCoreExecutable, herdrTerminalName, stopHerdrTerminal } from './herdr-core.ts'
 import { preparePtyHelper } from './pty-helper.ts'
 
-export type DirectTerminalKind = 'shell' | 'zellij' | 'screen'
+export type DirectTerminalKind = 'shell' | 'zellij' | 'screen' | 'hc'
+export interface DirectTerminalSpecOptions { command?: string; reattached?: boolean }
 interface DirectSession { process: pty.IPty; clients: Map<WebSocket, () => boolean>; output: string }
 const sessions = new Map<string, DirectSession>()
 const OUTPUT_LIMIT = 256 * 1024
 
-export function directTerminalSpec(kind: DirectTerminalKind, name: string): { command: string; args: string[] } {
-  if (kind === 'zellij') return { command: 'zellij', args: ['attach', '--create', name] }
-  if (kind === 'screen') return { command: 'screen', args: ['-D', '-RR', name] }
+export function directTerminalSpec(kind: DirectTerminalKind, name: string, options: DirectTerminalSpecOptions = {}): { command: string; args: string[] } {
+  if (kind === 'zellij') return { command: options.command || 'zellij', args: ['attach', '--create', name] }
+  if (kind === 'screen') return { command: options.command || 'screen', args: ['-D', '-RR', name] }
+  if (kind === 'hc') {
+    const target = herdrTerminalName(name)
+    return {
+      command: options.command || findHerdrCoreExecutable() || 'hc',
+      args: options.reattached ? ['attach', '--history', '500', target] : ['attach', target],
+    }
+  }
   return process.platform === 'win32'
     ? { command: process.env.ComSpec || 'powershell.exe', args: [] }
     : { command: process.env.SHELL || '/bin/sh', args: ['-l'] }
 }
 
-export function createDirectTerminal(name: string, kind: DirectTerminalKind, cwd: string, env: NodeJS.ProcessEnv = process.env, onExit?: () => void): void {
+export function createDirectTerminal(
+  name: string,
+  kind: DirectTerminalKind,
+  cwd: string,
+  env: NodeJS.ProcessEnv = process.env,
+  onExit?: () => void,
+  options?: DirectTerminalSpecOptions,
+): void {
   if (sessions.has(name)) return
-  const spec = directTerminalSpec(kind, name)
+  const spec = directTerminalSpec(kind, name, options)
   preparePtyHelper()
   const terminal = pty.spawn(spec.command, spec.args, { name: 'xterm-256color', cols: 80, rows: 24, cwd, env: env as Record<string, string> })
   const session: DirectSession = { process: terminal, clients: new Map(), output: '' }
@@ -63,7 +79,7 @@ export function connectDirectTerminal(name: string, ws: WebSocket, cols: number,
   ws.on('close', () => { session.clients.delete(ws) })
 }
 
-export async function stopDirectTerminal(name: string, kind: DirectTerminalKind): Promise<void> {
+export async function stopDirectTerminal(name: string, kind: DirectTerminalKind, options: { command?: string; env?: NodeJS.ProcessEnv } = {}): Promise<void> {
   const session = sessions.get(name)
   if (session) {
     sessions.delete(name)
@@ -73,6 +89,8 @@ export async function stopDirectTerminal(name: string, kind: DirectTerminalKind)
   }
   if (kind === 'zellij' || kind === 'screen') {
     const args = kind === 'zellij' ? ['delete-session', '--force', name] : ['-S', name, '-X', 'quit']
-    await new Promise<void>((resolve, reject) => execFile(kind, args, error => error ? reject(error) : resolve()))
+    await new Promise<void>((resolve, reject) => execFile(options.command || kind, args, error => error ? reject(error) : resolve()))
+  } else if (kind === 'hc') {
+    await stopHerdrTerminal(options.command || findHerdrCoreExecutable(options.env) || 'hc', herdrTerminalName(name), options.env ?? process.env)
   }
 }

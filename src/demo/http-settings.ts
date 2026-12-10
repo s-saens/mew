@@ -4,7 +4,7 @@ import { DemoError } from './workspace-store.ts'
 import type { AgentRuntimeStatus, AgentSet, AgentTabsState, CommentThread, IgnoreListState, MemberProfile, RootProjectTabState, WorkspaceUiState } from '../api/client.ts'
 import type { TmuxSession } from '../../packages/tmux-term/src/types.ts'
 import type { StoredTabs } from '../hooks/useTabs.ts'
-import { demoHostSession } from './http-host.ts'
+import type { CommandButtonResult, CommandButtonRun } from '../../shared/command-button-result.ts'
 import { parseThemeSettings, type ThemeSettings } from '../../shared/theme.ts'
 import {
   AntigravityInstructionsError,
@@ -20,6 +20,16 @@ const runtimes: AgentRuntimeStatus[] = ['codex', 'claude', 'antigravity', 'herme
 const defaultDemoTabs: StoredTabs = { unifiedScopes: true, panes: [{ id: 'main', tabs: [{ path: 'mew:file:docs/welcome.md', preview: false, viewMode: 'hotview' }, { path: DEMO_CODE_PATH, preview: false, viewMode: 'plain' }], activePath: 'mew:file:docs/welcome.md' }], layout: { kind: 'leaf', pane: 'main' }, focusedPaneId: 'main' }
 const defaultAgentTabs = (cwd: string): AgentTabsState => ({ tabs: [{ id: 'demo-agent', label: 'Demo agent', runtime: 'codex', cwd }], activeId: 'demo-agent' })
 const defaultAgentSets: AgentSet[] = [{ id: 'demo-default', name: 'Demo agent', role: '프로젝트 문서와 코드를 함께 살펴봅니다.', runtime: 'codex', modelId: 'demo-model' }]
+type DemoCommandRun = CommandButtonRun & { result: CommandButtonResult }
+
+function demoTerminalBackends(hcInstalled: boolean) {
+  return [
+    { id: 'hc', label: 'herdr-core (hc)', installed: hcInstalled, installable: !hcInstalled || undefined },
+    { id: 'shell', label: 'shell', installed: true },
+    { id: 'zellij', label: 'zellij', installed: true },
+    { id: 'screen', label: 'screen', installed: true },
+  ]
+}
 export const defaultDemoWorkspaceUi: WorkspaceUiState = {
   version: 1,
   sidebar: { explorerScope: 'docs', docsExpanded: true, expandedSubprojects: [] },
@@ -120,12 +130,24 @@ export const handleDemoSettings: DemoHttpHandler = ({ store, request, url, body,
   }
   if (route === '/api/terminal-backends') {
     requireMethod(request, 'GET')
-    return demoJson({ backends: ['shell', 'tmux', 'zellij', 'screen'].map(id => ({ id, label: id, installed: true })) })
+    const hcInstalled = store.getState('terminal-backend-installed:hc', true)
+    return demoJson({ backends: demoTerminalBackends(hcInstalled) })
+  }
+  const terminalBackendInstall = route.match(/^\/api\/terminal-backends\/([^/]+)\/install$/)
+  if (terminalBackendInstall) {
+    requireMethod(request, 'POST')
+    const id = decodeURIComponent(terminalBackendInstall[1])
+    if (id !== 'hc') throw new DemoError('자동 설치를 지원하지 않는 터미널 백엔드입니다.')
+    store.setState('terminal-backend-installed:hc', true)
+    return demoJson({
+      backends: demoTerminalBackends(true),
+      output: 'Demo: 실제 설치는 변경하지 않았습니다.',
+    })
   }
   const runtimeRoute = route.match(/^\/api\/agent-runtimes\/([^/]+)\/(models|account|settings|terminal\/([^/]+))$/)
   if (runtimeRoute) {
     const id = decodeURIComponent(runtimeRoute[1])
-    if (runtimeRoute[3] && (runtimes.some(item => item.id === id) || ['shell', 'zellij', 'screen'].includes(id))) {
+    if (runtimeRoute[3] && (runtimes.some(item => item.id === id) || ['shell', 'zellij', 'screen', 'hc'].includes(id))) {
       requireMethod(request, 'POST', 'DELETE')
       const tab = decodeURIComponent(runtimeRoute[3])
       if (!/^[\w-]{1,64}$/.test(tab)) throw new DemoError('터미널 탭을 확인해 주세요.')
@@ -185,8 +207,26 @@ export const handleDemoSettings: DemoHttpHandler = ({ store, request, url, body,
     const buttons = store.getState<{ name: string; command: string }[]>(`/api/cmd-buttons:${project}`, [{ name: 'Demo check', command: 'npm run check' }])
     const index = buttons.findIndex(item => item.name === stringField(body, 'name'))
     if (index < 0) throw new DemoError('명령어 버튼을 찾을 수 없습니다.', 404)
-    const session = `mewcmd-demo-${index}`; demoHostSession(store, session, `${buttons[index].name}\r\n$ ${buttons[index].command}`)
-    return demoJson({ ok: true, session })
+    const button = buttons[index]
+    const key = JSON.stringify(['demo-command-history', project, button.name])
+    const id = crypto.randomUUID()
+    const run: DemoCommandRun = {
+      id, startedAt: Date.now(), state: 'completed',
+      result: { runId: id, command: button.command, state: 'completed', exitCode: 0, text: `$ ${button.command}\nDemo output` },
+    }
+    store.setState(key, [run, ...store.getState<DemoCommandRun[]>(key, [])].slice(0, 10))
+    return demoJson({ ok: true, session: `mewcmd-demo-${index}` })
+  }
+  if (route === '/api/cmd-buttons/result') {
+    requireMethod(request, 'GET')
+    const runs = store.getState<DemoCommandRun[]>(JSON.stringify(['demo-command-history', project, url.searchParams.get('name')]), [])
+    const run = url.searchParams.get('run')
+    const selected = run ? runs.find(item => item.id === run) : runs[0]
+    return demoJson({ result: selected?.result ?? null, history: runs.map(({ id, startedAt, state }) => ({ id, startedAt, state })), running: false })
+  }
+  if (route === '/api/cmd-buttons/stop') {
+    requireMethod(request, 'POST')
+    return demoJson({ ok: true })
   }
   if (route === '/api/cmd-buttons' || route === '/api/term-buttons') {
     requireMethod(request, 'GET', 'PUT')

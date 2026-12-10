@@ -34,7 +34,7 @@ import { isExternalTabPath } from '../utils/externalFiles'
 import { editorImageUrl } from '../utils/editor-image-url'
 import { detectInitialProject } from '../utils/active-project'
 import type { WorkspaceUiSnapshot, WorkspaceEditorTabsSnapshot } from '../../shared/workspace-ui-snapshot.ts'
-import type { CommandButtonResult } from '../../shared/command-button-result.ts'
+import type { CommandButtonRunResult } from '../../shared/command-button-result.ts'
 import {
   fetchAntigravityInstructions as readAntigravityInstructions,
   saveAntigravityInstructions as writeAntigravityInstructions,
@@ -1709,23 +1709,31 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     }).then(json<{ ok: true; session: string }>)
   }
 
+  function fetchScheduleOutput(id: string): Promise<{ output: string }> {
+    return mewFetch(`/api/schedules/${encodeURIComponent(id)}/output`, { cache: 'no-store' }).then(json<{ output: string }>)
+  }
+
   // 프로젝트 탭마다 자기 메뉴를 띄우므로(활성 프로젝트 것만 보는 게 아니다) 프로젝트를 명시적으로 받는다
   function fetchCmdButtons(project: string, path = '', workspacePath?: string): Promise<{ buttons: CmdButtonState[] }> {
     const workspace = workspacePath === undefined ? '' : `&workspacePath=${encodeURIComponent(workspacePath)}`
     return mewFetch(`/api/cmd-buttons?${projectQs(project)}&path=${encodeURIComponent(path)}${workspace}`).then(json<{ buttons: CmdButtonState[] }>)
   }
 
-  function cmdButtonResultQuery(project: string, name: string, path = '', workspacePath?: string): string {
+  function cmdButtonResultQuery(project: string, name: string, path = '', workspacePath?: string, run?: string): string {
     const workspace = workspacePath === undefined ? '' : `&workspacePath=${encodeURIComponent(workspacePath)}`
-    return `${projectQs(project)}&name=${encodeURIComponent(name)}&path=${encodeURIComponent(path)}${workspace}`
+    return `${projectQs(project)}&name=${encodeURIComponent(name)}&path=${encodeURIComponent(path)}${workspace}${run ? `&run=${encodeURIComponent(run)}` : ''}`
   }
 
-  function fetchCmdButtonResult(project: string, name: string, path = '', workspacePath?: string): Promise<{ result: CommandButtonResult | null }> {
-    return mewFetch(`/api/cmd-buttons/result?${cmdButtonResultQuery(project, name, path, workspacePath)}`, { cache: 'no-store' }).then(json<{ result: CommandButtonResult | null }>)
+  function fetchCmdButtonResult(project: string, name: string, path = '', workspacePath?: string, run?: string): Promise<CommandButtonRunResult> {
+    return mewFetch(`/api/cmd-buttons/result?${cmdButtonResultQuery(project, name, path, workspacePath, run)}`, { cache: 'no-store' }).then(json<CommandButtonRunResult>)
   }
 
-  function cmdButtonArchiveUrl(project: string, name: string, path = '', workspacePath?: string): string {
-    return appResourceUrl(`/api/cmd-buttons/archive?${cmdButtonResultQuery(project, name, path, workspacePath)}`)
+  function cmdButtonArchiveUrl(project: string, name: string, path = '', workspacePath?: string, run?: string): string {
+    return appResourceUrl(`/api/cmd-buttons/archive?${cmdButtonResultQuery(project, name, path, workspacePath, run)}`)
+  }
+
+  function stopCmdButton(project: string, name: string, path = '', workspacePath?: string): Promise<{ ok: true }> {
+    return mewFetch(`/api/cmd-buttons/stop?${cmdButtonResultQuery(project, name, path, workspacePath)}`, { method: 'POST' }).then(json<{ ok: true }>)
   }
 
   function runCmdButton(project: string, name: string, path = '', workspacePath?: string): Promise<{ ok: true; session: string }> {
@@ -2384,11 +2392,13 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     fetchTmuxSessions,
     fetchSystemStats,
     fetchSchedules,
+    fetchScheduleOutput,
     saveSchedules,
     runSchedule,
     fetchCmdButtons,
     fetchCmdButtonResult,
     cmdButtonArchiveUrl,
+    stopCmdButton,
     runCmdButton,
     saveCmdButtons,
     fetchProjectActions,
@@ -2584,11 +2594,13 @@ export const {
   fetchTmuxSessions,
   fetchSystemStats,
   fetchSchedules,
+  fetchScheduleOutput,
   saveSchedules,
   runSchedule,
   fetchCmdButtons,
   fetchCmdButtonResult,
   cmdButtonArchiveUrl,
+  stopCmdButton,
   runCmdButton,
   saveCmdButtons,
   fetchTermButtons,

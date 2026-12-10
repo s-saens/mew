@@ -153,7 +153,8 @@ test('unattended Termux installs missing packages without asking', () => {
   const result = run('unattended=true; need_node; need_build_tools', { interactive: 1, accept: 1 })
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stdout, /<nodejs-lts> <npm>/)
-  assert.match(result.stdout, /<clang> <make> <python> <tmux>/)
+  assert.match(result.stdout, /<clang> <make> <python>/)
+  assert.doesNotMatch(result.stdout, /<tmux>/)
 })
 
 test('Termux PostgreSQL uses a private socket and reuses its cluster', t => {

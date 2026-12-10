@@ -60,7 +60,7 @@ createRoot(document.getElementById('root')).render(<ProjectPreviewContext.Provid
       assert.equal(method === 'GET' ? url.searchParams.get('project') : body.project, '.workspace')
       const name = method === 'GET' ? url.searchParams.get('name') : body?.name
       requests.push({ method, workspacePath, ...(name ? { name } : {}) })
-      if (url.pathname.endsWith('/result')) return route.fulfill({ json: { result: { command: 'echo test', state: 'failed', exitCode: 7, text: 'workspace b failure', archived: true } } })
+      if (url.pathname.endsWith('/result')) return route.fulfill({ json: { result: name === 'Test' ? { command: 'echo test', state: 'failed', exitCode: 7, text: 'workspace b failure', archived: true } : null } })
       if (workspacePath === '/workspace/c') {
         await bottomResponse
         return route.fulfill({ json: { buttons: Array.from({ length: 20 }, (_, index) => ({ name: `Bottom ${index}`, command: 'echo bottom', session: `bottom-${index}`, running: false })) } })
@@ -153,14 +153,14 @@ createRoot(document.getElementById('root')).render(<ProjectPreviewContext.Provid
   assert.equal(entries.at(-1)?.name, 'Preview')
 
   await inactive.click()
-  await menu.getByRole('button', { name: 'Preview 터미널 세션', exact: true }).click()
+  await menu.getByRole('button', { name: 'Preview 실행 기록 보기', exact: true }).click()
   const popup = page.getByRole('dialog', { name: 'Preview', exact: true })
   await popup.getByRole('button', { name: '실행', exact: true }).click()
   await popup.getByText('Terminal fixture', { exact: true }).waitFor()
   assert.deepEqual(requests.filter(request => request.method === 'POST').at(-1), { method: 'POST', workspacePath: '/workspace/b', name: 'Preview' })
   await popup.getByRole('button', { name: '닫기', exact: true }).click()
   await inactive.click()
-  await menu.getByRole('button', { name: 'Test 터미널 세션', exact: true }).click()
+  await menu.getByRole('button', { name: 'Test 실행 기록 보기', exact: true }).click()
   const saved = page.getByRole('dialog', { name: 'Test', exact: true })
   await saved.getByText('workspace b failure').waitFor()
   assert.match(await saved.textContent() ?? '', /실패 · 종료 코드 7/)

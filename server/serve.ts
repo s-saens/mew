@@ -27,6 +27,7 @@ import { attachDbWebSocket } from './db/socket.ts'
 import { attachAgentWebSocket, AGENT_WS_PATH } from './agentWs.ts'
 import { disposeAllSessions, reapOrphanAgents } from './agentAcp.ts'
 import { startAgentScheduledPrompts } from './agentScheduledPrompts.ts'
+import { migrateScheduledTerminals } from './schedules.ts'
 import { purgeForbiddenAgentEnv } from './agentSettings.ts'
 import { watchDocsTree } from './watcher.ts'
 import { refreshWindowsScheduledTask } from './platform/windows/scheduler.ts'
@@ -133,7 +134,9 @@ if (purgeForbiddenAgentEnv()) console.warn('[mew] 저장된 공급자 OAuth toke
 // 지난 실행이 SIGKILL로 끊겼다면 그때 남은 에이전트 자식이 아직 램을 물고 있다
 reapOrphanAgents()
 startAgentScheduledPrompts()
-if (process.platform === 'win32') void refreshWindowsScheduledTask(DATA_DIR).catch(() => console.error('[mew] Windows 예약 작업 경로를 갱신하지 못했습니다. 예약 설정을 다시 저장하세요.'))
+void migrateScheduledTerminals().catch(error => console.error('[mew:schedules] Terminal migration failed:', error)).then(async () => {
+  if (process.platform === 'win32') await refreshWindowsScheduledTask(DATA_DIR).catch(() => console.error('[mew] Windows 예약 작업 경로를 갱신하지 못했습니다. 예약 설정을 다시 저장하세요.'))
+})
 
 // AI가 터미널에서 직접 고친 파일을 열려 있는 협업 방에 'agent' 협업자로 실시간 주입한다
 attachCollabAgents()
