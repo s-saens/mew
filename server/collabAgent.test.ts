@@ -17,6 +17,7 @@ import type { HttpServer } from 'vite'
 import { WORKSPACE_ROOT } from './paths.ts'
 import { attachCollabWebSocket } from './collab.ts'
 import { attachCollabAgents } from './collabAgent.ts'
+import { editAgentText } from './agent-text-edit.ts'
 import { noteAppWrite } from './appWrites.ts'
 import { SYNC_STEP1, decodeMessage, encodeAwarenessFrame, encodeSyncStep2, encodeSyncUpdate } from './syncCodec.ts'
 
@@ -106,6 +107,13 @@ test('the disk bridge relays external body edits and preserves newer room text o
     fs.writeFileSync(absPath, withFm('AI가 고친 한 줄\n'), 'utf-8')
     await waitFor('외부 편집이 클라이언트 doc까지 도달한다', () => fragText(client.doc).includes('AI가 고친 한 줄'))
 
+    const auth = { role: 'owner' as const, email: 'owner@test.local', mustChangePassword: false }
+    const edit = (before: string, next: string) => editAgentText(auth, project + '/doc.md', before, next)
+    edit('AI가 고친 한 줄', 'Checked edit')
+    await waitFor('the checked edit reaches the browser', () => fragText(client.doc).includes('Checked edit'))
+    assert.equal(fs.readFileSync(absPath, 'utf8'), withFm('Checked edit\n'))
+    assert.throws(() => edit('AI가 고친 한 줄', 'stale'), /CONFLICT/)
+
     // ── 앱 자동저장(메아리) → 무시 ──
     const echo = withFm('A newer autosave\n')
     const paragraph = client.doc.getXmlFragment('default').get(0) as Y.XmlElement
@@ -141,6 +149,24 @@ test('the disk bridge relays external body edits and preserves newer room text o
 
     fs.writeFileSync(absPath, withFm('A new external body\n'), 'utf-8')
     await waitFor('a new external body reaches the room', () => fragText(client.doc).includes('A new external body'))
+    const code = path.join(projectDir, 'code.ts')
+    fs.writeFileSync(code, 'alpha beta')
+    const codeClient = connectClient(port, project + ':code.ts')
+    try {
+      await codeClient.opened
+      const source = codeClient.doc.getText('content')
+      source.insert(0, 'alpha beta')
+      await waitFor('code room is seeded', () => {
+        try { editAgentText(auth, project + '/code.ts', 'alpha', 'first'); return true }
+        catch (error) { if (String(error).includes('synchronizing')) return false; throw error }
+      })
+      await waitFor('targeted code update', () => source.toString() === 'first beta')
+      assert.equal(fs.readFileSync(code, 'utf8'), 'first beta')
+    } finally {
+      codeClient.ws.close()
+      codeClient.awareness.destroy()
+      codeClient.doc.destroy()
+    }
   } finally {
     client.ws.close()
     client.awareness.destroy()

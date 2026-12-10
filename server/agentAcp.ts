@@ -1588,6 +1588,13 @@ export class AgentSession {
     return this.#models
   }
 
+  get canEditWorkspaceText(): boolean {
+    if (!this.#activePrompt || !this.#capacityAttempt || this.#disposed || this.#promptAbort?.signal.aborted ||
+        this.#draftSettingsPending.size || this.#promptSettingsActive) return false
+    const mode = this.#modes?.currentModeId
+    return ['agent-full-access', 'bypassPermissions', 'full-access', 'full_access', 'fullAccess', 'yolo'].includes(mode ?? '')
+  }
+
   get modes(): SessionModeState | null {
     return this.#modes
   }

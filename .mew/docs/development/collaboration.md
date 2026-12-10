@@ -1,6 +1,6 @@
 ---
 title: "Collaboration rooms and presence"
-description: "Defines per-root Yjs rooms, single-seeder admission, room CRDT lineage reconciliation, permission-checked preparation and recovery, and Markdown disk reconciliation that protects newer edits from autosave echoes. Covers headless DOM restrictions, shared and private memo persistence, theme signals, presence history, and subscriptions."
+description: "Defines checked agent text replacements, per-root Yjs rooms, single-seeder admission, room CRDT lineage reconciliation, permission-checked preparation and recovery, and Markdown disk reconciliation that protects newer edits from autosave echoes. Covers headless DOM restrictions, checked agent text edits, shared and private memo persistence, theme signals, presence history, and subscriptions."
 updated: "2026-12-08"
 상위파일:
   - "../MOC.md"
@@ -101,3 +101,11 @@ The Git working tree, commit list, working diff, feature list, debugger state, a
 Initial connections and reconnections receive a full `snapshot`; subsequent changes are sent as top-level field `patch` and a list of deleted fields. The client resubscribes on a revision/base mismatch. Permissions are rechecked when projects or permissions change and after queries complete; identical error messages are not repeatedly sent. Hidden pages close the socket and reconnect when visible again. The connection and listeners are cleaned up when the last subscription is removed. P2P transport is also allowed through the same path.
 
 `server/live-socket.test.ts` checks read sharing, omission of unchanged transmissions, field patches, resubscription, and permission revocation while in progress. Git, feature, and debugger UI tests provide fixtures that use this subscription.
+
+## Checked agent edits
+
+A checked replacement identifies a unique literal passage in an existing workspace text file. The edit service preserves the file's newline convention outside the replaced passage. If a code room is open, Mew prepares a Y.Text change at the verified offset. For an open Markdown room, it parses the edited body on a copy of the synchronized document and preserves the frontmatter on disk. Mew writes the file before publishing the update. When the room and disk differ, wait for autosave and reread the passage. Closed files use the same disk checks without starting an editor.
+
+The operation orders writers using the same Mew process. External shell writes can race the final disk check. See [ADR 0240](../decisions/0240-mediated-agent-text-edits.md).
+
+Interactive project-root agent sessions receive the `mew-edit` MCP tool. Its `replace_text` request checks the account and current full-access session mode on each write. It operates on existing UTF-8 files with a unique expected passage. It does not intercept native agent tools or shell commands. Restricted sessions and edits with unsynchronized editor state are rejected. The tool provides an additional editing path; agents must select it for their changes to pass through the collaboration service.
