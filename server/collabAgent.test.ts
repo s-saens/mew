@@ -17,6 +17,7 @@ import type { HttpServer } from 'vite'
 import { WORKSPACE_ROOT } from './paths.ts'
 import { attachCollabWebSocket } from './collab.ts'
 import { attachCollabAgents } from './collabAgent.ts'
+import { editAgentText } from './agent-text-edit.ts'
 import { noteAppWrite } from './appWrites.ts'
 import { SYNC_STEP1, decodeMessage, encodeAwarenessFrame, encodeSyncStep2, encodeSyncUpdate } from './syncCodec.ts'
 
@@ -105,6 +106,13 @@ test('the disk bridge relays external body edits and preserves newer room text o
     // ── 외부(AI) 편집 → 방에 주입 ──
     fs.writeFileSync(absPath, withFm('AI가 고친 한 줄\n'), 'utf-8')
     await waitFor('외부 편집이 클라이언트 doc까지 도달한다', () => fragText(client.doc).includes('AI가 고친 한 줄'))
+
+    const auth = { role: 'owner' as const, email: 'owner@test.local', mustChangePassword: false }
+    const edit = (before: string, next: string) => editAgentText(auth, project + '/doc.md', before, next)
+    edit('AI가 고친 한 줄', 'Checked edit')
+    await waitFor('the checked edit reaches the browser', () => fragText(client.doc).includes('Checked edit'))
+    assert.equal(fs.readFileSync(absPath, 'utf8'), withFm('Checked edit\n'))
+    assert.throws(() => edit('AI가 고친 한 줄', 'stale'), /CONFLICT/)
 
     // ── 앱 자동저장(메아리) → 무시 ──
     const echo = withFm('A newer autosave\n')

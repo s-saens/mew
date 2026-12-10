@@ -35,6 +35,7 @@ const DEBOUNCE_MS = 150
 
 interface AgentState {
   editor: Editor
+  deps: Awaited<ReturnType<typeof loadEditorDeps>>
   ydoc: Y.Doc
   awareness: Awareness
   connection: RoomConnection
@@ -115,8 +116,8 @@ function loadEditorDeps() {
   return depsPromise
 }
 
-async function createEditor(ydoc: Y.Doc, awareness: Awareness): Promise<Editor> {
-  const { Editor, Collaboration, CollaborationCaret, serverEditorExtensions } = await loadEditorDeps()
+function createEditor(ydoc: Y.Doc, awareness: Awareness, deps: Awaited<ReturnType<typeof loadEditorDeps>>): Editor {
+  const { Editor, Collaboration, CollaborationCaret, serverEditorExtensions } = deps
 
   return new Editor({
     element: domGlobal.document.createElement('div') as never,
@@ -228,6 +229,37 @@ function reconcile(roomKey: string): void {
   state.editor.commands.setTextSelection(state.editor.state.doc.content.size)
 }
 
+export function markdownRoomEdit(key: string, before: string, next: string): () => void {
+  const state = agents.get(key)
+  if (!state) throw new Error('CONFLICT: Markdown editor is synchronizing')
+  const body = splitFrontmatter(before).body
+  const storage = state.editor.storage as { markdown: { getMarkdown(): string } }
+  // Serialization may omit the final file newline. Never discard pending editor changes.
+  const current = storage.markdown.getMarkdown()
+  if (body !== current && body !== current + '\n') throw new Error('CONFLICT: Markdown editor and disk differ; retry after saving')
+  const edited = splitFrontmatter(next).body
+  if (body === edited) return () => { state.diskBody = edited }
+  // Prepare the actual update before touching disk; failed persistence cannot leak a room edit.
+  const draft = new Y.Doc()
+  const awareness = new Awareness(draft)
+  let editor: Editor | undefined
+  try {
+    Y.applyUpdate(draft, Y.encodeStateAsUpdate(state.ydoc))
+    const baseline = Y.encodeStateVector(draft)
+    editor = createEditor(draft, awareness, state.deps)
+    if (!editor.commands.setContent(edited, { emitUpdate: false })) throw new Error('Invalid Markdown')
+    const update = Y.encodeStateAsUpdate(draft, baseline)
+    return () => {
+      Y.applyUpdate(state.ydoc, update)
+      state.diskBody = edited
+    }
+  } finally {
+    editor?.destroy()
+    awareness.destroy()
+    draft.destroy()
+  }
+}
+
 async function onOpen(roomKey: string, room: CollabRoom): Promise<void> {
   if (agents.has(roomKey)) return
   const parsed = parseRoomKey(roomKey)
@@ -258,8 +290,10 @@ async function onOpen(roomKey: string, room: CollabRoom): Promise<void> {
   }
 
   let editor: Editor
+  let deps: AgentState['deps']
   try {
-    editor = await createEditor(ydoc, awareness)
+    deps = await loadEditorDeps()
+    editor = createEditor(ydoc, awareness, deps)
   } catch (err) {
     abandon()
     throw err
@@ -292,7 +326,7 @@ async function onOpen(roomKey: string, room: CollabRoom): Promise<void> {
   } catch {
     // A missing or unreadable file can become available on the next watcher event.
   }
-  agents.set(roomKey, { editor, ydoc, awareness, connection, absPath, diskBody, watcher, timer: null })
+  agents.set(roomKey, { deps, editor, ydoc, awareness, connection, absPath, diskBody, watcher, timer: null })
 }
 
 function onClose(roomKey: string): void {

@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
-import { workspacePaths } from './paths.ts'
+import fs from 'node:fs'
+import { resolveProjectPath, workspacePaths } from './paths.ts'
 import { withWorkspaceUpgrade } from './reqAuth.ts'
 import { watchSocketAccess } from './access-socket.ts'
 import { webSocketOriginAllowed } from './websocket-origin.ts'
@@ -367,6 +368,31 @@ function getRoom(roomKey: string): Room {
   }
 
   return room
+}
+
+/** Resolve aliases for the same on-disk file; independent live rooms must settle first. */
+export function activeFileRoom(file: string) {
+  const matches = []
+  for (const [key, room] of rooms) {
+    const prefix = workspacePaths.root + '\0'
+    if (!key.startsWith(prefix)) continue
+    const wire = key.slice(prefix.length), colon = wire.indexOf(':')
+    let target: string
+    try { target = fs.realpathSync(resolveProjectPath(wire.slice(0, colon), wire.slice(colon + 1))) }
+    catch { continue }
+    if (target === fs.realpathSync(file)) matches.push({ key, room })
+  }
+  if (!matches.length) return null
+  if (matches.length > 1 || !matches[0].room.seeded) throw new Error('CONFLICT: file has multiple rooms or is synchronizing')
+  const { key, room } = matches[0]
+  return {
+    key,
+    snapshot: () => room.doc.encodeStateAsUpdate(),
+    publish(update: Uint8Array) {
+      const accepted = room.doc.applyUpdate(update)
+      if (accepted) broadcast(room, encodeSyncUpdate(accepted), null)
+    },
+  }
 }
 
 const wss = new WebSocketServer({ noServer: true })
