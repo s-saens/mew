@@ -233,7 +233,7 @@ export function markdownRoomEdit(key: string, before: string, next: string): () 
   const state = agents.get(key)
   if (!state) throw new Error('CONFLICT: Markdown editor is synchronizing')
   const body = splitFrontmatter(before).body
-  const storage = state.editor.storage as { markdown: { getMarkdown(): string } }
+  const storage = state.editor.storage as unknown as { markdown: { getMarkdown(): string } }
   // Serialization may omit the final file newline. Never discard pending editor changes.
   const current = storage.markdown.getMarkdown()
   if (body !== current && body !== current + '\n') throw new Error('CONFLICT: Markdown editor and disk differ; retry after saving')

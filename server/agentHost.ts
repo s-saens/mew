@@ -69,6 +69,7 @@ export type AgentHostCommand =
 type AgentImage = { data: string; mimeType: string }
 
 type AgentHostRequest =
+  | { type: 'can_edit_text' }
   | { type: 'history'; range: HistoryRequest }
   | { type: 'history_details'; range: HistoryDetailsRequest }
   | { type: 'queue_command'; owner: string; input: AgentCommandInput }
@@ -546,6 +547,10 @@ async function handleHostMessage(
   if (message.type === 'request') {
     try {
       const request = message.request
+      if (request.type === 'can_edit_text') {
+        sendLine(peer.socket, { type: 'response', id: String(message.id), ok: true, value: session.canEditWorkspaceText })
+        return
+      }
       const value = request.type === 'history'
         ? session.historyPage(validHistoryRequest({ ...request.range, deferWork: !request.range.targetId && peer.history?.deferWork === true, turns: request.range.turns ?? peer.history?.turns }))
         : request.type === 'history_details'

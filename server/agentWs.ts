@@ -28,6 +28,7 @@ import { agentSettingsAccount, runWithAgentAccount } from './agent-account-setti
 import { workspacePaths } from './paths.ts'
 import { listSkills } from './skills.ts'
 import { resolveAgentCwd } from './agentCwd.ts'
+import { bindAgentEdit } from './agent-edit-mcp.ts'
 import { debuggerMcpServers } from './debugger-mcp.ts'
 import type { McpServer } from '@agentclientprotocol/sdk'
 
@@ -184,6 +185,7 @@ async function handleConnection(
   history?: HistoryRequest,
   assistant?: MewcatBinding,
   debuggerServers: McpServer[] = [],
+  editAuth?: () => ReturnType<typeof resolveAuth>,
 ) {
   const account = agentSettingsAccount()
   const fail = (err: unknown) => send(ws, { type: 'error', message: describeError(err) })
@@ -373,6 +375,18 @@ async function handleConnection(
 
   let started: AgentHostClient
   try {
+    const projectServers = [...debuggerServers]
+    if (!assistant && account && cwd === workspacePaths.root) {
+      const binding = await bindAgentEdit(account, runtime, tab, async write => {
+        if (write && await session?.request<boolean>({ type: 'can_edit_text' }) !== true) return null
+        if (ws.readyState !== ws.OPEN || accessChecks.get(ws)?.() !== true) return null
+        const current = editAuth?.()
+        return current?.email === account ? current : null
+      })
+      if (ws.readyState !== ws.OPEN) { binding.close(); return }
+      ws.once('close', binding.close)
+      projectServers.push(binding.config)
+    }
     started = await connectAgentHost(runtime, tab, cwd, {
       history,
       onHistory: (page, restoreFailure) => send(ws, { type: 'history', page, ...(restoreFailure ? { restoreFailure } : {}) }),
@@ -393,7 +407,7 @@ async function handleConnection(
         // 유휴 종료도 이 길을 탄다. 재접속할 일시 단절을 대화 오류로 남기지 않는다.
         ws.close()
       },
-    }, resumeSessionId, undefined, assistant?.mcpServers ?? debuggerServers)
+    }, resumeSessionId, undefined, assistant?.mcpServers ?? projectServers)
   } catch (err) {
     send(ws, { type: 'fatal', message: describeError(err) })
     ws.close()
@@ -482,7 +496,7 @@ export function attachAgentWebSocket(
         const debuggerServers = !assistant && account ? await debuggerMcpServers(account, workspacePaths.root) : []
         await handleConnection(ws, runtime, tab, cwd, resumeSessionId, { modelId, role, thinkingId, thinkingConfigId }, url.searchParams.get('history') === '1'
           ? validHistoryRequest({ generation: url.searchParams.get('generation'), after: url.searchParams.has('after') ? Number(url.searchParams.get('after')) : undefined,
-            deferWork: url.searchParams.get('deferWork') === '1', turns: url.searchParams.has('turns') ? Number(url.searchParams.get('turns')) : undefined }) : undefined, assistant, debuggerServers)
+            deferWork: url.searchParams.get('deferWork') === '1', turns: url.searchParams.has('turns') ? Number(url.searchParams.get('turns')) : undefined }) : undefined, assistant, debuggerServers, () => resolveAuth(req))
       })().catch(() => { send(ws, { type: 'fatal', message: 'MEWCAT_CONNECTION_FAILED' }); ws.close() })
     })
   }, AGENT_WS_PATH))

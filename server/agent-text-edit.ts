@@ -39,6 +39,7 @@ export function editAgentText(auth: RequestAuth, rel: string, expected: string, 
       Math.max(expected.length, replacement.length) > MAX_PASSAGE) throw new Error('Supply a nonempty expected passage and a bounded replacement')
   if (!fileAccess(auth, WORKSPACE_PROJECT, rel).edit) throw new Error('File access denied')
   const file = resolveProjectPath(WORKSPACE_PROJECT, rel)
+  if (fs.realpathSync(file).split(path.sep).includes('archives')) throw new Error('Archived file is read-only')
   if (fs.realpathSync(file) !== path.join(fs.realpathSync(workspacePaths.root), rel)) throw new Error('Unsupported symbolic link')
   const stat = fs.lstatSync(file)
   if (!stat.isFile() || stat.nlink !== 1 || stat.size > MAX_BYTES) throw new Error('Expected a regular text file up to 1 MiB')

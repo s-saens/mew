@@ -44,6 +44,7 @@ interface Client {
 }
 
 interface Room {
+  file: string | null
   doc: RoomDoc
   awareness: Awareness
   // 상대별로 자신이 소유한 awareness clientID들을 추적 — 연결이 끊기면 30초 타임아웃을 기다리지 않고
@@ -322,6 +323,14 @@ function publicRoom(room: Room): CollabRoom {
   }
 }
 
+function roomFile(key: string): string | null {
+  const split = key.indexOf('\0')
+  if (split < 0) return null
+  const wire = key.slice(split + 1), colon = wire.indexOf(':')
+  try { return fs.realpathSync(resolveProjectPath(wire.slice(0, colon), wire.slice(colon + 1))) }
+  catch { return null }
+}
+
 function getRoom(roomKey: string): Room {
   const existing = rooms.get(roomKey)
   if (existing) return existing
@@ -333,6 +342,7 @@ function getRoom(roomKey: string): Room {
   const awareness = new Awareness(new Y.Doc())
   const durable = isMemoRoom(roomKey)
   const room: Room = {
+    file: roomFile(roomKey),
     doc,
     awareness,
     clients: new Map(),
@@ -373,14 +383,11 @@ function getRoom(roomKey: string): Room {
 /** Resolve aliases for the same on-disk file; independent live rooms must settle first. */
 export function activeFileRoom(file: string) {
   const matches = []
+  const canonical = fs.realpathSync(file)
   for (const [key, room] of rooms) {
-    const prefix = workspacePaths.root + '\0'
-    if (!key.startsWith(prefix)) continue
-    const wire = key.slice(prefix.length), colon = wire.indexOf(':')
-    let target: string
-    try { target = fs.realpathSync(resolveProjectPath(wire.slice(0, colon), wire.slice(colon + 1))) }
-    catch { continue }
-    if (target === fs.realpathSync(file)) matches.push({ key, room })
+    if (room.file !== canonical) continue
+    if (!key.startsWith(workspacePaths.root + '\0')) throw new Error('CONFLICT: file also open in another workspace')
+    matches.push({ key, room })
   }
   if (!matches.length) return null
   if (matches.length > 1 || !matches[0].room.seeded) throw new Error('CONFLICT: file has multiple rooms or is synchronizing')
