@@ -16,23 +16,18 @@ import {I18nProvider} from '${root}/src/i18n.tsx';
 import {ProjectSwitcher} from '${root}/src/components/ProjectSwitcher.tsx';
 import {HeaderMenu} from '${root}/src/components/HeaderMenu.tsx';
 import {HeaderResources} from '${root}/src/components/header-resources.tsx';
-import {ActiveSessionsButton} from '${root}/src/components/active-sessions-button.tsx';
 import {LayoutPresets} from '${root}/src/components/layout-presets.tsx';
 import {headerIconControlClassName} from '${root}/src/components/header-control.ts';
 import {factoryLayout,normalizeLayoutSnapshot} from '${root}/src/utils/layout-presets.ts';
 import {publishMewcatNotice} from '${root}/src/utils/mewcat-notifications.ts';
 const layout=factoryLayout(normalizeLayoutSnapshot({version:1,dock:{version:1,groups:[{id:'editor:main',kind:'editor'}],tree:{id:'editor:main'}},open:{editor:true,sidebar:true}}));
 const project='/projects/Research-and-development-notes-with-a-very-long-project-name';
-const base={browser:'Chrome',device:'Desktop',connectedAt:1789522800000,workspaceLabel:'Research',project:'.workspace',path:'README.md',visible:true};
-const presence={selfId:'self',sessions:[{...base,id:'self',email:'alex@example.test',displayName:'Alex Park'},{...base,id:'self-mobile',email:'alex@example.test',displayName:'Alex Park',device:'Phone'},{...base,id:'member-one',email:'jo@example.test',displayName:'Jo'},{...base,id:'member-two',email:'kim@example.test',displayName:'Kim'}]};
-const avatar='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#426b63"/><text x="16" y="21" text-anchor="middle" fill="white" font-family="sans-serif" font-size="15">A</text></svg>');
 window.headerActions={fullscreen:0,resources:0,layout:0,menu:0};
 function Fixture(){React.useEffect(()=>{publishMewcatNotice({key:'header-fixture',kind:'test',level:'success',source:'Fixture'})},[]);return <>
 <header data-app-header className="flex h-9 items-stretch border-b border-edge bg-surface pr-2 md:h-11">
 <ProjectSwitcher paths={[project]} activePath={project} fallbackLabel="Research" canOpen={true} canChangeIcon={false} icons={{}} onActivate={()=>{}} onIconChange={()=>{}} onOpen={()=>{}}/>
 <div data-header-controls className="flex shrink-0 items-center gap-1 pl-1.5">
 <HeaderResources onOpen={()=>{window.headerActions.resources++}}/>
-<ActiveSessionsButton presence={presence} profile={{email:'alex@example.test',displayName:'Alex Park',avatarDataUrl:avatar}}/>
 <div className="hidden md:contents"><LayoutPresets storageKey="header-layout-fixture" factory={layout} capture={()=>layout} onApply={()=>{window.headerActions.layout++}}/></div>
 <HoverTipLayer className="contents" placement="bottom"><button type="button" aria-label="전체화면" data-tip="전체화면" className={headerIconControlClassName} onClick={()=>{window.headerActions.fullscreen++}}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button></HoverTipLayer>
 <HeaderMenu notifications items={[{id:'settings',label:'설정',icon:<svg width="16" height="16"><circle cx="8" cy="8" r="5" stroke="currentColor" fill="none"/></svg>,onSelect:()=>{window.headerActions.menu++}},{id:'help',label:'도움말',icon:<svg width="16" height="16"><path d="M8 3v6m0 3v1" stroke="currentColor"/></svg>,onSelect:()=>{window.headerActions.menu++}}]}/>
@@ -60,7 +55,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     } }],
   })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
-  const files = ['src/components/header-control.ts', 'src/components/ProjectSwitcher.tsx', 'src/components/scope-toggle.tsx', 'src/components/ProjectIcon.tsx', 'src/components/HeaderMenu.tsx', 'src/components/header-menu-popup.tsx', 'src/components/header-notifications.tsx', 'src/components/header-resources.tsx', 'src/components/active-sessions-button.tsx', 'src/components/layout-presets.tsx', 'packages/ui/src/dialog-frame.tsx', 'packages/ui/src/HoverTipLayer.tsx', 'packages/ui/src/action-menu.tsx']
+  const files = ['src/components/header-control.ts', 'src/components/ProjectSwitcher.tsx', 'src/components/scope-toggle.tsx', 'src/components/ProjectIcon.tsx', 'src/components/HeaderMenu.tsx', 'src/components/header-menu-popup.tsx', 'src/components/header-notifications.tsx', 'src/components/header-resources.tsx', 'src/components/layout-presets.tsx', 'packages/ui/src/dialog-frame.tsx', 'packages/ui/src/HoverTipLayer.tsx', 'packages/ui/src/action-menu.tsx']
   const content = source + (await Promise.all(files.map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
   const compiler = await compile(await fs.readFile(path.join(root, 'src/index.css'), 'utf8'), { base: path.join(root, 'src'), onDependency() {} })
   const css = compiler.build([...new Set(content.match(/[A-Za-z0-9_@:/.[\]()%,-]+/g))]) + await fs.readFile(path.join(root, 'src/components/workspace-menu.css'), 'utf8')
@@ -85,15 +80,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     const fullscreen = header.getByRole('button', { name: '전체화면', exact: true })
     const layouts = header.getByRole('button', { name: '레이아웃', exact: true })
     const resources = header.getByRole('button', { name: '시스템 자원 보기', exact: true })
-    const sessions = header.locator('[data-active-sessions]')
     await badge.waitFor()
     assert.equal(await badge.innerText(), '1')
     assert.equal(await header.getByRole('button', { name: /^알림:/ }).count(), 0, 'notifications share the menu trigger')
-    await sessions.locator('[data-active-sessions-count]').waitFor()
     await page.getByText('CPU 37% · RAM 40% · GPU 24%', { exact: true }).waitFor({ state: 'attached' })
-    assert.equal(await sessions.locator('[data-active-sessions-count]').innerText(), '4')
-    assert.equal(await sessions.getAttribute('aria-label'), '활성 세션 4개')
-    assert.equal(await sessions.locator('img, [data-profile-avatar], [data-other-people]').count(), 0)
 
     for (const width of [1100, 390, 320]) for (const dark of [true, false]) {
       await page.setViewportSize({ width, height: 700 })
@@ -105,7 +95,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       const ink = await page.locator('[data-reference-ink]').evaluate(element => element.ownerDocument.defaultView!.getComputedStyle(element).color)
       const accent = await page.locator('[data-reference-accent]').evaluate(element => element.ownerDocument.defaultView!.getComputedStyle(element).color)
       const hover = await page.locator('[data-reference-hover]').evaluate(element => element.ownerDocument.defaultView!.getComputedStyle(element).backgroundColor)
-      const controls = [resources, sessions, fullscreen, menu, ...(width >= 768 ? [layouts] : [])]
+      const controls = [resources, fullscreen, menu, ...(width >= 768 ? [layouts] : [])]
       const measurements = []
       for (const control of controls) {
         measurements.push(await control.evaluate(element => {
@@ -132,9 +122,6 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await page.locator(`[id="${descriptionId}"]`).innerText(), '읽지 않은 알림: 1', 'screen readers receive the unread count with its meaning')
       assert.equal(await menu.getAttribute('title'), null, 'the menu uses the immediate shared tooltip')
       assert.equal(await layouts.isVisible(), width >= 768)
-      const sessionIcon = (await sessions.locator('[data-active-sessions-icon]').boundingBox())!
-      assert.equal(sessionIcon.width, 16)
-      assert.equal(sessionIcon.height, 16)
       for (const icon of [fullscreen, menu]) {
         const box = (await icon.locator('svg').boundingBox())!
         assert.equal(box.width, 16)
@@ -146,7 +133,6 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         if (width >= 768) {
           const tooltip = page.getByRole('tooltip')
           await tooltip.waitFor()
-          if (control === sessions) assert.equal(await tooltip.innerText(), '활성 세션 4개')
           const tipBounds = (await tooltip.boundingBox())!, buttonBounds = (await control.boundingBox())!
           assert.ok(tipBounds.y >= buttonBounds.y + buttonBounds.height + 5, 'header tooltips open below their controls')
           assert.ok(tipBounds.x >= 0 && tipBounds.x + tipBounds.width <= width, 'header tooltips stay inside the viewport')

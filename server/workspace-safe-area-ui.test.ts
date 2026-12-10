@@ -26,7 +26,7 @@ import {DialogFrame} from '${root}/packages/ui/src/dialog-frame.tsx';
 import {SettingsModal} from '${root}/src/components/SettingsModal.tsx';
 function Fixture(){const [position,setPosition]=React.useState('bottom');const [hidden,setHidden]=React.useState(false);const [dialog,setDialog]=React.useState(null);
 window.setDockPosition=setPosition;window.setDockHidden=setHidden;return <><div className="mew-workspace flex flex-col overflow-hidden bg-surface text-ink" data-mobile-keyboard={hidden||undefined} style={{height:'var(--app-height,100dvh)'}}>
-<div className="flex shrink-0 flex-col"><header className="flex h-9 items-stretch border-b border-edge pr-2 md:h-11"><button onClick={()=>setDialog('settings')}>Projects</button><button onClick={()=>setDialog('default')}>Menu</button><button onClick={()=>setDialog('preferences')}>Preferences</button></header></div>
+<div className="flex shrink-0 flex-col"><header className="flex h-9 items-stretch border-b border-edge pr-2"><button onClick={()=>setDialog('settings')}>Projects</button><button onClick={()=>setDialog('default')}>Menu</button><button onClick={()=>setDialog('preferences')}>Preferences</button></header></div>
 <div className="workspace-dock-layout" data-dock-position={position}><div className="desktop-dock-rail"><MobileDock position={position} active="editor" available={['sidebar','editor','agent']} hidden={hidden} onSelect={()=>{}} onNavigate={()=>{}}/></div><main className="mew-workspace-content relative flex min-h-0 flex-1 overflow-hidden"><textarea aria-label="Editor" className="min-h-0 w-full"/></main></div></div>
 {dialog==='preferences'?<SettingsModal email={null} displayName={null} avatarDataUrl={null} canEditIgnore={false} theme="dark" fontPreferences={{ui:'Arial',markdown:'Arial',mono:'monospace'}} themeColor="#9082da" mewcatSkin={null} mewcatHideDesktop={false} onClose={()=>setDialog(null)} onLoggedOut={()=>{}} onProfileChanged={()=>{}} onToggleTheme={()=>{}} onFontPreferencesChange={()=>{}} onThemeColorChange={()=>{}} onMewcatSkinChange={()=>{}} onMewcatHideDesktopChange={()=>{}}/>:dialog&&<DialogFrame size={dialog} labelledBy="dialog-title" onClose={()=>setDialog(null)} className="flex flex-col"><header className="flex h-9 shrink-0"><h1 id="dialog-title">{dialog==='settings'?'Projects':'Menu'}</h1><button onClick={()=>setDialog(null)}>Close</button></header><div className="min-h-0 flex-1 overflow-auto">{Array.from({length:80},(_,i)=><p key={i}>Project {i}</p>)}</div><button onClick={()=>setDialog(null)}>Done</button></DialogFrame>}</>}
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
@@ -82,7 +82,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       }
       const header = await insideSafeArea('.mew-workspace header')
       assert.equal(header.y, scenario.top, 'top inset is applied exactly once')
-      assert.equal(header.height, scenario.width < 768 ? 36 : 44, 'existing compact header height is preserved')
+      assert.equal(header.height, 36, 'the header matches panel tab bars at every width')
       for (const position of ['top', 'bottom', 'left', 'right']) {
         await page.evaluate(`window.setDockPosition('${position}')`)
         await page.locator(`.mobile-dock[data-position="${position}"]`).waitFor()

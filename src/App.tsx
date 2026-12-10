@@ -43,7 +43,6 @@ import { ProjectLoadingOverlay } from './components/project-loading-overlay'
 import { projectDeleteCopy } from './components/project-delete-copy'
 import { useSharedMemo } from './hooks/use-shared-memo'
 import { HeaderMenu, type HeaderMenuItem } from './components/HeaderMenu'
-import { ActiveSessionsButton } from './components/active-sessions-button'
 import { MobileDock } from './components/mobile-dock'
 import { useDockPreferences } from './hooks/use-dock-preferences'
 import { useMobileKeyboard } from './hooks/use-mobile-keyboard'
@@ -1931,7 +1930,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   const layoutProjectPath = compact ? host?.panel.projectPath : projectUiPath
   const showLayoutPresets = compact || (desktopMode && projectView === 'workspace' && workspaceUiLoaded && tabsHydrated)
   const workspaceHeader = (<>      <div className="flex flex-col">
-        <header inert={!active} aria-busy={!active || undefined} className="flex h-9 items-stretch border-b border-edge pr-2 workspace-wide:h-11">
+        <header inert={!active} aria-busy={!active || undefined} className="flex h-9 items-stretch border-b border-edge pr-2">
           {(projectView === 'workspace' || compact) && <div className={compact ? 'hidden' : 'contents'}><WorkspaceApiProvider client={workspaceClient}><ProjectSwitcher
             selectionSignal={host?.selectionSignal}
             sidebarHost={projectSidebarHost} sidebarEnabled={desktopMode} sidebarOpen={showProjectSidebar} onSidebarOpenChange={changeProjectSidebarOpen}
@@ -1980,7 +1979,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
           <div className="ml-auto flex shrink-0 items-center gap-1 pl-1.5 text-sm">
             {caps.system && <HeaderResources key={`header-resources:${authEmail ?? 'guest'}`} onOpen={() => setSysStatsOpen(true)} />}
             <RuntimeControls />
-            {!isGuest && <ActiveSessionsButton presence={activeSessions} profile={{ email: authEmail, displayName: auth.displayName, avatarDataUrl: auth.avatarDataUrl }} />}
             {showLayoutPresets && layoutProjectPath && <LayoutPresets key={`layout-presets:${authEmail ?? 'guest'}`} storageKey={layoutPresetsKey(authEmail ?? 'guest')} legacyStorageKey={legacyLayoutPresetsKey(authEmail ?? 'guest', layoutProjectPath)} mode={host?.mode} onModeChange={host?.onModeChange} factory={layoutFactory} capture={captureLayout} onApply={applyLayoutPreset} />}
             {(!isGuest || canEditActiveTab) && <HoverTipLayer className="contents" placement="bottom">
               <button type="button" aria-label={uiText("전체화면")} data-tip={uiText("전체화면")} onClick={toggleFullscreen}
@@ -2273,7 +2271,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
       {dbListOpen && caps.database && <DatabaseListModal onClose={() => setDbListOpen(false)} onOpenPage={path => openFile(path, { preview: false })} />}
 
       {caps.system && updatesOpen && <UpdatesModal open={updatesOpen} mew={mewUpdate} mewUpdating={mewUpdating} onMewUpdate={startMewUpdate} onRefreshMew={refreshMewUpdate} onClose={() => setUpdatesOpen(false)} canViewSessions={caps.terminal} />}
-      {sysStatsOpen && caps.system && <SystemStatsModal onClose={() => setSysStatsOpen(false)} />}
+      {sysStatsOpen && caps.system && <SystemStatsModal onClose={() => setSysStatsOpen(false)} presence={isGuest ? undefined : activeSessions} />}
       {scheduleOpen && caps.schedules && <ScheduleModal onClose={() => setScheduleOpen(false)} />}
 
       {historyOpen && activeTab && (

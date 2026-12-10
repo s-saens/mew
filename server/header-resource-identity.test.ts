@@ -40,7 +40,6 @@ window.fixture={
     root.render(<header>
       {resources&&<HeaderResources key={${keys.get('HeaderResources')}} onOpen={()=>{}}/>}
       <span data-runtime-controls/>
-      {authEmail&&<button data-active-sessions>Sessions</button>}
       {layouts&&<LayoutPresets key={${keys.get('LayoutPresets')}}/>}
       <button data-menu>Menu</button>
     </header>);

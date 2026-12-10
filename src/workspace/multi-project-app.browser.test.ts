@@ -214,6 +214,7 @@ test('real workspace controllers isolate same-name editor saves and preserve dra
     assert.equal(await page.getByRole('textbox', { name: 'Editor /gamma', exact: true }).inputValue(), 'Gamma original')
     await panel('/alpha').locator('.mobile-dock [data-dock-item="sidebar"]').click()
     await panel('/alpha').locator('[data-sidebar]').waitFor({ state: 'visible' })
+    await panel('/alpha').getByRole('textbox', { name: 'Find files', exact: true }).first().waitFor({ timeout: 3000 }).catch(() => {})
     assert.equal(await panel('/alpha').getByRole('textbox', { name: 'Find files', exact: true }).count(), 1, 'desktop compact Sidebar renders its actual search controls')
     await panel('/alpha').locator('.mobile-dock [data-dock-item="editor"]').click()
     holdAlphaSave()

@@ -58,8 +58,8 @@
 :root:is(.theme-gradient, :not(.dark)) .mew-project-selection-overlay > .mew-mobile-project-panel,
 .mew-project-selection-overlay > .mew-mobile-project-panel { background: transparent !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; box-shadow: none !important; }
 .mew-dialog.mew-project-selection-frame { position: absolute; inset: 0; z-index: 100; width: 100%; padding: 0; overflow: hidden; background: var(--color-surface); color: var(--color-ink); }
-.mew-mobile-project-panel .mew-project-sidebar-heading { height: 44px; }
-.mew-mobile-project-panel .mew-project-sidebar-heading button { width: 36px; height: 36px; }
+.mew-mobile-project-panel .mew-project-sidebar-heading { height: calc(var(--spacing) * 9); }
+.mew-mobile-project-panel .mew-project-sidebar-heading button { width: 32px; height: 32px; }
 .mew-mobile-project-panel .mew-action-menu-item { min-height: 44px; }
 .mew-mobile-project-panel .mew-project-sidebar-footer { margin-top: 4px; }
 .mew-project-catalog { display: flex; min-width: 0; min-height: 0; flex-direction: column; }

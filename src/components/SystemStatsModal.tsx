@@ -4,6 +4,8 @@ import { useWorkspaceApi } from '../api/workspace-api-context'
 // 구간으로 삼아 계산한다). 추이 그래프는 팝업이 열려 있는 동안 클라이언트가 모은 표본만 쓴다 —
 // 서버는 링버퍼를 두지 않으므로 닫으면 이력도 사라진다.
 import { NetworkUsagePanel } from './network-usage-panel'
+import { ActiveSessionsPanel } from './active-sessions-panel'
+import type { ActiveMewSessions } from '../../shared/active-sessions'
 import { useEffect, useMemo, useState } from 'react'
 import { Xmark } from 'iconoir-react'
 import { useOverlayDismiss } from '@mew/ui'
@@ -229,7 +231,8 @@ function ProcessDetailModal({
   )
 }
 
-export function SystemStatsModal({ onClose }: { onClose: () => void }) {
+/** `presence` undefined hides the session roster (guests); null means the roster is still connecting. */
+export function SystemStatsModal({ onClose, presence }: { onClose: () => void; presence?: ActiveMewSessions | null }) {
   const { fetchSystemStats } = useWorkspaceApi()
   const { t } = useI18n()
   const [history, setHistory] = useState<Sample[]>([])
@@ -398,6 +401,7 @@ export function SystemStatsModal({ onClose }: { onClose: () => void }) {
             </div>
           )}
           <NetworkUsagePanel />
+          {presence !== undefined && <div className="mt-4"><ActiveSessionsPanel presence={presence} /></div>}
           {stats && !error && <div className="mt-4"><ProcessTable
             rows={rows} total={stats.processes.length} query={query} onQuery={setQuery}
             sort={sort} onSort={setSort} onPick={setSelected}

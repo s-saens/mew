@@ -15,20 +15,19 @@ test('system resources integrates live network totals and rates without header n
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {HeaderResources} from '${root}/src/components/header-resources.tsx';
 import {SystemStatsModal} from '${root}/src/components/SystemStatsModal.tsx';
-import {ActiveSessionsButton} from '${root}/src/components/active-sessions-button.tsx';
 import {I18nProvider} from '${root}/src/i18n.tsx';
 import {useI18n} from '${root}/src/i18n.tsx';
 import {networkUsage} from '${root}/src/utils/network-usage.ts';
 import {startNetworkTracking} from '${root}/src/utils/network-tracking.ts';
 localStorage.setItem('mew:locale','ko');window.usage=()=>networkUsage.getSnapshot();window.stopTracking=startNetworkTracking();
-function Fixture(){window.locale=useI18n().setLocale;const [open,setOpen]=React.useState(false);return <><header className="flex h-10 items-center gap-1.5 px-2 md:h-12 md:gap-3"><span className="min-w-0 flex-1 truncate">mew</span><HeaderResources onOpen={()=>setOpen(true)}/><ActiveSessionsButton presence={{selfId:'one',sessions:[]}} profile={{email:'owner@example.test',displayName:'Owner',avatarDataUrl:null}}/></header>{open&&<SystemStatsModal onClose={()=>setOpen(false)}/>}</>}
+function Fixture(){window.locale=useI18n().setLocale;const [open,setOpen]=React.useState(false);return <><header className="flex h-10 items-center gap-1.5 px-2 md:h-12 md:gap-3"><span className="min-w-0 flex-1 truncate">mew</span><HeaderResources onOpen={()=>setOpen(true)}/></header>{open&&<SystemStatsModal onClose={()=>setOpen(false)} presence={{selfId:'one',sessions:[]}}/>}</>}
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);
 window.socketRoundTrip=url=>new Promise((resolve,reject)=>{const socket=new WebSocket(url);socket.binaryType='arraybuffer';socket.onopen=()=>socket.send('한글');socket.onmessage=()=>{socket.close();resolve()};socket.onerror=reject});
 window.streamRoundTrip=async()=>{const abort=new AbortController();const response=await fetch('/api/stream',{signal:abort.signal});window.streamURL=response.url;const reader=response.body.getReader();await reader.read();await reader.read();abort.abort();try{await reader.read()}catch(error){window.aborted=error.name==='AbortError'}};
 window.cloneRoundTrip=async()=>{const response=await fetch('/api/stream-finite');const clone=response.clone();window.cloneURL=clone.url;return Promise.all([response.text(),clone.text()])};`
   const bundle = await build({ input: 'virtual:network.tsx', write: false, platform: 'browser', output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{ name: 'fixture', resolveId(id) { if (id === 'virtual:network.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' }, load(id) { if (id === 'virtual:network.tsx') return source; if (id === 'virtual:style') return '' } }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
-  const content = (await Promise.all(['src/components/network-usage-panel.tsx', 'src/components/header-resources.tsx', 'src/components/SystemStatsModal.tsx', 'src/components/active-sessions-button.tsx', 'packages/ui/src/dialog-frame.tsx', 'packages/ui/src/HoverTipLayer.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
+  const content = (await Promise.all(['src/components/network-usage-panel.tsx', 'src/components/header-resources.tsx', 'src/components/SystemStatsModal.tsx', 'src/components/active-sessions-panel.tsx', 'packages/ui/src/dialog-frame.tsx', 'packages/ui/src/HoverTipLayer.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@:/.[\]()%,-]+/g))])
   const server = http.createServer((request, response) => {
