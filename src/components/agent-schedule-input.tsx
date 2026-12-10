@@ -12,8 +12,8 @@ export function AgentScheduleInput({ onClose, onConfirm, disabled, initialAt }: 
 }) {
   useUiLocale()
   const [delay, setDelay] = useState(() => {
-    const remaining = initialAt ? Math.ceil((new Date(initialAt).getTime() - Date.now()) / 60_000) : 60
-    const minutes = Number.isFinite(remaining) ? Math.max(1, remaining) : 60
+    const remaining = initialAt ? Math.ceil((new Date(initialAt).getTime() - Date.now()) / 60_000) : 300
+    const minutes = Number.isFinite(remaining) ? Math.max(1, remaining) : 300
     return { hours: String(Math.floor(minutes / 60)), minutes: String(minutes % 60) }
   })
   const [saving, setSaving] = useState(false)

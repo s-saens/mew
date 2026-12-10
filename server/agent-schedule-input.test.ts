@@ -102,7 +102,7 @@ window.fixture = {
     assert.equal(win.document.activeElement?.getAttribute('aria-label'), '시간', 'the fields work immediately during the entrance')
     assert.equal(hours().getAttribute('type'), 'number')
     assert.equal(minutes().getAttribute('type'), 'number')
-    assert.equal(hours().value, '1')
+    assert.equal(hours().value, '5')
     assert.equal(minutes().value, '0')
     assert.equal(hours().getAttribute('min'), '0')
     assert.equal(hours().getAttribute('max'), '999')
