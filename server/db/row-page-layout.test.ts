@@ -28,10 +28,10 @@ function fixture(t: test.TestContext, run: (root: string, q: Exec, records: Map<
     if (sql.startsWith('SELECT row_id')) return { rows: [...records.values()], rowCount: records.size }
     if (sql.startsWith('SELECT id, owner_path')) return { rows: [...databases].map(([id, owner_path]) => ({ id, owner_path })), rowCount: databases.size }
     if (sql.startsWith('SELECT p.database_id')) return { rows: [...records.values()].map(record => ({ ...record, database_id: dbId })), rowCount: records.size }
-    if (sql.startsWith('UPDATE mew.databases SET owner_path')) databases.set(String(args[1]), String(args[0]))
-    if (sql.startsWith('UPDATE mew.row_pages SET path')) records.get(String(args[2]))!.path = String(args[0])
-    if (sql.startsWith('DELETE FROM mew.row_pages')) records.delete(String(args[1]))
-    if (sql.startsWith('INSERT INTO mew.row_pages')) records.set(String(args[1]), { row_id: String(args[1]), path: String(args[2]), baseline: JSON.parse(String(args[3])) })
+    if (sql.startsWith('UPDATE mew_databases SET owner_path')) databases.set(String(args[1]), String(args[0]))
+    if (sql.startsWith('UPDATE mew_row_pages SET path')) records.get(String(args[2]))!.path = String(args[0])
+    if (sql.startsWith('DELETE FROM mew_row_pages')) for (const rowIdArg of args.slice(1)) records.delete(String(rowIdArg))
+    if (sql.startsWith('INSERT INTO mew_row_pages')) records.set(String(args[1]), { row_id: String(args[1]), path: String(args[2]), baseline: JSON.parse(String(args[3])) })
     return { rows: [], rowCount: 0 }
   }) as Exec
   return workspaceContext.run(pathsForWorkspace(root, null), async () => {
@@ -266,7 +266,7 @@ test('a database failure after a rename restores original files and rewritten li
   fs.writeFileSync(path.join(root, 'Reference.md'), reference)
   current.rows[0].cells.title = 'New title'
   const fail = (async (sql: string, args: unknown[]) => {
-    if (sql.startsWith('INSERT INTO mew.row_pages')) throw new Error('simulated transaction failure')
+    if (sql.startsWith('INSERT INTO mew_row_pages')) throw new Error('simulated transaction failure')
     return q(sql, args)
   }) as Exec
   await assert.rejects(syncDatabasePages('docs', current, fail), /simulated transaction failure/)

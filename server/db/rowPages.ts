@@ -20,12 +20,73 @@ type PageRecord = { row_id: string; path: string; baseline: Baseline }
 export type PageEdit = { rowId: string; columnId: string; value: unknown }
 export class RowPageError extends Error { status: number; constructor(message: string, status = 400) { super(message); this.status = status } }
 
+type SyncedFileEntry = {
+  content: string
+  dbId: string
+  rowId: string
+  baseline: Baseline
+  schemaSig: string
+  ownerPath: string | null
+}
+
+const SYNCED_FILE_CACHE_MAX = 4000
+const syncedFileCache = new Map<string, SyncedFileEntry>()
+
+function setSyncedFileCache(file: string, entry: SyncedFileEntry): void {
+  if (syncedFileCache.size >= SYNCED_FILE_CACHE_MAX && !syncedFileCache.has(file)) {
+    const oldest = syncedFileCache.keys().next().value
+    if (oldest !== undefined) syncedFileCache.delete(oldest)
+  }
+  syncedFileCache.set(file, entry)
+}
+
+function viewSchemaSig(view: DatabaseView): string {
+  return JSON.stringify(view.columns.map(col => [col.id, col.name, col.type, col.options ?? null, col.optionColors ?? null]))
+}
+
+function buildBaseline(view: DatabaseView, row: DatabaseView['rows'][number], pathTitle: unknown): Baseline {
+  return {
+    columns: view.columns.map(({ id, name, type }) => ({ id, name, type })),
+    cells: row.cells,
+    pathTitle: String(pathTitle ?? row.cells[view.columns[0].id]),
+  }
+}
+
+export interface RowPageSession {
+  project: string
+  rawRoot: string
+  realRoot: string
+  verifiedDirs: Set<string>
+  files: Map<string, string | null>
+  parsed: Map<string, ReturnType<typeof frontmatter>>
+  records?: PageRecord[]
+  rowPaths?: Map<string, string>
+}
+
+export function createRowPageSession(project: string): RowPageSession {
+  const rawRoot = projectRoot(project)
+  const realRoot = fs.realpathSync(rawRoot)
+  return {
+    project,
+    rawRoot,
+    realRoot,
+    verifiedDirs: new Set([realRoot]),
+    files: new Map(),
+    parsed: new Map(),
+  }
+}
+
+export function hasActiveRowPageDraft(): boolean {
+  return drafts.getStore() !== undefined
+}
+
 const drafts = new AsyncLocalStorage<Map<string, { content: string; expected?: string }>>()
 const pendingFileChanges = new Map<string, Promise<unknown>>()
 
 /** A managed DB change can rewrite or roll back several files in the same project. */
 export async function withRowPageFileLock<T>(project: string, operation: () => T | Promise<T>): Promise<T> {
-  const root = fs.realpathSync(projectRoot(project))
+  let root: string
+  try { root = fs.realpathSync(projectRoot(project)) } catch { root = `project:${project}` }
   const previous = pendingFileChanges.get(root) ?? Promise.resolve()
   const pending = previous.catch(() => {}).then(operation)
   pendingFileChanges.set(root, pending)
@@ -42,24 +103,59 @@ export function withDeferredRowPageMoves<T>(run: () => Promise<T>): Promise<T> {
   return drafts.run(drafts.getStore() ?? new Map(), run)
 }
 
-function absolute(project: string, relative: string): string {
+function absolute(project: string, relative: string, session?: RowPageSession): string {
   if (!relative || relative.includes('\\') || path.posix.isAbsolute(relative) || relative.split('/').some(part => part === '..' || part === 'archives')) {
     throw new RowPageError('데이터베이스 페이지 경로를 사용할 수 없습니다')
   }
   const resolved = resolveProjectPath(project, relative)
+  const root = session?.realRoot ?? fs.realpathSync(projectRoot(project))
+  if (session) {
+    const dir = path.dirname(resolved)
+    const lstat = fs.lstatSync(resolved, { throwIfNoEntry: false })
+    if (lstat && lstat.isFile()) {
+      if (session.verifiedDirs.has(dir)) return resolved
+      const realDir = fs.realpathSync(dir)
+      if (realDir === root || realDir.startsWith(root + path.sep)) {
+        if (realDir === dir) session.verifiedDirs.add(dir)
+        return resolved
+      }
+      throw new RowPageError('프로젝트 밖의 페이지에는 연결할 수 없습니다')
+    }
+  }
   let ancestor = resolved
   while (!fs.existsSync(ancestor)) ancestor = path.dirname(ancestor)
-  const root = fs.realpathSync(projectRoot(project)), real = fs.realpathSync(ancestor)
+  const real = fs.realpathSync(ancestor)
   if (real !== root && !real.startsWith(root + path.sep)) throw new RowPageError('프로젝트 밖의 페이지에는 연결할 수 없습니다')
   return resolved
 }
 
-function read(project: string, relative: string): string | null {
-  const file = absolute(project, relative)
+function read(project: string, relative: string, session?: RowPageSession): string | null {
+  const file = absolute(project, relative, session)
   const draft = drafts.getStore()?.get(file)
   if (draft !== undefined) return draft.content
-  try { return fs.readFileSync(file, 'utf8') }
-  catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null; throw error }
+  if (session?.files.has(relative)) return session.files.get(relative)!
+  let content: string | null
+  try { content = fs.readFileSync(file, 'utf8') }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') content = null
+    else throw error
+  }
+  session?.files.set(relative, content)
+  return content
+}
+
+function parseFrontmatterCached(relative: string, content: string | null, session?: RowPageSession): ReturnType<typeof frontmatter> {
+  if (content === null || !session) return frontmatter(content)
+  const cached = session.parsed.get(relative)
+  if (cached) return cached
+  const parsed = frontmatter(content)
+  session.parsed.set(relative, parsed)
+  return parsed
+}
+
+function invalidateSessionPath(session: RowPageSession | undefined, relative: string): void {
+  session?.files.delete(relative)
+  session?.parsed.delete(relative)
 }
 
 function frontmatter(content: string | null): { doc: Document; body: string; header: string } {
@@ -92,7 +188,17 @@ function assertBinding(doc: Document, dbId: string, rowId?: string): void {
   }
 }
 async function records(q: Exec, dbId: string): Promise<PageRecord[]> {
-  return (await q<PageRecord>('SELECT row_id, path, baseline FROM mew.row_pages WHERE database_id = $1', [dbId])).rows
+  const { rows } = await q<{ row_id: string; path: string; baseline: Baseline | string }>(
+    'SELECT row_id, path, baseline FROM mew_row_pages WHERE database_id = ?',
+    [dbId],
+  )
+  return rows.map((row) => ({
+    row_id: row.row_id,
+    path: row.path,
+    baseline: typeof row.baseline === 'string'
+      ? (JSON.parse(row.baseline || '{}') as Baseline)
+      : row.baseline,
+  }))
 }
 
 // Rebind moved pages only when the recorded file is missing. Never follow symlinks
@@ -120,28 +226,41 @@ function movedPage(project: string, dbId: string, rowId: string): string | null 
 }
 
 /** Only fields changed since the last successful synchronization become DB edits. */
-export async function readPageEdits(project: string, view: DatabaseView, q: Exec): Promise<PageEdit[]> {
+export async function readPageEdits(project: string, view: DatabaseView, q: Exec, session?: RowPageSession): Promise<PageEdit[]> {
   if (view.kind !== 'managed' || view.columns[0]?.type !== 'page') return []
   const edits: PageEdit[] = []
-  for (const record of await records(q, view.id)) {
-    if (!view.rows.some(row => row.id === record.row_id)) continue
-    let content = read(project, record.path)
+  const rowIds = new Set(view.rows.map(row => row.id))
+  const loaded = session?.records ?? await records(q, view.id)
+  if (session) session.records = loaded
+  const draftMap = drafts.getStore()
+  for (const record of loaded) {
+    if (!rowIds.has(record.row_id)) continue
+    let content = read(project, record.path, session)
     if (content === null) {
       const recovered = movedPage(project, view.id, record.row_id)
       if (recovered) {
         record.path = recovered
-        await q('UPDATE mew.row_pages SET path = $1 WHERE database_id = $2 AND row_id = $3', [recovered, view.id, record.row_id])
-        content = read(project, recovered)
+        await q('UPDATE mew_row_pages SET path = ? WHERE database_id = ? AND row_id = ?', [recovered, view.id, record.row_id])
+        content = read(project, recovered, session)
       }
     }
     if (content === null) continue
-    const { doc } = frontmatter(content)
+    const file = absolute(project, record.path, session)
+    const draft = draftMap?.get(file)
+    if (!draft) {
+      const cached = syncedFileCache.get(file)
+      if (cached && cached.content === content && cached.dbId === view.id && cached.rowId === record.row_id
+        && isDeepStrictEqual(cached.baseline, record.baseline)) {
+        continue
+      }
+    }
+    const { doc } = parseFrontmatterCached(record.path, content, session)
     assertBinding(doc, view.id, record.row_id)
     const values = doc.toJS() as Record<string, unknown>
-    const draft = drafts.getStore()?.get(absolute(project, record.path))
     const expected = draft?.expected === undefined ? null : frontmatter(draft.expected).doc.toJS() as Record<string, unknown>
+    const oldColumns = new Map((record.baseline.columns ?? []).map(c => [c.id, c]))
     for (const column of view.columns) {
-      const oldColumn = record.baseline.columns?.find(c => c.id === column.id)
+      const oldColumn = oldColumns.get(column.id)
       if (!oldColumn) continue
       const key = field(oldColumn, view.columns[0].id)
       const raw = Object.hasOwn(values, key) ? values[key] : null
@@ -178,26 +297,27 @@ export function rowPageName(title: string): string {
 
 async function remapBindings(q: Exec, project: string, moves: DocumentPageMove[], allowUnboundLegacy = true): Promise<void> {
   const root = currentWorkspaceRoot()
+  const allowFlag = allowUnboundLegacy ? 1 : 0
   const databases = await q<{ id: string; owner_path: string }>(
-    `SELECT id, owner_path FROM mew.databases
-      WHERE project = $1 AND owner_path IS NOT NULL
-        AND (workspace_root = $2 OR ($3::boolean AND workspace_root IS NULL))`,
-    [project, root, allowUnboundLegacy],
+    `SELECT id, owner_path FROM mew_databases
+      WHERE project = ? AND owner_path IS NOT NULL
+        AND (workspace_root = ? OR (? = 1 AND workspace_root IS NULL))`,
+    [project, root, allowFlag],
   )
   for (const database of databases.rows) {
     const next = remapPagePath(database.owner_path, moves)
-    if (next !== database.owner_path) await q('UPDATE mew.databases SET owner_path = $1 WHERE id = $2', [next, database.id])
+    if (next !== database.owner_path) await q('UPDATE mew_databases SET owner_path = ? WHERE id = ?', [next, database.id])
   }
   const pages = await q<{ database_id: string; row_id: string; path: string }>(
-    `SELECT p.database_id, p.row_id, p.path FROM mew.row_pages p
-      JOIN mew.databases d ON d.id = p.database_id
-     WHERE d.project = $1
-       AND (d.workspace_root = $2 OR ($3::boolean AND d.workspace_root IS NULL))`,
-    [project, root, allowUnboundLegacy],
+    `SELECT p.database_id, p.row_id, p.path FROM mew_row_pages p
+      JOIN mew_databases d ON d.id = p.database_id
+     WHERE d.project = ?
+       AND (d.workspace_root = ? OR (? = 1 AND d.workspace_root IS NULL))`,
+    [project, root, allowFlag],
   )
   for (const page of pages.rows) {
     const next = remapPagePath(page.path, moves)
-    if (next !== page.path) await q('UPDATE mew.row_pages SET path = $1 WHERE database_id = $2 AND row_id = $3', [next, page.database_id, page.row_id])
+    if (next !== page.path) await q('UPDATE mew_row_pages SET path = ? WHERE database_id = ? AND row_id = ?', [next, page.database_id, page.row_id])
   }
 }
 
@@ -238,18 +358,31 @@ function removeBoundRowPage(project: string, dbId: string, rowId: string, relati
 }
 
 /** File writes participate in the caller's DB transaction through explicit undo/commit. */
-export async function syncDatabasePages(project: string, view: DatabaseView, q: Exec, deletedRowId?: string, allowUnboundLegacy = true): Promise<{ rollback(): void; commit(): Promise<void>; mutation?: DocumentPageMutation }> {
+export async function syncDatabasePages(
+  project: string,
+  view: DatabaseView,
+  q: Exec,
+  deletedRowId?: string,
+  allowUnboundLegacy = true,
+  session?: RowPageSession,
+): Promise<{ rollback(): void; commit(): Promise<void>; mutation?: DocumentPageMutation }> {
   const pending = new Map<string, string>(), before = new Map<string, string | null>(), madeDirs: string[] = []
   const moves: DocumentPageMove[] = [], removals = new Set<string>()
   const renames: DocumentPageMutation[] = [], renameUndos: Array<() => void> = []
-  const previous = view.kind === 'managed' ? await records(q, view.id) : []
+  const cacheUpdates: Array<{ relative: string; entry: SyncedFileEntry }> = []
+  const previous = view.kind === 'managed' ? (session?.records ?? await records(q, view.id)) : []
+  if (session && view.kind === 'managed') session.records = previous
+  const previousByRow = new Map(previous.map(record => [record.row_id, record]))
+  const rowIds = new Set(view.rows.map(row => row.id))
   const primary = view.columns[0]
-  const deletedPage = primary?.type === 'page' ? previous.find(record => record.row_id === deletedRowId) : undefined
+  const deletedPage = primary?.type === 'page' && deletedRowId ? previousByRow.get(deletedRowId) : undefined
+  const draftMap = drafts.getStore()
   let deletion: ReturnType<typeof removeBoundRowPage>
   const rollback = () => {
     deletion?.rollback()
     for (const [relative, original] of [...before].reverse()) {
       const file = absolute(project, relative)
+      syncedFileCache.delete(file)
       if (original === null) fs.rmSync(file, { force: true })
       else fs.writeFileSync(file, original, 'utf8')
     }
@@ -258,30 +391,45 @@ export async function syncDatabasePages(project: string, view: DatabaseView, q: 
   }
   const commit = async () => {
     for (const relative of removals) {
-      let directory = path.dirname(absolute(project, relative))
-      while (directory !== projectRoot(project)) {
+      const file = absolute(project, relative, session)
+      syncedFileCache.delete(file)
+      let directory = path.dirname(file)
+      while (directory !== (session?.rawRoot ?? projectRoot(project))) {
         try { fs.rmdirSync(directory) } catch { break }
         directory = path.dirname(directory)
       }
+    }
+    for (const change of renames) {
+      for (const rel of change.changed) {
+        try { syncedFileCache.delete(absolute(project, rel, session)) } catch { /* Ignore invalid path. */ }
+      }
+    }
+    for (const { relative, entry } of cacheUpdates) {
+      try { setSyncedFileCache(absolute(project, relative, session), entry) } catch { /* Ignore invalid path. */ }
     }
     for (const relative of new Set([...pending.keys(), ...removals, ...renames.flatMap(change => change.changed)])) noteFileContentChanged(project, relative)
     await deletion?.commit()
   }
   if (view.kind !== 'managed') return { rollback, commit }
   try {
+    const staleRowIds: string[] = []
     for (const record of previous) {
-      if (view.rows.some(row => row.id === record.row_id)) continue
-      await q('DELETE FROM mew.row_pages WHERE database_id = $1 AND row_id = $2', [view.id, record.row_id])
+      if (!rowIds.has(record.row_id)) staleRowIds.push(record.row_id)
+    }
+    if (staleRowIds.length) {
+      const placeholders = staleRowIds.map(() => '?').join(', ')
+      await q(`DELETE FROM mew_row_pages WHERE database_id = ? AND row_id IN (${placeholders})`, [view.id, ...staleRowIds])
     }
     if (primary?.type === 'page') {
-      if (!drafts.getStore()) for (const row of view.rows) {
-        const record = previous.find(page => page.row_id === row.id)
+      const rowPaths = new Map<string, string>()
+      if (!draftMap) for (const row of view.rows) {
+        const record = previousByRow.get(row.id)
         const title = String(row.cells[primary.id])
         const pathTitle = record?.baseline.pathTitle ?? record?.baseline.cells?.[primary.id]
         if (!record || pathTitle === undefined || pathTitle === title || record.path.includes(`데이터베이스/${view.id}/`)) continue
-        const content = read(project, record.path)
+        const content = read(project, record.path, session)
         if (content === null) continue
-        assertBinding(frontmatter(content).doc, view.id, row.id)
+        assertBinding(parseFrontmatterCached(record.path, content, session).doc, view.id, row.id)
         const target = documentPageTarget(record.path), directory = target !== record.path
         if (!target) throw new RowPageError('프로젝트의 대표 문서는 행 제목으로 바꿀 수 없습니다')
         const parent = path.posix.dirname(target), name = rowPageName(title)
@@ -289,36 +437,38 @@ export async function syncDatabasePages(project: string, view: DatabaseView, q: 
         while (true) {
           const next = path.posix.join(parent, nextName + (directory ? '' : '.md'))
           const counterpart = directory ? `${next}.md` : next.slice(0, -3)
-          if ((next === target || !fs.existsSync(absolute(project, next))) && !fs.existsSync(absolute(project, counterpart))) break
+          if ((next === target || !fs.existsSync(absolute(project, next, session))) && !fs.existsSync(absolute(project, counterpart, session))) break
           nextName = `${name} ${++index}`
         }
-        const pages = new DocumentPages(projectRoot(project), undefined, rel => isProjectWikiDocument(project, rel))
+        const pages = new DocumentPages(session?.rawRoot ?? projectRoot(project), undefined, rel => isProjectWikiDocument(project, rel))
         const change = pages.rename(record.path, nextName, undo => renameUndos.push(undo))
         if (!change.moves.length) continue
         renames.push(change)
+        for (const rel of change.changed) invalidateSessionPath(session, rel)
         for (const page of previous) page.path = remapPagePath(page.path, change.moves)
         if (view.ownerPath) view.ownerPath = remapPagePath(view.ownerPath, change.moves)
       }
       const renamed = combinedMutation(view.ownerPath ?? '', renames)
       if (renamed) await remapBindings(q, project, renamed.moves, allowUnboundLegacy)
       let ownerPath = view.ownerPath
-      if (!ownerPath || read(project, ownerPath) === null) {
-        const matches = markdownFiles(project).filter(relative => read(project, relative)?.includes(`data-mew-db="${view.id}"`))
+      if (!ownerPath || read(project, ownerPath, session) === null) {
+        const matches = markdownFiles(project).filter(relative => read(project, relative, session)?.includes(`data-mew-db="${view.id}"`))
         if (matches.length > 1 || ownerPath && !matches.length) throw new RowPageError('데이터베이스를 포함한 원본 문서를 확인하세요')
         ownerPath = matches[0] ?? null
       }
       let directory = ownerPath ? documentPageTarget(ownerPath) : ''
-      if (ownerPath && directory === ownerPath && !drafts.getStore()) {
+      if (ownerPath && directory === ownerPath && !draftMap) {
         directory = ownerPath.replace(/\.md$/i, '')
-        if (!/\.md$/i.test(ownerPath) || fs.existsSync(absolute(project, directory))) throw new RowPageError('하위 페이지 폴더 이름이 기존 파일과 겹칩니다')
+        if (!/\.md$/i.test(ownerPath) || fs.existsSync(absolute(project, directory, session))) throw new RowPageError('하위 페이지 폴더 이름이 기존 파일과 겹칩니다')
         const representative = `${directory}/${representativeName(directory)}`
         moves.push({ from: ownerPath, to: representative })
-        pending.set(representative, read(project, ownerPath)!)
+        pending.set(representative, read(project, ownerPath, session)!)
         removals.add(ownerPath)
         ownerPath = representative
       }
-      if (ownerPath !== view.ownerPath) {
-        await q('UPDATE mew.databases SET owner_path = $1 WHERE id = $2', [ownerPath, view.id])
+      const ownerChanged = ownerPath !== view.ownerPath
+      if (ownerChanged) {
+        await q('UPDATE mew_databases SET owner_path = ? WHERE id = ?', [ownerPath, view.id])
         view.ownerPath = ownerPath
       }
       const legacyRepresentative = [
@@ -326,35 +476,64 @@ export async function syncDatabasePages(project: string, view: DatabaseView, q: 
         path.posix.join('데이터베이스', view.id, `_${view.id}.md`),
         path.posix.join(ownerPath ? path.posix.dirname(ownerPath) : '', '데이터베이스', view.id, `_${view.id}.md`),
       ]
+      const schemaSig = viewSchemaSig(view)
+      const currentKeys = new Set(view.columns.map(col => field(col, primary.id)))
+      const columnMeta = view.columns.map(column => {
+        const key = field(column, primary.id)
+        const type = column.type === 'multi_select' ? 'multi-select' : column.type === 'checkbox' ? 'text' : column.type
+        const settingsJson = column.id === primary.id
+          ? ''
+          : JSON.stringify({ type, ...(column.options ? { options: column.options, optionColors: column.optionColors ?? {} } : {}) })
+        return { column, key, settingsJson }
+      })
+      const upsertRowIds: string[] = []
+      const upsertPaths: string[] = []
+      const upsertBaselines: string[] = []
+      const canFastSkip = !renames.length && !moves.length && !ownerChanged
       for (const row of view.rows) {
-        const record = previous.find(p => p.row_id === row.id)
+        const record = previousByRow.get(row.id)
         let relative = record?.path ?? ''
-        let content = relative ? read(project, relative) : null
+        let content = relative ? read(project, relative, session) : null
         if (record && content === null) {
           const recovered = movedPage(project, view.id, row.id)
-          if (recovered) { relative = recovered; content = read(project, relative) }
+          if (recovered) { relative = recovered; content = read(project, relative, session) }
         }
         const oldPath = relative
         const legacy = relative.endsWith(`/데이터베이스/${view.id}/${row.id}.md`) || relative === `데이터베이스/${view.id}/${row.id}.md`
+        const pathTitle = draftMap && record ? record.baseline.pathTitle ?? record.baseline.cells?.[primary.id] : row.cells[primary.id]
+        const baseline = buildBaseline(view, row, pathTitle)
+        // Fast skip: untouched row whose live disk bytes match the last synced content & schema & baseline.
+        if (canFastSkip && record && relative && !legacy && content !== null) {
+          const file = absolute(project, relative, session)
+          if (!draftMap?.has(file)) {
+            const cached = syncedFileCache.get(file)
+            if (cached && cached.content === content && cached.dbId === view.id && cached.rowId === row.id
+              && cached.schemaSig === schemaSig && cached.ownerPath === (ownerPath ?? null)
+              && isDeepStrictEqual(cached.baseline, baseline)
+              && isDeepStrictEqual(record.baseline, baseline) && record.path === relative) {
+              rowPaths.set(row.id, relative)
+              continue
+            }
+          }
+        }
         // Keep a manually selected directory; title changes are handled above.
-        if (!relative || legacy && !drafts.getStore()) {
+        if (!relative || legacy && !draftMap) {
           const name = rowPageName(String(row.cells[primary.id]))
           let index = 1
           do {
             relative = path.posix.join(directory, `${name}${index === 1 ? '' : ` ${index}`}.md`)
             index++
-          } while (pending.has(relative) || fs.existsSync(absolute(project, relative)) || fs.existsSync(absolute(project, relative.slice(0, -3))))
+          } while (pending.has(relative) || fs.existsSync(absolute(project, relative, session)) || fs.existsSync(absolute(project, relative.slice(0, -3), session)))
           if (oldPath && oldPath !== relative) { moves.push({ from: oldPath, to: relative }); removals.add(oldPath) }
         }
-        const { doc, body } = frontmatter(content)
+        rowPaths.set(row.id, relative)
+        const { doc, body } = parseFrontmatterCached(relative, content, session)
         if (content !== null) assertBinding(doc, view.id, row.id)
-        const currentKeys = new Set(view.columns.map(col => field(col, primary.id)))
         for (const old of record?.baseline.columns ?? []) {
           const key = field(old, primary.id)
           if (!currentKeys.has(key)) doc.delete(key)
         }
-        for (const column of view.columns) {
-          const key = field(column, primary.id)
+        for (const { column, key, settingsJson } of columnMeta) {
           const priorNode = doc.get(key, true)
           const valueNode = doc.createNode(row.cells[column.id] ?? null)
           if (isNode(priorNode)) { valueNode.comment = priorNode.comment; valueNode.commentBefore = priorNode.commentBefore }
@@ -363,10 +542,8 @@ export async function syncDatabasePages(project: string, view: DatabaseView, q: 
             const node = doc.get(key, true)
             if (isNode(node)) {
               if (isSeq(node)) node.flow = true
-              const type = column.type === 'multi_select' ? 'multi-select' : column.type === 'checkbox' ? 'text' : column.type
-              const settings = { type, ...(column.options ? { options: column.options, optionColors: column.optionColors ?? {} } : {}) }
               const comments = node.comment?.split('\n').filter(line => !line.trimStart().startsWith('mew:field ')).join('\n')
-              node.comment = `${comments ? comments + '\n' : ''} mew:field ${JSON.stringify(settings)}`
+              node.comment = `${comments ? comments + '\n' : ''} mew:field ${settingsJson}`
             }
           }
         }
@@ -375,19 +552,33 @@ export async function syncDatabasePages(project: string, view: DatabaseView, q: 
         if (ownerPath) doc.set('상위파일', path.posix.relative(path.posix.dirname(relative), ownerPath))
         else doc.delete('상위파일')
         if (!doc.has('description') && isProjectWikiDocument(project, relative)) doc.set('description', String(row.cells[primary.id]))
-        pending.set(relative, `---\n${doc.toString()}---\n${body}`)
-        const pathTitle = drafts.getStore() && record ? record.baseline.pathTitle ?? record.baseline.cells?.[primary.id] : row.cells[primary.id]
-        const baseline: Baseline = { columns: view.columns.map(({ id, name, type }) => ({ id, name, type })), cells: row.cells, pathTitle: String(pathTitle ?? row.cells[primary.id]) }
-        await q(`INSERT INTO mew.row_pages (database_id, row_id, path, baseline) VALUES ($1, $2, $3, $4::jsonb)
-          ON CONFLICT (database_id, row_id) DO UPDATE SET path = EXCLUDED.path, baseline = EXCLUDED.baseline`, [view.id, row.id, relative, JSON.stringify(baseline)])
+        const rendered = `---\n${doc.toString()}---\n${body}`
+        pending.set(relative, rendered)
+        cacheUpdates.push({
+          relative,
+          entry: { content: rendered, dbId: view.id, rowId: row.id, baseline, schemaSig, ownerPath: ownerPath ?? null },
+        })
+        if (!record || record.path !== relative || !isDeepStrictEqual(record.baseline, baseline)) {
+          upsertRowIds.push(row.id)
+          upsertPaths.push(relative)
+          upsertBaselines.push(JSON.stringify(baseline))
+        }
       }
+      for (let i = 0; i < upsertRowIds.length; i++) {
+        await q(
+          `INSERT INTO mew_row_pages (database_id, row_id, path, baseline) VALUES (?, ?, ?, ?)
+           ON CONFLICT (database_id, row_id) DO UPDATE SET path = excluded.path, baseline = excluded.baseline`,
+          [view.id, upsertRowIds[i], upsertPaths[i], upsertBaselines[i]],
+        )
+      }
+      if (session) session.rowPaths = rowPaths
       for (const representative of new Set(legacyRepresentative)) {
         if (!representative.includes(`데이터베이스/${view.id}/`)) continue
-        const content = read(project, representative)
+        const content = read(project, representative, session)
         if (!content) continue
         const parent = frontmatter(content)
         if (parent.doc.get('_mew_database') === view.id && !parent.body.trim()
-          && fs.readdirSync(path.dirname(absolute(project, representative))).every(name => {
+          && fs.readdirSync(path.dirname(absolute(project, representative, session))).every(name => {
             const relative = path.posix.join(path.posix.dirname(representative), name)
             return relative === representative || removals.has(relative)
           })) removals.add(representative)
@@ -397,22 +588,39 @@ export async function syncDatabasePages(project: string, view: DatabaseView, q: 
       for (const relative of markdownFiles(project)) {
         if (removals.has(relative) && !moves.some(move => move.from === relative)) continue
         const next = remapPagePath(relative, moves)
-        const original = read(project, relative)!
+        const original = read(project, relative, session)!
         const content = pending.get(next) ?? original
         const rewritten = rewritePageLinks(content, relative, next, moves)
         if (next !== relative || rewritten !== original) pending.set(next, rewritten)
       }
       await remapBindings(q, project, moves, allowUnboundLegacy)
+      if (session?.rowPaths) {
+        for (const [id, rel] of session.rowPaths) session.rowPaths.set(id, remapPagePath(rel, moves))
+      }
+      for (const item of cacheUpdates) {
+        item.relative = remapPagePath(item.relative, moves)
+        const rewritten = pending.get(item.relative)
+        if (rewritten !== undefined) item.entry.content = rewritten
+      }
     }
-    for (const relative of removals) before.set(relative, fs.existsSync(absolute(project, relative)) ? fs.readFileSync(absolute(project, relative), 'utf8') : null)
+    for (const relative of removals) {
+      const file = absolute(project, relative, session)
+      before.set(relative, fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null)
+    }
     for (const [relative, content] of pending) {
-      const file = absolute(project, relative), original = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null
+      const file = absolute(project, relative, session)
+      let original: string | null
+      if (!draftMap?.has(file) && session?.files.has(relative)) {
+        original = session.files.get(relative)!
+      } else {
+        original = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null
+      }
       if (original === content) { pending.delete(relative); continue }
       // All changes are preflighted before opening any destination file.
       before.set(relative, original)
     }
     for (const relative of pending.keys()) {
-      const file = absolute(project, relative), missing: string[] = []
+      const file = absolute(project, relative, session), missing: string[] = []
       let directory = path.dirname(file)
       while (!fs.existsSync(directory)) { missing.push(directory); directory = path.dirname(directory) }
       for (const dir of missing.reverse()) { fs.mkdirSync(dir); madeDirs.push(dir) }
@@ -422,7 +630,7 @@ export async function syncDatabasePages(project: string, view: DatabaseView, q: 
         fs.renameSync(temporary, file)
       } finally { fs.rmSync(temporary, { force: true }) }
     }
-    for (const relative of removals) fs.rmSync(absolute(project, relative), { force: true })
+    for (const relative of removals) fs.rmSync(absolute(project, relative, session), { force: true })
     const changed = [...new Set([...pending.keys(), ...removals])]
     const removedPath = deletedPage && remapPagePath(deletedPage.path, moves)
     if (removedPath && deletedPage) {
@@ -439,12 +647,93 @@ export async function syncDatabasePages(project: string, view: DatabaseView, q: 
   }
 }
 
-export async function decoratePageRows(project: string, view: DatabaseView, q: Exec): Promise<DatabaseView> {
+/** Fast read-only path for page-type DB views when every row page on disk matches its last synced state. */
+export async function tryReadCleanPageView(project: string, view: DatabaseView, q: Exec): Promise<DatabaseView | null> {
+  if (view.kind !== 'managed' || view.columns[0]?.type !== 'page' || drafts.getStore()) return null
+  if (!view.ownerPath || documentPageTarget(view.ownerPath) === view.ownerPath) return null
+  let session: RowPageSession
+  try { session = createRowPageSession(project) } catch { return null }
+  if (read(project, view.ownerPath, session) === null) return null
+  const loaded = await records(q, view.id)
+  if (loaded.length !== view.rows.length) return null
+  const recordByRow = new Map(loaded.map(record => [record.row_id, record]))
+  const primary = view.columns[0]
+  const schemaSig = viewSchemaSig(view)
+  const paths = new Map<string, string>()
+  for (const row of view.rows) {
+    const record = recordByRow.get(row.id)
+    if (!record || !record.path || record.path.includes(`데이터베이스/${view.id}/`)) return null
+    const expectedBaseline = buildBaseline(view, row, row.cells[primary.id])
+    if (!isDeepStrictEqual(record.baseline, expectedBaseline)) return null
+    let file: string
+    let content: string | null
+    try {
+      file = absolute(project, record.path, session)
+      content = read(project, record.path, session)
+    } catch { return null }
+    if (content === null) return null
+    const cached = syncedFileCache.get(file)
+    if (!cached || cached.content !== content || cached.dbId !== view.id || cached.rowId !== row.id
+      || cached.schemaSig !== schemaSig || cached.ownerPath !== view.ownerPath
+      || !isDeepStrictEqual(cached.baseline, expectedBaseline)) {
+      return null
+    }
+    paths.set(row.id, record.path)
+  }
+  return {
+    ...view,
+    rows: view.rows.map(row => ({ ...row, pagePath: paths.get(row.id)! })),
+  }
+}
+
+/** Verifies a cached page-DB DatabaseView directly against live files on disk (zero Postgres queries). */
+export function verifyCachedPageView(project: string, view: DatabaseView): boolean {
+  if (view.kind !== 'managed' || view.columns[0]?.type !== 'page' || drafts.getStore()) return false
+  if (!view.ownerPath || documentPageTarget(view.ownerPath) === view.ownerPath) return false
+  let session: RowPageSession
+  try { session = createRowPageSession(project) } catch { return false }
+  if (read(project, view.ownerPath, session) === null) return false
+  const primary = view.columns[0]
+  const schemaSig = viewSchemaSig(view)
+  for (const row of view.rows) {
+    if (!row.pagePath) return false
+    let file: string
+    let content: string | null
+    try {
+      file = absolute(project, row.pagePath, session)
+      content = read(project, row.pagePath, session)
+    } catch { return false }
+    if (content === null) return false
+    const cached = syncedFileCache.get(file)
+    if (!cached || cached.content !== content || cached.dbId !== view.id || cached.rowId !== row.id
+      || cached.schemaSig !== schemaSig || cached.ownerPath !== view.ownerPath) {
+      return false
+    }
+    const expectedBaseline = buildBaseline(view, row, row.cells[primary.id])
+    if (!isDeepStrictEqual(cached.baseline, expectedBaseline)) return false
+  }
+  return true
+}
+
+export function clearSyncedFileCache(): void {
+  syncedFileCache.clear()
+}
+
+export async function decoratePageRows(project: string, view: DatabaseView, q: Exec, session?: RowPageSession): Promise<DatabaseView> {
   if (view.columns[0]?.type !== 'page' || view.kind !== 'managed') return view
+  if (session?.rowPaths) {
+    return {
+      ...view,
+      rows: view.rows.map(row => {
+        const pagePath = session.rowPaths!.get(row.id)
+        return { ...row, ...(pagePath ? { pagePath } : {}) }
+      }),
+    }
+  }
   const paths = new Map((await records(q, view.id)).map(record => [record.row_id, record.path]))
   return { ...view, rows: view.rows.map(row => {
     const pagePath = paths.get(row.id)
-    if (pagePath) absolute(project, pagePath)
+    if (pagePath) absolute(project, pagePath, session)
     return { ...row, ...(pagePath ? { pagePath } : {}) }
   }) }
 }

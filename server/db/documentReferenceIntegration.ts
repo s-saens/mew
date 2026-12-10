@@ -3,7 +3,7 @@ import path from 'node:path'
 import { resolveProjectPath } from '../paths.ts'
 import { isTreeExcludedSegment } from '../tree.ts'
 import type { DocumentPageMove, DocumentPageMutation } from '../../shared/document-pages.ts'
-import { isDbConfigured, exec } from './pool.ts'
+import { isDbConfigured, exec, onPoolClose, sqliteFileExists } from './pool.ts'
 import { ensureCatalog } from './schema.ts'
 import { currentWorkspaceRoot } from './catalog.ts'
 import { remapDatabaseReferences, syncDatabaseReferences } from './documentReferences.ts'
@@ -60,7 +60,7 @@ export function createDocumentReferenceIntegration(adapter: ReferenceAdapter) {
   }
   async function refresh(project: string, paths: readonly string[], previous = new Map<string, string>()) {
     if (!adapter.configured() || !paths.length) return
-    paths = paths.filter(relative => !relative.split('/').some(isTreeExcludedSegment)).map(relative => normalized(project, relative))
+    paths = paths.filter((relative) => !relative.split('/').some(isTreeExcludedSegment)).map((relative) => normalized(project, relative))
     if (!paths.length) return
     const documents = read(project, paths)
     const registered = await adapter.registeredPaths(project, paths)
@@ -91,7 +91,7 @@ export function createDocumentReferenceIntegration(adapter: ReferenceAdapter) {
         if (adapter.configured()) await optional(async () => { before = read(project, beforePaths) })
         const result = operation()
         if (adapter.configured()) await optional(async () => {
-          if (result.moves.length) await adapter.remap(project, result.moves.map(move => ({ ...move, from: normalized(project, move.from), to: normalized(project, move.to) })))
+          if (result.moves.length) await adapter.remap(project, result.moves.map((move) => ({ ...move, from: normalized(project, move.from), to: normalized(project, move.to) })))
           await refresh(project, result.changed, before)
         })
         return result
@@ -102,6 +102,7 @@ export function createDocumentReferenceIntegration(adapter: ReferenceAdapter) {
 
 // Cache metadata paths per workspace+project; ordinary Markdown edits never require a DB query after this lazy load.
 const registeredByProject = new Map<string, Promise<string[]>>()
+onPoolClose(() => { registeredByProject.clear() })
 const workspaceProjectKey = (project: string) => `${currentWorkspaceRoot()}\0${project}`
 const integration = createDocumentReferenceIntegration({
   configured: isDbConfigured,
@@ -112,10 +113,12 @@ const integration = createDocumentReferenceIntegration({
     registeredByProject.delete(workspaceProjectKey(project))
   },
   async remap(project, moves) {
+    if (!sqliteFileExists()) return
     await remapDatabaseReferences(project, moves)
     registeredByProject.delete(workspaceProjectKey(project))
   },
   async registeredPaths(project, prefixes) {
+    if (!sqliteFileExists()) return []
     const key = workspaceProjectKey(project)
     const root = currentWorkspaceRoot()
     let registered = registeredByProject.get(key)
@@ -124,17 +127,17 @@ const integration = createDocumentReferenceIntegration({
         await ensureCatalog()
         const { rows } = await exec<{ path: string }>(
           `SELECT DISTINCT r.path
-             FROM mew.database_references r JOIN mew.databases d ON d.id = r.database_id
-            WHERE r.project = $1
-              AND (r.workspace_root = $2 OR (r.workspace_root IS NULL AND d.workspace_root = $2))`,
-          [project, root],
+             FROM mew_database_references r JOIN mew_databases d ON d.id = r.database_id
+            WHERE r.project = ?
+              AND (r.workspace_root = ? OR (r.workspace_root IS NULL AND d.workspace_root = ?))`,
+          [project, root, root],
         )
-        return rows.map(row => row.path)
+        return rows.map((row) => row.path)
       })()
       registeredByProject.set(key, registered)
       void registered.catch(() => { if (registeredByProject.get(key) === registered) registeredByProject.delete(key) })
     }
-    return (await registered).filter(relative => prefixes.some(prefix => !prefix || relative === prefix || relative.startsWith(`${prefix}/`)))
+    return (await registered).filter((relative) => prefixes.some((prefix) => !prefix || relative === prefix || relative.startsWith(`${prefix}/`)))
   },
 })
 export const saveDocumentDatabaseReferences = integration.save

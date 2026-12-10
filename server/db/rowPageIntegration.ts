@@ -1,12 +1,25 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { isDbConfigured, exec } from './pool.ts'
+import { isDbConfigured, exec, onPoolClose, sqliteFileExists } from './pool.ts'
 import { currentWorkspaceRoot } from './catalog.ts'
-import { getView } from './databaseService.ts'
+import { getView, invalidateDatabaseViewCache } from './databaseService.ts'
 import { DEFAULT_PROJECT, projectRoot, resolveProjectPath, WORKSPACE_PROJECT } from '../paths.ts'
 import { withRowPageDraft, withDeferredRowPageMoves, RowPageError, hasDatabasePageBinding } from './rowPages.ts'
 import type { DocumentPageMove } from '../../shared/document-pages.ts'
 import { remapPagePath } from '../../shared/document-pages.ts'
+
+let rowPagesTablePresent = false
+onPoolClose(() => { rowPagesTablePresent = false })
+
+async function hasRowPagesTable(): Promise<boolean> {
+  if (rowPagesTablePresent) return true
+  if (!sqliteFileExists()) return false
+  const present = (await exec<{ name: string }>(
+    `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'mew_row_pages'`,
+  )).rows.length > 0
+  if (present) rowPagesTablePresent = true
+  return present
+}
 
 function normalizeRowPageTarget(project: string, relative: string): { project: string; relative: string } {
   if (project !== WORKSPACE_PROJECT) return { project, relative }
@@ -39,14 +52,16 @@ function canonicalPath(project: string, relative: string): string {
 async function boundDatabase(project: string, relative: string, allowUnboundLegacy = true): Promise<string | null> {
   if (!isDbConfigured() || !/\.md$/i.test(relative)) return null
   relative = canonicalPath(project, relative)
-  if (!(await exec("SELECT to_regclass('mew.row_pages') AS name")).rows[0]?.name) return null
+  if (!(await hasRowPagesTable())) return null
   const root = currentWorkspaceRoot()
-  const { rows } = await exec<{ database_id: string }>(`SELECT p.database_id FROM mew.row_pages p
-    JOIN mew.databases d ON d.id = p.database_id
-    WHERE d.project = $1 AND p.path = $2
-      AND (d.workspace_root = $3 OR ($4::boolean AND d.workspace_root IS NULL))
-      AND (SELECT type FROM mew.columns WHERE database_id = d.id ORDER BY position, created_at LIMIT 1) = 'page'`,
-    [project, relative, root, allowUnboundLegacy])
+  const { rows } = await exec<{ database_id: string }>(
+    `SELECT p.database_id FROM mew_row_pages p
+       JOIN mew_databases d ON d.id = p.database_id
+      WHERE d.project = ? AND p.path = ?
+        AND (d.workspace_root = ? OR (? = 1 AND d.workspace_root IS NULL))
+        AND (SELECT type FROM mew_columns WHERE database_id = d.id ORDER BY position, created_at LIMIT 1) = 'page'`,
+    [project, relative, root, allowUnboundLegacy ? 1 : 0],
+  )
   return rows[0]?.database_id ?? null
 }
 
@@ -59,7 +74,6 @@ export async function saveDatabaseRowPage(
   allowed = true,
   allowUnboundLegacy = true,
 ): Promise<string | null> {
-  // Ordinary Markdown saves remain independent of an optional or unavailable Postgres.
   if (!/\.md$/i.test(relative)) return null
   const target = normalizeRowPageTarget(project, relative)
   project = target.project
@@ -102,6 +116,7 @@ export async function refreshDatabaseRowPages(project: string, paths: readonly s
     } catch { /* Optional DB outages must not break the file tree. */ }
   }
   for (const id of ids) {
+    invalidateDatabaseViewCache(id)
     try { await withDeferredRowPageMoves(() => getView(targets.get(id) ?? project, id)) }
     catch (error) { console.error('[mew] database page sync:', (error as Error).message) }
   }
@@ -109,11 +124,10 @@ export async function refreshDatabaseRowPages(project: string, paths: readonly s
 
 export async function remapDatabaseRowPages(project: string, moves: DocumentPageMove[], allowUnboundLegacy = true): Promise<void> {
   if (!isDbConfigured() || !moves.length) return
-  // Only row-page moves need DB metadata. Ordinary document operations still work
-  // when an optional Postgres connection is unavailable.
   let containsPage = false
   for (const move of moves) {
     const inspect = (relative: string): void => {
+      if (containsPage) return
       const absolute = resolveProjectPath(project, relative)
       if (!fs.existsSync(absolute)) return
       const stat = fs.lstatSync(absolute)
@@ -127,31 +141,39 @@ export async function remapDatabaseRowPages(project: string, moves: DocumentPage
       }
     }
     inspect(move.to)
+    if (containsPage) break
   }
   if (!containsPage) return
   try {
-    if (!(await exec("SELECT to_regclass('mew.row_pages') AS name")).rows[0]?.name) return
+    if (!(await hasRowPagesTable())) return
     const root = currentWorkspaceRoot()
-    const records = await exec<{ database_id: string; row_id: string; path: string }>(
-      `SELECT p.database_id, p.row_id, p.path FROM mew.row_pages p
-        JOIN mew.databases d ON d.id = p.database_id
-       WHERE d.project = $1
-         AND (d.workspace_root = $2 OR ($3::boolean AND d.workspace_root IS NULL))`,
-      [project, root, allowUnboundLegacy],
+    const allowFlag = allowUnboundLegacy ? 1 : 0
+    const { rows } = await exec<{ database_id: string; row_id: string; path: string }>(
+      `SELECT p.database_id, p.row_id, p.path FROM mew_row_pages p
+         JOIN mew_databases d ON d.id = p.database_id
+        WHERE d.project = ? AND (d.workspace_root = ? OR (? = 1 AND d.workspace_root IS NULL))`,
+      [project, root, allowFlag],
     )
-    for (const record of records.rows) {
+    for (const record of rows) {
       const updated = remapPagePath(record.path, moves)
-      if (updated !== record.path) await exec('UPDATE mew.row_pages SET path = $1 WHERE database_id = $2 AND row_id = $3', [updated, record.database_id, record.row_id])
+      if (updated !== record.path) {
+        await exec('UPDATE mew_row_pages SET path = ? WHERE database_id = ? AND row_id = ?', [updated, record.database_id, record.row_id])
+        invalidateDatabaseViewCache(record.database_id)
+      }
     }
-    const databases = await exec<{ id: string; owner_path: string | null }>(
-      `SELECT id, owner_path FROM mew.databases
-        WHERE project = $1 AND owner_path IS NOT NULL
-          AND (workspace_root = $2 OR ($3::boolean AND workspace_root IS NULL))`,
-      [project, root, allowUnboundLegacy],
+    const owners = await exec<{ id: string; owner_path: string | null }>(
+      `SELECT id, owner_path FROM mew_databases
+        WHERE project = ? AND owner_path IS NOT NULL
+          AND (workspace_root = ? OR (? = 1 AND workspace_root IS NULL))`,
+      [project, root, allowFlag],
     )
-    for (const db of databases.rows) {
-      const updated = remapPagePath(db.owner_path!, moves)
-      if (updated !== db.owner_path) await exec('UPDATE mew.databases SET owner_path = $1 WHERE id = $2', [updated, db.id])
+    for (const db of owners.rows) {
+      if (!db.owner_path) continue
+      const updated = remapPagePath(db.owner_path, moves)
+      if (updated !== db.owner_path) {
+        await exec('UPDATE mew_databases SET owner_path = ? WHERE id = ?', [updated, db.id])
+        invalidateDatabaseViewCache(db.id)
+      }
     }
-  } catch { /* Missing bindings are recovered by their immutable frontmatter IDs on the next read. */ }
+  } catch (error) { console.error('[mew] database page remap:', (error as Error).message) }
 }

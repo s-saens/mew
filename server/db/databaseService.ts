@@ -1,17 +1,87 @@
-// Postgres 카탈로그·물리 데이터와 문서 데이터베이스의 변경을 하나의 경계에서 다룬다.
-import { exec, withTransaction, withScopedSnapshot, type Exec } from './pool.ts'
-import { ensureCatalog, COLUMN_TYPES, mapPgType, isColumnType, type ColumnType } from './schema.ts'
-import { quoteIdent, quoteVerifiedIdent, projectSchema, newTableName, newColumnName } from './identifiers.ts'
+// SQLite(node:sqlite) 기반 관리형 DB + 선택적 외부 Postgres 읽기 전용 테이블 서비스.
+import { randomUUID } from 'node:crypto'
+import {
+  exec,
+  execExternalPg,
+  onPoolClose,
+  withExternalPgSnapshot,
+  withScopedSnapshot,
+  withTransaction,
+  type Exec,
+} from './pool.ts'
+import { ensureCatalog, mapPgType, isColumnType, type ColumnType } from './schema.ts'
+import { quoteVerifiedIdent, projectSchema, newTableName, newColumnName } from './identifiers.ts'
 import * as catalog from './catalog.ts'
 import type { DatabaseRow, ColumnRow } from './catalog.ts'
 import { publishDbEvent, type DbEvent } from './hub.ts'
-import { decoratePageRows, readPageEdits, syncDatabasePages, withRowPageFileLock } from './rowPages.ts'
+import {
+  clearSyncedFileCache,
+  createRowPageSession,
+  decoratePageRows,
+  hasActiveRowPageDraft,
+  readPageEdits,
+  syncDatabasePages,
+  tryReadCleanPageView,
+  verifyCachedPageView,
+  withRowPageFileLock,
+} from './rowPages.ts'
 import { recordPageMutation } from './page-mutations.ts'
 import { editSelection, type OptionEdit } from '../../shared/selection-options.ts'
 import { DATABASE_INITIAL_ROWS, DATABASE_TEXT_COLUMN_NAME } from '../../shared/database-defaults.ts'
 import { prepareDatabaseTable, type DatabaseTableData } from '../../shared/database-table.ts'
 import { listDatabaseReferences, type DatabaseReference } from './documentReferences.ts'
 import type { ScopedDatabaseDocument } from './scopedDocument.ts'
+
+const VIEW_CACHE_MAX = 128
+const VIEW_CACHE_TTL_MS = 5_000
+
+type CachedViewEntry = {
+  id: string
+  view: DatabaseView
+  storedAt: number
+  isPage: boolean
+}
+
+const viewCache = new Map<string, CachedViewEntry>()
+
+function viewCacheKey(project: string, id: string, allowUnboundLegacy: boolean, allRows: boolean): string {
+  return `${catalog.currentWorkspaceRoot()}\0${project}\0${id}\0${allowUnboundLegacy ? '1' : '0'}\0${allRows ? '1' : '0'}`
+}
+
+function storeCachedView(project: string, id: string, allowUnboundLegacy: boolean, allRows: boolean, result: DatabaseView): void {
+  if (result.kind !== 'managed' || hasActiveRowPageDraft()) return
+  const key = viewCacheKey(project, id, allowUnboundLegacy, allRows)
+  if (viewCache.has(key)) viewCache.delete(key)
+  else if (viewCache.size >= VIEW_CACHE_MAX) {
+    const oldest = viewCache.keys().next().value
+    if (oldest !== undefined) viewCache.delete(oldest)
+  }
+  viewCache.set(key, {
+    id,
+    view: result,
+    storedAt: Date.now(),
+    isPage: result.columns[0]?.type === 'page',
+  })
+}
+
+export function invalidateDatabaseViewCache(id?: string): void {
+  if (!id) {
+    viewCache.clear()
+    return
+  }
+  for (const [key, entry] of viewCache) {
+    if (entry.id === id) viewCache.delete(key)
+  }
+}
+
+onPoolClose(() => {
+  viewCache.clear()
+  clearSyncedFileCache()
+})
+
+catalog.onDatabaseCacheInvalidate((id) => {
+  invalidateDatabaseViewCache(id)
+})
 
 export class DbObjectNotFoundError extends Error {}
 export class DbReadOnlyError extends Error {}
@@ -55,6 +125,35 @@ const ROW_LIMIT = 1000
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const RESERVED_FIELDS = new Set(['title', '_mew_database', '_mew_row', '상위파일'])
 
+interface RawManagedRow extends Record<string, unknown> {
+  id: string
+  pos: number
+  primary_value: string
+  cells: string
+}
+
+function parseCellsJson(raw: unknown): Record<string, unknown> {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) return { ...(raw as Record<string, unknown>) }
+  if (typeof raw === 'string' && raw) {
+    try {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as Record<string, unknown>
+    } catch { /* fallback to empty */ }
+  }
+  return {}
+}
+
+function managedRowToRowData(columns: ColumnRow[], row: RawManagedRow): RowData {
+  const parsed = parseCellsJson(row.cells)
+  const cells: Record<string, unknown> = {}
+  for (let i = 0; i < columns.length; i++) {
+    const col = columns[i]
+    const rawVal = i === 0 ? row.primary_value : parsed[col.id]
+    cells[col.id] = normalizeOut(col.type, rawVal)
+  }
+  return { id: String(row.id), pos: Number(row.pos), cells }
+}
+
 export async function createDatabase(
   project: string,
   title: string,
@@ -65,34 +164,61 @@ export async function createDatabase(
 ): Promise<DatabaseView> {
   let data: DatabaseTableData
   try {
-    data = initialTable === undefined ? { columns: ['제목', DATABASE_TEXT_COLUMN_NAME], rows: DATABASE_INITIAL_ROWS.map(row => [row.title, row.text]) } : prepareDatabaseTable(initialTable)
-  } catch (error) { throw new DbValidationError((error as Error).message) }
+    data = initialTable === undefined
+      ? { columns: ['제목', DATABASE_TEXT_COLUMN_NAME], rows: DATABASE_INITIAL_ROWS.map((row) => [row.title, row.text]) }
+      : prepareDatabaseTable(initialTable)
+  } catch (error) {
+    throw new DbValidationError((error as Error).message)
+  }
   await ensureCatalog()
   const schema = projectSchema(project)
   const table = newTableName()
-  await exec(`CREATE SCHEMA IF NOT EXISTS ${quoteIdent(schema)}`)
+  const pgNames = data.columns.map(() => newColumnName())
   return withTransaction(async (tx) => {
-    await tx(`CREATE TABLE ${quoteIdent(schema)}.${quoteIdent(table)} (
-      id uuid PRIMARY KEY DEFAULT gen_random_uuid(), pos double precision NOT NULL DEFAULT 0
-    )`)
     const db = await catalog.insertDatabase(tx, {
-      project, fileProject, title: cleanTitle(title), kind: 'managed', phys_schema: schema, phys_table: table,
-      created_by: createdBy, owner_path: ownerPath ?? null,
+      project,
+      fileProject,
+      title: cleanTitle(title),
+      kind: 'managed',
+      phys_schema: schema,
+      phys_table: table,
+      created_by: createdBy,
+      owner_path: ownerPath ?? null,
     })
-    const columns: ColumnRow[] = []
-    for (const [position, name] of data.columns.entries()) {
-      const pgName = newColumnName()
-      await tx(`ALTER TABLE ${tableRef(db)} ADD COLUMN ${quoteIdent(pgName)} text`)
-      columns.push(await catalog.insertColumn(tx, { database_id: db.id, name, pg_name: pgName, type: 'text', position }))
+    const columns = await catalog.insertColumnsBatch(
+      tx,
+      data.columns.map((name, position) => ({
+        database_id: db.id,
+        name,
+        pg_name: pgNames[position],
+        type: 'text' as const,
+        position,
+      })),
+    )
+    const rows: RowData[] = []
+    for (let index = 0; index < data.rows.length; index++) {
+      const source = data.rows[index]
+      const rowId = randomUUID()
+      const primaryValue = String(source[0] ?? '')
+      const cells: Record<string, unknown> = {}
+      for (let ci = 0; ci < columns.length; ci++) {
+        cells[columns[ci].id] = source[ci] ?? null
+      }
+      try {
+        await tx(
+          `INSERT INTO mew_rows (database_id, id, pos, primary_value, cells) VALUES (?, ?, ?, ?, ?)`,
+          [db.id, rowId, index, primaryValue, JSON.stringify(cells)],
+        )
+      } catch (err) {
+        mapConstraintError(err)
+      }
+      rows.push({
+        id: rowId,
+        pos: index,
+        cells: Object.fromEntries(columns.map((col, ci) => [col.id, normalizeOut(col.type, source[ci])])),
+      })
     }
-    await ensurePrimary(tx, db)
-    const fields = ['pos', ...columns.map(column => column.pg_name)].map(quoteIdent).join(', ')
-    for (let offset = 0; offset < data.rows.length; offset += 200) {
-      const values: unknown[] = []
-      const tuples = data.rows.slice(offset, offset + 200).map((row, index) => `(${[offset + index, ...row].map(value => `$${values.push(value)}`).join(', ')})`)
-      await tx(`INSERT INTO ${tableRef(db)} (${fields}) VALUES ${tuples.join(', ')}`, values)
-    }
-    return view(db, columns, await readManagedRows(db, columns, tx))
+    return view(db, columns, rows)
   })
 }
 
@@ -109,26 +235,46 @@ export async function attachExternal(
   if (lower === 'mew' || lower === 'information_schema' || lower.startsWith('pg_')) {
     throw new DbValidationError('이 스키마는 참조할 수 없습니다')
   }
-  const tbl = await exec(`SELECT 1 FROM information_schema.tables WHERE table_schema = $1 AND table_name = $2`, [schemaName, tableName])
-  if (!tbl.rowCount) throw new DbObjectNotFoundError('해당 테이블을 찾을 수 없습니다')
-  const introspect = await exec<{ column_name: string; data_type: string }>(
-    `SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = $1 AND table_name = $2 ORDER BY ordinal_position`,
+  const tbl = await execExternalPg(
+    `SELECT 1 FROM information_schema.tables WHERE table_schema = $1 AND table_name = $2`,
     [schemaName, tableName],
   )
-  if (!introspect.rowCount) throw new DbValidationError('컬럼이 없는 테이블입니다')
-  return withTransaction(async (tx) => {
-    const db = await catalog.insertDatabase(tx, {
-      project, fileProject, title: cleanTitle(title ?? tableName), kind: 'external', phys_schema: schemaName,
-      phys_table: tableName, created_by: createdBy,
+  if (!tbl.rowCount) throw new DbObjectNotFoundError('해당 테이블을 찾을 수 없습니다')
+
+  const colMeta = await execExternalPg<{ column_name: string; udt_name: string; ordinal_position: number }>(
+    `SELECT column_name, udt_name, ordinal_position
+       FROM information_schema.columns
+      WHERE table_schema = $1 AND table_name = $2
+      ORDER BY ordinal_position`,
+    [schemaName, tableName],
+  )
+  if (colMeta.rows.length === 0) throw new DbValidationError('컬럼이 없는 테이블은 참조할 수 없습니다')
+
+  const { db, columns } = await withTransaction(async (tx) => {
+    const insertedDb = await catalog.insertDatabase(tx, {
+      project,
+      fileProject,
+      title: cleanTitle(title || `${schemaName}.${tableName}`),
+      kind: 'external',
+      phys_schema: schemaName,
+      phys_table: tableName,
+      created_by: createdBy,
     })
-    const cols: ColumnRow[] = []
-    for (const [position, c] of introspect.rows.entries()) {
-      cols.push(await catalog.insertColumn(tx, {
-        database_id: db.id, name: c.column_name, pg_name: c.column_name, type: mapPgType(c.data_type), position,
-      }))
-    }
-    return view(db, cols, [])
+    const insertedCols = await catalog.insertColumnsBatch(
+      tx,
+      colMeta.rows.map((meta, idx) => ({
+        database_id: insertedDb.id,
+        name: meta.column_name,
+        pg_name: meta.column_name,
+        type: mapPgType(meta.udt_name),
+        position: idx,
+      })),
+    )
+    return { db: insertedDb, columns: insertedCols }
   })
+
+  const rows = await readExternalRows(db, columns)
+  return view(db, columns, rows)
 }
 
 export interface DatabaseAccessOptions {
@@ -138,61 +284,222 @@ export interface DatabaseAccessOptions {
 export async function listDatabases(project: string, options: DatabaseAccessOptions = {}): Promise<DatabaseSummary[]> {
   await ensureCatalog()
   const allowUnboundLegacy = options.allowUnboundLegacy ?? true
-  const [databases, references] = await Promise.all([
+  const [rows, references] = await Promise.all([
     catalog.listDatabaseRows(exec, project, allowUnboundLegacy),
     listDatabaseReferences(project, allowUnboundLegacy),
   ])
-  return databases.map(db => ({ ...summary(db), references: references.get(db.id) ?? [] }))
+  return rows.map((row) => ({ ...summary(row), references: references.get(row.id) ?? [] }))
 }
 
-export async function getView(project: string, id: string, allRows = false, options: DatabaseAccessOptions = {}): Promise<DatabaseView> {
+export async function getView(
+  project: string,
+  id: string,
+  allRows = false,
+  options: DatabaseAccessOptions = {},
+): Promise<DatabaseView> {
   await ensureCatalog()
   const allowUnboundLegacy = options.allowUnboundLegacy ?? true
-  const db = await getDatabaseOrThrow(exec, project, id, allowUnboundLegacy)
-  if (db.kind === 'external') {
-    const columns = await catalog.listColumns(exec, db.id)
-    return view(db, columns, await readExternalRows(db, columns, allRows))
-  }
-  const result = await withManagedChange(project, id, async () => undefined, undefined, allowUnboundLegacy)
-  return { ...result.view, rows: allRows ? result.view.rows : result.view.rows.slice(0, ROW_LIMIT) }
-}
 
-export async function getScopedDatabaseView(project: string, id: string, document: ScopedDatabaseDocument, options: {
-  allowUnboundLegacy: boolean
-  allRows?: boolean
-}): Promise<DatabaseView> {
-  if (!UUID_RE.test(id)) throw new DbObjectNotFoundError('데이터베이스를 찾을 수 없습니다')
-  const { fileRoot, alternateFileRoot } = document
-  const fileRoots = alternateFileRoot ? [fileRoot, alternateFileRoot] : [fileRoot]
-  const { allowUnboundLegacy, allRows = false } = options
-  return withScopedSnapshot(async tx => {
-    const db = await catalog.getScopedDatabaseRow(tx, project, id, fileRoots, allowUnboundLegacy)
-    if (!db) throw new DbObjectNotFoundError('이 프로젝트에서 데이터베이스를 열 수 없습니다. 이전 데이터베이스는 싱글프로젝트모드에서 확인하세요.')
-    const columns = await catalog.listColumns(tx, id)
-    const rows = db.kind === 'managed'
-      ? await readManagedRows(db, columns, tx, allRows)
-      : await readExternalRows(db, columns, allRows, tx)
-    const snapshot = { ...view(db, columns, rows), editable: false }
-    // Legacy page paths belong to the catalog's file namespace, which may differ from this document's.
-    if (!db.workspace_root || db.file_root !== fileRoot || catalog.databaseFileRoot(project) !== fileRoot) {
-      return { ...snapshot, ownerPath: null }
+  // Fast-path cache check before touching SQLite or disk.
+  if (!hasActiveRowPageDraft()) {
+    const key = viewCacheKey(project, id, allowUnboundLegacy, allRows)
+    const cached = viewCache.get(key)
+    if (cached && Date.now() - cached.storedAt < VIEW_CACHE_TTL_MS) {
+      if (!cached.isPage) return cached.view
+      if (verifyCachedPageView(project, cached.view)) return cached.view
+      viewCache.delete(key)
     }
-    return decoratePageRows(document.project, snapshot, tx)
+  }
+
+  const meta = await catalog.getDatabaseMeta(exec, project, id, allowUnboundLegacy)
+  if (!meta) throw new DbObjectNotFoundError('데이터베이스를 찾을 수 없습니다')
+  const { db } = meta
+  if (db.kind === 'external') {
+    const rows = await readExternalRows(db, meta.columns, allRows)
+    return view(db, meta.columns, rows)
+  }
+
+  // Fast path: non-page managed DB with columns already present.
+  const hasPageColumn = meta.columns.some((c) => c.type === 'page')
+  if (meta.hasPrimaryConstraint && !hasPageColumn && !meta.hasRowPages) {
+    const rows = await readManagedRows(exec, db.id, meta.columns, allRows)
+    const result = view(db, meta.columns, rows)
+    storeCachedView(project, id, allowUnboundLegacy, allRows, result)
+    return result
+  }
+
+  // Fast path for clean page DBs: verify disk files match synced cache before opening a write transaction.
+  if (meta.hasPrimaryConstraint && hasPageColumn && meta.hasRowPages && !hasActiveRowPageDraft()) {
+    const rows = await readManagedRows(exec, db.id, meta.columns, allRows)
+    const cleanView = await tryReadCleanPageView(project, view(db, meta.columns, rows), exec)
+    if (cleanView) {
+      storeCachedView(project, id, allowUnboundLegacy, allRows, cleanView)
+      return cleanView
+    }
+  }
+
+  const events: DbEvent[] = []
+  let synced!: DatabaseView
+  let pageChanges: Awaited<ReturnType<typeof syncDatabasePages>> | undefined
+  await withRowPageFileLock(project, async () => {
+    try {
+      await withTransaction(async (tx) => {
+        const columns = await ensurePrimary(tx, db)
+        let session: ReturnType<typeof createRowPageSession> | undefined
+        const getSession = () => (session ??= createRowPageSession(project))
+        const current = view(db, columns, await readManagedRows(tx, db.id, columns, allRows))
+        const hasPage = columns[0]?.type === 'page'
+        const edits = hasPage ? await readPageEdits(project, current, tx, getSession()) : []
+        for (const edit of edits) {
+          const saved = await setCell(tx, db, columns, edit.rowId, edit.columnId, edit.value)
+          events.push({ type: 'row.update', rowId: edit.rowId, columnId: edit.columnId, value: saved })
+        }
+        const rows = edits.length ? await readManagedRows(tx, db.id, columns, allRows) : current.rows
+        synced = view(db, columns, rows)
+        if (hasPage || meta.hasRowPages) {
+          pageChanges = await syncDatabasePages(project, synced, tx, undefined, allowUnboundLegacy, getSession())
+          synced = await decoratePageRows(project, synced, tx, getSession())
+        }
+      })
+      pageChanges?.commit()
+      if (pageChanges?.mutation) recordPageMutation(pageChanges.mutation)
+    } catch (error) {
+      pageChanges?.rollback()
+      throw error
+    }
   })
+  storeCachedView(project, id, allowUnboundLegacy, allRows, synced)
+  for (const event of events) publishDbEvent(project, id, event)
+  return synced
 }
 
-export async function insertRow(project: string, id: string, options: DatabaseAccessOptions = {}): Promise<RowData> {
-  const result = await withManagedChange(project, id, async (tx, db, columns) => {
-    const target = tableRef(db)
-    const titleCol = columns[0]
-    const titles = await tx<Record<string, unknown>>(`SELECT ${quoteIdent(titleCol.pg_name)} FROM ${target}`)
-    const title = uniqueTitle('제목 없음', new Set(titles.rows.map((r) => String(r[titleCol.pg_name]))))
-    const inserted = await tx<{ id: string }>(
-      `INSERT INTO ${target} (pos, ${quoteIdent(titleCol.pg_name)}) VALUES ((SELECT COALESCE(MAX(pos) + 1, 0) FROM ${target}), $1) RETURNING id`,
-      [title],
+/** Read a single-snapshot, strictly read-only database view scoped to a document's workspace and file project. */
+export async function getScopedDatabaseView(
+  project: string,
+  id: string,
+  document: ScopedDatabaseDocument,
+  options: DatabaseAccessOptions = {},
+): Promise<DatabaseView> {
+  const allowUnboundLegacy = options.allowUnboundLegacy ?? false
+  const fileRoots = [document.fileRoot, ...(document.alternateFileRoot && document.alternateFileRoot !== document.fileRoot ? [document.alternateFileRoot] : [])]
+  const snapshot = await withScopedSnapshot(async (tx) => {
+    const db = await catalog.getScopedDatabaseRow(tx, project, id, fileRoots, allowUnboundLegacy)
+    if (!db) throw new DbObjectNotFoundError('데이터베이스를 찾을 수 없습니다')
+    const columns = await catalog.listColumns(tx, db.id)
+    if (db.kind === 'managed') {
+      const rows = await readManagedRows(tx, db.id, columns, false)
+      return { db, columns, rows }
+    }
+    return { db, columns, rows: null as RowData[] | null }
+  })
+  const rows = snapshot.rows ?? await withExternalPgSnapshot((pgTx) => readExternalRowsWith(pgTx, snapshot.db, snapshot.columns, false))
+  return { ...view(snapshot.db, snapshot.columns, rows), editable: false, ownerPath: null }
+}
+
+export interface InsertRowOptions extends DatabaseAccessOptions {
+  cells?: Record<string, unknown>
+}
+
+function mapConstraintError(err: unknown): never {
+  if (isSqliteUniqueError(err)) throw new DbValidationError('대표열 값은 다른 행과 중복될 수 없습니다')
+  if (isSqliteRequiredError(err)) throw new DbValidationError('대표열 값은 비워 둘 수 없습니다')
+  throw err
+}
+
+async function insertManagedRow(
+  q: Exec,
+  db: DatabaseRow,
+  columns: ColumnRow[],
+  initialCells?: Record<string, unknown>,
+): Promise<{ row: RowData; schemaChanged: boolean }> {
+  const titleCol = columns[0]
+  const colById = new Map(columns.map((c) => [c.id, c]))
+  let explicitTitle: string | undefined
+  const extras: Array<{ col: ColumnRow; value: unknown; newOptions?: string[] }> = []
+
+  if (initialCells && typeof initialCells === 'object') {
+    for (const [colId, raw] of Object.entries(initialCells)) {
+      const col = colById.get(colId)
+      if (!col) throw new DbObjectNotFoundError('컬럼을 찾을 수 없습니다')
+      const coerced = coerceCellValue(col.type, raw)
+      if (col.id === titleCol.id) {
+        if (coerced === null || !String(coerced).trim()) throw new DbValidationError('대표열 값은 비워 둘 수 없습니다')
+        explicitTitle = String(coerced)
+      } else {
+        let newOptions: string[] | undefined
+        if (isSelection(col.type)) {
+          const added = selectionValues(col.type, coerced).filter((option) => !(col.options ?? []).includes(option))
+          if (added.length) newOptions = [...(col.options ?? []), ...added]
+        }
+        extras.push({ col, value: coerced, newOptions })
+      }
+    }
+  }
+
+  let title = explicitTitle
+  if (title === undefined) {
+    const titles = await q<{ primary_value: string }>(
+      `SELECT primary_value FROM mew_rows WHERE database_id = ? AND primary_value LIKE '제목 없음%'`,
+      [db.id],
     )
-    return String(inserted.rows[0].id)
-  }, undefined, options.allowUnboundLegacy ?? true)
+    title = uniqueTitle('제목 없음', new Set(titles.rows.map((r) => String(r.primary_value))))
+  }
+
+  const posRes = await q<{ next_pos: number }>(
+    `SELECT COALESCE(MAX(pos) + 1, 0) AS next_pos FROM mew_rows WHERE database_id = ?`,
+    [db.id],
+  )
+  const pos = Number(posRes.rows[0]?.next_pos ?? 0)
+  const rowId = randomUUID()
+  const cells: Record<string, unknown> = {}
+  for (const col of columns) cells[col.id] = null
+  cells[titleCol.id] = title
+  for (const extra of extras) cells[extra.col.id] = extra.value
+
+  try {
+    await q(
+      `INSERT INTO mew_rows (database_id, id, pos, primary_value, cells) VALUES (?, ?, ?, ?, ?)`,
+      [db.id, rowId, pos, title, JSON.stringify(cells)],
+    )
+  } catch (err) {
+    mapConstraintError(err)
+  }
+
+  let schemaChanged = false
+  for (const extra of extras) {
+    if (extra.newOptions) {
+      await catalog.updateColumnDefinition(q, extra.col.id, extra.col.type, extra.newOptions)
+      extra.col.options = extra.newOptions
+      schemaChanged = true
+    }
+  }
+
+  const normalizedCells: Record<string, unknown> = {}
+  for (const col of columns) normalizedCells[col.id] = normalizeOut(col.type, cells[col.id])
+  return { row: { id: rowId, pos, cells: normalizedCells }, schemaChanged }
+}
+
+export async function insertRow(project: string, id: string, options: InsertRowOptions = {}): Promise<RowData> {
+  const allowUnboundLegacy = options.allowUnboundLegacy ?? true
+  await ensureCatalog()
+  const meta = await catalog.getDatabaseMeta(exec, project, id, allowUnboundLegacy)
+  if (!meta) throw new DbObjectNotFoundError('데이터베이스를 찾을 수 없습니다')
+  if (meta.db.kind !== 'managed') throw new DbReadOnlyError('참조(external) 데이터베이스는 편집할 수 없습니다')
+  if (meta.hasPrimaryConstraint && meta.columns[0] && meta.columns[0].type !== 'page' && !meta.hasRowPages) {
+    const { row, schemaChanged } = await withTransaction((tx) =>
+      insertManagedRow(tx, meta.db, meta.columns, options.cells),
+    )
+    invalidateDatabaseViewCache(id)
+    if (schemaChanged) {
+      publishDbEvent(project, id, { type: 'schema', columns: meta.columns.map((c, i) => colDef(c, i === 0)) })
+    }
+    publishDbEvent(project, id, { type: 'row.insert', row })
+    return row
+  }
+  const result = await withManagedChange(project, id, async (tx, db, columns) => {
+    const { row } = await insertManagedRow(tx, db, columns, options.cells)
+    return row.id
+  }, undefined, allowUnboundLegacy)
   const row = result.view.rows.find((candidate) => candidate.id === result.value)!
   publishDbEvent(project, id, { type: 'row.insert', row })
   return row
@@ -207,19 +514,55 @@ export async function updateCell(
   options: DatabaseAccessOptions = {},
 ): Promise<unknown> {
   assertRowId(rowId)
+  const allowUnboundLegacy = options.allowUnboundLegacy ?? true
+  await ensureCatalog()
+  const meta = await catalog.getDatabaseMeta(exec, project, id, allowUnboundLegacy)
+  if (!meta) throw new DbObjectNotFoundError('데이터베이스를 찾을 수 없습니다')
+  if (meta.db.kind !== 'managed') throw new DbReadOnlyError('참조(external) 데이터베이스는 편집할 수 없습니다')
+  if (meta.hasPrimaryConstraint && meta.columns[0] && meta.columns[0].type !== 'page' && !meta.hasRowPages) {
+    const targetCol = meta.columns.find((c) => c.id === columnId)
+    const prevOptCount = targetCol?.options?.length ?? 0
+    const saved = await withTransaction(async (tx) => {
+      try {
+        return await setCell(tx, meta.db, meta.columns, rowId, columnId, value)
+      } catch (err) {
+        mapConstraintError(err)
+      }
+    })
+    invalidateDatabaseViewCache(id)
+    if (targetCol && (targetCol.options?.length ?? 0) !== prevOptCount) {
+      publishDbEvent(project, id, { type: 'schema', columns: meta.columns.map((c, i) => colDef(c, i === 0)) })
+    }
+    publishDbEvent(project, id, { type: 'row.update', rowId, columnId, value: saved })
+    return saved
+  }
   const { value: saved } = await withManagedChange(project, id, async (tx, db, columns) => {
     return setCell(tx, db, columns, rowId, columnId, value)
-  }, undefined, options.allowUnboundLegacy ?? true)
+  }, undefined, allowUnboundLegacy)
   publishDbEvent(project, id, { type: 'row.update', rowId, columnId, value: saved })
   return saved
 }
 
 export async function deleteRow(project: string, id: string, rowId: string, options: DatabaseAccessOptions = {}): Promise<void> {
   assertRowId(rowId)
-  await withManagedChange(project, id, async (tx, db) => {
-    const { rowCount } = await tx(`DELETE FROM ${tableRef(db)} WHERE id = $1`, [rowId])
+  const allowUnboundLegacy = options.allowUnboundLegacy ?? true
+  await ensureCatalog()
+  const meta = await catalog.getDatabaseMeta(exec, project, id, allowUnboundLegacy)
+  if (!meta) throw new DbObjectNotFoundError('데이터베이스를 찾을 수 없습니다')
+  if (meta.db.kind !== 'managed') throw new DbReadOnlyError('참조(external) 데이터베이스는 편집할 수 없습니다')
+  if (meta.hasPrimaryConstraint && meta.columns[0] && meta.columns[0].type !== 'page' && !meta.hasRowPages) {
+    const { rowCount } = await withTransaction((tx) =>
+      tx(`DELETE FROM mew_rows WHERE database_id = ? AND id = ?`, [id, rowId]),
+    )
     if (!rowCount) throw new DbObjectNotFoundError('행을 찾을 수 없습니다')
-  }, rowId, options.allowUnboundLegacy ?? true)
+    invalidateDatabaseViewCache(id)
+    publishDbEvent(project, id, { type: 'row.delete', rowId })
+    return
+  }
+  await withManagedChange(project, id, async (tx, db) => {
+    const { rowCount } = await tx(`DELETE FROM mew_rows WHERE database_id = ? AND id = ?`, [db.id, rowId])
+    if (!rowCount) throw new DbObjectNotFoundError('행을 찾을 수 없습니다')
+  }, rowId, allowUnboundLegacy)
   publishDbEvent(project, id, { type: 'row.delete', rowId })
 }
 
@@ -238,7 +581,6 @@ export async function addColumn(
     const choices = options === undefined ? [] : coerceOptions(options)
     if (choices.length && !isSelection(type)) throw new DbValidationError('선택 열에만 옵션을 지정할 수 있습니다')
     const pgName = newColumnName()
-    await tx(`ALTER TABLE ${tableRef(db)} ADD COLUMN ${quoteIdent(pgName)} ${COLUMN_TYPES[type].pg}`)
     const position = await catalog.nextColumnPosition(tx, db.id)
     return catalog.insertColumn(tx, { database_id: db.id, name: clean, pg_name: pgName, type, position, options: choices })
   }, undefined, access.allowUnboundLegacy ?? true)
@@ -275,23 +617,43 @@ export async function updateColumn(
     if (nextType === 'page') validatePageFields(columns)
     let options = update.options === undefined ? [...(col.options ?? [])] : coerceOptions(update.options)
     if (update.options !== undefined && !isSelection(nextType)) throw new DbValidationError('선택 열에만 옵션을 지정할 수 있습니다')
-    const raw = await tx<{ id: string; value: unknown }>(`SELECT id, ${quoteIdent(col.pg_name)} AS value FROM ${tableRef(db)} ORDER BY pos, id`)
-    const converted = raw.rows.map((row) => ({ id: row.id, value: convertColumnValue(col.type, nextType, normalizeOut(col.type, row.value)) }))
-    const selected = converted.flatMap((row) => selectionValues(nextType, row.value))
-    if (update.options !== undefined && selected.some((value) => !options.includes(value))) {
-      throw new DbValidationError('사용 중인 선택 옵션은 삭제할 수 없습니다')
+    if (col.type !== nextType || update.options !== undefined) {
+      const raw = await tx<RawManagedRow>(
+        `SELECT id, pos, primary_value, cells FROM mew_rows WHERE database_id = ? ORDER BY pos, id`,
+        [db.id],
+      )
+      const updates: Array<{ id: string; primaryValue: string; cells: Record<string, unknown>; changed: boolean }> = []
+      const selected: string[] = []
+      for (const row of raw.rows) {
+        const parsed = parseCellsJson(row.cells)
+        const prev = normalizeOut(col.type, primary ? row.primary_value : parsed[col.id])
+        const nextVal = convertColumnValue(col.type, nextType, prev)
+        selected.push(...selectionValues(nextType, nextVal))
+        const changed = col.type !== nextType && JSON.stringify(prev) !== JSON.stringify(nextVal)
+        if (changed) {
+          parsed[col.id] = nextVal
+          updates.push({
+            id: row.id,
+            primaryValue: primary ? String(nextVal) : row.primary_value,
+            cells: parsed,
+            changed: true,
+          })
+        }
+      }
+      if (update.options !== undefined && selected.some((value) => !options.includes(value))) {
+        throw new DbValidationError('사용 중인 선택 옵션은 삭제할 수 없습니다')
+      }
+      if (isSelection(nextType)) options = [...new Set([...options, ...selected])]
+      else options = []
+
+      for (const item of updates) {
+        await tx(
+          `UPDATE mew_rows SET primary_value = ?, cells = ? WHERE database_id = ? AND id = ?`,
+          [item.primaryValue, JSON.stringify(item.cells), db.id, item.id],
+        )
+      }
+      await catalog.updateColumnDefinition(tx, col.id, nextType, options)
     }
-    if (isSelection(nextType)) options = [...new Set([...options, ...selected])]
-    else options = []
-    if (col.type !== nextType && COLUMN_TYPES[col.type].pg !== COLUMN_TYPES[nextType].pg) {
-      // 모든 값을 먼저 검증한 후 변경한다. 기존 캐스트가 실패하지 않도록 NULL로 비운 뒤 검증된 값을 복원한다.
-      await tx(`UPDATE ${tableRef(db)} SET ${quoteIdent(col.pg_name)} = NULL`)
-      await tx(`ALTER TABLE ${tableRef(db)} ALTER COLUMN ${quoteIdent(col.pg_name)} TYPE ${COLUMN_TYPES[nextType].pg} USING NULL::${COLUMN_TYPES[nextType].pg}`)
-    }
-    if (col.type !== nextType) for (const row of converted) {
-      await tx(`UPDATE ${tableRef(db)} SET ${quoteIdent(col.pg_name)} = $1 WHERE id = $2`, [row.value, row.id])
-    }
-    await catalog.updateColumnDefinition(tx, col.id, nextType, options)
   }, undefined, access.allowUnboundLegacy ?? true)
   return updated.columns.find((col) => col.id === columnId)!
 }
@@ -315,28 +677,36 @@ export async function editColumnOption(
   access: DatabaseAccessOptions = {},
 ): Promise<ColumnDef> {
   const { view: updated } = await withManagedChange(project, id, async (tx, db, columns) => {
-    const col = columns.find(column => column.id === columnId)
+    const col = columns.find((column) => column.id === columnId)
     if (!col) throw new DbObjectNotFoundError('컬럼을 찾을 수 없습니다')
     if (!isSelection(col.type)) throw new DbValidationError('선택 열만 편집할 수 있습니다')
     let next: ReturnType<typeof editSelection>
     try { next = editSelection(col.options ?? [], col.option_colors ?? {}, option, edit) }
     catch (error) { throw new DbValidationError((error as Error).message) }
     if (edit.remove || next.name !== option) {
-      for (const row of await readManagedRows(db, columns, tx)) {
-        const value = row.cells[columnId]
+      const raw = await tx<RawManagedRow>(
+        `SELECT id, pos, primary_value, cells FROM mew_rows WHERE database_id = ?`,
+        [db.id],
+      )
+      for (const row of raw.rows) {
+        const parsed = parseCellsJson(row.cells)
+        const value = normalizeOut(col.type, parsed[col.id])
         if (value === null) continue
         const replacement = col.type === 'multi_select'
-          ? (value as string[]).flatMap(item => item === option ? edit.remove ? [] : [next.name] : [item])
-          : value === option ? edit.remove ? null : next.name : value
+          ? (value as string[]).flatMap((item) => item === option ? (edit.remove ? [] : [next.name]) : [item])
+          : value === option ? (edit.remove ? null : next.name) : value
         if (JSON.stringify(value) !== JSON.stringify(replacement)) {
-          await tx(`UPDATE ${tableRef(db)} SET ${quoteIdent(col.pg_name)} = $1 WHERE id = $2`, [replacement, row.id])
+          parsed[col.id] = replacement
+          await tx(
+            `UPDATE mew_rows SET cells = ? WHERE database_id = ? AND id = ?`,
+            [JSON.stringify(parsed), db.id, row.id],
+          )
         }
       }
     }
-    await catalog.updateColumnDefinition(tx, col.id, col.type, next.options)
-    await tx('UPDATE mew.columns SET option_colors = $2::jsonb WHERE id = $1', [col.id, JSON.stringify(next.optionColors)])
+    await catalog.updateColumnOptionsAndColors(tx, col.id, next.options, next.optionColors)
   }, undefined, access.allowUnboundLegacy ?? true)
-  return updated.columns.find(column => column.id === columnId)!
+  return updated.columns.find((column) => column.id === columnId)!
 }
 
 export async function deleteColumn(project: string, id: string, columnId: string, access: DatabaseAccessOptions = {}): Promise<void> {
@@ -344,7 +714,20 @@ export async function deleteColumn(project: string, id: string, columnId: string
     const col = columns.find((candidate) => candidate.id === columnId)
     if (!col) throw new DbObjectNotFoundError('컬럼을 찾을 수 없습니다')
     if (col.id === columns[0].id) throw new DbValidationError('대표열은 삭제할 수 없습니다')
-    await tx(`ALTER TABLE ${tableRef(db)} DROP COLUMN ${quoteIdent(col.pg_name)}`)
+    const raw = await tx<{ id: string; cells: string }>(
+      `SELECT id, cells FROM mew_rows WHERE database_id = ?`,
+      [db.id],
+    )
+    for (const row of raw.rows) {
+      const parsed = parseCellsJson(row.cells)
+      if (Object.hasOwn(parsed, columnId)) {
+        delete parsed[columnId]
+        await tx(
+          `UPDATE mew_rows SET cells = ? WHERE database_id = ? AND id = ?`,
+          [JSON.stringify(parsed), db.id, row.id],
+        )
+      }
+    }
     await catalog.deleteColumnRow(tx, columnId)
   }, undefined, access.allowUnboundLegacy ?? true)
 }
@@ -354,12 +737,8 @@ export async function renameDatabase(project: string, id: string, title: string,
   const allowUnboundLegacy = options.allowUnboundLegacy ?? true
   const db = await getDatabaseOrThrow(exec, project, id, allowUnboundLegacy)
   const clean = cleanTitle(title)
-  if (db.kind === 'managed') {
-    await withManagedChange(project, id, async (tx, current) => {
-      await catalog.updateDatabaseTitle(tx, project, id, clean, allowUnboundLegacy)
-      current.title = clean
-    }, undefined, allowUnboundLegacy)
-  } else await catalog.updateDatabaseTitle(exec, project, id, clean, allowUnboundLegacy)
+  await withTransaction((tx) => catalog.updateDatabaseTitle(tx, project, id, clean, allowUnboundLegacy))
+  invalidateDatabaseViewCache(id)
   publishDbEvent(project, id, { type: 'title', title: clean })
   return { ...summary(db), title: clean }
 }
@@ -367,11 +746,9 @@ export async function renameDatabase(project: string, id: string, title: string,
 export async function deleteDatabase(project: string, id: string, options: DatabaseAccessOptions = {}): Promise<void> {
   await ensureCatalog()
   const allowUnboundLegacy = options.allowUnboundLegacy ?? true
-  const db = await getDatabaseOrThrow(exec, project, id, allowUnboundLegacy)
-  await withTransaction(async (tx) => {
-    if (db.kind === 'managed') await tx(`DROP TABLE IF EXISTS ${tableRef(db)}`)
-    await catalog.deleteDatabaseRow(tx, project, id, allowUnboundLegacy)
-  })
+  await getDatabaseOrThrow(exec, project, id, allowUnboundLegacy)
+  await withTransaction((tx) => catalog.deleteDatabaseRow(tx, project, id, allowUnboundLegacy))
+  invalidateDatabaseViewCache(id)
 }
 
 async function getDatabaseOrThrow(q: Exec, project: string, id: string, allowUnboundLegacy = true): Promise<DatabaseRow> {
@@ -388,118 +765,142 @@ async function withManagedChange<T>(
   allowUnboundLegacy = true,
 ): Promise<{ value: T; view: DatabaseView }> {
   await ensureCatalog()
-  return withRowPageFileLock(project, async () => {
-    let pageChanges: Awaited<ReturnType<typeof syncDatabasePages>> | undefined
-    const events: DbEvent[] = []
-    let result: { value: T; view: DatabaseView }
+  const events: DbEvent[] = []
+  let value!: T
+  let synced!: DatabaseView
+  let schemaChanged = false
+  let pageChanges: Awaited<ReturnType<typeof syncDatabasePages>> | undefined
+  await withRowPageFileLock(project, async () => {
     try {
-      result = await withTransaction(async (tx) => {
-        await tx(
-          `SELECT id FROM mew.databases
-            WHERE id = $1 AND project = $2
-              AND (workspace_root = $3 OR ($4::boolean AND workspace_root IS NULL))
-            FOR UPDATE`,
-          [id, project, catalog.currentWorkspaceRoot(), allowUnboundLegacy],
-        )
+      await withTransaction(async (tx) => {
         const db = await getDatabaseOrThrow(tx, project, id, allowUnboundLegacy)
         if (db.kind !== 'managed') throw new DbReadOnlyError('참조(external) 데이터베이스는 편집할 수 없습니다')
-        let columns = await ensurePrimary(tx, db)
-        const initial = view(db, columns, await readManagedRows(db, columns, tx))
-        for (const edit of await readPageEdits(project, initial, tx)) {
-          const saved = await setCell(tx, db, columns, edit.rowId, edit.columnId, edit.value)
-          events.push({ type: 'row.update', rowId: edit.rowId, columnId: edit.columnId, value: saved })
+        const columns = await ensurePrimary(tx, db)
+        let session: ReturnType<typeof createRowPageSession> | undefined
+        const getSession = () => (session ??= createRowPageSession(project))
+        const hadPage = columns[0]?.type === 'page'
+        if (hadPage) {
+          const current = view(db, columns, await readManagedRows(tx, db.id, columns, true))
+          const edits = await readPageEdits(project, current, tx, getSession())
+          for (const edit of edits) {
+            const saved = await setCell(tx, db, columns, edit.rowId, edit.columnId, edit.value)
+            events.push({ type: 'row.update', rowId: edit.rowId, columnId: edit.columnId, value: saved })
+          }
         }
-        const value = await operation(tx, db, columns)
-        columns = await catalog.listColumns(tx, id)
-        const current = view(db, columns, await readManagedRows(db, columns, tx))
-        if (JSON.stringify(initial.columns) !== JSON.stringify(current.columns)) events.push({ type: 'schema', columns: current.columns })
-        pageChanges = await syncDatabasePages(project, current, tx, deletedRowId, allowUnboundLegacy)
-        const decorated = await decoratePageRows(project, current, tx)
-        return { value, view: decorated }
+        const beforeSchema = JSON.stringify(columns.map((column, index) => colDef(column, index === 0)))
+        value = await operation(tx, db, columns)
+        const afterColumns = await catalog.listColumns(tx, db.id)
+        const afterDefs = afterColumns.map((column, index) => colDef(column, index === 0))
+        schemaChanged = JSON.stringify(afterDefs) !== beforeSchema
+        const hasPage = afterColumns[0]?.type === 'page'
+        const hasPages = hadPage || hasPage
+          || (await tx<{ found: number }>('SELECT 1 AS found FROM mew_row_pages WHERE database_id = ? LIMIT 1', [db.id])).rows.length > 0
+        if (hasPages) {
+          const rows = await readManagedRows(tx, db.id, afterColumns, true)
+          synced = view(db, afterColumns, rows)
+          pageChanges = await syncDatabasePages(project, synced, tx, deletedRowId, allowUnboundLegacy, getSession())
+          synced = await decoratePageRows(project, synced, tx, getSession())
+        } else {
+          synced = view(db, afterColumns, [])
+        }
       })
+      pageChanges?.commit()
+      if (pageChanges?.mutation) recordPageMutation(pageChanges.mutation)
     } catch (err) {
-      if (pageChanges) await pageChanges.rollback()
-      if (pgErrorCode(err) === '23505') throw new DbValidationError('대표열 값은 다른 행과 중복될 수 없습니다')
-      if (pgErrorCode(err) === '23502' || pgErrorCode(err) === '23514') throw new DbValidationError('대표열 값은 비워 둘 수 없습니다')
-      throw err
+      pageChanges?.rollback()
+      mapConstraintError(err)
     }
-    if (pageChanges) { await pageChanges.commit(); recordPageMutation(pageChanges.mutation) }
-    for (const event of events) publishDbEvent(project, id, event)
-    return result
   })
+  invalidateDatabaseViewCache(id)
+  if (schemaChanged) publishDbEvent(project, id, { type: 'schema', columns: synced.columns })
+  for (const event of events) publishDbEvent(project, id, event)
+  return { value, view: synced }
 }
 
-async function setCell(tx: Exec, db: DatabaseRow, columns: ColumnRow[], rowId: string, columnId: string, value: unknown): Promise<unknown> {
-  assertRowId(rowId)
+async function setCell(
+  tx: Exec,
+  db: DatabaseRow,
+  columns: ColumnRow[],
+  rowId: string,
+  columnId: string,
+  value: unknown,
+): Promise<unknown> {
   const col = columns.find((candidate) => candidate.id === columnId)
   if (!col) throw new DbObjectNotFoundError('컬럼을 찾을 수 없습니다')
-  let coerced = coerceCellValue(col.type, value)
-  if (columns[0].id === col.id && typeof coerced === 'string') coerced = coerced.trim()
-  if (columns[0].id === col.id && (typeof coerced !== 'string' || !coerced.trim())) {
+  const isPrimary = columns[0].id === columnId
+  const coerced = coerceCellValue(col.type, value)
+  if (isPrimary && (coerced === null || !String(coerced).trim())) {
     throw new DbValidationError('대표열 값은 비워 둘 수 없습니다')
   }
-  const { rowCount } = await tx(`UPDATE ${tableRef(db)} SET ${quoteIdent(col.pg_name)} = $1 WHERE id = $2`, [coerced, rowId])
-  if (!rowCount) throw new DbObjectNotFoundError('행을 찾을 수 없습니다')
-  const choices = selectionValues(col.type, coerced)
-  const options = [...new Set([...(col.options ?? []), ...choices])]
-  if (options.length !== (col.options ?? []).length) {
-    await catalog.updateColumnDefinition(tx, col.id, col.type, options)
-    col.options = options
-  }
-  return coerced
-}
 
-async function createPrimaryColumn(tx: Exec, db: DatabaseRow): Promise<ColumnRow> {
-  const pgName = newColumnName()
-  await tx(`ALTER TABLE ${tableRef(db)} ADD COLUMN ${quoteIdent(pgName)} text`)
-  return catalog.insertColumn(tx, { database_id: db.id, name: '제목', pg_name: pgName, type: 'text', position: 0 })
+  const existing = await tx<RawManagedRow>(
+    `SELECT id, pos, primary_value, cells FROM mew_rows WHERE database_id = ? AND id = ?`,
+    [db.id, rowId],
+  )
+  if (!existing.rows.length) throw new DbObjectNotFoundError('행을 찾을 수 없습니다')
+
+  const row = existing.rows[0]
+  const parsed = parseCellsJson(row.cells)
+  parsed[col.id] = coerced
+  const nextPrimary = isPrimary ? String(coerced) : row.primary_value
+
+  await tx(
+    `UPDATE mew_rows SET primary_value = ?, cells = ? WHERE database_id = ? AND id = ?`,
+    [nextPrimary, JSON.stringify(parsed), db.id, rowId],
+  )
+
+  if (isSelection(col.type)) {
+    const added = selectionValues(col.type, coerced).filter((option) => !(col.options ?? []).includes(option))
+    if (added.length) {
+      const next = [...(col.options ?? []), ...added]
+      await catalog.updateColumnDefinition(tx, col.id, col.type, next)
+      col.options = next
+    }
+  }
+  return normalizeOut(col.type, coerced)
 }
 
 async function ensurePrimary(tx: Exec, db: DatabaseRow): Promise<ColumnRow[]> {
-  let columns = await catalog.listColumns(tx, db.id)
-  if (!columns.length) columns = [await createPrimaryColumn(tx, db)]
-  const primary = columns[0]
-  const constraint = `mew_primary_${primary.pg_name}`
-  const existing = await tx(`SELECT 1 FROM pg_constraint WHERE conrelid = $1::regclass AND conname = $2`, [tableRef(db), constraint])
-  if (existing.rowCount) return columns
-  await tx(`LOCK TABLE ${tableRef(db)} IN ACCESS EXCLUSIVE MODE`)
-  if (primary.type !== 'text' && primary.type !== 'page') {
-    await tx(`ALTER TABLE ${tableRef(db)} ALTER COLUMN ${quoteIdent(primary.pg_name)} TYPE text USING ${quoteIdent(primary.pg_name)}::text`)
-    await catalog.updateColumnDefinition(tx, primary.id, 'text', [])
-    primary.type = 'text'
-    primary.options = []
-  }
-  const rows = await tx<{ id: string; value: unknown }>(`SELECT id, ${quoteIdent(primary.pg_name)} AS value FROM ${tableRef(db)} ORDER BY pos, id`)
-  const seen = new Set<string>()
-  const reserved = new Set(rows.rows.map((row) => String(row.value ?? '').trim()).filter(Boolean))
-  for (const row of rows.rows) {
-    const original = String(row.value ?? '').trim()
-    const base = original || '제목 없음'
-    const title = !original || seen.has(base) ? uniqueTitle(base, new Set([...seen, ...reserved])) : base
-    seen.add(title)
-    if (row.value !== title) await tx(`UPDATE ${tableRef(db)} SET ${quoteIdent(primary.pg_name)} = $1 WHERE id = $2`, [title, row.id])
-  }
-  await tx(`ALTER TABLE ${tableRef(db)} ALTER COLUMN ${quoteIdent(primary.pg_name)} SET NOT NULL,
-    ADD CONSTRAINT ${quoteIdent(constraint)} UNIQUE (${quoteIdent(primary.pg_name)}),
-    ADD CONSTRAINT ${quoteIdent(`mew_required_${primary.pg_name}`)} CHECK (btrim(${quoteIdent(primary.pg_name)}) <> '')`)
-  return columns
+  const columns = await catalog.listColumns(tx, db.id)
+  if (columns.length > 0) return columns
+  const primary = await catalog.insertColumn(tx, {
+    database_id: db.id,
+    name: '제목',
+    pg_name: newColumnName(),
+    type: 'text',
+    position: 0,
+  })
+  return [primary]
 }
 
-async function readManagedRows(db: DatabaseRow, columns: ColumnRow[], q: Exec, allRows = true): Promise<RowData[]> {
-  const selectCols = columns.map((c) => quoteIdent(c.pg_name)).join(', ')
-  const { rows } = await q(`SELECT id, pos${selectCols ? ', ' + selectCols : ''} FROM ${tableRef(db)} ORDER BY pos, id${allRows ? '' : ` LIMIT ${ROW_LIMIT}`}`)
-  return rows.map((r) => ({ id: String(r.id), pos: Number(r.pos), cells: cellsFrom(columns, r) }))
+async function readManagedRows(q: Exec, dbId: string, columns: ColumnRow[], allRows = false): Promise<RowData[]> {
+  const limit = allRows ? '' : ` LIMIT ${ROW_LIMIT}`
+  const { rows } = await q<RawManagedRow>(
+    `SELECT id, pos, primary_value, cells FROM mew_rows WHERE database_id = ? ORDER BY pos, id${limit}`,
+    [dbId],
+  )
+  return rows.map((row) => managedRowToRowData(columns, row))
 }
 
-async function readExternalRows(db: DatabaseRow, columns: ColumnRow[], allRows = false, q: Exec = exec): Promise<RowData[]> {
+async function readExternalRows(db: DatabaseRow, columns: ColumnRow[], allRows = false): Promise<RowData[]> {
+  return readExternalRowsWith(execExternalPg, db, columns, allRows)
+}
+
+async function readExternalRowsWith(
+  pgExec: <R extends Record<string, unknown>>(text: string, params?: unknown[]) => Promise<{ rows: R[] }>,
+  db: DatabaseRow,
+  columns: ColumnRow[],
+  allRows = false,
+): Promise<RowData[]> {
   const selectCols = columns.map((c) => quoteVerifiedIdent(c.pg_name)).join(', ')
-  if (!selectCols) return []
-  const { rows } = await q(`SELECT ${selectCols} FROM ${quoteVerifiedIdent(db.phys_schema)}.${quoteVerifiedIdent(db.phys_table)}${allRows ? '' : ` LIMIT ${ROW_LIMIT}`}`)
-  return rows.map((r, i) => ({ id: String(i), pos: i, cells: cellsFrom(columns, r) }))
-}
-
-function cellsFrom(columns: ColumnRow[], row: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(columns.map((column) => [column.id, normalizeOut(column.type, row[column.pg_name])]))
+  const limit = allRows ? '' : ` LIMIT ${ROW_LIMIT}`
+  const target = `${quoteVerifiedIdent(db.phys_schema)}.${quoteVerifiedIdent(db.phys_table)}`
+  const { rows } = await pgExec<Record<string, unknown>>(`SELECT ${selectCols} FROM ${target}${limit}`)
+  return rows.map((r, i) => ({
+    id: `ext-${i}`,
+    pos: i,
+    cells: Object.fromEntries(columns.map((column) => [column.id, normalizeOut(column.type, r[column.pg_name])])),
+  }))
 }
 
 export function coerceCellValue(type: ColumnType, value: unknown): unknown {
@@ -551,7 +952,9 @@ function normalizeOut(type: ColumnType, value: unknown): unknown {
 
 function colDef(row: ColumnRow, primary = false): ColumnDef {
   return {
-    id: row.id, name: row.name, type: row.type,
+    id: row.id,
+    name: row.name,
+    type: row.type,
     ...(primary ? { primary: true } : {}),
     ...(isSelection(row.type) ? { options: row.options ?? [], optionColors: row.option_colors ?? {} } : {}),
   }
@@ -559,9 +962,13 @@ function colDef(row: ColumnRow, primary = false): ColumnDef {
 
 function view(db: DatabaseRow, columns: ColumnRow[], rows: RowData[]): DatabaseView {
   return {
-    id: db.id, title: db.title, kind: db.kind, editable: db.kind === 'managed',
+    id: db.id,
+    title: db.title,
+    kind: db.kind,
+    editable: db.kind === 'managed',
     columns: columns.map((column, index) => colDef(column, db.kind === 'managed' && index === 0)),
-    rows, ownerPath: db.owner_path ?? null,
+    rows,
+    ownerPath: db.owner_path ?? null,
   }
 }
 
@@ -605,12 +1012,18 @@ function uniqueTitle(base: string, used: Set<string>): string {
   return title
 }
 
-function tableRef(db: DatabaseRow): string {
-  return `${quoteIdent(db.phys_schema)}.${quoteIdent(db.phys_table)}`
+function isSqliteUniqueError(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false
+  const e = err as { errcode?: number; code?: string; message?: string }
+  return e.errcode === 2067 || e.errcode === 1555 || e.code === '23505' || Boolean(e.message?.includes('UNIQUE constraint failed'))
 }
 
-function pgErrorCode(err: unknown): string | undefined {
-  return typeof err === 'object' && err !== null && 'code' in err ? String(err.code) : undefined
+function isSqliteRequiredError(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false
+  const e = err as { errcode?: number; code?: string; message?: string }
+  return e.errcode === 275 || e.errcode === 1299 || e.code === '23502' || e.code === '23514'
+    || Boolean(e.message?.includes('CHECK constraint failed'))
+    || Boolean(e.message?.includes('NOT NULL constraint failed'))
 }
 
 function assertRowId(id: string): void {

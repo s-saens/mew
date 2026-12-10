@@ -168,8 +168,12 @@ export function createDbRouter(): express.Router {
   // 행 추가
   r.post('/:id/rows', async (req, res) => {
     if (!requireUuid(res, req.params.id)) return
+    const body = req.body as { cells?: unknown } | undefined
+    const cells = body?.cells && typeof body.cells === 'object' && !Array.isArray(body.cells)
+      ? body.cells as Record<string, unknown>
+      : undefined
     try {
-      res.json(await svc.insertRow(projectOf(req), req.params.id, accessOf(req, true)))
+      res.json(await svc.insertRow(projectOf(req), req.params.id, { ...accessOf(req, true), ...(cells ? { cells } : {}) }))
     } catch (err) {
       handleDbError(res, err)
     }

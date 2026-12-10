@@ -1,96 +1,114 @@
-// 컬럼 타입 레지스트리 + 카탈로그 스키마 부트스트랩.
-// 새 컬럼 타입은 COLUMN_TYPES에 한 줄 추가하면 서비스 전반에 반영된다 (확장 지점).
-import { exec } from './pool.ts'
+// SQLite 카탈로그/데이터 스키마 부트스트랩 + 컬럼 타입 매핑.
+// 모든 DDL은 멱등(IF NOT EXISTS)이며, 프로세스당 1회만 실행하고 closePool() 시 초기화된다.
+import { execRawSqlite, onPoolClose } from './pool.ts'
+import { migrateFromPostgresIfNeeded } from './migrateFromPostgres.ts'
 
-export const COLUMN_TYPES = {
-  text: { pg: 'text', label: '텍스트' },
-  number: { pg: 'double precision', label: '숫자' },
-  checkbox: { pg: 'boolean', label: '체크박스' },
-  date: { pg: 'date', label: '날짜' },
-  select: { pg: 'text', label: '단일선택' },
-  multi_select: { pg: 'text[]', label: '다중선택' },
-  page: { pg: 'text', label: '페이지' },
-} as const
-
-export type ColumnType = keyof typeof COLUMN_TYPES
+export const COLUMN_TYPES = ['text', 'page', 'number', 'checkbox', 'date', 'select', 'multi_select'] as const
+export type ColumnType = (typeof COLUMN_TYPES)[number]
 
 export function isColumnType(v: unknown): v is ColumnType {
-  return typeof v === 'string' && Object.prototype.hasOwnProperty.call(COLUMN_TYPES, v)
+  return typeof v === 'string' && (COLUMN_TYPES as readonly string[]).includes(v)
 }
 
-// external(외부) 테이블 introspection 시 pg 데이터 타입 → 우리 컬럼 타입 매핑. 미지원은 text로 폴백.
-export function mapPgType(pgType: string): ColumnType {
-  const t = pgType.toLowerCase()
-  if (['double precision', 'numeric', 'integer', 'bigint', 'smallint', 'real', 'decimal'].includes(t)) return 'number'
-  if (t === 'boolean') return 'checkbox'
-  if (['date', 'timestamp without time zone', 'timestamp with time zone', 'timestamptz'].includes(t)) return 'date'
-  return 'text'
+// 외부 Postgres 테이블의 udt_name을 Mew 컬럼 타입으로 매핑한다.
+export function mapPgType(udtName: string): ColumnType {
+  switch (udtName) {
+    case 'int2': case 'int4': case 'int8': case 'float4': case 'float8': case 'numeric':
+      return 'number'
+    case 'bool':
+      return 'checkbox'
+    case 'date':
+      return 'date'
+    default:
+      return 'text'
+  }
 }
 
-// 카탈로그(mew 스키마)는 프로젝트 무관 전역 메타데이터를 담는다. 최초 사용 시 1회만 생성.
-let catalogReady: Promise<void> | null = null
+let ready: Promise<void> | null = null
+
+onPoolClose(() => {
+  ready = null
+})
 
 export function ensureCatalog(): Promise<void> {
-  if (!catalogReady) {
-    catalogReady = bootstrap().catch((err) => {
-      catalogReady = null // 실패하면 다음 호출에서 재시도할 수 있게 캐시 해제
+  if (!ready) {
+    ready = bootstrap().catch((err) => {
+      ready = null
       throw err
     })
   }
-  return catalogReady
+  return ready
 }
 
-async function bootstrap(): Promise<void> {
-  await exec(`CREATE SCHEMA IF NOT EXISTS mew`)
-  await exec(`
-    CREATE TABLE IF NOT EXISTS mew.databases (
-      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-      project text NOT NULL,
-      title text NOT NULL,
-      kind text NOT NULL CHECK (kind IN ('managed','external')),
-      phys_schema text NOT NULL,
-      phys_table text NOT NULL,
-      created_at timestamptz NOT NULL DEFAULT now(),
-      created_by text
-    )
-  `)
-  await exec(`ALTER TABLE mew.databases ADD COLUMN IF NOT EXISTS owner_path text`)
-  await exec(`ALTER TABLE mew.databases
-    ADD COLUMN IF NOT EXISTS workspace_root text,
-    ADD COLUMN IF NOT EXISTS file_root text`)
-  await exec(`CREATE INDEX IF NOT EXISTS databases_project_idx ON mew.databases (project)`)
-  await exec(`CREATE INDEX IF NOT EXISTS databases_workspace_root_idx ON mew.databases (workspace_root, project)`)
-  await exec(`CREATE TABLE IF NOT EXISTS mew.database_references (
-    database_id uuid NOT NULL REFERENCES mew.databases(id) ON DELETE CASCADE,
-    project text NOT NULL,
-    path text NOT NULL,
-    line integer NOT NULL CHECK (line > 0),
-    occurrence integer NOT NULL CHECK (occurrence >= 0),
-    workspace_root text,
-    PRIMARY KEY (database_id, project, path, occurrence)
-  )`)
-  await exec(`ALTER TABLE mew.database_references ADD COLUMN IF NOT EXISTS workspace_root text`)
-  await exec(`CREATE INDEX IF NOT EXISTS database_references_document_idx ON mew.database_references (project, path)`)
-  await exec(`
-    CREATE TABLE IF NOT EXISTS mew.columns (
-      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-      database_id uuid NOT NULL REFERENCES mew.databases(id) ON DELETE CASCADE,
-      name text NOT NULL,
-      pg_name text NOT NULL,
-      type text NOT NULL,
-      options jsonb NOT NULL DEFAULT '[]'::jsonb,
-      position integer NOT NULL,
-      created_at timestamptz NOT NULL DEFAULT now()
-    )
-  `)
-  await exec(`ALTER TABLE mew.columns ADD COLUMN IF NOT EXISTS options jsonb NOT NULL DEFAULT '[]'::jsonb`)
-  await exec(`ALTER TABLE mew.columns ADD COLUMN IF NOT EXISTS option_colors jsonb NOT NULL DEFAULT '{}'::jsonb`)
-  await exec(`CREATE INDEX IF NOT EXISTS columns_database_idx ON mew.columns (database_id)`)
-  await exec(`CREATE TABLE IF NOT EXISTS mew.row_pages (
-    database_id uuid NOT NULL REFERENCES mew.databases(id) ON DELETE CASCADE,
-    row_id uuid NOT NULL,
-    path text NOT NULL,
-    baseline jsonb NOT NULL DEFAULT '{}'::jsonb,
+const SQLITE_SCHEMA_DDL = `
+  CREATE TABLE IF NOT EXISTS mew_databases (
+    id TEXT PRIMARY KEY,
+    project TEXT NOT NULL,
+    title TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('managed', 'external')),
+    phys_schema TEXT NOT NULL,
+    phys_table TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    created_by TEXT,
+    owner_path TEXT,
+    workspace_root TEXT,
+    file_root TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_mew_databases_project ON mew_databases (project);
+  CREATE INDEX IF NOT EXISTS idx_mew_databases_ws_project ON mew_databases (workspace_root, project);
+
+  CREATE TABLE IF NOT EXISTS mew_columns (
+    id TEXT PRIMARY KEY,
+    database_id TEXT NOT NULL REFERENCES mew_databases(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    pg_name TEXT NOT NULL,
+    type TEXT NOT NULL,
+    options TEXT NOT NULL DEFAULT '[]',
+    option_colors TEXT NOT NULL DEFAULT '{}',
+    position INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_mew_columns_db_order ON mew_columns (database_id, position, created_at);
+
+  CREATE TABLE IF NOT EXISTS mew_rows (
+    database_id TEXT NOT NULL REFERENCES mew_databases(id) ON DELETE CASCADE,
+    id TEXT NOT NULL,
+    pos REAL NOT NULL DEFAULT 0,
+    primary_value TEXT NOT NULL CHECK (trim(primary_value) <> ''),
+    cells TEXT NOT NULL DEFAULT '{}',
+    PRIMARY KEY (database_id, id),
+    UNIQUE (database_id, primary_value)
+  );
+  CREATE INDEX IF NOT EXISTS idx_mew_rows_db_pos ON mew_rows (database_id, pos, id);
+
+  CREATE TABLE IF NOT EXISTS mew_row_pages (
+    database_id TEXT NOT NULL REFERENCES mew_databases(id) ON DELETE CASCADE,
+    row_id TEXT NOT NULL,
+    path TEXT NOT NULL,
+    baseline TEXT NOT NULL DEFAULT '{}',
     PRIMARY KEY (database_id, row_id)
-  )`)
+  );
+  CREATE INDEX IF NOT EXISTS idx_mew_row_pages_path ON mew_row_pages (path);
+  CREATE INDEX IF NOT EXISTS idx_mew_row_pages_db_path ON mew_row_pages (database_id, path);
+
+  CREATE TABLE IF NOT EXISTS mew_database_references (
+    database_id TEXT NOT NULL REFERENCES mew_databases(id) ON DELETE CASCADE,
+    project TEXT NOT NULL,
+    path TEXT NOT NULL,
+    line INTEGER NOT NULL CHECK (line > 0),
+    occurrence INTEGER NOT NULL CHECK (occurrence >= 0),
+    workspace_root TEXT,
+    PRIMARY KEY (database_id, project, path, occurrence)
+  );
+  CREATE INDEX IF NOT EXISTS idx_mew_db_refs_doc ON mew_database_references (project, path);
+
+  CREATE TABLE IF NOT EXISTS mew_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+`
+
+async function bootstrap(): Promise<void> {
+  execRawSqlite(SQLITE_SCHEMA_DDL)
+  await migrateFromPostgresIfNeeded()
 }
