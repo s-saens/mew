@@ -2,7 +2,7 @@
 title: "Runtime picker installation and update actions"
 description: "Records lazy update discovery, live install and update output, provider executable discovery, standalone Codex update detection, terminal icon alignment, process review before agent updates, and local verification and rollout limits."
 created: "2026-11-18"
-updated: "2026-11-29"
+updated: "2026-12-10"
 ---
 
 The runtime picker now renders its installed runtimes before update discovery finishes. Available, automatically supported updates appear on installed rows and use the existing individual update jobs. Codex and Claude refer to their host CLIs. The [runtime contract](../features/terminals-agents-automation/ai-runtime-installation-authentication-and-settings.md) and [user guide](../../../docs/configuration/agent-runtimes.md) describe the behavior and permission boundary.
@@ -34,3 +34,7 @@ On 2026-11-29, the picker and the Updates screen gained a shared review for agen
 On Linux, 43 tests passed across process matching, confirmation, the update queue, supervisor connections, release packaging, and both browser entry points. A test stopped a disposable process and verified that two unapproved processes stayed alive. A read-only check identified the active Mew Codex processes and excluded both processes from a separate Codex daemon installation. Native macOS and Windows execution remains unverified.
 
 The project build and lint passed with warnings. The documentation check validated 804 descriptions and reported 38 existing link errors, including one in an untracked task. Deployment and the running server’s lifecycle were outside this verification.
+
+## Hide actions after a successful update
+
+On 2026-12-10, a finished row still showed a disabled Done label and terminal icon. The picker now shows nothing there, as the [runtime contract](../features/terminals-agents-automation/ai-runtime-installation-authentication-and-settings.md) describes.

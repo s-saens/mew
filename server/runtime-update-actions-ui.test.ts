@@ -140,7 +140,7 @@ test('runtime updates load independently and run only the matching available upd
   } finally { await browser.close() }
 })
 
-test('runtime update shows live output and disables its actions on success', { timeout: 60_000 }, async t => {
+test('runtime update shows live output and hides its actions on success', { timeout: 60_000 }, async t => {
   const fixture = await pickerFixture({ retainedInstall: true })
   const browser = await connectTestBrowser()
   t.after(() => browser.close())
@@ -266,10 +266,10 @@ test('runtime update shows live output and disables its actions on success', { t
         job: { running: false, items: [{ id, state: 'succeeded', error: null, session }] },
       }
       await popup.waitFor({ state: 'hidden' })
-      assert.equal(await terminal.isDisabled(), true)
+      assert.equal(await terminal.count(), 0)
       assert.equal(await installTerminal.count(), 0)
       assert.equal(await row.getByRole('button', { name: '업데이트', exact: true }).count(), 0)
-      assert.equal(await row.getByRole('button', { name: '완료', exact: true }).isDisabled(), true)
+      assert.equal(await row.getByRole('button', { name: '완료', exact: true }).count(), 0)
 
       await closePicker.click()
       status = { ...status, job: { running: false, items: [{ id: 'cli:codex', state: 'succeeded', error: null }] } }

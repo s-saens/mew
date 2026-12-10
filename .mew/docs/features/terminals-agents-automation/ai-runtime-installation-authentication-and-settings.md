@@ -44,7 +44,7 @@ The sign-in panel shows the selected runtime’s icon and name above its availab
 <!-- mew:implementation:start -->
 ## Implementation details
 
-- The runtime picker renders before its update check finishes. Installed agents offer an update when available. The terminal action shows live output while the worker runs. On success, the update and terminal actions are disabled until a new update is available. On failure, the issue control shows the saved error. [Update contract](../appearance-accounts-operations/application-updates-and-operations.md#execution-and-session-viewing).
+- The runtime picker renders before its update check finishes. Installed agents offer an update when available. The terminal action shows live output while the worker runs. On success, the row shows no update or terminal action until a new update is available. On failure, the issue control shows the saved error. [Update contract](../appearance-accounts-operations/application-updates-and-operations.md#execution-and-session-viewing).
 - When an update action becomes a terminal action, its button keeps the update label's width and aligns the terminal icon with the label's right edge. The button height and right padding stay the same.
 
 - Installation starts a server-side command and replaces the install action with a terminal button. The read-only popup polls output approximately once per second, follows new output, and preserves the scroll position while the user reads earlier output. Closing it leaves the attempt running. The picker stays open after installation so the user can inspect the result or select the installed runtime. Failed attempts retain their output and offer a retry.

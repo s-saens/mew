@@ -97,12 +97,6 @@ export function RuntimeUpdateAction({ runtimeId, runtimeLabel, installed, canVie
       </> : running ? uiText('업데이트 중…') : actionText}</button>
       {showTerminal && canUpdate && !running && <button type="button" disabled={busy} className={actionClass} onClick={() => updates.start(id)}>{actionText}</button>}
     </HoverTipLayer>}
-    {completed && !running && <div className="flex shrink-0 items-center gap-1">
-      <button type="button" disabled className={actionClass}>{uiText('완료')}</button>
-      {canViewSessions && <button type="button" disabled className={actionClass} aria-label={uiText('{p0} 터미널 세션', { p0: label })}>
-        <Terminal aria-hidden width={16} height={16} />
-      </button>}
-    </div>}
     {starting && updates.confirmation && <UpdateProcessDialog challenge={updates.confirmation} onAnswer={updates.answer} />}
     {error && <RuntimeIssueTip tone="danger" message={error} />}
     {popupSession && <SessionTerminalPopup
