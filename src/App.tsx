@@ -14,7 +14,7 @@ import { factoryLayout, editorIds, layoutPresetsKey, legacyLayoutPresetsKey, nor
 import { loadFloatingRect, restoreFloatingRect } from './hooks/use-floating-panel'
 import { useDeviceLayout } from './hooks/use-device-layout'
 import { useToolPresentation, setToolPresentation } from './hooks/use-tool-presentation'
-import { Clock, Download, Folder, Link, Settings } from 'iconoir-react'
+import { Clock, Download, Folder, Link, Refresh, Settings } from 'iconoir-react'
 
 import { uuid } from './utils/uuid'
 import type { MewcatAction } from '../shared/mewcat-assistant'
@@ -1988,6 +1988,12 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
                 </svg>
               </button>
             </HoverTipLayer>}
+            <HoverTipLayer className="contents" placement="bottom">
+              <button type="button" aria-label={t('common.refresh')} data-tip={t('common.refresh')} onClick={() => window.location.reload()}
+                className={headerIconControlClassName} data-header-refresh>
+                <Refresh width={16} height={16} aria-hidden="true" />
+              </button>
+            </HoverTipLayer>
             <HeaderMenu items={headerMenuItems} notifications={!isGuest}
               account={!isGuest && authEmail ? { email: authEmail, displayName: auth.displayName, avatarDataUrl: auth.avatarDataUrl, onSelect: () => setAccountSettingsOpen(true) } : undefined} />
           </div>
