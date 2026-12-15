@@ -17,7 +17,7 @@ process.env.CODEX_HOME = codex
 process.env.CLAUDE_CONFIG_DIR = path.join(temporary, 'claude')
 process.env.MEW_AGENT_CONFIG_DIR = process.env.CLAUDE_CONFIG_DIR
 delete process.env.MEW_AGENT_ACCOUNT
-const { searchSessionHistory, searchLocalSessionHistory, closeSessionSearchWorker } = await import('./agent-session-search-service.ts')
+const { searchSessionHistory, searchLocalSessionHistory, closeSessionSearchWorker, sessionSearchWorkerRunning } = await import('./agent-session-search-service.ts')
 const { writeAgentTranscript, closeTranscriptDatabase } = await import('./agentTranscript.ts')
 const { runWithAgentAccount } = await import('./agent-account-settings.ts')
 const { writeAgentSetting } = await import('./agentSettings.ts')
@@ -261,6 +261,20 @@ test('진행 중 worker 종료는 어댑터 결과와 오류를 돌려주고 다
   const recovered = await searchSessionHistory('codex', cwd, 'cancelrecoverneedle', emptyList)
   assert.deepEqual(ids(recovered.sessions), ['cancel-recover-mew'])
   assert.equal(recovered.error, undefined)
+})
+
+test('an idle worker stops after a minute and the next search starts a new one', async t => {
+  await closeSessionSearchWorker()
+  const cwd = project('worker-idle')
+  transcript('codex', cwd, 'idle-session', 'idleworkerneedle')
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  assert.deepEqual(ids((await searchSessionHistory('codex', cwd, 'idleworkerneedle', emptyList)).sessions), ['idle-session'])
+  t.mock.timers.tick(59_999)
+  assert.equal(sessionSearchWorkerRunning(), true)
+  t.mock.timers.tick(1)
+  assert.equal(sessionSearchWorkerRunning(), false)
+  t.mock.timers.reset()
+  assert.deepEqual(ids((await searchSessionHistory('codex', cwd, 'idleworkerneedle', emptyList)).sessions), ['idle-session'])
 })
 
 test.after(async () => {

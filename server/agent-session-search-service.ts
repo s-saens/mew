@@ -5,6 +5,9 @@ import { agentSettingsAccount } from './agent-account-settings.ts'
 type SearchResult = { sessions: SessionSearchResult[]; error?: string }
 let worker: Worker | null = null
 let sequence = 0
+let idleTimer: NodeJS.Timeout | undefined
+/** The worker holds its own module graph (about 66 MB on Node 24); searches come in bursts. */
+const IDLE_MS = 60_000
 const pending = new Map<number, { resolve: (result: SearchResult) => void; reject: (error: Error) => void }>()
 
 function searchWorker(): Worker {
@@ -16,7 +19,7 @@ function searchWorker(): Worker {
     if (!request) return
     pending.delete(message.id)
     request.resolve(message.result)
-    if (!pending.size) current.unref()
+    if (!pending.size) idle(current)
   })
   const failed = (error: Error) => {
     if (worker !== current) return
@@ -29,15 +32,29 @@ function searchWorker(): Worker {
   return current
 }
 
+function idle(current: Worker): void {
+  current.unref()
+  clearTimeout(idleTimer)
+  idleTimer = setTimeout(() => {
+    if (worker !== current || pending.size) return
+    worker = null
+    void current.terminate()
+  }, IDLE_MS)
+  idleTimer.unref()
+}
+
+export const sessionSearchWorkerRunning = (): boolean => worker !== null
+
 function searchIndex(runtime: string, cwd: string, query: string, localOnly = false): Promise<SearchResult> {
   const current = searchWorker(), id = ++sequence
+  clearTimeout(idleTimer)
   current.ref()
   return new Promise((resolve, reject) => {
     pending.set(id, { resolve, reject })
     try { current.postMessage({ id, runtime, cwd, query, localOnly, account: agentSettingsAccount() }) }
     catch (error) {
       pending.delete(id)
-      if (!pending.size) current.unref()
+      if (!pending.size) idle(current)
       reject(error)
     }
   })
@@ -46,6 +63,7 @@ function searchIndex(runtime: string, cwd: string, query: string, localOnly = fa
 export async function closeSessionSearchWorker(): Promise<void> {
   const current = worker
   worker = null
+  clearTimeout(idleTimer)
   for (const request of pending.values()) request.reject(new Error('대화 검색 작업이 종료되었습니다'))
   pending.clear()
   await current?.terminate()

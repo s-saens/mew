@@ -21,6 +21,10 @@ A long-lived Node process also keeps a young generation of up to 16 MB per semis
 
 Node runs TypeScript files by stripping types, which costs about 27 MB per process on Node 24 before any Mew code runs. Prefer plain JavaScript or a bundle for any process that Mew starts once per session.
 
+## Worker threads
+
+A Worker loads its own copy of every module it imports, TypeScript stripping included. The history-search Worker measured 66 MB on top of the server, so it stops after 60 seconds idle ([History Search](agent-sessions.md#history-search)). Give any new long-lived Worker an idle stop or a reason to stay.
+
 ## Measuring
 
 Measure an idle process with stdin held open, after it has settled, on the same machine for every compared variant:
