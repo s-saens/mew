@@ -1,13 +1,13 @@
 ---
 title: "Adapter young generation"
-description: "Starts the pinned Node ACP adapters (Claude, Codex) with a 4 MB V8 semispace through NODE_OPTIONS and a preload that removes the flag before the adapter starts children, so runtime CLIs, tools, and user builds keep Node's defaults. Records measurements and limits."
+description: "Starts agent supervisors and the pinned Node ACP adapters (Claude, Codex) with a 4 MB V8 semispace through NODE_OPTIONS and a preload that removes the flag before the adapter starts children, so runtime CLIs, tools, and user builds keep Node's defaults. Records measurements and limits."
 created: "2026-12-16"
 updated: "2026-12-16"
 ---
 
 ## Status
 
-Adopted. Applies [ADR 0249](0249-bundled-server-and-young-generation.md)'s semispace cap to the third-party adapters.
+Adopted. Applies [ADR 0249](0249-bundled-server-and-young-generation.md)'s semispace cap to agent supervisors, which that record deferred, and to the third-party adapters.
 
 ## Background
 
@@ -17,6 +17,7 @@ Each Claude or Codex agent tab runs the pinned `@agentclientprotocol` adapter as
 
 - When the spawn command is the `claude-agent-acp` or `codex-acp` shim, `AgentSession` appends `--max-semi-space-size=4` and `--import=server/adapter-heap-preload.mjs` to the adapter's `NODE_OPTIONS`.
 - The preload removes both tokens from `process.env.NODE_OPTIONS` before adapter code runs, keeping the user's own options and the Claude background-task preload's own self-removal.
+- The server starts every agent supervisor with the same two tokens. The supervisor's command line is unchanged, so process discovery still finds the script in its usual position, and the preload keeps the cap from reaching the adapter or CLI the supervisor starts.
 - Other runtimes and overridden adapter commands are unchanged, because their command may not be Node.
 
 ## Alternatives
@@ -26,7 +27,7 @@ Each Claude or Codex agent tab runs the pinned `@agentclientprotocol` adapter as
 
 ## Rationale and Impact
 
-Idle RSS on Linux, Node 24.16: Claude adapter 112 MB, 104 MB with a 4 MB semispace; Codex adapter 101 MB, 93 MB. The young generation grows further under streaming load, where the cap saves more; that was not measured.
+Idle RSS on Linux, Node 24.16: Claude adapter 112 MB, 104 MB with a 4 MB semispace; Codex adapter 101 MB, 93 MB. An import-only supervisor showed no difference; supervisors and adapters grow their young generation under streaming load, where the cap saves more. That was not measured.
 
 Limits:
 

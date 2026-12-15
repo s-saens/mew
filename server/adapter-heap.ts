@@ -1,4 +1,4 @@
-// Caps the young generation of Mew's bundled Node ACP adapters without leaking the cap to their children. ADR 0251.
+// Caps the young generation of agent supervisors and Node ACP adapters without leaking the cap to their children. ADR 0251.
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { ADAPTER_HEAP_FLAG, withoutOptions } from './adapter-heap-preload.mjs'
@@ -9,6 +9,6 @@ const NODE_ADAPTERS = new Set(['claude-agent-acp', 'codex-acp'])
 
 export const isNodeAdapter = (command: string): boolean => NODE_ADAPTERS.has(path.win32.basename(command).replace(/\.cmd$/i, ''))
 
-export function withAdapterHeapLimit(nodeOptions: string | undefined): string {
+export function withNodeHeapLimit(nodeOptions: string | undefined): string {
   return [withoutOptions(nodeOptions, [PRELOAD, ADAPTER_HEAP_FLAG]), ADAPTER_HEAP_FLAG, PRELOAD].filter(Boolean).join(' ')
 }

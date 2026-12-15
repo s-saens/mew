@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import test from 'node:test'
-import { isNodeAdapter, withAdapterHeapLimit } from './adapter-heap.ts'
+import { isNodeAdapter, withNodeHeapLimit } from './adapter-heap.ts'
 
 test('Node adapters start with a capped young generation that their children do not inherit', () => {
-  const nodeOptions = withAdapterHeapLimit('--no-warnings')
-  assert.equal(withAdapterHeapLimit(nodeOptions), nodeOptions, 'adding the limit twice changes nothing')
+  const nodeOptions = withNodeHeapLimit('--no-warnings')
+  assert.equal(withNodeHeapLimit(nodeOptions), nodeOptions, 'adding the limit twice changes nothing')
   // The child reports V8's limit and the environment it would pass on to its own children.
   const report = execFileSync(process.execPath, ['-e', `
     const v8 = require('node:v8')

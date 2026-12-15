@@ -61,7 +61,7 @@ import {
 } from '@agentclientprotocol/sdk'
 import { workspacePaths } from './paths.ts'
 import { UsageReader, type Usage } from './agentUsage.ts'
-import { isNodeAdapter, withAdapterHeapLimit } from './adapter-heap.ts'
+import { isNodeAdapter, withNodeHeapLimit } from './adapter-heap.ts'
 import { persistedTranscriptCount, readAgentTranscript, reconcileAgentTranscript, assignAgentBubbleIds, writeAgentTranscript } from './agentTranscript.ts'
 import { listSessionsFromDisk, stripLocalCommandMeta } from './agentSessionList.ts'
 import { readAgentDefault, type AgentRuntimeDefault } from './agentDefaults.ts'
@@ -493,7 +493,7 @@ export class AgentSession {
     delete env.MEW_AGENT_CONTEXT
     delete env[AGENT_ACCOUNT_ENV]
     if (this.runtime === 'claude') env.NODE_OPTIONS = withBackgroundTaskPreload(env.NODE_OPTIONS)
-    if (isNodeAdapter(spec.cmd)) env.NODE_OPTIONS = withAdapterHeapLimit(env.NODE_OPTIONS)
+    if (isNodeAdapter(spec.cmd)) env.NODE_OPTIONS = withNodeHeapLimit(env.NODE_OPTIONS)
     this.#backgroundTasks.clear()
     // detached — 어댑터를 프로세스 그룹 리더로 띄운다. 어댑터는 세션마다 CLI를 하나씩 밑에 두는데,
     // 어댑터만 죽이면 그 손자들이 고아로 남는다(#killTree가 그룹째 보낼 수 있어야 한다).

@@ -12,7 +12,7 @@ Mew's memory use grows with agent tabs, because each tab runs several processes.
 | Process | Code form | Owner |
 | --- | --- | --- |
 | Server, one per installation | `server/serve.bundle.mjs` when current, else `serve.ts`; `--max-semi-space-size=4` | [ADR 0249](../decisions/0249-bundled-server-and-young-generation.md) |
-| Supervisor (`agentHost`) | `server/agentHost.bundle.mjs` when current, else TypeScript source | [ADR 0239](../decisions/0239-bundled-agent-host.md) |
+| Supervisor (`agentHost`) | `server/agentHost.bundle.mjs` when current, else TypeScript source; 4 MB semispace | [ADR 0239](../decisions/0239-bundled-agent-host.md), [ADR 0251](../decisions/0251-adapter-young-generation.md) |
 | ACP adapter (Claude, Codex) | Third-party JavaScript under `node_modules`, 4 MB semispace | [ADR 0251](../decisions/0251-adapter-young-generation.md) |
 | Built-in stdio MCP relay, one per binding | `native/mcp-relay/mew-mcp-relay` when built, else `server/mcp-line-relay.mjs` | [ADR 0248](../decisions/0248-native-mcp-line-relay.md) |
 | Shared MCP relay, one per shared definition | `server/shared-mcp-stdio.bundle.mjs` when current, else TypeScript source | [ADR 0249](../decisions/0249-bundled-server-and-young-generation.md) |
