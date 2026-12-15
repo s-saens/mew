@@ -24,6 +24,7 @@ Measured on the author's Linux (WSL2) installation, Node 24.16, with three agent
 | Project catalog shares file nodes; app-write ledger expires | — | Not measured |
 | Supervisor imports the terminal manager, not the whole terminal package | [Supervisor imports](../development/process-memory.md#supervisor-imports) | 83 MB to 68 MB per supervisor |
 | Server loads `pg` only for external Postgres, and port-preview parsers on first preview | [Optional packages](../development/process-memory.md#optional-packages) | About 6 MB together, measured on top of Express |
+| Hidden idle conversation tabs unmount after 30 minutes | [Hidden tabs](../development/process-memory.md#hidden-tabs) | Supervisor (about 68 MB) stops 30 minutes later; browser DOM released |
 | Idle attached tabs stop adapter, CLI, and relays after 20 minutes | [ADR 0252](../decisions/0252-idle-adapter-hibernation.md) | About 280 MB per idle Claude tab (adapter + CLI as measured) |
 
 ## Checks
@@ -42,7 +43,7 @@ Not done: no Mew server was started or restarted, and no session ran with a real
 
 - **Bundle installed packages into the server.** About 22 MB more at import, after checking which packages locate files beside themselves.
 - **Load the collaborative editor stack on first document.** Not pursued: every opened Markdown room builds a headless editor, so happy-dom (about 50 MB) loads in nearly every session anyway; the boot warm-up only moves that cost earlier.
-- **Stop the supervisor of an attached hibernated tab.** About 68 MB more per idle tab. Not pursued yet: when a supervisor exits, the server closes the window's socket and the window reconnects at once, which starts a new supervisor. The server would need a dormant relay that answers history and settings requests from the saved transcript and starts the supervisor on the next prompt.
+- **Stop the supervisor of a visible hibernated tab.** About 68 MB more per idle tab that stays on screen (hidden tabs already release theirs). Not pursued yet: when a supervisor exits, the server closes the window's socket and the window reconnects at once, which starts a new supervisor. The server would need a dormant relay that answers history and settings requests from the saved transcript and starts the supervisor on the next prompt.
 
 ## Measured and rejected
 

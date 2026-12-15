@@ -207,6 +207,8 @@ const KEYBOARD_OWNER = 'textarea, input, [contenteditable="true"]'
 /** 최소 높이는 좁은 화면의 하한일 뿐, 평소 작성을 위한 기본 높이는 따로 둔다. */
 const DEFAULT_AGENT_INPUT_HEIGHT = 180
 const AGENT_INPUT_HEIGHT_KEY = 'mew:agent-input-height'
+/** A conversation hidden and idle this long returns to the unopened state; see process-memory "Hidden tabs". */
+const HIDDEN_TAB_RELEASE_MS = 30 * 60_000
 /** 모바일 visualViewport 경계의 반올림·키보드 액세서리 영역을 피하는 하단 안전 간격. */
 const MOBILE_AGENT_INPUT_BOTTOM_GUARD_PX = 8
 function initialAgentInputHeight() {
@@ -1998,6 +2000,27 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     const ids = visibleTabIds.split('\0')
     setOpened((previous) => ids.every((id) => previous.has(id)) ? previous : new Set([...previous, ...ids]))
   }, [visibleTabIds, tabsSynced])
+  // Closing the socket of a hidden idle conversation lets its supervisor stop after the detached idle
+  // time; selecting the tab again reconnects like a restored tab. Busy, approving, or terminal tabs stay.
+  const releaseStateRef = useRef({ shown: '', tabs, infos })
+  releaseStateRef.current = { shown: dock ? visibleTabIds : activeId ?? '', tabs, infos }
+  useEffect(() => {
+    const hiddenSince = new Map<string, number>()
+    const timer = setInterval(() => {
+      const { shown, tabs, infos } = releaseStateRef.current
+      const visible = new Set(shown.split('\0')), now = Date.now(), release = new Set<string>()
+      for (const tab of tabs) {
+        const info = infos[tab.id]
+        const held = !tab.runtime || isTerminalRuntime(tab.runtime) || runtimeOf(tab.runtime).surface === 'terminal' ||
+          visible.has(tab.id) || info?.busy || info?.awaitingApproval || !!info?.backgroundTasks
+        if (held) hiddenSince.delete(tab.id)
+        else if (!hiddenSince.has(tab.id)) hiddenSince.set(tab.id, now)
+        else if (now - hiddenSince.get(tab.id)! >= HIDDEN_TAB_RELEASE_MS) release.add(tab.id)
+      }
+      if (release.size) setOpened(previous => [...release].some(id => previous.has(id)) ? new Set([...previous].filter(id => !release.has(id))) : previous)
+    }, 60_000)
+    return () => clearInterval(timer)
+  }, [])
 
   // App은 키 조합만 판정하고, 실제 탭 행동은 포커스된 표면이 맡는다.
   useFocusedShortcutScope(shortcutScopeRef, {

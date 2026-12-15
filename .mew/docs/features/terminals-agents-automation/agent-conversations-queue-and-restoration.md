@@ -75,6 +75,7 @@ The selection is local to the conversation and clears when you reset it or load 
 ### Immediate message and reply feedback
 
 A conversation left idle for 20 minutes releases its runtime processes; the next prompt first restarts and reloads them, so its answer can start a few seconds later ([idle hibernation](../../development/agent-sessions.md#idle-adapter-hibernation)).
+A conversation tab kept in the background and idle for 30 minutes disconnects; selecting it again briefly shows the restoring view before the conversation returns ([hidden tabs](../../development/process-memory.md#hidden-tabs)).
 
 Sending a prompt from an idle conversation immediately displays the user's question, including attachment tags and the selected settings, together with a response bubble containing the shared three-dot loading indicator. Display this feedback before any server echo or provider response. While the reply has no answer text, an expanded response bubble shows the indicator in its header bar, after the elapsed time, and a collapsed bubble shows it in the summary line. The first locally queued prompt in a new conversation also receives this feedback while initialization is pending; subsequent prompts retain the existing queue behavior and cancellation controls.
 

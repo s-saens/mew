@@ -1,6 +1,6 @@
 ---
 title: "Process memory"
-description: "Resident-memory contract for Mew's server, agent supervisors, ACP adapters, and stdio MCP relays: which process runs which code form, the measurement method, current measurements, and links to the decisions that reduced each cost."
+description: "Resident-memory contract for Mew's server, agent supervisors, ACP adapters, and stdio MCP relays: which process runs which code form, idle and hidden-tab release, lazy optional packages, supervisor imports, rejected V8 flags, the measurement method, current measurements, and links to the decisions that reduced each cost."
 created: "2026-12-16"
 updated: "2026-12-16"
 ---
@@ -25,6 +25,10 @@ Node runs TypeScript files by stripping types, which costs about 27 MB per proce
 ## Idle tabs
 
 An attached but quiet agent tab stops its adapter, CLI, and relays after 20 minutes and keeps only the supervisor ([ADR 0252](../decisions/0252-idle-adapter-hibernation.md)).
+
+## Hidden tabs
+
+A window keeps every opened conversation tab mounted, so a supervisor stays attached as long as its tab is open somewhere. `AgentPanel` unmounts a conversation tab that has been hidden and idle for 30 minutes, which closes its socket; the supervisor then stops after the 30-minute detached idle time and releases about 68 MB plus the tab's DOM in the browser. Selecting the tab reconnects to the supervisor or restores the conversation. The input draft survives in browser storage. `agent-hidden-tab-release-ui.test.ts` checks the release, a busy hidden tab, and the reconnect.
 
 ## Supervisor imports
 
