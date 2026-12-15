@@ -229,6 +229,10 @@ When debugger sharing is enabled for the current account and project, the regula
 
 The MCP list is fixed when the independent supervisor starts. After enabling sharing, a new regular agent tab must be started for the list to be passed through; reconnecting an existing tab or using `session/load` on a running supervisor does not add to the list. Scheduled and one-shot runners do not receive this WS connection. `debugger-mcp.test.ts` verifies disabling, handshakes, socket permissions, stale references, and permission revocation; existing `agentWs.test.ts`·`agentHost.test.ts`·`agentAcp.test.ts` verify WS, supervisor, and ACP regression behavior.
 
+## Idle Adapter Hibernation
+
+A session that stays quiet for 20 minutes stops its ACP adapter and runtime CLI even while a window is attached; the supervisor keeps the conversation, queue, and controls. The next prompt, `/clear`, session load, provider listing, or setting change restarts the adapter, reloads the session, and applies the window's model, effort, and mode. Only runtimes with `session/load` hibernate, and never while work, requests, background tasks, or authentication are pending. `MEW_AGENT_HIBERNATE_MS` changes the delay; `0` disables it. [ADR 0252](../decisions/0252-idle-adapter-hibernation.md) owns the conditions and limits.
+
 ## Stdio MCP Relay
 
 `mew-edit`, `mew-debugger`, and Mewpet's `mew` binding use `lineRelayMcpServer` from `server/mcp-line-relay-config.ts`. It points runtimes at `native/mcp-relay/mew-mcp-relay` when that binary is built and executable on a non-Windows host, and at `server/mcp-line-relay.mjs` otherwise. Arguments are the socket, its directory, and an optional disconnect label. [ADR 0248](../decisions/0248-native-mcp-line-relay.md) owns the protocol and build behavior; [Process memory](process-memory.md) records the measurements.
