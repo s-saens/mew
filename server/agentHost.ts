@@ -34,7 +34,7 @@ import {
 } from './agentAcp.ts'
 import { isRuntimeLoginMethod, runtimeLoginSpec } from './agentRuntimes.ts'
 import { DATA_DIR } from './dataDir.ts'
-import { createTerminalManager } from '@mew/tmux-term/server'
+import { createTerminalManager } from '../packages/tmux-term/src/server/terminal-manager.ts'
 import { AgentCommandStore, type AgentCommandInput } from './agent-commands.ts'
 import { queueAgentCommand } from './agent-command-queue.ts'
 import type { AgentCommandRecord } from '../shared/agent-command.ts'

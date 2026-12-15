@@ -22,6 +22,7 @@ Measured on the author's Linux (WSL2) installation, Node 24.16, with three agent
 | Saved supervisor events kept in display form | [ADR 0250](../decisions/0250-display-form-supervisor-history.md) | Largest local conversation: 59.4 MB to 2.6 MB of event JSON |
 | Supervisors and Node adapters start with a 4 MB semispace | [ADR 0251](../decisions/0251-adapter-young-generation.md) | Idle adapters 8 MB less; load not measured |
 | Project catalog shares file nodes; app-write ledger expires | — | Not measured |
+| Supervisor imports the terminal manager, not the whole terminal package | [Supervisor imports](../development/process-memory.md#supervisor-imports) | 83 MB to 68 MB per supervisor |
 | Idle attached tabs stop adapter, CLI, and relays after 20 minutes | [ADR 0252](../decisions/0252-idle-adapter-hibernation.md) | About 280 MB per idle Claude tab (adapter + CLI as measured) |
 
 ## Checks
@@ -39,4 +40,4 @@ Not done: no Mew server was started or restarted, and no session ran with a real
 ## Remaining proposals
 
 - **Bundle installed packages into the server.** About 22 MB more at import, after checking which packages locate files beside themselves.
-- **Load the collaborative editor stack on first document.** The server warms tiptap and happy-dom at boot (about 34 MB) for first-open latency.
+- **Load the collaborative editor stack on first document.** Not pursued: every opened Markdown room builds a headless editor, so happy-dom (about 50 MB) loads in nearly every session anyway; the boot warm-up only moves that cost earlier.

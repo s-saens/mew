@@ -26,6 +26,10 @@ Node runs TypeScript files by stripping types, which costs about 27 MB per proce
 
 An attached but quiet agent tab stops its adapter, CLI, and relays after 20 minutes and keeps only the supervisor ([ADR 0252](../decisions/0252-idle-adapter-hibernation.md)).
 
+## Supervisor imports
+
+Every tab runs a supervisor, so its module graph is paid once per tab. Import package internals by file path when the package entry also exports routers or servers: `@mew/tmux-term/server` pulls Express and `ws` into a bundle, and importing `terminal-manager.ts` directly cut an idle supervisor from 83 MB to 68 MB (bare Node: 42 MB). Check `server/agentHost.bundle.inputs.json` after adding an import.
+
 ## Supervisor history
 
 A supervisor keeps the current conversation's events in memory, in display form once the transcript holds them ([ADR 0250](../decisions/0250-display-form-supervisor-history.md)). Raw tool bodies were about 95% of long transcripts: 59.4 MB of event JSON fell to 2.6 MB for the largest measured conversation.
