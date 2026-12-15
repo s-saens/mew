@@ -1,7 +1,7 @@
 ---
 title: "Agent session and communication contract"
-description: "Runtime readiness, removal and shared paths, Claude startup authentication, Antigravity quota holds, session and elapsed-time restoration, account tabs, agent-assisted setup, Git AI Commit and CLI commands in hc, memory, history previews, MCP bindings, and Claude background task reporting with runtime-started follow-up turns."
-updated: "2026-12-10"
+description: "Runtime readiness, removal and shared paths, Claude startup authentication, Antigravity quota holds, session and elapsed-time restoration, account tabs, agent-assisted setup, Git AI Commit and CLI commands in hc, memory, history previews, MCP bindings and their stdio relay, and Claude background task reporting with runtime-started follow-up turns."
+updated: "2026-12-16"
 상위파일:
   - "../_docs.md"
   - "MOC.md"
@@ -224,9 +224,13 @@ Installation-wide [Mew common MCP](shared-mcp.md) definitions are read from the 
 
 When debugger sharing is enabled for the current account and project, the regular agent WS passes the `mew-debugger` list created by `debuggerMcpServers` to `AgentSession.start`. The default is an empty list. It checks owner·manager, `agent`·`terminal`, and permission to modify all project files; enabling the option alone does not launch an adapter or change provider MCP settings. Mewpet continues to use its existing helper MCP list.
 
-`server/debugger-mcp.ts` relays through a private Unix socket for each account and project, while `debugger-mcp-stdio.ts` relays stdio JSON-RPC started by ACP. Tools are limited to status queries, permitted commands, starting saved profiles, and terminating the exact session. Permissions, workspace, and sharing options are checked on every call, on policy changes, and every 5 seconds; the socket is closed upon revocation. Commands require the current session, connection, and stop revision. DAP references, execution boundaries, usage, and response limits follow [External DAP Debugger](../features/terminals-agents-automation/external-dap-debugger.md#agent-debugger-connection).
+`server/debugger-mcp.ts` relays through a private Unix socket for each account and project, while the shared [stdio MCP relay](#stdio-mcp-relay) carries JSON-RPC started by ACP. Tools are limited to status queries, permitted commands, starting saved profiles, and terminating the exact session. Permissions, workspace, and sharing options are checked on every call, on policy changes, and every 5 seconds; the socket is closed upon revocation. Commands require the current session, connection, and stop revision. DAP references, execution boundaries, usage, and response limits follow [External DAP Debugger](../features/terminals-agents-automation/external-dap-debugger.md#agent-debugger-connection).
 
 The MCP list is fixed when the independent supervisor starts. After enabling sharing, a new regular agent tab must be started for the list to be passed through; reconnecting an existing tab or using `session/load` on a running supervisor does not add to the list. Scheduled and one-shot runners do not receive this WS connection. `debugger-mcp.test.ts` verifies disabling, handshakes, socket permissions, stale references, and permission revocation; existing `agentWs.test.ts`·`agentHost.test.ts`·`agentAcp.test.ts` verify WS, supervisor, and ACP regression behavior.
+
+## Stdio MCP Relay
+
+`mew-edit`, `mew-debugger`, and Mewpet's `mew` binding use `lineRelayMcpServer` from `server/mcp-line-relay-config.ts`. It points runtimes at `native/mcp-relay/mew-mcp-relay` when that binary is built and executable on a non-Windows host, and at `server/mcp-line-relay.mjs` otherwise. Arguments are the socket, its directory, and an optional disconnect label. [ADR 0248](../decisions/0248-native-mcp-line-relay.md) owns the protocol and build behavior; [Process memory](process-memory.md) records the measurements.
 
 ## Mewpet Helper Sessions and MCP
 

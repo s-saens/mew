@@ -2,9 +2,9 @@ import type net from 'node:net'
 import { ipcEndpoint, createPrivateIpcServer, listenPrivateIpc, removeIpcEndpoint } from './platform/ipc.ts'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { fileURLToPath } from 'node:url'
 import type { McpServer } from '@agentclientprotocol/sdk'
 import { DATA_DIR } from './dataDir.ts'
+import { lineRelayMcpServer } from './mcp-line-relay-config.ts'
 import { getUser } from './auth.ts'
 import { accessChanges, canUse, unrestrictedWorkspaceFiles } from './access-policy.ts'
 import { workspacePaths } from './paths.ts'
@@ -38,7 +38,7 @@ export class DebuggerBinding {
     this.account = account; this.root = root
     const digest = createHash('sha256').update(JSON.stringify([account, root])).digest('hex').slice(0, 24)
     this.socketPath = ipcEndpoint(path.join(DATA_DIR, 'debugger-mcp', `${digest}.sock`))
-    this.mcpServers = [{ name: 'mew-debugger', command: process.execPath, args: [fileURLToPath(new URL('./debugger-mcp-stdio.ts', import.meta.url)), this.socketPath, path.join(DATA_DIR, 'debugger-mcp')], env: [] }]
+    this.mcpServers = [lineRelayMcpServer('mew-debugger', this.socketPath, path.join(DATA_DIR, 'debugger-mcp'), 'DEBUGGER_DISCONNECTED')]
     this.server = createPrivateIpcServer(this.socketPath, path.join(DATA_DIR, 'debugger-mcp'), socket => {
       this.sockets.add(socket); socket.setEncoding('utf8'); socket.setTimeout(65_000, () => socket.destroy())
       socket.on('error', () => {}); socket.on('close', () => this.sockets.delete(socket))

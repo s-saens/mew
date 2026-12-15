@@ -1,12 +1,11 @@
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { fileURLToPath } from 'node:url'
 import type { Socket } from 'node:net'
 import { AsyncLocalStorage } from 'node:async_hooks'
-import type { McpServer } from '@agentclientprotocol/sdk'
 import type { RequestAuth } from './reqAuth.ts'
 import { canUse } from './access-policy.ts'
 import { DATA_DIR } from './dataDir.ts'
+import { lineRelayMcpServer } from './mcp-line-relay-config.ts'
 import { workspacePaths } from './paths.ts'
 import { editAgentText } from './agent-text-edit.ts'
 import { createPrivateIpcServer, ipcEndpoint, listenPrivateIpc, removeIpcEndpoint } from './platform/ipc.ts'
@@ -72,7 +71,7 @@ function createBinding(id: string) {
   })
   const ready = listenPrivateIpc(server, endpoint)
   server.unref()
-  const config: McpServer = { name: 'mew-edit', command: process.execPath, args: [fileURLToPath(new URL('./mewcat-mcp-stdio.ts', import.meta.url)), endpoint, directory], env: [] }
+  const config = lineRelayMcpServer('mew-edit', endpoint, directory)
   return { config, ready, checks, close() {
     for (const socket of sockets) socket.destroy()
     server.close()
