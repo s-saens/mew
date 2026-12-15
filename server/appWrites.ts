@@ -21,6 +21,11 @@ function prune(list: Recent[], now: number): Recent[] {
   return list.filter((r) => now - r.at < TTL_MS)
 }
 
+function store(absPath: string, list: Recent[]): void {
+  if (list.length) recent.set(absPath, list)
+  else recent.delete(absPath)
+}
+
 /** 앱이 absPath에 content를 썼음을 기록한다 (fs.writeFileSync 직후 호출) */
 export function noteAppWrite(absPath: string, content: string): void {
   const now = Date.now()
@@ -28,7 +33,11 @@ export function noteAppWrite(absPath: string, content: string): void {
   list.push({ content, at: now })
   // 오래된 것부터 버려 상한을 유지 — 원장이 무한정 자라지 않게 한다
   recent.set(absPath, list.slice(-MAX_PER_PATH))
+  // Expire the content even if the path is never touched again: it holds a full file body.
+  setTimeout(() => store(absPath, prune(recent.get(absPath) ?? [], Date.now())), TTL_MS).unref()
 }
+
+export const appWritePathCount = (): number => recent.size
 
 /** 이 디스크 내용이 앱이 방금 쓴 메아리면 true — 소비(제거)한다. 외부 변경이면 false. */
 export function consumeAppWrite(absPath: string, content: string): boolean {
@@ -36,10 +45,10 @@ export function consumeAppWrite(absPath: string, content: string): boolean {
   const list = prune(recent.get(absPath) ?? [], now)
   const idx = list.findIndex((r) => r.content === content)
   if (idx === -1) {
-    recent.set(absPath, list)
+    store(absPath, list)
     return false
   }
   list.splice(idx, 1)
-  recent.set(absPath, list)
+  store(absPath, list)
   return true
 }

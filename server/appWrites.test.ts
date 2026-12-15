@@ -1,7 +1,7 @@
 // appWrites 원장 — 앱 자신의 디스크 쓰기를 "메아리"로 한 번 소비하고, 외부 변경은 통과시킨다.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { noteAppWrite, consumeAppWrite } from './appWrites.ts'
+import { noteAppWrite, consumeAppWrite, appWritePathCount } from './appWrites.ts'
 
 test('앱이 쓴 내용은 정확히 한 번만 메아리로 소비된다', () => {
   const p = '/tmp/mew-appwrites-a.md'
@@ -29,4 +29,13 @@ test('빠른 연속 쓰기는 여러 개를 보관해 어느 쪽 스냅샷을 �
   // 감시자가 v1을 읽든 v2를 읽든 둘 다 우리 쓰기 → 주입하면 안 됨
   assert.equal(consumeAppWrite(p, 'v1'), true)
   assert.equal(consumeAppWrite(p, 'v2'), true)
+})
+
+test('a recorded body is dropped after the TTL even if its path is never touched again', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const before = appWritePathCount()
+  noteAppWrite('/tmp/mew-appwrites-expire.md', 'x'.repeat(1000))
+  assert.equal(appWritePathCount(), before + 1)
+  t.mock.timers.tick(15_000)
+  assert.equal(appWritePathCount(), before)
 })
