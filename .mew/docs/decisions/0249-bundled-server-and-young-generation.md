@@ -18,6 +18,7 @@ Source installations start the server with `node server/serve.ts`. Node strips t
 - `tools/bundle-server.mjs` replaces `tools/bundle-agent-host.mjs`. `npm run build` runs it and it writes two bundles with the same module-location rewrite: `server/agentHost.bundle.mjs` (unchanged contract) and `server/serve.bundle.mjs`.
 - The server bundle contains Mew's own server, shared, and workspace-package (`@mew/*`) modules. Installed packages and native addons stay external: they are already JavaScript, and several locate binaries or data files next to themselves.
 - `server/start.mjs` is the production entry. It runs the server bundle while it is at least as new as every input listed in `serve.bundle.inputs.json`, and `serve.ts` otherwise. `server/bundle-freshness.mjs` holds that rule for both bundles in plain JavaScript, so the entry chooses before any TypeScript loads.
+- The same build writes `server/shared-mcp-stdio.bundle.mjs`, dependencies included, for the relay each runtime starts per shared MCP definition and session. `shared-mcp.ts` points bindings at it with the same freshness rule, and the relay accepts either file as its entry.
 - The `mew` launcher, `npm run serve`, and the systemd example start `node --max-semi-space-size=4 server/start.mjs`. The prebuilt CLI forks its host with the same V8 flag.
 
 ## Alternatives
@@ -37,6 +38,7 @@ Measured on Linux (WSL2), Node 24.16, importing the server's modules without lis
 | TypeScript source | 184–185 MB |
 | Server bundle | 136–137 MB |
 | Server bundle, `--max-semi-space-size=4` | 103 MB |
+| Shared MCP relay, TypeScript source / bundle | 101 MB / 75 MB |
 
 Limits:
 

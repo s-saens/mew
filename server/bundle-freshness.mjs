@@ -7,6 +7,7 @@ import path from 'node:path'
 export const BUNDLES = {
   host: { source: 'agentHost.ts', bundle: 'agentHost.bundle.mjs', inputs: 'agentHost.bundle.inputs.json' },
   serve: { source: 'serve.ts', bundle: 'serve.bundle.mjs', inputs: 'serve.bundle.inputs.json' },
+  sharedMcp: { source: 'shared-mcp-stdio.ts', bundle: 'shared-mcp-stdio.bundle.mjs', inputs: 'shared-mcp-stdio.bundle.inputs.json' },
 }
 
 /** @param {{ source: string, bundle: string, inputs: string }} entry */

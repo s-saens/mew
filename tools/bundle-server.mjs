@@ -1,4 +1,4 @@
-// Bundles the agent host (ADR 0239) and the production server (ADR 0249) so each
+// Bundles the agent host (ADR 0239), the production server (ADR 0249), and the shared MCP relay so each
 // process loads one JavaScript file instead of stripping types from every module.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -52,4 +52,5 @@ async function bundle(entry, external) {
 }
 
 await bundle(BUNDLES.host, nativeAddons)
+await bundle(BUNDLES.sharedMcp, nativeAddons)
 await bundle(BUNDLES.serve, id => installedPackage(id) || nativeAddons.some(item => typeof item === 'string' ? id === item : item.test(id)))

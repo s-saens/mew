@@ -1,9 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { fileURLToPath } from 'node:url'
 import type { McpServer } from '@agentclientprotocol/sdk'
 import { DATA_DIR } from './dataDir.ts'
+import { BUNDLES, currentScript } from './bundle-freshness.mjs'
 import { object, parseConfig, atKeys } from './harness-config.ts'
 
 export interface SharedMcpConfig {
@@ -132,6 +132,6 @@ export function sharedMcpServers(
     const config = normalizeSharedMcpConfig(servers[name])
     if (!enabled(name, config) || !include(name)) return []
     return [{ name: sharedMcpRuntimeName(name), command: process.execPath,
-      args: [fileURLToPath(new URL('./shared-mcp-stdio.ts', import.meta.url)), directory, name], env: [] }]
+      args: [currentScript(BUNDLES.sharedMcp), directory, name], env: [] }]
   })
 }

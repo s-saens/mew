@@ -24,6 +24,7 @@ dist
 dist-ssr
 /server/agentHost.bundle.*
 /server/serve.bundle.*
+/server/shared-mcp-stdio.bundle.*
 /native/mcp-relay/target/
 /native/mcp-relay/mew-mcp-relay*
 dist-demo

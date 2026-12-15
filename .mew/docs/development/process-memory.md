@@ -15,6 +15,7 @@ Mew's memory use grows with agent tabs, because each tab runs several processes.
 | Supervisor (`agentHost`) | `server/agentHost.bundle.mjs` when current, else TypeScript source | [ADR 0239](../decisions/0239-bundled-agent-host.md) |
 | ACP adapter (Claude, Codex) | Third-party JavaScript under `node_modules` | [Runtime registry](agent-sessions.md) |
 | Built-in stdio MCP relay, one per binding | `native/mcp-relay/mew-mcp-relay` when built, else `server/mcp-line-relay.mjs` | [ADR 0248](../decisions/0248-native-mcp-line-relay.md) |
+| Shared MCP relay, one per shared definition | `server/shared-mcp-stdio.bundle.mjs` when current, else TypeScript source | [ADR 0249](../decisions/0249-bundled-server-and-young-generation.md) |
 | Provider CLI (`claude`, `codex`) | Provider binary; outside Mew's control | — |
 
 A long-lived Node process also keeps a young generation of up to 16 MB per semispace after allocation bursts. Cap it with `--max-semi-space-size` on the command line, never through `NODE_OPTIONS`, which child processes inherit.
@@ -45,4 +46,5 @@ Linux (WSL2), Node 24.16, idle:
 | Built-in MCP relay | 70 MB (TypeScript) | 49 MB (script), 2 MB (Rust) |
 | Supervisor, stub adapter (ADR 0239) | 130 MB (source) | 91 MB (bundle) |
 | Server modules imported, not listening | 185 MB (source) | 137 MB (bundle), 103 MB (bundle, 4 MB semispace) |
+| Shared MCP relay | 101 MB (source) | 75 MB (bundle) |
 | Claude ACP adapter, idle | 112 MB | unchanged (third-party) |
