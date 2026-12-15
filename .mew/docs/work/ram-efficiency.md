@@ -42,3 +42,12 @@ Not done: no Mew server was started or restarted, and no session ran with a real
 
 - **Bundle installed packages into the server.** About 22 MB more at import, after checking which packages locate files beside themselves.
 - **Load the collaborative editor stack on first document.** Not pursued: every opened Markdown room builds a headless editor, so happy-dom (about 50 MB) loads in nearly every session anyway; the boot warm-up only moves that cost earlier.
+- **Stop the supervisor of an attached hibernated tab.** About 68 MB more per idle tab. Not pursued yet: when a supervisor exits, the server closes the window's socket and the window reconnects at once, which starts a new supervisor. The server would need a dormant relay that answers history and settings requests from the saved transcript and starts the supervisor on the next prompt.
+
+## Measured and rejected
+
+- **V8 `--lite-mode` for adapters and supervisors.** About 13 MB less per adapter and 7 MB per supervisor, but it disables WebAssembly, so `fetch` and TypeScript stripping fail ([Process memory](../development/process-memory.md#rejected-v8-flags)).
+- **Lazy `yaml` in the supervisor.** Under 1 MB.
+- **Lazy `jose` and `multer` in the server.** About 2 MB and 0 MB on top of Express.
+- **Bun `--smol` for the Claude CLI through `BUN_OPTIONS`.** No difference to an idle CLI (about 145 MB either way); not measured under load.
+- **Browser audit.** The browser receives display-form events only, closed tabs release their state, terminals and editors are disposed, and caches are capped. Hidden agent tabs keep their conversation and DOM on purpose; the PDF ink draft map keeps one small entry per annotated PDF.
