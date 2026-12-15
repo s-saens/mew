@@ -30,6 +30,10 @@ An attached but quiet agent tab stops its adapter, CLI, and relays after 20 minu
 
 Every tab runs a supervisor, so its module graph is paid once per tab. Import package internals by file path when the package entry also exports routers or servers: `@mew/tmux-term/server` pulls Express and `ws` into a bundle, and importing `terminal-manager.ts` directly cut an idle supervisor from 83 MB to 68 MB (bare Node: 42 MB). Check `server/agentHost.bundle.inputs.json` after adding an import.
 
+## Optional packages
+
+Load a package that only an optional feature uses on first use, with `createRequire`, so neither the bundle nor the source server imports it at boot. `pg` (about 9 MB alone) serves only external Postgres tables and the one-time migration, so `server/db/pool.ts` loads it through `pg()`.
+
 ## Supervisor history
 
 A supervisor keeps the current conversation's events in memory, in display form once the transcript holds them ([ADR 0250](../decisions/0250-display-form-supervisor-history.md)). Raw tool bodies were about 95% of long transcripts: 59.4 MB of event JSON fell to 2.6 MB for the largest measured conversation.

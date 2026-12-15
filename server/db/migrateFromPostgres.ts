@@ -1,10 +1,7 @@
 // One-time read-only automatic migration of existing Mew /db data from PostgreSQL to SQLite.
 import { createHash } from 'node:crypto'
-import pgpkg from 'pg'
 import { quoteIdent } from './identifiers.ts'
-import { exec, isExternalPgConfigured, withTransaction } from './pool.ts'
-
-const { Client: PgClient } = pgpkg
+import { exec, isExternalPgConfigured, pg, withTransaction } from './pool.ts'
 
 const DEFAULT_ROW_TITLE = '제목 없음'
 
@@ -111,7 +108,7 @@ export async function migrateFromPostgresIfNeeded(): Promise<{ migrated: number;
   const existing = await exec<{ value: string }>('SELECT value FROM mew_meta WHERE key = ?', [metaKey])
   if (existing.rows.length > 0) return { migrated: 0, skipped: true }
 
-  const client = new PgClient({ connectionString: url, connectionTimeoutMillis: 3000 })
+  const client = new (pg().Client)({ connectionString: url, connectionTimeoutMillis: 3000 })
   try {
     await client.connect()
   } catch (err) {
