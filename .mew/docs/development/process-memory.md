@@ -7,14 +7,17 @@ updated: "2026-12-16"
 
 Mew's memory use grows with agent tabs, because each tab runs several processes. This page owns the per-process inventory and how to measure it. Kernel limits for agent children follow [Memory Protection](agent-sessions.md#memory-protection).
 
-## Processes per agent tab
+## Processes
 
 | Process | Code form | Owner |
 | --- | --- | --- |
+| Server, one per installation | `server/serve.bundle.mjs` when current, else `serve.ts`; `--max-semi-space-size=4` | [ADR 0249](../decisions/0249-bundled-server-and-young-generation.md) |
 | Supervisor (`agentHost`) | `server/agentHost.bundle.mjs` when current, else TypeScript source | [ADR 0239](../decisions/0239-bundled-agent-host.md) |
 | ACP adapter (Claude, Codex) | Third-party JavaScript under `node_modules` | [Runtime registry](agent-sessions.md) |
 | Built-in stdio MCP relay, one per binding | `native/mcp-relay/mew-mcp-relay` when built, else `server/mcp-line-relay.mjs` | [ADR 0248](../decisions/0248-native-mcp-line-relay.md) |
 | Provider CLI (`claude`, `codex`) | Provider binary; outside Mew's control | — |
+
+A long-lived Node process also keeps a young generation of up to 16 MB per semispace after allocation bursts. Cap it with `--max-semi-space-size` on the command line, never through `NODE_OPTIONS`, which child processes inherit.
 
 Node runs TypeScript files by stripping types, which costs about 27 MB per process on Node 24 before any Mew code runs. Prefer plain JavaScript or a bundle for any process that Mew starts once per session.
 
@@ -37,3 +40,5 @@ Linux (WSL2), Node 24.16, idle:
 | Bare `node` | 43 MB | — |
 | Built-in MCP relay | 70 MB (TypeScript) | 49 MB (script), 2 MB (Rust) |
 | Supervisor, stub adapter (ADR 0239) | 130 MB (source) | 91 MB (bundle) |
+| Server modules imported, not listening | 185 MB (source) | 137 MB (bundle), 103 MB (bundle, 4 MB semispace) |
+| Claude ACP adapter, idle | 112 MB | unchanged (third-party) |

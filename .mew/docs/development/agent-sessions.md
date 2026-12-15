@@ -54,7 +54,7 @@ Closing the popup leaves the conversation in the project’s agent tabs. Reconne
 
 ## Host process script
 
-Each supervisor runs `server/agentHost.bundle.mjs` while that bundle is current, and `server/agentHost.ts` otherwise. `npm run build` or `node tools/bundle-agent-host.mjs` creates the bundle. [ADR 0239](../decisions/0239-bundled-agent-host.md) owns the freshness rule and limits.
+Each supervisor runs `server/agentHost.bundle.mjs` while that bundle is current, and `server/agentHost.ts` otherwise. `npm run build` or `node tools/bundle-server.mjs` creates the bundle. [ADR 0239](../decisions/0239-bundled-agent-host.md) owns the freshness rule and limits.
 
 ## Tab Ledger and Restoration
 

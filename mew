@@ -240,7 +240,7 @@ start_server() {
     start_termux_postgres
   fi
   mkdir -p "$STATE_DIR"
-  nohup "${MEW_NODE:-node}" server/serve.ts >>"$LOG" 2>&1 &
+  nohup "${MEW_NODE:-node}" --max-semi-space-size=4 server/start.mjs >>"$LOG" 2>&1 &
   echo $! >"$PIDFILE"
   disown || true
   if is_termux; then

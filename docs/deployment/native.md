@@ -100,7 +100,7 @@ WorkingDirectory=/home/mew/apps/mew
 Environment=HOME=/home/mew
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
 UMask=0077
-ExecStart=/usr/bin/node server/serve.ts
+ExecStart=/usr/bin/node --max-semi-space-size=4 server/start.mjs
 Restart=on-failure
 RestartSec=3
 

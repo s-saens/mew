@@ -23,6 +23,7 @@ native/remote-desktop/capture-macos.dylib*
 dist
 dist-ssr
 /server/agentHost.bundle.*
+/server/serve.bundle.*
 /native/mcp-relay/target/
 /native/mcp-relay/mew-mcp-relay*
 dist-demo

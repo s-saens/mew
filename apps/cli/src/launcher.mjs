@@ -61,7 +61,7 @@ export function runtimeEnvironment(runtime, options, env = process.env) {
 
 export async function runHost(runtime, options, { log = options.installer ? console.error : console.log, error = console.error, forkImpl = fork, input = process.stdin, output = process.stdout, browser = openBrowser, onReady, onControl, onUpdateRequest, reopenTimeout = 8000 } = {}) {
   const child = forkImpl(path.join(runtime, 'server/cli-host.js'), [], {
-    cwd: options.workspace, env: runtimeEnvironment(runtime, options), execArgv: [], stdio: options.installer ? ['inherit', process.stderr, process.stderr, 'ipc'] : ['inherit', 'inherit', 'inherit', 'ipc'],
+    cwd: options.workspace, env: runtimeEnvironment(runtime, options), execArgv: ['--max-semi-space-size=4'], stdio: options.installer ? ['inherit', process.stderr, process.stderr, 'ipc'] : ['inherit', 'inherit', 'inherit', 'ipc'],
   })
   let ready = false, prompting = false, printedRemote = '', exitSignal = null, databaseFailed = false, updateInProgress = false
   options.databaseFailure?.catch(() => { databaseFailed = true; error('The managed database stopped unexpectedly. Mew is stopping; check its local log.'); child.kill('SIGTERM') })
