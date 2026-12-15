@@ -34,6 +34,11 @@ Every tab runs a supervisor, so its module graph is paid once per tab. Import pa
 
 Load a package that only an optional feature uses on first use, with `createRequire`, so neither the bundle nor the source server imports it at boot. `pg` serves only external Postgres tables and the one-time migration, so `server/db/pool.ts` loads it through `pg()`. Port preview loads `acorn`, `eslint-scope`, `tough-cookie`, and `es-module-lexer` with its wasm on its first session or document. Measured on top of Express, the two groups together saved about 6 MB of RSS; a package measured alone overstates its cost, because the first package also pays for Node's module loader.
 
+## Rejected V8 flags
+
+- `--lite-mode` saved about 13 MB per idle adapter and 7 MB per supervisor, but it disables WebAssembly on Node 24: `fetch` fails with `WebAssembly is not defined` and TypeScript sources cannot be stripped. Node also refuses it in `NODE_OPTIONS`. `--jitless` has the same WebAssembly limit.
+- `--max-lazy` and `--no-flush-bytecode` made no difference to an idle supervisor.
+
 ## Supervisor history
 
 A supervisor keeps the current conversation's events in memory, in display form once the transcript holds them ([ADR 0250](../decisions/0250-display-form-supervisor-history.md)). Raw tool bodies were about 95% of long transcripts: 59.4 MB of event JSON fell to 2.6 MB for the largest measured conversation.
