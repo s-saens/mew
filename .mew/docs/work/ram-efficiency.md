@@ -23,7 +23,7 @@ Measured on the author's Linux (WSL2) installation, Node 24.16, with three agent
 | Supervisors and Node adapters start with a 4 MB semispace | [ADR 0251](../decisions/0251-adapter-young-generation.md) | Idle adapters 8 MB less; load not measured |
 | Project catalog shares file nodes; app-write ledger expires | — | Not measured |
 | Supervisor imports the terminal manager, not the whole terminal package | [Supervisor imports](../development/process-memory.md#supervisor-imports) | 83 MB to 68 MB per supervisor |
-| Server loads `pg` only for external Postgres, and port-preview parsers on first preview | [Optional packages](../development/process-memory.md#optional-packages) | About 9 MB and 14 MB when imported alone |
+| Server loads `pg` only for external Postgres, and port-preview parsers on first preview | [Optional packages](../development/process-memory.md#optional-packages) | About 6 MB together, measured on top of Express |
 | Idle attached tabs stop adapter, CLI, and relays after 20 minutes | [ADR 0252](../decisions/0252-idle-adapter-hibernation.md) | About 280 MB per idle Claude tab (adapter + CLI as measured) |
 
 ## Checks

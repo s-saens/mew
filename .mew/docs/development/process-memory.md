@@ -32,7 +32,7 @@ Every tab runs a supervisor, so its module graph is paid once per tab. Import pa
 
 ## Optional packages
 
-Load a package that only an optional feature uses on first use, with `createRequire`, so neither the bundle nor the source server imports it at boot. `pg` (about 9 MB alone) serves only external Postgres tables and the one-time migration, so `server/db/pool.ts` loads it through `pg()`. Port preview loads `acorn`, `eslint-scope`, `tough-cookie`, and `es-module-lexer` with its wasm (about 14 MB together) on its first session or document.
+Load a package that only an optional feature uses on first use, with `createRequire`, so neither the bundle nor the source server imports it at boot. `pg` serves only external Postgres tables and the one-time migration, so `server/db/pool.ts` loads it through `pg()`. Port preview loads `acorn`, `eslint-scope`, `tough-cookie`, and `es-module-lexer` with its wasm on its first session or document. Measured on top of Express, the two groups together saved about 6 MB of RSS; a package measured alone overstates its cost, because the first package also pays for Node's module loader.
 
 ## Supervisor history
 
