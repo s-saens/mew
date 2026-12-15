@@ -1,11 +1,21 @@
-import { init, parse as parseImports } from 'es-module-lexer'
+import { createRequire } from 'node:module'
+import type * as Lexer from 'es-module-lexer'
 import { parse, parseFragment, serialize, type DefaultTreeAdapterTypes } from 'parse5'
 import { PORT_PREVIEW_PREFIX, PORT_PREVIEW_WS_PREFIX } from '../../shared/port-preview.ts'
 import { rewritePreviewLocation, previewLocationRuntime } from './location.ts'
 import { directPreviewRuntime } from './direct-runtime.ts'
 import type { PreviewSession } from './session.ts'
 
-const importsReady = init()
+// Port preview is optional: load the lexer and its wasm on the first previewed document (docs: process-memory).
+let lexer: Promise<typeof Lexer> | null = null
+let parseImports: typeof Lexer.parse
+function moduleLexer() {
+  return lexer ??= (async () => {
+    const loaded = createRequire(import.meta.url)('es-module-lexer') as typeof Lexer
+    await loaded.init()
+    return loaded
+  })()
+}
 const urlAttributes = new Set(['action', 'background', 'cite', 'data', 'formaction', 'href', 'manifest', 'poster', 'src'])
 const jsTypes = new Set(['', 'module', 'text/javascript', 'application/javascript', 'text/ecmascript', 'application/ecmascript'])
 
@@ -120,7 +130,7 @@ async function htmlDocument(source: string, target: URL, session: PreviewSession
 }
 
 export async function previewDocument(body: Buffer, contentType: string, target: URL, session: PreviewSession) {
-  await importsReady
+  parseImports = (await moduleLexer()).parse
   const source = body.toString('utf8')
   if (/html/i.test(contentType)) return htmlDocument(source, target, session)
   if (/css/i.test(contentType)) return cssUrls(source, target, session)

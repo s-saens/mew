@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import type { IncomingMessage, Server } from 'node:http'
 import type { Http2SecureServer } from 'node:http2'
-import { CookieJar } from 'tough-cookie'
+import { createRequire } from 'node:module'
+import type { CookieJar } from 'tough-cookie'
 import { localAppTarget } from '../../shared/port-preview.ts'
 import { accessChanges, canUse } from '../access-policy.ts'
 import { getSession } from '../auth.ts'
@@ -70,7 +71,7 @@ export function openPreview(req: IncomingMessage, raw: unknown): { session: Prev
   const account = auth.email
   const session: PreviewSession = {
     token: 'v1.' + randomBytes(32).toString('base64url'), account, origin: target.origin,
-    remote: !!remote, expires: Date.now() + TTL_MS, cookies: new CookieJar(),
+    remote: !!remote, expires: Date.now() + TTL_MS, cookies: new (createRequire(import.meta.url)('tough-cookie') as typeof import('tough-cookie')).CookieJar(),
     storage: { local: new Map(), session: new Map() },
     active() {
       if (remote?.alive && !remote.alive()) return false
