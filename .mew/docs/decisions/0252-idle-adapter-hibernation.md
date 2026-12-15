@@ -18,7 +18,8 @@ An agent tab keeps its supervisor, ACP adapter, runtime CLI, and MCP relays aliv
 - After 20 minutes without work, `AgentSession` stops the adapter process group, which ends the CLI and its MCP relays. The supervisor, its transcript, queue, controls, and window connections stay.
 - It hibernates only when the runtime supports `session/load`, a session exists, and nothing would be lost: no prompt, CLI task, queue item, permission or elicitation request, background task, follow-up turn, capacity retry, memory hold, authentication, session load, or pending setting change.
 - The next prompt, `/clear`, session load, provider session listing, or model, effort, or mode change restarts the adapter, initializes it, loads the current session with the current MCP bindings, discards the adapter's replay, and applies the window's model, effort, and mode. A Codex `/clear` replaces the adapter anyway and skips the reload.
-- If waking fails, the session stays hibernated and the request reports the error; the next request retries.
+- A wake first waits for the stop to finish and refuses to start while the previous process group is alive, so one adapter runs at a time. Authentication and its retry also wake the adapter, without reloading the session.
+- If waking fails, the session stays hibernated and the request reports the error; the next request retries. A wake fails when the adapter exits during startup or `session/load`, or the load takes longer than 120 seconds.
 - `MEW_AGENT_HIBERNATE_MS` sets the delay in milliseconds for new supervisors; `0` turns hibernation off.
 
 ## Alternatives

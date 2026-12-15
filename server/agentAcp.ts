@@ -125,6 +125,8 @@ export const AGENT_HIBERNATE_MS = (() => {
 
 /** 어댑터를 띄운 뒤 ACP 핸드셰이크가 이만큼 걸리면 포기한다 — 정상이면 몇 초다 */
 const HANDSHAKE_TIMEOUT_MS = 30_000
+/** Reloading a long conversation after hibernation can take longer than a handshake. */
+const WAKE_LOAD_TIMEOUT_MS = 120_000
 
 /** 준비/복원 병목만 기록한다. 세션 ID·프롬프트·인증 응답은 로그에 넣지 않는다. */
 async function measureAgentPhase<T>(runtime: string, phase: string, operation: () => Promise<T>): Promise<T> {
@@ -410,6 +412,7 @@ export class AgentSession {
   /** The adapter and CLI are stopped while idle; #wake restarts them. */
   #hibernated = false
   #waking: Promise<void> | null = null
+  #stopping: Promise<void> | null = null
   #hibernateTimer: NodeJS.Timeout | null = null
   #hibernateMs = AGENT_HIBERNATE_MS
   #clearFailed = false
@@ -968,6 +971,8 @@ export class AgentSession {
 
   /** ACP가 직접 처리하는 로그인(ChatGPT device code·API key 등). */
   async authenticate(methodId: string, secret?: string) {
+    // Login creates a new session on a live adapter; there is nothing to reload.
+    await this.#wake(false)
     if (!this.#authRequired) return
     if (this.#authenticating) throw new Error('이미 로그인 중입니다')
     const method = this.#authMethods.find((item) => item.id === methodId)
@@ -1024,6 +1029,7 @@ export class AgentSession {
 
   /** 외부 CLI가 자격증명을 쓴 뒤 필요하면 ACP 인증 방식을 확정하고 세션 생성을 다시 시도한다. */
   async retryAuthentication(acpMethodId?: string) {
+    await this.#wake(false)
     if (!this.#authRequired || this.#authenticating) return
     this.#authenticating = true
     this.#authError = null
@@ -1496,7 +1502,7 @@ export class AgentSession {
     this.#broadcast(this.#metaEvent())
     try {
       // A Codex clear replaces the adapter anyway; anything else needs a live one.
-      if (this.runtime === 'codex' && this.#hibernated) this.#hibernated = false
+      if (this.runtime === 'codex' && this.#hibernated) { await this.#stopping; this.#hibernated = false }
       else await this.#wake()
       if (this.runtime === 'codex') {
         this.#restarting = true
@@ -1543,6 +1549,8 @@ export class AgentSession {
     // 거절할 수 있다. 현재 턴을 보존하고 사용자가 끝난 뒤 다시 고르게 한다.
     this.assertCanLoadSession()
     await this.#wake()
+    // A prompt may have started while the adapter restarted.
+    this.assertCanLoadSession()
     const previousModels = this.#models
     const previousModes = this.#modes
     const previousThinking = this.#thinking
@@ -2000,45 +2008,67 @@ export class AgentSession {
   async #hibernate() {
     if (this.#hibernated || this.#disposed || !this.#sessionId || !this.canLoadSession || !this.#quiet()) return
     this.#hibernated = true
-    try { await this.#stopTransport() }
-    catch (error) { console.error(`[mew:agent:${this.runtime}] hibernation stop failed:`, error) }
-    this.#broadcast(this.#metaEvent())
+    // Wakes wait for this, so the stop never signals a newer adapter.
+    this.#stopping = this.#stopTransport()
+      .catch((error) => console.error(`[mew:agent:${this.runtime}] hibernation stop failed:`, error))
+      .finally(() => { this.#stopping = null })
+    await this.#stopping
   }
 
-  /** Restart a hibernated adapter and reload the conversation before the next ACP request. */
-  async #wake() {
+  /** Restart a hibernated adapter before the next ACP request; `restore` also reloads the conversation. */
+  async #wake(restore = true) {
     if (!this.#hibernated) return
-    this.#waking ??= (async () => {
-      // Keep the window's controls: the reloaded session may report the adapter's defaults.
-      const models = this.#models, modes = this.#modes, thinking = this.#thinking
-      const settings = this.#currentMessageSettings()
-      this.#restarting = true
-      try {
-        this.#spawn()
-        await this.#initializeWithTimeout(false)
+    if (this.#disposed) throw new Error('에이전트 세션이 종료됐습니다')
+    this.#waking ??= this.#restart(restore).finally(() => { this.#waking = null })
+    return this.#waking
+  }
+
+  async #restart(restore: boolean) {
+    await this.#stopping
+    const previous = this.#child.pid
+    if (previous !== undefined && processGroupAlive(previous)) throw new Error('이전 에이전트 프로세스가 아직 종료되지 않았습니다. 잠시 후 다시 시도하세요.')
+    // Keep the window's controls: the reloaded session may report the adapter's defaults.
+    const models = this.#models, modes = this.#modes, thinking = this.#thinking
+    const settings = this.#currentMessageSettings()
+    this.#restarting = true
+    try {
+      this.#spawn()
+      const child = this.#child
+      // The SDK leaves requests pending when the adapter exits, so race them against its exit.
+      const exited = new Promise<never>((_, reject) => child.once('exit', (code, signal) =>
+        reject(new Error(`에이전트가 종료됐습니다 (code=${code} signal=${signal}).`))))
+      exited.catch(() => {})
+      const live = <T>(operation: Promise<T>) => Promise.race([operation, exited])
+      await live(this.#initializeWithTimeout(false))
+      if (restore) {
         const prepared = this.#prepareSessionMcpServers()
         // The supervisor already holds this conversation; discard the adapter's replay.
         this.#loadingEvents = []
+        let timer: NodeJS.Timeout | undefined
         try {
-          await measureAgentPhase(this.runtime, 'session/load', () => this.#conn.loadSession({ sessionId: this.#sessionId, cwd: this.cwd, mcpServers: prepared.mcpServers, ...skillRuntimeSessionOptions(this.runtime) }))
-        } finally { this.#loadingEvents = null }
+          await live(Promise.race([
+            measureAgentPhase(this.runtime, 'session/load', () => this.#conn.loadSession({ sessionId: this.#sessionId, cwd: this.cwd, mcpServers: prepared.mcpServers, ...skillRuntimeSessionOptions(this.runtime) })),
+            new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('대화를 다시 불러오지 못했습니다 (시간 초과)')), WAKE_LOAD_TIMEOUT_MS) }),
+          ]))
+        } finally {
+          clearTimeout(timer)
+          this.#loadingEvents = null
+        }
         this.#boundSharedMcpServers = prepared.sharedNames
-        this.#hibernated = false
-        await this.#applyMessageSettings(settings)
+        await live(this.#applyMessageSettings(settings))
         this.#models = models
         this.#modes = modes
         this.#thinking = thinking
-      } catch (error) {
-        // Leave the session hibernated so the next request retries from a clean adapter.
-        this.#hibernated = true
-        await this.#stopTransport().catch(() => {})
-        throw error
-      } finally {
-        this.#restarting = false
-        this.#waking = null
       }
-    })()
-    return this.#waking
+      if (this.#disposed) throw new Error('에이전트 세션이 종료됐습니다')
+      this.#hibernated = false
+    } catch (error) {
+      // Stay hibernated so the next request retries from a clean adapter; dispose kills it anyway.
+      await this.#stopTransport().catch(() => {})
+      throw error
+    } finally {
+      this.#restarting = false
+    }
   }
 
   /** Test hook: hibernate after this many milliseconds of quiet. */

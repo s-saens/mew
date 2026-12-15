@@ -811,6 +811,7 @@ class HibernationAgent {
   async newSession() { return { sessionId: 'stub-hibernation', modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Default' }, { id: 'plan', name: 'Plan' }] } } }
   async loadSession({ sessionId }) {
     log('load ' + sessionId)
+    if (fs.existsSync(process.argv[2] + '.die')) { fs.rmSync(process.argv[2] + '.die'); process.exit(1) }
     // A real adapter replays history; the supervisor must not show it twice.
     await this.conn.sessionUpdate({ sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'replayed' } } })
     return {}
@@ -869,6 +870,55 @@ test('an idle session stops its adapter and reloads the conversation on the next
   assert.match(text, /answer:first/)
   assert.match(text, /answer:second/)
   assert.doesNotMatch(text, /replayed/)
+})
+
+async function hibernationSession(t: import('node:test').TestContext) {
+  fs.mkdirSync(workspace, { recursive: true })
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-acp-hibernate-'))
+  const stubPath = path.join(dir, 'hibernation-stub.mjs'), log = path.join(dir, 'log')
+  fs.writeFileSync(stubPath, hibernationStubSource)
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const session = await AgentSession.start(runtime, { cmd: process.execPath, args: [stubPath, log] })
+  t.after(() => session.dispose())
+  const turn = (text: string) => {
+    const ended = new Promise<AgentEvent[]>((resolve) => {
+      const events: AgentEvent[] = []
+      const detach = session.attach((event) => { events.push(event); if (event.type === 'turn_end') { detach(); resolve(events) } })
+    })
+    session.prompt(text)
+    return ended
+  }
+  const hibernate = async () => {
+    session.hibernateAfterMs = 20
+    const deadline = Date.now() + 5_000
+    while (!session.hibernated && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 5))
+    assert.equal(session.hibernated, true)
+    session.hibernateAfterMs = 0
+  }
+  return { session, log, turn, hibernate }
+}
+
+test('a prompt sent while hibernation is stopping the adapter waits and runs on a new one', async (t) => {
+  const { session, turn, hibernate } = await hibernationSession(t)
+  await turn('first')
+  await hibernate()
+  // The stop is still in progress here; the wake must not let it signal the new adapter.
+  const events = await turn('raced')
+  assert.match(textOf(events), /answer:raced/)
+  assert.equal(session.hibernated, false)
+})
+
+test('an adapter that exits while reloading fails that prompt and the next prompt retries', async (t) => {
+  const { session, log, turn, hibernate } = await hibernationSession(t)
+  await turn('first')
+  await hibernate()
+  fs.writeFileSync(log + '.die', '')
+  const failed = await turn('lost')
+  assert.ok(failed.some((event) => event.type === 'error'), 'the failed wake is reported, not left hanging')
+  assert.equal(session.hibernated, true)
+  const retried = await turn('again')
+  assert.match(textOf(retried), /answer:again/)
+  assert.equal(session.hibernated, false)
 })
 
 test('ACP resume은 저장된 Mew 전사에 가려진 외부 턴을 복원하고 다시 저장한다', async (t) => {
