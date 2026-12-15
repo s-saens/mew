@@ -1,7 +1,7 @@
 ---
 title: "Conversation Storage and Range Synchronization"
 created: 2026-09-30
-updated: "2026-12-10"
+updated: "2026-12-16"
 description: "Conversation persistence and recovery in SQLite, attachment and reply metadata, runtime reply excerpts for Antigravity, message-targeted history, and range and work-detail synchronization. Covers provider image links in restored questions, provider authority, pre-restoration previews, the device cache, and incremental rendering of pending and confirmed replies."
 상위파일: "MOC.md"
 ---
@@ -39,7 +39,7 @@ Reuse prepared retrieval, insertion, and replacement SQL statements until the DB
 
 Log corruption, locking, and capacity errors; failed transactions preserve prior records. Revision and count checks prevent stale append buffers from overwriting another writer's updates. Save failures do not stop conversations: retry the unsaved tail at subsequent save opportunities.
 
-**Authority and limits.** Provider ACP history is authoritative for agent context. External CLI changes, settings, and completion times follow the [Session Restoration Contract](agent-sessions.md#messages-reconnection-and-queues). SQLite holds Mew's display transcript without modifying provider storage. The supervisor still retains the full current event array and reconciles the entire history during ACP restoration; neither provider restoration time nor an overall supervisor memory limit is guaranteed.
+**Authority and limits.** Provider ACP history is authoritative for agent context. External CLI changes, settings, and completion times follow the [Session Restoration Contract](agent-sessions.md#messages-reconnection-and-queues). SQLite holds Mew's display transcript without modifying provider storage. The supervisor still retains the full current event array, in display form once saved, and reconciles the entire history during ACP restoration; neither provider restoration time nor an overall supervisor memory limit is guaranteed.
 
 ## Ranges and Connections
 
@@ -78,7 +78,7 @@ For browser copies, `shared/agent-display.ts` reduces `update` in `tool_call` an
 
 Reduce data first at the `server/agentHost.ts` IPC send boundary, avoiding serialization of large originals between supervisor and server. Keep the same transformation in the shared send function of `server/agentWs.ts`, after authentication/permission checks, for `history`, full `replay`, and individual events from older supervisors. Preserve order, generation, sequence numbers, range boundaries, and restoration failure information.
 
-SQLite transcripts, supervisor memory, and provider ACP history retain originals. Display conversion neither mutates original objects nor participates in provider restoration, context, or tool execution. It reduces transfer volume for large tool results, without guaranteeing total transfer volume or initial display time for large questions/answers.
+SQLite transcripts and provider ACP history retain originals. Supervisor memory keeps an event's original only until the transcript holds it, then keeps its display projection ([ADR 0250](../decisions/0250-display-form-supervisor-history.md)). Display conversion neither mutates original objects nor participates in provider restoration, context, or tool execution. It reduces transfer volume for large tool results, without guaranteeing total transfer volume or initial display time for large questions/answers.
 
 **Selected skills in restored questions.** When ACP replays a complete Mew selected-skill wrapper, extract its original user request before emitting the restored user message. The browser also applies the same exact version, length, and names validation when folding saved or device-cached events, so previously stored wrappers show the request. Invalid or incomplete wrappers remain unchanged. This display handling does not alter provider history or the prompt supplied to the runtime.
 

@@ -22,6 +22,10 @@ A long-lived Node process also keeps a young generation of up to 16 MB per semis
 
 Node runs TypeScript files by stripping types, which costs about 27 MB per process on Node 24 before any Mew code runs. Prefer plain JavaScript or a bundle for any process that Mew starts once per session.
 
+## Supervisor history
+
+A supervisor keeps the current conversation's events in memory, in display form once the transcript holds them ([ADR 0250](../decisions/0250-display-form-supervisor-history.md)). Raw tool bodies were about 95% of long transcripts: 59.4 MB of event JSON fell to 2.6 MB for the largest measured conversation.
+
 ## Worker threads
 
 A Worker loads its own copy of every module it imports, TypeScript stripping included. The history-search Worker measured 66 MB on top of the server, so it stops after 60 seconds idle ([History Search](agent-sessions.md#history-search)). Give any new long-lived Worker an idle stop or a reason to stay.

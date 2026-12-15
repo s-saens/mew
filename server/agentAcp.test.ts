@@ -15,6 +15,7 @@ const { AgentSession, disposeSession, modelsByRuntime, probeModels, reapOrphanAg
   './agentAcp.ts'
 )
 const { writeAgentDefault } = await import('./agentDefaults.ts')
+const { readAgentTranscript } = await import('./agentTranscript.ts')
 const { RUNTIMES, RUNTIME_LOGIN_METHOD_ID } = await import('./agentRuntimes.ts')
 type AgentEvent = import('./agentAcp.ts').AgentEvent
 
@@ -742,6 +743,59 @@ test('500개가 넘는 완료 턴도 질문과 답변 전체를 디스크 복원
   assert.match(answer, /^chunk-0\|/)
   assert.match(answer, /\|chunk-619$/)
   assert.equal(replay.at(-1)?.type, 'turn_end')
+})
+
+const toolOutputStubSource = `
+import { AgentSideConnection, ndJsonStream, PROTOCOL_VERSION } from ${JSON.stringify(sdkUrl)}
+import { Readable, Writable } from 'node:stream'
+
+class ToolOutputAgent {
+  constructor(conn) { this.conn = conn }
+  async initialize() { return { protocolVersion: PROTOCOL_VERSION, agentCapabilities: {} } }
+  async newSession() { return { sessionId: 'stub-tool-output' } }
+  async authenticate() { return {} }
+  async cancel() {}
+  async prompt({ sessionId }) {
+    await this.conn.sessionUpdate({ sessionId, update: {
+      sessionUpdate: 'tool_call', toolCallId: 'read-1', title: 'Read big.txt', kind: 'read', status: 'completed',
+      rawInput: { file_path: 'big.txt' }, rawOutput: 'x'.repeat(200000),
+    } })
+    await this.conn.sessionUpdate({ sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'done' } } })
+    return { stopReason: 'end_turn' }
+  }
+}
+
+new AgentSideConnection(
+  (conn) => new ToolOutputAgent(conn),
+  ndJsonStream(Writable.toWeb(process.stdout), Readable.toWeb(process.stdin)),
+)
+`
+
+test('saved tool events keep only their display form in memory and raw bodies in the transcript', async (t) => {
+  fs.mkdirSync(workspace, { recursive: true })
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-acp-tool-output-'))
+  const stubPath = path.join(dir, 'tool-output-stub.mjs')
+  fs.writeFileSync(stubPath, toolOutputStubSource)
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+
+  const session = await AgentSession.start(runtime, { cmd: process.execPath, args: [stubPath] })
+  t.after(() => session.dispose())
+  const live: AgentEvent[] = []
+  const done = new Promise<void>((resolve) => {
+    session.attach((event) => { live.push(event); if (event.type === 'turn_end') resolve() })
+  })
+  session.prompt('read it')
+  await done
+
+  const isTool = (event: AgentEvent) => event.type === 'update' && event.update.sessionUpdate === 'tool_call'
+  const raw = (event: AgentEvent | undefined) => event?.type === 'update' ? (event.update as { rawOutput?: string }).rawOutput : undefined
+  assert.equal(raw(live.find(isTool))?.length, 200000, 'live listeners still receive the raw event')
+  const memory = session.snapshot().find(isTool)
+  assert.ok(memory?.type === 'update' && memory.update.sessionUpdate === 'tool_call')
+  assert.equal(raw(memory), undefined)
+  assert.equal((memory.update as { title?: string }).title, 'Read big.txt')
+  assert.ok(JSON.stringify(session.snapshot()).length < 20000)
+  assert.equal(raw(readAgentTranscript(runtime, session.cwd, 'stub-tool-output')?.find(isTool))?.length, 200000)
 })
 
 test('ACP resume은 저장된 Mew 전사에 가려진 외부 턴을 복원하고 다시 저장한다', async (t) => {

@@ -61,7 +61,7 @@ import {
 } from '@agentclientprotocol/sdk'
 import { workspacePaths } from './paths.ts'
 import { UsageReader, type Usage } from './agentUsage.ts'
-import { readAgentTranscript, reconcileAgentTranscript, assignAgentBubbleIds, writeAgentTranscript } from './agentTranscript.ts'
+import { persistedTranscriptCount, readAgentTranscript, reconcileAgentTranscript, assignAgentBubbleIds, writeAgentTranscript } from './agentTranscript.ts'
 import { listSessionsFromDisk, stripLocalCommandMeta } from './agentSessionList.ts'
 import { readAgentDefault, type AgentRuntimeDefault } from './agentDefaults.ts'
 import { BACKGROUND_TASKS_METHOD, SESSION_STATE_METHOD, backgroundTaskNotification, nextBackgroundTasks, sessionStateNotification, withBackgroundTaskPreload } from './agent-background-tasks.ts'
@@ -879,6 +879,8 @@ export class AgentSession {
   }
 
   #history = new HistoryIndex<AgentEvent>(randomUUID())
+  /** Leading events already reduced to their display form. */
+  #compacted = 0
   #persistTimer: ReturnType<typeof setTimeout> | null = null
 
   historyPosition(event: AgentEvent): HistoryPosition | undefined {
@@ -915,11 +917,16 @@ export class AgentSession {
     if (this.#persistTimer) clearTimeout(this.#persistTimer)
     this.#persistTimer = null
     if (this.#disposed) return
-    if (this.#sessionId) writeAgentTranscript(this.runtime, this.cwd, this.#sessionId, this.#events)
+    if (!this.#sessionId || !writeAgentTranscript(this.runtime, this.cwd, this.#sessionId, this.#events)) return
+    // Raw tool input and output (about 95% of a long transcript) stay only in the database. Every
+    // in-memory reader projects events with agentDisplayEvent anyway, and appends never rewrite them.
+    const persisted = persistedTranscriptCount(this.#events)
+    for (; this.#compacted < persisted; this.#compacted++) this.#events[this.#compacted] = agentDisplayEvent(this.#events[this.#compacted])
   }
 
   #resetHistory() {
     this.#saveTranscript()
+    this.#compacted = 0
     this.#events = []
     this.#history = new HistoryIndex<AgentEvent>(randomUUID())
   }
