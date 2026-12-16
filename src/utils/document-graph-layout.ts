@@ -1,10 +1,13 @@
 /** Deterministic force engine. Repulsion is Barnes–Hut O(n log n), springs O(e). */
+const REPULSION = 800, GRAVITY = 0.0009, LINK_DISTANCE = 60, LINK_STRENGTH = 0.6
+const VELOCITY_RETAIN = 0.6, MAX_SPEED = 24, ALPHA_DECAY = 0.99
 type Cell = { x: number; y: number; size: number; mass: number; cx: number; cy: number; indices: number[]; children: Cell[] }
 
 export class DocumentGraphLayout {
   readonly positions: Float32Array
   private velocity: Float32Array
   private edges: Uint32Array
+  private degree: Uint32Array
   private pinned = new Map<number, [number, number]>()
   alpha = 1
   visits = 0
@@ -13,6 +16,8 @@ export class DocumentGraphLayout {
     this.positions = new Float32Array(count * 2)
     this.velocity = new Float32Array(count * 2)
     this.edges = edges
+    this.degree = new Uint32Array(count)
+    for (const index of edges) this.degree[index]++
     for (let i = 0; i < count; i++) {
       const angle = i * 2.399963229728653, radius = 22 * Math.sqrt(i)
       this.positions[i * 2] = Math.cos(angle) * radius
@@ -53,7 +58,7 @@ export class DocumentGraphLayout {
     for (let i = 0; i < count; i++) {
       const x = pos[i * 2], y = pos[i * 2 + 1]
       const stack = [root]
-      let fx = -x * 0.0009, fy = -y * 0.0009
+      let fx = -x * GRAVITY, fy = -y * GRAVITY
       while (stack.length) {
         const cell = stack.pop()!
         this.visits++
@@ -65,32 +70,36 @@ export class DocumentGraphLayout {
             if (other === i) continue
             let ox = x - pos[other * 2], oy = y - pos[other * 2 + 1]
             if (ox === 0 && oy === 0) { ox = i < other ? -0.1 : 0.1; oy = 0.1 }
-            const force = 800 / (ox * ox + oy * oy + 25)
+            const force = REPULSION / (ox * ox + oy * oy + 25)
             fx += ox * force; fy += oy * force
           }
         } else {
-          const force = 800 * cell.mass / distance2
+          const force = REPULSION * cell.mass / distance2
           fx += dx * force; fy += dy * force
         }
       }
       vel[i * 2] += fx * alpha; vel[i * 2 + 1] += fy * alpha
     }
+    // Springs are normalized by degree (as in d3-force) so hubs do not drag whole neighbourhoods and leaves cluster around them.
     for (let e = 0; e < this.edges.length; e += 2) {
-      const a = this.edges[e] * 2, b = this.edges[e + 1] * 2
-      const dx = pos[b] - pos[a], dy = pos[b + 1] - pos[a + 1]
-      const distance = Math.hypot(dx, dy) || 1, force = (distance - 90) / distance * 0.015 * alpha
-      vel[a] += dx * force; vel[a + 1] += dy * force; vel[b] -= dx * force; vel[b + 1] -= dy * force
+      const a = this.edges[e], b = this.edges[e + 1], degreeA = this.degree[a], degreeB = this.degree[b]
+      const dx = pos[b * 2] - pos[a * 2], dy = pos[b * 2 + 1] - pos[a * 2 + 1]
+      const distance = Math.hypot(dx, dy) || 1, force = (distance - LINK_DISTANCE) / distance * LINK_STRENGTH * alpha / Math.min(degreeA, degreeB)
+      const bias = degreeA / (degreeA + degreeB)
+      vel[b * 2] -= dx * force * bias; vel[b * 2 + 1] -= dy * force * bias
+      vel[a * 2] += dx * force * (1 - bias); vel[a * 2 + 1] += dy * force * (1 - bias)
     }
     for (let i = 0; i < count; i++) {
       const pin = this.pinned.get(i)
       if (pin) { pos[i * 2] = pin[0]; pos[i * 2 + 1] = pin[1]; vel[i * 2] = 0; vel[i * 2 + 1] = 0; continue }
-      for (let axis = 0; axis < 2; axis++) {
-        const j = i * 2 + axis
-        vel[j] = Math.max(-24, Math.min(24, vel[j] * 0.72))
-        pos[j] += vel[j]
-      }
+      // Clamp the speed radially: per-axis clamping lets diagonal moves run faster and squares the whole layout.
+      let vx = vel[i * 2] * VELOCITY_RETAIN, vy = vel[i * 2 + 1] * VELOCITY_RETAIN
+      const speed = Math.hypot(vx, vy)
+      if (speed > MAX_SPEED) { vx *= MAX_SPEED / speed; vy *= MAX_SPEED / speed }
+      vel[i * 2] = vx; vel[i * 2 + 1] = vy
+      pos[i * 2] += vx; pos[i * 2 + 1] += vy
     }
-    this.alpha *= 0.978
+    this.alpha *= ALPHA_DECAY
     return true
   }
 }

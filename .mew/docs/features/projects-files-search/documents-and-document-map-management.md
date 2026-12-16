@@ -6,7 +6,7 @@ status: "implemented"
 created: "2026-09-18"
 updated: "2026-12-16"
 status_hash: "67f36d128f8ff98f55ff2f44e2197710413f6968309439a998bd606dad06b477"
-files: ["src/components/DocsSettingsModal.tsx", "src/components/FileTree.tsx", "server/docsRepo.ts", "src/components/DocumentGraph.tsx", "server/document-graph.ts", "src/utils/document-graph-layout.ts", "server/document-pages.ts", "src/hooks/useTabs.ts"]
+files: ["src/components/DocsSettingsModal.tsx", "src/components/FileTree.tsx", "server/docsRepo.ts", "src/components/DocumentGraph.tsx", "server/document-graph.ts", "src/utils/document-graph-layout.ts", "src/utils/document-graph-colors.ts", "server/document-pages.ts", "src/hooks/useTabs.ts"]
 commits: []
 description: "Feature contract covering the Wiki explorer view, document parent and child storage, selection, icon and new-tab shortcuts and drag destinations, caching, graphs, and import/export. Covers title entry inside the /page child link, preservation of input, open tabs and drafts, and project boundaries."
 상위파일:

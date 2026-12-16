@@ -1,4 +1,5 @@
 import type { DocumentGraphData } from '../../shared/document-graph'
+import { documentGraphColorGroups, documentGraphGroupColor } from './document-graph-colors'
 
 type Camera = { x: number; y: number; scale: number }
 type Drag = { id: number; startX: number; startY: number; lastX: number; lastY: number; node: number; moved: boolean }
@@ -16,6 +17,7 @@ export class DocumentGraphCanvas {
   private neighbors: Set<number>[]
   private degree: Uint32Array
   private labelOrder: number[]
+  private groups: number[]
   private grid = new Map<string, number[]>()
   private drag: Drag | null = null
   private touches = new Map<number, [number, number]>()
@@ -38,6 +40,7 @@ export class DocumentGraphCanvas {
     this.degree = new Uint32Array(graph.nodes.length)
     this.neighbors = graph.nodes.map(() => new Set<number>())
     for (const [a, b] of graph.edges) { this.neighbors[a].add(b); this.neighbors[b].add(a); this.degree[a]++; this.degree[b]++ }
+    this.groups = documentGraphColorGroups(graph.nodes.map(node => node.path))
     this.labelOrder = graph.nodes.map((_, i) => i).sort((a, b) => this.degree[b] - this.degree[a])
     this.resize = new ResizeObserver(() => {
       const rect = canvas.getBoundingClientRect(), ratio = Math.min(devicePixelRatio || 1, 2)
@@ -188,20 +191,25 @@ export class DocumentGraphCanvas {
     for (let i = 0; i < this.graph.nodes.length; i++) {
       const px = sx(i), py = sy(i)
       if (px < -20 || py < -20 || px > this.width + 20 || py > this.height + 20) continue
-      const connected = i === active || near?.has(i)
-      ctx.globalAlpha = active >= 0 && !connected ? 0.3 : 1; ctx.fillStyle = connected ? this.colors.accent : this.colors.muted
-      ctx.beginPath(); ctx.arc(px, py, Math.max(2.4, Math.min(8, (3 + Math.sqrt(this.degree[i])) * Math.sqrt(scale))), 0, Math.PI * 2); ctx.fill()
+      const connected = i === active || near?.has(i), radius = Math.max(2.4, Math.min(8, (3 + Math.sqrt(this.degree[i])) * Math.sqrt(scale)))
+      ctx.globalAlpha = active >= 0 && !connected ? 0.2 : 1; ctx.fillStyle = documentGraphGroupColor(this.groups[i], this.colors.muted)
+      ctx.beginPath(); ctx.arc(px, py, radius, 0, Math.PI * 2); ctx.fill()
+      if (i === active) { ctx.strokeStyle = this.colors.accent; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, radius + 2.5, 0, Math.PI * 2); ctx.stroke() }
     }
     ctx.font = '12px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'top'
+    // Overview zoom shows only dots and links; labels fade in while zooming (hubs first). Focus always labels its neighbourhood.
+    const labelAlpha = (i: number) => active >= 0 ? 1 : Math.max(0, Math.min(1, (scale * Math.sqrt(1 + this.degree[i] / 8) - 0.7) / 0.5))
     const labels = active >= 0 ? [active, ...near!] : this.labelOrder
     const boxes: [number, number, number][] = []
     for (const i of labels) {
-      if (boxes.length >= 65 || (active < 0 && scale < 0.35 && this.degree[i] < 3)) break
+      if (boxes.length >= 65) break
+      const alpha = labelAlpha(i)
+      if (alpha <= 0) continue
       const px = sx(i), py = sy(i) + 10
       if (px < 10 || py < 10 || px > this.width - 10 || py > this.height - 25) continue
       const title = this.graph.nodes[i].title, label = title.length > 34 ? title.slice(0, 33) + '…' : title, half = ctx.measureText(label).width / 2 + 4
       if (boxes.some(([bx, by, bw]) => Math.abs(by - py) < 16 && Math.abs(bx - px) < bw + half)) continue
-      boxes.push([px, py, half]); ctx.globalAlpha = 1; ctx.fillStyle = i === active ? this.colors.accent : this.colors.ink; ctx.fillText(label, px, py)
+      boxes.push([px, py, half]); ctx.globalAlpha = alpha; ctx.fillStyle = i === active ? this.colors.accent : this.colors.ink; ctx.fillText(label, px, py)
     }
     ctx.globalAlpha = 1
   }
