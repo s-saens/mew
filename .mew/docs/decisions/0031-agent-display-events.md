@@ -3,13 +3,11 @@ title: "Separating browser conversation display from original tool data"
 description: "Decision to preserve ACP and server transcripts and project tool events into display fields. Defines sequence numbers and an advance-display budget; subsequent decision 0043 adds projection before IPC and lazy retrieval of thoughts and tool calls."
 created: 2026-10-20
 updated: 2026-10-22
+status: accepted
+applicationStatus: "Implementation and isolated verification are distinct from production rollout."
+partiallySupersededBy:
+  - 0043-agent-work-details-loading.md
 ---
-
-## Status
-
-Accepted. Implementation and isolated verification are distinct from production rollout. Local server changes take effect after the corresponding running instance is updated.
-
-The [subsequent decision 0043](0043-agent-work-details-loading.md) moves projection to before supervisor IPC and lazily fetches task details for display. It supersedes the determination below that a separate detail lookup is unnecessary within that scope, while retaining source preservation and display field restrictions.
 
 ## Background
 
@@ -30,3 +28,9 @@ The early-display Worker also projects source rows immediately after reading the
 Keeping only display fields in the read-only sample reduced the source from approximately 62.2MB to approximately 7.36MB, and conversation assembly results were identical in all 20 cases. These figures do not measure full-screen loading times for actual accounts or improvement rates over external networks.
 
 The current UI does not display raw tool inputs and outputs, so no separate detail lookup API will be added. When building a feature that displays raw results in the future, define separate authorization, lookup, and size contracts before adding the source back into existing transmissions.
+
+## Decision notes
+
+Local server changes take effect after the corresponding running instance is updated.
+
+The [subsequent decision 0043](0043-agent-work-details-loading.md) moves projection to before supervisor IPC and lazily fetches task details for display. It supersedes the determination above that a separate detail lookup is unnecessary within that scope, while retaining source preservation and display field restrictions.

@@ -3,11 +3,9 @@ title: "Owner-issued temporary password resets"
 description: "Accepts in-app owner resets for other existing password accounts, explicit browser-token revocation, temporary-password delivery, and preservation of independent external identity approvals and account data."
 created: "2026-10-31"
 updated: "2026-10-31"
+status: accepted
+applicationStatus: "Implemented locally; user build and application remain pending."
 ---
-
-## Status
-
-Accepted. Implemented locally; user build and application remain pending.
 
 ## Context
 

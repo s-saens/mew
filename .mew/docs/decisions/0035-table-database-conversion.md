@@ -3,11 +3,12 @@ title: "0035 — Storage and history boundaries for conversion between regular t
 description: "A decision to record bidirectional conversion between regular tables and document DBs as a single document transaction, originally preserving the source DB so undo and redo reuse the same reference. ADR 0148 supersedes DB retention after saving removal of the last recorded reference; text import and primary-column preservation remain applicable."
 created: 2026-10-21
 updated: 2026-11-06
+status: approved
+partiallySupersededBy:
+  - 0148-database-document-references.md
 ---
 
 # 0035 — Storage and history boundaries for conversion between regular tables and document DBs
-
-Status: Approved; DB retention after saved reference removal is superseded by [ADR 0148](0148-database-document-references.md).
 
 ## Background
 
@@ -26,3 +27,7 @@ Markdown tables are stored in the body, while document DB rows and columns are s
 Retaining the source DB allows document history alone to be restored without damaging references from other documents or linked pages. An unused DB may remain in the list after undo; users can delete it separately if needed. DB cell edit history is not included in document undo/redo. When converting a table into a new DB again, use text types.
 
 Follow the [DB feature contract](../features/document-databases/document-databases-and-catalog.md#markdown-tables-and-conversion) for current behavior and validation, and [DB usage](../../../docs/guides/database.md#converting-between-databases-and-regular-tables) for operating instructions.
+
+## Decision notes
+
+Approved; DB retention after saved reference removal is superseded by [ADR 0148](0148-database-document-references.md).

@@ -4,12 +4,13 @@ description: "Migrated decision record: Connect Claude through ACP chat and offi
 title: "0142 — Connect Claude through ACP chat and official CLI authentication"
 created: 2026-09-14
 updated: 2026-09-14
+status: adopted
+partiallySupersedes:
+  - 0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-09-14
-- Status: Adopted
-- Partially supersedes: [0117](0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md) — Claude's interactive terminal surface and authentication placement; retain the Antigravity and Gemini decisions
-- Decision makers: User (requested restoring Claude ACP and a Codex-level authentication flow), Codex (implementation)
 
 ## Background
 
@@ -29,3 +30,8 @@ The user requested using Claude ACP again in a structure where Mew provides an a
 ACP/SDK UI integration itself is separate from reselling usage. The [Anthropic SDK announcement](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan) explains that changes to SDK use with personal subscriptions have been put on hold, and [Zed](https://zed.dev/docs/ai/external-agents) also uses users' own authentication. At the same time, the [SDK product guide](https://code.claude.com/docs/en/agent-sdk/overview) explicitly restricts offering claude.ai login in one's own product without approval. Therefore, do not interpret the absence of resale alone as securing permission for all commercial cloud subscription integrations.
 
 This decision restores the ACP connection in the current user-owned execution environment. Offering a paid cloud service to the general public requires separately establishing per-user isolation and the actual authentication and billing contracts. Follow the [license review](../../work/agent-model-license-review.md) for detailed rationale.
+
+## Decision notes
+
+- Partially supersedes: [0117](0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md) — Claude's interactive terminal surface and authentication placement; retain the Antigravity and Gemini decisions
+- Roles: User (requested restoring Claude ACP and a Codex-level authentication flow), Codex (implementation)

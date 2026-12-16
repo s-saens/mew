@@ -4,13 +4,15 @@ description: "Migrated decision record: Separate mew startup guidance from hiera
 title: "0131 — Separate mew startup guidance from hierarchical repository documentation"
 created: 2026-09-11
 updated: 2026-09-11
+status: superseded
+supersededBy:
+  - 0132-docs-project-owned-documentation.md
+partiallySupersedes:
+  - 0012-docs-repo-doc-allowlist-and-absorption.md
+decisionMakers:
+  - User
+  - Agent
 ---
-
-- Date: 2026-09-11
-- Status: Superseded by: 0132
-- Supersession confirmed: 2026-09-11 — [0132](0132-docs-project-owned-documentation.md). The Mew-only exception was absorbed into a README + docs structure for all owning projects, and the limits on central storage of operational documents were also changed.
-- Partially supersedes: 0012 — the single-README-file restriction on detailed references coupled to Mew code
-- Decision makers: User (requested keeping run instructions in the root README and separating documentation into mew/docs) + agent (structure design and execution)
 
 ## Background
 
@@ -43,3 +45,9 @@ Adopt option 3. Do not change the allowlists for other code repositories.
 Run information must be available on the first screen, and implementation work must require reading
 only the relevant topic. Detailed references in the repository are the single canonical source moved from the README
 body, not a copy of the company SSoT. This preserves the self-contained repository direction of [ADR 0023](0023-mew-selfhost-packaging-repo.md) and the shared change lifecycle of code and documentation.
+
+## Decision notes
+
+- Supersession confirmed: 2026-09-11 — [0132](0132-docs-project-owned-documentation.md). The Mew-only exception was absorbed into a README + docs structure for all owning projects, and the limits on central storage of operational documents were also changed.
+- Partially supersedes: 0012 — the single-README-file restriction on detailed references coupled to Mew code
+- Roles: User (requested keeping run instructions in the root README and separating documentation into mew/docs) + agent (structure design and execution)

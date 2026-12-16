@@ -3,11 +3,12 @@ title: "Use main for ordinary agent work"
 description: "Removes account-specific branch strategies and Git automation in favor of direct work on main, while preserving commit preferences, saved guidance, and existing branches/worktrees. Supersedes the automation portions of ADRs 0045, 0046, and 0054."
 created: "2026-11-07"
 updated: "2026-11-07"
+status: accepted
+supersedes:
+  - 0045-agent-branch-guidance.md
+  - 0046-agent-git-automation.md
+  - 0054-internal-worktrees.md
 ---
-
-## Status
-
-Accepted. Supersedes configurable agent branching and automation from [0045](0045-agent-branch-guidance.md), [0046](0046-agent-git-automation.md), and the generated-worktree guidance and version upgrades from [0054](0054-internal-worktrees.md). Worktree navigation, path handling, and traversal exclusions remain supported.
 
 ## Context
 
@@ -32,3 +33,7 @@ A single request-time rule removes the account-dependent source of new branches 
 ## Consequences
 
 All accounts use the same ordinary workflow after the user applies server code and reopens existing agent tabs. Frontend builds update the settings UI but do not reload supervisors. Existing checkouts may still need deliberate reconciliation; this decision does not rewrite history or move running servers. Missing or unsafe main checkouts are reported with their actual blocker.
+
+## Decision notes
+
+Supersedes configurable agent branching and automation from [0045](0045-agent-branch-guidance.md), [0046](0046-agent-git-automation.md), and the generated-worktree guidance and version upgrades from [0054](0054-internal-worktrees.md). Worktree navigation, path handling, and traversal exclusions remain supported.

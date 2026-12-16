@@ -3,11 +3,9 @@ title: "Linear-time execution of server search regular expressions"
 description: "Records the decision and syntax compatibility scope for processing search, SSE, replacement, and filename regular expressions with RE2JS and prohibiting fallback to native RegExp to prevent excessive backtracking on the server event loop."
 created: 2026-10-21
 updated: 2026-10-21
+status: accepted
+applicationStatus: "Code and isolated regression validation are complete."
 ---
-
-## Status
-
-Accepted. Code and isolated regression validation are complete. The user builds the app and applies it to the server.
 
 ## Background
 
@@ -24,3 +22,7 @@ Use `re2js`, a pure JavaScript RE2 port, for content search, SSE search, replace
 Remove nonlinear backtracking from the existing search flow without building native modules or switching to asynchronous APIs. Retain capture replacement and Unicode result positions, but do not support every JavaScript regular expression syntax. File read volume and result count limits continue to apply, and linear-time execution does not guarantee immediate responses for documents of every size.
 
 Isolated regression checks verify completion of nested repetition patterns, rejection of unsupported syntax, capture replacement, and HTTP error responses. Do not reproduce attacks against actual production requests or external systems.
+
+## Decision notes
+
+The user builds the app and applies it to the server.

@@ -4,11 +4,10 @@ description: "Migrated decision record: Comments attach only to selected charact
 title: "0051 — Comments attach only to selected characters. Remove cursor-position comments (small squares)"
 created: "2026-08-12"
 updated: 2026-08-20
+status: adopted
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-12
-- Status: Adopted
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -47,3 +46,7 @@ A comment can be added only when at least one character is selected. Even a sing
   in the list displays "Could not find the location."
 - Selections without text, such as images and tables, cannot receive comments because `text` is empty. To leave a comment there, include surrounding
   text in the selection.
+
+## Decision notes
+
+- Roles: Song Sanghoon (directive)

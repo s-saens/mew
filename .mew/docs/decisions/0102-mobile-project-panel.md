@@ -3,10 +3,11 @@ title: "0102 — Mobile project panel"
 description: "Replaces the mobile project dropdown retained by decisions 0019 and 0082 with full-screen selection using the shared dialog, while preserving desktop sidebars, project actions, sorting, and storage."
 created: "2026-10-31"
 updated: "2026-10-31"
+status: adopted
+partiallySupersedes:
+  - 0019-project-selector.md
+  - 0082-desktop-project-sidebar.md
 ---
-
-- Status: Adopted
-- Partially supersedes: the mobile dropdown in [0019](0019-project-selector.md) and [0082](0082-desktop-project-sidebar.md).
 
 ## Context
 
@@ -29,3 +30,7 @@ Selecting a project or pressing Close dismisses the panel and restores focus to 
 The mobile panel covers the header and Dock, so users close it before accessing other header controls. Its list uses inline panel styling and touch-sized rows. No project data, account permissions, path ordering, or storage format changes.
 
 Current behavior belongs to the [project feature](../features/projects-files-search/opening-projects-tabs-and-groups.md) and [shared UI contract](../development/ui-contracts.md#header-project-switcher). Verification and application limits are recorded in the [work record](../work/mobile-project-panel.md).
+
+## Decision notes
+
+- Partially supersedes: the mobile dropdown in [0019](0019-project-selector.md) and [0082](0082-desktop-project-sidebar.md).

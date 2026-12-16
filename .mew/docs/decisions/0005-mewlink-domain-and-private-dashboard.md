@@ -3,11 +3,12 @@ title: "Mewlink Migration to mew.run and a Private Dashboard"
 description: "Earlier mew.run domain decision, with the apex entry and canonical origin superseded by ADR 0167. Preserves the rationale for private dashboards, existing registrations, identities, OAuth, separate app execution, and restricted UDP inbound ports."
 created: 2026-10-15
 updated: "2026-11-11"
+status: approved
+partiallySupersededBy:
+  - 0167-homepage-and-mewlink-subdomain.md
 ---
 
 # Mewlink Domain and Dashboard
-
-Status: Approved; canonical public origin and apex entry superseded by [ADR 0167](0167-homepage-and-mewlink-subdomain.md). Other security and migration decisions remain in force.
 
 ## Background
 
@@ -31,3 +32,7 @@ On 2026-10-15, STUN candidate generation and an anonymous mobile Chromium connec
 [Remote Access Contract](../development/remote-access.md) and [Central Deployment](../operations/remote-central.md) own the current implementation and operational procedures. This decision changes the domain and separate dashboard address from the previous [Workers/P2P UI Decision](../history/decisions/0203-mewlink-workers-p2p-ui.md) while preserving the local authentication boundary.
 
 Automatic preparation of the restricted UDP range and temporary router mappings are defined in the subsequent [0006](0006-mewlink-direct-network-preparation.md).
+
+## Decision notes
+
+Approved; canonical public origin and apex entry superseded by [ADR 0167](0167-homepage-and-mewlink-subdomain.md). Other security and migration decisions remain in force.

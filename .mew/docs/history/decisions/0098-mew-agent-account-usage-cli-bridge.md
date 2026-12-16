@@ -4,13 +4,16 @@ description: "Migrated decision record: mew relays CLI account usage as read-onl
 title: "0098 — mew relays CLI account usage as read-only information"
 created: 2026-08-31
 updated: 2026-09-11
+status: superseded
+supersededBy:
+  - 0104-mew-agent-account-usage-dashboard-link.md
+decisionMakers:
+  - Song Sanghun
+  - Codex
+related:
+  - 0072-mew-agent-gui-authentication.md
+  - 0097-mew-agent-panel-removes-cwd-bar.md
 ---
-
-- Date: 2026-08-31
-- Status: Superseded by: 0104
-- Supersession confirmed: 2026-09-11 — [0104](0104-mew-agent-account-usage-dashboard-link.md). Superseded by the decision to remove temporary CLI queries and the raw-output API. Current account queries follow 0130.
-- Decision makers: Song Sanghun (direction), Codex (implementation)
-- Related: [0072](0072-mew-agent-gui-authentication.md), [0097](0097-mew-agent-panel-removes-cwd-bar.md)
 
 ## Background
 
@@ -45,3 +48,9 @@ Adopt option 3.
 ## Results
 
 Account usage is not confused with current session costs, and Mew does not become a new owner of long-lived credentials or provider billing data.
+
+## Decision notes
+
+- Supersession confirmed: 2026-09-11 — [0104](0104-mew-agent-account-usage-dashboard-link.md). Superseded by the decision to remove temporary CLI queries and the raw-output API. Current account queries follow 0130.
+- Roles: Song Sanghun (direction), Codex (implementation)
+- Related: [0072](0072-mew-agent-gui-authentication.md), [0097](0097-mew-agent-panel-removes-cwd-bar.md)

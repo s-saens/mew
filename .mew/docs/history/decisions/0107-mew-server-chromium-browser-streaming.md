@@ -4,13 +4,15 @@ description: "Migrated decision record: the mew browser relays per-account serve
 title: "0107 — the mew browser relays per-account server Chromium screens"
 created: 2026-09-03
 updated: 2026-09-11
+status: superseded
+supersededBy:
+  - 0108-mew-server-fetch-device-render-browser-proxy.md
+partiallySupersedes:
+  - 0057-mew-localhost-browser-panel.md
+decisionMakers:
+  - Song Sanghun
+  - Codex
 ---
-
-- Date: 2026-09-03
-- Status: Superseded by: 0108
-- Supersession confirmed: 2026-09-11 — [0108](0108-mew-server-fetch-device-render-browser-proxy.md). JPEG screen relaying and the runtime used at that time were removed. Subsequent DOM relaying is governed by separate contracts in 0127 and 0129.
-- Partially supersedes: [0057](0057-mew-localhost-browser-panel.md) — the loopback HTTP proxy for the Mew browser side panel. The loopback proxies for `/<port>` and the Android gateway remain
-- Decision makers: Song Sanghun (request), Codex (design and implementation)
 
 ## Background
 
@@ -64,3 +66,9 @@ to 0 when it is not in use during operation.
   an OS security boundary between mutually untrusted users.
 - Screen bandwidth and input latency are higher than with a local iframe. Adding audio, downloads, or uploads requires first defining lifecycle, capacity, and
   permission contracts for each, then extending or replacing this ADR.
+
+## Decision notes
+
+- Supersession confirmed: 2026-09-11 — [0108](0108-mew-server-fetch-device-render-browser-proxy.md). JPEG screen relaying and the runtime used at that time were removed. Subsequent DOM relaying is governed by separate contracts in 0127 and 0129.
+- Partially supersedes: [0057](0057-mew-localhost-browser-panel.md) — the loopback HTTP proxy for the Mew browser side panel. The loopback proxies for `/<port>` and the Android gateway remain
+- Roles: Song Sanghun (request), Codex (design and implementation)

@@ -4,15 +4,17 @@ description: "Migrated decision record: Agent memory limits and work suspension.
 title: "0164 — Agent memory limits and work suspension"
 created: 2026-09-21
 updated: 2026-09-21
+status: adopted
+followedBy:
+  - 0205-mew-dynamic-agent-memory.md
+  - 0192-mew-agent-memory-auto-resume.md
+partiallySupersedes:
+  - 0048-mew-agent-supervisor-process.md
+  - 0153-mew-agent-cli-shared-queue.md
+decisionMakers:
+  - Song Sanghun
+  - Codex
 ---
-
-- Date: 2026-09-21
-- Status: Adopted
-- Subsequent decision: [0205](0205-mew-dynamic-agent-memory.md) — dynamic budget of 90% of available memory and removal of MemoryHigh throttling
-- Subsequent decision: [0192](0192-mew-agent-memory-auto-resume.md) — AI continuation and automatic queue resumption after memory recovers
-- Partially supersedes: [0048](0048-mew-agent-supervisor-process.md) — no OS resource limits; independent supervisor lifetime remains
-- Partially supersedes: [0153](0153-mew-agent-cli-shared-queue.md) — suspend automatic FIFO execution during memory protection
-- Decision makers: Song Sanghun (directed OS memory management, work interruption, and error notifications), Codex (implementation)
 
 ## Background
 
@@ -30,3 +32,11 @@ mew and the host must be protected from growing memory usage by agents and child
 ## Rationale
 
 Putting the supervisor in the limited group would cause error reporting and the queue to disappear together when the kernel kills it. Group only work processes to retain the existing independent supervisor contract and enforce limits before a machine-wide OOM. The [Operations document](../../../../docs/operations/agent-memory.md) owns application, limitations, and recovery.
+
+## Decision notes
+
+- Subsequent decision: [0205](0205-mew-dynamic-agent-memory.md) — dynamic budget of 90% of available memory and removal of MemoryHigh throttling
+- Subsequent decision: [0192](0192-mew-agent-memory-auto-resume.md) — AI continuation and automatic queue resumption after memory recovers
+- Partially supersedes: [0048](0048-mew-agent-supervisor-process.md) — no OS resource limits; independent supervisor lifetime remains
+- Partially supersedes: [0153](0153-mew-agent-cli-shared-queue.md) — suspend automatic FIFO execution during memory protection
+- Roles: Song Sanghun (directed OS memory management, work interruption, and error notifications), Codex (implementation)

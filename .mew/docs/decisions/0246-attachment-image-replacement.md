@@ -2,7 +2,7 @@
 title: "Save managed image edits in place"
 description: "Defines the explicit upload replacement option, supported folders and formats, access checks, and fallback to updating an attachment reference."
 status: "accepted"
-date: "2026-12-15"
+created: "2026-12-15"
 ---
 
 # 0246. Save managed image edits in place

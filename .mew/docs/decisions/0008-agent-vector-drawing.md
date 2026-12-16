@@ -3,11 +3,15 @@ title: "SVG Documents and PNG Attachments for the Agent Drawing Editor"
 description: "Decision to implement the agent drawing editor with browser SVG and a pure document model, without an external drawing editor dependency, and to separate per-project SVG records containing editing metadata, images, and fonts from the existing PNG attachment path. Explains single-user editing, module and storage limits; decision 0055 changes storage and decision 0115 extends the board to Hotview with transparent export and separate document uploads."
 created: "2026-10-16"
 updated: "2026-11-02"
+status: approved
+partiallySupersededBy:
+  - 0055-project-temp-attachments.md
+extendedBy:
+  - 0115-hotview-drawing.md
 ---
 
 # SVG Documents and PNG Attachments for the Agent Drawing Editor
 
-Status: Approved. The storage location is superseded by [0055 — Unifying Attachments and Drawings Under the Project Temporary Path](0055-project-temp-attachments.md).
 
 [0115 — Hotview drawing](0115-hotview-drawing.md) extends the shared board to document image insertion without agent-history access and adds transparent export, freehand paths, and object snapping. The original decision below remains the rationale for the agent workflow.
 
@@ -32,3 +36,7 @@ An external editor engine could provide tools and transformation features, but i
 Embedding the entire drawing in the SVG makes the source independently viewable, but images and fonts increase storage size. Set separate limits for documents, history, images, SVGs, and PNGs, and do not reencode image strings in document history. Downloading new Google fonts requires an external browser connection, and download failures are reported as save failures. Real-time synchronization, editing arbitrary external SVGs, and nested group trees are outside the scope provided by this decision.
 
 [Agent Drawing Editor](../features/terminals-agents-automation/agent-drawing-editor.md) owns the specific interactions, shortcuts, storage locations, limits, APIs, and verification criteria; [Input and Attachment Contract](../features/terminals-agents-automation/agent-input-mentions-skills-and-attachments.md) owns the shared attachment lifecycle.
+
+## Decision notes
+
+The storage location is superseded by [0055 — Unifying Attachments and Drawings Under the Project Temporary Path](0055-project-temp-attachments.md).

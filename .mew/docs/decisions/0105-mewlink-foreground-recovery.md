@@ -3,11 +3,14 @@ title: "Fast verified Mewlink recovery on foreground return"
 description: "Records fresh bounded P2P read probes on foreground return, immediate replacement of unresponsive or expired connections, RTT-aware deadlines, verified subscription retry acceleration, renewed collaboration sync deadlines, and focus preservation. ADR 0111 extends the same check to visible RTC disconnection without relaxing identity or lease checks."
 created: "2026-10-31"
 updated: "2026-11-02"
+status: accepted
+extendedBy:
+  - 0111-fast-agent-recovery.md
+extends:
+  - 0099-quiet-automatic-recovery.md
+partiallySupersedes:
+  - 0081-mewlink-transient-recovery.md
 ---
-
-## Status
-
-Accepted, extended by [ADR 0111](0111-fast-agent-recovery.md) to probe immediately on visible RTC disconnection. Hidden and congestion fallback paths retain the five-second recovery grace. The original decision below remains as the rationale for foreground verification. Extends [ADR 0099](0099-quiet-automatic-recovery.md) and supersedes [ADR 0081](0081-mewlink-transient-recovery.md) where a fresh check confirms that the retained data path is unresponsive. Current behavior belongs to [remote access](../development/remote-access.md#reattaching-the-same-rtc-after-a-brief-signaling-interruption); earlier measurements and application status belong to the [work record](../work/mewlink-foreground-recovery.md), with the subsequent extension recorded in the [fast recovery work record](../work/fast-agent-recovery.md).
 
 ## Context
 
@@ -28,3 +31,7 @@ Reducing the five-second RTC grace globally would rebuild healthy peers during o
 ## Consequences
 
 Healthy returns add one small read without rebuilding the app. The timeout is a failure-detector policy, not a universal latency guarantee; unknown high latency, a busy host, network loss, and exhausted stream capacity can still delay recovery. The 500ms goal is measured for verified recovery in a controlled native environment and must remain distinct from physical-device or external-network results. Applying the shared connection client and focus bridge requires a central frontend build and deployment as well as the host build. Existing authorization, revocation, retry exhaustion, and non-replay rules remain in force.
+
+## Decision notes
+
+Accepted, extended by [ADR 0111](0111-fast-agent-recovery.md) to probe immediately on visible RTC disconnection. Hidden and congestion fallback paths retain the five-second recovery grace. The original decision above remains as the rationale for foreground verification. Extends [ADR 0099](0099-quiet-automatic-recovery.md) and supersedes [ADR 0081](0081-mewlink-transient-recovery.md) where a fresh check confirms that the retained data path is unresponsive. Current behavior belongs to [remote access](../development/remote-access.md#reattaching-the-same-rtc-after-a-brief-signaling-interruption); earlier measurements and application status belong to the [work record](../work/mewlink-foreground-recovery.md), with the subsequent extension recorded in the [fast recovery work record](../work/fast-agent-recovery.md).

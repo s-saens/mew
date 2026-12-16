@@ -4,11 +4,10 @@ description: "Migrated decision record: Restore scroll positions on mew refresh 
 title: "0038 — Restore scroll positions on mew refresh and browser restart (partially supersedes ADR 0029)"
 created: 2026-08-07
 updated: 2026-08-20
+status: adopted
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-07
-- Status: Adopted
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -31,3 +30,7 @@ Restoration on tab and window switches remains prohibited (0029 remains in effec
 - The rationale for 0029 was "visible delay on every switch," not that restoration itself had no value. One rAF catch-up per load overlaps with app startup (tab restoration and collab connection), so it does not feel like a separate delay
 - 0029's diagnosis that "there is no cheap, immediate restoration" remains valid — so the approach stays the same, with the frequency limited to 1 time per load
 - The old key `mew:scroll-offsets…` is not reused because its format differs, including the `h:`/`p:` prefixes — the new key is `mew:scroll:{프로젝트}`
+
+## Decision notes
+
+- Roles: Song Sanghoon (directive)

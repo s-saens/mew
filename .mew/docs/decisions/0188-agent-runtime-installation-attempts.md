@@ -3,11 +3,10 @@ title: "Acknowledge runtime installation attempts before execution completes"
 description: "Accepts background runtime installation with an attempt-specific status API and retained read-only output. Records transport deadlines, compatible synchronous calls, and the distinction between installation output and existing update sessions. ADR 0226 extends the same protocol to removal."
 created: "2026-11-18"
 updated: "2026-11-28"
+status: accepted
 ---
 
 # Acknowledge runtime installation attempts before execution completes
-
-Status: Accepted.
 
 ## Context
 

@@ -3,11 +3,8 @@ title: "0069 — Shared Coordinate Correction for Popups Inside Modals"
 description: "Resolve misaligned or clipped dropdowns in modals with blur, transforms, or scrolling through shared coordinate conversion and visible-area calculation. Record why the modal focus scope and local placement in rotated panels are retained."
 created: "2026-10-26"
 updated: "2026-10-26"
+status: adopted
 ---
-
-## Status
-
-Adopted.
 
 ## Background
 

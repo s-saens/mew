@@ -4,11 +4,13 @@ description: "Migrated decision record: removal of the mew agent panel and prohi
 title: "0014 — Remove the mew agent panel; prohibit reintroduction and reinvestigation"
 created: 2026-07-27
 updated: 2026-08-21
+status: superseded
+decided: "2026-07-25"
+supersededBy:
+  - 0034-mew-agent-panel-acp-reintroduction.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-07-25 (decision) / 2026-07-27 (recorded in SSoT)
-- Status: Superseded by: 0034
-- Decision maker: Song Sanghoon (directive)
 
 > What was reversed (2026-08-04): the "prohibition on reintroduction and reinvestigation" was superseded by [ADR 0034](0034-mew-agent-panel-acp-reintroduction.md). The premise behind "the cause could not be found" below was called into question — the removed `server/agent.ts` invoked Claude Code CLI with `-p --output-format json`, meaning blocking, non-streaming execution. Because not a single byte flows until the turn ends, intermediaries see an idle connection. The failure to reproduce it outside the server is also consistent with this explanation. 0034 rebuilds it using a streaming (ACP) architecture.
 >
@@ -49,3 +51,8 @@ The disk-to-room collaboration bridge is a working feature unrelated to this dec
 ## Results
 
 - Verified on 2026-07-27 — `packages/` contains no `agent-panel`, and there are no references anywhere in the source. However, `mew/README.md` was still documenting this package (two days after removal). A real example of the drift addressed by ADR 0012.
+
+## Decision notes
+
+- The `created` date marks when the decision was recorded in the SSoT.
+- Roles: Song Sanghoon (directive)

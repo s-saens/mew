@@ -3,11 +3,8 @@ title: "Native MCP line relay"
 description: "Replaces the per-session TypeScript stdio relays for Mew edit, debugger, and Mewpet MCP with one plain-JavaScript relay and an optional std-only Rust binary that `npm run build` produces when Cargo is present. Records RSS measurements, fallback rules, and limits."
 created: "2026-12-16"
 updated: "2026-12-16"
+status: adopted
 ---
-
-## Status
-
-Adopted.
 
 ## Background
 

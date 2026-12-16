@@ -4,15 +4,17 @@ description: "Migrated decision record: Terminals and agents use a single tab pa
 title: "0119 — Terminals and agents use a single tab panel"
 created: 2026-09-07
 updated: 2026-09-07
+status: adopted
+followedBy:
+  - 0134-mew-dockable-workspace-panels.md
+partiallySupersedes:
+  - 0034-mew-agent-panel-acp-reintroduction.md
+  - 0094-mew-account-synced-workspace-ui-state.md
+  - 0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md
+decisionMakers:
+  - Song Sanghun
+  - Codex
 ---
-
-- Date: 2026-09-07
-- Status: Adopted
-- Follow-up decision: [0134](0134-mew-dockable-workspace-panels.md) — Separate agent and regular terminal panels again with shared docking; retain per-tab session ownership
-- Partially supersedes: [0034](0034-mew-agent-panel-acp-reintroduction.md) — The provision for separate auxiliary panels for the agent window and regular tmux terminals
-- Partially supersedes: [0094](0094-mew-account-synced-workspace-ui-state.md) — Auxiliary panel state that stores `agentOpen` and `tmuxOpen` separately
-- Partially supersedes: [0117](0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md) — Extend the terminal interface of agent tabs beyond official agent TUIs to regular tmux shells
-- Decision makers: Song Sanghun (direction), Codex (design and implementation)
 
 ## Background
 
@@ -57,3 +59,11 @@ per-account agent tab ledgers and server-wide tmux names.
 - Restoring the old standalone terminal panel as it was is not prohibited from being tried again. However, separating it again requires a new
   decision based on distinct lifecycle or simultaneous display requirements that unified tabs cannot address.
 - Regularly named tmux sessions created in the standalone panel may remain on the server, but they do not appear in the unified tab list.
+
+## Decision notes
+
+- Follow-up decision: [0134](0134-mew-dockable-workspace-panels.md) — Separate agent and regular terminal panels again with shared docking; retain per-tab session ownership
+- Partially supersedes: [0034](0034-mew-agent-panel-acp-reintroduction.md) — The provision for separate auxiliary panels for the agent window and regular tmux terminals
+- Partially supersedes: [0094](0094-mew-account-synced-workspace-ui-state.md) — Auxiliary panel state that stores `agentOpen` and `tmuxOpen` separately
+- Partially supersedes: [0117](0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md) — Extend the terminal interface of agent tabs beyond official agent TUIs to regular tmux shells
+- Roles: Song Sanghun (direction), Codex (design and implementation)

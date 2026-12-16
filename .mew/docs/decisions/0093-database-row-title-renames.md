@@ -3,11 +3,10 @@ title: "0093 — Rename linked database pages with primary titles"
 description: "Decision to preview page-type primary titles immediately and rename linked files on confirmed saves, preserving UUIDs, manual locations, children, links, drafts, and rollback. Supersedes the title-change path stability choice in 0026."
 created: "2026-10-30"
 updated: "2026-10-30"
+status: approved
 ---
 
 # 0093 — Rename linked database pages with primary titles
-
-Status: Approved
 
 ## Background
 

@@ -4,12 +4,12 @@ description: "Migrated decision record: the mew agent panel runs with the same t
 title: "0044 — The mew agent panel runs with the same tool set as the CLI. Disable the ACP fs capability"
 created: 2026-08-10
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0072-mew-agent-gui-authentication.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-10
-- Status: Adopted
-- Follow-up decision: [0072](0072-mew-agent-gui-authentication.md) — Do not advertise the authentication capability; continue not advertising fs and retain CLI tool parity
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -60,3 +60,8 @@ Advertise no client capabilities. `clientCapabilities: {}`.
   process does not have that tool—the same 400, just in the opposite direction. Sessions created from now on open
   on either side.
 - The statement "File tools run inside the mew process" in SECURITY.md became untrue and was corrected
+
+## Decision notes
+
+- Follow-up decision: [0072](0072-mew-agent-gui-authentication.md) — Do not advertise the authentication capability; continue not advertising fs and retain CLI tool parity
+- Roles: Song Sanghoon (directive)

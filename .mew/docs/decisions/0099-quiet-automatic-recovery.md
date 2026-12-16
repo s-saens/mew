@@ -3,11 +3,10 @@ title: "Quiet automatic recovery and explicit retry exhaustion"
 description: "Records quiet loading feedback and the original eleven-retry limit for agent and Mewlink recovery, with app drafts preserved behind a full-screen connection error. ADR 0110 supersedes only the agent-panel connection and command-status read limits; the other scopes retain this decision."
 created: "2026-10-30"
 updated: "2026-11-01"
+status: accepted
+partiallySupersededBy:
+  - 0110-continuous-agent-panel-recovery.md
 ---
-
-## Status
-
-Accepted, with the agent-panel connection and command-status read retry limits superseded by [ADR 0110](0110-continuous-agent-panel-recovery.md). The original decision below remains as history for those scopes. Mewlink, Mewpet assistant connections, and project command metadata retain their eleven-retry limits. The user applies host and central frontend updates separately. Current contracts belong to [UI contracts](../development/ui-contracts.md#automatic-recovery-within-panels-and-menus) and [remote access](../development/remote-access.md#reattaching-the-same-rtc-after-a-brief-signaling-interruption); verification belongs to the [work record](../work/quiet-automatic-recovery.md).
 
 ## Context
 
@@ -29,3 +28,7 @@ Showing every transient failure gives early diagnostics but prompts unnecessary 
 ## Consequences
 
 An exhausted connection requires explicit retry even if the host later returns. Causes appear when recovery ends rather than during every retry. The central connection source remains private and Git-excluded; applying host UI changes alone does not update the central launcher. No transport protocol, authentication lease, save replay, or command execution contract changes.
+
+## Decision notes
+
+Accepted, with the agent-panel connection and command-status read retry limits superseded by [ADR 0110](0110-continuous-agent-panel-recovery.md). The original decision above remains as history for those scopes. Mewlink, Mewpet assistant connections, and project command metadata retain their eleven-retry limits. The user applies host and central frontend updates separately. Current contracts belong to [UI contracts](../development/ui-contracts.md#automatic-recovery-within-panels-and-menus) and [remote access](../development/remote-access.md#reattaching-the-same-rtc-after-a-brief-signaling-interruption); verification belongs to the [work record](../work/quiet-automatic-recovery.md).

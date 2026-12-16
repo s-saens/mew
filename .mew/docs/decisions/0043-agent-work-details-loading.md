@@ -3,11 +3,9 @@ title: "Displaying Agent Conversations First and Deferring Work Detail Retrieval
 description: "Display questions and answers from the most recent 3 turns first, and separate thinking and tool calls using markers that preserve sequence positions, bounded background retrieval, and retrieval on expansion. Defines projection before IPC, retrieval from memory, compatibility with older supervisors, and the boundaries of verification and production application."
 created: 2026-10-22
 updated: 2026-12-10
+status: adopted
+applicationStatus: "Implementation and isolated verification are complete; the user applies the production build and server restart."
 ---
-
-## Status
-
-Adopted. Implementation and isolated verification are complete; the user applies the production build and server restart.
 
 ## Background
 

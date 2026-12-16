@@ -3,11 +3,12 @@ title: "0004 — Browse Subprojects as Regular Folders Too"
 description: "The decision to expand and browse subprojects in their actual hierarchy with normal sorting and open the working root through a separate arrow. Supersedes ADR 0158's prohibition on inline browsing; subsequent ADR 0019 replaces separate header tabs with a selector."
 created: 2026-10-15
 updated: 2026-10-19
+status: adopted
+partiallySupersedes:
+  - ../history/decisions/0158-mew-subprojects-open-root-tabs.md
+followedBy:
+  - 0019-project-selector.md
 ---
-
-- Status: Adopted
-- Partially supersedes: [ADR 0158](../history/decisions/0158-mew-subprojects-open-root-tabs.md)'s separate entry point placement, switching on folder click, and prohibition on inline browsing and creation
-- Subsequent decision: [ADR 0019](0019-project-selector.md) replaces separate header tabs with a project selector. This document's regular folder browsing, separate navigation arrow, and permission boundaries remain in effect.
 
 ## Background
 
@@ -22,3 +23,8 @@ Continue identifying projects based on the actual `.mew` directory. Preserve the
 ## Rationale and Impact
 
 Assigning folder browsing to the folder row and working root selection to the arrow lets users inspect contents in the current context and move to an independent project when needed. Remove the blocks on expanding, lazy-loading, and creating files in subprojects, as well as the separate top section for direct subprojects. [File Browsing](../features/projects-files-search/file-folder-exploration-and-operations.md) and [UI Contract](../development/ui-contracts.md#하위-프로젝트-탭-진입) own the detailed contracts.
+
+## Decision notes
+
+- Partially supersedes: [ADR 0158](../history/decisions/0158-mew-subprojects-open-root-tabs.md)'s separate entry point placement, switching on folder click, and prohibition on inline browsing and creation
+- Subsequent decision: [ADR 0019](0019-project-selector.md) replaces separate header tabs with a project selector. This document's regular folder browsing, separate navigation arrow, and permission boundaries remain in effect.

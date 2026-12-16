@@ -4,13 +4,14 @@ description: "Migrated decision record: Switch Mac/Linux remote desktop to a res
 title: "0188 — Switch Mac/Linux remote desktop to a resident native H.264 path as well"
 created: 2026-10-01
 updated: 2026-10-01
+status: adopted
+partiallySupersedes:
+  - 0185-mew-desktop-resident-direct-host.md
+  - 0148-mew-macos-local-cursor.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-10-01
-- Status: Adopted
-- Partially supersedes: [0185](0185-mew-desktop-resident-direct-host.md) — Retaining per-session Electron and VP8 on Mac/Linux
-- Partially supersedes: [0148](0148-mew-macos-local-cursor.md) — CPU pixel copying, canvas, Electron transport, and the permission app on Mac
-- Decision makers: User (requested Mac/Linux implementations with the same low-latency architecture as Windows), Codex (OS-specific design)
 
 ## Background
 
@@ -28,3 +29,9 @@ The user requested an architecture that eliminates renderer startup and raw scre
 ## Rationale
 
 [Apple low-latency VideoToolbox](https://developer.apple.com/videos/play/wwdc2021/10158/) provides low-latency hardware encoding and direct CVImageBuffer submission. [VA H.264](https://gstreamer.freedesktop.org/documentation/va/vah264enc.html) and [NVENC](https://gstreamer.freedesktop.org/documentation/nvcodec/nvh264enc.html) are native GPU encoding paths. The [RemoteDesktop portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.RemoteDesktop.html) supports combining screen and input within the same approval session. Verify actual memory formats, additional conversions, and performance on each device.
+
+## Decision notes
+
+- Partially supersedes: [0185](0185-mew-desktop-resident-direct-host.md) — Retaining per-session Electron and VP8 on Mac/Linux
+- Partially supersedes: [0148](0148-mew-macos-local-cursor.md) — CPU pixel copying, canvas, Electron transport, and the permission app on Mac
+- Roles: User (requested Mac/Linux implementations with the same low-latency architecture as Windows), Codex (OS-specific design)

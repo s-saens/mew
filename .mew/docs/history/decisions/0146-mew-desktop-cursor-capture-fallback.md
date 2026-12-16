@@ -4,11 +4,13 @@ description: "Migrated decision record: Keep the cursor separate even when Windo
 title: "0146 — Keep the cursor separate even when Windows capture fails"
 created: 2026-09-15
 updated: 2026-09-15
+status: adopted
+decisionMakers:
+  - User
+  - Codex
+partiallySupersedes:
+  - 0144-mew-desktop-local-cursor.md
 ---
-
-- Status: Adopted
-- Decision makers: User (requested a fix for the client cursor not being applied), Codex (implementation)
-- Partially supersedes: The policy in [0144](0144-mew-desktop-local-cursor.md) of falling directly back to Chromium when Windows initialization fails
 
 ## Decision
 
@@ -20,3 +22,8 @@ Repeated DXGI initial-frame failures caused the local cursor to be disabled on W
 
 References: [Microsoft screen capture](https://learn.microsoft.com/en-us/windows/win32/gdi/capturing-an-image), [CreateDIBSection](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-createdibsection), [GetIconInfo](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-geticoninfo). Implementation and verification belong in the [development contract](../../development/remote-desktop.md),
 and progress belongs in the [work document](../../work/remote-desktop-latency.md).
+
+## Decision notes
+
+- Roles: User (requested a fix for the client cursor not being applied), Codex (implementation)
+- Partially supersedes: The policy in [0144](0144-mew-desktop-local-cursor.md) of falling directly back to Chromium when Windows initialization fails

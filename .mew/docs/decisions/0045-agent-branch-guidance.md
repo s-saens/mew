@@ -3,17 +3,12 @@ title: "Configurable Agent Git Branch Guidance"
 description: "Historical decision introducing configurable agent branch strategies. ADR 0156 supersedes generated strategies and automation with direct work on main; the original rationale remains preserved."
 created: "2026-10-22"
 updated: "2026-11-07"
+status: adopted
+partiallySupersededBy:
+  - 0156-single-main-agent-workflow.md
+extendedBy:
+  - 0046-agent-git-automation.md
 ---
-
-## Status
-
-The configurable agent branch strategy, automation, and generated worktree guidance are superseded by [ADR 0156](0156-single-main-agent-workflow.md). Existing worktree navigation, path handling, and traversal exclusions remain supported.
-
-Adopted.
-
-The default location for new worktrees, exclusion from duplicate discovery, and guidance version compatibility follow [Follow-up Decision 0054](0054-internal-worktrees.md).
-
-[Follow-up Decision 0046](0046-agent-git-automation.md) extends the automation scope and the commit, merge, remote, and cleanup permissions granted by that selection. The permission restrictions below remain the standard for the existing manual mode.
 
 ## Background
 
@@ -40,3 +35,11 @@ The comparison above is based on reviewing the [official GitHub Flow guide](http
 ## Impact
 
 Existing accounts using default guidance also receive branch separation guidance starting with the next request, while existing MD and project instructions remain intact. Select Follow project instructions when the project's own rules must take priority. Using the name GitHub Flow does not require a GitHub connection or remote operations. Work using a separate worktree must check that folder and the required runtime environment; creating a branch alone does not isolate changes in the existing shared folder.
+
+## Decision notes
+
+The configurable agent branch strategy, automation, and generated worktree guidance are superseded by [ADR 0156](0156-single-main-agent-workflow.md). Existing worktree navigation, path handling, and traversal exclusions remain supported.
+
+The default location for new worktrees, exclusion from duplicate discovery, and guidance version compatibility follow [Follow-up Decision 0054](0054-internal-worktrees.md).
+
+[Follow-up Decision 0046](0046-agent-git-automation.md) extends the automation scope and the commit, merge, remote, and cleanup permissions granted by that selection. The permission restrictions above remain the standard for the existing manual mode.

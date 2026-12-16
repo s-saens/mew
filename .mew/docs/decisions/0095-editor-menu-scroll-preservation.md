@@ -3,11 +3,10 @@ title: "0095 — Preserve editor selection menus while scrolling"
 description: "Decision to distinguish outside clicks from scroll and drag gestures for editor body menus, with an opt-in shared ActionMenu dismissal mode and unchanged defaults for other menus."
 created: "2026-10-30"
 updated: "2026-10-30"
+status: approved
 ---
 
 # 0095 — Preserve editor selection menus while scrolling
-
-Status: Approved
 
 ## Background
 

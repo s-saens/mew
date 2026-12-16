@@ -3,11 +3,10 @@ title: "0016 — Hotview Block Caching and Pretext-Based DOM Virtualization"
 description: "Records the rationale for reducing full Markdown serialization repeated on every Hotview input through block caching, and for choosing Pretext height estimation, full model preservation, and offscreen DOM placeholders, along with effects on editing, navigation, and complex blocks."
 created: 2026-10-19
 updated: 2026-10-19
+status: adopted
 ---
 
 # 0016 — Hotview Block Caching and Pretext-Based DOM Virtualization
-
-Status: Adopted
 
 ## Background
 

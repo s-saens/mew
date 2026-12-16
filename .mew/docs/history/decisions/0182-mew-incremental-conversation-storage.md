@@ -4,12 +4,13 @@ description: "Migrated decision record: store conversations using SQLite, Indexe
 title: "0182 — Store conversations using SQLite, IndexedDB, and sequence-based segment synchronization"
 created: 2026-09-30
 updated: 2026-09-30
+status: adopted
+partiallySupersedes:
+  - 0133-mew-browser-cache-budget-and-retention.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-09-30
-- Status: Adopted
-- Partially supersedes: 0133 — Move the agent transcript cache from the shared localStorage budget to a separate IndexedDB budget; preserve draft and settings protection
-- Decision makers: user (approved the design direction and implementation), Codex (implementation)
 
 ## Background
 
@@ -30,3 +31,8 @@ The cost of rewriting the entire JSON after every completed turn and sending the
 This provides partial retrieval and atomic updates without installing a separate DB service. Storing the entire JSON in a single DB row does not address retrieval and serialization costs. SQLite WAL provides concurrent reads and writes on the same host, but writes are serialized, so use short transactions and a busy timeout.
 
 For the current contract and validation, follow [conversation storage](../../development/conversation-storage.md); for progress records, follow the [implementation plan](../../work/conversation-storage.md).
+
+## Decision notes
+
+- Partially supersedes: 0133 — Move the agent transcript cache from the shared localStorage budget to a separate IndexedDB budget; preserve draft and settings protection
+- Roles: user (approved the design direction and implementation), Codex (implementation)

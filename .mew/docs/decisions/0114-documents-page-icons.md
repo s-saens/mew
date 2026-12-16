@@ -3,11 +3,14 @@ title: "Restore Documents page icons"
 description: "Restores the previous outline document SVG for Documents pages and search results while preserving selected file-type artwork for Markdown files in Files and the shared server browser."
 created: "2026-11-02"
 updated: "2026-11-02"
+status: accepted
+partiallySupersedes:
+  - 0089-file-type-icons.md
 ---
 
-## Status and context
+## Context
 
-Accepted. Narrows [ADR 0089](0089-file-type-icons.md) for Documents page rows only. The user requested the previous basic document icon in Documents while keeping Markdown file icons in Files.
+Narrows [ADR 0089](0089-file-type-icons.md) for Documents page rows only. The user requested the previous basic document icon in Documents while keeping Markdown file icons in Files.
 
 ## Decision and rationale
 

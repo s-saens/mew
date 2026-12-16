@@ -4,13 +4,13 @@ description: "Migrated decision record: Load the mew sidebar tree lazily by fold
 title: "0088 — Load the mew sidebar tree lazily by folder"
 created: 2026-08-27
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0105-mew-incremental-file-catalog-and-exact-search-index.md
+  - 0125-mew-sidebar-center-anchor-and-visible-loading.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-27
-- Status: Adopted
-- Follow-up decision: [0105](0105-mew-incremental-file-catalog-and-exact-search-index.md) — Recursive trees for full search and watchers, and full cache invalidation
-- Follow-up decision: [0125](0125-mew-sidebar-center-anchor-and-visible-loading.md) — Prewarm collapsed top-level folders
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -38,3 +38,9 @@ Preserve the existing server paths for search and watchers that require the full
 
 - When switching to a large project, the sidebar displays its root entries as soon as they are ready.
 - Deep folders that are not collapsed do not trigger disk reads. When expanded for the first time, a loading state may briefly appear below the row.
+
+## Decision notes
+
+- Follow-up decision: [0105](0105-mew-incremental-file-catalog-and-exact-search-index.md) — Recursive trees for full search and watchers, and full cache invalidation
+- Follow-up decision: [0125](0125-mew-sidebar-center-anchor-and-visible-loading.md) — Prewarm collapsed top-level folders
+- Roles: Song Sanghoon (directive)

@@ -3,11 +3,10 @@ title: "0098 — Restore native mobile editor keyboard activation"
 description: "Supersedes decision 0094 by removing the floating mobile editor keyboard button and persistent input suppression, restoring immediate native keyboard activation through body taps."
 created: "2026-10-30"
 updated: "2026-10-30"
+status: approved
 ---
 
 # 0098 — Restore native mobile editor keyboard activation
-
-Status: Approved
 
 ## Context
 

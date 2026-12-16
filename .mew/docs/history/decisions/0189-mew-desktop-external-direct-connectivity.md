@@ -4,12 +4,13 @@ description: "Migrated decision record: Automate preparation for external direct
 title: "0189 — Automate preparation for external direct remote desktop connections and temporary NAT lifetimes"
 created: 2026-10-02
 updated: 2026-10-02
+status: adopted
+partiallySupersedes:
+  - 0185-mew-desktop-resident-direct-host.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-10-02
-- Status: Adopted
-- Partially supersedes: [0185](0185-mew-desktop-resident-direct-host.md) — Installation and connection preparation without automatic changes to network rules
-- Decision makers: User (requested proper implementation of external phone connections without a separate relay), Codex (design)
 
 ## Decision
 
@@ -26,3 +27,8 @@ Do not guarantee direct connections on networks that block all communication or 
 ## Rationale
 
 [PCP RFC 6887](https://www.rfc-editor.org/rfc/rfc6887.html), [NAT-PMP RFC 6886](https://www.rfc-editor.org/rfc/rfc6886.html), [Microsoft firewall API](https://learn.microsoft.com/en-us/powershell/module/netsecurity/new-netfirewallrule). The [external direct connectivity contract](../../development/remote-desktop-connectivity.md) owns installation, lifetime, and verification details.
+
+## Decision notes
+
+- Partially supersedes: [0185](0185-mew-desktop-resident-direct-host.md) — Installation and connection preparation without automatic changes to network rules
+- Roles: User (requested proper implementation of external phone connections without a separate relay), Codex (design)

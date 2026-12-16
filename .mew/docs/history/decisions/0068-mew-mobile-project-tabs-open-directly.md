@@ -4,11 +4,10 @@ description: "Migrated decision record: Open mew mobile project tabs with a sing
 title: "0068 — Open mew mobile project tabs with a single tap"
 created: 2026-08-21
 updated: 2026-08-21
+status: adopted
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-21
-- Status: Adopted
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -39,3 +38,7 @@ it without blocking project switching.
 ## Results
 
 - The secondary path for running an inactive project's commands from its label without switching projects is removed.
+
+## Decision notes
+
+- Roles: Song Sanghoon (directive)

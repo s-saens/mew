@@ -3,11 +3,8 @@ title: "Shared Horizontal Auto-Scrolling for the Active Tab"
 description: "Adopt shared behavior that smoothly brings active and focused tabs into view in all horizontal tab bars while preserving outer scrolling, input focus, immediate drag responses, and reduced motion settings."
 created: "2026-10-26"
 updated: "2026-10-26"
+status: adopted
 ---
-
-## Status
-
-Adopted.
 
 ## Background
 

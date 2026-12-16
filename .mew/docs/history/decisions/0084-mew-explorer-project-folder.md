@@ -4,13 +4,14 @@ description: "Migrated decision record: The explorer presents the current root a
 title: "0084 — The explorer presents the current root as a Project folder without a path name"
 created: 2026-08-26
 updated: 2026-09-11
+status: superseded
+supersededBy:
+  - 0085-mew-explorer-root-and-subproject-sections.md
+partiallySupersedes:
+  - 0083-mew-explorer-documents-and-mew-subprojects.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-26
-- Status: Superseded by: 0085
-- Supersession confirmed: 2026-09-11 — [0085](0085-mew-explorer-root-and-subproject-sections.md). Removed the Project container. The follow-up decision also explicitly states that Documents and immediate-child .mew detection are retained.
-- Partially supersedes: 0083 — The scope that listed the current root contents directly below Documents
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -29,3 +30,9 @@ action are needed.
 ## Rationale
 
 Using the same folder presentation for Documents and Project keeps the navigation hierarchy consistent while eliminating repeated path names.
+
+## Decision notes
+
+- Supersession confirmed: 2026-09-11 — [0085](0085-mew-explorer-root-and-subproject-sections.md). Removed the Project container. The follow-up decision also explicitly states that Documents and immediate-child .mew detection are retained.
+- Partially supersedes: 0083 — The scope that listed the current root contents directly below Documents
+- Roles: Song Sanghoon (directive)

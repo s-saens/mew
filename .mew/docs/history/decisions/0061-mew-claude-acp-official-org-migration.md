@@ -4,12 +4,12 @@ description: "Migrated decision record: Migrate the Mew Claude ACP adapter to th
 title: "0061 — Migrate the Mew Claude ACP adapter to the official agentclientprotocol package"
 created: 2026-08-20
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-20
-- Status: Adopted
-- Subsequent decision: [0117](0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md) — Claude interactive tabs use the official TUI; retain the ACP package for scheduled jobs
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -40,3 +40,8 @@ in place. This decision replaces only the specific Zed package choice in ADR 003
 
 - The package and executable names change. During deployment, the new binary must exist after `npm install`.
 - The successor package requires Node 22 or later. Mew's supported runtime must also meet this minimum.
+
+## Decision notes
+
+- Subsequent decision: [0117](0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md) — Claude interactive tabs use the official TUI; retain the ACP package for scheduled jobs
+- Roles: Song Sanghoon (directive)

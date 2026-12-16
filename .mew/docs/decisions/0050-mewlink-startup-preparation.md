@@ -3,11 +3,9 @@ title: "Mewlink public code caching, bridge preparation, and startup chunks"
 description: "The decision selects limited HTTP caching for the public hashed launcher, overlapping bootstrap with app bridge preparation, and bundling static chunks used before authentication to reduce the cost from the waiting screen to Mew appearing. Records the preservation of authentication and host code revalidation, along with the verification boundary before production rollout."
 created: 2026-10-23
 updated: 2026-10-23
+status: accepted
+applicationStatus: "Locally implemented and verified in isolation; production builds, deployment, and improvements in time to first display are verified separately."
 ---
-
-## Status
-
-Accepted. Locally implemented and verified in isolation; production builds, deployment, and improvements in time to first display are verified separately.
 
 ## Background
 

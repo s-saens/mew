@@ -3,13 +3,10 @@ title: "Address agent replies by conversation message ID"
 description: "Records the decision to use stored bubble IDs and structured reply references in agent conversations. Covers targeted history retrieval, runtime context, and existing Markdown quotes."
 created: "2026-11-18"
 updated: "2026-11-18"
+status: accepted
 ---
 
 # Address agent replies by conversation message ID
-
-## Status
-
-Accepted.
 
 ## Context
 

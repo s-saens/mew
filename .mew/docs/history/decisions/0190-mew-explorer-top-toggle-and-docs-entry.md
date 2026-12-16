@@ -4,12 +4,13 @@ description: "Migrated decision record: Top explorer toggle and document folder 
 title: "0190 — Top explorer toggle and document folder entry points"
 created: 2026-10-02
 updated: 2026-10-02
+status: adopted
+partiallySupersedes:
+  - 0180-mew-explorer-documents-files-toggle.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-10-02
-- Status: Adopted
-- Partially supersedes: [0180](0180-mew-explorer-documents-files-toggle.md) — Position and layout of the bottom floating toggle
-- Decision makers: User (requested a full-width top toggle and a docs entry point in Files view), Codex (implementation)
 
 ## Decision
 
@@ -20,3 +21,8 @@ updated: 2026-10-02
 ## Rationale
 
 Make the navigation scope immediately discoverable and document folders accessible from Files view as well. Actual usage instructions reside in the [project guide](../../../../docs/guides/projects.md#사이드바의-프로젝트--하위-프로젝트--documents).
+
+## Decision notes
+
+- Partially supersedes: [0180](0180-mew-explorer-documents-files-toggle.md) — Position and layout of the bottom floating toggle
+- Roles: User (requested a full-width top toggle and a docs entry point in Files view), Codex (implementation)

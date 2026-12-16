@@ -3,11 +3,8 @@ title: "Search index query order and batch evaluation of file listings"
 description: "Decision to intersect project and body candidates within SQLite FTS, narrow candidates using required wildcard strings, and share preparation of file-list paths and hidden settings within each synchronous processing batch. Records index v2 rebuilding, source verification, per-file boundary checks, and the reasons for deferring a database replacement and Redis adoption."
 created: "2026-10-24"
 updated: "2026-10-24"
+status: accepted
 ---
-
-## Status
-
-Accepted. Improves query execution order and candidate selection while retaining the existing incremental catalog and FTS search structure.
 
 ## Background
 
@@ -28,3 +25,7 @@ Retain the current SQLite and PostgreSQL storage methods and source files. Do no
 SQLite [does not reorder CROSS JOINs](https://www.sqlite.org/optoverview.html#manual_control_of_query_plans_using_cross_join). [FTS5 trigram](https://www.sqlite.org/fts5.html#the_trigram_tokenizer) does not return MATCH results for substrings shorter than 3 Unicode characters. Account for both properties in queries and candidate selection.
 
 Retain source comparison, dirty-file supplementation, and the scanner path during index construction and failures. The catalog does not store per-account permissions, and hidden settings and actual file boundaries are prepared and checked again on the next listing query. The change aims to reduce repeated work in existing paths; improvements in browser rendering, remote transfer, or total production loading time require separate measurements.
+
+## Decision notes
+
+Improves query execution order and candidate selection while retaining the existing incremental catalog and FTS search structure.

@@ -4,14 +4,15 @@ description: "Migrated decision record: Open Git by choosing a repository from t
 title: "0115 — Open Git by choosing a repository from the header menu"
 created: 2026-09-04
 updated: 2026-09-12
+status: adopted
+followedBy:
+  - 0160-mew-git-current-project-only.md
+  - 0135-mew-git-workspace-panel.md
+partiallySupersedes:
+  - 0114-mew-git-workbench-popup.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-09-04
-- Status: Adopted
-- Follow-up decision: [0160](0160-mew-git-current-project-only.md) — Open the current project root directly; remove the unified picker and nested discovery
-- Follow-up decision: [0135](0135-mew-git-workspace-panel.md) — Preserve tabs when reopening the panel and select a repository on first entry or in a new tab; retain menus, shortcuts, and discovery scope
-- Partially supersedes: 0114 — The sidebar Git button and the entry flow that directly opens the repository specified by the button
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -42,3 +43,10 @@ Adopt option 2.
 A single entry point and list eliminate the need to remember repository locations and provide the same Git flow throughout the workspace,
 including Documents. Server-side discovery with structured paths produces a complete list regardless of which parts of the client's
 file tree are collapsed.
+
+## Decision notes
+
+- Follow-up decision: [0160](0160-mew-git-current-project-only.md) — Open the current project root directly; remove the unified picker and nested discovery
+- Follow-up decision: [0135](0135-mew-git-workspace-panel.md) — Preserve tabs when reopening the panel and select a repository on first entry or in a new tab; retain menus, shortcuts, and discovery scope
+- Partially supersedes: 0114 — The sidebar Git button and the entry flow that directly opens the repository specified by the button
+- Roles: Song Sanghoon (directive)

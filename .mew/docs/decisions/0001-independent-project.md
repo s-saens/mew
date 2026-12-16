@@ -3,11 +3,10 @@ title: "0001 — Mew as an Independent Project and Document Ownership"
 description: "Records the decision to separate Mew from the Liiiiv workspace and use repository-local instructions, decisions, and validation as the basis, along with the operational conditions for moving the local folder."
 created: 2026-10-14
 updated: 2026-10-14
+status: adopted
+decisionMakers:
+  - User
 ---
-
-- Status: Adopted
-- Decision maker: User instruction
-- Partially supersedes: The portions of the previous workspace's document ownership, central ADR, shared checks, and registration rules that applied to Mew
 
 ## Background
 
@@ -28,3 +27,8 @@ Mew's source repository was an independent Git repository, but its instructions,
 Running servers and agents retain the absolute paths from startup. Follow [Changing the Repository Location](../../../docs/operations/project-location.md) to apply the folder move. Retain the existing approval scope for restarts and builds in [Execution and Validation Rules](../development/getting-started.md).
 
 Do not rename Git remotes, npm scopes, or service domains as part of this folder and documentation boundary change.
+
+## Decision notes
+
+- Roles: User instruction
+- Partially supersedes: The portions of the previous workspace's document ownership, central ADR, shared checks, and registration rules that applied to Mew

@@ -3,11 +3,8 @@ title: "Display-form supervisor history"
 description: "Once the SQLite transcript holds an event, the agent supervisor replaces its in-memory copy with the display projection, keeping raw tool input and output only on disk. Partially supersedes the conversation-storage rule that supervisor memory retains originals; records measurements, safety conditions, and limits."
 created: "2026-12-16"
 updated: "2026-12-16"
+status: adopted
 ---
-
-## Status
-
-Adopted. Partially supersedes the [conversation storage](../development/conversation-storage.md) rule that supervisor memory retains original events.
 
 ## Background
 
@@ -36,3 +33,7 @@ Limits:
 
 - Raw tool bodies of the current conversation are unavailable in memory. A future in-memory consumer that needs them must read the transcript.
 - If the transcript write fails, events stay raw until a later write succeeds.
+
+## Decision notes
+
+Partially supersedes the [conversation storage](../development/conversation-storage.md) rule that supervisor memory retains original events.

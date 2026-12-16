@@ -4,13 +4,16 @@ description: "Migrated decision record: Nested subprojects that retain their fol
 title: "0151 — Nested subprojects that retain their folder locations"
 created: 2026-09-16
 updated: 2026-09-17
+status: adopted
+followedBy:
+  - 0158-mew-subprojects-open-root-tabs.md
+partiallySupersedes:
+  - 0083-mew-explorer-documents-and-mew-subprojects.md
+  - 0085-mew-explorer-root-and-subproject-sections.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-09-16
-- Status: Adopted
-- Subsequent decision: [0158](0158-mew-subprojects-open-root-tabs.md) — Open projects at every depth in tabs; retain .mew detection and designation
-- Partially supersedes: [0083](0083-mew-explorer-documents-and-mew-subprojects.md), [0085](0085-mew-explorer-root-and-subproject-sections.md) — The restriction that recognized only immediate child folders as subprojects
-- Decision makers: User direction, Codex design and implementation
 
 ## Background
 
@@ -27,3 +30,9 @@ Users must be able to designate existing folders as subprojects in the sidebar a
 ## Rationale
 
 Use the user-requested `.mew` marker as the canonical source without a separate registration ledger. Preserving the actual folder hierarchy naturally makes the same folder appear as an immediate or nested project depending on the selected root.
+
+## Decision notes
+
+- Subsequent decision: [0158](0158-mew-subprojects-open-root-tabs.md) — Open projects at every depth in tabs; retain .mew detection and designation
+- Partially supersedes: [0083](0083-mew-explorer-documents-and-mew-subprojects.md), [0085](0085-mew-explorer-root-and-subproject-sections.md) — The restriction that recognized only immediate child folders as subprojects
+- Roles: User direction, Codex design and implementation

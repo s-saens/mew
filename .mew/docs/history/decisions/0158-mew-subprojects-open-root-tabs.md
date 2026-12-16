@@ -4,12 +4,14 @@ description: "Migrated decision record: Open subprojects in project tabs. ADR 00
 title: "0158 — Open subprojects in project tabs"
 created: 2026-09-17
 updated: 2026-09-17
+status: adopted
+partiallySupersedes:
+  - 0085-mew-explorer-root-and-subproject-sections.md
+  - 0151-mew-nested-subprojects.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-09-17
-- Status: Adopted
-- Partially supersedes: [0085](0085-mew-explorer-root-and-subproject-sections.md), [0151](0151-mew-nested-subprojects.md) — Inline expansion and command buttons for subprojects
-- Decision maker: User direction, Codex implementation
 
 ## Background
 
@@ -35,3 +37,8 @@ This decision discontinues existing inline project navigation. Reintroducing the
 ## Follow-up decision
 
 - 2026-10-15: [ADR 0004](../../decisions/0004-subproject-folder-exploration.md) supersedes the separate entry-point placement, switching on folder click, and prohibitions on inline navigation and creation. Retain switching to project tabs via a separate arrow and the existing permission and account boundaries.
+
+## Decision notes
+
+- Partially supersedes: [0085](0085-mew-explorer-root-and-subproject-sections.md), [0151](0151-mew-nested-subprojects.md) — Inline expansion and command buttons for subprojects
+- Roles: User direction, Codex implementation

@@ -3,9 +3,8 @@ title: "Search agent history with a local topic and body index"
 description: "Records the rationale and scope for replacing direct session ID entry with unified topic, body, and ID search, and choosing SQLite FTS5 trigram, normalization, key-term synonyms, and incremental indexing on save instead of embeddings."
 created: "2026-10-28"
 updated: "2026-10-28"
+status: adopted
 ---
-
-Status: Adopted
 
 ## Background
 

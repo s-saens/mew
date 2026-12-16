@@ -4,13 +4,15 @@ description: "Migrated decision record: Switch a tab's runtime using the agent w
 title: "0074 — Switch a tab's runtime using the agent window header icon"
 created: 2026-08-22
 updated: 2026-08-22
+status: adopted
+partiallySupersedes:
+  - 0062-mew-agent-tab-runtime-gate-and-install.md
+decisionMakers:
+  - Song Sanghoon
+related:
+  - 0046-mew-agent-panel-tabs-one-session-per-tab.md
+  - 0060-mew-shared-agent-runtime-registry.md
 ---
-
-- Date: 2026-08-22
-- Status: Adopted
-- Partially supersedes: [0062](0062-mew-agent-tab-runtime-gate-and-install.md) — Lifts the prohibition on "switching runtimes within a tab." Retains the gate that starts a session in a new tab only after a runtime is selected
-- Decision maker: Song Sanghoon (directive)
-- Related: [ADR 0046](0046-mew-agent-panel-tabs-one-session-per-tab.md), [ADR 0060](0060-mew-shared-agent-runtime-registry.md)
 
 ## Background
 
@@ -41,3 +43,9 @@ clicks, so the problem 0062 sought to prevent—"creating a tab automatically st
 - The header icon's `title` says "Agent: X — Click to switch."
 - Immediately after switching, the model and permission mode selectors wait for the new session's `models` and `modes`
   events. If saved defaults exist (ADR 0063), the server applies them automatically after `session/new`.
+
+## Decision notes
+
+- Partially supersedes: [0062](0062-mew-agent-tab-runtime-gate-and-install.md) — Lifts the prohibition on "switching runtimes within a tab." Retains the gate that starts a session in a new tab only after a runtime is selected
+- Roles: Song Sanghoon (directive)
+- Related: [ADR 0046](0046-mew-agent-panel-tabs-one-session-per-tab.md), [ADR 0060](0060-mew-shared-agent-runtime-registry.md)

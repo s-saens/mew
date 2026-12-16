@@ -4,13 +4,15 @@ description: "Migrated decision record: Separate mew agent tabs by root project.
 title: "0087 — Separate mew agent tabs by root project"
 created: 2026-08-27
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0093-mew-account-synced-project-and-agent-tabs.md
+partiallySupersedes:
+  - 0046-mew-agent-panel-tabs-one-session-per-tab.md
+  - 0079-mew-agent-tabs-resume-after-idle.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-27
-- Status: Adopted
-- Follow-up decision: [0093](0093-mew-account-synced-project-and-agent-tabs.md) — Store the tab registry locally in the browser; retain per-root separation
-- Partially supersedes: 0046·0079 — Storage scope for the browser-wide tab list and active tab
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -40,3 +42,9 @@ remains unchanged during switching.
 - Opening a project's agent tabs for the first time starts with an empty tab.
 - When switching projects, the previous tabs' UI connections are cleaned up, and only the new project's tabs are attached. The lifetime of running ACP tasks
   continues to follow the existing supervisor and idle shutdown rules.
+
+## Decision notes
+
+- Follow-up decision: [0093](0093-mew-account-synced-project-and-agent-tabs.md) — Store the tab registry locally in the browser; retain per-root separation
+- Partially supersedes: 0046·0079 — Storage scope for the browser-wide tab list and active tab
+- Roles: Song Sanghoon (directive)

@@ -4,15 +4,17 @@ title: "0111 — Limit supported mew deployment to native installation and a sup
 created: 2026-09-04
 updated: 2026-10-14
 description: "Define the boundaries for native servers, non-administrator users, loopback, HTTPS, supervisor processes, and unsupported app containers. Link the WSL management app and Windows native support in the common OS execution layer to follow-up decisions."
+status: adopted
+followedBy:
+  - 0201-mew-windows-manager-wsl.md
+  - 0195-mew-account-based-p2p-remote-access.md
+  - 0209-mew-native-windows-host-platform.md
+partiallySupersedes:
+  - 0023-mew-selfhost-packaging-repo.md
+decisionMakers:
+  - Song Sanghun
+  - Codex
 ---
-
-- Date: 2026-09-04
-- Status: Adopted
-- Follow-up decision: [0201](0201-mew-windows-manager-wsl.md) — Manage installation and operation of a native server in dedicated WSL 2 through a portable Windows GUI; retain server execution, non-administrator, and loopback boundaries
-- Follow-up decision: [0195](0195-mew-account-based-p2p-remote-access.md) — Add an opt-in central account and P2P remote access design (not implemented); retain native execution, loopback binding, and existing HTTPS deployment
-- Partially supersedes: [0023](0023-mew-selfhost-packaging-repo.md) — The scope that retained Docker as a supported container option in the same repository
-- Subsequent decision: [0209](0209-mew-native-windows-host-platform.md) — add native Windows support through a common app and OS execution layer; retain existing supervisor lifecycle, loopback, and personal data boundaries
-- Decision makers: Song Sanghun (deployment documentation direction), Codex (comparison against the current implementation and recording)
 
 ## Background
 
@@ -67,3 +69,11 @@ for recovery, audits, and subsequent decisions than retaining an unsupported con
 - Do not currently promote the Docker Compose `app` service and entrypoint as an execution path. Decide whether to remove them or reintroduce containers
   in subsequent implementation work.
 - This decision preserves the existing security boundary of not publicly exposing the `npm run dev` development server.
+
+## Decision notes
+
+- Follow-up decision: [0201](0201-mew-windows-manager-wsl.md) — Manage installation and operation of a native server in dedicated WSL 2 through a portable Windows GUI; retain server execution, non-administrator, and loopback boundaries
+- Follow-up decision: [0195](0195-mew-account-based-p2p-remote-access.md) — Add an opt-in central account and P2P remote access design (not implemented); retain native execution, loopback binding, and existing HTTPS deployment
+- Partially supersedes: [0023](0023-mew-selfhost-packaging-repo.md) — The scope that retained Docker as a supported container option in the same repository
+- Subsequent decision: [0209](0209-mew-native-windows-host-platform.md) — add native Windows support through a common app and OS execution layer; retain existing supervisor lifecycle, loopback, and personal data boundaries
+- Roles: Song Sanghun (deployment documentation direction), Codex (comparison against the current implementation and recording)

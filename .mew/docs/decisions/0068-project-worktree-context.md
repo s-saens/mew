@@ -3,11 +3,8 @@ title: "0068 — Switch Worktrees While Preserving the Project UI"
 description: "When opening an existing worktree through Git branch selection, separate the logical project root from the actual file working root to preserve layouts, tabs, and existing sessions. Define storage and lookup boundaries and explain why physical folder swapping was not adopted."
 created: "2026-10-26"
 updated: "2026-10-26"
+status: accepted
 ---
-
-## Status
-
-Accepted. Retains the general project selection and restoration contract in [Decision 0019](0019-project-selector.md) while distinguishing worktree selection within the same repository as a separate working root switch. Retains the worktree placement in [Decision 0054](0054-internal-worktrees.md).
 
 ## Background
 
@@ -28,3 +25,7 @@ The [Worktree Switching UI Contract](../development/ui-contracts.md#switching-wo
 Users can continue branch work without rebuilding the UI or moving all worktree files. File contents, permissions, and navigation results must be separated by actual path, and files absent from the target must be shown in a state that prevents editing or saving their previous contents. The current UI and running sessions may use different working roots, so do not arbitrarily change session cwd values.
 
 Overall switching speed is also affected by target file lookups and permission validation. Do not guarantee numerical latency figures for the actual production environment before measurement.
+
+## Decision notes
+
+Retains the general project selection and restoration contract in [Decision 0019](0019-project-selector.md) while distinguishing worktree selection within the same repository as a separate working root switch. Retains the worktree placement in [Decision 0054](0054-internal-worktrees.md).

@@ -4,12 +4,14 @@ title: "0206 — Direct email login in mewlink authenticates with a one-time cod
 description: "Add direct email code authentication to mewlink and define identity, delivery, expiration, single-use, and attempt-limit boundaries without automatically merging accounts with existing OAuth accounts."
 created: 2026-10-09
 updated: 2026-10-09
+status: adopted
+decisionMakers:
+  - User
+  - Codex
+related:
+  - 0195-mew-account-based-p2p-remote-access.md
+  - 0203-mewlink-workers-p2p-ui.md
 ---
-
-- Date: 2026-10-09
-- Status: Adopted
-- Decision makers: user (email login support), Codex (verification codes as the default method pending a separate preference response)
-- Related decisions: [0195](0195-mew-account-based-p2p-remote-access.md), [0203](0203-mewlink-workers-p2p-ui.md) — Preserve the boundaries of central authentication, local authorization, and direct work-data connections
 
 ## Background
 
@@ -33,3 +35,8 @@ Implement option 3 as the default. Send login codes through the Cloudflare Email
 ## Rationale
 
 Meet the user's requirement by verifying email ownership without adding password storage or reset flows. Avoid automatic account merging and preserve device, member, and P2P authentication boundaries based on immutable internal IDs. The sending API follows the [Cloudflare Workers Email API](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/). The [Remote Access Contract](../../development/remote-access.md) owns detailed screens, limits, configuration, and verification.
+
+## Decision notes
+
+- Roles: user (email login support), Codex (verification codes as the default method pending a separate preference response)
+- Related decisions: [0195](0195-mew-account-based-p2p-remote-access.md), [0203](0203-mewlink-workers-p2p-ui.md) — Preserve the boundaries of central authentication, local authorization, and direct work-data connections

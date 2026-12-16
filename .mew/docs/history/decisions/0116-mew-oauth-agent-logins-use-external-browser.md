@@ -4,14 +4,16 @@ description: "Migrated decision record: OAuth agent login in mew prioritizes an 
 title: "0116 — OAuth agent login in mew prioritizes an external browser"
 created: 2026-09-05
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md
+  - 0128-mew-browser-oauth-uses-internal-browser.md
+partiallySupersedes:
+  - 0110-mew-declarative-agent-authentication-jobs.md
+decisionMakers:
+  - Song Sanghun
+  - Codex
 ---
-
-- Date: 2026-09-05
-- Status: Adopted
-- Follow-up decision: [0117](0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md) — Separate browser authentication for Claude and the Gemini runtime
-- Follow-up decision: [0128](0128-mew-browser-oauth-uses-internal-browser.md) — OAuth external device tab; retain CLI token ownership and no secret storage
-- Partially supersedes: [0110](0110-mew-declarative-agent-authentication-jobs.md) — Replace the arrangement that fixes Claude Code and Gemini CLI to the terminal surface with an external browser and one-time code return flow.
-- Decision makers: Song Sanghun (direction), Codex (design and implementation)
 
 ## Background
 
@@ -71,3 +73,10 @@ only to an already running, fixed authentication job, so it does not expand the 
   do not use the default file, such as encrypted credential storage, may require a terminal fallback because the CLI does not exit on its own.
 - Because Gemini's ACP authentication confirmation step also updates user settings, subsequent sessions select Google OAuth, while
   ACP's API key, Vertex, and gateway methods remain separate options.
+
+## Decision notes
+
+- Follow-up decision: [0117](0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md) — Separate browser authentication for Claude and the Gemini runtime
+- Follow-up decision: [0128](0128-mew-browser-oauth-uses-internal-browser.md) — OAuth external device tab; retain CLI token ownership and no secret storage
+- Partially supersedes: [0110](0110-mew-declarative-agent-authentication-jobs.md) — Replace the arrangement that fixes Claude Code and Gemini CLI to the terminal surface with an external browser and one-time code return flow.
+- Roles: Song Sanghun (direction), Codex (design and implementation)

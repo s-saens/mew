@@ -3,11 +3,8 @@ title: "Separate commit message language from response language"
 description: "Decision to add English as the default commit language, four supported languages, and options to follow the Mew UI or agent response language to per-account Git guidance, passing the same selection to ordinary conversations and AI automatic commits."
 created: "2026-10-26"
 updated: "2026-10-26"
+status: accepted
 ---
-
-## Status
-
-Accepted. Adds a commit language setting while retaining the storage, permissions, and precedence of existing account-wide guidance.
 
 ## Background
 
@@ -24,3 +21,7 @@ For ordinary requests, resolve the UI and response languages when passing the re
 ## Rationale and Impact
 
 Users can choose conversation and commit languages independently, and the selection is retained during automated Git processing. Do not bulk-modify existing user files or create separate settings storage. The [session contract](../development/agent-sessions.md#passing-project-context) owns specific options, fallback, and APIs; the [project settings guide](../../../docs/guides/project-setup.md#edit-the-shared-guidance-file) owns usage; and the [owning feature document](../features/projects-files-search/project-documentation-guidance-and-initialization.md) owns UI and verification.
+
+## Decision notes
+
+Adds a commit language setting while retaining the storage, permissions, and precedence of existing account-wide guidance.

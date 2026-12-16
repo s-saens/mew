@@ -4,12 +4,13 @@ description: "Migrated decision record: continue running the pending queue after
 title: "0186 — Continue running the pending queue after stopping a task"
 created: 2026-10-01
 updated: 2026-10-01
+status: adopted
+partiallySupersedes:
+  - 0153-mew-agent-cli-shared-queue.md
+decisionMakers:
+  - Codex
+  - User
 ---
-
-- Date: 2026-10-01
-- Status: Adopted
-- Partially supersedes: [0153](0153-mew-agent-cli-shared-queue.md) — The scope that also cancels the pending queue when stopping a task
-- Decision maker: Codex implementation at the user's request
 
 ## Background
 
@@ -27,3 +28,8 @@ Stop Task in the panel cancels only the active AI or CLI task and its approval r
 ## Rationale
 
 Stopping the current task preserves the user's queued tasks and their order. The next task does not start until termination is confirmed, preventing AI and CLI tasks from running simultaneously in the same tab.
+
+## Decision notes
+
+- Partially supersedes: [0153](0153-mew-agent-cli-shared-queue.md) — The scope that also cancels the pending queue when stopping a task
+- Roles: Codex implementation at the user's request

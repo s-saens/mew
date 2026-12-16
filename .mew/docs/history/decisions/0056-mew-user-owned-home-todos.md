@@ -4,12 +4,12 @@ description: "Migrated decision record: mew home to-dos are user-added items, no
 title: "0056 — mew home to-dos are user-added items, not file markers"
 created: 2026-08-19
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0059-mew-typed-project-linked-home-todos.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-19
-- Status: Adopted
-- Subsequent decision: [0059](0059-mew-typed-project-linked-home-todos.md) — Schema for to-do types, statuses, and project links
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -47,3 +47,8 @@ registry, and workspace switching remain in effect.
 - Existing markers in files no longer automatically appear in the home to-do list.
 - If document-linked TODOs are needed, redesign them as a separate feature. This decision does not prohibit "task management with document anchors"
   itself.
+
+## Decision notes
+
+- Subsequent decision: [0059](0059-mew-typed-project-linked-home-todos.md) — Schema for to-do types, statuses, and project links
+- Roles: Song Sanghoon (directive)

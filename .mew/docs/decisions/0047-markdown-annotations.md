@@ -3,11 +3,8 @@ title: "Body Markers and a Hidden Storage Section for Markdown Annotations"
 description: "A decision to store annotations as ^[number] markers in the body and an ordered list under $Annotations$ at the bottom of the file, and present them as superscripts and a separate list in Hotview. Keep them separate from existing References footnotes, and remove the storage section when the last annotation is deleted."
 created: "2026-10-22"
 updated: "2026-10-22"
+status: adopted
 ---
-
-## Status
-
-Adopted.
 
 ## Background
 

@@ -3,11 +3,8 @@ title: "Panel-Covering Tab Overview"
 description: "Adopts a shared tab-bar button that covers its panel with numbered, reorderable rows for every editor, agent, terminal, and memo tab, adding agent question and answer excerpts with answer-bubble status dots. Records the host, layering, and data-source choices."
 created: "2026-12-10"
 updated: "2026-12-10"
+status: adopted
 ---
-
-## Status
-
-Adopted.
 
 ## Background
 

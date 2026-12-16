@@ -3,11 +3,10 @@ title: "Local code graph for agents"
 description: "The decision to introduce Graphify as a local supplementary search tool, withdrawn by decision 0080. Preserves the code-only analysis, isolation, freshness checks, and existing search boundaries at the time, distinguishing them from current support status."
 created: "2026-10-27"
 updated: "2026-10-27"
+status: withdrawn
+supersededBy:
+  - 0080-retire-graphify-search.md
 ---
-
-## Status
-
-Withdrawn. Superseded by [decision 0080](0080-retire-graphify-search.md). The original adoption decision follows.
 
 ## Background
 
@@ -49,3 +48,7 @@ successful generations remain until explicitly cleaned up. No production app bui
 
 The commands and validation sources from that time are preserved in [history](../history/graphify/README.md),
 and execution results and withdrawal details are preserved in the [work record](../work/graphify-code-search.md).
+
+## Decision notes
+
+Superseded by [decision 0080](0080-retire-graphify-search.md). The original adoption decision follows.

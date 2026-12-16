@@ -4,13 +4,14 @@ description: "Migrated decision record: Remove the working directory input bar f
 title: "0097 — Remove the working directory input bar from the mew agent window"
 created: 2026-08-31
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0099-mew-agent-history-new-conversation.md
+partiallySupersedes:
+  - 0077-mew-agent-tab-working-directory.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-31
-- Status: Adopted
-- Follow-up decision: [0099](0099-mew-agent-history-new-conversation.md) — Clear button placement and behavior
-- Partially supersedes: [0077](0077-mew-agent-tab-working-directory.md) — The UI for entering and changing the working directory below the tab bar
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -33,3 +34,9 @@ Adopt option 2.
 ## Rationale
 
 The default working directory when starting a conversation is sufficiently predictable. Separating frequently used session controls from the path bar gives the conversation body more space.
+
+## Decision notes
+
+- Follow-up decision: [0099](0099-mew-agent-history-new-conversation.md) — Clear button placement and behavior
+- Partially supersedes: [0077](0077-mew-agent-tab-working-directory.md) — The UI for entering and changing the working directory below the tab bar
+- Roles: Song Sanghoon (directive)

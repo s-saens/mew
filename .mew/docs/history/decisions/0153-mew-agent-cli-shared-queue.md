@@ -4,13 +4,15 @@ description: "Migrated decision record: AI messages and CLI commands use the sam
 title: "0153 — AI messages and CLI commands use the same tab execution queue"
 created: 2026-09-16
 updated: 2026-09-21
+status: adopted
+followedBy:
+  - 0186-mew-cancel-active-continues-queue.md
+  - 0164-mew-agent-memory-protection.md
+decisionMakers:
+  - Song Sanghoon
+partiallySupersedes:
+  - 0152-mew-agent-cli-command-records.md
 ---
-
-- Status: Adopted
-- Follow-up decision: [0186](0186-mew-cancel-active-continues-queue.md) — User cancellation cancels only the active job and continues running the pending queue
-- Follow-up decision: [0164](0164-mew-agent-memory-protection.md) — Cancel jobs, hold the queue, and require explicit resumption when memory is low
-- Decision maker: Song Sanghoon (directive)
-- Partially supersedes: [0152](0152-mew-agent-cli-command-records.md) — Immediate CLI execution and exclusion from the ACP queue
 
 ## Decision
 
@@ -23,3 +25,10 @@ Record commands after `/clear` in the new conversation created by the successful
 ## Rationale
 
 Match execution order to the on-screen input order and prevent AI and CLI from unintentionally making simultaneous changes in the same working folder. Use the independent supervisor's queue rather than browser memory to preserve execution order during reconnection.
+
+## Decision notes
+
+- Follow-up decision: [0186](0186-mew-cancel-active-continues-queue.md) — User cancellation cancels only the active job and continues running the pending queue
+- Follow-up decision: [0164](0164-mew-agent-memory-protection.md) — Cancel jobs, hold the queue, and require explicit resumption when memory is low
+- Roles: Song Sanghoon (directive)
+- Partially supersedes: [0152](0152-mew-agent-cli-command-records.md) — Immediate CLI execution and exclusion from the ACP queue

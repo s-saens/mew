@@ -3,11 +3,9 @@ title: "Per-account feature-default reset"
 description: "Accepts one reset control in each account feature header and one atomic owner-only operation to remove that account's feature overrides while preserving roles and file rules."
 created: "2026-10-31"
 updated: "2026-10-31"
+status: accepted
+applicationStatus: "Implemented locally; user build and application remain pending."
 ---
-
-## Status
-
-Accepted. Implemented locally; user build and application remain pending.
 
 ## Context
 

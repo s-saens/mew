@@ -3,10 +3,11 @@ title: "0053 — Allow internal business use and restrict Mew sales and paid hos
 description: "Switch new distributions of Mew's own code from MIT to a source-available license. Allow internal business use, modification, and free redistribution while restricting sales and paid hosting, and distinguish the rights holder's commercial use, existing MIT grants, third-party rights, and the scope of contribution acceptance."
 created: 2026-10-23
 updated: 2026-10-23
+status: adopted
+partiallySupersedes:
+  - ../history/decisions/0023-mew-selfhost-packaging-repo.md
+  - ../history/decisions/0112-mew-public-release-security-and-credential-boundaries.md
 ---
-
-- Status: Adopted
-- Partially supersedes the choice of MIT for new distributions of Mew's own code in [earlier ADR 0023](../history/decisions/0023-mew-selfhost-packaging-repo.md) and [earlier ADR 0112](../history/decisions/0112-mew-public-release-security-and-credential-boundaries.md). Installation and security decisions remain unchanged.
 
 ## Background
 
@@ -30,3 +31,7 @@ Project owner `s-saens` retains the right to sell, provide paid hosting, and off
 - Do not retroactively revoke rights already granted for code or versions lawfully received under MIT. Preserve the full previous MIT notice at the end of LICENSE and state that this notice does not grant MIT terms to new code. Forks from earlier versions remain possible.
 - Preserve existing terms, notices, corresponding source, and replacement rights for third-party materials such as fonts, libraries, and reference code. This decision does not mean a full dependency audit or consent from external contributors has been completed.
 - Actual npm publishing and GitHub releases are not performed as part of this change. Professional legal review of the nonstandard license's enforceability and rights ownership is separate.
+
+## Decision notes
+
+- Partially supersedes the choice of MIT for new distributions of Mew's own code in [earlier ADR 0023](../history/decisions/0023-mew-selfhost-packaging-repo.md) and [earlier ADR 0112](../history/decisions/0112-mew-public-release-security-and-credential-boundaries.md). Installation and security decisions remain unchanged.

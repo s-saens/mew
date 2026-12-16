@@ -3,11 +3,10 @@ title: "Managed repository cloning and nested project discovery"
 description: "Extends the shared catalog with name-derived managed clones, account-scoped GitHub repository listing, public GitHub/GitLab HTTPS cloning, and bounded nested Git/Mew discovery. Records credential isolation, provider limits, and catalog membership guarantees."
 created: "2026-11-03"
 updated: "2026-11-03"
+status: accepted
+extends:
+  - 0118-shared-project-registry.md
 ---
-
-## Status
-
-Accepted. Extends [ADR 0118](0118-shared-project-registry.md) with managed clone registration and nested discovery. Its instance-wide catalog, personal shortcuts, and per-account active-root boundaries remain.
 
 ## Context
 
@@ -33,3 +32,7 @@ Catalog reads import existing direct managed folders and discover nested Git/Mew
 The project panel can create, clone, and link projects without asking users for the managed storage path. Catalog listing may discover and persist new entries, but never pins them automatically. Permission rules after selecting a root remain in force. Private provider access depends on account authorization and organization SSO. Other Git hosts, GitLab private authentication, and live external-provider verification remain outside this implementation.
 
 [Architecture](../development/architecture.md#shared-project-registry-and-my-projects) owns schema, APIs, discovery limits, and failure behavior. [Git connections](../development/git-connections.md#managed-project-cloning-and-repository-listing) owns credential and provider boundaries.
+
+## Decision notes
+
+Extends [ADR 0118](0118-shared-project-registry.md) with managed clone registration and nested discovery. Its instance-wide catalog, personal shortcuts, and per-account active-root boundaries remain.

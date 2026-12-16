@@ -4,17 +4,19 @@ description: "Migrated decision record: Unify mew agent authentication as declar
 title: "0110 — Unify mew agent authentication as declarative jobs in the registry"
 created: 2026-09-04
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0116-mew-oauth-agent-logins-use-external-browser.md
+  - 0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md
+  - 0121-mew-codex-oauth-through-scoped-server-browser.md
+  - 0128-mew-browser-oauth-uses-internal-browser.md
+partiallySupersedes:
+  - 0072-mew-agent-gui-authentication.md
+  - 0109-mew-agent-authentication-and-loopback-browser.md
+decisionMakers:
+  - Song Sanghun
+  - Codex
 ---
-
-- Date: 2026-09-04
-- Status: Adopted
-- Follow-up decision: [0116](0116-mew-oauth-agent-logins-use-external-browser.md) — Claude and Gemini authentication placement
-- Follow-up decision: [0117](0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md) — Separate Claude authentication and Gemini runtime
-- Follow-up decision: [0121](0121-mew-codex-oauth-through-scoped-server-browser.md) — Codex device-code command
-- Follow-up decision: [0128](0128-mew-browser-oauth-uses-internal-browser.md) — Reserve an external tab for browser authentication
-- Partially supersedes: [0072](0072-mew-agent-gui-authentication.md) — Expand one terminal auth per runtime into authentication jobs with multiple fixed methods and execution surfaces
-- Partially supersedes: [0109](0109-mew-agent-authentication-and-loopback-browser.md) — Correct the generalization of Gemini headless authentication as device-code authentication, and limit automatic browser handoff to CLIs that directly output URLs
-- Decision makers: Song Sanghun (direction), Codex (design and implementation)
 
 ## Background
 
@@ -89,3 +91,13 @@ need only be added to the registry. The security boundary remains owner/manager 
 - For Codex, Kimi, and Cursor, link preparation, external browser navigation, completion detection, and ACP reconnection become a single flow.
 - Interactive runtimes use the same authentication job status while preserving their official selection and input UX.
 - New browser-based authentication must register a fixed command and a minimal host allowlist and add output parser regression tests.
+
+## Decision notes
+
+- Follow-up decision: [0116](0116-mew-oauth-agent-logins-use-external-browser.md) — Claude and Gemini authentication placement
+- Follow-up decision: [0117](0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md) — Separate Claude authentication and Gemini runtime
+- Follow-up decision: [0121](0121-mew-codex-oauth-through-scoped-server-browser.md) — Codex device-code command
+- Follow-up decision: [0128](0128-mew-browser-oauth-uses-internal-browser.md) — Reserve an external tab for browser authentication
+- Partially supersedes: [0072](0072-mew-agent-gui-authentication.md) — Expand one terminal auth per runtime into authentication jobs with multiple fixed methods and execution surfaces
+- Partially supersedes: [0109](0109-mew-agent-authentication-and-loopback-browser.md) — Correct the generalization of Gemini headless authentication as device-code authentication, and limit automatic browser handoff to CLIs that directly output URLs
+- Roles: Song Sanghun (direction), Codex (design and implementation)

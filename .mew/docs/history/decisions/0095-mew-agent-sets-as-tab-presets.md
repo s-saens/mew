@@ -4,14 +4,15 @@ description: "Migrated decision record: Agent sets are tab startup presets. Pres
 title: "0095 — Agent sets are tab startup presets"
 created: 2026-08-31
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0159-mew-feature-driven-development.md
+  - 0096-mew-agent-tabs-created-after-selection.md
+supersedes:
+  - 0052-mew-agent-sets-router-dispatch.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-31
-- Status: Adopted
-- Follow-up decision: [0159](0159-mew-feature-driven-development.md) — Retain set presets and add a separate project feature task system
-- Follow-up decision: [0096](0096-mew-agent-tabs-created-after-selection.md) — Timing of new tab selection and creation
-- Supersedes: [0052](0052-mew-agent-sets-router-dispatch.md) — Remove its unique decisions or incorporate them into this ADR; see the body for shared boundaries that remain
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -40,3 +41,10 @@ This fits the model in [ADR 0046](0046-mew-agent-panel-tabs-one-session-per-tab.
 
 - Only agent set definitions persist after a server restart; running tab sessions follow the existing agent window supervision and restoration contract.
 - Unattended routing and per-set task history are not provided. If needed again, they will be addressed through a separate task system rather than by extending this preset model.
+
+## Decision notes
+
+- Follow-up decision: [0159](0159-mew-feature-driven-development.md) — Retain set presets and add a separate project feature task system
+- Follow-up decision: [0096](0096-mew-agent-tabs-created-after-selection.md) — Timing of new tab selection and creation
+- Supersedes: [0052](0052-mew-agent-sets-router-dispatch.md) — Remove its unique decisions or incorporate them into this ADR; see the body for shared boundaries that remain
+- Roles: Song Sanghoon (directive)

@@ -3,11 +3,9 @@ title: "Batch Rate-Limit Checks at Mewlink Connection Startup"
 description: "Records the decision to combine the three WebSocket bootstrap rate-limit checks into one D1 batch while preserving their order, counter behavior after rejection, and expiration, along with the verification boundary before production rollout."
 created: 2026-10-22
 updated: 2026-10-22
+status: accepted
+applicationStatus: "Implemented locally in the private central source; production deployment and connection time improvements are verified separately."
 ---
-
-## Status
-
-Accepted. Implemented locally in the private central source; production deployment and connection time improvements are verified separately.
 
 ## Background
 

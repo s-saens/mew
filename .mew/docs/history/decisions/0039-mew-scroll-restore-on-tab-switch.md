@@ -4,11 +4,10 @@ description: "Migrated decision record: Restore scroll positions on mew tab and 
 title: "0039 — Restore scroll positions on mew tab and window switches (lifts the remaining prohibition from ADR 0029)"
 created: 2026-08-08
 updated: 2026-08-20
+status: adopted
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-08
-- Status: Adopted
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -32,3 +31,7 @@ Restore scroll positions on tab and window switches as well. Lift 0029's remaini
 - The user judged preserving the previous position preferable to the "visible scrolling on every switch" that motivated 0029.
   Plain (CodeMirror) and local documents have height immediately and restore on the first frame; only collab documents are delayed by synchronization
 - 0038 already established the saving and restoration infrastructure, so the only change is removing the consumption limit — no separate mechanism is created
+
+## Decision notes
+
+- Roles: Song Sanghoon (directive)

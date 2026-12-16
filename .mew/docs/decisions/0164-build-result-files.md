@@ -3,11 +3,10 @@ title: "Discover and download build result files"
 description: "Extends project Build results with conservative web-output discovery and bounded ZIP downloads. ADR 0172 adds separately identified current APK downloads."
 created: "2026-11-11"
 updated: "2026-11-11"
+status: accepted
+extends:
+  - 0163-project-build-deploy-actions.md
 ---
-
-## Status
-
-Accepted for implementation. Extends [ADR 0163](0163-project-build-deploy-actions.md) without superseding [ADR 0160](0160-remove-mew-port.md). [ADR 0172](0172-current-apk-discovery.md) adds a separately identified current-file path. Deployment and server lifecycle operations remain user-owned.
 
 ## Context
 
@@ -28,3 +27,7 @@ Automatically serving the output or rewriting it into an embedded app would add 
 ## Consequences
 
 Supported builds expose useful files without requiring users to know commands or patterns. Custom output locations, unrecognized frameworks, and unchanged or protected files can still need explicit setup. Individual file downloads read the current file at each recorded path. ZIP downloads check recorded file metadata and reject files changed or replaced since completion; neither path stores an immutable copy or hashes file contents. Recorded results and archive manifests remain process-local. The [work record](../work/project-build-deploy-actions.md) distinguishes local verification from application to a running instance.
+
+## Decision notes
+
+Accepted for implementation. Extends [ADR 0163](0163-project-build-deploy-actions.md) without superseding [ADR 0160](0160-remove-mew-port.md). [ADR 0172](0172-current-apk-discovery.md) adds a separately identified current-file path. Deployment and server lifecycle operations remain user-owned.

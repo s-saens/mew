@@ -3,13 +3,13 @@ title: "Place worktrees inside the repository and exclude duplicate traversal"
 description: "Defines internal worktree locations and traversal exclusions. ADR 0156 retires generated worktree guidance and branch-setting upgrades while retaining existing worktree navigation and path handling."
 created: "2026-10-23"
 updated: "2026-11-07"
+status: accepted
+partiallySupersededBy:
+  - 0156-single-main-agent-workflow.md
+extends:
+  - 0045-agent-branch-guidance.md
+  - 0046-agent-git-automation.md
 ---
-
-## Status
-
-The configurable agent branch strategy, automation, and generated worktree guidance are superseded by [ADR 0156](0156-single-main-agent-workflow.md). Existing worktree navigation, path handling, and traversal exclusions remain supported.
-
-Accepted. Extends the worktree location and guidance version compatibility in [decision 0045](0045-agent-branch-guidance.md) and [0046](0046-agent-git-automation.md). Authorization scope for commits, merges, deletion, and remote operations remains unchanged.
 
 ## Background
 
@@ -28,3 +28,9 @@ Do not automatically move existing worktrees. When relocation is requested, chec
 ## Rationale and Impact
 
 Collect related work folders inside the repository to reduce clutter in the parent directory. Worktrees retain normal Git registration and provide the same isolation as a sibling directory layout. Apply app traversal exclusions as well to prevent duplicate search results, increased watcher resource use, and document edits to copies. Do not perform a migration that moves all existing layouts or overwrites user guidance files.
+
+## Decision notes
+
+The configurable agent branch strategy, automation, and generated worktree guidance are superseded by [ADR 0156](0156-single-main-agent-workflow.md). Existing worktree navigation, path handling, and traversal exclusions remain supported.
+
+Extends the worktree location and guidance version compatibility in [decision 0045](0045-agent-branch-guidance.md) and [0046](0046-agent-git-automation.md). Authorization scope for commits, merges, deletion, and remote operations remains unchanged.

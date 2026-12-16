@@ -4,15 +4,15 @@ title: "0048 — Agents are not children of mew. A supervisor process owns them,
 created: "2026-08-11"
 updated: 2026-10-14
 description: "Preserves the decision for a supervisor process with a lifecycle separate from the mew server to own agent sessions and reconnect through an internal socket. Links to subsequent decisions on OS memory control, restoration, root switching, and native Windows support."
+status: adopted
+followedBy:
+  - 0164-mew-agent-memory-protection.md
+  - 0079-mew-agent-tabs-resume-after-idle.md
+  - 0092-mew-agent-survives-root-project-switch.md
+  - 0209-mew-native-windows-host-platform.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-11
-- Status: Adopted
-- Subsequent decision: [0164](0164-mew-agent-memory-protection.md) — OS memory limits for worker processes; retain the independent supervisor lifecycle
-- Subsequent decision: [0079](0079-mew-agent-tabs-resume-after-idle.md) — restoration after supervisor shutdown
-- Subsequent decision: [0092](0092-mew-agent-survives-root-project-switch.md) — shut down supervisors when switching roots
-- Subsequent decision: [0209](0209-mew-native-windows-host-platform.md) — add native Windows support through a common app and OS execution layer; retain existing supervisor lifecycle, loopback, and personal data boundaries
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -51,3 +51,11 @@ Connecting to the socket effectively grants a shell (the agent uses Bash). There
 - `serve.ts` does not kill agent tab supervisors on exit. Orphan cleanup (`reapOrphanAgents`) remains — since an adapter's owner marker is now the supervisor PID, only adapters whose supervisors have also died are remnants.
 - The session's RAM remains allocated while its supervisor is alive. In the old structure, RAM was released when mew died — idle shutdown now takes over that role.
 - To revert, have `agentWs.ts` manage `AgentSession` directly instead of `connectAgentHost`. `AgentSession` was left unchanged (it simply runs inside the supervisor).
+
+## Decision notes
+
+- Subsequent decision: [0164](0164-mew-agent-memory-protection.md) — OS memory limits for worker processes; retain the independent supervisor lifecycle
+- Subsequent decision: [0079](0079-mew-agent-tabs-resume-after-idle.md) — restoration after supervisor shutdown
+- Subsequent decision: [0092](0092-mew-agent-survives-root-project-switch.md) — shut down supervisors when switching roots
+- Subsequent decision: [0209](0209-mew-native-windows-host-platform.md) — add native Windows support through a common app and OS execution layer; retain existing supervisor lifecycle, loopback, and personal data boundaries
+- Roles: Song Sanghoon (directive)

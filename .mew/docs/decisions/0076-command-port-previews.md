@@ -3,9 +3,8 @@ title: "Actual listening ports of command sessions and public device preview lin
 description: "Records the decision to detect command button ports from descendant processes' LISTEN sockets and have the remote launcher pass the public device base to open /port-number in a new tab, along with boundaries for older versions and lookup failures."
 created: "2026-10-27"
 updated: "2026-10-27"
+status: adopted
 ---
-
-Status: Adopted
 
 ## Background
 

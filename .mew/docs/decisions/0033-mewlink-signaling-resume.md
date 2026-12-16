@@ -3,13 +3,8 @@ title: "Mewlink signaling reattachment within the authentication validity period
 description: "A decision to preserve negotiated RTC within the existing lease during a brief central WebSocket interruption and reattach using proof of key possession for a new nonce. Defines revocation, expiration, replacement, and hibernation boundaries; subsequent 0060 extends immediate retries and the recovery wait for actual RTC failures."
 created: 2026-10-20
 updated: 2026-10-24
+status: accepted
 ---
-
-## Status
-
-Accepted. Applies to connections where the central service, browser, and host have all negotiated support. Central deployment and application to the local runtime are separate.
-
-The [subsequent ADR 0060](0060-mewlink-startup-handoffs.md) starts the first retry immediately and shortens the wait for natural recovery from an actual RTC disconnection while retaining the existing lease and reattachment validation.
 
 ## Background
 
@@ -36,3 +31,9 @@ Lease expiration or actual RTC failure is handed off to the app's existing autom
 Run isolated checks for key, nonce, generation, and device mismatches and reuse; session logout, revocation, and expiration; older versions; DO hibernation; and host replacement races. In checks using actual Workers, native RTC, and Chromium, verify that the same iframe and RTC are retained and ordinary requests succeed after brief interruptions to signaling on both sides. This does not represent an overall success rate for interruptions over external networks.
 
 [Remote access](../development/remote-access.md) and [Central deployment](../operations/remote-central.md) own the current contract and specific rollout and rollback procedures.
+
+## Decision notes
+
+Applies to connections where the central service, browser, and host have all negotiated support. Central deployment and application to the local runtime are separate.
+
+The [subsequent ADR 0060](0060-mewlink-startup-handoffs.md) starts the first retry immediately and shortens the wait for natural recovery from an actual RTC disconnection while retaining the existing lease and reattachment validation.

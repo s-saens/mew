@@ -4,15 +4,17 @@ description: "Migrated decision record: Separate the remote cursor from screen u
 title: "0144 — Separate the remote cursor from screen updates"
 created: 2026-09-15
 updated: 2026-09-15
+status: adopted
+followedBy:
+  - 0148-mew-macos-local-cursor.md
+  - 0146-mew-desktop-cursor-capture-fallback.md
+decisionMakers:
+  - User
+  - Codex
+partiallySupersedes:
+  - 0136-mew-native-remote-desktop-webrtc.md
+  - 0139-mew-desktop-server-transport.md
 ---
-
-- Date: 2026-09-15
-- Status: Adopted
-- Subsequent decision: [0148](0148-mew-macos-local-cursor.md) — macOS ScreenCaptureKit, local cursor, and omission of idle video
-- Subsequent decision: [0146](0146-mew-desktop-cursor-capture-fallback.md) — GDI fallback path that separates the cursor when Windows DXGI initialization fails
-- Decision makers: User (approved design and implementation of the latency and bandwidth research proposal), Codex (design)
-- Partially supersedes: [0136](0136-mew-native-remote-desktop-webrtc.md) — Separate Windows capture from Electron/Chromium into a parent-owned DXGI worker; retain permission, login session, and input release boundaries
-- Partially supersedes: [0139](0139-mew-desktop-server-transport.md) — Add idle state and liveness checks for static video and change ACK-based adaptation; retain VP8, direct-first transport, server fallback, and no external services
 
 ## Decision
 
@@ -30,3 +32,11 @@ Chromium's current capture composites the cursor, and the runtime checked does n
 
 References: [DXGI Desktop Duplication](https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/desktop-dup-api), [frame update information](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_2/ns-dxgi1_2-dxgi_outdupl_frame_info). Implementation plans and verification status belong in the [work
 document](../../work/remote-desktop-latency.md), and background belongs in the [research](../../research/remote-desktop-latency.md).
+
+## Decision notes
+
+- Subsequent decision: [0148](0148-mew-macos-local-cursor.md) — macOS ScreenCaptureKit, local cursor, and omission of idle video
+- Subsequent decision: [0146](0146-mew-desktop-cursor-capture-fallback.md) — GDI fallback path that separates the cursor when Windows DXGI initialization fails
+- Roles: User (approved design and implementation of the latency and bandwidth research proposal), Codex (design)
+- Partially supersedes: [0136](0136-mew-native-remote-desktop-webrtc.md) — Separate Windows capture from Electron/Chromium into a parent-owned DXGI worker; retain permission, login session, and input release boundaries
+- Partially supersedes: [0139](0139-mew-desktop-server-transport.md) — Add idle state and liveness checks for static video and change ACK-based adaptation; retain VP8, direct-first transport, server fallback, and no external services

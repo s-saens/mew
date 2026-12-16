@@ -4,12 +4,12 @@ description: "Migrated decision record: projects own their icons. Preserves the 
 title: "0177 — Projects own their icons"
 created: 2026-09-29
 updated: 2026-09-29
+status: adopted
+partiallySupersedes:
+  - 0093-mew-account-synced-project-and-agent-tabs.md
+decisionMakers:
+  - User
 ---
-
-- Date: 2026-09-29
-- Status: Adopted
-- Partially supersedes: [0093](0093-mew-account-synced-project-and-agent-tabs.md) — per-account storage of project icons
-- Decision maker: User instruction
 
 ## Background
 
@@ -26,3 +26,8 @@ The sidebar and standalone project tabs read different icon registries, displayi
 ## Rationale
 
 Keeping the canonical source in the project itself displays the same icon regardless of how the tab is opened, the account, or the parent project, and the icon follows the folder when it moves.
+
+## Decision notes
+
+- Partially supersedes: [0093](0093-mew-account-synced-project-and-agent-tabs.md) — per-account storage of project icons
+- Roles: User instruction

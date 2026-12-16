@@ -4,12 +4,13 @@ description: "Migrated decision record: the mew browser window opens through a l
 title: "0057 — The mew browser window opens through a loopback proxy restricted to managers and owners"
 created: 2026-08-19
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0127-mew-browser-server-dom-runtime.md
+decisionMakers:
+  - Codex
+  - User
 ---
-
-- Date: 2026-08-19
-- Status: Adopted
-- Subsequent decision: [0127](0127-mew-browser-server-dom-runtime.md) — loopback iframe in the general Browser panel; /<port> and Android proxies remain
-- Decision maker: Codex + user request
 
 ## Background
 
@@ -45,3 +46,8 @@ token, and apply `Content-Security-Policy: sandbox` to the response so it does n
   network scanner.
 - Because the proxy path shares mew's origin, the target app's JavaScript could call the mew API without a sandbox. Omitting
   `allow-same-origin` reduces some development conveniences (localStorage and HMR WebSocket), but the session boundary is more important.
+
+## Decision notes
+
+- Subsequent decision: [0127](0127-mew-browser-server-dom-runtime.md) — loopback iframe in the general Browser panel; /<port> and Android proxies remain
+- Roles: Codex + user request

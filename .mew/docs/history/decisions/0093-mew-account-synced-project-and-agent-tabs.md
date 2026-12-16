@@ -4,17 +4,18 @@ title: "0093 — Project and agent tab state belongs to the account"
 created: 2026-08-27
 updated: 2026-10-07
 description: "Decision to store project and agent tab lists in the account ledger and restore them on devices. Follow-up ADR 0200 defines active root switch notifications."
+status: adopted
+followedBy:
+  - 0200-mew-account-active-workspace.md
+  - 0177-mew-project-owned-icons.md
+  - 0094-mew-account-synced-workspace-ui-state.md
+partiallySupersedes:
+  - 0081-mew-root-project-tabs-and-git-subprojects.md
+  - 0087-mew-agent-tabs-per-root-project.md
+  - 0046-mew-agent-panel-tabs-one-session-per-tab.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-27
-- Status: Adopted
-- Follow-up decision: [0200](0200-mew-account-active-workspace.md) — Separate the active root, request paths, and switch notifications by account
-- Follow-up decision: [0177](0177-mew-project-owned-icons.md) — Move icons to project files; retain per-account tab lists and groups
-- Follow-up decision: [0094](0094-mew-account-synced-workspace-ui-state.md) — The scope of keeping document tabs, sidebar state, and scroll positions local to each device
-- Partially supersedes: [0081](0081-mew-root-project-tabs-and-git-subprojects.md) — The scope of browser-local storage for open root project tabs
-- Partially supersedes: [0087](0087-mew-agent-tabs-per-root-project.md) — The scope of browser-local storage for agent tabs and the active tab
-- Partially supersedes: [0046](0046-mew-agent-panel-tabs-one-session-per-tab.md) — The scope of browser-only storage for the agent tab list and names
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -49,3 +50,13 @@ Adopt option 3.
 Open projects and agent tabs are a list of work the user will resume next, rather than window appearance. Keeping a small state ledger on
 the server, which already has account authentication, lets all browsers for the same account reconstruct this list without a separate synchronization
 service. Drafts and screen layouts, meanwhile, are closely tied to the keyboard and screen size, so there is no reason to share them.
+
+## Decision notes
+
+- Follow-up decision: [0200](0200-mew-account-active-workspace.md) — Separate the active root, request paths, and switch notifications by account
+- Follow-up decision: [0177](0177-mew-project-owned-icons.md) — Move icons to project files; retain per-account tab lists and groups
+- Follow-up decision: [0094](0094-mew-account-synced-workspace-ui-state.md) — The scope of keeping document tabs, sidebar state, and scroll positions local to each device
+- Partially supersedes: [0081](0081-mew-root-project-tabs-and-git-subprojects.md) — The scope of browser-local storage for open root project tabs
+- Partially supersedes: [0087](0087-mew-agent-tabs-per-root-project.md) — The scope of browser-local storage for agent tabs and the active tab
+- Partially supersedes: [0046](0046-mew-agent-panel-tabs-one-session-per-tab.md) — The scope of browser-only storage for the agent tab list and names
+- Roles: Song Sanghoon (directive)

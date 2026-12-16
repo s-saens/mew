@@ -4,16 +4,17 @@ description: "Migrated decision record: Workspace UI state belongs to the accoun
 title: "0094 — Workspace UI state belongs to the account"
 created: 2026-08-31
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0197-mew-device-local-workspace-layout.md
+  - 0134-mew-dockable-workspace-panels.md
+  - 0119-mew-unified-terminal-agent-panel.md
+  - 0125-mew-sidebar-center-anchor-and-visible-loading.md
+partiallySupersedes:
+  - 0093-mew-account-synced-project-and-agent-tabs.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-31
-- Status: Adopted
-- Follow-up decision: [0197](0197-mew-device-local-workspace-layout.md) — Per-device restoration priorities for docking, document tabs, and panel open/closed states
-- Follow-up decision: [0134](0134-mew-dockable-workspace-panels.md) — Add a shared docking layout and independent terminal open state
-- Follow-up decision: [0119](0119-mew-unified-terminal-agent-panel.md) — Separate agentOpen and tmuxOpen panel states
-- Follow-up decision: [0125](0125-mew-sidebar-center-anchor-and-visible-loading.md) — Restore sidebar scroll position in pixels
-- Partially supersedes: [0093](0093-mew-account-synced-project-and-agent-tabs.md) — The scope of keeping editor tabs, sidebar, scroll, and panel state device-local
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -37,3 +38,12 @@ Adopt option 2.
 ## Rationale
 
 This state represents "which materials the user was viewing and in what context" more than pixel-level window appearance. Extending the same storage used by the existing per-account project and agent tab ledger provides this continuity without a separate synchronization service.
+
+## Decision notes
+
+- Follow-up decision: [0197](0197-mew-device-local-workspace-layout.md) — Per-device restoration priorities for docking, document tabs, and panel open/closed states
+- Follow-up decision: [0134](0134-mew-dockable-workspace-panels.md) — Add a shared docking layout and independent terminal open state
+- Follow-up decision: [0119](0119-mew-unified-terminal-agent-panel.md) — Separate agentOpen and tmuxOpen panel states
+- Follow-up decision: [0125](0125-mew-sidebar-center-anchor-and-visible-loading.md) — Restore sidebar scroll position in pixels
+- Partially supersedes: [0093](0093-mew-account-synced-project-and-agent-tabs.md) — The scope of keeping editor tabs, sidebar, scroll, and panel state device-local
+- Roles: Song Sanghoon (directive)

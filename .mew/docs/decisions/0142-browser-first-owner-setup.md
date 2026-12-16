@@ -2,7 +2,7 @@
 title: "0142: Create the first administrator in the browser"
 description: "Accepts locally armed, expiring browser bootstrap for the first owner with durable closure and serialized claims. Replaces default terminal email and temporary-password onboarding while preserving explicit local administration."
 status: accepted
-date: "2026-11-05"
+created: "2026-11-05"
 ---
 
 # 0142: Create the first administrator in the browser

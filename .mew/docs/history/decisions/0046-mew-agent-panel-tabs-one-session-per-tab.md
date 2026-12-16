@@ -4,17 +4,17 @@ description: "Migrated decision record: the mew agent panel is tab-based. One se
 title: "0046 — The mew agent panel is tab-based. One session per tab; an empty tab is the resume screen"
 created: 2026-08-10
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0152-mew-agent-cli-command-records.md
+  - 0062-mew-agent-tab-runtime-gate-and-install.md
+  - 0079-mew-agent-tabs-resume-after-idle.md
+  - 0087-mew-agent-tabs-per-root-project.md
+  - 0093-mew-account-synced-project-and-agent-tabs.md
+  - 0119-mew-unified-terminal-agent-panel.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-10
-- Status: Adopted
-- Follow-up decision: [0152](0152-mew-agent-cli-command-records.md) — Connect independent CLI tasks to a tab's ACP conversation
-- Follow-up decision: [0062](0062-mew-agent-tab-runtime-gate-and-install.md) — Automatically create the last tab and handle an unselected runtime
-- Follow-up decision: [0079](0079-mew-agent-tabs-resume-after-idle.md) — Restore conversations tied only to supervisor memory
-- Follow-up decision: [0087](0087-mew-agent-tabs-per-root-project.md) — Browser-wide tab scope
-- Follow-up decision: [0093](0093-mew-account-synced-project-and-agent-tabs.md) — Browser-only storage of tab lists and names
-- Follow-up decision: [0119](0119-mew-unified-terminal-agent-panel.md) — Unify tab execution surfaces to include terminal
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -81,3 +81,13 @@ Use tabs to separate conversations. One tab = one session = one child process.
   switches to that runtime's conversation; switching back leaves the original conversation intact (because the registry key is `runtime+tab`).
 - Because tab names come from the first question, reconnecting after the event buffer (the most recent 500 events) has pushed out the first question
   uses the earliest remaining question as the name. This is left as is because it is only a name.
+
+## Decision notes
+
+- Follow-up decision: [0152](0152-mew-agent-cli-command-records.md) — Connect independent CLI tasks to a tab's ACP conversation
+- Follow-up decision: [0062](0062-mew-agent-tab-runtime-gate-and-install.md) — Automatically create the last tab and handle an unselected runtime
+- Follow-up decision: [0079](0079-mew-agent-tabs-resume-after-idle.md) — Restore conversations tied only to supervisor memory
+- Follow-up decision: [0087](0087-mew-agent-tabs-per-root-project.md) — Browser-wide tab scope
+- Follow-up decision: [0093](0093-mew-account-synced-project-and-agent-tabs.md) — Browser-only storage of tab lists and names
+- Follow-up decision: [0119](0119-mew-unified-terminal-agent-panel.md) — Unify tab execution surfaces to include terminal
+- Roles: Song Sanghoon (directive)

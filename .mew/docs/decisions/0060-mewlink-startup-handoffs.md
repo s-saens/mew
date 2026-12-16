@@ -3,13 +3,9 @@ title: "Mewlink one-time preparation and fewer connection startup round trips"
 description: "Decision to reduce round trips through HTML admission, one-time host proofs, and ICE preparation while retaining Mewlink security checks, and to adopt code and font verification, shared authentication, fast reconnection, state-based rendering for Workspace and the editor, and workspace screen chunk grouping. Distinguishes production application from actual 500ms measurements; ADR 0081 replaces the RTC interruption recovery wait, and ADR 0086 supplements cause-specific retries and offline waiting."
 created: 2026-10-24
 updated: 2026-10-29
+status: accepted
+applicationStatus: "Implementation and isolated regression checks passed."
 ---
-
-## Status
-
-Accepted. Implementation and isolated regression checks passed. Repeated measurements of 500ms on first visits are underway; not applied to production.
-
-[ADR 0081](0081-mewlink-transient-recovery.md) replaces waiting for natural recovery from RTC disconnections. [ADR 0086](0086-mewlink-recovery-efficiency.md) supplements cause-specific backoff for repeated failures, offline waiting, and body timeouts. Initial connection parallelization, existing authentication boundaries, and the other scopes of this decision remain in place.
 
 ## Background
 
@@ -32,3 +28,9 @@ Within the applicable scopes, this decision extends per-resource revalidation fr
 The key is to briefly bind verified preparation results and overlap serial work while retaining checks. Verify [libdatachannel remote offer rollback](https://github.com/paullouisageneau/libdatachannel/blob/v0.24.5/src/peerconnection.cpp#L194) through actual browser and NAT regression checks. Do not forcibly relocate an existing DO or switch to a new object without revocation state.
 
 The central Worker, launcher, and D1 have different application locations from the local host and app. The [remote access contract](../development/remote-access.md) owns old-version, expiration, limit, and fallback behavior; the [central deployment procedure](../operations/remote-central.md) owns the application order and final verification. Results below 500ms in a synthetic environment do not guarantee actual external-network performance or completed production application.
+
+## Decision notes
+
+Repeated measurements of 500ms on first visits are underway; not applied to production.
+
+[ADR 0081](0081-mewlink-transient-recovery.md) replaces waiting for natural recovery from RTC disconnections. [ADR 0086](0086-mewlink-recovery-efficiency.md) supplements cause-specific backoff for repeated failures, offline waiting, and body timeouts. Initial connection parallelization, existing authentication boundaries, and the other scopes of this decision remain in place.

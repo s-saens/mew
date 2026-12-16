@@ -3,11 +3,8 @@ title: "Adapter young generation"
 description: "Starts agent supervisors and the pinned Node ACP adapters (Claude, Codex) with a 4 MB V8 semispace through NODE_OPTIONS and a preload that removes the flag before the adapter starts children, so runtime CLIs, tools, and user builds keep Node's defaults. Records measurements and limits."
 created: "2026-12-16"
 updated: "2026-12-16"
+status: adopted
 ---
-
-## Status
-
-Adopted. Applies [ADR 0249](0249-bundled-server-and-young-generation.md)'s semispace cap to agent supervisors, which that record deferred, and to the third-party adapters.
 
 ## Background
 
@@ -33,3 +30,7 @@ Limits:
 
 - Adapters started before this change keep their settings until restarted.
 - An identical `--max-semi-space-size=4` token in the user's own `NODE_OPTIONS` is also removed for descendants.
+
+## Decision notes
+
+Applies [ADR 0249](0249-bundled-server-and-young-generation.md)'s semispace cap to agent supervisors, which that record deferred, and to the third-party adapters.

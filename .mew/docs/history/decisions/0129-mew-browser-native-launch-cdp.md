@@ -4,13 +4,15 @@ description: "Migrated decision record: Launch the general server browser direct
 title: "0129 — Launch the general server browser directly, then connect via CDP"
 created: 2026-09-10
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0163-mew-browser-virtual-display.md
+partiallySupersedes:
+  - 0127-mew-browser-server-dom-runtime.md
+decisionMakers:
+  - Song Sanghoon
+  - Codex
 ---
-
-- Date: 2026-09-10
-- Status: Adopted
-- Subsequent decision: [0163](0163-mew-browser-virtual-display.md) — Linux/WSL windowed mode uses a dedicated virtual display by default; retain direct launch, CDP, and profiles
-- Partially supersedes: [0127](0127-mew-browser-server-dom-runtime.md) — How Chromium is launched and connected for control with regular profiles
-- Decision makers: Song Sanghoon (requested step-by-step login experiments and confirmed the results), Codex (DOM relay integration implementation)
 
 ## Background
 
@@ -38,3 +40,9 @@ A successful launch method was confirmed, but no single flag that caused blockin
 generalized to acceptance across all providers, accounts, and future environments, or to successful headless authentication.
 
 The current functionality has been replaced with a standalone login video screen and localhost app access under [Decision 0023](../../decisions/0023-login-desktop-and-port-preview.md). This document is preserved as the rationale for the previous decision.
+
+## Decision notes
+
+- Subsequent decision: [0163](0163-mew-browser-virtual-display.md) — Linux/WSL windowed mode uses a dedicated virtual display by default; retain direct launch, CDP, and profiles
+- Partially supersedes: [0127](0127-mew-browser-server-dom-runtime.md) — How Chromium is launched and connected for control with regular profiles
+- Roles: Song Sanghoon (requested step-by-step login experiments and confirmed the results), Codex (DOM relay integration implementation)

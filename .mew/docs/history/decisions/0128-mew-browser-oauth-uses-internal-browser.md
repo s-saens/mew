@@ -4,13 +4,16 @@ description: "Migrated decision record: Browser-based OAuth uses the shared inte
 title: "0128 — Browser-based OAuth uses the shared internal server browser"
 created: 2026-09-09
 updated: 2026-09-09
+status: adopted
+partiallySupersedes:
+  - 0110-mew-declarative-agent-authentication-jobs.md
+  - 0116-mew-oauth-agent-logins-use-external-browser.md
+  - 0126-mew-codex-auth-dom-remoting-pilot.md
+  - 0127-mew-browser-server-dom-runtime.md
+decisionMakers:
+  - Song Sanghoon
+  - Codex
 ---
-
-- Date: 2026-09-09
-- Status: Adopted
-- Partially supersedes: [0110](0110-mew-declarative-agent-authentication-jobs.md), [0116](0116-mew-oauth-agent-logins-use-external-browser.md) — Opening an external device tab for browser authentication
-- Partially supersedes: [0126](0126-mew-codex-auth-dom-remoting-pilot.md), [0127](0127-mew-browser-server-dom-runtime.md) — The scope in which only Codex authentication runs in a separate host-restricted temporary context
-- Decision makers: Song Sanghoon (directed that all browser-based OAuth be unified in the internal browser), Codex (implementation)
 
 ## Decision
 
@@ -26,3 +29,9 @@ updated: 2026-09-09
 Retain manager and owner permissions and account ownership checks. Follow [0127](0127-mew-browser-server-dom-runtime.md) for the general server browser's network and profile boundaries. Do not reintroduce the former external-tab reservation approach for browser-based authentication.
 
 The current functionality has been replaced with a standalone login video screen and localhost app access under [Decision 0023](../../decisions/0023-login-desktop-and-port-preview.md). This document is preserved as the rationale for the previous decision.
+
+## Decision notes
+
+- Partially supersedes: [0110](0110-mew-declarative-agent-authentication-jobs.md), [0116](0116-mew-oauth-agent-logins-use-external-browser.md) — Opening an external device tab for browser authentication
+- Partially supersedes: [0126](0126-mew-codex-auth-dom-remoting-pilot.md), [0127](0127-mew-browser-server-dom-runtime.md) — The scope in which only Codex authentication runs in a separate host-restricted temporary context
+- Roles: Song Sanghoon (directed that all browser-based OAuth be unified in the internal browser), Codex (implementation)

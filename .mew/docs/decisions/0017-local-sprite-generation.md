@@ -3,11 +3,12 @@ title: "0017 — Generating Mewpet with a Local Video Model and Standalone MCP"
 description: "Previous decision: Preserves the rationale for connecting through the in-repository tools/local-sprites를 stdio MCP and generating with Wan2.1 VACE, ComfyUI, and rembg. Subsequent decision 0021 replaces the source, installation, and deployment boundaries with an independent external project."
 created: 2026-10-19
 updated: 2026-10-19
+status: partially-superseded
+partiallySupersededBy:
+  - 0021-external-local-sprites.md
 ---
 
 # 0017 — Generating Mewpet with a Local Video Model and Standalone MCP
-
-Status: Source, installation, and deployment boundaries superseded by [Decision 0021](0021-external-local-sprites.md)
 
 ## Background
 
@@ -31,3 +32,7 @@ This choice requires a CUDA GPU and separate model storage. Motion generation ta
 ## Subsequent Correction
 
 [Decision 0021](0021-external-local-sprites.md) supersedes the original decision's `tools/local-sprites` location and the scope of Mew's ownership of installation and operational documentation. Install and reuse the generator from a separate repository, keeping only optional MCP connection and skin format guidance in Mew. Preserve the text above as a historical record of the choice at that time.
+
+## Decision notes
+
+Source, installation, and deployment boundaries superseded by [Decision 0021](0021-external-local-sprites.md)

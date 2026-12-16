@@ -3,11 +3,9 @@ title: "Mewlink initial and recovery offers in WebSocket Upgrade and startup ren
 description: "Accepts admission-bound initial and one-use recovery offers in Upgrade, early RTC preparation, compatible resource-worker reuse, batched admission, independent explorer and editor engines, selected language and collaboration preparation, and deferred composer and terminal rendering. Preserves authentication and file-validation boundaries and separates isolated measurements from production rollout."
 created: "2026-11-02"
 updated: "2026-11-03"
+status: accepted
+applicationStatus: "Accepted and implemented."
 ---
-
-## Status
-
-Accepted and implemented. Local functional verification passed; strict cold editing remained above one second in the 180ms signaling model. This decision does not establish production deployment or subsecond access on external networks. See the [final measurements](../work/mewlink-subsecond-startup.md#final-installed-build-measurements).
 
 ## Context
 
@@ -52,3 +50,7 @@ Retaining ordinary replacement RTC negotiation leaves a central round trip befor
 The parent build supplies host UI changes and shared client/protocol sources; the private central build supplies the Worker and launcher. They require separate user-owned application. New entry-aware asset names contain `~`, which the shared static-code cache validator now accepts without changing path, extension, SHA, scope, or expiry checks. Applying that validator to the running host requires the user's server restart; the UI build alone does not reload server modules. No new D1 migration or device registration is required. The central HTML and hashed launcher assets must be applied together.
 
 Tests must prove actual use of the new path, one-time admission under concurrency and hibernation, unchanged authority checks, cancellation, old-version behavior, and current-tab resource isolation. Timing records distinguish an empty browser, a saved login without asset caches, a warm page visit, and replacement RTC recovery. Local signaling-delay models do not establish production latency.
+
+## Decision notes
+
+Local functional verification passed; strict cold editing remained above one second in the 180ms signaling model. This decision does not establish production deployment or subsecond access on external networks. See the [final measurements](../work/mewlink-subsecond-startup.md#final-installed-build-measurements).

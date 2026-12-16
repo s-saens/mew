@@ -4,13 +4,14 @@ description: "Migrated decision record: mew agent panel: expose permission modes
 title: "0037 — mew agent panel: expose permission modes and default to bypassPermissions"
 created: 2026-08-05
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0063-mew-agent-runtime-saved-defaults.md
+decisionMakers:
+  - Song Sanghoon
+related:
+  - 0034-mew-agent-panel-acp-reintroduction.md
 ---
-
-- Date: 2026-08-05
-- Status: Adopted
-- Subsequent decision: [0063](0063-mew-agent-runtime-saved-defaults.md) — Saved permission default; retain the fallback when no saved value exists
-- Decision maker: Song Sanghoon (directive)
-- Related: Reverses one invariant in [ADR 0034](0034-mew-agent-panel-acp-reintroduction.md) (the others remain valid)
 
 ## Background
 
@@ -52,3 +53,9 @@ Because `bypassPermissions` is the default, the owner/manager boundary becomes t
 - Switches back to safer behavior remain available: the window's mode selector (per session) and `MEW_AGENT_MODE` (server default).
 - Container isolation is deferred, not abandoned. If revisited, its goal should be "protecting the home directory and other projects," rather than "protecting this project." That would require per-project images, `/work/<project>` mounts (to avoid slug collisions), and `#scoped` path mapping.
 - A contract test was added (`server/agentAcp.test.ts`): when the fake agent advertises the mode, `bypassPermissions` is set immediately after the handshake, and turns actually run in that mode.
+
+## Decision notes
+
+- Subsequent decision: [0063](0063-mew-agent-runtime-saved-defaults.md) — Saved permission default; retain the fallback when no saved value exists
+- Roles: Song Sanghoon (directive)
+- Related: Reverses one invariant in [ADR 0034](0034-mew-agent-panel-acp-reintroduction.md) (the others remain valid)

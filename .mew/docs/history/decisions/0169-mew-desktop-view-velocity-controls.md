@@ -4,11 +4,12 @@ description: "Migrated decision record: Wheel, pan, and zoom use velocity contro
 title: "0169 — Wheel, pan, and zoom use velocity controls proportional to displacement from the center"
 created: 2026-09-23
 updated: 2026-09-23
+status: adopted
+decisionMakers:
+  - User
+partiallySupersedes:
+  - 0154-mew-desktop-touchpad-motion.md
 ---
-
-- Status: Adopted
-- Decision maker: User (requested joystick-style velocity controls for wheel, pan, and zoom)
-- Partially supersedes: [0154](0154-mew-desktop-touchpad-motion.md) — displacement-based controls for regular wheel, pan, and zoom
 
 ## Background
 
@@ -25,3 +26,8 @@ Cursor movement, left/right button dragging, and middle-button dragging after a 
 Preserve the existing method for precise pointer positioning while allowing continuous scrolling and view navigation without repeatedly swiping a finger.
 
 Values and verification are defined in the [Development contract](../../development/remote-desktop.md), and operating instructions in the [Usage guide](../../../../docs/guides/remote-desktop.md).
+
+## Decision notes
+
+- Roles: User (requested joystick-style velocity controls for wheel, pan, and zoom)
+- Partially supersedes: [0154](0154-mew-desktop-touchpad-motion.md) — displacement-based controls for regular wheel, pan, and zoom

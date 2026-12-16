@@ -3,13 +3,10 @@ title: "Per-Device Durable Object Ownership of Mewlink Signaling Authorization S
 description: "Decision to replace repeated D1 queries for SDP answers, ICE candidates, and ready with persistent SQLite authorization state in per-device Durable Objects. Defines monotonic merging of revocations, DO-first revocation, D1 copies, restoration, and rollback; HTTP launch and RTC waiting at connection startup follow subsequent ADR 0028."
 created: 2026-10-20
 updated: 2026-10-20
+status: adopted
+partiallySupersededBy:
+  - 0028-mewlink-websocket-bootstrap.md
 ---
-
-## Status
-
-Adopted. This decision covers code and isolated verification; it does not confirm production rollout or achievement of an initial connection time of 0.5 seconds. It takes effect only after the user redeploys Mewlink central.
-
-Subsequent [ADR 0028](0028-mewlink-websocket-bootstrap.md) supersedes the HTTP-launch-only startup path and the sequence of creating RTC after the ticket. This decision's device DO authorization state and revocation preservation remain unchanged.
 
 ## Background
 
@@ -50,3 +47,9 @@ The 6 isolation checks for the shared SQL model verified restoration in the same
 The 2 P2P browser checks using actual Workers, native RTC, and Chromium also passed. They verified login, app resources, refresh, 1000 normal WS messages, mixed HTTP transfers, lease retention for at least 65 seconds while the browser renewal timer was stopped, and removal of the app frame after local password revocation and device disposal. These are isolated checks on the same host, not production measurements over external networks.
 
 Workers/D1/DO integration verification and production rollout are distinct. An initial connection time of 0.5 seconds is a target and is not recorded as an achievement of this change. After the user redeploys, first visits and refreshes without cached resources must each be measured, with central round trips, ICE, DTLS, DataChannel authentication, and app display times examined separately. Connection success rates and latency over actual external networks, phones, and different NATs require separate verification. Agents do not run app builds, server restarts, or central deployments.
+
+## Decision notes
+
+This decision covers code and isolated verification; it does not confirm production rollout or achievement of an initial connection time of 0.5 seconds. It takes effect only after the user redeploys Mewlink central.
+
+Subsequent [ADR 0028](0028-mewlink-websocket-bootstrap.md) supersedes the HTTP-launch-only startup path and the sequence of creating RTC after the ticket. This decision's device DO authorization state and revocation preservation remain unchanged.

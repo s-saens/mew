@@ -3,13 +3,11 @@ title: "Cause-specific Mewlink recovery and offline waiting"
 description: "Decision to use a short host heartbeat response deadline, lightweight presence queries after offline confirmation, retries based on visibility and network state, and an authentication body timeout. Preserves existing RTC, lease, and authentication boundaries and distinguishes central and host application scope. ADR 0099 supersedes visible recovery messages and unbounded automatic retries."
 created: "2026-10-29"
 updated: "2026-10-30"
+status: accepted
+applicationStatus: "Implemented locally and validated in isolation; the user applies it to production."
+partiallySupersededBy:
+  - 0099-quiet-automatic-recovery.md
 ---
-
-## Status
-
-Accepted. Implemented locally and validated in isolation; the user applies it to production. [Remote access](../development/remote-access.md#reattaching-the-same-rtc-after-a-brief-signaling-interruption) owns the current contract, and the [Work record](../work/mewlink-efficient-recovery.md) owns validation and application scope.
-
-[ADR 0099](0099-quiet-automatic-recovery.md) supersedes this decision's visible cause-specific recovery messages and unbounded retries. Its backoff, presence, authentication, heartbeat, and lease contracts remain.
 
 ## Background
 
@@ -30,3 +28,9 @@ Rebuilding the entire connection on every failure simplifies the path but repeat
 ## Impact
 
 Offline waiting incurs costs for device existence queries, request limit handling, and DO liveness checks. For 404 responses before the new central version is applied, fall back to the existing full reconnection process. Explicit errors for deleted devices stop recovery. The fast recheck policy may reconnect connections with prolonged delays and must be tuned through measurements on external networks and after sleep. Host server updates and central launcher and Worker application are each required. Preserve the Git exclusion boundary for private central source code.
+
+## Decision notes
+
+[Remote access](../development/remote-access.md#reattaching-the-same-rtc-after-a-brief-signaling-interruption) owns the current contract, and the [Work record](../work/mewlink-efficient-recovery.md) owns validation and application scope.
+
+[ADR 0099](0099-quiet-automatic-recovery.md) supersedes this decision's visible cause-specific recovery messages and unbounded retries. Its backoff, presence, authentication, heartbeat, and lease contracts remain.

@@ -3,11 +3,10 @@ title: "Bundled Agent Host"
 description: "Adopts a rolldown bundle of the agent host to reduce per-session memory, with automatic fallback to the TypeScript source when the bundle is missing or older than its inputs, and rejects a Rust rewrite for now. Records measurements, build behavior, and limits."
 created: "2026-12-10"
 updated: "2026-12-16"
+status: adopted
+extendedBy:
+  - 0249-bundled-server-and-young-generation.md
 ---
-
-## Status
-
-Adopted. [ADR 0249](0249-bundled-server-and-young-generation.md) renames the bundler to `tools/bundle-server.mjs`, moves the freshness rule to `server/bundle-freshness.mjs`, and applies it to the server as well.
 
 ## Background
 
@@ -39,3 +38,7 @@ Limits:
 - Editing any input makes new hosts fall back to the source until the next build.
 - Installations that never run `npm run build` run the source.
 - No automated test builds the bundle. Run `node tools/bundle-agent-host.mjs` before the host tests to exercise it.
+
+## Decision notes
+
+[ADR 0249](0249-bundled-server-and-young-generation.md) renames the bundler to `tools/bundle-server.mjs`, moves the freshness rule to `server/bundle-freshness.mjs`, and applies it to the server as well.

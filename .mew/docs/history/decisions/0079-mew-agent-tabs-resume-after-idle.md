@@ -4,14 +4,16 @@ description: "Migrated decision record: mew agent tabs automatically restore the
 title: "0079 — mew agent tabs automatically restore the last session even after idle shutdown"
 created: 2026-08-25
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0087-mew-agent-tabs-per-root-project.md
+  - 0093-mew-account-synced-project-and-agent-tabs.md
+partiallySupersedes:
+  - 0046-mew-agent-panel-tabs-one-session-per-tab.md
+  - 0048-mew-agent-supervisor-process.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-25
-- Status: Adopted
-- Follow-up decision: [0087](0087-mew-agent-tabs-per-root-project.md) — storage scope for global tabs and the active tab
-- Follow-up decision: [0093](0093-mew-account-synced-project-and-agent-tabs.md) — browser-only tab ledger
-- Partially supersedes: 0046·0048 — the scope that tied tab conversation restoration solely to the memory lifetime of a running supervisor
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -55,3 +57,10 @@ browser event cache only accelerates the initial display before the server start
 - The 30-minute idle timeout remains unchanged, so idle processes are cleaned up.
 - A reopened tab incurs the cost of starting a new supervisor and ACP process and the time for `session/load` once.
 - Because persistent tab information is local browser state, the tab list and session pointers are not automatically synchronized to other browsers or devices.
+
+## Decision notes
+
+- Follow-up decision: [0087](0087-mew-agent-tabs-per-root-project.md) — storage scope for global tabs and the active tab
+- Follow-up decision: [0093](0093-mew-account-synced-project-and-agent-tabs.md) — browser-only tab ledger
+- Partially supersedes: 0046·0048 — the scope that tied tab conversation restoration solely to the memory lifetime of a running supervisor
+- Roles: Song Sanghoon (directive)

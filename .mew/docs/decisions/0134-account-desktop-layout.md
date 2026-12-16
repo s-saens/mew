@@ -3,11 +3,12 @@ title: "0134 — Keep one desktop layout per account and browser device"
 description: "Shares desktop panel geometry, popup coordinates, last-panel focus, and preferred editor slot across projects within one account and browser device. Supersedes historical ADR 0197's desktop account/root geometry scope while preserving ADR 0133's account-and-project tab ownership and mobile restoration."
 created: "2026-11-04"
 updated: "2026-11-04"
+status: accepted
+partiallySupersedes:
+  - ../history/decisions/0197-mew-device-local-workspace-layout.md
+preserves:
+  - 0133-realtime-account-tabs.md
 ---
-
-- Status: Accepted
-- Partially supersedes: [Historical ADR 0197](../history/decisions/0197-mew-device-local-workspace-layout.md), desktop account/root geometry scope only.
-- Preserves: [ADR 0133](0133-realtime-account-tabs.md), account-and-logical-project ownership of shared tabs and selection.
 
 ## Context
 
@@ -32,3 +33,8 @@ Keeping account/project layout keys would preserve the reported layout changes. 
 Panel moves and visibility changes on desktop apply to every project opened by that account in the same browser profile. Another account or device keeps its own arrangement. Clearing browser storage resets the remembered layout and focus. The first accepted project supplies the migration baseline; later projects retain the shared desktop geometry. Mobile restoration and project content ownership remain independent.
 
 The [layout contract](../development/ui-workspace-layout.md#workspace-panel-layout) owns storage and restoration details; the [account tab contract](../development/account-tabs.md) owns shared tab metadata. Actual checks and remaining limits belong to the [work record](../work/account-desktop-layout.md).
+
+## Decision notes
+
+- Partially supersedes: [Historical ADR 0197](../history/decisions/0197-mew-device-local-workspace-layout.md), desktop account/root geometry scope only.
+- Preserves: [ADR 0133](0133-realtime-account-tabs.md), account-and-logical-project ownership of shared tabs and selection.

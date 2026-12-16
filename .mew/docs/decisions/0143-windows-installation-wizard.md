@@ -2,7 +2,7 @@
 title: "0143: Guide Windows installation through a private WSL runtime"
 description: "Accepts a native x64 setup wizard with an isolated WSL 2 runtime and installation-only launch control. Preserves native Windows code, user data, and publication gates; ADR 0179 extends the same preparation engine to npm delivery."
 status: accepted
-date: "2026-11-05"
+created: "2026-11-05"
 ---
 
 # 0143: Guide Windows installation through a private WSL runtime

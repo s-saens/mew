@@ -4,13 +4,14 @@ description: "Migrated decision record: Manage skills and MCP in the runtime's n
 title: "0157 — Manage skills and MCP in the runtime's native configuration"
 created: 2026-09-17
 updated: 2026-09-17
+status: adopted
+followedBy:
+  - 0184-mewcat-assistant-session-mcp.md
+  - 0174-mew-commit-skill-and-automatic-commits.md
+decisionMakers:
+  - Agent
+  - User
 ---
-
-- Date: 2026-09-17
-- Status: Adopted
-- Follow-up decision: [0184](0184-mewcat-assistant-session-mcp.md) — Automatically inject a built-in MCP dedicated to the Mewcat assistant into sessions; retain native MCP configuration management and the prohibition on automatic conversion between providers
-- Follow-up decision: [0174](0174-mew-commit-skill-and-automatic-commits.md) — Add a Mew-owned commit skill; retain management of runtime-native sources
-- Decision maker: Agent implementation based on user requirements
 
 ## Background
 
@@ -39,3 +40,9 @@ Preserving provider-specific fields and having the CLI and Mew use the same file
 ## Results
 
 Keep currently supported locations, formats, limitations, and APIs in [Mew skills and MCP configuration](../../../../docs/configuration/agent-harness.md). Do not launch a separate MCP process or restart existing sessions for configuration management.
+
+## Decision notes
+
+- Follow-up decision: [0184](0184-mewcat-assistant-session-mcp.md) — Automatically inject a built-in MCP dedicated to the Mewcat assistant into sessions; retain native MCP configuration management and the prohibition on automatic conversion between providers
+- Follow-up decision: [0174](0174-mew-commit-skill-and-automatic-commits.md) — Add a Mew-owned commit skill; retain management of runtime-native sources
+- Roles: Agent implementation based on user requirements

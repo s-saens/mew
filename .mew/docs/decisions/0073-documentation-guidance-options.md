@@ -3,9 +3,8 @@ title: "Configure Documentation and Recordkeeping Instructions per Account"
 description: "Decision to separate default instructions from delegation to project instructions for document updates, ADRs, work records, writing, descriptions, links, and checks, and to migrate existing fixed wording without destructive changes."
 created: "2026-10-26"
 updated: "2026-10-26"
+status: adopted
 ---
-
-Status: Adopted
 
 ## Background
 

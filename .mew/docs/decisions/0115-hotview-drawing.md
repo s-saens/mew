@@ -3,11 +3,12 @@ title: "Host-injected Hotview drawing and document-scoped image insertion"
 description: "Accepts a host-injected drawing popup for Hotview /paint and /그림, with mapped insertion positions and document uploads independent of agent history permissions. Extends the existing SVG drawing engine with transparent export, freehand paths, and optional object snapping without a new object type or format version."
 created: "2026-11-02"
 updated: "2026-11-02"
+status: accepted
+extends:
+  - 0008-agent-vector-drawing.md
 ---
 
 # Host-injected Hotview drawing and document-scoped image insertion
-
-Status: Accepted. Extends [ADR 0008](0008-agent-vector-drawing.md); the existing agent SVG-history workflow remains in place.
 
 ## Context
 
@@ -29,3 +30,7 @@ Importing app drawing code into the package would reverse the existing dependenc
 Document drawings become ordinary images and cannot reopen their original editable source from the document. Agent drawings retain SVG history. Hosts that do not inject the renderer and read-only documents do not expose drawing commands. Late uploads can leave an unused attachment, but cannot modify a different document. Freehand has no pressure-sensitive width. Geometry caches rely on immutable point arrays; changing path nodes must replace the array.
 
 Current behavior belongs to the [Hotview](../features/document-code-media-editing/markdown-hotview-source-and-properties.md#drawing-insertion), [drawing board](../features/terminals-agents-automation/agent-drawing-editor.md), and [package](../development/packages.md) contracts. [Local verification](../work/hotview-drawing-tools.md) records checks and limitations.
+
+## Decision notes
+
+Extends [ADR 0008](0008-agent-vector-drawing.md); the existing agent SVG-history workflow remains in place.

@@ -3,9 +3,8 @@ title: "0125 — Allow input autofocus after keyboard use on touch devices"
 description: "Extends the shared autofocus policy to observed keyboard use on mobile and touch devices, retaining touch-only suppression. Records capture ordering, window-local lifetime, alternatives, and hardware-detection limitations."
 created: "2026-11-03"
 updated: "2026-11-03"
+status: accepted
 ---
-
-Status: Accepted
 
 ## Context
 

@@ -3,11 +3,10 @@ title: "Explicit Files folder expansion"
 description: "Replaces plain-click folder expansion from ADR 0107 with double-click or icon-click expansion in the project Files tree, including subprojects and the linked Documents folder."
 created: "2026-11-02"
 updated: "2026-11-02"
+status: accepted
+partiallySupersedes:
+  - 0107-explorer-selection-and-opening.md
 ---
-
-## Status
-
-Accepted. Supersedes only the plain-click Files folder expansion rule in [ADR 0107](0107-explorer-selection-and-opening.md).
 
 ## Context
 
@@ -24,3 +23,7 @@ Keeping whole-row single-click expansion would continue changing the hierarchy d
 ## Consequences
 
 Selecting a Files folder no longer expands or collapses children. Keyboard Enter, lazy loading, persistence, menus, drag gestures, and permissions retain their existing contracts. The [feature contract](../features/projects-files-search/file-folder-exploration-and-operations.md#selection-opening-and-context-menus) owns the current behavior; the [work record](../work/explorer-selection.md#explicit-files-folder-expansion-2026-11-02) records verification.
+
+## Decision notes
+
+Supersedes only the plain-click Files folder expansion rule in [ADR 0107](0107-explorer-selection-and-opening.md).

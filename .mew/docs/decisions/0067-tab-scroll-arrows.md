@@ -3,11 +3,8 @@ title: "Shared Scroll Arrows for Horizontal Tab Bars"
 description: "Adopt a shared TabScrollArea that overlays chevron buttons only in directions with remaining scroll space in all horizontal tab bars, scrolls at a constant speed while held, and maps ordinary wheel input to horizontal scrolling."
 created: "2026-10-26"
 updated: "2026-10-26"
+status: adopted
 ---
-
-## Status
-
-Adopted.
 
 ## Background
 

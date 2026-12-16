@@ -4,15 +4,14 @@ description: "Migrated decision record: make mew a self-contained repo ready for
 title: "0023 — Make mew a self-contained repo ready for public release: native installation by default, Docker secondary"
 created: 2026-07-30
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0111-mew-native-deployment-and-supervisor.md
+  - 0120-mew-project-local-assets-replace-r2.md
+  - ../../decisions/0053-source-available-license.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-07-30
-- Status: Adopted
-- Follow-up decision: [0111](0111-mew-native-deployment-and-supervisor.md) — Docker app deployment support
-- Follow-up decision: [0120](0120-mew-project-local-assets-replace-r2.md) — R2 asset storage and installation configuration
-- Decision maker: Song Sanghoon (directive)
-
-- Follow-up decision: [0053](../../decisions/0053-source-available-license.md) — Replace only the choice to make new releases of Mew itself under MIT with source-available terms. Existing MIT grants, third-party rights, and the remaining decisions stay in effect
 
 ## Background
 
@@ -72,3 +71,10 @@ Option 3. Make the single mew repo self-contained and ready for public release. 
   when the first report arrives, we will move them to a per-project opt-in.
 - Remaining before release: the repo has substantial uncommitted work, so the commits need organizing. Confirmed that `.env` and `.data` had never been
   committed in the history (all 41 commits checked).
+
+## Decision notes
+
+- Follow-up decision: [0111](0111-mew-native-deployment-and-supervisor.md) — Docker app deployment support
+- Follow-up decision: [0120](0120-mew-project-local-assets-replace-r2.md) — R2 asset storage and installation configuration
+- Roles: Song Sanghoon (directive)
+- Follow-up decision: [0053](../../decisions/0053-source-available-license.md) — Replace only the choice to make new releases of Mew itself under MIT with source-available terms. Existing MIT grants, third-party rights, and the remaining decisions stay in effect

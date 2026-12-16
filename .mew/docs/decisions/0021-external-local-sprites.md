@@ -3,11 +3,12 @@ title: "0021 — Separate the Local Sprite Generator into an External Project"
 description: "Decision to exclude generation code, installation, and models from Mew distributions and move them to the independent local-sprites project. Integrate only through a general-purpose MCP connection and optional Mewpet skin output, reusing existing external model data."
 created: 2026-10-19
 updated: 2026-10-19
+status: adopted
+partiallySupersedes:
+  - 0017-local-sprite-generation.md
 ---
 
 # 0021 — Separate the Local Sprite Generator into an External Project
-
-Status: Adopted. Supersedes the source, installation, and deployment boundaries in [Decision 0017](0017-local-sprite-generation.md).
 
 ## Background
 
@@ -23,3 +24,7 @@ The generator is a personal local tool to reuse across multiple MCP clients and 
 ## Rationale and Impact
 
 Separate the lifetimes, dependencies, and distributions of Mew and the generator, and reuse the same models and tools in other clients. Mew's runtime, build, deployment, and renderer contracts remain unchanged, and users install the generator only in environments that need it. [External MCP Guide](../../../docs/configuration/local-sprites.md) owns the current connection instructions.
+
+## Decision notes
+
+Supersedes the source, installation, and deployment boundaries in [Decision 0017](0017-local-sprite-generation.md).

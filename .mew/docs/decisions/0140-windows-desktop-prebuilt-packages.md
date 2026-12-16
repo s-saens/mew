@@ -3,11 +3,12 @@ title: "Ship verified Windows remote desktop packages"
 description: "Supersedes ADR 0138 with prebuilt Windows helper packages, exact shared-source identities, verified replacement, and a separate protected build/release pipeline. End-user setup installs no development toolchain; initial validation packages are published, while complete clean-Windows acceptance remains pending."
 created: "2026-11-05"
 updated: "2026-11-07"
+status: accepted
+supersedes:
+  - 0138-windows-desktop-build-prerequisites.md
+partiallySupersedes:
+  - 0059-remote-desktop-rust-engine.md
 ---
-
-## Status
-
-Accepted. Supersedes [ADR 0138](0138-windows-desktop-build-prerequisites.md) and the Windows end-user build requirement in [ADR 0059](0059-remote-desktop-rust-engine.md). The runtime capture, input, authorization, and transport design is unchanged. The initial x64/ARM64 builds and validation prerelease publication are complete. Full clean-host and real connection acceptance remain open; see the [verification record](../work/remote-desktop-windows-setup.md#november-7-initial-validation-prerelease).
 
 ## Context
 
@@ -39,3 +40,7 @@ Windows setup requires no development tools or separate desktop app installer. P
 Every shared helper-source change needs a matching Windows package before that revision can finish Windows setup. Maintainers own x64/ARM64 build verification, source/notices preservation, protected publication, and clean-host acceptance. Content hashes and checksums detect mismatches and corruption; package provenance still depends on the trusted official release pipeline. Mac/Linux retain their source-build installers until a separate decision changes them.
 
 No Windows package build, publication, deployment, or clean-host connection is claimed by local fixture tests. Actual verification and outstanding gates belong in the [work record](../work/remote-desktop-windows-setup.md).
+
+## Decision notes
+
+Supersedes [ADR 0138](0138-windows-desktop-build-prerequisites.md) and the Windows end-user build requirement in [ADR 0059](0059-remote-desktop-rust-engine.md). The runtime capture, input, authorization, and transport design is unchanged. The initial x64/ARM64 builds and validation prerelease publication are complete. Full clean-host and real connection acceptance remain open; see the [verification record](../work/remote-desktop-windows-setup.md#november-7-initial-validation-prerelease).

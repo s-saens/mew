@@ -4,12 +4,13 @@ description: "Migrated decision record: Connect Antigravity through Google's off
 title: "0143 — Connect Antigravity through Google's official ACP server"
 created: 2026-09-15
 updated: 2026-09-15
+status: adopted
+partiallySupersedes:
+  - 0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-09-15
-- Status: Adopted
-- Partially supersedes: [0117](0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md) — Antigravity's terminal-only surface and ACP prohibition; retain the prohibition on re-adding Gemini
-- Decision makers: User (requested Antigravity ACP implementation), Codex (implementation)
 
 ## Background
 
@@ -32,3 +33,8 @@ Google distributes an official Antigravity server in the ACP Registry and provid
 - [Google Terms of Service](https://antigravity.google/terms)
 
 Adopt the official ACP client connection. This decision does not permit unofficial OAuth extraction or internal API proxies, nor does it finalize the entire execution and billing contract for a managed cloud serving the general public.
+
+## Decision notes
+
+- Partially supersedes: [0117](0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md) — Antigravity's terminal-only surface and ACP prohibition; retain the prohibition on re-adding Gemini
+- Roles: User (requested Antigravity ACP implementation), Codex (implementation)

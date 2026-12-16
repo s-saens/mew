@@ -4,12 +4,13 @@ description: "Migrated decision record: Release the previous writer at the Codex
 title: "0140 — Release the previous writer at the Codex /clear boundary"
 created: 2026-09-14
 updated: 2026-09-14
+status: adopted
+partiallySupersedes:
+  - 0122-mew-codex-history-load-restarts-writer.md
+  - 0103-mew-queued-clear-session-boundary.md
+decisionMakers:
+  - Codex
 ---
-
-- Date: 2026-09-14
-- Status: Adopted
-- Partially supersedes: [0122](0122-mew-codex-history-load-restarts-writer.md) · [0103](0103-mew-queued-clear-session-boundary.md) — adapter process reuse for Codex `/clear`
-- Decision maker: Codex (user instructed fixing the unreleased lock issue)
 
 ## Background
 
@@ -30,3 +31,8 @@ If the new connection or conversation creation fails, preserve the existing tran
 ## Rationale
 
 Process termination is a reliable boundary for releasing the writer. Unsubscribe in the [official app-server documentation](https://learn.chatgpt.com/docs/app-server#unsubscribe-from-a-loaded-thread) includes an idle grace period after unsubscribing, so do not use it to guarantee immediate reconnection.
+
+## Decision notes
+
+- Partially supersedes: [0122](0122-mew-codex-history-load-restarts-writer.md) · [0103](0103-mew-queued-clear-session-boundary.md) — adapter process reuse for Codex `/clear`
+- Roles: Codex (user instructed fixing the unreleased lock issue)

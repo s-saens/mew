@@ -2,7 +2,7 @@
 title: "0180: Add a curl bootstrap alongside npm and source installation"
 description: "Accepts a versioned shell bootstrap with private pinned Node and a standalone CLI bundle. Extends the unattended installer to existing WSL distributions using Windows login tasks while retaining npm and source setup. ADR 0190 revises the release matrix."
 status: accepted
-date: "2026-11-17"
+created: "2026-11-17"
 ---
 
 # 0180: Add a curl bootstrap alongside npm and source installation

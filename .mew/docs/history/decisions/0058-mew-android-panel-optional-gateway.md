@@ -5,14 +5,14 @@ title: "0058 — The mew Android window is an optional gateway"
 legacy_description: "Do not bundle the Android Emulator in the distribution; add only status checks and a loopback gateway display to Mew."
 created: 2026-08-20
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0067-mew-android-guided-tmux-actions.md
+related:
+  - 0057-mew-localhost-browser-panel.md
 ---
 
 # 0058 — The mew Android window is an optional gateway
-
-- Status: Adopted
-- Subsequent decision: [0067](0067-mew-android-guided-tmux-actions.md) — execute fixed guided commands clicked by the user; exclusion from the distribution and the prohibition on automatic execution remain
-- Scope: mew
-- Related: [0057 — The mew browser window opens through a loopback proxy restricted to managers and owners](0057-mew-localhost-browser-panel.md)
 
 ## Context
 
@@ -44,3 +44,9 @@ costs only when the user starts a separate session.
 
 The initial implementation uses manual gateway URL entry. Adding an emulator supervisor later requires a separate ADR. Even then, the supervisor must remain
 an opt-in execution path separate from mew itself.
+
+## Decision notes
+
+- Subsequent decision: [0067](0067-mew-android-guided-tmux-actions.md) — execute fixed guided commands clicked by the user; exclusion from the distribution and the prohibition on automatic execution remain
+- Scope: mew
+- Related: [0057 — The mew browser window opens through a loopback proxy restricted to managers and owners](0057-mew-localhost-browser-panel.md)

@@ -4,12 +4,13 @@ description: "Migrated decision record: GitHub login in the Git panel shares off
 title: "0172 — GitHub login in the Git panel shares official CLI credentials"
 created: 2026-09-23
 updated: 2026-09-23
+status: adopted
+followedBy:
+  - 0179-mew-account-git-connections.md
+decisionMakers:
+  - Song Sanghun
+  - Codex
 ---
-
-- Date: 2026-09-23
-- Status: Adopted
-- Follow-up decision: [0179](0179-mew-account-git-connections.md) — per-account OAuth, token storage, authorship, and remote execution; replaces existing OS-shared authentication
-- Decision makers: Song Sanghun (requested GitHub login in the Git panel), Codex (implementation)
 
 ## Background and options
 
@@ -29,3 +30,8 @@ The Git panel currently has no authentication entry point, so users must connect
 In the current architecture, where Git operations run under the server OS account, storing only Mew-specific tokens would cause authentication state to differ from the terminal, clone operations, and other uses. Integrate the official CLI to handle authentication and storage, and show users when the CLI is not installed or the internal browser is restricted.
 
 Detailed usage, APIs, and validation scope are documented in [Mew GitHub Login](../../../../docs/guides/projects.md#github-login). Official references are [gh auth login](https://cli.github.com/manual/gh_auth_login) and [gh auth setup-git](https://cli.github.com/manual/gh_auth_setup-git).
+
+## Decision notes
+
+- Follow-up decision: [0179](0179-mew-account-git-connections.md) — per-account OAuth, token storage, authorship, and remote execution; replaces existing OS-shared authentication
+- Roles: Song Sanghun (requested GitHub login in the Git panel), Codex (implementation)

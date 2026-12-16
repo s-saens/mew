@@ -4,12 +4,12 @@ description: "Migrated decision record: Agent sets: Bundle an agent, model, and 
 title: "0052 — Agent sets: Bundle an agent, model, and role, and let the router distribute work"
 created: "2026-08-12"
 updated: 2026-09-11
+status: superseded
+supersededBy:
+  - 0095-mew-agent-sets-as-tab-presets.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-12
-- Status: Superseded by: 0095
-- Supersession confirmed: 2026-09-11 — [0095](0095-mew-agent-sets-as-tab-presets.md). The separate router, queue, and window were removed, and runtime, model, and role definitions are also covered by the subsequent preset decision.
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -50,3 +50,8 @@ Sets are ultimately agents that use Bash too. Both WS and REST use the same gate
 - The extra router run delays the first response (one decision turn). When in a hurry, bypass it with `@이름`
 - Task history exists only in memory (50 entries per set). If persistence becomes necessary, `<DATA_DIR>/agent-sets/<id>.jsonl` is the next step
 - To revert, delete the window (`AgentSetPanel`) and the 3 server files (`agentSets.ts` · `agentSetRunner.ts` · `agentSetWs.ts`). The agent window was not touched — only `AgentSession` and the runtime registry are shared
+
+## Decision notes
+
+- Supersession confirmed: 2026-09-11 — [0095](0095-mew-agent-sets-as-tab-presets.md). The separate router, queue, and window were removed, and runtime, model, and role definitions are also covered by the subsequent preset decision.
+- Roles: Song Sanghoon (directive)

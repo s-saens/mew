@@ -4,13 +4,13 @@ description: "Migrated decision record: the mew server file explorer is a tool w
 title: "0080 — the mew server file explorer is a tool with shell permissions, separate from projects"
 created: 2026-08-25
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0150-mew-account-feature-and-file-permissions.md
+  - 0081-mew-root-project-tabs-and-git-subprojects.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-25
-- Status: Adopted
-- Follow-up decision: [0150](0150-mew-account-feature-and-file-permissions.md) — replace fixed role gates with per-account feature permissions
-- Follow-up decision: [0081](0081-mew-root-project-tabs-and-git-subprojects.md) — behavior that switched to the parent workspace when opening as a project
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -58,3 +58,9 @@ from blocking the HTTP event loop and the popup's initial display.
 - The server file explorer is not a sandbox. If a manager or owner account is compromised, the scope of damage is the same as with shell access.
 - If external files require git commits or collaboration, their folder must be opened as a project or workspace.
 - Names that cannot be opened as projects (hidden folders, the special `docs` name, etc.) are rejected under existing project naming rules.
+
+## Decision notes
+
+- Follow-up decision: [0150](0150-mew-account-feature-and-file-permissions.md) — replace fixed role gates with per-account feature permissions
+- Follow-up decision: [0081](0081-mew-root-project-tabs-and-git-subprojects.md) — behavior that switched to the parent workspace when opening as a project
+- Roles: Song Sanghoon (directive)

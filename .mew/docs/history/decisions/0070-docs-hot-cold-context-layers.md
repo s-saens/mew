@@ -4,11 +4,10 @@ description: "Migrated decision record: Separate current routing documents from 
 title: "0070 — Separate current routing documents from history source texts"
 created: 2026-08-21
 updated: 2026-08-21
+status: adopted
+decisionMakers:
+  - User
 ---
-
-- Date: 2026-08-21
-- Status: Adopted
-- Decision maker: User (draft: Codex)
 
 ## Background
 
@@ -46,3 +45,7 @@ Adopt option 3 and add option 4 only as a supplementary search layer on top of i
 
 - Register new or moved documents in the nearest child MOC, rather than the root.
 - Default RAG searches prioritize current/reference and include history/raw only when explicitly requested.
+
+## Decision notes
+
+- Roles: User (draft: Codex)

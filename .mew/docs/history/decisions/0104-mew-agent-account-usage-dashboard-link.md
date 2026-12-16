@@ -4,13 +4,16 @@ description: "Migrated decision record: Codex account usage opens the official d
 title: "0104 — Codex account usage opens the official dashboard directly"
 created: 2026-09-01
 updated: 2026-09-11
+status: superseded
+supersededBy:
+  - 0130-mew-agent-account-entitlement.md
+supersedes:
+  - 0098-mew-agent-account-usage-cli-bridge.md
+  - 0100-mew-agent-account-usage-summary.md
+decisionMakers:
+  - Song Sanghun
+  - Codex
 ---
-
-- Date: 2026-09-01
-- Status: Superseded by: 0130
-- Supersession confirmed: 2026-09-11 — [0130](0130-mew-agent-account-entitlement.md). The prohibition on account queries and exclusive use of an external dashboard were replaced with official CLI queries and an internal subscription page.
-- Supersedes: [0098](0098-mew-agent-account-usage-cli-bridge.md)·[0100](0100-mew-agent-account-usage-summary.md) — the scope of CLI account usage queries, summaries, and raw output display in the Info popup
-- Decision makers: Song Sanghun (direction), Codex (implementation)
 
 ## Background
 
@@ -25,3 +28,9 @@ Account usage queries in the Info popup ran slash commands from the Codex or Cla
 ## Results
 
 Responsibility for displaying, authenticating, and refreshing account limits and billing information remains with the provider dashboard, and queries from the Info popup do not change local agent sessions or CLI state.
+
+## Decision notes
+
+- Supersession confirmed: 2026-09-11 — [0130](0130-mew-agent-account-entitlement.md). The prohibition on account queries and exclusive use of an external dashboard were replaced with official CLI queries and an internal subscription page.
+- Supersedes: [0098](0098-mew-agent-account-usage-cli-bridge.md)·[0100](0100-mew-agent-account-usage-summary.md) — the scope of CLI account usage queries, summaries, and raw output display in the Info popup
+- Roles: Song Sanghun (direction), Codex (implementation)

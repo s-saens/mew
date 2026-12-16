@@ -3,11 +3,12 @@ title: "Immediate Mewlink Approval and Linking Your Own Email Account"
 description: "Decision allowing administrators to approve Mewlink access immediately and existing email users to link their own accounts using a verified Mewlink identity from the same connection and a password login. Distinguishes revocation of pre-linking sessions from the scope of account data preservation; deletion of merged former accounts follows subsequent decision 0041."
 created: 2026-10-16
 updated: 2026-10-22
+status: approved
+partiallySupersededBy:
+  - 0041-mewlink-merged-account-removal.md
 ---
 
 # Immediate Mewlink Approval and Linking Your Own Account
-
-Status: Approved. The scope that preserved former accounts is superseded by [0041 — Deleting Merged Former Accounts](0041-mewlink-merged-account-removal.md).
 
 ## Background
 
@@ -26,3 +27,7 @@ The previous approval screen required administrators to choose between creating 
 Administrators manage external users' access and roles, while users prove ownership of both login methods to link them to their own accounts. Identity is not inferred from matching email strings or the person who registered the device. Linking your own account uses the email account's existing permissions and does not itself increase permissions.
 
 This decision expands the administrator-centered linking UI and owner-only linking scope of the [previous approved identity decision](../history/decisions/0208-mewlink-approved-login-identities.md). The principles of central identity verification, local permissions, and external session binding remain in place. [Remote Access](../development/remote-access.md#approved-mewlink-account-login) owns the implementation contract, and [Account Settings](../../../docs/configuration/accounts.md#linking-mewlink-to-an-existing-email-account) owns the usage sequence. Applying this requires a local update by the user and a Mewlink central deployment that allows the new API routes.
+
+## Decision notes
+
+The scope that preserved former accounts is superseded by [0041 — Deleting Merged Former Accounts](0041-mewlink-merged-account-removal.md).

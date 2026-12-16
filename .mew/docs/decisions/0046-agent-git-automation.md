@@ -3,15 +3,12 @@ title: "User-Selected Scope of Agent Git Automation"
 description: "Historical decision introducing account-selected Git automation. ADR 0156 supersedes this automation and its implicit permissions while preserving ordinary commit preferences and existing work."
 created: "2026-10-22"
 updated: "2026-11-07"
+status: adopted
+partiallySupersededBy:
+  - 0156-single-main-agent-workflow.md
+extends:
+  - 0045-agent-branch-guidance.md
 ---
-
-## Status
-
-The configurable agent branch strategy, automation, and generated worktree guidance are superseded by [ADR 0156](0156-single-main-agent-workflow.md). Existing worktree navigation, path handling, and traversal exclusions remain supported.
-
-Adopted. Extends the manual branch and merge preferences in [Decision 0045](0045-agent-branch-guidance.md) with optional automation.
-
-The default location for new worktrees and the current guidance format follow [Follow-up Decision 0054](0054-internal-worktrees.md). The v2 storage description below reflects the format at the time of this decision.
 
 ## Background
 
@@ -32,3 +29,11 @@ Automatic mode with cleanup enabled also delegates cleanup of local branches and
 ## Rationale and Impact
 
 By default, delegate completion of local work to reduce the burden of Git decisions, while making remote publication a separate choice. Do not overwrite a scope the user has already explicitly selected with the default. This feature configures instructions and permission scope passed to AI; it is not a background service that runs Git commands on the user's behalf or a server-enforced blocking mechanism.
+
+## Decision notes
+
+The configurable agent branch strategy, automation, and generated worktree guidance are superseded by [ADR 0156](0156-single-main-agent-workflow.md). Existing worktree navigation, path handling, and traversal exclusions remain supported.
+
+Extends the manual branch and merge preferences in [Decision 0045](0045-agent-branch-guidance.md) with optional automation.
+
+The default location for new worktrees and the current guidance format follow [Follow-up Decision 0054](0054-internal-worktrees.md). The v2 storage description above reflects the format at the time of this decision.

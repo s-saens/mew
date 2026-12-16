@@ -3,10 +3,10 @@ title: "0133 — Synchronize account tabs in real time"
 description: "Shares editor, agent, and terminal tab lists and selection across an account's devices while preserving device-local panel geometry. Supersedes the document-tab portion of historical ADR 0197."
 created: "2026-11-04"
 updated: "2026-11-04"
+status: accepted
+partiallySupersedes:
+  - ../history/decisions/0197-mew-device-local-workspace-layout.md
 ---
-
-- Status: Accepted
-- Partially supersedes: [ADR 0197](../history/decisions/0197-mew-device-local-workspace-layout.md), document-tab ownership and restoration priority only.
 
 ## Context
 
@@ -25,3 +25,7 @@ Keeping local tabs with account fallback would retain the reported behavior. Bro
 ## Consequences
 
 Opening, selecting, reordering, and closing tabs affects the account's other connected devices. Closing an execution tab retains existing session termination semantics. Local drafts and files are not copied through tab metadata. A failed local document save can delay a remote close. Existing clients without the new synchronization path retain their prior behavior until refreshed. Current API, migration, and failure details belong to the [account tab contract](../development/account-tabs.md).
+
+## Decision notes
+
+- Partially supersedes: [ADR 0197](../history/decisions/0197-mew-device-local-workspace-layout.md), document-tab ownership and restoration priority only.

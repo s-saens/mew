@@ -4,14 +4,16 @@ description: "Migrated decision record: Switch remote desktop to Mew server tran
 title: "0139 — Switch remote desktop to Mew server transport without external services"
 created: 2026-09-14
 updated: 2026-09-15
+status: adopted
+followedBy:
+  - 0185-mew-desktop-resident-direct-host.md
+  - 0144-mew-desktop-local-cursor.md
+decisionMakers:
+  - User
+  - Codex
+partiallySupersedes:
+  - 0136-mew-native-remote-desktop-webrtc.md
 ---
-
-- Date: 2026-09-14
-- Status: Adopted
-- Follow-up decision: [0185](0185-mew-desktop-resident-direct-host.md) — direct transport without relaying, STUN, and Windows hardware H.264
-- Follow-up decision: [0144](0144-mew-desktop-local-cursor.md) — cursor separation, video idle liveness checks, and ACK adaptation; retain VP8 and deployment boundaries
-- Decision makers: User (required direct implementation and deployment without external services), Codex (design)
-- Partially supersedes: [0136](0136-mew-native-remote-desktop-webrtc.md) — the prohibition on video WebSockets and dependence on TURN for external networks; retain screen, permission, input, and lifetime boundaries
 
 ## Decision
 
@@ -29,3 +31,10 @@ Even when Mew is externally accessible, WebRTC's separate UDP path may be blocke
 
 Official references: [WebCodecs](https://www.w3.org/TR/webcodecs/), [VP8 license](https://www.webmproject.org/license/software/), [additional patent grant](https://www.webmproject.org/license/additional/). Implementation and verification
 belong in the [work plan](../../work/remote-desktop-server-transport.md) and [development contract](../../development/remote-desktop.md).
+
+## Decision notes
+
+- Follow-up decision: [0185](0185-mew-desktop-resident-direct-host.md) — direct transport without relaying, STUN, and Windows hardware H.264
+- Follow-up decision: [0144](0144-mew-desktop-local-cursor.md) — cursor separation, video idle liveness checks, and ACK adaptation; retain VP8 and deployment boundaries
+- Roles: User (required direct implementation and deployment without external services), Codex (design)
+- Partially supersedes: [0136](0136-mew-native-remote-desktop-webrtc.md) — the prohibition on video WebSockets and dependence on TURN for external networks; retain screen, permission, input, and lifetime boundaries

@@ -3,11 +3,8 @@ title: "Start a new Git history for the integrated source"
 description: "Keep the existing GitHub repository and start the integrated source with a parentless initial commit. Define the scope of the external Git backup, preservation of uncommitted changes, an explicit lease for remote main, and preservation of existing data and other refs."
 created: "2026-10-23"
 updated: "2026-10-23"
+status: accepted
 ---
-
-## Status
-
-Accepted. The user explicitly requested backing up the existing `.git` externally and replacing the `main` history in the same GitHub repository.
 
 ## Background and decision
 
@@ -20,3 +17,7 @@ Update only the relevant ref using `--force-with-lease` with the SHA of remote `
 ## Impact
 
 The new `main` history starts with the initial commit. Past commits and Git metadata remain in the external backup, and historical decision and research documents in the source remain preserved. Clones using the previous history must be cloned again. This operation does not completely delete historical data from GitHub internal references and caches or external clones.
+
+## Decision notes
+
+The user explicitly requested backing up the existing `.git` externally and replacing the `main` history in the same GitHub repository.

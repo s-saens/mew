@@ -4,11 +4,12 @@ description: "Migrated decision record: Git AI Commit generates drafts through d
 title: "0166 — Git AI Commit generates drafts through dedicated tmux and ACP tasks"
 created: 2026-09-22
 updated: 2026-09-22
+status: adopted
+followedBy:
+  - 0174-mew-commit-skill-and-automatic-commits.md
+decisionMakers:
+  - User
 ---
-
-- Status: Adopted
-- Subsequent decision: [0174](0174-mew-commit-skill-and-automatic-commits.md) — changed to actual split commits using a Mew skill; independent tasks, permissions, and reconnection remain
-- Decision maker: User (approved agent set selection and creation and dedicated task execution)
 
 ## Decision
 
@@ -23,3 +24,8 @@ updated: 2026-09-22
 tmux handles task lifetime and output, while ACP handles shared runtime and model selection and completion determination. Do not parse interactive TUI screens or separately implement runtime-specific CLI commands.
 
 Current operations and limitations are defined in [Git usage](../../../../docs/guides/projects.md#git-operations-panel).
+
+## Decision notes
+
+- Subsequent decision: [0174](0174-mew-commit-skill-and-automatic-commits.md) — changed to actual split commits using a Mew skill; independent tasks, permissions, and reconnection remain
+- Roles: User (approved agent set selection and creation and dedicated task execution)

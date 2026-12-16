@@ -3,11 +3,8 @@ title: "Reduce remote desktop queueing and select high-refresh virtual modes"
 description: "Adopts negotiated zero playout-delay hints, bounded delta-frame bursts, Windows Rust callback input, WGC/MFT wakeups and direct texture conversion, and protocol-v2 virtual modes. Partially supersedes ADR 0059 input placement and extends ADR 0024 without claiming measured hardware latency gains."
 created: "2026-11-04"
 updated: "2026-11-04"
+status: accepted
 ---
-
-## Status
-
-Accepted for implementation. Local regression checks and Windows GPU compilation are separate from driver compilation, signing, installation, and physical-device acceptance. The [work record](../work/remote-desktop-latency-and-virtual-modes.md) owns verification evidence.
 
 ## Context
 
@@ -36,3 +33,7 @@ The current MFT path already requests low latency, CBR, no B-frames, and a small
 Windows input policy now exists in Rust as well as the legacy JavaScript implementation. Keep the wire format and key map shared, and regression-test ordering, releases, identity, and injection failure. The helper manifest must include the new native headers and Rust modules.
 
 Updating the capture helper does not install a driver. Protocol v1 drivers must be replaced with a newly built, signed v2 package by the user. Higher refresh rates increase GPU and network demands; advertised modes and successful compilation do not prove actual high-refresh capture. Follow the [current architecture](../development/remote-desktop.md), [Rust contract](../development/remote-desktop-rust.md), and [virtual display contract](../development/remote-desktop-virtual-display.md).
+
+## Decision notes
+
+Accepted for implementation. Local regression checks and Windows GPU compilation are separate from driver compilation, signing, installation, and physical-device acceptance. The [work record](../work/remote-desktop-latency-and-virtual-modes.md) owns verification evidence.

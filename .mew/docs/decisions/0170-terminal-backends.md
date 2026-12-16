@@ -3,9 +3,11 @@ title: "0170 — Select terminal backends per tab"
 description: "Accepts per-tab terminal backend selection and on-demand herdr-core installation. ADR 0235 makes hc the default and limits tmux to existing sessions."
 created: "2026-11-12"
 updated: "2026-12-10"
+status: accepted
+partiallySupersededBy:
+  - 0235-herdr-core-and-command-history.md
 ---
 
-- Status: Accepted
 - [ADR 0235](0235-herdr-core-and-command-history.md) supersedes the default backend and new tmux-tab choices.
 
 ## Context

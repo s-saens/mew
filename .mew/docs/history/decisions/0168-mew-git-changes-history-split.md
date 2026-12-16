@@ -4,13 +4,15 @@ description: "Migrated decision record: Split changes and commit history in the 
 title: "0168 — Split changes and commit history in the default Git view"
 created: 2026-09-23
 updated: 2026-09-23
+status: adopted
+followedBy:
+  - 0170-mew-git-selected-files-and-composer.md
+partiallySupersedes:
+  - 0114-mew-git-workbench-popup.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-09-23
-- Status: Adopted
-- Follow-up decision: [0170](0170-mew-git-selected-files-and-composer.md) — Default composer area and committing selected files
-- Partially supersedes: [0114](0114-mew-git-workbench-popup.md) — default view showing the working tree as the first graph entry
-- Decision maker: User direction, Codex implementation
 
 ## Decision
 
@@ -21,3 +23,9 @@ Each commit row displays a small graph, title, relative time, short hash, and au
 ## Rationale
 
 This addresses a user request to directly compare current changes with past history and see more commits even in a narrow panel. The detailed contract is defined in [Git usage](../../../../docs/guides/projects.md#git-operations-panel).
+
+## Decision notes
+
+- Follow-up decision: [0170](0170-mew-git-selected-files-and-composer.md) — Default composer area and committing selected files
+- Partially supersedes: [0114](0114-mew-git-workbench-popup.md) — default view showing the working tree as the first graph entry
+- Roles: User direction, Codex implementation

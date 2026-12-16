@@ -3,11 +3,10 @@ title: "Separate search indexing for the workspace and public product site"
 description: "Apply noindex metadata and response headers to the host workspace while allowing robots to crawl it. The decision assigns canonical URLs, sitemaps, and AI citation settings for the public product introduction to a deployment with a verified primary URL and ownership."
 created: 2026-10-23
 updated: 2026-10-23
+status: approved
 ---
 
 # Workspace search indexing boundaries
-
-Status: Approved.
 
 ## Background
 

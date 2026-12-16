@@ -4,16 +4,18 @@ title: "0195 — Separate central account authentication from P2P transport for 
 description: "Preserves the original decisions on identity, direct transport, local authorization, and no TURN for account-based mew remote access. Subsequent ADR 0203 partially supersedes central UI deployment and runtime configuration."
 created: 2026-10-05
 updated: 2026-10-07
+status: adopted
+followedBy:
+  - 0203-mewlink-workers-p2p-ui.md
+  - 0207-mewlink-device-access-local-auth.md
+applicationStatus: "Connectivity and P2P UI implementation and local verification complete · Not deployed"
+partiallySupersedes:
+  - 0111-mew-native-deployment-and-supervisor.md
+  - 0112-mew-public-release-security-and-credential-boundaries.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-10-05
-- Status: Adopted
-- Subsequent decision: [0203](0203-mewlink-workers-p2p-ui.md) — Central UI deployment scope, Workers/D1/DO, and separate internal app origins. Preserve the original decision text below.
-- Subsequent decision: [0207](0207-mewlink-device-access-local-auth.md) — Central accounts handle registration and management only; device addresses authenticate with a local mew account after connecting without login.
-- Implementation status: Connectivity and P2P UI implementation and local verification complete · Not deployed
-- Partially supersedes: [0111](0111-mew-native-deployment-and-supervisor.md) — Design that adds an opt-in P2P path to a scope where HTTPS proxies and tunnels on separate hostnames were the only external access paths
-- Partially supersedes: [0112](0112-mew-public-release-security-and-credential-boundaries.md) — Scope where external access used only HTTPS proxies and tunnels; retain secure local defaults and provider credential boundaries
-- Decision makers: User (specified an architecture for access through account login alone and the domain), Codex (design documentation)
 
 ## Background
 
@@ -48,3 +50,11 @@ Account login is available without registering a connecting device. Separating s
 The technical references are the [WebRTC connection explanation](https://webrtc.org/getting-started/peer-connections), [DataChannel RFC 8831](https://www.rfc-editor.org/rfc/rfc8831.html), [WebRTC security RFC 8827](https://www.rfc-editor.org/rfc/rfc8827.html), and [OAuth security RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html).
 
 The canonical source for user flows, identity linking, transport, operational security, failure handling, and release validation is the [Account-based P2P remote access design](../../work/remote-access.md). Before implementation, existing project documents remain the canonical sources for current authentication, deployment, and remote desktop behavior.
+
+## Decision notes
+
+- Subsequent decision: [0203](0203-mewlink-workers-p2p-ui.md) — Central UI deployment scope, Workers/D1/DO, and separate internal app origins. Preserve the original decision text above.
+- Subsequent decision: [0207](0207-mewlink-device-access-local-auth.md) — Central accounts handle registration and management only; device addresses authenticate with a local mew account after connecting without login.
+- Partially supersedes: [0111](0111-mew-native-deployment-and-supervisor.md) — Design that adds an opt-in P2P path to a scope where HTTPS proxies and tunnels on separate hostnames were the only external access paths
+- Partially supersedes: [0112](0112-mew-public-release-security-and-credential-boundaries.md) — Scope where external access used only HTTPS proxies and tunnels; retain secure local defaults and provider credential boundaries
+- Roles: User (specified an architecture for access through account login alone and the domain), Codex (design documentation)

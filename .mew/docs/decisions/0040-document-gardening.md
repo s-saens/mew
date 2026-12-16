@@ -3,11 +3,12 @@ title: "Classification by Document Ownership and Separation of Current Documents
 description: "A documentation cleanup decision that separates ownership of security operations, personal settings, and server settings, separates work records from tasks, and distinguishes past experiments and research from current contracts. Placing the security canonical source at the docs root supersedes decision 0037."
 created: 2026-10-22
 updated: "2026-10-29"
+status: adopted
+extendedBy:
+  - 0087-documentation-role-boundaries.md
+supersedes:
+  - 0037-security-document-location.md
 ---
-
-## Status
-
-Adopted. [Follow-up Decision 0087](0087-documentation-role-boundaries.md) extends storage paths by role. Supersedes the security canonical source location in [Decision 0037](0037-security-document-location.md).
 
 ## Background
 
@@ -25,3 +26,7 @@ Moving security documents directly under `docs/` did not resolve the existing su
 Keep the existing folders and description-based navigation while providing one canonical source for each reader purpose. When moving or splitting documents, fix incoming relative links and anchors in use. Preserve task properties and the original text, figures, code, and unverified conditions of experiments and research; do not archive files based solely on age.
 
 This work does not establish new operational policies or features, and does not imply an app build, deployment, or application to the server. Cleanup principles and verification follow the [Documentation Rules](../README.md).
+
+## Decision notes
+
+[Follow-up Decision 0087](0087-documentation-role-boundaries.md) extends storage paths by role. Supersedes the security canonical source location in [Decision 0037](0037-security-document-location.md).

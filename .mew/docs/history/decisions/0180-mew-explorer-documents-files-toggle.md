@@ -4,13 +4,15 @@ description: "Migrated decision record: bottom Documents/Files toggle in the exp
 title: "0180 — Bottom Documents/Files toggle in the explorer"
 created: 2026-09-29
 updated: 2026-09-29
+status: adopted
+followedBy:
+  - 0190-mew-explorer-top-toggle-and-docs-entry.md
+partiallySupersedes:
+  - 0085-mew-explorer-root-and-subproject-sections.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-09-29
-- Status: Adopted
-- Subsequent decision: [0190](0190-mew-explorer-top-toggle-and-docs-entry.md) — Full-width top toggle and document folder entry point in the file view
-- Partially supersedes: [0085](0085-mew-explorer-root-and-subproject-sections.md) — Placing the expandable Documents item at the top alongside regular files
-- Decision makers: user (requested a floating Documents/Files toggle at the bottom), Codex (implementation)
 
 ## Decision
 
@@ -22,3 +24,9 @@ updated: 2026-09-29
 ## Rationale
 
 The two file areas are kept out of a single mixed list to clarify the navigation scope of the current task. Existing API scopes, permissions, and editor integration are preserved. Current usage is documented in the [project guide](../../../../docs/guides/projects.md#사이드바의-프로젝트--하위-프로젝트--documents).
+
+## Decision notes
+
+- Subsequent decision: [0190](0190-mew-explorer-top-toggle-and-docs-entry.md) — Full-width top toggle and document folder entry point in the file view
+- Partially supersedes: [0085](0085-mew-explorer-root-and-subproject-sections.md) — Placing the expandable Documents item at the top alongside regular files
+- Roles: user (requested a floating Documents/Files toggle at the bottom), Codex (implementation)

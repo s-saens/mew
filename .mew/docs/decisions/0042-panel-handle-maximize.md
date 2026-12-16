@@ -3,11 +3,8 @@ title: "Double-Clicking Panel Handles to Maximize and Tabs to Rename"
 description: "Records the decision to move double-click maximization from tabs to the shared panel drag handle, use double-clicking agent and terminal tabs to rename them, and retain existing keyboard and menu operations within the specified scope."
 created: "2026-10-22"
 updated: "2026-10-22"
+status: adopted
 ---
-
-## Status
-
-Adopted.
 
 ## Background
 

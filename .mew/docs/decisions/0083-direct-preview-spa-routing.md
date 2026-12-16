@@ -3,9 +3,8 @@ title: "SPA address reference transformation in direct previews"
 description: "Decision to adopt syntax- and scope-based reference transformation so ordinary SPAs read app paths instead of internal prefixes in direct /port-number previews. Preserves native Document and Location and sandbox boundaries, and explains support limitations and the separate-origin alternative."
 created: "2026-10-28"
 updated: "2026-10-28"
+status: adopted
 ---
-
-Status: Adopted
 
 ## Background
 

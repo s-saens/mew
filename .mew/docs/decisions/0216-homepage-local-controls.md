@@ -2,7 +2,7 @@
 title: "0216: Allow local homepage controls"
 description: "Allows an exact-path homepage script for a persistent theme switch and clipboard copy, while retaining static delivery and keeping account requests outside the homepage."
 status: accepted
-date: "2026-11-25"
+created: "2026-11-25"
 ---
 
 # Allow local homepage controls

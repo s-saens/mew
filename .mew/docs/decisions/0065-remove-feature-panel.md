@@ -3,11 +3,10 @@ title: "Remove the Feature Panel and Dedicated Execution Paths"
 description: "Decision to remove the unused feature panel, branch work ledger, feature document APIs, execution queue, and CLI while preserving existing Markdown and stored data."
 created: "2026-10-26"
 updated: "2026-10-26"
+status: accepted
+supersedes:
+  - 0049-branch-feature-previews.md
 ---
-
-## Status
-
-Accepted. Supersedes the feature panel and branch work ledger contracts in [0049](0049-branch-feature-previews.md).
 
 ## Background
 
@@ -28,3 +27,7 @@ Eliminate the maintenance cost of UI, server, and automatic execution paths for 
 Ran type, documentation, and lint checks and 55 unit checks for docking, mobile ordering, presets, and demo data. Verified tasks, mobile transitions, and feature dock removal in the actual App, Git and task themes, Mewpet work conversations, dock interactions, and port previews through isolated browser and server checks. Stopped the full test suite due to increased memory usage and ran related checks serially. The existing `release-runtime` source graph check and UI Korean literal check failed with the same errors in both this work and the latest `main`. No build or server application was performed.
 
 After separately fixing the missing translation key in the terminal accessible name in the latest `main`, the integrated state passed type, lint, and documentation checks and 63 related unit, demo data, agent context, and real-time subscription checks.
+
+## Decision notes
+
+Supersedes the feature panel and branch work ledger contracts in [0049](0049-branch-feature-previews.md).

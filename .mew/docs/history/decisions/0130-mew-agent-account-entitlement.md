@@ -4,12 +4,13 @@ description: "Migrated decision record: Separate agent login from subscriptions 
 title: "0130 — Separate agent login from subscriptions and usage limits"
 created: 2026-09-11
 updated: 2026-09-11
+status: adopted
+supersedes:
+  - 0104-mew-agent-account-usage-dashboard-link.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-09-11
-- Status: Adopted
-- Supersedes: [0104](0104-mew-agent-account-usage-dashboard-link.md) — Prohibiting account queries and showing only an external dashboard; the prohibition on direct credential access remains in this ADR
-- Decision makers: User (requirements), Codex (implementation)
 
 ## Background
 
@@ -34,3 +35,8 @@ Retrying authentication does not resolve insufficient usage allowance. The [offi
 plans](https://www.antigravity.google/docs/plans/) also specify free baseline limits. Login status, paid status, and whether requests can currently be made must be distinguished to avoid incorrectly requiring payment.
 
 Keep the implementation contract and per-provider query support scope in the code repository README, and screen criteria in the [operations document](../../specs/agent-panel.md).
+
+## Decision notes
+
+- Supersedes: [0104](0104-mew-agent-account-usage-dashboard-link.md) — Prohibiting account queries and showing only an external dashboard; the prohibition on direct credential access remains in this ADR
+- Roles: User (requirements), Codex (implementation)

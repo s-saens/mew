@@ -3,11 +3,15 @@ title: "0022 — Run Updates in Preserved Terminal Sessions"
 description: "Original decision to retain dedicated tmux update terminals and separate update work from browser and server lifetimes. ADR 0227 extends process review. ADR 0235 supersedes tmux and post-completion session retention."
 created: 2026-10-19
 updated: 2026-11-29
+status: accepted
+extendedBy:
+  - 0227-agent-update-process-review.md
+partiallySupersededBy:
+  - 0235-herdr-core-and-command-history.md
 ---
 
 # 0022 — Run Updates in Preserved Terminal Sessions
 
-Status: Accepted. [ADR 0227](0227-agent-update-process-review.md) extends the running-agent check in decision 4.
 
 [ADR 0235](0235-herdr-core-and-command-history.md) supersedes the tmux backend and post-completion session retention.
 
@@ -25,3 +29,7 @@ Running updates from the update screen makes step-by-step output difficult to in
 ## Rationale and Impact
 
 Apply the familiar run and output inspection behavior of command buttons to updates as well. Separating browser connections from job lifetimes allows users to inspect results and failure causes even after a server restart. [App Updates and Operational Entry Points](../features/appearance-accounts-operations/application-updates-and-operations.md) owns the specific current contract for session storage, rerunning, restoration, and refreshing.
+
+## Decision notes
+
+[ADR 0227](0227-agent-update-process-review.md) extends the running-agent check in decision 4.

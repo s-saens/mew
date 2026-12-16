@@ -4,13 +4,13 @@ description: "Migrated decision record: mew Home tab: a workspace-scoped screen 
 title: "0042 — mew Home tab: a workspace-scoped screen (widgets, to-dos, calendar) and runtime workspace switching"
 created: 2026-08-10
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0056-mew-user-owned-home-todos.md
+  - 0081-mew-root-project-tabs-and-git-subprojects.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-10
-- Status: Adopted
-- Subsequent decision: [0056](0056-mew-user-owned-home-todos.md) — To-do ledger based on file markers
-- Subsequent decision: [0081](0081-mew-root-project-tabs-and-git-subprojects.md) — Fixed Home tab and workspace switching entry point
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -82,3 +82,9 @@ is where the workspace itself is switched.
 - Each workspace gets its own `.mew/docs` (an empty folder if absent) — switching workspaces also switches docs. This directly
   follows ADR 0041's rule that "there is only one docs per workspace"
 - The old workspace's tab state (`mew:tabs:*`) remains in the browser, but it is harmless because tabs do not open if no project with that name exists
+
+## Decision notes
+
+- Subsequent decision: [0056](0056-mew-user-owned-home-todos.md) — To-do ledger based on file markers
+- Subsequent decision: [0081](0081-mew-root-project-tabs-and-git-subprojects.md) — Fixed Home tab and workspace switching entry point
+- Roles: Song Sanghoon (directive)

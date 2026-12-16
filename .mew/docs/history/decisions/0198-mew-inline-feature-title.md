@@ -4,13 +4,16 @@ description: "Migrated decision record: Inline feature title editing. Preserves 
 title: "0198 — Inline feature title editing"
 created: 2026-10-06
 updated: 2026-10-06
+status: adopted
+decisionMakers:
+  - User
+  - Codex
+partiallySupersedes:
+  - 0194-mew-readonly-feature-panel.md
+  - 0196-mew-file-backed-feature-tree.md
+followedBy:
+  - ../../decisions/0049-branch-feature-previews.md
 ---
-
-- Status: Adopted
-- Decision maker: User direction, Codex implementation
-- Partially supersedes: [0194](0194-mew-readonly-feature-panel.md) — Prohibition on title editing and no calls to mutation APIs
-- Partially supersedes: [0196](0196-mew-file-backed-feature-tree.md) — Open a document by clicking its title
-- Subsequent decision: [0049](../../decisions/0049-branch-feature-previews.md) — Display branch-specific work settings and previews instead of a document list
 
 ## Decision
 
@@ -19,3 +22,10 @@ updated: 2026-10-06
 - Read-only accounts cannot edit titles. Title changes do not create agent runs, and other removed detail and execution controls are not reintroduced.
 
 Detailed contract: [Feature-Driven Development](../../specs/feature-development.md).
+
+## Decision notes
+
+- Roles: User direction, Codex implementation
+- Partially supersedes: [0194](0194-mew-readonly-feature-panel.md) — Prohibition on title editing and no calls to mutation APIs
+- Partially supersedes: [0196](0196-mew-file-backed-feature-tree.md) — Open a document by clicking its title
+- Subsequent decision: [0049](../../decisions/0049-branch-feature-previews.md) — Display branch-specific work settings and previews instead of a document list

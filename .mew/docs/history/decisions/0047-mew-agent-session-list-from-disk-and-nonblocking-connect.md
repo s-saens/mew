@@ -4,12 +4,14 @@ description: "Migrated decision record: mew agent window: read session lists dir
 title: "0047 — mew agent window: read session lists directly from disk, and connect without waiting for agent startup"
 created: 2026-08-11
 updated: 2026-08-20
+status: adopted
+decisionMakers:
+  - Song Sanghun
+related:
+  - 0036-mew-agent-session-controls-and-usage.md
+  - 0034-mew-agent-panel-acp-reintroduction.md
+  - 0046-mew-agent-panel-tabs-one-session-per-tab.md
 ---
-
-- Date: 2026-08-11
-- Status: Adopted
-- Decision maker: Song Sanghun (instruction: "The agent window is too slow—use caching or async processing so at least subsequent connections are fast")
-- Related: Partially supersedes "Get the session list through ACP" in [ADR 0036](0036-mew-agent-session-controls-and-usage.md) §3. Supplements [ADR 0034](0034-mew-agent-panel-acp-reintroduction.md) and [ADR 0046](0046-mew-agent-panel-tabs-one-session-per-tab.md)
 
 ## Background
 
@@ -61,3 +63,8 @@ Option 3 + asynchronous connection handling.
 - Reversion condition: once the adapter changes `session/list` to read only file headers, delete `agentSessionList.ts` and return to `unstable_listSessions`. Until then, this shortcut remains.
 - Reconnecting while a session is alive was already fast (`sessionFor` returns the cached session). This decision fixes initial startup and cases with multiple tabs.
 - Because the list uses only the first 64 KB of each file, records whose first user message appears later show an empty title. This was not observed in actual files (0 out of 256).
+
+## Decision notes
+
+- Roles: Song Sanghun (instruction: "The agent window is too slow—use caching or async processing so at least subsequent connections are fast")
+- Related: Partially supersedes "Get the session list through ACP" in [ADR 0036](0036-mew-agent-session-controls-and-usage.md) §3. Supplements [ADR 0034](0034-mew-agent-panel-acp-reintroduction.md) and [ADR 0046](0046-mew-agent-panel-tabs-one-session-per-tab.md)

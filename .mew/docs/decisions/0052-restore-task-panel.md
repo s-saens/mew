@@ -3,9 +3,10 @@ title: "0052 — Restore the task panel alongside database Gantt"
 description: "Historical decision restoring the standalone task panel alongside editor database Gantt; superseded by ADR 0183, which removes the panel while preserving task files."
 created: 2026-10-23
 updated: 2026-10-23
+status: superseded
+supersededBy:
+  - 0183-remove-task-panel.md
 ---
-
-Status: Superseded by [ADR 0183](0183-remove-task-panel.md). The historical decision and rationale remain below.
 
 ## Background
 
@@ -22,3 +23,7 @@ The user requested bringing back the standalone task panel while retaining the G
 Users can continue managing existing tasks while also using Gantt shared with other views of the same document database. The existing contract for database Postgres and permission setup remains unchanged by the task panel restoration. For layouts already omitted from saved state during the removal period, do not guess their former placement; add the panel at the default position when opened.
 
 Current operations follow the [task usage guide](../../../docs/guides/projects.md#tasks) and [database guide](../../../docs/guides/database.md#switching-views); storage and input follow the [task contract](../development/task-list.md); shared layout and focus follow the [UI contract](../development/ui-contracts.md).
+
+## Decision notes
+
+Superseded by [ADR 0183](0183-remove-task-panel.md). The historical decision and rationale remain above.

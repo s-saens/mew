@@ -4,11 +4,10 @@ description: "Migrated decision record: Recurring to-dos reset daily and remain 
 title: "0075 — Recurring to-dos reset daily and remain visible at all times"
 created: 2026-08-24
 updated: 2026-08-24
+status: adopted
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-24
-- Status: Adopted
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -49,3 +48,7 @@ Recurring (`recurring`) to-dos **record the completion date and revert to open a
   on the next read.
 - `doneDate` is added to `TodoItem` in API responses (as an additional field, it does not break existing consumers).
 - A recurring item's `updatedAt` is updated on reset — because the value actually changes, not because a completion retention period has been introduced.
+
+## Decision notes
+
+- Roles: Song Sanghoon (directive)

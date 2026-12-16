@@ -4,12 +4,15 @@ title: "0201 — Windows portable management app and WSL execution layer"
 description: "Historical decision superseded by 0210. Defines the boundary in which a standalone Tauri management app in the mew repo handles Windows environment preparation, installation, and operation, while the actual mew server runs as a non-administrator user in a dedicated WSL 2 distribution."
 created: 2026-10-07
 updated: 2026-10-14
+status: superseded
+partiallySupersedes:
+  - 0111-mew-native-deployment-and-supervisor.md
+decisionMakers:
+  - User
+  - Codex
+supersededBy:
+  - 0210-mew-retire-mewnager.md
 ---
-
-- Date: 2026-10-07
-- Status: Superseded — Management app retired under [0210](0210-mew-retire-mewnager.md)
-- Partially supersedes: [0111](0111-mew-native-deployment-and-supervisor.md) — Add a Windows-only WSL management GUI entry point while retaining the Linux server execution boundary
-- Decision makers: User (requested implementation of a Windows GUI management app), Codex (implementation)
 
 ## Background
 
@@ -36,3 +39,10 @@ Windows needs an entry point for managing installation, status checks, and updat
 Manage installation scripts and the server together in the same repo to reduce version compatibility costs. Adding only a Windows-specific management layer improves installation UX while retaining the server's core execution contracts.
 
 The behavior and validation scope at the time are preserved in the [Management app feature history](../windows-manager-feature.md).
+
+## Decision notes
+
+Superseded — Management app retired under [0210](0210-mew-retire-mewnager.md)
+
+- Partially supersedes: [0111](0111-mew-native-deployment-and-supervisor.md) — Add a Windows-only WSL management GUI entry point while retaining the Linux server execution boundary
+- Roles: User (requested implementation of a Windows GUI management app), Codex (implementation)

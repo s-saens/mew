@@ -4,13 +4,14 @@ description: "Migrated decision record: Loading Codex history replaces the write
 title: "0122 — Loading Codex history replaces the writer"
 created: 2026-09-07
 updated: 2026-09-07
+status: adopted
+followedBy:
+  - 0140-mew-codex-clear-releases-writer.md
+partiallySupersedes:
+  - 0036-mew-agent-session-controls-and-usage.md
+decisionMakers:
+  - Codex
 ---
-
-- Date: 2026-09-07
-- Status: Adopted
-- Follow-up decision: [0140](0140-mew-codex-clear-releases-writer.md) — Also replaces the process for Codex `/clear`; history switching rules remain unchanged
-- Partially supersedes: [0036](0036-mew-agent-session-controls-and-usage.md) — Scope of Codex child process reuse for `session/load`
-- Decision maker: Codex (at the user's direction to investigate and fix the cause)
 
 ## Background
 
@@ -51,3 +52,9 @@ it while retaining the supervisor and browser tab is the narrowest solution.
 - The thread from before `/clear` can be reopened in the same tab.
 - Every Codex history switch incurs the time required for the ACP handshake and `session/load`.
 - This path is covered by a regression test that restores the previous thread after replacing the adapter process.
+
+## Decision notes
+
+- Follow-up decision: [0140](0140-mew-codex-clear-releases-writer.md) — Also replaces the process for Codex `/clear`; history switching rules remain unchanged
+- Partially supersedes: [0036](0036-mew-agent-session-controls-and-usage.md) — Scope of Codex child process reuse for `session/load`
+- Roles: Codex (at the user's direction to investigate and fix the cause)

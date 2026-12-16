@@ -4,11 +4,9 @@ description: "Superseded by ADR 0222. Records the former choice of user-selected
 created: "2026-11-11"
 updated: "2026-11-27"
 status: "superseded"
+supersededBy:
+  - 0222-remove-speech-recognition.md
 ---
-
-## Status
-
-Superseded by [ADR 0222](0222-remove-speech-recognition.md) on 2026-11-27. The [work record](../work/speech-input.md) owns actual implementation and verification status. This decision authorizes no deployment or application server lifecycle operation.
 
 ## Context
 
@@ -54,3 +52,7 @@ The first setup may require Python, network access, disk capacity, and a model d
 Privileged HTTP endpoints can access loopback/private services from the host. Local inference uses the server OS account. Initial role and terminal restrictions make this comparable to existing server-control features; document file rules alone do not sandbox it. Broader member access would require a separate policy decision.
 
 Streaming partial text, automatic model selection, performance comparisons, GPU provisioning, arbitrary installation recipes, and model redistribution remain outside this decision. The [configuration guide](../history/speech-input-configuration.md) preserves the former user instructions, and the work record separates fixture verification from real-device and real-engine acceptance.
+
+## Decision notes
+
+Superseded by [ADR 0222](0222-remove-speech-recognition.md) on 2026-11-27. The [work record](../work/speech-input.md) owns actual implementation and verification status. This decision authorizes no deployment or application server lifecycle operation.

@@ -3,11 +3,10 @@ title: "0013 — File Content Version Checks and Asynchronous Caching"
 description: "Decision to store file content in scoped IndexedDB and a per-root in-memory LRU, display cached content read-only first, and then check permissions and versions. Defines P2P-compatible JSON unchanged responses, draft and collaboration protection, and the scope of replacement for the existing localStorage content cache."
 created: 2026-10-17
 updated: 2026-10-17
+status: accepted
 ---
 
 # 0013 — File Content Version Checks and Asynchronous Caching
-
-Status: Accepted.
 
 ## Background
 

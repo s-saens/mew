@@ -4,6 +4,8 @@ description: "Unifies login and the internal Browser on BrowserDesktopPanel, the
 created: "2026-11-06"
 updated: "2026-12-01"
 status: superseded
+supersededBy:
+  - 0221-agent-sign-in-in-user-browser.md
 ---
 
 > **2026-12-01 update.** [ADR 0230](0230-project-app-tabs.md) records the current project-app tab and provider sign-in decisions. The following record describes the earlier decision.

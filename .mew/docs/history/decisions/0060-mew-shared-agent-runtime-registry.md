@@ -4,13 +4,13 @@ description: "Migrated decision record: the mew agent runtime is a registry shar
 title: "0060 — The mew agent runtime is a registry shared by windows, sets, and scheduled tasks"
 created: 2026-08-20
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md
+  - 0123-mew-codex-acp-uses-host-cli.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-20
-- Status: Adopted
-- Subsequent decision: [0117](0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md) — ACP-only surface and Gemini registration
-- Subsequent decision: [0123](0123-mew-codex-acp-uses-host-cli.md) — Codex adapter engine selection
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -56,3 +56,9 @@ ACP entry point or actual installation path differs, override it with `MEW_AGENT
 - Runtimes that do not speak ACP reveal themselves through handshake failures when run, even if they appear in the list. Hiding them would require running them on every check, so
   they are not hidden.
 - The “Project” field of a scheduled job becomes the runner's ACP `cwd`. If empty, it defaults to the workspace root.
+
+## Decision notes
+
+- Subsequent decision: [0117](0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md) — ACP-only surface and Gemini registration
+- Subsequent decision: [0123](0123-mew-codex-acp-uses-host-cli.md) — Codex adapter engine selection
+- Roles: Song Sanghoon (directive)

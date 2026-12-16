@@ -2,7 +2,7 @@
 title: "Replace agent sets with a per-task runtime, model, and effort choice"
 description: "Removes the agent set concept; scheduled jobs, AI Commit, the assistant, and Create with AI store a runtime, model, and effort directly and unattended runs use full access. Supersedes the set parts of ADR 0095, 0119, 0185, and 0242."
 status: "accepted"
-date: "2026-12-12"
+created: "2026-12-12"
 ---
 
 # 0244: Replace agent sets with a per-task runtime, model, and effort choice

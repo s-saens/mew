@@ -3,11 +3,10 @@ title: "Open explorer files and pages with Ctrl/Cmd+click"
 description: "Assigns Ctrl/Cmd+click to separate editor tabs and Alt/Option+click to individual selection in the project explorer."
 created: "2026-12-16"
 updated: "2026-12-16"
+status: accepted
+partiallySupersedes:
+  - 0107-explorer-selection-and-opening.md
 ---
-
-## Status
-
-Accepted. Supersedes the file and page modifier-click rule in [ADR 0107](0107-explorer-selection-and-opening.md).
 
 ## Context
 
@@ -24,3 +23,7 @@ Keeping Ctrl/Cmd+Enter as the only shortcut requires keyboard focus. Combining o
 ## Consequences
 
 Existing mouse users need the new selection shortcut for disjoint files. Range selection and ordinary folder controls keep their bindings. See the [explorer contract](../features/projects-files-search/file-folder-exploration-and-operations.md#selection-opening-and-context-menus).
+
+## Decision notes
+
+Supersedes the file and page modifier-click rule in [ADR 0107](0107-explorer-selection-and-opening.md).

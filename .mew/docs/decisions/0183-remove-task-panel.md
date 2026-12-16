@@ -3,11 +3,10 @@ title: "Remove the standalone task panel"
 description: "Supersedes task panel restoration with document database views, preserving existing task Markdown and legacy data without automatic migration."
 created: "2026-11-17"
 updated: "2026-11-17"
+status: accepted
+supersedes:
+  - 0052-restore-task-panel.md
 ---
-
-## Status
-
-Accepted. This supersedes [ADR 0052](0052-restore-task-panel.md).
 
 ## Context and decision
 
@@ -18,3 +17,7 @@ Existing `.mew/tasks` Markdown and legacy task metadata remain untouched and acc
 ## Alternatives and consequences
 
 Keeping both panels would preserve two separate interfaces and data models. Automatic conversion would impose a mapping between distinct task and database schemas and could modify user data. Preserving files allows users to choose if and how to migrate them. Existing task-specific panel controls and views are no longer available; database views have their own capabilities and permissions.
+
+## Decision notes
+
+This supersedes [ADR 0052](0052-restore-task-panel.md).

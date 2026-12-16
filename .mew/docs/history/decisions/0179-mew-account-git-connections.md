@@ -4,13 +4,15 @@ description: "Migrated decision record: per-account Git provider connections in 
 title: "0179 — Per-account Git provider connections in Mew"
 created: 2026-09-29
 updated: 2026-09-29
+status: adopted
+followedBy:
+  - 0181-mew-default-github-oauth-app.md
+partiallySupersedes:
+  - 0172-mew-github-cli-login.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-09-29
-- Status: Adopted
-- Follow-up decision: [0181](0181-mew-default-github-oauth-app.md) — ship a shared Client ID by default and support custom app configuration; retain per-account authentication boundaries
-- Partially supersedes: [0172](0172-mew-github-cli-login.md) — OS-shared CLI authentication, token ownership, concurrent login, and authorship boundaries
-- Decision makers: user (requested implementation of per-account OAuth connections), Codex (implementation)
 
 ## Background
 
@@ -29,3 +31,9 @@ Sharing the server's gh credentials prevents distinguishing commit authorship an
 ## Rationale
 
 [GitHub OAuth device flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow) does not require deploying a callback address or client secret for each installation. The operator is responsible for app registration and enabling device flow. Current usage and configuration are documented in the [project guide](../../../../docs/guides/projects.md#github-login).
+
+## Decision notes
+
+- Follow-up decision: [0181](0181-mew-default-github-oauth-app.md) — ship a shared Client ID by default and support custom app configuration; retain per-account authentication boundaries
+- Partially supersedes: [0172](0172-mew-github-cli-login.md) — OS-shared CLI authentication, token ownership, concurrent login, and authorship boundaries
+- Roles: user (requested implementation of per-account OAuth connections), Codex (implementation)

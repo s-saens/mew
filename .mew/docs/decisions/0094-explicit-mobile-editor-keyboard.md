@@ -3,11 +3,12 @@ title: "0094 — Open the mobile editor keyboard explicitly"
 description: "Superseded decision reserving mobile editor keyboard activation for a floating button and dismissing it on app presses; decision 0098 restores native body-tap input."
 created: "2026-10-30"
 updated: "2026-10-30"
+status: superseded
+supersededBy:
+  - 0098-native-mobile-editor-keyboard.md
 ---
 
 # 0094 — Open the mobile editor keyboard explicitly
-
-Status: Superseded by [0098](0098-native-mobile-editor-keyboard.md). The decision below is preserved as history.
 
 ## Background
 
@@ -29,3 +30,7 @@ Retaining delayed opening on body taps would conflict with explicit activation. 
 Moving the cursor while typing closes the keyboard and requires pressing the button to resume. Auxiliary editor keys also dismiss it because they are outside the OS keyboard. Hardware typing and desktop focus remain available. Browsers without a keyboard-control API rely on `inputmode` and native focus behavior, so Android and iOS verification remains necessary.
 
 The current implementation and verification contract is [Mobile editor and keyboard](../development/ui-contracts.md#mobile-editor-and-keyboard). This decision replaces the previous single-tap activation behavior described there.
+
+## Decision notes
+
+Superseded by [0098](0098-native-mobile-editor-keyboard.md). The decision above is preserved as history.

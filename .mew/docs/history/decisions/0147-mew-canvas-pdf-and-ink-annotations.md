@@ -4,11 +4,11 @@ description: "Migrated decision record: mew Canvas PDF and standard ink annotati
 title: "0147 — mew Canvas PDF and standard ink annotations"
 created: 2026-09-15
 updated: 2026-09-15
+status: adopted
+decisionMakers:
+  - Codex
+  - User
 ---
-
-- Date: 2026-09-15
-- Status: Adopted
-- Decision makers: Codex + user requests for a PDF viewer, optimization, and saving handwriting within PDFs
 
 ## Background
 
@@ -31,3 +31,7 @@ The embedded PDF iframe conflicts with production's `frame-ancestors 'none'` and
 ## Rationale
 
 This retains a mature PDF decoder while allowing control over display, memory, and handwriting latency for large documents. Standard vector annotations are visible and printable in other PDF tools without a separate sidecar. Keep detailed implementation and verification scope in the [development contract](../../development/pdf-viewer.md).
+
+## Decision notes
+
+- Roles: Codex + user requests for a PDF viewer, optimization, and saving handwriting within PDFs

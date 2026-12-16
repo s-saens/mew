@@ -4,17 +4,19 @@ description: "Migrated decision record: All Mew browser functionality uses serve
 title: "0127 — All Mew browser functionality uses server Chromium and DOM relay"
 created: 2026-09-09
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0150-mew-account-feature-and-file-permissions.md
+  - 0128-mew-browser-oauth-uses-internal-browser.md
+  - 0129-mew-browser-native-launch-cdp.md
+partiallySupersedes:
+  - 0126-mew-codex-auth-dom-remoting-pilot.md
+  - 0109-mew-agent-authentication-and-loopback-browser.md
+  - 0108-mew-server-fetch-device-render-browser-proxy.md
+decisionMakers:
+  - Song Sanghoon
+  - Codex
 ---
-
-- Date: 2026-09-09
-- Status: Adopted
-- Follow-up decision: [0150](0150-mew-account-feature-and-file-permissions.md) — replace fixed role gates with per-account feature permissions
-- Subsequent decision: [0128](0128-mew-browser-oauth-uses-internal-browser.md) — Run only Codex in a separate restricted context
-- Subsequent decision: [0129](0129-mew-browser-native-launch-cdp.md) — Launch Chromium with a regular profile and connect via CDP
-- Partially supersedes: [0126](0126-mew-codex-auth-dom-remoting-pilot.md) — Expand the scope from Codex only to the general Browser panel
-- Partially supersedes: [0109](0109-mew-agent-authentication-and-loopback-browser.md) — The general Browser panel's restriction to loopback targets and prohibition on retrying with a remote browser
-- Partially supersedes: [0108](0108-mew-server-fetch-device-render-browser-proxy.md) — The general Browser panel's server-fetch, device-execution approach. Do not reintroduce a general-purpose HTML rewriting proxy.
-- Decision makers: Song Sanghoon (explicitly directed that all browser functionality use the server browser as its execution actor), Codex (implementation)
 
 ## Background
 
@@ -43,3 +45,13 @@ surfaces are neither hidden nor automatically replaced with screen capture. Test
 References: [Chromium persistent profiles](https://playwright.dev/docs/api/class-browsertype#browser-type-launch-persistent-context), [browser Frame](https://playwright.dev/docs/api/class-frame).
 
 The current functionality has been replaced with a standalone login video screen and localhost app access under [Decision 0023](../../decisions/0023-login-desktop-and-port-preview.md). This document is preserved as the rationale for the previous decision.
+
+## Decision notes
+
+- Follow-up decision: [0150](0150-mew-account-feature-and-file-permissions.md) — replace fixed role gates with per-account feature permissions
+- Subsequent decision: [0128](0128-mew-browser-oauth-uses-internal-browser.md) — Run only Codex in a separate restricted context
+- Subsequent decision: [0129](0129-mew-browser-native-launch-cdp.md) — Launch Chromium with a regular profile and connect via CDP
+- Partially supersedes: [0126](0126-mew-codex-auth-dom-remoting-pilot.md) — Expand the scope from Codex only to the general Browser panel
+- Partially supersedes: [0109](0109-mew-agent-authentication-and-loopback-browser.md) — The general Browser panel's restriction to loopback targets and prohibition on retrying with a remote browser
+- Partially supersedes: [0108](0108-mew-server-fetch-device-render-browser-proxy.md) — The general Browser panel's server-fetch, device-execution approach. Do not reintroduce a general-purpose HTML rewriting proxy.
+- Roles: Song Sanghoon (explicitly directed that all browser functionality use the server browser as its execution actor), Codex (implementation)

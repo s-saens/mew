@@ -4,13 +4,15 @@ description: "Migrated decision record: Automatic delivery of mew project contex
 title: "0155 — Automatic delivery of mew project context and document initialization"
 created: 2026-09-16
 updated: 2026-09-22
+status: adopted
+followedBy:
+  - 0165-mew-common-agent-guidance-file.md
+partiallySupersedes:
+  - 0053-mew-docs-folder-chosen-in-workspace-root.md
+decisionMakers:
+  - Codex
+  - User
 ---
-
-- Date: 2026-09-16
-- Status: Adopted
-- Follow-up decision: [0165](0165-mew-common-agent-guidance-file.md) — Move common guidance to a shared server file and edit it in the sidebar; retain project settings and ACP delivery boundaries
-- Partially supersedes: [0053](0053-mew-docs-folder-chosen-in-workspace-root.md) — Save the Documents selection primarily in per-project settings; use existing preferences as a fallback
-- Decision maker: Codex implementation at the user's request
 
 ## Background
 
@@ -33,3 +35,9 @@ Even in new projects, agents must explore Documents and write work results back 
 ## Rationale
 
 Reduce setup effort and context cost with brief common instructions. Bind paths to sessions to separate global screen state from execution lifetimes. Use one initialization module to prevent CLI and GUI behavior from diverging.
+
+## Decision notes
+
+- Follow-up decision: [0165](0165-mew-common-agent-guidance-file.md) — Move common guidance to a shared server file and edit it in the sidebar; retain project settings and ACP delivery boundaries
+- Partially supersedes: [0053](0053-mew-docs-folder-chosen-in-workspace-root.md) — Save the Documents selection primarily in per-project settings; use existing preferences as a fallback
+- Roles: Codex implementation at the user's request

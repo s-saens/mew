@@ -4,13 +4,15 @@ description: "Migrated decision record: mew RAG uses embedded LanceDB and local 
 title: "0071 — mew RAG uses embedded LanceDB and local multilingual embeddings"
 created: 2026-08-21
 updated: 2026-09-29
+status: superseded
+supersededBy:
+  - 0176-mew-remove-local-rag.md
+followedBy:
+  - 0176-mew-remove-local-rag.md
+  - 0111-mew-native-deployment-and-supervisor.md
+decisionMakers:
+  - User
 ---
-
-- Date: 2026-08-21
-- Status: Superseded by: 0176
-- Subsequent decision: [0176](0176-mew-remove-local-rag.md) — Remove all local RAG functionality
-- Subsequent decision: [0111](0111-mew-native-deployment-and-supervisor.md) — Assumes Docker volume deployment; retains the local derived index contract
-- Decision maker: User (draft: Codex)
 
 ## Background
 
@@ -51,3 +53,9 @@ Adopt option 4.
 - Semantic search is available with the mew distribution alone. No Postgres, Qdrant, or OpenAI key is required.
 - First use is slow due to model downloading and full indexing, and uses approximately 130MB for the model cache plus space for the vector index. After that, only changed files are processed.
 - The model runtime's image processing dependencies are not invoked in the RAG path. Supply chain vulnerabilities remain subject to regular `npm audit` checks, and only text input is passed to the model.
+
+## Decision notes
+
+- Subsequent decision: [0176](0176-mew-remove-local-rag.md) — Remove all local RAG functionality
+- Subsequent decision: [0111](0111-mew-native-deployment-and-supervisor.md) — Assumes Docker volume deployment; retains the local derived index contract
+- Roles: User (draft: Codex)

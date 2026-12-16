@@ -4,13 +4,16 @@ description: "Unifies GitHub release tags to vX.Y.Z for latest-based shell and P
 status: accepted
 created: "2026-12-02"
 updated: "2026-12-02"
+partiallySupersedes:
+  - 0212-installation-channel-updates.md
+extends:
+  - 0219-windows-native-cli-preview.md
+  - 0220-windows-powershell-bootstrap.md
+revisits:
+  - ../history/decisions/0111-mew-native-deployment-and-supervisor.md
 ---
 
 # Unify release tags, launcher self-updates, native Windows daemon parity, and container distribution
-
-- Partially supersedes: [ADR 0212](0212-installation-channel-updates.md) (unified `vX.Y.Z` release tags and planned launcher-supervised GUI self-updates for packaged installs)
-- Extends: [ADR 0219](0219-windows-native-cli-preview.md) and [ADR 0220](0220-windows-powershell-bootstrap.md) (unified `vX.Y.Z` tags and planned native Windows background daemon, login autostart, and GUI self-update parity)
-- Revisits: [Historical ADR 0111](../history/decisions/0111-mew-native-deployment-and-supervisor.md) (satisfies the ADR requirement for reintroducing an official container image with validated boundaries)
 
 ## Context
 
@@ -58,3 +61,9 @@ Adopt a three-stage distribution and update architecture tracked in the [unified
   - Stage 1 requires updating workflow triggers, runtime/installer download URLs, standalone bundler checks, and release-update tests to `v<version>` while preserving backward-compatible lookup of existing `mew-cli-v0.1.5`.
   - Stage 2 introduces a runtime pointer schema, launcher IPC protocol extensions, rollback verification tests, and Windows named-pipe/Task Scheduler daemon tests before GUI one-click packaged updates are enabled.
   - Stage 3 introduces container build/publish CI jobs, non-root volume permission tests, and Docker/Podman deployment documentation before advertising container support.
+
+## Decision notes
+
+- Partially supersedes: [ADR 0212](0212-installation-channel-updates.md) (unified `vX.Y.Z` release tags and planned launcher-supervised GUI self-updates for packaged installs)
+- Extends: [ADR 0219](0219-windows-native-cli-preview.md) and [ADR 0220](0220-windows-powershell-bootstrap.md) (unified `vX.Y.Z` tags and planned native Windows background daemon, login autostart, and GUI self-update parity)
+- Revisits: [Historical ADR 0111](../history/decisions/0111-mew-native-deployment-and-supervisor.md) (satisfies the ADR requirement for reintroducing an official container image with validated boundaries)

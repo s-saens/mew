@@ -4,12 +4,14 @@ description: "Migrated decision record: Separate the macOS screen and cursor wit
 title: "0148 — Separate the macOS screen and cursor with ScreenCaptureKit"
 created: 2026-09-15
 updated: 2026-09-15
+status: adopted
+decisionMakers:
+  - User
+  - Codex
+partiallySupersedes:
+  - 0144-mew-desktop-local-cursor.md
+  - 0136-mew-native-remote-desktop-webrtc.md
 ---
-
-- Status: Adopted
-- Decision makers: User (requested implementation of Mac optimizations without external services), Codex (design)
-- Partially supersedes: The scope in [0144](0144-mew-desktop-local-cursor.md) that retains existing capture on Mac
-- Partially supersedes: The macOS Chromium capture choice in [0136](0136-mew-native-remote-desktop-webrtc.md)
 
 ## Decision
 
@@ -28,3 +30,9 @@ Enable the local cursor only after confirming the first cursor-free frame. If in
 [Apple ScreenCaptureKit](https://developer.apple.com/videos/play/wwdc2022/10156/), [showsCursor](https://developer.apple.com/documentation/screencapturekit/scstreamconfiguration/showscursor), [System cursor](https://developer.apple.com/documentation/appkit/nscursor/currentsystem), [Cursor visibility](https://developer.apple.com/documentation/coregraphics/cgcursorisvisible()).
 
 Record implementation and support conditions in the [development contract](../../development/remote-desktop.md), and test results and areas not checked on actual hardware in the [work document](../../work/remote-desktop-latency.md).
+
+## Decision notes
+
+- Roles: User (requested implementation of Mac optimizations without external services), Codex (design)
+- Partially supersedes: The scope in [0144](0144-mew-desktop-local-cursor.md) that retains existing capture on Mac
+- Partially supersedes: The macOS Chromium capture choice in [0136](0136-mew-native-remote-desktop-webrtc.md)

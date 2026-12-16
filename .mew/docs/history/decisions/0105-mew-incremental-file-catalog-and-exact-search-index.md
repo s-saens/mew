@@ -4,12 +4,12 @@ description: "Migrated decision record: mew navigation and exact search share an
 title: "0105 — mew navigation and exact search share an incremental file catalog"
 created: 2026-09-01
 updated: 2026-09-02
+status: adopted
+partiallySupersedes:
+  - 0088-mew-sidebar-tree-lazy-loading.md
+decisionMakers:
+  - Song Sanghun
 ---
-
-- Date: 2026-09-01
-- Status: Adopted
-- Partially supersedes: 0088 — the scope in which search and watchers that need the full tree continue building a recursive tree
-- Decision maker: Song Sanghun (implementation direction; draft: Codex)
 
 ## Background
 
@@ -60,3 +60,8 @@ search storage layer and exact search to be managed independently.
 - Warm literal content search reads only FTS candidate files instead of reading all files.
 - Initial catalog and index construction incurs the same full-read cost as before, plus additional disk space proportional to the source content. The existing scanner provides accurate results even during construction.
 - Review Node 22's `node:sqlite` warnings and API stability when upgrading Node. Removing this API or switching to an external DB requires a new ADR.
+
+## Decision notes
+
+- Partially supersedes: 0088 — the scope in which search and watchers that need the full tree continue building a recursive tree
+- Roles: Song Sanghun (implementation direction; draft: Codex)

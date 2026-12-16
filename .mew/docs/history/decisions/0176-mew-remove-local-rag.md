@@ -4,12 +4,13 @@ description: "Migrated decision record: remove mew local RAG and use regular fil
 title: "0176 — Remove mew local RAG and use regular file search"
 created: 2026-09-28
 updated: 2026-09-28
+status: adopted
+decisionMakers:
+  - User
+supersedes:
+  - 0071-mew-embedded-lancedb-local-rag.md
+  - 0167-mew-shared-rag-panel-and-agent-guidance.md
 ---
-
-- Date: 2026-09-28
-- Status: Adopted
-- Decision maker: User request
-- Supersedes: [0071](0071-mew-embedded-lancedb-local-rag.md) · [0167](0167-mew-shared-rag-panel-and-agent-guidance.md)
 
 ## Decision
 
@@ -26,3 +27,8 @@ We decided against the maintenance cost of a separate semantic index in the curr
 ## Verification
 
 Run regression checks for dock order compatibility, panel switching, agent context, and existing search, along with type, lint, and documentation link checks. Follow separate execution procedures for service builds and restarts.
+
+## Decision notes
+
+- Roles: User request
+- Supersedes: [0071](0071-mew-embedded-lancedb-local-rag.md) · [0167](0167-mew-shared-rag-panel-and-agent-guidance.md)

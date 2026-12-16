@@ -4,19 +4,21 @@ description: "Migrated decision record: mew uses root projects and Git subprojec
 title: "0081 — mew uses root projects and Git subprojects instead of workspaces"
 created: 2026-08-26
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0083-mew-explorer-documents-and-mew-subprojects.md
+  - 0086-mew-root-project-spa-handoff-and-cache.md
+  - 0093-mew-account-synced-project-and-agent-tabs.md
+  - 0113-mew-project-browser-and-git-workbench-tab.md
+partiallySupersedes:
+  - 0018-mew-project-tabs-replace-routes.md
+  - 0041-mew-docs-as-workspace-special-repo.md
+  - 0053-mew-docs-folder-chosen-in-workspace-root.md
+  - 0042-mew-home-tab-and-workspace-switch.md
+  - 0080-mew-server-file-explorer.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-26
-- Status: Adopted
-- Follow-up decision: [0083](0083-mew-explorer-documents-and-mew-subprojects.md) — identifying Documents and direct child projects
-- Follow-up decision: [0086](0086-mew-root-project-spa-handoff-and-cache.md) — full reload on root switching
-- Follow-up decision: [0093](0093-mew-account-synced-project-and-agent-tabs.md) — browser-only storage of project tabs
-- Follow-up decision: [0113](0113-mew-project-browser-and-git-workbench-tab.md) — UI for adding projects and entering Git
-- Partially supersedes: 0018 — the project definition and tab-list scope that displayed all top-level workspace folders as project tabs
-- Partially supersedes: 0041·0053 — the UI layout that placed docs in a fixed header tab
-- Partially supersedes: 0042 — the scope that used the home tab as the workspace-scope entry point and the entry point for switching folders
-- Partially supersedes: 0080 — the server file explorer's “Open as Project” behavior that opened the parent as a workspace
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -64,3 +66,15 @@ absolute paths into collaboration room keys.
   other clients also see the new root under the existing presence-switching contract.
 - Hidden folders in the root project appear like other items in the owner and manager trees. `.git`, `node_modules`, and `.data` remain hidden under existing
   API blocking and performance rules.
+
+## Decision notes
+
+- Follow-up decision: [0083](0083-mew-explorer-documents-and-mew-subprojects.md) — identifying Documents and direct child projects
+- Follow-up decision: [0086](0086-mew-root-project-spa-handoff-and-cache.md) — full reload on root switching
+- Follow-up decision: [0093](0093-mew-account-synced-project-and-agent-tabs.md) — browser-only storage of project tabs
+- Follow-up decision: [0113](0113-mew-project-browser-and-git-workbench-tab.md) — UI for adding projects and entering Git
+- Partially supersedes: 0018 — the project definition and tab-list scope that displayed all top-level workspace folders as project tabs
+- Partially supersedes: 0041·0053 — the UI layout that placed docs in a fixed header tab
+- Partially supersedes: 0042 — the scope that used the home tab as the workspace-scope entry point and the entry point for switching folders
+- Partially supersedes: 0080 — the server file explorer's “Open as Project” behavior that opened the parent as a workspace
+- Roles: Song Sanghoon (directive)

@@ -2,12 +2,12 @@
 title: "0219: Offer a native Windows x64 CLI preview"
 description: "Adds an opt-in Windows x64 foreground runtime to CLI releases, with Windows CI as a publication gate. Keeps WSL as the default Windows installation and retains manual ARM64 verification."
 status: accepted
-date: "2026-11-26"
+created: "2026-11-26"
+extendedBy:
+  - 0231-unified-release-and-self-update-architecture.md
 ---
 
 # Offer a native Windows x64 CLI preview
-
-- Extended by: [ADR 0231](0231-unified-release-and-self-update-architecture.md) (unifies `vX.Y.Z` release tags and plans native Windows background daemon, login autostart, and GUI self-update parity)
 
 ## Context
 
@@ -24,3 +24,7 @@ Keep managed WSL as the default Windows npm and wizard route. The preview can us
 Keeping Windows artifacts in manual CI would preserve the existing release matrix, but users would still need a maintainer build. Switching the default to native Windows would change existing installs and expose gaps in browser desktop, background control, and managed database support. The opt-in preview lets users run the existing Windows execution layer directly and keeps those features on the WSL route.
 
 An x64 build or verification failure now blocks a new CLI release. ARM64 remains outside that gate while the native acceptance work continues. The first Windows archive ships with a new version so that existing release assets remain immutable.
+
+## Decision notes
+
+- Extended by: [ADR 0231](0231-unified-release-and-self-update-architecture.md) (unifies `vX.Y.Z` release tags and plans native Windows background daemon, login autostart, and GUI self-update parity)

@@ -4,13 +4,14 @@ description: "Migrated decision record: Connect Prime Agent's official CLI RPC t
 title: "0089 — Connect Prime Agent's official CLI RPC through a Mew adapter"
 created: 2026-08-27
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0090-mew-agent-reasoning-and-permission-controls.md
+supersedes:
+  - 0076-mew-prime-agent-local-acp-compatibility-fork.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-27
-- Status: Adopted
-- Follow-up decision: [0090](0090-mew-agent-reasoning-and-permission-controls.md) — Display Prime thinking as a permission mode; retain the RPC adapter
-- Supersedes: [0076](0076-mew-prime-agent-local-acp-compatibility-fork.md)
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -34,3 +35,9 @@ built a local fork of Prime itself and added ACP features directly.
 - Operational dependencies on local Prime source, builds, and rebases are eliminated.
 - If the official CLI's RPC wire format changes, only the Mew adapter is updated. Prime storage files are used only to optimize listing, so changes to
   their format do not break session switching or conversation execution.
+
+## Decision notes
+
+- Follow-up decision: [0090](0090-mew-agent-reasoning-and-permission-controls.md) — Display Prime thinking as a permission mode; retain the RPC adapter
+- Supersedes: [0076](0076-mew-prime-agent-local-acp-compatibility-fork.md)
+- Roles: Song Sanghoon (directive)

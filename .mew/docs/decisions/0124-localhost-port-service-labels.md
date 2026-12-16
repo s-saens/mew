@@ -3,11 +3,10 @@ title: "Name-first localhost port labels and process fallbacks"
 description: "Extends port-list labels with actual owning process names when HTML titles are unavailable, and presents names before numeric port tags. Defines optional OS metadata, privacy boundaries, and honest fallback behavior."
 created: "2026-11-03"
 updated: "2026-11-03"
+status: accepted
+extends:
+  - 0123-localhost-port-page-titles.md
 ---
-
-## Status
-
-Accepted. Extends the optional page-title labels from [0123](0123-localhost-port-page-titles.md), retaining its HTTP lookup and navigation boundaries.
 
 ## Context
 
@@ -28,3 +27,7 @@ Read process names from OS listener ownership, in parallel with title lookup and
 ## Consequences
 
 Non-web listeners can show names such as `postgres` or `sshd`, but generic runtimes, process visibility restrictions, races, and scan bounds can still prevent a precise label. The process name identifies the owner and does not certify the service's purpose or HTTP support. Blocked services remain disabled. The [current contract](../development/port-preview.md#host-port-discovery) owns API fields and resource limits; the [work record](../work/localhost-port-page-titles.md#follow-up-name-first-port-tags-and-process-fallbacks) records checks and application limits.
+
+## Decision notes
+
+Extends the optional page-title labels from [0123](0123-localhost-port-page-titles.md), retaining its HTTP lookup and navigation boundaries.

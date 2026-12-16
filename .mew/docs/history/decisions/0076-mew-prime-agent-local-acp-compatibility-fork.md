@@ -4,12 +4,15 @@ description: "Migrated decision record: Run Prime Agent as a local ACP compatibi
 title: "0076 — Run Prime Agent as a local ACP compatibility fork"
 created: 2026-08-24
 updated: 2026-08-24
+status: superseded
+supersededBy:
+  - 0089-mew-prime-agent-official-rpc-adapter.md
+decisionMakers:
+  - Song Sanghoon
+related:
+  - 0036-mew-agent-session-controls-and-usage.md
+  - 0060-mew-shared-agent-runtime-registry.md
 ---
-
-- Date: 2026-08-24
-- Status: Superseded by: 0089
-- Decision maker: Song Sanghoon (directive)
-- Related: [ADR 0036](0036-mew-agent-session-controls-and-usage.md), [ADR 0060](0060-mew-shared-agent-runtime-registry.md)
 
 ## Background
 
@@ -50,3 +53,8 @@ changes land upstream, remove the overlapping local commits first.
 - The local fork is a deployment dependency, so mew's runtime configuration must be changed before deleting it or changing its path.
 - Propose upstream contributions for history and modern ACP `configOptions` model support separately. Do not demand that
   `modelsJson` and `session/set_model`, which support older mew versions, become the upstream contract as-is.
+
+## Decision notes
+
+- Roles: Song Sanghoon (directive)
+- Related: [ADR 0036](0036-mew-agent-session-controls-and-usage.md), [ADR 0060](0060-mew-shared-agent-runtime-registry.md)

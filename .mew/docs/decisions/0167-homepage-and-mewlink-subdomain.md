@@ -3,11 +3,11 @@ title: "Separate the Mew homepage and Mewlink entry"
 description: "Decision to serve the one-page Mew homepage at mew.run and move canonical Mewlink entry to link.mew.run, preserving the app origin, legacy host protocols, identity namespaces, and request-authorized rollout, with execution priority updated by ADR 0168."
 created: "2026-11-11"
 updated: "2026-11-11"
+status: accepted
+applicationStatus: "Accepted and deployed on 2026-11-11."
 ---
 
 # Separate the Mew homepage and Mewlink entry
-
-Status: Accepted and deployed on 2026-11-11. See the [production verification record](../work/mew-run-homepage.md#2026-11-11-authorized-production-deployment). Execution authorization follows ADR 0168.
 
 ## Context
 
@@ -47,3 +47,7 @@ Use Cloudflare Worker Custom Domains to establish the new hostname, DNS, and cer
 The homepage and account entry have independent audiences and frontend assets. Existing hosts remain registered, and old links remain usable. New browser-origin storage does not inherit existing trusted-device keys, so renewed authentication is expected. Rollout must coordinate central source, host address presentation, and native iOS compatibility; source verification alone does not prove production login, certificates, or P2P connectivity.
 
 This decision supersedes only the canonical public origin and apex entry in [ADR 0005](0005-mewlink-domain-and-private-dashboard.md). Its private-dashboard, origin-isolation, key-preservation, and networking decisions remain in force. The [homepage specification](../features/mew-run-homepage.md), [remote access contract](../development/remote-access.md), and [central runbook](../operations/remote-central.md) own the resulting behavior and operations.
+
+## Decision notes
+
+See the [production verification record](../work/mew-run-homepage.md#2026-11-11-authorized-production-deployment). Execution authorization follows ADR 0168.

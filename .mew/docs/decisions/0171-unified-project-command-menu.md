@@ -3,11 +3,12 @@ title: "Unify project actions in the command menu"
 description: "Places results/publishing and Build/Deploy entries inside the existing project command menu. Supersedes ADR 0163's separate entry placement while retaining its execution and configuration contracts."
 created: "2026-11-12"
 updated: "2026-11-12"
+status: accepted
+extends:
+  - 0165-project-delivery-pipelines.md
+partiallySupersedes:
+  - 0163-project-build-deploy-actions.md
 ---
-
-## Status
-
-Accepted. Supersedes only the separate entry placement in [ADR 0163](0163-project-build-deploy-actions.md) and extends the results screen in [ADR 0165](0165-project-delivery-pipelines.md).
 
 ## Context
 
@@ -26,3 +27,7 @@ Keeping four controls leaves project rows crowded. Replacing their underlying ex
 ## Consequences
 
 Build, Deploy, and Results & release require one additional menu selection. They remain independently usable when command metadata fails, and their existing dialogs continue to present their own settings and results. The menu must remain usable with keyboard, touch, small viewports, and inactive project rows.
+
+## Decision notes
+
+Supersedes only the separate entry placement in [ADR 0163](0163-project-build-deploy-actions.md) and extends the results screen in [ADR 0165](0165-project-delivery-pipelines.md).

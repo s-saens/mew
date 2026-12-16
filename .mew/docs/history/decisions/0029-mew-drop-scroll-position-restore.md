@@ -4,12 +4,12 @@ description: "Migrated decision record: remove per-document scroll position savi
 title: "0029 — Remove per-document scroll position saving and restoration in mew; switch tabs and windows immediately"
 created: 2026-07-31
 updated: 2026-08-21
+status: superseded
+supersededBy:
+  - 0039-mew-scroll-restore-on-tab-switch.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-07-31
-- Status: Superseded by: 0039
-- Supersession sequence: [0038](0038-mew-scroll-restore-on-reload.md) restored restoration on reload and restart; [0039](0039-mew-scroll-restore-on-tab-switch.md) restored restoration when switching tabs and windows
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -30,3 +30,8 @@ Do not re-add it. Reintroducing it requires a new ADR that supersedes this one. 
 - Switching speed matters more than the convenience of restoration. mew is a tool for frequently switching tabs and windows. Visible scrolling on every switch feels like a delay rather than a convenience
 - There is no cheap solution to "adjust after all content has loaded." Immediate restoration requires knowing the document height in advance, but collab synchronization, images, and tables determine the height only after rendering. The remaining alternative to rAF retries is hiding the screen until restoration finishes, which makes switching even slower
 - This is separate from restoring open tabs and the active tab. Those values are settled at the moment of switching, so there is no delay — do not remove them along with it
+
+## Decision notes
+
+- Supersession sequence: [0038](0038-mew-scroll-restore-on-reload.md) restored restoration on reload and restart; [0039](0039-mew-scroll-restore-on-tab-switch.md) restored restoration when switching tabs and windows
+- Roles: Song Sanghoon (directive)

@@ -4,12 +4,13 @@ description: "Migrated decision record: mew assets are stored in the project's .
 title: "0120 — mew assets are stored in the project's .mew directory"
 created: 2026-09-07
 updated: 2026-09-07
+status: adopted
+followedBy:
+  - 0150-mew-account-feature-and-file-permissions.md
+decisionMakers:
+  - Song Sanghun
+  - Codex
 ---
-
-- Date: 2026-09-07
-- Status: Adopted
-- Follow-up decision: [0150](0150-mew-account-feature-and-file-permissions.md) — Public read-access boundary for UUID attachment links
-- Decision makers: Song Sanghun (direction), Codex (comparison against the current implementation and documentation)
 
 ## Background
 
@@ -46,3 +47,8 @@ public URLs.
 - New deployments require no R2 account, bucket, or public-domain configuration.
 - Large binaries may increase Git repository size. Retain the current 25MB file limit and client-side image compression; if repository size becomes an actual production issue, make a follow-up decision on Git LFS or a separate media policy.
 - Downloaded 22 existing R2 links (unique objects) to `.mew/assets/` and replaced all document links with local `/api/asset` links. Remote objects were not deleted.
+
+## Decision notes
+
+- Follow-up decision: [0150](0150-mew-account-feature-and-file-permissions.md) — Public read-access boundary for UUID attachment links
+- Roles: Song Sanghun (direction), Codex (comparison against the current implementation and documentation)

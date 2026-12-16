@@ -4,13 +4,13 @@ description: "Migrated decision record: mew collaboration: chat uses the presenc
 title: "0049 — mew collaboration: chat uses the presence socket, and comments attach as quotations in .mew/에 rather than in the document body"
 created: 2026-08-11
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0050-mew-chat-dm-and-read-receipts.md
+  - 0051-mew-comments-require-selection.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-11
-- Status: Adopted
-- Subsequent decision: [0050](0050-mew-chat-dm-and-read-receipts.md) — no DMs; per-conversation read state
-- Subsequent decision: [0051](0051-mew-comments-require-selection.md) — empty comment anchors without a selection
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -95,3 +95,9 @@ time it is opened (`commentAnchor.ts` in `@mew/ui`—the same approach as W3C We
   is not deleted automatically—it is someone else's writing).
 - Comment changes are announced through the presence signal `{type:'comments'}`, and recipients fetch them again. The contents
   are not broadcast because guests are connected to the socket.
+
+## Decision notes
+
+- Subsequent decision: [0050](0050-mew-chat-dm-and-read-receipts.md) — no DMs; per-conversation read state
+- Subsequent decision: [0051](0051-mew-comments-require-selection.md) — empty comment anchors without a selection
+- Roles: Song Sanghoon (directive)

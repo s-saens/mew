@@ -4,12 +4,14 @@ description: "Migrated decision record: the Mew commit skill and automatic commi
 title: "0174 — Mew commit skill and automatic commits by task"
 created: 2026-09-23
 updated: 2026-09-23
+status: adopted
+decisionMakers:
+  - User
+partiallySupersedes:
+  - 0166-mew-git-ai-commit-drafts.md
+  - 0170-mew-git-selected-files-and-composer.md
+  - 0157-mew-native-agent-harness-management.md
 ---
-
-- Status: Adopted
-- Decision maker: User request
-- Partially supersedes: [0166](0166-mew-git-ai-commit-drafts.md), [0170](0170-mew-git-selected-files-and-composer.md) — actual commits by task instead of applying AI drafts and separately confirming commits
-- Partially supersedes: [0157](0157-mew-native-agent-harness-management.md) — add a Mew-owned commit skill; retain source management for general runtime skills
 
 ## Decision
 
@@ -24,3 +26,9 @@ Preserve the boundaries of the current project repository and selected files. Pr
 The user requested behavior like `/commit` that records logically distinct changes in multiple commits when needed. Using one file as the shared standard prevents runtime-specific skills and guidance within the button from diverging.
 
 Current behavior is documented in [Git Usage](../../../../docs/guides/projects.md#git-operations-panel), [Skill Management](../../../../docs/configuration/agent-harness.md), and [Execution Contract](../../development/agent-sessions.md).
+
+## Decision notes
+
+- Roles: User request
+- Partially supersedes: [0166](0166-mew-git-ai-commit-drafts.md), [0170](0170-mew-git-selected-files-and-composer.md) — actual commits by task instead of applying AI drafts and separately confirming commits
+- Partially supersedes: [0157](0157-mew-native-agent-harness-management.md) — add a Mew-owned commit skill; retain source management for general runtime skills

@@ -4,13 +4,13 @@ description: "Migrated decision record: docs is a special workspace repository, 
 title: "0041 — docs is a special workspace repository, not a project (`<워크스페이스>/.mew/docs`)"
 created: 2026-08-10
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0053-mew-docs-folder-chosen-in-workspace-root.md
+  - 0081-mew-root-project-tabs-and-git-subprojects.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-10
-- Status: Adopted
-- Subsequent decision: [0053](0053-mew-docs-folder-chosen-in-workspace-root.md) — Fixed .mew/docs location for central docs
-- Subsequent decision: [0081](0081-mew-root-project-tabs-and-git-subprojects.md) — Fixed header tabs; retains the special identifier docs
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -54,3 +54,9 @@ Remove docs from projects and make it a special repository unique to each worksp
 - Links to `../docs/...` in repository documentation were updated in bulk to `../.mew/docs/...`
 - Guests always see the docs tab, but as before, the path rules in `guestAccess.ts` determine what appears inside (an empty tree
   if there are no rules)
+
+## Decision notes
+
+- Subsequent decision: [0053](0053-mew-docs-folder-chosen-in-workspace-root.md) — Fixed .mew/docs location for central docs
+- Subsequent decision: [0081](0081-mew-root-project-tabs-and-git-subprojects.md) — Fixed header tabs; retains the special identifier docs
+- Roles: Song Sanghoon (directive)

@@ -3,9 +3,10 @@ title: "Preview module specifier analysis and remote initialization completion c
 description: "This decision fixes missing inline and multiline modules in direct previews using es-module-lexer instead of regular expressions, and adds remote launcher initialization completion and failure notifications and a 15-second readiness limit. Existing origin and capability boundaries and production readiness requirements remain; subsequent decision 0083 extends address reference rewriting for general SPAs."
 created: "2026-10-27"
 updated: "2026-10-28"
+status: adopted
+extendedBy:
+  - 0083-direct-preview-spa-routing.md
 ---
-
-Status: Adopted. [Decision 0083](0083-direct-preview-spa-routing.md) extends the scope of address reference rewriting in direct previews.
 
 ## Background
 
@@ -26,3 +27,7 @@ After ready from the designated iframe and origin, remote previews wait for noti
 ## Impact
 
 Preserve the direct opaque sandbox, separate remote origin, and port capability from [ADR 0023](0023-login-desktop-and-port-preview.md). Unmodified support is not guaranteed for arbitrary app routers, imports assembled at runtime, or browser policies. DNS, HTTPS, and Worker readiness and user builds and deployments are still required. The [port preview contract](../development/port-preview.md) owns the current contract, [central deployment](../operations/remote-central.md#localhost-app-preview-origin) owns production readiness, and the [work record](../work/command-port-previews.md) owns actual verification.
+
+## Decision notes
+
+[Decision 0083](0083-direct-preview-spa-routing.md) extends the scope of address reference rewriting in direct previews.

@@ -4,12 +4,12 @@ description: "Migrated decision record: Run mew Android guided commands in user-
 title: "0067 — Run mew Android guided commands in user-initiated one-shot tmux sessions"
 created: 2026-08-21
 updated: 2026-08-21
+status: adopted
+decisionMakers:
+  - Song Sanghoon
+partiallySupersedes:
+  - 0058-mew-android-panel-optional-gateway.md
 ---
-
-- Date: 2026-08-21
-- Status: Adopted
-- Decision maker: Song Sanghoon (directive)
-- Partially supersedes: “The mew server does not install the emulator, create AVDs, or launch them” in [ADR 0058](0058-mew-android-panel-optional-gateway.md)
 
 ## Background
 
@@ -52,3 +52,8 @@ which the user explicitly clicks ▶.
 - Host CPU, disk, and network resources are used only while commands are running.
 - For the long-running emulator, the session remains open until the process exits, and can be shut down with the Stop button or the popup's termination action.
 - No session history remains for completed short commands. Only output from commands currently running is visible in the popup.
+
+## Decision notes
+
+- Roles: Song Sanghoon (directive)
+- Partially supersedes: “The mew server does not install the emulator, create AVDs, or launch them” in [ADR 0058](0058-mew-android-panel-optional-gateway.md)

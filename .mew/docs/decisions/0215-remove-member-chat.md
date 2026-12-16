@@ -2,7 +2,7 @@
 title: "0215: Remove member chat"
 description: "Retires group chat, direct messages, read receipts, and chat notifications. Preserves legacy chat history on disk and keeps document comments and mentions available."
 status: accepted
-date: "2026-11-25"
+created: "2026-11-25"
 ---
 
 # Remove member chat

@@ -3,11 +3,10 @@ title: "Prepare missing Windows desktop build prerequisites automatically"
 description: "Superseded by ADR 0140. Preserves the earlier WinGet installation choice for missing Windows remote desktop build tools, process-local discovery refresh, explicit Rust MSVC selection, host approval, and readiness."
 created: "2026-11-05"
 updated: "2026-11-05"
+status: superseded
+supersededBy:
+  - 0140-windows-desktop-prebuilt-packages.md
 ---
-
-## Status
-
-Superseded by [ADR 0140](0140-windows-desktop-prebuilt-packages.md) on 2026-11-05. End-user Windows preparation now installs verified prebuilt packages without development tools. The following text preserves the original accepted decision, which extended [ADR 0059](0059-remote-desktop-rust-engine.md). Its package-installation and Windows video/input acceptance gates were not completed before supersession.
 
 ## Context
 
@@ -29,3 +28,7 @@ Keep package operations in preparation, require host approval for Windows elevat
 ## Consequences
 
 First preparation can install substantial Windows development tools and accept their package terms. Download size, administrator approval, Windows policy, and required restarts can still block setup. Discovery updates child-process variables without requiring a Mew restart solely for PATH changes. Mac/Linux retain existing prerequisites. Automated regressions cover orchestration and read-only Windows discovery; live installation and a full Windows build remain acceptance gates recorded in the [work record](../work/remote-desktop-windows-setup.md).
+
+## Decision notes
+
+Superseded by [ADR 0140](0140-windows-desktop-prebuilt-packages.md) on 2026-11-05. End-user Windows preparation now installs verified prebuilt packages without development tools. The following text preserves the original accepted decision, which extended [ADR 0059](0059-remote-desktop-rust-engine.md). Its package-installation and Windows video/input acceptance gates were not completed before supersession.

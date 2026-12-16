@@ -3,11 +3,14 @@ title: "Treat Build and Deploy selections as request authorization"
 description: "Makes composer Build/Deploy selections explicit instructions for the current request, overriding older saved build/deploy requirements and prohibitions while preserving source files, verification, target/credential checks, and separate server lifecycle limits."
 created: "2026-11-11"
 updated: "2026-11-11"
+status: accepted
+partiallySupersedes:
+  - 0153-agent-composer-execution.md
+  - 0104-required-agent-build-verification.md
+  - 0167-homepage-and-mewlink-subdomain.md
 ---
 
 # Treat Build and Deploy selections as request authorization
-
-Status: Accepted. Supersedes the execution-priority portion of [ADR 0153](0153-agent-composer-execution.md), the unconditional project build requirement in [ADR 0104](0104-required-agent-build-verification.md), and the agent deployment prohibition retained by [ADR 0167](0167-homepage-and-mewlink-subdomain.md). Existing UI placement, snapshots, source preservation, verification reporting, and origin/security decisions remain in force.
 
 ## Context
 
@@ -38,3 +41,7 @@ A new runtime execution gate is outside this correction. These controls convey t
 The selected task can build and deploy without redundant confirmation. Build off also has a clear effect in projects with mandatory saved build defaults. Operators still select the target and provide credentials through established private configuration. Existing host processes need their normal, separately authorized application procedure to load server-code changes; editing context files alone does not reload modules.
 
 The [guidance contract](../development/agent-guidance.md#per-message-execution-options), [usage guide](../../../docs/guides/project-setup.md#build-verification), and [repository execution rules](../development/getting-started.md#execution-and-verification) own current behavior. The [work record](../work/request-build-deploy-authorization.md) records actual checks and rollout.
+
+## Decision notes
+
+Supersedes the execution-priority portion of [ADR 0153](0153-agent-composer-execution.md), the unconditional project build requirement in [ADR 0104](0104-required-agent-build-verification.md), and the agent deployment prohibition retained by [ADR 0167](0167-homepage-and-mewlink-subdomain.md). Existing UI placement, snapshots, source preservation, verification reporting, and origin/security decisions remain in force.

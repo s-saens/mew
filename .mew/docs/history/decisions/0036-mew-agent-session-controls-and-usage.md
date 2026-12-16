@@ -4,17 +4,18 @@ description: "Migrated decision record: mew agent panel session controls (New Se
 title: "0036 — mew agent panel session controls (New Session, Load), prompt queue, and token usage display"
 created: 2026-08-05
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0046-mew-agent-panel-tabs-one-session-per-tab.md
+  - 0047-mew-agent-session-list-from-disk-and-nonblocking-connect.md
+  - 0103-mew-queued-clear-session-boundary.md
+  - 0118-mew-agent-queue-edit-lock.md
+  - 0122-mew-codex-history-load-restarts-writer.md
+decisionMakers:
+  - Song Sanghoon
+related:
+  - 0034-mew-agent-panel-acp-reintroduction.md
 ---
-
-- Date: 2026-08-05
-- Status: Adopted
-- Subsequent decision: [0046](0046-mew-agent-panel-tabs-one-session-per-tab.md) — One session per project
-- Subsequent decision: [0047](0047-mew-agent-session-list-from-disk-and-nonblocking-connect.md) — ACP-only session list
-- Subsequent decision: [0103](0103-mew-queued-clear-session-boundary.md) — Immediate /clear behavior
-- Subsequent decision: [0118](0118-mew-agent-queue-edit-lock.md) — Immediate sequential queue execution during editing
-- Subsequent decision: [0122](0122-mew-codex-history-load-restarts-writer.md) — Reuse the writer when loading Codex history
-- Decision maker: Song Sanghoon (directive)
-- Related: Supplements [ADR 0034](0034-mew-agent-panel-acp-reintroduction.md) (does not supersede it)
 
 ## Background
 
@@ -63,3 +64,13 @@ Send the session ID, start time, turn count, running status, queue, and usage to
 - Total tokens are the cumulative sum of input, output, cache writes, and cache reads. Cache reads are counted again each turn, so interpret this as usage volume rather than billing. The context field indicates "how heavy it is right now."
 - When loading a previous session, history arrives as a replay of `session/update`, which has no `turn_start` or `turn_end`. The panel's folding rules also handle this case by having a user utterance close the preceding turn (`src/utils/agentFold.ts`, covered by tests).
 - The one-session-per-project restriction remains. Running two conversations simultaneously in one project requires a separate decision.
+
+## Decision notes
+
+- Subsequent decision: [0046](0046-mew-agent-panel-tabs-one-session-per-tab.md) — One session per project
+- Subsequent decision: [0047](0047-mew-agent-session-list-from-disk-and-nonblocking-connect.md) — ACP-only session list
+- Subsequent decision: [0103](0103-mew-queued-clear-session-boundary.md) — Immediate /clear behavior
+- Subsequent decision: [0118](0118-mew-agent-queue-edit-lock.md) — Immediate sequential queue execution during editing
+- Subsequent decision: [0122](0122-mew-codex-history-load-restarts-writer.md) — Reuse the writer when loading Codex history
+- Roles: Song Sanghoon (directive)
+- Related: Supplements [ADR 0034](0034-mew-agent-panel-acp-reintroduction.md) (does not supersede it)

@@ -4,12 +4,14 @@ description: "Migrated decision record: Remote controls follow movement distance
 title: "0154 — Remote controls follow movement distance like a touchpad"
 created: 2026-09-16
 updated: 2026-09-23
+status: adopted
+followedBy:
+  - 0169-mew-desktop-view-velocity-controls.md
+decisionMakers:
+  - User
+partiallySupersedes:
+  - 0136-mew-native-remote-desktop-webrtc.md
 ---
-
-- Status: Adopted
-- Follow-up decision: [0169](0169-mew-desktop-view-velocity-controls.md) — Regular wheel, panning, and zoom use velocity controls based on displacement from the center; retain cursor and button dragging
-- Decision maker: User (requested pointer movement only by the distance moved, instead of a velocity joystick)
-- Partially supersedes: Mobile joystick velocity gain in [0136](0136-mew-native-remote-desktop-webrtc.md)
 
 ## Decision
 
@@ -22,3 +24,9 @@ Retain the mouse-shaped layout, tap-to-click, immediate left/right button draggi
 Continuous movement while holding the control displaced makes precise positioning difficult. Switch to distance-based movement so that stopping the finger also stops remote control. Do not reintroduce the previous velocity-based behavior without a user request.
 
 Keep sensitivity, thresholds, and verification in the [development contract](../../development/remote-desktop.md), and user controls in the [usage guide](../../../../docs/guides/remote-desktop.md#controls).
+
+## Decision notes
+
+- Follow-up decision: [0169](0169-mew-desktop-view-velocity-controls.md) — Regular wheel, panning, and zoom use velocity controls based on displacement from the center; retain cursor and button dragging
+- Roles: User (requested pointer movement only by the distance moved, instead of a velocity joystick)
+- Partially supersedes: Mobile joystick velocity gain in [0136](0136-mew-native-remote-desktop-webrtc.md)

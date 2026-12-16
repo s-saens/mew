@@ -3,11 +3,11 @@ title: "Outcome-oriented project delivery pipelines"
 description: "Accepts a results-and-publishing UI backed by durable sequential pipelines and scoped external CI/CD adapters. ADR 0171 places its entry in the command menu; credential ownership and recovery remain in force."
 created: "2026-11-11"
 updated: "2026-11-11"
+status: accepted
+extends:
+  - 0163-project-build-deploy-actions.md
+  - 0164-build-result-files.md
 ---
-
-## Status
-
-Accepted for implementation. Extends [ADR 0163](0163-project-build-deploy-actions.md) and [ADR 0164](0164-build-result-files.md). [ADR 0171](0171-unified-project-command-menu.md) moves its entry to the command menu. Preserves [ADR 0160](0160-remove-mew-port.md).
 
 ## Context
 
@@ -30,3 +30,7 @@ MCP-only deployment would depend on the tools and conversational execution avail
 ## Consequences
 
 The common screen can stay small while providers evolve independently. Local execution still uses the trusted host working folder, and remote execution requires provider-specific authorization. Full OAuth onboarding, automated Git/webhook triggers, parallel graphs, isolated runners, and static previews remain separately scoped work. Failed or ambiguous dispatch requires user recovery; a reconnect cannot repeat a release.
+
+## Decision notes
+
+Accepted for implementation. Extends [ADR 0163](0163-project-build-deploy-actions.md) and [ADR 0164](0164-build-result-files.md). [ADR 0171](0171-unified-project-command-menu.md) moves its entry to the command menu. Preserves [ADR 0160](0160-remove-mew-port.md).

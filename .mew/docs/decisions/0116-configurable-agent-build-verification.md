@@ -3,13 +3,12 @@ title: "Configurable default agent build verification"
 description: "Makes build verification a configurable, default-on Mew-wide instruction while preserving account guidance, project commands and restrictions, and honest failure reporting. Partially supersedes ADR 0104's project-only default scope; ADR 0153 later replaces the settings UI placement while preserving backend values and source files."
 created: "2026-11-02"
 updated: "2026-11-06"
+status: accepted
+partiallySupersedes:
+  - 0104-required-agent-build-verification.md
+partiallySupersededBy:
+  - 0153-agent-composer-execution.md
 ---
-
-## Status
-
-Accepted at the user's explicit request. Supersedes only the prohibition on Mew-wide build verification guidance in [ADR 0104](0104-required-agent-build-verification.md). That decision's concrete Mew source build command and restrictions on deployment, launcher execution, and server lifecycle operations remain in force.
-
-[ADR 0153](0153-agent-composer-execution.md) supersedes the Default Instructions build selector and details placement below, and defines per-message execution options. The metadata format, configurable command/scope/failure values, preservation rules, and project restrictions remain in effect.
 
 ## Context
 
@@ -36,3 +35,9 @@ Rewriting existing account files on upgrade would change revisions and risk repl
 New and existing accounts receive build verification guidance on the next request when automatic guidance is enabled. Users can defer to project rules or change details without editing the source file. Failures remain visible regardless of repair settings, and projects with no build system have an explicit outcome. Saving settings alone does not execute a command or verify a build.
 
 The [session contract](../development/agent-sessions.md#passing-project-context) owns the API, metadata, validation, and preservation rules. [Project setup](../../../docs/guides/project-setup.md#build-verification) owns the user controls. The [repository execution rules](../development/getting-started.md) retain Mew's concrete build and operational requirements.
+
+## Decision notes
+
+Accepted at the user's explicit request. Supersedes only the prohibition on Mew-wide build verification guidance in [ADR 0104](0104-required-agent-build-verification.md). That decision's concrete Mew source build command and restrictions on deployment, launcher execution, and server lifecycle operations remain in force.
+
+[ADR 0153](0153-agent-composer-execution.md) supersedes the Default Instructions build selector and details placement above, and defines per-message execution options. The metadata format, configurable command/scope/failure values, preservation rules, and project restrictions remain in effect.

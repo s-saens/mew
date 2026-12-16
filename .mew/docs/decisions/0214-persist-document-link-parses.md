@@ -2,7 +2,7 @@
 title: "0214: Persist document link analysis in SQLite"
 description: "Chooses a bounded SQLite cache of Markdown link analysis for backlinks, with fresh discovery and permission checks and in-memory reverse edges."
 status: accepted
-date: "2026-11-25"
+created: "2026-11-25"
 ---
 
 # Persist document link analysis in SQLite

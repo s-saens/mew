@@ -4,6 +4,8 @@ description: "Superseded by ADR 0136. Replaces per-session headless Chrome/Chrom
 created: "2026-11-04"
 updated: "2026-11-04"
 status: "superseded"
+supersededBy:
+  - 0136-chromium-browser-restoration.md
 ---
 
 Superseded by [ADR 0136](0136-chromium-browser-restoration.md), which restores Chrome/Chromium for the internal browser and normal UI tests. The original decision below is retained as historical context.

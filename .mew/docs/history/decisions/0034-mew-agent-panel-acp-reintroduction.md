@@ -4,20 +4,21 @@ description: "Migrated decision record: reintroduce the mew agent panel: ACP pro
 title: "0034 — Reintroduce the mew agent panel: ACP protocol, vendor independence, role gates"
 created: 2026-08-04
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0150-mew-account-feature-and-file-permissions.md
+  - 0037-mew-agent-bypass-permissions-default.md
+  - 0043-mew-agent-workspace-scope-and-runtimes.md
+  - 0048-mew-agent-supervisor-process.md
+  - 0061-mew-claude-acp-official-org-migration.md
+  - 0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md
+  - 0119-mew-unified-terminal-agent-panel.md
+  - 0123-mew-codex-acp-uses-host-cli.md
+decisionMakers:
+  - Song Sanghoon
+supersedes:
+  - 0014-mew-agent-panel-removal.md
 ---
-
-- Date: 2026-08-04
-- Status: Adopted
-- Follow-up decision: [0150](0150-mew-account-feature-and-file-permissions.md) — Fixed role gates for agents and tmux
-- Follow-up decision: [0037](0037-mew-agent-bypass-permissions-default.md) — Permission defaults
-- Follow-up decision: [0043](0043-mew-agent-workspace-scope-and-runtimes.md) — project-level file scope
-- Follow-up decision: [0048](0048-mew-agent-supervisor-process.md) — coupling server and agent process lifetimes
-- Follow-up decision: [0061](0061-mew-claude-acp-official-org-migration.md) — Claude ACP package
-- Follow-up decision: [0117](0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md) — the scope in which all interactive tabs use ACP
-- Follow-up decision: [0119](0119-mew-unified-terminal-agent-panel.md) — separate panels for terminals and agents
-- Follow-up decision: [0123](0123-mew-codex-acp-uses-host-cli.md) — internal engine of the Codex adapter
-- Decision maker: Song Sanghoon (directive)
-- Supersedes: the prohibition on "reintroducing or reinvestigating" in [ADR 0014](0014-mew-agent-panel-removal.md) (the rest remains valid)
 
 ## Background
 
@@ -90,3 +91,16 @@ The disk→room collaboration bridge is a separate path unrelated to this decisi
 - There is only one vendor in phase 1. Until a second one (such as Gemini CLI) is connected, "vendor independence" remains unverified.
 - The cause of the 20-second stall remains a hypothesis. Treat the absence of reproduction under the streaming architecture as confirmation; if it does recur, record it again, since that would invalidate this ADR's premise.
 - This ADR does not authorize member access. Granting access without phase 3 isolation requires a separate decision.
+
+## Decision notes
+
+- Follow-up decision: [0150](0150-mew-account-feature-and-file-permissions.md) — Fixed role gates for agents and tmux
+- Follow-up decision: [0037](0037-mew-agent-bypass-permissions-default.md) — Permission defaults
+- Follow-up decision: [0043](0043-mew-agent-workspace-scope-and-runtimes.md) — project-level file scope
+- Follow-up decision: [0048](0048-mew-agent-supervisor-process.md) — coupling server and agent process lifetimes
+- Follow-up decision: [0061](0061-mew-claude-acp-official-org-migration.md) — Claude ACP package
+- Follow-up decision: [0117](0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md) — the scope in which all interactive tabs use ACP
+- Follow-up decision: [0119](0119-mew-unified-terminal-agent-panel.md) — separate panels for terminals and agents
+- Follow-up decision: [0123](0123-mew-codex-acp-uses-host-cli.md) — internal engine of the Codex adapter
+- Roles: Song Sanghoon (directive)
+- Supersedes: the prohibition on "reintroducing or reinvestigating" in [ADR 0014](0014-mew-agent-panel-removal.md) (the rest remains valid)

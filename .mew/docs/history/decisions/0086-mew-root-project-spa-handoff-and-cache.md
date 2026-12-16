@@ -4,14 +4,15 @@ title: "0086 — Root project switching swaps caches within the SPA"
 created: 2026-08-27
 updated: 2026-10-07
 description: "Decision to switch root projects within the SPA and retain per-root client caches. The original single-server-root constraint is separated by account in follow-up ADR 0200."
+status: adopted
+followedBy:
+  - 0200-mew-account-active-workspace.md
+  - 0092-mew-agent-survives-root-project-switch.md
+partiallySupersedes:
+  - 0081-mew-root-project-tabs-and-git-subprojects.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-27
-- Status: Adopted
-- Follow-up decision: [0200](0200-mew-account-active-workspace.md) — Separate the active root, request paths, and switch notifications by account
-- Follow-up decision: [0092](0092-mew-agent-survives-root-project-switch.md) — Agent cleanup when switching roots
-- Partially supersedes: 0081 — Client behavior that refreshed the entire screen after switching roots
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -36,3 +37,10 @@ already in the browser, increasing the perceived switching time.
 ## Rationale
 
 Keeping small tab lists and text content caches in limited browser storage costs little. By contrast, switching the global server root in advance is unsafe because it interrupts the watcher, collaboration, and agent state the current user is viewing.
+
+## Decision notes
+
+- Follow-up decision: [0200](0200-mew-account-active-workspace.md) — Separate the active root, request paths, and switch notifications by account
+- Follow-up decision: [0092](0092-mew-agent-survives-root-project-switch.md) — Agent cleanup when switching roots
+- Partially supersedes: 0081 — Client behavior that refreshed the entire screen after switching roots
+- Roles: Song Sanghoon (directive)

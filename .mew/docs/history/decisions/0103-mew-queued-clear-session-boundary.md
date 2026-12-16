@@ -4,13 +4,14 @@ description: "Migrated decision record: /clear is a session boundary in the prom
 title: "0103 — /clear is a session boundary in the prompt queue"
 created: 2026-09-01
 updated: 2026-09-01
+status: adopted
+followedBy:
+  - 0140-mew-codex-clear-releases-writer.md
+partiallySupersedes:
+  - 0099-mew-agent-history-new-conversation.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-09-01
-- Status: Adopted
-- Subsequent decision: [0140](0140-mew-codex-clear-releases-writer.md) — use a new process at Codex queue boundaries; retain the queue ordering contract
-- Partially supersedes: [0099](0099-mew-agent-history-new-conversation.md) — the scope of immediate session switching for `/clear` in the input
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -33,3 +34,9 @@ Adopt option 2.
 ## Rationale
 
 The queue is a contract that preserves the user's input order. Commands that change sessions must follow the same ordering so that previous work can finish while the context of subsequent work is clearly separated.
+
+## Decision notes
+
+- Subsequent decision: [0140](0140-mew-codex-clear-releases-writer.md) — use a new process at Codex queue boundaries; retain the queue ordering contract
+- Partially supersedes: [0099](0099-mew-agent-history-new-conversation.md) — the scope of immediate session switching for `/clear` in the input
+- Roles: Song Sanghoon (directive)

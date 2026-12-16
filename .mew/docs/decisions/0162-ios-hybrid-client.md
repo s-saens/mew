@@ -3,11 +3,8 @@ title: "iOS hybrid client and native UI storage"
 description: "Accepts a separate SwiftUI/WKWebView client with saved direct and Mewlink connections and native static-code storage. Defines local direct transport, existing Mewlink trust, browser compatibility, and device verification gates."
 created: "2026-11-10"
 updated: "2026-11-10"
+status: accepted
 ---
-
-## Status
-
-Accepted for source implementation. Xcode compilation, signed installation, physical-device behavior, and App Store acceptance remain separate verification gates. No release or deployment is authorized by this decision.
 
 ## Context
 
@@ -57,3 +54,7 @@ Native and web code must be reviewed as one protocol. Document capability names,
 - [WKURLSchemeHandler](https://developer.apple.com/documentation/webkit/wkurlschemehandler)
 - [Apple file storage](https://developer.apple.com/documentation/foundation/using-the-file-system-effectively)
 - [Mewlink trust and resource contract](../development/remote-access.md)
+
+## Decision notes
+
+Accepted for source implementation. Xcode compilation, signed installation, physical-device behavior, and App Store acceptance remain separate verification gates. No release or deployment is authorized by this decision.

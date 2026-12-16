@@ -4,11 +4,10 @@ description: "Migrated decision record: move mew collaboration room state to Rus
 title: "0035 — Move mew collaboration room state to Rust (yrs) and make the disk→room bridge a protocol client. Abandon Rust for RTT and search"
 created: 2026-08-04
 updated: 2026-08-20
+status: adopted
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-04
-- Status: Adopted
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -153,3 +152,7 @@ mew's development speed, the native module is confined to room state rather than
 
 Also deployed in the same batch of work (outside this ADR's scope): bridge editor module warmup at startup (first document open: 177ms
 → 22ms) · exponential backoff for collaboration socket reconnection · image compression before upload.
+
+## Decision notes
+
+- Roles: Song Sanghoon (directive)

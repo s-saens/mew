@@ -3,11 +3,10 @@ title: "0038 — Preparing the keyboard policy before entering fullscreen"
 description: "In response to reports of a black band depending on the order of fullscreen and keyboard transitions in Android Brave direct access, prepare the overlay policy immediately before the request and define retention while pending and restoration on failure. The horizontal band recurred in user testing on a physical device, so further investigation uses screen diagnostics."
 created: 2026-10-22
 updated: 2026-10-22
+status: approved
 ---
 
 # 0038 — Preparing the keyboard policy before entering fullscreen
-
-Status: Approved
 
 ## Background
 

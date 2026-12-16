@@ -3,11 +3,12 @@ title: "Fast agent recovery with fresh relay liveness checks"
 description: "Replaces the earlier agent recovery delays with a three-second cap, negotiates fresh relay ping/pong checks with monotonic paused budgets, bounds command-status reads while retaining permanent HTTP status, and shortens cache startup. Extends Mewlink foreground probes to visible RTC disconnection while preserving drafts, authorization, compatibility, and non-replay boundaries."
 created: "2026-11-01"
 updated: "2026-11-02"
+status: accepted
+extends:
+  - 0105-mewlink-foreground-recovery.md
+partiallySupersedes:
+  - 0110-continuous-agent-panel-recovery.md
 ---
-
-## Status
-
-Accepted. Supersedes only the retry-delay policy in [ADR 0110](0110-continuous-agent-panel-recovery.md) and extends the foreground verification in [ADR 0105](0105-mewlink-foreground-recovery.md) to visible RTC disconnection. Continuous quiet recovery and permanent failure boundaries remain. Current contracts belong to [agent sessions](../development/agent-sessions.md#messages-reconnection-and-queues), [conversation storage](../development/conversation-storage.md#browser-and-screen), [UI recovery](../development/ui-contracts.md#automatic-recovery-within-panels-and-menus), and [remote access](../development/remote-access.md#reattaching-the-same-rtc-after-a-brief-signaling-interruption). Measurements, checks, and application status belong to the [work record](../work/fast-agent-recovery.md).
 
 ## Context
 
@@ -30,3 +31,7 @@ Shorter retry delays alone cannot recover a request or socket that never fails. 
 ## Consequences
 
 Healthy foreground returns add a small relay round trip, and idle supported sockets exchange occasional probes. Fast paths issue more bounded recovery attempts during a prolonged visible outage than the earlier 30-second policy. The deadlines are recovery policies, not guarantees of provider readiness or total external-network latency; slow paths adapt within their stated ceilings. The separate central frontend must be built and applied by the user for shared Mewlink browser-client changes. A host build alone does not update that copy, and this decision authorizes no deployment or server lifecycle operation.
+
+## Decision notes
+
+Supersedes only the retry-delay policy in [ADR 0110](0110-continuous-agent-panel-recovery.md) and extends the foreground verification in [ADR 0105](0105-mewlink-foreground-recovery.md) to visible RTC disconnection. Continuous quiet recovery and permanent failure boundaries remain. Current contracts belong to [agent sessions](../development/agent-sessions.md#messages-reconnection-and-queues), [conversation storage](../development/conversation-storage.md#browser-and-screen), [UI recovery](../development/ui-contracts.md#automatic-recovery-within-panels-and-menus), and [remote access](../development/remote-access.md#reattaching-the-same-rtc-after-a-brief-signaling-interruption). Measurements, checks, and application status belong to the [work record](../work/fast-agent-recovery.md).

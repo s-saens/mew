@@ -3,9 +3,10 @@ title: "0051 — Remove the task panel and integrate database Gantt"
 description: "The decision integrates Gantt into the editor database's shared data, date columns, display settings, and detail editing. The removal of the task panel and Alt+T was superseded by subsequent decision 0052; database integration and data separation boundaries remain unchanged."
 created: 2026-10-23
 updated: 2026-10-23
+status: partially-superseded
+partiallySupersededBy:
+  - 0052-restore-task-panel.md
 ---
-
-Status: Partially superseded — [0052 — Restore the task panel alongside database Gantt](0052-restore-task-panel.md) supersedes the removal of the task panel, saved layouts, and shortcuts. Database Gantt integration and the separation boundary between existing task and database data remain unchanged.
 
 ## Background
 
@@ -23,3 +24,7 @@ The user requested removal of the standalone task panel and integration of Gantt
 Schedule editing uses the same data as other document database views. Existing task documents remain editable in Documents and are not automatically synchronized with database data. Database use requires the existing Postgres and permission setup. The user performs app builds and production rollout.
 
 Current operations and verification follow the [database guide](../../../docs/guides/database.md#switching-views) and [database feature contract](../features/document-databases/document-databases-and-catalog.md).
+
+## Decision notes
+
+Partially superseded — [0052 — Restore the task panel alongside database Gantt](0052-restore-task-panel.md) supersedes the removal of the task panel, saved layouts, and shortcuts. Database Gantt integration and the separation boundary between existing task and database data remain unchanged.

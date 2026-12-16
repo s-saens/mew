@@ -4,13 +4,15 @@ description: "Migrated decision record: Mew agent models and permissions can be 
 title: "0063 — Mew agent models and permissions can be saved as per-runtime defaults"
 created: 2026-08-20
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0090-mew-agent-reasoning-and-permission-controls.md
+decisionMakers:
+  - Song Sanghoon
+related:
+  - 0037-mew-agent-bypass-permissions-default.md
+  - 0060-mew-shared-agent-runtime-registry.md
 ---
-
-- Date: 2026-08-20
-- Status: Adopted
-- Subsequent decision: [0090](0090-mew-agent-reasoning-and-permission-controls.md) — Extend model and permission defaults to include reasoning effort
-- Decision maker: Song Sanghoon (directive)
-- Related: Partially supersedes the fixed permission defaults in [ADR 0037](0037-mew-agent-bypass-permissions-default.md) and uses the shared runtime path from [ADR 0060](0060-mew-shared-agent-runtime-registry.md)
 
 ## Background
 
@@ -46,3 +48,9 @@ and model and mode IDs have length limits. The saved file is replaced atomically
 - Saved defaults are per runtime for the Mew instance, not per user. Managers and owners using the same server share the same defaults.
 - The save icon is highlighted when the current selection matches the saved values. Saving does not restart the current session; it only changes the initial values for the next session.
 - The security assessment and owner/manager gate from ADR 0037 remain in place. The only change is from “always allow all” to “allow all when no saved value exists.”
+
+## Decision notes
+
+- Subsequent decision: [0090](0090-mew-agent-reasoning-and-permission-controls.md) — Extend model and permission defaults to include reasoning effort
+- Roles: Song Sanghoon (directive)
+- Related: Partially supersedes the fixed permission defaults in [ADR 0037](0037-mew-agent-bypass-permissions-default.md) and uses the shared runtime path from [ADR 0060](0060-mew-shared-agent-runtime-registry.md)

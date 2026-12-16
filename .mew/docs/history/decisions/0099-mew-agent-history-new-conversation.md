@@ -4,13 +4,14 @@ description: "Migrated decision record: Start a new conversation from the agent 
 title: "0099 — Start a new conversation from the agent window's history"
 created: 2026-08-31
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0103-mew-queued-clear-session-boundary.md
+partiallySupersedes:
+  - 0097-mew-agent-panel-removes-cwd-bar.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-31
-- Status: Adopted
-- Follow-up decision: [0103](0103-mew-queued-clear-session-boundary.md) — Immediate switching with /clear in the input field; new conversations from history continue to switch immediately
-- Partially supersedes: [0097](0097-mew-agent-panel-removes-cwd-bar.md) — Clear floating button placement and behavior
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -35,3 +36,9 @@ Adopt option 2.
 ## Rationale
 
 The next session state is either a new conversation or a past conversation. Placing both choices in the same list aligns their meaning and location, and the click rules do not change with the work state.
+
+## Decision notes
+
+- Follow-up decision: [0103](0103-mew-queued-clear-session-boundary.md) — Immediate switching with /clear in the input field; new conversations from history continue to switch immediately
+- Partially supersedes: [0097](0097-mew-agent-panel-removes-cwd-bar.md) — Clear floating button placement and behavior
+- Roles: Song Sanghoon (directive)

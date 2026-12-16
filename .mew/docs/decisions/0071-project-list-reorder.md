@@ -3,10 +3,10 @@ title: "0071 — Reorder the Project List with Handles"
 description: "Decision to add mouse and touch handles on the left and keyboard reordering to the header project dropdown, reusing existing per-account path order storage. The removal of the tab and group UI remains in effect."
 created: 2026-10-26
 updated: 2026-10-26
+status: adopted
+partiallySupersedes:
+  - 0019-project-selector.md
 ---
-
-- Status: Adopted
-- Partially supersedes: the portion of the reordering UI removal in [0019](0019-project-selector.md) that covers changing dropdown list order.
 
 ## Background
 
@@ -21,3 +21,7 @@ Save the changed order in the existing per-account path list and browser copy. `
 ## Rationale and Impact
 
 Separate input areas for selection and reordering while retaining the shared hook's pointer capture, scrolling, and movement animations. No new storage format or API is needed. Follow the [Project Feature Contract](../features/projects-files-search/opening-projects-tabs-and-groups.md) for usage and verification scope and the [UI Contract](../development/ui-contracts.md#header-project-switcher) for the shared implementation.
+
+## Decision notes
+
+- Partially supersedes: the portion of the reordering UI removal in [0019](0019-project-selector.md) that covers changing dropdown list order.

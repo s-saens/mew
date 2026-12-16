@@ -4,18 +4,20 @@ description: "Migrated decision record: Claude Code and Antigravity run as tmux 
 title: "0117 — Claude Code and Antigravity run as tmux TUIs in agent tabs"
 created: 2026-09-07
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0119-mew-unified-terminal-agent-panel.md
+  - 0142-mew-claude-acp-and-cli-authentication.md
+  - 0143-mew-antigravity-official-acp.md
+partiallySupersedes:
+  - 0034-mew-agent-panel-acp-reintroduction.md
+  - 0060-mew-shared-agent-runtime-registry.md
+  - 0061-mew-claude-acp-official-org-migration.md
+  - 0116-mew-oauth-agent-logins-use-external-browser.md
+decisionMakers:
+  - Song Sanghun
+  - Codex
 ---
-
-- Date: 2026-09-07
-- Status: Adopted
-- Follow-up decision: [0119](0119-mew-unified-terminal-agent-panel.md) — Separate terminal panel and placement of normal shell tabs
-- Follow-up decision: [0142](0142-mew-claude-acp-and-cli-authentication.md) — Restore interactive ACP for Claude and official CLI authentication; retain the Antigravity and Gemini scope
-- Follow-up decision: [0143](0143-mew-antigravity-official-acp.md) — Switch Antigravity to official ACP; retain the Gemini removal boundary
-- Partially supersedes: [0034](0034-mew-agent-panel-acp-reintroduction.md) — Exclude Claude Code and Antigravity from the requirement that all agent windows use an ACP chat UI
-- Partially supersedes: [0060](0060-mew-shared-agent-runtime-registry.md) — Expand the execution surface of interactive agent tabs from ACP alone to `acp | terminal`
-- Partially supersedes: [0061](0061-mew-claude-acp-official-org-migration.md) — Claude Code interactive tabs run the official CLI directly instead of the ACP adapter; retain ACP execution for scheduled jobs
-- Partially supersedes: [0116](0116-mew-oauth-agent-logins-use-external-browser.md) — Remove Claude's separate browser authentication job and place authentication within the official TUI; remove Gemini's personal OAuth path along with the runtime
-- Decision makers: Song Sanghun (direction), Codex (design and implementation)
 
 ## Background
 
@@ -77,3 +79,14 @@ a Mew runtime does not authorize deleting tools or credentials in the user's hom
   by scheduled tasks is maintained separately.
 - Extending terminal-only runtimes to unattended scheduled tasks requires reviewing the official headless contract, authentication, and exit conditions, then
   writing a separate decision.
+
+## Decision notes
+
+- Follow-up decision: [0119](0119-mew-unified-terminal-agent-panel.md) — Separate terminal panel and placement of normal shell tabs
+- Follow-up decision: [0142](0142-mew-claude-acp-and-cli-authentication.md) — Restore interactive ACP for Claude and official CLI authentication; retain the Antigravity and Gemini scope
+- Follow-up decision: [0143](0143-mew-antigravity-official-acp.md) — Switch Antigravity to official ACP; retain the Gemini removal boundary
+- Partially supersedes: [0034](0034-mew-agent-panel-acp-reintroduction.md) — Exclude Claude Code and Antigravity from the requirement that all agent windows use an ACP chat UI
+- Partially supersedes: [0060](0060-mew-shared-agent-runtime-registry.md) — Expand the execution surface of interactive agent tabs from ACP alone to `acp | terminal`
+- Partially supersedes: [0061](0061-mew-claude-acp-official-org-migration.md) — Claude Code interactive tabs run the official CLI directly instead of the ACP adapter; retain ACP execution for scheduled jobs
+- Partially supersedes: [0116](0116-mew-oauth-agent-logins-use-external-browser.md) — Remove Claude's separate browser authentication job and place authentication within the official TUI; remove Gemini's personal OAuth path along with the runtime
+- Roles: Song Sanghun (direction), Codex (design and implementation)

@@ -3,10 +3,12 @@ title: "0082 — Desktop project sidebar"
 description: "The decision to move desktop project selection into an independent panel to the left of the file explorer and provide command buttons for each project. Originally retained the mobile dropdown, replaced by full-screen selection in subsequent decision 0102. Retains existing list sorting, and defines project binding for command requests, root session isolation, and migration limitations for previously running sessions."
 created: "2026-10-28"
 updated: "2026-10-31"
+status: adopted
+partiallySupersedes:
+  - 0019-project-selector.md
+partiallySupersededBy:
+  - 0102-mobile-project-panel.md
 ---
-
-- Status: Adopted; the retained mobile dropdown is superseded by [0102](0102-mobile-project-panel.md).
-- Partially replaces the desktop dropdown in [0019 — Header project selector](0019-project-selector.md). Retains the mobile dropdown, project path list, and per-account switching and restoration.
 
 ## Background
 
@@ -34,3 +36,9 @@ The project sidebar uses desktop workspace width; closing it restores the existi
 Root command sessions already running under previous identifiers are not terminated automatically. The new menu does not continue displaying their running status, so users can check output and terminate them in the existing terminal. Folder-specific identifiers are used starting with new executions.
 
 Current behavior follows [Project features](../features/projects-files-search/opening-projects-tabs-and-groups.md), [Command button](../features/terminals-agents-automation/project-command-buttons.md), and [Shared UI contract](../development/ui-contracts.md#header-project-switcher). Validation and production application scope are recorded in the [Work record](../work/desktop-project-sidebar.md).
+
+## Decision notes
+
+Adopted; the retained mobile dropdown is superseded by [0102](0102-mobile-project-panel.md).
+
+- Partially replaces the desktop dropdown in [0019 — Header project selector](0019-project-selector.md). Retains the mobile dropdown, project path list, and per-account switching and restoration.

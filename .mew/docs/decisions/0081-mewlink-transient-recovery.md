@@ -3,15 +3,12 @@ title: "Recovery wait and status display for transient Mewlink RTC interruptions
 description: "Selects a five-second browser recovery wait and one-second display delay for ordinary brief P2P interruptions. ADR 0086 adds cause-specific long-term recovery, and ADR 0105 bypasses the grace for foreground-confirmed unresponsive paths while retaining permission, lease, and actual-failure termination."
 created: "2026-10-28"
 updated: "2026-10-31"
+status: adopted
+applicationStatus: "Implemented locally; the user applies it to production."
+extendedBy:
+  - 0105-mewlink-foreground-recovery.md
+  - 0086-mewlink-recovery-efficiency.md
 ---
-
-## Status
-
-[ADR 0105](0105-mewlink-foreground-recovery.md) adds a foreground-only liveness check and prompt replacement for unresponsive data paths. The ordinary five-second interruption grace below remains in effect.
-
-Adopted. Implemented locally; the user applies it to production. Verification results and remaining limitations are in the [work record](../work/mewlink-transient-recovery.md).
-
-[ADR 0086](0086-mewlink-recovery-efficiency.md) adds cause-specific full retries, offline waiting, and display of known failure reasons. This decision's 5-second natural recovery period and 1-second display delay remain.
 
 ## Background
 
@@ -32,3 +29,11 @@ Keeping 250 ms starts new connections quickly but escalates even brief interrupt
 ## Impact
 
 Retain the same app, draft, and transport during interruptions that can recover naturally. If `disconnected` persists, a new connection starts later than before. This does not change the policy to wait on permission revocation, expiration, or actual failure. The [remote access contract](../development/remote-access.md) owns current behavior, and the [shared UI contract](../development/ui-contracts.md) owns presentation. Application requires the user to build and deploy the Mewlink launcher.
+
+## Decision notes
+
+[ADR 0105](0105-mewlink-foreground-recovery.md) adds a foreground-only liveness check and prompt replacement for unresponsive data paths. The ordinary five-second interruption grace above remains in effect.
+
+Verification results and remaining limitations are in the [work record](../work/mewlink-transient-recovery.md).
+
+[ADR 0086](0086-mewlink-recovery-efficiency.md) adds cause-specific full retries, offline waiting, and display of known failure reasons. This decision's 5-second natural recovery period and 1-second display delay remain.

@@ -4,12 +4,12 @@ description: "Migrated decision record: Agent queued messages are locked against
 title: "0118 — Agent queued messages are locked against execution while being edited"
 created: 2026-09-07
 updated: 2026-09-07
+status: adopted
+partiallySupersedes:
+  - 0036-mew-agent-session-controls-and-usage.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-09-07
-- Status: Adopted
-- Partially supersedes: 0036 — Excludes items being edited from immediate queue execution after the preceding turn ends
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -39,3 +39,8 @@ Adopt option 2.
 The server must own the edit lock to prevent the original text from running even when
 browser rendering coincides with the end of an ACP turn. Pausing only one item while preserving queue order also preserves
 the sequential execution contract in [ADR 0036](0036-mew-agent-session-controls-and-usage.md) and the session boundary in [ADR 0103](0103-mew-queued-clear-session-boundary.md).
+
+## Decision notes
+
+- Partially supersedes: 0036 — Excludes items being edited from immediate queue execution after the preceding turn ends
+- Roles: Song Sanghoon (directive)

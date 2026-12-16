@@ -4,13 +4,17 @@ description: "Migrated decision record: The mew browser opens through a server-f
 title: "0108 — The mew browser opens through a server-fetch, device-render proxy"
 created: 2026-09-03
 updated: 2026-09-03
+status: superseded
+supersededBy:
+  - 0109-mew-agent-authentication-and-loopback-browser.md
+supersedes:
+  - 0107-mew-server-chromium-browser-streaming.md
+partiallySupersedes:
+  - 0057-mew-localhost-browser-panel.md
+decisionMakers:
+  - Song Sanghun
+  - Codex
 ---
-
-- Date: 2026-09-03
-- Status: Superseded by: 0109
-- Supersedes: [0107](0107-mew-server-chromium-browser-streaming.md) — removes server Chromium, CDP display relay, and browser installation
-- Partially supersedes: [0057](0057-mew-localhost-browser-panel.md) — expands browser window targets from loopback to arbitrary HTTP(S). The `/<port>` compatibility route remains loopback-only
-- Decision makers: Song Sanghun (request), Codex (design and implementation)
 
 ## Background
 
@@ -69,3 +73,9 @@ Adopt option 3.
   only within the boundary where manager and owner already have shell access to the same scope, and access must not be lowered to member or guest.
 - Without pixel streaming or a server browser process, display bandwidth, memory use, and input latency decrease, but text response rewriting and per-site
   compatibility maintenance introduce costs.
+
+## Decision notes
+
+- Supersedes: [0107](0107-mew-server-chromium-browser-streaming.md) — removes server Chromium, CDP display relay, and browser installation
+- Partially supersedes: [0057](0057-mew-localhost-browser-panel.md) — expands browser window targets from loopback to arbitrary HTTP(S). The `/<port>` compatibility route remains loopback-only
+- Roles: Song Sanghun (request), Codex (design and implementation)

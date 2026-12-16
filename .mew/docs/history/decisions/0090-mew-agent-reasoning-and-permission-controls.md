@@ -4,12 +4,14 @@ description: "Migrated decision record: Separate reasoning effort and permission
 title: "0090 — Separate reasoning effort and permissions for mew agents"
 created: 2026-08-27
 updated: 2026-08-27
+status: adopted
+decisionMakers:
+  - Song Sanghoon
+related:
+  - 0037-mew-agent-bypass-permissions-default.md
+  - 0063-mew-agent-runtime-saved-defaults.md
+  - 0089-mew-prime-agent-official-rpc-adapter.md
 ---
-
-- Date: 2026-08-27
-- Status: Adopted
-- Decision maker: Song Sanghoon (directive)
-- Related: [0037](0037-mew-agent-bypass-permissions-default.md) · [0063](0063-mew-agent-runtime-saved-defaults.md) · [0089](0089-mew-prime-agent-official-rpc-adapter.md)
 
 ## Background
 
@@ -31,3 +33,8 @@ Codex and Claude ACP adapters already advertise the `thought_level` session conf
 
 - Codex and Claude use only their official adapters to select the reasoning effort supported by each model.
 - Prime controls reasoning and permissions independently while retaining the official executable.
+
+## Decision notes
+
+- Roles: Song Sanghoon (directive)
+- Related: [0037](0037-mew-agent-bypass-permissions-default.md) · [0063](0063-mew-agent-runtime-saved-defaults.md) · [0089](0089-mew-prime-agent-official-rpc-adapter.md)

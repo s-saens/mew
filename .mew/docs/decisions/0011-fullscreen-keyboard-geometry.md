@@ -3,11 +3,11 @@ title: "0011 — Accounting for Explicit Keyboard Geometry in Mobile Fullscreen"
 description: "Decision to address the inability to detect OS keyboard occlusion from viewport and root dimensions alone in Chromium fullscreen using a VirtualKeyboard overlay policy and geometrychange, and to define initial desktop-site zoom-out, touch input detection, restoration to normal display, legacy coordinates, unsupported environments, and verification scope. Subsequent decision 0034 clarifies who configures nested Mewlink iframes, and 0038 supplements policy preparation before entry."
 created: 2026-10-16
 updated: 2026-10-22
+status: approved
 ---
 
 # 0011 — Accounting for Explicit Keyboard Geometry in Mobile Fullscreen
 
-Status: Approved
 
 For Mewlink's nested iframes, [0034 — Forwarding Keyboard Geometry from the Top-Level Page](0034-mewlink-keyboard-host.md) supplements policy ownership and geometry forwarding. Existing direct-access handling and legacy coordinate compensation remain in place.
 

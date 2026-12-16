@@ -4,13 +4,15 @@ description: "Migrated decision record: Markdown and frontmatter are the canonic
 title: "0161 — Markdown and frontmatter are the canonical source for feature documents"
 created: 2026-09-17
 updated: 2026-09-17
+status: adopted
+partiallySupersedes:
+  - 0159-mew-feature-driven-development.md
+decisionMakers:
+  - User
+  - Codex
+followedBy:
+  - 0196-mew-file-backed-feature-tree.md
 ---
-
-- Date: 2026-09-17
-- Status: Adopted
-- Partially supersedes: [0159](0159-mew-feature-driven-development.md) — server JSON feature ledger and result storage; execution queues, supervision, and permissions remain
-- Decision maker: User direction, Codex implementation
-- Subsequent decision: [0196](0196-mew-file-backed-feature-tree.md) — filename-based titles, folder hierarchy, and reading ordinary Markdown; execution record ownership remains
 
 ## Decision
 
@@ -22,3 +24,9 @@ updated: 2026-09-17
 - Eliminate duplicate authoring of feature specs. Keep installation, operations, ADRs, and shared guidance in their existing owning documents. Do not automatically convert or delete all old docs.
 
 Format, migration, recovery, and editing contracts are defined in [Feature-driven development](../../specs/feature-development.md).
+
+## Decision notes
+
+- Partially supersedes: [0159](0159-mew-feature-driven-development.md) — server JSON feature ledger and result storage; execution queues, supervision, and permissions remain
+- Roles: User direction, Codex implementation
+- Subsequent decision: [0196](0196-mew-file-backed-feature-tree.md) — filename-based titles, folder hierarchy, and reading ordinary Markdown; execution record ownership remains

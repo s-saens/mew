@@ -3,15 +3,10 @@ title: "Mewlink WebSocket connection bootstrap and parallel host RTC preparation
 description: "Decision to bootstrap connections with a single-use WebSocket nonce instead of a separate HTTP launch, overlapping final ticket verification with RTC preparation. ADR 0060 extends this with single-use host proof, ICE pregathering, and HTML admission to reduce subsequent round trips."
 created: 2026-10-20
 updated: 2026-10-24
+status: accepted
+partiallySupersededBy:
+  - 0033-mewlink-signaling-resume.md
 ---
-
-## Status
-
-Accepted. This decision covers code and isolated verification; it does not mean production rollout or achievement of the 0.5-second initial connection target. The user performs local host updates and private Mewlink central redeployment.
-
-The scope of full connection termination on signaling loss is superseded by negotiated reattachment in [ADR 0033](0033-mewlink-signaling-resume.md). This decision's contracts for initial connection, key proof, tickets, and backward compatibility remain in effect.
-
-[Subsequent ADR 0060](0060-mewlink-startup-handoffs.md) reduces some sequential preparation and round trips through HTML admission, single-use host proof, and ICE pregathering while retaining final verification. Existing ready remains as a compatibility path for older versions and exhaustion.
 
 ## Background
 
@@ -46,3 +41,11 @@ Retain the device DO authorization state and revocation preservation from ADR 00
 The 79 Workers checks cover 0 launch SQL operations for the new bootstrap, nonce tampering, reuse, use on another socket, expiration, hibernation, existing request limits, logout and device/browser revocation races, and older-version connections. The 33 public browser connection checks and 14 host/ticket inbox checks verified connections without HTTP key lookup, context validation and cancellation, buffering data before the ticket, termination during preparation, expiration, invalid tickets, a maximum of 8 items, and late callbacks.
 
 The 11 isolated Chromium launcher checks verified 0 launch HTTP requests for initial connection, refresh, and automatic recovery; fallback to the older version; incorrect device hints; parallel key and resource preparation; same-account recovery; and connection termination when runtime settings change. Results of type, lint, and documentation checks and actual Workers/native RTC/Chromium verification are recorded in the owning document. Initial connection, refresh, and external-network times after production redeployment must be measured separately.
+
+## Decision notes
+
+This decision covers code and isolated verification; it does not mean production rollout or achievement of the 0.5-second initial connection target. The user performs local host updates and private Mewlink central redeployment.
+
+The scope of full connection termination on signaling loss is superseded by negotiated reattachment in [ADR 0033](0033-mewlink-signaling-resume.md). This decision's contracts for initial connection, key proof, tickets, and backward compatibility remain in effect.
+
+[Subsequent ADR 0060](0060-mewlink-startup-handoffs.md) reduces some sequential preparation and round trips through HTML admission, single-use host proof, and ICE pregathering while retaining final verification. Existing ready remains as a compatibility path for older versions and exhaustion.

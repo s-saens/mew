@@ -4,13 +4,15 @@ description: "Migrated decision record: mew displays a reliable summary alongsid
 title: "0100 — mew displays a reliable summary alongside the raw CLI account usage output"
 created: 2026-08-31
 updated: 2026-09-11
+status: superseded
+supersededBy:
+  - 0104-mew-agent-account-usage-dashboard-link.md
+partiallySupersedes:
+  - 0098-mew-agent-account-usage-cli-bridge.md
+decisionMakers:
+  - Song Sanghun
+  - Codex
 ---
-
-- Date: 2026-08-31
-- Status: Superseded by: 0104
-- Supersession confirmed: 2026-09-11 — [0104](0104-mew-agent-account-usage-dashboard-link.md). CLI output parsing and the limit summary UI were removed. Current account queries follow 0130.
-- Partially supersedes: [0098](0098-mew-agent-account-usage-cli-bridge.md) — the scope of displaying only raw output in the Info popup
-- Decision makers: Song Sanghun (direction), Codex (implementation)
 
 ## Background
 
@@ -34,3 +36,9 @@ Adopt option 3.
 ## Rationale
 
 Structured numbers represent only what the CLI actually displayed, allowing routine checks at a glance while respecting the credential boundary and CLI-first principle. Retaining the raw output also keeps CLI format changes and new items visible.
+
+## Decision notes
+
+- Supersession confirmed: 2026-09-11 — [0104](0104-mew-agent-account-usage-dashboard-link.md). CLI output parsing and the limit summary UI were removed. Current account queries follow 0130.
+- Partially supersedes: [0098](0098-mew-agent-account-usage-cli-bridge.md) — the scope of displaying only raw output in the Info popup
+- Roles: Song Sanghun (direction), Codex (implementation)

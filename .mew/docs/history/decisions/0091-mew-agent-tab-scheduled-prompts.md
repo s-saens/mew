@@ -4,12 +4,14 @@ description: "Migrated decision record: Scheduled sends from agent tabs return t
 title: "0091 — Scheduled sends from agent tabs return to the original session"
 created: 2026-08-27
 updated: 2026-08-27
+status: adopted
+decisionMakers:
+  - Song Sanghoon
+related:
+  - 0036-mew-agent-session-controls-and-usage.md
+  - 0048-mew-agent-supervisor-process.md
+  - 0079-mew-agent-tabs-resume-after-idle.md
 ---
-
-- Date: 2026-08-27
-- Status: Adopted
-- Decision maker: Song Sanghoon (directive)
-- Related: [0036](0036-mew-agent-session-controls-and-usage.md) · [0048](0048-mew-agent-supervisor-process.md) · [0079](0079-mew-agent-tabs-resume-after-idle.md)
 
 ## Background
 
@@ -31,3 +33,8 @@ An independent cron job starts a new session and a new tmux execution, so it can
 ## Results
 
 Scheduled items are processed while the mew process is running. Items due while the server was down run immediately after the next startup; no external scheduler guaranteeing an exact wall-clock time is introduced.
+
+## Decision notes
+
+- Roles: Song Sanghoon (directive)
+- Related: [0036](0036-mew-agent-session-controls-and-usage.md) · [0048](0048-mew-agent-supervisor-process.md) · [0079](0079-mew-agent-tabs-resume-after-idle.md)

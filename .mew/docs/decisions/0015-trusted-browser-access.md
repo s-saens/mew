@@ -3,13 +3,11 @@ title: "ADR 0015: Browser Trust and Selective Access Revocation"
 description: "Decision to combine local authentication sessions with explicitly trusted, per-host non-extractable browser keys for automatic reconnection and allow the central owner to revoke browser access. Defines the 90-day inactivity lifetime, short connection leases, account and credential revalidation, consent bypass prevention, and security and production application boundaries."
 created: 2026-10-19
 updated: 2026-10-19
+status: accepted
+applicationStatus: "Implementation and isolated verification are complete; user builds, server application, and central deployment are performed separately."
 ---
 
 # ADR 0015: Browser Trust and Selective Access Revocation
-
-## Status
-
-Accepted. Implementation and isolated verification are complete; user builds, server application, and central deployment are performed separately.
 
 ## Background
 

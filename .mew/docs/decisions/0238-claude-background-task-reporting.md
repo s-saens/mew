@@ -3,11 +3,8 @@ title: "Claude Background Task Reporting Through an Adapter Preload"
 description: "Adopts a Mew-owned NODE_OPTIONS preload for the pinned Claude ACP adapter that forwards the SDK's background task set and run state as `_mew/*` extension notifications. Mew lists running tasks, mirrors runtime-started follow-up turns as busy turns, delays idle shutdown, and confirms before user actions that end the runtime."
 created: "2026-12-10"
 updated: "2026-12-10"
+status: adopted
 ---
-
-## Status
-
-Adopted.
 
 ## Background
 

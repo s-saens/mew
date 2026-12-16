@@ -4,17 +4,18 @@ description: "Migrated decision record: Remote desktop uses an OS helper process
 title: "0136 — Remote desktop uses an OS helper process and WebRTC"
 created: 2026-09-12
 updated: 2026-09-16
+status: adopted
+followedBy:
+  - 0154-mew-desktop-touchpad-motion.md
+  - 0148-mew-macos-local-cursor.md
+  - 0145-mew-desktop-mouse-controls.md
+  - 0144-mew-desktop-local-cursor.md
+  - 0139-mew-desktop-server-transport.md
+  - 0137-mew-windows-desktop-pipe-bridge.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-09-12
-- Status: Adopted
-- Follow-up decision: [0154](0154-mew-desktop-touchpad-motion.md) — changes mobile control input from velocity to touchpad movement deltas
-- Follow-up decision: [0148](0148-mew-macos-local-cursor.md) — macOS ScreenCaptureKit capture and automatic preparation of the custom native module
-- Follow-up decision: [0145](0145-mew-desktop-mouse-controls.md) — mouse-shaped layout, cursor-only joystick, and immediate left/right dragging
-- Follow-up decision: [0144](0144-mew-desktop-local-cursor.md) — Windows DXGI capture and cursor separation; retain existing OS permissions, input, and lifetimes
-- Follow-up decision: [0139](0139-mew-desktop-server-transport.md) — relay VP8 video and input over an authenticated Mew WebSocket when a direct connection fails; retain OS, permission, and input lifetimes
-- Follow-up decision: [0137](0137-mew-windows-desktop-pipe-bridge.md) — connect Windows Electron parent communication through Node stdio and an authenticated local named pipe; retain contracts for other OSes and WebRTC
-- Decision makers: User (requested full-screen remote desktop, OS-specific screens, ultra-low latency, and mobile joysticks), Codex (implementation design)
 
 ## Decision
 
@@ -34,3 +35,13 @@ Implementation, installation, and verification boundaries are documented in [Rem
 Share Chromium's already validated capture, codecs, and congestion control, limiting platform differences to execution, input, and permissions. Link the modal lifecycle to the native process lifecycle so control is not left active. Direct video transmission and local view manipulation reduce app server load, unnecessary re-encoding, and round-trip latency.
 
 Official contracts: [Electron screen capture](https://www.electronjs.org/docs/latest/api/desktop-capturer), [Windows SendInput](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput), [Wayland RemoteDesktop portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.RemoteDesktop.html).
+
+## Decision notes
+
+- Follow-up decision: [0154](0154-mew-desktop-touchpad-motion.md) — changes mobile control input from velocity to touchpad movement deltas
+- Follow-up decision: [0148](0148-mew-macos-local-cursor.md) — macOS ScreenCaptureKit capture and automatic preparation of the custom native module
+- Follow-up decision: [0145](0145-mew-desktop-mouse-controls.md) — mouse-shaped layout, cursor-only joystick, and immediate left/right dragging
+- Follow-up decision: [0144](0144-mew-desktop-local-cursor.md) — Windows DXGI capture and cursor separation; retain existing OS permissions, input, and lifetimes
+- Follow-up decision: [0139](0139-mew-desktop-server-transport.md) — relay VP8 video and input over an authenticated Mew WebSocket when a direct connection fails; retain OS, permission, and input lifetimes
+- Follow-up decision: [0137](0137-mew-windows-desktop-pipe-bridge.md) — connect Windows Electron parent communication through Node stdio and an authenticated local named pipe; retain contracts for other OSes and WebRTC
+- Roles: User (requested full-screen remote desktop, OS-specific screens, ultra-low latency, and mobile joysticks), Codex (implementation design)

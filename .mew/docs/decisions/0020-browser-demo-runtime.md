@@ -3,11 +3,10 @@ title: "0020 — Shared UI and a Replaceable Demo Runtime"
 description: "Decision to inject a browser demo implementation into a shared runtime contract without copying the Mew UI. Defines a single virtual state, local collaboration, in-memory storage, origin separation, and deployment matching the source; the complete file list and on-demand body loading follow subsequent ADR 0027."
 created: "2026-10-19"
 updated: "2026-10-20"
+status: adopted
 ---
 
 # 0020 — Shared UI and a Replaceable Demo Runtime
-
-Status: Adopted
 
 ## Background
 

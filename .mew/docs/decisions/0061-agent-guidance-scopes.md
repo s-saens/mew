@@ -3,11 +3,8 @@ title: "Account-wide and project scopes for agent guidance"
 description: "Decision to edit account-wide and current-project guidance together in the default guidance window, retain existing storage locations, permissions, and conflict preservation, and separate project operating rules from global defaults."
 created: "2026-10-24"
 updated: "2026-10-24"
+status: accepted
 ---
-
-## Status
-
-Accepted. Retains the storage scopes from the [per-account settings decision](../history/decisions/0202-mew-account-agent-settings.md) and adds project editing to the window from the [default guidance settings decision](../history/decisions/0171-mew-agent-guidance-settings.md).
 
 ## Background
 
@@ -28,3 +25,7 @@ The settings window follows the surface, navigation structure, and common dimens
 ## Rationale and Impact
 
 Users can verify the scope and save destination in one window without creating storage that duplicates existing Documents settings. Per-account settings do not become shared across the entire instance, and permissions to edit project settings do not expand. Guidance precedence is guidance passed to the agent; it does not change higher-level runtime instructions or server permissions. Saving alone does not build, run, or restart the app.
+
+## Decision notes
+
+Retains the storage scopes from the [per-account settings decision](../history/decisions/0202-mew-account-agent-settings.md) and adds project editing to the window from the [default guidance settings decision](../history/decisions/0171-mew-agent-guidance-settings.md).

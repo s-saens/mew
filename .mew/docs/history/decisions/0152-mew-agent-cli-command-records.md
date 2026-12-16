@@ -4,13 +4,14 @@ description: "Migrated decision record: Run CLI commands from agent conversation
 title: "0152 — Run CLI commands from agent conversations as independent tmux jobs"
 created: 2026-09-16
 updated: 2026-09-16
+status: adopted
+followedBy:
+  - 0153-mew-agent-cli-shared-queue.md
+decisionMakers:
+  - Song Sanghoon
+partiallySupersedes:
+  - 0046-mew-agent-panel-tabs-one-session-per-tab.md
 ---
-
-- Status: Adopted
-- Follow-up decision: [0153](0153-mew-agent-cli-shared-queue.md) — Shared AI and CLI queue with sequential execution
-- Decision maker: Song Sanghoon (directive)
-- Scope: mew agent input and command records
-- Partially supersedes: [0046](0046-mew-agent-panel-tabs-one-session-per-tab.md) — Allow independent CLI jobs to be linked to a tab's ACP conversation
 
 ## Decision
 
@@ -25,3 +26,10 @@ Require both agent and terminal feature permissions (ADR 0150). The records HTTP
 ## Rationale and consequences
 
 Keep commands independent of browser connections and AI turn lifetimes, and preserve output even from commands that finish quickly. Do not duplicate large outputs in conversation transcripts or localStorage. The [mew session document](../../development/agent-sessions.md) is the canonical source for the recording and execution contracts.
+
+## Decision notes
+
+- Follow-up decision: [0153](0153-mew-agent-cli-shared-queue.md) — Shared AI and CLI queue with sequential execution
+- Roles: Song Sanghoon (directive)
+- Scope: mew agent input and command records
+- Partially supersedes: [0046](0046-mew-agent-panel-tabs-one-session-per-tab.md) — Allow independent CLI jobs to be linked to a tab's ACP conversation

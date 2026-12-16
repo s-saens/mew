@@ -3,11 +3,10 @@ title: "0096 — Share horizontal and vertical action menus"
 description: "Decision to add a horizontal icon presentation to the existing ActionMenu context and item components, reusing action data, permissions, tooltips, positioning, keyboard navigation, and dismissal."
 created: "2026-10-30"
 updated: "2026-10-30"
+status: approved
 ---
 
 # 0096 — Share horizontal and vertical action menus
-
-Status: Approved
 
 ## Background
 

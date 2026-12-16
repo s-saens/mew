@@ -4,11 +4,10 @@ description: "Migrated decision record: For large plain files in mew, read aroun
 title: "0082 — For large plain files in mew, read around the target line first and edit after receiving the full content"
 created: 2026-08-26
 updated: 2026-08-26
+status: adopted
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-26
-- Status: Adopted
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -32,3 +31,7 @@ This boundary avoids the transfer and full-document creation costs that precede 
 - The full-content path remains in use when opening a large file with a normal click or when there is no target line.
 - The initial range implementation uses asynchronous reads on the server. A line offset index, adjacent chunk `0,+1,-1` supplementation, and a placeholder scrollbar will be considered as separate extensions after measurements confirm that the initial preview is sufficiently faster.
 - If the preview and full response have different versions, retain the preview and apply only the latest full response. Do not concatenate partial slices and save them.
+
+## Decision notes
+
+- Roles: Song Sanghoon (directive)

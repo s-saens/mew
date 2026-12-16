@@ -4,15 +4,16 @@ description: "Migrated decision record: mew public distribution uses secure defa
 title: "0112 — mew public distribution uses secure defaults without collecting provider credentials"
 created: 2026-09-04
 updated: 2026-10-05
+status: adopted
+followedBy:
+  - 0195-mew-account-based-p2p-remote-access.md
+  - ../../decisions/0053-source-available-license.md
+partiallySupersedes:
+  - 0109-mew-agent-authentication-and-loopback-browser.md
+decisionMakers:
+  - Song Sanghun
+  - Codex
 ---
-
-- Date: 2026-09-04
-- Status: Adopted
-- Follow-up decision: [0195](0195-mew-account-based-p2p-remote-access.md) — Adds an opt-in account-based P2P access design (not implemented); local defaults, provider credential boundaries, and existing public security boundaries remain in place
-- Partially supersedes: [0109](0109-mew-agent-authentication-and-loopback-browser.md) — The scope in which the Mew UI accepted Claude Code OAuth tokens and stored them in server runtime settings
-- Decision makers: Song Sanghun (public distribution directive), Codex (security review and implementation)
-
-- Follow-up decision: [0053](../../decisions/0053-source-available-license.md) — Replace only the choice to make new releases of Mew itself under MIT with source-available terms. Existing MIT grants, third-party rights, and the remaining decisions stay in effect
 
 ## Background
 
@@ -55,3 +56,10 @@ boundary required for distribution.
   a new ADR and security tests.
 - Provider CLI and SDK redistribution and hosting terms, and copyright ownership for all contributors, cannot be verified through code. Before tagging
   a public release, maintainers must verify those contracts and contribution rights.
+
+## Decision notes
+
+- Follow-up decision: [0195](0195-mew-account-based-p2p-remote-access.md) — Adds an opt-in account-based P2P access design (not implemented); local defaults, provider credential boundaries, and existing public security boundaries remain in place
+- Partially supersedes: [0109](0109-mew-agent-authentication-and-loopback-browser.md) — The scope in which the Mew UI accepted Claude Code OAuth tokens and stored them in server runtime settings
+- Roles: Song Sanghun (public distribution directive), Codex (security review and implementation)
+- Follow-up decision: [0053](../../decisions/0053-source-available-license.md) — Replace only the choice to make new releases of Mew itself under MIT with source-available terms. Existing MIT grants, third-party rights, and the remaining decisions stay in effect

@@ -3,11 +3,15 @@ title: "Shared project registry and personal project shortcuts"
 description: "Accepts the shared project registry, per-account shortcuts, name-only managed creation, and explicit folder linking. ADR 0232 supersedes the agent-assisted creation entry point. See ADRs 0070, 0124, and 0151 for access, cloning, discovery, and deletion."
 created: "2026-11-02"
 updated: "2026-12-02"
+status: accepted
+partiallySupersededBy:
+  - 0232-managed-project-creation.md
+extendedBy:
+  - 0124-managed-clone-and-project-discovery.md
+  - 0151-permanent-project-deletion.md
+partiallySupersedes:
+  - 0070-manager-project-access.md
 ---
-
-## Status
-
-Accepted at the user's request. [ADR 0232](0232-managed-project-creation.md) supersedes the **Create with agent** entry point. Extended by [ADR 0124](0124-managed-clone-and-project-discovery.md) for managed cloning and nested catalog discovery, and [ADR 0151](0151-permanent-project-deletion.md) for explicit owner-only permanent folder deletion. Shortcut removal retains its original preservation contract. Partially supersedes [ADR 0070](0070-manager-project-access.md): registered projects are shared across signed-in accounts, and members can discover, create, link, pin, and select them. Per-account active roots and workspace restoration remain. Existing arbitrary server folder/Git operations, subproject/worktree operations, and owner-only administration retain their previous boundaries. Shared icon APIs also allow members for registered roots.
 
 ## Context
 
@@ -40,3 +44,7 @@ A separate setup chatbot would duplicate the normal conversation component's run
 Registering a project makes it discoverable to all signed-in users of the instance. Personal shortcuts do not provide privacy; operators continue to use file and feature permissions. Existing roots, files, sessions, and other users' active views are preserved. Missing catalog directories remain listed for unavailable mounts, and opening them can fail without removing their records.
 
 The [architecture contract](../development/architecture.md#shared-project-registry-and-my-projects) owns storage, migration, and API shapes. The [project feature](../features/projects-files-search/opening-projects-tabs-and-groups.md), [UI contract](../development/ui-project-navigation.md#shared-ui-for-adding-projects-and-browsing-server-files), and [agent session contract](../development/agent-sessions.md#agent-assisted-project-setup) own current behavior. [The work record](../work/shared-project-registry.md) separates local checks from runtime application.
+
+## Decision notes
+
+Accepted at the user's request. [ADR 0232](0232-managed-project-creation.md) supersedes the **Create with agent** entry point. Extended by [ADR 0124](0124-managed-clone-and-project-discovery.md) for managed cloning and nested catalog discovery, and [ADR 0151](0151-permanent-project-deletion.md) for explicit owner-only permanent folder deletion. Shortcut removal retains its original preservation contract. Partially supersedes [ADR 0070](0070-manager-project-access.md): registered projects are shared across signed-in accounts, and members can discover, create, link, pin, and select them. Per-account active roots and workspace restoration remain. Existing arbitrary server folder/Git operations, subproject/worktree operations, and owner-only administration retain their previous boundaries. Shared icon APIs also allow members for registered roots.

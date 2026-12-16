@@ -3,11 +3,13 @@ title: "Explorer selection and explicit opening"
 description: "Separates project explorer selection from opening with single-click selection, double-click or Enter opening, modifier multiselection, and menus bound to explicit selection. Supersedes the single-click Documents navigation in migrated decision 0191 while preserving its storage model. ADRs 0113 and 0255 revise folder expansion and modifier clicks."
 created: "2026-11-01"
 updated: "2026-12-16"
+status: accepted
+partiallySupersededBy:
+  - 0113-explicit-folder-expansion.md
+  - 0255-explorer-new-tab-click.md
+partiallySupersedes:
+  - ../history/decisions/0191-mew-documents-parent-and-child-pages.md
 ---
-
-## Status
-
-Accepted. [ADR 0113](0113-explicit-folder-expansion.md) supersedes plain-click Files folder expansion; [ADR 0255](0255-explorer-new-tab-click.md) supersedes Ctrl/Cmd+click selection for files and pages. Supersedes the click and Ctrl/Cmd+click opening behavior in [0191](../history/decisions/0191-mew-documents-parent-and-child-pages.md). Its representative-file structure, link preservation, and editor data protection remain.
 
 ## Context
 
@@ -33,3 +35,7 @@ The [explorer feature contract](../features/projects-files-search/file-folder-ex
 ## Consequences
 
 Explorer Ctrl/Cmd+click changes selection instead of opening another tab. Internal editor links retain their existing navigation rules. A selected folder and its selected descendants produce one operation on the folder, and root menu destinations never come from an unselected row. Existing file permissions, confirmations, drafts, tree expansion, and server file browsing boundaries remain in place. Verification and runtime application are recorded in the [work record](../work/explorer-selection.md).
+
+## Decision notes
+
+[ADR 0113](0113-explicit-folder-expansion.md) supersedes plain-click Files folder expansion; [ADR 0255](0255-explorer-new-tab-click.md) supersedes Ctrl/Cmd+click selection for files and pages. Supersedes the click and Ctrl/Cmd+click opening behavior in [0191](../history/decisions/0191-mew-documents-parent-and-child-pages.md). Its representative-file structure, link preservation, and editor data protection remain.

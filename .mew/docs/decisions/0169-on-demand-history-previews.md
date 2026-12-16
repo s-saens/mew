@@ -3,11 +3,10 @@ title: "0169 — Read history-result previews when history opens"
 description: "Supersedes eager history-result body prefetch with preparation in open history for visible agent tabs. Preserves early recent metadata, saved-tab restoration previews, completed caches, and provider authority."
 created: "2026-11-11"
 updated: "2026-11-11"
+status: accepted
+partiallySupersedes:
+  - 0144-agent-history-previews.md
 ---
-
-## Status
-
-Accepted. Supersedes browser body-prefetch timing in [ADR 0144](0144-agent-history-previews.md). The preview protocol and saved-tab restoration path remain unchanged.
 
 ## Context
 
@@ -34,3 +33,7 @@ Opening history supplies a direct demand signal and preserves preview reuse duri
 Closed history contributes no history-result transcript reads to startup. The first immediate selection after opening may use normal restoration if its preview is not ready. Cached results can still display immediately on later selection. This change establishes neither a startup latency guarantee nor the root cause of every long load.
 
 The [storage contract](../development/conversation-storage.md#saved-previews-for-history-results) owns scheduling and cache behavior. The [work record](../work/agent-history-loading.md) records checks and application limits.
+
+## Decision notes
+
+Supersedes browser body-prefetch timing in [ADR 0144](0144-agent-history-previews.md). The preview protocol and saved-tab restoration path remain unchanged.

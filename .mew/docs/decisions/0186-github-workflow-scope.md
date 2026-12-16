@@ -3,11 +3,11 @@ title: "Request GitHub workflow authorization"
 description: "Decision to request the GitHub OAuth workflow scope for pushes that modify Actions workflows, including existing connection reauthorization and its security implications."
 created: "2026-11-17"
 updated: "2026-11-17"
+status: accepted
 ---
 
 # Request GitHub workflow authorization
 
-Status: accepted.
 
 GitHub rejects pushes that introduce or update Actions workflows without the OAuth `workflow` scope, subject to its existing-file exception. Mew requested `repo` and `read:user` only, so a connected account with repository write access could still fail after transferring objects.
 

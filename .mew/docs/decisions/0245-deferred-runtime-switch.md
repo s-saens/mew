@@ -2,7 +2,9 @@
 title: "Defer the composer runtime switch until the next message"
 description: "Superseded in part by ADR 0254. Made the composer runtime selector a dropdown that only records the next runtime; the tab switches when a message is sent, after the running turn and queued messages finish, and the message goes to the new session. Extends ADR 0242 and 0243."
 status: "superseded"
-date: "2026-12-13"
+created: "2026-12-13"
+supersededBy:
+  - 0254-immediate-runtime-switch.md
 ---
 
 # 0245: Defer the composer runtime switch until the next message

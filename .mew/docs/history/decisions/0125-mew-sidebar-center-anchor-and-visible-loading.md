@@ -4,12 +4,13 @@ description: "Migrated decision record: The sidebar restores the center item and
 title: "0125 — The sidebar restores the center item and reads only open paths"
 created: 2026-09-08
 updated: 2026-09-08
+status: adopted
+decisionMakers:
+  - Song Sanghoon
+partiallySupersedes:
+  - 0088-mew-sidebar-tree-lazy-loading.md
+  - 0094-mew-account-synced-workspace-ui-state.md
 ---
-
-- Date: 2026-09-08
-- Status: Adopted
-- Decision maker: Song Sanghoon (directive)
-- Partially supersedes: Preloading collapsed top-level folders in [0088](0088-mew-sidebar-tree-lazy-loading.md), pixel-based scroll restoration in [0094](0094-mew-account-synced-workspace-ui-state.md)
 
 ## Background
 
@@ -25,3 +26,8 @@ Restoring only the pixel position changes which item is visible depending on scr
 ## Results
 
 Do not reintroduce preloading of all top-level folders. Store navigation state in the existing account UI ledger without creating separate storage.
+
+## Decision notes
+
+- Roles: Song Sanghoon (directive)
+- Partially supersedes: Preloading collapsed top-level folders in [0088](0088-mew-sidebar-tree-lazy-loading.md), pixel-based scroll restoration in [0094](0094-mew-account-synced-workspace-ui-state.md)

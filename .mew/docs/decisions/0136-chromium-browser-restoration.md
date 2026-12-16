@@ -4,6 +4,8 @@ description: "Browser selection is extended by ADR 0137. Supersedes Obscura deci
 created: "2026-11-04"
 updated: "2026-11-05"
 status: "accepted"
+extendedBy:
+  - 0137-browser-purpose-routing.md
 ---
 
 [ADR 0137](0137-browser-purpose-routing.md) extends this restoration by selecting ordinary Google Chrome for login/external pages and Chromium for localhost/UI automation. It replaces the shared executable-discovery policy below while retaining the restored native browser paths.

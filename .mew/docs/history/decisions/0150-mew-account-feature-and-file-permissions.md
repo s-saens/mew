@@ -4,15 +4,16 @@ description: "Migrated decision record: mew per-account feature permissions and 
 title: "0150 — mew per-account feature permissions and file access matrix"
 created: 2026-09-16
 updated: 2026-09-16
+status: adopted
+partiallySupersedes:
+  - 0080-mew-server-file-explorer.md
+  - 0127-mew-browser-server-dom-runtime.md
+  - 0034-mew-agent-panel-acp-reintroduction.md
+  - 0120-mew-project-local-assets-replace-r2.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-09-16
-- Status: Adopted
-- Partially supersedes: [0080](0080-mew-server-file-explorer.md) — Fixed role gate for the server file explorer
-- Partially supersedes: [0127](0127-mew-browser-server-dom-runtime.md) — Fixed role gate for the internal browser
-- Partially supersedes: [0034](0034-mew-agent-panel-acp-reintroduction.md) — Fixed role gate for agents and tmux
-- Partially supersedes: [0120](0120-mew-project-local-assets-replace-r2.md) — Public viewing boundary for UUID attachments
-- Decision makers: User (directed creation of a per-account feature and file permission matrix), Codex (implementation)
 
 ## Background
 
@@ -35,3 +36,11 @@ Bundling all server features under a single role and granting file sharing only 
 ## Rationale
 
 Separating defaults from per-account settings instead of creating more roles reduces coupling between features. Distinguishing explicit blocking from inheritance makes it possible to allow a parent folder while hiding specific files. Change file access at the server boundary as well as in the client display.
+
+## Decision notes
+
+- Partially supersedes: [0080](0080-mew-server-file-explorer.md) — Fixed role gate for the server file explorer
+- Partially supersedes: [0127](0127-mew-browser-server-dom-runtime.md) — Fixed role gate for the internal browser
+- Partially supersedes: [0034](0034-mew-agent-panel-acp-reintroduction.md) — Fixed role gate for agents and tmux
+- Partially supersedes: [0120](0120-mew-project-local-assets-replace-r2.md) — Public viewing boundary for UUID attachments
+- Roles: User (directed creation of a per-account feature and file permission matrix), Codex (implementation)

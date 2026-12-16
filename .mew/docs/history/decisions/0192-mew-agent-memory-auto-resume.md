@@ -4,12 +4,13 @@ description: "Migrated decision record: Automatically resume agents after memory
 title: "0192 — Automatically resume agents after memory recovery"
 created: 2026-10-03
 updated: 2026-10-03
+status: adopted
+partiallySupersedes:
+  - 0164-mew-agent-memory-protection.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-10-03
-- Status: Adopted
-- Partially supersedes: [0164](0164-mew-agent-memory-protection.md) — Resume only on explicit submission; prohibit automatic AI continuation
-- Decision makers: User (instructed automatic resumption after memory cleanup), Codex (implementation)
 
 ## Decision
 
@@ -18,3 +19,8 @@ The supervisor monitors memory even during a protection hold. Once the existing 
 Do not rerun CLI commands, to avoid duplicate side effects; automatically resume from the next queued task. Recovery when the OS forcibly terminates the adapter or supervisor is out of scope. Wait for OS reclamation or user memory cleanup to free headroom without forcibly clearing caches or terminating other processes.
 
 The [operations document](../../../../docs/operations/agent-memory.md) owns the current contract.
+
+## Decision notes
+
+- Partially supersedes: [0164](0164-mew-agent-memory-protection.md) — Resume only on explicit submission; prohibit automatic AI continuation
+- Roles: User (instructed automatic resumption after memory cleanup), Codex (implementation)

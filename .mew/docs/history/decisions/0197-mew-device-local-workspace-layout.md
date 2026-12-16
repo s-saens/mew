@@ -4,13 +4,14 @@ description: "Migrated decision record: Remember workspace layouts per device. P
 title: "0197 — Remember workspace layouts per device"
 created: 2026-10-06
 updated: 2026-10-06
+status: adopted
+partiallySupersedes:
+  - 0094-mew-account-synced-workspace-ui-state.md
+  - 0134-mew-dockable-workspace-panels.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-10-06
-- Status: Adopted
-- Partially supersedes: [0094](0094-mew-account-synced-workspace-ui-state.md) — Restoration priority for docking, document tabs, and auxiliary panel open/closed states
-- Partially supersedes: [0134](0134-mew-dockable-workspace-panels.md) — Storage ownership of the shared workspace panel layout
-- Decision makers: User (requested remembering position and size per device), Codex (implementation)
 
 ## Background
 
@@ -40,3 +41,9 @@ Current implementation and validation follow the [Mew UI contracts](../../develo
 ## Subsequent decision
 
 [ADR 0133](../../decisions/0133-realtime-account-tabs.md) supersedes device-local ownership of open document tabs, editor pane membership, and active document selection. Panel positions, sizes, and popup geometry remain device-local.
+
+## Decision notes
+
+- Partially supersedes: [0094](0094-mew-account-synced-workspace-ui-state.md) — Restoration priority for docking, document tabs, and auxiliary panel open/closed states
+- Partially supersedes: [0134](0134-mew-dockable-workspace-panels.md) — Storage ownership of the shared workspace panel layout
+- Roles: User (requested remembering position and size per device), Codex (implementation)

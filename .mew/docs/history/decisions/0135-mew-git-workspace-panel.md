@@ -4,15 +4,16 @@ description: "Migrated decision record: The Git workbench is a workspace panel w
 title: "0135 — The Git workbench is a workspace panel with repository tabs"
 created: 2026-09-12
 updated: 2026-09-12
+status: adopted
+followedBy:
+  - 0160-mew-git-current-project-only.md
+partiallySupersedes:
+  - 0114-mew-git-workbench-popup.md
+  - 0115-mew-git-menu-and-repository-picker.md
+  - 0134-mew-dockable-workspace-panels.md
+decisionMakers:
+  - User
 ---
-
-- Date: 2026-09-12
-- Status: Adopted
-- Follow-up decision: [0160](0160-mew-git-current-project-only.md) — a single repository for the current project; removes the picker and additional tabs, preserves docking and drafts
-- Partially supersedes: [0114](0114-mew-git-workbench-popup.md) — standalone popup, exclusion from split layouts, and popup closing behavior
-- Partially supersedes: [0115](0115-mew-git-menu-and-repository-picker.md) — the lifecycle that starts from the popup picker every time
-- Partially supersedes: [0134](0134-mew-dockable-workspace-panels.md) — adds Git to shared workspace panel types
-- Decision maker: User (requested changing the Git popup into a panel like other workspace panels)
 
 ## Decision
 
@@ -25,3 +26,11 @@ updated: 2026-09-12
 - Preserve graph → details → diff, return to repository list, Git APIs, permissions, user confirmation, and commit scope. Remove the popup backdrop and redundant window close buttons inside the body. Do not reintroduce the Git popup.
 
 Keep current usage instructions in [Projects and Git](../../../../docs/guides/projects.md) and layout contracts in [UI contracts](../../development/ui-contracts.md).
+
+## Decision notes
+
+- Follow-up decision: [0160](0160-mew-git-current-project-only.md) — a single repository for the current project; removes the picker and additional tabs, preserves docking and drafts
+- Partially supersedes: [0114](0114-mew-git-workbench-popup.md) — standalone popup, exclusion from split layouts, and popup closing behavior
+- Partially supersedes: [0115](0115-mew-git-menu-and-repository-picker.md) — the lifecycle that starts from the popup picker every time
+- Partially supersedes: [0134](0134-mew-dockable-workspace-panels.md) — adds Git to shared workspace panel types
+- Roles: User (requested changing the Git popup into a panel like other workspace panels)

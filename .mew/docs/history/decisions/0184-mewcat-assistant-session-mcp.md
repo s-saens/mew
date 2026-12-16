@@ -4,12 +4,13 @@ description: "Migrated decision record: dedicated Mewcat assistant sessions and 
 title: "0184 — Dedicated Mewcat assistant sessions and automatic MCP"
 created: 2026-09-30
 updated: 2026-09-30
+status: adopted
+partiallySupersedes:
+  - 0157-mew-native-agent-harness-management.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-09-30
-- Status: Adopted
-- Partially supersedes: [0157](0157-mew-native-agent-harness-management.md) — Add automatic per-session injection of the built-in MCP dedicated to Mewcat while preserving the original MCP management contract
-- Decision makers: user (requested Mewcat conversations, direct actions, and automatic MCP), Codex (implementation)
 
 ## Background
 
@@ -28,3 +29,8 @@ Users must be able to ask questions and execute actual features from the existin
 ACP's per-session MCP delivery allows use of the runtime's existing tool invocation path without manual configuration. Separating server features from screen actions allows reuse of existing API permissions and UI state restoration while confirming execution completion. The agent's own shell and file access follows existing execution permissions; MCP does not serve as an OS sandbox.
 
 Current contract: [Mewcat assistant](../../specs/mewcat-assistant.md).
+
+## Decision notes
+
+- Partially supersedes: [0157](0157-mew-native-agent-harness-management.md) — Add automatic per-session injection of the built-in MCP dedicated to Mewcat while preserving the original MCP management contract
+- Roles: user (requested Mewcat conversations, direct actions, and automatic MCP), Codex (implementation)

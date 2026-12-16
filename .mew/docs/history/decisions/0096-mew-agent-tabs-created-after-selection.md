@@ -4,12 +4,12 @@ description: "Migrated decision record: mew agent tabs are created after selecti
 title: "0096 — mew agent tabs are created after selection is complete"
 created: 2026-08-31
 updated: 2026-08-31
+status: adopted
+partiallySupersedes:
+  - 0062-mew-agent-tab-runtime-gate-and-install.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-31
-- Status: Adopted
-- Partially supersedes: [0062](0062-mew-agent-tab-runtime-gate-and-install.md) — The behavior where `+` first creates a tab with no runtime selected
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -32,3 +32,8 @@ Adopt option 2.
 ## Rationale
 
 The selector is an input step for a new conversation, not the conversation itself. Showing tabs only with actual agent or set names makes the tab bar directly represent currently open work.
+
+## Decision notes
+
+- Partially supersedes: [0062](0062-mew-agent-tab-runtime-gate-and-install.md) — The behavior where `+` first creates a tab with no runtime selected
+- Roles: Song Sanghoon (directive)

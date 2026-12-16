@@ -4,14 +4,17 @@ description: "Migrated decision record: Keep project documentation in the owning
 title: "0132 — Keep project documentation in the owning project and ADRs at the root"
 created: 2026-09-11
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0178-mew-multilingual-readme-router.md
+partiallySupersedes:
+  - 0012-docs-repo-doc-allowlist-and-absorption.md
+supersedes:
+  - 0131-mew-repository-docs-hierarchy.md
+decisionMakers:
+  - User
+  - Agent
 ---
-
-- Date: 2026-09-11
-- Status: Adopted
-- Follow-up decision: [0178](0178-mew-multilingual-readme-router.md) — the mew README's role as an introduction and language-specific guide, and entry paths to MOCs
-- Partially supersedes: 0003·0008·0012 — locations for product-specific documentation and write-back, the single-README-file restriction, the mew-only exception, and the scope of central storage for operational documentation
-- Supersedes: [0131](0131-mew-repository-docs-hierarchy.md) — absorbs the Mew-only exception into a common project ownership structure
-- Decision makers: User (requested organizing all product-specific content into README run instructions and indexes plus separate documents, while keeping ADRs at the root) + agent (design and migration)
 
 ## Background
 
@@ -52,3 +55,10 @@ rules and ADRs centralized also preserves consistency across projects and the li
 - Preserved the old mew README copy that remained at the workspace root in mew's History / raw, and changed the root README into an entry point for all projects.
 - Kept the existing central archives and original ADR locations. Adjusted links in moved content and documentation paths in code, and left research attachments byte-for-byte unchanged.
 - The documentation boundary checker verifies registered project existence, README indexes, MOC reachability, and links to Markdown and HTML attachments. It checks CI with only the central repository checked out and the full workspace separately.
+
+## Decision notes
+
+- Follow-up decision: [0178](0178-mew-multilingual-readme-router.md) — the mew README's role as an introduction and language-specific guide, and entry paths to MOCs
+- Partially supersedes: 0003·0008·0012 — locations for product-specific documentation and write-back, the single-README-file restriction, the mew-only exception, and the scope of central storage for operational documentation
+- Supersedes: [0131](0131-mew-repository-docs-hierarchy.md) — absorbs the Mew-only exception into a common project ownership structure
+- Roles: User (requested organizing all product-specific content into README run instructions and indexes plus separate documents, while keeping ADRs at the root) + agent (design and migration)

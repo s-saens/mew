@@ -4,13 +4,15 @@ description: "Migrated decision record: Automatically prepare remote desktop and
 title: "0138 — Automatically prepare remote desktop and run it in the Windows login session"
 created: 2026-09-14
 updated: 2026-09-14
+status: adopted
+followedBy:
+  - 0185-mew-desktop-resident-direct-host.md
+decisionMakers:
+  - User
+  - Codex
+partiallySupersedes:
+  - 0137-mew-windows-desktop-pipe-bridge.md
 ---
-
-- Date: 2026-09-14
-- Status: Adopted
-- Follow-up decision: [0185](0185-mew-desktop-resident-direct-host.md) — resident native host on Windows/WSL and per-connection capture/input lifetimes
-- Decision makers: User (requested proceeding with remote desktop without separate installation management), Codex (implementation design)
-- Partially supersedes: [0137](0137-mew-windows-desktop-pipe-bridge.md) — the segment where the Windows parent launches Electron directly and the token delivery path
 
 ## Decision
 
@@ -25,3 +27,9 @@ Mac/Linux use the existing OS-specific capture/input implementations and automat
 ## Rationale
 
 Windows service sessions are separate from the logged-in desktop, so restarting or reinstalling the server does not resolve this. Use [InteractiveToken execution](https://learn.microsoft.com/en-us/windows/win32/taskschd/security-contexts-for-running-tasks) and [access-controlled named pipes](https://learn.microsoft.com/en-us/dotnet/api/system.io.pipes.namedpipeserverstream) to capture in the logged-in user's context only when needed. Current behavior and verification scope are documented in the [development documentation](../../development/remote-desktop.md).
+
+## Decision notes
+
+- Follow-up decision: [0185](0185-mew-desktop-resident-direct-host.md) — resident native host on Windows/WSL and per-connection capture/input lifetimes
+- Roles: User (requested proceeding with remote desktop without separate installation management), Codex (implementation design)
+- Partially supersedes: [0137](0137-mew-windows-desktop-pipe-bridge.md) — the segment where the Windows parent launches Electron directly and the token delivery path

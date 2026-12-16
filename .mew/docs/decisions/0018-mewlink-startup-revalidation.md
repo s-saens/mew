@@ -3,15 +3,13 @@ title: "ADR 0018: Mewlink Startup Parallelization and Static Code Revalidation"
 description: "Decision to reduce duplicate Mewlink startup, authentication, and metadata round trips and reuse static code after verifying SHA-256 over the current P2P connection. Subsequent decision 0025 extends D1 query improvements, and 0060 extends code and font bundle verification and waiting for authentication results."
 created: 2026-10-19
 updated: 2026-10-24
+status: accepted
+applicationStatus: "Implementation and isolated verification of the local code and private central launcher are complete; user builds, server application, and central deployment are performed separately."
+extendedBy:
+  - 0060-mewlink-startup-handoffs.md
 ---
 
 # ADR 0018: Mewlink Startup Parallelization and Static Code Revalidation
-
-## Status
-
-Accepted. Implementation and isolated verification of the local code and private central launcher are complete; user builds, server application, and central deployment are performed separately.
-
-[Subsequent ADR 0060](0060-mewlink-startup-handoffs.md) retains SHA-256 verification of the current host and extends bundled startup checks for static code and fonts and sharing of late-arriving authentication results.
 
 ## Background
 
@@ -36,3 +34,7 @@ Initial visits and code changes require downloads, and return visits still incur
 ## Verification Boundaries
 
 Using isolated Chromium and the actual in-memory HTTP dispatcher, verified 304 and 0 bytes of content transfer for a new launch, host isolation, redownloads for content tampering, updates, expiration, and invalid 304, storage failures, older servers, lack of gzip support, and offline rejection. App startup checks verified reuse of the current launcher status and the existing query when no status is passed. Passed 65 local checks, 6 central browser checks, 1 check with actual Workers/DO and native RTC P2P, type checks on both sides, root lint, and documentation checks. Existing lint warnings remain. Production server and central deployment and phone connection times over external networks will be measured separately after user application. Private central source remains excluded from public Git.
+
+## Decision notes
+
+[Subsequent ADR 0060](0060-mewlink-startup-handoffs.md) retains SHA-256 verification of the current host and extends bundled startup checks for static code and fonts and sharing of late-arriving authentication results.

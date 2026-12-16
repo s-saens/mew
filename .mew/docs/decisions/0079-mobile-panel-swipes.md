@@ -3,9 +3,8 @@ title: "Separate panel switching in the mobile dock from tab switching in panel 
 description: "Change dock swipes to switch to adjacent panels and use mobile content swipes to switch tabs. This decision restricts tab switching for regular files and Markdown Plain to the auxiliary key bar to preserve horizontal scrolling."
 created: "2026-10-27"
 updated: "2026-10-27"
+status: adopted
 ---
-
-Status: Adopted
 
 ## Background
 

@@ -2,7 +2,7 @@
 title: "0179: Install Mew and its database from one npm command"
 description: "Accepts the unscoped mew-ide installer with default configuration, managed Postgres, durable background/login startup, Windows WSL preparation, and one browser remote-access chooser. ADR 0180 extends delivery with a curl bootstrap and existing-WSL login tasks; ADR 0185 inserts agent setup before the remote-access chooser."
 status: accepted
-date: "2026-11-17"
+created: "2026-11-17"
 ---
 
 # 0179: Install Mew and its database from one npm command

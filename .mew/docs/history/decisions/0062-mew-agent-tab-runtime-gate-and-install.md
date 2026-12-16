@@ -4,15 +4,17 @@ description: "Migrated decision record: Mew agent tabs start a session only afte
 title: "0062 — Mew agent tabs start a session only after a runtime is selected"
 created: 2026-08-20
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0074-mew-agent-header-runtime-switch.md
+  - 0096-mew-agent-tabs-created-after-selection.md
+  - 0101-mew-runtime-lifecycle-controls.md
+decisionMakers:
+  - Song Sanghoon
+related:
+  - 0046-mew-agent-panel-tabs-one-session-per-tab.md
+  - 0060-mew-shared-agent-runtime-registry.md
 ---
-
-- Date: 2026-08-20
-- Status: Adopted
-- Subsequent decision: [0074](0074-mew-agent-header-runtime-switch.md) — Prohibit runtime changes within a tab
-- Subsequent decision: [0096](0096-mew-agent-tabs-created-after-selection.md) — Create an unselected tab before selection
-- Subsequent decision: [0101](0101-mew-runtime-lifecycle-controls.md) — The lifecycle UI that previously offered installation only
-- Decision maker: Song Sanghoon (directive)
-- Related: [ADR 0046](0046-mew-agent-panel-tabs-one-session-per-tab.md), [ADR 0060](0060-mew-shared-agent-runtime-registry.md)
 
 ## Background
 
@@ -48,3 +50,11 @@ within a tab.” The rules that one tab equals one session and closing a tab end
 - A new tab does not create a process before the user specifies which agent to use.
 - Installation failures remain on the runtime selection screen along with the tail of the output. Successful installation does not mean login
   or credential setup is complete; the runtime's authentication flow may continue in the first session.
+
+## Decision notes
+
+- Subsequent decision: [0074](0074-mew-agent-header-runtime-switch.md) — Prohibit runtime changes within a tab
+- Subsequent decision: [0096](0096-mew-agent-tabs-created-after-selection.md) — Create an unselected tab before selection
+- Subsequent decision: [0101](0101-mew-runtime-lifecycle-controls.md) — The lifecycle UI that previously offered installation only
+- Roles: Song Sanghoon (directive)
+- Related: [ADR 0046](0046-mew-agent-panel-tabs-one-session-per-tab.md), [ADR 0060](0060-mew-shared-agent-runtime-registry.md)

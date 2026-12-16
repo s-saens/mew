@@ -3,11 +3,10 @@ title: "Bundled server and smaller young generation"
 description: "Runs the source-installed production server from a rolldown bundle of Mew's own modules through the plain-JavaScript entry `server/start.mjs`, with fallback to `serve.ts`, and caps the server's V8 semispace at 4 MB. Extends ADR 0239's bundler and freshness rule; records measurements, alternatives, and limits."
 created: "2026-12-16"
 updated: "2026-12-16"
+status: adopted
+extends:
+  - 0239-bundled-agent-host.md
 ---
-
-## Status
-
-Adopted. Extends [ADR 0239](0239-bundled-agent-host.md).
 
 ## Background
 
@@ -46,3 +45,7 @@ Limits:
 - An edited input makes the next start run the source until `npm run build` runs again, as with the agent host bundle.
 - A smaller young generation runs scavenges more often; heavy allocation bursts cost slightly more CPU.
 - The Docker image still runs the release-compiled `serve.js` without the flag.
+
+## Decision notes
+
+Extends [ADR 0239](0239-bundled-agent-host.md).

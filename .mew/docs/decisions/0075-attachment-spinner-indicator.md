@@ -3,9 +3,8 @@ title: "Restore the Circular Indicator on Attachment Upload Tags"
 description: "Decision to distinguish three shared loading indicator types—logo, three dots, and circular—and restore attachment upload tags in agent input from three dots to circular, partially superseding the scope of ADR 0063. Records the later replacement of the spinner in upload tags with PercentIndicator."
 created: "2026-10-27"
 updated: "2026-11-18"
+status: adopted
 ---
-
-Status: Adopted. On 2026-11-18, attachment upload tags switched to the [PercentIndicator](../development/ui-recovery-feedback.md#percent-indicator) to display measured upload progress in the ring.
 
 ## Background
 
@@ -24,3 +23,7 @@ Keeping three dots for all internal waits does not address the request to use a 
 ## Impact
 
 Replace only the part of ADR 0063 that applied three dots to attachment upload tags. Preserve the contracts for tag placement in input, upload states, send blocking, icons after completion, and display in user bubbles. Record verification and production application status in the [work record](../work/loading-indicators.md).
+
+## Decision notes
+
+On 2026-11-18, attachment upload tags switched to the [PercentIndicator](../development/ui-recovery-feedback.md#percent-indicator) to display measured upload progress in the ring.

@@ -4,16 +4,18 @@ description: "Migrated decision record: Codex OAuth proceeds through the loopbac
 title: "0121 — Codex OAuth proceeds through the loopback callback using a restricted server browser"
 created: 2026-09-07
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0126-mew-codex-auth-dom-remoting-pilot.md
+  - 0128-mew-browser-oauth-uses-internal-browser.md
+partiallySupersedes:
+  - 0109-mew-agent-authentication-and-loopback-browser.md
+  - 0110-mew-declarative-agent-authentication-jobs.md
+  - 0116-mew-oauth-agent-logins-use-external-browser.md
+decisionMakers:
+  - Song Sang-hoon
+  - Codex
 ---
-
-- Date: 2026-09-07
-- Status: Adopted
-- Follow-up decision: [0126](0126-mew-codex-auth-dom-remoting-pilot.md) — Authentication through fetch, rewriting, and an iframe
-- Follow-up decision: [0128](0128-mew-browser-oauth-uses-internal-browser.md) — Temporary context restricted to Codex-specific hosts; retain official codex login
-- Partially supersedes: [0109](0109-mew-agent-authentication-and-loopback-browser.md) — The provision restricting Codex login to device-code and the connecting device's external browser
-- Partially supersedes: [0110](0110-mew-declarative-agent-authentication-jobs.md) — Codex's `codex login --device-auth` execution contract
-- Partially supersedes: [0116](0116-mew-oauth-agent-logins-use-external-browser.md) — The provision opening Codex OAuth in the connecting device's top-level browser
-- Decision makers: Song Sang-hoon (direction and physical-device verification), Codex (design and implementation)
 
 ## Background
 
@@ -66,3 +68,12 @@ while preserving the default SSRF boundaries of 0109 and 0112.
   only in the registry after reviewing both the actual OAuth flow and security boundaries.
 - Reintroducing device-code for environments where default OAuth is unavailable is not prohibited, but it will not return
   as the default button.
+
+## Decision notes
+
+- Follow-up decision: [0126](0126-mew-codex-auth-dom-remoting-pilot.md) — Authentication through fetch, rewriting, and an iframe
+- Follow-up decision: [0128](0128-mew-browser-oauth-uses-internal-browser.md) — Temporary context restricted to Codex-specific hosts; retain official codex login
+- Partially supersedes: [0109](0109-mew-agent-authentication-and-loopback-browser.md) — The provision restricting Codex login to device-code and the connecting device's external browser
+- Partially supersedes: [0110](0110-mew-declarative-agent-authentication-jobs.md) — Codex's `codex login --device-auth` execution contract
+- Partially supersedes: [0116](0116-mew-oauth-agent-logins-use-external-browser.md) — The provision opening Codex OAuth in the connecting device's top-level browser
+- Roles: Song Sang-hoon (direction and physical-device verification), Codex (design and implementation)

@@ -4,14 +4,18 @@ description: "Migrated decision record: Switching root projects does not termina
 title: "0092 — Switching root projects does not terminate agent tasks"
 created: 2026-08-27
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0095-mew-agent-sets-as-tab-presets.md
+partiallySupersedes:
+  - 0086-mew-root-project-spa-handoff-and-cache.md
+decisionMakers:
+  - Song Sanghoon
+related:
+  - 0048-mew-agent-supervisor-process.md
+  - 0087-mew-agent-tabs-per-root-project.md
+  - 0091-mew-agent-tab-scheduled-prompts.md
 ---
-
-- Date: 2026-08-27
-- Status: Adopted
-- Follow-up decision: [0095](0095-mew-agent-sets-as-tab-presets.md) — Separate agent-set sessions removed; tab supervisors still survive switches
-- Partially supersedes: [0086](0086-mew-root-project-spa-handoff-and-cache.md) — The scope that cleaned up agent sessions when switching roots
-- Decision maker: Song Sanghoon (directive)
-- Related: [0048](0048-mew-agent-supervisor-process.md) · [0087](0087-mew-agent-tabs-per-root-project.md) · [0091](0091-mew-agent-tab-scheduled-prompts.md)
 
 ## Background
 
@@ -31,3 +35,10 @@ Supervisors already run in a different process group from mew and fix their cwd 
 ## Results
 
 When reopening a previous agent tab after switching projects, the ongoing or completed conversation continues through supervisor replay/session restoration. Old idle supervisors whose tabs have not been explicitly closed may terminate under the existing idle policy.
+
+## Decision notes
+
+- Follow-up decision: [0095](0095-mew-agent-sets-as-tab-presets.md) — Separate agent-set sessions removed; tab supervisors still survive switches
+- Partially supersedes: [0086](0086-mew-root-project-spa-handoff-and-cache.md) — The scope that cleaned up agent sessions when switching roots
+- Roles: Song Sanghoon (directive)
+- Related: [0048](0048-mew-agent-supervisor-process.md) · [0087](0087-mew-agent-tabs-per-root-project.md) · [0091](0091-mew-agent-tab-scheduled-prompts.md)

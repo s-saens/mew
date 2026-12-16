@@ -4,14 +4,15 @@ description: "Migrated decision record: The explorer displays Documents and the 
 title: "0083 — The explorer displays Documents and the root contents in one tree"
 created: 2026-08-26
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0151-mew-nested-subprojects.md
+  - 0085-mew-explorer-root-and-subproject-sections.md
+partiallySupersedes:
+  - 0081-mew-root-project-tabs-and-git-subprojects.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-26
-- Status: Adopted
-- Follow-up decision: [0151](0151-mew-nested-subprojects.md) — Detect and create nested .mew folders; retain the existing immediate-child layout
-- Follow-up decision: [0085](0085-mew-explorer-root-and-subproject-sections.md) — Placement of the current root and subprojects; retain immediate-child .mew detection
-- Partially supersedes: 0081 — Documents/root virtual folder placement and Git-based subproject detection
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -36,3 +37,10 @@ in this workspace, project boundaries are defined by the `.mew` folder containin
 
 Documents and the root can both be browsed like folders without displaying the document location or root contents twice. Projects
 that have not yet initialized Git also appear as projects in the same way as long as they contain `.mew`.
+
+## Decision notes
+
+- Follow-up decision: [0151](0151-mew-nested-subprojects.md) — Detect and create nested .mew folders; retain the existing immediate-child layout
+- Follow-up decision: [0085](0085-mew-explorer-root-and-subproject-sections.md) — Placement of the current root and subprojects; retain immediate-child .mew detection
+- Partially supersedes: 0081 — Documents/root virtual folder placement and Git-based subproject detection
+- Roles: Song Sanghoon (directive)

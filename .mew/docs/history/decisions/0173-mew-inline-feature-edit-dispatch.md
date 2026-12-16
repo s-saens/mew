@@ -4,12 +4,15 @@ description: "Migrated decision record: inline specification editing and immedia
 title: "0173 — Inline specification editing and immediate task submission in the feature hierarchy"
 created: 2026-09-23
 updated: 2026-09-23
+status: adopted
+followedBy:
+  - 0194-mew-readonly-feature-panel.md
+partiallySupersedes:
+  - 0159-mew-feature-driven-development.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Status: Adopted
-- Follow-up decision: [0194](0194-mew-readonly-feature-panel.md) — Make the feature panel read-only; retain documents, APIs, CLI, and execution queue
-- Partially supersedes: [0159](0159-mew-feature-driven-development.md) — separate list and detail views, and separate redelegation after GUI editing
-- Decision maker: User direction, Codex implementation
 
 ## Decision
 
@@ -20,3 +23,9 @@ updated: 2026-09-23
 - Do not automatically execute tasks for edits to general documents or external Markdown. Preserve the canonical source, concurrent editing, and permissions in [0161](0161-mew-feature-markdown-source.md), along with the existing queue and supervision contracts.
 
 Detailed contract: [Feature-Driven Development](../../specs/feature-development.md).
+
+## Decision notes
+
+- Follow-up decision: [0194](0194-mew-readonly-feature-panel.md) — Make the feature panel read-only; retain documents, APIs, CLI, and execution queue
+- Partially supersedes: [0159](0159-mew-feature-driven-development.md) — separate list and detail views, and separate redelegation after GUI editing
+- Roles: User direction, Codex implementation

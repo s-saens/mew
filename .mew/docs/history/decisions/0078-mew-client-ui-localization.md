@@ -4,11 +4,11 @@ description: "Migrated decision record: mew client UI localization. Preserves th
 title: "0078 — mew client UI localization"
 created: 2026-08-25
 updated: 2026-08-25
+status: adopted
+decisionMakers:
+  - Codex
+  - User
 ---
-
-- Date: 2026-08-25
-- Status: Adopted
-- Decision maker: Codex + user request
 
 ## Background
 
@@ -38,3 +38,7 @@ Language selection is a per-user browser setting and is not synchronized with se
 ## Rationale
 
 This approach covers exactly what the current single React client needs and allows incremental migration of 92 UI source files without runtime translation-file loading failures or new external dependencies. Semantic keys separate source-text corrections from translation review more effectively than using the original Korean text as keys.
+
+## Decision notes
+
+- Roles: Codex + user request

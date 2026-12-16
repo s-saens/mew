@@ -4,6 +4,8 @@ description: "Defines compact account/notification/tool/Mew menu groups, indepen
 created: "2026-11-05"
 updated: "2026-11-06"
 status: "accepted"
+partiallySupersededBy:
+  - 0148-database-document-references.md
 ---
 
 The database Dock action is superseded by [ADR 0148](0148-database-document-references.md); floating explorer/editor actions remain.

@@ -4,6 +4,8 @@ description: "Extends Material Icon Theme to ordinary folder rows and synchronou
 created: "2026-10-30"
 updated: "2026-10-30"
 status: accepted
+extendedBy:
+  - 0092-curated-icon-packs.md
 ---
 
 [ADR 0092](0092-curated-icon-packs.md) extends the single-pack choice below with account-selected Material/Catppuccin/basic icons while retaining consistent generic files and folder states.

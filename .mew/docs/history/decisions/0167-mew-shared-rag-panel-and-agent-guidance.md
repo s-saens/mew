@@ -4,13 +4,17 @@ description: "Migrated decision record: mew shared RAG settings, panel, and agen
 title: "0167 — mew shared RAG settings, panel, and agent search guidance"
 created: 2026-09-22
 updated: 2026-09-29
+status: superseded
+supersededBy:
+  - 0176-mew-remove-local-rag.md
+followedBy:
+  - 0176-mew-remove-local-rag.md
+decisionMakers:
+  - User
+related:
+  - 0071-mew-embedded-lancedb-local-rag.md
+  - 0165-mew-common-agent-guidance-file.md
 ---
-
-- Date: 2026-09-22
-- Status: Superseded by: 0176
-- Subsequent decision: [0176](0176-mew-remove-local-rag.md) — Remove all local RAG functionality
-- Decision maker: User request
-- Related: [0071](0071-mew-embedded-lancedb-local-rag.md) · [0165](0165-mew-common-agent-guidance-file.md)
 
 ## Decision
 
@@ -23,3 +27,9 @@ updated: 2026-09-29
 ## Rationale
 
 Provide search usage guidance without per-project settings copies, and let users inspect the derived DB actually in use. Retain built-in local search, original-text SSoT, and permission boundaries.
+
+## Decision notes
+
+- Subsequent decision: [0176](0176-mew-remove-local-rag.md) — Remove all local RAG functionality
+- Roles: User request
+- Related: [0071](0071-mew-embedded-lancedb-local-rag.md) · [0165](0165-mew-common-agent-guidance-file.md)

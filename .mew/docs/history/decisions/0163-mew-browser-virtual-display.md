@@ -4,12 +4,13 @@ description: "Migrated decision record: Dedicated virtual displays for Linux ser
 title: "0163 — Dedicated virtual displays for Linux server browsers"
 created: 2026-09-20
 updated: 2026-09-20
+status: adopted
+partiallySupersedes:
+  - 0129-mew-browser-native-launch-cdp.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-09-20
-- Status: Adopted
-- Partially supersedes: [0129](0129-mew-browser-native-launch-cdp.md) — display target for windowed mode on Linux/WSL; direct launch, CDP, and per-account profiles remain
-- Decision makers: User (requested that teammates' browser use not steal focus from the server desktop), Codex (implementation)
 
 ## Background
 
@@ -26,3 +27,8 @@ When teammates open the internal browser, new server Chromium windows and popups
 ## Rationale
 
 An option to create tabs without activating them or merely minimizing windows cannot block both site popups and OS window activation. Isolating the browser on a virtual display preserves the site's original popup behavior while separating it from the server desktop. Xvfb must also be installed, and successful login to an actual provider requires separate user confirmation.
+
+## Decision notes
+
+- Partially supersedes: [0129](0129-mew-browser-native-launch-cdp.md) — display target for windowed mode on Linux/WSL; direct launch, CDP, and per-account profiles remain
+- Roles: User (requested that teammates' browser use not steal focus from the server desktop), Codex (implementation)

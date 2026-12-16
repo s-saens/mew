@@ -4,13 +4,14 @@ description: "Migrated decision record: mew agent tabs can select a working dire
 title: "0077 — mew agent tabs can select a working directory outside the workspace"
 created: 2026-08-24
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0097-mew-agent-panel-removes-cwd-bar.md
+partiallySupersedes:
+  - 0043-mew-agent-workspace-scope-and-runtimes.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-24
-- Status: Adopted
-- Subsequent decision: [0097](0097-mew-agent-panel-removes-cwd-bar.md) — cwd entry and change UI; session cwd keys retained
-- Partially supersedes: 0043 — the portion fixing session cwd to the workspace
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -61,3 +62,9 @@ repeated reconnections.
 - Changing the address bar starts a new session rather than running a shell `cd`. The existing conversation remains in that cwd's history.
 - This change does not grant new file permissions. Actual access remains limited by the permissions of the OS user running the mew server, and the
   agent window's role gate also remains unchanged.
+
+## Decision notes
+
+- Subsequent decision: [0097](0097-mew-agent-panel-removes-cwd-bar.md) — cwd entry and change UI; session cwd keys retained
+- Partially supersedes: 0043 — the portion fixing session cwd to the workspace
+- Roles: Song Sanghoon (directive)

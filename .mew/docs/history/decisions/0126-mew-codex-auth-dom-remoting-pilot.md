@@ -4,15 +4,17 @@ description: "Migrated decision record: Validate Codex login through DOM remotin
 title: "0126 — Validate Codex login through DOM remoting from server Chromium"
 created: 2026-09-09
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0127-mew-browser-server-dom-runtime.md
+  - 0128-mew-browser-oauth-uses-internal-browser.md
+partiallySupersedes:
+  - 0121-mew-codex-oauth-through-scoped-server-browser.md
+  - 0109-mew-agent-authentication-and-loopback-browser.md
+decisionMakers:
+  - Song Sang-hoon
+  - Codex
 ---
-
-- Date: 2026-09-09
-- Status: Adopted
-- Follow-up decision: [0127](0127-mew-browser-server-dom-runtime.md) — Scope limited to Codex
-- Follow-up decision: [0128](0128-mew-browser-oauth-uses-internal-browser.md) — Per-task temporary contexts for regular OAuth; restricted validation helper and validation limitations are preserved
-- Partially supersedes: [0121](0121-mew-codex-oauth-through-scoped-server-browser.md) — Replaces fetching, rewriting, and iframe execution of Codex authentication pages with execution in server Chromium and DOM replay
-- Partially supersedes: [0109](0109-mew-agent-authentication-and-loopback-browser.md) — Allows only the DOM remoting validation newly requested by the user under the prohibition on retrying remote browsers
-- Decision makers: Song Sang-hoon (requested implementation of a DOM remoting validation version), Codex (design and implementation)
 
 ## Background
 
@@ -54,3 +56,11 @@ References: [rrweb guide](https://github.com/rrweb-io/rrweb/blob/main/guide.md),
 Local tests with real Chromium verified DOM input, checkboxes, submission using server cookies, callback navigation, and screen restoration after reconnecting. Accessing the public
 OpenAI login entry point reached the Cloudflare verification step. The pilot does not support interacting with cross-origin security verification frames,
 so this is not reported as a successful login with an actual OpenAI account. This limitation is neither hidden nor automatically replaced with pixel relaying.
+
+## Decision notes
+
+- Follow-up decision: [0127](0127-mew-browser-server-dom-runtime.md) — Scope limited to Codex
+- Follow-up decision: [0128](0128-mew-browser-oauth-uses-internal-browser.md) — Per-task temporary contexts for regular OAuth; restricted validation helper and validation limitations are preserved
+- Partially supersedes: [0121](0121-mew-codex-oauth-through-scoped-server-browser.md) — Replaces fetching, rewriting, and iframe execution of Codex authentication pages with execution in server Chromium and DOM replay
+- Partially supersedes: [0109](0109-mew-agent-authentication-and-loopback-browser.md) — Allows only the DOM remoting validation newly requested by the user under the prohibition on retrying remote browsers
+- Roles: Song Sang-hoon (requested implementation of a DOM remoting validation version), Codex (design and implementation)

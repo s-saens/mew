@@ -3,11 +3,10 @@ title: "Review running agent processes before an update"
 description: "Extends ADR 0022 with confirmation to stop processes using the selected agent installation before continuing its individual update."
 created: "2026-11-29"
 updated: "2026-11-29"
+status: accepted
 ---
 
 # Review running agent processes before an update
-
-Status: Accepted.
 
 ## Context
 

@@ -3,11 +3,10 @@ title: "Separate agent availability from ownership of installation files"
 description: "Accepts installation-wide removal for the nine AI runtimes, ownership checks before deleting host files, and reconnection of retained executables on install."
 created: "2026-11-28"
 updated: "2026-11-28"
+status: accepted
 ---
 
 # Separate agent availability from ownership of installation files
-
-Status: Accepted.
 
 ## Context
 

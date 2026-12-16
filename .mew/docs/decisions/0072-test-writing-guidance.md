@@ -3,9 +3,8 @@ title: "Provide the Test-Writing Requirement as a Shared Default Instruction Set
 description: "Record the decision to make test writing required by default for behavior changes, allow each account to defer to project instructions, and define which existing instructions are preserved."
 created: "2026-10-26"
 updated: "2026-10-26"
+status: adopted
 ---
-
-Status: Adopted
 
 ## Background
 

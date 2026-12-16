@@ -4,14 +4,17 @@ title: "0209 — mew adds a native Windows server through a shared app and OS-sp
 description: "Retain existing Linux, macOS, and WSL contracts and define boundaries for the native Windows server's psmux, Job Object, ACLs, mutually authenticated named pipes, and platform-specific prebuilt distribution. Public support follows Windows CI and real-hardware gates."
 created: "2026-10-14"
 updated: "2026-10-14"
+status: adopted
+applicationStatus: "adopted and implemented in code; Windows CI and real-hardware gates required before public support"
+decisionMakers:
+  - User
+  - Codex
+followedBy:
+  - 0210-mew-retire-mewnager.md
+related:
+  - 0048-mew-agent-supervisor-process.md
+  - 0201-mew-windows-manager-wsl.md
 ---
-
-- Date: 2026-10-14
-- Status: adopted and implemented in code; Windows CI and real-hardware gates required before public support
-- Decision makers: User direction, Codex design and implementation
-- Partial extension: [0111](0111-mew-native-deployment-and-supervisor.md) — Add native Windows to supported server implementations while retaining non-administrator execution, loopback, data preservation, and supervision boundaries
-- Subsequent decision: [0210](0210-mew-retire-mewnager.md) — Supersedes the management-app retention clause below and unifies execution through the shared CLI
-- Related: [0048](0048-mew-agent-supervisor-process.md) · [0201](0201-mew-windows-manager-wsl.md)
 
 ## Decision
 
@@ -26,3 +29,10 @@ updated: "2026-10-14"
 ## Rationale and consequences
 
 Native Windows cannot use Unix sockets, modes, or process groups as-is. Consolidate OS implementation responsibilities to share common feature changes and regression verification, and verify Windows boundaries separately. The [mew Native Windows Document](../../development/windows-native.md) owns the implementation contract and verification gates. This decision does not add container app support.
+
+## Decision notes
+
+- Roles: User direction, Codex design and implementation
+- Partial extension: [0111](0111-mew-native-deployment-and-supervisor.md) — Add native Windows to supported server implementations while retaining non-administrator execution, loopback, data preservation, and supervision boundaries
+- Subsequent decision: [0210](0210-mew-retire-mewnager.md) — Supersedes the management-app retention clause above and unifies execution through the shared CLI
+- Related: [0048](0048-mew-agent-supervisor-process.md) · [0201](0201-mew-windows-manager-wsl.md)

@@ -4,13 +4,15 @@ description: "Migrated decision record: Connect Windows remote desktop parent co
 title: "0137 — Connect Windows remote desktop parent communication through Node and a named pipe"
 created: 2026-09-14
 updated: 2026-09-14
+status: adopted
+followedBy:
+  - 0138-mew-desktop-automatic-preparation.md
+decisionMakers:
+  - User
+  - Codex
+partiallySupersedes:
+  - 0136-mew-native-remote-desktop-webrtc.md
 ---
-
-- Date: 2026-09-14
-- Status: Adopted
-- Follow-up decision: [0138](0138-mew-desktop-automatic-preparation.md) — automatic preparation, Windows InteractiveToken execution, and bootstrap token delivery restricted by SID; retain the existing authentication pipe and lease
-- Decision makers: User (requested a fix for connection failures after restart), Codex (compatibility fix)
-- Partially supersedes: [0136](0136-mew-native-remote-desktop-webrtc.md) — changes only the direct stdin/stdout segment between Windows Electron and its parent
 
 ## Decision
 
@@ -23,3 +25,9 @@ Retain 0136 for direct stdio on Mac/Linux, user authentication, Origin, exclusiv
 ## Rationale
 
 Follow the [Electron Windows stdio limitations](https://github.com/electron/electron/issues/4552) and [Node named pipe IPC](https://nodejs.org/api/net.html#ipc-support). Do not rely on console behavior in GUI processes or add an external network listener.
+
+## Decision notes
+
+- Follow-up decision: [0138](0138-mew-desktop-automatic-preparation.md) — automatic preparation, Windows InteractiveToken execution, and bootstrap token delivery restricted by SID; retain the existing authentication pipe and lease
+- Roles: User (requested a fix for connection failures after restart), Codex (compatibility fix)
+- Partially supersedes: [0136](0136-mew-native-remote-desktop-webrtc.md) — changes only the direct stdin/stdout segment between Windows Electron and its parent

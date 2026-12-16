@@ -3,11 +3,13 @@ title: "0026 — Name-based storage of DB row pages directly under the source do
 description: "Decision to store DB row pages directly under their source document using primary values, preserve UUID associations, bodies, links, and drafts, and migrate old UUID files. Supersedes UUID filenames in 0012; 0093 supersedes its title-change path stability choice."
 created: 2026-10-20
 updated: 2026-10-30
+status: approved
+partiallySupersededBy:
+  - 0093-database-row-title-renames.md
 ---
 
 # 0026 — Name-based storage of DB row pages directly under the source document
 
-Status: Approved
 
 The title-change path stability choice below is superseded by [0093 — Rename linked database pages with primary titles](0093-database-row-title-renames.md). The rest of this decision remains in effect.
 

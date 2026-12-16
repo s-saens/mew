@@ -3,7 +3,7 @@ title: "Hotview voice recording and browser microphone policy"
 description: "Accepts browser-native recording for Hotview voice insertion, same-origin microphone permission on the direct host, and source-origin delegation through Mewlink frames. Records browser consent, format compatibility, and separate host and central application limits."
 created: "2026-11-04"
 updated: "2026-11-04"
-status: "Accepted"
+status: accepted
 ---
 
 # Hotview voice recording and browser microphone policy

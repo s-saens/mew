@@ -4,13 +4,14 @@ description: "Migrated decision record: Preserves common size and retention limi
 title: "0133 — Regenerable browser caches follow common size and retention limits"
 created: 2026-09-11
 updated: 2026-10-17
+status: adopted
+followedBy:
+  - 0182-mew-incremental-conversation-storage.md
+  - ../../decisions/0013-file-content-revalidation.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-09-11
-- Status: Adopted
-- Follow-up decision: [0182](0182-mew-incremental-conversation-storage.md) — moves agent transcripts to a separate IndexedDB budget; retains other cache and draft protections
-- Follow-up decision: [Mew 0013](../../decisions/0013-file-content-revalidation.md) — switches file content to a separate IndexedDB budget and conditional retrieval; retains other localStorage cache and draft protections
-- Decision makers: User (requested automatic cleanup), Codex (implementation)
 
 ## Background
 
@@ -27,3 +28,9 @@ Agent transcripts, file content, folder listings, and sent input history collect
 ## Rationale
 
 Clearing all browser storage also loses unsaved input and personal settings. Limiting only regenerable caches can preserve work state while preventing caches from monopolizing space. Keep specific budgets, lifetimes, and validation in the [mew storage contract](../../development/browser-storage.md).
+
+## Decision notes
+
+- Follow-up decision: [0182](0182-mew-incremental-conversation-storage.md) — moves agent transcripts to a separate IndexedDB budget; retains other cache and draft protections
+- Follow-up decision: [Mew 0013](../../decisions/0013-file-content-revalidation.md) — switches file content to a separate IndexedDB budget and conditional retrieval; retains other localStorage cache and draft protections
+- Roles: User (requested automatic cleanup), Codex (implementation)

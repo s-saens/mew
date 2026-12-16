@@ -3,13 +3,13 @@ title: "Host-wide localhost browser port selection"
 description: "Adds a hamburger entry and browser start page for host-wide TCP listeners, with authenticated read-only OS discovery, disabled Mew ports, and a live self-port boundary. Decision 0123 later permits bounded HTTP title enrichment after discovery."
 created: "2026-11-01"
 updated: "2026-11-03"
+status: accepted
+extends:
+  - 0103-localhost-dom-browser.md
+  - 0106-dom-browser-external-sites.md
+partiallySupersededBy:
+  - 0123-localhost-port-page-titles.md
 ---
-
-## Status
-
-Accepted. Extends the Browser entry and host-port contract from [0103](0103-localhost-dom-browser.md) and [0106](0106-dom-browser-external-sites.md). The existing DOM relay remains the page renderer.
-
-[Decision 0123](0123-localhost-port-page-titles.md) partially supersedes the no-HTTP-probe choice by adding optional bounded title lookup after OS discovery. The discovery and port-selection decisions remain in effect.
 
 ## Context
 
@@ -33,3 +33,9 @@ Start no browser context while displaying the list. Selecting an allowed port op
 ## Consequences
 
 The list can contain non-HTTP TCP services and cannot guarantee that every selectable port renders a webpage. Canonical loopback and wildcard listeners are included; LAN-only bindings, separate network namespaces, and OS visibility limits remain. Discovery runs on entry and manual refresh. Returning to the list closes temporary page login/storage. The [current contract](../development/port-preview.md#host-port-discovery) owns API, OS, lifecycle, and access details; [the work record](../work/localhost-browser-port-picker.md) separates local checks from user application.
+
+## Decision notes
+
+Extends the Browser entry and host-port contract from [0103](0103-localhost-dom-browser.md) and [0106](0106-dom-browser-external-sites.md). The existing DOM relay remains the page renderer.
+
+[Decision 0123](0123-localhost-port-page-titles.md) partially supersedes the no-HTTP-probe choice by adding optional bounded title lookup after OS discovery. The discovery and port-selection decisions remain in effect.

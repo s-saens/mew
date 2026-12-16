@@ -4,14 +4,15 @@ description: "Record of the decision on the existing common agent guidance file,
 title: "0165 — mew shared agent guidance file"
 created: 2026-09-22
 updated: 2026-09-22
+status: adopted
+followedBy:
+  - 0202-mew-account-agent-settings.md
+  - 0171-mew-agent-guidance-settings.md
+partiallySupersedes:
+  - 0155-mew-project-agent-context.md
+decisionMakers:
+  - User
 ---
-
-- Date: 2026-09-22
-- Status: Adopted
-- Subsequent decision: [0202](0202-mew-account-agent-settings.md) — per-login-account storage of default guidance, runtime settings, and model defaults; existing editing, permission, and delivery boundaries remain
-- Subsequent decision: [0171](0171-mew-agent-guidance-settings.md) — settings entry point in the agent panel and Markdown canonical source; shared scope, permissions, and delivery timing remain
-- Partially supersedes: [0155](0155-mew-project-agent-context.md) — source storage and editing path for shared guidance; project settings and ACP delivery boundaries remain
-- Decision maker: User request
 
 ## Decision
 
@@ -24,3 +25,10 @@ updated: 2026-09-22
 ## Rationale
 
 Allow editing shared text without code changes while avoiding per-project copies and loss of user edits during deployment. Reuse the current file editor's save and tab behavior.
+
+## Decision notes
+
+- Subsequent decision: [0202](0202-mew-account-agent-settings.md) — per-login-account storage of default guidance, runtime settings, and model defaults; existing editing, permission, and delivery boundaries remain
+- Subsequent decision: [0171](0171-mew-agent-guidance-settings.md) — settings entry point in the agent panel and Markdown canonical source; shared scope, permissions, and delivery timing remain
+- Partially supersedes: [0155](0155-mew-project-agent-context.md) — source storage and editing path for shared guidance; project settings and ACP delivery boundaries remain
+- Roles: User request

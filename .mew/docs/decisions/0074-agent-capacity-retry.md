@@ -3,9 +3,8 @@ title: "Retry Temporary Model Capacity Shortages Using Account Settings"
 description: "Decision selecting an execution policy and storage method that distinguish temporary provider model capacity shortages from actual exhaustion of user limits and retry within the same logical turn using per-account wait times and maximum attempt counts."
 created: "2026-10-26"
 updated: "2026-10-27"
+status: adopted
 ---
-
-Status: Adopted
 
 ## Background
 

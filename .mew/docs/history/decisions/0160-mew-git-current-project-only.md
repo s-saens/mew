@@ -4,12 +4,14 @@ description: "Migrated decision record: The Git panel opens only the current pro
 title: "0160 — The Git panel opens only the current project"
 created: 2026-09-17
 updated: 2026-09-17
+status: adopted
+partiallySupersedes:
+  - 0115-mew-git-menu-and-repository-picker.md
+  - 0135-mew-git-workspace-panel.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-09-17
-- Status: Adopted
-- Partially supersedes: [0115](0115-mew-git-menu-and-repository-picker.md), [0135](0135-mew-git-workspace-panel.md) — unified repository selection, nested discovery, and multiple repository tabs
-- Decision maker: User direction, Codex implementation
 
 ## Decision
 
@@ -23,3 +25,8 @@ updated: 2026-09-17
 The user has already defined the work scope in the project tab, so there is no need to select a repository again in the Git panel. Align Git work boundaries with each project and eliminate unnecessary subrepository discovery. Record a subsequent decision before reintroducing the removed unified selector in the same form.
 
 The current standards are defined in [Git usage](../../../../docs/guides/projects.md#git-operations-panel) and [UI contracts](../../development/ui-contracts.md#git-repository-tabs).
+
+## Decision notes
+
+- Partially supersedes: [0115](0115-mew-git-menu-and-repository-picker.md), [0135](0135-mew-git-workspace-panel.md) — unified repository selection, nested discovery, and multiple repository tabs
+- Roles: User direction, Codex implementation

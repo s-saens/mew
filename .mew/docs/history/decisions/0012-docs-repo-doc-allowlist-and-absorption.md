@@ -4,13 +4,14 @@ description: "Migrated decision record: code repository documentation allowlist 
 title: "0012 — Code repository documentation allowlist and full absorption into docs"
 created: 2026-07-27
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0131-mew-repository-docs-hierarchy.md
+  - 0132-docs-project-owned-documentation.md
+decisionMakers:
+  - Song Sanghoon
+  - Agent
 ---
-
-- Date: 2026-07-27
-- Status: Adopted
-- Subsequent decision: [0131](0131-mew-repository-docs-hierarchy.md) — Exception for detailed Mew references; now absorbed into 0132
-- Subsequent decision: [0132](0132-docs-project-owned-documentation.md) — Project docs permissions, ownership, and write-back; the allowlist outside docs remains in effect
-- Decision makers: Song Sanghoon (request and judgment) + agent (research and execution)
 
 ## Background
 
@@ -84,3 +85,9 @@ docs CI cannot see other repositories (a limitation confirmed in 0008). Detect a
 ## Consequences (optional)
 
 <!-- 시간이 지난 후 확인된 효과·부작용을 여기에 추가. 결정 본문은 수정하지 않는다. -->
+
+## Decision notes
+
+- Subsequent decision: [0131](0131-mew-repository-docs-hierarchy.md) — Exception for detailed Mew references; now absorbed into 0132
+- Subsequent decision: [0132](0132-docs-project-owned-documentation.md) — Project docs permissions, ownership, and write-back; the allowlist outside docs remains in effect
+- Roles: Song Sanghoon (request and judgment) + agent (research and execution)

@@ -3,11 +3,10 @@ title: "Project build and deployment actions"
 description: "Accepts editable outcome-based Build and Deploy actions, conservative nonblocking discovery, exit-based results, and a default project-setting skill. ADR 0164 extends discovery; ADR 0171 replaces the separate entry placement."
 created: "2026-11-11"
 updated: "2026-11-11"
+status: accepted
+partiallySupersededBy:
+  - 0171-unified-project-command-menu.md
 ---
-
-## Status
-
-Accepted for implementation. [ADR 0171](0171-unified-project-command-menu.md) supersedes the separate entry placement while retaining the action and configuration contracts. No deployment, launcher execution, or server lifecycle operation is authorized by this decision.
 
 ## Context
 
@@ -30,3 +29,7 @@ Extending legacy command sessions alone would retain ambiguous completion and mi
 ## Consequences
 
 The UI can present an outcome without exposing commands during ordinary use. Users and agents share a versioned project-owned configuration. Discovery remains intentionally incomplete; unknown frameworks and deployment targets require agent investigation or manual settings. Run history is bounded and process-local, so durable jobs, detached development-server supervision, and background push remain outside this implementation. The [feature contract](../features/terminals-agents-automation/project-build-deploy-actions.md) owns API and behavior details; the [work record](../work/project-build-deploy-actions.md) owns verification.
+
+## Decision notes
+
+Accepted for implementation. [ADR 0171](0171-unified-project-command-menu.md) supersedes the separate entry placement while retaining the action and configuration contracts. No deployment, launcher execution, or server lifecycle operation is authorized by this decision.

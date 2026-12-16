@@ -3,11 +3,10 @@ title: "External HTTP sites and immediate DOM browser replay"
 description: "Extends the restored DOM browser to external HTTP(S) sites, superseding the loopback-only restriction in decision 0103, and chooses local live replay timing and single document snapshots while preserving host isolation and blocked ports."
 created: "2026-11-01"
 updated: "2026-11-01"
+status: accepted
+partiallySupersedes:
+  - 0103-localhost-dom-browser.md
 ---
-
-## Status
-
-Accepted. Partially supersedes [0103](0103-localhost-dom-browser.md) for allowed document hosts and live replay timing. Host application remains a user operation.
 
 ## Context
 
@@ -31,3 +30,7 @@ The [DOM browser contract](../development/port-preview.md#internal-dom-browser) 
 ## Consequences
 
 Accounts granted `portPreview` can browse external and private HTTP(S) sites from the host. Mew's blocked port numbers also exclude unrelated external services using those numbers. Asset inlining, host execution, and network transport can still delay the initial screen; canvas, media, frames, uploads, and site-specific browser checks retain existing compatibility limits. Isolated regression checks do not establish real-device or external-network performance. No deployment or server lifecycle change is part of this decision.
+
+## Decision notes
+
+Partially supersedes [0103](0103-localhost-dom-browser.md) for allowed document hosts and live replay timing. Host application remains a user operation.

@@ -3,11 +3,8 @@ title: "Project-owned document metadata"
 description: "Stores Documents comments, table widths, and shared frontmatter options in the active project's .mew directory, using project-relative file identity and preserving legacy data through lazy migration."
 created: "2026-11-01"
 updated: "2026-11-01"
+status: accepted
 ---
-
-## Status
-
-Accepted.
 
 ## Context
 

@@ -3,11 +3,9 @@ title: "Role-specific HTML and code separation for the Mewlink launcher"
 description: "Decision to separate HTML entry points and JS/CSS for the device connection parent, app bridge, and management screen, and avoid an additional router round trip through Vite static dependency preload. Records the scope of public settings metadata and isolated bundle and browser verification."
 created: 2026-10-20
 updated: 2026-10-20
+status: accepted
+applicationStatus: "Code and isolated verification are complete."
 ---
-
-## Status
-
-Accepted. Code and isolated verification are complete. Production builds, deployment, and actual connection times are checked separately after the user applies the changes.
 
 ## Background
 
@@ -38,3 +36,7 @@ New JS/CSS permits only the designated file formats directly under `/launcher/`.
 Role-specific static chunks and downloaded bodies were checked using the actual in-memory ESM graph and two Chromium documents with caching disabled. Normal connections excluded the management screen and provider SVGs, and the app bridge excluded JOSE and the browser key implementation; there were 0 `/config` HTTP requests. The 11 existing launcher regression checks and 1 new graph check passed.
 
 The 83 Workers checks cover shared HTML transformation, actual ASSETS GET/HEAD 200 with no Location, role selection, public metadata, CSP, API isolation, and resource path restrictions. Tests use and clean up temporary resource directories and do not build or change production `dist/`. Results of actual native P2P and long-running connection verification and type, lint, and documentation checks are recorded in the owning document. External networks, phones, and the 0.5-second target are measured after production rollout.
+
+## Decision notes
+
+Production builds, deployment, and actual connection times are checked separately after the user applies the changes.

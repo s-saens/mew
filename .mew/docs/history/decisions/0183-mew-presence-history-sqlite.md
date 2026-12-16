@@ -4,11 +4,11 @@ description: "Migrated decision record: store mew connection session history in 
 title: "0183 — Store mew connection session history in SQLite"
 created: 2026-09-30
 updated: 2026-09-30
+status: adopted
+decisionMakers:
+  - User
+  - Agent
 ---
-
-- Date: 2026-09-30
-- Status: Adopted
-- Decision makers: user (requested connection history, date/person/time filters, and Excel export), agent (storage and retrieval design)
 
 ## Background
 
@@ -33,3 +33,7 @@ The canonical source for UI, API, validation, and backup scope is maintained in 
 ## Rationale
 
 Choose option 3 because this is a local connection ledger for a single server. Keep the existing WebSocket state for the current list and separate history queries into a dedicated ledger. Follow the embedded DB and prepared query approach in the [Node SQLite documentation](https://nodejs.org/api/sqlite.html).
+
+## Decision notes
+
+- Roles: user (requested connection history, date/person/time filters, and Excel export), agent (storage and retrieval design)

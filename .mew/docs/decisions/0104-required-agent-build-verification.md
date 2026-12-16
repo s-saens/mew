@@ -3,13 +3,10 @@ title: "Require agent build verification without server restarts"
 description: "Records mandatory agent builds in Mew's source repository and retained deployment and server lifecycle restrictions. ADR 0116 supersedes only its exclusion of configurable build verification from Mew-wide defaults."
 created: "2026-10-31"
 updated: "2026-11-02"
+status: partially-superseded
+partiallySupersededBy:
+  - 0116-configurable-agent-build-verification.md
 ---
-
-## Status
-
-Accepted at the user's explicit request. Supersedes the previous build prohibition in the repository execution rules; historical verification records remain unchanged.
-
-Partially superseded by [ADR 0116](0116-configurable-agent-build-verification.md): configurable build verification is now a Mew-wide default. The concrete `npm run build` command and restrictions on deployments, launcher execution, and server lifecycle operations remain Mew source-repository rules. The original decision below preserves the scope at the time it was accepted.
 
 ## Context
 
@@ -26,3 +23,9 @@ Agents must not deploy, run the `mew` launcher, or start, stop, or restart serve
 Allowing optional builds would retain the verification gap, so the rule requires a build. Delegating all builds to the user was rejected by the explicit request. Starting or restarting the server is unnecessary for build verification and remains outside authorization.
 
 Build results must be distinguished from deployment and runtime verification. The [execution rules](../development/getting-started.md) own the current commands and scope; [the work record](../work/agent-build-verification.md) records the actual check.
+
+## Decision notes
+
+Accepted at the user's explicit request. Supersedes the previous build prohibition in the repository execution rules; historical verification records remain unchanged.
+
+Partially superseded by [ADR 0116](0116-configurable-agent-build-verification.md): configurable build verification is now a Mew-wide default. The concrete `npm run build` command and restrictions on deployments, launcher execution, and server lifecycle operations remain Mew source-repository rules. The original decision above preserves the scope at the time it was accepted.

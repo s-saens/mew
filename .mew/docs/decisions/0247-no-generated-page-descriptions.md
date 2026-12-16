@@ -2,14 +2,12 @@
 title: "Create new pages without a generated description"
 description: "Stops Mew from writing a title-based description into new Markdown, representative pages, and database row pages, including wiki pages. Narrows ADR 0191 and records the validation consequence."
 status: "accepted"
-date: "2026-12-15"
+created: "2026-12-15"
+partiallySupersedes:
+  - 0191-wiki-only-descriptions.md
 ---
 
 # 0247. Create new pages without a generated description
-
-## Status
-
-Accepted. Supersedes only the "generate a starting description for new wiki pages" clause of [ADR 0191](0191-wiki-only-descriptions.md). The wiki description requirement and its validation scope remain.
 
 ## Context
 
@@ -26,3 +24,7 @@ Keeping the title as a placeholder passes validation but hides which pages still
 ## Consequences
 
 A new wiki page fails `npm run check:docs` until its author writes a description. This makes missing descriptions visible instead of masking them with the title.
+
+## Decision notes
+
+Supersedes only the "generate a starting description for new wiki pages" clause of [ADR 0191](0191-wiki-only-descriptions.md). The wiki description requirement and its validation scope remain.

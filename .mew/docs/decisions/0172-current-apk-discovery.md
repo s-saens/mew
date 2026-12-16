@@ -3,11 +3,10 @@ title: "Find current APK files for project downloads"
 description: "Extends recorded build results with bounded discovery and scoped download of current APK files in standard Flutter and Android output locations."
 created: "2026-11-12"
 updated: "2026-11-12"
+status: accepted
+extends:
+  - 0164-build-result-files.md
 ---
-
-## Status
-
-Accepted. Extends [ADR 0164](0164-build-result-files.md) with a separate current-file download path; recorded results retain their existing authorization and history.
 
 ## Context
 
@@ -26,3 +25,7 @@ Changing only new action patterns would leave existing files inaccessible. Recon
 ## Consequences
 
 A found APK can be stale, overwritten, or removed independently of any run, and unsupported output locations still need explicit configuration. The existing large-download confirmation applies. Server code must be applied before clients can use the new endpoints; local verification is recorded in the [work record](../work/project-build-deploy-actions.md).
+
+## Decision notes
+
+Extends [ADR 0164](0164-build-result-files.md) with a separate current-file download path; recorded results retain their existing authorization and history.

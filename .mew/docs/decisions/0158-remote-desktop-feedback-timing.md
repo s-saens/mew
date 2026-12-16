@@ -3,11 +3,11 @@ title: "Remote desktop input and feedback timing"
 description: "Accepts transition-only input barriers, immediate leading motion, bounded decode-recovery retries, and a stable Rust RTCP media clock. Records compatibility, receiver interval diagnostics, and measurement gates for larger pipeline changes."
 created: "2026-11-08"
 updated: "2026-11-08"
+status: accepted
+extends:
+  - 0024-remote-desktop-fhd-pipeline.md
+  - 0059-remote-desktop-rust-engine.md
 ---
-
-## Status
-
-Accepted. Extends the latency controls in [ADR 0024](0024-remote-desktop-fhd-pipeline.md) and the Rust transport in [ADR 0059](0059-remote-desktop-rust-engine.md). Current behavior belongs to the [architecture contract](../development/remote-desktop.md); actual checks belong to the [follow-up work record](../work/remote-desktop-input-feedback-latency.md).
 
 ## Context
 
@@ -36,3 +36,7 @@ Dropping old encoded deltas after a slow IDR could break H.264 references and ca
 Regression coverage must retain key/button ordering, cumulative wheel recovery, held-key ownership, and heartbeat release behavior. Sender reports must remain independent of pacing across idle periods, drops, and timestamp wrap. A sustained decode stall retries less often, trading additional retry time for fewer large recovery frames.
 
 Hardware latency, browser presentation time, and network congestion still require controlled measurements. Native changes need an updated helper; local tests and the application build do not install or activate it.
+
+## Decision notes
+
+Extends the latency controls in [ADR 0024](0024-remote-desktop-fhd-pipeline.md) and the Rust transport in [ADR 0059](0059-remote-desktop-rust-engine.md). Current behavior belongs to the [architecture contract](../development/remote-desktop.md); actual checks belong to the [follow-up work record](../work/remote-desktop-input-feedback-latency.md).

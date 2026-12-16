@@ -3,11 +3,9 @@ title: "Public file and folder capability links"
 description: "Accepts revocable random capability links for anonymous file or folder viewing and existing-file editing, separate from guest path permissions, with scoped editors and Mewlink admission. ADR 0224 later requires login on ordinary browser workspace entry."
 created: "2026-10-30"
 updated: "2026-11-28"
+status: accepted
+applicationStatus: "Implemented locally; host and central deployment remain user actions."
 ---
-
-## Status
-
-Accepted. Implemented locally; host and central deployment remain user actions. [ADR 0224](0224-require-workspace-login.md) later requires login on ordinary browser workspace entry and retains these public capability routes.
 
 ## Context
 
@@ -38,3 +36,7 @@ Anyone holding a live link receives its selected access level. The host must sta
 Central Mewlink source lives in the excluded `mewlink/` directory and is applied separately from the host commit. Isolated tests do not establish public deployment or physical-device connectivity.
 
 The current [feature contract](../features/appearance-accounts-operations/accounts-roles-feature-permissions-and-guest-sharing.md#public-file-and-folder-links), [access boundary](../development/access-control.md#public-capability-links), and [connection contract](../development/remote-access.md#public-file-and-folder-links) own operational details. See the [work record](../work/public-file-folder-links.md) for verification.
+
+## Decision notes
+
+[ADR 0224](0224-require-workspace-login.md) later requires login on ordinary browser workspace entry and retains these public capability routes.

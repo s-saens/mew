@@ -3,11 +3,8 @@ title: "Per-Editor-Tab Document Navigation and Return to the Most Recently Activ
 description: "Changes the default behavior of internal document links to navigation in the same tab, separating per-tab back and forward navigation from opening new tabs with Ctrl/Cmd+click. Records the decision to return to the most recently active tab in the same editor pane when closing the active tab."
 created: "2026-10-22"
 updated: "2026-10-22"
+status: adopted
 ---
-
-## Status
-
-Adopted.
 
 ## Background
 

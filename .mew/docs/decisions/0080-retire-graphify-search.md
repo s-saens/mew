@@ -3,11 +3,8 @@ title: "Retire the Graphify local search experiment"
 description: "The decision to remove Graphify's Mew source search integration, automatic guidance, local installation, and active indexes after a comparison across 24 tasks. Preserve measurements and source history, and leave change impact, attachment suggestions, and concept relationships as separate unverified candidates."
 created: "2026-10-27"
 updated: "2026-10-27"
+status: adopted
 ---
-
-## Status
-
-Adopted. Withdraws the introduction of supplementary Mew source search in [decision 0077](0077-local-code-graph.md).
 
 ## Background
 
@@ -38,3 +35,7 @@ The current repository no longer provides the Graphify CLI. The historical exper
 restoring the original layout in a separate isolated environment. If impact candidates from
 Git diffs are evaluated in the future, first compare reductions in omissions, total review time, top candidate hits, and indexing costs across 5–10 past changes. If reintroduced, background
 execution, product permissions, and update contracts will be defined in a separate decision.
+
+## Decision notes
+
+Withdraws the introduction of supplementary Mew source search in [decision 0077](0077-local-code-graph.md).

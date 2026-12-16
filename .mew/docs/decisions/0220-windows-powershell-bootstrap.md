@@ -2,12 +2,12 @@
 title: "0220: Offer a standalone PowerShell installer for native Windows"
 description: "Adds install.ps1 to CLI releases for Windows x64 users without Node or npm. Reuses the standalone launcher, native runtime, and separate PowerShell update channel."
 status: accepted
-date: "2026-11-26"
+created: "2026-11-26"
+extendedBy:
+  - 0231-unified-release-and-self-update-architecture.md
 ---
 
 # Offer a standalone PowerShell installer for native Windows
-
-- Extended by: [ADR 0231](0231-unified-release-and-self-update-architecture.md) (unifies `vX.Y.Z` release tags and plans background daemon and GUI self-update parity)
 
 ## Context
 
@@ -20,3 +20,7 @@ Ship `install.ps1` with the CLI release. It verifies and stages a private Node e
 ## Alternatives and consequences
 
 Installing Node system-wide through a package manager could require a package manager, elevation, or a visible system change. Extending the setup wizard would couple this route to its managed WSL environment. The PowerShell bootstrap needs only Windows components and public release assets. It shares the preview's foreground lifecycle and platform limits. Future releases include an additional immutable installer asset and require Windows bootstrap checks.
+
+## Decision notes
+
+- Extended by: [ADR 0231](0231-unified-release-and-self-update-architecture.md) (unifies `vX.Y.Z` release tags and plans background daemon and GUI self-update parity)

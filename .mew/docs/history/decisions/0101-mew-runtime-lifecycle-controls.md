@@ -4,13 +4,15 @@ description: "Migrated decision record: mew runtime lifecycle controls belong in
 title: "0101 — mew runtime lifecycle controls belong in each runtime's settings"
 created: 2026-08-31
 updated: 2026-08-31
+status: adopted
+partiallySupersedes:
+  - 0062-mew-agent-tab-runtime-gate-and-install.md
+decisionMakers:
+  - Song Sanghoon
+related:
+  - 0060-mew-shared-agent-runtime-registry.md
+  - 0072-mew-agent-gui-authentication.md
 ---
-
-- Date: 2026-08-31
-- Status: Adopted
-- Partially supersedes: 0062 — expands the scope from runtime installation UI alone to lifecycle controls for installation, removal, login, and logout
-- Decision maker: Song Sanghoon (directive)
-- Related: [0060](0060-mew-shared-agent-runtime-registry.md) · [0072](0072-mew-agent-gui-authentication.md)
 
 ## Background
 
@@ -34,3 +36,9 @@ must not accept arbitrary commands or secret paths.
 Guessing and deleting package managers or credential stores outside the runtime registry can damage different files depending on the operating system and
 installation method. Running only registered uninstall commands and CLI logout commands consolidates lifecycle operations in one place within the existing
 shell permission boundary, without command injection or secret exposure.
+
+## Decision notes
+
+- Partially supersedes: 0062 — expands the scope from runtime installation UI alone to lifecycle controls for installation, removal, login, and logout
+- Roles: Song Sanghoon (directive)
+- Related: [0060](0060-mew-shared-agent-runtime-registry.md) · [0072](0072-mew-agent-gui-authentication.md)

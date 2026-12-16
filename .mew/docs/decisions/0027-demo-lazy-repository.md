@@ -3,11 +3,10 @@ title: "0027 — Demo with a complete public file listing and on-demand content"
 description: "Decision to split the demo's curated copy into a file listing from the full public commit and a small initial copy, and fetch fixed static source content on demand. Defines initial size, content caching, virtual Git state, blocking of external connections, and deployment implications."
 created: "2026-10-20"
 updated: "2026-10-20"
+status: adopted
 ---
 
 # 0027 — Demo with a complete public file listing and on-demand content
-
-Status: Adopted
 
 ## Background
 

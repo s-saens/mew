@@ -4,13 +4,16 @@ description: "Migrated decision record: Mew Codex ACP uses the Codex CLI install
 title: "0123 — Mew Codex ACP uses the Codex CLI installed on the computer as its engine"
 created: 2026-09-08
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0128-mew-browser-oauth-uses-internal-browser.md
+partiallySupersedes:
+  - 0034-mew-agent-panel-acp-reintroduction.md
+  - 0060-mew-shared-agent-runtime-registry.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-09-08
-- Status: Adopted
-- Follow-up decision: [0128](0128-mew-browser-oauth-uses-internal-browser.md) — Separate host-restricted OAuth context; host Codex CLI selection remains unchanged
-- Partially supersedes: [0034](0034-mew-agent-panel-acp-reintroduction.md)·[0060](0060-mew-shared-agent-runtime-registry.md) — Scope of internal engine selection in the Codex adapter
-- Decision makers: User + Codex
 
 ## Background
 
@@ -42,3 +45,8 @@ The stability of the ACP wire contract and the Codex engine's update cycle are s
 - The adapter update lifecycle is separated from the Codex engine update lifecycle.
 - Adapters already running use their existing child processes, so they use the new engine after the Mew code is applied and the session reconnects.
 - Mew's Codex installation task continues to prepare the ACP adapter dependency; the host Codex CLI must be installed separately using the official standalone installation.
+
+## Decision notes
+
+- Follow-up decision: [0128](0128-mew-browser-oauth-uses-internal-browser.md) — Separate host-restricted OAuth context; host Codex CLI selection remains unchanged
+- Partially supersedes: [0034](0034-mew-agent-panel-acp-reintroduction.md)·[0060](0060-mew-shared-agent-runtime-registry.md) — Scope of internal engine selection in the Codex adapter

@@ -4,12 +4,13 @@ title: "0199 — Description-based discovery of mew documents"
 description: "Decision to switch mew document discovery to frontmatter descriptions and remove the requirement for manual MOC registration."
 created: 2026-10-06
 updated: 2026-10-06
+status: adopted
+decisionMakers:
+  - User
+partiallySupersedes:
+  - 0132-docs-project-owned-documentation.md
+  - 0155-mew-project-agent-context.md
 ---
-
-- Status: Adopted
-- Decision maker: User instruction
-- Partially supersedes: [0132](0132-docs-project-owned-documentation.md) — MOC discovery and document registration requirements for the mew project
-- Partially supersedes: [0155](0155-mew-project-agent-context.md) — Default MOC paths for automatic guidance and new document initialization
 
 ## Decision
 
@@ -20,3 +21,9 @@ Remove the requirement to manually register each new document in an MOC. Preserv
 [Measurements](../../research/desc-moc-benchmark.md) showed little difference in execution time; the reason for this choice is to eliminate duplicate work in adding documents and maintaining discovery lists. Do not automatically overwrite existing guidelines in other projects.
 
 Detailed rules: [mew documentation rules](../../README.md).
+
+## Decision notes
+
+- Roles: User instruction
+- Partially supersedes: [0132](0132-docs-project-owned-documentation.md) — MOC discovery and document registration requirements for the mew project
+- Partially supersedes: [0155](0155-mew-project-agent-context.md) — Default MOC paths for automatic guidance and new document initialization

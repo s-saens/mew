@@ -4,12 +4,13 @@ description: "Migrated decision record: the mew README contains only an introduc
 title: "0178 — The mew README contains only an introduction and links to usage guides by language"
 created: 2026-09-29
 updated: 2026-09-29
+status: adopted
+partiallySupersedes:
+  - 0132-docs-project-owned-documentation.md
+decisionMakers:
+  - User
+  - Agent
 ---
-
-- Date: 2026-09-29
-- Status: Adopted
-- Partially supersedes: [0132](0132-docs-project-owned-documentation.md) — the scope of the mew root README body and the entry path to the documentation map
-- Decision makers: user (requested an English introduction and usage guide links in four languages) + agent (documentation separation)
 
 ## Background
 
@@ -30,3 +31,8 @@ First-time visitors can choose a language and then read installation and usage i
 ## Repository language policy (2026-10-29)
 
 [ADR 0088](../../decisions/0088-english-project-documentation.md) supersedes this repository's language-specific installation routing. The original decision remains historical evidence; Mew's product language capabilities retain their existing behavior.
+
+## Decision notes
+
+- Partially supersedes: [0132](0132-docs-project-owned-documentation.md) — the scope of the mew root README body and the entry path to the documentation map
+- Roles: user (requested an English introduction and usage guide links in four languages) + agent (documentation separation)

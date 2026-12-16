@@ -3,11 +3,10 @@ title: "0034 — Forwarding keyboard geometry from the Mewlink top-level page"
 description: "A decision to move the VirtualKeyboard overlay setting, which is ignored in nested iframes, to the Mewlink top-level page and forward geometry through the existing connection port. Retains direct-access handling and leaves physical-device validation of Brave's black band as a separate task."
 created: 2026-10-21
 updated: 2026-10-21
+status: approved
 ---
 
 # 0034 — Forwarding keyboard geometry from the Mewlink top-level page
-
-Status: Approved
 
 ## Background
 

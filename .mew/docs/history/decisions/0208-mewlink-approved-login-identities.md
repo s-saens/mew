@@ -4,14 +4,16 @@ title: "0208 — Link Mewlink identities as login methods for approved local use
 description: "Separate central identities from local users and define boundaries for access requests from signed Mewlink accounts, owner approval, passwordless users, and link revocation. Retain existing unauthenticated device connections and local password login. Linking one's own account and the immediate approval UI were extended in subsequent decision 0007."
 created: 2026-10-12
 updated: 2026-10-16
+status: adopted
+applicationStatus: "implementation and isolated automated verification complete · not applied to production"
+extendedBy:
+  - ../../decisions/0007-mewlink-self-service-linking.md
+partiallySupersedes:
+  - 0207-mewlink-device-access-local-auth.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-10-12
-- Status: Adopted
-- Application status: implementation and isolated automated verification complete · not applied to production
-- Subsequent extension: [0007 — Mewlink Immediate Approval and Linking One's Own Email Account](../../decisions/0007-mewlink-self-service-linking.md). Preserve the original decision below as the rationale at the time.
-- Partially supersedes: [0207](0207-mewlink-device-access-local-auth.md) — The scope that made local passwords the sole authentication method for device use. Retain unauthenticated device connections, final local authorization, and separation of central management accounts.
-- Decision makers: user (requested mew access for specific OAuth accounts and implementation of identity separation), Codex (implementation contract)
 
 ## Decision
 
@@ -29,3 +31,9 @@ updated: 2026-10-16
 Separating users from login methods allows email and password login and explicitly approved OAuth to coexist while keeping permissions and personal settings on the same local user. Email is not a stable external identity identifier, so links use the central issuer and immutable account ID. [OIDC Identity Identification Rules](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability).
 
 The [Remote Access Contract](../../development/remote-access.md) and [Permissions Contract](../../development/access-control.md) own the current implementation, verification, and production application scope.
+
+## Decision notes
+
+- Subsequent extension: [0007 — Mewlink Immediate Approval and Linking One's Own Email Account](../../decisions/0007-mewlink-self-service-linking.md). Preserve the original decision above as the rationale at the time.
+- Partially supersedes: [0207](0207-mewlink-device-access-local-auth.md) — The scope that made local passwords the sole authentication method for device use. Retain unauthenticated device connections, final local authorization, and separation of central management accounts.
+- Roles: user (requested mew access for specific OAuth accounts and implementation of identity separation), Codex (implementation contract)

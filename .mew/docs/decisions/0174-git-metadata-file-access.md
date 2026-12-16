@@ -3,11 +3,8 @@ title: "Allow authenticated Git metadata file access"
 description: "Allows authenticated file-permission access and recursive deletion of Git metadata while retaining guest and public-share exclusions and server-data protections."
 created: "2026-11-14"
 updated: "2026-11-14"
+status: accepted
 ---
-
-## Status
-
-Accepted. Extends the [file access contract](../development/access-control.md#storage-and-paths).
 
 ## Context
 
@@ -24,3 +21,7 @@ A deletion-only exception would let users remove repositories but leave Git meta
 ## Consequences
 
 Users with file permissions can read or alter Git configuration, hooks, and history, which may contain credentials or affect future Git operations. Administrators must set file rules accordingly. The existing OS-level access boundary and explicit server-data protections remain in force. Applying server changes requires a separate server restart.
+
+## Decision notes
+
+Extends the [file access contract](../development/access-control.md#storage-and-paths).

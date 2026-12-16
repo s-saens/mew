@@ -3,13 +3,10 @@ title: "Documentation roles and storage boundaries for project materials"
 description: "Defines owning paths, discovery, checks, deployment, and compatibility with existing paths for project knowledge, tasks, public guidance, product resources, and production source assets. Extends earlier placement rules and links the decision that narrowed description discovery to the wiki."
 created: "2026-10-29"
 updated: "2026-10-29"
+status: accepted
+partiallySupersededBy:
+  - 0191-wiki-only-descriptions.md
 ---
-
-## Status
-
-Accepted. Replaces the arrangement that grouped all roles under repository-root `docs/` while preserving content-based ownership and the distinction between current content and records from [0040](0040-document-gardening.md). Retains the existing decision not to separate feature-specific specifications into a separate Specs area.
-
-The historical discovery and description-check scope below is superseded by [ADR 0191](0191-wiki-only-descriptions.md).
 
 ## Background
 
@@ -34,3 +31,9 @@ Splitting by `docs/internal/` would keep public guidance and project operations 
 Update relative links, parent-file references in frontmatter, documentation checks, runtime paths, and release inclusion lists in the same change. Preserve existing edits, untracked documents, and collaboration data in their new locations, and do not include content from other work in this commit. Git-tracked `.mew` documents are also public repository materials; moving directories is not access control.
 
 Specific authoring and placement contracts follow [Documentation rules](../README.md), the task storage contract follows [Task list](../development/task-list.md), and distribution boundaries follow the [CLI contract](../development/cli-distribution.md). Record actual execution, checks, and the scope not applied to production in the [Migration work record](../work/documentation-role-migration.md).
+
+## Decision notes
+
+Replaces the arrangement that grouped all roles under repository-root `docs/` while preserving content-based ownership and the distinction between current content and records from [0040](0040-document-gardening.md). Retains the existing decision not to separate feature-specific specifications into a separate Specs area.
+
+The historical discovery and description-check scope above is superseded by [ADR 0191](0191-wiki-only-descriptions.md).

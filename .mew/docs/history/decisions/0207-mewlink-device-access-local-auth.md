@@ -4,14 +4,15 @@ title: "0207 — mewlink accounts manage devices, and local mew authenticates de
 description: "Define unauthenticated WebRTC connections to device addresses, local email and password authentication, boundaries for central registration and management accounts, restricted unauthenticated transport, and per-device session storage."
 created: 2026-10-12
 updated: 2026-10-12
+status: adopted
+applicationStatus: "implementation and isolated automated verification complete · not applied to production"
+partiallySupersedes:
+  - 0195-mew-account-based-p2p-remote-access.md
+  - 0203-mewlink-workers-p2p-ui.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-10-12
-- Status: Adopted
-- Application status: implementation and isolated automated verification complete · not applied to production
-- Partially supersedes: [0195](0195-mew-account-based-p2p-remote-access.md) — The scope that permitted device work through visitors' central account login, member mapping, and central session revocation
-- Partially supersedes: [0203](0203-mewlink-workers-p2p-ui.md) — The scope that bound launch to accounts and central sessions and transferred the local UI only after authentication
-- Decision makers: user (requested separation of registration and device access authentication), Codex (implementation contract)
 
 ## Background
 
@@ -34,3 +35,9 @@ The central account required for device registration and the mew account on the 
 Separating addressing and transport from user authorization, as in a regular web service, allows access with a local account without the device registrant's central account. Keep the existing login screen, passwords, and roles as the basis. Because unauthenticated visitors can connect to the host, apply transport and authentication boundaries and resource limits separately.
 
 Technical basis: [WebRTC Security RFC 8827](https://www.rfc-editor.org/rfc/rfc8827.html), [OWASP Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html). The [Remote Access Contract](../../development/remote-access.md) owns the current implementation, verification, and production scope.
+
+## Decision notes
+
+- Partially supersedes: [0195](0195-mew-account-based-p2p-remote-access.md) — The scope that permitted device work through visitors' central account login, member mapping, and central session revocation
+- Partially supersedes: [0203](0203-mewlink-workers-p2p-ui.md) — The scope that bound launch to accounts and central sessions and transferred the local UI only after authentication
+- Roles: user (requested separation of registration and device access authentication), Codex (implementation contract)

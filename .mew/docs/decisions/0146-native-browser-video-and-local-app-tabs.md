@@ -4,6 +4,12 @@ description: "Chooses headed Chrome on a private Linux/WSL display with low-dela
 created: "2026-11-05"
 updated: "2026-12-01"
 status: superseded
+partiallySupersedes:
+  - 0137-browser-purpose-routing.md
+partiallySupersededBy:
+  - 0150-shared-browser-login.md
+supersededBy:
+  - 0230-project-app-tabs.md
 ---
 
 > **2026-12-01 update.** [ADR 0230](0230-project-app-tabs.md) records the current project-app tab and provider sign-in decisions. The following record describes the earlier decision.

@@ -3,11 +3,10 @@ title: "0028 — Displaying the same DB through multiple per-document views"
 description: "Decision for tables, cards, boards, and calendars to share the same DB data, with per-document display settings, including start/end date criteria, stored in Markdown nodes and standalone popup settings stored as scoped browser preferences. Preserves existing DB storage, permission, and collaboration boundaries. The Gantt extension follows subsequent decision 0051."
 created: 2026-10-20
 updated: "2026-10-23"
+status: approved
 ---
 
 # 0028 — Displaying the same DB through multiple per-document views
-
-Status: Approved
 
 ## Background
 

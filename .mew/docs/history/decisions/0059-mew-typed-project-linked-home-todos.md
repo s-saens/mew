@@ -4,13 +4,13 @@ description: "Migrated decision record: extend mew home to-dos with types and pr
 title: "0059 — Extend mew home to-dos with types and project links"
 created: 2026-08-20
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0066-mew-todo-single-completion-checkbox.md
+  - 0075-mew-recurring-todos-reset-daily-always-visible.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-20
-- Status: Adopted
-- Subsequent decision: [0066](0066-mew-todo-single-completion-checkbox.md) — UI for selecting Done, Canceled, or Missed
-- Subsequent decision: [0075](0075-mew-recurring-todos-reset-daily-always-visible.md) — daily reset and persistent visibility for recurring to-dos
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -48,3 +48,9 @@ and is computed as true only when `status === done`.
 
 - The calendar continues to display only items with `due`.
 - Actual recurrence interval calculations for recurring tasks do not exist yet. Currently, `recurring` is a type for “items that must remain visible regardless of date.”
+
+## Decision notes
+
+- Subsequent decision: [0066](0066-mew-todo-single-completion-checkbox.md) — UI for selecting Done, Canceled, or Missed
+- Subsequent decision: [0075](0075-mew-recurring-todos-reset-daily-always-visible.md) — daily reset and persistent visibility for recurring to-dos
+- Roles: Song Sanghoon (directive)

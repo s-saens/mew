@@ -3,11 +3,8 @@ title: "Mewlink consumption-based receive flow control and task slot separation"
 description: "A decision to adapt HTTP and WebSocket receive windows to consumption, round-trip time, and CPU cost through optional negotiation in P2P v1, and to separate persistent sockets from HTTP slots. Describes backward compatibility, bridges, resource limits, and the scope of fairness validation."
 created: 2026-10-20
 updated: 2026-10-20
+status: accepted
 ---
-
-## Status
-
-Accepted. After implementation and isolated validation, apply it to the central launcher and local runtime separately. This does not guarantee performance across remote networks or achievement of loading-time targets.
 
 ## Background
 
@@ -32,3 +29,7 @@ Retain the Base64 format for compatibility, but use native conversion in support
 Instead of introducing only a fixed small WS window, place bounds on latency, consumption, and CPU cost. New capabilities are used only when confirmed by the peer, so existing connections remain possible even when the central service, app, and host are updated in different orders. Do not change the single ordered DataChannel or message ordering and final assembly semantics.
 
 [Remote access](../development/remote-access.md) owns the common transport contract and specific validation results; [Deployment contract](../operations/remote-central.md) owns central rollout. This decision does not add arbitrary-byte protocol compression or raw tool detail lookup.
+
+## Decision notes
+
+After implementation and isolated validation, apply it to the central launcher and local runtime separately. This does not guarantee performance across remote networks or achievement of loading-time targets.

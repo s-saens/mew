@@ -3,9 +3,8 @@ title: "Full-entry logos and internal three-dot loading for Mew and Mewlink"
 description: "Decision to split shared loading indicators into a low-saturation logo highlight exclusively for full entry and three dots that sequentially change size inside panels, editors, and buttons. Covers the transition to the shared borderless favicon artwork. ADR 0075 covers circular indicators for attachment tags."
 created: "2026-10-26"
 updated: "2026-12-02"
+status: partially-superseded
 ---
-
-Status: Partially superseded — [ADR 0075](0075-attachment-spinner-indicator.md) replaces the three dots on attachment upload tags with a circular indicator.
 
 ## Background
 
@@ -40,3 +39,7 @@ The full-entry logo uses the same rounded navy artwork as the favicon and instal
 ## Rationale and Impact
 
 Changing one shared style updates circular loading indicators in both Mew and Mewlink. Do not add a React dependency to Mewlink; retain existing status guidance and reduced-motion settings. Keep private central source excluded from Git. Production application requires both a local app build performed by the user and a central frontend deployment.
+
+## Decision notes
+
+Partially superseded — [ADR 0075](0075-attachment-spinner-indicator.md) replaces the three dots on attachment upload tags with a circular indicator.

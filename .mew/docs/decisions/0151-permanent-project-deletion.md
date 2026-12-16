@@ -4,6 +4,8 @@ description: "Adds owner-only permanent deletion of a registered project folder 
 created: "2026-11-06"
 updated: "2026-11-06"
 status: accepted
+partiallySupersededBy:
+  - 0187-project-registration-removal.md
 ---
 
 [ADR 0187](0187-project-registration-removal.md) supersedes the deletion menu and the exclusion of registration-only removal; the permanent folder-deletion safety boundary remains.

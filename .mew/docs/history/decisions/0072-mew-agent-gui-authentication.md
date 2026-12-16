@@ -4,17 +4,22 @@ description: "Migrated decision record: Continue mew agent authentication in the
 title: "0072 — Continue mew agent authentication in the GUI"
 created: 2026-08-21
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0110-mew-declarative-agent-authentication-jobs.md
+  - 0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md
+  - 0121-mew-codex-oauth-through-scoped-server-browser.md
+  - 0128-mew-browser-oauth-uses-internal-browser.md
+partiallySupersedes:
+  - 0044-mew-agent-cli-tool-parity.md
+decisionMakers:
+  - Song Sanghun
+  - Codex
+related:
+  - 0034-mew-agent-panel-acp-reintroduction.md
+  - 0061-mew-claude-acp-official-org-migration.md
+  - 0062-mew-agent-tab-runtime-gate-and-install.md
 ---
-
-- Date: 2026-08-21
-- Status: Adopted
-- Follow-up decision: [0110](0110-mew-declarative-agent-authentication-jobs.md) — Extend single terminal auth into declarative multiple authentication jobs
-- Follow-up decision: [0117](0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md) — Placement of Claude and Gemini interactive authentication
-- Follow-up decision: [0121](0121-mew-codex-oauth-through-scoped-server-browser.md) — Codex device-code default
-- Follow-up decision: [0128](0128-mew-browser-oauth-uses-internal-browser.md) — Open an external tab for ACP URL authentication
-- Partially supersedes: 0044 — Enables only the authentication capability within the scope that previously left `clientCapabilities` empty. Continues not advertising `fs` and preserves CLI tool parity.
-- Decision makers: Song Sanghun (direction), Codex (implementation)
-- Related: [ADR 0034](0034-mew-agent-panel-acp-reintroduction.md), [ADR 0061](0061-mew-claude-acp-official-org-migration.md), [ADR 0062](0062-mew-agent-tab-runtime-gate-and-install.md)
 
 ## Background
 
@@ -119,3 +124,13 @@ Adopt option 4.
 - For all 8 registered runtimes that are unauthenticated immediately after installation, users can log in, complete initial setup, and start a new session within the
   agent tab. They do not need to leave for a separate server terminal even if ACP cannot start before authentication.
 - Long-term credentials remain in each CLI's existing storage. Mew does not persist API keys entered by users.
+
+## Decision notes
+
+- Follow-up decision: [0110](0110-mew-declarative-agent-authentication-jobs.md) — Extend single terminal auth into declarative multiple authentication jobs
+- Follow-up decision: [0117](0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md) — Placement of Claude and Gemini interactive authentication
+- Follow-up decision: [0121](0121-mew-codex-oauth-through-scoped-server-browser.md) — Codex device-code default
+- Follow-up decision: [0128](0128-mew-browser-oauth-uses-internal-browser.md) — Open an external tab for ACP URL authentication
+- Partially supersedes: 0044 — Enables only the authentication capability within the scope that previously left `clientCapabilities` empty. Continues not advertising `fs` and preserves CLI tool parity.
+- Roles: Song Sanghun (direction), Codex (implementation)
+- Related: [ADR 0034](0034-mew-agent-panel-acp-reintroduction.md), [ADR 0061](0061-mew-claude-acp-official-org-migration.md), [ADR 0062](0062-mew-agent-tab-runtime-gate-and-install.md)

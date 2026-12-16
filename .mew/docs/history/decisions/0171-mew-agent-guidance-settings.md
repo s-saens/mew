@@ -4,13 +4,14 @@ description: "A record of the decision on selecting default guidance, editing Ma
 title: "0171 — Agent default guidance settings and the Markdown canonical source"
 created: 2026-09-23
 updated: 2026-09-23
+status: adopted
+followedBy:
+  - 0202-mew-account-agent-settings.md
+partiallySupersedes:
+  - 0165-mew-common-agent-guidance-file.md
+decisionMakers:
+  - User
 ---
-
-- Date: 2026-09-23
-- Status: Adopted
-- Subsequent decision: [0202](0202-mew-account-agent-settings.md) — per-login-account storage of default guidance, runtime settings, and model defaults; existing editing, permission, and delivery boundaries remain
-- Partially supersedes: [0165](0165-mew-common-agent-guidance-file.md) — settings entry point and source file format; retain the server-wide scope, permissions, and ACP delivery timing
-- Decision maker: User request
 
 ## Decision
 
@@ -23,3 +24,9 @@ updated: 2026-09-23
 ## Rationale
 
 Provide a selection UI for frequently used guidance while retaining unrestricted source editing. Use a single source so existing user guidance is not lost during migration or settings changes.
+
+## Decision notes
+
+- Subsequent decision: [0202](0202-mew-account-agent-settings.md) — per-login-account storage of default guidance, runtime settings, and model defaults; existing editing, permission, and delivery boundaries remain
+- Partially supersedes: [0165](0165-mew-common-agent-guidance-file.md) — settings entry point and source file format; retain the server-wide scope, permissions, and ACP delivery timing
+- Roles: User request

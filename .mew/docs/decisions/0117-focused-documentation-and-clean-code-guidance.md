@@ -3,11 +3,10 @@ title: "Default guidance for focused documents and cohesive code"
 description: "Adds independent, configurable Mew defaults for focused document structure and clean, modular code while preserving project conventions, selective document reading, existing account sources, and test-writing settings."
 created: "2026-11-02"
 updated: "2026-11-02"
+status: accepted
+extends:
+  - 0073-documentation-guidance-options.md
 ---
-
-## Status
-
-Accepted at the user's request. Extends the independent documentation settings in [ADR 0073](0073-documentation-guidance-options.md) with document structure and adds a separate code-quality preset. Existing testing and build-verification decisions remain unchanged.
 
 ## Context
 
@@ -36,3 +35,7 @@ Fixed line counts or mandatory file splits would be easy to apply mechanically b
 New and existing accounts receive both defaults when automatic guidance is enabled, with an explicit option to follow project rules for either concern. Saving a choice changes guidance for subsequent requests; it does not reorganize files, refactor code, or prove quality. Existing project ownership, documentation policies, test obligations, and execution restrictions continue to apply.
 
 The [session contract](../development/agent-sessions.md#passing-project-context) owns API, default, and preservation rules. [Project setup](../../../docs/guides/project-setup.md#edit-the-shared-guidance-file) owns the controls and [documentation guidance](../../../docs/guides/project-setup.md#documentation-guidance) explains the per-item document options. Implementation checks and operational application belong in work records, not this decision.
+
+## Decision notes
+
+Accepted at the user's request. Extends the independent documentation settings in [ADR 0073](0073-documentation-guidance-options.md) with document structure and adds a separate code-quality preset. Existing testing and build-verification decisions remain unchanged.

@@ -4,11 +4,10 @@ description: "Migrated decision record: add 1:1 conversations and read receipts 
 title: "0050 — Add 1:1 conversations and read receipts to chat. Separate conversations by recipients (to) without creating rooms"
 created: "2026-08-12"
 updated: 2026-08-20
+status: adopted
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-12
-- Status: Adopted
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -82,3 +81,7 @@ of other people's documents will not go to everyone.
   UI therefore treats a response without the `unread` key as coming from an old server and disables DMs. Restarting the server automatically
   unlocks them.
 - As more people join, the icon column on the left gets longer. Beyond twenty people, a list and search will be needed (not being built now)
+
+## Decision notes
+
+- Roles: Song Sanghoon (directive)

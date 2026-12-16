@@ -4,18 +4,21 @@ description: "Migrated decision record: Use device codes and server tokens for a
 title: "0109 — Use device codes and server tokens for agent authentication, and restrict the browser window to loopback"
 created: 2026-09-03
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0110-mew-declarative-agent-authentication-jobs.md
+  - 0112-mew-public-release-security-and-credential-boundaries.md
+  - 0121-mew-codex-oauth-through-scoped-server-browser.md
+  - 0127-mew-browser-server-dom-runtime.md
+  - 0128-mew-browser-oauth-uses-internal-browser.md
+supersedes:
+  - 0108-mew-server-fetch-device-render-browser-proxy.md
+partiallySupersedes:
+  - 0072-mew-agent-gui-authentication.md
+decisionMakers:
+  - Song Sanghun
+  - Codex
 ---
-
-- Date: 2026-09-03
-- Status: Adopted
-- Follow-up decision: [0110](0110-mew-declarative-agent-authentication-jobs.md) — Gemini device-code generalization and authentication jobs
-- Follow-up decision: [0112](0112-mew-public-release-security-and-credential-boundaries.md) — Claude subscription token collection and storage
-- Follow-up decision: [0121](0121-mew-codex-oauth-through-scoped-server-browser.md) — Codex device-code
-- Follow-up decision: [0127](0127-mew-browser-server-dom-runtime.md) — general browser loopback restriction and prohibition on DOM relay
-- Follow-up decision: [0128](0128-mew-browser-oauth-uses-internal-browser.md) — external tab for browser OAuth; the prohibition on general-purpose HTML rewriting proxies remains
-- Supersedes: [0108](0108-mew-server-fetch-device-render-browser-proxy.md) — abolishes the browser window's arbitrary HTTP(S) proxy scope
-- Partially supersedes: [0072](0072-mew-agent-gui-authentication.md) — specifies the server execution host, device codes, and Claude server token flow in the agent login UI
-- Decision makers: Song Sanghun (request), Codex (design and implementation)
 
 ## Background
 
@@ -56,3 +59,14 @@ viewing WSL development servers from a phone.
   device-code, manual-code, or server-token options, add that provider's supported server authentication method separately.
 - Entering a non-loopback address in the browser window is explicitly rejected. Agent authentication URLs open in a regular top-level browser window instead
   of the internal browser.
+
+## Decision notes
+
+- Follow-up decision: [0110](0110-mew-declarative-agent-authentication-jobs.md) — Gemini device-code generalization and authentication jobs
+- Follow-up decision: [0112](0112-mew-public-release-security-and-credential-boundaries.md) — Claude subscription token collection and storage
+- Follow-up decision: [0121](0121-mew-codex-oauth-through-scoped-server-browser.md) — Codex device-code
+- Follow-up decision: [0127](0127-mew-browser-server-dom-runtime.md) — general browser loopback restriction and prohibition on DOM relay
+- Follow-up decision: [0128](0128-mew-browser-oauth-uses-internal-browser.md) — external tab for browser OAuth; the prohibition on general-purpose HTML rewriting proxies remains
+- Supersedes: [0108](0108-mew-server-fetch-device-render-browser-proxy.md) — abolishes the browser window's arbitrary HTTP(S) proxy scope
+- Partially supersedes: [0072](0072-mew-agent-gui-authentication.md) — specifies the server execution host, device codes, and Claude server token flow in the agent login UI
+- Roles: Song Sanghun (request), Codex (design and implementation)

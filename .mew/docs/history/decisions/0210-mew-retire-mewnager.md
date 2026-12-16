@@ -4,13 +4,15 @@ title: "0210 — Retire mewnager and unify execution through the shared mew CLI"
 description: "Remove the standalone Windows WSL management app mewnager's source, CI, current features, and tasks while preserving existing records and user data. Retain native Windows verification and public publication gates."
 created: "2026-10-14"
 updated: "2026-10-14"
+status: adopted
+decisionMakers:
+  - User
+  - Codex
+supersedes:
+  - 0201-mew-windows-manager-wsl.md
+partiallySupersedes:
+  - 0209-mew-native-windows-host-platform.md
 ---
-
-- Date: 2026-10-14
-- Status: Adopted
-- Decision makers: user (requested removal of mewnager), Codex (implementation)
-- Supersedes: [0201](0201-mew-windows-manager-wsl.md) — Decision to retain the standalone Windows WSL management app
-- Partially supersedes: [0209](0209-mew-native-windows-host-platform.md) — Clause retaining the management app's existing WSL contract
 
 ## Decision
 
@@ -25,3 +27,9 @@ With the native Windows execution layer added, focus on the shared mew CLI and O
 ## Results
 
 Reduce duplication in app and deployment paths and manage platform support and verification through the shared CLI. The current contract remains in [Native Windows Execution Layer](../../development/windows-native.md), and previous features remain in [Management App History](../windows-manager-feature.md).
+
+## Decision notes
+
+- Roles: user (requested removal of mewnager), Codex (implementation)
+- Supersedes: [0201](0201-mew-windows-manager-wsl.md) — Decision to retain the standalone Windows WSL management app
+- Partially supersedes: [0209](0209-mew-native-windows-host-platform.md) — Clause retaining the management app's existing WSL contract

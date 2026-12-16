@@ -3,7 +3,8 @@ title: "Separate Mew IDE, Run, and remote desktop repositories"
 description: "Accepts a private Mew integration repository with independent IDE, Run, and optional remote desktop submodules. Defines ownership and publication boundaries while keeping existing runtime contracts in force until migration is verified."
 created: "2026-11-04"
 updated: "2026-11-04"
-status: "Accepted direction; migration pending"
+status: accepted
+applicationStatus: "Direction accepted, migration pending"
 ---
 
 ## Context

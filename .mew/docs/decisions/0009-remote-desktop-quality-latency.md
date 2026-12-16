@@ -3,13 +3,10 @@ title: "Transmission Latency Limits for Quality-First Remote Desktop"
 description: "Decision replacing quality-first fixed encoder settings and transmission waits of up to 2 seconds with coordinated encoder/transmission control and a 100ms limit for normal frames. Retains transmission limits and fixed receive-buffer compensation; subsequent processing overlap, RTT criteria, and recovery follow subsequent ADR 0024."
 created: 2026-10-16
 updated: 2026-10-20
+status: adopted
+partiallySupersededBy:
+  - 0024-remote-desktop-fhd-pipeline.md
 ---
-
-## Status
-
-Adopted. This is a decision based on code and isolated verification, distinct from actual production application and device performance verification.
-
-Subsequent [ADR 0024](0024-remote-desktop-fhd-pipeline.md) supersedes the remaining serial processing of one frame at a time, repeated RTT-based slowdowns, and slow recovery. The following records the rationale for the 2026-10-16 decision; the current detailed contract follows the development documentation.
 
 ## Background
 
@@ -33,3 +30,9 @@ Fixed image quality and low latency cannot both be guaranteed regardless of avai
 Reduce incorrect slowdowns and waits in the current H.264 transmission path before introducing general-purpose recompression or new video codecs. HEVC, AV1, encoding/transmission overlap, and full congestion control require separate verification. The internal frame transmission limit is not an upper bound on total input-to-display latency; actual performance on GPUs and external networks, and performance relative to StarDesk, must be measured separately.
 
 Current values, behavior, and verification scope follow the [Development Contract](../development/remote-desktop.md#transport-and-latency); user-selectable priorities follow the [Usage Guide](../../../docs/guides/remote-desktop.md#display-and-settings).
+
+## Decision notes
+
+This is a decision based on code and isolated verification, distinct from actual production application and device performance verification.
+
+Subsequent [ADR 0024](0024-remote-desktop-fhd-pipeline.md) supersedes the remaining serial processing of one frame at a time, repeated RTT-based slowdowns, and slow recovery. The following records the rationale for the 2026-10-16 decision; the current detailed contract follows the development documentation.

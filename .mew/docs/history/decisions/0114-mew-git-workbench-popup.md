@@ -4,16 +4,17 @@ description: "Migrated decision record: The Git workbench opens as a sidebar pop
 title: "0114 — The Git workbench opens as a sidebar popup"
 created: 2026-09-04
 updated: 2026-09-23
+status: adopted
+followedBy:
+  - 0170-mew-git-selected-files-and-composer.md
+  - 0168-mew-git-changes-history-split.md
+  - 0135-mew-git-workspace-panel.md
+  - 0115-mew-git-menu-and-repository-picker.md
+partiallySupersedes:
+  - 0113-mew-project-browser-and-git-workbench-tab.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-09-04
-- Status: Adopted
-- Follow-up decision: [0170](0170-mew-git-selected-files-and-composer.md) — Default composer area and committing selected files
-- Follow-up decision: [0168](0168-mew-git-changes-history-split.md) — Splits the default view into a changed-file list and commit graph; replaces the working tree as the first item
-- Follow-up decision: [0135](0135-mew-git-workspace-panel.md) — Replaces the standalone popup with a shared docking panel with repository tabs; retains the graph, details, diff, and Git API
-- Follow-up decision: [0115](0115-mew-git-menu-and-repository-picker.md) — Git button placement and immediate repository selection; retains the popup graph/details/diff
-- Partially supersedes: 0113 — The Git workbench's file tab lifecycle and sidebar toolbar placement
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -46,3 +47,12 @@ Adopt option 2.
 
 Exploring repository history is a temporary supporting task, so a popup preserves the editing context. Cleaning up previously saved
 virtual tabs ensures that Git views no longer appear in the editor after deployment.
+
+## Decision notes
+
+- Follow-up decision: [0170](0170-mew-git-selected-files-and-composer.md) — Default composer area and committing selected files
+- Follow-up decision: [0168](0168-mew-git-changes-history-split.md) — Splits the default view into a changed-file list and commit graph; replaces the working tree as the first item
+- Follow-up decision: [0135](0135-mew-git-workspace-panel.md) — Replaces the standalone popup with a shared docking panel with repository tabs; retains the graph, details, diff, and Git API
+- Follow-up decision: [0115](0115-mew-git-menu-and-repository-picker.md) — Git button placement and immediate repository selection; retains the popup graph/details/diff
+- Partially supersedes: 0113 — The Git workbench's file tab lifecycle and sidebar toolbar placement
+- Roles: Song Sanghoon (directive)

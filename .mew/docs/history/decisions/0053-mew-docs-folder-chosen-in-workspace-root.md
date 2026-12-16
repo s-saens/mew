@@ -4,13 +4,13 @@ description: "Migrated decision record: Choose the docs folder from the workspac
 title: "0053 — Choose the docs folder from the workspace root (remove the fixed `.mew/docs` location)"
 created: 2026-08-14
 updated: 2026-09-16
+status: adopted
+followedBy:
+  - 0155-mew-project-agent-context.md
+  - 0081-mew-root-project-tabs-and-git-subprojects.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-14
-- Status: Adopted
-- Subsequent decision: [0155](0155-mew-project-agent-context.md) — Per-project Documents settings take precedence
-- Subsequent decision: [0081](0081-mew-root-project-tabs-and-git-subprojects.md) — Placement of the docs tab and folder selection UI in the fixed header; selected paths and identifiers are retained
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -59,3 +59,9 @@ Choose a folder inside the workspace to use as the docs folder. The default is `
   pinned tab) remains valid.
 - Moving the actual `.mew/docs` in the workspace to `docs/` at the root is a separate task — moving it requires
   updating all `../.mew/docs/...` links in the repos, so do those together. Until then, the fallback opens the old location.
+
+## Decision notes
+
+- Subsequent decision: [0155](0155-mew-project-agent-context.md) — Per-project Documents settings take precedence
+- Subsequent decision: [0081](0081-mew-root-project-tabs-and-git-subprojects.md) — Placement of the docs tab and folder selection UI in the fixed header; selected paths and identifiers are retained
+- Roles: Song Sanghoon (directive)

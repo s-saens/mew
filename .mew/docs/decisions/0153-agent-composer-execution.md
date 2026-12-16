@@ -3,11 +3,12 @@ title: "Per-message composer Build and Deploy controls"
 description: "Places build execution choices beside CLI mode in the agent composer settings row and snapshots Build/Deploy options per message. Partially supersedes ADR 0116's settings UI placement while preserving account sources, advanced values, and the original project restrictions; ADR 0168 supersedes its build/deploy priority."
 created: "2026-11-06"
 updated: "2026-11-11"
+status: accepted
+partiallySupersededBy:
+  - 0168-request-build-deploy-authorization.md
+partiallySupersedes:
+  - 0116-configurable-agent-build-verification.md
 ---
-
-## Status
-
-Accepted; build/deploy execution priority superseded by [ADR 0168](0168-request-build-deploy-authorization.md). The original decision below is preserved. Partially supersedes [ADR 0116](0116-configurable-agent-build-verification.md): replace its Default Instructions build selector and Build details with composer controls. Preserve its backend settings, account-source compatibility, honest verification reporting, and project-owned execution restrictions.
 
 ## Context
 
@@ -38,3 +39,7 @@ The November 7 placement refinement moves the toggles from the floating bottom a
 Build and deployment intent are visible while composing and remain stable across delayed execution. Tabs can keep different preferences in the same project. Account-wide build values remain compatible, though changing advanced values now requires View file or the existing API. Project-mandated checks continue when Build is off; Deploy on cannot enable operations prohibited by the project.
 
 The [guidance contract](../development/agent-guidance.md#per-message-execution-options) owns delivery and preservation. The [input feature](../features/terminals-agents-automation/agent-input-mentions-skills-and-attachments.md#build-and-deploy-controls) owns UI behavior, [project setup](../../../docs/guides/project-setup.md#build-verification) owns usage, and the [work record](../work/agent-composer-execution.md) owns local verification and application limits.
+
+## Decision notes
+
+Accepted; build/deploy execution priority superseded by [ADR 0168](0168-request-build-deploy-authorization.md). The original decision above is preserved. Partially supersedes [ADR 0116](0116-configurable-agent-build-verification.md): replace its Default Instructions build selector and Build details with composer controls. Preserve its backend settings, account-source compatibility, honest verification reporting, and project-owned execution restrictions.

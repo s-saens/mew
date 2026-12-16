@@ -4,15 +4,17 @@ description: "Migrated decision record: Project feature ledger and agent impleme
 title: "0159 — Project feature ledger and agent implementation requests"
 created: 2026-09-17
 updated: 2026-09-17
+status: adopted
+followedBy:
+  - 0194-mew-readonly-feature-panel.md
+  - 0161-mew-feature-markdown-source.md
+  - 0173-mew-inline-feature-edit-dispatch.md
+extends:
+  - 0095-mew-agent-sets-as-tab-presets.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-09-17
-- Status: Adopted
-- Follow-up decision: [0194](0194-mew-readonly-feature-panel.md) — Make the feature panel read-only; retain documents, APIs, CLI, and execution queue
-- Follow-up decision: [0161](0161-mew-feature-markdown-source.md) — Move the canonical source for features and results to project Markdown; retain execution history on the server
-- Follow-up decision: [0173](0173-mew-inline-feature-edit-dispatch.md) — Save specifications and accept agent jobs when applying inline edits to the feature hierarchy
-- Follow-up extension: [0095](0095-mew-agent-sets-as-tab-presets.md) — Add a mew feature job system separate from set presets
-- Decision makers: User direction, Codex design and implementation
 
 ## Decision
 
@@ -30,3 +32,11 @@ updated: 2026-09-17
 Features must remain the same items through repeated implementation and user review. Do not use agent conversations or set configurations as the ledger; provide a verifiable common update path to ensure consistent behavior across runtimes.
 
 Detailed execution and storage contracts are defined in [Feature-driven development](../../specs/feature-development.md).
+
+## Decision notes
+
+- Follow-up decision: [0194](0194-mew-readonly-feature-panel.md) — Make the feature panel read-only; retain documents, APIs, CLI, and execution queue
+- Follow-up decision: [0161](0161-mew-feature-markdown-source.md) — Move the canonical source for features and results to project Markdown; retain execution history on the server
+- Follow-up decision: [0173](0173-mew-inline-feature-edit-dispatch.md) — Save specifications and accept agent jobs when applying inline edits to the feature hierarchy
+- Follow-up extension: [0095](0095-mew-agent-sets-as-tab-presets.md) — Add a mew feature job system separate from set presets
+- Roles: User direction, Codex design and implementation

@@ -4,15 +4,17 @@ description: "Migrated decision record: Separate workspace panels and move them 
 title: "0134 — Separate workspace panels and move them to a shared split layout"
 created: 2026-09-11
 updated: 2026-09-12
+status: adopted
+followedBy:
+  - 0197-mew-device-local-workspace-layout.md
+  - 0135-mew-git-workspace-panel.md
+partiallySupersedes:
+  - 0119-mew-unified-terminal-agent-panel.md
+  - 0094-mew-account-synced-workspace-ui-state.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-09-11
-- Status: Adopted
-- Follow-up decision: [0197](0197-mew-device-local-workspace-layout.md) — remembers workspace panel layouts per device; preserves execution session and mobile foreground contracts
-- Follow-up decision: [0135](0135-mew-git-workspace-panel.md) — adds Git repository tabs to shared workspace panels
-- Partially supersedes: [0119](0119-mew-unified-terminal-agent-panel.md) — integration of agent and regular shell panels and toggles; preserves per-tab session ownership
-- Partially supersedes: [0094](0094-mew-account-synced-workspace-ui-state.md) — terminal open state separate from workspace panel layout
-- Decision makers: User (requested panel separation and drag placement), Codex (implementation design)
 
 ## Background
 
@@ -33,3 +35,11 @@ The editor uses a split layout, agents use a fixed right panel, and the web brow
 Separating split layouts from tab lifecycles ensures that repositioning panels does not affect running work. Manage layout, drop detection, and resizing jointly instead of adding separate panel implementations that differ only in position.
 
 Manage implementation and validation contracts in the [UI contracts](../../development/ui-contracts.md).
+
+## Decision notes
+
+- Follow-up decision: [0197](0197-mew-device-local-workspace-layout.md) — remembers workspace panel layouts per device; preserves execution session and mobile foreground contracts
+- Follow-up decision: [0135](0135-mew-git-workspace-panel.md) — adds Git repository tabs to shared workspace panels
+- Partially supersedes: [0119](0119-mew-unified-terminal-agent-panel.md) — integration of agent and regular shell panels and toggles; preserves per-tab session ownership
+- Partially supersedes: [0094](0094-mew-account-synced-workspace-ui-state.md) — terminal open state separate from workspace panel layout
+- Roles: User (requested panel separation and drag placement), Codex (implementation design)

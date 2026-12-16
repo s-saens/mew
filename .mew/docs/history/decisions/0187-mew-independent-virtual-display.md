@@ -4,12 +4,13 @@ description: "Migrated decision record: use an in-house virtual display for Wind
 title: "0187 — Use an in-house virtual display for Windows headless remote screens"
 created: 2026-10-01
 updated: 2026-10-01
+status: adopted
+follows:
+  - 0185-mew-desktop-resident-direct-host.md
+decisionMakers:
+  - User
+  - Codex
 ---
-
-- Date: 2026-10-01
-- Status: Adopted
-- Follow-up to: [0185](0185-mew-desktop-resident-direct-host.md) — Add virtual screen and driver installation boundaries
-- Decision makers: User (requested independent operation after removing StarDesk and a custom driver if possible), Codex (implementation design)
 
 ## Decision
 
@@ -24,3 +25,8 @@ updated: 2026-10-01
 ## Rationale and limitations
 
 The [Microsoft IDD model](https://learn.microsoft.com/en-us/windows-hardware/drivers/display/indirect-display-driver-model-overview) provides user-mode virtual monitors and DirectX surfaces. [Render adapter selection](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/iddcx/nf-iddcx-iddcxadaptersetrenderadapter) is only a preference, so verify the actual GPU. Writing and compiling a driver alone does not provide a trusted signing certificate or installation verification on actual hardware. The [project contract](../../development/remote-desktop-virtual-display.md) owns the build, signing, and installation procedures and the current verification scope.
+
+## Decision notes
+
+- Follow-up to: [0185](0185-mew-desktop-resident-direct-host.md) — Add virtual screen and driver installation boundaries
+- Roles: User (requested independent operation after removing StarDesk and a custom driver if possible), Codex (implementation design)

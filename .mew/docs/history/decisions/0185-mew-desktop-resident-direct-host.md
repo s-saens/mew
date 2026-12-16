@@ -4,17 +4,17 @@ description: "Migrated decision record: transition remote desktop to a resident 
 title: "0185 — Transition remote desktop to a resident native host and direct transport"
 created: 2026-10-01
 updated: 2026-10-01
+status: adopted
+partiallySupersedes:
+  - 0138-mew-desktop-automatic-preparation.md
+  - 0139-mew-desktop-server-transport.md
+decisionMakers:
+  - User
+  - Codex
+followedBy:
+  - 0187-mew-independent-virtual-display.md
+  - 0189-mew-desktop-external-direct-connectivity.md
 ---
-
-- Date: 2026-10-01
-- Status: Adopted
-- Partially supersedes: [0138](0138-mew-desktop-automatic-preparation.md) — The lifecycle that launches Electron for every Windows/WSL connection
-- Partially supersedes: [0139](0139-mew-desktop-server-transport.md) — Server video relay, fixed VP8, and empty default ICE configuration
-- Decision makers: user (requested an architecture change preserving the web interface and security, direct connections without relay, and a resident host implementation), Codex (implementation design)
-
-**Subsequent decision:** [0187](0187-mew-independent-virtual-display.md) adds an in-house Windows virtual display and a one-time administrator installation boundary. The standard-user host, direct connections, and suspended capture while idle are preserved.
-
-**Subsequent decision:** [0189](0189-mew-desktop-external-direct-connectivity.md) adds Windows UDP allowance under OS approval, temporary NAT mappings for active connections, and STUN retries. Direct connections without relay are preserved.
 
 ## Background
 
@@ -35,3 +35,13 @@ The current startup path and constraints are documented in the [first-frame stud
 ## Rationale
 
 Remove process and renderer startup and raw frame copying from the connection path, and use the OS hardware video path. [libdatachannel](https://github.com/paullouisageneau/libdatachannel) provides WebRTC media and DataChannel transport between native apps and browsers. [STUN](https://www.rfc-editor.org/rfc/rfc8489.html) discovers NAT addresses rather than relaying traffic. Separating the lifetimes of authorized active sessions and idle resources preserves screen and input boundaries regardless of whether the host remains resident.
+
+## Decision notes
+
+- Partially supersedes: [0138](0138-mew-desktop-automatic-preparation.md) — The lifecycle that launches Electron for every Windows/WSL connection
+- Partially supersedes: [0139](0139-mew-desktop-server-transport.md) — Server video relay, fixed VP8, and empty default ICE configuration
+- Roles: user (requested an architecture change preserving the web interface and security, direct connections without relay, and a resident host implementation), Codex (implementation design)
+
+**Subsequent decision:** [0187](0187-mew-independent-virtual-display.md) adds an in-house Windows virtual display and a one-time administrator installation boundary. The standard-user host, direct connections, and suspended capture while idle are preserved.
+
+**Subsequent decision:** [0189](0189-mew-desktop-external-direct-connectivity.md) adds Windows UDP allowance under OS approval, temporary NAT mappings for active connections, and STUN retries. Direct connections without relay are preserved.

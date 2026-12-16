@@ -3,11 +3,8 @@ title: "Use wiki for new managed project documentation"
 description: "Records the choice of .mew/wiki for newly created managed projects and preservation of existing configured and legacy document paths."
 created: "2026-11-15"
 updated: "2026-11-15"
+status: accepted
 ---
-
-## Status
-
-Accepted for new managed projects. Migration of the Mew source repository and existing projects is separate and not yet applied.
 
 ## Context
 
@@ -20,3 +17,7 @@ Create `.mew/wiki/` as the Documents location for newly created managed projects
 ## Alternatives and consequences
 
 Keeping `.mew/docs/` makes the two roles harder to distinguish; `.mew/project-docs/` is more explicit but longer. `wiki` gives the project documentation a short, recognizable name. The name does not require wiki software or a navigation registry. Existing installations retain their selected paths and do not receive the new server behavior until their server code is reloaded.
+
+## Decision notes
+
+Accepted for new managed projects. Migration of the Mew source repository and existing projects is separate and not yet applied.

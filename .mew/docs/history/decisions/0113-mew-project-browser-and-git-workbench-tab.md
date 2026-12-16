@@ -4,14 +4,15 @@ description: "Migrated decision record: The project browser and Git workbench sh
 title: "0113 — The project browser and Git workbench share the file tab model"
 created: 2026-09-04
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0114-mew-git-workbench-popup.md
+  - 0115-mew-git-menu-and-repository-picker.md
+partiallySupersedes:
+  - 0081-mew-root-project-tabs-and-git-subprojects.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-09-04
-- Status: Adopted
-- Follow-up decision: [0114](0114-mew-git-workbench-popup.md) — Git workbench file tab
-- Follow-up decision: [0115](0115-mew-git-menu-and-repository-picker.md) — Git entry point in the sidebar; repository and API boundaries remain in place
-- Partially supersedes: 0081 — The UI scope that limited adding projects to searching for and confirming paths
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -58,3 +59,10 @@ and the actual Git command target without adding an arbitrary shell execution su
 
 - Cloning may take a long time or fail depending on the network and remote authentication state; reload the list after completion.
 - Load commit patches only on demand for the selected file to limit the initial response for large repositories.
+
+## Decision notes
+
+- Follow-up decision: [0114](0114-mew-git-workbench-popup.md) — Git workbench file tab
+- Follow-up decision: [0115](0115-mew-git-menu-and-repository-picker.md) — Git entry point in the sidebar; repository and API boundaries remain in place
+- Partially supersedes: 0081 — The UI scope that limited adding projects to searching for and confirming paths
+- Roles: Song Sanghoon (directive)

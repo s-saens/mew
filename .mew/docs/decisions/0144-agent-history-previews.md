@@ -3,11 +3,13 @@ title: "0144 — Prepare history lists and saved content before provider loading
 description: "Extends saved agent previews to history results through the authenticated connection, local recent-list warming, and partial search responses. Preserves provider authority, occupancy checks, temporary-display restrictions, and bounded preview preparation; ADR 0169 supersedes eager browser body prefetch."
 created: "2026-11-05"
 updated: "2026-11-11"
+status: accepted
+partiallySupersededBy:
+  - 0169-on-demand-history-previews.md
+extends:
+  - 0084-agent-history-search.md
+  - 0141-agent-tab-history-previews.md
 ---
-
-## Status
-
-Accepted; browser body-prefetch timing is superseded by [ADR 0169](0169-on-demand-history-previews.md). Extends [ADR 0084](0084-agent-history-search.md) and [ADR 0141](0141-agent-tab-history-previews.md). Provider restoration, writer ownership, and authoritative history synchronization remain unchanged.
 
 ## Context
 
@@ -39,3 +41,7 @@ The existing authenticated connection gives history reads the same runtime and c
 ## Consequences
 
 Saved recent titles and selected transcript text can appear before provider work finishes. Background reads add bounded I/O and an in-memory display cache. Missing records, failed reads, exceeded budgets, or selection before preparation completes retain ordinary restoration, so there is no guaranteed end-to-end latency. Saved previews may lag external CLI changes until authoritative synchronization. Sending, approval, and older-range retrieval stay blocked while a selected preview is displayed. No deployment or server lifecycle operation is authorized by this decision.
+
+## Decision notes
+
+Accepted; browser body-prefetch timing is superseded by [ADR 0169](0169-on-demand-history-previews.md). Extends [ADR 0084](0084-agent-history-search.md) and [ADR 0141](0141-agent-tab-history-previews.md). Provider restoration, writer ownership, and authoritative history synchronization remain unchanged.

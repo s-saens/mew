@@ -4,13 +4,13 @@ description: "Migrated decision record: replace URL routes with tabs for switchi
 title: "0018 — Replace URL routes with tabs for switching mew projects"
 created: 2026-07-28
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0081-mew-root-project-tabs-and-git-subprojects.md
+  - 0093-mew-account-synced-project-and-agent-tabs.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-07-28
-- Status: Adopted
-- Follow-up decision: [0081](0081-mew-root-project-tabs-and-git-subprojects.md) — Project tab targets and entry points
-- Follow-up decision: [0093](0093-mew-account-synced-project-and-agent-tabs.md) — Browser-only tab storage
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -51,3 +51,9 @@ Adopt option 2.
 - New screen state keys: `mew:project` (active project) · `mew:tmux-open`.
 - Project tabs have no close action. All visible projects always appear as tabs — unlike document tabs, which show only open documents, the project tab row serves as a map of the workspace. Folder deletion still uses the popup's existing deletion flow.
 - The repo's `mew/README.md` is the canonical source for screen structure and storage key details — these are runtime-coupled contracts that change in the same commit as the code ([ADR 0012](0012-docs-repo-doc-allowlist-and-absorption.md)).
+
+## Decision notes
+
+- Follow-up decision: [0081](0081-mew-root-project-tabs-and-git-subprojects.md) — Project tab targets and entry points
+- Follow-up decision: [0093](0093-mew-account-synced-project-and-agent-tabs.md) — Browser-only tab storage
+- Roles: Song Sanghoon (directive)

@@ -4,13 +4,13 @@ description: "Migrated decision record: the mew agent panel is workspace-scoped.
 title: "0043 — The mew agent panel is workspace-scoped. The runtime (Claude Code or Hermes) is selected in the panel"
 created: 2026-08-10
 updated: 2026-09-11
+status: adopted
+followedBy:
+  - 0077-mew-agent-tab-working-directory.md
+  - 0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-10
-- Status: Adopted
-- Follow-up decision: [0077](0077-mew-agent-tab-working-directory.md) — cwd fixed to the workspace
-- Follow-up decision: [0117](0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md) — Gemini runtime and Claude interactive ACP surface
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -67,3 +67,9 @@ Expand the agent panel's scope to the workspace. Sessions are separated by runti
   the usage field stays empty (following the same rule as ADR 0036).
 - To add a runtime, add one entry to both the server's `RUNTIMES` and the client list (icons). Updating only one side silently creates a mismatch:
   the server returns 400, or the panel shows the default icon.
+
+## Decision notes
+
+- Follow-up decision: [0077](0077-mew-agent-tab-working-directory.md) — cwd fixed to the workspace
+- Follow-up decision: [0117](0117-mew-terminal-agent-tabs-for-claude-and-antigravity.md) — Gemini runtime and Claude interactive ACP surface
+- Roles: Song Sanghoon (directive)

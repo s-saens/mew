@@ -3,11 +3,8 @@ title: "Idle adapter hibernation"
 description: "Stops a quiet agent session's ACP adapter, runtime CLI, and MCP relays after 20 minutes even while a window is attached, keeps the supervisor, conversation, and controls, and restarts with session/load and the window's model, effort, and mode on the next ACP request. Records conditions, the MEW_AGENT_HIBERNATE_MS setting, alternatives, and limits."
 created: "2026-12-16"
 updated: "2026-12-16"
+status: adopted
 ---
-
-## Status
-
-Adopted. Narrows the 30-minute idle shutdown in [Agent sessions](../development/agent-sessions.md), which applies only after every window detaches.
 
 ## Background
 
@@ -37,3 +34,7 @@ Limits:
 - The first prompt after hibernation waits for the adapter to start and the provider to load the conversation, which grows with conversation length.
 - Runtime state that `session/load` does not restore, such as a CLI's in-memory caches, is lost.
 - No real provider account was used to verify waking; `agentAcp.test.ts` covers it with a stub adapter.
+
+## Decision notes
+
+Narrows the 30-minute idle shutdown in [Agent sessions](../development/agent-sessions.md), which applies only after every window detaches.

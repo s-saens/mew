@@ -4,13 +4,14 @@ title: "0200 — Isolate active projects through per-account request contexts"
 description: "Decision to change root project switching from server-wide to per-account ownership and isolate asynchronous requests, caches, collaboration rooms, and switch notifications."
 created: 2026-10-07
 updated: 2026-10-07
+status: adopted
+partiallySupersedes:
+  - 0086-mew-root-project-spa-handoff-and-cache.md
+  - 0093-mew-account-synced-project-and-agent-tabs.md
+decisionMakers:
+  - Agent
+  - User
 ---
-
-- Date: 2026-10-07
-- Status: Adopted
-- Partially supersedes: [0086](0086-mew-root-project-spa-handoff-and-cache.md) — The server's single active root and cleanup of shared watchers and collaboration rooms on switching
-- Partially supersedes: [0093](0093-mew-account-synced-project-and-agent-tabs.md) — Account storage of the active root project and real-time switch notifications
-- Decision maker: Agent implementation following user instructions
 
 ## Background
 
@@ -33,3 +34,9 @@ One user's project tab switch changed the server-wide root and switched the view
 ## Rationale
 
 Resolving the authenticated account's root in an asynchronous context isolates concurrent requests without adding a new path argument to every file API. Using the actual project path as the key for shared state distinguishes identically named files under different roots while preserving collaborative editing of the same file.
+
+## Decision notes
+
+- Partially supersedes: [0086](0086-mew-root-project-spa-handoff-and-cache.md) — The server's single active root and cleanup of shared watchers and collaboration rooms on switching
+- Partially supersedes: [0093](0093-mew-account-synced-project-and-agent-tabs.md) — Account storage of the active root project and real-time switch notifications
+- Roles: Agent implementation following user instructions

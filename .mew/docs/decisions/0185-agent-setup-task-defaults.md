@@ -2,7 +2,7 @@
 title: "0185: Configure shared agent task defaults during first-run setup"
 description: "Accepts first-owner agent setup before remote-access onboarding and installation-wide Agent Set defaults for Mew assistant, AI Commit, scheduled tasks, and Create with AI, with owner-controlled writes and per-task selection."
 status: accepted
-date: "2026-11-17"
+created: "2026-11-17"
 ---
 
 # 0185: Configure shared agent task defaults during first-run setup

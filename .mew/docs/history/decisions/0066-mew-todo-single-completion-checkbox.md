@@ -4,11 +4,10 @@ description: "Migrated decision record: Mew uses a single checkbox to complete a
 title: "0066 — Mew uses a single checkbox to complete a to-do"
 created: 2026-08-21
 updated: 2026-08-21
+status: adopted
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-21
-- Status: Adopted
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -42,3 +41,7 @@ types, project links, and the per-user `todos.json` ledger remain in place.
 
 - The new UI cannot record canceled or missed statuses.
 - Existing `canceled` and `missed` items remain checked under “Show finished tasks too,” and unchecking them changes their status to `open`.
+
+## Decision notes
+
+- Roles: Song Sanghoon (directive)

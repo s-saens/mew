@@ -3,11 +3,10 @@ title: "Automatic Network Preparation for Mewlink Direct Connections"
 description: "The decision to add Windows UDP preparation limited to owner actions and short-lived router mappings while retaining direct data connections. Distinguish preparation status, signaling status, and external-network success, and preserve existing registrations and policies."
 created: 2026-10-16
 updated: 2026-10-16
+status: approved
 ---
 
 # Automatic Preparation for Mewlink Direct Connections
-
-Status: Approved.
 
 ## Background
 

@@ -2,13 +2,10 @@
 title: "Mewlink account two-factor sign-in"
 description: "Adopts optional passkey and TOTP second factors with offline recovery codes for central Mewlink accounts. Records the D1 session gate, canonical origin, and signing-key and rollback consequences."
 created: "2026-11-18"
+status: accepted
 ---
 
 # Mewlink account two-factor sign-in
-
-## Status
-
-Accepted.
 
 ## Context
 

@@ -4,13 +4,15 @@ description: "Migrated decision record for Documents parent/child pages and repr
 title: "0191 — Documents parent and child pages and representative files"
 created: 2026-10-02
 updated: 2026-11-01
+status: adopted
+decisionMakers:
+  - User
+  - Codex
+partiallySupersededBy:
+  - ../../decisions/0107-explorer-selection-and-opening.md
 ---
 
 The click and Ctrl/Cmd+click opening rules below are superseded by [decision 0107](../../decisions/0107-explorer-selection-and-opening.md). The original storage and representative-file decisions remain in effect.
-
-- Date: 2026-10-02
-- Status: Adopted
-- Decision makers: User (requested a structure in which parent documents have child documents), Codex (implementation)
 
 ## Decision
 
@@ -23,3 +25,7 @@ The click and Ctrl/Cmd+click opening rules below are superseded by [decision 010
 ## Rationale
 
 Reduce the burden of navigating documents as separate files and folders, and allow child documents to be grouped while retaining document content. Storage rules and current usage instructions reside in the [document pages contract](../../development/document-pages.md).
+
+## Decision notes
+
+- Roles: User (requested a structure in which parent documents have child documents), Codex (implementation)

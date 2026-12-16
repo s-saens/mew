@@ -3,11 +3,10 @@ title: "Removing the Previous Account During a Mewlink Merge"
 description: "A decision to atomically delete a previous account with no remaining login methods when merging a Mewlink identity into an existing email account, and to revoke its sessions, Git credentials, and permissions. Defines preservation of work records and protections for other login methods and the last owner."
 created: 2026-10-22
 updated: 2026-10-22
+status: approved
 ---
 
 # Removing the Previous Account During a Mewlink Merge
-
-Status: Approved.
 
 ## Background
 

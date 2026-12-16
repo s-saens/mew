@@ -4,15 +4,16 @@ description: "Migrated decision record: The explorer displays root contents and 
 title: "0085 — The explorer displays root contents and subprojects separately"
 created: 2026-08-27
 updated: 2026-09-17
+status: adopted
+followedBy:
+  - 0180-mew-explorer-documents-files-toggle.md
+  - 0158-mew-subprojects-open-root-tabs.md
+  - 0151-mew-nested-subprojects.md
+supersedes:
+  - 0084-mew-explorer-project-folder.md
+decisionMakers:
+  - Song Sanghoon
 ---
-
-- Date: 2026-08-27
-- Status: Adopted
-- Follow-up decision: [0180](0180-mew-explorer-documents-files-toggle.md) — Separate Documents and Files with a bottom toggle; retain the subproject tab boundary
-- Follow-up decision: [0158](0158-mew-subprojects-open-root-tabs.md) — Open subprojects as project tabs instead of expanding them
-- Follow-up decision: [0151](0151-mew-nested-subprojects.md) — Detect and create nested .mew folders; retain the existing immediate-child layout
-- Supersedes: [0084](0084-mew-explorer-project-folder.md) — Remove its unique decisions or incorporate them into this ADR; see the body for shared boundaries that remain
-- Decision maker: Song Sanghoon (directive)
 
 ## Background
 
@@ -35,3 +36,11 @@ Immediate subfolders containing `.mew`, however, are execution units and need to
 ## Rationale
 
 Ordinary root contents have no artificial container, so their path depth matches the actual filesystem. Only subprojects with execution and configuration boundaries can be collapsed separately, making important work units easy to find alongside Documents.
+
+## Decision notes
+
+- Follow-up decision: [0180](0180-mew-explorer-documents-files-toggle.md) — Separate Documents and Files with a bottom toggle; retain the subproject tab boundary
+- Follow-up decision: [0158](0158-mew-subprojects-open-root-tabs.md) — Open subprojects as project tabs instead of expanding them
+- Follow-up decision: [0151](0151-mew-nested-subprojects.md) — Detect and create nested .mew folders; retain the existing immediate-child layout
+- Supersedes: [0084](0084-mew-explorer-project-folder.md) — Remove its unique decisions or incorporate them into this ADR; see the body for shared boundaries that remain
+- Roles: Song Sanghoon (directive)
