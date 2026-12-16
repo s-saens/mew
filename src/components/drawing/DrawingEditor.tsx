@@ -104,6 +104,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
   const [liveStroke, setLiveStroke] = useState<LiveStroke | null>(null)
   const [guides, setGuides] = useState<SnapGuide[]>([])
   const penRef = useRef(pen); penRef.current = pen
+  const penHistory = useRef<{ states: (DrawingObject | null)[]; cursor: number }>({ states: [null], cursor: 0 })
   const [textId, setTextId] = useState<string | null>(null)
   const textIdRef = useRef(textId); textIdRef.current = textId
   const textBase = useRef<DrawingDocument | null>(null)
@@ -182,7 +183,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
   const dismiss = () => {
     settleGesture(false)
     if (textId) { finishText(); return true }
-    if (penRef.current) { setPen(null); return true }
+    if (penRef.current) { penRef.current = null; setPen(null); penHistory.current = { states: [null], cursor: 0 }; return true }
     if (paint) { setPaint(null); return true }
     if (panel) { setPanel(null); return true }
     if (selected.length) { setSelected([]); return true }
@@ -367,7 +368,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
       const next = normalizePathObject({ ...object, closed })
       updateObjects([...docRef.current.objects, next]); setSelected([object.id])
     }
-    penRef.current = null; setPen(null); gesture.current = null; setTool('select')
+    penRef.current = null; setPen(null); penHistory.current = { states: [null], cursor: 0 }; gesture.current = null; setTool('select')
   }
   function settleGesture(keep: boolean) {
     if (frame.current !== null) { cancelAnimationFrame(frame.current); frame.current = null }
@@ -388,6 +389,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
   }
   function chooseTool(next: Tool) {
     settleGesture(true)
+    if (!penRef.current && next !== 'path') penHistory.current = { states: [null], cursor: 0 }
     finishText()
     if (penRef.current) finishPen()
     setTool(next)
@@ -672,6 +674,13 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     pointers.current.delete(event.pointerId)
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
     if (!g) return
+    if (g.mode === 'pen') {
+      if (cancelled) { penRef.current = g.previousPen ?? null; setPen(penRef.current) }
+      else {
+        const h = penHistory.current
+        h.states = [...h.states.slice(0, h.cursor + 1), penRef.current]; h.cursor++
+      }
+    }
     if (cancelled) { preview(g.base); setMarquee(null) }
     else if (g.mode === 'freehand') {
       const object = finalizeFreehand(g.samples!.points, g.object)
@@ -746,7 +755,18 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     const id = drawingId()
     updateObjects(docRef.current.objects.map(object => selected.includes(object.id) ? { ...object, groupId: ungroup ? undefined : id } : object))
   }
-  function undo(redo = false) { const cancelled = settleGesture(false); if (textId) finishText(); setPen(null); if (!cancelled) preview(redo ? history.current.redo() : history.current.undo()); setSelected([]); setContext(null) }
+  function undo(redo = false) {
+    const cancelled = settleGesture(false)
+    const h = penHistory.current
+    if (tool === 'path' && (penRef.current || h.cursor < h.states.length - 1)) {
+      if (redo ? h.cursor < h.states.length - 1 : h.cursor > 0) h.cursor += redo ? 1 : -1
+      penRef.current = h.states[h.cursor]; setPen(penRef.current)
+      return
+    }
+    if (textId) finishText()
+    if (!cancelled) preview(redo ? history.current.redo() : history.current.undo())
+    setSelected([]); setContext(null)
+  }
   function duplicate(objects = selectedObjects, offset = { x: 20, y: 20 }) {
     const groups = new Map<string, string>()
     const copies = objects.map(object => {
@@ -970,7 +990,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     {paint && !context && <DrawingPaintPopover key={`${paint}-${paintCustom}`} target={paint} value={single?.[paint] ?? defaults[paint]} onChange={changePaint} onClose={() => setPaint(null)} custom={paintCustom} />}
   </>
   const viewControls = <>
-    <div className="drawing-bottom-left">{iconButton(uiText('실행 취소'), <Undo />, () => undo(), { shortcut: '⌘/Ctrl Z', disabled: !history.current.canUndo })}{iconButton(uiText('다시 실행'), <Redo />, () => undo(true), { shortcut: '⌘/Ctrl ⇧ Z', disabled: !history.current.canRedo })}</div>
+    <div className="drawing-bottom-left">{iconButton(uiText('실행 취소'), <Undo />, () => undo(), { shortcut: '⌘/Ctrl Z', disabled: !(tool === 'path' && penHistory.current.cursor > 0) && !history.current.canUndo })}{iconButton(uiText('다시 실행'), <Redo />, () => undo(true), { shortcut: '⌘/Ctrl ⇧ Z', disabled: !(tool === 'path' && penHistory.current.cursor < penHistory.current.states.length - 1) && !history.current.canRedo })}</div>
     <div className="drawing-bottom-right">
       {iconButton(uiText('스냅 설정'), <Magnet />, () => setPanel(panel === 'grid' ? null : 'grid'), { active: panel === 'grid' })}
       {iconButton(uiText('원점으로'), <OnePointCircle />, () => commitView({ ...viewRef.current, x: size.width / 2, y: size.height / 2 }), { shortcut: '0' })}

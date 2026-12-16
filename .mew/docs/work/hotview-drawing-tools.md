@@ -30,3 +30,7 @@ A Node.js synthetic fixture created 1,000 paths of 100 points each, with cubic c
 ## Remaining limits
 
 No deployment, launcher, or server lifecycle command was run. Browser checks use isolated mocked APIs, not a physical phone or stylus. Pressure-sensitive stroke width and reopening an inserted PNG as its original editable drawing are outside the implemented scope. Late invalidated uploads may leave unused attachments. Long-document UI latency beyond the synthetic geometry fixture has not been measured.
+
+## Curve draft undo
+
+Curve drafts retain each point and its handles for Undo and Redo until completion. Completing the curve commits one object to document history. The drawing model tests and documentation check passed locally; lint completed with warnings. This change has not been deployed.

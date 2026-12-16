@@ -5,7 +5,7 @@ title: "Agent Drawing Board"
 status: "implemented"
 created: "2026-10-16"
 updated: "2026-12-15"
-description: "Defines the drawing board for new drawings, the handoff to media preparation for attached images, transparent previews and PNG exports, freehand and Bézier pens, grid and object snapping, transformations, fonts, and shortcuts. Covers agent SVG history, document image insertion without agent permissions, storage and access boundaries, isolated loading and render-error recovery, geometry caching, and verification criteria."
+description: "Defines the drawing board for new drawings, the handoff to media preparation for attached images, transparent previews and PNG exports, freehand and Bézier pens with point-level draft undo, grid and object snapping, transformations, fonts, and shortcuts. Covers agent SVG history, document image insertion without agent permissions, storage and access boundaries, isolated loading and render-error recovery, geometry caching, and verification criteria."
 files: ["src/components/drawing/DrawingEditor.tsx", "src/components/drawing/model.ts", "src/components/drawing/geometry.ts", "src/components/drawing/svg.ts", "server/agent-drawings.ts", "src/components/AgentPanel.tsx"]
 상위파일: "_terminals-agents-automation.md"
 ---
@@ -42,7 +42,7 @@ The grid defaults to 20px, with visibility and snapping toggled independently in
 | Ellipse `O` | Drag to set the bounding rectangle. Hold Shift to make a circle. |
 | Line `L` | Drag from the start point to the end point. Hold Shift to snap the direction to 45° increments. |
 | Pen `B` | Draw continuously with a mouse, touch, or stylus. Releasing finishes one stroke and keeps the pen active. A tap creates a dot. Each stroke is one undo step. |
-| Curve pen `P` | Click to add points, and click and drag to create curve direction handles. Finish with Enter, a double-click, or **Finish Curve**. With at least three points, click the first point to finish as a closed path. |
+| Curve pen `P` | Click to add points, and click and drag to create curve direction handles. While drawing, Undo and Redo step through individual points and their handles. Finish with Enter, a double-click, or **Finish Curve**. With at least three points, click the first point to finish as a closed path. |
 | Text `T` | Click the desired position and enter multiple lines. Finish by clicking outside, pressing Esc, or pressing Ctrl/Cmd+Enter. Double-click the text to edit it again. |
 
 Paste a screenshot or image from the clipboard, or drop a file onto the canvas to create an image object. PNG, JPEG, WebP, GIF, and AVIF are supported, with a limit of 20 MiB per file. On initial placement, the displayed longer side is limited to 1600px, and the original bytes are preserved as a data URL. Images support moving, transforming, rotating, grouping, and layer operations alongside other objects. Clipboard support depends on the image clipboard data provided by the OS and browser.
