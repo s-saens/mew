@@ -1,6 +1,6 @@
 ---
 title: "mewlink Cloudflare Deployment"
-description: "Maintainer runbook for the apex homepage and link.mew.run entry, request-authorized Custom Domain rollout, independent central Git repository, deployment and demo revision verification, secrets, two-factor authentication recovery, revocation, verification, and rollback. Retains historical port-preview DNS/TLS guidance."
+description: "Maintainer runbook for the apex homepage and link.mew.run entry, request-authorized Custom Domain rollout, sibling Mewlink and IDE checkouts, deployment and demo revision verification, secrets, two-factor authentication recovery, revocation, verification, and rollback. Retains historical port-preview DNS/TLS guidance."
 created: "2026-10-07"
 updated: "2026-11-11"
 ---
@@ -13,7 +13,7 @@ The source configuration now serves `https://mew.run/` as the independent homepa
 
 On 2026-11-11, read-only Cloudflare MCP inspection confirmed that the apex and `app.mew.run` belonged to the existing `mewlink` Worker, while `link.mew.run` had no Custom Domain or DNS record. Do not attach the hostname to the old deployment: its exact-origin gate rejects it. Apply compatible code and the Custom Domain together through the existing operator workflow. Cloudflare Custom Domains provision the corresponding DNS and certificate; do not hand-edit Worker-managed `read_only` records. [Custom Domain routing](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/).
 
-The operator can use **Publish Mew.run and Mewlink** in Mew's results/publishing screen or run `npm --prefix mewlink run deploy` from the parent checkout. The configured action invokes the existing script, including demo/central builds, migrations, key-preservation guards, and Worker deployment. **Build homepage and Mewlink** only runs the central frontend build and offers `mewlink/dist/homepage-preview.html` as a downloadable, self-contained visual preview; **Build Mew workspace** is the separate required host build. The published result address is `https://mew.run/`; Mewlink is at `https://link.mew.run/`. No development server is started by these build actions. Deploy on or an explicit user request authorizes an agent to run this task’s publishing action after verification under the [execution rules](../development/getting-started.md#execution-and-verification). No additional confirmation is needed merely because an older saved rule prohibited deployment.
+From the IDE checkout, use the **Mewlink Deploy** command button or run `npm --prefix ../mew-link run deploy`. Deployment builds the IDE demo and central frontend, verifies and copies the demo into Mewlink's `dist/demo/`, and applies migrations and the Worker with the existing key guards. The central frontend build produces a self-contained `dist/homepage-preview.html` in the Mewlink checkout. The older named project actions still assume a nested checkout. The published result address is `https://mew.run/` and Mewlink is at `https://link.mew.run/`. Deploy on or an explicit user request authorizes deployment after verification under the [execution rules](../development/getting-started.md#execution-and-verification).
 
 1. Preserve the existing D1 database, Durable Object namespace, signing key, provider configuration, and all saved host registration origins. Keep `APP_ORIGIN=https://app.mew.run`, `OAUTH_ORIGIN=https://mew.saens.kr`, and `EMAIL_IDENTITY_ISSUER=https://mew.saens.kr`.
 2. Confirm Wrangler declares `HOMEPAGE_ORIGIN=https://mew.run`, `CENTRAL_ORIGIN=https://link.mew.run`, both previous central origins, and the new `link.mew.run` Custom Domain alongside existing domains. Review any existing remote-only routes before applying configuration; avoid unrelated DNS/route cleanup.
@@ -87,7 +87,7 @@ npm run setup
 
 ### 3. Save the values you received
 
-Open `mewlink/.secrets.json` and add entries only for the login methods you use.
+Open `mew-link/.secrets.json` and add entries only for the login methods you use.
 
 | Copied value | Name to use in the file |
 | --- | --- |
@@ -128,7 +128,7 @@ Check the exact source expression in the stack trace before attributing `Unexpec
 
 `./scripts/secrets.mjs` now validates local secrets immediately after setup, before copying demo artifacts or making any Cloudflare call. The file must contain exactly one JSON object with string values, including the existing signing key as a JSON-encoded string. Add provider fields inside that object; do not append another complete object. Validation names the file and required format without printing its contents or rewriting credentials.
 
-To validate only the local file from `mewlink/`, without deployment:
+To validate only the local file from `mew-link/`, without deployment:
 
 ```bash
 node --input-type=module -e "import { readDeploymentSecrets } from './scripts/secrets.mjs'; await readDeploymentSecrets('.secrets.json'); console.log('Secrets JSON is valid')"
@@ -140,13 +140,13 @@ For an error originating in captured command output, the old script parsed all s
 
 The deployment runner now sets `WRANGLER_LOG=log` for captured commands, waits for stdout and stderr to close, and extracts exactly one JSON result array while skipping surrounding text and complete structured log objects. Database listing, the username query, and secret listing use this parser. Missing or ambiguous result arrays and failed commands stop deployment; the existing username and signing-key protections remain in force. Errors identify the command without echoing captured output.
 
-Run `npm run test:deploy` inside `mewlink/` to check this behavior without Cloudflare access, migration, or deployment. After updating the script, the operator can rerun `npm run deploy` from that folder. Applied migrations remain applied; both parsing checks occur before the Worker upload. Do not reset the database or regenerate signing keys to recover from an output parsing error. See the [local verification record](../work/mewlink-deploy-json.md) for the scope checked.
+Run `npm run test:deploy` inside `mew-link/` to check this behavior without Cloudflare access, migration, or deployment. After updating the script, the operator can rerun `npm run deploy` from that folder. Applied migrations remain applied; both parsing checks occur before the Worker upload. Do not reset the database or regenerate signing keys to recover from an output parsing error. See the [local verification record](../work/mewlink-deploy-json.md) for the scope checked.
 
 ### When ERR_TOO_MANY_REDIRECTS Appears
 
 When the Worker rewrites a page request to `/index.html`, Cloudflare Static Assets' default HTML normalization issues a 307 redirect to `/`. The same handling repeats at `/`, causing an infinite redirect loop. For page routes, the Worker internally requests the canonical URL `/` to retrieve HTML while preserving the dashboard, registration, device, and launch URLs in the browser. [Cloudflare HTML handling](https://developers.cloudflare.com/workers/static-assets/routing/advanced/html-handling/).
 
-With the corrected source, rerun `npm run deploy` from `mewlink/`. After redeployment, verify that `curl -I https://link.mew.run/` returns status `200` with no `Location: /`. Regression tests use `public/index.html` and the actual Cloudflare Assets binding instead of build artifacts to check GET and HEAD requests for central pages and internal launch pages.
+With the corrected source, rerun `npm run deploy` from `mew-link/`. After redeployment, verify that `curl -I https://link.mew.run/` returns status `200` with no `Location: /`. Regression tests use `public/index.html` and the actual Cloudflare Assets binding instead of build artifacts to check GET and HEAD requests for central pages and internal launch pages.
 
 ### 5. Connect your mew
 
@@ -169,18 +169,18 @@ Read the following for additional login configuration, troubleshooting, and oper
 
 ## Location and deployment configuration
 
-The central project is `mew/mewlink/`. It has an independent local Git repository initialized on `main` on 2026-10-30. The `/mewlink/` exclusion in the parent [.gitignore](../../../.gitignore) and the npm workspace exclusion remain in place. Run central Git commands inside `mewlink/`; parent commits do not record those changes. Initialization does not configure a remote or push, and source commits do not deploy the central service.
+The central project is `mew/mew-link/`, beside `mew/mew-ide/`. It has an independent local Git repository initialized on `main` on 2026-10-30. Run central Git commands inside `mew-link/`. A source commit does not deploy the central service.
 
-The central repository tracks source, tests, migrations, package and lockfiles, deployment configuration, and required Worker type declarations. Secrets, deployment state, environment files, dependencies, build output, Wrangler state, logs, and private key files remain local and ignored. Keep separate protected backups of required credentials. The public mew project's default installation, type checking, and tests still work without this folder.
+The central repository tracks source, tests, migrations, package and lockfiles, deployment configuration, and required Worker type declarations. Secrets, deployment state, environment files, dependencies, build output, Wrangler state, logs, and private key files remain local and ignored. Keep separate protected backups of required credentials.
 
-The independent repository retains its existing parent-checkout dependencies: shared protocols in `../shared/`, the client TypeScript configuration in `../tsconfig.app.json`, and browser integration tooling. Keep it checked out at `mew/mewlink/` with a compatible Mew revision. Repository initialization does not make the central project a self-contained checkout or convert it into a submodule.
+Install dependencies in both checkouts. Mewlink reads shared code, browser utilities, public assets, and TypeScript configuration from `../mew-ide/`. Browser fixtures also use IDE tooling. The IDE remains independently installable.
 
 Also exclude the previous central implementation `server/remote-central/`, dedicated tests `server/remote-central.test.ts` and `server/remote-access-authenticated.test.ts`, and previous central UI `src/components/remote-dashboard.tsx` from the public mew Git history. Deleting current files and updating [.gitignore](../../../.gitignore) alone do not clean up past commits. Keep the public connection client and shared protocol, and store central source code and recovery backups made before rewriting history outside the public repository. When restoring, ensure these files do not reenter public history.
 
 | Component | Responsibility |
 | --- | --- |
-| `mewlink/src/worker.ts` | OAuth callbacks, sessions, registration, membership, single-use launch, connection proofs |
-| `mewlink/src/client.ts`, `mewlink/public/index.html` | Small frontend for login, device selection, and P2P connections |
+| `mew-link/src/worker.ts` | OAuth callbacks, sessions, registration, membership, single-use launch, connection proofs |
+| `mew-link/src/client.ts`, `mew-link/public/index.html` | Small frontend for login, device selection, and P2P connections |
 | Worker's `ASSETS` | Serves only mewlink's `dist/`. Excludes the parent mew build |
 | D1 `DB` | Accounts, registration, hashed sessions, membership, single-use requests, expiration cleanup |
 | Per-device Durable Object `SIGNAL` | A's persistent WSS connection, SDP and ICE for approved connections, leases and revocation |
@@ -200,7 +200,7 @@ The resource Service Worker uses only the transport of the exact corresponding c
 
 ### OAuth credentials
 
-| Provider | `mewlink/.secrets.json` entries | Exact callback |
+| Provider | `mew-link/.secrets.json` entries | Exact callback |
 | --- | --- | --- |
 | Google | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `https://mew.saens.kr/auth/google/callback` |
 | GitHub | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | `https://mew.saens.kr/auth/github/callback` |
@@ -240,7 +240,7 @@ Apple requires Apple Developer Program membership and preparation to link a web 
 5. Under **Keys → +**, enter `mewlink Sign in with Apple` as the name and select **Sign in with Apple**. Link the same primary App ID under **Configure**, then register the key. Save **Key ID** from the key details in `APPLE_KEY_ID` and use **Download** to download the `.p8` file. Use a key for Sign in with Apple rather than a `.p8` key for the App Store Connect API. [Create an Apple sign-in key](https://developer.apple.com/help/account/capabilities/create-a-sign-in-with-apple-private-key/).
 6. `APPLE_PRIVATE_KEY` is the **entire file contents** from `-----BEGIN PRIVATE KEY-----` to the end, not the path to the `.p8` file. The file can be downloaded only once, so protect it and back it up separately. [Official key download and storage guide](https://developer.apple.com/help/account/keys/create-a-private-key/).
 
-To safely store the actual line breaks in `.p8` as a JSON string, **the user runs the following from `mewlink/`**. Replace only the argument with the actual absolute path to the downloaded file. It reads the existing configuration and adds only this key, preserving other provider values and the automatically generated `SIGNING_KEY`. It does not print the key contents to the terminal.
+To safely store the actual line breaks in `.p8` as a JSON string, **the user runs the following from `mew-link/`**. Replace only the argument with the actual absolute path to the downloaded file. It reads the existing configuration and adds only this key, preserving other provider values and the automatically generated `SIGNING_KEY`. It does not print the key contents to the terminal.
 
 ```bash
 node --input-type=module - '/절대/경로/AuthKey_실제KeyID.p8' <<'NODE'
@@ -266,7 +266,7 @@ You can start with Google, GitHub, or Apple. Set up an OIDC provider supporting 
 
 ### 5. Copy into the configuration file
 
-`npm run setup` creates only an empty `mewlink/.secrets.json` and does not issue provider credentials. Use string values and commas in JSON, without comments. The following is an **example with fake values that enables only Google and GitHub**. Refer to its structure for initial setup; if the existing file contains `SIGNING_KEY`, add only the required entries instead of overwriting the entire file.
+`npm run setup` creates only an empty `mew-link/.secrets.json` and does not issue provider credentials. Use string values and commas in JSON, without comments. The following is an **example with fake values that enables only Google and GitHub**. Refer to its structure for initial setup; if the existing file contains `SIGNING_KEY`, add only the required entries instead of overwriting the entire file.
 
 ```json
 {
@@ -281,16 +281,16 @@ To add Apple, add the four entries above to the same object; to add email OIDC, 
 
 ### 6. Cloudflare authentication and automatically generated values
 
-The default deployment uses Wrangler's browser OAuth login, so a separate Cloudflare API token is unnecessary. From `mewlink/`, the user runs `npx wrangler login` to log in to the account that manages `saens.kr` and checks the target account with `npx wrangler whoami`. [Official Wrangler login guide](https://developers.cloudflare.com/workers/wrangler/commands/#login).
+The default deployment uses Wrangler's browser OAuth login, so a separate Cloudflare API token is unnecessary. From `mew-link/`, the user runs `npx wrangler login` to log in to the account that manages `saens.kr` and checks the target account with `npx wrangler whoami`. [Official Wrangler login guide](https://developers.cloudflare.com/workers/wrangler/commands/#login).
 
 | Value | Where to obtain it and how it is handled | Storage location |
 | --- | --- | --- |
-| Cloudflare Account ID | If you need to select a target from multiple accounts, copy the target account's ID from the Dashboard. You can also find the Account ID in the Overview for the `saens.kr` zone. Specify it through `CLOUDFLARE_ACCOUNT_ID` in the deployment environment. | Deployment shell environment variable. Do not put it in `mewlink/.secrets.json` |
+| Cloudflare Account ID | If you need to select a target from multiple accounts, copy the target account's ID from the Dashboard. You can also find the Account ID in the Overview for the `saens.kr` zone. Specify it through `CLOUDFLARE_ACCOUNT_ID` in the deployment environment. | Deployment shell environment variable. Do not put it in `mew-link/.secrets.json` |
 | Cloudflare Zone ID | Zone ID in the `saens.kr` Overview. The current deployment script does not accept it as direct input. | No manual configuration required |
 | `CLOUDFLARE_API_TOKEN` | For noninteractive deployment such as CI, issue a token through profile → API Tokens → Create Token in the Dashboard. It must permit Workers, D1, and domain operations for the target account and zone. Omit it when using local browser login. | CI secret store or deployment shell environment variable. Do not put it in the Worker OAuth configuration file |
-| D1 `database_id` | `npm run deploy` looks it up by the name `mewlink`, creates it if absent, and records the UUID. Stops if a different ID is already present. | `mewlink/wrangler.jsonc` |
-| `SIGNING_KEY` | Automatically generates an Ed25519 private JWK during initial deployment when neither a remote nor a local key exists. This value is not issued by an OAuth provider. | JSON string in `mewlink/.secrets.json` and a Worker secret |
-| Public and app origins | `HOMEPAGE_ORIGIN`, `CENTRAL_ORIGIN`, and `APP_ORIGIN`, configured for the homepage, management entry, and isolated app. These are not IDs or secrets. | `vars` in `mewlink/wrangler.jsonc` |
+| D1 `database_id` | `npm run deploy` looks it up by the name `mewlink`, creates it if absent, and records the UUID. Stops if a different ID is already present. | `mew-link/wrangler.jsonc` |
+| `SIGNING_KEY` | Automatically generates an Ed25519 private JWK during initial deployment when neither a remote nor a local key exists. This value is not issued by an OAuth provider. | JSON string in `mew-link/.secrets.json` and a Worker secret |
+| Public and app origins | `HOMEPAGE_ORIGIN`, `CENTRAL_ORIGIN`, and `APP_ORIGIN`, configured for the homepage, management entry, and isolated app. These are not IDs or secrets. | `vars` in `mew-link/wrangler.jsonc` |
 | Central account ID and device URL | Generated by mewlink after provider login and device registration. Distinct from the OAuth Client ID and Cloudflare Account ID. | Available in the dashboard and device links |
 
 [Find Account and Zone IDs](https://developers.cloudflare.com/fundamentals/account/find-account-and-zone-ids/), [Deployment environment variables](https://developers.cloudflare.com/workers/wrangler/system-environment-variables/), [Issue an API token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/). Cloudflare credentials authenticate deployment tools, while OAuth secrets from Google and other providers are for user login; they are not interchangeable. If A is already registered, retain the existing key and backups instead of creating a new `SIGNING_KEY`.
@@ -303,7 +303,7 @@ During initial deployment, `wrangler secret list` may return `Worker "mewlink" n
 
 `기존 D1 ID와 이름이 다릅니다` or `D1 ID 불일치` means that the ID stored in `wrangler.jsonc` differs from the UUID of the database with the same name in the current account. The process stops without automatically switching databases.
 
-Run the following query commands from `mewlink/`.
+Run the following query commands from `mew-link/`.
 
 ```bash
 npx wrangler whoami
@@ -320,9 +320,9 @@ Google/GitHub/email use Authorization Code + PKCE; Apple uses the official confi
 
 The host waits 5 seconds for a response to its heartbeat sent every 20 seconds, retransmits once and waits another 5 seconds, then forcibly closes and reconnects WSS. The handshake is limited to 30 seconds. The host monitoring fix must be applied to the server. The lightweight presence API, cause-specific browser recovery, and authentication body limits separately require a central launcher build and Worker deployment. See [implementation, verification, and private source retention scope](../work/mewlink-efficient-recovery.md). If the central `offline` status differs from the host's `online` status, check whether the server process is running and whether this response monitoring has been applied. Follow the [remote access contract](../development/remote-access-recovery.md#reattaching-the-same-rtc-after-a-brief-signaling-interruption) for detailed liveness checks and RTC retention criteria.
 
-Apply the D1 migrations in order from `mewlink/migrations/0001_accounts.sql` through `0009_account_mfa.sql` before applying the current Worker and frontend. Central management sessions expire after 7 days, login/registration requests after 5 minutes, and launch after 60 seconds; replay-prevention proofs and rate limits each have their own expiration values. An hourly Cron removes expired rows while retaining browser access revocation records. The DO preserves browser key fingerprints, authentication, and negotiation state in WebSocket attachments and revalidates them after hibernation. A's heartbeat every 20 seconds is handled with automatic responses; offline status is determined after 60 seconds without a response, with expiration checks every 10 seconds. Open work connections have a 60-second lease renewed every 20 seconds; browser revocation and registration revocation send termination messages to the corresponding DO and A. Follow the [remote authentication contract](../development/remote-access.md#approved-mewlink-account-login) for the boundary between central logout and local trusted sessions.
+Apply the D1 migrations in order from `mew-link/migrations/0001_accounts.sql` through `0009_account_mfa.sql` before applying the current Worker and frontend. Central management sessions expire after 7 days, login/registration requests after 5 minutes, and launch after 60 seconds; replay-prevention proofs and rate limits each have their own expiration values. An hourly Cron removes expired rows while retaining browser access revocation records. The DO preserves browser key fingerprints, authentication, and negotiation state in WebSocket attachments and revalidates them after hibernation. A's heartbeat every 20 seconds is handled with automatic responses; offline status is determined after 60 seconds without a response, with expiration checks every 10 seconds. Open work connections have a 60-second lease renewed every 20 seconds; browser revocation and registration revocation send termination messages to the corresponding DO and A. Follow the [remote authentication contract](../development/remote-access.md#approved-mewlink-account-login) for the boundary between central logout and local trusted sessions.
 
-The central Ed25519 `SIGNING_KEY` is generated during the initial deployment and stored in protected `mewlink/.secrets.json` and a Worker secret. `.deployment-state.json` records only the deployed public key fingerprint. The existing Worker's key is not automatically replaced with a different value. If the local key is missing, the already deployed Worker secret is retained. If the key is lost and the Worker secret has also been deleted, a new key will differ from the public key pinned on existing A instances, requiring recovery or explicit re-registration. Automatic key rotation is not provided.
+The central Ed25519 `SIGNING_KEY` is generated during the initial deployment and stored in protected `mew-link/.secrets.json` and a Worker secret. `.deployment-state.json` records only the deployed public key fingerprint. The existing Worker's key is not automatically replaced with a different value. If the local key is missing, the already deployed Worker secret is retained. If the key is lost and the Worker secret has also been deleted, a new key will differ from the public key pinned on existing A instances, requiring recovery or explicit re-registration. Automatic key rotation is not provided.
 
 The [two-factor sign-in contract](../development/remote-access.md#central-two-factor-sign-in) uses the same protected Ed25519 seed to derive a separate AES-GCM key for TOTP seeds. Preserve the key and D1 backup together. Passkeys are bound to the canonical HTTPS origin and hostname, so users need to enroll them again if that hostname changes. After deployment, verify an enrolled test account through provider or email sign-in, each enrolled second factor, and the original return path. Keep the two-factor gate in any rollback Worker once accounts have enrolled. Rolling back to a Worker from before this feature would bypass the gate.
 
@@ -343,7 +343,7 @@ npm run lint
 node --test server/remote-ui.test.ts server/remote-access.test.ts
 
 # 비공개 중앙: Cloudflare 런타임과 실제 브라우저/네이티브 RTC 검증
-cd mewlink
+cd mew-link
 npm run check
 npm test
 npm run test:browser
@@ -377,7 +377,7 @@ When retaining the current `PREVIEW_DOMAIN=preview.mew.run`, prepare the followi
 
 This DNS record routes `*.preview.mew.run` to the same Worker. A record for `preview.mew.run` itself does not handle random hostname lookups. [Deep wildcard DNS](https://developers.cloudflare.com/dns/manage-dns-records/reference/wildcard-dns-records/) is supported, but HTTPS requires an active Edge Certificate that explicitly includes `*.preview.mew.run`. The default Universal SSL `*.mew.run` does not secure this address, so check existing certificates before deciding how to provision the required certificate. Follow [Universal SSL coverage](https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/limitations/).
 
-The deployment configuration also retains `preview.mew.run` as a production [Worker Custom Domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) on `mewlink`. Cloudflare manages its DNS and certificate. The certificate ordered for this domain on 2026-11-02 includes `*.preview.mew.run`; wait for active issuance and verify that coverage before declaring readiness. No Advanced Certificate Manager subscription was enabled for this repair. Preserve this entry alongside the wildcard route in `mewlink/wrangler.jsonc` so later deployments retain the Custom Domain:
+The deployment configuration also retains `preview.mew.run` as a production [Worker Custom Domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) on `mewlink`. Cloudflare manages its DNS and certificate. The certificate ordered for this domain on 2026-11-02 includes `*.preview.mew.run`; wait for active issuance and verify that coverage before declaring readiness. No Advanced Certificate Manager subscription was enabled for this repair. Preserve this entry alongside the wildcard route in `mew-link/wrangler.jsonc` so later deployments retain the Custom Domain:
 
 ```json
 {
@@ -404,7 +404,7 @@ From the repository root, use the following command to perform read-only checks 
 
 ```bash
 npm run check:port-preview
-npm run check:port-preview -- --config mewlink/wrangler.jsonc
+npm run check:port-preview -- --config ../mew-link/wrangler.jsonc
 ```
 
-If `PREVIEW_DOMAIN` is empty, report previews as disabled and skip the checks. Exit with failure if any configured preview DNS, HTTPS, Worker response, Service Worker scope, or launcher initialization completion notification is not ready. The private `mewlink/scripts/deploy.mjs` also runs the same checks after Worker deployment and does not print the overall completion message if readiness checks fail. Worker changes may already have been applied at that point and are not automatically rolled back. After DNS and HTTPS are ready, only the checks above can be rerun. Passing these checks does not establish successful actual login, P2P connection, or upstream app display.
+If `PREVIEW_DOMAIN` is empty, report previews as disabled and skip the checks. Exit with failure if any configured preview DNS, HTTPS, Worker response, Service Worker scope, or launcher initialization completion notification is not ready. The private `mew-link/scripts/deploy.mjs` also runs the same checks after Worker deployment and does not print the overall completion message if readiness checks fail. Worker changes may already have been applied at that point and are not automatically rolled back. After DNS and HTTPS are ready, only the checks above can be rerun. Passing these checks does not establish successful actual login, P2P connection, or upstream app display.

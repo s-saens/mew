@@ -11,11 +11,11 @@
     },
     {
       "name": "Mewlink Deploy",
-      "command": "cd mewlink\nnpm run deploy"
+      "command": "(cd ../mew-link && npm run deploy)"
     },
     {
       "name": "All",
-      "command": "npm run build &&\ncd mewlink &&\nnpm run deploy && \ncd .. &&\n./mew restart && \ngit push origin",
+      "command": "npm run build &&\n(cd ../mew-link && npm run deploy) &&\n./mew restart &&\ngit push origin",
       "oneShot": true
     }
   ]
