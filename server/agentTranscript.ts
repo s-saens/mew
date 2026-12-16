@@ -163,7 +163,9 @@ export function searchAgentTranscripts(runtime: string, cwd: string, query: stri
   if (!query.trim()) {
     const rows = prepare(store, `SELECT s.session_id,s.cwd,s.updated_at,h.title
       FROM sessions s LEFT JOIN history_search_sessions h ON h.key=s.key
-      WHERE s.runtime=? ORDER BY s.updated_at DESC`).iterate(runtime)
+      -- Indexed sessions without a user message were never sent to the runtime and cannot be loaded.
+      WHERE s.runtime=? AND (h.key IS NULL OR h.title IS NOT NULL)
+      ORDER BY s.updated_at DESC`).iterate(runtime)
     const recent: SessionSearchResult[] = []
     for (const row of rows) {
       if (String(row.cwd).toLocaleLowerCase() !== cwd.toLocaleLowerCase()) continue

@@ -189,3 +189,10 @@ test('a failed search-index update rolls back both the transcript and its search
     assert.equal(store.prepare('SELECT count FROM sessions WHERE key=?').get(transcriptKey('codex', cwd, 'rollback-search'))?.count, 2)
   } finally { store.exec('DROP TRIGGER search_fail_update'); store.close() }
 })
+
+test('recent history hides sessions that never received a user message', () => {
+  const cwd = '/search/empty'
+  writeAgentTranscript('claude', cwd, 'empty', [{ type: 'modes' } as unknown as AgentEvent])
+  writeAgentTranscript('claude', cwd, 'used', [message('user', '실제 대화')])
+  assert.deepEqual(ids(cwd, '', 'claude'), ['used'])
+})
