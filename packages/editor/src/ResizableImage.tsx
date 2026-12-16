@@ -74,7 +74,14 @@ function ImageView({ node, updateAttributes, selected, editor, getPos }: NodeVie
         alt={node.attrs.alt ?? ''}
         title={node.attrs.title ?? undefined}
         className={`block max-w-full rounded-md ${selected ? 'ring-2 ring-accent' : ''}`}
-        style={width ? { width, height: 'auto' } : { height: 'auto', width: 'auto', maxHeight: '40vh' }}
+        onLoad={({ currentTarget: image }) => {
+          const { naturalWidth, naturalHeight } = image
+          if (naturalHeight) {
+            const heightLimitedWidth = 40 * naturalWidth / naturalHeight
+            image.style.setProperty('--auto-width', `clamp(50vw, ${naturalWidth}px, ${heightLimitedWidth}vh)`)
+          }
+        }}
+        style={{ width: width ?? 'var(--auto-width, auto)', height: 'auto' }}
         onDoubleClick={() => editor.isEditable && updateAttributes({ width: null })}
         draggable={false}
       />

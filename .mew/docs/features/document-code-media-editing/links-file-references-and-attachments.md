@@ -4,11 +4,11 @@ parent: "mew-editor"
 title: "Links, file references, and attachments"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-15"
+updated: "2026-12-17"
 status_hash: "7de6eaf2f2c15edc7c1f36bdcbbfd8639072863ca76586cd4dcc07f7c56c6cc2"
 files: ["packages/editor/src/editor/LinkTooltip.tsx", "packages/editor/src/editor/file-link.ts", "packages/editor/src/editor/editor.css", "packages/editor/src/ResizableImage.tsx", "packages/editor/src/MediaNodes.ts", "src/components/EditorPane.tsx", "src/utils/editor-image-url.ts", "packages/editor/src/editor/image-source-context.ts", "packages/editor/src/Editor.tsx", "packages/editor/src/editor/uploadInsertion.ts", "packages/editor/src/types.ts"]
 commits: []
-description: "Markdown links, file references, and attachments in the editor. Covers live child-page titles, arrow key navigation between text blocks and inline links, tab navigation, file mentions, relative image paths, Hotview media preparation, image replacement, audio and video embeds, multi-file upload selection and ordered insertion, large-file confirmation, upload progress, permissions, portable document assets, link repair after moves, Git behavior, and playback restrictions."
+description: "Markdown links, file references, and attachments in the editor. Covers live child-page titles, arrow key navigation between text blocks and inline links, tab navigation, file mentions, relative image paths, the 50vw minimum for automatically sized images, Hotview media preparation, image replacement, audio and video embeds, multi-file upload selection and ordered insertion, large-file confirmation, upload progress, permissions, portable document assets, link repair after moves, Git behavior, and playback restrictions."
 상위파일:
   - "MOC.md"
   - "_document-code-media-editing.md"
@@ -61,7 +61,7 @@ description: "Markdown links, file references, and attachments in the editor. Co
 
 - Relative `src` values in Markdown images are resolved against the document folder and project scope. `EditorPane` injects `EditorApi.resolveImageUrl`, and the Hotview image node view uses React context to convert only the display URL to `/api/raw` or `/api/fs/raw`. The original `src` and size attributes are preserved in collaboration and Markdown storage, and URLs are recalculated even when only the document path changes while the body stays the same. Existing upload API, HTTP(S), data, and blob URLs are not reinterpreted. The existing raw API owns file access permission checks.
 
-- Images without a specified width calculate their height automatically, with only the maximum height limited to `40vh`. As the editor narrows, the image and container height shrink together according to the original aspect ratio, and subsequent body content and line numbers are laid out to match the new height. Explicitly specified widths are preserved while images scale down proportionally to fit the viewport; resizing the window does not change Markdown or size attributes.
+- For images without a specified width, Hotview limits height to `40vh` unless that would make the image narrower than `50vw`. The minimum width takes priority even for small originals. All images preserve their aspect ratio and fit within the available text column. Explicit widths override automatic sizing. Resizing the window leaves Markdown and size attributes unchanged.
 
 <!-- mew:implementation:end -->
 
@@ -87,6 +87,6 @@ description: "Markdown links, file references, and attachments in the editor. Co
 
 - `src/utils/editor-image-url.test.ts` checks README, Documents, parent-folder, outside-project, and space-encoded paths, and preservation of existing upload and external URLs. `server/editor-relative-images-ui.test.ts` checks loading of 2 README images and 4 introduction images in actual Hotview, switching between documents with identical body content on desktop and mobile, and edit saves that preserve relative paths.
 
-- `server/editor-relative-images-ui.test.ts` checks original aspect ratios, container heights, alignment of subsequent line numbers, and unchanged Markdown for default images and images with specified widths as the window width changes from 1200px → 390px → 1200px.
+- `server/editor-relative-images-ui.test.ts` checks that a tall image stays at half the viewport width even above `40vh`. It also checks original aspect ratios, container heights, alignment of subsequent line numbers, and unchanged Markdown for default images and images with specified widths as the window width changes from 1200px → 390px → 1200px.
 
 <!-- mew:validation:end -->

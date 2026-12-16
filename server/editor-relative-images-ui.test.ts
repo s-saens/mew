@@ -41,6 +41,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       if (url.pathname === '/api/raw') {
         const file = url.searchParams.get('path')!, project = url.searchParams.get('project')
         requests.push({ project, path: file })
+        if (file === 'a/tall.svg') return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="1600"/>' })
         const image = /^(a|b)\/photo.png$/.test(file) ? 'docs/assets/screenshots/desktop.png' : project === 'docs' ? `docs/${file}` : file
         if (!image.startsWith('docs/assets/screenshots/')) return route.fulfill({ status: 404, body: 'missing example image' })
         return route.fulfill({ contentType: 'image/png', body: fs.readFileSync(path.join(repo, image)) })
@@ -88,7 +89,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       assert.ok(saved.includes('![Scope](./photo.png)'), saved)
       assert.ok(!saved.includes('/api/raw'), saved)
     }
-    for (const image of ['![Scope](./photo.png)', '<img src="./photo.png" alt="Scope" width="900">']) {
+    for (const image of ['![Tall](./tall.svg)', '![Scope](./photo.png)', '<img src="./photo.png" alt="Scope" width="900">']) {
       await setDoc({ path: 'a/note.md', project: 'docs', content: `Before\n\n${image}\n\nAfter` })
       await loaded(1)
       const measurements = []
@@ -113,6 +114,10 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
         })
         assert.ok(Math.abs(geometry.width / geometry.height - geometry.ratio) < 0.01, `image keeps its ratio: ${JSON.stringify(geometry)}`)
         assert.ok(Math.abs(geometry.wrapperHeight - geometry.height) < 1, 'container fits the image without vertical blank space')
+        if (image.includes('tall.svg')) {
+          assert.equal(geometry.ratio, 0.25)
+          assert.equal(geometry.width, width / 2, 'minimum width takes priority over the height limit')
+        }
         assert.equal(geometry.number, '5')
         assert.equal(geometry.numberContent, '"5"')
         assert.ok(Math.abs(geometry.numberTop - geometry.afterTop) < 1, 'line number stays aligned with the following paragraph')
