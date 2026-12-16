@@ -1,12 +1,15 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import { DATA_DIR } from './dataDir.ts'
 import { projectRoot, resolveProjectPath, workspacePaths } from './paths.ts'
-import { DOWNLOAD_EXTENSIONS, isPathVisible, MEDIA_EXTENSIONS } from './tree.ts'
+import { createPathVisibility, DOWNLOAD_EXTENSIONS, isPathVisible, MEDIA_EXTENSIONS } from './tree.ts'
 import { subscribeFileCatalog, type CatalogUpdate } from './fileCatalog.ts'
 import { measure, measureSync } from './perfMarks.ts'
+import { workload } from './workload-profile.ts'
+
+const profile = workload?.index
 
 export type SearchIndexState = 'ready' | 'building' | 'stale' | 'disabled'
 
@@ -14,7 +17,7 @@ type ProjectState = {
   state: SearchIndexState
   build: Promise<void> | null
   queue: Promise<void>
-  dirty: Set<string>
+  dirty: Map<string, symbol>
 }
 
 const SCHEMA_VERSION = 2
@@ -34,7 +37,7 @@ function projectState(project: string): ProjectState {
   const key = projectRoot(project)
   let state = states.get(key)
   if (!state) {
-    state = { state: enabled() ? 'building' : 'disabled', build: null, queue: Promise.resolve(), dirty: new Set() }
+    state = { state: enabled() ? 'building' : 'disabled', build: null, queue: Promise.resolve(), dirty: new Map() }
     states.set(key, state)
   }
   return state
@@ -122,6 +125,7 @@ function openDatabase(): DatabaseSync {
 function removePrefix(db: DatabaseSync, project: string, prefix: string) {
   // LIKE 와일드카드를 쓰지 않는다. `prefix/` 이상 `prefix0` 미만 범위가 정확히 그 하위 경로이며,
   // UNIQUE(project, path) 인덱스를 타므로 `%`·`_`가 든 파일명도 안전하고 전체 표를 훑지 않는다.
+  const started = profile ? performance.now() : 0
   const lower = `${prefix}/`
   const upper = `${prefix}0`
   const rows = db.prepare(`
@@ -134,6 +138,10 @@ function removePrefix(db: DatabaseSync, project: string, prefix: string) {
   try {
     for (const row of rows) { removeFts.run(row.id); removeFile.run(row.id) }
     db.exec('COMMIT')
+    if (profile) {
+      profile.removed += rows.length
+      profile.writeMs += performance.now() - started
+    }
   } catch (error) {
     db.exec('ROLLBACK')
     throw error
@@ -148,9 +156,11 @@ async function prepareIndexChange(
   project: string,
   relPath: string,
   indexGeneration: number,
+  batch?: { root: string; lookup: StatementSync },
+  visible = isPathVisible(project, relPath, { type: 'file' }),
 ): Promise<PreparedIndexChange | null> {
   if (indexGeneration !== generation) return null
-  if (!isPathVisible(project, relPath, { type: 'file' })) {
+  if (!visible) {
     return { kind: 'remove', path: relPath }
   }
   const ext = path.extname(relPath).toLowerCase()
@@ -159,13 +169,23 @@ async function prepareIndexChange(
   }
   try {
     const absolutePath = resolveProjectPath(project, relPath)
+    const checking = profile ? performance.now() : 0
     const stat = await fs.promises.stat(absolutePath)
+    if (profile) profile.statMs += performance.now() - checking
     if (indexGeneration !== generation) return null
     if (!stat.isFile()) return { kind: 'remove', path: relPath }
-    const db = openDatabase()
-    const existing = db.prepare('SELECT mtime_ms, size FROM search_files WHERE project=? AND path=?').get(project, relPath) as { mtime_ms: number; size: number } | undefined
+    const querying = profile ? performance.now() : 0
+    const existing = (batch?.lookup ?? openDatabase().prepare(FILE_METADATA)).get(project, relPath) as { mtime_ms: number; size: number } | undefined
+    if (profile) profile.lookupMs += performance.now() - querying
     if (existing && existing.mtime_ms === stat.mtimeMs && existing.size === stat.size) return null
-    const content = await fs.promises.readFile(absolutePath, 'utf8')
+    // Recheck the server-data boundary after yielding to stat.
+    const file = batch ? resolveProjectPath(project, relPath) : absolutePath
+    if (batch && fs.realpathSync.native(file) !== path.resolve(batch.root, relPath)) {
+      return { kind: 'remove', path: relPath }
+    }
+    const started = profile ? performance.now() : 0
+    const content = await fs.promises.readFile(file, 'utf8')
+    if (profile) { profile.reads++; profile.readMs += performance.now() - started }
     if (indexGeneration !== generation) return null
     if (content.includes('\u0000')) return { kind: 'remove', path: relPath }
     return { kind: 'upsert', path: relPath, mtimeMs: stat.mtimeMs, size: stat.size, content }
@@ -179,6 +199,8 @@ async function prepareIndexChange(
 
 function applyIndexChanges(db: DatabaseSync, project: string, changes: PreparedIndexChange[]) {
   if (!changes.length) return
+  const started = profile ? performance.now() : 0
+  let added = 0, changed = 0, removed = 0
   const scope = projectScope(project)
   const select = db.prepare('SELECT id FROM search_files WHERE project=? AND path=?')
   const removeFts = db.prepare('DELETE FROM search_fts WHERE rowid=?')
@@ -191,43 +213,67 @@ function applyIndexChanges(db: DatabaseSync, project: string, changes: PreparedI
     for (const change of changes) {
       const existing = select.get(project, change.path) as { id: number } | undefined
       if (change.kind === 'remove') {
-        if (existing) { removeFts.run(existing.id); removeFile.run(existing.id) }
+        if (existing) { removeFts.run(existing.id); removeFile.run(existing.id); removed++ }
         continue
       }
       let id = existing?.id
       if (id) {
         removeFts.run(id)
         updateFile.run(change.mtimeMs, change.size, id)
+        changed++
       } else {
+        added++
         id = Number(insertFile.run(project, change.path, change.mtimeMs, change.size).lastInsertRowid)
       }
       insertFts.run(id, change.content, scope)
     }
     db.exec('COMMIT')
+    if (profile) {
+      profile.added += added
+      profile.changed += changed
+      profile.removed += removed
+      profile.writeMs += performance.now() - started
+    }
   } catch (error) {
     db.exec('ROLLBACK')
     throw error
   }
 }
 
+const FILE_METADATA = 'SELECT mtime_ms, size FROM search_files WHERE project=? AND path=?'
+
 async function indexPaths(
   project: string,
   paths: string[],
   indexGeneration: number,
-  onProcessed: (relPath: string) => void,
+  onProcessed?: (relPath: string) => void,
 ): Promise<void> {
   const batchSize = 128
+  const parallel = process.env.MEW_SEARCH_PARALLEL_INDEX === '1'
   for (let offset = 0; offset < paths.length; offset += batchSize) {
     if (indexGeneration !== generation) return
     const source = paths.slice(offset, offset + batchSize)
     const changes: PreparedIndexChange[] = []
-    for (const relPath of source) {
-      const change = await prepareIndexChange(project, relPath, indexGeneration)
-      if (indexGeneration !== generation) return
-      if (change) changes.push(change)
+    if (parallel) {
+      const batch = { root: fs.realpathSync.native(projectRoot(project)), lookup: openDatabase().prepare(FILE_METADATA) }
+      const width = 4
+      for (let start = 0; start < source.length; start += width) {
+        // Visibility preparation lives only for the synchronous dispatch of this group.
+        const visible = createPathVisibility(project)
+        const group = await Promise.all(source.slice(start, start + width).map(file =>
+          prepareIndexChange(project, file, indexGeneration, batch, visible(file, 'file'))))
+        if (indexGeneration !== generation) return
+        for (const change of group) if (change) changes.push(change)
+      }
+    } else {
+      for (const file of source) {
+        const change = await prepareIndexChange(project, file, indexGeneration)
+        if (indexGeneration !== generation) return
+        if (change) changes.push(change)
+      }
     }
     applyIndexChanges(openDatabase(), project, changes)
-    for (const relPath of source) onProcessed(relPath)
+    if (onProcessed) for (const relPath of source) onProcessed(relPath)
     await new Promise<void>((resolve) => setImmediate(resolve))
   }
 }
@@ -235,19 +281,24 @@ async function indexPaths(
 async function rebuild(project: string, paths: string[], buildGeneration: number): Promise<void> {
   const state = projectState(project)
   state.state = 'building'
+  const prior = new Map(state.dirty)
   try {
     await measure('search-index.rebuild', { files: paths.length }, async () => {
       if (buildGeneration !== generation) return
       const db = openDatabase()
-      const wanted = new Set(paths.filter((relPath) => isPathVisible(project, relPath, { type: 'file' })))
+      const visible = createPathVisibility(project)
+      const wanted = new Set(paths.filter(file => visible(file, 'file')))
       const stored = db.prepare('SELECT path FROM search_files WHERE project=?').all(project) as Array<{ path: string }>
       applyIndexChanges(db, project, stored
         .filter((row) => !wanted.has(row.path))
         .map((row) => ({ kind: 'remove', path: row.path })))
-      await indexPaths(project, paths, buildGeneration, (relPath) => state.dirty.delete(relPath))
+      await indexPaths(project, paths, buildGeneration)
     })
     if (buildGeneration !== generation) return
-    await indexPaths(project, [...state.dirty], buildGeneration, (relPath) => state.dirty.delete(relPath))
+    // Notifications that arrived before a catalog existed may not have a queued job.
+    await indexPaths(project, [...prior.keys()], buildGeneration, file => {
+      if (state.dirty.get(file) === prior.get(file)) state.dirty.delete(file)
+    })
     if (buildGeneration !== generation) return
     state.state = 'ready'
   } catch (error) {
@@ -267,28 +318,46 @@ export function ensureSearchIndex(project: string, paths: string[]): SearchIndex
   return state.state
 }
 
+function enqueue(state: ProjectState, run: () => void | Promise<void>) {
+  const queued = profile ? performance.now() : 0
+  state.queue = state.queue.then(async () => {
+    // Keep deletions and edits behind any in-flight rebuild, including its last batch.
+    if (state.build) await state.build
+    if (profile) { profile.queued++; profile.queueMs += performance.now() - queued }
+    return run()
+  })
+}
+
 function queueIndex(project: string, paths: string[]) {
   if (!enabled() || paths.length === 0) return
   const state = projectState(project)
   const queueGeneration = generation
-  for (const relPath of paths) state.dirty.add(relPath)
-  state.queue = state.queue.then(async () => {
+  const revision = Symbol()
+  for (const relPath of paths) state.dirty.set(relPath, revision)
+  enqueue(state, async () => {
     if (queueGeneration !== generation || state.state !== 'ready') return
-    try { await indexPaths(project, paths, queueGeneration, (relPath) => state.dirty.delete(relPath)) }
-    catch (error) { state.state = 'stale'; console.error('[mew] exact search index update failed:', error) }
+    try {
+      await indexPaths(project, paths, queueGeneration, file => {
+        if (state.dirty.get(file) === revision) state.dirty.delete(file)
+      })
+    } catch (error) {
+      if (queueGeneration !== generation) return
+      state.state = 'stale'
+      console.error('[mew] exact search index update failed:', error)
+    }
   })
 }
 
 function onCatalogUpdate(update: CatalogUpdate) {
   if (!enabled()) return
   const state = projectState(update.project)
-  if (update.version === 1 && update.changedPaths.length > 0 && state.state !== 'ready' && !state.build) {
+  if (update.version === 1 && update.parents.includes('') && update.changedPaths.length > 0 && state.state !== 'ready' && !state.build) {
     state.build = rebuild(update.project, update.changedPaths, generation)
     return
   }
   if (update.removedPaths.length) {
     const queueGeneration = generation
-    state.queue = state.queue.then(async () => {
+    enqueue(state, () => {
       if (queueGeneration !== generation) return
       const db = openDatabase()
       for (const removed of update.removedPaths) removePrefix(db, update.project, removed)
@@ -311,8 +380,9 @@ export function exactSearchCandidates(project: string, query: string, allowedPat
   if (!enabled()) return { state: 'disabled', paths: null, dirtyPaths: [] }
   const state = projectState(project)
   if (Array.from(query).length < 3 || state.state !== 'ready') {
-    return { state: enabled() ? state.state : 'disabled', paths: null, dirtyPaths: [...state.dirty] }
+    return { state: enabled() ? state.state : 'disabled', paths: null, dirtyPaths: [...state.dirty.keys()] }
   }
+  const started = profile ? performance.now() : 0
   try {
     const rows = measureSync('search-index.query', {}, () => {
       const selected: string[] = []
@@ -334,11 +404,13 @@ export function exactSearchCandidates(project: string, query: string, allowedPat
       }
       return selected
     })
-    return { state: 'ready', paths: rows, dirtyPaths: [...state.dirty] }
+    return { state: 'ready', paths: rows, dirtyPaths: [...state.dirty.keys()] }
   } catch (error) {
     state.state = 'stale'
     console.error('[mew] exact search index query failed; scanner fallback remains active:', error)
-    return { state: 'stale', paths: null, dirtyPaths: [...state.dirty] }
+    return { state: 'stale', paths: null, dirtyPaths: [...state.dirty.keys()] }
+  } finally {
+    if (profile) { profile.queries++; profile.queryMs += performance.now() - started }
   }
 }
 

@@ -8,6 +8,7 @@ import { mergeSessionSearchResults, type SessionSearchResult } from '../shared/a
 import { resolvedSpec } from './agentRuntimes.ts'
 import { stripLocalCommandMeta } from './agentSessionList.ts'
 import { initializeAgentSessionSearch, queryAgentSessionSearch, removeAgentSessionSearch, updateAgentSessionSearch } from './agent-transcript-search.ts'
+import { workload } from './workload-profile.ts'
 import { DATA_DIR } from './dataDir.ts'
 import { protectDirectory } from './platform/storage.ts'
 
@@ -217,6 +218,7 @@ async function synchronize(file: string, runtime: Runtime, home: string, cwd: st
         const key = await indexSource(store, runtime, cwd, source)
         record.run(source.file, source.mtimeMs, source.size, key)
         store.exec('COMMIT')
+        if (workload) workload.history[old ? 'changed' : 'added']++
       } catch (error) {
         store.exec('ROLLBACK')
         // Never keep searchable stale data after a changed source becomes unreadable.
@@ -232,6 +234,7 @@ async function synchronize(file: string, runtime: Runtime, home: string, cwd: st
         store.prepare('DELETE FROM runtime_history_sources WHERE file=?').run(missing)
       }
       store.exec('COMMIT')
+      if (workload) workload.history.removed += previous.size
     } catch (error) { store.exec('ROLLBACK'); throw error }
   } finally { store.close() }
   if (failures.length) throw new AggregateError(failures, 'Runtime history could not be completely indexed')

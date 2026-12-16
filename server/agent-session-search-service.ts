@@ -1,5 +1,6 @@
 import { mergeSessionSearchResults, type SessionSearchResult } from '../shared/agent-session-search.ts'
 import { Worker } from 'node:worker_threads'
+import { workload, type HistorySample } from './workload-profile.ts'
 import { agentSettingsAccount } from './agent-account-settings.ts'
 
 type SearchResult = { sessions: SessionSearchResult[]; error?: string }
@@ -14,9 +15,22 @@ function searchWorker(): Worker {
   if (worker) return worker
   const current = new Worker(new URL('./agent-session-search-worker.ts', import.meta.url))
   worker = current
-  current.on('message', (message: { id: number; result: SearchResult }) => {
+  current.on('message', (message: { id: number; result: SearchResult; sample?: HistorySample }) => {
     const request = pending.get(message.id)
     if (!request) return
+    const sample = message.sample
+    if (workload && sample) {
+      const history = workload.history
+      history.requests++
+      history.startupWaitMs += sample.startupWaitMs
+      history.dispatchMs += sample.dispatchMs
+      history.queueMs += sample.queueMs
+      history.workMs += sample.workMs
+      history.replyMs += performance.now() - sample.finished
+      history.added += sample.added
+      history.changed += sample.changed
+      history.removed += sample.removed
+    }
     pending.delete(message.id)
     request.resolve(message.result)
     if (!pending.size) idle(current)
@@ -51,7 +65,7 @@ function searchIndex(runtime: string, cwd: string, query: string, localOnly = fa
   current.ref()
   return new Promise((resolve, reject) => {
     pending.set(id, { resolve, reject })
-    try { current.postMessage({ id, runtime, cwd, query, localOnly, account: agentSettingsAccount() }) }
+    try { current.postMessage({ id, runtime, cwd, query, localOnly, account: agentSettingsAccount(), sent: workload && performance.now() }) }
     catch (error) {
       pending.delete(id)
       if (!pending.size) idle(current)

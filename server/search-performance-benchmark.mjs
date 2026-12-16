@@ -57,6 +57,7 @@ try {
   const catalog = await import('./fileCatalog.ts')
   resetFileCatalogs = catalog.resetFileCatalogs
   const { requiredSearchLiteral } = await import('./search-pattern.ts')
+  const { workload, scanProfile } = await import('./workload-profile.ts')
   const { searchInProjectProgressively } = await import('./search.ts')
   const options = { regex: false, caseSensitive: false }
   const query = 'unique*workspace phrase'
@@ -64,16 +65,18 @@ try {
   assert.ok(literal)
   const paths = Array.from({ length: files }, (_, i) => `file-${String(i).padStart(4, '0')}.txt`)
   const samples = []
-  const scan = async selected => {
+  const scan = async (selected, indexed = false) => {
     const results = []
-    const result = await searchInProjectProgressively(project, selected, query, options, file => results.push(file))
+    const result = await searchInProjectProgressively(
+      project, selected, query, options, file => results.push(file), undefined, scanProfile(indexed, paths.length),
+    )
     return { ...result, results }
   }
   const indexedScan = () => {
     const candidates = index.exactSearchCandidates(project, literal, new Set(paths)).paths
     assert.deepEqual(candidates, [paths.at(-1)])
     const selected = new Set(candidates)
-    return scan(paths.filter(file => selected.has(file)))
+    return scan(paths.filter(file => selected.has(file)), true)
   }
   for (const [index, file] of paths.entries()) {
     fs.writeFileSync(path.join(projectRoot, file), `${'ordinary search row with no relevant term\n'.repeat(12)}${index === files - 1 ? 'unique value workspace phrase\n' : ''}`)
@@ -105,6 +108,19 @@ try {
       sample[`${variant}Ms`] = measured.ms
     }
     samples.push(sample)
+  }
+  if (workload) {
+    // Reconcile an unchanged catalog before editing 1% of the fixture.
+    await catalog.readyFileCatalog(project)
+    assert.equal(await index.waitForSearchIndex(project), 'ready')
+    assert.equal(workload.index.changed, 0)
+    const churn = paths.slice(0, Math.ceil(files / 100))
+    for (const file of churn) {
+      fs.appendFileSync(path.join(projectRoot, file), 'updated fixture row\n')
+      catalog.noteFileContentChanged(project, file)
+    }
+    assert.equal(await index.waitForSearchIndex(project), 'ready')
+    assert.equal(workload.index.changed, churn.length)
   }
   commonDatabase = new DatabaseSync(':memory:')
   commonDatabase.exec(`

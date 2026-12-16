@@ -1,6 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { resolveProjectPath } from './paths.ts'
+import { accessRevision, fileAccess, unrestrictedFiles } from './access-policy.ts'
+import type { RequestAuth } from './reqAuth.ts'
+import type { ScanTotals } from './workload-profile.ts'
+import { projectRoot, resolveProjectPath } from './paths.ts'
 import { DOWNLOAD_EXTENSIONS, MEDIA_EXTENSIONS, type TreeNode } from './tree.ts'
 import { compileSearchPattern, nonEmptySearchMatches } from './search-pattern.ts'
 
@@ -122,14 +125,23 @@ export function flattenTextFiles(nodes: TreeNode[], out: string[] = []): string[
   return out
 }
 
+function searchPath(project: string, rel: string, profile?: ScanTotals) {
+  if (!profile) return resolveProjectPath(project, rel)
+  const started = performance.now()
+  try { return resolveProjectPath(project, rel) }
+  finally { profile.resolveMs += performance.now() - started }
+}
+
 export function searchInProject(
   project: string,
   relPaths: string[],
   query: string,
   opts: SearchOptions,
+  profile?: ScanTotals,
 ): { results: SearchFileResult[]; truncated: boolean } {
   if (!query) return { results: [], truncated: false }
   const regex = compileSearchPattern(query, opts)
+  if (profile) profile.scans++
   const results: SearchFileResult[] = []
   let total = 0
   let truncated = relPaths.length > MAX_FILES
@@ -139,15 +151,21 @@ export function searchInProject(
       truncated = true
       break
     }
+    let started = 0
     let content: string
     try {
-      content = fs.readFileSync(resolveProjectPath(project, rel), 'utf-8')
+      const file = searchPath(project, rel, profile)
+      if (profile) { started = performance.now(); profile.reads++ }
+      content = fs.readFileSync(file, 'utf-8')
     } catch {
       continue
+    } finally {
+      if (profile && started) profile.readMs += performance.now() - started
     }
     // NUL 바이트가 있으면 바이너리로 보고 건너뛴다
     if (content.includes('\u0000')) continue
 
+    const matching = profile ? performance.now() : 0
     const lines = content.split('\n')
     const matches: SearchMatch[] = []
     for (let li = 0; li < lines.length && matches.length < MAX_MATCHES_PER_FILE; li++) {
@@ -162,12 +180,44 @@ export function searchInProject(
         break
       }
     }
+    if (profile) profile.matchMs += performance.now() - matching
     if (matches.length) results.push({ path: rel, matches })
   }
   return { results, truncated }
 }
 
-/** 파일 하나씩 비동기로 읽고 매치 파일을 즉시 내보낸다 — SSE 검색 응답용. */
+/** Applies only to already scoped paths. A policy edit invalidates the unrestricted shortcut. */
+export function searchReadAhead(auth: RequestAuth, project: string) {
+  const revision = accessRevision()
+  const open = unrestrictedFiles(auth, project)
+  const check = (rel: string) => fileAccess(auth, project, rel).view
+  const root = fs.realpathSync.native(projectRoot(project))
+  return { root, canRead: (rel: string) => (open && revision === accessRevision()) || check(rel), check }
+}
+
+// Read at most three small files ahead. Never defer authorization or resolution
+// to a later turn, and consume the promises in catalog order even on read errors.
+const READ_WINDOW = 4
+const PREFETCH_BYTES = 256 * 1024
+
+function startRead(project: string, rel: string, ahead: boolean, profile?: ScanTotals, prefetch?: ReturnType<typeof searchReadAhead>) {
+  try {
+    const file = searchPath(project, rel, profile)
+    // The catalog skips symlinks. Do not follow a replacement outside the selected scope.
+    if (prefetch && fs.realpathSync.native(file) !== path.resolve(prefetch.root, rel)) return Promise.resolve(undefined)
+    if (ahead) {
+      const stat = fs.statSync(file)
+      if (!stat.isFile() || stat.size > PREFETCH_BYTES) return null
+    }
+    const started = profile ? performance.now() : 0
+    const read = fs.promises.readFile(file, 'utf-8').catch(() => undefined)
+    if (!profile) return read
+    profile.reads++
+    return read.finally(() => { profile.readMs += performance.now() - started })
+  } catch { return Promise.resolve(undefined) }
+}
+
+/** Send matching files in catalog order. Only opt-in fallback scans read ahead. */
 export async function searchInProjectProgressively(
   project: string,
   relPaths: string[],
@@ -175,16 +225,33 @@ export async function searchInProjectProgressively(
   opts: SearchOptions,
   onResult: (result: SearchFileResult) => void,
   shouldStop: () => boolean = () => false,
+  profile?: ScanTotals,
+  prefetch?: ReturnType<typeof searchReadAhead>,
 ): Promise<{ truncated: boolean }> {
   const regex = compileSearchPattern(query, opts)
+  if (profile) profile.scans++
   let total = 0
   let truncated = relPaths.length > MAX_FILES
-  for (const [index, rel] of relPaths.slice(0, MAX_FILES).entries()) {
+  const files = relPaths.slice(0, MAX_FILES)
+  const pending: Promise<string | undefined>[] = []
+  for (const [index, rel] of files.entries()) {
     if (shouldStop()) break
     if (total >= MAX_TOTAL_MATCHES) { truncated = true; break }
-    let content: string
-    try { content = await fs.promises.readFile(resolveProjectPath(project, rel), 'utf-8') } catch { continue }
-    if (content.includes('\u0000')) continue
+    if (prefetch && pending.length === 0 && !prefetch.canRead(rel)) continue
+    const current = pending.shift() ?? startRead(project, rel, false, profile, prefetch)
+    if (prefetch) {
+      for (let next = index + pending.length + 1; next < Math.min(index + READ_WINDOW, files.length); next++) {
+        if (shouldStop() || !prefetch.canRead(files[next])) break
+        const read = startRead(project, files[next], true, profile, prefetch)
+        if (!read) break
+        pending.push(read)
+      }
+    }
+    const content = await current
+    if (shouldStop()) break
+    if (content == null || content.includes('\u0000')) continue
+    if (prefetch && !prefetch.canRead(rel)) continue
+    const matching = profile ? performance.now() : 0
     const lines = content.split('\n')
     const matches: SearchMatch[] = []
     for (const [lineIndex, line] of lines.entries()) {
@@ -196,9 +263,14 @@ export async function searchInProjectProgressively(
       }
       if (total >= MAX_TOTAL_MATCHES) { truncated = true; break }
     }
+    if (profile) profile.matchMs += performance.now() - matching
     if (matches.length) onResult({ path: rel, matches })
     // 수천 파일 탐색 중에도 다른 요청·SSE flush가 끼어들 수 있게 양보한다.
-    if (index % 12 === 11) await new Promise<void>((resolve) => setImmediate(resolve))
+    if (index % 12 === 11) {
+      const yielding = profile ? performance.now() : 0
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      if (profile) profile.yieldMs += performance.now() - yielding
+    }
   }
   return { truncated }
 }

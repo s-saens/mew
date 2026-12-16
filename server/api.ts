@@ -45,7 +45,7 @@ import { prepareDeletedProjectWorkspaces } from './userUiState.ts'
 import { projectGit } from './project-git.ts'
 import { buildTree, buildTreeAsync, createPathVisibility, isPathVisible } from './tree.ts'
 import { addRowPageTitles } from './tree-row-page-titles.ts'
-import { flattenTextFiles, replaceInFile, searchInProject, searchInProjectProgressively } from './search.ts'
+import { flattenTextFiles, replaceInFile, searchInProject, searchInProjectProgressively, searchReadAhead } from './search.ts'
 import { requiredSearchLiteral } from './search-pattern.ts'
 import {
   catalogParentOf,
@@ -152,6 +152,7 @@ import { ThemeSettingsError } from '../shared/theme.ts'
 import { createPresenceHistoryRouter } from './presence-history-routes.ts'
 import { resetTreeWatchers, watchProjectTree } from './watcher.ts'
 import { measure, measureSync } from './perfMarks.ts'
+import { scanProfile, workload } from './workload-profile.ts'
 import { authOf, requireAuthenticated, requireRole, requireFeature, requireAnyFeature, seesEveryFile } from './reqAuth.ts'
 import { withWorkspaceUiSnapshot } from './workspace-ui-snapshot.ts'
 import { canReadUnboundDatabase, canUse, fileAccess, filterTreeForAccess, subtreeAccess, unrestrictedFiles } from './access-policy.ts'
@@ -1759,6 +1760,7 @@ export function createApiApp() {
         res.json({ results: [], truncated: false, state: 'ready', version: 0, scannedDirtyFiles: 0 })
         return
       }
+      if (workload) workload.requests++
       const scopes = await measure('search.scope', {}, () => scopedSearchFiles(req))
       const results: ReturnType<typeof taggedSearchResult>[] = []
       let truncated = false
@@ -1768,7 +1770,7 @@ export function createApiApp() {
       for (const scope of scopes) {
         const selected = indexedSearchPaths(scope, query, opts)
         const searched = measureSync('search.scan', { files: selected.paths.length, allowedFiles: scope.allowed.length, indexed: selected.indexed }, () => (
-          searchInProject(scope.project, selected.paths, query, opts)
+          searchInProject(scope.project, selected.paths, query, opts, scanProfile(selected.indexed, scope.allowed.length))
         ))
         results.push(...searched.results.map((result) => taggedSearchResult(scope, result)))
         truncated ||= searched.truncated
@@ -1797,24 +1799,25 @@ export function createApiApp() {
     const emit = (event: string, data: unknown) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
     let closed = false
     req.on('close', () => { closed = true })
-    let batch: unknown[] = []
+    let batch: Array<() => void> = []
     let batchTimer: NodeJS.Timeout | null = null
     const flush = () => {
       if (batchTimer) clearTimeout(batchTimer)
       batchTimer = null
       if (!batch.length || closed) { batch = []; return }
-      for (const result of batch) emit('result', result)
+      for (const send of batch) send()
       batch = []
     }
-    const queueResult = (result: unknown) => {
+    const queueResult = (send: () => void) => {
       if (closed) return
-      batch.push(result)
+      batch.push(send)
       if (batch.length >= 20) flush()
       else if (!batchTimer) batchTimer = setTimeout(flush, 50)
     }
     try {
       if (query.length > 2_000) { emit('error', { error: '검색어가 너무 깁니다' }); res.end(); return }
       if (!query) { emit('done', { truncated: false, state: 'ready', version: 0, scannedDirtyFiles: 0 }); res.end(); return }
+      if (workload) workload.requests++
       const scopes = await measure('search.scope', {}, () => scopedSearchFiles(req))
       let truncated = false
       let indexState: SearchIndexState = 'ready'
@@ -1823,14 +1826,21 @@ export function createApiApp() {
       for (const scope of scopes) {
         if (closed) break
         const selected = indexedSearchPaths(scope, query, opts)
+        const prefetch = !selected.indexed && process.env.MEW_SEARCH_PARALLEL_READS === '1'
+          ? searchReadAhead(authOf(req), scope.project)
+          : undefined
         const result = await measure('search.scan', { files: selected.paths.length, allowedFiles: scope.allowed.length, indexed: selected.indexed }, () => (
           searchInProjectProgressively(
             scope.project,
             selected.paths,
             query,
             opts,
-            (file) => queueResult(taggedSearchResult(scope, file)),
+            (file) => queueResult(() => {
+              if (!prefetch || prefetch.check(file.path)) emit('result', taggedSearchResult(scope, file))
+            }),
             () => closed,
+            scanProfile(selected.indexed, scope.allowed.length),
+            prefetch,
           )
         ))
         truncated ||= result.truncated
@@ -1843,6 +1853,7 @@ export function createApiApp() {
     } catch (err) {
       if (!closed) emit('error', { error: err instanceof SyntaxError ? '잘못된 정규식입니다' : err instanceof Error ? err.message : '검색 실패' })
     }
+    if (closed && workload) workload.cancellations++
     if (batchTimer) clearTimeout(batchTimer)
     if (!closed) res.end()
   })

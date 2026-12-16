@@ -1,8 +1,10 @@
 ---
 title: "Search index query order and batch evaluation of file listings"
-description: "Decision to intersect project and body candidates within SQLite FTS, narrow candidates using required wildcard strings, and share preparation of file-list paths and hidden settings within each synchronous processing batch. Records index v2 rebuilding, source verification, per-file boundary checks, and the reasons for deferring a database replacement and Redis adoption."
+description: "Decision to intersect project and body candidates within SQLite FTS, narrow candidates using required wildcard strings, and share preparation of file-list paths and hidden settings within each synchronous processing batch while retaining source verification and per-file boundaries. ADR 0260 extends this with bounded read trials."
 created: "2026-10-24"
-updated: "2026-10-24"
+updated: "2026-12-17"
+extendedBy:
+  - "0260-bounded-search-reads.md"
 status: accepted
 ---
 
@@ -28,4 +30,4 @@ Retain source comparison, dirty-file supplementation, and the scanner path durin
 
 ## Decision notes
 
-Improves query execution order and candidate selection while retaining the existing incremental catalog and FTS search structure.
+Improves query execution order and candidate selection while retaining the existing incremental catalog and FTS search structure. [ADR 0260](0260-bounded-search-reads.md) extends preparation and source reading while preserving candidate semantics.

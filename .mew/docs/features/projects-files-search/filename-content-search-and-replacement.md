@@ -4,11 +4,11 @@ parent: "mew-projects"
 title: "Filename and Content Search and Replacement"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-10"
+updated: "2026-12-17"
 status_hash: "79a1e8766564a2bf356422b60d751638dcc7b3a1ae78f96ce4deb3c240d57085"
 files: ["src/components/FileTree.tsx", "src/components/explorer-search-preview.tsx", "src/utils/explorer-search.ts", "src/components/SearchPanel.tsx", "server/fileNameSearch.ts", "server/search.ts", "server/search-pattern.ts", "server/searchCatalog.ts"]
 commits: []
-description: "Explorer search with a borderless 36px header, keyboard-aware focus on desktop and touch devices, literal filename and path matching, wildcards and RE2 regular expressions, Documents/Files scopes, hierarchical results, previews, and replacement limits. Covers ranked-match-only visibility and access checks for filename search, FTS v2 project-scoped queries, candidate extraction, Unicode supplementation, source verification, instrumentation, and removed RAG functionality."
+description: "Explorer search with a borderless 36px header, keyboard-aware focus on desktop and touch devices, literal filename and path matching, wildcards and RE2 regular expressions, Documents/Files scopes, hierarchical results, previews, and replacement limits. Covers ranked-match-only visibility and access checks for filename search, FTS v2 project-scoped queries, candidate extraction, Unicode supplementation, source verification, bounded read trials, opt-in workload counters and timings, and removed RAG functionality."
 상위파일:
   - "MOC.md"
   - "_projects-files-search.md"
@@ -77,6 +77,14 @@ from source text, with the scanner used during rebuilding. Apply the existing li
 candidates after applying permissions and search scope. Reorder selected candidates into catalog
 order, retaining the scanner's file and match limits and source verification. Follow [decision 0058](../../decisions/0058-search-query-and-catalog-batches.md) for the rationale.
 
+### Bounded read trials
+
+[ADR 0260](../../decisions/0260-bounded-search-reads.md) keeps both [trial settings](../../../../docs/configuration/environment.md#server-settings) off by default. Either can be used independently.
+
+- `MEW_SEARCH_PARALLEL_READS=1` applies only to progressive fallback scans. It can start three reads ahead of the current file. A file larger than 256 KiB at the size check waits for its turn. The scanner skips failed reads and files containing NUL, keeps the existing limits and emits in catalog order. Cancellation stops scheduling and discards outstanding results. Reads already submitted can finish. Indexed verification and JSON searches retain their existing read order.
+- The trial starts from the authorized list. A policy revision invalidates the unrestricted shortcut. Each path is resolved again before dispatch and checked against the canonical project root to reject replacement symlinks. Access is checked again after reading and before sending buffered SSE results.
+- `MEW_SEARCH_PARALLEL_INDEX=1` prepares groups of up to four files, reuses a metadata statement within the 128-entry write batch and checks the source boundary again after stat. The writer applies changes in order and discards work from obsolete generations. The index becomes available after rebuilding. Edits and removals arriving during that build wait behind it. An older job cannot clear a newer edit's dirty marker.
+
 ### Performance instrumentation
 
 When `MEW_PERF_LOG=1`, `search.scope` records catalog lookup and scope and permission filtering time for the current account, `search-index.query`
@@ -84,6 +92,12 @@ records FTS candidate query time, and `search.scan` records source reading and m
 of selected paths, `allowedFiles` means the total number of paths that passed scope and permission checks, and `indexed` indicates whether
 FTS candidates were used. `files` may contain the path count before applying the scanner's 4,000 file limit. Do not include
 search terms, file paths, accounts, or content in log fields. Browser transfer and rendering time are not included.
+
+[Workload profiling](../../../../docs/configuration/environment.md#server-settings) runs independently of `MEW_PERF_LOG`. Use differences between snapshots from the same process to measure frequency. The totals reset on process exit.
+
+- `requests` counts nonempty JSON and SSE content searches within the length limit. `cancellations` counts SSE requests that closed before completion. A request can cover multiple projects or stop before scanning.
+- `indexed.scans` and `fallback.scans` count scopes with authorized files after pattern compilation. An indexed scope can return zero candidates. `reads` counts source read attempts after path resolution. Durations separate path resolution, reading and decoding, matching including previews, and cooperative yields.
+- `index` counts committed file additions, updates and removals. Rechecking unchanged metadata adds no changes. Timings cover file metadata checks (`statMs`), SQLite metadata lookups (`lookupMs`), successful content reads, FTS candidate queries, write batches including prefix deletions, and time waiting for incremental jobs to start. Waits and concurrent file operations overlap. Summed durations can exceed elapsed time. Database initialization outside timed operations is excluded.
 
 ### Filename search cost
 
