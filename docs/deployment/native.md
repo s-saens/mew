@@ -3,7 +3,7 @@ updated: "2026-12-01"
 title: "Native server deployment"
 description: "Covers installing the s-saens/mew source server, changing the remote URL of older clones, the CLI path before publication, dedicated-user, HTTPS, and systemd operations, and Mewlink registration and locally authenticated P2P access through the hamburger menu. Explains preserved update terminals, managed agent update paths, backups, recovery from missing node-pty native modules, and support limitations for subpath and app container deployments; includes managed browser dependency preparation, required agent build verification, and user-owned server lifecycle operations."
 상위파일:
-  - "../../.mew/docs/MOC.md"
+  - "../../.mew/docs/_docs.md"
   - "_deployment.md"
 ---
 [Installation and execution](../guides/getting-started-ko.md)
@@ -82,7 +82,7 @@ The development server `npm run dev` (4999) exposes HMR and source maps, so do n
 
 ## 3. Keep running after reboot (systemd)
 
-`./mew start` is a simple personal-use option that launches the process with `nohup` and does not start automatically after reboot. Use only one process manager on the server. If you use systemd as shown below, do not mix it with `./mew start|stop|restart|update`; start, stop, and restart only with `systemctl`.
+`./mew start` launches the server in a separate OS session. The server keeps running after the calling terminal closes, including after a command button runs `./mew restart`. This personal setup does not start automatically after reboot. Use only one process manager on the server. If you use systemd as shown below, do not mix it with `./mew start|stop|restart|update`; start, stop, and restart only with `systemctl`.
 
 First stop the process launched by `./mew setup`, then create a unit using the actual user, paths, and Node path. Check Node's absolute path with `command -v node`.
 
@@ -109,7 +109,7 @@ WantedBy=multi-user.target
 ```
 
 ```bash
-# mew 사용자에서: setup이 띄운 nohup 프로세스를 먼저 정리
+# As the mew user, stop the background process started by setup.
 cd ~/apps/mew && ./mew stop
 exit
 

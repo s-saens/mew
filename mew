@@ -240,9 +240,9 @@ start_server() {
     start_termux_postgres
   fi
   mkdir -p "$STATE_DIR"
-  nohup "${MEW_NODE:-node}" server/serve.ts >>"$LOG" 2>&1 &
-  echo $! >"$PIDFILE"
-  disown || true
+  pid=$("${MEW_NODE:-node}" tools/detached-server.mjs 2>>"$LOG") ||
+    die "failed to launch — see $LOG"
+  echo "$pid" >"$PIDFILE"
   if is_termux; then
     wait_for_termux_http "$(cat "$PIDFILE")"
     return

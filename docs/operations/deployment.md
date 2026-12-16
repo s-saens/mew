@@ -25,8 +25,7 @@ as the code, are authoritative for actual installation, systemd, and Compose com
 
 - Record the current commit, state, and backup completion time, and perform fast-forward updates only with a clean working tree.
 - For personal `./mew start` installations, **Update Mew** in the header checks ahead/behind status against `origin/main` and runs the same CLI update in a hidden tmux session. On success, the page automatically refreshes after the new server responds. Branch divergence and working-tree conflicts remain `--ff-only` failures; no automatic merge, stash, or reset is performed.
-- After installing new dependencies, complete tests and the build, then restart the supervisor once. Do not run a `nohup` process launched by the
-  personal `mew` CLI and systemd at the same time.
+- After installing new dependencies, complete tests and the build, then restart the supervisor once. Use a single process manager. Stop the personal `./mew` background process before switching to systemd.
 - Check login, password changes, autosave, and collaboration WebSockets on the public domain. Test manager/owner terminals only with
   restricted test accounts.
 - Following the [search policy](search-discovery.md), check `noindex` on host HTML and files and the text robots response. Check indexing of public product introductions separately on the relevant site.

@@ -4,11 +4,11 @@ parent: "mew-agents"
 title: "Project command button"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-01"
+updated: "2026-12-15"
 status_hash: "11b4825abce468fc30154b3c9ff1e214231099d5c6effbd50778959e7f752969"
 files: ["src/components/CommandButtonMenu.tsx", "src/components/CommandButtonResultPopup.tsx", "src/components/SessionTerminalPopup.tsx", "server/cmdButtons.ts", "server/command-button-results.ts"]
 commits: []
-description: "Project command menu, root-isolated hc runs, live terminals and saved execution history, stop behavior, found servers and APKs, delivery actions, recovery, and shortcuts."
+description: "Project command menu, root-isolated hc runs, source launcher restarts across terminal exit, live terminals and saved execution history, stop behavior, found servers and APKs, delivery actions, recovery, shortcuts, and the repository All and Mewlink Deploy command paths."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -39,6 +39,8 @@ description: "Project command menu, root-isolated hc runs, live terminals and sa
 - The list uses the same shared `ActionMenuSurface` header style as the hamburger and project menus. Width, font, row height, spacing, and focus indicators follow the [shared UI contract](../../development/ui-overlays.md#dropdowns-and-selection-components).
 - Restore previously saved file explorer command tabs as the file explorer.
 
+The repository’s `All` and `Mewlink Deploy` commands use the sibling `../mew-link` checkout. After deployment, `All` resumes in the IDE directory. See the [deployment prerequisites](../../operations/remote-central.md#location-and-deployment-configuration).
+
 ### Boundaries and limitations
 
 - Subprojects registered in the list can also use ▶ on their sidebar rows. If a project is not listed, open it first.
@@ -54,6 +56,7 @@ description: "Project command menu, root-isolated hc runs, live terminals and sa
 ## Implementation details
 
 - The top bar, project sidebar, and subproject rows use the same `CommandButtonMenu`. Keep the sidebar menu's `workspacePath` as the target for requests, responses, and polling, independently of switching the account's active root. The dropdown provides project results/publishing and Build/Deploy entry points as well as command registration, editing, execution, stopping, and a dedicated terminal popup. Keep the dialogs mounted outside the dropdown so closing it cannot discard an open dialog or its background completion watcher.
+- The source checkout's `./mew restart` temporarily disconnects the browser while the hc job continues. The [personal launcher](../../../../docs/deployment/native.md) uses `tools/detached-server.mjs` to start the replacement server in its own OS session with no terminal input. The launcher records the server PID and appends both output streams to the existing log. Closing the command PTY cannot send a terminal hangup to the replacement server.
 - The PTY runner saves text and exit status under the server data directory before hc removes the session. The popup shows up to ten recent completed, failed, or interrupted runs per command identity, with a bounded 512 Ki-character preview and optional full gzip download. Result, archive, and stop requests share the project path and terminal permissions. Existing `oneShot` fields remain compatible with earlier configurations. [ADR 0235](../../decisions/0235-herdr-core-and-command-history.md).
 - Fetch command metadata while the menu is open and poll every 3 seconds. Initial loading and recoverable polling failures show only the shared three-dot loading indicator. Keep the last verified rows visible during recovery, and disable running, stopping, adding, editing, and reordering until metadata is healthy. Serialize metadata reads so a slow request can finish without a later poll superseding it.
 - Derive web links only from bounded recent output of that command's own session; do not scan host listeners or expose a generic proxy. Discard credentials and sensitive URL components. Keep capture failures isolated from command status. Session existence and old output are not evidence of an active server. The [app preview contract](../../development/app-preview.md) defines session and navigation restrictions, including Mew's reserved ports.
@@ -68,6 +71,7 @@ description: "Project command menu, root-isolated hc runs, live terminals and sa
 - `server/command-button-recovery-ui.test.ts` checks quiet initial loading and polling recovery, retained cached rows with disabled actions, eleven retries after the initial failure, stopped polling and explicit recovery after exhaustion or permission failure, preserved command execution errors without replay, and a slow successful request that is not superseded by polling.
 
 - `server/cmd-button-workspace.test.ts` and `server/cmd-button-workspace-ui.test.ts` test target-specific command requests that do not change the current project, along with server permission and execution boundaries. Per-folder session identifiers for root commands are tested in `server/cmd-button-workspace.test.ts`. Results and legacy session limitations follow the [project sidebar work record](../../work/desktop-project-sidebar.md).
+- 2026-12-15: An isolated Node probe received SIGHUP after command PTY exit under the old `nohup` startup. The detached probe survived. `server/detached-server.test.ts` checks survival, PID and log routing. All eight focused launcher, update and command result tests passed locally. The live server was left running without a restart, build or deployment.
 - `server/command-button-results.test.ts` covers hc cleanup, successful and failed results, interruption, scope, archive lookup by run, output bounds, and start failures.
 - `server/header-menu-switch-ui.test.ts` tests single-press switching between project, command, and hamburger menus, closing the existing menu, focus, Esc/Back, and blocking ordinary outside clicks on desktop and mobile with light and dark solid and gradient backgrounds.
 - `src/utils/command-menu-keyboard.test.ts` tests blocking Ctrl+E default behavior and propagation, excluding repeats, modifiers, and IME input, remote input priority, arrow-key cycling, and skipping disabled buttons in a DOM environment.
