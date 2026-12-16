@@ -425,6 +425,15 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
     if (activeDrawable) setCanvasIds(ids => ids.includes(activeItem.id) ? ids : [...ids, activeItem.id])
   }, [activeDrawable, activeItem?.id])
 
+  const videoSpeed = activeItem?.kind === 'video' ? (activeItem.settings as VideoPrepSettings).speed : 1
+  useEffect(() => {
+    const video = mediaElRef.current
+    if (video instanceof HTMLVideoElement) {
+      video.preservesPitch = false
+      video.playbackRate = videoSpeed
+    }
+  }, [activeItem?.id, videoSpeed])
+
   // Reset playback state when switching items
   useEffect(() => {
     setShowCompressed(false)
@@ -542,11 +551,12 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
         const prev = entry.settings as VideoPrepSettings
         const next = s.preset !== 'custom'
           ? createVideoPresetSettings(s.preset, probe?.width ?? 0, probe?.height ?? 0, probe?.duration ?? 0, {
+              speed: s.speed,
               mute: s.mute,
               trimStart: prev.trimStart,
               trimEnd: prev.trimEnd,
             })
-          : { ...prev, preset: 'custom' as const, scalePercent: s.scalePercent, quality: s.quality, fps: s.fps, mute: s.mute }
+          : { ...prev, preset: 'custom' as const, scalePercent: s.scalePercent, quality: s.quality, fps: s.fps, speed: s.speed, mute: s.mute }
         return { ...entry, settings: next }
       }
       const s = sourceSettings as AudioPrepSettings
@@ -660,10 +670,14 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
           report(1)
         } else if (item.kind === 'video') {
           const probe = item.probe ?? await probeMediaFile(item.file)
-          const processed = await processAgentVideo(item.file, probe, item.settings as VideoPrepSettings, {
+          const settings = item.settings as VideoPrepSettings
+          const processed = await processAgentVideo(item.file, probe, settings, {
             onProgress: report,
             signal: controller.signal,
           })
+          if (settings.speed !== 1 && processed.keptOriginal) {
+            throw new Error(uiText('동영상 속도를 변경할 수 없습니다. 1×로 다시 시도하세요.'))
+          }
           resultsByOrder.set(item.order, processed.file)
         } else {
           const processed = await processAgentAudio(item.file, item.settings as AudioPrepSettings, {
@@ -721,7 +735,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
     if (item.kind === 'video') {
       const probe = item.probe ?? { width: 0, height: 0, duration: 0, decodable: false }
       const s = item.settings as VideoPrepSettings
-      const exact = s.preset === 'original' && !isTrimModified(s.trimStart, s.trimEnd, probe.duration) && !s.mute
+      const exact = s.preset === 'original' && !isTrimModified(s.trimStart, s.trimEnd, probe.duration) && !s.mute && s.speed === 1
       return { bytes: estimateVideoOutputBytes(item.file.size, probe, s), exact }
     }
     const probe = item.probe ?? { duration: 0, decodable: false }
@@ -1141,6 +1155,27 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
                     </span>
                   </label>
                 </div>
+
+                {activeProbe.duration > 0 && (
+                  <div role="group" aria-label={uiText('재생 속도')} className="flex flex-wrap items-center gap-1 text-[11px]">
+                    <span className="mr-1 text-ink-secondary">{uiText('재생 속도')}</span>
+                    {[0.5, 1, 1.25, 1.5, 2, 3, 4].map(speed => (
+                      <button
+                        key={speed}
+                        type="button"
+                        disabled={processing}
+                        aria-pressed={s.speed === speed}
+                        onClick={() => updateActiveSettings(item => ({ ...item.settings, speed }))}
+                        className={`rounded border px-1.5 py-0.5 tabular-nums transition-colors ${s.speed === speed
+                          ? 'border-accent bg-accent text-ink-on-accent hover:bg-accent-strong'
+                          : 'border-edge-strong bg-surface-raised text-ink-secondary hover:bg-surface-hover hover:text-ink'}`}
+                      >
+                        {speed}×
+                      </button>
+                    ))}
+                    <span className="ml-auto tabular-nums text-ink-secondary">{formatMediaDuration((s.trimEnd - s.trimStart) / s.speed)}</span>
+                  </div>
+                )}
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                   <div className="flex items-center gap-1">

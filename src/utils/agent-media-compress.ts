@@ -16,6 +16,7 @@ export interface VideoPrepSettings {
   scalePercent: number
   quality: number
   fps: number
+  speed: number
   mute: boolean
   trimStart: number
   trimEnd: number
@@ -185,12 +186,13 @@ export function createVideoPresetSettings(
   width: number,
   height: number,
   duration: number,
-  previous?: Partial<Pick<VideoPrepSettings, 'mute' | 'trimStart' | 'trimEnd'>>,
+  previous?: Partial<Pick<VideoPrepSettings, 'speed' | 'mute' | 'trimStart' | 'trimEnd'>>,
 ): VideoPrepSettings {
   const { trimStart, trimEnd } = clampTrimRange(previous?.trimStart ?? 0, previous?.trimEnd ?? duration, duration)
+  const speed = previous?.speed ?? 1
   const mute = previous?.mute ?? false
   if (preset === 'original') {
-    return { preset: 'original', scalePercent: 100, quality: 100, fps: 30, mute, trimStart, trimEnd }
+    return { preset: 'original', scalePercent: 100, quality: 100, fps: 30, speed, mute, trimStart, trimEnd }
   }
   const cfg = VIDEO_PRESET_CONFIG[preset]
   return {
@@ -198,6 +200,7 @@ export function createVideoPresetSettings(
     scalePercent: defaultVideoScalePercent(width, height, preset),
     quality: cfg.quality,
     fps: cfg.fps,
+    speed,
     mute,
     trimStart,
     trimEnd,
@@ -250,13 +253,13 @@ export function estimateVideoOutputBytes(
 ): number {
   const trimmed = isTrimModified(settings.trimStart, settings.trimEnd, probe.duration)
   if (!probe.decodable || probe.duration <= 0) return fileSize
-  if (settings.preset === 'original' && !trimmed && !settings.mute) return fileSize
-  const span = Math.max(0.1, settings.trimEnd - settings.trimStart)
+  if (settings.preset === 'original' && !trimmed && !settings.mute && settings.speed === 1) return fileSize
+  const span = (settings.trimEnd - settings.trimStart) / settings.speed
   const dims = scaledDimensions(probe.width, probe.height, settings.scalePercent, true)
   const vBps = videoBitrateForSettings(dims.width || 640, dims.height || 360, settings.fps, settings.quality)
   const aBps = settings.mute ? 0 : (settings.quality >= 75 ? 48_000 : 24_000)
   const estimated = Math.round(((vBps + aBps) / 8) * span * 1.05)
-  if (!trimmed && !settings.mute) return Math.min(fileSize, estimated)
+  if (!trimmed && !settings.mute && settings.speed === 1) return Math.min(fileSize, estimated)
   return Math.max(1024, estimated)
 }
 
@@ -664,15 +667,17 @@ async function resampleMonoSegment(
   trimStart: number,
   trimEnd: number,
   targetSampleRate: number,
+  speed = 1,
 ): Promise<Float32Array> {
   const duration = buffer.duration
   const { trimStart: start, trimEnd: end } = clampTrimRange(trimStart, trimEnd, duration)
   const span = Math.max(0.05, end - start)
-  const targetLength = Math.max(1, Math.round(span * targetSampleRate))
+  const targetLength = Math.max(1, Math.round(span * targetSampleRate / speed))
   if (typeof OfflineAudioContext === 'function') {
     const offline = new OfflineAudioContext(1, targetLength, targetSampleRate)
     const src = offline.createBufferSource()
     src.buffer = buffer
+    src.playbackRate.value = speed
     src.connect(offline.destination)
     src.start(0, start, span)
     const rendered = await offline.startRendering()
@@ -701,10 +706,11 @@ async function encodeOpusFromAudioBuffer(
   bitrate: number,
   signal?: AbortSignal,
   onProgress?: (ratio: number) => void,
+  speed = 1,
 ): Promise<{ blocks: WebmBlock[]; durationMs: number } | null> {
   if (!(await isOpusAudioEncoderSupported())) return null
   const sampleRate = 48000
-  const samples = await resampleMonoSegment(buffer, trimStart, trimEnd, sampleRate)
+  const samples = await resampleMonoSegment(buffer, trimStart, trimEnd, sampleRate, speed)
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
 
   const blocks: WebmBlock[] = []
@@ -889,6 +895,8 @@ async function encodeVideoWithWebCodecs(
 ): Promise<File | null> {
   const dims = scaledDimensions(probe.width, probe.height, clampPercent(settings.scalePercent, VIDEO_SCALE_MIN, 100), true)
   if (dims.width < 2 || dims.height < 2) return null
+  // Use real-time capture when the audio exceeds the offline decoding budget.
+  if (settings.speed !== 1 && !settings.mute && file.size > MAX_WAVEFORM_DECODE_BYTES) return null
   const fps = Math.max(1, Math.min(30, Math.round(settings.fps)))
   const effectiveQuality = settings.preset === 'original' ? 90 : settings.quality
   const bitrate = videoBitrateForSettings(dims.width, dims.height, fps, effectiveQuality)
@@ -896,7 +904,7 @@ async function encodeVideoWithWebCodecs(
   if (!codec) return null
 
   const { trimStart, trimEnd } = clampTrimRange(settings.trimStart, settings.trimEnd, probe.duration)
-  const span = Math.max(0.1, trimEnd - trimStart)
+  const span = (trimEnd - trimStart) / settings.speed
   const frameStep = 1 / fps
   const totalFrames = Math.max(1, Math.floor(span * fps))
 
@@ -951,7 +959,7 @@ async function encodeVideoWithWebCodecs(
     for (let i = 0; i < totalFrames; i++) {
       if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
       if (encodeError) throw encodeError
-      const timeSec = Math.min(maxSeekTime, trimStart + i * frameStep)
+      const timeSec = Math.min(maxSeekTime, trimStart + i * frameStep * settings.speed)
       await seekVideoElement(video, timeSec)
       ctx.drawImage(video, 0, 0, dims.width, dims.height)
       const frame = new VideoFrame(canvas, {
@@ -978,13 +986,15 @@ async function encodeVideoWithWebCodecs(
       const audioBuf = await decodeAudioBufferFromFile(file)
       if (audioBuf && audioBuf.duration > 0) {
         const audioBitrate = effectiveQuality >= 75 ? 48_000 : 24_000
-        const encodedAudio = await encodeOpusFromAudioBuffer(audioBuf, trimStart, trimEnd, audioBitrate, signal).catch(err => {
+        const encodedAudio = await encodeOpusFromAudioBuffer(audioBuf, trimStart, trimEnd, audioBitrate, signal, undefined, settings.speed).catch(err => {
           if (err instanceof DOMException && err.name === 'AbortError') throw err
           return null
         })
         if (encodedAudio && encodedAudio.blocks.length > 0) {
           blocks.push(...encodedAudio.blocks)
           hasAudio = true
+        } else if (settings.speed !== 1) {
+          return null
         }
       }
     }
@@ -1095,6 +1105,8 @@ async function encodeVideoWithMediaRecorder(
     const onAbort = () => stopAll()
     signal?.addEventListener('abort', onAbort, { once: true })
 
+    video.preservesPitch = false
+    video.playbackRate = settings.speed
     recorder.start(200)
     await video.play()
     const tick = () => {
@@ -1139,7 +1151,7 @@ export async function processAgentVideo(
     onProgress?.(1)
     return { file, width: probe.width, height: probe.height, duration: probe.duration, keptOriginal: true }
   }
-  if (settings.preset === 'original' && !trimmed && !settings.mute) {
+  if (settings.preset === 'original' && !trimmed && !settings.mute && settings.speed === 1) {
     onProgress?.(1)
     return { file, width: probe.width, height: probe.height, duration: probe.duration, keptOriginal: true }
   }
@@ -1159,8 +1171,8 @@ export async function processAgentVideo(
   if (!encoded) {
     return { file, width: probe.width, height: probe.height, duration: probe.duration, keptOriginal: true }
   }
-  if (!trimmed && !settings.mute && encoded.size >= file.size) {
+  if (!trimmed && !settings.mute && settings.speed === 1 && encoded.size >= file.size) {
     return { file, width: probe.width, height: probe.height, duration: probe.duration, keptOriginal: true, originalWasSmaller: true }
   }
-  return { file: encoded, width: dims.width, height: dims.height, duration: span, keptOriginal: false }
+  return { file: encoded, width: dims.width, height: dims.height, duration: span / settings.speed, keptOriginal: false }
 }

@@ -18,6 +18,21 @@ import {
   scaledDimensions,
 } from './agent-media-compress.ts'
 
+test('video speed persists across presets and scales the trimmed output estimate', () => {
+  const probe = { width: 1280, height: 720, duration: 10, decodable: true }
+  const original = createVideoPresetSettings('original', 1280, 720, 10)
+  assert.equal(original.speed, 1)
+  assert.equal(estimateVideoOutputBytes(2048, probe, original), 2048)
+  assert.ok(estimateVideoOutputBytes(2048, probe, { ...original, speed: 2 }) > 2048)
+
+  const clip = createVideoPresetSettings('optimal', 1280, 720, 10, { speed: 2, trimStart: 2, trimEnd: 8 })
+  const high = createVideoPresetSettings('high', 1280, 720, 10, clip)
+  assert.deepEqual([high.speed, high.trimStart, high.trimEnd], [2, 2, 8])
+  const estimate = (speed: number) => estimateVideoOutputBytes(20_000_000, probe, { ...high, speed })
+  assert.ok(Math.abs(estimate(2) * 2 - estimate(1)) <= 1)
+  assert.ok(Math.abs(estimate(0.5) - estimate(1) * 2) <= 1)
+})
+
 test('prepMediaKind identifies images, videos, and audio and excludes non-media files', () => {
   assert.equal(prepMediaKind({ name: 'photo.png', type: 'image/png' }), 'image')
   assert.equal(prepMediaKind({ name: 'clip.mp4', type: 'video/mp4' }), 'video')
