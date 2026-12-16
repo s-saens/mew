@@ -43,7 +43,7 @@ function Fixture({terminal=false}){
  const swipe=useMobilePanelSwipe((panel,direction)=>navigate(direction));
  const group=terminal?'terminal:restored':'agent:restored',kind=terminal?'terminal':'agent';
  const [layout,setLayout]=React.useState({version:1,groups:[{id:group,kind}],tabs:{[kind+':first']:group,[kind+':second']:group},active:{[group]:'first'},tree:{id:group}});
- const panel=<div ref={swipe} data-workspace-panel={kind} style={{height:'100%',width:'100%'}}><AgentPanel nextTabSignal={next} previousTabSignal={previous} terminalOpen={terminal} agentOpen={!terminal} project="test" workspacePath="/workspace" tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onClose={()=>{}} /></div>;
+ const panel=<div ref={swipe} data-workspace-panel={kind} style={{height:'100%',width:'100%'}}><AgentPanel nextTabSignal={next} previousTabSignal={previous} terminalOpen={terminal} agentOpen={!terminal} project="test" workspacePath="/workspace" tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onOpenGuidanceFile={()=>{}} onClose={()=>{}} /></div>;
  return <><button id="outside" data-sidebar data-workspace-panel="sidebar">Sidebar</button><input id="editor" data-workspace-panel="editor"/><div style={{height:'calc(100% - 40px)',position:'relative',display:'flex'}}>{matchMedia('(min-width:768px)').matches?<DockWorkspace value={layout} onChange={setLayout} foreground={kind} apiRef={null} onEditorDrop={()=>'main'}>{panel}</DockWorkspace>:panel}</div></>;
 }
 let rootView=createRoot(document.getElementById('root'));
@@ -168,6 +168,12 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
       await second.waitFor({ state: 'detached' })
       await page.waitForFunction("document.querySelectorAll('[role=tab]').length===0")
       await page.locator('[data-runtime-id=codex]:visible').waitFor()
+      const toolbar = page.locator('[data-agent-new-toolbar]:visible')
+      await toolbar.waitFor()
+      assert.equal(await toolbar.getByRole('button', { name: '히스토리' }).isDisabled(), true)
+      assert.equal(await toolbar.getByRole('button', { name: '세션 정보 · 계정 · 사용량' }).isDisabled(), true)
+      assert.equal(await toolbar.getByRole('button', { name: '대화 비우기' }).count(), 0)
+      for (const name of ['Skills 관리', 'MCP 관리', '에이전트 기본 지침']) assert.equal(await toolbar.getByRole('button', { name }).isEnabled(), true)
       const emptyBar = page.locator('[data-agent-tab-bar]:visible')
       await emptyBar.focus(); await page.keyboard.press('Meta+Shift+t')
       await second.waitFor()

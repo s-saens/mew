@@ -1362,6 +1362,18 @@ void AgentPathBar
  * 좁은 패널로 그린 것. 고르면 이 탭의 세션이 그 런타임으로 갈아탄다(ADR 0074 — 0062의
  * "탭 안에서 런타임 갈아타기 금지"를 다시 연다). 목록은 열 때 서버에서 한 번 읽는다.
  */
+function NewAgentToolbar({ cwd, workspacePath, onOpenGuidanceFile }: { cwd: string | null; workspacePath: string | null; onOpenGuidanceFile?: (path: string) => void }) {
+  useUiLocale()
+  return <div data-agent-new-toolbar className="relative z-20 flex h-8 shrink-0 items-center justify-between border-b border-edge bg-surface px-3">
+    <button type="button" disabled aria-label={uiText("히스토리")} title={uiText("히스토리")} className="flex h-6 items-center gap-1 rounded px-1.5 text-xs text-ink-secondary disabled:opacity-40"><HistoryGlyph /><span>{uiText("히스토리")}</span></button>
+    <div className="flex items-center gap-1">
+      <button type="button" disabled aria-label={uiText("세션 정보 · 계정 · 사용량")} title={uiText("세션 정보 · 계정 · 사용량")} className="flex h-6 w-6 items-center justify-center rounded text-ink-secondary disabled:opacity-40"><InfoGlyph /></button>
+      {cwd && <AgentHarnessButtons cwd={cwd} />}
+      {onOpenGuidanceFile && <AgentGuidanceButton workspacePath={workspacePath} onOpenFile={onOpenGuidanceFile} />}
+    </div>
+  </div>
+}
+
 function RuntimePicker({ canViewSessions, onSelect }: { canViewSessions: boolean; onSelect: (runtime: string) => void }) {
   useUiLocale()
   const [statuses, setStatuses] = useState<AgentRuntimeStatus[] | null>(cachedAgentRuntimes)
@@ -2239,7 +2251,8 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
           return !terminal ? <AgentRestoringView /> : <div className="px-4 py-3 text-xs text-ink-muted" aria-busy="true">{uiText("불러오는 중…")}</div>
         })()}
         {tabsSynced && picking && terminal && terminalOpen && <TerminalPicker onSelect={(runtime) => addRuntimeTab(runtime, undefined, group)} />}
-        {picking && !terminal && <div className="relative flex min-h-0 flex-1 flex-col overflow-auto">
+        {picking && !terminal && <div className="relative flex min-h-0 flex-1 flex-col">
+          <NewAgentToolbar cwd={workingPath} workspacePath={workspacePath} onOpenGuidanceFile={onOpenGuidanceFile} />
           {openRuntimeError && <PanelNotice>{openRuntimeError}</PanelNotice>}
           {openingRuntime || autoOpening || autoOpenPending ? <AgentRestoringView />
             : <RuntimePicker canViewSessions={allowTerminal} onSelect={(runtime) => addRuntimeTab(runtime, undefined, group)} />}
@@ -2300,6 +2313,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
         })}
       {pickerOpen && (
         <div className="relative flex min-h-0 flex-1 flex-col">
+          {allowAgent && agentOpen && <NewAgentToolbar cwd={workingPath} workspacePath={workspacePath} onOpenGuidanceFile={onOpenGuidanceFile} />}
           {openRuntimeError && <PanelNotice>{openRuntimeError}</PanelNotice>}
           {openingRuntime || autoOpening || autoOpenPending ? <AgentRestoringView />
             : <RuntimePicker canViewSessions={allowTerminal} onSelect={addRuntimeTab} />}
