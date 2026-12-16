@@ -6,7 +6,7 @@ import { build } from 'rolldown'
 import { connectTestBrowser } from './test-browser.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
-test('Agent setup lists and installs runtimes and creates a set using an installed runtime', { timeout: 60_000 }, async () => {
+test('Agent setup lists and installs runtimes and assigns a runtime to a task', { timeout: 60_000 }, async () => {
   const source = `
 import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
@@ -25,7 +25,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentSetupModa
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
     let installed = false, disconnected = false
-    let sets: Record<string, unknown>[] = []
+    let bindings: Record<string, unknown> = {}
     const runtime = () => ({ id: 'claude', label: 'Claude Agent', surface: 'acp', installed, connectorInstalled: installed || disconnected, removal: disconnected ? 'disconnected' : undefined, installing: false, installable: true, uninstallable: true, logoutable: true })
     await page.route('http://localhost:48977/**', route => {
       const pathname = new URL(route.request().url()).pathname
@@ -39,22 +39,17 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentSetupModa
       }
       if (pathname === '/api/agent-runtimes/claude/settings') return route.fulfill({ json: { settings: null } })
       if (pathname === '/api/agent-runtimes/claude/account') return route.fulfill({ status: 500, json: {} })
-      if (pathname === '/api/agent-task-bindings') return route.fulfill({ json: { bindings: {} } })
-      if (pathname === '/api/agent-sets') { if (route.request().method() === 'PUT') sets = route.request().postDataJSON().sets; return route.fulfill({ json: { sets } }) }
+      if (pathname === '/api/agent-task-bindings') { if (route.request().method() === 'PUT') bindings = route.request().postDataJSON().bindings; return route.fulfill({ json: { bindings } }) }
       if (pathname.endsWith('/models')) return route.fulfill({ json: { models: [] } })
       return route.fulfill({ contentType: 'text/html', body: '<!doctype html><div id="root"></div><script src="/app.js"></script>' })
     })
     await page.goto('http://localhost:48977/')
     await page.getByRole('button', { name: '설치', exact: true }).click({ timeout: 3000 })
     await page.getByText('설치됨', { exact: true }).waitFor()
-    await page.getByRole('button', { name: '+ 새 에이전트셋 추가' }).click()
-    const editor = page.getByRole('dialog', { name: '새 에이전트셋' })
-    assert.match(await editor.getByRole('combobox', { name: '에이전트' }).textContent() ?? '', /Claude/)
-    await editor.getByLabel('이름', { exact: true }).fill('My agent')
-    await editor.getByLabel('역할 지침').fill('Help')
-    await editor.getByRole('button', { name: '저장', exact: true }).click()
-    await editor.waitFor({ state: 'hidden' })
-    assert.equal(sets[0].runtime, 'claude')
+    await page.getByRole('combobox', { name: 'Mew 도우미 에이전트', exact: true }).click()
+    await page.getByRole('option', { name: 'Claude Agent', exact: true }).click()
+    await page.getByRole('combobox', { name: 'Mew 도우미 모델 (선택)', exact: true }).waitFor()
+    assert.deepEqual(bindings, { assistant: { runtime: 'claude', modelId: '' } })
     await page.getByRole('button', { name: 'Claude Agent 설정' }).click()
     const settings = page.getByRole('dialog', { name: 'Claude Agent 설정' })
     await settings.getByRole('tab', { name: '관리' }).click()

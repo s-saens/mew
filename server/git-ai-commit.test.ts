@@ -21,7 +21,6 @@ const { createGitAiCommitRouter } = await import('./git-ai-commit-routes.ts')
 const { captureAnalysisChunks, requestedDetails, ANALYSIS_CHUNK_SIZE } = await import('./git-commit-analysis.ts')
 const { packDiffChunks } = await import('./git-commit-packets.ts')
 const { recordChangeIntent } = await import('./git-change-intent.ts')
-const { writeSets } = await import('./agentSets.ts')
 const { setFeature } = await import('./access-policy.ts')
 const { gitConnections } = await import('./git-connections.ts')
 const { agentGuidanceSettings, readAgentGuidance, updateAgentGuidance } = await import('./agent-guidance.ts')
@@ -30,7 +29,7 @@ const { guidanceOptions } = await import('../shared/agent-guidance.ts')
 const owner = 'git-ai@example.test'
 const { upsertUser } = await import('./auth.ts')
 upsertUser(owner, { role: 'owner', hash: '', mustChangePassword: false, createdAt: 1, passwordChangedAt: 0 })
-const preset = { id: crypto.randomUUID(), name: '커밋 작성', runtime: 'codex', modelId: 'selected-model', role: 'Write concise Korean commit messages.' }
+const preset = { runtime: 'codex', modelId: 'selected-model' }
 after(() => fs.rmSync(temp, { recursive: true, force: true }))
 
 async function fixture() {
@@ -68,7 +67,7 @@ test('AI commit plans snapshot the owning account’s language ahead of preset a
   setLanguage('mew')
   let text = await prompt('zh-CN')
   assert.ok(text.includes(guidanceOptions.commitLanguage.zh))
-  assert.match(text, /takes precedence over the language of recent commits, agent preset preferences and later Mew-wide language settings/)
+  assert.match(text, /takes precedence over the language of recent commits and later Mew-wide language settings/)
   assert.match(text, /Preserve the repository’s commit prefixes and message style/)
   setLanguage('agent')
   setLanguage('ko', owner, 'language')
@@ -814,7 +813,6 @@ test('structured ACP startup and model errors preserve the phase and detailed ca
 
 test('HTTP requires Git + agent capabilities and validates workspace and ownership', async () => {
   const { cwd, store } = await fixture()
-  writeSets([preset])
   const app = express(); app.use(express.json())
   app.use((req, _res, next) => { req.auth = { role: 'manager', email: String(req.headers['x-account'] ?? owner), mustChangePassword: false }; next() })
   app.use('/ai', createGitAiCommitRouter(store))
@@ -833,12 +831,12 @@ test('HTTP requires Git + agent capabilities and validates workspace and ownersh
     assert.equal((await fetch(base + '?project=.workspace&workspace=wrong')).status, 400)
     assert.equal((await post(base + query, { id: crypto.randomUUID(), agentSetId: 'missing' })).status, 400)
     const id = crypto.randomUUID()
-    assert.equal((await post(base + query, { id, agentSetId: preset.id })).status, 400)
+    assert.equal((await post(base + query, { id, choice: preset })).status, 400)
     runWithAgentAccount(owner, () => {
       const state = agentGuidanceSettings()
       updateAgentGuidance({ key: 'commitLanguage', value: 'mew', revision: state.revision })
     })
-    assert.equal((await post(base + query, { id, agentSetId: preset.id, files: ['file.txt'], uiLocale: 'ja' })).status, 202)
+    assert.equal((await post(base + query, { id, choice: preset, files: ['file.txt'], uiLocale: 'ja' })).status, 202)
     const input = JSON.parse(fs.readFileSync(path.join(store.directory(owner, cwd, id), 'input.json'), 'utf8')) as { prompt: string }
     assert.ok(input.prompt.includes(guidanceOptions.commitLanguage.ja), 'request locale reaches the AI plan')
     runWithAgentAccount(owner, () => {

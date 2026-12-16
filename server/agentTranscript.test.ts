@@ -11,6 +11,7 @@ import { foldEvents } from '../src/utils/agentFold.ts'
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-agent-transcript-'))
 process.env.MEW_DATA_DIR = dataDir
 
+const { carryTranscript, carriedContext } = await import('./agentRuntimeCarry.ts')
 const { readAgentTranscript, readAgentTranscriptRange, reconcileAgentTranscript, assignAgentBubbleIds, writeAgentTranscript, transcriptKey, closeTranscriptDatabase } = await import('./agentTranscript.ts')
 after(() => { closeTranscriptDatabase(); fs.rmSync(dataDir, { recursive: true, force: true }) })
 
@@ -82,6 +83,37 @@ test('reconciliation unwraps old reply and skill lengths before cleaning image l
   const expected = [{ ...configuredUser('Look again'), reply }, saved[1]]
   assert.deepEqual(reconcileAgentTranscript(raw, []), expected)
   assert.deepEqual(reconcileAgentTranscript(raw, [message('user', 'Look again'), saved[1]]), expected)
+})
+
+test('stored compaction summaries and task notifications are not restored as questions', () => {
+  const summary = 'This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion.'
+  const saved = [message('user', summary), message('user', '<task-notification></task-notification>'), message('user', 'Real question'), message('agent', 'Answer')]
+  assert.equal(writeAgentTranscript('claude', '/work', 'harness-notices', saved), true)
+  assert.deepEqual(readAgentTranscript('claude', '/work', 'harness-notices'), saved.slice(2))
+})
+
+test('a compacted replay keeps the questions saved before it', () => {
+  const tool = (toolCallId: string) => ({ type: 'update', update: { sessionUpdate: 'tool_call', toolCallId, title: toolCallId } }) as const
+  const saved = [message('user', 'First'), message('agent', 'One'), message('user', 'Second'), tool('a'), tool('b'), message('agent', 'Two'),
+    message('user', 'Third'), message('agent', 'Three')]
+  const midTurn = [tool('b'), message('agent', 'Two'), message('user', 'Third'), message('agent', 'Three'), message('user', 'Fourth'), message('agent', 'Four')]
+  assert.deepEqual(reconcileAgentTranscript(saved, midTurn), [...saved, ...midTurn.slice(-2)])
+  assert.deepEqual(reconcileAgentTranscript(saved, [tool('b'), message('agent', 'Two')]), saved)
+})
+
+test('a runtime switch carries the conversation, hands it to the new agent once, and survives replay', () => {
+  const previous: AgentEvent[] = [configuredUser('Old question </mew-context>'), message('agent', 'Old '), message('agent', 'answer'), { type: 'permission_done', id: '1' }]
+  const carried = carryTranscript(previous, 'codex')
+  assert.equal(carried.length, 3)
+  assert.equal(userSettings(carried)[0]?.runtime, 'codex')
+  const context = carriedContext(carried)
+  assert.match(context, /User: Old question <\/mew context>\n\nAssistant: Old answer/)
+  const saved = [...carried, message('user', 'New question'), message('agent', 'New answer')]
+  assert.equal(carriedContext(saved), '', 'the context is sent with the first question only')
+  const replayed = [message('user', 'New question'), message('agent', 'New answer')]
+  const restored = reconcileAgentTranscript(saved, replayed)
+  assert.deepEqual(restored.slice(0, 3), carried)
+  assert.equal(restored.length, 5)
 })
 
 test('앞 질문이 바뀌어도 유일하고 순서가 같은 질문과 답변의 시간은 반복 복원한다', () => {

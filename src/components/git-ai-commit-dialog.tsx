@@ -3,8 +3,8 @@ import { uiText, getUiLocale } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { DialogFrame } from '@mew/ui'
-import { AgentSetPicker } from './AgentSetPicker'
-import { type AgentSet } from '../api/client'
+import { AgentChoiceFields } from './AgentChoiceFields'
+import type { AgentChoice } from '../../shared/agent-choice'
 import { gitAiCommitActive, type GitAiCommitJob } from '../../shared/git-ai-commit'
 import { uuid } from '../utils/uuid'
 
@@ -14,12 +14,11 @@ export function GitAiCommitDialog({ project, files, onFinished, onClose }: {
   onFinished: () => void
   onClose: () => void
 }) {
-  const { fetchWorkspace, fetchGitAiCommit, startGitAiCommit, stopGitAiCommit, approveGitAiCommit, fetchAgentTaskBindings, fetchAgentSets } = useWorkspaceApi()
+  const { fetchWorkspace, fetchGitAiCommit, startGitAiCommit, stopGitAiCommit, approveGitAiCommit, fetchAgentTaskBindings } = useWorkspaceApi()
   useUiLocale()
   const [workspace, setWorkspace] = useState<string | null>(null)
   const [job, setJob] = useState<GitAiCommitJob | null>(null)
-  const [selected, setSelected] = useState<AgentSet | null>(null)
-  const [choosing, setChoosing] = useState(true)
+  const [selected, setSelected] = useState<AgentChoice | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [stopping, setStopping] = useState(false)
@@ -45,12 +44,11 @@ export function GitAiCommitDialog({ project, files, onFinished, onClose }: {
   }, [])
   useEffect(() => {
     let disposed = false
-    void Promise.all([fetchAgentTaskBindings(), fetchAgentSets()]).then(([{ bindings }, { sets }]) => {
-      const set = sets.find(item => item.id === bindings.gitCommit)
-      if (!disposed && set && !selectionTouched.current) { setSelected(set); setChoosing(false) }
+    void fetchAgentTaskBindings().then(({ bindings }) => {
+      if (!disposed && bindings.gitCommit && !selectionTouched.current) setSelected(bindings.gitCommit)
     }).catch(() => {})
     return () => { disposed = true }
-  }, [fetchAgentTaskBindings, fetchAgentSets])
+  }, [fetchAgentTaskBindings])
   useEffect(() => {
     let disposed = false
     setLoading(true)
@@ -59,7 +57,6 @@ export function GitAiCommitDialog({ project, files, onFinished, onClose }: {
       const result = await fetchGitAiCommit(project, info.path)
       if (disposed) return
       setWorkspace(info.path); setJob(result.job)
-      if (result.job) setChoosing(false)
     }).catch(err => { if (!disposed) setError(err instanceof Error ? err.message : String(err)) })
       .finally(() => { if (!disposed) setLoading(false) })
     return () => { disposed = true }
@@ -78,13 +75,13 @@ export function GitAiCommitDialog({ project, files, onFinished, onClose }: {
     timer = setTimeout(poll, 500)
     return () => { disposed = true; clearTimeout(timer) }
   }, [active, project, workspace, fetchGitAiCommit])
-  const choose = (set: AgentSet) => { selectionTouched.current = true; setSelected(set); setChoosing(false); retryId.current = null }
+  const choose = (next: AgentChoice | null) => { selectionTouched.current = true; setSelected(next); retryId.current = null }
   const generate = async () => {
     if (!workspace || !selected || busy || active) return
     setBusy(true); setStopping(false); setError(null)
     retryId.current ??= uuid()
     try {
-      const result = await startGitAiCommit(project, workspace, retryId.current, selected.id, files)
+      const result = await startGitAiCommit(project, workspace, retryId.current, selected, files)
       if (alive.current) { setJob(result.job); retryId.current = null }
     } catch (err) { if (alive.current) setError(err instanceof Error ? err.message : String(err)) }
     finally { if (alive.current) setBusy(false) }
@@ -116,7 +113,7 @@ export function GitAiCommitDialog({ project, files, onFinished, onClose }: {
           {loading ? <p role="status" className="text-sm text-ink-secondary">{uiText("커밋 작업을 확인하는 중…")}</p> : <>
             {error && <div role="alert" className="space-y-2 text-xs text-danger"><p className="whitespace-pre-wrap break-words">{error}</p>{!workspace && <button type="button" onClick={() => setReload(value => value + 1)} className="rounded border border-edge-strong px-3 py-2 text-ink">{uiText("다시 시도")}</button>}</div>}
             {job && <section className="space-y-2" aria-label={uiText("커밋 작업")}>
-              <div role="status" className="text-sm font-medium">{job.agentSetName} · {active ? stopping ? uiText("중단 중…") : job.state === 'committing' ? uiText("커밋 중…") : uiText("변경사항 분석 중…") : job.state === 'review' ? uiText("분석 완료 · 커밋할 작업 선택") : job.state === 'completed' ? uiText("자동 커밋 완료") : job.state === 'cancelled' ? uiText("작업 중단됨") : uiText("자동 커밋 실패")}</div>
+              <div role="status" className="text-sm font-medium">{job.agentName} · {active ? stopping ? uiText("중단 중…") : job.state === 'committing' ? uiText("커밋 중…") : uiText("변경사항 분석 중…") : job.state === 'review' ? uiText("분석 완료 · 커밋할 작업 선택") : job.state === 'completed' ? uiText("자동 커밋 완료") : job.state === 'cancelled' ? uiText("작업 중단됨") : uiText("자동 커밋 실패")}</div>
               <p className="text-xs text-ink-secondary">{uiText("{time} 기준 변경사항", { time: new Date(job.startedAt).toLocaleString(getUiLocale()) })}</p>
 
               {job.error && <p role="alert" className="whitespace-pre-wrap break-words text-xs text-danger">{job.error}</p>}
@@ -140,12 +137,12 @@ export function GitAiCommitDialog({ project, files, onFinished, onClose }: {
               {job.output && <details className="text-xs text-ink-secondary"><summary className="cursor-pointer py-2">{uiText("진행 로그")}</summary><pre className="max-h-48 select-text overflow-auto whitespace-pre-wrap break-words rounded bg-surface p-3 font-mono text-xs">{job.output}</pre></details>}
               {active && <p className="text-xs text-ink-secondary">{uiText("창을 닫아도 커밋 작업은 계속됩니다. AI 자동 커밋을 다시 열면 확인할 수 있습니다.")}</p>}
             </section>}
-            {!active && !busy && job?.state !== 'review' && (choosing ? <section aria-label={uiText("에이전트셋 선택")}><h3 className="mb-3 text-xs font-medium text-ink-secondary">{uiText("에이전트셋 선택")}</h3><AgentSetPicker onSelect={choose} onCreated={choose} /></section> : <div className="flex items-center justify-between gap-3 text-xs"><span className="min-w-0 truncate text-ink-secondary">{selected?.name ?? uiText("다음 작업의 에이전트셋을 선택하세요")}</span><button type="button" onClick={() => { selectionTouched.current = true; setChoosing(true) }} className="shrink-0 rounded border border-edge-strong px-3 py-2 hover:bg-surface-hover">{uiText("에이전트셋 선택")}</button></div>)}
+            {!active && !busy && job?.state !== 'review' && <AgentChoiceFields label={uiText("AI 커밋")} value={selected} onChange={choose} />}
           </>}
         </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-edge p-3">
           {active ? <button type="button" disabled={stopping} onClick={() => void stop()} className="rounded border border-edge-strong px-4 py-2 text-xs hover:bg-surface-hover disabled:opacity-40">{uiText("작업 중단")}</button> : <>
-            {job?.state === 'review' ? <><button type="button" disabled={busy} onClick={() => { setJob(null); setSelection({ jobId: '', groups: [] }); setChoosing(true) }} className="rounded border border-edge-strong px-4 py-2 text-xs hover:bg-surface-hover disabled:opacity-40">{uiText("다시 분석")}</button><button type="button" disabled={busy || !groups.length} onClick={() => void approve()} className="rounded border border-edge-strong px-4 py-2 text-xs hover:bg-surface-hover disabled:opacity-40">{busy ? uiText("처리 중…") : uiText("선택한 작업 커밋")}</button></> : <button type="button" disabled={loading || busy || !workspace || !selected || choosing || !files.length} onClick={() => void generate()} className="rounded border border-edge-strong px-4 py-2 text-xs hover:bg-surface-hover disabled:opacity-40">{busy ? uiText("처리 중…") : uiText("변경사항 분석")}</button>}
+            {job?.state === 'review' ? <><button type="button" disabled={busy} onClick={() => { setJob(null); setSelection({ jobId: '', groups: [] }) }} className="rounded border border-edge-strong px-4 py-2 text-xs hover:bg-surface-hover disabled:opacity-40">{uiText("다시 분석")}</button><button type="button" disabled={busy || !groups.length} onClick={() => void approve()} className="rounded border border-edge-strong px-4 py-2 text-xs hover:bg-surface-hover disabled:opacity-40">{busy ? uiText("처리 중…") : uiText("선택한 작업 커밋")}</button></> : <button type="button" disabled={loading || busy || !workspace || !selected || !files.length} onClick={() => void generate()} className="rounded border border-edge-strong px-4 py-2 text-xs hover:bg-surface-hover disabled:opacity-40">{busy ? uiText("처리 중…") : uiText("변경사항 분석")}</button>}
           </>}
         </div>
     </DialogFrame>

@@ -21,7 +21,7 @@ export type ModelState = { currentModelId: string; availableModels: ModelInfo[] 
 export type ModeInfo = { id: string; name: string; description?: string | null }
 export type ModeState = { currentModeId: string; availableModes: ModeInfo[] }
 export type ThinkingState = { configId: string; currentValue: string; options: ModeInfo[] }
-export type AgentMessageSettings = { disableMewInstructions?: boolean; model: string; thinking: string; permission: string; modelId?: string; thinkingId?: string; thinkingConfigId?: string; modeId?: string }
+export type AgentMessageSettings = { runtime?: string; disableMewInstructions?: boolean; model: string; thinking: string; permission: string; modelId?: string; thinkingId?: string; thinkingConfigId?: string; modeId?: string }
 
 export type Usage = {
   input: number
@@ -88,10 +88,11 @@ export type SessionUpdate =
     sessionUpdate: 'user_message_chunk' | 'agent_message_chunk' | 'agent_thought_chunk'
     /** 저장 전사를 다시 흘리는 ACP 런타임이 주는 원래 메시지 경계. */
     messageId?: string
-    content: { type: string; text?: string }
+    content: { type: string; text?: string; data?: string; mimeType?: string }
   }
   | { sessionUpdate: 'tool_call'; toolCallId: string; title: string; status?: string; kind?: string; display?: ToolDisplayMeta }
   | { sessionUpdate: 'tool_call_update'; toolCallId: string; title?: string | null; status?: string | null; kind?: string | null; display?: ToolDisplayMeta }
+  | { sessionUpdate: 'usage_update'; used: number; size: number }
   | { sessionUpdate: 'plan'; entries?: PlanEntry[] }
   // 그리지 않는 나머지(available_commands_update·current_mode_update 등)는 아래 분기에서 그냥 흘려보낸다
   | { sessionUpdate: 'available_commands_update' | 'current_mode_update' }
@@ -139,7 +140,7 @@ export type ToolEntry = {
 
 export type InnerItem =
   | { key: string; kind: 'deferred_work'; start: number; end: number }
-  | { key: string; kind: 'agent' | 'thought'; text: string; messageId?: string }
+  | { key: string; kind: 'agent' | 'thought'; text: string; imageSrc?: string; messageId?: string }
   | { key: string; kind: 'tool_group'; tools: ToolEntry[] }
   | { key: string; kind: 'permission'; id: string; title: string; options: PermissionOption[]; answered: boolean }
   | { key: string; kind: 'error'; text: string }
@@ -192,12 +193,13 @@ export type EventFold = {
   locale: ReturnType<typeof getUiLocale>
   baseIndex: number
   hasError: boolean
+  contextUsage: { used: number; size: number } | null
   lastAccessError: Extract<AgentEvent, { type: 'error' }> | null
 }
 
 export function createEventFold(locale = getUiLocale(), baseIndex = 0): EventFold {
   return { items: [], toolIndex: new Map(), permissionIndex: new Map(), turnIdx: -1,
-    length: 0, locale, baseIndex, hasError: false, lastAccessError: null }
+    length: 0, locale, baseIndex, hasError: false, contextUsage: null, lastAccessError: null }
 }
 
 /** Append a frame without replaying old events or mutating an earlier render's items. */
@@ -206,6 +208,7 @@ export function appendEventFold(previous: EventFold, events: AgentEvent[]): Even
   let toolIndex = previous.toolIndex
   let permissionIndex = previous.permissionIndex
   let turnIdx = previous.turnIdx
+  let contextUsage = previous.contextUsage
   let hasError = previous.hasError
   let lastAccessError = previous.lastAccessError
   const { locale, baseIndex } = previous
@@ -366,6 +369,11 @@ export function appendEventFold(previous: EventFold, events: AgentEvent[]): Even
     }
     if (event.type !== 'update') continue
     const update = event.update
+    if (update.sessionUpdate === 'usage_update') {
+      const { used, size } = update
+      if (Number.isSafeInteger(used) && used >= 0 && Number.isSafeInteger(size) && size > 0) contextUsage = { used, size }
+      continue
+    }
     if (update.sessionUpdate === 'user_message_chunk') {
       const rawText = update.content?.type === 'text' ? (update.content.text ?? '') : `[${update.content?.type}]`
       const restored = restoreUserPrompt(rawText)
@@ -403,18 +411,23 @@ export function appendEventFold(previous: EventFold, events: AgentEvent[]): Even
     }
     if (update.sessionUpdate === 'agent_message_chunk' || update.sessionUpdate === 'agent_thought_chunk') {
       const kind = update.sessionUpdate === 'agent_message_chunk' ? 'agent' as const : 'thought' as const
-      const text = update.content?.type === 'text' ? (update.content.text ?? '') : `[${update.content?.type}]`
+      const content = update.content
+      const imageSrc = kind === 'agent' && content?.type === 'image'
+        && /^(image\/(?:png|jpeg|gif|webp))$/.test(content.mimeType ?? '')
+        && typeof content.data === 'string' && /^[A-Za-z0-9+/]*={0,2}$/.test(content.data)
+        ? `data:${content.mimeType};base64,${content.data}` : undefined
+      const text = content?.type === 'text' ? (content.text ?? '') : imageSrc ? '' : `[${content?.type}]`
       const turn = ensureTurn(i)
       if (event.bubbleId) turn.bubbleId ??= event.bubbleId
       const last = turn.children.at(-1)
       // 같은 답변의 청크만 합친다. 히스토리 속 별도 답변을 마지막 답변 버블에 합치지 않는다.
-      const sameMessage = last?.kind === kind
+      const sameMessage = !imageSrc && last?.kind === kind && !last.imageSrc
         && (!update.messageId || update.messageId === last.messageId)
       if (last && last.kind === kind && sameMessage) {
         const child = editChild(turnIdx, turn.children.length - 1)
         if (child.kind === kind) child.text += text
       }
-      else turn.children.push({ key: `m${i}`, kind, text, ...(update.messageId ? { messageId: update.messageId } : {}) })
+      else turn.children.push({ key: `m${i}`, kind, text, ...(imageSrc ? { imageSrc } : {}), ...(update.messageId ? { messageId: update.messageId } : {}) })
       continue
     }
     if (update.sessionUpdate === 'tool_call') {
@@ -459,7 +472,7 @@ export function appendEventFold(previous: EventFold, events: AgentEvent[]): Even
       }
     }
   }
-  return { ...previous, items, toolIndex, permissionIndex, turnIdx, hasError, lastAccessError,
+  return { ...previous, items, toolIndex, permissionIndex, turnIdx, hasError, contextUsage, lastAccessError,
     length: previous.length + events.length }
 }
 

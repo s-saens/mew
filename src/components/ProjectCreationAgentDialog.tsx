@@ -7,7 +7,7 @@ import type { RequestedAgentTab } from '../utils/agentTabs'
 import { AgentPanel } from './AgentPanel'
 import { PanelCloseButton } from './panel-close-button'
 import { projectSettingPrompt } from '../utils/project-setting-prompt'
-import { useAgentTaskSet } from '../hooks/use-agent-task-set'
+import { useAgentTaskChoice } from '../hooks/use-agent-task-choice'
 
 export function ProjectCreationAgentDialog({ projectPath, projectName, setupTitle, cacheAccount, onOpenFile, onClose }: {
   projectPath: string
@@ -19,9 +19,9 @@ export function ProjectCreationAgentDialog({ projectPath, projectName, setupTitl
 }) {
   const { t } = useI18n()
   const titleId = useId()
-  const { loaded, set } = useAgentTaskSet('projectCreation')
+  const { loaded, choice } = useAgentTaskChoice('projectCreation')
   const [tabId] = useState(uuid)
-  const requestedTab = useMemo<RequestedAgentTab>(() => ({ id: tabId, label: projectName, runtime: set?.runtime ?? null, cwd: projectPath, renamed: true, ...(set ? { preset: set } : {}) }), [tabId, projectName, projectPath, set])
+  const requestedTab = useMemo<RequestedAgentTab>(() => ({ id: tabId, label: projectName, runtime: choice?.runtime ?? null, cwd: projectPath, renamed: true, ...(choice ? { preset: choice } : {}) }), [tabId, projectName, projectPath, choice])
   const [startupPrompt] = useState(() => ({
     tabId,
     displayText: setupTitle,

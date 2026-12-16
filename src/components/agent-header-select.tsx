@@ -20,10 +20,10 @@ export function HeaderSelect({
   searchable,
   disabled,
   className,
-  caretEnd = false,
 }: {
   value: string
-  options: { id: string; label: string }[]
+  /** icon: 항목 이름 왼쪽에 그릴 것(런타임 아이콘) */
+  options: { id: string; label: string; icon?: ReactNode }[]
   onPick: (id: string) => void
   onReturnToInput?: () => void
   onSubmit?: () => void
@@ -34,8 +34,6 @@ export function HeaderSelect({
   searchable?: boolean
   disabled?: boolean
   className?: string
-  /** 넓게 채우는 선택기(모델)는 화살표를 버튼 끝에 붙인다. */
-  caretEnd?: boolean
 }) {
   useUiLocale()
   const [open, setOpen] = useState(false)
@@ -172,8 +170,7 @@ export function HeaderSelect({
           open ? 'bg-surface-raised text-ink' : 'bg-surface text-ink-secondary disabled:cursor-default disabled:opacity-70'
         }`}
       >
-        {trigger ?? <span className={caretEnd ? 'min-w-0 flex-1 truncate' : 'truncate'}>{current?.label ?? value}</span>}
-        <span className={caretEnd ? 'ml-auto shrink-0' : 'shrink-0'}><CaretGlyph dir={open ? 'down' : 'up'} /></span>
+        {trigger ?? <span className="min-w-0 flex-1 truncate">{current?.label ?? value}</span>}
       </button>
       {open && createPortal(
         <div
@@ -199,6 +196,7 @@ export function HeaderSelect({
                 onClick={() => pick(option.id)}
                 className={`flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs hover:bg-surface-hover ${index === activeIndex ? 'bg-surface-hover' : ''} ${option.id === value ? 'text-ink' : 'text-ink-secondary'}`}
               >
+                {option.icon && <span className="flex w-4 shrink-0 items-center justify-center" aria-hidden="true">{option.icon}</span>}
                 <span className="min-w-0 flex-1 truncate">{option.label}</span>
                 <span className="flex w-3.5 shrink-0 items-center justify-center">{option.id === value && <CheckGlyph />}</span>
               </button>
@@ -222,17 +220,6 @@ export function HeaderSelect({
         </div>
       , document.body)}
     </div>
-  )
-}
-
-
-function CaretGlyph({ dir }: { dir: 'right' | 'down' | 'up' }) {
-  useUiLocale()
-  const rotate = dir === 'down' ? 'rotate-90' : dir === 'up' ? '-rotate-90' : ''
-  return (
-    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`shrink-0 ${rotate}`}>
-      <path d="m9 5 7 7-7 7" />
-    </svg>
   )
 }
 

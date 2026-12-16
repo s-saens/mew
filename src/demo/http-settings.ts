@@ -1,7 +1,7 @@
 import { DEMO_USER, DEMO_CODE_PATH } from './fixtures.ts'
 import { demoJson, requireMethod, stringArray, stringField, type DemoHttpHandler } from './http.ts'
 import { DemoError } from './workspace-store.ts'
-import type { AgentRuntimeStatus, AgentSet, AgentTabsState, CommentThread, IgnoreListState, MemberProfile, RootProjectTabState, WorkspaceUiState } from '../api/client.ts'
+import type { AgentRuntimeStatus, AgentTabsState, CommentThread, IgnoreListState, MemberProfile, RootProjectTabState, WorkspaceUiState } from '../api/client.ts'
 import type { TmuxSession } from '../../packages/tmux-term/src/types.ts'
 import type { StoredTabs } from '../hooks/useTabs.ts'
 import type { CommandButtonResult, CommandButtonRun } from '../../shared/command-button-result.ts'
@@ -19,7 +19,6 @@ const runtimes: AgentRuntimeStatus[] = ['codex', 'claude', 'antigravity', 'herme
 }))
 const defaultDemoTabs: StoredTabs = { unifiedScopes: true, panes: [{ id: 'main', tabs: [{ path: 'mew:file:docs/welcome.md', preview: false, viewMode: 'hotview' }, { path: DEMO_CODE_PATH, preview: false, viewMode: 'plain' }], activePath: 'mew:file:docs/welcome.md' }], layout: { kind: 'leaf', pane: 'main' }, focusedPaneId: 'main' }
 const defaultAgentTabs = (cwd: string): AgentTabsState => ({ tabs: [{ id: 'demo-agent', label: 'Demo agent', runtime: 'codex', cwd }], activeId: 'demo-agent' })
-const defaultAgentSets: AgentSet[] = [{ id: 'demo-default', name: 'Demo agent', role: '프로젝트 문서와 코드를 함께 살펴봅니다.', runtime: 'codex', modelId: 'demo-model' }]
 type DemoCommandRun = CommandButtonRun & { result: CommandButtonResult }
 
 function demoTerminalBackends(hcInstalled: boolean) {
@@ -192,11 +191,6 @@ export const handleDemoSettings: DemoHttpHandler = ({ store, request, url, body,
   if (route === '/api/agent-task-bindings') {
     if (method === 'PUT') store.setState('agent-task-bindings', body.bindings)
     return demoJson({ bindings: store.getState('agent-task-bindings', {}) })
-  }
-  if (route === '/api/agent-sets') {
-    requireMethod(request, 'GET', 'PUT')
-    if (method === 'PUT') store.setState('agent-sets', body.sets)
-    return demoJson({ sets: store.getState('agent-sets', defaultAgentSets) })
   }
   if (route === '/api/skills') { requireMethod(request, 'GET'); return demoJson({ skills: [] }) }
   if (route === '/api/agent/harness') { requireMethod(request, 'GET'); return demoJson({ scopes: [{ id: 'project', label: 'Project', path: store.workspacePath, global: false }], agents: [{ id: 'codex', label: 'Demo agent' }], locations: [], items: [], warnings: [] }) }

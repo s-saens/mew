@@ -91,8 +91,7 @@ test('scheduled prompts capture server identity and cannot be edited or cancelle
     assert.equal(listAgentScheduledPrompts(scope).length, 1)
     assert.equal(cancelAgentScheduledPrompt({ ...scope, id: job.id }), true)
   })
-  const set = { id: 'fixture', name: 'Fixture', runtime: 'codex', modelId: '', role: 'fixture' }
-  const jobs = runWithAgentAccount(alice, () => normalizeJobs([{ name: 'Fixture', cron: '* * * * *', agentSetId: set.id, account: bob, project: '', prompt: 'fixture' }], { sets: [set], existing: [] }))
+  const jobs = runWithAgentAccount(alice, () => normalizeJobs([{ name: 'Fixture', cron: '* * * * *', agent: 'codex', account: bob, project: '', prompt: 'fixture' }], []))
   assert.equal(jobs[0].account, alice)
   assert.match(agentCommand(jobs[0]), /--account 'alice@example.test'/)
 })

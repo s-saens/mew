@@ -8,7 +8,7 @@ import { connectTestBrowser } from './test-browser.ts'
 const root = path.resolve(import.meta.dirname, '..')
 const prompt = '[[mew-document:.workspace:.mew/tasks/Task.md|Task title]]'
 
-test('task requests choose a runtime and prepare an editable draft without sending it', { timeout: 60_000 }, async t => {
+test('task requests open the default runtime and prepare an editable draft without sending it', { timeout: 60_000 }, async t => {
   const source = `
     import React from '${root}/node_modules/react/index.js';
     import {createRoot} from '${root}/node_modules/react-dom/client.js';
@@ -63,7 +63,7 @@ test('task requests choose a runtime and prepare an editable draft without sendi
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const browser = await connectTestBrowser()
   t.after(() => browser.close())
-  for (const { width, docked } of [{ width: 1100, docked: false }, { width: 390, docked: false }, { width: 1100, docked: true }]) await t.test(`${width}px ${docked ? 'split dock' : width === 390 ? 'agent preset' : 'runtime'}`, async matrix => {
+  for (const { width, docked } of [{ width: 1100, docked: false }, { width: 390, docked: false }, { width: 1100, docked: true }]) await t.test(`${width}px ${docked ? 'split dock' : width === 390 ? 'narrow' : 'wide'}`, async matrix => {
     const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: width === 390 })
     matrix.after(() => page.close())
     page.setDefaultTimeout(5_000)
@@ -84,7 +84,6 @@ test('task requests choose a runtime and prepare an editable draft without sendi
       if (url.pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: url.searchParams.get('path') || '/workspace' } })
       if (url.pathname === '/api/projects') return route.fulfill({ json: [] })
       if (url.pathname === '/api/agent-runtimes') return route.fulfill({ json: { runtimes: [{ id: 'codex', installed: true }] } })
-      if (url.pathname === '/api/agent-sets') return route.fulfill({ json: { sets: [{ id: 'task-preset', name: 'Task preset', runtime: 'codex', modelId: '', role: 'Implement carefully' }] } })
       if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, skills: [], jobs: [], commands: [], runtimes: [] } })
       return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{--spacing:.25rem}.hidden{display:none}[data-dock-workspace]{position:relative;height:844px;width:1100px}[data-dock-panel]{display:flex;flex-direction:column;overflow:hidden}[data-dock-inline-body]{overflow:auto}</style><div id="root"></div><script src="/app.js"></script></html>' })
     })
@@ -97,12 +96,6 @@ test('task requests choose a runtime and prepare an editable draft without sendi
       await page.waitForFunction('window.sockets.length===1')
       assert.equal(await primary.isVisible(), false, 'the empty primary group starts hidden when existing tabs belong to another group')
       await page.evaluate('window.requestTask()')
-      const picker = primary.locator('[data-runtime-id="codex"] button[aria-label="Codex"]')
-      await picker.waitFor()
-      assert.equal(await primary.isVisible(), true, 'a task request reveals the runtime picker in the empty primary group')
-      assert.equal(await page.evaluate('window.sockets.length'), 1, 'the task still waits for the runtime choice alongside the existing conversation')
-      assert.equal(await primary.getByRole('tab').count(), 0)
-      await picker.click()
       await page.waitForFunction('window.sockets.length===2')
       await primary.getByRole('tab', { name: /Task title/, selected: true }).waitFor()
       assert.equal(await page.evaluate('window.readDraft()'), prompt)
@@ -116,18 +109,8 @@ test('task requests choose a runtime and prepare an editable draft without sendi
       assert.deepEqual(errors, [])
       return
     }
-    const runtime = page.locator('[data-runtime-id="codex"] button[aria-label="Codex"]')
-    await runtime.waitFor()
-    assert.equal(await page.evaluate('window.sockets.length'), 0, 'opening the task picker does not connect to a runtime')
-    assert.equal(await page.getByRole('tab').count(), 0, 'the task tab is created only after runtime selection')
-    assert.equal(saved.some(state => state.tabs.some(tab => tab.id === 'task-tab')), false, 'unselected requests do not enter the tab ledger')
-    assert.equal(await page.evaluate('window.readDraft()'), '', 'selection is required before preparing the draft')
     await page.evaluate('window.requestTask();window.rerender()')
     await page.waitForFunction('document.querySelector("[data-version]").dataset.version==="1"')
-    if (width === 390) {
-      await page.getByRole('button', { name: 'Agent set', exact: true }).click()
-      await page.getByRole('button', { name: /Task preset/ }).click()
-    } else await runtime.click()
     await page.waitForFunction('window.sockets.length===1')
     const input = page.locator('[data-agent-composer] [contenteditable="true"]:visible')
     await input.waitFor()
@@ -173,7 +156,6 @@ test('task requests choose a runtime and prepare an editable draft without sendi
     assert.equal(persisted.label, 'Task title')
     assert.equal(persisted.renamed, true)
     assert.equal(persisted.runtime, 'codex')
-    if (width === 390) assert.equal((persisted.preset as { id: string }).id, 'task-preset', 'preset choice is kept on the task tab')
     assert.equal('initialDraft' in persisted, false, 'the draft stays outside the tab ledger')
     assert.equal('initialPrompt' in persisted, false)
     await page.goto('http://mew-task-session.test/?restore')
@@ -184,29 +166,13 @@ test('task requests choose a runtime and prepare an editable draft without sendi
     assert.deepEqual(await sentPrompts(), [], 'restoring a saved task tab never submits the task again')
     assert.equal(await page.evaluate('window.readDraft()'), '', 'submitted task drafts do not reappear on restoration')
     if (width === 1100) {
-      await page.evaluate("window.requestTask({id:'cancelled-tab'})")
-      await runtime.waitFor()
       await page.getByRole('tab', { name: /Task title/ }).click()
       await input.fill('Keep this conversation draft')
-      await page.getByRole('button', { name: 'New tab', exact: true }).click()
-      await runtime.click()
+      await page.evaluate("window.requestTask({id:'second-task'})")
       await page.waitForFunction('window.sockets.length===2')
-      assert.equal(await page.evaluate("window.readDraft('cancelled-tab')"), '', 'choosing an existing tab cancels the pending task draft')
-      assert.equal(await page.evaluate('window.readDraft()'), 'Keep this conversation draft', 'opening another runtime preserves the existing conversation draft')
-      assert.equal(await input.locator('.cm-placeholder').count(), 1, 'an unrelated new conversation does not receive the cancelled task')
-      assert.equal(saved.some(state => state.tabs.some(tab => tab.id === 'cancelled-tab')), false)
-      await page.evaluate("window.requestTask({id:'other-workspace-task'})")
-      await runtime.waitFor()
-      const restoredWorkspace = page.waitForResponse(response => response.url().includes('/api/user-ui/agent-tabs?workspace=%2Fother'))
-      await page.evaluate("window.switchWorkspace('/other')")
-      await restoredWorkspace
-      await runtime.waitFor()
-      await runtime.click()
-      await page.waitForFunction('window.sockets.some(socket=>new URL(socket.url).searchParams.get("cwd")==="/other")')
-      assert.equal(await page.evaluate("window.readDraft('other-workspace-task')"), '', 'changing workspace cancels the pending task draft')
-      assert.equal(await input.locator('.cm-placeholder').count(), 1, 'runtime selection in another workspace starts with an empty composer')
-      assert.equal(saved.some(state => state.tabs.some(tab => tab.id === 'other-workspace-task')), false)
-      assert.deepEqual(await sentPrompts(), [], 'cancellation and workspace changes cannot submit a task')
+      assert.equal(await page.evaluate("window.readDraft('second-task')"), prompt, 'another task request opens its own tab with the prepared draft')
+      assert.equal(await page.evaluate('window.readDraft()'), 'Keep this conversation draft', 'opening another task preserves the existing conversation draft')
+      assert.deepEqual(await sentPrompts(), [], 'new task tabs cannot submit a task')
     }
     assert.deepEqual(errors, [])
   })

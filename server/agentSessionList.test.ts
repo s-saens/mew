@@ -104,3 +104,12 @@ test('메타 벗기기: CLI가 넣은 블록만 지우고 사용자가 쓴 태�
 test.after(async () => {
   await fsp.rm(config, { recursive: true, force: true })
 })
+
+test('압축 요약과 작업 알림은 사용자 발화가 아니고, 인용한 문장은 남긴다', () => {
+  const summary = 'This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion.\n\nSummary: ...'
+  assert.equal(stripLocalCommandMeta(summary), '')
+  assert.equal(stripLocalCommandMeta('<task-notification>\n<task-id>a</task-id>\n</task-notification>'), '')
+  for (const asked of [`왜 "${summary}" 가 보여?`, '<task-notification>x</task-notification> 이게 뭐야?']) {
+    assert.equal(stripLocalCommandMeta(asked), asked)
+  }
+})

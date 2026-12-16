@@ -3,10 +3,10 @@ title: "Feature home"
 created: "2026-09-18"
 updated: "2026-11-25"
 description: "A document home linking Mew feature areas to documents covering individual requirements, detailed behavior, implementation, and acceptance criteria. Explains the feature document management criteria used in Documents after removal of the feature panel, member chat, and Android emulator gateway."
-상위파일: "../MOC.md"
+상위파일: "../_docs.md"
 ---
 
-An entry point for reading each feature's requirements, detailed behavior, implementation links, and user acceptance criteria in one document. [mew documentation](../MOC.md)
+An entry point for reading each feature's requirements, detailed behavior, implementation links, and user acceptance criteria in one document. [mew documentation](../_docs.md)
 
 [Feature document management criteria](README.md) · [Organization plan and scope](../work/feature-catalog-organization.md)
 
@@ -92,7 +92,7 @@ An entry point for reading each feature's requirements, detailed behavior, imple
 
 - [Agent Input·Mentions·Skills·Attachments](terminals-agents-automation/agent-input-mentions-skills-and-attachments.md)
 
-- [Agent Set·Tab Creation](terminals-agents-automation/agent-sets-and-tab-creation.md)
+- [Agent Setup·Tab Creation](terminals-agents-automation/agent-sets-and-tab-creation.md)
 
 - [View Connected Accounts·Subscriptions·Usage](terminals-agents-automation/linked-accounts-subscriptions-and-usage.md)
 

@@ -343,3 +343,17 @@ test('첨부만 보낸 메시지의 파일 종류·스코프를 증분 표시와
   assert.deepEqual(message.images, [])
   assert.deepEqual(initial.items[0].kind === 'user' && initial.items[0].attachments, [])
 })
+
+test('agent image chunks retain their position through live folding and history replay', () => {
+  const image: AgentEvent = { type: 'update', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'image', mimeType: 'image/png', data: 'aGVsbG8=' } } }
+  const events = [user('Show image'), agent('Before'), image, agent('After')]
+  const restored = foldEvents(events, 'en')
+  assert.deepEqual(appendEventFold(appendEventFold(createEventFold('en'), events.slice(0, 2)), events.slice(2)).items, restored)
+  const turn = restored[1]
+  assert.ok(turn.kind === 'turn')
+  assert.deepEqual(turn.children.map(child => child.kind === 'agent' ? [child.text, child.imageSrc] : null), [
+    ['Before', undefined], ['', 'data:image/png;base64,aGVsbG8='], ['After', undefined],
+  ])
+  const invalid = foldEvents([user('x'), { ...image, update: { ...image.update, content: { type: 'image', mimeType: 'image/svg+xml', data: 'PHN2Zz4=' } } }], 'en')
+  assert.ok(invalid[1].kind === 'turn' && invalid[1].children[0].kind === 'agent' && !invalid[1].children[0].imageSrc)
+})

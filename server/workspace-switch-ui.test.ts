@@ -274,7 +274,6 @@ for (const mode of ['create-project', 'onboarding', 'empty-projects', 'missing-a
         if (method === 'PATCH') taskBoards.set(workspace, applyTaskChanges(taskBoards.get(workspace) ?? [], route.request().postDataJSON().changes))
         return json({ tasks: taskBoards.get(workspace) ?? [], canEdit: true })
       }
-      if (url.pathname === '/api/agent-sets') return json({ sets: [] })
       if (url.pathname === '/api/agent/runtimes') return json({ runtimes: [] })
       if (url.pathname === '/api/member-profiles') return json({ members: [] })
       if (url.pathname === '/api/projects') return json([])

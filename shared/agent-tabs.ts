@@ -5,7 +5,8 @@ export type AgentTabState = {
   cwd?: string | null
   renamed?: boolean
   sessionIds?: Record<string, string>
-  preset?: { id: string; name: string; thinkingId?: string; thinkingConfigId?: string; modelId: string; role: string }
+  continueFrom?: string
+  preset?: { modelId: string; thinkingId?: string; thinkingConfigId?: string }
 }
 
 export type AgentTabsState = { tabs: AgentTabState[]; activeId: string | null }

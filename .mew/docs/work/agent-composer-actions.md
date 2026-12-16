@@ -1,8 +1,8 @@
 ---
 title: "Agent composer action row"
 created: "2026-11-02"
-updated: "2026-11-05"
-description: "Records moving the agent composer actions into the input surface, the rounder right-pointing Send button, aligned hover tooltips, the correction from a reserved footer row to floating controls, responsive and keyboard regression checks, and local build verification. Also records replacement of the schedule picker with inline relative-time fields, component checks, the schedule entrance animation and reduced-motion behavior, and blocked browser verification. Includes the input Clear button. Distinguishes local checks from physical-device and server lifecycle verification."
+updated: "2026-12-15"
+description: "Records moving the agent composer actions into the input surface, the rounder right-pointing Send button, aligned hover tooltips, the correction from a reserved footer row to floating controls, responsive and keyboard regression checks, and local build verification. Also records replacement of the schedule picker with inline relative-time fields, component checks, the schedule entrance animation and reduced-motion behavior, and blocked browser verification. Includes context usage beside Clear and the quota battery beside the model selector. Distinguishes local checks from physical-device and server lifecycle verification."
 ---
 
 The agent composer now groups Drawing, Save prompt, Attach, Schedule, and Send inside the input surface, in that order. This removes the separate right action column and gives the settings and editor the full available width. Button sizes and colors remain; Send uses 12px corners and Iconoir's right-pointing Send icon. The [agent input contract](../features/terminals-agents-automation/agent-input-mentions-skills-and-attachments.md#composer-input) owns the current behavior.
@@ -100,3 +100,19 @@ Local verification:
 - `git diff --check` passed for the task files.
 
 Browser checks use mocked runtime and API responses; physical devices remain unverified. The required build refreshed local `dist/` assets. No deployment, launcher, or server lifecycle operation was performed.
+
+## 2026-12-13 · Quota beside the model selector
+
+Moved the [quota battery](../features/terminals-agents-automation/linked-accounts-subscriptions-and-usage.md) from the session toolbar to the [composer](../features/terminals-agents-automation/agent-input-mentions-skills-and-attachments.md#composer-input) so users can check remaining quota while choosing a model. It follows the displayed selection before a pending runtime switch connects. The details popup opens above the bottom row and can flip below if there is more space there.
+
+Local checks with mocked providers passed 11 of 12 tests across `agent-quota`, `agent-quota-ui`, `agent-model-controls-ui`, `agent-runtime-switch-ui`, and `agent-command-ui`. Chromium verified placement and popup bounds at 1100px and 390px, including a 280px panel. The CLI composer test passed the action order checks, then timed out waiting for the second PNG removal button after a file drop. TypeScript passed. Scoped lint reported warnings only. No physical device, live provider, build, deployment, or server operation was involved.
+
+## 2026-12-15 · Context tokens
+
+Added [context usage](../features/terminals-agents-automation/linked-accounts-subscriptions-and-usage.md) before the quota battery so users can see how much of the current session’s window is in use. The composer updates as ACP reports token counts.
+
+All 27 tests in `agentFold`, `agent-model-controls-ui`, and `agent-quota-ui` passed. Mocked Chromium sessions covered compact counts, zero usage, and placement at desktop and mobile widths including a 280px panel. TypeScript passed and scoped lint reported warnings only. Live providers and physical devices remain unverified. No build or deployment ran.
+
+To keep permissions on the settings row, narrow composers now show only the used token count. The row can still wrap below 300px. Three local Chromium tests passed across the model controls and quota suites, including checks for one row at 330px, compact and full counts, tooltip values, and zero usage. Scoped lint reported warnings only. No physical device check, build, or deployment ran.
+
+The follow-up replaces the narrow layout above. Context usage and capacity now share the top-right container with Clear, leaving the settings row free for controls. Chromium verified both counts, editor separation, Clear alignment, and a single settings row at 280px and 330px. Four browser tests passed. The CLI composer test timed out waiting for a second PNG removal button after a file drop, both before and after moving the count. TypeScript passed and scoped lint reported warnings only. No build, deployment, or physical device check ran.

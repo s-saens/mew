@@ -65,11 +65,16 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       page.setDefaultTimeout(5000)
       const errors: string[] = []
       const stopped: string[] = []
+      let ledger: unknown = null
       page.on('pageerror', error => errors.push(error.message))
       await page.route('http://mew-close.test/**', async route => {
         const pathname = new URL(route.request().url()).pathname
         if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
-        if (pathname === '/api/user-ui/agent-tabs') return route.fulfill({ json: { state: { tabs: ['first', 'second'].map(id => ({ id, label: id, renamed: true, runtime: 'codex', cwd: '/workspace' })), activeId: 'first' }, claims: [] } })
+        if (pathname === '/api/user-ui/agent-tabs') {
+          if (route.request().method() === 'PUT') { const { tabs, activeId } = route.request().postDataJSON(); ledger = { tabs, activeId } }
+          return route.fulfill({ json: { state: ledger ?? { tabs: ['first', 'second'].map(id => ({ id, label: id, renamed: true, runtime: 'codex', cwd: '/workspace' })), activeId: 'first' }, claims: [] } })
+        }
+        if (pathname === '/api/updates/status') return route.fulfill({ json: { items: [], job: { running: false, items: [] } } })
         if (pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
         if (pathname === '/api/projects') return route.fulfill({ json: [] })
         if (pathname === '/api/agent/commands') return route.fulfill({ json: { commands: [] } })
@@ -85,10 +90,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.getByRole('tab', { name: /first/ }).waitFor({ state: 'detached' })
       await page.keyboard.press('Alt+w')
       await page.getByRole('tab', { name: /second/ }).waitFor({ state: 'detached' })
-      await page.keyboard.press('Alt+w')
+      assert.equal(await page.getByRole('tab').count(), 0, 'without an installed runtime, closing the last tab leaves the runtime picker')
       assert.equal(await page.evaluate('window.editorCloses'), 0)
-      assert.equal(await page.locator('[data-agent-tab-bar]').evaluateAll(bars => bars.some(bar => bar === bar.ownerDocument.activeElement)), true)
       stopped.length = 0
+      await page.waitForLoadState('networkidle') // let the tab ledger save settle before resetting the fixture
+      ledger = null
       await page.reload()
       await page.waitForFunction('!!window.sockets?.first')
       await page.evaluate("window.sockets.first.open();window.sockets.first.emit({type:'meta',meta:{sessionId:'first',busy:true,queued:[]}})")

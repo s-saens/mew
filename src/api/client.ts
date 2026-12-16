@@ -3,6 +3,7 @@ export type { AgentRuntimeStatus } from '../../shared/agent-runtime-status'
 import type { DocumentPageMutation } from '../../shared/document-pages'
 import type { AgentReplyReference } from '../../shared/agent-reply'
 import type { AgentTaskBindings } from '../../shared/agent-task-bindings'
+import type { AgentChoice } from '../../shared/agent-choice'
 import type { ProjectAction, ProjectActionArtifact, ProjectActionRun, ProjectActionsState } from '../../shared/project-actions'
 import type { ProjectPipeline, ProjectPipelineRun, ProjectPipelinesState } from '../../shared/project-pipelines'
 import type { ReleaseProviderRun, ReleaseProvidersState, SaveReleaseConnection } from '../../shared/release-providers'
@@ -76,23 +77,12 @@ export interface AgentTabState {
   cwd?: string | null
   renamed?: boolean
   sessionIds?: Record<string, string>
-  preset?: { id: string; name: string; thinkingId?: string; thinkingConfigId?: string; modelId: string; role: string }
+  preset?: { modelId: string; thinkingId?: string; thinkingConfigId?: string }
 }
 
 export interface AgentTabsState {
   tabs: AgentTabState[]
   activeId: string | null
-}
-
-/** 새 에이전트 탭을 시작할 때 고르는 런타임·모델·역할 프리셋. */
-export interface AgentSet {
-  id: string
-  name: string
-  role: string
-  runtime: string
-  modelId: string
-  thinkingId?: string
-  thinkingConfigId?: string
 }
 
 /** 계정별·루트별 작업 화면 상태. 각 필드는 독립적으로 확장 가능한 JSON 값이다. */
@@ -470,8 +460,9 @@ export interface AgentJob {
   cron: string
   project: string
   agent: string
-  agentSet?: AgentSet
-  agentSetId?: string
+  modelId?: string
+  thinkingId?: string
+  thinkingConfigId?: string
   prompt: string
   enabled: boolean
 }
@@ -487,7 +478,6 @@ export interface AgentJobView extends AgentJob {
 
 export interface SchedulesResponse {
   jobs: AgentJobView[]
-  agentSets: AgentSet[]
   runtimes: { id: string; label: string }[]
   /** mew가 만들지 않은 크론 줄 — 읽기 전용 */
   otherLines: string[]
@@ -660,10 +650,6 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     return mewFetch('/api/projects').then(json<ProjectInfo[]>)
   }
 
-  function fetchAgentSets(): Promise<{ sets: AgentSet[] }> {
-    return mewFetch('/api/agent-sets').then(json<{ sets: AgentSet[] }>)
-  }
-
   function fetchAgentTaskBindings(): Promise<{ bindings: AgentTaskBindings }> {
     return mewFetch('/api/agent-task-bindings').then(json<{ bindings: AgentTaskBindings }>)
   }
@@ -674,14 +660,6 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
   function fetchAgentModels(runtime: string, signal?: AbortSignal): Promise<{ models: AgentModelOption[]; thinking?: AgentThinkingOption | null }> {
     return mewFetch(`/api/agent-runtimes/${encodeURIComponent(runtime)}/models`, { signal })
       .then(json<{ models: AgentModelOption[]; thinking?: AgentThinkingOption | null }>)
-  }
-
-  function saveAgentSets(sets: AgentSet[]): Promise<{ sets: AgentSet[] }> {
-    return mewFetch('/api/agent-sets', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sets }),
-    }).then(json<{ sets: AgentSet[] }>)
   }
 
   /** 에이전트 마크다운의 로컬 경로를 현재 워크스페이스 안의 파일로 검증·해석한다. */
@@ -910,8 +888,8 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
   function fetchGitAiCommit(project: string, workspace: string): Promise<{ job: GitAiCommitJob | null }> {
     return mewFetch(gitAiCommitUrl(project, workspace)).then(json<{ job: GitAiCommitJob | null }>)
   }
-  function startGitAiCommit(project: string, workspace: string, id: string, agentSetId: string, files: string[]): Promise<{ job: GitAiCommitJob }> {
-    return gitFetch(gitAiCommitUrl(project, workspace), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, agentSetId, files, uiLocale: getUiLocale() }) }, project).then(json<{ job: GitAiCommitJob }>)
+  function startGitAiCommit(project: string, workspace: string, id: string, choice: AgentChoice, files: string[]): Promise<{ job: GitAiCommitJob }> {
+    return gitFetch(gitAiCommitUrl(project, workspace), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, choice, files, uiLocale: getUiLocale() }) }, project).then(json<{ job: GitAiCommitJob }>)
   }
   function stopGitAiCommit(project: string, workspace: string, id: string): Promise<{ ok: true }> {
     return mewFetch(gitAiCommitUrl(project, workspace, `/${encodeURIComponent(id)}/stop`), { method: 'POST' }).then(json<{ ok: true }>)
@@ -1553,9 +1531,9 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
    * 바깥에서 사이드바로 끌어다 놓은 파일을 프로젝트의 destDir(''=루트) 안에 그대로 저장한다.
    * uploadAsset(.mew/temp/assets 링크)과 달리 바이트를 손대지 않는다 — 사용자가 놓은 그 파일이 그 자리에 생겨야 한다.
    */
-  function uploadInto(file: File, destDir: string, project: string = currentProject, projectRoot?: string, onProgress?: (percent: number) => void): Promise<FileOpResult> {
+  function uploadInto(file: File, destDir: string, project: string = currentProject, projectRoot?: string, onProgress?: (percent: number) => void, replaceAsset?: string): Promise<FileOpResult> {
     return uploadProjectFile<FileOpResult>(transport, '/api/upload-into', file, {
-      destDir, project, ...(projectRoot ? { projectRoot } : {}),
+      destDir, project, ...(projectRoot ? { projectRoot } : {}), ...(replaceAsset ? { replaceAsset } : {}),
     }, onProgress)
   }
 
@@ -2260,11 +2238,9 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     fetchAntigravityInstructions: readAntigravityInstructions,
     saveAntigravityInstructions: writeAntigravityInstructions,
     fetchProjects,
-    fetchAgentSets,
     fetchAgentTaskBindings,
     saveAgentTaskBindings,
     fetchAgentModels,
-    saveAgentSets,
     resolveAgentFileLink,
     resolveAgentCwd,
     fetchAgentCwdSuggestions,
@@ -2462,11 +2438,9 @@ export const {
   fetchAntigravityInstructions,
   saveAntigravityInstructions,
   fetchProjects,
-  fetchAgentSets,
   fetchAgentTaskBindings,
   saveAgentTaskBindings,
   fetchAgentModels,
-  saveAgentSets,
   resolveAgentFileLink,
   resolveAgentCwd,
   fetchAgentCwdSuggestions,

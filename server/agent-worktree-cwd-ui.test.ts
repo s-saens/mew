@@ -77,7 +77,6 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       }
       if (url.pathname === '/api/agent-runtimes') return route.fulfill({ json: { runtimes: [{ id: 'codex', installed: true }, { id: 'tmux', installed: true }] } })
       if (url.pathname === '/api/projects') return route.fulfill({ json: [] })
-      if (url.pathname === '/api/agent-sets') return route.fulfill({ json: { sets: [] } })
       if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, skills: [], jobs: [], commands: [], runtimes: [] } })
       return route.fulfill({ contentType: 'text/html', body: '<html><head><meta charset="utf-8"></head><body><div id="root"></div><script src="/app.js"></script></body></html>' })
     })

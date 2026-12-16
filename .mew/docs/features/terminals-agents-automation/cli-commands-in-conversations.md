@@ -22,7 +22,7 @@ description: "Feature contract for sending commands from agent conversations thr
 
 - Commands canceled in the queue before execution leave no conversation bubble or stopped status. Records and output from commands actually stopped during execution are preserved.
 
-- Remove `! ` at the very start of the input while switching between normal and CLI modes in either direction. The same switching restrictions as the existing button apply.
+- Remove `! ` at the very start of the input while switching between normal and CLI modes in either direction. The same switching restrictions as `Ctrl+Alt+M` apply.
 - Provides CLI input mode, command status, stopping execution, opening a terminal, and viewing and downloading completed output.
 - Command code blocks in responses have a triangular Run button to the left of the Copy button. Clicking it submits the content as a CLI command in the same tab, session, and working directory and displays an execution record in the conversation.
 - On Linux, applies the installed agent's aggregate OS memory limit to the shell and its descendants, stopping the active command on low memory while preserving queued commands ([protection scope](../../../../docs/operations/agent-memory.md)).
@@ -55,7 +55,7 @@ The Run button is hidden without terminal permission. It is disabled while respo
 
 - Cancellation before execution is distinguished by the `cancelledBeforeStart` marker in server records and excluded from the conversation timeline. Existing cancellation records are also normalized when retrieved, while IDs are retained to prevent duplicate execution on resubmission.
 
-- Remove `! ` at the very start of the input while switching between normal and CLI modes in either direction. The same switching restrictions as the existing button apply.
+- Remove `! ` at the very start of the input while switching between normal and CLI modes in either direction. The same switching restrictions as `Ctrl+Alt+M` apply.
 - Provides CLI input mode, command status, stopping execution, opening a terminal, and viewing and downloading completed output.
 
 <!-- mew:implementation:end -->

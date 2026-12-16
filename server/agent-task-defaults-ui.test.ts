@@ -11,7 +11,7 @@ function releasePending(pending: { release?: () => void }) {
   assert.ok(pending.release)
   pending.release()
 }
-test('task defaults select configured sets without replacing explicit choices or existing jobs', { timeout: 60_000 }, async () => {
+test('task defaults select configured agents without replacing explicit choices or existing jobs', { timeout: 60_000 }, async () => {
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {I18nProvider} from '${root}/src/i18n.tsx';
@@ -24,7 +24,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider>{location.pathn
     async load(id) { if (id === 'virtual:defaults.tsx') return source; if (id === 'virtual:style') return ''; if (id.endsWith('?raw')) return `export default ${JSON.stringify(await fs.readFile(id.slice(0, -4), 'utf8'))}` },
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
-  const files = ['src/components/git-ai-commit-dialog.tsx', 'src/components/AgentSetPicker.tsx', 'src/components/ScheduleModal.tsx', 'packages/ui/src/dialog-frame.tsx', 'packages/ui/src/select-field.tsx']
+  const files = ['src/components/git-ai-commit-dialog.tsx', 'src/components/AgentChoiceFields.tsx', 'src/components/ScheduleModal.tsx', 'packages/ui/src/dialog-frame.tsx', 'packages/ui/src/select-field.tsx']
   const content = (await Promise.all(files.map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
@@ -32,14 +32,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider>{location.pathn
   try {
     const page = await browser.newPage({ viewport: { width: 1100, height: 844 } })
     page.setDefaultTimeout(5000)
-    const sets = [
-      { id: 'default', name: 'Default agent', runtime: 'codex', role: 'Default', modelId: '' },
-      { id: 'alternate', name: 'Alternate agent', runtime: 'claude', role: 'Alternate', modelId: '' },
-    ]
     const runtimes = [{ id: 'codex', label: 'Codex' }, { id: 'claude', label: 'Claude' }]
-    const existing = { id: 'old', name: 'Existing schedule', cron: '0 2 * * *', project: '', agent: 'claude', agentSet: sets[1], prompt: 'Keep this', enabled: true, command: '', lastRun: null, session: '', running: false }
-    let saved: { id: string; agent: string; agentSetId?: string; prompt: string }[] = []
+    const existing = { id: 'old', name: 'Existing schedule', cron: '0 2 * * *', project: '', agent: 'claude', prompt: 'Keep this', enabled: true, command: '', lastRun: null, session: '', running: false }
+    let saved: { id: string; agent: string; modelId?: string; prompt: string }[] = []
     const started: string[] = []
+    const codex = { runtime: 'codex', modelId: '' }, claude = { runtime: 'claude', modelId: '' }
     let existingCommit = false
     let delayBindings = false
     const pending: { release?: () => void } = {}
@@ -48,41 +45,42 @@ createRoot(document.getElementById('root')).render(<I18nProvider>{location.pathn
       if (p === '/app.js') return route.fulfill({ contentType: 'text/javascript; charset=utf-8', body: chunk.code })
       if (p === '/api/agent-task-bindings') {
         if (delayBindings) await new Promise<void>(resolve => { pending.release = resolve })
-        return route.fulfill({ json: { bindings: { gitCommit: 'default', schedule: 'default' } } })
+        return route.fulfill({ json: { bindings: { gitCommit: codex, schedule: codex } } })
       }
-      if (p === '/api/agent-sets') return route.fulfill({ json: { sets } })
+      if (p.endsWith('/models')) return route.fulfill({ json: { models: [] } })
       if (p === '/api/projects') return route.fulfill({ json: [] })
       if (p === '/api/workspace') return route.fulfill({ json: { path: '/workspace', projects: [] } })
       if (p === '/api/schedules') {
         if (request.method() === 'PUT') saved = request.postDataJSON().jobs
-        return route.fulfill({ json: { jobs: saved.length ? saved.map(job => ({ ...existing, ...job, agentSet: sets.find(set => set.id === job.agentSetId) })) : [existing], runtimes, agentSets: sets, otherLines: [] } })
+        return route.fulfill({ json: { jobs: saved.length ? saved.map(job => ({ ...existing, ...job })) : [existing], runtimes, otherLines: [] } })
       }
       if (p.startsWith('/api/git/ai-commit')) {
-        if (request.method() === 'POST') { started.push(request.postDataJSON().agentSetId); return route.fulfill({ json: { job: { id: 'new', state: 'running', agentSetName: sets.find(s => s.id === started.at(-1))!.name, output: '', startedAt: Date.now() } } }) }
-        return route.fulfill({ json: { job: existingCommit ? { id: 'previous', state: 'completed', agentSetName: 'Previous agent', output: '', startedAt: 1, result: { commits: [], skipped: [] } } : null } })
+        if (request.method() === 'POST') { started.push(request.postDataJSON().choice.runtime); return route.fulfill({ json: { job: { id: 'new', state: 'running', agentName: started.at(-1), output: '', startedAt: Date.now() } } }) }
+        return route.fulfill({ json: { job: existingCommit ? { id: 'previous', state: 'completed', agentName: 'Previous agent', output: '', startedAt: 1, result: { commits: [], skipped: [] } } : null } })
       }
       return route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html><meta charset="utf-8"><style>${css}</style><div id="root"></div><script src="/app.js"></script>` })
     })
     await page.goto('http://mew-defaults.test/commit')
-    await page.getByText('Default agent', { exact: true }).waitFor()
+    const commitAgent = page.getByRole('combobox', { name: 'AI 커밋 에이전트', exact: true })
+    const choose = async (name: string) => { await commitAgent.click(); await page.getByRole('option', { name, exact: true }).click() }
+    await commitAgent.filter({ hasText: 'Codex' }).waitFor()
     await page.getByRole('button', { name: '변경사항 분석' }).click()
-    assert.deepEqual(started, ['default'])
+    assert.deepEqual(started, ['codex'])
     await page.reload()
-    await page.getByText('Default agent', { exact: true }).waitFor()
-    await page.getByRole('button', { name: '에이전트셋 선택', exact: true }).click()
-    await page.getByRole('button', { name: /Alternate agent/ }).first().click()
+    await commitAgent.filter({ hasText: 'Codex' }).waitFor()
+    await choose('Claude Agent')
     await page.getByRole('button', { name: '변경사항 분석' }).click()
-    assert.deepEqual(started, ['default', 'alternate'])
+    assert.deepEqual(started, ['codex', 'claude'])
     delayBindings = true
     pending.release = undefined
     await page.reload()
-    await page.getByRole('button', { name: /Alternate agent/ }).first().click()
+    await choose('Claude Agent')
     const bindingResponse = page.waitForResponse(response => response.url().endsWith('/api/agent-task-bindings'))
     releasePending(pending)
     await bindingResponse
-    await page.getByText('Alternate agent', { exact: true }).waitFor()
+    await commitAgent.filter({ hasText: 'Claude Agent' }).waitFor()
     await page.getByRole('button', { name: '변경사항 분석' }).click()
-    assert.deepEqual(started, ['default', 'alternate', 'alternate'], 'late defaults do not replace an explicit choice')
+    assert.deepEqual(started, ['codex', 'claude', 'claude'], 'late defaults do not replace an explicit choice')
     delayBindings = false
     existingCommit = true
     await page.reload()
@@ -97,19 +95,19 @@ createRoot(document.getElementById('root')).render(<I18nProvider>{location.pathn
     await add.waitFor({ state: 'visible' })
     await page.waitForFunction(`!Array.from(document.querySelectorAll('button')).find(button => button.textContent.includes('+ 예약 작업 추가')).disabled`)
     await page.getByRole('button', { name: /Existing schedule/ }).click()
-    assert.equal(await page.getByRole('combobox', { name: '에이전트셋' }).innerText(), 'Alternate agent')
+    const agents = page.getByRole('combobox', { name: /에이전트$/ })
+    assert.equal(await agents.first().innerText(), 'Claude Agent')
     await page.getByRole('button', { name: '+ 예약 작업 추가' }).click()
-    const agent = page.getByRole('combobox', { name: '에이전트셋' })
-    assert.equal(await agent.innerText(), 'Default agent')
-    await agent.click(); await page.getByRole('option', { name: 'Alternate agent' }).click()
+    assert.equal(await agents.first().innerText(), 'Codex')
+    await agents.first().click(); await page.getByRole('option', { name: 'Claude Agent', exact: true }).click()
     await page.getByRole('textbox', { name: '작업 이름' }).fill('New schedule')
     await page.getByRole('textbox', { name: '작업 내용' }).fill('Do this')
     await page.getByRole('button', { name: '저장', exact: true }).click()
     await page.waitForFunction(`!document.querySelector('[role=combobox]:disabled')`)
     assert.equal(saved.length, 2)
-    assert.deepEqual(saved.map(({ agent, agentSetId, prompt }) => ({ agent, agentSetId, prompt })), [
-      { agent: 'claude', agentSetId: 'alternate', prompt: 'Keep this' },
-      { agent: 'claude', agentSetId: 'alternate', prompt: 'Do this' },
+    assert.deepEqual(saved.map(({ agent, prompt }) => ({ agent, prompt })), [
+      { agent: claude.runtime, prompt: 'Keep this' },
+      { agent: claude.runtime, prompt: 'Do this' },
     ])
   } finally { await browser.close() }
 })

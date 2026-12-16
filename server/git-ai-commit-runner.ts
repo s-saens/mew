@@ -17,7 +17,7 @@ import type { GitAiCommitJob, GitCommitPlan } from '../shared/git-ai-commit.ts'
 import { CommitResponseSyntaxError } from './git-commit-response.ts'
 import { runWithCommitLanguageSnapshot } from './agent-guidance.ts'
 
-type CommitSession = Pick<AgentSession, 'attach' | 'setModel' | 'runOnce' | 'answerPermission' | 'cancel' | 'disposeAndWait'> & Partial<Pick<AgentSession, 'setThinking'>>
+type CommitSession = Pick<AgentSession, 'attach' | 'setModel' | 'runOnce' | 'answerPermission' | 'cancel' | 'disposeAndWait'> & Partial<Pick<AgentSession, 'setThinking' | 'useFullAccess'>>
 type StartSession = (runtime: string, cwd: string) => Promise<CommitSession>
 
 /** A separate terminal process owns the ACP lifetime and durable result. */
@@ -74,7 +74,7 @@ export async function runAutomaticCommit(directory: string, start: StartSession 
           try {
             if (halted) throw new Error('커밋 작업이 중단되었습니다')
             await Promise.race([interrupted, (async () => {
-              call.starting = runWithAgentAccount(input.owner, () => start(input.agentSet.runtime, input.cwd))
+              call.starting = runWithAgentAccount(input.owner, () => start(input.choice.runtime, input.cwd))
               call.session = await call.starting
               const session = call.session
               if (halted) throw new Error('커밋 작업이 중단되었습니다')
@@ -92,13 +92,14 @@ export async function runAutomaticCommit(directory: string, start: StartSession 
                   }
                 }
               })
-              if (input.agentSet.modelId) {
+              await session.useFullAccess?.()
+              if (input.choice.modelId) {
                 phase = '모델 설정'
-                log(`모델 설정 중: ${input.agentSet.modelId}\n`)
-                await session.setModel(input.agentSet.modelId)
+                log(`모델 설정 중: ${input.choice.modelId}\n`)
+                await session.setModel(input.choice.modelId)
               }
               if (halted) throw new Error('커밋 작업이 중단되었습니다')
-              if (input.agentSet.thinkingId && input.agentSet.thinkingConfigId) await session.setThinking?.(input.agentSet.thinkingConfigId, input.agentSet.thinkingId)
+              if (input.choice.thinkingId && input.choice.thinkingConfigId) await session.setThinking?.(input.choice.thinkingConfigId, input.choice.thinkingId)
               phase = '커밋 계획 분석'
               log(`${phase} 중…\n`)
               const reason = await runWithCommitLanguageSnapshot(input.languageSnapshot, () => session.runOnce(prompt))

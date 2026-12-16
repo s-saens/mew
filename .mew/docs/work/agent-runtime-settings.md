@@ -2,7 +2,7 @@
 title: "Agent runtime settings improvements"
 description: "Records settings loading and motion, the responsive layout, picker and update actions, provider sign-in recovery, Kimi login region selection, Codex device-code priority, and installation and removal checks for all nine AI runtimes."
 created: "2026-11-17"
-updated: "2026-12-10"
+updated: "2026-12-12"
 ---
 
 # Agent runtime settings improvements
@@ -112,3 +112,17 @@ The runtime icon and title identify the account connection panel throughout sign
 ## Loading and resizing the settings dialog
 
 Loading placeholders reserve space for runtime status, account details, and launch settings. The dialog animates changes in content height and fades in new sections. The runtime settings browser test covered delayed status, reduced motion, mobile and desktop placement, and scrolling lengthy forms with the save action in view. App and Node type checks passed. Scoped lint reported one existing warning. The documentation check reported 36 existing missing link targets. Build and deployment were skipped.
+
+## New agent tab opens without waiting on 2026-12-12
+
+Pressing `+` showed the restoring view until `/api/agent-cwd` answered, and a new Claude tab hid its composer until the authentication check and `session/new` finished. The panel now reuses the working path the server already resolved, reads the runtime list when it mounts, and shows the Claude composer immediately. This supersedes the hidden composer described in the 2026-11-27 entry; the server-side authentication check is unchanged. Messages sent during preparation use the existing initialization queue.
+
+Verification: `server/agent-connection-ui.test.ts` and `server/agent-new-tab-ui.test.ts` browser tests, `tsc -b`, and oxlint (warnings only). No build, deployment, or server restart.
+
+## Agent tabs without default names on 2026-12-12
+
+The agent tab row now hides names that come from the runtime or agent set, leaving the runtime icon and position number; manual renames still appear and terminal tabs are unchanged. Project mentions no longer rename a tab. Stored labels are unchanged, so confirmation dialogs and the tab overview still identify tabs. Existing tabs previously named after a mentioned project keep that name.
+
+Verification: `agent-new-tab-ui`, `agent-close-ui`, and `agentTabs` tests and `tsc -b`. No build, deployment, or server restart.
+
+- 2026-12-12: Removed agent sets. Task defaults, scheduled jobs, AI Commit, the assistant, and Create with AI use a runtime, model, and effort choice ([ADR 0244](../decisions/0244-remove-agent-sets.md)).

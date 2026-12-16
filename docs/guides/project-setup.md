@@ -199,7 +199,7 @@ Starting in an explicitly configured subproject uses that project's settings. Su
 
 ## Supported scope and updates
 
-- Chat input, agent sets, execution after queue edits, scheduled messages, and recurring scheduled tasks receive guidance at the shared ACP transmission point. Recurring scheduled commands explicitly specify the task's project and Documents connection.
+- Chat input, execution after queue edits, scheduled messages, and recurring scheduled tasks receive guidance at the shared ACP transmission point. Recurring scheduled commands explicitly specify the task's project and Documents connection.
 - Guidance is not automatically injected into content entered directly in regular terminals or terminal-based agents. Use the optionally exported linking file according to the external tool's AGENTS.md support.
 - An older standalone agent supervisor that is already running is not replaced by restarting the server alone. After the task finishes, close and reopen the existing agent tab to use the updated delivery path.
 - For changes in the Mew source repository, agents run the required `npm run build`; the user handles deployment and server lifecycle operations according to this repository's [execution rules](../../.mew/docs/development/getting-started.md). The concrete command and server restrictions remain repository-specific, while configurable build verification applies across projects.

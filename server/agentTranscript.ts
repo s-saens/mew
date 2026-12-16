@@ -8,6 +8,7 @@ import type { AgentEvent } from './agentAcp.ts'
 import { isMcpStartupEvent } from '../shared/agent-display.ts'
 import { restoreUserPrompt } from '../shared/agent-user-message.ts'
 import { stripMewContext } from './project-context-text.ts'
+import { isHarnessNotice } from './agentSessionList.ts'
 import type { SessionSearchResult } from '../shared/agent-session-search.ts'
 import {
   initializeAgentSessionSearch, queryAgentSessionSearch, readAgentSessionSearchState,
@@ -202,6 +203,9 @@ export function readAgentTranscript(runtime: string, cwd: string, sessionId: str
 export function readAgentTranscriptRange(runtime: string, cwd: string, sessionId: string, start: number, end: number): AgentEvent[] {
   return prepare(db(), 'SELECT payload FROM events WHERE session_key=? AND seq>=? AND seq<? ORDER BY seq')
     .all(transcriptKey(runtime, cwd, sessionId), start, end).map(row => JSON.parse(String(row.payload)) as AgentEvent)
+    // 예전에 저장된 CLI 주입문(압축 요약 등)은 말풍선으로 되살리지 않는다.
+    .filter(event => !(event.type === 'update' && event.update.sessionUpdate === 'user_message_chunk'
+      && event.update.content.type === 'text' && isHarnessNotice(event.update.content.text)))
 }
 
 function restoreSavedImagePrompt(event: AgentEvent): AgentEvent {
@@ -282,12 +286,32 @@ function conversationTurns(events: AgentEvent[]): { events: AgentEvent[]; identi
   return turns
 }
 
+const isUserMessage = (event: AgentEvent) => event.type === 'update' && event.update.sessionUpdate === 'user_message_chunk'
+
+function toolCallId(event: AgentEvent): string[] {
+  return event.type === 'update' && (event.update.sessionUpdate === 'tool_call' || event.update.sessionUpdate === 'tool_call_update')
+    ? [event.update.toolCallId] : []
+}
+
 /** Fresh history wins; matching questions also keep Mew's settings and completion. */
 export function reconcileAgentTranscript(saved: AgentEvent[] | null, loaded: AgentEvent[]): AgentEvent[] {
   if (!saved?.length) return loaded
   saved = saved.map(restoreSavedImagePrompt)
   // Some ACP adapters restore context without replaying conversation messages.
   if (!loaded.some(event => event.type === 'update' && ['user_message_chunk', 'agent_message_chunk', 'agent_thought_chunk', 'tool_call', 'tool_call_update'].includes(event.update.sessionUpdate))) return saved
+  // The runtime's own replay never contains what was carried over from another runtime.
+  const carried = saved.findLastIndex(event => event.carried)
+  if (carried >= 0) return [...saved.slice(0, carried + 1), ...reconcileAgentTranscript(saved.slice(carried + 1), loaded)]
+  // A compacted session replays only its tail, starting mid-answer. Keep the saved history up to the turn it
+  // continues, matched by tool call ID, instead of overwriting the earlier questions.
+  const firstUser = loaded.findIndex(isUserMessage)
+  const headTools = new Set(loaded.slice(0, firstUser < 0 ? loaded.length : firstUser).flatMap(toolCallId))
+  const overlap = saved.findLastIndex(event => toolCallId(event).some(id => headTools.has(id)))
+  if (overlap >= 0) {
+    const next = saved.findIndex((event, index) => index > overlap && isUserMessage(event))
+    const cut = next < 0 ? saved.length : next
+    return [...saved.slice(0, cut), ...reconcileAgentTranscript(saved.slice(cut), firstUser < 0 ? [] : loaded.slice(firstUser))]
+  }
   const cached = conversationTurns(saved), fresh = conversationTurns(loaded)
   const uniqueIndex = (turns: typeof cached) => {
     const indices = new Map<string, number>()

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { scopedBrowserStorage } from '@mew/ui/browser-storage-scope'
 import { useUiLocale } from '@mew/ui/i18n'
+import { uiText } from '@mew/ui/i18n-core'
 import { fetchAuthStatus, GUEST_AUTH, type AuthStatus } from './api/auth'
 import { LoginPage } from './components/LoginPage'
 import { useRefreshTasks } from './hooks/use-refresh-tasks'
@@ -15,7 +16,7 @@ import { deferredDialog } from './components/deferred-dialog'
 type WorkspaceComponent = typeof import('./App.tsx')['default']
 const RemoteAppPreview = lazy(() => import('./components/RemoteAppPreview.tsx'))
 const startupScreen = <StartupScreen />
-const FirstRunAgentSetup = deferredDialog(async () => ({ default: (await import('./components/AgentSetupModal')).AgentSetupModal }), { title: () => 'Agent Set', className: 'flex max-h-[90dvh] max-w-2xl flex-col' })
+const FirstRunAgentSetup = deferredDialog(async () => ({ default: (await import('./components/AgentSetupModal')).AgentSetupModal }), { title: () => uiText('에이전트 설정'), className: 'flex max-h-[90dvh] max-w-2xl flex-col' })
 const FirstRunRemoteAccess = deferredDialog(async () => ({ default: (await import('./components/remote-access-settings')).RemoteAccessModal }), { title: () => 'Mewlink', className: 'flex max-h-[90dvh] max-w-2xl flex-col' })
 /** Consume launcher credentials before any workspace or account UI can use the URL. */
 function consumeFirstOwnerSetupToken(): string | null {

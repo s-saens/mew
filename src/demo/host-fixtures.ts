@@ -26,7 +26,7 @@ export const demoUpdates: UpdatesStatus = {
 
 export function demoScheduleJobs(project: string): AgentJobView[] {
   return [
-    { id: 'demo-docs', name: '문서 변경 요약 · Demo', cron: '0 9 * * 1-5', project, agent: 'codex', agentSetId: 'demo-default', prompt: '바뀐 문서를 요약하고 확인할 항목을 정리해 주세요.', enabled: true },
-    { id: 'demo-tasks', name: '태스크 검토 · Demo', cron: '0 14 * * 1', project, agent: 'codex', agentSetId: 'demo-default', prompt: '미완료 태스크와 다음 작업을 정리해 주세요.', enabled: false },
+    { id: 'demo-docs', name: '문서 변경 요약 · Demo', cron: '0 9 * * 1-5', project, agent: 'codex', modelId: 'demo-model', prompt: '바뀐 문서를 요약하고 확인할 항목을 정리해 주세요.', enabled: true },
+    { id: 'demo-tasks', name: '태스크 검토 · Demo', cron: '0 14 * * 1', project, agent: 'codex', modelId: 'demo-model', prompt: '미완료 태스크와 다음 작업을 정리해 주세요.', enabled: false },
   ].map(job => ({ ...job, command: `demo-agent --job ${job.id} (simulated)`, lastRun: null, session: `mewcmd-job-${job.id}`, running: false }))
 }

@@ -31,7 +31,7 @@ test('루트별 에이전트 탭과 ACP 세션 포인터를 계정 상태로 복
       runtime: 'codex',
       cwd: '/work/liiiiv',
       sessionIds: { '["codex","/work/liiiiv"]': 'session-123' },
-      preset: { id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', name: '코드 작업', modelId: 'gpt-5.4', role: '코드를 고친다' },
+      preset: { modelId: 'gpt-5.4' },
     }],
   })
   assert.deepEqual(readAgentTabs('you@example.com', '/work/liiiiv'), saved)
@@ -39,7 +39,7 @@ test('루트별 에이전트 탭과 ACP 세션 포인터를 계정 상태로 복
 
   const file = JSON.parse(fs.readFileSync(path.join(dir, 'user-ui-state.json'), 'utf8'))
   assert.equal(file['you@example.com'].agentTabs['/work/liiiiv'].tabs[0].sessionIds['["codex","/work/liiiiv"]'], 'session-123')
-  assert.equal(file['you@example.com'].agentTabs['/work/liiiiv'].tabs[0].preset.name, '코드 작업')
+  assert.equal(file['you@example.com'].agentTabs['/work/liiiiv'].tabs[0].preset.modelId, 'gpt-5.4')
 })
 
 test('다른 워크스페이스 화면의 숨은 탭까지 세션 점유로 조회한다', () => {

@@ -6,7 +6,7 @@ export interface GitAiCommitJob {
   mode?: 'commit'
   files?: string[]
   id: string
-  agentSetName: string
+  agentName: string
   state: GitAiCommitState
   startedAt: number
   finishedAt?: number

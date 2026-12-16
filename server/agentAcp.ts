@@ -62,13 +62,14 @@ import {
 import { workspacePaths } from './paths.ts'
 import { UsageReader, type Usage } from './agentUsage.ts'
 import { readAgentTranscript, reconcileAgentTranscript, assignAgentBubbleIds, writeAgentTranscript } from './agentTranscript.ts'
+import { carriedContext, carryTranscript } from './agentRuntimeCarry.ts'
 import { listSessionsFromDisk, stripLocalCommandMeta } from './agentSessionList.ts'
 import { readAgentDefault, type AgentRuntimeDefault } from './agentDefaults.ts'
 import { BACKGROUND_TASKS_METHOD, SESSION_STATE_METHOD, backgroundTaskNotification, nextBackgroundTasks, sessionStateNotification, withBackgroundTaskPreload } from './agent-background-tasks.ts'
 import type { AgentBackgroundTask } from '../shared/agent-background-task.ts'
 export {
   acpRuntimeList,
-  agentSetRuntimeList,
+  acpSurfaceRuntimeList,
   DEFAULT_RUNTIME,
   isAcpRuntime,
   isRuntime,
@@ -148,7 +149,7 @@ type AgentImage = { data: string; mimeType: string }
 /** 대화 전사에는 바이트 대신 프로젝트 안의 업로드 경로만 남긴다. */
 export type AgentImageRef = { path: string; mimeType: string }
 /** 사용자가 전송을 누른 순간의 실행 설정. 대화 전사에 남겨 각 질문의 조건을 재현한다. */
-export type AgentMessageSettings = { uiLocale?: string; disableMewInstructions?: boolean; model: string; thinking: string; permission: string; modelId?: string; thinkingId?: string; thinkingConfigId?: string; modeId?: string }
+export type AgentMessageSettings = { runtime?: string; uiLocale?: string; disableMewInstructions?: boolean; model: string; thinking: string; permission: string; modelId?: string; thinkingId?: string; thinkingConfigId?: string; modeId?: string }
 
 /** 큐 안의 세션 경계. 뒤의 프롬프트는 새 ACP 세션에 전달한다. */
 type QueuedClear = { kind: 'clear'; text: '/clear' }
@@ -207,7 +208,10 @@ export type TerminalAuthSpec = SpawnSpec & { label: string; completionFile?: str
 
 type AuthMethodInternal = AgentAuthMethod & { terminal?: TerminalAuthSpec }
 
-export type AgentEvent =
+export type AgentEvent = {
+  /** Copied from the runtime this tab used before. */
+  carried?: boolean
+} & (
   | HistoryWorkPending
   | { type: 'update'; update: SessionNotification['update']; settings?: AgentMessageSettings; reply?: AgentReplyReference; bubbleId?: string }
   | { type: 'user_images'; images: AgentImageRef[] }
@@ -226,7 +230,7 @@ export type AgentEvent =
   | { type: 'auth_url_done'; id: string }
   | { type: 'auth_complete' }
   /** 대화가 갈아끼워졌다(새 세션·히스토리 불러오기) — 창은 지금까지 그린 것을 버린다 */
-  | { type: 'reset' }
+  | { type: 'reset' })
 
 export interface ModelInfo {
   modelId: string
@@ -924,6 +928,18 @@ export class AgentSession {
     this.#history = new HistoryIndex<AgentEvent>(randomUUID())
   }
 
+  /** Adopt the conversation this tab had under another runtime as this session's past. */
+  continueFrom(runtime: string, sessionId: string): boolean {
+    if (this.#events.some(event => event.type === 'update' && event.update.sessionUpdate === 'user_message_chunk')) return false
+    const carried = carryTranscript(readAgentTranscript(runtime, this.cwd, sessionId) ?? [], runtime)
+    if (!carried.length) return false
+    this.#events = [...carried, ...this.#events]
+    this.#history = new HistoryIndex<AgentEvent>(randomUUID())
+    for (const event of this.#events) this.#history.push(event)
+    this.#saveTranscript()
+    return true
+  }
+
   /** Legacy clients still receive a complete snapshot; paged peers use historyPage. */
   snapshot(): AgentEvent[] {
     return [...this.#events]
@@ -1184,7 +1200,7 @@ export class AgentSession {
     if (item.kind !== 'prompt') return
     const files = attachments?.map(file => ({
       ...file,
-      image: item.attachments?.find(saved => saved.project === file.project && saved.path === file.path)?.image ?? file.image,
+      image: file.image ?? item.attachments?.find(saved => saved.project === file.project && saved.path === file.path)?.image,
     }))
     this.#queue[actualIndex] = {
       kind: 'prompt', text: next, promptText, reply: item.reply, settings: settings ? { ...item.settings, ...settings } : item.settings,
@@ -1293,6 +1309,8 @@ export class AgentSession {
     this.#promptAbort = abort
     this.#turns += 1
     const turnStartedAt = Date.now()
+    const earlier = carriedContext(this.#events)
+    if (earlier) context = [context, contextBlock(earlier)].filter(Boolean).join('\n\n')
     if (reply) {
       const range = !omitMewInstructions && reply.sessionId === this.#sessionId ? this.#history.bubbleRange(reply.targetId) : null
       promptText = agentReplyPrompt(promptText, reply, agentReplySource(this.#events, range, reply))
@@ -1300,7 +1318,7 @@ export class AgentSession {
     // 사용자 발화도 이벤트 버퍼에 남긴다 — 재접속한 창이 대화를 그대로 복원하려면 여기 있어야 한다
     this.#emit({
       type: 'update', update: { sessionUpdate: 'user_message_chunk', content: { type: 'text', text } },
-      bubbleId: randomUUID(), ...(settings ? { settings } : {}), ...(reply ? { reply } : {}),
+      bubbleId: randomUUID(), ...(settings ? { settings: { ...settings, runtime: this.runtime } } : {}), ...(reply ? { reply } : {}),
     })
     if (attachments?.length) this.#emit({ type: 'user_attachments', attachments: attachments.map(({ project, path, mimeType }) => ({ project, path, mimeType })) })
     else if (imageRefs.length > 0) this.#emit({ type: 'user_images', images: imageRefs })
@@ -1597,6 +1615,13 @@ export class AgentSession {
 
   get modes(): SessionModeState | null {
     return this.#modes
+  }
+
+  /** 무인 실행은 저장한 기본 권한과 무관하게 전체 허용으로 돈다. */
+  async useFullAccess() {
+    if (MODE_OVERRIDE) return
+    const pick = FULL_ACCESS_MODES.find((id) => this.#modes?.availableModes.some((mode) => mode.id === id))
+    if (pick && pick !== this.#modes?.currentModeId) await this.setMode(pick)
   }
 
   /** 권한 모드 전환 — `bypassPermissions`면 승인 프롬프트 없이 돈다(ADR 0037) */

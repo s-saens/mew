@@ -82,7 +82,6 @@ test('Mewcat tools use real App project switching, Documents tabs and reviewed w
       if (url.pathname === '/api/user-ui/workspace') return json({ state: null })
       if (url.pathname === '/api/tree') return json({ version: 1, state: 'ready', entries: [{ name: 'MOC.md', path: 'MOC.md', type: 'file' }] })
       if (url.pathname === '/api/file') { reads.push({ path: url.searchParams.get('path'), project: url.searchParams.get('project') }); return json({ path: url.searchParams.get('path'), content: 'Project document', editable: true }) }
-      if (url.pathname === '/api/agent-sets') return json({ sets: [] })
       if (url.pathname === '/api/projects') return json([])
       if (url.pathname.startsWith('/api/')) return json({})
       return route.fulfill(url.pathname === '/app.js' ? { contentType: 'text/javascript', body: chunk.code } : { contentType: 'text/html', body: `<!doctype html><html><meta charset="utf-8"><style>${css}</style><div id="root"></div><script src="/app.js"></script></html>` })

@@ -13,8 +13,10 @@ export type AgentTab = {
   renamed?: boolean
   /** 같은 탭이 런타임·cwd를 갈아타도 각 대화로 돌아가기 위한 ACP 세션 포인터 */
   sessionIds?: Record<string, string>
-  /** 에이전트셋으로 연 탭의 시작 설정. 런타임만 다시 고르면 사라진다. */
-  preset?: { id: string; name: string; thinkingId?: string; thinkingConfigId?: string; modelId: string; role: string }
+  /** 런타임을 바꾼 직후, 새 세션이 이어받을 이전 대화 `<runtime>:<sessionId>` */
+  continueFrom?: string
+  /** 탭의 시작 모델·노력도. 런타임을 다시 고르면 사라진다. */
+  preset?: { modelId: string; thinkingId?: string; thinkingConfigId?: string }
 }
 
 /** One-shot input for opening a conversation; never part of persisted tab state. */
@@ -72,16 +74,4 @@ export function withRename(tabs: AgentTab[], id: string, label: string): AgentTa
   const next = label.trim()
   if (!next) return tabs
   return tabs.map((t) => (t.id === id ? { ...t, label: next, renamed: true } : t))
-}
-
-/** 프로젝트 멘션은 탭의 작업 대상을 드러내는 이름으로 쓴다. 같은 이름은 뒤에 번호를 붙인다. */
-export function withProjectLabel(tabs: AgentTab[], id: string, project: string): AgentTab[] {
-  const tab = tabs.find((item) => item.id === id)
-  const name = project.trim()
-  if (!tab || !name) return tabs
-  const base = name
-  const used = new Set(tabs.filter((item) => item.id !== id).map((item) => item.label))
-  let label = base
-  for (let number = 1; used.has(label); number += 1) label = `${base} (${number})`
-  return tabs.map((item) => (item.id === id ? { ...item, label, renamed: true } : item))
 }

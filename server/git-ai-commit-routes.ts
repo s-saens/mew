@@ -2,7 +2,7 @@ import { GitConnectionError } from './git-connections.ts'
 import express from 'express'
 import fs from 'node:fs'
 import { authOf, requireFeature } from './reqAuth.ts'
-import { readSets } from './agentSets.ts'
+import { normalizeChoice } from './agentChoice.ts'
 import { projectRoot, workspacePaths } from './paths.ts'
 import { GitAiCommitError, GitAiCommitStore } from './git-ai-commit.ts'
 
@@ -22,9 +22,10 @@ export function createGitAiCommitRouter(store: GitAiCommitStore) {
     try {
       const { owner, cwd } = scope(req)
       if (!Array.isArray(req.body?.files) || !req.body.files.length) throw new GitAiCommitError('커밋할 파일을 선택하세요')
-      const set = readSets().find(item => item.id === req.body?.agentSetId)
-      if (!set) throw new GitAiCommitError('에이전트셋을 선택하세요')
-      res.status(202).json({ job: await store.start(owner, cwd, req.body?.id, set, req.body?.files, typeof req.body?.uiLocale === 'string' ? req.body.uiLocale : undefined) })
+      let choice
+      try { choice = normalizeChoice(req.body?.choice) }
+      catch (error) { throw new GitAiCommitError((error as Error).message) }
+      res.status(202).json({ job: await store.start(owner, cwd, req.body?.id, choice, req.body?.files, typeof req.body?.uiLocale === 'string' ? req.body.uiLocale : undefined) })
     } catch (error) { next(error) }
   })
   router.post('/:id/stop', (req, res, next) => {

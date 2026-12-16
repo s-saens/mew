@@ -115,32 +115,31 @@ These appear on the left side of the terminal panel's **shell tab** button row (
 
 ## Scheduled jobs (.data/schedules.json)
 
-1. In the agent panel, create the **agent set** to use for the job and check its installation and login status.
+1. Check that the agent runtime for the job is installed and logged in.
 2. Open the header menu → **Scheduled Jobs** → **+ Add Scheduled Job**.
-3. Enter the job name, agent set, project, execution schedule, and job instructions. Scheduled times follow the server's cron environment, so also check whether the browser and server use different time zones.
+3. Enter the job name, agent, model, effort, project, execution schedule, and job instructions. Scheduled times follow the server's cron environment, so also check whether the browser and server use different time zones.
 4. After clicking **Save**, open the item's terminal icon and test it first with **Run**. Scheduled jobs can run only while the server computer is on.
 
-If you later edit the agent set, you must save the schedule again to use the updated model and role. To send a message once in the current conversation, use scheduled messages in the input bar instead of this window.
+To send a message once in the current conversation, use scheduled messages in the input bar instead of this window.
 
-Select the execution schedule, agent set, and project from the app's custom dropdowns. Navigate with the arrow keys and confirm with Enter, or select with a mouse or touch; Esc and Back close only the list. Selections update the editing draft and are saved to the schedule list only when you click **Save**.
+Select the execution schedule, agent, model, effort, and project from the app's custom dropdowns. Navigate with the arrow keys and confirm with Enter, or select with a mouse or touch; Esc and Back close only the list. Selections update the editing draft and are saved to the schedule list only when you click **Save**.
 
-Input boxes, selection fields, weekdays, and bottom buttons all use a height of 44px. The job name and instructions use the full width; the agent set and project use 2 columns on desktop and 1 column on mobile. All editing and closing are blocked while saving.
+Input boxes, selection fields, weekdays, and bottom buttons all use a height of 44px. The job name and instructions use the full width; the agent and project fields use 2 columns on desktop and 1 column on mobile. All editing and closing are blocked while saving.
 
-Header menu → **Scheduled Jobs** — register "when / in which folder / with which agent set / with which prompt" to run the agent unattended at that time. owner/manager only (a surface for unattended execution of arbitrary prompts — the same boundary as the shell).
+Header menu → **Scheduled Jobs** — register "when / in which folder / with which agent / with which prompt" to run the agent unattended at that time. owner/manager only (a surface for unattended execution of arbitrary prompts — the same boundary as the shell).
 
 Close the popup with **X** at the upper right or **Close** at the bottom. The close buttons are disabled while saving.
 
-The schedule list prominently displays the execution time to the left of the title. The recurrence, agent set, project, and last run appear below the title. Hourly, every-N-minutes, and manually entered schedules display the execution interval or cron expression instead of a fixed time. Clicking an item expands compactly spaced editing fields.
+The schedule list prominently displays the execution time to the left of the title. The recurrence, agent, project, and last run appear below the title. Hourly, every-N-minutes, and manually entered schedules display the execution interval or cron expression instead of a fixed time. Clicking an item expands compactly spaced editing fields.
 
 - Server: `server/schedules.ts` + `server/runAgentJob.ts` + `GET/PUT /api/schedules`, `POST /api/schedules/run` (run now). Client: `src/components/ScheduleModal.tsx`; cron expression ↔ GUI conversion: `src/utils/cron.ts`.
-- New schedules select an existing agent set. If no set exists, create one in the agent panel first. `GET/PUT /api/schedules` also returns the available `agentSets` and validates the save request's `agentSetId` against the server's authoritative records. Roles and models sent by the client are not trusted as execution settings.
-- The selected set's ID, name, runtime, model, and role are saved as the schedule's `agentSet` snapshot. Set edits take effect **when the schedule is saved again**, and saved schedules remain even if the set is deleted. Legacy runtime-only schedules can still be read, run, and saved, but new schedules or changes to the execution target require selecting a set.
+- Each schedule stores a runtime (`agent`), model, and effort. An empty model uses the runtime default. Scheduled runs always use full access.
 - **The source is** `.data/schedules.json`**; crontab is derived.** Each save removes and rewrites only lines marked with `# mew-job:<id>` — manually written cron lines are left untouched and are also shown read-only in the window.
 - Every scheduled run starts in a dedicated hc terminal. Use the terminal icon for live output or the most recent text from the saved job log after exit.
 - **Run Now** uses the same job identity, directory, and agent command as the OS scheduler. It accepts the saved job ID.
 - **The prompt is not inlined into the shell.** It is written to `.data/schedules/<id>.prompt`, and the command reads that file — avoiding quotes, newlines, and `%`, which cron interprets as a stdin delimiter (command-side `%` is escaped).
 - The shared ACP runner takes the runtime, prompt file, log file, and working directory from the saved job. The scheduler uses the absolute Node executable and the installation’s hc session namespace.
-- Schedules with a selected set add `--agent-set-file .data/schedules/<id>.agent-set.json`. The set snapshot file is synchronized on save and removed when the schedule is deleted. The role is not placed in a shell string; the runner checks that the runtime matches, applies the specified model, and then sends the set role, a separator, and the job prompt in the same first turn. If applying the model fails, it does not run with another model. An empty model ID uses the runtime default.
+- The command adds `--choice-file .data/schedules/<id>.choice.json`, written on save and removed when the schedule is deleted. The runner checks that the runtime matches and applies the model and effort before sending the prompt; if applying the model fails, it does not run with another model. Cron lines still using `--agent-set-file` keep working until saved again.
 - The 5 cron fields allow only `[A-Za-z0-9*/,-]` (preventing crontab injection). Output appears on the session screen while `runAgentJob.ts` also appends it to `.data/schedules/<id>.log`; that file's mtime is the window's "Last Run." **Logs do not shrink automatically** — delete them manually if they grow large.
 - A scheduled launch is skipped while the preceding run of the same job is still active.
 - Deleting a job also kills its session when you save — because it is a hidden session that cannot be accessed anywhere in the UI.

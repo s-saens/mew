@@ -72,7 +72,6 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       if (pathname === '/api/agent-cwd') { cwdRequests.push(url.searchParams.get('path') ?? ''); return route.fulfill({ json: { cwd: '/managed/Garden' } }) }
       if (pathname === '/api/agent/runtimes') return route.fulfill({ json: { runtimes: [{ id: 'codex', installed: true, installing: false }] } })
       if (pathname === '/api/updates/status') return route.fulfill({ json: { items: [], job: { running: false, items: [] } } })
-      if (pathname === '/api/agent-sets') return route.fulfill({ json: { sets: [] } })
       if (pathname === '/api/agent-task-bindings') return route.fulfill({ json: { bindings: {} } })
       if (pathname === '/api/projects') return route.fulfill({ json: [] })
       if (pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, skills: [], jobs: [], commands: [], runtimes: [{ id: 'codex', installed: true, installing: false }] } })
@@ -81,9 +80,6 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
     await page.goto('http://mew-project-creation.test/')
     const dialog = page.getByRole('dialog', { name: '에이전트로 설정 · Garden' })
     await dialog.waitFor()
-    assert.equal(await page.evaluate('window.messages.length'), 0, 'choosing a runtime precedes agent startup')
-    await dialog.getByText('Earlier tab', { exact: true }).waitFor()
-    await dialog.getByRole('button', { name: 'Codex', exact: true }).click()
     await page.waitForFunction('window.messages.filter(message=>message.type==="prompt").length===1')
     const prompts = await page.evaluate('window.messages.filter(message=>message.type==="prompt")') as { text: string; displayText: string }[]
     assert.equal(prompts[0].displayText, '에이전트로 설정')

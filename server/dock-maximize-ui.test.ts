@@ -82,7 +82,6 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       if (p === '/api/user-ui/agent-tabs') return route.fulfill({ json: { state: { tabs, activeId: 'a1' }, claims: [] } })
       if (p === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/fixture' } })
       if (p === '/api/agent-runtimes') return route.fulfill({ json: { runtimes: [] } })
-      if (p === '/api/agent-sets') return route.fulfill({ json: { sets: [] } })
       if (p === '/api/git-connections/github') return route.fulfill({ json: { available: true, login: 'octocat', job: null } })
       if (p === '/api/git/repository') return route.fulfill({ json: { repository: true, branch: 'main' } })
       if (p === '/api/git/log') return route.fulfill({ json: { commits: [] } })

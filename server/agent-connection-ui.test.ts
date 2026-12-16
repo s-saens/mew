@@ -122,7 +122,7 @@ async function checkAntigravityInstructionChoice(page: Page, disable: boolean, r
 for (const mode of ['reply', 'sign-in', 'claude-auth', 'antigravity', 'connection']) test(mode === 'reply'
   ? 'agent reply previews preserve the draft and send a compact reference that opens the original bubble'
   : mode === 'sign-in' ? 'agent browser sign-in supports retry, external approval, code entry, and cancellation'
-    : mode === 'claude-auth' ? 'Claude waits for authentication before showing the composer and opens sign-in before any prompt'
+    : mode === 'claude-auth' ? 'Claude shows the composer while checking authentication and opens sign-in before any prompt'
     : mode === 'antigravity' ? 'Antigravity empty conversations apply the chosen instructions for this chat and remember either choice on request'
     : 'agent loading and clear feedback cover connection, history and startup queues, preserve drafts and respect reduced motion', { timeout: 60_000 }, async () => {
   const replyOnly = mode === 'reply'
@@ -291,17 +291,15 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         continue
       }
       const overlay = page.locator('[data-agent-loading]:visible')
-      await overlay.waitFor().catch(error => { throw new Error(`${error.message}\n${JSON.stringify(errors)}`) })
+      if (mode !== 'claude-auth') await overlay.waitFor().catch(error => { throw new Error(`${error.message}\n${JSON.stringify(errors)}`) })
       if (mode === 'claude-auth') {
         const session = page.locator('[data-agent-session]:visible')
         const composer = session.locator('[data-agent-input]')
-        await session.locator('[data-agent-auth-check]').waitFor()
-        assert.equal(await composer.count(), 0)
-        assert.equal(await session.getByText('채팅을 시작하세요', { exact: true }).count(), 0)
+        await composer.waitFor()
         await page.waitForFunction('!!window.sockets.first')
         await page.evaluate(`window.sockets.first.open(false);
           window.sockets.first.emit({type:'ready',cwd:'/workspace'})`)
-        assert.equal(await composer.count(), 0, 'connection readiness does not imply authentication')
+        assert.equal(await composer.count(), 1, 'the composer does not wait for authentication')
         await page.evaluate(`window.sockets.first.emit({type:'auth',methods:[
           {id:'mew-runtime-login',name:'Claude 계정으로 로그인',kind:'terminal',surface:'browser',browserTarget:'external',browserInput:'authorization-code'},
           {id:'mew-claude-console-login',name:'Anthropic Console로 로그인',kind:'terminal',surface:'browser',browserTarget:'external',browserInput:'authorization-code'},
@@ -314,8 +312,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
 
         await checkClaudeSignInCancellation(page, session)
         await page.evaluate("window.sockets.first.emit({type:'auth_complete'})")
-        await session.locator('[data-agent-auth-check]').waitFor()
-        assert.equal(await composer.count(), 0, 'wait for the authenticated session after login completes')
+        await composer.waitFor()
         await page.evaluate(`window.sockets.first.emit({type:'meta',meta:{sessionId:'signed-in',busy:false,queued:[],canLoad:true,canList:true}})`)
         await composer.waitFor()
         assert.equal(await session.getByRole('button', { name: 'Claude 계정으로 로그인', exact: true }).count(), 0)
@@ -718,7 +715,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await session.locator('[data-agent-conversation] > [tabindex="0"][inert]').count(), 1)
       assert.equal(await draft.evaluate(element => element.closest('[inert]') === null), true)
       assert.equal(await send.isDisabled(), true)
-      assert.equal(await session.getByRole('button', { name: '파일 첨부', exact: true }).isEnabled(), true)
+      assert.equal(await session.getByRole('button', { name: '추가', exact: true }).isEnabled(), true)
       await draft.fill('Edited while connecting')
       const sentBefore = await page.evaluate('window.messages.length')
       await draft.press('Control+r')
@@ -920,7 +917,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         window.sockets.fresh.emit({type:'modes',modes:{currentModeId:'default',availableModes:[{id:'default',name:'Default'},{id:'bypassPermissions',name:'Bypass'}]}})`)
       await freshDraft.fill('Second question with an attachment')
       const attachmentPicker = page.waitForEvent('filechooser')
-      await freshSession.getByRole('button', { name: '파일 첨부', exact: true }).click()
+      await freshSession.getByRole('button', { name: '추가', exact: true }).click()
+      await page.getByRole('menuitem', { name: '파일 첨부', exact: true }).click()
       const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
       await (await attachmentPicker).setFiles({ name: 'startup.png', mimeType: 'image/png', buffer: image })
       await page.getByRole('dialog').getByRole('button', { name: '첨부', exact: true }).click()

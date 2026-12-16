@@ -5,7 +5,6 @@ import { useUiLocale } from '@mew/ui/i18n'
 import { useWorkspaceApi } from '../api/workspace-api-context'
 import type { AgentRuntimeStatus } from '../api/client'
 import { updateAgentRuntimesCache, subscribeAgentRuntimes } from '../utils/agentPickerCache'
-import { AgentSetPicker } from './AgentSetPicker'
 import { AgentTaskBindings } from './AgentTaskBindings'
 import { RuntimeInstallAction } from './RuntimeInstallProgress'
 import { useRuntimeInstall } from '../hooks/use-runtime-install'
@@ -44,8 +43,6 @@ export function AgentSetupModal({ onClose }: { onClose: () => void }) {
         })}
       </div>}
       {error && <div role="alert" className="mt-2 whitespace-pre-wrap text-xs text-danger">{error}</div>}
-      <h3 className="mb-2 mt-5 text-sm text-ink">{uiText('에이전트셋')}</h3>
-      <AgentSetPicker manageOnly defaultRuntime={agents?.find(runtime => runtime.installed)?.id} onSelect={() => {}} />
       <AgentTaskBindings />
     </div>
     <div className="flex justify-end border-t border-edge px-4 py-3"><button type="button" onClick={onClose} className="rounded bg-accent px-3 py-1.5 text-xs text-ink-on-accent">{uiText('완료')}</button></div>

@@ -121,12 +121,13 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
       // A server change after acknowledgement is authoritative again.
       await page.evaluate(`window.socket.emit({type:'modes',modes:{currentModeId:'bypassPermissions',availableModes:[{id:'default',name:'Default'},{id:'bypassPermissions',name:'Bypass'}]}})`)
       assert.equal((await permission.innerText()).trim(), '권한 무시')
-      for (const [index, control] of [permission, effort, model].entries()) {
+      for (const [index, control] of [model, effort, permission].entries()) {
         const text = `설정에서 전송 ${index}`
         await draft.fill(text)
-        await draft.press('Shift+Tab')
-        for (let step = 0; step < index; step++) await page.keyboard.press('Shift+Tab')
-        assert.equal(await control.evaluate(el => el === el.ownerDocument.activeElement), true, 'Shift+Tab reaches each setting')
+        await draft.press('Tab')
+        // Draft Tab reaches the clear button, then the runtime icon precedes the model selector.
+        for (let step = 0; step < index + 2; step++) await page.keyboard.press('Tab')
+        assert.equal(await control.evaluate(el => el === el.ownerDocument.activeElement), true, 'Tab reaches each setting')
         await control.dispatchEvent('keydown', { key: 'Enter', code: 'Enter', ctrlKey: true, repeat: true, bubbles: true })
         assert.equal(await control.evaluate(el => el === el.ownerDocument.activeElement), true, 'key repeat does not submit or move focus')
         await control.press('Control+Enter')

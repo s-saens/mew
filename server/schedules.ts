@@ -18,7 +18,7 @@ import { DATA_DIR, readJsonFile, writeFileAtomic } from './dataDir.ts'
 import { WORKSPACE_ROOT, projectRoot } from './paths.ts'
 import { readCrontab, writeCrontab } from './crontab.ts'
 import { isAcpRuntime } from './agentRuntimes.ts'
-import { normalizeSets, readSets, type AgentSet } from './agentSets.ts'
+import { normalizeChoice } from './agentChoice.ts'
 
 export type AgentKind = string
 
@@ -31,8 +31,10 @@ export interface AgentJob {
   /** 실행 폴더. 빈 문자열이면 워크스페이스 루트 */
   project: string
   agent: AgentKind
-  /** 저장 시점의 에이전트셋 스냅샷. 이전 런타임 전용 예약에는 없다. */
-  agentSet?: AgentSet
+  /** 없으면 런타임 기본 모델·노력도 */
+  modelId?: string
+  thinkingId?: string
+  thinkingConfigId?: string
   prompt: string
   enabled: boolean
 }
@@ -86,7 +88,9 @@ function resolveBin(bin: string): string {
 
 export const promptFile = (id: string) => path.join(JOBS_DIR, `${id}.prompt`)
 export const logFile = (id: string) => path.join(JOBS_DIR, `${id}.log`)
-export const agentSetFile = (id: string) => path.join(JOBS_DIR, `${id}.agent-set.json`)
+export const choiceFile = (id: string) => path.join(JOBS_DIR, `${id}.choice.json`)
+
+const jobChoice = ({ agent, modelId = '', thinkingId, thinkingConfigId }: AgentJob) => ({ runtime: agent, modelId, thinkingId, thinkingConfigId })
 
 export function readScheduleOutput(id: string): string {
   if (!ID_RE.test(id)) throw new ScheduleError('예약 작업 id가 올바르지 않습니다')
@@ -126,7 +130,8 @@ export function agentCommand(job: AgentJob): string {
     ...(job.account ? ['--account', shQuote(job.account)] : []),
     '--runtime',
     shQuote(job.agent),
-    ...(job.agentSet ? ['--agent-set-file', shQuote(agentSetFile(job.id))] : []),
+    '--choice-file',
+    shQuote(choiceFile(job.id)),
     '--prompt-file',
     shQuote(promptFile(job.id)),
     '--log-file',
@@ -167,7 +172,7 @@ export function mergeCrontab(crontabText: string, jobs: AgentJob[]): string {
 }
 
 /** 클라이언트가 보낸 목록을 검증·정규화한다. 통과 못 하면 ScheduleError(=400). */
-export function normalizeJobs(input: unknown, selection?: { sets: AgentSet[]; existing: AgentJob[] }): AgentJob[] {
+export function normalizeJobs(input: unknown, existing?: AgentJob[]): AgentJob[] {
   if (!Array.isArray(input)) throw new ScheduleError('작업 목록이 배열이 아닙니다')
   if (input.length > MAX_JOBS) throw new ScheduleError(`예약 작업은 최대 ${MAX_JOBS}개까지입니다`)
   const out: AgentJob[] = []
@@ -189,25 +194,14 @@ export function normalizeJobs(input: unknown, selection?: { sets: AgentSet[]; ex
       throw new ScheduleError(`실행 주기가 올바르지 않습니다: ${cron || '(비어 있음)'}`)
     }
 
-    let agentSet: AgentSet | undefined
-    let agent = typeof rec.agent === 'string' ? rec.agent : ''
-    if (selection) {
-      const previous = selection.existing.find((job) => job.id === id)
-      if (typeof rec.agentSetId === 'string' && rec.agentSetId) {
-        const selected = selection.sets.find((set) => set.id === rec.agentSetId)
-          ?? (previous?.agentSet?.id === rec.agentSetId ? previous.agentSet : undefined)
-        if (!selected) throw new ScheduleError('에이전트셋을 찾을 수 없습니다')
-        agentSet = { ...selected }
-        agent = agentSet.runtime
-      } else if (!previous || previous.agentSet || previous.agent !== agent) {
-        throw new ScheduleError('에이전트셋을 선택하세요')
-      }
-    } else if (rec.agentSet !== undefined) {
-      try { [agentSet] = normalizeSets([rec.agentSet]) } catch { throw new ScheduleError('에이전트셋 형식이 올바르지 않습니다') }
-      if (!agentSet) throw new ScheduleError('에이전트셋 형식이 올바르지 않습니다')
-      agent = agentSet.runtime
-    }
+    // 예전 저장분은 조합을 에이전트셋 사본에 담았다.
+    const source = (!existing && rec.agentSet ? rec.agentSet : rec) as Record<string, unknown>
+    const agent = String((source === rec ? rec.agent : source.runtime) ?? '')
     if (!isAcpRuntime(agent)) throw new ScheduleError('예약 실행을 지원하는 에이전트를 고르세요')
+    let choice
+    try { choice = normalizeChoice({ ...source, runtime: agent }) }
+    catch (error) { throw new ScheduleError((error as Error).message) }
+    const { modelId, thinkingId, thinkingConfigId } = choice
 
     const project = typeof rec.project === 'string' ? rec.project : ''
     if (project !== '') projectRoot(project) // 없는 프로젝트면 여기서 던진다
@@ -216,10 +210,10 @@ export function normalizeJobs(input: unknown, selection?: { sets: AgentSet[]; ex
     if (!prompt) throw new ScheduleError('프롬프트를 입력하세요')
     if (prompt.length > MAX_PROMPT_LEN) throw new ScheduleError(`프롬프트는 ${MAX_PROMPT_LEN}자 이하여야 합니다`)
 
-    const account = selection
-      ? selection.existing.find(job => job.id === id)?.account ?? agentSettingsAccount()
+    const account = existing
+      ? existing.find(job => job.id === id)?.account ?? agentSettingsAccount()
       : typeof rec.account === 'string' ? rec.account : null
-    out.push({ id, name, cron, project, agent, ...(account ? { account } : {}), ...(agentSet ? { agentSet } : {}), prompt, enabled: rec.enabled !== false })
+    out.push({ id, name, cron, project, agent, ...(account ? { account } : {}), ...(modelId ? { modelId } : {}), ...(thinkingId ? { thinkingId, thinkingConfigId } : {}), prompt, enabled: rec.enabled !== false })
   }
   return out
 }
@@ -257,21 +251,21 @@ export function writeJobs(jobs: AgentJob[]): void {
   // 사라진 잡의 프롬프트·로그는 남겨두지 않는다
   const live = new Set(jobs.map((j) => j.id))
   for (const entry of fs.readdirSync(JOBS_DIR)) {
-    const id = entry.replace(/\.(prompt|log|agent-set\.json)$/, '')
+    const id = entry.replace(/\.(prompt|log|choice\.json|agent-set\.json)$/, '')
     if (id !== entry && !live.has(id)) fs.rmSync(path.join(JOBS_DIR, entry), { force: true })
   }
 
   for (const job of jobs) {
     const body = job.prompt.endsWith('\n') ? job.prompt : `${job.prompt}\n`
     writeFileAtomic(promptFile(job.id), body)
-    if (job.agentSet) writeFileAtomic(agentSetFile(job.id), `${JSON.stringify(job.agentSet)}\n`)
-    else fs.rmSync(agentSetFile(job.id), { force: true })
+    writeFileAtomic(choiceFile(job.id), `${JSON.stringify(jobChoice(job))}\n`)
+    fs.rmSync(path.join(JOBS_DIR, `${job.id}.agent-set.json`), { force: true })
   }
   writeFileAtomic(JOBS_FILE, `${JSON.stringify(jobs, null, 2)}\n`)
 }
 
 export async function saveSchedules(input: unknown): Promise<AgentJob[]> {
-  const jobs = normalizeJobs(input, { sets: readSets(), existing: readJobs() })
+  const jobs = normalizeJobs(input, readJobs())
   writeJobs(jobs)
   await writeCrontab(mergeCrontab(await readCrontab(), jobs))
   return jobs
@@ -284,5 +278,6 @@ export async function migrateScheduledTerminals(): Promise<void> {
   if (!jobs.some(job => job.enabled)) return
   const before = await readCrontab()
   if (!before.split('\n').some(line => line.includes(MARKER) && !line.includes(TERMINAL_RUNNER))) return
+  writeJobs(jobs) // 새 명령이 읽는 파일부터 만든다
   await writeCrontab(mergeCrontab(before, jobs))
 }

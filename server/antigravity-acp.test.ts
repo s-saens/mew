@@ -10,7 +10,7 @@ process.env.MEW_WORKSPACE = root
 const { antigravityAuthUrl, antigravityDistribution, antigravityCommand, antigravityInstallSupported, antigravityQuotaNotice } = await import('./antigravityAcp.ts')
 const { agentReplyExcerpt } = await import('../shared/agent-reply.ts')
 const { restoreUserPrompt } = await import('../shared/agent-user-message.ts')
-const { resolvedSpec, agentSetRuntimeList } = await import('./agentRuntimes.ts')
+const { resolvedSpec, acpSurfaceRuntimeList } = await import('./agentRuntimes.ts')
 const { writeAgentSetting } = await import('./agentSettings.ts')
 const { AgentSession } = await import('./agentAcp.ts')
 const { installAntigravityAcp } = await import('./installAntigravityAcp.ts')
@@ -35,7 +35,7 @@ test('official distribution selects supported architectures and ignores saved ag
   assert.equal(resolvedSpec('antigravity')?.cmd, antigravityCommand())
   assert.deepEqual(resolvedSpec('antigravity')?.args, process.platform === 'linux' ? ['--uid='] : [])
   assert.equal(resolvedSpec('antigravity')?.env?.GEMINI_HOME, path.join(root, 'gemini'))
-  assert.ok(agentSetRuntimeList().some(({ id }) => id === 'antigravity'))
+  assert.ok(acpSurfaceRuntimeList().some(({ id }) => id === 'antigravity'))
   delete process.env.MEW_AGENT_ANTIGRAVITY_CMD
   delete process.env.MEW_AGENT_ANTIGRAVITY_ARGS
 })

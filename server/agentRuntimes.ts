@@ -336,7 +336,9 @@ function configuredClaudeCliCommand(): string | undefined {
 function claudeSpawnSpec(): SpawnSpec {
   const cmd = findRuntimeExecutable('claude', connectorCommand('claude')) ?? connectorCommand('claude')
   const args = splitArgs(process.env.MEW_AGENT_ARGS ?? process.env.MEW_AGENT_CLAUDE_ARGS)
-  const env: Record<string, string | undefined> = { CLAUDECODE: undefined, PATH: runtimeNodePath() }
+  // SDK는 값이 없으면 `sdk-ts`를 남기고, Claude Code는 sdk-* 세션을 `--resume` 목록에서 숨긴다.
+  // `cli`는 비대화형에서 `sdk-cli`로 바뀌어 역시 숨겨지므로 Mew 자신의 이름을 쓴다(ADR 0241).
+  const env: Record<string, string | undefined> = { CLAUDECODE: undefined, PATH: runtimeNodePath(), CLAUDE_CODE_ENTRYPOINT: 'mew' }
   // CLAUDE_CONFIG_DIR을 넘기면 에이전트가 mew 서버 사용자의 자격증명을 보지 않는다(2단계 준비).
   if (process.env.MEW_AGENT_CONFIG_DIR) env.CLAUDE_CONFIG_DIR = process.env.MEW_AGENT_CONFIG_DIR
   // 어댑터가 번들한 CLI는 어댑터 버전 핀에 묶여 모델 목록이 낡는다(새 모델이 안 보인다).
@@ -610,7 +612,7 @@ export function acpRuntimeList(): { id: string; label: string }[] {
   return Object.values(RUNTIMES).filter((runtime) => runtime.spec).map(({ id, label }) => ({ id, label }))
 }
 
-export function agentSetRuntimeList(): { id: string; label: string }[] {
+export function acpSurfaceRuntimeList(): { id: string; label: string }[] {
   return Object.values(RUNTIMES).filter((runtime) => runtime.surface === 'acp').map(({ id, label }) => ({ id, label }))
 }
 

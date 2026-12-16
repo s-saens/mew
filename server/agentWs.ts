@@ -18,7 +18,7 @@ import type { Http2SecureServer } from 'node:http2'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { DEFAULT_RUNTIME, isAcpRuntime, type AgentEvent, type AgentImageRef, type AgentMessageSettings } from './agentAcp.ts'
-import { connectAgentHost, type AgentHostClient } from './agentHost.ts'
+import { connectAgentHost, parseContinuation, type AgentContinuation, type AgentHostClient } from './agentHost.ts'
 import { composeRuntimePrompt } from './agentRuntimes.ts'
 import { listSessionsFromDisk } from './agentSessionList.ts'
 import { searchLocalSessionHistory, searchSessionHistory } from './agent-session-search-service.ts'
@@ -181,11 +181,12 @@ async function handleConnection(
   tab: string,
   cwd: string,
   resumeSessionId: string | null,
-  preset: { modelId: string; role: string; thinkingId: string; thinkingConfigId: string },
+  preset: { modelId: string; thinkingId: string; thinkingConfigId: string },
   history?: HistoryRequest,
   assistant?: MewcatBinding,
   debuggerServers: McpServer[] = [],
   editAuth?: () => ReturnType<typeof resolveAuth>,
+  continueFrom: AgentContinuation | null = null,
 ) {
   const account = agentSettingsAccount()
   const fail = (err: unknown) => send(ws, { type: 'error', message: describeError(err) })
@@ -214,7 +215,6 @@ async function handleConnection(
   // 세션이 준비되기 전에 온 말은 버리지 않고 줄을 세운다 — 예전에는 조용히 사라졌다
   // (뜨는 데 몇 초가 걸리므로 그 사이에 보낸 첫 질문이 실제로 없어졌다)
   let session: AgentHostClient | null = null
-  let rolePending = !resumeSessionId && preset.role.length > 0
   const early: ClientMessage[] = []
   let detach = () => {}
   let previewReads = 0
@@ -301,8 +301,7 @@ async function handleConnection(
           .catch(error => send(ws, { type: 'history_details', requestId: msg.requestId, ...range, error: describeError(error) }))
       }
       else if (msg.type === 'prompt') {
-        const prompt = rolePending ? `${preset.role}\n\n---\n\n${msg.text}` : msg.text
-        rolePending = false
+        const prompt = msg.text
         // 실제 전송 블록(image/audio/resource_link)은 AgentSession이 런타임의 ACP promptCapabilities에 맞춰 고른다.
         const images = validImages(msg.images)
         const imageRefs = validImageRefs(msg.imageRefs)
@@ -407,7 +406,7 @@ async function handleConnection(
         // 유휴 종료도 이 길을 탄다. 재접속할 일시 단절을 대화 오류로 남기지 않는다.
         ws.close()
       },
-    }, resumeSessionId, undefined, assistant?.mcpServers ?? projectServers)
+    }, resumeSessionId, undefined, assistant?.mcpServers ?? projectServers, continueFrom)
   } catch (err) {
     send(ws, { type: 'fatal', message: describeError(err) })
     ws.close()
@@ -452,7 +451,6 @@ export function attachAgentWebSocket(
     const browser = url.searchParams.get('mewcat')
     const resumeSessionId = url.searchParams.get('resume')
     const modelId = url.searchParams.get('model') ?? ''
-    const role = url.searchParams.get('role') ?? ''
     const thinkingId = url.searchParams.get('thinking') ?? ''
     const thinkingConfigId = url.searchParams.get('thinkingConfig') ?? ''
     let cwd: string
@@ -466,7 +464,7 @@ export function attachAgentWebSocket(
     if (!isAcpRuntime(runtime) || !TAB_ID.test(tab)
       || (resumeSessionId !== null && !SESSION_ID.test(resumeSessionId))
       || (browser !== null && !TAB_ID.test(browser))
-      || modelId.length > 120 || role.length > 4_000 || thinkingId.length > 120 || thinkingConfigId.length > 120) {
+      || modelId.length > 120 || thinkingId.length > 120 || thinkingConfigId.length > 120) {
       socket.write('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n')
       socket.destroy()
       return
@@ -494,9 +492,10 @@ export function attachAgentWebSocket(
         }
         const account = resolveAuth(req).email
         const debuggerServers = !assistant && account ? await debuggerMcpServers(account, workspacePaths.root) : []
-        await handleConnection(ws, runtime, tab, cwd, resumeSessionId, { modelId, role, thinkingId, thinkingConfigId }, url.searchParams.get('history') === '1'
+        await handleConnection(ws, runtime, tab, cwd, resumeSessionId, { modelId, thinkingId, thinkingConfigId }, url.searchParams.get('history') === '1'
           ? validHistoryRequest({ generation: url.searchParams.get('generation'), after: url.searchParams.has('after') ? Number(url.searchParams.get('after')) : undefined,
-            deferWork: url.searchParams.get('deferWork') === '1', turns: url.searchParams.has('turns') ? Number(url.searchParams.get('turns')) : undefined }) : undefined, assistant, debuggerServers, () => resolveAuth(req))
+            deferWork: url.searchParams.get('deferWork') === '1', turns: url.searchParams.has('turns') ? Number(url.searchParams.get('turns')) : undefined }) : undefined, assistant, debuggerServers, () => resolveAuth(req),
+            parseContinuation(url.searchParams.get('continue')))
       })().catch(() => { send(ws, { type: 'fatal', message: 'MEWCAT_CONNECTION_FAILED' }); ws.close() })
     })
   }, AGENT_WS_PATH))

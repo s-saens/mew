@@ -6,12 +6,14 @@ import { parseAgentContext } from './agent-context.ts'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { AgentSession, type AgentEvent, isAcpRuntime } from './agentAcp.ts'
-import { normalizeSets, type AgentSet } from './agentSets.ts'
+import { normalizeChoice } from './agentChoice.ts'
+import type { AgentChoice } from '../shared/agent-choice.ts'
 
-export async function runScheduledPrompt(session: Pick<AgentSession, 'setModel' | 'runOnce'> & Partial<Pick<AgentSession, 'setThinking'>>, prompt: string, agentSet?: AgentSet) {
-  if (agentSet?.modelId) await session.setModel(agentSet.modelId)
-  if (agentSet?.thinkingId && agentSet.thinkingConfigId) await session.setThinking?.(agentSet.thinkingConfigId, agentSet.thinkingId)
-  await session.runOnce(agentSet ? `${agentSet.role}\n\n---\n\n${prompt}` : prompt)
+export async function runScheduledPrompt(session: Pick<AgentSession, 'setModel' | 'runOnce'> & Partial<Pick<AgentSession, 'setThinking' | 'useFullAccess'>>, prompt: string, choice?: AgentChoice) {
+  await session.useFullAccess?.()
+  if (choice?.modelId) await session.setModel(choice.modelId)
+  if (choice?.thinkingId && choice.thinkingConfigId) await session.setThinking?.(choice.thinkingConfigId, choice.thinkingId)
+  await session.runOnce(prompt)
 }
 
 function arg(name: string): string {
@@ -56,11 +58,10 @@ async function mainForAccount() {
   const logFile = arg('log-file')
   const cwd = arg('cwd')
   const prompt = fs.readFileSync(promptFile, 'utf8')
-  const agentSet = process.argv.includes('--agent-set-file')
-    ? normalizeSets([JSON.parse(fs.readFileSync(arg('agent-set-file'), 'utf8'))])[0] : undefined
-  if (process.argv.includes('--agent-set-file') && (!agentSet || agentSet.runtime !== runtime)) {
-    throw new Error('예약 작업의 에이전트셋과 런타임이 일치하지 않습니다')
-  }
+  // 아직 다시 저장되지 않은 크론 줄은 --agent-set-file로 같은 모양의 JSON을 넘긴다.
+  const choiceFlag = ['choice-file', 'agent-set-file'].find(name => process.argv.includes(`--${name}`))
+  const choice = choiceFlag ? normalizeChoice(JSON.parse(fs.readFileSync(arg(choiceFlag), 'utf8'))) : undefined
+  if (choice && choice.runtime !== runtime) throw new Error('예약 작업의 에이전트 설정과 런타임이 일치하지 않습니다')
   fs.mkdirSync(path.dirname(logFile), { recursive: true })
   const log = fs.createWriteStream(logFile, { flags: 'a' })
   const write = (text: string) => {
@@ -77,7 +78,7 @@ async function mainForAccount() {
     if (line) write(line)
   })
   try {
-    await runScheduledPrompt(session, prompt, agentSet)
+    await runScheduledPrompt(session, prompt, choice)
   } finally {
     detach()
     session.dispose()

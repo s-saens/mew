@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { MewcatAction, MewcatActionRequest } from '../../shared/mewcat-assistant'
 import type { AgentEvent } from '../utils/agentFold'
 import { useI18n } from '../i18n'
-import type { AgentSet } from '../api/client'
+import type { AgentChoice } from '../../shared/agent-choice'
 import { AUTOMATIC_RETRY_LIMIT } from '../utils/recovery-policy'
 
 export interface AssistantMessage { role: 'user' | 'assistant'; text: string }
@@ -23,7 +23,7 @@ export function appendAssistantEvent(messages: AssistantMessage[], event: AgentE
 }
 
 export interface MewcatAssistantOptions {
-  account: string; enabled: boolean; runtime: string | null; projectRoot: string | null; preset?: AgentSet | null
+  account: string; enabled: boolean; runtime: string | null; projectRoot: string | null; preset?: AgentChoice | null
   onAction: (action: MewcatAction) => Promise<void>
 }
 
@@ -44,7 +44,7 @@ export function useMewcatAssistant(options: MewcatAssistantOptions) {
   const [permission, setPermission] = useState<Extract<AgentEvent, { type: 'permission' }> | null>(null)
   const [action, setAction] = useState<MewcatAction['kind'] | null>(null)
   const [retry, setRetry] = useState(0)
-  const presetKey = options.preset ? JSON.stringify([options.preset.id, options.preset.modelId, options.preset.role, options.preset.thinkingId, options.preset.thinkingConfigId]) : ''
+  const presetKey = options.preset ? JSON.stringify([options.preset.runtime, options.preset.modelId, options.preset.thinkingId, options.preset.thinkingConfigId]) : ''
   const send = (message: object) => {
     if (socket.current?.readyState !== WebSocket.OPEN) return false
     socket.current.send(JSON.stringify(message)); return true
@@ -66,7 +66,6 @@ export function useMewcatAssistant(options: MewcatAssistantOptions) {
     const sessionKey = `mew:mewcat-session:${options.account}:${browser}:${options.runtime}`
     const query = new URLSearchParams({ runtime: options.runtime, tab: 'mewcat', mewcat: browser,
       ...(options.preset?.modelId ? { model: options.preset.modelId } : {}),
-      ...(options.preset?.role ? { role: options.preset.role } : {}),
       ...(options.preset?.thinkingId && options.preset.thinkingConfigId ? { thinking: options.preset.thinkingId, thinkingConfig: options.preset.thinkingConfigId } : {}),
     })
     try { const resume = scopedBrowserStorage().getItem(sessionKey); if (resume) query.set('resume', resume) } catch { /* No stored session. */ }

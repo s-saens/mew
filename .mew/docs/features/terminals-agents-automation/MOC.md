@@ -12,7 +12,7 @@ description: "Domain introduction and on-screen link list connecting feature doc
 
 - [tmux Shell Terminal](tmux-shell-terminals.md)
 - [AI Runtime Installation·Authentication·Execution Settings](ai-runtime-installation-authentication-and-settings.md)
-- [Agent Set·Tab Creation](agent-sets-and-tab-creation.md)
+- [Agent Setup·Tab Creation](agent-sets-and-tab-creation.md)
 - [Agent Conversations·Queue·Restoration](agent-conversations-queue-and-restoration.md)
 - [Agent Input·Mentions·Skills·Attachments](agent-input-mentions-skills-and-attachments.md)
 - [View Connected Accounts·Subscriptions·Usage](linked-accounts-subscriptions-and-usage.md)

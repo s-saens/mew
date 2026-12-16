@@ -1,4 +1,4 @@
-import type { AgentJob, AgentJobView, AgentScheduledPrompt, AgentSet, MewUpdateStatus } from '../api/client.ts'
+import type { AgentJob, AgentJobView, AgentScheduledPrompt, MewUpdateStatus } from '../api/client.ts'
 import type { TmuxSession } from '../../packages/tmux-term/src/types.ts'
 import type { RemoteStatus } from '../../shared/remote-access.ts'
 import type { UpdatesStatus } from '../../shared/updates.ts'
@@ -43,7 +43,7 @@ export const handleDemoHost: DemoHttpHandler = ({ store, request, url, body }) =
       })
       store.setState('host-schedules', jobs)
     }
-    return demoJson({ jobs, agentSets: store.getState<AgentSet[]>('agent-sets', [{ id: 'demo-default', name: 'Demo agent', runtime: 'codex', role: 'Mew 문서와 태스크 검토', modelId: 'demo-model' }]), runtimes: [{ id: 'codex', label: 'Demo agent' }], otherLines: ['# Demo: 실제 crontab이나 예약 실행은 생성하지 않습니다.'] })
+    return demoJson({ jobs, runtimes: [{ id: 'codex', label: 'Demo agent' }], otherLines: ['# Demo: 실제 crontab이나 예약 실행은 생성하지 않습니다.'] })
   }
   if (route.startsWith('/api/agent/scheduled-prompts')) {
     let jobs = store.getState<AgentScheduledPrompt[]>('host-prompts', [])

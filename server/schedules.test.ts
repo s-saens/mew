@@ -9,26 +9,26 @@ import { ScheduleError, buildCommand, jobSessionName, mergeCrontab, normalizeJob
 import { runScheduledPrompt } from './runAgentJob.ts'
 
 const base = { id: '11111111-2222-4333-8444-555555555555', name: '야간 정리', cron: '0 2 * * *', project: '', agent: 'claude', prompt: '문서 정리해줘', enabled: true }
-const preset = { id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', name: '문서 검토', runtime: 'codex', modelId: 'chosen-model', role: "검토 역할\n따옴표 '와 100%" }
+const preset = { runtime: 'codex', modelId: 'chosen-model' }
 
-test('셋 스냅샷·프롬프트 파일을 동기화하고 삭제 시 함께 정리한다', () => {
+test('조합·프롬프트 파일을 동기화하고 삭제 시 함께 정리한다', () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-schedule-files-'))
   try {
     const result = spawnSync(process.execPath, ['--input-type=module', '-e', `
       import assert from 'node:assert/strict';
       import fs from 'node:fs';
-      import { writeJobs, readJobs, agentSetFile, promptFile, logFile, readScheduleOutput } from ${JSON.stringify(new URL('./schedules.ts', import.meta.url).href)};
-      const job = ${JSON.stringify({ ...base, agent: preset.runtime, agentSet: preset })};
+      import { writeJobs, readJobs, choiceFile, promptFile, logFile, readScheduleOutput } from ${JSON.stringify(new URL('./schedules.ts', import.meta.url).href)};
+      const job = ${JSON.stringify({ ...base, agent: preset.runtime, modelId: preset.modelId })};
       writeJobs([job]);
       assert.deepEqual(readJobs(), [job]);
-      assert.deepEqual(JSON.parse(fs.readFileSync(agentSetFile(job.id), 'utf8')), job.agentSet);
+      assert.deepEqual(JSON.parse(fs.readFileSync(choiceFile(job.id), 'utf8')), { runtime: job.agent, modelId: job.modelId });
       assert.equal(fs.readFileSync(promptFile(job.id), 'utf8'), job.prompt + '\\n');
       assert.equal(readScheduleOutput(job.id), '');
       fs.writeFileSync(logFile(job.id), '\\x1b[31msaved output\\x1b[0m');
       assert.equal(readScheduleOutput(job.id), 'saved output');
       assert.throws(() => readScheduleOutput('../escape'));
       writeJobs([]);
-      assert.equal(fs.existsSync(agentSetFile(job.id)), false);
+      assert.equal(fs.existsSync(choiceFile(job.id)), false);
       assert.equal(fs.existsSync(promptFile(job.id)), false);
       assert.deepEqual(readJobs(), []);
     `], { env: { ...process.env, MEW_DATA_DIR: directory }, encoding: 'utf8' })
@@ -36,45 +36,34 @@ test('셋 스냅샷·프롬프트 파일을 동기화하고 삭제 시 함께 �
   } finally { fs.rmSync(directory, { recursive: true, force: true }) }
 })
 
-test('예약 저장은 서버의 에이전트셋으로 런타임·모델·역할을 고정한다', () => {
-  const [job] = normalizeJobs([{ ...base, agentSetId: preset.id, agentSet: { ...preset, role: 'forged' } }], { sets: [preset], existing: [] })
+test('예약 저장은 런타임·모델·노력도를 고정하고 예전 에이전트셋 사본은 조합만 옮긴다', () => {
+  const [job] = normalizeJobs([{ ...base, ...preset, agent: 'codex' }], [])
   assert.equal(job.agent, 'codex')
-  assert.deepEqual(job.agentSet, preset)
-  assert.notEqual(job.agentSet, preset)
-  assert.deepEqual(normalizeJobs([job])[0], job, '저장한 스냅샷을 다시 읽는다')
-  const command = buildCommand(job)
-  assert.ok(command.includes(`${job.id}.agent-set.json`))
-  assert.ok(!command.includes(preset.role), '역할은 셸 명령에 넣지 않는다')
-  const [retained] = normalizeJobs([{ ...job, agentSetId: preset.id }], { sets: [], existing: [job] })
-  assert.deepEqual(retained.agentSet, preset, '셋이 삭제돼도 기존 예약을 보존한다')
-  const [updated] = normalizeJobs([{ ...job, agentSetId: preset.id }], { sets: [{ ...preset, modelId: 'updated' }], existing: [job] })
-  assert.equal(updated.agentSet?.modelId, 'updated', '다시 저장하면 현재 셋을 적용한다')
+  assert.equal(job.modelId, preset.modelId)
+  assert.deepEqual(normalizeJobs([job])[0], job, '저장한 조합을 다시 읽는다')
+  assert.ok(buildCommand(job).includes(`${job.id}.choice.json`))
+  const [migrated] = normalizeJobs([{ ...base, agent: 'codex', agentSet: { id: 'old', name: '문서 검토', role: '검토 역할', ...preset } }])
+  assert.deepEqual(migrated, { ...base, agent: 'codex', modelId: preset.modelId })
+  assert.deepEqual(normalizeJobs([base], []), [base], '모델이 없으면 런타임 기본값')
+  assert.throws(() => normalizeJobs([{ ...base, agent: 'tmux' }], []), ScheduleError)
+  assert.throws(() => normalizeJobs([{ ...base, thinkingId: 'high' }], []), ScheduleError)
 })
 
-test('새 예약은 셋이 필수이며 이전 런타임 예약만 그대로 저장할 수 있다', () => {
-  assert.throws(() => normalizeJobs([base], { sets: [preset], existing: [] }), ScheduleError)
-  assert.deepEqual(normalizeJobs([base], { sets: [], existing: [base] }), [base])
-  assert.throws(() => normalizeJobs([{ ...base, agent: 'codex' }], { sets: [], existing: [base] }), ScheduleError)
-  assert.throws(() => normalizeJobs([{ ...base, agentSetId: 'missing' }], { sets: [], existing: [base] }), ScheduleError)
-})
-
-test('예약 실행은 모델 적용 뒤 역할과 프롬프트를 전달하고 모델 실패 시 실행하지 않는다', async () => {
+test('예약 실행은 전체 허용과 모델 적용 뒤 프롬프트만 전달하고 모델 실패 시 실행하지 않는다', async () => {
   const calls: string[] = []
   const session = {
+    useFullAccess: async () => { calls.push('full-access') },
     setModel: async (model: string) => { calls.push(`model:${model}`) },
     runOnce: async (prompt: string) => { calls.push(prompt); return 'end_turn' },
   }
   await runScheduledPrompt(session, base.prompt, preset)
-  assert.deepEqual(calls, [`model:${preset.modelId}`, `${preset.role}\n\n---\n\n${base.prompt}`])
-  calls.length = 0
-  await runScheduledPrompt(session, base.prompt, { ...preset, modelId: '' })
-  assert.deepEqual(calls, [`${preset.role}\n\n---\n\n${base.prompt}`])
+  assert.deepEqual(calls, ['full-access', `model:${preset.modelId}`, base.prompt])
   calls.length = 0
   await runScheduledPrompt(session, base.prompt)
-  assert.deepEqual(calls, [base.prompt])
+  assert.deepEqual(calls, ['full-access', base.prompt])
   calls.length = 0
   await assert.rejects(runScheduledPrompt({ ...session, setModel: async () => { throw new Error('model unavailable') } }, base.prompt, preset), /model unavailable/)
-  assert.deepEqual(calls, [])
+  assert.deepEqual(calls, ['full-access'])
 })
 
 test('정상 입력은 그대로 통과한다', () => {

@@ -12,7 +12,9 @@ test('schedule dropdowns edit drafts, preserve cron values and save on desktop/m
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {ScheduleModal} from '${root}/src/components/ScheduleModal.tsx';
-createRoot(document.getElementById('root')).render(<ScheduleModal onClose={()=>{window.closedSettings=true}}/>);`
+import {I18nProvider} from '${root}/src/i18n.tsx';
+localStorage.setItem('mew:locale','ko');
+createRoot(document.getElementById('root')).render(<I18nProvider><ScheduleModal onClose={()=>{window.closedSettings=true}}/></I18nProvider>);`
   const bundle = await build({ input: 'virtual:schedule.tsx', write: false, platform: 'browser', output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
     name: 'fixture', resolveId(id) { if (id === 'virtual:schedule.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' },
     async load(id) { if (id === 'virtual:schedule.tsx') return source; if (id === 'virtual:style') return ''; if (id.endsWith('?raw')) return 'export default ' + JSON.stringify(await fs.readFile(id.slice(0, -4), 'utf8')) },
@@ -27,20 +29,20 @@ createRoot(document.getElementById('root')).render(<ScheduleModal onClose={()=>{
       const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: width < 640 })
       page.setDefaultTimeout(4000)
       const errors: string[] = []; page.on('pageerror', error => errors.push(error.message))
-      let saved: { cron: string; project: string; agent: string; agentSetId: string; prompt: string }[] = []
+      let saved: { cron: string; project: string; agent: string; modelId: string; prompt: string }[] = []
       let releaseSave: (() => void) | undefined
       const job = { id: 'job-1', name: 'Nightly review', cron: '15 2 * * *', project: '', agent: 'claude', prompt: 'Review changes', enabled: true, command: '', lastRun: null, session: '', running: false }
-      const agentSets = [{ id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', name: '문서 검토', runtime: 'codex', modelId: 'test-model', role: 'Review carefully' }]
       const runtimes = [{ id: 'claude', label: 'Claude' }, { id: 'codex', label: 'Codex' }]
       await page.route('http://mew-schedule.test/**', async route => {
         const url = new URL(route.request().url())
+        if (url.pathname.endsWith('/models')) return route.fulfill({ json: { models: [] } })
         if (url.pathname === '/api/projects') return route.fulfill({ json: [{ name: 'project-with-a-long-name-for-overflow-checks' }] })
         if (url.pathname === '/api/schedules') {
           if (route.request().method() === 'PUT') {
             saved = route.request().postDataJSON().jobs
             await new Promise<void>(resolve => { releaseSave = resolve })
           }
-          return route.fulfill({ json: { jobs: saved.length ? saved.map(value => ({ ...job, ...value, agentSet: agentSets.find(set => set.id === value.agentSetId) })) : [job], runtimes, agentSets, otherLines: ['# unmanaged cron remains unchanged'] } })
+          return route.fulfill({ json: { jobs: saved.length ? saved.map(value => ({ ...job, ...value })) : [job], runtimes, otherLines: ['# unmanaged cron remains unchanged'] } })
         }
         return route.fulfill(url.pathname === '/app.js' ? { contentType: 'text/javascript', body: chunk.code } : { contentType: 'text/html', body: `<!doctype html><html class="${width === 1100 ? 'dark' : ''}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><div id="root"></div><script src="/app.js"></script></html>` })
       })
@@ -55,8 +57,8 @@ createRoot(document.getElementById('root')).render(<ScheduleModal onClose={()=>{
       assert.equal(await page.locator('input[type=time]').inputValue(), '02:15', 'changing frequency keeps the scheduled time')
       await kind.click(); await kind.press('Escape')
       assert.equal(await page.evaluate('window.closedSettings'), undefined)
-      const agent = page.getByRole('combobox', { name: '에이전트셋', exact: true })
-      await agent.click(); await page.getByRole('option', { name: '문서 검토', exact: true }).click()
+      const agent = page.getByRole('combobox', { name: 'Nightly review 에이전트', exact: true })
+      await agent.click(); await page.getByRole('option', { name: 'Codex', exact: true }).click()
       for (const control of [page.getByRole('textbox', { name: '작업 이름', exact: true }), agent, kind, page.locator('input[type=time]')]) {
         const box = await control.boundingBox(); assert.equal(box?.height, 44)
       }
@@ -71,10 +73,9 @@ createRoot(document.getElementById('root')).render(<ScheduleModal onClose={()=>{
       await project.click(); await page.evaluate('history.back()'); await page.getByRole('listbox').waitFor({ state: 'hidden' })
       assert.equal(await page.evaluate('window.closedSettings'), undefined)
       await page.getByRole('button', { name: '저장', exact: true }).click()
-      await page.waitForFunction('document.querySelectorAll("[role=combobox]:disabled").length===3')
+      await page.waitForFunction('document.querySelectorAll("[role=combobox]:disabled").length>=4')
       assert.equal(saved[0].cron, '15 2 * * 1')
       assert.equal(saved[0].agent, 'codex')
-      assert.equal(saved[0].agentSetId, agentSets[0].id)
       assert.ok(await page.locator('input[type=time]').isDisabled())
       assert.ok(await page.getByRole('textbox', { name: '작업 내용', exact: true }).isDisabled())
       assert.equal(saved[0].project, 'project-with-a-long-name-for-overflow-checks')
@@ -89,19 +90,9 @@ createRoot(document.getElementById('root')).render(<ScheduleModal onClose={()=>{
         else assert.equal((await page.locator('input[type=number]').boundingBox())?.height, 44)
       }
       await page.getByRole('button', { name: '+ 예약 작업 추가', exact: true }).click()
-      assert.equal(await page.getByRole('combobox', { name: '에이전트셋', exact: true }).innerText(), '에이전트셋 선택')
+      assert.equal(await page.getByRole('combobox', { name: '예약 작업 에이전트', exact: true }).innerText(), '에이전트 선택')
       assert.ok(await page.getByRole('button', { name: '저장', exact: true }).isDisabled())
       assert.equal(await page.evaluate('document.documentElement.scrollWidth > innerWidth'), false)
-      await page.route('http://mew-schedule.test/api/schedules', route => route.fulfill({ json: {
-        jobs: [{ ...job, agent: 'codex', agentSet: agentSets[0] }], agentSets: [], runtimes, otherLines: [],
-      } }))
-      await page.reload()
-      await page.getByRole('button', { name: /Nightly review/ }).click()
-      assert.equal(await page.getByRole('combobox', { name: '에이전트셋', exact: true }).innerText(), '문서 검토', 'deleted set keeps the saved snapshot visible')
-      assert.ok(await page.getByRole('button', { name: '저장', exact: true }).isEnabled())
-      await page.getByRole('button', { name: '+ 예약 작업 추가', exact: true }).click()
-      assert.ok(await page.getByText('에이전트 패널에서 에이전트셋을 먼저 만들어 주세요.', { exact: true }).isVisible())
-      assert.ok(await page.getByRole('button', { name: '저장', exact: true }).isDisabled())
       assert.deepEqual(errors, [])
       await page.close()
     }

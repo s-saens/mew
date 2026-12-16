@@ -159,16 +159,11 @@ export function normalizeAgentTabs(input: unknown): StoredAgentTabs {
       ...(tab.cwd === null || validPath(tab.cwd) ? { cwd: tab.cwd as string | null } : {}),
       ...(tab.renamed === true ? { renamed: true } : {}),
       ...(Object.keys(sessionIds).length > 0 ? { sessionIds } : {}),
+      ...(optionalText(tab.continueFrom, 300) ? { continueFrom: tab.continueFrom as string } : {}),
       ...(tab.preset && typeof tab.preset === 'object' && !Array.isArray(tab.preset)
-        && optionalText((tab.preset as Record<string, unknown>).id, 100)
-        && optionalText((tab.preset as Record<string, unknown>).name, 200)
         && optionalText((tab.preset as Record<string, unknown>).modelId, 120) !== undefined
-        && optionalText((tab.preset as Record<string, unknown>).role, 4_000)
         ? { preset: {
-            id: (tab.preset as Record<string, unknown>).id as string,
-            name: (tab.preset as Record<string, unknown>).name as string,
             modelId: (tab.preset as Record<string, unknown>).modelId as string,
-            role: (tab.preset as Record<string, unknown>).role as string,
             ...Object.fromEntries(['thinkingId', 'thinkingConfigId'].flatMap(key => {
               const value = optionalText((tab.preset as Record<string, unknown>)[key], 120)
               return value ? [[key, value]] : []

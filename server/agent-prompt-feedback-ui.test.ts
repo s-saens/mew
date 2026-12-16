@@ -114,6 +114,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
       assert.equal(await page.locator('[data-agent-turn-header] [data-agent-reply-pending]:visible').count(), 1, 'expanded replies show their dots in the header bar')
       assert.equal(await waiting.locator('.mew-loading-dot').count(), 3)
 
+      await emit(page, "window.socket.emit({type:'update',update:{sessionUpdate:'agent_message_chunk',content:{type:'image',mimeType:'image/png',data:'aGVsbG8='}}})")
+      const answerImage = page.locator('[data-agent-turn-header]').last().locator('..').locator('img[src="data:image/png;base64,aGVsbG8="]')
+      await answerImage.waitFor({ state: 'attached' })
+      await waiting.waitFor({ state: 'hidden' })
+
       await emit(page, "window.socket.emit(window.reply('The new answer'))")
       await waiting.waitFor({ state: 'hidden' })
       await page.getByRole('paragraph').filter({ hasText: 'The new answer' }).waitFor()

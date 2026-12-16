@@ -16,6 +16,6 @@ export function useAgentEventState(locale: EventFold['locale'], baseIndex: numbe
   }, [])
   const fold = useMemo(() => state.fold.locale === locale && state.fold.baseIndex === baseIndex
     ? state.fold : createAgentEventState(state.events, locale, baseIndex).fold, [state, locale, baseIndex])
-  return { events: state.events, items: fold.items, hasError: fold.hasError,
+  return { events: state.events, items: fold.items, hasError: fold.hasError, contextUsage: fold.contextUsage,
     lastAccessError: fold.lastAccessError, setEvents, appendEvents }
 }

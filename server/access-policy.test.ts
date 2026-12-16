@@ -209,7 +209,7 @@ test('retained file and feature policies constrain handlers after authorization'
 
     assert.equal(policy.canUse(member, 'terminal'), false)
     assert.equal((await request(cwdSuggestions)).status, 200, 'agent-only folder suggestions remain available')
-    assert.equal((await request('/agent-sets')).status, 200)
+    assert.equal((await request('/agent-task-bindings')).status, 200)
     assert.equal((await request('/agent-runtimes/unknown/models')).status, 400)
     assert.equal((await request('/agent-runtimes/tmux/models')).status, 400)
     assert.equal((await request('/tmux/sessions')).status, 403)

@@ -55,7 +55,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
-  const content = (await Promise.all(['src/components/AgentPanel.tsx', 'src/components/agent-header-select.tsx', 'src/components/agent-prompt-drafts.tsx', 'src/components/MentionTextarea.tsx', 'src/components/DockWorkspace.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
+  const content = (await Promise.all(['src/components/AgentPanel.tsx', 'src/components/AgentQuotaBattery.tsx', 'src/components/agent-header-select.tsx', 'src/components/agent-composer-add-menu.tsx', 'src/components/MentionTextarea.tsx', 'src/components/DockWorkspace.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
   const browser = await connectTestBrowser()
   try {
@@ -71,6 +71,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
         if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
         if (pathname === '/api/user-ui/agent-tabs') return route.fulfill({ json: { state: { tabs: [{ id: 'first', label: runtime, runtime, cwd: '/workspace', ...(initial === 'failed-restore' ? { sessionIds: { [JSON.stringify([runtime, '/workspace'])]: 'missing' } } : {}) }], activeId: 'first' }, claims: [] } })
         if (pathname === `/api/agent-defaults/${runtime}` && initial === 'defaults') return route.fulfill({ json: { settings: { modelId: 'astra[high]', modeId: 'default', execution: { build: false, deploy: true } } } })
+        if (pathname === '/api/agent-runtimes/codex/account') return route.fulfill({ json: { account: { runtime, quota: [{ remainingPercent: 68, windowMinutes: 300, resetsAt: null }] } } })
         if (pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
         if (pathname === '/api/projects') return route.fulfill({ json: [] })
         if (pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, skills: [], jobs: [], commands: [], runtimes: [] } })
@@ -87,6 +88,45 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
       const permission = page.getByTitle('권한', { exact: true })
       await permission.filter({ hasText: '승인 필요' }).waitFor()
       assert.equal(await page.evaluate('window.messages.some(message => message.type === "prompt")'), false, `${initial}: controls load without sending a prompt`)
+      if (initial === 'live' && runtime === 'codex') {
+        const battery = page.getByRole('button', { name: '구독 한도 5시간 · 68% 남음' })
+        await battery.waitFor()
+        assert.equal(await page.getByRole('meter').count(), 1)
+        const composer = page.locator('[data-agent-composer]')
+        await page.evaluate("window.socket.emit({type:'update',update:{sessionUpdate:'usage_update',used:15600,size:1000000}})")
+        const context = composer.locator('[data-tip="컨텍스트 15,600 / 1,000,000"]')
+        await context.waitFor()
+        for (const panelWidth of ['', '330px', '280px']) {
+          await composer.evaluate((el, size) => { el.style.width = size }, panelWidth)
+          const modelBox = (await model.boundingBox())!
+          const quotaBox = (await battery.boundingBox())!
+          const effortBox = (await effort.boundingBox())!
+          const contextBox = (await context.boundingBox())!
+          assert.equal(await context.innerText(), '15.6K / 1M')
+          const clearBox = (await composer.getByRole('button', { name: '지우기', exact: true }).boundingBox())!
+          const editorBox = (await composer.locator('.cm-scroller').boundingBox())!
+          assert.ok(editorBox.x + editorBox.width <= contextBox.x)
+          assert.ok(Math.abs(clearBox.x - contextBox.x - contextBox.width - 4) < 1)
+          assert.equal(contextBox.y + contextBox.height / 2, clearBox.y + clearBox.height / 2)
+          assert.equal((await permission.boundingBox())!.y, modelBox.y)
+          assert.ok(Math.abs(quotaBox.x - modelBox.x - modelBox.width - 4) < 1)
+          assert.ok(effortBox.y >= quotaBox.y + quotaBox.height || effortBox.x >= quotaBox.x + quotaBox.width)
+          assert.ok(effortBox.width > 20 && (await permission.boundingBox())!.width > 20)
+          assert.equal(quotaBox.y + quotaBox.height / 2, modelBox.y + modelBox.height / 2)
+          await battery.click()
+          const popup = page.getByRole('dialog', { name: '전체 구독 한도' })
+          await popup.getByText('68%', { exact: true }).waitFor()
+          const box = (await popup.boundingBox())!
+          assert.ok(box.y >= 0 && box.y + box.height <= quotaBox.y)
+          assert.ok(box.x >= 0 && box.x + box.width <= width)
+          await page.keyboard.press('Escape')
+          await popup.waitFor({ state: 'hidden' })
+        }
+        await composer.evaluate(el => el.style.removeProperty('width'))
+        await page.evaluate("window.socket.emit({type:'update',update:{sessionUpdate:'usage_update',used:0,size:128000}})")
+        const zero = composer.locator('[data-tip="컨텍스트 0 / 128,000"]')
+        assert.equal(await zero.innerText(), '0 / 128K')
+      }
       if (initial === 'defaults') {
         assert.equal(await page.getByRole('button', { name: '빌드' }).count(), 0)
         assert.equal(await page.getByRole('button', { name: '배포' }).count(), 0)
@@ -111,51 +151,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
         continue
       }
       const draft = page.locator('[contenteditable="true"][aria-placeholder="텍스트 입력"]')
-      const savePrompt = page.getByRole('button', { name: '프롬프트 임시저장', exact: true })
       await draft.fill('보관할 프롬프트')
-      await savePrompt.click()
-      const savedPrompts = page.getByRole('menu', { name: '저장한 프롬프트', exact: true })
-      await savedPrompts.waitFor()
-      assert.equal(await savedPrompts.getByRole('menuitem', { name: '프롬프트 불러오기: 보관할 프롬프트', exact: true }).count(), 1)
-      const promptBox = await savedPrompts.boundingBox()
-      assert.ok(promptBox && promptBox.x >= 0 && promptBox.x + promptBox.width <= width && promptBox.y >= 0)
-      if (runtime === 'codex') await page.screenshot({ path: `/tmp/mew-agent-saved-prompts-${width}.png` })
-      await page.keyboard.press('Escape')
-      await savePrompt.click()
-      assert.equal(await savedPrompts.getByRole('menuitem', { name: /^프롬프트 불러오기:/ }).count(), 1, 'repeated saves do not create duplicates')
-      await page.keyboard.press('Escape')
-      await draft.fill('')
-      await page.reload()
-      await model.filter({ hasText: 'Astra' }).waitFor()
-      await savePrompt.click()
-      await savedPrompts.getByRole('menuitem', { name: '프롬프트 불러오기: 보관할 프롬프트', exact: true }).click()
-      assert.equal(await draft.innerText(), '보관할 프롬프트', 'explicitly saved prompts survive refresh even after clearing the automatic draft')
-      assert.equal(await draft.evaluate(el => el === el.ownerDocument.activeElement), true)
-      assert.equal(await page.evaluate('window.messages.some(message => message.type === "prompt")'), false, 'saving and restoring never sends a prompt')
-      assert.deepEqual(defaultWrites, [], 'the prompt button does not write runtime defaults')
-      const saveDefaults = page.getByRole('button', { name: '에이전트 기본값 저장', exact: true })
-      const [savedRequest] = await Promise.all([page.waitForRequest(request => request.method() === 'PUT' && request.url().includes('/agent-defaults/')), saveDefaults.click()])
-      assert.equal(defaultWrites.length, 1, 'the settings button saves the current runtime defaults')
+      assert.equal(await page.getByRole('button', { name: '에이전트 기본값 저장', exact: true }).count(), 0, 'there is no save button')
+      const [savedRequest] = await Promise.all([page.waitForRequest(request => request.method() === 'PUT' && request.url().includes('/agent-defaults/') && request.postDataJSON().modeId === 'default'), (async () => { for (const name of ['권한 무시', '승인 필요']) { await permission.click(); await page.getByRole('option', { name, exact: true }).click() } })()])
+      assert.equal(defaultWrites.length, 2, 'changing a control saves the current runtime defaults')
       assert.deepEqual(savedRequest.postDataJSON(), { modelId: 'astra[high]', thinkingId: 'high', modeId: 'default' })
-      await draft.fill('')
-      await savePrompt.click()
-      await savedPrompts.getByRole('menuitem', { name: '프롬프트 삭제: 보관할 프롬프트', exact: true }).click()
-      await savedPrompts.getByRole('status').filter({ hasText: '저장한 프롬프트가 없습니다.' }).waitFor()
-      await page.keyboard.press('Escape')
-      await savePrompt.click()
-      await savedPrompts.getByRole('status').filter({ hasText: '저장한 프롬프트가 없습니다.' }).waitFor()
-      await page.keyboard.press('Escape')
-      await page.evaluate(() => localStorage.setItem('mew:agent-saved-prompts:"/workspace"', JSON.stringify([{
-        id: 'photo', text: '사진 [[.workspace:.mew/temp/assets/example.png]]', cliMode: false,
-        attachments: [{ project: '.workspace', path: '.mew/temp/assets/example.png', mimeType: 'image/png', image: { data: 'cGhvdG8=', mimeType: 'image/png' } }],
-      }])))
-      await savePrompt.click()
-      await savedPrompts.getByRole('menuitem', { name: '프롬프트 불러오기: 사진', exact: true }).click()
-      await draft.press('Control+Enter')
-      const restoredImage = await page.evaluate<any>('window.messages.find(message => message.type === "prompt")')
-      assert.deepEqual(restoredImage.images, [{ data: 'cGhvdG8=', mimeType: 'image/png' }], 'restoring retains image bytes for the actual send path')
-      assert.deepEqual(restoredImage.imageRefs, [{ path: '.mew/temp/assets/example.png', mimeType: 'image/png' }])
-      await page.evaluate('window.messages=[]')
       await draft.fill('새 작업')
       await draft.press('Control+Enter')
       const sent = await page.evaluate<any>('window.messages.find(message => message.type === "prompt")')
@@ -168,7 +168,6 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
       }, queuedSettings)
       for (const action of ['cancel', 'save']) {
         await page.locator('[data-queue-row="0"]').getByRole('button', { name:'편집', exact:true }).click()
-        assert.equal(await savePrompt.isDisabled(), true, 'queued editing cannot save or replace the independent composer draft')
         await model.filter({ hasText:'Other' }).waitFor()
         assert.equal((await effort.innerText()).trim(), 'medium')
         assert.equal((await permission.innerText()).trim(), '권한 무시')

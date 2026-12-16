@@ -169,6 +169,14 @@ async function listenOnSocket(server: net.Server, socketPath: string): Promise<v
   }
 }
 
+export type AgentContinuation = { runtime: string; sessionId: string }
+
+/** `<runtime>:<sessionId>`, from the browser; anything else is ignored. */
+export function parseContinuation(value: string | null | undefined): AgentContinuation | null {
+  const [runtime = '', sessionId = ''] = value?.split(':') ?? []
+  return isAcpRuntime(runtime) && SESSION_ID.test(sessionId) ? { runtime, sessionId } : null
+}
+
 async function runHost(runtime: string, tab: string, cwd: string, resumeSessionId: string | null = null) {
   const mcpServers: McpServer[] = JSON.parse(process.env.MEW_AGENT_MCP_SERVERS ?? '[]')
   delete process.env.MEW_AGENT_MCP_SERVERS
@@ -177,6 +185,8 @@ async function runHost(runtime: string, tab: string, cwd: string, resumeSessionI
     throw new Error('올바르지 않은 에이전트 감독 인자입니다')
   }
   const files = pathsFor(runtime, tab, cwd)
+  const continueFrom = parseContinuation(process.env.MEW_AGENT_CONTINUE)
+  delete process.env.MEW_AGENT_CONTINUE
   const peers = new Set<Peer>()
   const early: Array<{ peer: Peer; message: HostInbound }> = []
   let session: AgentSession | null = null
@@ -383,6 +393,12 @@ async function runHost(runtime: string, tab: string, cwd: string, resumeSessionI
         }
       }
       if (!awaitingClaudeLogin(started)) initialResumeSessionId = null
+      // A switched tab starts with the previous runtime's conversation. A switched session that never got a
+      // question may not be resumable by its runtime, so restore its carried conversation the same way.
+      if (!restored) {
+        if (continueFrom) started.continueFrom(continueFrom.runtime, continueFrom.sessionId)
+        else if (restoreFailure && started.continueFrom(runtime, restoreFailure.sessionId)) restoreFailure = null
+      }
       if (stopping) {
         started.dispose()
         return
@@ -777,6 +793,7 @@ function spawnHost(
   resumeSessionId: string | null,
   context?: AgentContextBinding,
   mcpServers: McpServer[] = [],
+  continueFrom: AgentContinuation | null = null,
 ): Promise<void> {
   const existing = spawning.get(files.socket)
   if (existing) return existing
@@ -788,6 +805,8 @@ function spawnHost(
       env.MEW_AGENT_MCP_SERVERS = JSON.stringify(mcpServers)
       if (resumeSessionId) env.MEW_AGENT_RESUME_SESSION = resumeSessionId
       else delete env.MEW_AGENT_RESUME_SESSION
+      if (continueFrom) env.MEW_AGENT_CONTINUE = `${continueFrom.runtime}:${continueFrom.sessionId}`
+      else delete env.MEW_AGENT_CONTINUE
       const child = spawnHostProcess(process.execPath, [agentHostScript(), '--host', runtime, tab, cwd], {
         cwd,
         detached: true,
@@ -814,6 +833,7 @@ export async function connectAgentHost(
   resumeSessionId: string | null = null,
   context?: AgentContextBinding,
   mcpServers: McpServer[] = [],
+  continueFrom: AgentContinuation | null = null,
 ): Promise<AgentHostClient> {
   if (!isAcpRuntime(runtime) || !TAB_ID.test(tab) || !path.isAbsolute(cwd)
     || (resumeSessionId !== null && !SESSION_ID.test(resumeSessionId))) {
@@ -828,7 +848,7 @@ export async function connectAgentHost(
   }
 
   assertRuntimeCanStart(runtime)
-  await spawnHost(runtime, tab, cwd, files, resumeSessionId, context, mcpServers)
+  await spawnHost(runtime, tab, cwd, files, resumeSessionId, context, mcpServers, continueFrom)
   const deadline = Date.now() + CONNECT_TIMEOUT_MS
   let lastError: unknown = new Error('에이전트 감독이 시작되지 않았습니다')
   while (Date.now() < deadline) {

@@ -8,7 +8,7 @@ import { connectTestBrowser } from './test-browser.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
 
-test('new tab shortcut opens the focused agent picker from conversation and tab bar', { timeout: 40_000 }, async () => {
+test('new tab button and shortcuts open the runtime picker before creating an agent tab', { timeout: 90_000 }, async () => {
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {AgentPanel} from '${root}/src/components/AgentPanel.tsx';
@@ -75,18 +75,23 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
       page.setDefaultTimeout(5000)
       const errors: string[] = []
       let terminalMode = false
-      page.on('pageerror', error => errors.push(error.message))
+      let ledger: unknown = null
+      page.on('pageerror', error => errors.push(error.message)); page.on('console', message => { if (message.type() === 'error') errors.push(message.text().slice(0, 600)) })
       await page.route('http://mew-close.test/**', async route => {
         const pathname = new URL(route.request().url()).pathname
         if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
-        if (pathname === '/api/user-ui/agent-tabs') return route.fulfill({ json: { state: { tabs: ['first', 'second'].map(id => ({ id, label: id, renamed: true, runtime: terminalMode ? 'tmux' : 'codex', cwd: '/workspace' })), activeId: 'first' }, claims: [] } })
+        if (pathname === '/api/user-ui/agent-tabs') {
+          const initial = { tabs: ['first', 'second'].map(id => ({ id, label: id, renamed: true, runtime: terminalMode ? 'tmux' : 'codex', cwd: '/workspace' })), activeId: 'first' }
+          if (route.request().method() === 'PUT') { const { tabs, activeId } = route.request().postDataJSON(); ledger = { tabs, activeId }; return route.fulfill({ json: { state: ledger, claims: [] } }) }
+          return route.fulfill({ json: { state: ledger ?? initial, claims: [] } })
+        }
         if (pathname === '/api/terminal-backends') return route.fulfill({ json: { backends: [{ id: 'shell', label: 'Shell', installed: true }, { id: 'tmux', label: 'tmux', installed: true }, { id: 'zellij', label: 'Zellij', installed: false }, { id: 'screen', label: 'Screen', installed: true }] } })
         if (pathname === '/api/agent-runtimes') return route.fulfill({ json: { runtimes: [{ id: 'codex', installed: true }, { id: 'tmux', installed: true }] } })
         if (/^\/api\/agent-runtimes\/(tmux|shell|screen)\/terminal\//.test(pathname)) return route.fulfill({ json: { ok: true, session: 'fixture-shell' } })
+        if (pathname === '/api/updates/status') return route.fulfill({ json: { items: [], job: { running: false, items: [] } } })
         if (pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
         if (pathname === '/api/projects') return route.fulfill({ json: [] })
         if (pathname === '/api/agent/commands') return route.fulfill({ json: { commands: [] } })
-        if (pathname === '/api/agent-sets') return route.fulfill({ json: { sets: [{ id: 'codex-preset', name: 'Codex', runtime: 'codex', modelId: '', role: 'Test preset' }] } })
         if (pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, skills: [], jobs: [], commands: [], runtimes: [] } })
         return route.fulfill({ contentType: 'text/html', body: `<html class="${dark ? 'dark' : ''}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}html,body,#root{height:100%;margin:0}</style></head><body><div id="root"></div><script src="/app.js"></script></body></html>` })
       })
@@ -97,6 +102,7 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
       const first = page.getByRole('tab', { name: /first/ })
       const add = page.getByRole('button', { name: '새 탭', exact: true })
       const expectPositions = async (count: number) => {
+        await page.waitForFunction(`[...document.querySelectorAll('[role=tab] [data-tab-position]')].map(el => el.textContent).join() === '${Array.from({ length: count }, (_, index) => index + 1).join()}'`)
         assert.deepEqual(await page.getByRole('tab').locator('[data-tab-position]').allTextContents(), Array.from({ length: count }, (_, index) => String(index + 1)))
         assert.equal(await page.getByRole('tab').evaluateAll(tabs => tabs.every(tab => {
           const number = tab.querySelector('[data-tab-position]')!
@@ -127,12 +133,10 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
       }
       await first.click()
       await moveTab(1, 'second')
-      await moveTab(1, null)
       await moveTab(1, 'first')
-      await moveTab(-1, null)
       await moveTab(-1, 'second')
       await moveTab(-1, 'first')
-      assert.equal(await page.getByRole('tab').count(), 2, 'swiping through + does not create a tab')
+      assert.equal(await page.getByRole('tab').count(), 2, 'agent swipes wrap without creating a tab')
       await page.evaluate("window.sockets.first.emit({type:'meta',meta:{sessionId:'first',busy:true,queued:[],canLoad:true,canList:true}})")
       await page.locator('[data-agent-composer] [contenteditable="true"]:visible').focus()
       await page.keyboard.press('Control+2')
@@ -143,6 +147,9 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
       assert.equal(await first.evaluate(el => el === el.ownerDocument.activeElement), true, 'keyboard switching retains focus on the agent tab')
       await page.keyboard.press('Control+w')
       await page.getByRole('dialog').waitFor()
+      await page.keyboard.press('Alt+n')
+      assert.equal(await page.evaluate('window.fileCreates'), 0, 'the modal blocks background creation')
+      assert.equal(await add.getAttribute('aria-pressed'), 'false')
       await page.getByRole('button', { name: '취소', exact: true }).click()
       await first.focus(); await page.keyboard.press('Control+Shift+t')
       assert.equal(await page.getByRole('tab').count(), 2, 'cancelled close is not remembered')
@@ -155,12 +162,13 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
       await expectPositions(1)
       await page.waitForFunction('!!window.sockets.second')
       const second = page.getByRole('tab', { name: /second/ })
-      await moveTab(1, null)
       await moveTab(1, 'second')
-      await moveTab(-1, null)
       await moveTab(-1, 'second')
       await second.focus(); await page.keyboard.press('Meta+w')
       await second.waitFor({ state: 'detached' })
+      const autoTab = page.getByRole('tab').filter({ hasNot: page.locator('span.truncate') })
+      await autoTab.waitFor()
+      await page.waitForFunction("document.querySelectorAll('[role=tab]').length===1") // closing the last tab opens a fresh default conversation
       const emptyBar = page.locator('[data-agent-tab-bar]:visible')
       await emptyBar.focus(); await page.keyboard.press('Meta+Shift+t')
       await second.waitFor()
@@ -174,43 +182,66 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
       assert.notEqual(restored, 'first', 'restored host does not reuse the closing host ID')
       await page.evaluate("Object.values(window.sockets).find(s=>new URL(s.url).searchParams.get('resume')==='first').open()")
       assert.deepEqual(await page.getByRole('tab').locator('span.truncate').allTextContents(), ['first', 'second'])
-      await expectPositions(2)
+      await expectPositions(3)
       await first.focus(); await page.keyboard.press('Control+Shift+t')
-      assert.equal(await page.getByRole('tab').count(), 2, 'empty history cannot create duplicates')
+      assert.equal(await page.getByRole('tab').count(), 3, 'empty history cannot create duplicates')
+      await autoTab.getByRole('button', { name: '탭 닫기', exact: true }).click()
+      await autoTab.waitFor({ state: 'detached' })
+      await expectPositions(2)
+      const tabCount = (count: number) => page.waitForFunction(`document.querySelectorAll('[role=tab]').length===${count}`)
+      const closeNewTabs = async () => {
+        for (let count = await page.getByRole('tab').count(); count > 2; count--) {
+          await page.getByRole('tab').last().getByRole('button', { name: '탭 닫기', exact: true }).click()
+          await tabCount(count - 1)
+        }
+      }
+      const chooseRuntime = async (count: number) => {
+        const codex = page.locator('[data-runtime-id="codex"]:visible').getByRole('button', { name: 'Codex', exact: true })
+        await codex.waitFor()
+        assert.equal(await add.getAttribute('aria-pressed'), 'true')
+        assert.equal(await page.getByRole('tab').count(), count, 'no agent tab exists before runtime selection')
+        await codex.click()
+        await tabCount(count + 1)
+      }
+      let shortcutTabs = 2
       for (const surface of [page.locator('[data-agent-composer] [contenteditable="true"]:visible'), first]) for (const combo of ['Alt+n', 'Control+n', 'Control+t', 'Meta+t', 'Meta+n']) {
         await surface.focus(); await page.keyboard.press(combo)
-        await page.waitForFunction("document.querySelector('[aria-label=\"새 탭\"]')?.getAttribute('aria-pressed')==='true'")
+        await chooseRuntime(shortcutTabs++)
+        assert.equal(await page.getByRole('tab').last().locator('span.truncate').count(), 0, 'new agent tabs show no name')
         assert.equal(await page.evaluate('window.fileCreates'), 0)
         await first.click()
+        await page.getByRole('tab', { name: /first/, selected: true }).waitFor()
       }
+      await closeNewTabs()
       await first.focus()
       for (const extra of [{ repeat: true }, { isComposing: true }]) {
         await first.evaluate((el, extra) => el.dispatchEvent(new el.ownerDocument.defaultView!.KeyboardEvent('keydown', { key: 'n', code: 'KeyN', altKey: true, bubbles: true, cancelable: true, ...extra })), extra)
-        assert.equal(await add.getAttribute('aria-pressed'), 'false')
       }
+      assert.equal(await page.getByRole('tab').count(), 2, 'repeated or composing shortcuts do not open tabs')
       await page.evaluate("window.setNewBinding('Alt+M')")
       await first.focus(); await page.keyboard.press('Alt+m')
-      await page.waitForFunction("document.querySelector('[aria-label=\"새 탭\"]')?.getAttribute('aria-pressed')==='true'")
-      await page.getByRole('button', { name: '에이전트셋', exact: true }).click()
-      const pickerButton = page.getByRole('button', { name: /새 에이전트셋/, exact: true })
-      await pickerButton.focus(); await page.keyboard.press('Alt+m')
-      assert.equal(await page.evaluate('window.fileCreates'), 0, 'picker also owns the shortcut')
-      await pickerButton.click()
-      const dialog = page.getByRole('dialog')
-      await dialog.waitFor(); await page.keyboard.press('Alt+m')
-      assert.equal(await page.evaluate('window.fileCreates'), 0, 'dialog blocks background creation')
-      await page.keyboard.press('Escape'); await first.click()
+      await chooseRuntime(2)
+      await first.click()
+      await closeNewTabs()
+      await first.click()
       for (const selector of ['#outside', '#editor']) {
         await page.locator(selector).focus(); await page.keyboard.press('Alt+m')
       }
       assert.equal(await page.evaluate('window.fileCreates'), 2, 'sidebar and editor keep file creation')
-      assert.equal(await add.getAttribute('aria-pressed'), 'false')
-      await first.focus(); await page.keyboard.press('Alt+m')
-      await page.getByRole('button', { name: '런타임', exact: true }).click()
-      const rows = page.locator('[data-runtime-id]')
+      assert.equal(await page.getByRole('tab').count(), 2)
+      const socketCount = await page.evaluate('Object.keys(window.sockets).length')
+      await add.click()
+      const rows = page.locator('[data-runtime-id]:visible')
+      const codexRow = rows.and(page.locator('[data-runtime-id="codex"]'))
+      const kimiRow = rows.and(page.locator('[data-runtime-id="kimi"]'))
+      await codexRow.waitFor()
+      assert.equal(await page.evaluate('Object.keys(window.sockets).length'), socketCount)
+      await first.click()
+      await codexRow.waitFor({ state: 'hidden' })
+      assert.equal(await page.getByRole('tab').count(), 2, 'leaving the picker creates no tab')
+      await add.click()
+      await codexRow.waitFor()
       assert.deepEqual((await rows.evaluateAll(els => els.map(el => el.getAttribute('data-runtime-id')))).slice(0, 3), ['codex', 'claude', 'kimi'])
-      const codexRow = page.locator('[data-runtime-id="codex"]')
-      const kimiRow = page.locator('[data-runtime-id="kimi"]')
       const handle = codexRow.getByRole('button', { name: /드래그해서 순서 변경/ })
       const start = (await handle.boundingBox())!, end = (await kimiRow.boundingBox())!
       await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2)
@@ -238,38 +269,39 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
       await handle.focus(); await page.keyboard.press('ArrowUp')
       assert.equal(await rows.evaluateAll(els => els.some(el => el.getAnimations().length > 0)), false)
       await page.emulateMedia({ reducedMotion: 'no-preference' })
-      await first.click(); await add.click()
-      assert.equal(await page.locator('[data-runtime-id="codex"] kbd').textContent(), '2', 'order survives picker remount')
+      await first.click()
+      await codexRow.waitFor({ state: 'hidden' })
+      await add.click()
+      assert.equal(await codexRow.locator('kbd').textContent(), '2', 'order survives picker remount')
       if ((width === 1100 && dark) || (width === 390 && !dark)) await page.screenshot({ path: `/tmp/mew-runtime-picker-${width}.png` })
-      // Uninstalled choices and modified/repeated/composing keys must not open tabs.
+      // Uninstalled choices and modified/repeated/composing keys must not change the runtime.
       await page.keyboard.press('1')
       for (const extra of [{ repeat: true }, { isComposing: true }, { altKey: true }]) {
-        await page.locator('[data-runtime-id="codex"]').evaluate((el, extra) => el.dispatchEvent(new el.ownerDocument.defaultView!.KeyboardEvent('keydown', { key: '2', bubbles: true, cancelable: true, ...extra })), extra)
+        await codexRow.evaluate((el, extra) => el.dispatchEvent(new el.ownerDocument.defaultView!.KeyboardEvent('keydown', { key: '2', bubbles: true, cancelable: true, ...extra })), extra)
       }
+      assert.equal(await add.getAttribute('aria-pressed'), 'true')
       assert.equal(await page.getByRole('tab').count(), 2)
       await page.keyboard.press('2')
-      await page.waitForFunction("document.querySelectorAll('[role=tab]').length===3")
-      assert.deepEqual(await page.getByRole('tab').locator('span.truncate').allTextContents(), ['first', 'second', 'Codex'])
+      await codexRow.waitFor({ state: 'hidden' })
+      await tabCount(3)
+      assert.deepEqual(await page.getByRole('tab').locator('span.truncate').allTextContents(), ['first', 'second'])
       const composer = page.locator('[data-agent-composer] [contenteditable="true"]:visible')
       await composer.waitFor()
-      assert.equal(await composer.evaluate(el => el === el.ownerDocument.activeElement), true, 'runtime number selection focuses the new composer on desktop and mobile with a keyboard')
+      assert.equal(await composer.evaluate(el => el === el.ownerDocument.activeElement), true, 'a new tab focuses its composer')
       await page.keyboard.type('New conversation draft')
       assert.equal(await composer.textContent(), 'New conversation draft', 'typing works before the runtime connects')
       await first.click()
       assert.equal(await page.locator('[data-agent-composer] [contenteditable="true"]:focus').count(), 0, 'switching back preserves tab focus')
-      await add.click()
-      const runtimeButton = page.locator('[data-runtime-id="codex"]').getByRole('button', { name: 'Codex', exact: true })
-      if (width < 768) await runtimeButton.tap()
-      else await runtimeButton.click()
-      await page.waitForFunction("document.querySelectorAll('[role=tab]').length===4")
-      assert.deepEqual(await page.getByRole('tab').locator('span.truncate').allTextContents(), ['first', 'second', 'Codex', 'Codex'])
+      if (width < 768) await add.tap()
+      else await add.click()
+      await chooseRuntime(3)
+      assert.deepEqual(await page.getByRole('tab').locator('span.truncate').allTextContents(), ['first', 'second'])
       await expectPositions(4)
       await composer.waitFor()
-      assert.equal(await composer.evaluate(el => el === el.ownerDocument.activeElement), true, 'runtime click or touch retains autofocus after keyboard use')
+      assert.equal(await composer.evaluate(el => el === el.ownerDocument.activeElement), true, 'click or touch retains autofocus after keyboard use')
       await add.click()
-      await page.locator('[data-runtime-id="codex"]').getByRole('button', { name: 'Codex', exact: true }).click()
-      await page.waitForFunction("document.querySelectorAll('[role=tab]').length===5")
-      assert.deepEqual(await page.getByRole('tab').locator('span.truncate').allTextContents(), ['first', 'second', 'Codex', 'Codex', 'Codex'])
+      await chooseRuntime(4)
+      assert.deepEqual(await page.getByRole('tab').locator('span.truncate').allTextContents(), ['first', 'second'])
       await expectPositions(5)
       await second.getByRole('button', { name: '탭 닫기', exact: true }).click()
       await second.waitFor({ state: 'detached' })
@@ -287,16 +319,13 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
       await page.mouse.up()
       assert.deepEqual((await page.getByRole('tab').locator('span.truncate').allTextContents()).slice(0, 2), ['second', 'first'])
       await expectPositions(5)
-      await add.click()
-      await page.getByRole('button', { name: '에이전트셋', exact: true }).click()
-      await page.getByRole('button', { name: '사용', exact: true }).click()
-      await page.waitForFunction("document.querySelectorAll('[role=tab]').length===6")
-      assert.equal(await page.getByRole('tab').last().locator('span.truncate').textContent(), 'Codex', 'agent sets also keep their exact default name')
-      await expectPositions(6)
+      await page.getByRole('tab').last().click()
+      await expectPositions(5)
       await page.screenshot({ path: `/tmp/mew-agent-tab-positions-${width}-${dark ? 'dark' : 'light'}.png` })
       assert.equal(await page.evaluate('window.fileCreates'), 2)
       if (width === 1100) {
         terminalMode = true
+        ledger = null
         await page.evaluate('window.showTerminal()')
         await page.locator('[data-test-terminal]:visible').waitFor()
         await page.waitForFunction('document.querySelectorAll("[role=tab]").length===2')

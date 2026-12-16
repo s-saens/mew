@@ -19,7 +19,7 @@ When no action configuration exists, read-only discovery offers supported action
 
 Explicit discovery can persist newly detected actions while preserving existing action IDs and user edits. An explicitly saved empty list remains empty until the user requests discovery. Invalid configuration and unreadable or unsupported manifests produce scoped warnings and an agent-assisted setup path. Do not overwrite malformed configuration through discovery. Failed setup, missing tools, or action execution must not prevent creating, opening, or modifying the project.
 
-**Set up with agent** reuses the normal project-bound conversation and runtime picker. The setup request uses the bundled `mew-project-setting` workflow when the supplied skill catalog enables it. The [skill library](../../development/skill-library.md) owns registration and overrides.
+**Set up with agent** reuses the normal project-bound conversation, opening it with the default runtime unless an assigned set specifies one. The setup request uses the bundled `mew-project-setting` workflow when the supplied skill catalog enables it. The [skill library](../../development/skill-library.md) owns registration and overrides.
 
 The account provider owns the setup dialog and checks the agent capability. Preview and setup contexts keep project controls independent of the agent implementation. Controls disable result or setup actions when the corresponding callback is unavailable. The host checks terminal access before opening a local app session.
 

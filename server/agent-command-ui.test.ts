@@ -96,7 +96,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     },
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
-  const files = ['src/components/AgentPanel.tsx', 'src/components/agent-schedule-input.tsx', 'src/components/agent-prompt-drafts.tsx', 'src/components/agent-command-bubble.tsx', 'src/components/SessionTerminalPopup.tsx', 'src/components/MentionTextarea.tsx', 'packages/ui/src/HoverTipLayer.tsx']
+  const files = ['src/components/AgentPanel.tsx', 'src/components/AgentQuotaBattery.tsx', 'src/components/agent-schedule-input.tsx', 'src/components/agent-composer-add-menu.tsx', 'src/components/agent-command-bubble.tsx', 'src/components/SessionTerminalPopup.tsx', 'src/components/MentionTextarea.tsx', 'packages/ui/src/HoverTipLayer.tsx']
   const content = (await Promise.all(files.map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
@@ -164,13 +164,13 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html class="dark" lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}html,body,#root{height:100%;margin:0}</style><div id="root"></div><script src="/app.js"></script></html>` })
       })
       await page.goto('http://mew-cli.test/' + (width === 390 ? '?prepared=1' : ''))
-      const toggle = page.getByRole('button', { name: 'CLI 명령 모드', exact: true })
-      await toggle.waitFor()
+      const cliInput = page.locator('[data-agent-input]')
+      await page.locator('[data-agent-composer] [contenteditable="true"]').waitFor()
       assert.equal(tabReads, 1, 'prepared tab metadata is consumed without a second initial GET')
-      assert.equal(await toggle.getAttribute('aria-pressed'), 'false')
+      assert.equal(await cliInput.getAttribute('data-cli-mode'), 'false')
       const model = page.getByTitle('모델', { exact: true })
-      const toggleBox = await toggle.boundingBox(), modelBox = await model.boundingBox()
-      assert.ok(toggleBox && modelBox && toggleBox.x < modelBox.x)
+      const sendBox = await page.getByRole('button', { name: '전송', exact: true }).boundingBox(), modelBox = await model.boundingBox()
+      assert.ok(sendBox && modelBox && modelBox.x < sendBox.x && modelBox.y < sendBox.y + sendBox.height && sendBox.y < modelBox.y + modelBox.height, 'model selector shares the send row')
       const draft = page.locator('[contenteditable="true"][aria-placeholder="텍스트 입력"]')
       assert.equal(documentReads, 0, 'Documents is loaded on demand')
       assert.equal(await draft.getAttribute('contenteditable'), 'true', 'mobile keyboards receive a rich editing host')
@@ -183,15 +183,15 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       }
       await draft.pressSequentially('! ')
       await page.getByRole('button', { name: '명령 실행', exact: true }).waitFor()
-      assert.equal(await toggle.getAttribute('aria-pressed'), 'true')
+      assert.equal(await cliInput.getAttribute('data-cli-mode'), 'true')
       assert.equal(await composerValue(draft), '')
       await draft.pressSequentially('! ')
       await page.getByRole('button', { name: '전송', exact: true }).waitFor()
-      assert.equal(await toggle.getAttribute('aria-pressed'), 'false')
+      assert.equal(await cliInput.getAttribute('data-cli-mode'), 'false')
       assert.equal(await composerValue(draft), '')
       await page.evaluate('window.repeatPrefixUpdate()')
       await page.getByRole('button', { name: '명령 실행', exact: true }).waitFor()
-      assert.equal(await toggle.getAttribute('aria-pressed'), 'true', 'duplicate editor notifications switch mode once')
+      assert.equal(await cliInput.getAttribute('data-cli-mode'), 'true', 'duplicate editor notifications switch mode once')
       assert.equal(await composerValue(draft), '')
       await draft.pressSequentially('! ')
       await page.getByRole('button', { name: '전송', exact: true }).waitFor()
@@ -204,13 +204,14 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.getByRole('button', { name: '전송', exact: true }).waitFor()
       assert.equal(await composerValue(draft), 'echo hello', 'cursor remains at the start after toggling')
       await draft.fill('hello ! ')
-      assert.equal(await toggle.getAttribute('aria-pressed'), 'false', 'embedded prefix does not toggle')
+      assert.equal(await cliInput.getAttribute('data-cli-mode'), 'false', 'embedded prefix does not toggle')
       await draft.fill('')
       const assertComposerActionsContained = async (submitLabel = '전송', hasSchedule = true) => {
         const input = composer.locator('[data-agent-input]')
         const actions = input.locator('[data-agent-composer-actions]')
-        const expectedOrder = ['지우기', '그림판 열기', '프롬프트 임시저장', '파일 첨부', ...(hasSchedule ? ['예약 메시지'] : []), submitLabel]
-        assert.deepEqual(await actions.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))), expectedOrder)
+        const expectedOrder = ['추가', ...(hasSchedule ? ['예약 메시지'] : []), submitLabel]
+        assert.deepEqual(await actions.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))),
+          ['구독 잔여량을 확인할 수 없음', ...expectedOrder])
         const inputBox = await input.boundingBox()
         const actionBox = await actions.boundingBox()
         const editorBox = await input.locator('.cm-scroller').boundingBox()
@@ -226,31 +227,26 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         assert.ok(Math.abs(editorBox.height - (inputBox.height - 12)) < 0.5, 'the scrollable editor keeps the full input height')
         assert.ok(Math.abs(actionBox.x + actionBox.width - (inputBox.x + inputBox.width - 4)) < 0.5
           && Math.abs(actionBox.y + actionBox.height - (inputBox.y + inputBox.height - 4)) < 0.5, 'the group floats at the bottom-right inset')
-        assert.equal(await input.evaluate((el, y) => {
-          const target = el.ownerDocument.elementFromPoint(el.getBoundingClientRect().left + 10, y)
-          return !!target?.closest('.cm-editor')
-        }, actionBox.y + actionBox.height / 2), true, 'the bottom-left area remains part of the editor')
-        let previousRight = inputBox.x
-        let centerY: number | undefined
+        let previousBottom = inputBox.y
         for (const label of expectedOrder) {
           const box = await actions.getByRole('button', { name: label, exact: true }).boundingBox()
-          assert.ok(box && box.x >= previousRight && box.x + box.width <= inputBox.x + inputBox.width
-            && box.y >= inputBox.y && box.y + box.height <= inputBox.y + inputBox.height, `${label} stays inside the input in left-to-right order`)
-          const middle = box.y + box.height / 2
-          if (centerY !== undefined) assert.ok(Math.abs(middle - centerY) < 0.5, 'all actions share one horizontal row')
-          centerY = middle
-          previousRight = box.x + box.width
+          assert.ok(box && box.y >= previousBottom && box.x + box.width <= inputBox.x + inputBox.width
+            && box.y + box.height <= inputBox.y + inputBox.height, `${label} stays inside the input, stacked top to bottom`)
+          assert.ok(Math.abs(box.x + box.width / 2 - (inputBox.x + inputBox.width - 4 - 16)) < 6 || box.width >= 32, `${label} sits in the right column`)
+          previousBottom = box.y + box.height
         }
+        const clearBox = await input.getByRole('button', { name: '지우기', exact: true }).boundingBox()
+        assert.ok(clearBox && Math.abs(clearBox.x + clearBox.width - (inputBox.x + inputBox.width - 4)) < 0.5
+          && clearBox.y < actionBox.y && clearBox.y - editorBox.y <= 8, 'clear sits at the top-right inside the input')
       }
-      const assertComposerTooltips = async (savedLabel = '저장한 프롬프트', submitLabel = '전송', hasSchedule = true) => {
+      const assertComposerTooltips = async (submitLabel = '전송', hasSchedule = true) => {
         const labels = [
           ['지우기', '지우기'],
-          ['그림판 열기', '그림판 열기'],
-          ['프롬프트 임시저장', savedLabel],
-          ['파일 첨부', '파일 첨부'],
+          ['추가', '추가'],
           ...(hasSchedule ? [['예약 메시지', '예약 메시지']] : []),
           [submitLabel, submitLabel === '저장' ? '저장' : `${submitLabel} (Ctrl+Enter)`],
         ]
+        await page.mouse.move(1, 300)
         let top: number | undefined
         for (const [buttonLabel, tooltipLabel] of labels) {
           const button = composer.getByRole('button', { name: buttonLabel, exact: true })
@@ -261,14 +257,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
           assert.equal(await page.getByRole('tooltip').count(), 1, 'each hovered action shows exactly one tooltip')
           const box = await tip.boundingBox()
           assert.ok(box && box.x >= 0 && box.x + box.width <= width, 'tooltip remains within the viewport')
-          if (top !== undefined) assert.ok(Math.abs(box.y - top) < 0.5, 'all composer tooltips share the same height')
-          top = box.y
-          if (process.env.MEW_CLI_SCREENSHOTS && ['그림판 열기', '프롬프트 임시저장'].includes(buttonLabel)) {
-            await fs.mkdir(process.env.MEW_CLI_SCREENSHOTS, { recursive: true })
-            await page.screenshot({ path: path.join(process.env.MEW_CLI_SCREENSHOTS, `tooltip-${buttonLabel === '그림판 열기' ? 'drawing' : 'save'}-${width}.png`) })
-          }
+          const anchor = (await button.boundingBox())!
+          const offset = anchor.y + anchor.height / 2 - box.y
+          if (buttonLabel !== '지우기' && top !== undefined) assert.ok(Math.abs(offset - top) < 0.5, 'all composer tooltips sit at the same height above their row')
+          if (buttonLabel !== '지우기') top = offset
         }
-        await page.mouse.move(0, 0)
+        await page.mouse.move(1, 300)
         await page.getByRole('tooltip').waitFor({ state: 'detached' })
       }
       const clear = composer.getByRole('button', { name: '지우기', exact: true })
@@ -281,12 +275,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await draft.evaluate(el => el === el.ownerDocument.activeElement), true, 'clear returns focus to the input')
       assert.equal(await clear.isDisabled(), true)
       assert.equal(await page.evaluate("window.agentMessages.some(message => ['prompt', 'edit_queued', 'clear'].includes(message.type))"), false, 'clearing is local to the input')
-      await toggle.click()
+      await draft.press('Control+Alt+M')
       await draft.fill('echo discard')
       await clear.click()
       assert.equal(await composerValue(draft), '')
-      assert.equal(await toggle.getAttribute('aria-pressed'), 'true', 'clear preserves CLI mode')
-      await toggle.click()
+      assert.equal(await cliInput.getAttribute('data-cli-mode'), 'true', 'clear preserves CLI mode')
+      await draft.press('Control+Alt+M')
       await assertComposerActionsContained()
       await assertComposerTooltips()
       // Expanding Schedule stays inside the editor, including in narrow panels.
@@ -310,9 +304,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await composer.evaluate(el => { el.style.removeProperty('width') })
       assert.ok(await composer.getByRole('button', { name: '전송', exact: true }).evaluate(el => parseFloat(el.ownerDocument.defaultView!.getComputedStyle(el).borderRadius)) >= 12, 'send has rounder corners')
       await draft.fill('버튼 순서 확인')
-      await assertComposerTooltips('프롬프트 임시저장')
-      await composer.getByRole('button', { name: '지우기', exact: true }).focus()
-      for (const label of ['그림판 열기', '프롬프트 임시저장', '파일 첨부', '예약 메시지', '전송']) {
+      await assertComposerTooltips()
+      await composer.getByRole('button', { name: '추가', exact: true }).focus()
+      for (const label of ['예약 메시지', '전송']) {
         await page.keyboard.press('Tab')
         assert.equal(await composer.getByRole('button', { name: label, exact: true }).evaluate(el => el === el.ownerDocument.activeElement), true, 'keyboard focus follows the visual order')
       }
@@ -329,24 +323,25 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       const resizeHandle = composer.getByRole('separator', { name: '입력창 높이 조절' })
       for (let i = 0; i < 20; i++) await resizeHandle.press('ArrowDown')
       await assertComposerActionsContained()
-      assert.equal((await composer.boundingBox())!.height, 117, 'minimum includes settings, a usable editing line, and the inset action row')
+      const minimum = Number(await resizeHandle.getAttribute('aria-valuemin'))
+      assert.equal((await composer.boundingBox())!.height, minimum, 'minimum includes a usable editing line and the inset action rows')
       if (process.env.MEW_CLI_SCREENSHOTS) {
         await fs.mkdir(process.env.MEW_CLI_SCREENSHOTS, { recursive: true })
         await composer.screenshot({ path: path.join(process.env.MEW_CLI_SCREENSHOTS, `composer-minimum-${width}.png`) })
       }
       // Intrinsic button size changes must update the minimum without a JS pixel sum.
       await composer.getByRole('button', { name: '전송', exact: true }).evaluate(el => { el.style.height = '48px' })
-      await resizeHandle.evaluate(async el => {
+      await resizeHandle.evaluate(async (el, minimum) => {
         const view = el.ownerDocument.defaultView!
-        while (el.getAttribute('aria-valuemin') !== '133') await new Promise<void>(resolve => view.requestAnimationFrame(() => resolve()))
-      })
-      assert.equal((await composer.boundingBox())!.height, 133)
+        while (Number(el.getAttribute('aria-valuemin')) !== minimum + 16) await new Promise<void>(resolve => view.requestAnimationFrame(() => resolve()))
+      }, minimum)
+      assert.equal((await composer.boundingBox())!.height, minimum + 16)
       await assertComposerActionsContained()
       await composer.getByRole('button', { name: '전송', exact: true }).evaluate(el => { el.style.height = '' })
-      await resizeHandle.evaluate(async el => {
+      await resizeHandle.evaluate(async (el, minimum) => {
         const view = el.ownerDocument.defaultView!
-        while (el.getAttribute('aria-valuemin') !== '117') await new Promise<void>(resolve => view.requestAnimationFrame(() => resolve()))
-      })
+        while (Number(el.getAttribute('aria-valuemin')) !== minimum) await new Promise<void>(resolve => view.requestAnimationFrame(() => resolve()))
+      }, minimum)
       for (let i = 0; i < 4; i++) await resizeHandle.press('ArrowUp')
       await assertComposerActionsContained()
       const initialComposer = await composer.boundingBox()
@@ -368,7 +363,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         await assertComposerActionsContained()
       }
       await assertInputContained()
-      assert.deepEqual(await composer.boundingBox(), initialComposer, 'typing must not grow or move the composer')
+      const grown = (await composer.boundingBox())!
+      assert.ok(grown.height > initialComposer!.height, 'long input grows the composer')
+      assert.ok(grown.height <= Number(await resizeHandle.getAttribute('aria-valuemax')) + 0.5, 'growth stops at the resize maximum')
       if (width === 390) {
         await page.evaluate(`(() => {
           Object.defineProperty(window.visualViewport, 'height', { configurable: true, value: 440 })
@@ -391,7 +388,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await draft.fill(longDraft.replaceAll('\n', ' '))
       await draft.press('Control+End')
       await assertInputContained()
-      assert.deepEqual(await composer.boundingBox(), initialComposer, 'wrapped text keeps the same input height')
+      assert.ok((await composer.boundingBox())!.height > initialComposer!.height, 'wrapped text grows the composer too')
       await draft.fill('파일 드롭 초안')
       await page.evaluate('window.composerSelect(3)')
       await draft.evaluate(element => {
@@ -420,7 +417,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await clear.click()
       assert.equal(await composerValue(draft), '')
       assert.equal(await page.getByRole('button', { name: 'png 첨부 제거', exact: true }).count(), 0, 'clear removes all attachment tags')
-      assert.equal(await toggle.isEnabled(), true, 'cleared attachments no longer prevent CLI mode')
+      await draft.press('Control+Alt+M')
+      assert.equal(await cliInput.getAttribute('data-cli-mode'), 'true', 'cleared attachments no longer prevent CLI mode')
+      await draft.press('Control+Alt+M')
       uploads = 0
       uploadBodies.length = 0
       await draft.fill('사진 두 장')
@@ -609,12 +608,13 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       const queuedInput = page.getByRole('textbox', { name: '대기 메시지 수정칸', exact: true })
       await queuedInput.waitFor()
       await assertComposerActionsContained('저장', false)
-      await assertComposerTooltips('프롬프트 임시저장', '저장', false)
+      await assertComposerTooltips('저장', false)
       assert.equal(await composerValue(queuedInput), '첨부 확인', 'attachment paths stay out of editable text')
-      assert.equal(await page.getByRole('button', { name: '파일 첨부', exact: true }).count(), 1, 'queue edit reuses the composer attachment picker')
+      assert.equal(await page.getByRole('button', { name: '추가', exact: true }).count(), 1, 'queue edit reuses the composer attachment picker')
       assert.equal(await page.locator('[data-agent-queue]').getByRole('textbox').count(), 0, 'queue rows do not contain inline editors')
       assert.equal(await page.locator('[data-agent-composer]').getByRole('textbox').count(), 1)
-      assert.equal(await page.getByRole('button', { name: 'CLI 명령 모드', exact: true }).isDisabled(), true)
+      await page.locator('[data-agent-composer] [contenteditable="true"]').press('Control+Alt+M')
+      assert.equal(await page.locator('[data-agent-input]').getAttribute('data-cli-mode'), 'false', 'queue edits cannot enter CLI mode')
       const cancelBounds = await page.getByRole('button', { name: '취소', exact: true }).boundingBox()
       const saveBounds = await page.getByRole('button', { name: '저장', exact: true }).boundingBox()
       assert.ok(cancelBounds && saveBounds && cancelBounds.y + cancelBounds.height <= saveBounds.y, 'queue cancel is above the composer save')
@@ -639,9 +639,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.getByRole('button', { name: 'pdf 첨부 제거', exact: true }).click()
       holdUpload = true
       const picker = page.waitForEvent('filechooser')
-      await page.getByRole('button', { name: '파일 첨부', exact: true }).first().click()
+      await page.getByRole('button', { name: '추가', exact: true }).first().click()
+      await page.getByRole('menuitem', { name: '파일 첨부', exact: true }).click()
       await (await picker).setFiles({ name: 'added.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71]) })
-      await page.getByRole('status', { name: '첨부 중…' }).waitFor()
+      await page.getByRole('progressbar', { name: '첨부 중…' }).first().waitFor()
       assert.equal(await clear.isDisabled(), true, 'clear is disabled during an attachment upload')
       assert.equal(await page.getByRole('button', { name: '저장', exact: true }).isDisabled(), true)
       await queuedInput.press('Control+Enter')
@@ -681,7 +682,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       holdUpload = true
       releaseUpload = undefined
       const latePicker = page.waitForEvent('filechooser')
-      await page.getByRole('button', { name: '파일 첨부', exact: true }).first().click()
+      await page.getByRole('button', { name: '추가', exact: true }).first().click()
+      await page.getByRole('menuitem', { name: '파일 첨부', exact: true }).click()
       await (await latePicker).setFiles({ name: 'late.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71]) })
       for (let attempt = 0; !releaseUpload && attempt < 100; attempt++) await new Promise(resolve => setTimeout(resolve, 10))
       await page.getByRole('button', { name: '취소', exact: true }).click()
@@ -695,7 +697,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.getByRole('button', { name: '취소', exact: true }).click()
       // The shared editor preserves normal drafts, attachments and CLI mode across queue edits.
       const draftPicker = page.waitForEvent('filechooser')
-      await page.getByRole('button', { name: '파일 첨부', exact: true }).click()
+      await page.getByRole('button', { name: '추가', exact: true }).click()
+      await page.getByRole('menuitem', { name: '파일 첨부', exact: true }).click()
       await (await draftPicker).setFiles({ name: 'draft.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71]) })
       await page.getByRole('button', { name: 'png 첨부 제거', exact: true }).waitFor()
       await showQueue('키보드로 수정', [])
@@ -709,27 +712,27 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.getByRole('button', { name: 'png 첨부 제거', exact: true }).waitFor()
       assert.equal(await page.evaluate("window.agentMessages.filter(message => message.type === 'edit_queued').at(-1).text"), '저장할 수정')
       await page.getByRole('button', { name: 'png 첨부 제거', exact: true }).click()
-      await page.getByRole('button', { name: 'CLI 명령 모드', exact: true }).click()
+      await page.locator('[data-agent-composer] [contenteditable="true"]').press('Control+Alt+M')
       await page.locator('[data-agent-queue]').getByRole('button', { name: '편집', exact: true }).click()
       await queuedInput.waitFor()
       await page.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
-      assert.equal(await page.getByRole('button', { name: 'CLI 명령 모드', exact: true }).getAttribute('aria-pressed'), 'false')
+      assert.equal(await page.locator('[data-agent-input]').getAttribute('data-cli-mode'), 'false')
       await queuedInput.fill('취소할 수정')
       await queuedInput.press('Escape')
       assert.equal(await composerValue(draft), '보존할 새 메시지')
-      assert.equal(await page.getByRole('button', { name: 'CLI 명령 모드', exact: true }).getAttribute('aria-pressed'), 'true', 'cancel restores CLI mode')
+      assert.equal(await page.locator('[data-agent-input]').getAttribute('data-cli-mode'), 'true', 'cancel restores CLI mode')
       await assertComposerActionsContained('명령 실행')
-      await assertComposerTooltips('프롬프트 임시저장', '명령 실행')
+      await assertComposerTooltips('명령 실행')
       await page.locator('[data-agent-queue]').getByRole('button', { name: '편집', exact: true }).click()
       await queuedInput.waitFor()
       await queuedInput.fill('뒤로가기로 취소할 수정')
       await page.evaluate('window.history.back()')
       await queuedInput.waitFor({ state: 'detached' })
       assert.equal(await composerValue(draft), '보존할 새 메시지')
-      assert.equal(await page.getByRole('button', { name: 'CLI 명령 모드', exact: true }).getAttribute('aria-pressed'), 'true')
+      assert.equal(await page.locator('[data-agent-input]').getAttribute('data-cli-mode'), 'true')
       assert.equal(await page.getByRole('button', { name: '키보드로 수정', exact: true }).count(), 1, 'Back preserves the queued item and the panel')
       assert.equal(await page.evaluate('window.agentMessages.at(-1).type'), 'cancel_edit_queued')
-      await page.getByRole('button', { name: 'CLI 명령 모드', exact: true }).click()
+      await page.locator('[data-agent-composer] [contenteditable="true"]').press('Control+Alt+M')
       await page.evaluate("window.agentMessages=[];window.agentSocket.emit({type:'meta',meta:{sessionId:'conversation',busy:false,queued:[],queuedKinds:[],queuedAttachments:[]}})")
       await page.evaluate("window.setEditorProject('test')")
 
@@ -814,15 +817,15 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       const command = '  printf "%s\\n" "hello"\nprintf "done"\n'
       await draft.fill(command)
       await draft.press('Control+Alt+m')
-      assert.equal(await toggle.getAttribute('aria-pressed'), 'true')
+      assert.equal(await cliInput.getAttribute('data-cli-mode'), 'true')
       assert.equal(await composerValue(draft), command)
       assert.ok(await page.evaluate('document.activeElement?.getAttribute("contenteditable") === "true"'))
       await draft.press('Control+Alt+m')
-      assert.equal(await toggle.getAttribute('aria-pressed'), 'false')
-      await toggle.focus()
+      assert.equal(await cliInput.getAttribute('data-cli-mode'), 'false')
+      await page.getByRole('button', { name: '추가', exact: true }).focus()
       await page.keyboard.press('Control+Alt+m')
-      assert.equal(await toggle.getAttribute('aria-pressed'), 'false')
-      await toggle.click()
+      assert.equal(await cliInput.getAttribute('data-cli-mode'), 'false')
+      await draft.press('Control+Alt+M')
       await page.evaluate(`window.agentSocket.emit({type:'meta',meta:{sessionId:'conversation',busy:true,queued:[],queuedKinds:[],activeTask:null}})`)
       const accepted = page.waitForResponse(response => response.url().endsWith('/api/agent/commands') && response.request().method() === 'POST')
       await page.getByRole('button', { name: '명령 실행', exact: true }).click()
@@ -867,7 +870,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await page.evaluate("document.activeElement?.textContent?.includes('실행 기록 보기')"), true)
       await page.reload()
       await saved.waitFor()
-      assert.equal(await toggle.getAttribute('aria-pressed'), 'false')
+      assert.equal(await cliInput.getAttribute('data-cli-mode'), 'false')
       assert.equal(launches, 1)
       assert.ok(await page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'))
       await draft.fill('작성 중인 질문')
@@ -910,7 +913,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       releaseCommand!()
       holdCommand = false
       await codeAccepted
-      await page.waitForFunction("document.querySelector('button[aria-label=\"CLI 명령 모드\"]').getAttribute('aria-pressed')==='true'")
+      await page.waitForFunction("document.querySelector('[data-agent-input]').getAttribute('data-cli-mode')==='true'")
       assert.equal(launches, 2, 'one click launches one command through the existing CLI API')
       assert.equal(records[1].command, 'npm run dev')
       assert.equal(records[1].cwd, '/workspace')

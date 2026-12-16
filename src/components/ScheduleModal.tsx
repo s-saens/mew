@@ -1,13 +1,15 @@
 import { useWorkspaceApi } from '../api/workspace-api-context'
 import { uiText, getUiLocale } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
-// 예약 에이전트 작업 창 — "언제 / 어느 폴더에서 / 어떤 에이전트셋으로 / 어떤 프롬프트를" 을 GUI로 등록한다.
+// 예약 에이전트 작업 창 — "언제 / 어느 폴더에서 / 어떤 에이전트·모델·노력도로 / 어떤 프롬프트를" 을 GUI로 등록한다.
 // 도구 줄의 시계 아이콘으로 연다. 실제 실행은 서버가 이 목록으로 crontab을 다시 써서 이뤄지고,
 // 생성된 크론 줄은 각 작업의 "명령어"에서 그대로 볼 수 있다(읽기 전용).
 import { useCallback, useEffect, useState } from 'react'
 import { SelectField, useOverlayDismiss } from '@mew/ui'
 import { Xmark } from 'iconoir-react'
-import { type AgentJob, type AgentJobView, type AgentSet } from '../api/client'
+import { type AgentJob, type AgentJobView } from '../api/client'
+import { AgentChoiceFields } from './AgentChoiceFields'
+import type { AgentChoice } from '../../shared/agent-choice'
 import { dayNames, describeSchedule, fromCron, toCron, type Schedule } from '../utils/cron'
 import { runtimeOf } from './agentRuntimes'
 import { SessionTerminalPopup } from './SessionTerminalPopup'
@@ -131,11 +133,15 @@ function ScheduleFields({ cron, disabled, onChange }: { cron: string; disabled: 
   )
 }
 
+/** 조합의 모든 칸을 덮는다 — 런타임을 바꾸면 이전 모델·노력도가 남지 않는다. */
+function patchChoice<T extends Partial<AgentJob>>(job: T, { runtime, modelId, thinkingId, thinkingConfigId }: AgentChoice) {
+  return Object.assign(job, { agent: runtime, modelId, thinkingId, thinkingConfigId })
+}
+
 export function ScheduleModal({ onClose }: { onClose: () => void }) {
   const { fetchSchedules, fetchProjects, saveSchedules, runSchedule, fetchAgentTaskBindings, fetchScheduleOutput } = useWorkspaceApi()
   useUiLocale()
   const [jobs, setJobs] = useState<AgentJobView[] | null>(null)
-  const [agentSets, setAgentSets] = useState<AgentSet[]>([])
   const [runtimes, setRuntimes] = useState<{ id: string; label: string }[]>([])
   const [otherLines, setOtherLines] = useState<string[]>([])
   const [projects, setProjects] = useState<string[]>([])
@@ -146,7 +152,7 @@ export function ScheduleModal({ onClose }: { onClose: () => void }) {
   const [savedOutput, setSavedOutput] = useState<{ id: string; text: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [defaultSetId, setDefaultSetId] = useState<string | undefined>()
+  const [defaultChoice, setDefaultChoice] = useState<AgentChoice | undefined>()
   const [bindingsLoaded, setBindingsLoaded] = useState(false)
 
   // 서버가 세션 실행 여부(running)까지 계산해 주므로, 실행·종료 뒤에는 목록을 다시 받아 온다.
@@ -156,7 +162,6 @@ export function ScheduleModal({ onClose }: { onClose: () => void }) {
       .then((res) => {
         const live = new Map(res.jobs.map((j) => [j.id, j]))
         setRuntimes(res.runtimes)
-        setAgentSets(res.agentSets)
         setJobs((prev) =>
           (prev ?? []).map((job) => {
             const fresh = live.get(job.id)
@@ -187,12 +192,11 @@ export function ScheduleModal({ onClose }: { onClose: () => void }) {
   }, [sessionId, showingLive, lastRun, fetchScheduleOutput])
 
   useEffect(() => {
-    void fetchAgentTaskBindings().then(({ bindings }) => setDefaultSetId(bindings.schedule)).catch(() => {}).finally(() => setBindingsLoaded(true))
+    void fetchAgentTaskBindings().then(({ bindings }) => setDefaultChoice(bindings.schedule)).catch(() => {}).finally(() => setBindingsLoaded(true))
     fetchSchedules()
       .then((res) => {
         setJobs(res.jobs)
         setRuntimes(res.runtimes)
-        setAgentSets(res.agentSets)
         setOtherLines(res.otherLines)
       })
       .catch((err) => setError(err instanceof Error ? err.message : uiText("불러오기 실패")))
@@ -213,10 +217,9 @@ export function ScheduleModal({ onClose }: { onClose: () => void }) {
     setError(null)
     try {
       const res = await saveSchedules(
-        jobs.map(({ id, name, cron, project, agent, agentSet, prompt, enabled }) => ({ id, name, cron, project, agent, agentSetId: agentSet?.id, prompt, enabled })),
+        jobs.map(({ id, name, cron, project, agent, modelId, thinkingId, thinkingConfigId, prompt, enabled }) => ({ id, name, cron, project, agent, modelId, thinkingId, thinkingConfigId, prompt, enabled })),
       )
       setJobs(res.jobs)
-      setAgentSets(res.agentSets)
       setRuntimes(res.runtimes)
       setOtherLines(res.otherLines)
     } catch (err) {
@@ -280,7 +283,7 @@ export function ScheduleModal({ onClose }: { onClose: () => void }) {
                         <span className="truncate text-sm font-medium text-ink">{job.name || uiText("(이름 없음)")}</span>
                         <span className="break-words text-xs leading-snug text-ink-muted">
                           {fixedTime && <>{describeSchedule(job.cron).replace(schedule.time, '').trim()} · </>}
-                          {job.agentSet?.name || runtimeLabel(job.agent, runtimes)} · {job.project || uiText("워크스페이스 루트")}
+                          {[runtimeLabel(job.agent, runtimes), job.modelId].filter(Boolean).join(' · ')} · {job.project || uiText("워크스페이스 루트")}
                         </span>
                         <span className="text-xs leading-snug text-ink-faint">{lastRunLabel(job.lastRun)}</span>
                       </span>
@@ -317,19 +320,9 @@ export function ScheduleModal({ onClose }: { onClose: () => void }) {
                         <input value={job.name} disabled={busy} onChange={(e) => patch(job.id, { name: e.target.value })} className={`${inputClass} w-full`} />
                       </label>
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        <div className={labelClass}>
-                          <label htmlFor={`schedule-set-${job.id}`}>{uiText("에이전트셋")}</label>
-                          <SelectField id={`schedule-set-${job.id}`} label={uiText("에이전트셋")} value={job.agentSet?.id ?? ''} disabled={busy || agentSets.length === 0}
-                            onChange={(id) => {
-                              const agentSet = agentSets.find((set) => set.id === id)
-                              if (agentSet) patch(job.id, { agentSet, agent: agentSet.runtime })
-                            }}
-                            options={[
-                              ...(!job.agentSet ? [{ value: '', label: job.agent ? runtimeLabel(job.agent, runtimes) : uiText("에이전트셋 선택"), disabled: true }] : []),
-                              ...(job.agentSet && !agentSets.some((set) => set.id === job.agentSet?.id) ? [{ value: job.agentSet.id, label: job.agentSet.name }] : []),
-                              ...agentSets.map((set) => ({ value: set.id, label: set.name })),
-                            ]} />
-                        </div>
+                        <AgentChoiceFields label={job.name || uiText("예약 작업")} disabled={busy}
+                          value={job.agent ? { runtime: job.agent, modelId: job.modelId ?? '', thinkingId: job.thinkingId, thinkingConfigId: job.thinkingConfigId } : null}
+                          onChange={(choice) => { if (choice) patch(job.id, patchChoice({}, choice)) }} />
                         <div className={labelClass}>
                           <label htmlFor={`schedule-project-${job.id}`}>{uiText("프로젝트")}</label>
                           <SelectField id={`schedule-project-${job.id}`} label={uiText("프로젝트")} value={job.project} disabled={busy}
@@ -337,7 +330,6 @@ export function ScheduleModal({ onClose }: { onClose: () => void }) {
                             options={[{ value: '', label: uiText("워크스페이스 루트") }, ...projects.map((value) => ({ value, label: value }))]} />
                         </div>
                       </div>
-                      {agentSets.length === 0 && !job.agentSet && <p className="text-xs text-ink-muted">{uiText("에이전트 패널에서 에이전트셋을 먼저 만들어 주세요.")}</p>}
                       <div className={labelClass}>
                         <span>{uiText("실행 주기")}</span>
                         <ScheduleFields cron={job.cron} disabled={busy} onChange={(cron) => patch(job.id, { cron })} />
@@ -373,8 +365,7 @@ export function ScheduleModal({ onClose }: { onClose: () => void }) {
               disabled={busy || jobs === null || !bindingsLoaded}
               onClick={() => {
                 const job = newJob()
-                const set = agentSets.find(item => item.id === defaultSetId)
-                if (set) { job.agentSet = set; job.agent = set.runtime }
+                if (defaultChoice) patchChoice(job, defaultChoice)
                 setJobs((prev) => [...(prev ?? []), job])
                 setOpenId(job.id)
               }}
@@ -398,7 +389,7 @@ export function ScheduleModal({ onClose }: { onClose: () => void }) {
             {uiText("닫기")}</button>
           <button
             type="button"
-            disabled={busy || jobs === null || jobs.some((job) => !job.agentSet && !job.agent)}
+            disabled={busy || jobs === null || jobs.some((job) => !job.agent)}
             onClick={save}
             className="h-11 rounded bg-accent px-4 text-sm text-ink-on-accent hover:bg-accent-strong disabled:opacity-40"
           >
@@ -410,7 +401,7 @@ export function ScheduleModal({ onClose }: { onClose: () => void }) {
         <SessionTerminalPopup
           key={`${session.id}:${session.running}`}
           title={session.name || uiText("(이름 없음)")}
-          subtitle={`${describeSchedule(session.cron)} · ${session.agentSet?.name || runtimeLabel(session.agent, runtimes)} · ${session.project || uiText("워크스페이스 루트")}`}
+          subtitle={`${describeSchedule(session.cron)} · ${[runtimeLabel(session.agent, runtimes), session.modelId].filter(Boolean).join(' · ')} · ${session.project || uiText("워크스페이스 루트")}`}
           session={session.session}
           running={session.running}
           canStop={session.running}
@@ -428,7 +419,7 @@ export function ScheduleModal({ onClose }: { onClose: () => void }) {
 }
 
 function runtimeLabel(id: string, runtimes: { id: string; label: string }[]): string {
-  if (!id) return uiText("에이전트셋 선택")
+  if (!id) return uiText("에이전트 선택")
   return runtimes.find((runtime) => runtime.id === id)?.label ?? runtimeOf(id).label
 }
 

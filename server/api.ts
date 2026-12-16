@@ -66,10 +66,10 @@ import { evaluateRules, isArchived } from './rules.ts'
 import { registerPdfRoutes } from './pdf.ts'
 import { copyFile, copyPathInto, createDocument, createFolder, deletePath, moveFileInto, ConflictError } from './documents.ts'
 import { lintContent } from './lint.ts'
-import { isProjectWikiDocument, parseTitle } from './frontmatter.ts'
+import { parseTitle } from './frontmatter.ts'
 import { noteAppWrite } from './appWrites.ts'
 import { updateLinkLabelsFor } from './links.ts'
-import { ASSET_DIR, DOCUMENT_ASSET_DIR, documentAssetProject, isLocalAssetPath, isTemporaryAssetPath, moveAssetIntoProject, moveDocumentAsset } from './localAssets.ts'
+import { ASSET_DIR, DOCUMENT_ASSET_DIR, documentAssetProject, isLocalAssetPath, isTemporaryAssetPath, moveAssetIntoProject, moveDocumentAsset, replaceImageAsset } from './localAssets.ts'
 import { DATA_DIR } from './dataDir.ts'
 import { createTerminalManager, createTmuxRouter } from '@mew/tmux-term/server'
 import { CmdButtonError, commandSessionName, normalizeCmdButtons, readCmdButtons, writeCmdButtons } from './cmdButtons.ts'
@@ -117,11 +117,11 @@ import { createMcpManagementRouter } from './mcp-management-routes.ts'
 import { createAgentDrawingsRouter } from './agent-drawings.ts'
 import { readCrontab } from './crontab.ts'
 import { agentCommand, jobCwd, jobSessionName, jobViews, migrateScheduledTerminals, otherLines, readJobs, readScheduleOutput, saveSchedules, ScheduleError } from './schedules.ts'
-import { AgentSetError, readSets, writeSets } from './agentSets.ts'
+import { AgentChoiceError } from './agentChoice.ts'
 import { readTaskBindings, writeTaskBindings } from './agent-task-bindings.ts'
 import { GitAiCommitStore } from './git-ai-commit.ts'
 import { createGitAiCommitRouter } from './git-ai-commit-routes.ts'
-import { acpRuntimeList, agentSetRuntimeList, probeModels, thinkingByRuntime } from './agentAcp.ts'
+import { acpRuntimeList, acpSurfaceRuntimeList, probeModels, thinkingByRuntime } from './agentAcp.ts'
 import { createAgentAuthRouter } from './agent-auth-routes.ts'
 import { resolveWorkspaceLink } from './workspaceLinks.ts'
 import { installRuntime, logoutRuntime, previewRuntimeRemoval, runtimeInstallResult, runtimeStatusesAsync, RuntimeInstallError, uninstallRuntime } from './agentRuntimeInstall.ts'
@@ -212,7 +212,12 @@ const uploads = createProjectUploads(path.join(DATA_DIR, 'uploads'), (req, res) 
     res.status(403).json({ error: into ? '업로드 경로에 쓸 권한이 없습니다' : '첨부 경로에 쓸 권한이 없습니다' })
     return
   }
-  return JSON.stringify([project, destination, document])
+  const replace = req.body.replaceAsset
+  if (replace !== undefined && (!into || typeof replace !== 'string' || !fileAccess(authOf(req), project, replace).edit)) {
+    res.status(403).json({ error: '첨부 경로에 쓸 권한이 없습니다' })
+    return
+  }
+  return JSON.stringify([project, destination, document, replace])
 })
 
 function removeUploadTemp(file: Express.Multer.File | undefined) {
@@ -1370,7 +1375,7 @@ export function createApiApp() {
   app.post('/docs/pages/:action', requireAuthenticated, requireFeature('filesWrite'), async (req, res) => {
     try {
       const project = projectOf(req), root = projectRoot(project), auth = authOf(req)
-      const pages = new DocumentPages(root, (rel, recursive = false) => recursive ? subtreeAccess(auth, project, rel, true) : fileAccess(auth, project, rel).edit, rel => isProjectWikiDocument(project, rel))
+      const pages = new DocumentPages(root, (rel, recursive = false) => recursive ? subtreeAccess(auth, project, rel, true) : fileAccess(auth, project, rel).edit)
       const { path: target = '', name = '', destination = '', unique = false } = req.body ?? {}
       if (typeof target !== 'string' || typeof name !== 'string' || typeof destination !== 'string' || typeof unique !== 'boolean') { res.status(400).json({ error: '올바른 문서 경로와 이름을 입력하세요' }); return }
       const result = await mutateDocumentDatabaseReferences(project, req.params.action === 'delete' ? [target] : [], () => {
@@ -2264,11 +2269,14 @@ export function createApiApp() {
     const destDir = String((req.body as { destDir?: unknown }).destDir ?? '')
     const project = projectOf(req)
     try {
-      const relPath = moveFileInto(project, destDir, file.originalname, file.path)
+      const relPath = req.body.replaceAsset === undefined
+        ? moveFileInto(project, destDir, file.originalname, file.path)
+        : replaceImageAsset(project, destDir, req.body.replaceAsset, file.path, file.mimetype)
       await refreshDocumentDatabaseReferences(project, [relPath])
       noteFileContentChanged(project, relPath)
       await refreshCatalogPaths(project, [relPath])
-      const commit = isTemporaryAssetPath(relPath) ? null : await commitFile(project, relPath, 'add', `${project}: upload ${relPath}`)
+      const commit = req.body.replaceAsset !== undefined || isTemporaryAssetPath(relPath)
+        ? null : await commitFile(project, relPath, 'add', `${project}: upload ${relPath}`)
       res.json({ ok: true, relPath, commit, hidden: hiddenFromTree(req, relPath) })
     } catch (err) {
       handleError(res, err)
@@ -2344,7 +2352,7 @@ export function createApiApp() {
   app.get('/agent-runtimes/:id/models', requireFeature('agent'), async (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
     const runtime = String(req.params.id)
-    if (!agentSetRuntimeList().some(item => item.id === runtime)) {
+    if (!acpSurfaceRuntimeList().some(item => item.id === runtime)) {
       res.status(400).json({ error: 'Unsupported agent runtime' })
       return
     }
@@ -2479,7 +2487,6 @@ export function createApiApp() {
     try {
       res.json({
         jobs: jobViews(readJobs(), await liveSessions()),
-        agentSets: readSets(),
         otherLines: otherLines(await readCrontab()).filter((l) => l.trim() !== ''),
         runtimes: acpRuntimeList(),
       })
@@ -2512,7 +2519,6 @@ export function createApiApp() {
       }
       res.json({
         jobs: jobViews(saved, await liveSessions()),
-        agentSets: readSets(),
         otherLines: otherLines(await readCrontab()).filter((l) => l.trim() !== ''),
         runtimes: acpRuntimeList(),
       })
@@ -2557,25 +2563,6 @@ export function createApiApp() {
       const body = req.body as Record<string, unknown>
       const cwd = resolveAgentCwd(typeof body.cwd === 'string' ? body.cwd : '', workspacePaths.root)
       res.json({ job: updateAgentScheduledPrompt({ ...body, id: req.params.id, cwd }) })
-    } catch (err) {
-      handleError(res, err)
-    }
-  })
-
-  // 에이전트셋 정의 — 새 에이전트 탭을 시작할 때 고르는 프리셋이다.
-  app.get('/agent-sets', requireFeature('agent'), (_req, res) => {
-    try {
-      res.json({ sets: readSets(), runtimes: agentSetRuntimeList() })
-    } catch (err) {
-      handleError(res, err)
-    }
-  })
-
-  app.put('/agent-sets', requireFeature('agent'), (req, res) => {
-    try {
-      const { sets } = req.body as { sets?: unknown }
-      const saved = writeSets(sets)
-      res.json({ sets: saved })
     } catch (err) {
       handleError(res, err)
     }
@@ -2824,7 +2811,7 @@ function handleError(res: express.Response, err: unknown) {
     res.status(400).json({ error: err.message })
     return
   }
-  if (err instanceof ScheduleError || err instanceof AgentSetError || err instanceof RuntimeInstallError || err instanceof AgentDefaultError || err instanceof AgentSettingError || err instanceof AgentCwdError || err instanceof AgentScheduledPromptError || err instanceof AgentTerminalError) {
+  if (err instanceof ScheduleError || err instanceof AgentChoiceError || err instanceof RuntimeInstallError || err instanceof AgentDefaultError || err instanceof AgentSettingError || err instanceof AgentCwdError || err instanceof AgentScheduledPromptError || err instanceof AgentTerminalError) {
     res.status(400).json({ error: err.message })
     return
   }

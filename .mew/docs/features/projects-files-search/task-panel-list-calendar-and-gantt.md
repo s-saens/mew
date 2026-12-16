@@ -21,7 +21,7 @@ Provides both a standalone task panel and [editor DB Gantt](../../../../docs/gui
 
 ### Agent action from the editor
 
-Task documents use the [shared file AI action](../terminals-agents-automation/agent-sets-and-tab-creation.md#scope), including its runtime picker and titled reference-only draft. Resolve the stable task ID before saving pending edits, then reread its canonical path to follow title renames and completion moves. Ordinary notes in task directories use the general file flow rather than requiring task identity. Use the resolved task title for the conversation and reference tag. Preparation failures preserve the editor and allow retry; project changes cancel launch. The action also supports ordinary files and read-only documents. See the [implementation record](../../work/task-agent-integration.md).
+Task documents use the [shared file AI action](../terminals-agents-automation/agent-sets-and-tab-creation.md#scope), including its default-runtime conversation and titled reference-only draft. Resolve the stable task ID before saving pending edits, then reread its canonical path to follow title renames and completion moves. Ordinary notes in task directories use the general file flow rather than requiring task identity. Use the resolved task title for the conversation and reference tag. Preparation failures preserve the editor and allow retry; project changes cancel launch. The action also supports ordinary files and read-only documents. See the [implementation record](../../work/task-agent-integration.md).
 
 ### Panel and item controls
 

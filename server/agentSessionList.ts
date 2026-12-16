@@ -21,6 +21,14 @@ const MAX_SESSIONS = 50
 const HEAD_META =
   /^\s*(?:<local-command-(caveat|stdout|stderr)>[\s\S]*?<\/local-command-\1>|<command-(name|message|args)>([\s\S]*?)<\/command-\2>)/
 
+/** 압축 요약·백그라운드 작업 알림은 CLI가 사용자 자리에 넣는 글이다. 메시지 전체가 그것일 때만 해당한다. */
+const HARNESS_NOTICE =
+  /^\s*(?:This session is being continued from a previous conversation that ran out of context\. The summary below covers|<task-notification>[\s\S]*<\/task-notification>\s*$)/
+
+export function isHarnessNotice(text: string): boolean {
+  return HARNESS_NOTICE.test(text)
+}
+
 /**
  * Claude Code가 세션 기록에 끼워 넣는 로컬 커맨드 메타를 걷어낸다 — 사용자가 친 말이 아니라 CLI 안내문이다.
  * 커맨드 이름·인자만 남겨 `/model opus`처럼 실제로 입력한 모양으로 되살리고, 뒤에 붙은 본문은 그대로 둔다
@@ -32,6 +40,7 @@ const HEAD_META =
  * 사용자가 문장 안에 태그를 쓴 말은 건드리지 않는다.
  */
 export function stripLocalCommandMeta(text: string): string {
+  if (isHarnessNotice(text)) return ''
   let rest = text
   let stripped = false
   const command: string[] = []

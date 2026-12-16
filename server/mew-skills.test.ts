@@ -42,7 +42,7 @@ test('one editable Mew skill wins for all runtimes and supplies both slash and a
   }
   assert.ok(commitSkillGuidance().includes(file))
   fs.writeFileSync(path.join(cwd, 'change.txt'), 'change')
-  const prompt = commitPlanPrompt({ id: 'test', name: 'Test', runtime: 'codex', modelId: '', role: '' }, await captureCommitChanges(cwd, ['change.txt']))
+  const prompt = commitPlanPrompt(await captureCommitChanges(cwd, ['change.txt']))
   assert.ok(prompt.includes(content))
   assert.equal((await store.list(cwd, 'mcp')).items.some(item => item.managed), false)
 })

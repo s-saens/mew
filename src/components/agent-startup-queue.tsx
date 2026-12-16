@@ -3,32 +3,50 @@ import { Xmark } from 'iconoir-react'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 import { AgentAttachmentIcon } from './agent-attachment-icon'
+import { AgentQueueSettings } from './agent-queue-settings'
 import { withoutAttachmentTokens } from '../utils/agent-attachments'
 import type { AgentAttachmentInput } from '../../shared/agent-attachment'
+import type { AgentMessageSettings } from '../utils/agentFold'
 import type { AgentStartupQueueEntry } from '../utils/agent-startup-queue'
 
-export function AgentStartupQueueView({ entries, onCancel }: {
-  entries: readonly AgentStartupQueueEntry<{ text: string; attachments: AgentAttachmentInput[] }>[]
+/** 세션이 열리기 전(시작·런타임 전환) 쌓인 메시지 — 일반 작업 큐와 같은 줄 모양으로 보인다. */
+export function AgentStartupQueueView({ entries, runtime, onCancel }: {
+  entries: readonly AgentStartupQueueEntry<{ text: string; attachments: AgentAttachmentInput[]; settings?: AgentMessageSettings }>[]
+  runtime: string
   onCancel: (id: number) => void
 }) {
   useUiLocale()
   const [expanded, setExpanded] = useState<number | null>(null)
   if (!entries.length) return null
   return <div data-agent-startup-queue className="relative z-10 max-h-[109px] shrink-0 space-y-1 overflow-y-auto overscroll-contain border-t border-edge bg-surface px-3 py-1.5 text-xs">
-    <div role="status" className="text-ink-muted">{uiText('대기 중')}</div>
-    {entries.map(({ id, payload }) => <div key={id} data-startup-prompt={id} className="flex items-start gap-2">
-      <button type="button" aria-expanded={expanded === id} onClick={() => setExpanded(expanded === id ? null : id)}
-        aria-label={withoutAttachmentTokens(payload.text).trim() || uiText('첨부 파일 {p0}개', { p0: payload.attachments.length })}
-        className="flex min-w-0 flex-1 items-start gap-1 text-left text-ink-secondary focus-visible:outline-2 focus-visible:outline-ink">
-        <span className={expanded === id ? 'min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] select-text' : 'min-w-0 truncate'}>{withoutAttachmentTokens(payload.text).trim()}</span>
-        {payload.attachments.length > 0 && <span className="flex shrink-0 gap-1" data-startup-attachments>
-          {payload.attachments.map(file => <span key={`${file.project}:${file.path}`} title={file.path.split('/').pop()}><AgentAttachmentIcon mimeType={file.mimeType} path={file.path} /></span>)}
-        </span>}
-      </button>
-      <button type="button" onClick={() => onCancel(id)} aria-label={uiText('대기 메시지 취소')} title={uiText('대기 메시지 취소')}
-        className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-muted hover:bg-surface-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-ink">
-        <Xmark width={14} height={14} aria-hidden="true" />
-      </button>
-    </div>)}
+    {entries.map(({ id, payload }) => {
+      const open = expanded === id
+      const text = withoutAttachmentTokens(payload.text).trim()
+      return <div key={id} data-startup-prompt={id} className="flex items-center gap-2">
+        <span aria-hidden="true" className="flex h-6 w-5 shrink-0 items-center justify-center text-ink-muted opacity-40">
+          <svg width="12" height="14" viewBox="0 0 12 14" fill="currentColor">
+            <circle cx="4" cy="3" r="1" /><circle cx="8" cy="3" r="1" />
+            <circle cx="4" cy="7" r="1" /><circle cx="8" cy="7" r="1" />
+            <circle cx="4" cy="11" r="1" /><circle cx="8" cy="11" r="1" />
+          </svg>
+        </span>
+        <button type="button" aria-expanded={open} onClick={() => setExpanded(open ? null : id)}
+          aria-label={text || uiText('첨부 파일 {p0}개', { p0: payload.attachments.length })} title={open ? uiText('접기') : uiText('펼치기')}
+          className={`flex min-w-0 flex-1 gap-1 text-left text-ink-secondary focus-visible:outline-2 focus-visible:outline-ink ${open ? 'flex-col items-stretch' : 'items-center'}`}>
+          <span className={open ? 'min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-4 select-text' : 'min-w-0 truncate'}>{text}</span>
+          {open && <AgentQueueSettings settings={payload.settings} runtime={runtime} />}
+          {payload.attachments.length > 0 && <span data-startup-attachments className={open ? 'flex flex-wrap gap-1' : 'flex max-w-1/2 shrink-0 gap-1 overflow-hidden'}>
+            {payload.attachments.map(file => <span key={`${file.project}:${file.path}`} title={file.path.split('/').pop()}
+              className="inline-flex max-w-full shrink-0 items-center gap-1 rounded-md bg-surface-raised p-1 text-ink-secondary">
+              <AgentAttachmentIcon mimeType={file.mimeType} path={file.path} />
+            </span>)}
+          </span>}
+        </button>
+        <button type="button" onClick={() => onCancel(id)} aria-label={uiText('대기 메시지 취소')} title={uiText('대기 메시지 취소')}
+          className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-muted hover:bg-surface-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-ink">
+          <Xmark width={14} height={14} aria-hidden="true" />
+        </button>
+      </div>
+    })}
   </div>
 }
