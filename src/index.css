@@ -238,6 +238,21 @@ body {
   z-index: 21 !important;
 }
 
+@keyframes agent-tab-working {
+  0%, 100% { filter: drop-shadow(0 0 2px currentColor); }
+  50% { filter: drop-shadow(0 0 6px currentColor) drop-shadow(0 0 3px currentColor); }
+}
+
+@keyframes agent-tab-rotate {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .agent-tab-working {
+    animation: agent-tab-working 1s ease-in-out infinite, agent-tab-rotate 2s linear infinite;
+  }
+}
+
 @keyframes theme-background-drift {
   from { transform: translate(-2%, -1%) scale(1); opacity: .72; }
   to { transform: translate(2%, 1%) scale(1.03); opacity: 1; }

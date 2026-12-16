@@ -26,6 +26,8 @@ export type ActionMenuProps = {
   autoFocus?: boolean
   /** Click dismissal lets selection menus remain open while the surrounding page is dragged. */
   outsideDismiss?: 'pointerdown' | 'click'
+  /** 기준점(y) 위쪽에 띄운다 — 기준 버튼을 가리지 않게. */
+  above?: boolean
   ref?: Ref<HTMLDivElement>
   /** Compatibility marker for file explorer integrations. */
   fileMenu?: boolean
@@ -34,7 +36,7 @@ export type ActionMenuProps = {
 }
 
 /** Shared action popup. Feature wrappers supply actions, never menu styles. */
-export function ActionMenu({ x, y, onClose, children, label, trigger, portalContainer, ref: forwardedRef, fileMenu = false, variant = 'default', orientation = 'vertical', outsideIgnore, autoFocus = true, outsideDismiss = 'pointerdown' }: ActionMenuProps) {
+export function ActionMenu({ x, y, onClose, children, label, trigger, portalContainer, ref: forwardedRef, fileMenu = false, variant = 'default', orientation = 'vertical', outsideIgnore, autoFocus = true, outsideDismiss = 'pointerdown', above = false }: ActionMenuProps) {
   const marker = useRef<HTMLSpanElement>(null)
   const [container, setContainer] = useState<HTMLElement | null>(null)
   const previous = useRef<HTMLElement | SVGElement | null>(trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null))
@@ -152,7 +154,7 @@ export function ActionMenu({ x, y, onClose, children, label, trigger, portalCont
       const rect = menu.getBoundingClientRect()
       const next = layout.toStyle({
         left: Math.max(left, Math.min(x, right - rect.width)),
-        top: Math.max(top, Math.min(y, bottom - rect.height)),
+        top: Math.max(top, Math.min(above ? y - rect.height - 4 : y, bottom - rect.height)),
         maxHeight,
         maxWidth,
       })
@@ -179,7 +181,7 @@ export function ActionMenu({ x, y, onClose, children, label, trigger, portalCont
       viewport?.removeEventListener('resize', place)
       viewport?.removeEventListener('scroll', place)
     }
-  }, [x, y, container, orientation])
+  }, [x, y, container, orientation, above])
 
   useLayoutEffect(() => {
     if (!container || !autoFocus) return

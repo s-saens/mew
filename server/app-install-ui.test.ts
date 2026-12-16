@@ -198,7 +198,12 @@ test('app installation and fullscreen startup guidance follows platform, install
         const { page, close } = await fixturePage(browser, html, `?native=1&choice=${choice === 'accepted' ? 'accepted' : 'dismissed'}${choice === 'error' ? '&fail=1' : ''}`)
         try {
           const guide = page.locator('aside.mewcat-notifications')
-          await guide.getByRole('button', { name: '앱 설치', exact: true }).click()
+          const install = guide.getByRole('button', { name: '앱 설치', exact: true })
+          const face = await install.locator('span').boundingBox()
+          assert.ok(face && face.width < 120 && face.height === 28)
+          assert.ok((await install.boundingBox())!.height >= 44)
+          if (choice === 'accepted') await guide.screenshot({ path: '/tmp/mewpet-install-action.png' })
+          await install.click()
           await settle(page)
           assert.equal(await page.evaluate('window.installPrompts'), 1)
           assert.equal(await page.evaluate('window.fullscreenRequests||0'), 0)

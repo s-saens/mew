@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { useOverlayDismiss } from '@mew/ui'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
+import { getFixedPopupLayout, useOverlayDismiss } from '@mew/ui'
 import { fetchAgentRuntimeAccount } from '../api/client'
 import { useI18n } from '../i18n'
 import { shortestQuota, type QuotaWindow } from '../../shared/agent-quota'
@@ -48,31 +49,40 @@ export function AgentQuotaBattery({ runtime, account, enabled, model }: { runtim
     storeOptIn(optInKey, on)
     setOptIns(value => ({ ...value, [optInKey]: on }))
   }
-  const rootRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const popupRef = useRef<HTMLDivElement>(null)
   const popupId = useId()
-  const [position, setPosition] = useState({ left: 0, top: 0, width: 288, maxHeight: 320 })
-  const close = useCallback(() => { setOpen(false); buttonRef.current?.focus() }, [])
-  useOverlayDismiss(open && close, { outside: () => rootRef.current })
+  const [position, setPosition] = useState<CSSProperties>()
+  const close = useCallback(() => { setOpen(false); buttonRef.current?.focus({ preventScroll: true }) }, [])
+  useOverlayDismiss(open && close, { outside: () => popupRef.current, outsideIgnore: () => buttonRef.current })
   useEffect(() => { setOpen(false) }, [key, enabled])
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return
     const place = () => {
-      const bounds = buttonRef.current?.getBoundingClientRect()
-      if (!bounds) return
-      const viewport = window.visualViewport
-      const left = viewport?.offsetLeft ?? 0, top = viewport?.offsetTop ?? 0
-      const width = Math.min(288, (viewport?.width ?? window.innerWidth) - 16)
-      const y = bounds.bottom + 4
-      setPosition({ left: Math.max(left + 8, Math.min(bounds.right - width, left + (viewport?.width ?? window.innerWidth) - width - 8)), top: y, width, maxHeight: Math.max(40, top + (viewport?.height ?? window.innerHeight) - y - 8) })
+      const button = buttonRef.current?.getBoundingClientRect()
+      if (!button) return
+      const { bounds, toStyle } = getFixedPopupLayout(document.body)
+      const width = Math.max(0, Math.min(288, bounds.width - 16))
+      const above = button.top - bounds.top - 12
+      const below = bounds.bottom - button.bottom - 12
+      setPosition(toStyle({
+        left: Math.max(bounds.left + 8, Math.min(button.right - width, bounds.right - width - 8)),
+        width, maxHeight: Math.max(0, above, below),
+        ...(above >= below ? { bottom: window.innerHeight - button.top + 4 } : { top: button.bottom + 4 }),
+      }))
     }
     place()
-    popupRef.current?.focus()
+    popupRef.current?.focus({ preventScroll: true })
     window.addEventListener('resize', place)
     window.addEventListener('scroll', place, true)
     window.visualViewport?.addEventListener('resize', place)
-    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); window.visualViewport?.removeEventListener('resize', place) }
+    window.visualViewport?.addEventListener('scroll', place)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+      window.visualViewport?.removeEventListener('resize', place)
+      window.visualViewport?.removeEventListener('scroll', place)
+    }
   }, [open])
   const [snapshot, setSnapshot] = useState<{ key: string; windows: QuotaWindow[] }>({ key, windows: [] })
   const [now, setNow] = useState(Date.now)
@@ -105,7 +115,7 @@ export function AgentQuotaBattery({ runtime, account, enabled, model }: { runtim
   }
   let label = !allowed ? c.optIn : quota ? c.remaining.replace('{period}', period(quota)).replace('{value}', String(value)) : c.unavailable
   if (quota?.resetsAt) label += ` · ${c.reset} ${new Date(quota.resetsAt).toLocaleString(locale)}`
-  return <div ref={rootRef} className="flex shrink-0 items-center">
+  return <div className="flex shrink-0 items-center">
     <button ref={buttonRef} type="button" onClick={() => allowed ? setOpen(value => !value) : choose(true)} aria-label={label} aria-expanded={allowed ? open : undefined} aria-controls={open ? popupId : undefined} aria-haspopup={allowed ? 'dialog' : undefined} className="flex items-center rounded-full focus-visible:outline-2 focus-visible:outline-accent">
     <span role={quota ? 'meter' : 'img'} aria-label={label} aria-valuemin={quota ? 0 : undefined} aria-valuemax={quota ? 100 : undefined} aria-valuenow={value ?? undefined} aria-valuetext={quota ? label : undefined} data-tip={label}
     className="relative my-1 flex h-5 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-edge-bright bg-surface-deep text-[11px] font-medium tabular-nums text-ink">
@@ -113,7 +123,7 @@ export function AgentQuotaBattery({ runtime, account, enabled, model }: { runtim
     <span aria-hidden="true" className="relative">{value ?? '—'}</span>
   </span>
     </button>
-    {open && <div ref={popupRef} id={popupId} role="dialog" tabIndex={-1} aria-label={c.title} className="fixed z-50 overflow-y-auto overscroll-contain rounded-lg border border-edge-bright bg-surface p-2 text-xs text-ink shadow-lg outline-none" style={position}>
+    {open && createPortal(<div ref={popupRef} id={popupId} role="dialog" tabIndex={-1} aria-label={c.title} className="fixed z-[1201] overflow-y-auto overscroll-contain rounded-lg border border-edge-bright bg-surface p-2 text-xs text-ink shadow-lg outline-none" style={position}>
       <div className="mb-2 font-medium">{c.title}</div>
       {windows.length ? [...windows].sort((a, b) => a.windowMinutes - b.windowMinutes).map((row, index) => {
         const valid = !row.resetsAt || Date.parse(row.resetsAt) > now
@@ -130,6 +140,6 @@ export function AgentQuotaBattery({ runtime, account, enabled, model }: { runtim
         <span className="min-w-0 flex-1 text-ink-secondary">{c.cliAccount}</span>
         <button type="button" onClick={() => { choose(false); close() }} className="shrink-0 rounded px-1.5 py-0.5 text-ink-secondary hover:bg-surface-deep hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">{c.optOut}</button>
       </div>}
-    </div>}
+    </div>, document.body)}
   </div>
 }

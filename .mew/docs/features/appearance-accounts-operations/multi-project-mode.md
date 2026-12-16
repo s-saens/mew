@@ -39,7 +39,7 @@ Existing My Projects shortcuts and the set of open project panels serve differen
 
 The app header owns resources, runtime controls where available, active sessions, Layout, fullscreen, and the hamburger menu. Render these controls once above the project board. Account settings, notifications, and Mewpet also have one app-level owner.
 
-Each project panel contains its project icon/name, existing project command action when permitted, and an X button. The name has a compact rounded hover surface around its content; the command and close buttons use matching 24px rounded hover surfaces. Long names truncate to keep the controls visible. The X closes that project panel. It is distinct from closing a tool or a document tab. Project-specific actions target that panel's working root.
+Each project panel contains its project icon/name, existing project command action immediately after the name when permitted, and an X button at the right edge. The name has a compact rounded hover surface around its content; the command and close buttons use matching 24px rounded hover surfaces. Long names truncate to keep the controls visible. The X closes that project panel. It is distinct from closing a tool or a document tab. Project-specific actions target that panel's working root.
 
 Each project panel has its own tool selection and Dock. For example, project A can show an agent while project B shows Git and project C shows a document. Changing tools or projects in one panel leaves the others' selections and work intact. Opening a local web result creates a browser tab for that app and keeps the project panel selected.
 
@@ -100,3 +100,5 @@ Automated browser fixtures establish the recorded local behavior; they do not es
 11. Opening a saved database block reads the authorized table for that panel. A copied block in another root cannot open a table bound to the original root.
 
 Implementation evidence belongs in the [work record](../../work/multi-project-mode.md). These criteria are requirements, not claims of passing checks.
+
+The project command button follows the title in each panel header, while the close button stays at the right edge. The workspace application browser test checks the position across three project panels. Local TypeScript and lint checks passed. The documentation check reported 36 existing missing links. No build or deployment was run.

@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { MultiplePages } from 'iconoir-react'
 import { HoverTipLayer, MenuReorderHandle, useDragReorder, useOverlayDismiss } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
@@ -55,7 +54,7 @@ export function TabOverview({ items, detail, onSelect, onReorder }: {
       <button ref={button} type="button" data-tab-overview-button aria-label={label} data-tip={label}
         aria-expanded={open} onClick={event => setHost(event.currentTarget.closest('[data-dock-panel], [data-tab-overview-host]'))}
         className="flex h-full w-8 items-center justify-center text-ink-secondary hover:bg-surface-raised hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
-        <MultiplePages width={15} height={15} aria-hidden="true" />
+        <StackedSquaresIcon />
       </button>
     </HoverTipLayer>
     {host && createPortal(<div ref={overlay} data-tab-overview role="dialog" aria-label={uiText('전체 탭')} tabIndex={-1}
@@ -71,7 +70,7 @@ export function TabOverview({ items, detail, onSelect, onReorder }: {
       <HoverTipLayer className="flex h-9 shrink-0 items-center border-b border-edge">
         <button type="button" aria-label={label} data-tip={label} aria-expanded onClick={close} style={{ marginLeft: inset }}
           className="flex h-full w-8 shrink-0 items-center justify-center bg-surface-raised text-ink hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
-          <MultiplePages width={15} height={15} aria-hidden="true" />
+          <StackedSquaresIcon />
         </button>
         <span className="min-w-0 truncate px-2 text-xs text-ink-secondary">{uiText('탭 {count}개', { count: items.length })}</span>
       </HoverTipLayer>
@@ -97,4 +96,15 @@ export function TabOverview({ items, detail, onSelect, onReorder }: {
       </div>
     </div>, host)}
   </>
+}
+
+/** 겹친 네모 두 개 — 전체 탭 버튼 아이콘 */
+function StackedSquaresIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+      {/* 15px에 그리므로 r 5 ≈ 3px */}
+      <path d="M8 8a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v3a5 5 0 0 1-5 5" />
+      <rect x="3" y="8" width="13" height="13" rx="5" />
+    </svg>
+  )
 }

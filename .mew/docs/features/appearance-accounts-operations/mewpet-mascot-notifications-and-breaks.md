@@ -4,11 +4,11 @@ parent: "mew-settings"
 title: "Mewpet mascot, notifications, and breaks"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-29"
+updated: "2026-12-15"
 status_hash: "8b1758c7281118da18b267a2c001213bb7c463d4dbd018bb221e192d83f43ec3"
 files: ["server/mewpet-skins.ts", "server/mewpet-skin-routes.ts", "shared/mewpet-skins.ts", "src/components/header-notifications.tsx", "src/components/header-resources.tsx", "src/utils/mewcat-notifications.ts", "src/components/Mewcat.tsx", "src/components/mewcat-skin-settings.tsx", "src/components/mewcat-size-settings.tsx", "src/utils/mewcat-size-preferences.ts", "src/utils/mewcat-sprites.ts", "src/utils/mewcat-sprite-storage.ts", "src/components/mewcat-fullscreen-guide.tsx", "src/hooks/use-startup-guide.ts", "src/utils/app-install.ts", "src/components/mewcat-resources.tsx", "src/components/SettingsModal.tsx", "src/components/mewcat-notifications.tsx", "src/hooks/use-mewcat-notifications.ts", "src/utils/mewcat-notification-rules.ts", "src/components/mewcat-break.tsx", "src/hooks/use-mewcat-break.ts", "src/utils/mewcat-break-rules.ts"]
 commits: []
-description: "Mewpet roaming, pauses for visible notification toasts, placement at workspace zoom levels, skins, resource gauges, breaks, and startup guidance. Covers compact hamburger previews and full notification history, mobile service-worker browser notifications, Mewlink permission bridging, notification channels, storage, accessibility, event-invalidated bubble measurements, and verification limits."
+description: "Mewpet roaming, pauses for visible notification toasts, placement at workspace zoom levels, skins, resource gauges, breaks, and compact installation and fullscreen prompts. Covers compact hamburger previews and full notification history, mobile service-worker browser notifications, Mewlink permission bridging, notification channels, storage, accessibility, event-invalidated bubble measurements, and verification limits."
 상위파일:
   - "MOC.md"
   - "_appearance-accounts-operations.md"
@@ -67,6 +67,8 @@ Both guides provide a **Don't show again** checkbox. Selecting or clearing it im
 Hide both guides upon receiving the `appinstalled` event indicating installation completion or detecting an app launch mode on initial load (`standalone`, `fullscreen`, `minimal-ui`, or `navigator.standalone` on iOS). Subsequent entry through the Fullscreen API is not treated as app installation, and the installation guide is not shown during ordinary web fullscreen when the app is not installed. The [Installable web app contract](../../development/ui-recovery-feedback.md#installable-web-app-and-startup-guidance) owns the installation manifest and applicability conditions for direct access and Mewlink.
 
 The fullscreen button calls the Fullscreen API on the app root within the click gesture. Entering through the existing fullscreen shortcut or a button on another screen also closes the guide. On failure, keep the guide open and provide an error and retry option. After entering fullscreen, do not show it again during the same app lifetime, and do not enter fullscreen automatically. Do not show the fullscreen guide on clients that do not support the Fullscreen API or prohibit fullscreen use for the document.
+
+Both startup actions use a lightly tinted, content-width button with a 14px icon and a 28px visible height. The fullscreen shortcut appears beside the label as a keycap and remains part of the button's accessible name. On touch devices, the action and checkbox each retain a minimum 44px tap target.
 
 Reuse the existing Mewpet speech bubble position and theme, and stop the cat while a guide is displayed. Show the same guide at the bottom even when no skin is available or Mewpet is turned off. Approval request notifications appear before startup guides. Startup guides are independent of general notification channel settings; retain the remote viewer contracts for hiding Mewpet and displaying breaks.
 
@@ -482,6 +484,7 @@ Questions and answers below recent notifications, agent connections, and automat
 <!-- mew:validation:start -->
 ## Verification
 
+- 2026-12-15: Reduced the visual weight of both startup actions while retaining touch targets. All 15 isolated guide tests passed, including checks for action size, the fullscreen keycap and installation outcomes. Type checking and scoped lint passed. No build or deployment ran.
 - 2026-12-05: Redrew 8-frame quadruped `walk` cycles for `capybara`, `black-capybara`, and `dopey-black-cat`, normalized visible character volume (`sqrt(area)` within ±0.9%–1.5% of `idle`), centered horizontal mass, aligned grounded foot baselines across all 16 motions of all 3 active skins (plus built-in `public/mewcat/capybara/` and `assets/mewpet/capybara/source/`), and removed the hardcoded 83% runtime descent scale hack in `src/utils/mewcat-sprite-render.ts`. Verified via skin/sprite unit tests, UI tests, TypeScript check, lint, doc checks, and production build without restarting the Mew server.
 
 - 2026-11-29: Reproduced a pet that could be thrown but stayed idle after its notification toast expired. The unread queue kept the pet paused. The mobile Chromium regression now checks that the pet runs after the toast expires, keeps the unread item, pauses while the user reads the list, and jumps after the list closes. All 17 focused tests passed, including animation, fullscreen, grabbing, and notification delivery. The local build, TypeScript checks, and lint passed with warnings. Wiki descriptions passed, and the link checker reported 38 missing targets outside this page. Physical Brave and deployment were outside local verification.

@@ -74,6 +74,7 @@ function WorkspaceZoom() {
     <ActionMenuItem data-workspace-row="zoom" closeOnSelect={false} disabled={zoom === 50} aria-label={t('pdf.zoomOut')} data-tip={t('pdf.zoomOut')} onClick={() => change(stepWorkspaceZoom(zoom, -1))} icon={<Minus />} />
     <ActionMenuItem data-workspace-row="zoom-value" closeOnSelect={false} aria-label={uiText('확대 비율 초기화')} data-tip={uiText('확대 비율 초기화')} onClick={() => change(100)}>{zoom}%</ActionMenuItem>
     <ActionMenuItem data-workspace-row="zoom" closeOnSelect={false} disabled={zoom === 200} aria-label={t('pdf.zoomIn')} data-tip={t('pdf.zoomIn')} onClick={() => change(stepWorkspaceZoom(zoom, 1))} icon={<Plus />} />
+    <ActionMenuItem data-workspace-row="close" aria-label={t('common.close')} data-tip={t('common.close')} icon={<Xmark />} />
   </HoverTipLayer>
 }
 

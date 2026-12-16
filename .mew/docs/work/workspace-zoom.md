@@ -1,13 +1,19 @@
 ---
 title: "Workspace zoom controls"
-description: "Records workspace zoom controls and persistence, Dock, editor footer, and Mewpet alignment, local verification, and physical-device limits."
+description: "Records workspace zoom controls, menu dismissal at 200%, persistence, Dock, editor footer, and Mewpet alignment, local verification, and physical-device limits."
 created: "2026-11-10"
-updated: "2026-11-29"
+updated: "2026-12-13"
 ---
 
 ## Purpose and result
 
 Added minus, percentage reset, and plus controls to the Mew menu so users can resize the workspace. The [menu contract](../development/ui-overlays.md#header-hamburger-menu) describes the available levels and local persistence. Fixed popup coordinate conversion accounts for root zoom.
+
+## Mobile menu dismissal at 200% (2026-12-13)
+
+At high zoom, the Korean zoom label wrapped one character per line and left little room to dismiss the menu. The [menu controls](../development/ui-overlays.md#header-hamburger-menu) now stay visible while scrolling and include a Close button.
+
+The isolated Chromium test passed in both themes at 320 and 390 px. It zoomed to 200%, scrolled to the end, and tapped the original Close button coordinates. The zoom unit test also passed. Physical Brave testing, a project build, and deployment were outside this check.
 
 ## Verification and limits
 

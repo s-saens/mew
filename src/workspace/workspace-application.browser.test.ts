@@ -42,7 +42,7 @@ async function fixtureBundle() {
       if (id.endsWith('.css')) return { code: '', moduleType: 'js' }
       if (id === client) return clientSource
       if (id === sourcePath('../i18n.tsx')) return `export function useI18n(){return{locale:'en',t:key=>key}}`
-      if (id === sourcePath('./workspace-account.tsx')) return 'const services={capabilities:{terminal:false},projects:{paths:["/a","/b","/c"],setPaths(){},icons:{},saveQueue:{current:Promise.resolve()}}};export function useWorkspaceAccount(){return services}'
+      if (id === sourcePath('./workspace-account.tsx')) return 'const services={capabilities:{terminal:true},projects:{paths:["/a","/b","/c"],setPaths(){},icons:{},saveQueue:{current:Promise.resolve()}}};export function useWorkspaceAccount(){return services}'
       if (id === sourcePath('../components/ProjectIcon.tsx')) return 'export function ProjectIcon(){return null}'
       if (id === sourcePath('../components/CommandButtonMenu.tsx')) return `import React from'react';export function CommandButtonMenu({workspacePath}){return <button data-project-command={workspacePath}>Command</button>}`
       if (id === sourcePath('../components/project-add-inline.tsx')) return `export function ProjectAddInline(){return null}`
@@ -90,6 +90,14 @@ test('workspace application preserves independent project tools and drafts throu
   assert.deepEqual(await paths(page), ['/a'])
   assert.equal((await workspace(page, '/a').boundingBox())!.width < 420, true)
   await add(page, '/b'); await add(page, '/c')
+  for (const path of ['/a', '/b', '/c']) {
+    const header = page.locator('[data-project-panel]:visible').filter({ has: workspace(page, path) }).locator('.mew-project-board-header')
+    const title = (await header.locator('.mew-project-board-name').boundingBox())!
+    const command = (await header.locator('[data-project-command]').boundingBox())!
+    const close = (await header.locator('button:last-child').boundingBox())!
+    assert.ok(command.x >= title.x + title.width && command.x - (title.x + title.width) <= 8, 'command follows the project title')
+    assert.ok(close.x > command.x + command.width, 'close stays at the right edge')
+  }
   await workspace(page, '/b').locator('[data-tool-choice="agent"]').click()
   await workspace(page, '/c').locator('[data-tool-choice="git"]').click()
   await workspace(page, '/b').locator('[data-draft]').fill('Preserve B')

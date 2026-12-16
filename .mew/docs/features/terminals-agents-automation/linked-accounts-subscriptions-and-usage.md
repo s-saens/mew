@@ -4,11 +4,11 @@ parent: "mew-agents"
 title: "View Connected Accounts, Subscriptions, and Usage"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-10"
+updated: "2026-12-15"
 status_hash: "1e4c050b97fab4559073b246c0c69f70ffdffecde6ba5a18e4cd996fd21bd2e0"
 files: ["src/components/AgentAccountCard.tsx", "src/components/AgentQuotaBattery.tsx", "shared/agent-quota.ts", "server/agentAccount.ts", "server/agentUsage.ts"]
 commits: []
-description: "A feature contract covering the display of agent-connected accounts, plans, limits, session tokens, and API-equivalent costs. Describes the remaining-percentage battery, opt-in Antigravity CLI quota, popups by period, differentiation between expired authentication and exhausted limits, and differences from subscription charges."
+description: "A feature contract covering the display of agent-connected accounts, plans, limits, session tokens, and API-equivalent costs. Describes context token counts beside Clear and the quota battery in the composer, opt-in Antigravity CLI quota, popups by period, differentiation between expired authentication and exhausted limits, and differences from subscription charges."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -22,9 +22,9 @@ description: "A feature contract covering the display of agent-connected account
 
 - Display accounts, plans, limits, session tokens, and API-equivalent costs for supported runtimes, and open official subscription pages.
 
-- View the remaining percentage of the shortest aggregation-period limit for Codex, Claude, Kimi Code, and Antigravity directly in the rounded battery at the far right of the session toolbar. Antigravity checks start only after the user turns them on from the battery.
+- For Codex, Claude, Kimi Code, and Antigravity, the battery in the composer shows the percentage remaining for the shortest quota period. Antigravity checks start only after the user turns them on from the battery.
 
-- Click the battery number to view limits for all periods and models and reset times in a popup directly below it.
+- Click the battery to see all periods, model limits, and reset times. The popup opens above the button when the composer is near the bottom of the screen.
 - Display each limit in the popup on one line in the order `기간 — 게이지 — 잔여율`.
 
 ### Boundaries and limitations
@@ -47,7 +47,7 @@ description: "A feature contract covering the display of agent-connected account
 
 - Convert the battery into a keyboard-operable button and provide a popup for all limits, screen-boundary adjustment, and closing by outside press, Esc, or Back.
 
-- Align the battery and surrounding icon buttons in the session toolbar on the same vertical centerline.
+- Show the current session’s context usage immediately to the left of Clear in the same container, independently of quota availability. Use the latest valid ACP `usage_update` token counts (`used / size`), formatted as `15.6K / 1M`. Show both values at every width. Keep both exact counts in the tooltip. If only the session context count is available, show `—` for capacity. Hide the count in history previews and when usage is unavailable.
 - The all-limits popup aligns the period, variable-width gauge, and remaining percentage on one line. Truncate long period and model names with an ellipsis and provide the full names in tooltips, keeping reset times below.
 
 <!-- mew:implementation:end -->

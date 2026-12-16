@@ -54,6 +54,22 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width)
     assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= (width < 768 ? 688 : 740))
     await page.screenshot({ path: `/tmp/mew-workspace-menu-${width}-${dark ? 'dark' : 'light'}.png` })
+    if (width < 768) {
+      const row = menu.locator('[data-workspace-zoom-section]')
+      const close = row.getByRole('menuitem', { name: '닫기', exact: true })
+      for (let step = 0; step < 5; step++) await row.locator('[data-workspace-row="zoom"]').last().tap()
+      assert.equal(await row.locator('[data-workspace-row="zoom-value"]').innerText(), '200%')
+      assert.ok((await row.boundingBox())!.height <= 88)
+      assert.ok(await row.evaluate(el => el.scrollWidth <= el.clientWidth))
+      const before = (await close.boundingBox())!
+      await menu.evaluate(el => { el.scrollTop = el.scrollHeight })
+      assert.ok(await menu.evaluate(el => el.scrollTop > 0))
+      assert.ok(Math.abs((await close.boundingBox())!.y - before.y) < 2)
+      await page.touchscreen.tap(before.x + before.width / 2, before.y + before.height / 2)
+      await menu.waitFor({ state: 'detached' })
+      await trigger.tap()
+      await menu.locator('[data-workspace-row="zoom-value"]').tap()
+    }
     await page.keyboard.press('End')
     assert.equal(await menu.getByRole('menuitem', { name: '설정', exact: true }).evaluate(el => el === el.ownerDocument.activeElement), true)
     await page.keyboard.press('Home')

@@ -12,7 +12,8 @@
 .mew-dialog.mew-project-selection-frame .mew-project-sidebar-heading button { width: 24px; height: 24px; }
 .mew-project-board-grip { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 20px; height: 34px; padding: 0; color: var(--color-ink-muted); cursor: grab; touch-action: none; }
 .mew-project-board-grip:active { cursor: grabbing; }
-.mew-project-board-name { position: relative; isolation: isolate; display: flex; align-items: center; gap: 6px; flex: 0 1 auto; height: 100%; min-width: 0; margin-right: auto; padding: 0 6px; font-size: 12px; text-align: left; }
+.mew-project-board-name { position: relative; isolation: isolate; display: flex; align-items: center; gap: 6px; flex: 0 1 auto; height: 100%; min-width: 0; padding: 0 6px; font-size: 12px; text-align: left; }
+.mew-project-board-header > button:last-child { margin-left: auto; }
 .mew-project-board-name::before { content: ""; position: absolute; inset: 6px 0; z-index: -1; border-radius: 4px; }
 .mew-project-board-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mew-project-board-name:hover, .mew-project-board-grip:hover { color: var(--color-ink); }
