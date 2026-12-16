@@ -149,6 +149,44 @@ test('the disk bridge relays external body edits and preserves newer room text o
 
     fs.writeFileSync(absPath, withFm('A new external body\n'), 'utf-8')
     await waitFor('a new external body reaches the room', () => fragText(client.doc).includes('A new external body'))
+
+    const { Editor } = await import('@tiptap/core')
+    const { Collaboration } = await import('@tiptap/extension-collaboration')
+    const { serverEditorExtensions } = await import('@mew/editor/server')
+    const dom = globalThis as unknown as { document: { createElement(tag: string): never } }
+    const editor = new Editor({
+      element: dom.document.createElement('div'),
+      extensions: [...serverEditorExtensions(), Collaboration.configure({ document: client.doc, field: 'default' })],
+    })
+    try {
+      editor.commands.setTextSelection(editor.state.doc.firstChild!.nodeSize - 1)
+      editor.commands.splitBlock()
+      editor.commands.insertContent('Typing here')
+      const position = editor.state.selection.from
+
+      for (const appended of ['Agent first paragraph', 'Agent second paragraph']) {
+        fs.appendFileSync(absPath, '\n' + appended + '\n', 'utf-8')
+        await waitFor(appended, () => editor.state.doc.textContent.includes(appended))
+        assert.equal(editor.state.selection.from, position, 'the local caret stays in the unsaved paragraph')
+        assert.equal(editor.state.selection.$from.parent.textContent, 'Typing here')
+      }
+      editor.commands.insertContent(' still')
+      assert.equal(editor.state.doc.child(1).textContent, 'Typing here still')
+      assert.equal(editor.state.doc.child(2).textContent, 'Agent first paragraph')
+      assert.equal(editor.state.doc.child(3).textContent, 'Agent second paragraph')
+
+      const { markdown } = editor.storage as unknown as { markdown: { getMarkdown(): string } }
+      const saved = withFm(markdown.getMarkdown() + '\n')
+      noteAppWrite(absPath, saved)
+      fs.writeFileSync(absPath, saved)
+      fs.appendFileSync(absPath, '\nAgent after autosave\n', 'utf-8')
+      await waitFor('external append following a coalesced app save', () => editor.state.doc.textContent.includes('Agent after autosave'))
+      assert.equal(editor.state.selection.$from.parent.textContent, 'Typing here still')
+      assert.equal(editor.state.doc.child(4).textContent, 'Agent after autosave')
+    } finally {
+      editor.destroy()
+    }
+
     const code = path.join(projectDir, 'code.ts')
     fs.writeFileSync(code, 'alpha beta')
     const codeClient = connectClient(port, project + ':code.ts')

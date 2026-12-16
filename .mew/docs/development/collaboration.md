@@ -1,9 +1,9 @@
 ---
 title: "Collaboration rooms and presence"
-description: "Defines checked agent text replacements, per-root Yjs rooms, single-seeder admission, room CRDT lineage reconciliation, permission-checked preparation and recovery, and Markdown disk reconciliation that protects newer edits from autosave echoes. Covers headless DOM restrictions, checked agent text edits, shared and private memo persistence, theme signals, presence history, and subscriptions."
-updated: "2026-12-08"
+description: "Defines checked agent edits, per-root Yjs rooms, seeding, lineage, and permission-checked recovery. Covers Markdown disk reconciliation and caret preservation for external appends, headless DOM restrictions, memo persistence, presence, and subscriptions."
+updated: "2026-12-10"
 상위파일:
-  - "../MOC.md"
+  - "../_docs.md"
   - "MOC.md"
 ---
 [Installation and execution](../../../docs/guides/getting-started-ko.md)
@@ -18,6 +18,7 @@ updated: "2026-12-08"
 - `server/roomDoc.ts` supports JS Yjs and Rust yrs through `stateVector()`, `encodeStateAsUpdate(sv?)`, and `applyUpdate(update)`. Broadcast the **newly received update** returned by `applyUpdate` (`null` if none). A state-vector diff can lose deletion-only updates as empty diffs.
 - `server/collabAgent.ts` bridges disk changes through an in-process client with its own Y.Doc and awareness, connected through the room's `connect()`. Holding the room's doc would prevent backend switching; a loopback socket would require bypassing `authorizeCollab` guest blocking. Terminal edits to `.md` appear in open rooms with the `agent` cursor, while the `appWrites` echo ledger protects user typing. This bridge is unrelated to the agent window removed on 2026-07-25 and must remain.
 - The bridge records the Markdown body on disk when its watcher starts and after each successful read, including reads of app saves. Repeated file notifications and changes limited to frontmatter leave the room body intact even when it contains newer edits. A changed body from an external write still reaches the room. [Regression and rollout record](../work/editor-autosave-echo.md).
+- When a disk edit appends complete Markdown blocks to an open room, the bridge inserts those blocks after the live body. Existing Yjs nodes keep their identity so pending typing and the local caret stay in place. Appends that change the structure of a preceding block use full-body reconciliation.
 - Authentication, `MAX_ROOMS`, awareness, and room lifetime remain in JS for both backends. **Only connected users keep rooms alive.** Counting the bridge client would prevent cleanup and accumulate headless editors and fs watchers.
 - `useCollab` allows 10 seconds from socket creation to the first document sync response. A stalled connection or sync discards the socket without awaiting close and retries from 300 ms up to 3 seconds. The first response clears the timeout and resets backoff. Late events from replaced sockets are ignored; Y.Doc, unsent edits, and undo state survive same-lineage reconnection, while stale-lineage reconnects to a freshly re-seeded room cleanly swap to a fresh Y.Doc without duplicating content. `server/collab-reconnect-ui.test.ts` checks stalls, late responses, edit preservation, success timer cleanup, unmount cleanup, concurrent initial seeding, and stale reconnect deduplication.
 - After [verified Mewlink recovery](remote-access-recovery.md#reattaching-the-same-rtc-after-a-brief-signaling-interruption), `mew:remote-reconnected` cancels a pending retry and reconnects once immediately. A socket still connecting or awaiting initial sync is retained with a fresh 10-second deadline from verified transport availability, so an overdue pre-sleep timer cannot retire it before its admitted open response. Synchronized sockets are unchanged. Y.Doc, unsent edits, and undo history survive; repeated events cannot duplicate sockets. Room changes and unmount remove listeners and timers. Ordinary `online` events neither bypass backoff nor renew deadlines.

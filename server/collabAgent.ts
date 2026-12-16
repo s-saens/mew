@@ -86,6 +86,7 @@ const domGlobal = globalThis as unknown as { document: { createElement(tag: stri
 // 여는 사람이 그만큼을 혼자 물었다 — attachCollabAgents가 부팅 때 미리 부른다(warmEditorDeps).
 let depsPromise: Promise<{
   Editor: typeof import('@tiptap/core').Editor
+  createDocument: typeof import('@tiptap/core').createDocument
   Collaboration: typeof import('@tiptap/extension-collaboration').Collaboration
   CollaborationCaret: typeof import('@tiptap/extension-collaboration-caret').CollaborationCaret
   serverEditorExtensions: typeof import('@mew/editor/server').serverEditorExtensions
@@ -103,6 +104,7 @@ function loadEditorDeps() {
       ])
       return {
         Editor: core.Editor,
+        createDocument: core.createDocument,
         Collaboration: collaboration.Collaboration,
         CollaborationCaret: caret.CollaborationCaret,
         serverEditorExtensions: editorPkg.serverEditorExtensions,
@@ -198,6 +200,35 @@ function scheduleReconcile(roomKey: string): void {
   }, DEBOUNCE_MS)
 }
 
+type MarkdownStorage = {
+  getMarkdown(): string
+  parser: { parse(markdown: string): string }
+}
+
+function appendDiskBlocks(
+  state: AgentState, markdown: MarkdownStorage, current: string, previousDiskBody: string | undefined, after: string,
+): boolean {
+  if (!current) return false
+  // A coalesced watcher event may include an app save newer than the last read.
+  const before = after.startsWith(current) ? current : previousDiskBody
+  if (!before || !after.startsWith(before)) return false
+
+  const { editor, deps } = state
+  const parse = (body: string) => deps.createDocument(markdown.parser.parse(body), editor.schema)
+  const previous = parse(before)
+  const next = parse(after)
+  // A byte suffix can extend the last paragraph, list or code block. Only append complete new blocks.
+  if (next.childCount <= previous.childCount || !next.content.cut(0, previous.content.size).eq(previous.content)) return false
+
+  const { doc, tr } = editor.state
+  // Skip blocks the room already contains when its whole document matches the new prefix.
+  const includesLivePrefix = doc.content.size >= previous.content.size
+    && next.content.cut(0, doc.content.size).eq(doc.content)
+  const start = includesLivePrefix ? doc.content.size : previous.content.size
+  if (start < next.content.size) editor.view.dispatch(tr.insert(doc.content.size, next.content.cut(start)))
+  return true
+}
+
 // 디스크 파일이 외부에서 바뀌었을 때 그 본문을 방에 주입한다 (앱 자신의 쓰기·본문 무변경은 건너뜀)
 function reconcile(roomKey: string): void {
   const state = agents.get(roomKey)
@@ -212,19 +243,21 @@ function reconcile(roomKey: string): void {
   }
 
   const { body } = splitFrontmatter(content)
-  const sameDiskBody = body === state.diskBody
+  const previousDiskBody = state.diskBody
   state.diskBody = body
   // Duplicate watcher events and frontmatter-only edits can arrive while the room is ahead of disk.
   // Advance the disk baseline even when this event acknowledges an app save.
-  if (consumeAppWrite(state.absPath, content) || sameDiskBody) return
+  if (consumeAppWrite(state.absPath, content) || body === previousDiskBody) return
 
-  const storage = state.editor.storage as { markdown?: { getMarkdown(): string } }
-  const current = storage.markdown?.getMarkdown() ?? ''
-  if (body === current) return
+  const { markdown } = state.editor.storage as unknown as { markdown: MarkdownStorage }
+  const current = markdown.getMarkdown()
+  if (body === current || body === current + '\n') return
 
   // setContent(문자열)은 tiptap-markdown이 마크다운으로 파싱한다. emitUpdate:false여도 ySyncPlugin이
   // 트랜잭션을 가로채 room.doc에 반영하므로(클라이언트의 되돌리기 경로와 동일) 모든 클라이언트에 퍼진다.
-  state.editor.commands.setContent(body, { emitUpdate: false })
+  if (!appendDiskBlocks(state, markdown, current, previousDiskBody, body)) {
+    state.editor.commands.setContent(body, { emitUpdate: false })
+  }
   // agent 커서가 화면에 보이도록 문서 끝에 둔다 (CollaborationCaret이 awareness로 퍼뜨림)
   state.editor.commands.setTextSelection(state.editor.state.doc.content.size)
 }
