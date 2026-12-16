@@ -1612,6 +1612,7 @@ export const uiMessages = {
   "탭을 닫으면 진행 중인 작업과 백그라운드 작업 {p0}개가 종료됩니다.": ["Closing this tab stops the current work and {p0} background tasks.", "关闭此标签页将停止正在进行的工作和 {p0} 个后台任务。", "このタブを閉じると、進行中の作業と {p0} 件のバックグラウンド作業が終了します。"],
   "백그라운드 작업 {p0}개가 실행 중입니다. 새 대화를 시작할까요?": ["{p0} background tasks are running. Start a new conversation?", "{p0} 个后台任务正在运行。要开始新对话吗？", "{p0} 件のバックグラウンド作業が実行中です。新しい会話を始めますか？"],
   "새 대화를 시작하면 이 세션의 백그라운드 작업이 종료됩니다.": ["Starting a new conversation stops this session's background tasks.", "开始新对话将停止此会话的后台任务。", "新しい会話を始めると、このセッションのバックグラウンド作業が終了します。"],
+  "백그라운드 작업 {p0}개 실행 중": ["{p0} background tasks running", "{p0} 个后台任务正在运行", "{p0} 件のバックグラウンド作業を実行中"],
   "Mewlink 접근 상태를 확인하지 못했습니다.": ["Could not check Mewlink access.", "无法检查 Mewlink 访问状态。", "Mewlink のアクセス状態を確認できませんでした。"],
   "Mewlink 접근 요청을 보내지 못했습니다.": ["Could not send the Mewlink access request.", "无法发送 Mewlink 访问请求。", "Mewlink のアクセス申請を送信できませんでした。"],
   "Mewlink 계정": ["Mewlink account", "Mewlink 账号", "Mewlink アカウント"],

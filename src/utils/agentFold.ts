@@ -112,7 +112,7 @@ export type AgentEvent =
   | { type: 'permission_done'; id: string }
   // startedAt·endedAt·durationMs — 서버(agentAcp.ts)가 턴 시작·끝에 새겨 보낸다. 옛 서버 이벤트에는 없을 수 있다
   | { type: 'turn_start'; startedAt?: number; bubbleId?: string }
-  | { type: 'turn_end'; stopReason: string; durationMs?: number; endedAt?: number }
+  | { type: 'turn_end'; stopReason: string; durationMs?: number; endedAt?: number; activeBackgroundToolIds?: string[] }
   | { type: 'error'; message: string; accessIssue?: AccessIssue }
   | AgentConnectionReady
   | AgentConnectionPong
@@ -314,10 +314,12 @@ export function appendEventFold(previous: EventFold, events: AgentEvent[]): Even
         t.stopReason = event.stopReason
         // 일부 ACP 어댑터는 마지막 tool_call_update를 흘리지 않는다. 턴이 끝난 뒤에도
         // pending/in_progress를 그대로 두면 끝난 버블이 영구히 "작업 중"으로 보인다.
+        // 다만 서버가 백그라운드에서 계속 실행 중이라고 표시한 도구는 그대로 둔다.
+        const keepRunning = event.activeBackgroundToolIds?.length ? new Set(event.activeBackgroundToolIds) : null
         for (const [childIndex, child] of t.children.entries()) {
           if (child.kind !== 'tool_group') continue
           for (const [entry, tool] of child.tools.entries()) {
-            if (tool.status === 'pending' || tool.status === 'in_progress') {
+            if ((tool.status === 'pending' || tool.status === 'in_progress') && !keepRunning?.has(tool.id)) {
               const group = editChild(turnIdx, childIndex)
               if (group.kind === 'tool_group') group.tools[entry] = { ...tool, status: 'completed' }
             }

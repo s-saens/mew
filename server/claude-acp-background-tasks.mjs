@@ -6,6 +6,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 export const BACKGROUND_TASKS_METHOD = '_mew/background_tasks'
+export const BACKGROUND_TASK_PROGRESS_METHOD = '_mew/background_task_progress'
 export const SESSION_STATE_METHOD = '_mew/session_state'
 const TAPPED = Symbol.for('mew.backgroundTaskTap')
 
@@ -21,10 +22,46 @@ export function backgroundTasksFromMessage(message) {
     }))
 }
 
+/** Incremental progress or terminal status for one live background task. */
+export function backgroundTaskProgressFromMessage(message) {
+  if (message?.type === 'tool_progress' && typeof message.task_id === 'string' && message.task_id) {
+    return typeof message.tool_name === 'string' && message.tool_name
+      ? { id: message.task_id, lastTool: message.tool_name }
+      : null
+  }
+  if (message?.type !== 'system' || typeof message.task_id !== 'string' || !message.task_id) return null
+  if (message.subtype === 'task_progress') {
+    const patch = { id: message.task_id }
+    if (typeof message.description === 'string' && message.description) patch.description = message.description
+    if (typeof message.summary === 'string' && message.summary) patch.progress = message.summary
+    if (typeof message.last_tool_name === 'string' && message.last_tool_name) patch.lastTool = message.last_tool_name
+    if (typeof message.usage?.tool_uses === 'number' && Number.isFinite(message.usage.tool_uses)) {
+      patch.toolUses = message.usage.tool_uses
+    }
+    return patch
+  }
+  if (message.subtype === 'task_updated' && message.patch && typeof message.patch === 'object') {
+    const patch = { id: message.task_id }
+    if (typeof message.patch.description === 'string' && message.patch.description) patch.description = message.patch.description
+    if (typeof message.patch.status === 'string' && message.patch.status) patch.status = message.patch.status
+    if (typeof message.patch.error === 'string' && message.patch.error) patch.progress = message.patch.error
+    return Object.keys(patch).length > 1 ? patch : null
+  }
+  if (message.subtype === 'task_notification') {
+    const patch = { id: message.task_id }
+    if (typeof message.status === 'string' && message.status) patch.status = message.status
+    if (typeof message.summary === 'string' && message.summary) patch.progress = message.summary
+    return Object.keys(patch).length > 1 ? patch : null
+  }
+  return null
+}
+
 /** Maps the SDK messages Mew needs onto extension notifications; everything else stays adapter-internal. */
 export function notificationFromMessage(message) {
   const tasks = backgroundTasksFromMessage(message)
   if (tasks) return { method: BACKGROUND_TASKS_METHOD, params: { tasks } }
+  const progress = backgroundTaskProgressFromMessage(message)
+  if (progress) return { method: BACKGROUND_TASK_PROGRESS_METHOD, params: progress }
   // `running` without a client prompt is the SDK waking itself, e.g. for a finished background task.
   if (message?.type === 'system' && message.subtype === 'session_state_changed' && typeof message.state === 'string') {
     return { method: SESSION_STATE_METHOD, params: { state: message.state } }

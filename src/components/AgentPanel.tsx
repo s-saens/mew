@@ -1049,6 +1049,11 @@ function AgentTabBar({
                 title={BUBBLE_LABEL.awaitingApproval}
                 aria-label={BUBBLE_LABEL.awaitingApproval}
               />}
+              {!infos[tab.id]?.awaitingApproval && !infos[tab.id]?.busy && (infos[tab.id]?.backgroundTasks ?? 0) > 0 && <span
+                className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-accent motion-reduce:animate-none"
+                title={uiText('백그라운드 작업 {p0}개 실행 중', { p0: infos[tab.id]!.backgroundTasks })}
+                aria-label={uiText('백그라운드 작업 {p0}개 실행 중', { p0: infos[tab.id]!.backgroundTasks })}
+              />}
               {(() => {
                 const working = !infos[tab.id]?.awaitingApproval && infos[tab.id]?.busy
                 return <span className={`flex h-4 w-4 shrink-0 items-center justify-center ${working ? 'agent-tab-working text-accent' : 'text-ink-muted'}`} data-agent-tab-runtime={runtime.id} title={working ? BUBBLE_LABEL.running : runtime.label} aria-label={working ? BUBBLE_LABEL.running : runtime.label}>
@@ -4642,7 +4647,7 @@ function AgentSessionView({
       {commandPopup && <AgentCommandPopup key={commandPopup.id} command={commandPopup} onClose={() => setCommandPopupId(null)} onCancel={() => send({ type: 'cancel' })} onChanged={() => { void cli.refresh().catch(() => {}) }} />}
 
       {!historyPreview && connected && meta?.capacityRetry && <AgentCapacityRetryNotice state={meta.capacityRetry} now={now} onCancel={() => send({ type: 'cancel' })} />}
-      <AgentBackgroundTasks tasks={backgroundTasks} now={now} />
+      <AgentBackgroundTasks tasks={backgroundTasks} now={now} busy={Boolean(meta?.busy)} />
       <AgentStartupQueueView entries={startupPrompts} runtime={runtime} onCancel={cancelStartupPrompt} />
       {(queued.length > 0 || scheduled.length > 0) && (
         <div data-agent-queue className="relative z-10 max-h-[109px] shrink-0 space-y-1 overflow-y-auto overscroll-contain border-t border-edge bg-surface px-3 py-1.5 text-xs">

@@ -243,6 +243,31 @@ test('끝난 턴은 어댑터가 남긴 진행 중 도구도 완료로 닫는다
   assert.equal(group.tools[0]?.status, 'completed')
 })
 
+test('turn_end는 activeBackgroundToolIds에 포함된 백그라운드 도구를 진행 중으로 유지한다', () => {
+  const fold1 = appendEventFold(createEventFold('ko'), [
+    user('테스트 돌려줘'),
+    { type: 'turn_start' },
+    { type: 'update', update: { sessionUpdate: 'tool_call', toolCallId: 'bg-exec', title: 'npm test', status: 'in_progress' } },
+    { type: 'update', update: { sessionUpdate: 'tool_call', toolCallId: 'fg-read', title: 'Read', status: 'in_progress' } },
+    { type: 'turn_end', stopReason: 'end_turn', activeBackgroundToolIds: ['bg-exec'] },
+  ])
+  const turn1 = fold1.items[1]
+  assert.ok(turn1?.kind === 'turn')
+  const group1 = turn1.children[0]
+  assert.ok(group1?.kind === 'tool_group')
+  assert.equal(group1.tools[0]?.status, 'in_progress')
+  assert.equal(group1.tools[1]?.status, 'completed')
+
+  const fold2 = appendEventFold(fold1, [
+    { type: 'update', update: { sessionUpdate: 'tool_call_update', toolCallId: 'bg-exec', status: 'completed' } },
+  ])
+  const turn2 = fold2.items[1]
+  assert.ok(turn2?.kind === 'turn')
+  const group2 = turn2.children[0]
+  assert.ok(group2?.kind === 'tool_group')
+  assert.equal(group2.tools[0]?.status, 'completed')
+})
+
 test('formatDuration은 0인 윗 단위를 떼고 초 단위로 끝낸다', () => {
   assert.equal(formatDuration(15_000), '15초')
   assert.equal(formatDuration(36 * 60_000 + 32_000), '36분 32초')

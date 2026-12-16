@@ -66,7 +66,18 @@ import { persistedTranscriptCount, readAgentTranscript, reconcileAgentTranscript
 import { carriedContext, carryTranscript } from './agentRuntimeCarry.ts'
 import { listSessionsFromDisk, stripLocalCommandMeta } from './agentSessionList.ts'
 import { readAgentDefault, type AgentRuntimeDefault } from './agentDefaults.ts'
-import { BACKGROUND_TASKS_METHOD, SESSION_STATE_METHOD, backgroundTaskNotification, nextBackgroundTasks, sessionStateNotification, withBackgroundTaskPreload } from './agent-background-tasks.ts'
+import {
+  BACKGROUND_TASKS_METHOD,
+  BACKGROUND_TASK_PROGRESS_METHOD,
+  SESSION_STATE_METHOD,
+  ToolBackgroundTracker,
+  applyBackgroundTaskProgress,
+  backgroundTaskNotification,
+  backgroundTaskProgressNotification,
+  nextBackgroundTasks,
+  sessionStateNotification,
+  withBackgroundTaskPreload,
+} from './agent-background-tasks.ts'
 import type { AgentBackgroundTask } from '../shared/agent-background-task.ts'
 export {
   acpRuntimeList,
@@ -229,7 +240,7 @@ export type AgentEvent = {
   | { type: 'permission'; id: string; toolCall: ToolCallUpdate; options: PermissionOption[] }
   | { type: 'permission_done'; id: string }
   | { type: 'turn_start'; startedAt: number; bubbleId?: string }
-  | { type: 'turn_end'; stopReason: string; durationMs: number; endedAt?: number }
+  | { type: 'turn_end'; stopReason: string; durationMs: number; endedAt?: number; activeBackgroundToolIds?: string[] }
   | { type: 'error'; message: string; accessIssue?: AccessIssue }
   | { type: 'models'; models: SessionModelState }
   | { type: 'modes'; modes: SessionModeState }
@@ -462,14 +473,22 @@ export class AgentSession {
   #usage: Usage | null = null
   #readMemory: MemoryReader
   #activePrompt = false
+  #promptFinishing = false
   #activePromptSettings: AgentMessageSettings | undefined
   #memoryContinuation: QueuedPrompt | null = null
   #memoryPaused = false
   #memoryTimer: NodeJS.Timeout
   /** Live runtime background tasks by ACP session; earlier sessions on the same process still keep it alive. */
   #backgroundTasks = new Map<string, AgentBackgroundTask[]>()
+  /** ACP sessions that have reported authoritative `_mew/background_tasks` snapshots (e.g. Claude preload). */
+  #runtimeBackgroundSessions = new Set<string>()
+  /** ACP tool-call background tracker for runtimes without an internal background-task registry. */
+  #toolBackgroundTracker: ToolBackgroundTracker
   /** Start time of a turn the runtime began on its own (background task follow-up); Mew queues prompts behind it. */
   #followUpStartedAt: number | null = null
+  #followUpMode: 'explicit' | 'implicit' | null = null
+  #implicitFollowUpTimer: NodeJS.Timeout | null = null
+  #implicitFollowUpIdleMs = 2_500
   busy = false
 
   #mcpServers: McpServer[] = []
@@ -486,6 +505,7 @@ export class AgentSession {
     this.#spec = spec
     this.#gitEnv = agentGitEnv({ ...process.env, ...spec.env })
     this.#readMemory = readMemory
+    this.#toolBackgroundTracker = new ToolBackgroundTracker(runtime)
     this.#spawn()
     this.#memoryTimer = setInterval(() => this.checkMemory(), 2_000)
     this.#memoryTimer.unref()
@@ -514,6 +534,8 @@ export class AgentSession {
     if (this.runtime === 'claude') env.NODE_OPTIONS = withBackgroundTaskPreload(env.NODE_OPTIONS)
     if (isNodeAdapter(spec.cmd)) env.NODE_OPTIONS = withNodeHeapLimit(env.NODE_OPTIONS)
     this.#backgroundTasks.clear()
+    this.#runtimeBackgroundSessions.clear()
+    this.#toolBackgroundTracker.clear()
     // detached — 어댑터를 프로세스 그룹 리더로 띄운다. 어댑터는 세션마다 CLI를 하나씩 밑에 두는데,
     // 어댑터만 죽이면 그 손자들이 고아로 남는다(#killTree가 그룹째 보낼 수 있어야 한다).
     const command = memoryScopeCommand(spec.cmd, spec.args)
@@ -558,7 +580,7 @@ export class AgentSession {
       if (!this.#disposed && child === this.#child && !this.#hibernated) {
         const hint = command.scoped && (signal === 'SIGKILL' || code === 137)
           ? ' OS 메모리 한도에 의한 종료 가능성이 있습니다. mew-agents.slice의 memory.events와 사용자 journal을 확인하세요.' : ''
-        const lost = [...this.#backgroundTasks.values()].reduce((sum, tasks) => sum + tasks.length, 0)
+        const lost = this.#totalLiveBackgroundTasks()
         const tasks = lost > 0 ? ` 실행 중이던 백그라운드 작업 ${lost}개도 함께 중단됐습니다.` : ''
         this.#failStartup(`에이전트가 종료됐습니다 (code=${code} signal=${signal}).${hint}${tasks}`)
       }
@@ -855,6 +877,27 @@ export class AgentSession {
             }
           }
         }
+        const update = params.update as Record<string, unknown>
+        const kind = typeof update.sessionUpdate === 'string' ? update.sessionUpdate : ''
+        const isCurrentSession = !params.sessionId || params.sessionId === this.#sessionId
+        if (!this.#loadingEvents && !this.#disposed && isCurrentSession) {
+          const isFollowUpContent = kind === 'agent_message_chunk' || kind === 'agent_thought_chunk'
+            || (kind === 'tool_call' && !['completed', 'failed', 'cancelled'].includes(String(update.status ?? '')))
+          if (isFollowUpContent && (!this.busy || this.#promptFinishing) && !this.#activePrompt && this.#followUpStartedAt === null) {
+            this.#startFollowUpTurn('implicit')
+          }
+          if (!this.#runtimeBackgroundSessions.has(this.#sessionId) && this.#toolBackgroundTracker.onUpdate(params.update)) {
+            if (this.#idleTimer && this.#totalLiveBackgroundTasks() > 0) {
+              clearTimeout(this.#idleTimer)
+              this.#idleTimer = null
+            }
+            this.#broadcast(this.#metaEvent())
+            this.#armIdleTimer()
+          }
+          if (this.#followUpMode === 'implicit' && ['agent_message_chunk', 'agent_thought_chunk', 'tool_call', 'tool_call_update'].includes(kind)) {
+            this.#armImplicitFollowUpTimer()
+          }
+        }
         this.#emit({ type: 'update', update: params.update })
       },
       requestPermission: (params: RequestPermissionRequest) => {
@@ -883,6 +926,11 @@ export class AgentSession {
         if (method === BACKGROUND_TASKS_METHOD) {
           const reported = backgroundTaskNotification(params)
           if (reported) this.#setBackgroundTasks(reported.sessionId, reported.tasks)
+          return
+        }
+        if (method === BACKGROUND_TASK_PROGRESS_METHOD) {
+          const reported = backgroundTaskProgressNotification(params)
+          if (reported) this.#applyBackgroundTaskProgress(reported.sessionId, reported.patch)
           return
         }
         if (method === SESSION_STATE_METHOD) {
@@ -1315,6 +1363,7 @@ export class AgentSession {
         return [
           agentContextText(this.#context, this.cwd, settings?.uiLocale),
           contextBlock(skillLibraryPrompt(this.cwd, policy)),
+          contextBlock('When a command runs in the background and its result is needed to finish the request, keep the turn open. Use the runtime’s wait or status tool to collect the result and continue the remaining work. Do not rely on a future notification or rerun the command. This does not apply to intentionally detached services.'),
         ].filter(Boolean).join('\n\n')
       })
       retrySettings = runWithAgentAccount(this.#account, () => readAgentCapacityRetrySettings())
@@ -1358,7 +1407,21 @@ export class AgentSession {
       .some(key => settings[key] !== undefined && settings[key] !== currentSettings[key])
     const emitTurnEnd = (stopReason: string) => {
       const endedAt = Date.now()
-      this.#emit({ type: 'turn_end', stopReason, durationMs: endedAt - turnStartedAt, endedAt })
+      const useTools = !this.#runtimeBackgroundSessions.has(this.#sessionId)
+      const trackerChanged = useTools ? this.#toolBackgroundTracker.onTurnEnd(stopReason) : false
+      const activeBackgroundToolIds = useTools ? this.#toolBackgroundTracker.activeIds() : []
+      // Release #activePrompt as soon as the prompt turn closes so an immediate runtime follow-up
+      // arriving during async settings restoration in finally() starts cleanly instead of being dropped.
+      this.#activePrompt = false
+      this.#promptFinishing = true
+      this.#emit({
+        type: 'turn_end',
+        stopReason,
+        durationMs: endedAt - turnStartedAt,
+        endedAt,
+        ...(activeBackgroundToolIds.length > 0 ? { activeBackgroundToolIds } : {}),
+      })
+      if (trackerChanged) this.#broadcast(this.#metaEvent())
     }
     Promise.resolve().then(async () => {
       await this.#wake()
@@ -1466,8 +1529,11 @@ export class AgentSession {
         this.#capacityRetry = null
         this.#capacityAttempt = null
         this.#activePrompt = false
+        this.#promptFinishing = false
         this.#activePromptSettings = undefined
-        this.busy = false
+        if (this.#followUpStartedAt === null) {
+          this.busy = false
+        }
         if (this.#authRequired) {
           this.#armIdleTimer()
           return
@@ -1626,10 +1692,14 @@ export class AgentSession {
     // 승인/대기열이 있을 때만 먼저 정리한다.
     if (this.busy || this.#pending.size > 0 || this.#queue.length > 0) this.cancel()
     // The replaced session's closing idle is filtered by session ID, so release its follow-up here.
+    this.#clearImplicitFollowUpTimer()
     if (this.#followUpStartedAt !== null) {
       this.#followUpStartedAt = null
+      this.#followUpMode = null
       this.busy = false
     }
+    this.#promptFinishing = false
+    this.#toolBackgroundTracker.clear()
     this.#resetHistory()
     for (const item of this.#queue) if (item.kind === 'cli') item.cancel()
     this.#queue = []
@@ -1872,6 +1942,10 @@ export class AgentSession {
     // 진행 작업의 finally에서 종료 확인 후 다음 FIFO 항목을 실행한다.
     this.#memoryContinuation = null
     this.#cancelActive()
+    if (this.#followUpMode === 'implicit') {
+      this.#finishFollowUpTurn('cancelled')
+      return
+    }
     this.#broadcast(this.#metaEvent())
   }
 
@@ -1905,6 +1979,21 @@ export class AgentSession {
     for (const listener of this.#listeners) listener(event)
   }
 
+  #sessionBackgroundTasks(sessionId = this.#sessionId): AgentBackgroundTask[] {
+    if (this.#runtimeBackgroundSessions.has(sessionId)) return this.#backgroundTasks.get(sessionId) ?? []
+    if (sessionId === this.#sessionId) return this.#toolBackgroundTracker.tasks()
+    return this.#backgroundTasks.get(sessionId) ?? []
+  }
+
+  #totalLiveBackgroundTasks(): number {
+    let total = 0
+    for (const tasks of this.#backgroundTasks.values()) total += tasks.length
+    if (!this.#runtimeBackgroundSessions.has(this.#sessionId)) {
+      total += this.#toolBackgroundTracker.tasks().length
+    }
+    return total
+  }
+
   #metaEvent(): AgentEvent {
     return {
       type: 'meta',
@@ -1929,42 +2018,104 @@ export class AgentSession {
         canLoad: this.#caps.loadSession === true,
         canList: this.#caps.sessionCapabilities?.list != null,
         mcpServers: [...this.#boundSharedMcpServers],
-        backgroundTasks: this.#backgroundTasks.get(this.#sessionId) ?? [],
+        backgroundTasks: this.#sessionBackgroundTasks(),
       },
     }
+  }
+
+  #clearImplicitFollowUpTimer() {
+    if (!this.#implicitFollowUpTimer) return
+    clearTimeout(this.#implicitFollowUpTimer)
+    this.#implicitFollowUpTimer = null
+  }
+
+  #armImplicitFollowUpTimer() {
+    this.#clearImplicitFollowUpTimer()
+    if (this.#followUpMode !== 'implicit' || this.#disposed) return
+    this.#implicitFollowUpTimer = setTimeout(() => {
+      this.#implicitFollowUpTimer = null
+      if (this.#followUpMode !== 'implicit' || this.#disposed) return
+      // A persisted command can outlive several replies. It must not hold the prompt queue.
+      this.#finishFollowUpTurn('end_turn')
+    }, this.#implicitFollowUpIdleMs)
+    this.#implicitFollowUpTimer.unref?.()
+  }
+
+  #startFollowUpTurn(mode: 'explicit' | 'implicit') {
+    if (this.#idleTimer) {
+      clearTimeout(this.#idleTimer)
+      this.#idleTimer = null
+    }
+    if (this.#hibernateTimer) {
+      clearTimeout(this.#hibernateTimer)
+      this.#hibernateTimer = null
+    }
+    this.busy = true
+    this.#followUpStartedAt = Date.now()
+    this.#followUpMode = mode
+    this.#emit({ type: 'turn_start', startedAt: this.#followUpStartedAt, bubbleId: randomUUID() })
+    this.#broadcast(this.#metaEvent())
+    if (mode === 'implicit') this.#armImplicitFollowUpTimer()
+  }
+
+  #finishFollowUpTurn(stopReason = 'end_turn') {
+    this.#clearImplicitFollowUpTimer()
+    const startedAt = this.#followUpStartedAt
+    if (startedAt === null) return
+    this.#followUpStartedAt = null
+    this.#followUpMode = null
+    const endedAt = Date.now()
+    const useTools = !this.#runtimeBackgroundSessions.has(this.#sessionId)
+    if (useTools) this.#toolBackgroundTracker.onTurnEnd(stopReason)
+    const activeBackgroundToolIds = useTools ? this.#toolBackgroundTracker.activeIds() : []
+    this.#emit({
+      type: 'turn_end',
+      stopReason,
+      durationMs: endedAt - startedAt,
+      endedAt,
+      ...(activeBackgroundToolIds.length > 0 ? { activeBackgroundToolIds } : {}),
+    })
+    if (!this.#promptFinishing) this.busy = false
+    this.#drainQueue()
   }
 
   /** Mirrors a runtime-started turn as a normal busy turn so the queue, idle timer, and UI wait for it. */
   #onRuntimeState(state: 'running' | 'idle') {
     if (state === 'running') {
-      if (this.busy || this.#activePrompt || this.#loadingEvents || this.#disposed) return
-      if (this.#idleTimer) {
-        clearTimeout(this.#idleTimer)
-        this.#idleTimer = null
+      if (this.#activePrompt || this.#loadingEvents || this.#disposed) return
+      if (this.#followUpStartedAt !== null) {
+        if (this.#followUpMode === 'implicit') {
+          this.#followUpMode = 'explicit'
+          this.#clearImplicitFollowUpTimer()
+        }
+        return
       }
-      this.busy = true
-      this.#followUpStartedAt = Date.now()
-      this.#emit({ type: 'turn_start', startedAt: this.#followUpStartedAt, bubbleId: randomUUID() })
-      this.#broadcast(this.#metaEvent())
+      if (this.busy && !this.#promptFinishing) return
+      this.#startFollowUpTurn('explicit')
       return
     }
-    const startedAt = this.#followUpStartedAt
-    if (startedAt === null) return
-    this.#followUpStartedAt = null
-    const endedAt = Date.now()
-    this.#emit({ type: 'turn_end', stopReason: 'end_turn', durationMs: endedAt - startedAt, endedAt })
-    this.busy = false
-    this.#drainQueue()
+    this.#finishFollowUpTurn('end_turn')
   }
 
   #setBackgroundTasks(sessionId: string, reported: Parameters<typeof nextBackgroundTasks>[1]) {
+    this.#runtimeBackgroundSessions.add(sessionId)
+    if (sessionId === this.#sessionId) this.#toolBackgroundTracker.clear()
     const tasks = nextBackgroundTasks(this.#backgroundTasks.get(sessionId) ?? [], reported, Date.now())
     if (tasks.length > 0) this.#backgroundTasks.set(sessionId, tasks)
     else this.#backgroundTasks.delete(sessionId)
-    if (this.#idleTimer && tasks.length > 0) {
+    if (this.#idleTimer && this.#totalLiveBackgroundTasks() > 0) {
       clearTimeout(this.#idleTimer)
       this.#idleTimer = null
     }
+    this.#broadcast(this.#metaEvent())
+    this.#armIdleTimer()
+  }
+
+  #applyBackgroundTaskProgress(sessionId: string, patch: Parameters<typeof applyBackgroundTaskProgress>[1]) {
+    const updated = applyBackgroundTaskProgress(this.#backgroundTasks.get(sessionId) ?? [], patch)
+    if (!updated) return
+    if (updated.length > 0) this.#backgroundTasks.set(sessionId, updated)
+    else this.#backgroundTasks.delete(sessionId)
     this.#broadcast(this.#metaEvent())
     this.#armIdleTimer()
   }
@@ -2001,7 +2152,7 @@ export class AgentSession {
       this.#memoryPaused ||
       this.#memoryContinuation !== null ||
       // Idle shutdown would kill the CLI and every background task it still runs.
-      this.#backgroundTasks.size > 0 ||
+      this.#totalLiveBackgroundTasks() > 0 ||
       this.#authenticating ||
       this.#pendingElicitations.size > 0 ||
       this.#idleTimer ||
@@ -2016,8 +2167,8 @@ export class AgentSession {
 
   /** Whether nothing is running, waiting, or owned by the adapter that a restart would lose. */
   #quiet(): boolean {
-    return !this.busy && this.#queue.length === 0 && this.#pending.size === 0 && !this.#memoryPaused
-      && this.#memoryContinuation === null && this.#backgroundTasks.size === 0 && !this.#authenticating
+    return !this.busy && !this.#promptFinishing && this.#queue.length === 0 && this.#pending.size === 0 && !this.#memoryPaused
+      && this.#memoryContinuation === null && this.#totalLiveBackgroundTasks() === 0 && !this.#authenticating
       && !this.#authRequired && this.#pendingElicitations.size === 0 && !this.#loadingEvents && !this.#restarting
       && this.#followUpStartedAt === null && this.#capacityRetry === null && this.#draftSettingsPending.size === 0
   }
@@ -2103,12 +2254,18 @@ export class AgentSession {
     this.#armHibernation()
   }
 
+  /** Test hook: settle an implicit follow-up turn after this many milliseconds of quiescence. */
+  set implicitFollowUpIdleMs(milliseconds: number) {
+    this.#implicitFollowUpIdleMs = milliseconds
+  }
+
   get hibernated(): boolean {
     return this.#hibernated
   }
 
   dispose() {
     if (this.#disposed) return
+    this.#clearImplicitFollowUpTimer()
     if (this.#hibernateTimer) clearTimeout(this.#hibernateTimer)
     this.#saveTranscript()
     this.#disposed = true
