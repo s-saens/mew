@@ -3,7 +3,7 @@ title: "Research on improving remote desktop latency and bandwidth"
 created: 2026-09-15
 updated: "2026-10-07"
 description: "This is the original research document investigating latency, bandwidth, and cursor costs in the previous Electron remote desktop and proposing improvements and a measurement plan. Implementation results from that time are in history; the current contract follows the resident GPU direct connection development document."
-상위파일: "../MOC.md"
+상위파일: "../_docs.md"
 ---
 
 [Current implementation contract](../development/remote-desktop.md)

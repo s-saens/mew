@@ -3,7 +3,7 @@ title: "Research on reducing remote desktop time to first display"
 created: 2026-09-22
 updated: 2026-10-22
 description: "Original research from 2026-09-22~23 investigating remote desktop first-screen latency and the order of optimization before the transition to a resident host. Distinguishes some subsequent implementations and measurements at the time from the current resident GPU contract."
-상위파일: "../MOC.md"
+상위파일: "../_docs.md"
 ---
 
 [Current implementation contract](../development/remote-desktop.md) · [Installation and usage](../../../docs/guides/remote-desktop.md)

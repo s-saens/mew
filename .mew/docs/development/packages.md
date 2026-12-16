@@ -3,7 +3,7 @@ title: "Shared Packages"
 description: "Shared package responsibilities, independent imports, and host APIs. Covers lightweight startup copy and authentication controls, editor metadata, source mapping, live gutter reorder previews, voice recording, terminal auxiliary key focus, mobile keys, shared UI, diagrams, and verification boundaries."
 updated: "2026-11-28"
 상위파일:
-  - "../MOC.md"
+  - "../_docs.md"
   - "MOC.md"
 ---
 [Installation and execution](../../../docs/guides/getting-started-ko.md)

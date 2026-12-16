@@ -3,7 +3,7 @@ title: "History / raw"
 created: "2026-09-11"
 updated: "2026-10-08"
 description: "Links previous README, RAG, task, and security reviews and Electron remote desktop contract, implementation, measurement, and deployment records. This history home preserves them separately from current contracts."
-상위파일: "../MOC.md"
+상위파일: "../_docs.md"
 ---
 
 Contains only original texts and historical records for preservation, rather than the current canonical source.

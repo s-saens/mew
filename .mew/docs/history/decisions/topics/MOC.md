@@ -5,7 +5,7 @@ updated: 2026-09-11
 description: "A historical map preserving the topic-based classification of Mew ADRs before independence. Current contracts follow Mew's own documentation and subsequent decisions."
 ---
 
-Parent: [ADR router](../README.md). For current features and operations, see [Mew documentation](../../../MOC.md); for decision rationale, choose a work topic below.
+Parent: [ADR router](../README.md). For current features and operations, see [Mew documentation](../../../_docs.md); for decision rationale, choose a work topic below.
 
 ## History / raw — Classification at the time
 

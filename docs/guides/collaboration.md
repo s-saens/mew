@@ -3,7 +3,7 @@ title: "Collaborative Editing, Comments, and Guest Sharing"
 description: "Using documents, memos and comments across owner devices and publishing read-only file or folder links."
 updated: "2026-11-28"
 상위파일:
-  - "../../.mew/docs/MOC.md"
+  - "../../.mew/docs/_docs.md"
   - "MOC.md"
 ---
 Sign in on each device to continue editing, or publish a link for someone to read your work.

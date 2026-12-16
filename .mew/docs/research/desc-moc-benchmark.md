@@ -3,7 +3,7 @@ title: "Comparing document discovery costs of desc catalogs and MOCs"
 created: "2026-10-06"
 updated: "2026-10-20"
 description: "Records token, time, and quality results from comparing actual AI document discovery using desc catalogs and MOCs on 2026-10-06, including identical input conditions, questions, per-run metrics, reproduction methods, and limitations."
-상위파일: "../MOC.md"
+상위파일: "../_docs.md"
 ---
 
 [Previous RAG, MOC, and general search experiment](document-discovery-benchmark.md)

@@ -3,7 +3,7 @@ title: "Browser Storage and Automatic Cleanup"
 description: "Defines explorer anchor restoration; storage scopes by local user ID and instance verified through current P2P authentication results; password and external login session boundaries; per-device persistent login; access revocation; automatic recovery; origin cache budgets; 7-day lifetimes; automatic cleanup; draft/settings preservation; server storage of account themes and account Antigravity instruction preferences; cross-device synchronization; browser cache migration; DB popup view settings; preservation of old shortcut values; and global skin migration. Also describes individual dismissal settings for installation and fullscreen startup guidance, a separate IndexedDB cache for file bodies and migration from localStorage, static code revalidation caches, and the demo's in-memory storage boundaries. Stored values for the removed internal browser are preserved but unused, and compatibility reads do not create default shortcuts."
 updated: "2026-10-29"
 상위파일:
-  - "../MOC.md"
+  - "../_docs.md"
   - "MOC.md"
 ---
 

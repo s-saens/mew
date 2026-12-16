@@ -3,7 +3,7 @@ title: "Comparing document discovery costs of RAG, MOC, and general file search"
 created: 2026-09-28
 updated: 2026-09-28
 description: "Preserves the 2026-09-28 comparison of actual AI discovery time, tokens, and accuracy for RAG, MOC, and general file search. The removed RAG cannot be rerun in the current app."
-상위파일: "../MOC.md"
+상위파일: "../_docs.md"
 ---
 
 [Execution procedure at the time](../history/rag-operations.md#comparing-document-discovery-methods)

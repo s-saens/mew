@@ -3,7 +3,7 @@ title: "Implementation plans and work records"
 created: "2026-09-11"
 updated: "2026-10-22"
 description: "Links work records for design, research, public release preparation, and implementation, validation, and release conditions for Mewlink and other work, distinguishing past implementation and reviews. Feature and development documents own current contracts; tasks own work status."
-상위파일: "../MOC.md"
+상위파일: "../_docs.md"
 ---
 
 Stores plans, research, and validation records from the time of implementation. The canonical sources for current behavior are the relevant [feature documents](../features/_features.md) and [development contracts](../development/MOC.md); work lists, completion, and timelines are managed in [Tasks](../../tasks/_tasks.md). Do not infer completion or application to production from the categories below alone.

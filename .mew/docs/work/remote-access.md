@@ -5,7 +5,7 @@ updated: "2026-12-02"
 description: "Records the centered empty device list, registration guidance, and refresh-button layout checks, alongside the original P2P remote access design, implementation stages, and release conditions."
 상위파일:
   - "_work.md"
-  - "../MOC.md"
+  - "../_docs.md"
 ---
 
 ## Empty device list (2026-12-02)

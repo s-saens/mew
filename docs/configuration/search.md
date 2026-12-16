@@ -3,7 +3,7 @@ title: "Project search"
 description: "Explains the explorer's search controls, contiguous literal filename and path matching, explicit wildcards, RE2 regular expressions, scopes, hierarchical results, context tooltips, replacement, and limits. Covers wiki-only description discovery and the boundaries of removed RAG and Graphify integrations."
 updated: "2026-10-30"
 상위파일:
-  - "../../.mew/docs/MOC.md"
+  - "../../.mew/docs/_docs.md"
   - "MOC.md"
 ---
 [Installation and execution](../guides/getting-started-ko.md)

@@ -2,7 +2,7 @@
 title: "Former Specs paths — relocation guide"
 updated: "2026-10-08"
 description: "A list of relocation guides that preserves former Specs paths consolidated into feature documents and links to each topic's current detailed contract."
-상위파일: "../MOC.md"
+상위파일: "../_docs.md"
 ---
 
 Detailed specifications have been consolidated into [Features](../features/_features.md). The files below are relocation guides that preserve existing ADR and external links; they do not maintain separate specifications.

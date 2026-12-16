@@ -6,7 +6,7 @@ description: "Preserves the previous workspace README migrated on 2026-09-11, sh
 ---
 
 This document is an older copy of the mew description left at the workspace root during the 2026-09-11 migration.
-Do not use it as a reference for current behavior or execution. The current references are the [mew README](../../../README.md) and [documentation map](../MOC.md). The content below preserves
+Do not use it as a reference for current behavior or execution. The current references are the [mew README](../../../README.md) and [documentation map](../_docs.md). The content below preserves
 the original text, with only link locations adjusted.
 
 # mew

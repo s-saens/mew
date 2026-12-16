@@ -3,7 +3,7 @@ title: "Shared UI contract topics"
 description: "Entry point for focused UI implementation contracts covering foundations, overlays, owner account settings, editors, workspace layout, project navigation, and recovery. Retains the former section anchors for existing links."
 updated: "2026-11-29"
 상위파일:
-  - "../MOC.md"
+  - "../_docs.md"
   - "MOC.md"
 ---
 

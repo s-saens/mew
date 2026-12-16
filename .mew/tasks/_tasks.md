@@ -3,7 +3,7 @@ title: "tasks"
 created: "2026-10-06"
 updated: "2026-10-24"
 description: "The task home provides a list of child files for individual task documents. Titles, completion, tags, and dates are maintained in each task document."
-상위파일: "../docs/MOC.md"
+상위파일: "../docs/_docs.md"
 ---
 
 ## Child files

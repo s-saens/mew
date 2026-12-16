@@ -7,11 +7,11 @@ updated: "2026-11-04"
 
 ## Purpose and result
 
-Implemented phases 1 and 2 of the [task](../../tasks/Reduce%20remote%20desktop%20latency%20and%20improve%20virtual%20display%20modes.md). The default Rust transport requests zero playout delay when negotiated and sends suitable delta frames with bounded token debt. Windows snapshots bypass Node's event poll while retaining native authorization and release checks. Capture wakes on WGC/MFT work, returns encoded output and accepts new input in the same turn, and removes the intermediate RGB copy while retaining the source frame through GPU read completion.
+Phases 1 and 2 implemented the latency and virtual display changes described in [ADR 0130](../decisions/0130-remote-desktop-latency-and-virtual-modes.md). The default Rust transport requests zero playout delay when negotiated and sends suitable delta frames with bounded token debt. Windows snapshots bypass Node's event poll while retaining native authorization and release checks. Capture wakes on WGC/MFT work, returns encoded output and accepts new input in the same turn, and removes the intermediate RGB copy while retaining the source frame through GPU read completion.
 
 The virtual driver and client use protocol v2 and twelve advertised resolution/refresh combinations. Existing viewer negotiation already delivered dimensions and FPS; the GPU acquisition path now passes them to the driver and exact Windows display activation. Returned physical desktop bounds continue to define input coordinates even when the encoded stream is scaled. A failed exact activation cannot report success. Helper source copying and readiness hashes include all new dependencies.
 
-Current values and invariants belong to the [architecture](../development/remote-desktop.md), [Rust engine](../development/remote-desktop-rust.md), and [virtual display](../development/remote-desktop-virtual-display.md) contracts. [ADR 0130](../decisions/0130-remote-desktop-latency-and-virtual-modes.md) records the decision and alternatives.
+Current values and invariants belong to the [architecture](../development/remote-desktop.md), [Rust engine](../development/remote-desktop-rust.md), and [virtual display](../development/remote-desktop-virtual-display.md) contracts.
 
 ## Verification
 

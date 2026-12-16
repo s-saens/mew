@@ -305,7 +305,7 @@ On macOS, mew restores missing execute permissions on `node-pty` 1.1.0's `spawn-
 
 ## Documentation
 
-Start with the [documentation map](../../.mew/docs/MOC.md). Detailed product specifications, usage instructions, operating procedures, and work records are in `docs/`; this guide covers setup and everyday use. Update the relevant documentation whenever code changes.
+Start with the [documentation map](../../.mew/docs/_docs.md). Detailed product specifications, usage instructions, operating procedures, and work records are in `docs/`; this guide covers setup and everyday use. Update the relevant documentation whenever code changes.
 
 | Topic | Start here |
 | --- | --- |
@@ -313,7 +313,7 @@ Start with the [documentation map](../../.mew/docs/MOC.md). Detailed product spe
 | Environment variables, accounts, search, and agent runtimes | [Configuration](../configuration/MOC.md) |
 | HTTPS, systemd, updates, and backups | [Deployment](../deployment/native.md) |
 | Code structure, packages, interfaces, collaboration, and agent protocols | [Development documentation](../../.mew/docs/development/MOC.md) |
-| Product specifications, operations, current work, and history | [Documentation map](../../.mew/docs/MOC.md) |
+| Product specifications, operations, current work, and history | [Documentation map](../../.mew/docs/_docs.md) |
 | Features and file permissions by account | [Account settings](../configuration/accounts.md#my-account-and-account-management) · [Access control](../../.mew/docs/development/access-control.md) |
 | Roles, authentication, and guest access | [Security](../operations/security.md) |
 

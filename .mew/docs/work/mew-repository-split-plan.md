@@ -7,7 +7,7 @@ updated: "2026-11-04"
 
 ## Purpose and scope
 
-Implement the repository boundaries accepted in [ADR 0132](../decisions/0132-mew-repository-boundaries.md). The [task](../../tasks/Mew를%20IDE·Run·원격%20데스크톱%20저장소로%20분리.md) owns implementation status. This document is a plan; no repositories, runtime paths, installations, or services have been changed by this planning work.
+Implement the repository boundaries accepted in [ADR 0132](../decisions/0132-mew-repository-boundaries.md). The original implementation task is available in Git history before its removal in `1cbec1fa`. This planning work changed no repositories, runtime paths, installations, or services.
 
 ```text
 mew/                       private integration repository
@@ -92,4 +92,4 @@ Keep the original checkout/data backups until user acceptance. If a pre-cutover 
 
 ## Planning verification
 
-`npm run check:docs` passed with 690 descriptions, zero metadata errors, and zero local-link errors. The three new documents received an independent read-only review with no material issues. This planning task has not run application builds, tests, deployment, server operations, or migration commands. Runtime behavior remains unchanged; implementation acceptance belongs to the linked task.
+`npm run check:docs` passed with 690 descriptions, zero metadata errors, and zero local-link errors. The three new documents received an independent read-only review with no material issues. This planning task has not run application builds, tests, deployment, server operations, or migration commands. Implementation acceptance requires the [cutover checks](#phase-5-verify-and-cut-over).

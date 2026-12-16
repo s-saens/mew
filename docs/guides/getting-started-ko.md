@@ -314,7 +314,7 @@ If WSL freezes or your mew connection drops, see [Troubleshooting](troubleshooti
 
 ## Documentation
 
-Start with the [documentation map](../../.mew/docs/MOC.md). Detailed product specifications, usage guides, operating procedures, and work records are kept in `docs/`, while this guide covers installation and everyday use. When changing code, update the related documentation as well.
+Start with the [documentation map](../../.mew/docs/_docs.md). Detailed product specifications, usage guides, operating procedures, and work records are kept in `docs/`, while this guide covers installation and everyday use. When changing code, update the related documentation as well.
 
 | Topic | Starting point |
 | --- | --- |
@@ -322,7 +322,7 @@ Start with the [documentation map](../../.mew/docs/MOC.md). Detailed product spe
 | Environment variables, accounts, search, agent runtimes | [Configuration](../configuration/MOC.md) |
 | HTTPS, systemd, updates, backups | [Deployment](../deployment/native.md) |
 | Code structure, packages, UI, collaboration, agent protocols | [Development documentation](../../.mew/docs/development/MOC.md) |
-| Product specifications, operations, current work, history | [Documentation map](../../.mew/docs/MOC.md) |
+| Product specifications, operations, current work, history | [Documentation map](../../.mew/docs/_docs.md) |
 | Per-account feature and file permissions | [Account settings](../configuration/accounts.md#my-account-and-account-management) · [Access control](../../.mew/docs/development/access-control.md) |
 | Roles, authentication, guest access | [Security](../operations/security.md) |
 

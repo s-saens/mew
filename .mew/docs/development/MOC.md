@@ -3,7 +3,7 @@ title: "Development contracts"
 created: "2026-09-11"
 updated: "2026-11-25"
 description: "Links development setup, architecture, shared UI, and implementation contracts for documents, storage, agents, permissions, collaboration and presence, and remote access by area."
-상위파일: "../MOC.md"
+상위파일: "../_docs.md"
 ---
 # Development contracts
 
