@@ -1,6 +1,6 @@
 ---
 title: "Explorer selection and double-click opening"
-description: "Records Ctrl/Cmd+click tabs, explorer selection, bulk operations, explicit folder expansion, document self-drop handling, and revealing a Wiki item in Files. Covers local verification and deployment and physical-device limits."
+description: "Records icon opening, Ctrl/Cmd+click tabs, explorer selection, bulk operations, explicit folder expansion, document self-drop handling, and revealing a Wiki item in Files. Covers local verification and deployment and physical-device limits."
 created: "2026-11-01"
 updated: "2026-12-16"
 ---
@@ -55,3 +55,9 @@ TypeScript, lint, and the production build passed. Lint reported warnings. The d
 To keep the current editor available, Ctrl/Cmd+click now opens a separate tab and shows a hand cursor while the key is held. Alt/Option+click toggles individual rows. [ADR 0255](../decisions/0255-explorer-new-tab-click.md) revises the original selection rule.
 
 Local checks passed for all 14 tests in the explorer selection, document pages, and tree selection suites, including Chromium cursor and tab checks. Targeted lint passed with warnings. The repository type check reported errors in unrelated runtime code. No build, deployment, or server restart ran.
+
+## 2026-12-16 — Open from an icon
+
+A single click on a file, page, or map icon opens the item directly. Names still support selection. The [explorer contract](../features/projects-files-search/file-folder-exploration-and-operations.md#selection-opening-and-context-menus) covers modifiers and double-clicks.
+
+All 14 local explorer selection, document page, and tree selection tests passed, including icon clicks, double-clicks, and modifiers in Chromium. Targeted lint passed. The repository type check reported errors in unrelated agent and runtime files. No build or deployment ran.

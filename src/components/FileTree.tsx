@@ -142,8 +142,6 @@ function MapIcon({ size = 13 }: { size?: number }) {
   )
 }
 
-// MOC 한 줄 — 파일명(MOC.md/_MOC.md) 대신 지도 아이콘 + "Map Of Contents"로, 그 폴더의 첫 항목에 고정한다.
-// 어느 깊이에서든 같은 모양이라 "이 폴더의 입구"라는 뜻이 한눈에 읽힌다.
 function opensNewTab(event: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) {
   return (event.ctrlKey || event.metaKey) && !event.shiftKey
 }
@@ -152,6 +150,14 @@ function clickSelection(event: React.MouseEvent) {
   return event.altKey ? { ctrlKey: true, shiftKey: event.shiftKey } : event
 }
 
+function shouldOpenItem(event: React.MouseEvent) {
+  if (event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) return false
+  const icon = (event.target as Element).closest('[data-open-icon]')
+  return event.type === 'click' ? !!icon : !icon
+}
+
+// MOC 한 줄 — 파일명(MOC.md/_MOC.md) 대신 지도 아이콘 + "Map Of Contents"로, 그 폴더의 첫 항목에 고정한다.
+// 어느 깊이에서든 같은 모양이라 "이 폴더의 입구"라는 뜻이 한눈에 읽힌다.
 function MocItem({
   path,
   depth,
@@ -183,6 +189,9 @@ function MocItem({
 }) {
   useUiLocale()
   const { ref: setTouchElement, ...touch } = useTreeTouchGesture({ enabled: !!onMenu, onMenu: (x, y) => onMenu?.(x, y, true), onDragCancel: () => {} })
+  function openMap() {
+    onSelect(path, { preview: false, ...(documentPages ? { replaceActive: true } : {}) })
+  }
   return (
     <button
       type="button"
@@ -199,16 +208,19 @@ function MocItem({
       onClick={event => {
         if (touch.consumeClick() || event.detail > 1) return
         if (opensNewTab(event)) onSelect(path, { preview: false, forceNewTab: true })
-        else onPick(event)
+        else {
+          onPick(event)
+          if (shouldOpenItem(event)) openMap()
+        }
       }}
-      onDoubleClick={event => { if (!event.altKey && !event.shiftKey && !event.ctrlKey && !event.metaKey && !touch.consumeClick()) onSelect(path, { preview: false, ...(documentPages ? { replaceActive: true } : {}) }) }}
+      onDoubleClick={event => { if (shouldOpenItem(event) && !touch.consumeClick()) openMap() }}
       title={path}
       className={`mb-0.5 flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-sm select-none focus-visible:outline-2 focus-visible:outline-accent ${
         selected ? 'bg-accent/20 hover:bg-accent/25 font-medium text-ink' : `hover:bg-surface-raised ${active ? 'bg-surface-raised font-medium text-ink' : opened ? 'bg-surface-raised/50 text-ink-secondary' : 'text-ink-secondary'}`
       }`}
       style={{ paddingLeft: `${depth * 14 + 8}px`, scrollMarginTop: `${depth * 1.75}rem` }}
     >
-      <MapIcon size={14} />
+      <span data-open-icon className="flex shrink-0 cursor-pointer"><MapIcon size={14} /></span>
       <span className="min-w-0 flex-1 truncate">{search?.paths.includes(path) ? <mark className="rounded bg-accent/25 px-0.5 font-semibold text-ink">{label}</mark> : label}</span>
       <PresenceDots colors={presenceColors} />
       <PublicShareBadge mode={publicShare} />
@@ -354,13 +366,14 @@ function Node({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: NodeCt
       return
     }
     ctx.selectNode(node.path, node.type, clickSelection(event))
-    if (node.type === 'dir' && !ctx.documentPages && (event.target as Element).closest('[data-folder-toggle]') && !event.altKey && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+    if ((isPage || node.type === 'file') && shouldOpenItem(event)) openItem(false)
+    else if (node.type === 'dir' && !ctx.documentPages && (event.target as Element).closest('[data-folder-toggle]') && !event.altKey && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
       ctx.toggleDir(node.path)
     }
   }
 
   function handleDoubleClick(event: React.MouseEvent) {
-    if (event.altKey || event.shiftKey || event.ctrlKey || event.metaKey || touch.consumeClick()) return
+    if (!shouldOpenItem(event) || touch.consumeClick()) return
     if (isPage || node.type === 'file') openItem(false)
     else if (!(event.target as Element).closest('[data-folder-toggle]')) ctx.toggleDir(node.path)
   }
@@ -438,7 +451,7 @@ function Node({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: NodeCt
           </span>}
           <button type="button" {...searchProps} aria-current={active ? 'page' : undefined} data-path={node.path} data-tab-target data-page-file={pageFile} style={{ scrollMarginTop: `${depth * 1.75}rem` }} draggable={!readOnly} onDragStart={handleDragStart} onDragEnd={ctx.endDrag}
             onClick={handleClick} onDoubleClick={handleDoubleClick} {...touchProps} className={`flex min-w-0 flex-1 items-center gap-1.5 rounded py-1 pr-1 text-left text-sm text-ink select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-accent ${holdHighlight} ${isMenuTarget && !selected ? 'bg-surface-raised' : ''}`}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="shrink-0 text-ink-muted" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9ZM14 3v6h6M8 13h8M8 17h5" /></svg>
+            <span data-open-icon className="flex shrink-0 cursor-pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="shrink-0 text-ink-muted" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9ZM14 3v6h6M8 13h8M8 17h5" /></svg></span>
             <span className="min-w-0 flex-1 truncate">{highlight(label)}</span>
             <PresenceDots colors={ctx.presence[pageFile ?? node.path] ?? []} />
           </button>
@@ -480,7 +493,7 @@ function Node({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: NodeCt
           }`}
           style={{ paddingLeft: `${depth * 14 + 8}px`, scrollMarginTop: `${depth * 1.75}rem` }}
         >
-          <FileTypeIcon name={node.path} />
+          <span data-open-icon className="flex shrink-0 cursor-pointer"><FileTypeIcon name={node.path} /></span>
           <span className="min-w-0 flex-1 truncate">{highlight(ctx.documentTitles[node.path] !== undefined ? `${ctx.documentTitles[node.path] || uiText('제목 없음')}.md` : node.name)}</span>
           <PresenceDots colors={ctx.presence[node.path] ?? []} />
           <PublicShareBadge mode={publicShare} />

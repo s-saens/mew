@@ -106,6 +106,26 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
       assert.deepEqual(await page.evaluate('window.opened'), [[file, { preview: false }]], 'double click opens exactly once')
       await reset()
     }
+    for (const [mode, file, target] of [
+      ['files', 'first.md', 'first.md'],
+      ['files', 'MOC.md', 'MOC.md'],
+      ['documents', 'folder', 'folder/MOC.md'],
+      ['documents', 'first.md', 'first.md'],
+    ]) {
+      await reset(mode)
+      const icon = row(file).locator('[data-open-icon]')
+      const options = mode === 'documents' ? { preview: false, replaceActive: true } : { preview: false }
+      await icon.click()
+      await assertSelected([file])
+      assert.deepEqual(await page.evaluate('window.opened'), [[target, options]])
+      await icon.dblclick()
+      assert.deepEqual(await page.evaluate('window.opened'), [[target, options], [target, options]])
+      await icon.click({ modifiers: ['Control'] })
+      await icon.click({ modifiers: ['Alt'] })
+      await assertSelected([])
+      assert.deepEqual(await page.evaluate('window.opened'), [[target, options], [target, options], [target, { preview: false, forceNewTab: true }]])
+    }
+    await reset()
     for (const key of ['Control', 'Meta'] as const) {
       const cursor = (path: string) => row(path).evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).cursor)
       await row('first.md').hover()

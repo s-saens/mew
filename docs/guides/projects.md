@@ -167,7 +167,7 @@ Development contract: Send `{path}` (a path relative to the current tree) to `PO
 
 Selected files, folders, documents, and subprojects in the file explorer are distinguished by their background, without a theme-colored border.
 
-Click a file or document once to select it, then double-click it or press Enter to open it. Space selects the focused row. In Files view, a plain click on a folder name or row space only selects it. Double-click the row, click its folder/project icon, or press Enter to expand or collapse it; modifier clicks only change selection. Documents uses the separate arrow for expansion. On touch screens, tap to select and double-tap to open.
+Click a file or document icon to open it immediately. Click the name once to select it, then press Enter or double-click the name to open it. Space selects the focused row. In Files view, a plain click on a folder name or row space only selects it. Double-click the row, click its folder/project icon, or press Enter to expand or collapse it; modifier clicks only change selection. Documents uses the separate arrow for expansion. On touch screens, tap to select and double-tap to open.
 
 - Hold Ctrl/Cmd over a file or document to see a hand cursor. Click to open it in a new tab without changing the selection.
 - Alt/Option+click adds or removes an item from the selection. Ctrl/Cmd+click also toggles selection on ordinary folders in Files.
