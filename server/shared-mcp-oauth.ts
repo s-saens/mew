@@ -210,9 +210,10 @@ export function markSharedMcpConnected(directory: string, name: string, summary?
   withStatus(root, { status: 'connected', checkedAt: new Date().toISOString(), ...sanitizeToolSummary(summary) })
 }
 /** Degrade persisted readiness after a runtime relay failure so subsequent sessions do not keep failing on startup. */
-export function recordSharedMcpFailure(directory: string, name: string, status: 'needs_auth' | 'error', error: string) {
+export function recordSharedMcpFailure(directory: string, name: string, status: 'needs_auth' | 'error', error: string, expectedIdentity?: string) {
   try {
-    const { root } = location(directory, name)
+    const { root, config } = location(directory, name)
+    if (expectedIdentity && sharedMcpConfigIdentity(config) !== expectedIdentity) return
     initializeStorage(root)
     withStatus(root, { status, error, checkedAt: new Date().toISOString() })
   } catch { /* Removed, unreadable, or symlink-blocked storage must not break teardown. */ }

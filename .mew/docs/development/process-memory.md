@@ -1,8 +1,8 @@
 ---
 title: "Process memory"
-description: "Resident-memory contract for Mew's server, agent supervisors, ACP adapters, and stdio MCP relays: which process runs which code form, idle and hidden-tab release, lazy optional packages, supervisor imports, rejected V8 flags, the measurement method, current measurements, and links to the decisions that reduced each cost."
+description: "Resident-memory contract for Mew's server, agent supervisors, ACP adapters, and stdio MCP relays: which process runs which code form, idle and hidden-tab release, lazy optional packages, supervisor imports, rejected V8 flags, Linux role counts, the optional Rust relay for local shared commands, isolated tab measurements, and links to the decisions that reduced each cost."
 created: "2026-12-16"
-updated: "2026-12-16"
+updated: "2026-12-17"
 ---
 
 Mew's memory use grows with agent tabs, because each tab runs several processes. This page owns the per-process inventory and how to measure it. Kernel limits for agent children follow [Memory Protection](agent-sessions.md#memory-protection).
@@ -15,7 +15,7 @@ Mew's memory use grows with agent tabs, because each tab runs several processes.
 | Supervisor (`agentHost`) | `server/agentHost.bundle.mjs` when current, else TypeScript source; 4 MB semispace | [ADR 0239](../decisions/0239-bundled-agent-host.md), [ADR 0251](../decisions/0251-adapter-young-generation.md) |
 | ACP adapter (Claude, Codex) | Third-party JavaScript under `node_modules`, 4 MB semispace | [ADR 0251](../decisions/0251-adapter-young-generation.md) |
 | Built-in stdio MCP relay, one per binding | `native/mcp-relay/mew-mcp-relay` when built, else `server/mcp-line-relay.mjs` | [ADR 0248](../decisions/0248-native-mcp-line-relay.md) |
-| Shared MCP relay, one per shared definition | `server/shared-mcp-stdio.bundle.mjs` when current, else TypeScript source | [ADR 0249](../decisions/0249-bundled-server-and-young-generation.md) |
+| Shared MCP relay, one per shared definition | Current `server/shared-mcp-stdio.bundle.mjs` or TypeScript source by default. Optional Rust process for local commands on Linux | [ADR 0249](../decisions/0249-bundled-server-and-young-generation.md), [ADR 0261](../decisions/0261-local-shared-mcp-relay.md) |
 | Provider CLI (`claude`, `codex`) | Provider binary; outside Mew's control | — |
 
 A long-lived Node process also keeps a young generation of up to 16 MB per semispace after allocation bursts. Cap it with `--max-semi-space-size` on the command line, never through `NODE_OPTIONS`, which child processes inherit.
@@ -60,6 +60,14 @@ exec 3< <(sleep 600); node server/mcp-line-relay.mjs /missing.sock <&3 & sleep 2
 ```
 
 Repeat each measurement at least twice. Record the platform and Node version with the result.
+
+### Process counts and tab states
+
+Run `node server/workload-processes.ts` for a read-only Linux snapshot. It matches this checkout's server, supervisor and relay entry points against accessible same-user processes and emits counts only. It recognizes direct Claude and Codex ACP children of supervisors and direct native provider children of those adapters. Wrappers, short-lived processes and inaccessible rows can escape detection. The `sharedRust` count excludes version probes. The Node counts `sharedWithChild` and `sharedWithoutChild` exclude the private configuration and failure processes. A Node relay with a visible child suggests a local command. A missing child does not prove a remote connection. Repeat during representative work. Process counts alone cannot identify tab state.
+
+Run `node server/shared-mcp-relay-benchmark.mjs` after a Linux build with Cargo for the [local relay comparison](../work/rust-backend-migration.md#2-replace-a-local-shared-mcp-relay-process). Its memory totals include the fixture command. The historical shared relay row below measures only the bridge.
+
+Run `node server/workload-tabs-benchmark.mjs` on Linux for 1, 5 and 10 concurrent isolated sessions. Each source-mode harness loads `AgentSession` with a stub adapter. It samples attached sessions with live adapters, newly detached sessions before idle expiry, and reattached sessions after forced hibernation and verified adapter exit. It waits two seconds at each state and sums RSS and PSS from `smaps_rollup` by role in KiB. The harness excludes the app server, supervisor socket, MCP relays, provider CLIs and browser. Compare these samples only within this fixture. See the [phase 0 results](../work/rust-backend-migration.md#0-establish-workload-frequency).
 
 ## Current measurements
 

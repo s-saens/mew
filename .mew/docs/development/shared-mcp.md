@@ -1,8 +1,8 @@
 ---
 title: "Mew common MCP connections"
-description: "Defines shared MCP installation, account and project access, connection jobs, and provider approval with user-browser callbacks."
+description: "Defines shared MCP installation, account and project access, connection jobs, provider approval with user-browser callbacks, and the optional local Linux Rust relay with Node fallback and failure reporting."
 created: "2026-11-02"
-updated: "2026-12-16"
+updated: "2026-12-17"
 ---
 
 Mew common MCP lets an owner register and authorize a server once for all accounts with agent access on the same Mew installation. [The user guide](../../../docs/configuration/agent-harness.md#mew-common-mcp) owns everyday controls. [ADR 0127](../decisions/0127-installation-wide-mcp.md) records installation-wide sharing and supersedes the account-private ownership in [ADR 0120](../decisions/0120-shared-mcp.md).
@@ -25,11 +25,19 @@ The source manager converts supported Claude, Codex, OpenCode, and other discove
 
 `AgentSession` records the shared MCP server names bound during `session/new` and `session/load` and publishes them in `SessionMeta.mcpServers` (`meta` events). The UI reads `SessionMeta.mcpServers` to display active session bindings and offer one-click session reload or new-conversation apply when ready selections diverge from the current conversation.
 
-The selected common definitions are combined with existing debugger or Mewpet MCP bindings, which retain their own selection rules. Each definition becomes a local stdio binding to `shared-mcp-stdio.bundle.mjs` while that bundle is current, or `shared-mcp-stdio.ts` otherwise ([ADR 0249](../decisions/0249-bundled-server-and-young-generation.md)), with only its private registry directory and name in the arguments. A stable `mew_<name>_<hash>` namespace avoids collisions with native server names and sanitized names. Existing native definitions can still load independently; importing does not disable them.
+The selected common definitions are combined with existing debugger or Mewpet MCP bindings, which retain their own selection rules. By default, each definition becomes a local stdio binding to `shared-mcp-stdio.bundle.mjs` while that bundle is current, or `shared-mcp-stdio.ts` otherwise ([ADR 0249](../decisions/0249-bundled-server-and-young-generation.md)), with only its private registry directory and name in the arguments. A stable `mew_<name>_<hash>` namespace avoids collisions with native server names and sanitized names. Existing native definitions can still load independently; importing does not disable them.
 
-The bridge forwards the complete JSON-RPC stream, including notifications, server requests, tools, resources, and prompts. Local servers use SDK stdio transport; HTTP and SSE use SDK remote transports. Runtime differences in native remote transport and token stores are hidden behind this stdio connection. The bridge does not print authorization URLs or tokens. When an upstream request or transport fails at runtime, the bridge classifies the failure through `classifySharedMcpError()` and calls `recordSharedMcpFailure()` to degrade the saved status to `needs_auth` or `error` without exposing secrets, preventing later sessions from stalling on stale readiness.
+The bridge forwards the complete JSON-RPC stream, including notifications, server requests, tools, resources, and prompts. The default bridge uses SDK stdio transport for local servers. HTTP and SSE use SDK remote transports. Runtime differences in native remote transport and token stores are hidden behind this stdio connection. The bridge does not print authorization URLs or tokens. When an upstream request or transport fails at runtime, the bridge classifies the failure through `classifySharedMcpError()` and calls `recordSharedMcpFailure()` to degrade the saved status to `needs_auth` or `error` without exposing secrets, preventing later sessions from stalling on stale readiness.
 
 An active conversation retains its existing MCP bindings. Starting a new conversation, clearing it, or loading a saved conversation reads the current common list, including within the same supervisor. Reconnecting the current conversation alone does not refresh it. ACP support and the server's existing agent access boundary remain prerequisites; external CLIs launched outside Mew do not automatically receive these definitions.
+
+### Local Rust relay trial
+
+On Linux, `npm run build` builds `native/shared-mcp-relay/mew-shared-mcp-relay` when Cargo is available. Set [`MEW_SHARED_MCP_RUST=1`](../../../docs/configuration/environment.md#server-settings) in the supervisor environment to try it on new local bindings. Leave it unset or set it to `0` for the default. Let existing sessions drain before comparing paths. Remote HTTP, SSE, OAuth and management connection checks always use Node. See [ADR 0261](../decisions/0261-local-shared-mcp-relay.md).
+
+Selection runs after usage and readiness checks. A missing, incompatible or unresponsive executable (500 ms probe) selects Node. The Rust binding adds the Node executable path to the usual script, registry directory and name arguments. A one-shot Node child expands the local command, arguments, environment and working directory using the existing registry code. Only private pipes carry the `mew-shared-mcp-v1` launch response, limited to 4 MiB and five seconds. Node exits before Rust spawns the configured command. If preparation or spawn fails, Rust replaces itself with the original bridge before reading client input. The bridge reports configuration and launch errors through the existing classifier.
+
+After launch, Rust forwards newline-delimited JSON-RPC in both directions with independent backpressure and request IDs. Each line is limited to 10 MiB, with up to 4,096 outstanding requests per direction and 4,096 bytes per string ID. Cancellation releases the pending ID and permits one racing response for each of the last 128 cancellations per direction. Unanswered initialization times out after 60 seconds. Invalid input closes the connection. An upstream failure or timeout invokes a short-lived Node process to update readiness only for the matching definition. Rust never replays a started command. Client EOF closes child stdin, allows up to two seconds, then escalates from SIGTERM to SIGKILL after up to two more seconds. Termination signals trigger process-group cleanup. Linux also signals the direct child if its relay dies.
 
 ## Shared authentication
 

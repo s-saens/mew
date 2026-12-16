@@ -3,6 +3,7 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import type { McpServer } from '@agentclientprotocol/sdk'
 import { DATA_DIR } from './dataDir.ts'
+import { compatibleSharedRelay, SHARED_RELAY_BINARY } from './shared-mcp-relay.ts'
 import { BUNDLES, currentScript } from './bundle-freshness.mjs'
 import { object, parseConfig, atKeys } from './harness-config.ts'
 
@@ -128,10 +129,15 @@ export function sharedMcpServers(
   if (!fs.existsSync(file)) return []
   if (fs.statSync(file).size > MAX_CONFIG_BYTES) throw new Error('Mew 공통 MCP 설정 파일이 너무 큽니다')
   const servers = atKeys(parseConfig(fs.readFileSync(file, 'utf8'), 'json'), ['mcpServers'])
+  let native: boolean | undefined
   return Object.keys(servers).sort().flatMap(name => {
     const config = normalizeSharedMcpConfig(servers[name])
     if (!enabled(name, config) || !include(name)) return []
-    return [{ name: sharedMcpRuntimeName(name), command: process.execPath,
-      args: [currentScript(BUNDLES.sharedMcp), directory, name], env: [] }]
+    // Keep the registry name at args[2] for AgentSession's binding metadata.
+    const args = [currentScript(BUNDLES.sharedMcp), directory, name]
+    if (config.command && process.env.MEW_SHARED_MCP_RUST === '1' && (native ??= compatibleSharedRelay())) {
+      return [{ name: sharedMcpRuntimeName(name), command: SHARED_RELAY_BINARY, args: [...args, process.execPath], env: [] }]
+    }
+    return [{ name: sharedMcpRuntimeName(name), command: process.execPath, args, env: [] }]
   })
 }

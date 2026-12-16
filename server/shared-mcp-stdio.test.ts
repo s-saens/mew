@@ -1,3 +1,9 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { createInterface } from 'node:readline'
+import type { TestContext } from 'node:test'
+import { sharedMcpServers } from './shared-mcp.ts'
+import { compatibleSharedRelay, SHARED_RELAY_BINARY } from './shared-mcp-relay.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -8,7 +14,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js'
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
 import { relaySharedMcp, createSharedMcpLocalTransport } from './shared-mcp-stdio.ts'
-import { sharedMcpEnvironment } from './shared-mcp-oauth.ts'
+import { markSharedMcpConnected, sharedMcpAuthStatus, sharedMcpEnvironment } from './shared-mcp-oauth.ts'
 
 test('stdio bridge forwards notifications, server requests, responses and negotiated protocol without interpreting payloads', async () => {
   const input = new PassThrough(), output = new PassThrough()
@@ -75,3 +81,159 @@ test('stdio bridge notifies onFailure when upstream send fails so cached status 
   await close()
 })
 
+
+const native = compatibleSharedRelay()
+
+function fixture(t: TestContext, rust: boolean, source: string, command = '${NODE}') {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-stdio-'))
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  fs.writeFileSync(path.join(directory, 'fixture.cjs'), source)
+  const file = path.join(directory, 'servers.json')
+  const local = { command, args: ['fixture.cjs', '${ARG}'], cwd: directory, env: { NODE: process.execPath, ARG: '${VALUE}', VALUE: '비공개🚀' } }
+  fs.writeFileSync(file, JSON.stringify({ mcpServers: { local, remote: { url: 'https://example.invalid/mcp' }, disabled: { command: 'unused', enabled: false } } }))
+  markSharedMcpConnected(directory, 'local')
+  const previous = process.env.MEW_SHARED_MCP_RUST
+  process.env.MEW_SHARED_MCP_RUST = rust ? '1' : '0'
+  let bindings
+  try { bindings = sharedMcpServers(directory) } finally {
+    if (previous === undefined) delete process.env.MEW_SHARED_MCP_RUST
+    else process.env.MEW_SHARED_MCP_RUST = previous
+  }
+  assert.equal(bindings.length, 2)
+  const [binding, remote] = bindings
+  assert.ok('command' in binding && 'command' in remote)
+  assert.equal(binding.command, rust ? SHARED_RELAY_BINARY : process.execPath)
+  assert.equal(remote.command, process.execPath)
+  assert.equal(binding.args[2], 'local')
+  assert.doesNotMatch(JSON.stringify(bindings), /비공개|fixture\.cjs/)
+  const start = () => {
+    const child = spawn(binding.command, binding.args, { cwd: directory })
+    const closed = once(child, 'close')
+    t.after(() => { if (child.exitCode === null && !child.signalCode) child.kill() })
+    const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
+    let stderr = ''
+    child.stderr.on('data', data => { stderr += data })
+    return {
+      child, closed, stderr: () => stderr,
+      send: (message: object) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\r\n'),
+      read: async () => {
+        const line = await lines.next()
+        assert.equal(line.done, false, stderr)
+        return JSON.parse(line.value)
+      },
+    }
+  }
+  return { directory, file, start, status: () => sharedMcpAuthStatus(directory, 'local') }
+}
+
+for (const rust of [false, true]) {
+  const options = { skip: rust && !native, timeout: 12000 }
+  const label = rust ? 'Rust' : 'Node'
+  test(label + ' local binding interleaves both request directions and reaps the child on EOF', options, async t => {
+    const f = fixture(t, rust, `
+      const send = data => console.log(JSON.stringify({jsonrpc:'2.0', ...data}))
+      require('node:readline').createInterface({input:process.stdin}).on('line', line => {
+        const m = JSON.parse(line)
+        if (m.method === 'initialize') {
+          send({method:'roots/list', id:m.id})
+          send({id:m.id, result:{pid:process.pid, protocolVersion:m.params.protocolVersion, arg:process.argv[2], env:process.env.ARG}})
+        } else if (m.result) send({method:'notifications/message', params:m.result})
+        else if (m.method === 'notifications/initialized') send({method:'notifications/tools/list_changed'})
+      })`)
+    const { send, read, child, closed, stderr } = f.start()
+    const protocolVersion = '2025-11-25'
+    send({ id: '동일', method: 'initialize', params: { protocolVersion } })
+    assert.deepEqual(await read(), { jsonrpc: '2.0', method: 'roots/list', id: '동일' })
+    const { result } = await read()
+    const pid = result.pid
+    assert.deepEqual(result, { pid, protocolVersion, arg: '비공개🚀', env: '비공개🚀' })
+    if (rust) {
+      const children = fs.readFileSync('/proc/' + child.pid + '/task/' + child.pid + '/children', 'utf8')
+      assert.equal(children.trim(), String(pid))
+      assert.equal(fs.readlinkSync('/proc/' + child.pid + '/exe'), SHARED_RELAY_BINARY)
+    }
+    send({ method: 'notifications/initialized' })
+    send({ id: '동일', result: { roots: [] } })
+    assert.equal((await read()).method, 'notifications/tools/list_changed')
+    assert.deepEqual((await read()).params, { roots: [] })
+    child.stdin.end()
+    assert.equal((await closed)[0], 0)
+    assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' })
+    assert.equal(f.status().status, 'connected')
+    assert.equal(stderr(), '')
+  })
+
+  test(label + ' reports a missing executable without leaking launch data', options, async t => {
+    const f = fixture(t, rust, '', 'missing-비공개-executable')
+    const { closed, stderr } = f.start()
+    await closed
+    assert.equal(f.status().status, 'error')
+    assert.doesNotMatch(stderr() + JSON.stringify(f.status()), /비공개/)
+  })
+}
+
+test('native selection rejects absent, incompatible and stalled executables', { skip: process.platform !== 'linux' }, t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-probe-'))
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  const file = path.join(directory, 'probe')
+  assert.equal(compatibleSharedRelay(file), false)
+  for (const body of ['echo wrong-protocol', 'exec sleep 2']) {
+    fs.writeFileSync(file, '#!/bin/sh\n' + body, { mode: 0o700 })
+    assert.equal(compatibleSharedRelay(file), false)
+  }
+})
+
+for (const fault of ['crash', 'malformed', 'unexpected id', 'oversize', 'replacement', 'signal']) {
+  test('Rust cleanup without replay after ' + fault, { skip: !native, timeout: 10000 }, async t => {
+    const f = fixture(t, true, `
+      require('node:fs').appendFileSync('runs', '1')
+      console.log(JSON.stringify({jsonrpc:'2.0',method:'notifications/message',params:{pid:process.pid}}))
+      process.on('SIGTERM', () => {})
+      process.stdin.once('data', () => {
+        switch (` + JSON.stringify(fault) + `) {
+          case 'malformed': return console.log('비공개')
+          case 'unexpected id': return console.log('{"jsonrpc":"2.0","id":99,"result":{}}')
+          case 'oversize': return process.stdout.write(' '.repeat(11 * 1024 * 1024))
+          default: process.exit(2)
+        }
+      })`)
+    const { send, read, child, closed, stderr } = f.start()
+    const { params: { pid } } = await read()
+    if (fault === 'replacement') {
+      fs.writeFileSync(f.file, JSON.stringify({ mcpServers: { local: { command: 'other' } } }))
+      markSharedMcpConnected(f.directory, 'local')
+    }
+    if (fault === 'signal') child.kill('SIGTERM')
+    else send({ method: 'tools/list', id: 1 })
+    assert.equal((await closed)[0], fault === 'signal' ? 0 : 1)
+    assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' })
+    assert.equal(fs.readFileSync(path.join(f.directory, 'runs'), 'utf8'), '1')
+    assert.equal(f.status().status, ['replacement', 'signal'].includes(fault) ? 'connected' : 'error')
+    assert.doesNotMatch(stderr(), /비공개/)
+  })
+}
+
+for (const fault of ['wrong version', 'timeout']) {
+  test('Rust hands untouched stdin to the original bridge on bootstrap ' + fault, { skip: !native, timeout: 10000 }, async t => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-bootstrap-'))
+    t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+    const script = path.join(directory, 'control.cjs')
+    fs.writeFileSync(script, `
+      if (process.argv[2] === '') {
+        if (process.argv[4] !== process.cwd()) process.exit(1)
+        require('node:fs').writeFileSync('probe', '1')
+        if (process.argv[5] === 'timeout') setInterval(() => {}, 1000)
+        else console.log(JSON.stringify({protocol:'incompatible',private:'비공개'}))
+      } else process.stdin.pipe(process.stdout)`)
+    const child = spawn(SHARED_RELAY_BINARY, [script, directory, fault, process.execPath], { cwd: directory })
+    const closed = once(child, 'close')
+    t.after(() => { if (child.exitCode === null) child.kill() })
+    let output = ''
+    child.stdout.on('data', data => { output += data })
+    const input = '{"jsonrpc":"2.0","method":"initialize","id":1}\n'
+    child.stdin.end(input)
+    assert.equal((await closed)[0], 0)
+    assert.equal(fs.readFileSync(path.join(directory, 'probe'), 'utf8'), '1')
+    assert.equal(output, input)
+  })
+}

@@ -27,6 +27,8 @@ dist-ssr
 /server/shared-mcp-stdio.bundle.*
 /native/mcp-relay/target/
 /native/mcp-relay/mew-mcp-relay*
+/native/shared-mcp-relay/target/
+/native/shared-mcp-relay/mew-shared-mcp-relay*
 dist-demo
 *.local
 
