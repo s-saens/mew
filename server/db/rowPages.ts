@@ -8,7 +8,6 @@ import { isDeniedSegment, projectRoot, resolveProjectPath } from '../paths.ts'
 import { catalogParentOf, noteFileContentChanged, refreshFileCatalogParent } from '../fileCatalog.ts'
 import { DocumentPages, DocumentPageError } from '../document-pages.ts'
 import { ConflictError } from '../documents.ts'
-import { isProjectWikiDocument } from '../frontmatter.ts'
 import type { DatabaseView } from './databaseService.ts'
 import type { Exec } from './pool.ts'
 import { currentWorkspaceRoot } from './catalog.ts'
@@ -440,7 +439,7 @@ export async function syncDatabasePages(
           if ((next === target || !fs.existsSync(absolute(project, next, session))) && !fs.existsSync(absolute(project, counterpart, session))) break
           nextName = `${name} ${++index}`
         }
-        const pages = new DocumentPages(session?.rawRoot ?? projectRoot(project), undefined, rel => isProjectWikiDocument(project, rel))
+        const pages = new DocumentPages(session?.rawRoot ?? projectRoot(project))
         const change = pages.rename(record.path, nextName, undo => renameUndos.push(undo))
         if (!change.moves.length) continue
         renames.push(change)
@@ -551,7 +550,6 @@ export async function syncDatabasePages(
         doc.set('_mew_row', row.id)
         if (ownerPath) doc.set('상위파일', path.posix.relative(path.posix.dirname(relative), ownerPath))
         else doc.delete('상위파일')
-        if (!doc.has('description') && isProjectWikiDocument(project, relative)) doc.set('description', String(row.cells[primary.id]))
         const rendered = `---\n${doc.toString()}---\n${body}`
         pending.set(relative, rendered)
         cacheUpdates.push({

@@ -36,7 +36,7 @@ test('createDocument: 확장자를 보존하고 일반 파일은 빈 내용으�
   }
 })
 
-test('new Markdown descriptions follow the Wiki path through each project scope', t => {
+test('new Markdown never gets a generated description, while Wiki paths still get frontmatter', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-wiki-files-'))
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   fs.mkdirSync(path.join(root, 'project'))
@@ -47,9 +47,13 @@ test('new Markdown descriptions follow the Wiki path through each project scope'
     createDocument(WORKSPACE_PROJECT, 'README.md', 'Project')
     createDocument('project', 'wiki/README.md', 'Project Wiki')
     createDocument('project', 'docs/README.md', 'Public Docs')
-    assert.match(fs.readFileSync(path.join(docsRoot, 'README.md'), 'utf8'), /^description: "Wiki"$/m)
+    const wiki = fs.readFileSync(path.join(docsRoot, 'README.md'), 'utf8')
+    assert.match(wiki, /^title: "Wiki"$/m)
+    assert.doesNotMatch(wiki, /^description:/m)
     assert.equal(fs.readFileSync(path.join(root, 'README.md'), 'utf8'), '# Project\n')
-    assert.match(fs.readFileSync(path.join(root, 'project/wiki/README.md'), 'utf8'), /^description: "Project Wiki"$/m)
+    const projectWiki = fs.readFileSync(path.join(root, 'project/wiki/README.md'), 'utf8')
+    assert.match(projectWiki, /^title: "Project Wiki"$/m)
+    assert.doesNotMatch(projectWiki, /^description:/m)
     assert.equal(fs.readFileSync(path.join(root, 'project/docs/README.md'), 'utf8'), '# Public Docs\n')
   })
   workspaceContext.run({ root, docsDir: 'docs', docsRoot: path.join(root, 'docs'), account: null }, () => {

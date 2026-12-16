@@ -8,7 +8,7 @@ created: "2026-11-18"
 
 ## Status
 
-Accepted. Narrows the scope of [description-based discovery](../history/decisions/0199-mew-description-discovery.md) and the description validation scope in [Documentation roles](0087-documentation-role-boundaries.md).
+Accepted. Narrows the scope of [description-based discovery](../history/decisions/0199-mew-description-discovery.md) and the description validation scope in [Documentation roles](0087-documentation-role-boundaries.md). [ADR 0247](0247-no-generated-page-descriptions.md) removes generated starting descriptions for new pages.
 
 ## Context
 

@@ -6,8 +6,8 @@ import { buildFrontmatter, isProjectWikiDocument } from './frontmatter.ts'
 export class ConflictError extends Error {}
 
 /**
- * Create a file at the requested path. Markdown in Documents uses frontmatter.
- * Wiki Markdown also includes an initial description.
+ * Create a file at the requested path. Markdown in Documents uses frontmatter
+ * without an initial description.
  */
 export function createDocument(project: string, relPath: string, title: string): { relPath: string; mocRelPath: string | null } {
   const abs = resolveProjectPath(project, relPath)
@@ -22,7 +22,7 @@ export function createDocument(project: string, relPath: string, title: string):
     fs.writeFileSync(abs, `# ${title}\n`, 'utf-8')
     return { relPath, mocRelPath: null }
   }
-  fs.writeFileSync(abs, buildFrontmatter(title, wiki), 'utf-8')
+  fs.writeFileSync(abs, buildFrontmatter(title), 'utf-8')
   return { relPath, mocRelPath: null }
 }
 

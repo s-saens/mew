@@ -6,7 +6,6 @@ import { ConflictError } from './documents.ts'
 import { buildFrontmatter } from './frontmatter.ts'
 import { isDeniedSegment } from './paths.ts'
 import { documentPageTarget, pageRepresentative, representativeName, remapPagePath, rewritePageLinks, type DocumentPageMove, type DocumentPageMutation } from '../shared/document-pages.ts'
-import { isWikiDocumentationPath } from '../shared/wiki-documentation.ts'
 
 export class DocumentPageError extends Error { status: number; constructor(message: string, status = 400) { super(message); this.status = status } }
 type Access = (rel: string, recursive?: boolean) => boolean
@@ -27,14 +26,12 @@ function renamedPageContent(content: string, title: string): string {
 export class DocumentPages {
   private root: string
   private allowed: Access
-  private readonly isWikiDocument: (rel: string) => boolean
-  constructor(root: string, allowed: Access = () => true, isWikiDocument = isWikiDocumentationPath) {
+  constructor(root: string, allowed: Access = () => true) {
     this.root = fs.realpathSync(root)
     this.allowed = allowed
-    this.isWikiDocument = isWikiDocument
   }
-  private newPage(title: string, rel: string): string {
-    return buildFrontmatter(title, this.isWikiDocument(rel))
+  private newPage(title: string): string {
+    return buildFrontmatter(title)
   }
   private abs(rel: string): string {
     if (!rel || rel.startsWith('/') || rel.includes('\\') || rel.includes('\0') || rel.split('/').some(part => part === '..' || isDeniedSegment(part))) throw new DocumentPageError('올바른 문서 경로가 아닙니다')
@@ -109,7 +106,7 @@ export class DocumentPages {
         if (copied !== canonical) copyRepresentatives.push([copied, canonical])
       } else if (directory) {
         const canonical = `${to}/${representativeName(to)}`
-        creations.set(canonical, this.newPage(path.posix.basename(to), canonical))
+        creations.set(canonical, this.newPage(path.posix.basename(to)))
       }
       for (const rel of this.markdownFiles().filter(rel => rel === from || directory && rel.startsWith(`${from}/`))) {
         const next = remapPagePath(rel, copyMoves)
@@ -180,7 +177,7 @@ export class DocumentPages {
         moves.push({ from: parent, to: `${dir}/${representativeName(dir)}` })
       } else {
         const current = this.representative(dir), canonical = `${dir}/${representativeName(dir)}`
-        if (!current) creations.set(canonical, this.newPage(path.posix.basename(dir), canonical))
+        if (!current) creations.set(canonical, this.newPage(path.posix.basename(dir)))
         else if (current !== canonical) moves.push({ from: current, to: canonical })
       }
     }
@@ -192,7 +189,7 @@ export class DocumentPages {
     }
     // A leaf and an existing parent page cannot share the same logical name.
     if (fs.existsSync(this.abs(child.slice(0, -3)))) throw new ConflictError(`같은 이름의 상위 문서가 이미 있습니다: ${name}`)
-    creations.set(child, this.newPage(path.posix.basename(child, '.md'), child))
+    creations.set(child, this.newPage(path.posix.basename(child, '.md')))
     return this.commit(moves, creations, child)
   }
   private demotion(parent: string, removing: string): DocumentPageMove[] {
@@ -223,7 +220,7 @@ export class DocumentPages {
     if (dir) {
       const oldRep = this.representative(target), canonical = `${next}/${representativeName(next)}`
       if (oldRep) moves.unshift({ from: oldRep, to: canonical })
-      else creations.set(canonical, this.newPage(name, canonical))
+      else creations.set(canonical, this.newPage(name))
     }
     const resultPath = dir ? `${next}/${representativeName(next)}` : next
     return this.commit(moves, creations, resultPath, undefined, dir ? [[target, next]] : [], [], { path: resultPath, title: name }, retainRollback)
@@ -245,7 +242,7 @@ export class DocumentPages {
         moves.push({ from: destination, to: `${dest}/${representativeName(dest)}` })
       } else {
         const rep = this.representative(dest), canonical = `${dest}/${representativeName(dest)}`
-        if (!rep) creations.set(canonical, this.newPage(path.posix.basename(dest), canonical))
+        if (!rep) creations.set(canonical, this.newPage(path.posix.basename(dest)))
         else if (rep !== canonical) moves.push({ from: rep, to: canonical })
       }
     }
@@ -263,7 +260,7 @@ export class DocumentPages {
       if (directory) {
         const rep = this.representative(source), canonical = `${target}/${representativeName(target)}`
         if (rep && `${target}${rep.slice(source.length)}` !== canonical) moves.push({ from: rep, to: canonical })
-        else if (!rep) creations.set(canonical, this.newPage(originalName, canonical))
+        else if (!rep) creations.set(canonical, this.newPage(originalName))
       }
       moves.push({ from: source, to: target, directory })
       moves.push(...this.demotion(path.posix.dirname(source), source))

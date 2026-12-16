@@ -11,10 +11,9 @@ export function demoWikiDocument(store: DemoWorkspaceStore, project: string, pat
   return isWikiDocumentationPath(relative)
 }
 
-export function demoPageContent(title: string, includeDescription: boolean): string {
+export function demoPageContent(title: string): string {
   const today = new Date().toISOString().slice(0, 10)
-  const description = includeDescription ? `description: ${JSON.stringify(title)}\n` : ''
-  return `---\ntitle: ${JSON.stringify(title)}\ncreated: ${today}\nupdated: ${today}\n${description}---\n\n`
+  return `---\ntitle: ${JSON.stringify(title)}\ncreated: ${today}\nupdated: ${today}\n---\n\n`
 }
 type Origin = { path: string; content: string; moves: DocumentPageMove[] }
 
@@ -76,7 +75,7 @@ export class DemoDocumentPages {
   private createFile(path: string, title: string): void {
     this.available(path)
     this.ensureParents(path)
-    this.files.set(path, demoPageContent(title, demoWikiDocument(this.store, this.project, path)))
+    this.files.set(path, demoPageContent(title))
   }
   private transfer(source: string, target: string, duplicate = false, copiedMoves: DocumentPageMove[] = []): void {
     this.require(source); this.available(target)

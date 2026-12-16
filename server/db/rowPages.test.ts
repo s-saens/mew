@@ -13,13 +13,13 @@ import { RowPageError, syncDatabasePages } from './rowPages.ts'
 import { capturePageMutations } from './page-mutations.ts'
 import { joinFrontmatter, splitFrontmatter } from '../../packages/editor/src/utils/frontmatter.ts'
 
-test('row pages generate a description only inside the Wiki and preserve a database description column', async t => {
+test('row pages never generate a description and preserve a database description column', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-row-page-descriptions-'))
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const q: Exec = async () => ({ rows: [], command: '', rowCount: 0, oid: 0, fields: [] })
   await workspaceContext.run(pathsForWorkspace(root, null), async () => {
     const cases = [
-      { directory: '.mew/wiki', descriptionColumn: false, expected: 'Row' },
+      { directory: '.mew/wiki', descriptionColumn: false, expected: undefined },
       { directory: 'docs', descriptionColumn: false, expected: undefined },
       { directory: 'examples', descriptionColumn: true, expected: 'Database field' },
     ]

@@ -97,7 +97,7 @@ export const handleDemoFiles: DemoHttpHandler = async ({ store, request, url, bo
       if (store.hasFile(relPath, project)) throw new DemoError('같은 이름의 파일이 있습니다.', 409)
       const title = stringField(body, 'title', nameOf(relPath).replace(/\.md$/, ''))
       const content = /\.md$/i.test(relPath)
-        ? demoWikiDocument(store, project, relPath) ? demoPageContent(title, true) : `# ${title}\n\n`
+        ? demoWikiDocument(store, project, relPath) ? demoPageContent(title) : `# ${title}\n\n`
         : ''
       store.writeFile(relPath, content, project)
     } else if (route === '/api/new-folder') relPath = store.createDirectory(stringField(body, 'relPath'), project)

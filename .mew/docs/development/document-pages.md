@@ -2,7 +2,7 @@
 title: "Documents Parent and Child Document Contract"
 created: 2026-10-03
 updated: "2026-12-02"
-description: "Documents parent/child storage, explicit selection and opening, title entry inside the child-page link for /page, wiki-only automatic descriptions, representative files, and relative attachment link repair in the project file explorer and link preservation on page rename, including default child-page labels. Defines title previews, structural mutation ordering, draft and tab lifetimes, and compatibility discovery; links the separate database row-page contract."
+description: "Documents parent/child storage, explicit selection and opening, title entry inside the child-page link for /page, new pages without generated descriptions, representative files, and relative attachment link repair in the project file explorer and link preservation on page rename, including default child-page labels. Defines title previews, structural mutation ordering, draft and tab lifetimes, and compatibility discovery; links the separate database row-page contract."
 상위파일: "MOC.md"
 ---
 
@@ -94,4 +94,4 @@ On 2026-10-04, display name conversion was added so slug filenames appear as nat
 
 ## description-based discovery and new files
 
-AI selects wiki documents by path and description according to the [document rules](../README.md). Existing MOCs remain available for navigation and link compatibility. New files and generated representative pages receive a title-based description when their destination is in the project wiki. Authors refine wiki descriptions as the content develops. Existing descriptions travel with their documents during copies and moves. File-level commits include only the requested files and do not automatically include other modified MOCs.
+AI selects wiki documents by path and description according to the [document rules](../README.md). Existing MOCs remain available for navigation and link compatibility. New files, generated representative pages, and database row pages receive no generated description, even in the project wiki ([ADR 0247](../decisions/0247-no-generated-page-descriptions.md)). Authors write wiki descriptions once the content exists. Existing descriptions travel with their documents during copies and moves. File-level commits include only the requested files and do not automatically include other modified MOCs.

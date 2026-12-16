@@ -134,16 +134,17 @@ test('demo server file browser rewrites links for renames and cuts within the op
   assert.equal(store.readFile('notes/guide.md').content, '![Pic](../media/diagram.svg)')
 })
 
-test('demo file and page creation adds descriptions only inside the Wiki', async () => {
+test('demo file and page creation never adds a generated description', async () => {
   const store = new DemoWorkspaceStore()
   await data(store, '/api/new-document', write('POST', { relPath: 'wiki/README.md', title: 'Wiki', project: '.workspace' }))
   await data(store, '/api/new-document', write('POST', { relPath: 'public.md', title: 'Public', project: 'docs' }))
-  assert.match(store.readFile('wiki/README.md').content, /^description: "Wiki"$/m)
+  assert.match(store.readFile('wiki/README.md').content, /^title: "Wiki"$/m)
+  assert.doesNotMatch(store.readFile('wiki/README.md').content, /^description:/m)
   assert.doesNotMatch(store.readFile('public.md', 'docs').content, /^description:/m)
 
   const wiki = await data(store, '/api/docs/pages/create', write('POST', { path: 'wiki', name: 'Guide', project: '.workspace' }))
   const publicDoc = await data(store, '/api/docs/pages/create', write('POST', { path: '', name: 'Guide', project: 'docs' }))
-  assert.match(store.readFile(wiki.path).content, /^description: "Guide"$/m)
+  assert.doesNotMatch(store.readFile(wiki.path).content, /^description:/m)
   assert.doesNotMatch(store.readFile(publicDoc.path, 'docs').content, /^description:/m)
 })
 

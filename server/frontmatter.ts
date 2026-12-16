@@ -36,9 +36,8 @@ export function isProjectWikiDocument(project: string, relativePath: string): bo
   return isWikiDocumentationPath(path.relative(root, file).split(path.sep).join('/'))
 }
 
-/** Initialize Wiki descriptions from the title until the author can describe the body. */
-export function buildFrontmatter(title: string, includeDescription: boolean): string {
+/** New pages start without a description; authors add one once the body exists. */
+export function buildFrontmatter(title: string): string {
   const today = todayDate()
-  const description = includeDescription ? `description: ${quote(title.trim() || "제목 없는 문서")}\n` : ''
-  return `---\ntitle: ${quote(title)}\ncreated: ${today}\nupdated: ${today}\n${description}---\n\n`
+  return `---\ntitle: ${quote(title)}\ncreated: ${today}\nupdated: ${today}\n---\n\n`
 }

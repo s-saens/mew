@@ -5,8 +5,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { parseDocument } from 'yaml'
 import { DocumentPages } from './document-pages.ts'
-import { isProjectWikiDocument } from './frontmatter.ts'
-import { DEFAULT_PROJECT, workspaceContext } from './paths.ts'
 import { documentPageLabel, rewritePageLinks, pageRepresentative } from '../shared/document-pages.ts'
 
 function fixture(t: test.TestContext) {
@@ -17,20 +15,17 @@ function fixture(t: test.TestContext) {
   return { root, write, read, pages: new DocumentPages(root) }
 }
 
-test('new page and representative descriptions are generated only inside the Wiki', t => {
-  const { root, write, read, pages } = fixture(t)
+test('new pages and representatives never get a generated description, even inside the Wiki', t => {
+  const { write, read, pages } = fixture(t)
   assert.doesNotMatch(read(pages.create('', 'README').path), /^description:/m)
   write('docs/public/source.txt', '')
   write('wiki/internal/source.txt', '')
   assert.doesNotMatch(read(pages.create('docs/public', 'README').path), /^description:/m)
   assert.doesNotMatch(read('docs/public/_public.md'), /^description:/m)
-  assert.match(read(pages.create('wiki/internal', 'README').path), /^description: "README"$/m)
-  assert.match(read('wiki/internal/_internal.md'), /^description: "internal"$/m)
-  const docsRoot = path.join(root, 'wiki')
-  workspaceContext.run({ root, docsDir: 'wiki', docsRoot, account: null }, () => {
-    const documents = new DocumentPages(docsRoot, () => true, rel => isProjectWikiDocument(DEFAULT_PROJECT, rel))
-    assert.match(read(`wiki/${documents.create('', 'README').path}`), /^description: "README"$/m)
-  })
+  const wikiPage = read(pages.create('wiki/internal', 'README').path)
+  assert.match(wikiPage, /^title: "README"$/m)
+  assert.doesNotMatch(wikiPage, /^description:/m)
+  assert.doesNotMatch(read('wiki/internal/_internal.md'), /^description:/m)
 })
 
 test('document page labels present slug paths as natural names', () => {
