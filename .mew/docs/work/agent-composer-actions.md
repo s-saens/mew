@@ -2,10 +2,18 @@
 title: "Agent composer action row"
 created: "2026-11-02"
 updated: "2026-12-17"
-description: "Records moving the agent composer actions into the input surface, the rounder right-pointing Send button, aligned hover tooltips, transparent editor and control backgrounds, the correction from a reserved footer row to floating controls, responsive and keyboard regression checks, and local build verification. Also records replacement of the schedule picker with inline relative-time fields, component checks, the fixed-width schedule button column, entrance animation and reduced-motion behavior, and blocked browser verification. Includes immediate clearing of idle conversations, context usage in the session toolbar and the quota battery beside the model selector. Distinguishes local checks from physical-device and server lifecycle verification."
+description: "Covers compact automatic sizing, manual resizing of long drafts, and the Add button beside Send. Records moving the agent composer actions into the input surface, the rounder right-pointing Send button, aligned hover tooltips, transparent editor and control backgrounds, the correction from a reserved footer row to floating controls, responsive and keyboard regression checks, and local build verification. Also records replacement of the schedule picker with inline relative-time fields, component checks, the fixed-width schedule button column, entrance animation and reduced-motion behavior, and blocked browser verification. Includes immediate clearing of idle conversations, context usage in the session toolbar and the quota battery beside the model selector. Distinguishes local checks from physical-device and server lifecycle verification."
 ---
 
-The agent composer now groups Drawing, Save prompt, Attach, Schedule, and Send inside the input surface, in that order. This removes the separate right action column and gives the settings and editor the full available width. Button sizes and colors remain; Send uses 12px corners and Iconoir's right-pointing Send icon. The [agent input contract](../features/terminals-agents-automation/agent-input-mentions-skills-and-attachments.md#composer-input) owns the current behavior.
+## Compact composer and manual resizing (2026-12-17)
+
+Moving Add beside Send removes one button row. The [input contract](../features/terminals-agents-automation/agent-input-mentions-skills-and-attachments.md#composer-input) explains when the editor grows and how to restore automatic sizing. A manual resize now limits growth so a long draft can scroll at the chosen height.
+
+Isolated Chromium checks passed for resizing long drafts at 1100px and 390px, restoring automatic height, and dragging at 50% zoom. The full composer scenario passed after the fixture confirmed media attachments, checked the runtime label, and waited for editor layout. All eight composer and layout tests, TypeScript checks, and documentation checks passed. Targeted lint completed with warnings. No build, deployment, or physical device test ran.
+
+## Initial layout
+
+The agent composer initially grouped Drawing, Save prompt, Attach, Schedule, and Send inside the input surface, in that order. This removes the separate right action column and gives the settings and editor the full available width. Button sizes and colors remain; Send uses 12px corners and Iconoir's right-pointing Send icon. The [agent input contract](../features/terminals-agents-automation/agent-input-mentions-skills-and-attachments.md#composer-input) owns the current behavior.
 
 The first implementation kept the editor above a fixed action row within the same surface; the floating-controls follow-up below replaces that layout. The minimum composer height follows the measured settings and action rows, their spacing, the editor's CSS minimum, and outer padding and borders. Queue editing and CLI mode retain their existing actions and restrictions.
 

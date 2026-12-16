@@ -42,7 +42,33 @@ test('agent composer grows upward when dragged at 50% workspace zoom', { timeout
     assert.ok(Math.abs(after.height - before.height - 20) < 1, `drag at 50% zoom should grow by 20 screen pixels: ${before.height} → ${after.height}`)
   }))
 
-async function runComposerFixture(checkResize?: (page: Page, composer: Locator) => Promise<void>) {
+test('manual resizing overrides long drafts until automatic sizing is restored', async () =>
+  runComposerFixture(async (page, composer) => {
+    const draft = composer.locator('.cm-content')
+    const separator = composer.getByRole('separator')
+    const height = async () => (await composer.boundingBox())!.height
+    const minimum = await height()
+    assert.equal(minimum, Number(await separator.getAttribute('aria-valuemin')))
+    await draft.fill('long draft\n'.repeat(80))
+    const expanded = await height()
+    assert.ok(expanded > minimum)
+    await separator.press('ArrowDown')
+    assert.equal(await height(), expanded - 12)
+    const handle = (await separator.boundingBox())!
+    await page.mouse.move(handle.x + 20, handle.y + 6)
+    await page.mouse.down()
+    await page.mouse.move(handle.x + 20, handle.y + 66)
+    await page.mouse.up()
+    await draft.fill('more text\n'.repeat(90))
+    assert.equal(await height(), expanded - 72)
+    assert.ok(await composer.locator('.cm-scroller').evaluate(el => el.scrollHeight > el.clientHeight))
+    await separator.dblclick()
+    assert.equal(await height(), expanded)
+    await draft.fill('')
+    assert.equal(await height(), minimum)
+  }, [1100, 390]))
+
+async function runComposerFixture(checkResize?: (page: Page, composer: Locator) => Promise<void>, widths = checkResize ? [1100] : [1100, 390]) {
   const source = `
 import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
@@ -103,7 +129,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     + await fs.readFile(`${root}/packages/ui/src/loading-indicator.css`, 'utf8')
   const browser = await connectTestBrowser()
   try {
-    for (const width of checkResize ? [1100] : [1100, 390]) {
+    for (const width of widths) {
       const page = await browser.newPage({ viewport: { width, height: 844 }, locale: 'ko-KR' })
       page.setDefaultTimeout(6000)
       const errors: string[] = []
@@ -200,6 +226,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await draft.pressSequentially('! ')
       await page.getByRole('button', { name: '명령 실행', exact: true }).waitFor()
       assert.equal(await composerValue(draft), 'echo hello', 'prefix toggle preserves the remaining draft')
+      await page.waitForFunction('() => window.composerSelection().from === 0')
       await draft.pressSequentially('! ')
       await page.getByRole('button', { name: '전송', exact: true }).waitFor()
       assert.equal(await composerValue(draft), 'echo hello', 'cursor remains at the start after toggling')
@@ -227,13 +254,14 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         assert.ok(Math.abs(editorBox.height - (inputBox.height - 12)) < 0.5, 'the scrollable editor keeps the full input height')
         assert.ok(Math.abs(actionBox.x + actionBox.width - (inputBox.x + inputBox.width - 4)) < 0.5
           && Math.abs(actionBox.y + actionBox.height - (inputBox.y + inputBox.height - 4)) < 0.5, 'the group floats at the bottom-right inset')
-        let previousBottom = inputBox.y
-        for (const label of expectedOrder) {
-          const box = await actions.getByRole('button', { name: label, exact: true }).boundingBox()
-          assert.ok(box && box.y >= previousBottom && box.x + box.width <= inputBox.x + inputBox.width
-            && box.y + box.height <= inputBox.y + inputBox.height, `${label} stays inside the input, stacked top to bottom`)
-          assert.ok(Math.abs(box.x + box.width / 2 - (inputBox.x + inputBox.width - 4 - 16)) < 6 || box.width >= 32, `${label} sits in the right column`)
-          previousBottom = box.y + box.height
+        const add = await actions.getByRole('button', { name: '추가', exact: true }).boundingBox()
+        const send = await actions.getByRole('button', { name: submitLabel, exact: true }).boundingBox()
+        const settings = await actions.locator(':scope > div').first().boundingBox()
+        assert.ok(add && send && settings && add.x >= settings.x + settings.width && add.x + add.width <= send.x)
+        assert.ok(add.y >= send.y && add.y + add.height <= send.y + send.height)
+        if (hasSchedule) {
+          const clock = await actions.getByRole('button', { name: '예약 메시지', exact: true }).boundingBox()
+          assert.ok(clock && clock.y >= inputBox.y && clock.y + clock.height <= send.y)
         }
 
       }
@@ -324,7 +352,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         const view = el.ownerDocument.defaultView!
         while (Number(el.getAttribute('aria-valuemin')) !== minimum) await new Promise<void>(resolve => view.requestAnimationFrame(() => resolve()))
       }, minimum)
-      for (let i = 0; i < 4; i++) await resizeHandle.press('ArrowUp')
+      await resizeHandle.press('Enter')
+      await draft.fill('one\ntwo\nthree')
+      assert.ok((await composer.boundingBox())!.height >= minimum + 39)
+      await draft.fill('')
       await assertComposerActionsContained()
       const initialComposer = await composer.boundingBox()
       if (width === 390) assert.equal(initialComposer!.y + initialComposer!.height, 844 - 48, 'composer clears the mobile dock reservation')
@@ -339,9 +370,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         const bounds = await composer.boundingBox()
         const scroller = await page.locator('[data-keep-keyboard] .cm-scroller').boundingBox()
         assert.ok(bounds && scroller && scroller.y + scroller.height <= bounds.y + bounds.height, 'long input scrolls inside the composer')
+        await page.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
         const caret = await page.evaluate<{ bottom: number }>('window.composerCaret()')
         const controls = await composer.locator('[data-agent-composer-actions]').boundingBox()
-        assert.ok(controls && caret.bottom <= controls.y, 'the active line scrolls clear of the floating buttons')
+        assert.ok(controls && caret.bottom <= controls.y, `caret bottom ${caret.bottom} must clear actions at ${controls?.y}`)
         await assertComposerActionsContained()
       }
       await assertInputContained()
@@ -384,6 +416,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         if (!over.defaultPrevented) throw new Error('file dragover must allow dropping')
         element.dispatchEvent(new browserWindow.DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }))
       })
+      await page.getByRole('button', { name: '첨부 (2)', exact: true }).click()
       await page.getByRole('button', { name: 'png 첨부 제거', exact: true }).nth(1).waitFor()
       assert.equal(await composerValue(draft), '파일 드롭 초안', 'external file contents stay out of the text editor')
       const inlineOrder = await draft.locator('.cm-line').first().evaluate(element => {
@@ -422,6 +455,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
           return event.defaultPrevented
         })()`)
         assert.equal(prevented, true)
+        await page.getByRole('button', { name: '첨부', exact: true }).click()
         await uploaded
         await page.getByRole('button', { name: '전송', exact: true }).waitFor()
         // Wait for React's upload completion before committing the next image.
@@ -574,7 +608,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await attachmentQueueItem.locator('[data-queue-settings]').count(), 0)
       await attachmentQueueItem.click()
       const settingsLine = attachmentQueueItem.locator('[data-queue-settings]')
-      assert.equal(await settingsLine.textContent(), 'Queued model · High · 승인 요청')
+      assert.equal(await settingsLine.textContent(), 'CodexQueued model · High · 승인 요청')
       const attachmentTags = attachmentQueueItem.locator('[data-queue-attachments] > span')
       assert.deepEqual(await attachmentTags.allTextContents(), ['', ''])
       const bodyBox = await attachmentQueueItem.locator('span').first().boundingBox()
@@ -619,6 +653,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.getByRole('button', { name: '추가', exact: true }).first().click()
       await page.getByRole('menuitem', { name: '파일 첨부', exact: true }).click()
       await (await picker).setFiles({ name: 'added.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71]) })
+      await page.getByRole('button', { name: '첨부', exact: true }).click()
       await page.getByRole('progressbar', { name: '첨부 중…' }).first().waitFor()
       assert.equal(await page.getByRole('button', { name: '저장', exact: true }).isDisabled(), true)
       await queuedInput.press('Control+Enter')
@@ -661,6 +696,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.getByRole('button', { name: '추가', exact: true }).first().click()
       await page.getByRole('menuitem', { name: '파일 첨부', exact: true }).click()
       await (await latePicker).setFiles({ name: 'late.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71]) })
+      await page.getByRole('button', { name: '첨부', exact: true }).click()
       for (let attempt = 0; !releaseUpload && attempt < 100; attempt++) await new Promise(resolve => setTimeout(resolve, 10))
       await page.getByRole('button', { name: '취소', exact: true }).click()
       await page.locator('[data-agent-queue]').getByRole('button', { name: '편집', exact: true }).click()
@@ -676,6 +712,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.getByRole('button', { name: '추가', exact: true }).click()
       await page.getByRole('menuitem', { name: '파일 첨부', exact: true }).click()
       await (await draftPicker).setFiles({ name: 'draft.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71]) })
+      await page.getByRole('button', { name: '첨부', exact: true }).click()
       await page.getByRole('button', { name: 'png 첨부 제거', exact: true }).waitFor()
       await showQueue('키보드로 수정', [])
       await page.locator('[data-agent-queue]').getByRole('button', { name: '편집', exact: true }).click()

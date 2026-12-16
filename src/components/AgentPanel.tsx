@@ -205,8 +205,8 @@ const isDesktop = () => window.matchMedia('(min-width: 768px)').matches
 /** 소프트 키보드를 띄우는 요소 — 여기 포커스가 남아 있으면 엉뚱한 탭에도 키보드가 딸려 온다 */
 const KEYBOARD_OWNER = 'textarea, input, [contenteditable="true"]'
 
-/** 최소 높이는 좁은 화면의 하한일 뿐, 평소 작성을 위한 기본 높이는 따로 둔다. */
-const DEFAULT_AGENT_INPUT_HEIGHT = 180
+// Earlier versions persisted 180 even when the user never resized the composer.
+const LEGACY_DEFAULT_AGENT_INPUT_HEIGHT = 180
 const AGENT_INPUT_HEIGHT_KEY = 'mew:agent-input-height'
 /** A conversation hidden and idle this long returns to the unopened state; see process-memory "Hidden tabs". */
 const HIDDEN_TAB_RELEASE_MS = 30 * 60_000
@@ -214,12 +214,14 @@ const HIDDEN_TAB_RELEASE_MS = 30 * 60_000
 const MOBILE_AGENT_INPUT_BOTTOM_GUARD_PX = 8
 function initialAgentInputHeight() {
   try {
-    const saved = Number(scopedBrowserStorage().getItem(AGENT_INPUT_HEIGHT_KEY))
-    if (Number.isFinite(saved) && saved > 0) {
+    const value = scopedBrowserStorage().getItem(AGENT_INPUT_HEIGHT_KEY) ?? ''
+    const fixed = value.startsWith('fixed:')
+    const saved = Number(fixed ? value.slice(6) : value)
+    if (Number.isFinite(saved) && saved > 0 && (fixed || saved !== LEGACY_DEFAULT_AGENT_INPUT_HEIGHT)) {
       return saved
     }
   } catch { /* localStorage를 쓸 수 없어도 기본 높이로 연다 */ }
-  return DEFAULT_AGENT_INPUT_HEIGHT
+  return 0
 }
 
 function ResizableQueueTextarea({
@@ -2810,6 +2812,11 @@ function AgentSessionView({
   }, [inputHeight, maxInputHeight, minInputHeight])
 
   const resizeInputWithKeyboard = useCallback((e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      setInputHeight(0)
+      return
+    }
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
     e.preventDefault()
     const delta = e.key === 'ArrowUp' ? 12 : -12
@@ -2859,7 +2866,7 @@ function AgentSessionView({
   }, [draft, tabId, inputScope, setDraft])
 
   useEffect(() => {
-    try { writeBrowserStorage(AGENT_INPUT_HEIGHT_KEY, String(Math.round(inputHeight))) } catch { /* 저장 실패는 UI 동작에 영향 없다 */ }
+    try { writeBrowserStorage(AGENT_INPUT_HEIGHT_KEY, `fixed:${Math.round(inputHeight)}`) } catch { /* 저장 실패는 UI 동작에 영향 없다 */ }
   }, [inputHeight])
 
   useEffect(() => () => inputResizeCleanupRef.current?.(), [])
@@ -4854,7 +4861,7 @@ function AgentSessionView({
       <div
         ref={composerRef}
         className="relative flex shrink-0 flex-col gap-0.5 border-t border-edge p-2"
-        style={{ minHeight: `${visibleInputHeight}px`, maxHeight: `${maxInputHeight}px`, marginBottom: `${viewportMetrics.bottomInset}px` }}
+        style={{ minHeight: `${visibleInputHeight}px`, maxHeight: `${inputHeight ? visibleInputHeight : maxInputHeight}px`, marginBottom: `${viewportMetrics.bottomInset}px` }}
         data-agent-composer
         data-editing-queue={editingQueued ? '' : undefined}
         data-keep-keyboard
@@ -4890,6 +4897,7 @@ function AgentSessionView({
           aria-valuenow={Math.round(visibleInputHeight)}
           tabIndex={0}
           onPointerDown={startInputResize}
+          onDoubleClick={() => setInputHeight(0)}
           onKeyDown={resizeInputWithKeyboard}
           className="group absolute inset-x-0 -top-1.5 z-20 h-3 cursor-row-resize touch-none outline-none"
           title={uiText("끌어서 입력창 높이 조절")}
@@ -5009,12 +5017,14 @@ function AgentSessionView({
               void attachFiles(files, context.target)
             }}
           />
-            {/* 예약 입력은 버튼 열의 폭을 늘리지 않고 왼쪽으로 펼친다. */}
-            <div className="pointer-events-auto flex w-8 shrink-0 flex-col items-end gap-1">
+            <div className="pointer-events-auto self-end">
             <AgentComposerAddMenu disabled={composerCliMode || composerAttaching} onDraw={openDrawing} onAttach={() => {
               attachmentPickerContext.current = { target: editingQueued ? 'queue' : 'composer', version: queuedEditVersionRef.current, projectRoot: fileWorkspace }
               attachmentInputRef.current?.click()
             }} />
+            </div>
+            {/* 예약 입력은 버튼 열의 폭을 늘리지 않고 왼쪽으로 펼친다. */}
+            <div className="pointer-events-auto flex w-8 shrink-0 flex-col items-end gap-1">
             {(rescheduling || !editingQueued) && (scheduleOpen && (rescheduling || meta?.sessionId) ? (
               <AgentScheduleInput
                 key={rescheduling?.id ?? 'new'}
