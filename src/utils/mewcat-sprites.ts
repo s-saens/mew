@@ -19,7 +19,8 @@ export const MAX_SPRITE_FRAMES = 256
 export const MAX_SPRITE_BYTES = 4 * 1024 * 1024
 
 export type SpriteImage = { blob: Blob; width: number; height: number; frames: number }
-export type SpriteStrip = SpriteImage & { src: string; hitPaths: string[]; bottomPadding: number }
+export type SpriteAtlasSlice = { src: string; width: number; height: number; y: number; decoded?: unknown }
+export type SpriteStrip = SpriteImage & { src: string; hitPaths: string[]; bottomPadding: number; decoded?: unknown; atlas?: SpriteAtlasSlice }
 export type SpriteSkin = { id: string; name: string; motion?: MewpetMotion; sprites: MewpetSprites<SpriteStrip> }
 export type SavedSpriteSkin = { id: string; name: string; motion?: MewpetMotion; sprites: MewpetSprites<SpriteImage> }
 

@@ -1,11 +1,11 @@
 import { motionFrameAt } from '../utils/mewcat-motion'
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { MEWCAT_CYCLE_MS, type MewcatAnimation, type SpriteStrip } from '../utils/mewcat-sprites'
-import { paintSpriteFrame } from '../utils/mewcat-sprite-render'
+import { paintSpriteFrame, spriteSheetLayout } from '../utils/mewcat-sprite-render'
 
 export function MewcatSprite({ strip, action = 'idle', playing = false, className = '', duration }: { strip: SpriteStrip; action?: MewcatAnimation; playing?: boolean; className?: string; duration?: number }) {
   const ref = useRef<SVGSVGElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const svg = ref.current!
     paintSpriteFrame(svg, strip, 0, action)
     if (!playing) return
@@ -19,8 +19,9 @@ export function MewcatSprite({ strip, action = 'idle', playing = false, classNam
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
   }, [strip, action, playing, duration])
-  return <svg ref={ref} className={`mewcat-sprite ${className}`} viewBox={`0 0 ${strip.width / strip.frames} ${strip.height}`} preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">
-    <image href={strip.src} width={strip.width} height={strip.height} />
-    <g transform={`scale(${strip.width / strip.frames / 48} ${strip.height / 48})`}><path className="mewcat-sprite-hit" d={strip.hitPaths[0]} fill="transparent" /></g>
+  const layout = spriteSheetLayout(strip, 0)
+  return <svg ref={ref} className={`mewcat-sprite ${className}`} viewBox={`0 0 ${layout.frameWidth} ${strip.height}`} preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">
+    <image href={layout.href} width={layout.width} height={layout.height} />
+    <g transform={`scale(${layout.frameWidth / 48} ${strip.height / 48})`}><path className="mewcat-sprite-hit" d={strip.hitPaths[0]} fill="transparent" /></g>
   </svg>
 }

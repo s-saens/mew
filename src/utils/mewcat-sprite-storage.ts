@@ -16,6 +16,55 @@ export async function readSpriteImage(blob: Blob, frames = 8): Promise<SpriteIma
   } finally { image.close() }
 }
 
+const ATLAS_ROW_GAP = 2
+const MAX_ATLAS_DIMENSION = 4096
+const MAX_ATLAS_PIXELS = 16_777_216
+
+async function decodeSpriteUrl(src: string): Promise<HTMLImageElement | undefined> {
+  if (typeof Image === 'undefined') return undefined
+  const image = new Image()
+  image.decoding = 'sync'
+  image.src = src
+  try {
+    await image.decode()
+    return image
+  } catch {
+    return undefined
+  }
+}
+
+async function attachSkinAtlas(strips: SpriteStrip[]): Promise<string | undefined> {
+  if (strips.length < 2 || typeof document === 'undefined') return undefined
+  let width = 0
+  let height = 0
+  const offsets: number[] = []
+  for (const strip of strips) {
+    width = Math.max(width, strip.width)
+    offsets.push(height)
+    height += strip.height + ATLAS_ROW_GAP
+  }
+  height -= ATLAS_ROW_GAP
+  if (width <= 0 || height <= 0 || width > MAX_ATLAS_DIMENSION || height > MAX_ATLAS_DIMENSION || width * height > MAX_ATLAS_PIXELS) return undefined
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const context = canvas.getContext('2d')
+  if (!context) return undefined
+  for (let index = 0; index < strips.length; index++) {
+    const bitmap = await createImageBitmap(strips[index].blob)
+    try { context.drawImage(bitmap, 0, offsets[index]) }
+    finally { bitmap.close() }
+  }
+  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
+  if (!blob) return undefined
+  const src = URL.createObjectURL(blob)
+  const decoded = await decodeSpriteUrl(src)
+  for (let index = 0; index < strips.length; index++) {
+    strips[index].atlas = { src, width, height, y: offsets[index], decoded }
+  }
+  return src
+}
+
 export async function prepareSpriteStrip(source: SpriteImage): Promise<SpriteStrip> {
   if (!(source.blob instanceof Blob) || !['image/png', 'image/webp'].includes(source.blob.type) || source.blob.size > MAX_SPRITE_BYTES) throw new Error(uiText('PNG·WebP 이미지를 선택하세요. 파일당 최대 4MB입니다.'))
   if (!validSpriteDimensions(source.width, source.height, source.frames)) throw new Error(uiText('프레임 수는 1~256이며 이미지 너비를 균등하게 나눌 수 있어야 합니다.'))
@@ -44,16 +93,23 @@ export async function prepareSpriteStrip(source: SpriteImage): Promise<SpriteStr
       return path
     })
     if (lastPaintedRow < 0) throw new Error(uiText('이미지에 보이는 그림이 없습니다.'))
-    return { ...source, src: URL.createObjectURL(source.blob), hitPaths, bottomPadding: (47 - lastPaintedRow) / 48 * source.height }
+    const src = URL.createObjectURL(source.blob)
+    const decoded = await decodeSpriteUrl(src)
+    return { ...source, src, hitPaths, bottomPadding: (47 - lastPaintedRow) / 48 * source.height, decoded }
   } finally { image.close() }
 }
 
 export function releaseSpriteSkin(skin: SpriteSkin): void {
-  for (const sprite of Object.values(skin.sprites)) URL.revokeObjectURL(sprite.src)
+  const revoked = new Set<string>()
+  for (const sprite of Object.values(skin.sprites)) {
+    if (!revoked.has(sprite.src)) { revoked.add(sprite.src); URL.revokeObjectURL(sprite.src) }
+    if (sprite.atlas && !revoked.has(sprite.atlas.src)) { revoked.add(sprite.atlas.src); URL.revokeObjectURL(sprite.atlas.src) }
+  }
 }
 
 async function prepareSkin(saved: SavedSpriteSkin): Promise<SpriteSkin> {
   const prepared: SpriteStrip[] = []
+  let atlasSrc: string | undefined
   try {
     const sources = { ...saved.sprites } as MewpetSprites<SpriteImage>
     for (const action of ['jump', 'fall'] as const) {
@@ -69,9 +125,11 @@ async function prepareSkin(saved: SavedSpriteSkin): Promise<SpriteSkin> {
     }
     const motion = parseMewpetMotion(saved.motion)
     if (!validateMewpetMotionSprites(sources, motion)) throw new Error('missing required sprite')
+    atlasSrc = await attachSkinAtlas(prepared).catch(() => undefined)
     return { id: saved.id, name: saved.name, motion, sprites: Object.fromEntries(entries) as SpriteSkin['sprites'] }
   } catch (error) {
     for (const sprite of prepared) URL.revokeObjectURL(sprite.src)
+    if (atlasSrc) URL.revokeObjectURL(atlasSrc)
     throw error
   }
 }

@@ -67,15 +67,17 @@ start();`
         assert.deepEqual(states, Array.from({ length: ids.length }, () => ({ frame: '1', x: '-128' })), `${mobile ? 'mobile' : 'desktop'}/${reducedMotion}/${action} advances the capybara strip`)
         if (action === 'fall') {
           const angles = await previews.first().evaluate(async el => {
+            const spriteImage = el.querySelector('image')!
             const image = el.ownerDocument.createElement('img')
-            image.src = el.querySelector('image')!.getAttribute('href')!
+            image.src = spriteImage.getAttribute('href')!
             await image.decode()
+            const offsetY = Math.max(0, -Number(spriteImage.getAttribute('y') || 0))
             const canvas = el.ownerDocument.createElement('canvas')
             canvas.width = image.width; canvas.height = image.height
             const ctx = canvas.getContext('2d')!
             ctx.drawImage(image, 0, 0)
             return Array.from({ length: 8 }, (_, frame) => {
-              const data = ctx.getImageData(frame * 128, 0, 128, 128).data
+              const data = ctx.getImageData(frame * 128, offsetY, 128, 128).data
               let n = 0, sx = 0, sy = 0, xx = 0, xy = 0, yy = 0
               for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) if (data[(y * 128 + x) * 4 + 3] > 128) {
                 n++; sx += x; sy += y; xx += x * x; xy += x * y; yy += y * y
