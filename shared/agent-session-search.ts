@@ -1,6 +1,7 @@
 import type { SessionInfo } from '@agentclientprotocol/sdk'
 
-export type SessionSearchResult = Omit<SessionInfo, 'cwd'> & { cwd?: string; snippet?: string; score?: number }
+/** `runtime` names the owning runtime; History lists every runtime's sessions in the project. */
+export type SessionSearchResult = Omit<SessionInfo, 'cwd'> & { cwd?: string; runtime?: string; snippet?: string; score?: number }
 export const MAX_HISTORY_QUERY_LENGTH = 256
 
 export function normalizeHistorySearch(text: string): string {
@@ -82,6 +83,7 @@ export function mergeSessionSearchResults(results: SessionSearchResult[], query:
       const best = score > (previous.score ?? 0) ? next : previous
       unique.set(result.sessionId, {
         ...best,
+        runtime: best.runtime || previous.runtime || next.runtime,
         title: best.title || previous.title || next.title,
         snippet: best.snippet || previous.snippet || next.snippet,
         updatedAt: [previous.updatedAt, next.updatedAt].filter((value): value is string => !!value).sort().at(-1),

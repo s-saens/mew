@@ -18,10 +18,12 @@ export function useAgentSessionPreviews(cacheKey: string, runtime: string, cwd: 
     const release = () => signal.removeEventListener('abort', aborted)
     scope.pending.set(requestId, { resolve, release })
     signal.addEventListener('abort', aborted, { once: true })
-    try { current.send(JSON.stringify({ type: 'preview_session', sessionId: target.sessionId, requestId })) }
+    try { current.send(JSON.stringify({ type: 'preview_session', sessionId: target.sessionId, requestId, runtime: target.runtime })) }
     catch { scope.pending.delete(requestId); release(); resolve(null) }
   }), () => refresh(value => value + 1)), [scope, socket])
-  const target = useCallback((sessionId: string) => ({ id: sessionId, runtime, cwd, sessionId }), [runtime, cwd])
+  // History lists every runtime's sessions; each row previews from the runtime that owns it.
+  const owners = useMemo(() => new Map(sessions?.map(session => [session.sessionId, session.runtime ?? runtime])), [sessions, runtime])
+  const target = useCallback((sessionId: string) => ({ id: sessionId, runtime: owners.get(sessionId) ?? runtime, cwd, sessionId }), [owners, runtime, cwd])
   const recent = sessions?.slice(0, 6).map(session => session.sessionId) ?? []
   if (focusedId && sessions?.some(session => session.sessionId === focusedId) && !recent.includes(focusedId)) recent.push(focusedId)
   const signature = JSON.stringify(recent)

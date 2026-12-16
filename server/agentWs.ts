@@ -61,7 +61,8 @@ type ClientMessage = MewcatClientMessage
   /** `/clear`: 앞선 작업 뒤 새 ACP 세션을 여는 큐 경계 */
   | { type: 'clear_session' }
   | { type: 'list_sessions'; query?: string; requestId?: string; localOnly?: boolean }
-  | { type: 'preview_session'; sessionId: string; requestId: string }
+  /** `runtime` previews another runtime's saved session in the same project; omitted means this connection's runtime. */
+  | { type: 'preview_session'; sessionId: string; requestId: string; runtime?: string }
   | { type: 'load_session'; sessionId: string }
   /** 탭을 닫았다 — 창만 닫은 것과 달리 세션도 여기서 끝난다 */
   | { type: 'close_session' }
@@ -249,12 +250,14 @@ async function handleConnection(
     if (msg.type === 'preview_session') {
       if (typeof msg.sessionId !== 'string' || !SESSION_ID.test(msg.sessionId)
         || !validAgentConnectionProbeId(msg.requestId)) return
+      const previewRuntime = msg.runtime ?? runtime
+      if (typeof previewRuntime !== 'string' || !isAcpRuntime(previewRuntime)) return
       if (previewReads >= 2) {
         send(ws, { type: 'session_preview', requestId: msg.requestId, preview: null })
         return
       }
       previewReads++
-      void readAgentHistoryPreview(runtime, cwd, msg.sessionId, { deferWork: true, turns: 3 })
+      void readAgentHistoryPreview(previewRuntime, cwd, msg.sessionId, { deferWork: true, turns: 3 })
         .then(preview => send(ws, { type: 'session_preview', requestId: msg.requestId, preview }))
         .catch(() => send(ws, { type: 'session_preview', requestId: msg.requestId, preview: null }))
         .finally(() => { previewReads-- })

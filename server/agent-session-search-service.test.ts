@@ -78,7 +78,7 @@ test('세션 ID의 완전 일치와 부분 일치는 본문 일치보다 먼저 
   assert.equal(partial.sessions[0]?.sessionId, id)
 })
 
-test('worker는 선택한 런타임과 프로젝트 범위의 전사와 원본만 검색한다', async () => {
+test('worker는 프로젝트의 모든 런타임 Mew 전사와 현재 런타임 원본을 검색하고 소유 런타임을 표시한다', async () => {
   const cwd = project('scope'), other = project('other-scope')
   transcript('codex', cwd, 'allowed-mew', 'scopeneedle')
   transcript('codex', other, 'other-project-mew', 'scopeneedle')
@@ -87,9 +87,10 @@ test('worker는 선택한 런타임과 프로젝트 범위의 전사와 원본�
   await raw(codex, other, 'other-project-raw', 'scopeneedle')
   const result = await searchSessionHistory('codex', cwd, 'scopeneedle', emptyList)
   assert.equal(result.error, undefined)
-  assert.deepEqual(ids(result.sessions).sort(), ['allowed-mew', 'allowed-raw'])
+  assert.deepEqual(result.sessions.map(session => [session.sessionId, session.runtime]).sort(),
+    [['allowed-mew', 'codex'], ['allowed-raw', 'codex'], ['other-runtime-mew', 'claude']])
   const claude = await searchSessionHistory('claude', cwd, 'scopeneedle', emptyList)
-  assert.deepEqual(ids(claude.sessions), ['other-runtime-mew'])
+  assert.deepEqual(ids(claude.sessions).sort(), ['allowed-mew', 'other-runtime-mew'])
 })
 
 test('빈 검색은 Mew 최근 기록과 어댑터 목록을 표시하고 원본 본문 색인은 시작하지 않는다', async () => {
@@ -152,7 +153,8 @@ test('local warming lists unindexed and changed transcripts without reading or b
     store.prepare('UPDATE events SET payload=? WHERE session_key IN (SELECT key FROM sessions WHERE cwd=?)').run('invalid-json-body', cwd)
     const result = await searchLocalSessionHistory('codex', cwd)
     assert.equal(result.error, undefined)
-    assert.deepEqual(ids(result.sessions).sort(), ['old-writer', 'unindexed'])
+    assert.deepEqual(ids(result.sessions).sort(), ['old-writer', 'other-runtime', 'unindexed'])
+    assert.equal(result.sessions.find(session => session.sessionId === 'other-runtime')?.runtime, 'claude')
     assert.equal(result.sessions.find(session => session.sessionId === 'unindexed')?.title, null)
     assert.equal(result.sessions.find(session => session.sessionId === 'old-writer')?.title, '질문 old-writer')
     assert.notEqual(store.prepare('SELECT revision FROM history_search_sessions WHERE session_id=?').get('old-writer')?.revision, 'older-writer-revision')

@@ -13,7 +13,7 @@ after(() => { closeTranscriptDatabase(); fs.rmSync(dataDir, { recursive: true, f
 const message = (role: 'user' | 'assistant', text: string): AgentEvent => ({ type: 'update', update: {
   sessionUpdate: role === 'user' ? 'user_message_chunk' : 'agent_message_chunk', content: { type: 'text', text },
 } })
-const ids = (cwd: string, query: string, runtime = 'codex') => searchAgentTranscripts(runtime, cwd, query).map(item => item.sessionId)
+const ids = (cwd: string, query: string) => searchAgentTranscripts(cwd, query).map(item => item.sessionId)
 const openStore = () => new DatabaseSync(path.join(dataDir, 'agent-transcripts', 'transcripts.sqlite'))
 
 test('conversation topics match Korean spacing and English aliases, excluding work and system details', () => {
@@ -27,7 +27,7 @@ test('conversation topics match Korean spacing and English aliases, excluding wo
   assert.deepEqual(ids(cwd, 'agent panel'), ['topics'])
   assert.deepEqual(ids(cwd, 'keyboard focus'), ['topics'])
   for (const query of ['비공개생각단어', '도구전용단어', '도구출력전용단어', '시스템오류전용단어']) assert.deepEqual(ids(cwd, query), [])
-  const result = searchAgentTranscripts('codex', cwd, 'keyboard')[0]
+  const result = searchAgentTranscripts(cwd, 'keyboard')[0]
   assert.equal(result.title, '에이전트 패널을 고쳐 줘')
   assert.match(result.snippet ?? '', /keyboard/)
 })
@@ -50,17 +50,19 @@ test('a title preserves spaces when the first user message arrives across increm
   writeAgentTranscript('codex', cwd, 'title', events)
   events.push(message('user', '패널 작업'))
   writeAgentTranscript('codex', cwd, 'title', events)
-  assert.equal(searchAgentTranscripts('codex', cwd, '패널')[0].title, '에이전트 패널 작업')
+  assert.equal(searchAgentTranscripts(cwd, '패널')[0].title, '에이전트 패널 작업')
 })
 
-test('queries respect runtime and cwd boundaries while retaining existing case-insensitive cwd behavior', () => {
+test('queries cover every runtime in the project, name the owning runtime, and keep case-insensitive cwd boundaries', () => {
   const body = [message('user', '격리검색어')]
   writeAgentTranscript('codex', '/search/Scope', 'allowed', body)
   writeAgentTranscript('codex', '/search/Other', 'other-project', body)
   writeAgentTranscript('claude', '/search/Scope', 'other-runtime', body)
-  assert.deepEqual(ids('/search/scope', '격리검색어'), ['allowed'])
-  assert.deepEqual(ids('/search/scope', 'other'), [])
-  assert.deepEqual(ids('/search/scope', '격리검색어', 'claude'), ['other-runtime'])
+  const found = searchAgentTranscripts('/search/scope', '격리검색어')
+  assert.deepEqual(found.map(item => [item.sessionId, item.runtime]).sort(), [['allowed', 'codex'], ['other-runtime', 'claude']])
+  assert.deepEqual(ids('/search/scope', 'other-project'), [])
+  const recent = searchAgentTranscripts('/search/scope', '')
+  assert.deepEqual(recent.map(item => [item.sessionId, item.runtime]).sort(), [['allowed', 'codex'], ['other-runtime', 'claude']])
 })
 
 test('exact and partial session IDs find sessions outside the recent fifty and rank before content', () => {
@@ -194,5 +196,5 @@ test('recent history hides sessions that never received a user message', () => {
   const cwd = '/search/empty'
   writeAgentTranscript('claude', cwd, 'empty', [{ type: 'modes' } as unknown as AgentEvent])
   writeAgentTranscript('claude', cwd, 'used', [message('user', '실제 대화')])
-  assert.deepEqual(ids(cwd, '', 'claude'), ['used'])
+  assert.deepEqual(ids(cwd, ''), ['used'])
 })

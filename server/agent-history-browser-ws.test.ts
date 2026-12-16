@@ -91,7 +91,8 @@ test('history browsing uses saved metadata and bounded previews before ACP initi
     && messages.some(message => message.type === 'sessions' && message.requestId === 'normal' && !message.pending)
     && messages.filter(message => message.type === 'session_preview').length === 3)
   const warm = messages.find(message => message.type === 'sessions' && message.requestId === 'warm')!
-  assert.deepEqual(warm.sessions!.map(session => session.sessionId).sort(), ['saved-session', 'second-saved'])
+  assert.deepEqual(warm.sessions!.map(session => [session.sessionId, session.runtime]).sort(),
+    [['foreign-runtime', 'claude'], ['saved-session', 'codex'], ['second-saved', 'codex']])
   assert.equal(warm.pending, undefined)
   assert.equal(messages.find(message => message.requestId === 'excess')?.preview, null)
   const preview = messages.find(message => message.requestId === 'preview')!.preview!
@@ -107,6 +108,12 @@ test('history browsing uses saved metadata and bounded previews before ACP initi
   ws.send(JSON.stringify({ type: 'preview_session', sessionId: 'foreign-session', requestId: 'foreign' }))
   await until(() => messages.some(message => message.requestId === 'foreign'))
   assert.equal(messages.find(message => message.requestId === 'foreign')?.preview, null)
+  // History lists other runtimes' sessions, so a preview may name a known runtime; unknown names are ignored.
+  ws.send(JSON.stringify({ type: 'preview_session', sessionId: 'foreign-runtime', requestId: 'bad-runtime', runtime: '../claude' }))
+  ws.send(JSON.stringify({ type: 'preview_session', sessionId: 'foreign-runtime', requestId: 'other-runtime', runtime: 'claude' }))
+  await until(() => messages.some(message => message.requestId === 'other-runtime'))
+  assert.match(JSON.stringify(messages.find(message => message.requestId === 'other-runtime')?.preview?.events), /Saved question 4/)
+  assert.equal(messages.some(message => message.requestId === 'bad-runtime'), false)
 
   // Hold read completion, then revoke permission: the asynchronous response must recheck access.
   let release!: () => void

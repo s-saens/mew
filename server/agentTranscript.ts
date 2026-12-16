@@ -9,7 +9,7 @@ import { isMcpStartupEvent } from '../shared/agent-display.ts'
 import { restoreUserPrompt } from '../shared/agent-user-message.ts'
 import { stripMewContext } from './project-context-text.ts'
 import { isHarnessNotice } from './agentSessionList.ts'
-import type { SessionSearchResult } from '../shared/agent-session-search.ts'
+import { mergeSessionSearchResults, type SessionSearchResult } from '../shared/agent-session-search.ts'
 import {
   initializeAgentSessionSearch, queryAgentSessionSearch, readAgentSessionSearchState,
   updateAgentSessionSearch, type SessionSearchSource, type SessionSearchText,
@@ -158,26 +158,30 @@ function backfillTranscriptSearch(store: DatabaseSync, runtime: string, cwd: str
   }
 }
 
-export function searchAgentTranscripts(runtime: string, cwd: string, query: string): SessionSearchResult[] {
+/** Mew transcripts from every runtime in the project; each result names the runtime that owns it. */
+export function searchAgentTranscripts(cwd: string, query: string): SessionSearchResult[] {
   const store = db()
   if (!query.trim()) {
-    const rows = prepare(store, `SELECT s.session_id,s.cwd,s.updated_at,h.title
+    const rows = prepare(store, `SELECT s.runtime,s.session_id,s.cwd,s.updated_at,h.title
       FROM sessions s LEFT JOIN history_search_sessions h ON h.key=s.key
       -- Indexed sessions without a user message were never sent to the runtime and cannot be loaded.
-      WHERE s.runtime=? AND (h.key IS NULL OR h.title IS NOT NULL)
-      ORDER BY s.updated_at DESC`).iterate(runtime)
+      WHERE h.key IS NULL OR h.title IS NOT NULL
+      ORDER BY s.updated_at DESC`).iterate()
     const recent: SessionSearchResult[] = []
     for (const row of rows) {
       if (String(row.cwd).toLocaleLowerCase() !== cwd.toLocaleLowerCase()) continue
-      recent.push({ sessionId: String(row.session_id), cwd,
+      recent.push({ sessionId: String(row.session_id), cwd, runtime: String(row.runtime),
         title: typeof row.title === 'string' ? row.title : null,
         updatedAt: new Date(Number(row.updated_at)).toISOString() })
       if (recent.length === 50) break
     }
     return recent
   }
-  backfillTranscriptSearch(store, runtime, cwd)
-  return queryAgentSessionSearch(store, runtime, cwd, query)
+  const runtimes = prepare(store, 'SELECT DISTINCT runtime FROM sessions').all().map(row => String(row.runtime))
+  return mergeSessionSearchResults(runtimes.flatMap(runtime => {
+    backfillTranscriptSearch(store, runtime, cwd)
+    return queryAgentSessionSearch(store, runtime, cwd, query).map(result => ({ ...result, runtime }))
+  }), query)
 }
 
 function importLegacy(runtime: string, cwd: string, sessionId: string): void {

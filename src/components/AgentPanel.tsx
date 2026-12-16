@@ -930,7 +930,10 @@ function SessionPicker({
                   onFocus={() => onPrepare(session.sessionId)}
                   className="flex w-full flex-col items-start gap-0.5 px-2.5 py-1.5 text-left hover:bg-surface-hover disabled:opacity-40"
                 >
-                  <span className="w-full truncate text-ink">{historyDisplayText(session.title || session.sessionId.slice(0, 8), attachmentLabels)}</span>
+                  <span className="flex w-full min-w-0 items-center gap-1.5">
+                    {session.runtime && (() => { const owner = runtimeOf(session.runtime); return <span className="shrink-0 text-ink-secondary" title={owner.label} aria-label={owner.label}><owner.Glyph /></span> })()}
+                    <span className="min-w-0 flex-1 truncate text-ink">{historyDisplayText(session.title || session.sessionId.slice(0, 8), attachmentLabels)}</span>
+                  </span>
                   {session.snippet && <span className="line-clamp-2 w-full break-words text-ink-secondary">{historyDisplayText(session.snippet, attachmentLabels)}</span>}
                   <span className="text-ink-muted">
                     {session.sessionId === loadingSession
@@ -1913,6 +1916,20 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     setAutoFocusTabId(id)
   }
 
+  /** Opens a saved session from another runtime: the tab reconnects to that runtime and resumes the session. */
+  const openTabSession = (id: string, runtime: string, sessionId: string) => {
+    const tab = tabs.find(candidate => candidate.id === id)
+    if (!tab?.cwd || isTerminalRuntime(runtime) || tab.runtime === runtime) return
+    sendersRef.current.get(id)?.({ type: 'close_session' })
+    try { writeBrowserStorage(RUNTIME_KEY, runtime) } catch { /* 최근 런타임 기억은 전환을 막지 않는다 */ }
+    setInfos(({ [id]: _previous, ...keep }) => keep)
+    setTabs(previous => withSessionId(previous, id, runtime, tab.cwd!, sessionId).map(candidate => {
+      if (candidate.id !== id) return candidate
+      const { continueFrom: _continueFrom, ...rest } = candidate
+      return { ...rest, runtime, preset: undefined }
+    }))
+  }
+
   const finishCloseTab = (id: string) => {
     const closing = tabs.find((tab) => tab.id === id)
     if (!closing) return
@@ -2236,6 +2253,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               onOpenGuidanceFile={onOpenGuidanceFile}
               onBackToPicker={() => { if (dock) setPickerGroup(dock.groupFor('agent', tab.id)); setPickerOpen(true) }}
               onRuntimeChange={(runtime) => switchTabRuntime(tab.id, runtime)}
+              onOpenSession={(runtime, sessionId) => openTabSession(tab.id, runtime, sessionId)}
               showInfo={isActive && infoTabs.has(tab.id)}
               onToggleInfo={() => toggleInfo(tab.id)}
             />)
@@ -2429,6 +2447,7 @@ function AgentSessionView({
   onOpenGuidanceFile,
   onBackToPicker,
   onRuntimeChange,
+  onOpenSession,
   showInfo,
   onToggleInfo,
 }: {
@@ -2467,6 +2486,8 @@ function AgentSessionView({
   onOpenGuidanceFile?: (path: string) => void
   onBackToPicker: () => void
   onRuntimeChange: (runtime: string) => void
+  /** Open a History session owned by another runtime in this tab. */
+  onOpenSession: (runtime: string, sessionId: string) => void
   showInfo: boolean
   onToggleInfo: () => void
 }) {
@@ -2957,8 +2978,10 @@ function AgentSessionView({
     replayRef.current = null
     previewTargetRef.current = resumeSessionIdRef.current
     const saved = savedPreviewRef.current
-    setHistoryPreview(saved?.sessionId === previewTargetRef.current && !historyRef.current
-      ? { ...saved, events: expandHistoryWork(saved.events) } : null)
+    // A History pick from another runtime already shows its preview; keep it while the new runtime connects.
+    setHistoryPreview(current => current && current.sessionId === previewTargetRef.current && !historyRef.current ? current
+      : saved?.sessionId === previewTargetRef.current && !historyRef.current
+        ? { ...saved, events: expandHistoryWork(saved.events) } : null)
     setSessions(null)
     setSessionPreviewsSupported(false)
     resetSessionPreviews()
@@ -4385,7 +4408,9 @@ function AgentSessionView({
             setHistoryPreview(preview ? { ...preview, events: expandHistoryWork(preview.events) } : null)
             setLoadingSession(session.sessionId)
             onLabel(tabId, session.title || session.sessionId.slice(0, 8))
-            send({ type: 'load_session', sessionId: session.sessionId })
+            // Another runtime's session reconnects the tab to that runtime and resumes it there.
+            if (session.runtime && session.runtime !== runtime) onOpenSession(session.runtime, session.sessionId)
+            else send({ type: 'load_session', sessionId: session.sessionId })
           }}
           // 새 대화는 작업·큐 상태와 관계없이 현재 세션을 닫는다. 백그라운드 작업만 함께 끝나므로 확인한다.
           onNewConversation={requestNewConversation}

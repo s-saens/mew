@@ -1,8 +1,8 @@
 ---
 title: "Agent history topic search: implementation and verification"
-description: "Records the implementation replacing session ID entry with local topic, body text, and ID search, indexing on save, external CLI and Worker handling, server, isolated UI, type, and lint verification results, existing document link errors, and the scope not applied to production."
+description: "Records the implementation replacing session ID entry with local topic, body text, and ID search, indexing on save, external CLI and Worker handling, server, isolated UI, type, and lint verification results, existing document link errors, and the scope not applied to production. Adds the 2026-12-17 change listing and opening sessions across runtimes."
 created: "2026-10-28"
-updated: "2026-10-28"
+updated: "2026-12-17"
 ---
 
 Work record for 2026-10-28. The current contract follows the [session contract](../development/agent-sessions.md#history-search) and [conversation feature document](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#history-search), usage follows the [terminal and agent guide](../../../docs/guides/terminal-agents.md#conversations-and-history), and the rationale follows [Decision 0084](../decisions/0084-agent-history-search.md).
@@ -29,3 +29,13 @@ Observed initial index backfilling of a synthetic 12MiB transcript containing to
 No app build, deployment, or server startup, shutdown, or restart was performed. The user will apply the changes to production. This does not include arbitrary semantic inference or vector search for relationships outside the synonym dictionary, and search recall across all actual stored conversations was not measured.
 
 If an individual line in an external JSONL file exceeds 8Mi characters, that line is skipped. When an external file changes, the file is reindexed rather than resuming from a byte offset. Unchanged files are reused based on modification time and size.
+
+## 2026-12-17: History across runtimes
+
+Purpose: History in a tab showed only the connected runtime's sessions, although [ADR 0243](../decisions/0243-continue-conversation-across-runtimes.md) made conversations continue across runtimes. [ADR 0258](../decisions/0258-history-across-runtimes.md) records the decision.
+
+Resulting behavior: Mew transcript listing and search drop the runtime filter and return each session's `runtime`; rows show that runtime's icon and preview from it. Selecting another runtime's session switches the tab to that runtime with the session as its resume pointer instead of sending `load_session`. Provider lists and external CLI record search stay on the connected runtime.
+
+Checks: `npm run build`; `npm run check:docs`; `npx tsc -b`; `oxlint` on changed files (no new warnings); `node --test` for `server/agent-transcript-search.test.ts`, `server/agent-session-search-service.test.ts`, `server/agent-history-browser-ws.test.ts`, the new `server/agent-history-cross-runtime-ui.test.ts`, and `server/agent-fast-history-ui.test.ts`, `server/agent-history-preview-ui.test.ts`, `server/agent-connection-ui.test.ts`, `server/agent-tab-preview-ui.test.ts` passed. `server/agentWs.test.ts` fails on its execution-choice prompt assertion; this change does not touch that path, and the failure was not rechecked against the previous commit. Local verification only; the running server is not restarted.
+
+Limits: sessions created only in another runtime's external CLI appear after a tab connects with that runtime. After an ADR 0243 switch, the earlier and continued sessions both appear.

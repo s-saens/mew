@@ -1,6 +1,6 @@
 ---
 title: "Continue a tab's conversation across agent runtimes"
-description: "Defines how switching runtime in a tab keeps the conversation on screen, copies the previous transcript into the new session, hands it to the new agent with the first question, and survives replay; supersedes the per-runtime resume behavior of ADR 0242."
+description: "Defines how switching runtime in a tab keeps the conversation on screen, copies the previous transcript into the new session, hands it to the new agent with the first question, and survives replay; supersedes the per-runtime resume behavior of ADR 0242. ADR 0258 extends History to every runtime."
 status: "accepted"
 ---
 
@@ -20,3 +20,5 @@ Alternatives:
 - Keep a runtime-independent conversation store and make sessions disposable: cleaner, but replaces the session, history, and restore model.
 
 Impact: switching back no longer resumes that runtime's old session; it continues from the current conversation. Only text is handed over, not tool results or attachments, and very long conversations are truncated. Records written by local CLI commands stay with the session that ran them. Changing only the agent set within one runtime behaves as before.
+
+[ADR 0258](0258-history-across-runtimes.md) extends this to History: the list covers every runtime, and opening another runtime's session switches the tab to it.

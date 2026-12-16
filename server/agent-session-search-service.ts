@@ -84,7 +84,7 @@ export async function searchSessionHistory(
   })
   await Promise.all([
     searchIndex(runtime, cwd, query),
-    Promise.resolve().then(listSessions).then(sessions => ({ sessions } as SearchResult)),
+    Promise.resolve().then(listSessions).then(sessions => ({ sessions: sessions.map(session => ({ ...session, runtime })) } as SearchResult)),
   ].map(async (source, index) => {
     try { sources[index] = { status: 'fulfilled', value: await source } }
     catch (reason) { sources[index] = { status: 'rejected', reason } }
