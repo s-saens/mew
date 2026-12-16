@@ -4,11 +4,11 @@ parent: "mew-database"
 title: "Document Databases·Full List"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-05"
+updated: "2026-12-16"
 status_hash: "ea759314baf1dca2105e78500c7277302e925451b58b01f45479cf00db9e02ad"
 files: ["src/components/explorer-database-button.tsx", "src/components/DatabaseListModal.tsx", "packages/editor/src/database/DatabaseTable.tsx", "packages/editor/src/database/databaseNavigation.ts", "packages/editor/src/database/DatabaseCollection.tsx", "packages/editor/src/database/DatabaseBoard.tsx", "packages/editor/src/database/DatabaseCalendar.tsx", "packages/editor/src/database/DatabaseGantt.tsx", "packages/editor/src/database/DatabaseRowDialog.tsx", "packages/editor/src/database/databaseLayout.ts", "packages/editor/src/database/databaseSchema.ts", "server/db/databaseService.ts", "server/db/documentReferences.ts", "server/db/documentReferenceIntegration.ts", "server/db/rowPages.ts", "server/db/routes.ts"]
 commits: []
-description: "Defines the explorer toolbar and floating editor entry points, persisted project/file/line references, last-reference deletion, Postgres document DB editing, Markdown table conversion, larger table cells and titles, compact calendar days, rounded field grids with icon-only addition bars, and calendar and Gantt date ranges. Also covers keyboard navigation with immediate input focus, inline column renaming, column type menus, row and column deletion from data cells, linked page deletion, queries, search, grouping, live and saved Wiki labels for linked pages and filename renames, synchronization, access boundaries, and separation from tasks."
+description: "Defines the explorer toolbar and floating editor entry points, persisted project/file/line references, last-reference deletion, Postgres document DB editing, Markdown table conversion, table sizing and vertical alignment, compact calendar days, rounded field grids with icon-only addition bars, and calendar and Gantt date ranges. Also covers keyboard navigation with immediate input focus, inline column renaming, column type menus, row and column deletion from data cells, linked page deletion, queries, search, grouping, live and saved Wiki labels for linked pages and filename renames, synchronization, access boundaries, and separation from tasks."
 상위파일:
   - "MOC.md"
   - "_document-databases.md"
@@ -75,7 +75,7 @@ Table dimensions preserve compact rows and touch targets:
 
 | Element | Size |
 | --- | --- |
-| Text, number, date, and page-title cells | 14px text; cell padding adds 2px on every side of the existing controls (text inputs retain 8px horizontal and 4px vertical padding, or 6px vertically for coarse pointers; date inputs size to localized fields with 8px left, 4px right, compact indicator padding, and 3px/5px coarse vertical padding to match row heights) |
+| Text, number, date, and page-title cells | Body cells vertically center their contents so page titles, date fields, and calendar icons align. Text uses 14px. Cell padding adds 2px on every side of the existing controls (text inputs retain 8px horizontal and 4px vertical padding, or 6px vertically for coarse pointers; date inputs size to localized fields with 8px left, 4px right, compact indicator padding, and 3px/5px coarse vertical padding to match row heights) |
 | Headers | 10px horizontal and 4px vertical padding around existing 24px desktop or 32px touch controls |
 | Standard text rows, including dividers | About 31px desktop or 35px touch; selection tags can increase height |
 | View tabs | At least 28px desktop; 40px touch targets |

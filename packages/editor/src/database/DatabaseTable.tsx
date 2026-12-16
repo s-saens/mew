@@ -77,7 +77,7 @@ const DatabaseTableRow = memo(function DatabaseTableRow({
   return (
     <tr data-db-row-id={row.id} className="border-b border-edge-strong last:border-b-0 hover:bg-surface">
       {columns.map((col) => (
-        <td key={col.id} data-db-cell data-db-column-id={col.id} tabIndex={-1} className="border-r border-edge-strong p-0.5 align-top last:border-r-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
+        <td key={col.id} data-db-cell data-db-column-id={col.id} tabIndex={-1} className="border-r border-edge-strong p-0.5 align-middle last:border-r-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
           <DatabaseCell
             col={col}
             row={row}

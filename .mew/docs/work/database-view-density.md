@@ -1,8 +1,8 @@
 ---
 title: "Compact database views"
-description: "Records the initial database density reduction and the November 5 adjustment to larger table cells and titles with shorter calendar days. Covers document-style isolation, local regression checks, and runtime verification limits."
+description: "Records database density changes, calendar sizing, and vertical alignment of table values. Covers document-style isolation, local regression checks, and runtime verification limits."
 created: "2026-10-31"
-updated: "2026-11-05"
+updated: "2026-12-16"
 ---
 
 The [database feature contract](../features/document-databases/document-databases-and-catalog.md#multiple-views-and-item-details) owns the current dimensions and interaction behavior.
@@ -28,3 +28,9 @@ Updated browser regressions measure fonts, padding, row/header heights, and cale
 `npm run build` (including TypeScript) and `npm run lint` passed; lint retained existing React warnings and the build reported large chunks. `npm run check:docs` passed all 714 descriptions but failed on 42 missing links outside the changed documents, including missing `.mew/docs/MOC.md`, `decisions/MOC.md`, and `decisions/README.md`. Scoped link checks for the changed documents and `git diff --check` passed.
 
 The build updated local `dist/` assets. No deployment, launcher execution, or server lifecycle operation was performed. Physical-device and live Postgres verification remain outside this styling change.
+
+## December 16 table alignment
+
+Top alignment placed date text and the picker icon 1px above the page title because the date input was 2px shorter. Centering body cell contents preserves row heights and padding.
+
+The regression failed before the fix and passed afterward for populated and empty dates in light and dark themes at 390px and 1100px. All eight local table, layout, and conversion browser tests passed. TypeScript passed and lint reported warnings only. Mobile checks used emulation. No build or deployment ran.

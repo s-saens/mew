@@ -688,7 +688,7 @@ import {createRoot} from ${JSON.stringify(import.meta.resolve('react-dom/client'
 import {DatabaseTable} from ${JSON.stringify(path.join(root, 'packages/editor/src/database/DatabaseTable.tsx'))};
 import {DatabaseRowDialog} from ${JSON.stringify(path.join(root, 'packages/editor/src/database/DatabaseRowDialog.tsx'))};
 const initial={id:'diary',title:'Diary',columns:[
-  {id:'title',name:'제목',type:'text',options:[],optionColors:{}},
+  {id:'title',name:'제목',type:'page',options:[],optionColors:{}},
   {id:'date',name:'날짜',type:'date',options:[],optionColors:{}},
 ],rows:[
   {id:'r1',cells:{title:'첫 기록',date:'2025-12-31'}},
@@ -723,6 +723,11 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       await page.goto('http://mew-date.test/')
       await page.locator('.mew-database-table input[type="date"]').first().waitFor()
 
+      const titleCenters = await page.locator('tbody td:first-child input').evaluateAll(inputs =>
+        inputs.map(input => {
+          const { top, height } = input.getBoundingClientRect()
+          return top + height / 2
+        }))
       const cdp = await context.newCDPSession(page)
       await cdp.send('DOM.enable')
       const { root: doc } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true })
@@ -753,6 +758,10 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
         const editBox = (await cdp.send('DOM.getBoxModel', { nodeId: edit.nodeId })).model
         const fieldsBox = (await cdp.send('DOM.getBoxModel', { nodeId: fields.nodeId })).model
         const indicatorBox = (await cdp.send('DOM.getBoxModel', { nodeId: indicator.nodeId })).model
+        const titleCenter = titleCenters[dateInputs.length]
+        for (const box of [fieldsBox.content, indicatorBox.content]) {
+          assert.ok(Math.abs((box[1] + box[5]) / 2 - titleCenter) <= 0.5, 'date fields and picker align with the page title')
+        }
         dateInputs.push({
           inputRight: inputBox.border[2],
           editWidth: editBox.content[2] - editBox.content[0],
