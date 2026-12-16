@@ -4958,7 +4958,6 @@ function AgentSessionView({
           </HoverTipLayer>
           </div>
           <div ref={composerActionsRef} data-agent-composer-actions className="pointer-events-none absolute inset-x-1 bottom-1 z-10 flex flex-wrap items-end justify-end gap-1">
-          {/* 모델이 남는 폭을 채운다. 예약 입력을 펼치면 도구만 다음 줄로 내려간다. */}
           <div className="pointer-events-auto flex min-h-8 min-w-0 flex-1 basis-36 items-center gap-1">
             <ComposerRuntimeButton runtime={pendingChoice?.runtime ?? runtime} connectedRuntime={runtime}
               disabled={!!editingQueued || composerCliMode}
@@ -5008,8 +5007,8 @@ function AgentSessionView({
               void attachFiles(files, context.target)
             }}
           />
-            {/* 추가 / 예약 / 전송 — 오른쪽 가장자리에 세로로 쌓는다 */}
-            <div className="pointer-events-auto flex shrink-0 flex-col items-end gap-1">
+            {/* 예약 입력은 버튼 열의 폭을 늘리지 않고 왼쪽으로 펼친다. */}
+            <div className="pointer-events-auto flex w-8 shrink-0 flex-col items-end gap-1">
             <AgentComposerAddMenu disabled={composerCliMode || composerAttaching} onDraw={openDrawing} onAttach={() => {
               attachmentPickerContext.current = { target: editingQueued ? 'queue' : 'composer', version: queuedEditVersionRef.current, projectRoot: fileWorkspace }
               attachmentInputRef.current?.click()

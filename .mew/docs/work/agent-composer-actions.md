@@ -1,8 +1,8 @@
 ---
 title: "Agent composer action row"
 created: "2026-11-02"
-updated: "2026-12-16"
-description: "Records moving the agent composer actions into the input surface, the rounder right-pointing Send button, aligned hover tooltips, the correction from a reserved footer row to floating controls, responsive and keyboard regression checks, and local build verification. Also records replacement of the schedule picker with inline relative-time fields, component checks, the schedule entrance animation and reduced-motion behavior, and blocked browser verification. Includes immediate clearing of idle conversations, context usage beside Clear and the quota battery beside the model selector. Distinguishes local checks from physical-device and server lifecycle verification."
+updated: "2026-12-17"
+description: "Records moving the agent composer actions into the input surface, the rounder right-pointing Send button, aligned hover tooltips, the correction from a reserved footer row to floating controls, responsive and keyboard regression checks, and local build verification. Also records replacement of the schedule picker with inline relative-time fields, component checks, the fixed-width schedule button column, entrance animation and reduced-motion behavior, and blocked browser verification. Includes immediate clearing of idle conversations, context usage beside Clear and the quota battery beside the model selector. Distinguishes local checks from physical-device and server lifecycle verification."
 ---
 
 The agent composer now groups Drawing, Save prompt, Attach, Schedule, and Send inside the input surface, in that order. This removes the separate right action column and gives the settings and editor the full available width. Button sizes and colors remain; Send uses 12px corners and Iconoir's right-pointing Send icon. The [agent input contract](../features/terminals-agents-automation/agent-input-mentions-skills-and-attachments.md#composer-input) owns the current behavior.
@@ -120,3 +120,7 @@ The follow-up replaces the narrow layout above. Context usage and capacity now s
 ## 2026-12-16 — Clear idle conversations immediately
 
 The panel now [hides idle conversations](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#clear-conversation-shortcut) before sending Clear so runtime initialization no longer delays visual feedback. The isolated Chromium regression passed at desktop and mobile widths in both themes. It covered delayed responses, failure recovery, busy sessions, queue acknowledgments, and draft retention. Type checking and lint passed with lint warnings. The broader connection test passed its Clear checks but failed later because it expects `animate-pulse` on the working tab icon, which uses `agent-tab-working`. No project build, deployment, or live runtime check ran.
+
+## 2026-12-17 — Keep settings in place while scheduling
+
+Opening [Schedule](../features/terminals-agents-automation/agent-scheduled-messages.md#detailed-behavior) previously narrowed the settings row by 162px in the desktop fixture. The button column now stays 32px wide while the form extends left. Chromium verified unchanged settings bounds at 390px and 1100px in both themes. All nine targeted tests and TypeScript checks passed. Scoped lint reported warnings only. No project build or deployment ran.

@@ -4,11 +4,11 @@ parent: "mew-agents"
 title: "Agent Scheduled Messages"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-18"
+updated: "2026-12-17"
 status_hash: "333669f522d259fe25acbfd4326c1e55deca98f9f89df6cb5443d61057d19e0a"
 files: ["src/components/AgentPanel.tsx", "src/components/agent-schedule-input.tsx", "src/hooks/use-scheduled-prompts.ts", "src/utils/agent-scheduled-cache.ts", "server/agentScheduledPrompts.ts"]
 commits: []
-description: "One-time agent messages scheduled through inline hours and minutes controls, with reduced-motion support, cancellation, and text and time edits. Covers document tags, linked replies, device list restoration, and queued execution in the original session."
+description: "One-time agent messages scheduled through floating hours and minutes controls that preserve the composer settings layout, with reduced-motion support, cancellation, and text and time edits. Covers document tags, linked replies, device list restoration, and queued execution in the original session."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -35,7 +35,7 @@ description: "One-time agent messages scheduled through inline hours and minutes
 
 ## Detailed behavior
 
-The clock button inside the input field is replaced in place by a compact floating hours/minutes form with Check and X buttons on the right. It starts at 5 hours and 0 minutes. Hours accept whole numbers from 0 to 999; minutes accept 0 to 59, with a positive total required. Check or Enter schedules the current input, including attachment references, relative to the confirmation time. X or Escape returns to the clock without changing the draft. There is no separate popup or date/time picker. Opening the form reveals it from the clock side over 240ms with a short leftward movement and fade. With reduced motion enabled, use a 100ms fade without movement or clipping. Fields are immediately interactive; closing cancels any remaining animation, and reopening plays a fresh entrance. Browsers without the Web Animations API show the form immediately.
+The clock button inside the input field is replaced in place by a compact floating hours/minutes form with Check and X buttons on the right. The form extends left from the fixed-width button column. Opening it keeps the quota, effort, and permission controls in place. It starts at 5 hours and 0 minutes. Hours accept whole numbers from 0 to 999; minutes accept 0 to 59, with a positive total required. Check or Enter schedules the current input, including attachment references, relative to the confirmation time. X or Escape returns to the clock without changing the draft. There is no separate popup or date/time picker. Opening the form reveals it from the clock side over 240ms with a short leftward movement and fade. With reduced motion enabled, use a 100ms fade without movement or clipping. Fields are immediately interactive; closing cancels any remaining animation, and reopening plays a fresh entrance. Browsers without the Web Animations API show the form immediately.
 
 While registration is pending, lock the fields and both actions to prevent duplicate requests. On failure, retain the entered duration and draft and show the error beside the form for retry. Only successful creation clears the input draft and attachment display. Existing session, CLI, upload, and queue-edit restrictions remain. Floating controls wrap within narrow panels; their measured height updates editor clearance without adding a separate footer.
 
