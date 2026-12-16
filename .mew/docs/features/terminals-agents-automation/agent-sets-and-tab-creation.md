@@ -8,7 +8,7 @@ updated: "2026-12-12"
 status_hash: "3e9a3293848b77d07af2e0bbeb65a930bb54c18ce2da6a1b7543c145fb06a0b9"
 files: ["src/components/AgentPanel.tsx", "src/components/AgentChoiceFields.tsx", "shared/agent-choice.ts", "server/agentCwd.ts"]
 commits: []
-description: "First-run and menu agent setup, installation-wide task defaults, per-task runtime/model/effort choices, and project tabs. Covers the manual new-tab runtime picker, exact-model restoration, tab ordering, tab-bar focus indication, keyboard-aware input focus, shortcuts and swipes, AI Commit, and file AI actions that prepare titled reference-only drafts without submitting them."
+description: "Includes the picker shown after closing the last agent tab. First-run and menu agent setup, installation-wide task defaults, per-task runtime/model/effort choices, and project tabs. Covers the manual new-tab runtime picker, exact-model restoration, tab ordering, tab-bar focus indication, keyboard-aware input focus, shortcuts and swipes, AI Commit, and file AI actions that prepare titled reference-only drafts without submitting them."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -31,6 +31,7 @@ description: "First-run and menu agent setup, installation-wide task defaults, p
 - Switching with `Ctrl/Cmd+1…9` or the previous/next tab shortcuts also moves keyboard focus to the selected tab. Pressing `Ctrl/Cmd+W` afterward closes the active tab in the same agent group. Closing uses the same last pointerdown/focusin target as new-tab creation and restoration, so selecting an empty agent area does not close an editor tab even if actual focus remains in the editor or moves to body. Do not close tabs for hidden, inert, or removed targets, or during a modal, IME composition, or repeated input.
 - When the agent or terminal tab bar itself has visible focus, draw its focus border above the panel handle and tabs without intercepting pointer input.
 - Pressing `Ctrl/Cmd+N`, `Ctrl/Cmd+T`, or `Alt+N` in an agent panel, including a new-file shortcut reassigned in settings, opens the runtime picker in that group, like that group's `+`. This also works in conversation input, the tab bar, detached panels, and CLI TUIs; in the editor and file explorer, it opens the existing new-file name input. Do not open a new tab during a modal, IME composition, or key repeat. Fullscreen conditions for browser-reserved keys follow the [Common Shortcut Contract](../../development/ui-editor-input.md#focus-based-tab-shortcuts).
+- Closing the last agent tab opens the new-tab runtime picker.
 - `Ctrl/Cmd+Shift+T` reopens tabs in the current root's agent panel, starting with the most recently closed. It preserves the name, runtime, working directory, model and effort, tab order, and ACP conversation ID, and continues a saved conversation through the existing restoration flow if one exists. A TUI opens a new process with the same settings. This also works in empty panels, detached panels, conversation input, and the tab bar.
 - Do not restore if there is no closed-tab history or during a modal, IME composition, or key repeat. Do not record entries when closing an active task is canceled in the confirmation dialog or when only the panel is hidden. Keep up to 50 entries in memory for the current screen, selecting recent entries separately from terminal history. Clear the history on refresh or root/account switching.
 - Manual tab creation through `+` or a new-tab shortcut shows the runtime picker in the same panel. Select an installed runtime to create the conversation. Returning to an existing tab before selection leaves the tab list unchanged. See [ADR 0245](../../decisions/0245-restore-new-agent-tab-runtime-picker.md).
@@ -110,3 +111,5 @@ description: "First-run and menu agent setup, installation-wide task defaults, p
 - 2026-12-13: Restored the runtime picker for manual tab creation. The isolated Chromium test passed at desktop and mobile widths in both themes. It verified that opening or leaving the picker creates no tab, while clicking a runtime or pressing its number key opens a conversation. Type, lint, and documentation checks passed. The running instance was not updated.
 
 <!-- mew:validation:end -->
+
+- 2026-12-16: Closing the last agent tab now shows the runtime picker. The agent new-tab browser test, TypeScript check, lint, and documentation checks passed locally. The running application was not rebuilt or restarted.

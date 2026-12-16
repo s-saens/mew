@@ -1932,9 +1932,11 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
       next.delete(id)
       return next
     })
+    const lastAgentTab = !isTerminalRuntime(closing.runtime) && !rest.some(tab => !isTerminalRuntime(tab.runtime))
+    if (lastAgentTab) showNewTabPicker(closingFocusGroup.current || 'agent')
     if (activeId === id) {
       setActiveId(nextActiveId)
-      if (!dock) setPickerOpen(false)
+      if (!dock && !lastAgentTab) setPickerOpen(false)
     }
   }
 
