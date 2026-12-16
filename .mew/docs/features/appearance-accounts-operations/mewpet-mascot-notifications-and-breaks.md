@@ -252,6 +252,8 @@ On 2026-10-26, the body color of the current installation's user skin `black-cap
 
 On 2026-10-26, the mouth and nose were removed from all frames of the current installation's `dopey-black-cat` (Dopey Black Cat), leaving only two eyes, and a thin white outline was added around the body, ears, feet, and tail. Its 16 motions, 74 frames, and action settings are retained, and previous image versions are preserved.
 
+On 2026-12-16, a minimalist black cat user skin `simple-black-cat` (`심플 검은고양이`) was created as a separate global file-based pack under `assets/mewpet-simple-black-cat/` and installed into `DATA_DIR/mewpet/skins/` without modifying the sole built-in `capybara` skin. It provides all 16 motions (7 basic actions at 8 frames / `1024×128`, 9 transitions at 2 frames / `256×128`, 74 frames total) with a unified dark silhouette, a thin crisp white outer rim for dark and light theme legibility, minimalist warm-cream eyes, shared grounded floor alignment, and `stride` metadata (`walk: 46`, `run: 88`).
+
 Place PNG or WebP images for the seven actions and the following `skin.json` in the folder. `id` is an ID of 1–80 characters that starts with an English letter or digit and accepts English letters, digits, underscores, and hyphens. The legacy `custom:<id>` format is also supported. `name` is 1–40 characters long, and `frames` is the actual frame count for each image. File paths must be relative to the skin folder.
 
 ```json
@@ -484,6 +486,7 @@ Questions and answers below recent notifications, agent connections, and automat
 <!-- mew:validation:start -->
 ## Verification
 
+- 2026-12-16: Created and installed the minimalist user skin `simple-black-cat` (`assets/mewpet-simple-black-cat/`) with 7 basic 8-frame strips (`1024×128`) and 9 transition 2-frame strips (`256×128`). All 15 tests in `assets/mewpet-simple-black-cat/verify-sprites.test.mjs`, `server/mewpet-skins.test.ts`, and `server/mewpet-motion.test.ts` passed, verifying PNG dimensions, pack byte limits, non-empty frames, clear cell borders, shared grounded baselines, distinct 2-frame transition pairs, and `MewpetSkinStore` persistence alongside existing skins. Type checking (`npx tsc -b`) and document checks (`npm run check:docs`) passed. No app build or server restart was performed.
 - 2026-12-15: Reduced the visual weight of both startup actions while retaining touch targets. All 15 isolated guide tests passed, including checks for action size, the fullscreen keycap and installation outcomes. Type checking and scoped lint passed. No build or deployment ran.
 - 2026-12-05: Redrew 8-frame quadruped `walk` cycles for `capybara`, `black-capybara`, and `dopey-black-cat`, normalized visible character volume (`sqrt(area)` within ±0.9%–1.5% of `idle`), centered horizontal mass, aligned grounded foot baselines across all 16 motions of all 3 active skins (plus built-in `public/mewcat/capybara/` and `assets/mewpet/capybara/source/`), and removed the hardcoded 83% runtime descent scale hack in `src/utils/mewcat-sprite-render.ts`. Verified via skin/sprite unit tests, UI tests, TypeScript check, lint, doc checks, and production build without restarting the Mew server.
 

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Simple Black Cat — Mewpet 16-Motion Preview</title>
+  <style>
+    :root { --bg: #111319; --card: #1a1d26; --fg: #e5e7eb; --muted: #94a3b8; --border: #2a2f3d; }
+    body.light { --bg: #f6f7fa; --card: #ffffff; --fg: #1e293b; --muted: #64748b; --border: #e2e8f0; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--fg); margin: 24px; }
+    header { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 20px; }
+    button { background: var(--card); color: var(--fg); border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .stage { width: 128px; height: 128px; display: flex; align-items: center; justify-content: center; position: relative; }
+    .stage::after { content: ''; position: absolute; left: 8px; right: 8px; top: 112px; height: 1px; background: var(--border); opacity: 0.7; }
+    .meta { font-size: 12px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <h2 style="margin:0">심플 검은고양이 (simple-black-cat)</h2>
+    <button id="toggle-theme">Toggle Dark / Light</button>
+    <button id="toggle-size">Scale: 128px</button>
+    <button id="toggle-flip">Flip: Right</button>
+  </header>
+  <div id="grid" class="grid"></div>
+  <script>
+    let scale = 128;
+    let flipped = false;
+    const cards = [];
+
+    document.getElementById('toggle-theme').onclick = () => document.body.classList.toggle('light');
+    document.getElementById('toggle-size').onclick = (e) => {
+      scale = scale === 128 ? 48 : 128;
+      e.target.textContent = `Scale: ${scale}px`;
+      for (const c of cards) { c.canvas.style.width = `${scale}px`; c.canvas.style.height = `${scale}px`; }
+    };
+    document.getElementById('toggle-flip').onclick = (e) => {
+      flipped = !flipped;
+      e.target.textContent = `Flip: ${flipped ? 'Left' : 'Right'}`;
+      for (const c of cards) { c.canvas.style.transform = flipped ? 'scaleX(-1)' : 'none'; }
+    };
+
+    fetch('./skin.json').then(r => r.json()).then(skin => {
+      const grid = document.getElementById('grid');
+      for (const [action, spec] of Object.entries(skin.sprites)) {
+        const card = document.createElement('div');
+        card.className = 'card';
+        const stage = document.createElement('div');
+        stage.className = 'stage';
+        const canvas = document.createElement('canvas');
+        canvas.width = 128;
+        canvas.height = 128;
+        stage.appendChild(canvas);
+        const title = document.createElement('strong');
+        title.textContent = action;
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        const duration = skin.motion.durations[action] || 600;
+        meta.textContent = `${spec.frames} frames · ${duration}ms`;
+        card.append(stage, title, meta);
+        grid.appendChild(card);
+
+        const img = new Image();
+        img.src = `./${spec.file}`;
+        cards.push({ canvas, ctx: canvas.getContext('2d'), img, frames: spec.frames, duration });
+      }
+
+      const tick = (now) => {
+        for (const c of cards) {
+          if (!c.img.complete || !c.img.naturalWidth) continue;
+          const idx = Math.floor((now % c.duration) / c.duration * c.frames) % c.frames;
+          c.ctx.clearRect(0, 0, 128, 128);
+          c.ctx.drawImage(c.img, idx * 128, 0, 128, 128, 0, 0, 128, 128);
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  </script>
+</body>
+</html>

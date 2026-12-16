@@ -1,0 +1,114 @@
+{
+  "id": "simple-black-cat",
+  "name": "심플 검은고양이",
+  "order": 12,
+  "motion": {
+    "durations": {
+      "idle": 1200,
+      "walk": 680,
+      "run": 360,
+      "jump": 560,
+      "fall": 560,
+      "love": 840,
+      "struggle": 600,
+      "idle-walk": 220,
+      "walk-idle": 220,
+      "idle-run": 200,
+      "run-idle": 240,
+      "walk-run": 180,
+      "run-walk": 200,
+      "takeoff": 220,
+      "apex": 180,
+      "landing": 220
+    },
+    "enabled": {
+      "idle": true,
+      "walk": true,
+      "run": true,
+      "jump": true,
+      "fall": true,
+      "love": true,
+      "struggle": true,
+      "idle-walk": true,
+      "walk-idle": true,
+      "idle-run": true,
+      "run-idle": true,
+      "walk-run": true,
+      "run-walk": true,
+      "takeoff": true,
+      "apex": true,
+      "landing": true
+    },
+    "movementSpeed": 1,
+    "stride": {
+      "walk": 46,
+      "run": 88
+    }
+  },
+  "sprites": {
+    "idle": {
+      "file": "strips/idle.png",
+      "frames": 8
+    },
+    "walk": {
+      "file": "strips/walk.png",
+      "frames": 8
+    },
+    "run": {
+      "file": "strips/run.png",
+      "frames": 8
+    },
+    "jump": {
+      "file": "strips/jump.png",
+      "frames": 8
+    },
+    "fall": {
+      "file": "strips/fall.png",
+      "frames": 8
+    },
+    "love": {
+      "file": "strips/love.png",
+      "frames": 8
+    },
+    "struggle": {
+      "file": "strips/struggle.png",
+      "frames": 8
+    },
+    "idle-walk": {
+      "file": "strips/idle-walk.png",
+      "frames": 2
+    },
+    "walk-idle": {
+      "file": "strips/walk-idle.png",
+      "frames": 2
+    },
+    "idle-run": {
+      "file": "strips/idle-run.png",
+      "frames": 2
+    },
+    "run-idle": {
+      "file": "strips/run-idle.png",
+      "frames": 2
+    },
+    "walk-run": {
+      "file": "strips/walk-run.png",
+      "frames": 2
+    },
+    "run-walk": {
+      "file": "strips/run-walk.png",
+      "frames": 2
+    },
+    "takeoff": {
+      "file": "strips/takeoff.png",
+      "frames": 2
+    },
+    "apex": {
+      "file": "strips/apex.png",
+      "frames": 2
+    },
+    "landing": {
+      "file": "strips/landing.png",
+      "frames": 2
+    }
+  }
+}
