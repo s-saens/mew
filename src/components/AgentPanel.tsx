@@ -78,7 +78,7 @@ import {
   type ReactNode,
 } from 'react'
 import { flushSync } from 'react-dom'
-import { NavArrowUp, RefreshDouble, Send as SendIcon, Undo, Xmark } from 'iconoir-react'
+import { NavArrowUp, RefreshDouble, Send as SendIcon, Undo } from 'iconoir-react'
 import { AgentWorkProgress, AgentWorkDetails } from './agent-work-details.tsx'
 import { AgentCommandBubble, AgentCommandPopup } from './agent-command-bubble'
 import { AgentLoadingBubbles, AgentReplyPending } from './agent-loading-bubbles'
@@ -3742,21 +3742,6 @@ function AgentSessionView({
     if (composerCliMode || composerAttaching) return
     setDrawingContext({ projectRoot: fileWorkspace, target: editingQueued ? 'queue' : 'composer', queueVersion: queuedEditVersionRef.current })
   }
-  const clearComposer = () => {
-    if (composerAttaching || cli.submitting) return
-    if (editingQueued) {
-      setEditingQueued(current => current ? { ...current, text: '', attachments: [] } : current)
-    } else {
-      historyIndexRef.current = null
-      historyDraftRef.current = ''
-      setDraft('')
-      setAttachments([])
-    }
-    setPreviewAttachment(null)
-    setScheduleOpen(false)
-    setRescheduling(null)
-    requestAnimationFrame(() => agentInputRef.current?.focus())
-  }
   const cliModeDisabled = !!editingQueued || !allowTerminal || attaching || draftAttachments.length > 0 || cli.submitting
   const toggleCliMode = () => {
     if (cliModeDisabled) return
@@ -4418,6 +4403,14 @@ function AgentSessionView({
         </div>}
         </div>
         <div inert={!connected} className="flex items-center gap-1">
+          <HoverTipLayer className="flex items-center">
+            {!historyPreview && contextUsed != null && (
+              <span className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-ink-secondary"
+                data-tip={`${uiText("컨텍스트")} ${nf.format(contextUsed)} / ${contextSize ? nf.format(contextSize) : '—'}`}>
+                {tf.format(contextUsed)} / {contextSize ? tf.format(contextSize) : '—'}
+              </span>
+            )}
+          </HoverTipLayer>
           <button
             type="button"
             onClick={() => send({ type: 'clear_session' })}
@@ -4940,22 +4933,6 @@ function AgentSessionView({
             inputRef={agentInputRef}
             onHistoryNavigate={editingQueued ? undefined : navigateAgentHistory}
           />
-          <HoverTipLayer className="z-10 mt-1 mr-1 flex shrink-0 items-center gap-1 self-start">
-            {!historyPreview && contextUsed != null && (
-              <span className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-ink-secondary"
-                data-tip={`${uiText("컨텍스트")} ${nf.format(contextUsed)} / ${contextSize ? nf.format(contextSize) : '—'}`}>
-                {tf.format(contextUsed)} / {contextSize ? tf.format(contextSize) : '—'}
-              </span>
-            )}
-            <div data-tip={uiText('지우기')} className="flex">
-            <button type="button" aria-label={uiText('지우기')}
-              disabled={!composerDraft || composerAttaching || cli.submitting}
-              onClick={clearComposer}
-              className="flex h-7 w-7 items-center justify-center rounded text-ink-muted hover:bg-surface-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40">
-              <Xmark width={17} height={17} aria-hidden="true" />
-            </button>
-            </div>
-          </HoverTipLayer>
           </div>
           <div ref={composerActionsRef} data-agent-composer-actions className="pointer-events-none absolute inset-x-1 bottom-1 z-10 flex flex-wrap items-end justify-end gap-1">
           <div className="pointer-events-auto flex min-h-8 min-w-0 flex-1 basis-36 items-center gap-1">

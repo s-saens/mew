@@ -94,7 +94,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
         assert.equal(await page.getByRole('meter').count(), 1)
         const composer = page.locator('[data-agent-composer]')
         await page.evaluate("window.socket.emit({type:'update',update:{sessionUpdate:'usage_update',used:15600,size:1000000}})")
-        const context = composer.locator('[data-tip="컨텍스트 15,600 / 1,000,000"]')
+        const context = page.locator('[data-tip="컨텍스트 15,600 / 1,000,000"]')
         await context.waitFor()
         for (const panelWidth of ['', '330px', '280px']) {
           await composer.evaluate((el, size) => { el.style.width = size }, panelWidth)
@@ -103,10 +103,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
           const effortBox = (await effort.boundingBox())!
           const contextBox = (await context.boundingBox())!
           assert.equal(await context.innerText(), '15.6K / 1M')
-          const clearBox = (await composer.getByRole('button', { name: '지우기', exact: true }).boundingBox())!
-          const editorBox = (await composer.locator('.cm-scroller').boundingBox())!
-          assert.ok(editorBox.x + editorBox.width <= contextBox.x)
-          assert.ok(Math.abs(clearBox.x - contextBox.x - contextBox.width - 4) < 1)
+          const clearBox = (await page.getByRole('button', { name: '대화 비우기', exact: true }).boundingBox())!
+          assert.ok(contextBox.x + contextBox.width <= clearBox.x)
           assert.equal(contextBox.y + contextBox.height / 2, clearBox.y + clearBox.height / 2)
           assert.equal((await permission.boundingBox())!.y, modelBox.y)
           assert.ok(Math.abs(quotaBox.x - modelBox.x - modelBox.width - 4) < 1)
@@ -124,7 +122,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
         }
         await composer.evaluate(el => el.style.removeProperty('width'))
         await page.evaluate("window.socket.emit({type:'update',update:{sessionUpdate:'usage_update',used:0,size:128000}})")
-        const zero = composer.locator('[data-tip="컨텍스트 0 / 128,000"]')
+        const zero = page.locator('[data-tip="컨텍스트 0 / 128,000"]')
         assert.equal(await zero.innerText(), '0 / 128K')
       }
       if (initial === 'defaults') {

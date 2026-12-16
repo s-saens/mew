@@ -235,13 +235,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
           assert.ok(Math.abs(box.x + box.width / 2 - (inputBox.x + inputBox.width - 4 - 16)) < 6 || box.width >= 32, `${label} sits in the right column`)
           previousBottom = box.y + box.height
         }
-        const clearBox = await input.getByRole('button', { name: '지우기', exact: true }).boundingBox()
-        assert.ok(clearBox && Math.abs(clearBox.x + clearBox.width - (inputBox.x + inputBox.width - 4)) < 0.5
-          && clearBox.y < actionBox.y && clearBox.y - editorBox.y <= 8, 'clear sits at the top-right inside the input')
+
       }
       const assertComposerTooltips = async (submitLabel = '전송', hasSchedule = true) => {
         const labels = [
-          ['지우기', '지우기'],
           ['추가', '추가'],
           ...(hasSchedule ? [['예약 메시지', '예약 메시지']] : []),
           [submitLabel, submitLabel === '저장' ? '저장' : `${submitLabel} (Ctrl+Enter)`],
@@ -265,22 +262,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         await page.mouse.move(1, 300)
         await page.getByRole('tooltip').waitFor({ state: 'detached' })
       }
-      const clear = composer.getByRole('button', { name: '지우기', exact: true })
-      assert.equal(await clear.isDisabled(), true, 'clear is disabled for an empty input')
-      await draft.fill('Discard this draft [[test:README.md]]')
-      await draft.locator('[data-document-token]').waitFor()
-      await clear.click()
-      assert.equal(await composerValue(draft), '')
-      assert.equal(await draft.locator('[data-document-token]').count(), 0)
-      assert.equal(await draft.evaluate(el => el === el.ownerDocument.activeElement), true, 'clear returns focus to the input')
-      assert.equal(await clear.isDisabled(), true)
-      assert.equal(await page.evaluate("window.agentMessages.some(message => ['prompt', 'edit_queued', 'clear'].includes(message.type))"), false, 'clearing is local to the input')
-      await draft.press('Control+Alt+M')
-      await draft.fill('echo discard')
-      await clear.click()
-      assert.equal(await composerValue(draft), '')
-      assert.equal(await cliInput.getAttribute('data-cli-mode'), 'true', 'clear preserves CLI mode')
-      await draft.press('Control+Alt+M')
+      assert.equal(await composer.getByRole('button', { name: '지우기', exact: true }).count(), 0)
       await assertComposerActionsContained()
       await assertComposerTooltips()
       // Expanding Schedule stays inside the editor, including in narrow panels.
@@ -414,9 +396,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       })
       assert.deepEqual(inlineOrder, ['파일 ', 'clipboard-1.png', 'clipboard-2.png', '드롭 초안'], 'files are inserted in order at the focused caret')
       assert.equal(uploads, 2, 'each dropped file uploads once')
-      await clear.click()
-      assert.equal(await composerValue(draft), '')
-      assert.equal(await page.getByRole('button', { name: 'png 첨부 제거', exact: true }).count(), 0, 'clear removes all attachment tags')
+      await page.getByRole('button', { name: 'png 첨부 제거', exact: true }).first().click()
+      await page.getByRole('button', { name: 'png 첨부 제거', exact: true }).first().click()
+      await draft.fill('')
       await draft.press('Control+Alt+M')
       assert.equal(await cliInput.getAttribute('data-cli-mode'), 'true', 'cleared attachments no longer prevent CLI mode')
       await draft.press('Control+Alt+M')
@@ -626,11 +608,6 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.match(await page.getByRole('dialog').locator('img').getAttribute('src') ?? '', /clipboard-1.png/)
       await page.keyboard.press('Escape')
       assert.equal(await queuedInput.count(), 1, 'closing preview does not cancel the edit')
-      await clear.click()
-      assert.equal(await composerValue(queuedInput), '', 'clear empties the active queue edit')
-      assert.equal(await queuedInput.locator('[data-attachment-token]').count(), 0, 'queue attachment tags are cleared together')
-      assert.equal(await page.getByRole('button', { name: '저장', exact: true }).isDisabled(), true)
-      assert.equal(await page.evaluate("window.agentMessages.some(message => message.type === 'edit_queued' || message.type === 'remove_queued')"), false, 'clear does not submit or delete the queued message')
       await queuedInput.fill('취소할 수정')
       await page.getByRole('button', { name: '취소', exact: true }).click()
       assert.equal(await composerValue(draft), '보존할 새 메시지', 'cancel restores the unsent composer draft')
@@ -643,7 +620,6 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.getByRole('menuitem', { name: '파일 첨부', exact: true }).click()
       await (await picker).setFiles({ name: 'added.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71]) })
       await page.getByRole('progressbar', { name: '첨부 중…' }).first().waitFor()
-      assert.equal(await clear.isDisabled(), true, 'clear is disabled during an attachment upload')
       assert.equal(await page.getByRole('button', { name: '저장', exact: true }).isDisabled(), true)
       await queuedInput.press('Control+Enter')
       assert.equal(await page.evaluate("window.agentMessages.some(message => message.type === 'edit_queued')"), false)
@@ -741,7 +717,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         for (const key of Object.keys(histories)) histories[key].unshift('이전 입력\n마지막 줄')
         localStorage.setItem('mew:agent-input-histories', JSON.stringify(histories))
       })
-      await clear.click()
+      await draft.fill('')
       assert.equal(await composerValue(draft), '')
       await draft.fill('첫 줄\n둘째 줄')
       await draft.press('Home')

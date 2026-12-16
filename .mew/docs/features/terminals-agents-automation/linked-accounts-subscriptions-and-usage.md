@@ -8,7 +8,7 @@ updated: "2026-12-16"
 status_hash: "1e4c050b97fab4559073b246c0c69f70ffdffecde6ba5a18e4cd996fd21bd2e0"
 files: ["src/components/AgentAccountCard.tsx", "src/components/AgentQuotaBattery.tsx", "shared/agent-quota.ts", "server/agentAccount.ts", "server/agentUsage.ts"]
 commits: []
-description: "A feature contract covering the display of agent-connected accounts, plans, limits, session tokens, and API-equivalent costs. Describes context token counts beside Clear and the quota battery in the composer, opt-in Antigravity CLI quota, content-hugging popups by period, differentiation between expired authentication and exhausted limits, and differences from subscription charges."
+description: "A feature contract covering the display of agent-connected accounts, plans, limits, session tokens, and API-equivalent costs. Describes context token counts in the session toolbar and the quota battery in the composer, opt-in Antigravity CLI quota, content-hugging popups by period, differentiation between expired authentication and exhausted limits, and differences from subscription charges."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -47,7 +47,7 @@ description: "A feature contract covering the display of agent-connected account
 
 - Convert the battery into a keyboard-operable button and provide a popup for all limits, screen-boundary adjustment, and closing by outside press, Esc, or Back.
 
-- Show the current session’s context usage immediately to the left of Clear in the same container, independently of quota availability. Use the latest valid ACP `usage_update` token counts (`used / size`), formatted as `15.6K / 1M`. Show both values at every width. Keep both exact counts in the tooltip. If only the session context count is available, show `—` for capacity. Hide the count in history previews and when usage is unavailable.
+- Show the current session’s context usage in the session toolbar immediately to the left of the clear-conversation button, independently of quota availability. Use the latest valid ACP `usage_update` token counts (`used / size`), formatted as `15.6K / 1M`. Show both values at every width. Keep both exact counts in the tooltip. If only the session context count is available, show `—` for capacity. Hide the count in history previews and when usage is unavailable.
 - The all-limits popup hugs its content width (`w-max` clamped to the viewport margin) and aligns the period/group name, variable-width gauge (with a readable minimum width), and remaining percentage on one line in a 3-column grid. Full period and model/group names stay visible on one line while they fit the viewport, truncating with an ellipsis (keeping the full name in the tooltip) only when exceeding the available viewport width, with reset times below.
 
 <!-- mew:implementation:end -->
