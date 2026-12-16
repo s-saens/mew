@@ -1737,12 +1737,13 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
 
   // 프로젝트 검색 결과 클릭 — 파일을 열고, 위치 점프 정보를 대기시킨다 (내용 로드 후 아래 effect가 처리)
   const openSearchResult = useCallback(
-    (path: string, match: SearchMatch, query: string, _opts?: unknown, resultProject?: string) => {
+    (path: string, match: SearchMatch, query: string, _opts?: unknown, resultProject?: string, forceNewTab = false) => {
       path = editorTabPath(resultProject ?? project, path, project)
       setPendingReveal({ path, line: match.line, query })
       // 큰 파일은 검색 결과 줄 주변을 먼저 읽는다. Markdown은 줄 구조가 화면 구조와 달라 기존 Hotview
       // 검색 경로를 유지하며, plain만 preview가 안전하다.
-      openFile(path, path.endsWith('.md') ? { preview: true } : { preview: true, viewMode: 'plain', anchorLine: match.line })
+      const options = { preview: !forceNewTab, forceNewTab }
+      openFile(path, path.endsWith('.md') ? options : { ...options, viewMode: 'plain', anchorLine: match.line })
       showMobileEditor()
     },
     [openFile, project, showMobileEditor],

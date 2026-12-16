@@ -169,7 +169,8 @@ Selected files, folders, documents, and subprojects in the file explorer are dis
 
 Click a file or document once to select it, then double-click it or press Enter to open it. Space selects the focused row. In Files view, a plain click on a folder name or row space only selects it. Double-click the row, click its folder/project icon, or press Enter to expand or collapse it; modifier clicks only change selection. Documents uses the separate arrow for expansion. On touch screens, tap to select and double-tap to open.
 
-- Ctrl/Cmd+click adds or removes an item from the selection.
+- Hold Ctrl/Cmd over a file or document to see a hand cursor. Click to open it in a new tab without changing the selection.
+- Alt/Option+click adds or removes an item from the selection. Ctrl/Cmd+click also toggles selection on ordinary folders in Files.
 - Shift+click selects a range from the selection anchor through the clicked row. Ctrl/Cmd+Shift+click adds that range. Ranges follow the visible hierarchy, including expanded children and offscreen rows.
 - Ctrl/Cmd+A while the tree has focus selects every item in the visible hierarchy. Escape or clicking empty tree space clears selection.
 

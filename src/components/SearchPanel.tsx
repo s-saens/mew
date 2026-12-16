@@ -19,7 +19,7 @@ export function SearchPanel({ focusSignal, readOnly, project, scope, scopes, mod
   scopes: SearchScopeOption[]
   mode: 'files' | 'content'
   onModeChange: (mode: 'files' | 'content') => void
-  onOpenResult: (path: string, match: SearchMatch, query: string, opts: SearchOptions, project?: string) => void
+  onOpenResult: (path: string, match: SearchMatch, query: string, opts: SearchOptions, project?: string, forceNewTab?: boolean) => void
   onReplaced: () => void
   registerSearchCancel?: (cancel: (() => boolean) | null) => void
   refreshSignal?: number
@@ -137,7 +137,7 @@ export function SearchPanel({ focusSignal, readOnly, project, scope, scopes, mod
   }
   const search: ExplorerSearch | undefined = query ? {
     query, paths, matches, onClear: () => setQuery(''),
-    onOpenMatch: (path, match) => onOpenResult(path, match, query, opts, results.find(file => file.path === path)?.project?.id ?? project),
+    onOpenMatch: (path, match, forceNewTab) => onOpenResult(path, match, query, opts, results.find(file => file.path === path)?.project?.id ?? project, forceNewTab),
     onReplaceFile: mode === 'content' && showReplace && !readOnly && !busy ? path => { const file = results.find(file => file.path === path); if (file) void replaceFiles([file], false) } : undefined,
   } : undefined
   const optionClass = (pressed: boolean) => `flex h-6 w-6 shrink-0 items-center justify-center rounded text-xs focus-visible:outline-2 focus-visible:outline-accent ${pressed ? 'bg-accent text-ink-on-accent' : 'text-ink-muted hover:bg-surface-hover'}`

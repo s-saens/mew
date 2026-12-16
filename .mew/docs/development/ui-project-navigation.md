@@ -1,8 +1,8 @@
 ---
 title: "UI project navigation and file browsing"
-description: "Shared Projects panel, mobile safe-area placement and full-width current-project highlight, desktop title alignment, project name and path truncation, square project choices and the Git toggle for new projects, and owner-only external registration removal and managed permanent deletion, separate from shortcut removal. Defines navigation behavior, recovery, catalog import, root/worktree switching, validation, and favorites."
+description: "Shared Projects panel, mobile safe-area placement and full-width current-project highlight, desktop title alignment, project name and path truncation, square project choices and the Git toggle for new projects, and owner-only external registration removal and managed permanent deletion, separate from shortcut removal. Defines document tab shortcuts, navigation behavior, recovery, catalog import, root/worktree switching, validation, and favorites."
 created: "2026-11-03"
-updated: "2026-12-02"
+updated: "2026-12-16"
 상위파일: "ui-contracts.md"
 ---
 
@@ -33,7 +33,7 @@ Verification: `server/sidebar-touch-ui.test.ts` uses actual touch events in isol
 
 `useSidebarCreate` remembers the last selected directory and tree scope in the file explorer separately from the editor's active document. A folder uses its own path; a file uses its parent path. It distinguishes the root from Documents and clears the selection and pending requests when the working root changes. Subprojects also select their own paths as creation targets, like regular folders. Only the adjacent arrow switches projects. The top `SidebarCreateButtons` sends file and folder creation requests to only the selected scope and is hidden from guests.
 
-Documents follows the [parent and child document contract](document-pages.md). Selecting a representative file uses its parent document as the creation target; selecting a standalone Markdown document uses it as the target for creating its first child. The document view has a single top button, **New Document**, and the row's **+** uses the same name-entry flow. Clicking a name selects it; double-click or Enter opens its body in the current tab. Ctrl/Cmd+click toggles selection, and Ctrl/Cmd+Enter opens a separate tab, following the [explorer selection contract](../features/projects-files-search/file-folder-exploration-and-operations.md#selection-opening-and-context-menus). The arrow only changes the child list, and the representative file is hidden from that list.
+Documents follows the [parent and child document contract](document-pages.md). Selecting a representative file uses its parent document as the creation target; selecting a standalone Markdown document uses it as the target for creating its first child. The document view has a single top button, **New Document**, and the row's **+** uses the same name-entry flow. Clicking a name selects it; double-click or Enter opens its body in the current tab. Alt/Option+click toggles selection. Ctrl/Cmd+click or Ctrl/Cmd+Enter opens a separate tab, following the [explorer selection contract](../features/projects-files-search/file-folder-exploration-and-operations.md#selection-opening-and-context-menus). The arrow only changes the child list, and the representative file is hidden from that list.
 
 Creation shares the existing inline name entry, validation, and API in `FileTree.startCreate`. Clicking a button alone does not save a file with an arbitrary name. Collapsed Documents is expanded first, and received requests are consumed once and removed so that the input does not reappear when expanded again. File and folder creation in subprojects also shows inline input at the selected path in the current tree. Documents creation retains the Documents API scope.
 

@@ -106,21 +106,39 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
       assert.deepEqual(await page.evaluate('window.opened'), [[file, { preview: false }]], 'double click opens exactly once')
       await reset()
     }
+    for (const key of ['Control', 'Meta'] as const) {
+      const cursor = (path: string) => row(path).evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).cursor)
+      await row('first.md').hover()
+      assert.equal(await cursor('first.md'), 'default')
+      await page.keyboard.down(key)
+      assert.equal(await cursor('first.md'), 'pointer')
+      assert.equal(await cursor('MOC.md'), 'pointer')
+      assert.notEqual(await cursor('folder'), 'pointer')
+      await page.keyboard.down('Shift')
+      assert.equal(await cursor('first.md'), 'default')
+      await page.keyboard.up('Shift')
+      await row('first.md').dblclick()
+      await page.keyboard.up(key)
+      assert.equal(await cursor('first.md'), 'default')
+      await assertSelected([])
+      assert.deepEqual(await page.evaluate('window.opened'), [['first.md', { preview: false, forceNewTab: true }]])
+      await reset()
+    }
     await row('first.md').click()
     await row('last.md').click({ modifiers: ['Shift'] })
     const order = await visible()
     await assertSelected(order.slice(order.indexOf('first.md'), order.indexOf('last.md') + 1) as string[])
-    await row('first.md').click({ modifiers: ['Control'] })
-    assert.equal(await row('first.md').getAttribute('data-selected'), null, 'Ctrl toggles a selected row off')
-    await row('first.md').click({ modifiers: ['Meta'] })
-    assert.equal(await row('first.md').getAttribute('data-selected'), 'true', 'Cmd toggles the row back on')
+    await row('first.md').click({ modifiers: ['Alt'] })
+    assert.equal(await row('first.md').getAttribute('data-selected'), null, 'Alt toggles a selected row off')
+    await row('first.md').click({ modifiers: ['Alt'] })
+    assert.equal(await row('first.md').getAttribute('data-selected'), 'true', 'Alt toggles the row back on')
     await row('locked.md').click({ modifiers: ['Control', 'Shift'] })
     await assertSelected(order.slice(order.indexOf('first.md'), order.indexOf('locked.md') + 1) as string[])
     assert.deepEqual(await page.evaluate('window.opened'), [])
-    await row('first.md').dblclick({ modifiers: ['Control'] })
-    assert.deepEqual(await page.evaluate('window.opened'), [], 'modified double click remains selection only')
+    await row('first.md').dblclick({ modifiers: ['Alt'] })
+    assert.deepEqual(await page.evaluate('window.opened'), [], 'Alt double click remains selection only')
     await row('first.md').click()
-    await row('locked.md').click({ modifiers: ['Control'] })
+    await row('locked.md').click({ modifiers: ['Alt'] })
     await row('folder').click({ modifiers: ['Control', 'Shift'] })
     await assertSelected(order.slice(order.indexOf('first.md'), order.indexOf('locked.md') + 1) as string[])
     assert.equal(await row('first.md').getAttribute('data-selected'), 'true', 'Ctrl+Shift preserves selections outside the new range')
@@ -193,9 +211,12 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
 
     await row('first.md').click()
     for (const modifier of ['Control', 'Meta'] as const) {
-      await row('last.md').dblclick({ modifiers: [modifier] })
-      await assertSelected(['first.md'])
+      await row('first.md').press(modifier + '+Enter')
+      assert.deepEqual((await page.evaluate('window.opened') as unknown[]).at(-1), ['first.md', { preview: false, forceNewTab: true }])
     }
+    await row('last.md').click({ modifiers: ['Alt'] })
+    await row('last.md').click({ modifiers: ['Alt'] })
+    await assertSelected(['first.md'])
     const duplicated = page.waitForResponse(response => new URL(response.url()).pathname === '/api/copy')
     await page.keyboard.press('Control+d')
     await duplicated
@@ -203,7 +224,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
 
     await row('first.md').click()
     await row('folder').click({ modifiers: ['Control'] })
-    await row('folder/child.md').click({ modifiers: ['Control'] })
+    await row('folder/child.md').click({ modifiers: ['Alt'] })
     await page.keyboard.press('Control+c')
     await row('target').click()
     const copied = Promise.all(['first.md', 'folder'].map(file => page.waitForResponse(response => new URL(response.url()).pathname === '/api/copy-into' && response.request().postDataJSON()?.srcPath === file)))
@@ -215,14 +236,14 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
     ], 'bulk paste copies each selected top-level item once')
     await row('first.md').click()
     await row('folder').click({ modifiers: ['Control'] })
-    await row('folder/child.md').click({ modifiers: ['Control'] })
+    await row('folder/child.md').click({ modifiers: ['Alt'] })
     await page.keyboard.press('Delete')
     await page.getByRole('dialog').waitFor()
     await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click()
     await page.getByRole('dialog').waitFor({ state: 'detached' })
     assert.deepEqual(writes.filter(write => write.endpoint === '/api/file').map(write => write.payload.path), ['first.md', 'folder'], 'bulk delete suppresses selected descendants')
     await row('first.md').click()
-    await row('locked.md').click({ modifiers: ['Control'] })
+    await row('locked.md').click({ modifiers: ['Alt'] })
     await page.keyboard.press('Delete')
     assert.equal(await page.getByRole('dialog').count(), 0, 'keyboard cannot mutate a read-only member of the selection')
     await row('first.md').click({ button: 'right' })
@@ -234,7 +255,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
 
     await reset()
     await row('first.md').click()
-    await row('last.md').click({ modifiers: ['Control'] })
+    await row('last.md').click({ modifiers: ['Alt'] })
     await page.keyboard.press('Control+x')
     await row('target').click()
     failRenames.add('last.md')
@@ -262,7 +283,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
 
     await reset()
     await row('first.md').click()
-    await row('last.md').click({ modifiers: ['Control'] })
+    await row('last.md').click({ modifiers: ['Alt'] })
     await page.keyboard.press('Control+x')
     await row('target').click()
     let releaseRename!: () => void
@@ -288,7 +309,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
     await reset()
     await row('first.md').click()
     await row('folder').click({ modifiers: ['Control'] })
-    await row('folder/child.md').click({ modifiers: ['Control'] })
+    await row('folder/child.md').click({ modifiers: ['Alt'] })
     const beforeDrag = writes.length
     const dragged = Promise.all(['first.md', 'folder'].map(file => page.waitForResponse(response => new URL(response.url()).pathname === '/api/rename' && response.request().postDataJSON()?.oldPath === file)))
     await row('first.md').dragTo(row('target'))
@@ -299,7 +320,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
     ], 'dragging a selected row moves the selected top-level group once')
     await reset()
     await row('first.md').click()
-    await row('locked.md').click({ modifiers: ['Control'] })
+    await row('locked.md').click({ modifiers: ['Alt'] })
     const beforeLockedDrag = writes.length
     await row('first.md').dragTo(row('target'))
     await page.waitForTimeout(80)
@@ -337,7 +358,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
     for (const grouped of [false, true]) {
       if (grouped) {
         await row('first.md').click()
-        await row('last.md').click({ modifiers: ['Control'] })
+        await row('last.md').click({ modifiers: ['Alt'] })
       }
       const beforeSelfDrop = writes.length
       const data = await page.evaluateHandle('new DataTransfer()')
@@ -379,8 +400,8 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
       assert.deepEqual(writes.filter(write => write.endpoint === '/api/upload-into').map(write => write.payload), [{ destDir: '', project: '.workspace', file: 'external.txt' }], 'external files dropped on a Documents page retain root upload handling')
     } finally { await externalFiles.dispose() }
     await row('folder').click()
-    await row('first.md').click({ modifiers: ['Control'] })
-    await row('first.md').click({ modifiers: ['Control'] })
+    await row('first.md').click({ modifiers: ['Alt'] })
+    await row('first.md').click({ modifiers: ['Alt'] })
     const copiedPage = page.waitForResponse(response => new URL(response.url()).pathname === '/api/docs/pages/copy')
     await page.keyboard.press('Control+d')
     await copiedPage
@@ -394,11 +415,14 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
     assert.equal((await page.evaluate('window.matches') as unknown[]).length, 1)
     assert.deepEqual(await page.evaluate('window.opened'), [])
 
+    await row('first.md').click({ modifiers: ['Meta'] })
+    assert.equal(await page.evaluate('window.matches[1][2]'), true, 'search keeps the match and requests a new tab')
+
     for (const theme of ['dark', 'light']) {
       await reset()
       await page.locator('html').evaluate((el, value) => { el.classList.toggle('dark', value === 'dark') }, theme)
       await row('first.md').click()
-      await row('last.md').click({ modifiers: ['Control'] })
+      await row('last.md').click({ modifiers: ['Alt'] })
       await assertSelected(['first.md', 'last.md'])
       const colors = await row('first.md').evaluate(el => { const view = el.ownerDocument.defaultView!; return { selected: view.getComputedStyle(el).backgroundColor, surface: view.getComputedStyle(el.closest('[data-tree-key]')!).backgroundColor } })
       assert.notEqual(colors.selected, 'rgba(0, 0, 0, 0)')

@@ -144,6 +144,14 @@ function MapIcon({ size = 13 }: { size?: number }) {
 
 // MOC 한 줄 — 파일명(MOC.md/_MOC.md) 대신 지도 아이콘 + "Map Of Contents"로, 그 폴더의 첫 항목에 고정한다.
 // 어느 깊이에서든 같은 모양이라 "이 폴더의 입구"라는 뜻이 한눈에 읽힌다.
+function opensNewTab(event: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) {
+  return (event.ctrlKey || event.metaKey) && !event.shiftKey
+}
+
+function clickSelection(event: React.MouseEvent) {
+  return event.altKey ? { ctrlKey: true, shiftKey: event.shiftKey } : event
+}
+
 function MocItem({
   path,
   depth,
@@ -179,6 +187,7 @@ function MocItem({
     <button
       type="button"
       data-path={path}
+      data-tab-target
       data-selected={selected || undefined}
       aria-pressed={selected}
       aria-current={active ? 'page' : undefined}
@@ -187,8 +196,12 @@ function MocItem({
       ref={setTouchElement}
       onPointerDown={touch.onPointerDown}
       onContextMenu={event => { if (!onMenu) return; event.preventDefault(); event.stopPropagation(); if (!touch.isTouchInput()) onMenu(event.clientX, event.clientY) }}
-      onClick={event => { if (!touch.consumeClick() && (event.detail < 2 || event.shiftKey || event.ctrlKey || event.metaKey)) onPick(event) }}
-      onDoubleClick={event => { if (!event.shiftKey && !event.ctrlKey && !event.metaKey && !touch.consumeClick()) onSelect(path, { preview: false, ...(documentPages ? { replaceActive: true } : {}) }) }}
+      onClick={event => {
+        if (touch.consumeClick() || event.detail > 1) return
+        if (opensNewTab(event)) onSelect(path, { preview: false, forceNewTab: true })
+        else onPick(event)
+      }}
+      onDoubleClick={event => { if (!event.altKey && !event.shiftKey && !event.ctrlKey && !event.metaKey && !touch.consumeClick()) onSelect(path, { preview: false, ...(documentPages ? { replaceActive: true } : {}) }) }}
       title={path}
       className={`mb-0.5 flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-sm select-none focus-visible:outline-2 focus-visible:outline-accent ${
         selected ? 'bg-accent/20 hover:bg-accent/25 font-medium text-ink' : `hover:bg-surface-raised ${active ? 'bg-surface-raised font-medium text-ink' : opened ? 'bg-surface-raised/50 text-ink-secondary' : 'text-ink-secondary'}`
@@ -326,18 +339,29 @@ function Node({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: NodeCt
     onDragCancel: ctx.endDrag,
   })
 
+  const isPage = ctx.documentPages && !node.project && (node.type === 'dir' || /\.md$/i.test(node.name))
+
+  function openItem(newTab: boolean) {
+    const options = newTab ? { preview: false, forceNewTab: true } : { preview: false }
+    if (isPage) ctx.openPage(node, newTab ? options : { ...options, replaceActive: true })
+    else ctx.onSelect(node.path, options)
+  }
+
   function handleClick(event: React.MouseEvent) {
-    if (touch.consumeClick() || event.detail > 1 && !event.shiftKey && !event.ctrlKey && !event.metaKey) return
-    ctx.selectNode(node.path, node.type, event)
-    if (node.type === 'dir' && !ctx.documentPages && (event.target as Element).closest('[data-folder-toggle]') && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+    if (touch.consumeClick() || event.detail > 1) return
+    if ((isPage || node.type === 'file') && opensNewTab(event)) {
+      openItem(true)
+      return
+    }
+    ctx.selectNode(node.path, node.type, clickSelection(event))
+    if (node.type === 'dir' && !ctx.documentPages && (event.target as Element).closest('[data-folder-toggle]') && !event.altKey && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
       ctx.toggleDir(node.path)
     }
   }
 
   function handleDoubleClick(event: React.MouseEvent) {
-    if (event.shiftKey || event.ctrlKey || event.metaKey || touch.consumeClick()) return
-    if (ctx.documentPages && !node.project && (node.type === 'dir' || /\.md$/i.test(node.name))) ctx.openPage(node, { replaceActive: true, preview: false })
-    else if (node.type === 'file') ctx.onSelect(node.path, { preview: false })
+    if (event.altKey || event.shiftKey || event.ctrlKey || event.metaKey || touch.consumeClick()) return
+    if (isPage || node.type === 'file') openItem(false)
     else if (!(event.target as Element).closest('[data-folder-toggle]')) ctx.toggleDir(node.path)
   }
 
@@ -386,7 +410,7 @@ function Node({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: NodeCt
     )
   }
 
-  if (ctx.documentPages && !node.project && (node.type === 'dir' || /\.md$/i.test(node.name))) {
+  if (isPage) {
     const folder = node.type === 'dir'
     const loadedChildren = node.children ?? ctx.directoryChildren[node.path]
     const all = loadedChildren ?? []
@@ -412,7 +436,7 @@ function Node({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: NodeCt
           </button> : <span aria-hidden="true" data-document-leaf className="flex h-7 w-5 shrink-0 items-center justify-center text-ink-muted">
             <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><circle cx="6" cy="6" r="2" /></svg>
           </span>}
-          <button type="button" {...searchProps} aria-current={active ? 'page' : undefined} data-path={node.path} data-page-file={pageFile} style={{ scrollMarginTop: `${depth * 1.75}rem` }} draggable={!readOnly} onDragStart={handleDragStart} onDragEnd={ctx.endDrag}
+          <button type="button" {...searchProps} aria-current={active ? 'page' : undefined} data-path={node.path} data-tab-target data-page-file={pageFile} style={{ scrollMarginTop: `${depth * 1.75}rem` }} draggable={!readOnly} onDragStart={handleDragStart} onDragEnd={ctx.endDrag}
             onClick={handleClick} onDoubleClick={handleDoubleClick} {...touchProps} className={`flex min-w-0 flex-1 items-center gap-1.5 rounded py-1 pr-1 text-left text-sm text-ink select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-accent ${holdHighlight} ${isMenuTarget && !selected ? 'bg-surface-raised' : ''}`}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="shrink-0 text-ink-muted" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9ZM14 3v6h6M8 13h8M8 17h5" /></svg>
             <span className="min-w-0 flex-1 truncate">{highlight(label)}</span>
@@ -443,6 +467,7 @@ function Node({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: NodeCt
           type="button"
           {...searchProps}
           data-path={node.path}
+          data-tab-target
           draggable={!readOnly}
           onDragStart={handleDragStart}
           onDragEnd={ctx.endDrag}
@@ -551,7 +576,7 @@ function Node({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: NodeCt
               presenceColors={ctx.presence[moc.path] ?? []}
               onSelect={ctx.onSelect}
               selected={ctx.selection.has(moc.path)}
-              onPick={event => ctx.selectNode(moc.path, 'file', event)}
+              onPick={event => ctx.selectNode(moc.path, 'file', clickSelection(event))}
               search={ctx.search}
               publicShare={ctx.publicShares ? ctx.publicShares.get(moc.path) : moc.publicShare}
               onMenu={ctx.readOnly ? undefined : (x, y, selectFirst) => ctx.openPopover(moc.path, 'file', x, y, selectFirst)}
@@ -779,6 +804,23 @@ export function FileTree({
     setClipboardState(value)
   }, [])
   const listRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const list = listRef.current!
+    const update = (event: KeyboardEvent | PointerEvent) => {
+      list.toggleAttribute('data-new-tab', opensNewTab(event))
+    }
+    const clear = () => list.removeAttribute('data-new-tab')
+    window.addEventListener('keydown', update, true)
+    window.addEventListener('keyup', update, true)
+    list.addEventListener('pointerenter', update)
+    window.addEventListener('blur', clear)
+    return () => {
+      window.removeEventListener('keydown', update, true)
+      window.removeEventListener('keyup', update, true)
+      list.removeEventListener('pointerenter', update)
+      window.removeEventListener('blur', clear)
+    }
+  }, [])
   const captureMove = useTreeMoveAnimation(listRef)
   const treeScrollRef = useRef(accountState?.scrollTop ?? getTreeScroll(persistedProject) ?? 0)
   const centerAnchorRef = useRef(accountState?.centerAnchor)
@@ -1649,7 +1691,7 @@ export function FileTree({
       if (matchedPath) {
         pageOpenSequence.current++
         focusNode(node.path, node.type)
-        if (match) search!.onOpenMatch(matchedPath, match)
+        if (match) search!.onOpenMatch(matchedPath, match, opts?.forceNewTab)
         else onSelect(matchedPath, opts)
         return
       }
@@ -1686,7 +1728,7 @@ export function FileTree({
     directoryChildren,
     loadingDirs,
     dropDir,
-    onSelect: (path, opts) => { pageOpenSequence.current++; focusNode(path, 'file'); const match = search?.matches.get(path)?.[0]; if (match) search!.onOpenMatch(path, match); else onSelect(path, opts) },
+    onSelect: (path, opts) => { pageOpenSequence.current++; focusNode(path, 'file'); const match = search?.matches.get(path)?.[0]; if (match) search!.onOpenMatch(path, match, opts?.forceNewTab); else onSelect(path, opts) },
     toggleDir: search ? path => setCollapsedSearchDirs(previous => { const next = new Set(previous); if (next.has(path)) next.delete(path); else next.add(path); return next }) : toggleDir,
     focusNode,
     startRename,
@@ -1779,7 +1821,7 @@ export function FileTree({
                 presenceColors={presence[rootMoc.path] ?? []}
                 onSelect={ctx.onSelect}
                 selected={selection.paths.has(rootMoc.path)}
-                onPick={event => selectNode(rootMoc.path, 'file', event)}
+                onPick={event => selectNode(rootMoc.path, 'file', clickSelection(event))}
                 search={search}
                 publicShare={publicShares ? publicShares.get(rootMoc.path) : rootMoc.publicShare}
                 onMenu={readOnly ? undefined : (x, y, selectFirst) => openPopover(rootMoc.path, 'file', x, y, selectFirst)}

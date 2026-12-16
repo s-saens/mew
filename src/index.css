@@ -927,3 +927,11 @@ strong {
 @media (prefers-reduced-motion: reduce) {
   .dock-setting-switch, .dock-setting-switch::after { transition: none; }
 }
+
+[data-tree-key] [data-tab-target] {
+  cursor: default;
+}
+
+[data-tree-key] [data-new-tab] [data-tab-target] {
+  cursor: pointer;
+}

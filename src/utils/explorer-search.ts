@@ -6,7 +6,7 @@ export interface ExplorerSearch {
   query: string
   paths: readonly string[]
   matches: ReadonlyMap<string, SearchMatch[]>
-  onOpenMatch: (path: string, match: SearchMatch) => void
+  onOpenMatch: (path: string, match: SearchMatch, forceNewTab?: boolean) => void
   onClear?: () => void
   onReplaceFile?: (path: string) => void
 }

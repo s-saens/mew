@@ -1,8 +1,8 @@
 ---
 title: "Explorer selection and double-click opening"
-description: "Records explorer selection, bulk operations, explicit folder expansion, document self-drop handling, and revealing a Wiki item in Files. Covers local verification and deployment and physical-device limits."
+description: "Records Ctrl/Cmd+click tabs, explorer selection, bulk operations, explicit folder expansion, document self-drop handling, and revealing a Wiki item in Files. Covers local verification and deployment and physical-device limits."
 created: "2026-11-01"
-updated: "2026-12-02"
+updated: "2026-12-16"
 ---
 
 ## Purpose and resulting behavior
@@ -49,3 +49,9 @@ Wiki users can locate a selected item in the project's file tree while keeping t
 The isolated Chromium workspace test verified the Wiki home file, a folder, and a nested search result. It checked the selected path in Files, the cleared search field, the open editor tabs, and menu visibility for different selections. The explorer selection and tab reveal browser regressions also passed.
 
 TypeScript, lint, and the production build passed. Lint reported warnings. The documentation check validated 812 descriptions and reported 37 missing link targets outside the changed pages. The running local server returned HTTP 200 for the new entry script and both bundles containing the menu key. All three responses matched the built files byte for byte.
+
+## 2026-12-16 — Open files and pages in separate tabs
+
+To keep the current editor available, Ctrl/Cmd+click now opens a separate tab and shows a hand cursor while the key is held. Alt/Option+click toggles individual rows. [ADR 0255](../decisions/0255-explorer-new-tab-click.md) revises the original selection rule.
+
+Local checks passed for all 14 tests in the explorer selection, document pages, and tree selection suites, including Chromium cursor and tab checks. Targeted lint passed with warnings. The repository type check reported errors in unrelated runtime code. No build, deployment, or server restart ran.
