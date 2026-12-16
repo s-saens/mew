@@ -167,7 +167,7 @@ export function HeaderSelect({
         aria-haspopup="listbox"
         aria-expanded={open}
         className={`flex h-6 w-full min-w-0 items-center gap-1 rounded px-1.5 text-left text-xs hover:bg-surface-raised hover:text-ink ${
-          open ? 'bg-surface-raised text-ink' : 'bg-surface text-ink-secondary disabled:cursor-default disabled:opacity-70'
+          open ? 'bg-surface-raised text-ink' : 'bg-transparent text-ink-secondary disabled:cursor-default disabled:opacity-70'
         }`}
       >
         {trigger ?? <span className="min-w-0 flex-1 truncate">{current?.label ?? value}</span>}

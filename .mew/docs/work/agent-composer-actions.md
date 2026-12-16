@@ -2,7 +2,7 @@
 title: "Agent composer action row"
 created: "2026-11-02"
 updated: "2026-12-17"
-description: "Records moving the agent composer actions into the input surface, the rounder right-pointing Send button, aligned hover tooltips, the correction from a reserved footer row to floating controls, responsive and keyboard regression checks, and local build verification. Also records replacement of the schedule picker with inline relative-time fields, component checks, the fixed-width schedule button column, entrance animation and reduced-motion behavior, and blocked browser verification. Includes immediate clearing of idle conversations, context usage in the session toolbar and the quota battery beside the model selector. Distinguishes local checks from physical-device and server lifecycle verification."
+description: "Records moving the agent composer actions into the input surface, the rounder right-pointing Send button, aligned hover tooltips, transparent editor and control backgrounds, the correction from a reserved footer row to floating controls, responsive and keyboard regression checks, and local build verification. Also records replacement of the schedule picker with inline relative-time fields, component checks, the fixed-width schedule button column, entrance animation and reduced-motion behavior, and blocked browser verification. Includes immediate clearing of idle conversations, context usage in the session toolbar and the quota battery beside the model selector. Distinguishes local checks from physical-device and server lifecycle verification."
 ---
 
 The agent composer now groups Drawing, Save prompt, Attach, Schedule, and Send inside the input surface, in that order. This removes the separate right action column and gives the settings and editor the full available width. Button sizes and colors remain; Send uses 12px corners and Iconoir's right-pointing Send icon. The [agent input contract](../features/terminals-agents-automation/agent-input-mentions-skills-and-attachments.md#composer-input) owns the current behavior.
@@ -128,3 +128,7 @@ Opening [Schedule](../features/terminals-agents-automation/agent-scheduled-messa
 ## 2026-12-17 — Move context usage to the session toolbar
 
 The context count now sits before the clear-conversation action in the session toolbar. The composer clear-input button was removed. The model controls browser tests passed. The command browser fixture stopped at its initial session metadata request count. Lint and documentation checks passed. No build or deployment ran.
+
+## 2026-12-17 — Remove overlapping composer backgrounds
+
+The [composer](../features/terminals-agents-automation/agent-input-mentions-skills-and-attachments.md#composer-input) now paints its surface once to avoid darker patches under the editor and selectors. Both model control browser tests passed, including computed transparency checks on desktop and mobile. TypeScript and scoped lint passed with lint warnings. No build or deployment ran.

@@ -93,6 +93,20 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
         await battery.waitFor()
         assert.equal(await page.getByRole('meter').count(), 1)
         const composer = page.locator('[data-agent-composer]')
+        const actions = composer.locator('[data-agent-composer-actions]')
+        for (const control of [actions.getByTitle(/^에이전트:/), model, effort, permission,
+          actions.getByRole('button', { name: '추가', exact: true }),
+          actions.getByRole('button', { name: '예약 메시지', exact: true }),
+          composer.locator('.cm-editor')]) {
+          const fills = await control.evaluate(element => {
+            const colors = []
+            for (let node: typeof element | null = element; node && !node.hasAttribute('data-agent-input'); node = node.parentElement) {
+              colors.push(node.ownerDocument.defaultView!.getComputedStyle(node).backgroundColor)
+            }
+            return colors
+          })
+          assert.ok(fills.every(color => color === 'rgba(0, 0, 0, 0)'), `Unexpected composer background: ${fills}`)
+        }
         await page.evaluate("window.socket.emit({type:'update',update:{sessionUpdate:'usage_update',used:15600,size:1000000}})")
         const context = page.locator('[data-tip="컨텍스트 15,600 / 1,000,000"]')
         await context.waitFor()
