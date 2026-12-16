@@ -4,13 +4,13 @@ parent: "mew-agents"
 title: "Agent Drawing Board"
 status: "implemented"
 created: "2026-10-16"
-updated: "2026-12-02"
-description: "Defines the shared drawing board in agent input and Hotview, transparent previews and PNG exports, freehand and Bézier pens, grid and object snapping, transformations, fonts, and shortcuts. Covers agent SVG history, document image insertion without agent permissions, storage and access boundaries, isolated loading and render-error recovery, geometry caching, and verification criteria."
+updated: "2026-12-15"
+description: "Defines the drawing board for new drawings, the handoff to media preparation for attached images, transparent previews and PNG exports, freehand and Bézier pens, grid and object snapping, transformations, fonts, and shortcuts. Covers agent SVG history, document image insertion without agent permissions, storage and access boundaries, isolated loading and render-error recovery, geometry caching, and verification criteria."
 files: ["src/components/drawing/DrawingEditor.tsx", "src/components/drawing/model.ts", "src/components/drawing/geometry.ts", "src/components/drawing/svg.ts", "server/agent-drawings.ts", "src/components/AgentPanel.tsx"]
 상위파일: "_terminals-agents-automation.md"
 ---
 
-A vector editor for explaining context to an agent with shapes, text, and annotations on screenshots. Open it with the **Open Drawing Board** icon at the lower right inside the input or with `Ctrl/Cmd+Alt+D` in the input. **Save** retains an SVG history entry for re-editing and adds the same drawing to the current input as a PNG attachment. When opened via **Edit Photo** from an attached photo's preview in the agent composer or queued-message editor, **Save** preserves the original image file on disk (`.mew/temp/assets/`), uploads the edited PNG separately, and replaces that specific attachment tag in place in the input (supporting composer Undo/Redo and leaving the original tag intact if upload fails). Send the message using the existing Send button.
+A vector editor for explaining context to an agent with shapes, text, and annotations on screenshots. Open it from **Add** (`+`) → **Draw a picture** inside the input or with `Ctrl/Cmd+Alt+D` in the input. **Save** retains an SVG history entry for re-editing and adds the same drawing to the current input as a PNG attachment. The pencil in a photo preview opens [media preparation](agent-input-mentions-skills-and-attachments.md#media-preparation). Saving an attachment edit does not create an SVG history entry. Send the message using the existing Send button.
 
 Editable project Markdown also opens the shared board through Hotview's `/paint` or `/그림` command. Saving there inserts a PNG at the command position through the document's existing upload API. This context does not access agent drawing history or require agent feature permission. See the [Hotview contract](../document-code-media-editing/markdown-hotview-source-and-properties.md#drawing-insertion) and [ADR 0115](../../decisions/0115-hotview-drawing.md).
 

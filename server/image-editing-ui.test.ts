@@ -13,12 +13,16 @@ test('attachment editing uses the real drawing canvas, preserves image attribute
   const source = `
 import React from 'react';import {createRoot} from 'react-dom/client';
 import {Editor} from '${root}/packages/editor/src/Editor.tsx';
+import {useEditorMediaPreparation} from '${root}/src/components/use-editor-media-preparation.tsx';
+import {AttachmentMediaEditor} from '${root}/src/components/AttachmentMediaEditor.tsx';
 import {DrawingEditor} from '${root}/src/components/drawing/DrawingEditor.tsx';
 import {I18nProvider} from '${root}/src/i18n.tsx';
 localStorage.setItem('mew:locale','ko');
-const initial=${JSON.stringify(initialMarkdown)};
+const shared=location.search==='?shared';
+const initial=${JSON.stringify(initialMarkdown)}.replace('/original.png',shared?'/api/raw?path=assets%2Fphoto.png&project=.workspace':'/original.png');
 function Fixture(){
  const [file,setFile]=React.useState('first.md'),[readOnly,setReadOnly]=React.useState(false),[documents,setDocuments]=React.useState({});
+ const media=useEditorMediaPreparation(file);
  const api=React.useMemo(()=>({
   fetchFile:async()=>({path:'',content:'',editable:true}),fetchLinkPreview:async()=>({title:null,description:null}),db:{},
   uploadAsset:async file=>{const response=await fetch('/upload',{method:'POST',body:file});const body=await response.json();if(!response.ok)throw Error(body.error);return body}
@@ -28,8 +32,9 @@ function Fixture(){
   <button onClick={()=>setDocuments({})}>Reset</button><output data-file>{file}</output></nav>
   <div style={{flex:1,minHeight:0}}><Editor path={file} api={api} readOnly={readOnly} showMobileKeyBar={false}
    value={documents[file]??initial} onChange={value=>setDocuments(previous=>({...previous,[file]:value}))}
-   renderDrawingEditor={options=><DrawingEditor {...options} context="document" projectRoot="/workspace"/>}/></div>
-  <output data-markdown style={{display:'none'}}>{documents[file]??initial}</output>
+   prepareMedia={media.prepareMedia}
+   renderDrawingEditor={options=>shared?<AttachmentMediaEditor {...options} context="document" projectRoot="/workspace"/>:<DrawingEditor {...options} context="document" projectRoot="/workspace"/>}/></div>
+  {media.dialog}<output data-markdown style={{display:'none'}}>{documents[file]??initial}</output>
  </div>
 }
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
@@ -55,6 +60,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: width === 390, locale: 'ko-KR', reducedMotion: 'reduce' })
     page.setDefaultTimeout(5000)
     const errors: string[] = [], uploads: Buffer[] = [], drawingRequests: string[] = []
+    const replacements: string[] = []
     let deny = false, hold = false, releaseUpload: (() => void) | undefined
     page.on('pageerror', error => errors.push(error.message))
     await page.setContent('<div id="png-fixture"></div>')
@@ -74,7 +80,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         return deny ? route.fulfill({ status: 503, json: { error: 'Photo upload unavailable' } })
           : route.fulfill({ json: { url: `/edited.png?attempt=${uploads.length}`, name: 'edited.png', mimetype: 'image/png' } })
       }
-      if (url.pathname === '/original.png') return route.fulfill({ contentType: 'image/png', body: png })
+      if (url.pathname === '/api/upload-into') {
+        replacements.push(route.request().postDataBuffer()!.toString('latin1'))
+        return route.fulfill({ json: { relPath: 'assets/photo.png' } })
+      }
+      if (url.pathname === '/api/raw' || url.pathname === '/original.png') return route.fulfill({ contentType: 'image/png', body: png })
       if (url.pathname === '/edited.png') return route.fulfill({ contentType: 'image/png', body: uploads[Number(url.searchParams.get('attempt')) - 1] })
       if (scripts.has(url.pathname)) return route.fulfill({ contentType: 'text/javascript', body: scripts.get(url.pathname)! })
       if (url.pathname.startsWith('/api/')) {
@@ -361,6 +371,47 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         await closePreview()
       }
 
+      await page.goto('https://mew-image-editing.test/?shared')
+      await enlarge.click()
+      await preview.getByRole('button', { name: '사진 편집' }).click()
+      const prep = page.locator('[data-media-prep-dialog]')
+      await prep.locator('[data-drawing-object] image').waitFor()
+      const scale = prep.locator('input[type=range]').first()
+      await scale.press('Home')
+      await prep.locator('[data-dialog-autofocus]').click()
+      await preview.waitFor()
+      assert.equal(replacements.length, 1)
+      assert.match(replacements[0], /name="replaceAsset"\s+assets\/photo.png/)
+      assert.match(replacements[0], /Content-Type: image\/png/i)
+      assert.match(await image.getAttribute('src') ?? '', /revision=/)
+      assert.match(await page.locator('[data-markdown]').textContent() ?? '', /assets%2Fphoto.png/)
+      await closePreview()
+      const count = uploads.length
+      await editor.evaluate(async element => {
+        const win = element.ownerDocument.defaultView!
+        const clipboardData = new win.DataTransfer()
+        const blob = await (await win.fetch('/original.png')).blob()
+        clipboardData.items.add(new win.File([blob], 'paste.png', { type: blob.type }))
+        const frame = element.ownerDocument.createElement('canvas')
+        const stream = frame.captureStream(25)
+        const recorder = new win.MediaRecorder(stream, { mimeType: 'video/webm' })
+        const recorded = new Promise<File>(resolve => {
+          recorder.ondataavailable = (event: { data: Blob }) => resolve(new win.File([event.data], 'movie.webm', { type: 'video/webm' }))
+        })
+        recorder.start()
+        frame.getContext('2d')!.fillRect(0, 0, 20, 20)
+        await new Promise(resolve => win.setTimeout(resolve, 180))
+        recorder.stop()
+        clipboardData.items.add(await recorded)
+        for (const track of stream.getTracks()) track.stop()
+        element.dispatchEvent(new win.ClipboardEvent('paste', { bubbles: true, clipboardData }))
+      })
+      await prep.locator('[data-media-prep-canvas]').waitFor()
+      await prep.getByText('movie.webm', { exact: true }).first().click()
+      await prep.locator('video').first().waitFor()
+      await prep.getByRole('button', { name: '취소', exact: true }).click()
+      await prep.waitFor({ state: 'detached' })
+      assert.equal(uploads.length, count)
       assert.deepEqual(drawingRequests, [], 'document attachment editing never uses agent drawing history')
       assert.deepEqual(errors, [])
     } catch (error) {

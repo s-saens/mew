@@ -64,6 +64,28 @@ test('owner uploads publish complete files across chunks and preserve session bo
     return form
   }
 
+  await t.test('an explicit image replacement keeps the attachment path and rejects format or directory changes', async () => {
+    for (const dir of ['.mew/temp/assets', 'assets']) {
+      const target = dir + '/photo copy.png'
+      await fs.mkdir(path.join(root, dir), { recursive: true })
+      await fs.writeFile(path.join(root, target), 'before')
+      const replace = (asset: string, type: string) => {
+        const body = form('', dir)
+        body.set('replaceAsset', asset)
+        body.set('file', new Blob(['edited'], { type }), 'export.png')
+        return request(server, '/api/upload-into', body)
+      }
+      assert.equal((await replace(target, 'image/webp')).status, 409)
+      assert.equal((await replace(dir + '/../photo.png', 'image/png')).status, 409)
+      assert.equal(await fs.readFile(path.join(root, target), 'utf8'), 'before')
+      const result = await replace(target, 'image/png')
+      assert.equal(result.status, 200, JSON.stringify(result.body))
+      assert.equal(result.body.relPath, target)
+      assert.equal(await fs.readFile(path.join(root, target), 'utf8'), 'edited')
+      await fs.unlink(path.join(root, target))
+    }
+  })
+
   await t.test('document uploads return portable paths from the document to the project assets', async () => {
     const { setFileRule } = await import('./access-policy.ts')
     const attachment = (project: string, documentPath: string) => {

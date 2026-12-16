@@ -115,7 +115,6 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         { name: 'assistant bubble', locator: page.locator('[data-agent-turn-header]').locator('..') },
         { name: 'composer input', locator: page.locator('[data-agent-composer] .bg-surface').first() },
         { name: 'session toolbar', locator: page.getByRole('button', { name: '히스토리', exact: true }).locator('..').locator('..') },
-        { name: 'neutral button', locator: page.getByRole('button', { name: '그림판 열기', exact: true }) },
       ]
       for (const surface of translucentSurfaces) {
         const alpha = await backgroundAlpha(surface.locator)

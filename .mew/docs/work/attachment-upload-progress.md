@@ -1,9 +1,15 @@
 ---
 title: "Attachment upload progress"
-description: "Records per-file upload progress, the shared PercentIndicator, large-file transfers, repeated agent attachment filenames, portable document uploads, and link updates after file moves."
+description: "Records shared media preparation and image replacement, the docked image toolbar and image preparation fixes, per-file upload progress, the shared PercentIndicator, large-file transfers, repeated agent attachment filenames, portable document uploads, and link updates after file moves."
 created: "2026-11-10"
-updated: "2026-12-02"
+updated: "2026-12-15"
 ---
+
+## Shared media editing (2026-12-15)
+
+Hotview uploads and the pencil in attachment previews now use the [agent preparation controls](../features/terminals-agents-automation/agent-input-mentions-skills-and-attachments.md#media-preparation). Saving a supported image keeps its path under the [replacement policy](../decisions/0246-attachment-image-replacement.md).
+
+Chromium at 1100 and 390 pixels verified that the pencil opened the shared canvas, resizing sent a PNG replacement without changing Markdown, and cancelling a mixed image and WebM paste uploaded nothing. Isolated API tests verified replacement in both asset directories and rejection of mismatched types and paths. The 26 focused media, drawing and upload tests and 50 composer checks passed locally. The queue test initially failed because the expected settings omitted the runtime. After aligning that assertion with the emitted settings, it passed with coverage for same-path image edits and reference-only edits. Type checking passed and lint reported warnings. The documentation checks passed. No project build, deployment or server restart ran.
 
 ## Purpose and result
 
@@ -28,6 +34,12 @@ An isolated workspace received a 1,000,000,001-byte file through the project upl
 The build, type checks, upload and transport tests, editor and explorer regressions, and lint passed locally. Lint reported warnings. The repository documentation check validated 807 descriptions and reported 38 link errors in other files (37 missing targets and one absolute API link). The full-size transfer used local HTTP. Physical-device and full-size Mewlink transfers remain unverified. Deployment and a running-server update remain pending.
 
 ## Repeated image filenames (2026-12-02)
+
+On December 12, the image preparation dialog was corrected to retain its object URLs through React effect replay. An isolated Chromium test in development Strict Mode loaded an image, drew on it, and attached it. Physical-device verification and application to the running instance remain pending.
+
+On December 13, the attachment canvas began reading the original file directly to avoid failed local URL fetches. Image compression now uses sliders only. Tool settings open on demand. All 45 focused tests passed, including a 390px Chromium test that blocked blob fetches, opened stroke controls, drew on the image, and checked the attached pixels. The application type check passed. Lint reported nine warnings and no errors. Physical Brave testing, build, and deployment were outside this local verification.
+
+The attachment toolbar now sits above the canvas so controls no longer cover the photo. A browser check exposed an intermittent offset when decoding finished before the first resize notification. The resize handler now measures changes from the size used to fit the image. After the fix, all 45 focused tests passed. Three additional Chromium runs verified toolbar layout at 340, 390, and 900px, image centering, snapping controls, zoom, and annotation export. The app type check passed. Lint reported three warnings in the two checked files. No build or deployment ran.
 
 The server returned HTTP 409 when the first 100 names for an attachment were occupied. It now continues numbering until it finds a free name. See the [agent attachment contract](../features/terminals-agents-automation/agent-input-mentions-skills-and-attachments.md).
 

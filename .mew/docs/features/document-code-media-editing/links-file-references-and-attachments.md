@@ -4,11 +4,11 @@ parent: "mew-editor"
 title: "Links, file references, and attachments"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-02"
+updated: "2026-12-15"
 status_hash: "7de6eaf2f2c15edc7c1f36bdcbbfd8639072863ca76586cd4dcc07f7c56c6cc2"
 files: ["packages/editor/src/editor/LinkTooltip.tsx", "packages/editor/src/editor/file-link.ts", "packages/editor/src/editor/editor.css", "packages/editor/src/ResizableImage.tsx", "packages/editor/src/MediaNodes.ts", "src/components/EditorPane.tsx", "src/utils/editor-image-url.ts", "packages/editor/src/editor/image-source-context.ts", "packages/editor/src/Editor.tsx", "packages/editor/src/editor/uploadInsertion.ts", "packages/editor/src/types.ts"]
 commits: []
-description: "Markdown links, file references, and attachments in the editor. Covers live child-page titles, arrow key navigation between text blocks and inline links, tab navigation, file mentions, relative image paths, Hotview image, audio, and video embeds, multi-file upload selection and ordered insertion, large-file confirmation, upload progress, permissions, portable document assets, link repair after moves, Git behavior, and playback restrictions."
+description: "Markdown links, file references, and attachments in the editor. Covers live child-page titles, arrow key navigation between text blocks and inline links, tab navigation, file mentions, relative image paths, Hotview media preparation, image replacement, audio and video embeds, multi-file upload selection and ordered insertion, large-file confirmation, upload progress, permissions, portable document assets, link repair after moves, Git behavior, and playback restrictions."
 상위파일:
   - "MOC.md"
   - "_document-code-media-editing.md"
@@ -21,6 +21,8 @@ description: "Markdown links, file references, and attachments in the editor. Co
 ### Scope
 
 - Provides link insertion and editing, file mentions, multi-file uploads and drops, multi-media pasting, and resizing.
+- Hotview opens the [agent media preparation dialog](../terminals-agents-automation/agent-input-mentions-skills-and-attachments.md#media-preparation) for media from the picker, clipboard or drop after large-file confirmation. The upload uses the confirmed bytes without a second compression pass. Cancel discards the batch.
+- In editable project Markdown, enlarge a photo and select the pencil, or use the pencil on a video. Saving a managed PNG, JPEG or WebP [replaces the file](../../decisions/0246-attachment-image-replacement.md) for all references and preserves Markdown, alt text, title and width. Other changed media uploads replace the selected embed's source link.
 - In editable mobile Hotview, **Attach file** uses the same multi-file picker as **Upload File** in the slash menu. Both embed images, audio, and video based on the upload's media type and insert links for other files, uploading multiple selected, dropped, or pasted files sequentially and inserting them in order (separating consecutive inline links with a space) without shifting mobile focus away from outside the body. The paperclip inserts at the cursor or the start of the selection.
 - Apply the [large-file confirmation](../../../../docs/guides/editor.md#uploading-large-files) before uploading a selected, dropped, or pasted file. Canceling leaves the document without a link to that file.
 - Show each pending file’s name and [PercentIndicator](../../development/ui-recovery-feedback.md#percent-indicator), including images, video, audio, and other files. Keep the indicator visible while the server completes the request.

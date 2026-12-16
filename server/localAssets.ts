@@ -2,7 +2,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { DEFAULT_PROJECT, resolveProjectPath, WORKSPACE_PROJECT } from './paths.ts'
-import { moveFileInto } from './documents.ts'
+import { ConflictError, moveFileInto } from './documents.ts'
 
 export const ASSET_DIR = '.mew/temp/assets'
 export const DOCUMENT_ASSET_DIR = 'assets'
@@ -40,6 +40,27 @@ export function isLocalAssetPath(relPath: string): boolean {
   return [ASSET_DIR, '.mew/assets'].some(directory =>
     normalized.startsWith(`${directory}/`) && ASSET_NAME_RE.test(normalized.slice(directory.length + 1)),
   )
+}
+
+export function replaceImageAsset(project: string, directory: string, target: string, upload: string, mime: string) {
+  const ext = path.extname(target).toLowerCase()
+  if (![ASSET_DIR, DOCUMENT_ASSET_DIR, '.mew/assets'].includes(directory)
+    || !target.startsWith(directory + '/') || !/^[^/\\]+\.(png|jpe?g|webp)$/i.test(target.slice(directory.length + 1))
+    || MIME_EXTENSIONS[mime] !== (ext === '.jpeg' ? '.jpg' : ext)) {
+    throw new ConflictError('이미지 형식이나 경로가 올바르지 않습니다.')
+  }
+  const destination = resolveProjectPath(project, target)
+  const original = fs.lstatSync(destination)
+  if (!original.isFile()) throw new ConflictError('이미지 파일이 아닙니다.')
+  const staged = path.join(path.dirname(destination), '.' + crypto.randomUUID())
+  try {
+    fs.copyFileSync(upload, staged, fs.constants.COPYFILE_EXCL)
+    fs.chmodSync(staged, original.mode & 0o777)
+    fs.renameSync(staged, destination)
+  } finally {
+    fs.rmSync(staged, { force: true })
+  }
+  return target
 }
 
 function safeExtension(originalName: string, contentType: string): string {

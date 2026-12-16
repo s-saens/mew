@@ -20,13 +20,20 @@ function ImageView({ node, updateAttributes, selected, editor, getPos }: NodeVie
   useEffect(() => { setPreview(false); setDrawing(false) }, [editing?.scope])
   const canEdit = editor.isEditable && !!editing?.renderDrawingEditor
   useEffect(() => { if (!canEdit) setDrawing(false) }, [canEdit])
-  const src = resolveSrc(node.attrs.src ?? '')
+  const [revision, setRevision] = useState(0)
+  const source = resolveSrc(node.attrs.src ?? '')
+  const src = revision ? source.replace(/(?=#|$)/, `${source.includes('?') ? '&' : '?'}revision=${revision}`) : source
   const name = node.attrs.alt || uiText('사진')
-  async function saveImage(file: File) {
+  async function saveImage(file: File, overwrite?: () => Promise<void>) {
     const original = node.attrs.src, scope = editing?.scope
     const isCurrent = () => alive.current && !editor.isDestroyed && editor.isEditable && latest.current.editing?.scope === scope
       && latest.current.node.attrs.src === original && !!latest.current.editing?.renderDrawingEditor
     if (!editing || !isCurrent()) throw new Error(uiText('문서가 변경되었습니다. 그림판을 다시 여세요.'))
+    if (overwrite) {
+      await overwrite()
+      if (isCurrent()) setRevision(value => value + 1)
+      return
+    }
     const { url } = await editing.upload(file)
     const pos = getPos()
     if (!isCurrent() || pos === undefined || editor.state.doc.nodeAt(pos)?.attrs.src !== original) throw new Error(uiText('문서가 변경되었습니다. 그림판을 다시 여세요.'))

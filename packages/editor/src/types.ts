@@ -10,7 +10,7 @@ export type EditorOpenLink = (path: string, options?: EditorOpenLinkOptions) => 
 export interface EditorDrawingOptions {
   initialImage?: { src: string; name: string }
   onClose: () => void
-  onSave: (file: File) => Promise<void>
+  onSave: (file: File, overwrite?: () => Promise<void>) => Promise<void>
 }
 
 /** 문서 트리 노드 — 호스트 앱이 서버에서 받아 Editor·FileTree 등에 넘긴다 */

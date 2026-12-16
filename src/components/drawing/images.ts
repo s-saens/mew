@@ -44,10 +44,14 @@ export function getCachedBitmap(src: string): ImageBitmap | undefined {
   return hit
 }
 
-export async function loadDrawingImage(src: string, signal?: AbortSignal): Promise<DrawingObject> {
+async function fetchDrawingImage(src: string, signal?: AbortSignal) {
   const response = await (src.startsWith('blob:') ? fetch(src, { signal }) : mewFetch(src, { signal }))
   if (!response.ok) throw new Error(uiText('이미지를 추가하지 못했습니다.'))
-  const blob = await response.blob()
+  return response.blob()
+}
+
+export async function loadDrawingImage(src: string | File, signal?: AbortSignal): Promise<DrawingObject> {
+  const blob = typeof src === 'string' ? await fetchDrawingImage(src, signal) : src
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
   if (blob.size > 20 * 1024 * 1024) throw new Error(uiText('이미지는 20MB 이하로 추가해 주세요.'))
   // Rasterizing also accepts SVG previews while keeping drawing metadata portable.

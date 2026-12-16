@@ -44,7 +44,7 @@ export function MediaPreviewDialog({ src, name, kind, onClose, onEdit }: {
             </div>
           : <img src={src} alt={name} />}
       <div className="media-preview-actions">
-        {kind === 'image' && onEdit && <button type="button" disabled={closing} onClick={onEdit} aria-label={uiText('사진 편집')} data-tip={uiText('사진 편집')}><EditPencil aria-hidden="true" width={20} height={20} /></button>}
+        {kind !== 'audio' && onEdit && <button type="button" disabled={closing} onClick={onEdit} aria-label={kind === 'image' ? uiText('사진 편집') : uiText('편집')} data-tip={kind === 'image' ? uiText('사진 편집') : uiText('편집')}><EditPencil aria-hidden="true" width={20} height={20} /></button>}
         <button type="button" disabled={closing} onClick={close} aria-label={closeLabel} data-tip={uiText('닫기')}><Xmark aria-hidden="true" width={20} height={20} /></button>
       </div>
     </HoverTipLayer>

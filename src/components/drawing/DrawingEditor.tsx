@@ -79,7 +79,7 @@ export interface DrawingEditorHandle {
 }
 
 /** context="attachment" renders only the canvas and tools, inside the caller's dialog, and exports on every change. */
-export function DrawingEditor({ onClose, onSave, context: destination = 'agent', projectRoot: requestedRoot, initialImage, onHandle }: { onClose: () => void; onSave: (file: File) => Promise<void>; context?: 'agent' | 'document' | 'attachment'; projectRoot?: string; initialImage?: { src: string; name: string }; onHandle?: (handle: DrawingEditorHandle | null) => void }) {
+export function DrawingEditor({ onClose, onSave, context: destination = 'agent', projectRoot: requestedRoot, initialImage, onHandle }: { onClose: () => void; onSave: (file: File) => Promise<void>; context?: 'agent' | 'document' | 'attachment'; projectRoot?: string; initialImage?: { src: string | File; name: string }; onHandle?: (handle: DrawingEditorHandle | null) => void }) {
   const embedded = destination === 'attachment'
   const { drawingStorage } = useWorkspaceApi()
   const { getDrawingScope, loadDrawing, saveDrawing } = drawingStorage
@@ -98,7 +98,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
   const [paintCustom, setPaintCustom] = useState(false)
   const [defaults, setDefaults] = useState(() => ({ fill: 'none', stroke: embedded ? '#ef4444' : getComputedStyle(document.documentElement).getPropertyValue('--color-ink').trim() || '#1f2937', strokeWidth: 2 }))
   const [context, setContext] = useState<Point | null>(null)
-  const [panel, setPanel] = useState<'grid' | 'history' | 'shortcuts' | null>(null)
+  const [panel, setPanel] = useState<'grid' | 'history' | 'shortcuts' | 'tool' | null>(null)
   const [marquee, setMarquee] = useState<Bounds | null>(null)
   const [pen, setPen] = useState<DrawingObject | null>(null)
   const [liveStroke, setLiveStroke] = useState<LiveStroke | null>(null)
@@ -135,6 +135,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
   const [panning, setPanning] = useState(false)
   const [canvasHover, setCanvasHover] = useState<ResizeHandle | null>(null)
   const [canvasResizing, setCanvasResizing] = useState<ResizeHandle | null>(null)
+  const viewportSize = useRef({ width: 0, height: 0 })
   const [size, setSize] = useState({ width: 1, height: 1 })
   const selectedIds = useMemo(() => new Set(selected), [selected])
   const selectedObjects = useMemo(() => doc.objects.filter(object => selectedIds.has(object.id)), [doc.objects, selectedIds])
@@ -204,6 +205,8 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
       if (embedded) setDefaults(current => ({ ...current, strokeWidth: Math.max(4, Math.round(Math.max(image.width, image.height) / 300)) }))
       const stage = stageRef.current!
       stageRectRef.current = stage.getBoundingClientRect()
+      // A local file can decode before the first resize notification.
+      viewportSize.current = stageRectRef.current
       commitView(fitViewportForRect(stage.clientWidth, stage.clientHeight, { x: -image.width / 2, y: -image.height / 2, width: image.width, height: image.height }, 1))
       setImageLoaded(true)
     }).catch(error => { if (!controller.signal.aborted) setError(uiText('이미지를 추가하지 못했습니다.') + ' ' + (error instanceof Error ? error.message : '')) })
@@ -230,7 +233,6 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
 
   useEffect(() => {
     const stage = stageRef.current!
-    let previous = { width: 0, height: 0 }
     const invalidateRect = () => { stageRectRef.current = null }
     const observer = new ResizeObserver(() => {
       const rect = stage.getBoundingClientRect()
@@ -243,11 +245,12 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
         const baseline = history.current.reset(next)
         preview(baseline); savedDocRef.current = baseline
       }
+      const previous = viewportSize.current
+      viewportSize.current = { width, height }
       const dx = (width - previous.width) / 2, dy = (height - previous.height) / 2
       const next = { ...viewRef.current, x: viewRef.current.x + dx, y: viewRef.current.y + dy }
       viewRef.current = next
       setView(next)
-      previous = { width, height }
     })
     observer.observe(stage)
     const release = (event: Event) => { if (event instanceof KeyboardEvent && event.code !== 'Space') return; space.current = false; setPanning(false) }
@@ -383,7 +386,18 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     pointers.current.clear()
     return changed
   }
-  function chooseTool(next: Tool) { settleGesture(true); finishText(); if (penRef.current) finishPen(); setTool(next); setCanvasHover(null); if (next !== 'select') setSelected([]); setPaint(null); setPanel(null); focusCanvas() }
+  function chooseTool(next: Tool) {
+    settleGesture(true)
+    finishText()
+    if (penRef.current) finishPen()
+    setTool(next)
+    setCanvasHover(null)
+    if (next !== 'select') setSelected([])
+    setPaint(null)
+    const openSettings = embedded && next !== 'hand' && (tool !== next || panel !== 'tool')
+    setPanel(openSettings ? 'tool' : null)
+    focusCanvas()
+  }
 
   function startPinch(pinchView: DrawingViewport) {
     const entries = [...pointers.current.entries()]
@@ -407,6 +421,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
   function pointerDown(event: ReactPointerEvent<SVGSVGElement>) {
     if (busy || imageLoading || !imageLoaded || (event.button !== 0 && event.button !== 1)) return
     event.preventDefault(); focusCanvas()
+    if (panel === 'tool') { setPanel(null); setPaint(null) }
     if (textId) finishText()
     const screen = pointOf(event, true)
     pointers.current.set(event.pointerId, screen)
@@ -950,6 +965,39 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     return { left, top }
   })() : null
 
+  const paintControls = <>
+    <PaintButtons fill={single?.fill ?? defaults.fill} stroke={single?.stroke ?? defaults.stroke} active={paint} onActive={target => { setPaint(paint === target ? null : target); setPaintCustom(false) }} />
+    {paint && !context && <DrawingPaintPopover key={`${paint}-${paintCustom}`} target={paint} value={single?.[paint] ?? defaults[paint]} onChange={changePaint} onClose={() => setPaint(null)} custom={paintCustom} />}
+  </>
+  const viewControls = <>
+    <div className="drawing-bottom-left">{iconButton(uiText('실행 취소'), <Undo />, () => undo(), { shortcut: '⌘/Ctrl Z', disabled: !history.current.canUndo })}{iconButton(uiText('다시 실행'), <Redo />, () => undo(true), { shortcut: '⌘/Ctrl ⇧ Z', disabled: !history.current.canRedo })}</div>
+    <div className="drawing-bottom-right">
+      {iconButton(uiText('스냅 설정'), <Magnet />, () => setPanel(panel === 'grid' ? null : 'grid'), { active: panel === 'grid' })}
+      {iconButton(uiText('원점으로'), <OnePointCircle />, () => commitView({ ...viewRef.current, x: size.width / 2, y: size.height / 2 }), { shortcut: '0' })}
+      {iconButton(uiText('모두 보기'), <Maximize />, () => fit(), { shortcut: '1' })}
+      <span className="drawing-toolbar-separator" />
+      {iconButton(uiText('축소'), <Minus />, () => zoomAt(viewRef.current.zoom / 1.2), { shortcut: '−' })}
+      <button ref={zoomButtonRef} type="button" className="drawing-zoom" aria-label={uiText('확대 비율 초기화')} onClick={() => zoomAt(1)}>{Math.round(view.zoom * 100)}%</button>
+      {iconButton(uiText('확대'), <Plus />, () => zoomAt(viewRef.current.zoom * 1.2), { shortcut: '+' })}
+      {iconButton(uiText('단축키'), <HelpCircle />, () => setPanel(panel === 'shortcuts' ? null : 'shortcuts'), { shortcut: '?' })}
+    </div>
+  </>
+  const toolbar = <div className="drawing-toolbar" role="toolbar" aria-label={uiText('그리기 도구')} inert={busy || imageLoading || !imageLoaded}>
+    <div className="drawing-tool-list">
+      {iconButton(uiText('선택'), <CursorPointer />, () => chooseTool('select'), { shortcut: 'V', active: tool === 'select' })}
+      {iconButton(uiText('이동'), <DragHandGesture />, () => chooseTool('hand'), { shortcut: 'H / Space', active: tool === 'hand' })}
+      <span className="drawing-toolbar-separator" />
+      {iconButton(uiText('직사각형'), <Square />, () => chooseTool('rect'), { shortcut: 'R', active: tool === 'rect' })}
+      {iconButton(uiText('타원'), <Circle />, () => chooseTool('ellipse'), { shortcut: 'O', active: tool === 'ellipse' })}
+      {iconButton(uiText('직선'), <svg viewBox="0 0 24 24"><path d="M5 19L19 5" /></svg>, () => chooseTool('line'), { shortcut: 'L', active: tool === 'line' })}
+      {iconButton(uiText('펜'), <EditPencil />, () => chooseTool('freehand'), { shortcut: 'B', active: tool === 'freehand' })}
+      {iconButton(uiText('곡선 펜'), <DesignNib />, () => chooseTool('path'), { shortcut: 'P', active: tool === 'path' })}
+      {iconButton(uiText('텍스트'), <Text />, () => chooseTool('text'), { shortcut: 'T', active: tool === 'text' })}
+    </div>
+    {embedded
+      ? <div className="drawing-view-controls">{viewControls}</div>
+      : <><span className="drawing-toolbar-separator" />{paintControls}</>}
+  </div>
   const Layer = embedded ? 'div' : HoverTipLayer
   const editor = <Layer className={embedded ? 'drawing-editor drawing-embedded' : 'drawing-editor'}>
       <div className="drawing-editor-content" onKeyDown={keyboard} onPaste={event => {
@@ -973,6 +1021,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
           </div>
         </header>}
         {error && !(!imageLoading && !imageLoaded) && <div className="drawing-error" role="alert"><span>{error}</span><button type="button" aria-label={uiText('오류 닫기')} onClick={() => setError('')}><Xmark /></button></div>}
+        {embedded && toolbar}
         <div ref={stageRef} className="drawing-stage" inert={busy || imageLoading || !imageLoaded} data-tool={tool} data-panning={panning || undefined} data-canvas-resize={canvasResizing || undefined} onDragOver={event => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy' } }} onDrop={event => { event.preventDefault(); void insertImages([...event.dataTransfer.files], worldAt(pointOf(event, true))) }}>
           {doc.grid.visible && <div ref={gridLayerRef} className="drawing-grid-layer" aria-hidden="true" style={{ backgroundSize: `${gridStepPx}px ${gridStepPx}px`, backgroundPosition: `${view.x}px ${view.y}px` }} />}
           <svg ref={svgRef} data-drawing-canvas tabIndex={0} aria-label={uiText('그림 캔버스')} role="application" onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={event => pointerUp(event)} onPointerCancel={event => pointerUp(event, true)}
@@ -1065,53 +1114,31 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
               const text = event.target.value
               preview({ ...docRef.current, objects: docRef.current.objects.map(object => object.id === textId ? measureText({ ...object, text }) : object) })
             }} onBlur={finishText} onKeyDown={event => { event.stopPropagation(); if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); void save() } else if (event.key === 'Escape' || (event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); finishText() } }} /></div>}
-          <div className="drawing-toolbar" role="toolbar" aria-label={uiText('그리기 도구')}>
-            <div className="drawing-tool-list">
-            {iconButton(uiText('선택'), <CursorPointer />, () => chooseTool('select'), { shortcut: 'V', active: tool === 'select' })}
-            {iconButton(uiText('이동'), <DragHandGesture />, () => chooseTool('hand'), { shortcut: 'H / Space', active: tool === 'hand' })}
-            <span className="drawing-toolbar-separator" />
-            {iconButton(uiText('직사각형'), <Square />, () => chooseTool('rect'), { shortcut: 'R', active: tool === 'rect' })}
-            {iconButton(uiText('타원'), <Circle />, () => chooseTool('ellipse'), { shortcut: 'O', active: tool === 'ellipse' })}
-            {iconButton(uiText('직선'), <svg viewBox="0 0 24 24"><path d="M5 19L19 5" /></svg>, () => chooseTool('line'), { shortcut: 'L', active: tool === 'line' })}
-            {iconButton(uiText('펜'), <EditPencil />, () => chooseTool('freehand'), { shortcut: 'B', active: tool === 'freehand' })}
-            {iconButton(uiText('곡선 펜'), <DesignNib />, () => chooseTool('path'), { shortcut: 'P', active: tool === 'path' })}
-            {iconButton(uiText('텍스트'), <Text />, () => chooseTool('text'), { shortcut: 'T', active: tool === 'text' })}
-            </div>
-            <span className="drawing-toolbar-separator" />
-            <PaintButtons fill={single?.fill ?? defaults.fill} stroke={single?.stroke ?? defaults.stroke} active={paint} onActive={target => { setPaint(paint === target ? null : target); setPaintCustom(false) }} />
-            {paint && !context && <DrawingPaintPopover key={`${paint}-${paintCustom}`} target={paint} value={single?.[paint] ?? defaults[paint]} onChange={changePaint} onClose={() => setPaint(null)} custom={paintCustom} />}
-          </div>
-          {showStrokeWidth && <div className="drawing-stroke-width">
-            <div className="drawing-stroke-presets" role="group" aria-label={uiText('선 두께')}>
-              {STROKE_PRESETS.map(preset => (
-                <button
-                  key={preset}
-                  type="button"
-                  className="drawing-stroke-preset"
-                  aria-label={`${preset}px`}
-                  aria-pressed={activeStrokeWidth === preset}
-                  data-tip={`${preset}px`}
-                  onClick={() => changeStrokeWidth(preset)}
-                >
-                  <span style={{ width: Math.min(13, Math.max(3, Math.round(preset * 0.75 + 2))), height: Math.min(13, Math.max(3, Math.round(preset * 0.75 + 2))) }} />
-                </button>
-              ))}
-            </div>
-            <span className="drawing-toolbar-separator" />
-            <NumberField label={uiText('선 두께')} value={activeStrokeWidth} min={.5} max={100} suffix="px" onChange={changeStrokeWidth} />
+          {!embedded && toolbar}
+          {(embedded ? panel === 'tool' : showStrokeWidth) && <div className="drawing-stroke-width">
+            {embedded && paintControls}
+            {showStrokeWidth && <>
+              <div className="drawing-stroke-presets" role="group" aria-label={uiText('선 두께')}>
+                {STROKE_PRESETS.map(preset => (
+                  <button
+                    key={preset}
+                    type="button"
+                    className="drawing-stroke-preset"
+                    aria-label={`${preset}px`}
+                    aria-pressed={activeStrokeWidth === preset}
+                    data-tip={`${preset}px`}
+                    onClick={() => changeStrokeWidth(preset)}
+                  >
+                    <span style={{ width: Math.min(13, Math.max(3, Math.round(preset * 0.75 + 2))), height: Math.min(13, Math.max(3, Math.round(preset * 0.75 + 2))) }} />
+                  </button>
+                ))}
+              </div>
+              <span className="drawing-toolbar-separator" />
+              <NumberField label={uiText('선 두께')} value={activeStrokeWidth} min={.5} max={100} suffix="px" onChange={changeStrokeWidth} />
+            </>}
           </div>}
-          <div className="drawing-bottom-left">{iconButton(uiText('실행 취소'), <Undo />, () => undo(), { shortcut: '⌘/Ctrl Z', disabled: !history.current.canUndo })}{iconButton(uiText('다시 실행'), <Redo />, () => undo(true), { shortcut: '⌘/Ctrl ⇧ Z', disabled: !history.current.canRedo })}</div>
-          <div className="drawing-bottom-right">
-            {iconButton(uiText('스냅 설정'), <Magnet />, () => setPanel(panel === 'grid' ? null : 'grid'), { active: panel === 'grid' })}
-            {iconButton(uiText('원점으로'), <OnePointCircle />, () => commitView({ ...viewRef.current, x: size.width / 2, y: size.height / 2 }), { shortcut: '0' })}
-            {iconButton(uiText('모두 보기'), <Maximize />, () => fit(), { shortcut: '1' })}
-            <span className="drawing-toolbar-separator" />
-            {iconButton(uiText('축소'), <Minus />, () => zoomAt(viewRef.current.zoom / 1.2), { shortcut: '−' })}
-            <button ref={zoomButtonRef} type="button" className="drawing-zoom" aria-label={uiText('확대 비율 초기화')} onClick={() => zoomAt(1)}>{Math.round(view.zoom * 100)}%</button>
-            {iconButton(uiText('확대'), <Plus />, () => zoomAt(viewRef.current.zoom * 1.2), { shortcut: '+' })}
-            {iconButton(uiText('단축키'), <HelpCircle />, () => setPanel(panel === 'shortcuts' ? null : 'shortcuts'), { shortcut: '?' })}
-          </div>
-          {panel && <DrawingPanel onClose={() => setPanel(null)} type={panel}>
+          {!embedded && viewControls}
+          {panel && panel !== 'tool' && <DrawingPanel onClose={() => setPanel(null)} type={panel}>
             <div className="drawing-panel-heading"><strong>{uiText(panel === 'grid' ? '스냅 설정' : panel === 'history' ? '그림 기록' : '단축키')}</strong><button type="button" className="drawing-icon" aria-label={uiText('닫기')} onClick={() => setPanel(null)}><Xmark /></button></div>
             {panel === 'grid' && <div className="drawing-grid-settings">
               <label><ViewGrid aria-hidden="true" /><input type="checkbox" checked={doc.grid.visible} onChange={event => commit({ ...doc, grid: { ...doc.grid, visible: event.target.checked } })} />{uiText('격자 표시')}</label>

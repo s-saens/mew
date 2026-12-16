@@ -545,7 +545,7 @@ async function renderCanvasBlob(
   source: CanvasImageSource,
   width: number,
   height: number,
-  type: 'image/webp' | 'image/jpeg',
+  type: ImageOutputType,
   quality: number,
 ): Promise<Blob | null> {
   if (typeof OffscreenCanvas !== 'undefined') {
@@ -605,11 +605,15 @@ async function decodeImageSource(file: File): Promise<{ source: CanvasImageSourc
   return null
 }
 
+export type ImageOutputType = 'image/webp' | 'image/jpeg' | 'image/png'
+
 export async function processAgentImage(
   file: File,
   settings: ImagePrepSettings,
+  preserveType?: ImageOutputType,
 ): Promise<ProcessedMediaResult> {
-  if (settings.preset === 'original') {
+  const original = settings.preset === 'original'
+  if (original && (!preserveType || preserveType === file.type)) {
     const probe = await probeImageFile(file)
     return { file, width: probe.width, height: probe.height, duration: 0, keptOriginal: true }
   }
@@ -618,12 +622,13 @@ export async function processAgentImage(
     return { file, width: 0, height: 0, duration: 0, keptOriginal: true }
   }
   try {
-    const scale = clampPercent(settings.scalePercent, IMAGE_SCALE_MIN, 100)
+    const scale = original ? 100 : clampPercent(settings.scalePercent, IMAGE_SCALE_MIN, 100)
     const dims = scaledDimensions(decoded.width, decoded.height, scale, false)
     const q = clampPercent(settings.quality, QUALITY_MIN, QUALITY_MAX) / 100
-    let targetType: 'image/webp' | 'image/jpeg' = 'image/webp'
-    let blob = await renderCanvasBlob(decoded.source, dims.width, dims.height, 'image/webp', q)
-    if (!blob || blob.type !== 'image/webp') {
+    let targetType: ImageOutputType = preserveType ?? 'image/webp'
+    let blob = await renderCanvasBlob(decoded.source, dims.width, dims.height, targetType, original ? 1 : q)
+    if (preserveType && blob?.type !== preserveType) throw new Error('Image encoding failed')
+    if (!blob || blob.type !== targetType) {
       targetType = 'image/jpeg'
       blob = await renderCanvasBlob(decoded.source, dims.width, dims.height, 'image/jpeg', q)
     }
@@ -633,7 +638,7 @@ export async function processAgentImage(
     const sourceMime = (file.type || guessAttachmentMimeType(file.name)).toLowerCase()
     const sourceSupportedByAgent = AGENT_IMAGE_MIME_TYPES.has(sourceMime)
     // Never inflate an already-optimal image when keeping 100% resolution and the original is inline-compatible.
-    if (scale === 100 && sourceSupportedByAgent && blob.size >= file.size) {
+    if ((!preserveType || sourceMime === preserveType) && scale === 100 && sourceSupportedByAgent && blob.size >= file.size) {
       return {
         file,
         width: decoded.width,
@@ -643,7 +648,7 @@ export async function processAgentImage(
         originalWasSmaller: true,
       }
     }
-    const ext = targetType === 'image/webp' ? 'webp' : 'jpg'
+    const ext = targetType === 'image/jpeg' ? 'jpg' : targetType.slice(6)
     const outFile = new File([blob], renameExtension(file.name, ext), {
       type: targetType,
       lastModified: file.lastModified,

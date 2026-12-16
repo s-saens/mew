@@ -272,6 +272,7 @@ export const Editor = forwardRef<
     tree?: TreeNode[]
     onOpenLink?: EditorOpenLink
     onCreateChildPage?: (name: string, insert: (link: { href: string; label: string }) => void) => Promise<void>
+    prepareMedia?: (files: File[]) => Promise<File[]>
     renderDrawingEditor?: (options: EditorDrawingOptions) => ReactNode
     /** 선택 글자 수를 호스트 상태줄에 넘긴다 — 상태줄은 파일 종류를 가리지 않으므로 에디터 밖(EditorPane)에 있다 */
     onSelectionChars?: (count: number) => void
@@ -288,7 +289,7 @@ export const Editor = forwardRef<
     showMobileKeyBar?: boolean
   }
 >(function Editor(
-  { value, onChange, api, readOnly, editPending, allowVoiceRecording = true, path = '', fileLinkContext, tree = [], onOpenLink, onCreateChildPage, renderDrawingEditor, onSelectionChars, collab, collaborationPending, commentThreads, onCommentClick, onAnnotationOpen, onStartComment, showMobileKeyBar = true },
+  { value, onChange, api, readOnly, editPending, allowVoiceRecording = true, path = '', fileLinkContext, tree = [], onOpenLink, onCreateChildPage, prepareMedia, renderDrawingEditor, onSelectionChars, collab, collaborationPending, commentThreads, onCommentClick, onAnnotationOpen, onStartComment, showMobileKeyBar = true },
   ref,
 ) {
   useUiLocale()
@@ -330,6 +331,8 @@ export const Editor = forwardRef<
   const uploadInputRef = useRef<HTMLInputElement>(null)
   const uploadTargetRef = useRef<{ pos: number; focus: boolean } | null>(null)
   const { uploads, trackedApi } = useUploadProgress(api)
+  const prepareRef = useRef(prepareMedia)
+  prepareRef.current = prepareMedia
   const uploadRef = useRef(trackedApi.uploadAsset)
   uploadRef.current = trackedApi.uploadAsset
   const { selectUploads, dialog: uploadDialog } = useUploadConfirmation()
@@ -1958,7 +1961,11 @@ export const Editor = forwardRef<
       files,
       pos,
       focus,
-      selectUploads,
+      selectUploads: async batch => {
+        const selected = await selectUploads(batch)
+        if (pathRef.current !== targetPath || editorRef.current !== ed || readOnlyRef.current) return []
+        return prepareRef.current?.(selected) ?? selected
+      },
       upload,
       isActive: () => !ed.isDestroyed && editorRef.current === ed && pathRef.current === targetPath && !readOnlyRef.current,
       onClearError: () => setUploadError(null),

@@ -42,7 +42,11 @@ export function fitSize(width: number, height: number): { width: number; height:
  * 압축 대상이면 축소·재압축한 새 File을, 아니면 받은 File을 그대로 돌려준다.
  * 절대 던지지 않는다 — 실패는 "원본 업로드"로 흡수한다. 업로드가 압축 때문에 실패하면 안 된다.
  */
+/** Files already confirmed in the preparation dialog, including Original. */
+export const preparedMedia = new WeakSet<File>()
+
 export async function compressImage(file: File): Promise<File> {
+  if (preparedMedia.has(file)) return file
   if (!shouldCompress(file.type, file.size)) return file
   if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas !== 'function') return file
 

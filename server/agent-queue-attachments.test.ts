@@ -103,7 +103,9 @@ test('WS and supervisor relay queue attachment metadata and edit file refs for C
     await until(() => meta()?.busy === false)
     assert.deepEqual(meta()?.queued, ['original'])
     const settings = { model: 'Alpha', thinking: 'High', permission: 'Default', modelId: 'alpha', thinkingId: 'high', thinkingConfigId: 'effort', modeId: 'default' }
-    send({ type: 'edit_queued', index: 0, expect: 'original', text: 'edited', attachments: [file, pdf], settings })
+    // A pencil edit sends new pixels for the same path. A text-only edit sends only the reference.
+    const editedImage = runtime === 'codex' ? { ...image, data: 'ZWRpdGVk' } : undefined
+    send({ type: 'edit_queued', index: 0, expect: 'original', text: 'edited', attachments: [{ ...file, image: editedImage }, pdf], settings })
     await until(() => events.filter(event => event.type === 'turn_end').length === 4)
     assert.deepEqual(events.findLast(event => event.type === 'user_attachments'), { type: 'user_attachments', attachments: [file, pdf] }, 'edited queue execution emits attachment metadata for the conversation')
     const reply = events.findLast(event => event.type === 'update' && event.update.sessionUpdate === 'agent_message_chunk')
@@ -113,13 +115,13 @@ test('WS and supervisor relay queue attachment metadata and edit file refs for C
       reply: replyReference, text: 'edited\n[[.workspace:.mew/temp/assets/photo.png]]\n[[.workspace:.mew/assets/notes.pdf]]',
     })
     assert.match(blocks[0].text!, /\n> image refs\n/)
-    assert.deepEqual(blocks.filter(block => block.type === 'image').map(block => block.data), [image.data])
+    assert.deepEqual(blocks.filter(block => block.type === 'image').map(block => block.data), [(editedImage ?? image).data])
     await until(() => meta()?.busy === false)
     const settingsLog = fs.readFileSync(path.join(root, 'settings-log'), 'utf8').trim().split('\n').map(line => JSON.parse(line))
     assert.deepEqual(settingsLog.at(-1), { modelId:'alpha', effort:'high', modeId:'default', text:blocks[0].text }, 'queued execution uses the edited IDs through WS and supervisor')
     const user = events.findLast(event => event.type === 'update' && event.update.sessionUpdate === 'user_message_chunk')
     assert.ok(user?.type === 'update' && user.update.sessionUpdate === 'user_message_chunk')
-    assert.deepEqual(user.settings, settings)
+    assert.deepEqual(user.settings, { ...settings, runtime })
     assert.deepEqual(user.update.content, { type: 'text', text: 'edited' })
     assert.deepEqual(user.reply, replyReference)
     assert.equal(events.findLast(event => event.type === 'models')?.models.currentModelId, 'beta', 'queue execution does not overwrite draft model')

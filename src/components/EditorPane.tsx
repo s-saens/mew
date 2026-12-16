@@ -42,7 +42,8 @@ import { afterFirstPaint, markFileOpen } from '../utils/fileOpenPerformance'
 import { MarkdownErrorBoundary } from './markdown-error-boundary'
 import { useI18n } from '../i18n'
 
-import { DeferredDrawingEditor } from './drawing/deferred-drawing-editor'
+import { AttachmentMediaEditor } from './AttachmentMediaEditor'
+import { useEditorMediaPreparation } from './use-editor-media-preparation'
 
 const DatabaseListModal = deferredComponent(async () => ({ default: (await import('./DatabaseListModal')).DatabaseListModal }), null, { suspend: false })
 const editorNavigationButton = 'rounded border border-edge-strong bg-surface-raised p-1.5 text-ink-muted shadow-sm enabled:hover:bg-surface-hover disabled:cursor-default disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent'
@@ -257,6 +258,7 @@ export function EditorPane({
       return fetchFile(file.path, file.project)
     },
   }), [project, file.path, workspace, tabProject, createEditorApi, fetchExternalFile, fetchFile])
+  const media = useEditorMediaPreparation(JSON.stringify([workspace?.path, project, activePath, activeTab?.viewMode]))
   const docsRoot = workspace?.docsPath?.replace(/\/$/, '')
   const watchChildTitle = useMemo(() => {
     if (docsRoot === undefined) return undefined
@@ -826,6 +828,7 @@ export function EditorPane({
 
   return (
     <div onPointerDownCapture={onFocus} data-mobile-tab-swipe={isMd && activeTab?.viewMode === 'hotview' ? 'content' : 'key-bar'} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      {media.dialog}
       {/* 포커스되지 않은 칸의 탭 줄은 흐리게 — 커밋·단축키가 어느 칸을 가리키는지 보이게 */}
       <div data-dock-tab-bar ref={(el) => registerTabBar(pane.id, el)} className={`flex h-9 shrink-0 items-stretch ${focused ? '' : 'opacity-60'}`}>
         <DockGrip group={`editor:${pane.id}`} className="border-b border-edge" />
@@ -1139,8 +1142,9 @@ export function EditorPane({
                       } : undefined}
                       tree={tree}
                       onOpenLink={onOpenLink}
+                      prepareMedia={media.prepareMedia}
                       renderDrawingEditor={!isExternalTabPath(activeTab.path) ? options => (
-                        <DeferredDrawingEditor {...options} context="document" projectRoot={workspace?.path} />
+                        <AttachmentMediaEditor {...options} context="document" projectRoot={workspace?.path} />
                       ) : undefined}
                       onCreateChildPage={!isGuest && !isExternalTabPath(activeTab.path) && onCreateChildPage ? async (name, insert) => {
                         const sourcePath = pane.activePath

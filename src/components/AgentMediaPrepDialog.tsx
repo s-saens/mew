@@ -46,6 +46,7 @@ import {
   wavSampleRateForQuality,
   type AudioPrepSettings,
   type ImagePrepSettings,
+  type ImageOutputType,
   type MediaPrepSettings,
   type MediaProbeInfo,
   type PrepMediaKind,
@@ -55,7 +56,9 @@ import {
 
 export interface AgentMediaPrepDialogProps {
   files: File[]
-  onConfirm: (files: File[]) => void
+  editing?: boolean
+  preserveType?: ImageOutputType
+  onConfirm: (files: File[]) => void | Promise<void>
   onCancel: () => void
 }
 
@@ -74,7 +77,7 @@ interface MediaPrepItemState {
   sourceUrl: string
   /** The unedited image the canvas draws on; sourceUrl follows the edited result. */
   originalUrl: string
-  originalName: string
+  originalFile: File
   probe: MediaProbeInfo | null
   probing: boolean
   settings: MediaPrepSettings
@@ -314,7 +317,7 @@ function MediaTrimBar({
   )
 }
 
-export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaPrepDialogProps) {
+export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, preserveType }: AgentMediaPrepDialogProps) {
   useUiLocale()
   const titleId = useId()
 
@@ -336,7 +339,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
       kind: entry.kind,
       sourceUrl: '',
       originalUrl: URL.createObjectURL(entry.file),
-      originalName: entry.file.name,
+      originalFile: entry.file,
       probe: null,
       probing: true,
       settings: initialSettingsForKind(entry.kind),
@@ -351,6 +354,8 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
   const [canvasIds, setCanvasIds] = useState<string[]>([])
   const editorsRef = useRef(new Map<string, DrawingEditorHandle>())
   const editedRef = useRef(new Map<string, File>())
+  const [failure, setFailure] = useState('')
+  const saving = useRef(false)
   const [processing, setProcessing] = useState(false)
   const [progressPercent, setProgressPercent] = useState(0)
   const [playing, setPlaying] = useState(false)
@@ -360,16 +365,20 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
   const abortRef = useRef<AbortController | null>(null)
   const itemsRef = useRef(items)
   itemsRef.current = items
+  const cleanupTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Revoke object URLs on unmount
   useEffect(() => {
+    if (cleanupTimer.current) clearTimeout(cleanupTimer.current)
     return () => {
       abortRef.current?.abort()
-      for (const item of itemsRef.current) {
-        URL.revokeObjectURL(item.sourceUrl)
-        URL.revokeObjectURL(item.originalUrl)
-        if (item.imagePreview?.url) URL.revokeObjectURL(item.imagePreview.url)
-      }
+      cleanupTimer.current = setTimeout(() => {
+        for (const item of itemsRef.current) {
+          URL.revokeObjectURL(item.sourceUrl)
+          URL.revokeObjectURL(item.originalUrl)
+          if (item.imagePreview?.url) URL.revokeObjectURL(item.imagePreview.url)
+        }
+      }, 0)
     }
   }, [])
 
@@ -443,7 +452,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
 
     setItems(current => current.map(entry => entry.id === targetId ? { ...entry, imageComputing: true } : entry))
     const timer = setTimeout(() => {
-      void processAgentImage(targetFile, targetSettings).then(result => {
+      void processAgentImage(targetFile, targetSettings, preserveType).then(result => {
         if (cancelled) return
         const nextUrl = result.keptOriginal ? null : URL.createObjectURL(result.file)
         setItems(current => current.map(entry => {
@@ -464,7 +473,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
       cancelled = true
       clearTimeout(timer)
     }
-  }, [activeImageSettingsKey])
+  }, [activeImageSettingsKey, preserveType])
 
   // Precompute non-active raster images once probed so total size readout is accurate
   const pendingBackgroundImageIds = useMemo(() => items
@@ -619,6 +628,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
     if (processing) return
     const controller = new AbortController()
     abortRef.current = controller
+    setFailure('')
     setProcessing(true)
     setProgressPercent(0)
     try {
@@ -644,7 +654,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
           if (!edited && item.imagePreview && !item.imageComputing) {
             resultsByOrder.set(item.order, item.imagePreview.file)
           } else {
-            const processed = await processAgentImage(edited ?? item.file, item.settings as ImagePrepSettings)
+            const processed = await processAgentImage(edited ?? item.file, item.settings as ImagePrepSettings, preserveType)
             resultsByOrder.set(item.order, processed.file)
           }
           report(1)
@@ -666,21 +676,25 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
       if (controller.signal.aborted) return
       setProgressPercent(100)
       const ordered = [...resultsByOrder.entries()].sort((a, b) => a[0] - b[0]).map(([, file]) => file)
-      onConfirm(ordered)
+      saving.current = true
+      await onConfirm(ordered)
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
         setProcessing(false)
         setProgressPercent(0)
         return
       }
+      setFailure(err instanceof Error ? err.message : uiText('업로드 실패'))
       setProcessing(false)
       setProgressPercent(0)
     } finally {
+      saving.current = false
       abortRef.current = null
     }
   }
 
   const handleCancelOrAbort = () => {
+    if (saving.current) return
     if (processing) {
       abortRef.current?.abort()
       setProcessing(false)
@@ -802,6 +816,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
           }}
           className="flex min-h-0 flex-1 flex-col"
         >
+        {failure && <div role="alert" className="px-3 py-2 text-sm text-danger">{failure}</div>}
         {/* Compact Header */}
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-edge px-3 py-2">
           <div className="flex min-w-0 items-center gap-1.5">
@@ -859,7 +874,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
               <div key={id} data-media-prep-canvas inert={processing} hidden={id !== activeItem.id} className="relative min-h-0 w-full flex-1">
                 <DeferredDrawingEditor
                   context="attachment"
-                  initialImage={{ src: item.originalUrl, name: item.originalName }}
+                  initialImage={{ src: item.originalFile, name: item.originalFile.name }}
                   onClose={handleCancelOrAbort}
                   onSave={file => applyDrawing(id, file)}
                   onHandle={handle => { if (handle) editorsRef.current.set(id, handle); else editorsRef.current.delete(id) }}
@@ -972,39 +987,40 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
             />
           )}
 
-          {/* Preset Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <div className="flex flex-wrap items-center gap-1" role="group" aria-label={uiText('미디어 첨부')}>
-              {presets.map(preset => {
-                const selected = activeItem.settings.preset === preset.id
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    disabled={processing}
-                    aria-pressed={selected}
-                    onClick={() => applyPreset(preset.id)}
-                    className={`rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${selected
-                      ? 'border-accent bg-accent text-ink-on-accent hover:bg-accent-strong'
-                      : 'border-edge-strong bg-surface-raised text-ink-secondary hover:bg-surface-hover hover:text-ink'}`}
-                  >
-                    {preset.label}
-                  </button>
-                )
-              })}
+          {(activeItem.kind !== 'image' || sameKindCount > 1) && (
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              {activeItem.kind !== 'image' && <div className="flex flex-wrap items-center gap-1" role="group" aria-label={uiText('미디어 첨부')}>
+                {presets.map(preset => {
+                  const selected = activeItem.settings.preset === preset.id
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      disabled={processing}
+                      aria-pressed={selected}
+                      onClick={() => applyPreset(preset.id)}
+                      className={`rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${selected
+                        ? 'border-accent bg-accent text-ink-on-accent hover:bg-accent-strong'
+                        : 'border-edge-strong bg-surface-raised text-ink-secondary hover:bg-surface-hover hover:text-ink'}`}
+                    >
+                      {preset.label}
+                    </button>
+                  )
+                })}
+              </div>}
+              {sameKindCount > 1 && (
+                <button
+                  type="button"
+                  disabled={processing}
+                  onClick={applyToAllSameKind}
+                  className="flex items-center gap-1 rounded-md border border-edge-strong bg-surface-raised px-2 py-1 text-[11px] font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-40"
+                >
+                  <Check width={12} height={12} aria-hidden="true" />
+                  <span>{uiText('전체 적용')}</span>
+                </button>
+              )}
             </div>
-            {sameKindCount > 1 && (
-              <button
-                type="button"
-                disabled={processing}
-                onClick={applyToAllSameKind}
-                className="flex items-center gap-1 rounded-md border border-edge-strong bg-surface-raised px-2 py-1 text-[11px] font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-40"
-              >
-                <Check width={12} height={12} aria-hidden="true" />
-                <span>{uiText('전체 적용')}</span>
-              </button>
-            )}
-          </div>
+          )}
 
           {/* Sliders & Per-Kind Options */}
           {activeProbe?.decodable && activeItem.kind === 'image' && (() => {
@@ -1295,7 +1311,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel }: AgentMediaP
               onClick={() => void handleConfirm()}
               className="rounded-lg bg-accent px-3.5 py-1.5 text-[12px] font-medium text-ink-on-accent transition-colors hover:bg-accent-strong disabled:opacity-45"
             >
-              {totalAttachCount > 1
+              {editing ? uiText('저장') : totalAttachCount > 1
                 ? uiText('첨부 ({count})', { count: totalAttachCount })
                 : uiText('첨부')}
             </button>
