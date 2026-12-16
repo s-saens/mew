@@ -1,10 +1,12 @@
 ---
 title: "0152 — Compose multi-project workspaces from scoped sessions"
-description: "Accepts one application shell with immutable workspace clients, root-scoped state and subscriptions, and explicit compact presentation for optional multi-project mode. Records compatibility, Postgres isolation limits, the follow-up decision to allow linked-page body edits, and local integration evidence. ADR 0223 supersedes the initial restriction on viewing embedded databases."
+description: "Accepts one application shell with immutable workspace clients, root-scoped state and subscriptions, and explicit compact presentation for optional multi-project mode. Records compatibility, Postgres isolation limits, the follow-up decision to allow linked-page body edits, and local integration evidence. ADR 0223 supersedes the initial restriction on viewing embedded databases; ADR 0253 changes the always-compact presentation choice."
 status: accepted
 created: "2026-11-06"
 updated: "2026-11-28"
 ---
+
+[ADR 0253](0253-responsive-project-panels.md) changes the always-compact presentation choice; the scoped session architecture remains accepted.
 
 ## Context
 

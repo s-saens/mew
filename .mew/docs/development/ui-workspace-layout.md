@@ -1,6 +1,6 @@
 ---
 title: "UI workspace panels, Dock, and gestures"
-description: "Workspace geometry, safe areas, Dock layout, mobile project panel appearance, panel borders, debugger gutter markers, tab motion, the panel-covering tab overview with agent question, answer, and status previews, and mobile tab swipes over agent messages. Covers the Git commit form in Current changes, layout restoration, retired tools in saved layouts, and project app tabs on the viewing device."
+description: "Workspace geometry, responsive multi-project panel presentation, safe areas, Dock layout, mobile project panel appearance, panel borders, debugger gutter markers, tab motion, the panel-covering tab overview with agent question, answer, and status previews, and mobile tab swipes over agent messages. Covers the Git commit form in Current changes, layout restoration, retired tools in saved layouts, and project app tabs on the viewing device."
 created: "2026-11-03"
 updated: "2026-12-10"
 상위파일: "ui-contracts.md"
@@ -75,7 +75,7 @@ In the Git changes list, distinguish ordinary selection through highlighting fro
 
 ## Workspace Panel Layout
 
-The desktop docking layout in this section is **single-project mode**. Layout also offers optional [multi-project mode](../features/appearance-accounts-operations/multi-project-mode.md), whose independent project panels reuse compact tools. The [session architecture](../decisions/0152-multi-project-workspace-sessions.md) preserves the single-project geometry and account tab ledgers.
+The desktop docking layout in this section is **single-project mode**. Layout also offers optional [multi-project mode](../features/appearance-accounts-operations/multi-project-mode.md), whose independent project panels use compact or docked tools according to their own width. The [session architecture](../decisions/0152-multi-project-workspace-sessions.md) preserves the single-project geometry and account tab ledgers.
 
 ### Multi-project board and compact presentation
 
@@ -85,9 +85,9 @@ The project-name button opens project selection. The panel-scoped selector has a
 
 Board geometry uses the observed fractional content-box size, including at desktop browser zoom levels. A fitting panel aligns with the board edge without creating overflow from rounded measurements; unchanged measurements do not trigger another geometry update. The board still scrolls when its minimum geometry exceeds the available space.
 
-Mode and board records use `mew:workspace-mode:<encoded account>` and `mew:project-board:<encoded account>` under the existing instance/device browser-storage namespace. Compact project geometry and foreground records are separate from single-project desktop and physical-mobile records. Account document/agent tabs retain their logical-project ownership. An intentionally empty board stays empty after refresh. Physical mobile uses one workspace and leaves the saved desktop board intact.
+Mode and board records use `mew:workspace-mode:<encoded account>` and `mew:project-board:<encoded account>` under the existing instance/device browser-storage namespace. Project-panel geometry and foreground records are separate from single-project desktop and physical-mobile records. Account document/agent tabs retain their logical-project ownership. An intentionally empty board stays empty after refresh. Physical mobile uses one workspace and leaves the saved desktop board intact.
 
-`WorkspaceViewProvider` supplies explicit compact presentation, active state, and DOM ownership. Responsive `workspace-wide`/`workspace-compact` variants follow that presentation; pointer/keyboard capabilities still follow the actual device. Compact project Docks sit at the bottom. Nested workspaces reserve no second safe-area inset. Scoped fixed tool surfaces use their project content bounds; body-portal menus and dialogs retain viewport bounds. The page gradient is painted once by the existing body background.
+`WorkspaceViewProvider` supplies project-panel ownership, responsive presentation, active state, and DOM ownership. Each project host observes its content width and uses docked presentation at 768 CSS pixels or wider; narrower hosts use compact presentation. Resizing retains the mounted workspace and its project-specific geometry. Responsive `workspace-wide`/`workspace-compact` variants follow that presentation; pointer/keyboard capabilities still follow the actual device. Compact project Docks sit at the bottom. Nested workspaces reserve no second safe-area inset. Scoped fixed tool surfaces use their project content bounds; body-portal menus and dialogs retain viewport bounds. The page gradient is painted once by the existing body background.
 
 Account services and shared presence live above the views. Only the active view supplies the global header and project-targeted shortcuts. Project-header command shortcuts are enabled only for the active panel and retain command permissions. Web app results open in separate browser tabs in both workspace modes. [Scoped workspace sessions](workspace-sessions.md) owns request/cache/event boundaries and the current Postgres restriction; [the work record](../work/multi-project-mode.md) owns validation and remaining limits.
 

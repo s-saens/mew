@@ -13,17 +13,17 @@ async function fixtureBundle() {
   const client = sourcePath('../api/client.ts')
   const source = `
     import React from'react';import{createRoot}from'react-dom/client';import{createPortal}from'react-dom';
-    import{WorkspaceApplication}from${JSON.stringify(application)};import{useWorkspaceApi}from${JSON.stringify(apiContext)};
+    import{WorkspaceApplication}from${JSON.stringify(application)};import{useWorkspaceApi}from${JSON.stringify(apiContext)};import{useWorkspaceDesktop}from${JSON.stringify(sourcePath('./workspace-view-context.ts'))};
     window.fixture={activeRoot:new URLSearchParams(location.search).has('no-project')?null:'/a',calls:[],hosts:{},mounts:{},unmounts:{},prepared:{},released:{},waiters:{},blocked:[],prepareBlocked:[],prepareWaiters:{},fail:[],unavailable:[],actions:[],notReady:[],snapshots:[],globalMounts:0,globalUnmounts:0};
     function Header({host}){React.useEffect(()=>{window.fixture.globalMounts++;return()=>{window.fixture.globalUnmounts++}},[]);return <nav data-global-toolbar data-project={host.panel.projectPath}><button data-mode="multi" onClick={()=>host.onModeChange('multi')}>Multi</button><button data-mode="single" onClick={()=>host.onModeChange('single')}>Single</button></nav>}
-    function Workspace({host,onWorkspaceReady}){const api=useWorkspaceApi(),[tool,setTool]=React.useState('editor'),[selecting,setSelecting]=React.useState(false);if(!host)return window.fixture.activeRoot?<div data-legacy-workspace data-api-root={api.scope?.workspacePath??'legacy'}><textarea aria-label="Legacy draft"/></div>:<div data-fallback><button data-first-project onClick={()=>{window.fixture.activeRoot='/a';onWorkspaceReady?.({path:'/a',projectPath:'/a',hasProject:true,workspaceScopeVersion:1})}}>Open first project</button></div>;
+    function Workspace({host,onWorkspaceReady}){const desktop=useWorkspaceDesktop(),api=useWorkspaceApi(),[tool,setTool]=React.useState('editor'),[selecting,setSelecting]=React.useState(false);if(!host)return window.fixture.activeRoot?<div data-legacy-workspace data-api-root={api.scope?.workspacePath??'legacy'}><textarea aria-label="Legacy draft"/></div>:<div data-fallback><button data-first-project onClick={()=>{window.fixture.activeRoot='/a';onWorkspaceReady?.({path:'/a',projectPath:'/a',hasProject:true,workspaceScopeVersion:1})}}>Open first project</button></div>;
       React.useEffect(()=>{window.fixture.mounts[host.id]=(window.fixture.mounts[host.id]??0)+1;return()=>{window.fixture.unmounts[host.id]=(window.fixture.unmounts[host.id]??0)+1}},[host.id]);
       React.useEffect(()=>{const snapshot=host.takeInitialWorkspace?.();window.fixture.snapshots.push({id:host.id,root:host.panel.workingRoot,path:snapshot?.path??null})},[]);
       React.useEffect(()=>{window.fixture.hosts[host.id]=host;host.register({workspacePath:host.panel.workingRoot,isReady:()=>!window.fixture.notReady.includes(host.panel.workingRoot),performAction:async action=>{window.fixture.actions.push({id:host.id,project:host.panel.projectPath,root:host.panel.workingRoot,action});if(action.kind==='start_project_session')setTool('agent')},prepareClose:async()=>{window.fixture.prepared[host.id]=(window.fixture.prepared[host.id]??0)+1;if(window.fixture.prepareBlocked.includes(host.panel.projectPath))await new Promise(resolve=>{window.fixture.prepareWaiters[host.id]=resolve});return()=>{window.fixture.released[host.id]=(window.fixture.released[host.id]??0)+1}}});return()=>{host.register(null);if(window.fixture.hosts[host.id]===host)delete window.fixture.hosts[host.id]}},[host]);
       React.useEffect(()=>{if(host.selectionSignal)setSelecting(true)},[host.selectionSignal]);
       return <div data-fixture-workspace={host.id} data-path={host.panel.projectPath} data-root={host.panel.workingRoot} data-active={String(host.active)} data-api-root={api.scope?.workspacePath??'legacy'}>
         {host.active&&host.headerHost&&createPortal(<Header host={host}/>,host.headerHost)}
-        <output data-tool>{tool}</output><button data-tool-choice="agent" onClick={()=>setTool('agent')}>Agent</button><button data-tool-choice="git" onClick={()=>setTool('git')}>Git</button>
+        <output data-desktop>{String(desktop)}</output><output data-tool>{tool}</output><button data-tool-choice="agent" onClick={()=>setTool('agent')}>Agent</button><button data-tool-choice="git" onClick={()=>setTool('git')}>Git</button>
         <textarea data-draft aria-label={'Draft '+host.panel.projectPath} defaultValue={'Draft '+host.panel.projectPath}/>
         {selecting&&<div data-fixture-selector>{['/a','/b','/c','/d','/e'].map(path=><button key={path} data-replace-path={path} onClick={()=>host.onProjectChange(path).then(ok=>{if(ok)setSelecting(false)})}>{path}</button>)}</div>}
       </div>
@@ -450,5 +450,28 @@ test('Mewcat actions reach the mounted target after single selection and compact
   assert.equal(await page.evaluate('window.fixture.actions.at(-1).root'), '/d')
   assert.equal(await page.evaluate('window.fixture.actions.at(-1).action.request'), 'Review this draft')
   assert.equal(await page.evaluate('window.fixture.activeRoot'), '/b', 'compact action routing retains the confirmed legacy project')
+  assert.deepEqual(errors, [])
+})
+
+
+test('project panels switch presentation independently at their own width without remounting', { timeout: 30_000 }, async t => {
+  const fixture = await fixtureBundle(), browser = await connectTestBrowser()
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1800, height: 1000 } }), errors = await install(page, fixture)
+  await page.locator('[data-mode="multi"]').click()
+  await add(page, '/b')
+  const a = workspace(page, '/a'), b = workspace(page, '/b')
+  const host = a.locator('xpath=ancestor::*[@data-workspace-view]')
+  await a.locator('[data-draft]').fill('keep draft')
+  assert.equal(await a.locator('[data-desktop]').textContent(), 'false')
+  await host.evaluate(element => { (element as HTMLElement).style.cssText = 'flex: none; width: 800px; height: 100%' })
+  await page.waitForFunction(() => document.querySelector('[data-path="/a"] [data-desktop]')?.textContent === 'true')
+  assert.equal(await host.getAttribute('data-workspace-presentation'), 'docked')
+  assert.equal(await b.locator('[data-desktop]').textContent(), 'false')
+  await host.evaluate(element => { (element as HTMLElement).style.width = '500px' })
+  await page.waitForFunction(() => document.querySelector('[data-path="/a"] [data-desktop]')?.textContent === 'false')
+  assert.equal(await host.getAttribute('data-workspace-presentation'), 'compact')
+  assert.equal(await a.locator('[data-draft]').inputValue(), 'keep draft')
+  assert.deepEqual(await page.evaluate('window.fixture.unmounts'), {})
   assert.deepEqual(errors, [])
 })

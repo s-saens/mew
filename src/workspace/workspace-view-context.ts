@@ -1,6 +1,6 @@
 import { createContext, createElement, useContext, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 
-export type WorkspaceView = { id: string; compact: boolean; active: boolean; root: RefObject<HTMLElement | null>; restoreFocus?: () => HTMLElement | null }
+export type WorkspaceView = { id: string; compact: boolean; desktop?: boolean; active: boolean; root: RefObject<HTMLElement | null>; restoreFocus?: () => HTMLElement | null }
 const WorkspaceViewContext = createContext<WorkspaceView | null>(null)
 
 export function WorkspaceViewProvider({ value, children }: { value: WorkspaceView; children?: ReactNode }) {
@@ -28,6 +28,7 @@ const noSubscription = () => () => {}
 
 /** Presentation follows the view; device input capabilities remain independent. */
 export function useWorkspaceDesktop() {
-  const compact = useWorkspaceView()?.compact
-  return useSyncExternalStore(compact ? noSubscription : subscribeDesktop, compact ? compactSnapshot : desktopSnapshot, () => true)
+  const view = useWorkspaceView()
+  const viewportDesktop = useSyncExternalStore(view?.compact ? noSubscription : subscribeDesktop, view?.compact ? compactSnapshot : desktopSnapshot, () => true)
+  return view?.compact ? view.desktop ?? false : viewportDesktop
 }

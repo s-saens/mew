@@ -1,6 +1,6 @@
 ---
 title: "Multi-project mode implementation and verification"
-description: "Design, implementation, and local verification of desktop multi-project mode. Covers scoped requests, panel selection and header stability, remote tool panels, linked row-page body saves, and embedded database views."
+description: "Design, implementation, and local verification of desktop multi-project mode. Covers scoped requests, panel selection, width-responsive docking and header stability, remote tool panels, linked row-page body saves, and embedded database views."
 created: "2026-11-06"
 updated: "2026-12-01"
 ---
@@ -262,3 +262,9 @@ Selecting a replacement project removed the shared header while the outgoing pan
 The Chromium regression reproduced the missing menu before the fix. It delays both the switch response and the new panel's initial workspace read to check the header controls and board position through both stages.
 
 All 10 multi-project application tests passed with mocked transport. The build and lint passed with warnings. The wider run passed 16 of 27 tests. The same 11 failures occurred on the unmodified `d5616ad` revision, including nine timeouts waiting for the project picker's All button and two header fixture assertions. The documentation check validated 807 descriptions and found 37 missing links outside the changed pages. Verification was local, with deployment disabled.
+
+## Width-responsive project panels
+
+Project panels now use desktop docking at 768 CSS pixels of panel width and compact presentation below that threshold. This lets a wide panel show multiple tools while retaining project-scoped state as it is resized. The [feature contract](../features/appearance-accounts-operations/multi-project-mode.md) owns the behavior; [ADR 0253](../decisions/0253-responsive-project-panels.md) records the change to the original presentation choice.
+
+Local Chromium tests passed for independent panel width changes, retained drafts, and simultaneous editor and agent visibility; the wider multi-project application and workspace-view suite passed 14 tests. These fixtures use mocked transport and substitute tool bodies. The documentation check passed, and lint completed with warnings. No build, deployment, or server lifecycle operation was performed.

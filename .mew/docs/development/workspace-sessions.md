@@ -1,6 +1,6 @@
 ---
 title: "Scoped workspace sessions"
-description: "Defines request, client, cache, event, draft, terminal, and command ownership for concurrent workspaces. Covers compatibility, logical and worktree identity, isolated presentation and geometry, read-only snapshots of embedded databases, legacy access, and linked row-page body saves."
+description: "Defines request, client, cache, event, draft, terminal, and command ownership for concurrent workspaces. Covers compatibility, logical and worktree identity, width-responsive project presentation and isolated geometry, read-only snapshots of embedded databases, legacy access, and linked row-page body saves."
 created: "2026-11-07"
 updated: "2026-11-28"
 ---
@@ -90,7 +90,7 @@ The demo collaboration provider receives the same optional scope. Its canonical-
 
 ## Explicit presentation
 
-`WorkspaceViewProvider` carries view ID, compact presentation, active state, and an owning DOM root. `useWorkspaceDesktop` follows that presentation when a desktop project panel uses the compact mobile composition. Actual pointer, touch, keyboard, and viewport capabilities remain independent. Scoped compact CSS changes workspace placement; body portals keep their existing viewport bounds.
+`WorkspaceViewProvider` carries view ID, project-panel ownership, responsive presentation, active state, and an owning DOM root. `useWorkspaceDesktop` follows each project panel’s observed width, using docked presentation at 768 CSS pixels and compact presentation below it. Actual pointer, touch, keyboard, and viewport capabilities remain independent. Scoped presentation CSS changes workspace placement; body portals keep their existing viewport bounds.
 
 `useDeviceLayout` retains independent single-project and compact-panel geometry sessions. Single-project desktop geometry remains account-wide; mobile and compact geometry use separate per-project storage. Accepted geometry also survives blocked browser storage in memory. A presentation change restores its geometry before layout effects may save it, and chrome restoration is keyed by presentation as well as logical project. The retained editor does not need a remount to apply that state. Compact writes cannot replace single-project desktop or mobile storage.
 

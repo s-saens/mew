@@ -67,12 +67,19 @@ async function waitForWorkspace<T>(read: () => T | undefined): Promise<T> {
 
 function ProjectHost({ panel, compact, active, legacy, busy, onRecover, restoreFocus, children }: { panel: ProjectBoardPanel; compact: boolean; active: boolean; legacy: boolean; busy: boolean; onRecover: () => void; restoreFocus: () => HTMLElement | null; children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null)
+  const [wide, setWide] = useState(false)
+  useEffect(() => {
+    if (!compact || !root.current) return
+    const observer = new ResizeObserver(([entry]) => setWide(entry.contentRect.width >= 768))
+    observer.observe(root.current)
+    return () => observer.disconnect()
+  }, [compact])
   const explicit = !legacy
   const client = useMemo(() => explicit ? createWorkspaceClient({ workspacePath: panel.workingRoot, projectPath: panel.projectPath }) : workspaceClient,
     [panel.workingRoot, panel.projectPath, explicit])
-  const view = useMemo(() => ({ id: panel.id, compact, active: active && !busy, root, restoreFocus }), [panel.id, compact, active, busy, restoreFocus])
+  const view = useMemo(() => ({ id: panel.id, compact, desktop: compact && wide, active: active && !busy, root, restoreFocus }), [panel.id, compact, wide, active, busy, restoreFocus])
   return <WorkspaceApiProvider client={client}><WorkspaceViewProvider value={view}>
-    <div ref={root} inert={busy || undefined} aria-busy={busy || undefined} data-workspace-view={panel.id} data-workspace-presentation={compact ? 'compact' : 'docked'} className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+    <div ref={root} inert={busy || undefined} aria-busy={busy || undefined} data-workspace-view={panel.id} data-workspace-multiproject={compact || undefined} data-workspace-presentation={compact && !wide ? 'compact' : 'docked'} className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <AppErrorBoundary key={JSON.stringify([panel.workingRoot, panel.projectPath])} fallback={<ProjectErrorScreen onRecover={onRecover} />}>{children}</AppErrorBoundary>
     </div>
   </WorkspaceViewProvider></WorkspaceApiProvider>

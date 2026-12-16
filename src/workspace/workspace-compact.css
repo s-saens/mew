@@ -4,7 +4,7 @@
   grid-template: "content" minmax(0, 1fr) "dock" auto / minmax(0, 1fr);
 }
 [data-workspace-presentation="compact"] .workspace-dock-layout > .mew-project-sidebar-host { display: none; }
-[data-workspace-presentation="compact"] .workspace-dock-layout > .mew-workspace-content > .fixed { position: absolute; inset: 0; }
+[data-workspace-multiproject] .workspace-dock-layout > .mew-workspace-content > .fixed { position: absolute; inset: 0; }
 [data-workspace-presentation="compact"] .mobile-dock[data-position]:not([hidden]) {
   height: 44px; justify-content: flex-start; gap: 0; padding: 1px 2px; overflow-x: auto; background: var(--color-surface);
 }

@@ -1,6 +1,6 @@
 ---
 title: "Multi-project mode"
-description: "Desktop multi-project mode with independent compact workspaces, panel arrangement, a stable shared header during project selection, and error recovery. Covers shared notes, read-only embedded database views, and linked-page body saves."
+description: "Desktop multi-project mode with independent responsive workspaces, panel arrangement, a stable shared header during project selection, and error recovery. Covers shared notes, read-only embedded database views, and linked-page body saves."
 status: implemented
 created: "2026-11-06"
 updated: "2026-12-01"
@@ -12,7 +12,7 @@ This document owns the feature's current behavior and acceptance criteria. [ADR 
 
 ## Purpose and terminology
 
-Desktop users can work in several projects at once. Each project occupies a compact workspace with the same tools and interaction structure as the mobile workspace. Different project panels can show different tools at the same time.
+Desktop users can work in several projects at once. Each project occupies an independent workspace. Narrow panels use the compact mobile-style tool view; panels at least 768 CSS pixels wide use the desktop docking layout and can show several tools at once. Different project panels can show different tools at the same time.
 
 | Term | Meaning |
 | --- | --- |
@@ -32,7 +32,7 @@ Existing My Projects shortcuts and the set of open project panels serve differen
 - The server must advertise the supported workspace-scope version before multi-project controls or saved board views mount. With older server code, Mew keeps the existing single screen until the operator loads the updated server code; rebuilding browser assets alone does not enable concurrent requests.
 - First entry into multi-project mode opens the current project as one narrow, full-height panel at the left. The remaining workspace shows the shared background, as in the supplied one-panel reference.
 - Additional panels can occupy multiple columns and rows, as in the supplied multi-panel reference. The reference's repeated project and agent screens are examples of placement; real panels can show different projects and tools.
-- The actual mobile viewport continues to show one mobile workspace. A narrow project panel on desktop uses compact presentation while retaining desktop mouse and keyboard behavior.
+- The actual mobile viewport continues to show one mobile workspace. Each desktop project panel switches between compact and docked presentation at 768 CSS pixels of its own width, retaining its workspace and drafts while resized.
 - Mode selection and each mode's layout are remembered separately for the account, Mew instance, and browser device. Changing modes must not overwrite the other mode's layout or the mobile layout.
 
 ### Shared and local controls
@@ -77,7 +77,7 @@ These choices fill gaps in the visual references and keep geometry independent o
 | Worktrees | One logical project's panel can switch its working root using the existing worktree action. Its tab identity stays with the logical project. Simultaneous independent worktrees of the same logical project are outside the first version. |
 | Empty board | Closing the last panel leaves the background and a compact add-project-panel action. It does not recreate a closed panel or replace the account's personal project list. |
 | Shared tools | Notes retain their existing shared data ownership. [App previews](../../development/app-preview.md) open on the viewing device. |
-| Initial scope | Arrange project panels; reuse the current compact tools inside them. Cross-project document-tab dragging, floating project windows, and arbitrary nested project docking are outside this first version. |
+| Initial scope | Arrange project panels; use compact or docked tools according to panel width. Cross-project document-tab dragging, floating project windows, and arbitrary nested project docking are outside this first version. |
 
 ## Current limitation
 
@@ -94,7 +94,7 @@ Automated browser fixtures establish the recorded local behavior; they do not es
 5. Two projects containing the same relative filename can load, edit, autosave, upload, and display images without cross-project data or events. Root switches and worktree switches retain the same guarantee.
 6. Reordering, resizing, project changes, and single/multi round trips preserve unsent agent text, editor changes, and live execution sessions. Closing a panel does not terminate its sessions.
 7. Background gradients remain continuous; resources, notifications, active-session accounting, settings, and Mewpet are owned once per browser workspace.
-8. Desktop compact panels work with mouse, touch, external keyboards, IME, and accessible labels. Actual mobile layout and its restoration remain independent.
+8. Desktop compact and docked panels work with mouse, touch, external keyboards, IME, and accessible labels. Actual mobile layout and its restoration remain independent.
 9. Reload, remote reconnect, permission changes, project deletion, corrupt local layout data, and failed saves have explicit recovery paths. Local and Mewlink transports preserve the same project boundary.
 10. Body edits to linked row pages save in their panel's actual working root and preserve newer properties. A changed binding or conflicting body edit triggers save conflict recovery.
 11. Opening a saved database block reads the authorized table for that panel. A copied block in another root cannot open a table bound to the original root.
