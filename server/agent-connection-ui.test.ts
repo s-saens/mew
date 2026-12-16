@@ -119,11 +119,12 @@ async function checkAntigravityInstructionChoice(page: Page, disable: boolean, r
   }
 }
 
-for (const mode of ['reply', 'sign-in', 'claude-auth', 'antigravity', 'connection']) test(mode === 'reply'
+for (const mode of ['reply', 'sign-in', 'claude-auth', 'antigravity', 'clear', 'connection']) test(mode === 'reply'
   ? 'agent reply previews preserve the draft and send a compact reference that opens the original bubble'
   : mode === 'sign-in' ? 'agent browser sign-in supports retry, external approval, code entry, and cancellation'
     : mode === 'claude-auth' ? 'Claude shows the composer while checking authentication and opens sign-in before any prompt'
     : mode === 'antigravity' ? 'Antigravity empty conversations apply the chosen instructions for this chat and remember either choice on request'
+    : mode === 'clear' ? 'idle Clear hides the transcript immediately and restores it on failure or queueing'
     : 'agent loading and clear feedback cover connection, history and startup queues, preserve drafts and respect reduced motion', { timeout: 60_000 }, async () => {
   const replyOnly = mode === 'reply'
   const runtime = mode === 'claude-auth' ? 'claude' : mode === 'antigravity' ? 'antigravity' : 'codex'
@@ -539,6 +540,32 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await composerValue(draft), 'Draft before first connection')
       await draft.fill('Keep this unsent draft')
       await session.getByText('Saved conversation', { exact: true }).waitFor()
+      if (mode === 'clear') {
+        const saved = session.getByText('Saved conversation', { exact: true })
+        await page.evaluate('window.holdClear=true')
+        const clear = session.getByRole('button', { name: '대화 비우기', exact: true })
+        await clear.click()
+        assert.equal(await saved.isVisible(), false, 'idle Clear hides the transcript before the server replies')
+        await page.evaluate("window.sockets.first.emit({type:'meta',meta:{sessionId:'first',busy:true,queued:[]}})")
+        await page.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+        assert.equal(await saved.isVisible(), false, 'session initialization keeps the transcript hidden')
+        await page.evaluate("window.sockets.first.emit({type:'error',message:'Clear failed'})")
+        await saved.waitFor()
+
+        await clear.click()
+        assert.equal(await saved.isVisible(), true, 'busy Clear keeps the conversation visible')
+        await page.evaluate("window.sockets.first.emit({type:'meta',meta:{sessionId:'first',busy:true,queued:['/clear']}})")
+        await session.locator('[data-agent-clear-feedback="queued"]').waitFor()
+        await page.evaluate('window.sockets.first.open()')
+        await draft.press('Control+r')
+        assert.equal(await saved.isVisible(), false)
+        await page.evaluate("window.sockets.first.emit({type:'meta',meta:{sessionId:'first',busy:true,queued:['/clear']}})")
+        await saved.waitFor()
+        assert.equal(await composerValue(draft), 'Keep this unsent draft')
+        assert.deepEqual(errors, [])
+        await page.close()
+        continue
+      }
       failCommands = true
       const recovery = session.locator('[data-agent-recovering]')
       await recovery.waitFor()

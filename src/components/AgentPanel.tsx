@@ -2524,7 +2524,7 @@ function AgentSessionView({
     setStartupPrompts(startupQueue.snapshot())
     cancelStartupFeedback(id)
   }, [startupQueue, cancelStartupFeedback])
-  const { feedback: clearFeedback, request: requestClear, complete: completeClear, observeQueue: observeClearQueue, cancel: cancelClear } = useAgentClearFeedback()
+  const { feedback: clearFeedback, hideTranscript, request: requestClear, complete: completeClear, observeQueue: observeClearQueue, cancel: cancelClear } = useAgentClearFeedback()
   const [draft, setDraft] = useAgentInputDraft(tabId, inputScope)
   const replyScope = JSON.stringify([cacheAccount, inputScope.projectPath, fileWorkspace, tabId, runtime, cwd])
   const [selectedReply, setReplyTarget] = useState<{ scope: string; reply: AgentReplyReference } | null>(null)
@@ -3267,7 +3267,8 @@ function AgentSessionView({
           setStartupReady(false)
           resetWorkDetails()
           resetMessageJump()
-          completeClear('cleared')
+          // Drop the old view before revealing it, ahead of the next animation frame.
+          if (completeClear('cleared')) setEvents([])
           clearPreview()
           historyRef.current = null
           historyPendingRef.current = false
@@ -3498,6 +3499,8 @@ function AgentSessionView({
     scrollToQuestion(questions[index].dataset.agentQuestion!)
   }, [scrollToQuestion])
 
+  const idleForClear = !!meta?.sessionId && !meta.busy && !meta.queued.length && !meta.backgroundTasks?.length
+    && !promptWaiting && !startupPrompts.length && !cli.records.some(command => command.state === 'running')
   const send = useCallback(({ keepStartupQueue, ...payload }: Record<string, unknown>) => {
     // 런타임 전환은 이전 세션만 닫는다 — 시작 대기열의 메시지는 새 런타임 세션으로 넘어간다
     if (!keepStartupQueue && (payload.type === 'clear_session' || payload.type === 'close_session' || payload.type === 'load_session')) {
@@ -3507,12 +3510,12 @@ function AgentSessionView({
     const socket = wsRef.current
     if (socket?.readyState !== WebSocket.OPEN) return false
     try {
-      if (payload.type === 'clear_session') requestClear(socket)
+      if (payload.type === 'clear_session') requestClear(socket, idleForClear)
       else socket.send(JSON.stringify(payload))
       if (payload.type === 'load_session' || payload.type === 'close_session') resetMessageJump()
       return true
     } catch { return false }
-  }, [requestClear, clearStartupPrompts, resetMessageJump])
+  }, [requestClear, idleForClear, clearStartupPrompts, resetMessageJump])
 
   const searchSessions = useCallback((query: string) => {
     const request = { query, requestId: uuid() }
@@ -4542,7 +4545,7 @@ function AgentSessionView({
         onClick={event => {
           if (event.detail > 0 && event.target instanceof Element && !event.target.closest('a, input, textarea, select, [contenteditable]:not([contenteditable="false"])')) event.currentTarget.focus({ preventScroll: true })
         }}
-        inert={conversationLoading} style={{ visibility: conversationLoading ? 'hidden' : undefined }} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3 text-sm outline-none focus-visible:not-data-[pointer-focus]:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">
+        inert={conversationLoading || hideTranscript} style={{ visibility: conversationLoading || hideTranscript ? 'hidden' : undefined }} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3 text-sm outline-none focus-visible:not-data-[pointer-focus]:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">
         {!conversationLoading && timeline.length === 0 && startupPrompts.length === 0 && (
           <div className="flex min-h-full items-center justify-center text-center text-ink-muted">
             {!historyPreview && !targetView && showAntigravityInstructionPrompt
@@ -4580,7 +4583,7 @@ function AgentSessionView({
             onRunCommand={allowTerminal ? runCodeCommand : undefined} codeRunDisabled={codeRunDisabled || (item.kind === 'turn' && !item.done && !targetView)} onReply={reply} onJumpToReply={jumpToMessage} /></div>
           })())}
       </div>
-      {!conversationLoading && timeline.length > 0 && (
+      {!conversationLoading && !hideTranscript && timeline.length > 0 && (
         <HoverTipLayer className="pointer-events-none absolute bottom-2 right-2 z-30">
           <button
             type="button"
