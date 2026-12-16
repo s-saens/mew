@@ -35,10 +35,14 @@ const root=createRoot(document.getElementById('root')); window.renderBattery('co
         if (pathname.startsWith('/api/agent-runtimes/')) {
           reads++
           const runtime = pathname.split('/')[3]
+          const futureReset = new Date(Date.now() + 3_600_000).toISOString()
           const quota = unavailable ? [] : runtime === 'codex' ? [{ remainingPercent: 28, windowMinutes: 10080, resetsAt: null }]
             : runtime === 'claude' ? [{ remainingPercent: 0, windowMinutes: 300, resetsAt: null }, { remainingPercent: 90, windowMinutes: 10080, resetsAt: null }]
             : runtime === 'kimi' ? [{ remainingPercent: 99.8, windowMinutes: 300, resetsAt: null }]
-            : runtime === 'antigravity' ? [{ remainingPercent: 0, windowMinutes: 10080, resetsAt: null, name: 'Gemini Models', models: ['Gemini 4 Neon'] }, { remainingPercent: 100, windowMinutes: 300, resetsAt: null, name: 'Claude and GPT models', models: ['Claude Opus 5.5'] }] : []
+            : runtime === 'antigravity' ? [
+              { remainingPercent: 0, windowMinutes: 10080, resetsAt: futureReset, name: 'Gemini Models', models: ['Gemini 4 Neon'] },
+              { remainingPercent: 100, windowMinutes: 300, resetsAt: null, name: 'Claude and GPT models', models: ['Claude Opus 5.5'] },
+            ] : []
           return route.fulfill({ json: { account: { runtime, quota } } })
         }
         return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html class="${width === 1100 ? 'dark' : ''}"><meta charset="utf-8"><style>${css}</style><div id="root"></div><script src="/app.js"></script></html>` })
@@ -87,18 +91,64 @@ const root=createRoot(document.getElementById('root')); window.renderBattery('co
       await optIn.waitFor()
       assert.equal(reads, 4, 'Antigravity CLI is not run before opt-in')
       await optIn.click()
-      await page.getByRole('meter', { name: '구독 한도 1주 · Gemini Models · 0% 남음' }).first().waitFor()
+      await page.getByRole('meter', { name: /^구독 한도 1주 · Gemini Models · 0% 남음/ }).first().waitFor()
       assert.equal(reads, 5)
       assert.equal(await page.evaluate("localStorage.getItem('mew:agent-quota-opt-in:test:antigravity')"), '1')
       await page.getByRole('meter').first().click()
       await popup.waitFor()
       assert.equal(await popup.getByText('agy CLI 계정 기준').isVisible(), true)
       assert.equal(await popup.getByText('100%', { exact: true }).isVisible(), true, 'popup keeps every group')
+      const agyPopupBounds = (await popup.boundingBox())!
+      assert.ok(agyPopupBounds.x >= 0 && agyPopupBounds.x + agyPopupBounds.width <= width, 'antigravity popup stays inside viewport')
+      assert.ok(agyPopupBounds.width > popupBounds.width, 'popup width hugs longer group names instead of locking to one size')
+      const gauges: { x: number; width: number }[] = []
+      for (const groupLabel of ['5시간 · Claude and GPT models', '1주 · Gemini Models']) {
+        const rowLabel = popup.getByText(groupLabel, { exact: true })
+        const metrics = await rowLabel.evaluate(el => {
+          const style = el.ownerDocument.defaultView!.getComputedStyle(el)
+          const rect = el.getBoundingClientRect()
+          const gauge = el.nextElementSibling!.getBoundingClientRect()
+          const percent = el.nextElementSibling!.nextElementSibling!.getBoundingClientRect()
+          return {
+            scrollWidth: el.scrollWidth, clientWidth: el.clientWidth,
+            height: rect.height, lineHeight: parseFloat(style.lineHeight),
+            gaugeWidth: gauge.width, gaugeX: gauge.x,
+            sameRow: Math.abs((rect.top + rect.height / 2) - (gauge.top + gauge.height / 2)) <= 2
+              && Math.abs((rect.top + rect.height / 2) - (percent.top + percent.height / 2)) <= 2,
+          }
+        })
+        assert.ok(metrics.scrollWidth <= metrics.clientWidth, `${groupLabel} is not truncated (${metrics.scrollWidth} <= ${metrics.clientWidth})`)
+        assert.ok(metrics.height <= metrics.lineHeight * 1.5, `${groupLabel} stays on a single line`)
+        assert.ok(metrics.gaugeWidth >= 60, `${groupLabel} keeps a readable gauge width (${metrics.gaugeWidth})`)
+        assert.equal(metrics.sameRow, true, `${groupLabel} stays aligned with gauge and percentage`)
+        gauges.push({ x: metrics.gaugeX, width: metrics.gaugeWidth })
+      }
+      assert.ok(Math.abs(gauges[0].x - gauges[1].x) < 1 && Math.abs(gauges[0].width - gauges[1].width) < 1, 'gauges align across rows')
       await page.screenshot({ path: path.join(os.tmpdir(), `mew-quota-antigravity-${width}.png`) })
       await popup.getByRole('button', { name: '잔여량 조회 끄기' }).click()
       await popup.waitFor({ state: 'hidden' })
       await optIn.waitFor()
       assert.equal(await page.evaluate("localStorage.getItem('mew:agent-quota-opt-in:test:antigravity')"), null)
+      const longName = 'Extremely Long Provider Group Name That Exceeds A Narrow Mobile Viewport Width By Plenty Of Characters'
+      await page.route('http://mew-quota.test/api/agent-runtimes/kimi/account', route => route.fulfill({
+        json: { account: { runtime: 'kimi', quota: [{ remainingPercent: 55, windowMinutes: 300, resetsAt: null, name: longName }] } },
+      }))
+      await page.evaluate("window.renderBattery('kimi','long-label')")
+      await page.getByRole('meter', { name: `구독 한도 5시간 · ${longName} · 55% 남음` }).first().waitFor()
+      await page.getByRole('meter').first().click()
+      await popup.waitFor()
+      const longPopupBounds = (await popup.boundingBox())!
+      assert.ok(longPopupBounds.x >= 0 && longPopupBounds.x + longPopupBounds.width <= width, 'oversized group name stays inside viewport')
+      const longRow = await popup.getByText(`5시간 · ${longName}`, { exact: true }).evaluate(el => ({
+        scrollWidth: el.scrollWidth, clientWidth: el.clientWidth,
+        gaugeWidth: el.nextElementSibling!.getBoundingClientRect().width,
+        percentWidth: el.nextElementSibling!.nextElementSibling!.getBoundingClientRect().width,
+      }))
+      assert.ok(longRow.gaugeWidth >= 60 && longRow.percentWidth > 15, 'oversized group name preserves gauge and percentage')
+      if (width === 1100) assert.ok(longRow.scrollWidth <= longRow.clientWidth, 'wide viewport fits long group name without truncation')
+      if (width === 390) assert.ok(longRow.scrollWidth > longRow.clientWidth, 'narrow viewport truncates only when exceeding viewport width')
+      await page.keyboard.press('Escape')
+      await popup.waitFor({ state: 'hidden' })
       unavailable = true
       await page.evaluate("window.renderBattery('codex','unknown')")
       await page.getByRole('img', { name: '구독 잔여량을 확인할 수 없음' }).first().waitFor()

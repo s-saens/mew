@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { getFixedPopupLayout, useOverlayDismiss } from '@mew/ui'
 import { fetchAgentRuntimeAccount } from '../api/client'
@@ -60,24 +60,36 @@ export function AgentQuotaBattery({ runtime, account, enabled, model }: { runtim
     if (!open) return
     const place = () => {
       const button = buttonRef.current?.getBoundingClientRect()
-      if (!button) return
+      const popup = popupRef.current
+      if (!button || !popup) return
       const { bounds, toStyle } = getFixedPopupLayout(document.body)
-      const width = Math.max(0, Math.min(288, bounds.width - 16))
+      const maxWidth = Math.max(0, bounds.width - 16)
       const above = button.top - bounds.top - 12
       const below = bounds.bottom - button.bottom - 12
-      setPosition(toStyle({
+      const maxHeight = Math.max(0, above, below)
+      // Constrain max bounds before measuring so content-hugging popups stay inside the viewport.
+      const limits = toStyle({ maxWidth, maxHeight })
+      popup.style.maxWidth = `${limits.maxWidth}px`
+      popup.style.maxHeight = `${limits.maxHeight}px`
+      const width = Math.min(popup.getBoundingClientRect().width, maxWidth)
+      const next = toStyle({
         left: Math.max(bounds.left + 8, Math.min(button.right - width, bounds.right - width - 8)),
-        width, maxHeight: Math.max(0, above, below),
+        maxWidth, maxHeight,
         ...(above >= below ? { bottom: window.innerHeight - button.top + 4 } : { top: button.bottom + 4 }),
-      }))
+      })
+      setPosition(previous => previous && Object.keys(next).length === Object.keys(previous).length && Object.keys(next).every(key => previous[key as keyof CSSProperties] === next[key as keyof CSSProperties]) ? previous : next)
     }
     place()
     popupRef.current?.focus({ preventScroll: true })
+    const observer = new ResizeObserver(place)
+    if (buttonRef.current) observer.observe(buttonRef.current)
+    if (popupRef.current) observer.observe(popupRef.current)
     window.addEventListener('resize', place)
     window.addEventListener('scroll', place, true)
     window.visualViewport?.addEventListener('resize', place)
     window.visualViewport?.addEventListener('scroll', place)
     return () => {
+      observer.disconnect()
       window.removeEventListener('resize', place)
       window.removeEventListener('scroll', place, true)
       window.visualViewport?.removeEventListener('resize', place)
@@ -123,21 +135,22 @@ export function AgentQuotaBattery({ runtime, account, enabled, model }: { runtim
     <span aria-hidden="true" className="relative">{value ?? '—'}</span>
   </span>
     </button>
-    {open && createPortal(<div ref={popupRef} id={popupId} role="dialog" tabIndex={-1} aria-label={c.title} className="fixed z-[1201] overflow-y-auto overscroll-contain rounded-lg border border-edge-bright bg-surface p-2 text-xs text-ink shadow-lg outline-none" style={position}>
+    {open && createPortal(<div ref={popupRef} id={popupId} role="dialog" tabIndex={-1} aria-label={c.title} className="fixed z-[1201] w-max overflow-y-auto overscroll-contain rounded-lg border border-edge-bright bg-surface p-2 text-xs text-ink shadow-lg outline-none" style={position}>
       <div className="mb-2 font-medium">{c.title}</div>
-      {windows.length ? [...windows].sort((a, b) => a.windowMinutes - b.windowMinutes).map((row, index) => {
-        const valid = !row.resetsAt || Date.parse(row.resetsAt) > now
-        return <div key={index} className="mb-2 last:mb-0">
-          <div className="flex items-center gap-2">
-            <span className="max-w-[50%] truncate" title={period(row)}>{period(row)}</span>
-            <div className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-deep"><div className="h-full rounded-full bg-accent" style={{ width: valid ? `${row.remainingPercent}%` : '0%' }} /></div>
-            <span className="shrink-0 tabular-nums">{valid ? `${Math.floor(row.remainingPercent)}%` : '—'}</span>
-          </div>
-          {row.resetsAt && <div className="text-ink-secondary">{c.reset} {new Date(row.resetsAt).toLocaleString(locale)}</div>}
-        </div>
-      }) : <div className="text-ink-secondary">{c.unavailable}</div>}
-      {optInKey && <div className="mt-2 flex items-center gap-2 border-t border-edge pt-2">
-        <span className="min-w-0 flex-1 text-ink-secondary">{c.cliAccount}</span>
+      {windows.length ? <div className="grid grid-cols-[minmax(0,auto)_minmax(4rem,1fr)_auto] items-center gap-x-2">
+        {[...windows].sort((a, b) => a.windowMinutes - b.windowMinutes).map((row, index) => {
+          const valid = !row.resetsAt || Date.parse(row.resetsAt) > now
+          const gap = index > 0 ? 'mt-2' : ''
+          return <Fragment key={index}>
+            <span className={`${gap} min-w-0 truncate`} title={period(row)}>{period(row)}</span>
+            <div className={`${gap} h-1 overflow-hidden rounded-full bg-surface-deep`}><div className="h-full rounded-full bg-accent" style={{ width: valid ? `${row.remainingPercent}%` : '0%' }} /></div>
+            <span className={`${gap} text-right tabular-nums`}>{valid ? `${Math.floor(row.remainingPercent)}%` : '—'}</span>
+            {row.resetsAt && <div className="col-span-3 text-ink-secondary">{c.reset} {new Date(row.resetsAt).toLocaleString(locale)}</div>}
+          </Fragment>
+        })}
+      </div> : <div className="text-ink-secondary">{c.unavailable}</div>}
+      {optInKey && <div className="mt-2 flex items-center justify-between gap-2 border-t border-edge pt-2">
+        <span className="min-w-0 text-ink-secondary">{c.cliAccount}</span>
         <button type="button" onClick={() => { choose(false); close() }} className="shrink-0 rounded px-1.5 py-0.5 text-ink-secondary hover:bg-surface-deep hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">{c.optOut}</button>
       </div>}
     </div>, document.body)}

@@ -4,11 +4,11 @@ parent: "mew-agents"
 title: "View Connected Accounts, Subscriptions, and Usage"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-15"
+updated: "2026-12-16"
 status_hash: "1e4c050b97fab4559073b246c0c69f70ffdffecde6ba5a18e4cd996fd21bd2e0"
 files: ["src/components/AgentAccountCard.tsx", "src/components/AgentQuotaBattery.tsx", "shared/agent-quota.ts", "server/agentAccount.ts", "server/agentUsage.ts"]
 commits: []
-description: "A feature contract covering the display of agent-connected accounts, plans, limits, session tokens, and API-equivalent costs. Describes context token counts beside Clear and the quota battery in the composer, opt-in Antigravity CLI quota, popups by period, differentiation between expired authentication and exhausted limits, and differences from subscription charges."
+description: "A feature contract covering the display of agent-connected accounts, plans, limits, session tokens, and API-equivalent costs. Describes context token counts beside Clear and the quota battery in the composer, opt-in Antigravity CLI quota, content-hugging popups by period, differentiation between expired authentication and exhausted limits, and differences from subscription charges."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -48,7 +48,7 @@ description: "A feature contract covering the display of agent-connected account
 - Convert the battery into a keyboard-operable button and provide a popup for all limits, screen-boundary adjustment, and closing by outside press, Esc, or Back.
 
 - Show the current session’s context usage immediately to the left of Clear in the same container, independently of quota availability. Use the latest valid ACP `usage_update` token counts (`used / size`), formatted as `15.6K / 1M`. Show both values at every width. Keep both exact counts in the tooltip. If only the session context count is available, show `—` for capacity. Hide the count in history previews and when usage is unavailable.
-- The all-limits popup aligns the period, variable-width gauge, and remaining percentage on one line. Truncate long period and model names with an ellipsis and provide the full names in tooltips, keeping reset times below.
+- The all-limits popup hugs its content width (`w-max` clamped to the viewport margin) and aligns the period/group name, variable-width gauge (with a readable minimum width), and remaining percentage on one line in a 3-column grid. Full period and model/group names stay visible on one line while they fit the viewport, truncating with an ellipsis (keeping the full name in the tooltip) only when exceeding the available viewport width, with reset times below.
 
 <!-- mew:implementation:end -->
 
@@ -64,5 +64,7 @@ description: "A feature contract covering the display of agent-connected account
 - 2026-12-10 Antigravity battery: `server/agent-quota.test.ts`, `server/agentAccount.test.ts`, and `server/agent-quota-ui.test.ts` passed 14 tests. They cover group normalization, model-group selection, disabled and malformed buckets, the fixed `agy usage --json` command, no ACP account claim, and opt-in, opt-out, and no CLI run before opt-in on desktop and mobile. The app type check passed, and lint reported no new findings. The parser was checked against local `agy` 1.5.27 output. The battery was not checked in the running Mew UI.
 
 - 2026-10-04 all-limits popup: Passed automated verification for including additional buckets and per-model limits separately from summary selection, desktop/mobile screen boundaries, opening, and closing by pressing again, pressing outside, or pressing Esc.
+
+- 2026-12-16 content-hugging all-limits popup: `server/agent-quota-ui.test.ts` and `server/agent-model-controls-ui.test.ts` passed 3 browser tests in isolated Chromium (1100px dark and 390px light). Verified that Antigravity group names (`5시간 · Claude and GPT models`, `1주 · Gemini Models`) stay untruncated on one line with aligned gauges, popup width hugs shorter and longer content, and oversized labels clamp inside the viewport without hiding the gauge or percentage. Project build was skipped per default Build-off instruction; running Mew UI was not checked.
 
 <!-- mew:validation:end -->
