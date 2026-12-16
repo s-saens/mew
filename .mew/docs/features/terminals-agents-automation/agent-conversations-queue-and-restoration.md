@@ -56,7 +56,7 @@ description: "Agent conversations, collapsed answer done/total progress counts, 
 
 Switching a tab's runtime keeps its conversation ([ADR 0243](../../decisions/0243-continue-conversation-across-runtimes.md)). The new session starts with the previous questions, answers, tool entries, and attachments on screen, and receives the conversation text (last 40,000 characters) as context with its first question. The line above a question appears when any of them changes: the first question lists all four (runtime icon and name, model, effort, permission), and later ones list only what changed since the previous question. Unknown values (`—`, a message queued before connection) are not treated as changes. Tool results and attachment contents are not handed to the new agent.
 
-A runtime chosen in the composer is applied when the next message is sent, after any running turn and queued messages finish ([ADR 0245](../../decisions/0245-deferred-runtime-switch.md)). The waiting message stays in the startup queue; closing the previous session for the switch does not clear it. The startup queue has no separate "Waiting" header and uses the same row layout as the work queue; expanding an item shows the chosen runtime's icon with its model and effort.
+A runtime chosen in the composer is applied at once on an idle tab, or after any running turn and queued messages finish ([ADR 0254](../../decisions/0254-immediate-runtime-switch.md)). Messages sent while the switch waits stay in the startup queue; closing the previous session for the switch does not clear it. The startup queue has no separate "Waiting" header and uses the same row layout as the work queue; expanding an item shows the chosen runtime's icon with its model and effort.
 
 ## Detailed behavior
 

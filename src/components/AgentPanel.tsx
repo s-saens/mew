@@ -3650,12 +3650,11 @@ function AgentSessionView({
   )
   const { selectUploads, dialog: uploadDialog } = useUploadConfirmation()
   // 모델·노력도·권한을 바꾸면 그 런타임의 기본값으로 바로 저장한다 — 새 탭이 마지막 선택대로 열린다
-  // 입력창에서 고른 다음 런타임 — 연결은 그대로 두고, 전송할 때(작업 중이면 그 턴이 끝난 뒤) 갈아탄다
+  // 입력창에서 고른 다음 런타임 — 쉬고 있으면 바로, 작업 중이면 그 턴과 대기 메시지가 끝난 뒤 갈아탄다.
+  // 기다리는 동안 보낸 메시지는 시작 대기열에 남았다가 새 런타임 세션으로 간다.
   const [pendingChoice, setPendingChoice] = useState<AgentChoice | null>(null)
-  const [switchArmed, setSwitchArmed] = useState(false)
   const pendingCatalog = useAgentChoiceCatalog(pendingChoice)
   const chooseRuntime = (next: string) => {
-    setSwitchArmed(false)
     setPendingChoice(next === runtime ? null : { runtime: next, modelId: '' })
   }
   const pickPending = (choice: AgentChoice | null) => {
@@ -3665,13 +3664,12 @@ function AgentSessionView({
       .catch((error: unknown) => setErrorDetail({ title: uiText("에이전트 기본값 저장 실패"), detail: String(error) }))
   }
   useEffect(() => {
-    if (!switchArmed || !pendingChoice) return
+    if (!pendingChoice) return
     if (connected && (meta?.busy || (meta?.queued.length ?? 0) > 0)) return
     onRuntimeChange(pendingChoice.runtime)
-  }, [switchArmed, pendingChoice, connected, meta?.busy, meta?.queued.length, onRuntimeChange])
+  }, [pendingChoice, connected, meta?.busy, meta?.queued.length, onRuntimeChange])
   useEffect(() => {
     setPendingChoice(current => current?.runtime === runtime ? null : current)
-    setSwitchArmed(false)
   }, [runtime])
   // 입력창에서 고른 다음 런타임은 전송 전이라도 탭 아이콘에 바로 보인다
   const pendingRuntime = pendingChoice?.runtime
@@ -3924,7 +3922,6 @@ function AgentSessionView({
           thinking: pendingCatalog.efforts.find(option => option.id === (pendingCatalog.composite ? pendingCatalog.selected.effort : pendingChoice.thinkingId))?.name ?? '—',
           permission: '—' } })
       setStartupPrompts(startupQueue.snapshot())
-      setSwitchArmed(true)
       recordAgentInputHistory(tabId, written, inputScope)
       historyIndexRef.current = null
       historyDraftRef.current = ''
@@ -4184,7 +4181,7 @@ function AgentSessionView({
     permission: modes ? (MODE_LABEL[modes.currentModeId] ?? modes.currentModeId) : '—',
   }), [uiLocale, disableMewInstructions, currentModel, models?.currentModelId, modes, thinking])
   useEffect(() => {
-    if (switchArmed || !startupReady || !connected || !meta?.sessionId || auth || loadingSession || historyPreview || restoreFailureRef.current) return
+    if (pendingChoice || !startupReady || !connected || !meta?.sessionId || auth || loadingSession || historyPreview || restoreFailureRef.current) return
     startupQueue.flush(prompt => {
       const socket = wsRef.current
       if (socket?.readyState !== WebSocket.OPEN) return false
@@ -4200,7 +4197,7 @@ function AgentSessionView({
       return true
     })
     setStartupPrompts(startupQueue.snapshot())
-  }, [switchArmed, startupQueue, startupPrompts, startupReady, connected, meta, auth, loadingSession, historyPreview, messageSettings, skills, beginPrompt, markPromptSent, items])
+  }, [pendingChoice, startupQueue, startupPrompts, startupReady, connected, meta, auth, loadingSession, historyPreview, messageSettings, skills, beginPrompt, markPromptSent, items])
   useEffect(() => {
     if (!initialPrompt || initialPromptSent.current || !startupReady || !connected || !meta?.sessionId
       || auth || loadingSession || historyPreview || restoreFailureRef.current) return
@@ -4959,10 +4956,10 @@ function AgentSessionView({
           {/* 모델이 남는 폭을 채운다. 예약 입력을 펼치면 도구만 다음 줄로 내려간다. */}
           <div className="pointer-events-auto flex min-h-8 min-w-0 flex-1 basis-36 items-center gap-1">
             <ComposerRuntimeButton runtime={pendingChoice?.runtime ?? runtime} connectedRuntime={runtime}
-              disabled={!!editingQueued || composerCliMode || switchArmed}
+              disabled={!!editingQueued || composerCliMode}
               onSelect={chooseRuntime} onReturnToInput={focusComposerInput} onSubmit={submit} />
             <HeaderSelect className="min-w-14 flex-1" value={displayedModelId} options={displayedModels} title={uiText("모델")} searchable
-              disabled={pendingChoice ? switchArmed : !selectableModels || selectableModels.availableModels.length < 2}
+              disabled={!pendingChoice && (!selectableModels || selectableModels.availableModels.length < 2)}
               onReturnToInput={focusComposerInput} onSubmit={submit}
               onPick={(modelId) => {
                 if (pendingChoice) return pickPending(pendingCatalog.withModel(modelId))
@@ -4975,7 +4972,7 @@ function AgentSessionView({
               model={displayedModels.find(option => option.id === displayedModelId)?.label}
               enabled={visible && connected && !auth} />
             {pendingChoice ? <>
-              <HeaderSelect title={uiText("사고")} disabled={switchArmed || pendingCatalog.efforts.length === 0}
+              <HeaderSelect title={uiText("사고")} disabled={pendingCatalog.efforts.length === 0}
                 value={pendingCatalog.composite ? pendingCatalog.selected.effort ?? '' : pendingChoice.thinkingId ?? ''}
                 options={[...(!pendingCatalog.composite ? [{ id: '', label: uiText("기본") }] : []), ...pendingCatalog.efforts.map(option => ({ id: option.id, label: option.name }))]}
                 onPick={(value) => pickPending(pendingCatalog.withEffort(value))} onReturnToInput={focusComposerInput} onSubmit={submit} />

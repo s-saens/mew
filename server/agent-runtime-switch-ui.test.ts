@@ -66,13 +66,15 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       const errors: string[] = []
       page.on('pageerror', error => errors.push(error.message))
       await page.addInitScript(() => localStorage.setItem('mew:locale', 'ko'))
+      let savedTabs: unknown = null
       await page.route('http://mew-switch.test/**', route => {
         const pathname = new URL(route.request().url()).pathname
         if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
         if (pathname === '/api/user-ui/agent-tabs') {
           const initial = { tabs: [{ id: 'first', label: 'first', renamed: true, runtime: 'codex', cwd: '/workspace', sessionIds: { '["codex","/workspace"]': 'first' } }], activeId: 'first' }
           const sent = route.request().method() === 'PUT' ? route.request().postDataJSON() : null
-          return route.fulfill({ json: { state: sent ? { tabs: sent.tabs, activeId: sent.activeId } : initial, claims: [] } })
+          if (sent) savedTabs = { tabs: sent.tabs, activeId: sent.activeId }
+          return route.fulfill({ json: { state: savedTabs ?? initial, claims: [] } })
         }
         if (pathname === '/api/agent/runtimes' || pathname === '/api/agent-runtimes') return route.fulfill({ json: { runtimes: [{ id: 'codex', installed: true }, { id: 'claude', installed: true }] } })
         if (pathname === '/api/agent-runtimes/claude/account') return route.fulfill({ json: { account: { runtime: 'claude', quota: [{ remainingPercent: 42, windowMinutes: 300, resetsAt: null }] } } })
@@ -137,6 +139,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal((await lines.last().innerText()).trim(), 'Opus', 'only the changed model is listed')
       assert.equal(await lines.last().locator('svg').count(), 0, 'the runtime icon is shown only when the runtime changes')
       assert.equal(await lines.nth(1).locator('svg').count() > 0, true, 'the runtime icon is shown when the runtime changes')
+      const codexUrls = "window.urls.filter(url => new URL(url).searchParams.get('runtime') === 'codex').length"
+      const before = await page.evaluate(codexUrls) as number
+      await page.getByRole('combobox', { name: '에이전트: Claude Agent', exact: true }).click()
+      await page.getByRole('option', { name: 'Codex', exact: true }).click()
+      await page.waitForFunction(`${codexUrls} > ${before}`)
+      assert.equal(await page.evaluate("window.messages.filter(message => message.type === 'prompt').length"), 1, 'an idle tab switches at once without sending anything')
       assert.deepEqual(errors, [])
       await page.close()
     }
