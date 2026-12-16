@@ -4,8 +4,8 @@ parent: "mew-agents"
 title: "External DAP Debugger"
 status: "implemented"
 created: "2026-10-07"
-updated: "2026-11-28"
-files: ["src/components/debugger-panel.tsx", "src/components/debugger-source-field.tsx", "src/components/debugger-settings.tsx", "src/components/debugger-controls.tsx", "src/components/debugger-helpers.ts", "server/debugger.ts", "server/debugger-dap.ts", "server/debugger-routes.ts", "server/debugger-commands.ts", "server/debugger-profiles.ts", "server/debugger-browser.ts", "server/debugger-mcp.ts", "server/debugger-mcp-stdio.ts", "server/agentWs.ts", "src/utils/debugger-editor.ts", "src/components/debugger-variable.tsx", "src/components/debugger-inspector.tsx", "src/components/debugger-artifacts.tsx"]
+updated: "2026-12-16"
+files: ["src/components/debugger-panel.tsx", "src/components/debugger-source-field.tsx", "src/components/debugger-settings.tsx", "src/components/debugger-controls.tsx", "src/components/debugger-helpers.ts", "server/debugger.ts", "server/debugger-dap.ts", "server/debugger-routes.ts", "server/debugger-commands.ts", "server/debugger-profiles.ts", "server/debugger-browser.ts", "server/debugger-mcp.ts", "server/mcp-line-relay.mjs", "server/agentWs.ts", "src/utils/debugger-editor.ts", "src/components/debugger-variable.tsx", "src/components/debugger-inspector.tsx", "src/components/debugger-artifacts.tsx"]
 commits: []
 description: "External DAP debugger setup, sessions, stepping, red breakpoint dots in the editor gutter, watches, variables, memory, stop history, analysis imports, and optional agent MCP access. Distinguishes implemented support from research plans and remaining external-engine, collaboration, and Wasm gates; tab CDP connections are absent."
 ---

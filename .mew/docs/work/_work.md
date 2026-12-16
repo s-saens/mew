@@ -13,6 +13,7 @@ Stores plans, research, and validation records from the time of implementation. 
 ### Design, research, and public release preparation
 
 - [File opening performance improvement criteria](file-open-performance.md)
+- [RAM efficiency pass](ram-efficiency.md)
 - [Sidebar navigation and exact search performance design](sidebar-explorer-search-performance.md)
 - [Sidebar navigation and search implementation plan and completed scope](sidebar-explorer-search-implementation-plan.md)
 - [Open-source release preparation execution plan](open-source-release-hardening-plan.md)

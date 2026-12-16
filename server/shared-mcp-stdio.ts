@@ -1,4 +1,6 @@
+import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { BUNDLES } from './bundle-freshness.mjs'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js'
@@ -41,7 +43,9 @@ export async function relaySharedMcp(local: Transport, remote: Transport, option
   return close
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// The bundle keeps this module's source location, so accept either file as the entry.
+const entries = [fileURLToPath(import.meta.url), path.join(import.meta.dirname, BUNDLES.sharedMcp.bundle)]
+if (process.argv[1] && entries.includes(path.resolve(process.argv[1]))) {
   const directory = process.argv[2], name = process.argv[3]
   if (!directory || !name) process.exit(1)
   let kind: 'remote' | 'stdio' = 'remote'

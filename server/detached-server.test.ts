@@ -14,8 +14,8 @@ test('a background process survives command PTY exit with its own PID and log', 
   t.after(() => fs.rm(cwd, { recursive: true, force: true }))
   // A short-lived signal probe replaces the server. It never opens a socket.
   await fs.mkdir(path.join(cwd, 'server'))
-  await fs.writeFile(path.join(cwd, 'server/serve.ts'), `
-    const fs = require('node:fs')
+  await fs.writeFile(path.join(cwd, 'server/start.mjs'), `
+    import fs from 'node:fs'
     process.on('SIGHUP', () => { console.error('hangup'); process.exit(1) })
     console.log('ready', process.pid)
     fs.writeFileSync('ready', '')

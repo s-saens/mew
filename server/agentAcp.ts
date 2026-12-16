@@ -61,7 +61,8 @@ import {
 } from '@agentclientprotocol/sdk'
 import { workspacePaths } from './paths.ts'
 import { UsageReader, type Usage } from './agentUsage.ts'
-import { readAgentTranscript, reconcileAgentTranscript, assignAgentBubbleIds, writeAgentTranscript } from './agentTranscript.ts'
+import { isNodeAdapter, withNodeHeapLimit } from './adapter-heap.ts'
+import { persistedTranscriptCount, readAgentTranscript, reconcileAgentTranscript, assignAgentBubbleIds, writeAgentTranscript } from './agentTranscript.ts'
 import { carriedContext, carryTranscript } from './agentRuntimeCarry.ts'
 import { listSessionsFromDisk, stripLocalCommandMeta } from './agentSessionList.ts'
 import { readAgentDefault, type AgentRuntimeDefault } from './agentDefaults.ts'
@@ -116,8 +117,17 @@ const FULL_ACCESS_MODES = [
 /** 작업이 끝났고 붙어 있는 창도 없는 채로 이만큼 지나면 에이전트를 죽인다 */
 export const AGENT_IDLE_MS = 30 * 60_000
 
+/** An idle session stops its adapter and CLI after this long, even with a window attached, and
+ *  reloads the conversation on the next prompt. MEW_AGENT_HIBERNATE_MS=0 turns it off. ADR 0252. */
+export const AGENT_HIBERNATE_MS = (() => {
+  const value = Number(process.env.MEW_AGENT_HIBERNATE_MS ?? 20 * 60_000)
+  return Number.isFinite(value) && value >= 0 ? value : 20 * 60_000
+})()
+
 /** 어댑터를 띄운 뒤 ACP 핸드셰이크가 이만큼 걸리면 포기한다 — 정상이면 몇 초다 */
 const HANDSHAKE_TIMEOUT_MS = 30_000
+/** Reloading a long conversation after hibernation can take longer than a handshake. */
+const WAKE_LOAD_TIMEOUT_MS = 120_000
 
 /** 준비/복원 병목만 기록한다. 세션 ID·프롬프트·인증 응답은 로그에 넣지 않는다. */
 async function measureAgentPhase<T>(runtime: string, phase: string, operation: () => Promise<T>): Promise<T> {
@@ -403,6 +413,12 @@ export class AgentSession {
   #startupFailure!: Promise<never>
   #spec: SpawnSpec
   #restarting = false
+  /** The adapter and CLI are stopped while idle; #wake restarts them. */
+  #hibernated = false
+  #waking: Promise<void> | null = null
+  #stopping: Promise<void> | null = null
+  #hibernateTimer: NodeJS.Timeout | null = null
+  #hibernateMs = AGENT_HIBERNATE_MS
   #clearFailed = false
   #rejectStartup: ((err: Error) => void) | null = null
   #sessionId = ''
@@ -496,6 +512,7 @@ export class AgentSession {
     delete env.MEW_AGENT_CONTEXT
     delete env[AGENT_ACCOUNT_ENV]
     if (this.runtime === 'claude') env.NODE_OPTIONS = withBackgroundTaskPreload(env.NODE_OPTIONS)
+    if (isNodeAdapter(spec.cmd)) env.NODE_OPTIONS = withNodeHeapLimit(env.NODE_OPTIONS)
     this.#backgroundTasks.clear()
     // detached — 어댑터를 프로세스 그룹 리더로 띄운다. 어댑터는 세션마다 CLI를 하나씩 밑에 두는데,
     // 어댑터만 죽이면 그 손자들이 고아로 남는다(#killTree가 그룹째 보낼 수 있어야 한다).
@@ -535,10 +552,10 @@ export class AgentSession {
       console.error(`[mew:agent:${this.runtime}]`, chunk.toString().trimEnd())
     })
     this.#child.on('error', (err) => {
-      if (!this.#disposed && child === this.#child) this.#failStartup(`에이전트를 실행하지 못했습니다: ${err.message}`)
+      if (!this.#disposed && child === this.#child && !this.#hibernated) this.#failStartup(`에이전트를 실행하지 못했습니다: ${err.message}`)
     })
     this.#child.on('exit', (code, signal) => {
-      if (!this.#disposed && child === this.#child) {
+      if (!this.#disposed && child === this.#child && !this.#hibernated) {
         const hint = command.scoped && (signal === 'SIGKILL' || code === 137)
           ? ' OS 메모리 한도에 의한 종료 가능성이 있습니다. mew-agents.slice의 memory.events와 사용자 journal을 확인하세요.' : ''
         const lost = [...this.#backgroundTasks.values()].reduce((sum, tasks) => sum + tasks.length, 0)
@@ -883,6 +900,8 @@ export class AgentSession {
   }
 
   #history = new HistoryIndex<AgentEvent>(randomUUID())
+  /** Leading events already reduced to their display form. */
+  #compacted = 0
   #persistTimer: ReturnType<typeof setTimeout> | null = null
 
   historyPosition(event: AgentEvent): HistoryPosition | undefined {
@@ -919,11 +938,16 @@ export class AgentSession {
     if (this.#persistTimer) clearTimeout(this.#persistTimer)
     this.#persistTimer = null
     if (this.#disposed) return
-    if (this.#sessionId) writeAgentTranscript(this.runtime, this.cwd, this.#sessionId, this.#events)
+    if (!this.#sessionId || !writeAgentTranscript(this.runtime, this.cwd, this.#sessionId, this.#events)) return
+    // Raw tool input and output (about 95% of a long transcript) stay only in the database. Every
+    // in-memory reader projects events with agentDisplayEvent anyway, and appends never rewrite them.
+    const persisted = persistedTranscriptCount(this.#events)
+    for (; this.#compacted < persisted; this.#compacted++) this.#events[this.#compacted] = agentDisplayEvent(this.#events[this.#compacted])
   }
 
   #resetHistory() {
     this.#saveTranscript()
+    this.#compacted = 0
     this.#events = []
     this.#history = new HistoryIndex<AgentEvent>(randomUUID())
   }
@@ -934,6 +958,7 @@ export class AgentSession {
     const carried = carryTranscript(readAgentTranscript(runtime, this.cwd, sessionId) ?? [], runtime)
     if (!carried.length) return false
     this.#events = [...carried, ...this.#events]
+    this.#compacted = 0
     this.#history = new HistoryIndex<AgentEvent>(randomUUID())
     for (const event of this.#events) this.#history.push(event)
     this.#saveTranscript()
@@ -963,6 +988,8 @@ export class AgentSession {
 
   /** ACP가 직접 처리하는 로그인(ChatGPT device code·API key 등). */
   async authenticate(methodId: string, secret?: string) {
+    // Login creates a new session on a live adapter; there is nothing to reload.
+    await this.#wake(false)
     if (!this.#authRequired) return
     if (this.#authenticating) throw new Error('이미 로그인 중입니다')
     const method = this.#authMethods.find((item) => item.id === methodId)
@@ -1019,6 +1046,7 @@ export class AgentSession {
 
   /** 외부 CLI가 자격증명을 쓴 뒤 필요하면 ACP 인증 방식을 확정하고 세션 생성을 다시 시도한다. */
   async retryAuthentication(acpMethodId?: string) {
+    await this.#wake(false)
     if (!this.#authRequired || this.#authenticating) return
     this.#authenticating = true
     this.#authError = null
@@ -1333,6 +1361,7 @@ export class AgentSession {
       this.#emit({ type: 'turn_end', stopReason, durationMs: endedAt - turnStartedAt, endedAt })
     }
     Promise.resolve().then(async () => {
+      await this.#wake()
       if (this.#promptSettingsActive && settings) await this.#applyMessageSettings(settings)
       const prompt: ContentBlock[] = await buildAgentPromptContentBlocks({
         promptText,
@@ -1491,6 +1520,9 @@ export class AgentSession {
     }
     this.#broadcast(this.#metaEvent())
     try {
+      // A Codex clear replaces the adapter anyway; anything else needs a live one.
+      if (this.runtime === 'codex' && this.#hibernated) { await this.#stopping; this.#hibernated = false }
+      else await this.#wake()
       if (this.runtime === 'codex') {
         this.#restarting = true
         this.#loadingEvents = []
@@ -1535,6 +1567,9 @@ export class AgentSession {
     // 같은 ACP 연결에서 prompt와 session/load를 겹치면 Codex는 동일 thread의 두 writer로 보고
     // 거절할 수 있다. 현재 턴을 보존하고 사용자가 끝난 뒤 다시 고르게 한다.
     this.assertCanLoadSession()
+    await this.#wake()
+    // A prompt may have started while the adapter restarted.
+    this.assertCanLoadSession()
     const previousModels = this.#models
     const previousModes = this.#modes
     const previousThinking = this.#thinking
@@ -1574,6 +1609,7 @@ export class AgentSession {
     // claude는 디스크를 직접 훑는다 — 어댑터 호출은 세션 파일을 통째로 읽어(1초+) 탭 수만큼 곱해진다
     // (server/agentSessionList.ts). 기록 형식을 아는 런타임에서만 쓰는 지름길이다
     if (this.runtime === 'claude') return listSessionsFromDisk(this.cwd)
+    await this.#wake()
     // Codex가 세션을 남길 당시의 cwd 표기와 현재 실제 경로의 대소문자가 달라도 같은 작업 폴더다.
     // cwd를 비우면 Codex ACP가 전체 목록을 돌려주므로 여기서만 대소문자 무시로 가른다.
     if (this.runtime === 'codex') {
@@ -1675,7 +1711,7 @@ export class AgentSession {
   }
 
   async #draftSettingChange(operation: () => Promise<void>) {
-    const pending = operation().then(() => { this.#draftSettingsRevision++ })
+    const pending = this.#wake().then(operation).then(() => { this.#draftSettingsRevision++ })
     this.#draftSettingsPending.add(pending)
     try { await pending }
     finally { this.#draftSettingsPending.delete(pending) }
@@ -1828,7 +1864,7 @@ export class AgentSession {
     }
     this.#pending.clear()
     if (this.#activeTask) this.#activeTask.cancel()
-    else if (this.#sessionId) void this.#conn.cancel({ sessionId: this.#sessionId }).catch(() => {})
+    else if (this.#sessionId && !this.#hibernated) void this.#conn.cancel({ sessionId: this.#sessionId }).catch(() => {})
   }
 
   /** 승인 대기 중인 요청은 취소 결과로 닫는다 — 스펙 요구사항(cancel 시 outcome: cancelled) */
@@ -1955,6 +1991,7 @@ export class AgentSession {
   }
 
   #armIdleTimer() {
+    this.#armHibernation()
     // 프론트가 끊긴 것은 작업 중단 신호가 아니다. 진행 중인 턴·로그인은 끝까지 둔 뒤,
     // 완전히 놀기 시작한 시점부터 30분을 새로 센다.
     if (
@@ -1977,8 +2014,102 @@ export class AgentSession {
     this.#idleTimer.unref?.()
   }
 
+  /** Whether nothing is running, waiting, or owned by the adapter that a restart would lose. */
+  #quiet(): boolean {
+    return !this.busy && this.#queue.length === 0 && this.#pending.size === 0 && !this.#memoryPaused
+      && this.#memoryContinuation === null && this.#backgroundTasks.size === 0 && !this.#authenticating
+      && !this.#authRequired && this.#pendingElicitations.size === 0 && !this.#loadingEvents && !this.#restarting
+      && this.#followUpStartedAt === null && this.#capacityRetry === null && this.#draftSettingsPending.size === 0
+  }
+
+  #armHibernation() {
+    if (this.#hibernateTimer) clearTimeout(this.#hibernateTimer)
+    this.#hibernateTimer = null
+    if (!this.#hibernateMs || this.#hibernated || this.#disposed) return
+    this.#hibernateTimer = setTimeout(() => { this.#hibernateTimer = null; void this.#hibernate() }, this.#hibernateMs)
+    this.#hibernateTimer.unref?.()
+  }
+
+  /** Stop the adapter and its CLI; the supervisor keeps the conversation, queue, and controls. */
+  async #hibernate() {
+    if (this.#hibernated || this.#disposed || !this.#sessionId || !this.canLoadSession || !this.#quiet()) return
+    this.#hibernated = true
+    // Wakes wait for this, so the stop never signals a newer adapter.
+    this.#stopping = this.#stopTransport()
+      .catch((error) => console.error(`[mew:agent:${this.runtime}] hibernation stop failed:`, error))
+      .finally(() => { this.#stopping = null })
+    await this.#stopping
+  }
+
+  /** Restart a hibernated adapter before the next ACP request; `restore` also reloads the conversation. */
+  async #wake(restore = true) {
+    if (!this.#hibernated) return
+    if (this.#disposed) throw new Error('에이전트 세션이 종료됐습니다')
+    this.#waking ??= this.#restart(restore).finally(() => { this.#waking = null })
+    return this.#waking
+  }
+
+  async #restart(restore: boolean) {
+    await this.#stopping
+    const previous = this.#child.pid
+    if (previous !== undefined && processGroupAlive(previous)) throw new Error('이전 에이전트 프로세스가 아직 종료되지 않았습니다. 잠시 후 다시 시도하세요.')
+    // Keep the window's controls: the reloaded session may report the adapter's defaults.
+    const models = this.#models, modes = this.#modes, thinking = this.#thinking
+    const settings = this.#currentMessageSettings()
+    this.#restarting = true
+    try {
+      this.#spawn()
+      const child = this.#child
+      // The SDK leaves requests pending when the adapter exits, so race them against its exit.
+      const exited = new Promise<never>((_, reject) => child.once('exit', (code, signal) =>
+        reject(new Error(`에이전트가 종료됐습니다 (code=${code} signal=${signal}).`))))
+      exited.catch(() => {})
+      const live = <T>(operation: Promise<T>) => Promise.race([operation, exited])
+      await live(this.#initializeWithTimeout(false))
+      if (restore) {
+        const prepared = this.#prepareSessionMcpServers()
+        // The supervisor already holds this conversation; discard the adapter's replay.
+        this.#loadingEvents = []
+        let timer: NodeJS.Timeout | undefined
+        try {
+          await live(Promise.race([
+            measureAgentPhase(this.runtime, 'session/load', () => this.#conn.loadSession({ sessionId: this.#sessionId, cwd: this.cwd, mcpServers: prepared.mcpServers, ...skillRuntimeSessionOptions(this.runtime) })),
+            new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('대화를 다시 불러오지 못했습니다 (시간 초과)')), WAKE_LOAD_TIMEOUT_MS) }),
+          ]))
+        } finally {
+          clearTimeout(timer)
+          this.#loadingEvents = null
+        }
+        this.#boundSharedMcpServers = prepared.sharedNames
+        await live(this.#applyMessageSettings(settings))
+        this.#models = models
+        this.#modes = modes
+        this.#thinking = thinking
+      }
+      if (this.#disposed) throw new Error('에이전트 세션이 종료됐습니다')
+      this.#hibernated = false
+    } catch (error) {
+      // Stay hibernated so the next request retries from a clean adapter; dispose kills it anyway.
+      await this.#stopTransport().catch(() => {})
+      throw error
+    } finally {
+      this.#restarting = false
+    }
+  }
+
+  /** Test hook: hibernate after this many milliseconds of quiet. */
+  set hibernateAfterMs(milliseconds: number) {
+    this.#hibernateMs = milliseconds
+    this.#armHibernation()
+  }
+
+  get hibernated(): boolean {
+    return this.#hibernated
+  }
+
   dispose() {
     if (this.#disposed) return
+    if (this.#hibernateTimer) clearTimeout(this.#hibernateTimer)
     this.#saveTranscript()
     this.#disposed = true
     this.#promptAbort?.abort()

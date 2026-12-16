@@ -15,6 +15,7 @@ const { AgentSession, disposeSession, modelsByRuntime, probeModels, reapOrphanAg
   './agentAcp.ts'
 )
 const { writeAgentDefault } = await import('./agentDefaults.ts')
+const { readAgentTranscript } = await import('./agentTranscript.ts')
 const { RUNTIMES, RUNTIME_LOGIN_METHOD_ID } = await import('./agentRuntimes.ts')
 type AgentEvent = import('./agentAcp.ts').AgentEvent
 
@@ -742,6 +743,182 @@ test('500개가 넘는 완료 턴도 질문과 답변 전체를 디스크 복원
   assert.match(answer, /^chunk-0\|/)
   assert.match(answer, /\|chunk-619$/)
   assert.equal(replay.at(-1)?.type, 'turn_end')
+})
+
+const toolOutputStubSource = `
+import { AgentSideConnection, ndJsonStream, PROTOCOL_VERSION } from ${JSON.stringify(sdkUrl)}
+import { Readable, Writable } from 'node:stream'
+
+class ToolOutputAgent {
+  constructor(conn) { this.conn = conn }
+  async initialize() { return { protocolVersion: PROTOCOL_VERSION, agentCapabilities: {} } }
+  async newSession() { return { sessionId: 'stub-tool-output' } }
+  async authenticate() { return {} }
+  async cancel() {}
+  async prompt({ sessionId }) {
+    await this.conn.sessionUpdate({ sessionId, update: {
+      sessionUpdate: 'tool_call', toolCallId: 'read-1', title: 'Read big.txt', kind: 'read', status: 'completed',
+      rawInput: { file_path: 'big.txt' }, rawOutput: 'x'.repeat(200000),
+    } })
+    await this.conn.sessionUpdate({ sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'done' } } })
+    return { stopReason: 'end_turn' }
+  }
+}
+
+new AgentSideConnection(
+  (conn) => new ToolOutputAgent(conn),
+  ndJsonStream(Writable.toWeb(process.stdout), Readable.toWeb(process.stdin)),
+)
+`
+
+test('saved tool events keep only their display form in memory and raw bodies in the transcript', async (t) => {
+  fs.mkdirSync(workspace, { recursive: true })
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-acp-tool-output-'))
+  const stubPath = path.join(dir, 'tool-output-stub.mjs')
+  fs.writeFileSync(stubPath, toolOutputStubSource)
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+
+  const session = await AgentSession.start(runtime, { cmd: process.execPath, args: [stubPath] })
+  t.after(() => session.dispose())
+  const live: AgentEvent[] = []
+  const done = new Promise<void>((resolve) => {
+    session.attach((event) => { live.push(event); if (event.type === 'turn_end') resolve() })
+  })
+  session.prompt('read it')
+  await done
+
+  const isTool = (event: AgentEvent) => event.type === 'update' && event.update.sessionUpdate === 'tool_call'
+  const raw = (event: AgentEvent | undefined) => event?.type === 'update' ? (event.update as { rawOutput?: string }).rawOutput : undefined
+  assert.equal(raw(live.find(isTool))?.length, 200000, 'live listeners still receive the raw event')
+  const memory = session.snapshot().find(isTool)
+  assert.ok(memory?.type === 'update' && memory.update.sessionUpdate === 'tool_call')
+  assert.equal(raw(memory), undefined)
+  assert.equal((memory.update as { title?: string }).title, 'Read big.txt')
+  assert.ok(JSON.stringify(session.snapshot()).length < 20000)
+  assert.equal(raw(readAgentTranscript(runtime, session.cwd, 'stub-tool-output')?.find(isTool))?.length, 200000)
+})
+
+const hibernationStubSource = `
+import fs from 'node:fs'
+import { AgentSideConnection, ndJsonStream, PROTOCOL_VERSION } from ${JSON.stringify(sdkUrl)}
+import { Readable, Writable } from 'node:stream'
+
+const log = (line) => fs.appendFileSync(process.argv[2], line + '\\n')
+log('start ' + process.pid)
+class HibernationAgent {
+  constructor(conn) { this.conn = conn }
+  async initialize() { return { protocolVersion: PROTOCOL_VERSION, agentCapabilities: { loadSession: true } } }
+  async newSession() { return { sessionId: 'stub-hibernation', modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Default' }, { id: 'plan', name: 'Plan' }] } } }
+  async loadSession({ sessionId }) {
+    log('load ' + sessionId)
+    if (fs.existsSync(process.argv[2] + '.die')) { fs.rmSync(process.argv[2] + '.die'); process.exit(1) }
+    // A real adapter replays history; the supervisor must not show it twice.
+    await this.conn.sessionUpdate({ sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'replayed' } } })
+    return {}
+  }
+  async setSessionMode({ modeId }) { log('mode ' + modeId); return {} }
+  async authenticate() { return {} }
+  async cancel() {}
+  async prompt({ sessionId, prompt }) {
+    await this.conn.sessionUpdate({ sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'answer:' + prompt[0].text } } })
+    return { stopReason: 'end_turn' }
+  }
+}
+
+new AgentSideConnection(
+  (conn) => new HibernationAgent(conn),
+  ndJsonStream(Writable.toWeb(process.stdout), Readable.toWeb(process.stdin)),
+)
+`
+
+test('an idle session stops its adapter and reloads the conversation on the next prompt', async (t) => {
+  fs.mkdirSync(workspace, { recursive: true })
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-acp-hibernate-'))
+  const stubPath = path.join(dir, 'hibernation-stub.mjs'), log = path.join(dir, 'log')
+  fs.writeFileSync(stubPath, hibernationStubSource)
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+
+  const session = await AgentSession.start(runtime, { cmd: process.execPath, args: [stubPath, log] })
+  t.after(() => session.dispose())
+  const turn = () => new Promise<void>((resolve) => {
+    const detach = session.attach((event) => { if (event.type === 'turn_end') { detach(); resolve() } })
+  })
+  let done = turn()
+  session.prompt('first')
+  await done
+  await session.setMode('plan')
+
+  session.hibernateAfterMs = 20
+  const deadline = Date.now() + 5_000
+  while (!session.hibernated && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 10))
+  assert.equal(session.hibernated, true)
+  const firstPid = Number(fs.readFileSync(log, 'utf8').match(/^start (\d+)/)?.[1])
+  const alive = () => { try { process.kill(firstPid, 0); return true } catch { return false } }
+  while (alive() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 10))
+  assert.equal(alive(), false, 'the adapter process has exited')
+
+  session.hibernateAfterMs = 0
+  done = turn()
+  session.prompt('second')
+  await done
+  assert.equal(session.hibernated, false)
+  const lines = fs.readFileSync(log, 'utf8').trim().split('\n')
+  assert.deepEqual(lines.map(line => line.split(' ')[0]), ['start', 'mode', 'start', 'load', 'mode'])
+  assert.equal(lines[3], 'load stub-hibernation')
+  assert.equal(lines[4], 'mode plan', 'the window\'s permission mode is applied again')
+  const text = textOf(session.snapshot())
+  assert.match(text, /answer:first/)
+  assert.match(text, /answer:second/)
+  assert.doesNotMatch(text, /replayed/)
+})
+
+async function hibernationSession(t: import('node:test').TestContext) {
+  fs.mkdirSync(workspace, { recursive: true })
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-acp-hibernate-'))
+  const stubPath = path.join(dir, 'hibernation-stub.mjs'), log = path.join(dir, 'log')
+  fs.writeFileSync(stubPath, hibernationStubSource)
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const session = await AgentSession.start(runtime, { cmd: process.execPath, args: [stubPath, log] })
+  t.after(() => session.dispose())
+  const turn = (text: string) => {
+    const ended = new Promise<AgentEvent[]>((resolve) => {
+      const events: AgentEvent[] = []
+      const detach = session.attach((event) => { events.push(event); if (event.type === 'turn_end') { detach(); resolve(events) } })
+    })
+    session.prompt(text)
+    return ended
+  }
+  const hibernate = async () => {
+    session.hibernateAfterMs = 20
+    const deadline = Date.now() + 5_000
+    while (!session.hibernated && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 5))
+    assert.equal(session.hibernated, true)
+    session.hibernateAfterMs = 0
+  }
+  return { session, log, turn, hibernate }
+}
+
+test('a prompt sent while hibernation is stopping the adapter waits and runs on a new one', async (t) => {
+  const { session, turn, hibernate } = await hibernationSession(t)
+  await turn('first')
+  await hibernate()
+  // The stop is still in progress here; the wake must not let it signal the new adapter.
+  const events = await turn('raced')
+  assert.match(textOf(events), /answer:raced/)
+  assert.equal(session.hibernated, false)
+})
+
+test('an adapter that exits while reloading fails that prompt and the next prompt retries', async (t) => {
+  const { session, log, turn, hibernate } = await hibernationSession(t)
+  await turn('first')
+  await hibernate()
+  fs.writeFileSync(log + '.die', '')
+  const failed = await turn('lost')
+  assert.ok(failed.some((event) => event.type === 'error'), 'the failed wake is reported, not left hanging')
+  assert.equal(session.hibernated, true)
+  const retried = await turn('again')
+  assert.match(textOf(retried), /answer:again/)
+  assert.equal(session.hibernated, false)
 })
 
 test('ACP resume은 저장된 Mew 전사에 가려진 외부 턴을 복원하고 다시 저장한다', async (t) => {

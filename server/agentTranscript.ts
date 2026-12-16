@@ -57,6 +57,9 @@ function prepare(store: DatabaseSync, sql: string): StatementSync {
 }
 
 /** Same append-only array: serialize/insert only its new tail. A restored array replaces atomically. */
+/** How many leading events of this buffer the database holds; appends never rewrite them. */
+export const persistedTranscriptCount = (events: AgentEvent[]): number => written.get(events)?.count ?? 0
+
 export function writeAgentTranscript(runtime: string, cwd: string, sessionId: string, events: AgentEvent[], onlyIfMissing = false): boolean {
   if (!sessionId) return false
   try {

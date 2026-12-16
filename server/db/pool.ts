@@ -1,16 +1,22 @@
 // SQLite (node:sqlite) primary storage engine for Mew /db + optional Postgres pool for external read-only tables & one-time migration.
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite'
-import pgpkg from 'pg'
 import type { Pool, PoolClient, QueryResult as PgQueryResult, QueryResultRow } from 'pg'
 import { workspaceContext } from '../paths.ts'
 
-const { Pool: PgPool } = pgpkg
-
-// DATE (OID 1082) in external Postgres is kept as raw 'YYYY-MM-DD' string to avoid TZ day-shift.
-pgpkg.types.setTypeParser(1082, (v) => v)
+// pg is loaded on first external use: most installations never touch Postgres (docs: process-memory).
+let pgModule: typeof import('pg') | null = null
+export function pg(): typeof import('pg') {
+  if (!pgModule) {
+    pgModule = createRequire(import.meta.url)('pg') as typeof import('pg')
+    // DATE (OID 1082) in external Postgres is kept as raw 'YYYY-MM-DD' string to avoid TZ day-shift.
+    pgModule.types.setTypeParser(1082, (v) => v)
+  }
+  return pgModule
+}
 
 export class DbNotConfiguredError extends Error {}
 
@@ -285,7 +291,7 @@ export function getPool(): Pool {
     void stale.end().catch(() => {})
   }
   if (!pgPool) {
-    pgPool = new PgPool({ connectionString: url, max: 5 })
+    pgPool = new (pg().Pool)({ connectionString: url, max: 5 })
     pgPoolUrl = url
   }
   return pgPool

@@ -6,6 +6,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { McpServer } from '@agentclientprotocol/sdk'
 import { DATA_DIR } from './dataDir.ts'
+import { lineRelayMcpServer } from './mcp-line-relay-config.ts'
 import { workspacePaths } from './paths.ts'
 import { createExternalFolder, resolveExistingPath } from './fsBrowse.ts'
 import { applyProjectSetup, defaultAgentSettings, planProjectSetup, readProjectAgentSettings } from './project-setup.ts'
@@ -43,7 +44,7 @@ export class MewcatBinding {
     this.tab = `mewcat-${digest}`
     this.cwd = path.join(DATA_DIR, 'mewcat', digest)
     this.socketPath = ipcEndpoint(path.join(DATA_DIR, 'mewcat', `${digest}.sock`))
-    this.mcpServers = [{ name: 'mew', command: process.execPath, args: [fileURLToPath(new URL('./mewcat-mcp-stdio.ts', import.meta.url)), this.socketPath, path.join(DATA_DIR, 'mewcat')], env: [] }]
+    this.mcpServers = [lineRelayMcpServer('mew', this.socketPath, path.join(DATA_DIR, 'mewcat'))]
     this.server = createPrivateIpcServer(this.socketPath, path.join(DATA_DIR, 'mewcat'), socket => {
       let buffer = ''
       socket.setEncoding('utf8')

@@ -4,7 +4,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
-import { relayMewcatRequest } from './mewcat-mcp-stdio.ts'
+import { relayLine as relayMewcatRequest } from './mcp-line-relay.mjs'
 
 test('debugger MCP is opt-in, scopes references and immediately closes on permission revocation', async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-debugger-mcp-')); process.env.MEW_DATA_DIR = root; process.env.MEW_WORKSPACE = root
@@ -17,7 +17,7 @@ test('debugger MCP is opt-in, scopes references and immediately closes on permis
   t.after(async () => { binding.close(); await debugSession(account, root)?.stop(); await fs.rm(root, { recursive: true, force: true }) })
   assert.equal((await fs.stat(binding.socketPath)).mode & 0o777, 0o600)
   const handshake = await new Promise<any[]>((resolve, reject) => {
-    const child = spawn(process.execPath, [new URL('./debugger-mcp-stdio.ts', import.meta.url).pathname, binding.socketPath], { stdio: ['pipe', 'pipe', 'pipe'] })
+    const child = spawn(process.execPath, [new URL('./mcp-line-relay.mjs', import.meta.url).pathname, binding.socketPath, '', 'DEBUGGER_DISCONNECTED'], { stdio: ['pipe', 'pipe', 'pipe'] })
     let output = '', errors = ''
     const timer = setTimeout(() => { child.kill(); reject(new Error('MCP stdio handshake timed out')) }, 3000)
     child.stdout.on('data', chunk => { output += chunk })

@@ -1,11 +1,18 @@
-import { parse, type Node } from 'acorn'
-import { analyze } from 'eslint-scope'
+import { createRequire } from 'node:module'
+import type { Node } from 'acorn'
+import type * as Acorn from 'acorn'
+import type * as EslintScope from 'eslint-scope'
+
+// Port preview is optional: load the parser and scope analyzer on first use (docs: process-memory).
+const require = createRequire(import.meta.url)
 
 const browserGlobals = new Set(['window', 'self', 'globalThis', 'document', 'location'])
 
 /** Only unresolved browser references are changed; bindings and property names stay intact. */
 export function rewritePreviewLocation(source: string): string {
   if (!/\b(?:window|self|globalThis|document|location)\b/.test(source)) return source
+  const { parse } = require('acorn') as typeof Acorn
+  const { analyze } = require('eslint-scope') as typeof EslintScope
   try {
     let ast: ReturnType<typeof parse>
     try { ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module', ranges: true }) }

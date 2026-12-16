@@ -2,12 +2,12 @@
 title: "Bundled Agent Host"
 description: "Adopts a rolldown bundle of the agent host to reduce per-session memory, with automatic fallback to the TypeScript source when the bundle is missing or older than its inputs, and rejects a Rust rewrite for now. Records measurements, build behavior, and limits."
 created: "2026-12-10"
-updated: "2026-12-10"
+updated: "2026-12-16"
 ---
 
 ## Status
 
-Adopted.
+Adopted. [ADR 0249](0249-bundled-server-and-young-generation.md) renames the bundler to `tools/bundle-server.mjs`, moves the freshness rule to `server/bundle-freshness.mjs`, and applies it to the server as well.
 
 ## Background
 

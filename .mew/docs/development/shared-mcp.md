@@ -2,7 +2,7 @@
 title: "Mew common MCP connections"
 description: "Defines shared MCP installation, account and project access, connection jobs, and provider approval with user-browser callbacks."
 created: "2026-11-02"
-updated: "2026-12-01"
+updated: "2026-12-16"
 ---
 
 Mew common MCP lets an owner register and authorize a server once for all accounts with agent access on the same Mew installation. [The user guide](../../../docs/configuration/agent-harness.md#mew-common-mcp) owns everyday controls. [ADR 0127](../decisions/0127-installation-wide-mcp.md) records installation-wide sharing and supersedes the account-private ownership in [ADR 0120](../decisions/0120-shared-mcp.md).
@@ -25,7 +25,7 @@ The source manager converts supported Claude, Codex, OpenCode, and other discove
 
 `AgentSession` records the shared MCP server names bound during `session/new` and `session/load` and publishes them in `SessionMeta.mcpServers` (`meta` events). The UI reads `SessionMeta.mcpServers` to display active session bindings and offer one-click session reload or new-conversation apply when ready selections diverge from the current conversation.
 
-The selected common definitions are combined with existing debugger or Mewpet MCP bindings, which retain their own selection rules. Each definition becomes a local stdio binding to `shared-mcp-stdio.ts`, with only its private registry directory and name in the arguments. A stable `mew_<name>_<hash>` namespace avoids collisions with native server names and sanitized names. Existing native definitions can still load independently; importing does not disable them.
+The selected common definitions are combined with existing debugger or Mewpet MCP bindings, which retain their own selection rules. Each definition becomes a local stdio binding to `shared-mcp-stdio.bundle.mjs` while that bundle is current, or `shared-mcp-stdio.ts` otherwise ([ADR 0249](../decisions/0249-bundled-server-and-young-generation.md)), with only its private registry directory and name in the arguments. A stable `mew_<name>_<hash>` namespace avoids collisions with native server names and sanitized names. Existing native definitions can still load independently; importing does not disable them.
 
 The bridge forwards the complete JSON-RPC stream, including notifications, server requests, tools, resources, and prompts. Local servers use SDK stdio transport; HTTP and SSE use SDK remote transports. Runtime differences in native remote transport and token stores are hidden behind this stdio connection. The bridge does not print authorization URLs or tokens. When an upstream request or transport fails at runtime, the bridge classifies the failure through `classifySharedMcpError()` and calls `recordSharedMcpFailure()` to degrade the saved status to `needs_auth` or `error` without exposing secrets, preventing later sessions from stalling on stale readiness.
 

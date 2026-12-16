@@ -12,6 +12,7 @@ import type { AgentAttachmentInput } from '../shared/agent-attachment.ts'
 import './config.ts'
 import { agentGitEnv } from './agent-git-identity.ts'
 import { agentHostScript, hostScripts } from './agent-host-script.ts'
+import { withNodeHeapLimit } from './adapter-heap.ts'
 import { captureAgentContext } from './agent-context.ts'
 import type { AgentContextBinding } from '../shared/project-agent-context.ts'
 import { assertRuntimeCanStart } from './updateSessions.ts'
@@ -33,7 +34,7 @@ import {
 } from './agentAcp.ts'
 import { isRuntimeLoginMethod, runtimeLoginSpec } from './agentRuntimes.ts'
 import { DATA_DIR } from './dataDir.ts'
-import { createTerminalManager } from '@mew/tmux-term/server'
+import { createTerminalManager } from '../packages/tmux-term/src/server/terminal-manager.ts'
 import { AgentCommandStore, type AgentCommandInput } from './agent-commands.ts'
 import { queueAgentCommand } from './agent-command-queue.ts'
 import type { AgentCommandRecord } from '../shared/agent-command.ts'
@@ -803,6 +804,8 @@ function spawnHost(
     try {
       const env: NodeJS.ProcessEnv = { ...agentSettingsEnv(agentGitEnv(process.env)), MEW_WORKSPACE: cwd, MEW_AGENT_CONTEXT: JSON.stringify(context ?? captureAgentContext(cwd)) }
       env.MEW_AGENT_MCP_SERVERS = JSON.stringify(mcpServers)
+      // Same 4 MB semispace as the adapters; the preload keeps it from reaching the adapter (ADR 0251).
+      env.NODE_OPTIONS = withNodeHeapLimit(env.NODE_OPTIONS)
       if (resumeSessionId) env.MEW_AGENT_RESUME_SESSION = resumeSessionId
       else delete env.MEW_AGENT_RESUME_SESSION
       if (continueFrom) env.MEW_AGENT_CONTINUE = `${continueFrom.runtime}:${continueFrom.sessionId}`

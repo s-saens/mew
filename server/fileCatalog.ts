@@ -60,10 +60,11 @@ function snapshotFromTree(project: string, tree: TreeNode[], version: number): C
   const visit = (nodes: TreeNode[], parent: string) => {
     const direct = nodes.map(freezeNode)
     childrenByParent.set(parent, Object.freeze(direct))
-    for (const node of nodes) {
-      if (node.type === 'file') files.push(freezeNode(node))
+    // Share each frozen file node between its folder listing and the flat file list.
+    nodes.forEach((node, index) => {
+      if (node.type === 'file') files.push(direct[index])
       else visit(node.children ?? [], node.path)
-    }
+    })
   }
   visit(tree, '')
   return Object.freeze({

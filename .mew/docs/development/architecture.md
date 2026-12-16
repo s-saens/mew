@@ -1,7 +1,7 @@
 ---
 title: "App Startup, Server Architecture, and State Files"
 description: "Server and CLI entry points, state-file ownership, shared project catalogs, immediate snapshots and cached selector rows, managed creation on `main`, editor initialization for created and cloned projects, asynchronous nested discovery, and per-account active roots. Defines personal shortcuts, external project registration removal, managed project deletion and watcher cleanup, protected paths, browser startup ownership, and legacy account selection alongside explicit workspace sessions."
-updated: "2026-12-10"
+updated: "2026-12-16"
 상위파일:
   - "MOC.md"
 ---
@@ -9,7 +9,7 @@ updated: "2026-12-10"
 
 ## Structure
 
-- `server/serve.ts` — production server (5000, single port)
+- `server/serve.ts` — production server (5000, single port). Started through `server/start.mjs`, which runs `serve.bundle.mjs` while it is current ([ADR 0249](../decisions/0249-bundled-server-and-young-generation.md))
 - `server/cli-host.ts` — IPC for the prebuilt CLI's first owner, current working directory, readiness, and Mewlink public address. [CLI Distribution Contract](cli-distribution.md)
 - `server/instance-lock.ts` — ownership of `DATA_DIR/server.lock` by the source production server and CLI host, and prevention of duplicate execution. Only locks for dead PIDs are reclaimed; data contents are not reset.
 - `server/platform/` — process, IPC, and state paths called by shared functionality, with POSIX and Windows implementations. Linux memory controls and macOS metrics are also owned by their respective OS folders. Terminal backend, CLI, and distribution boundaries follow the [Windows Native Contract](windows-native.md).
