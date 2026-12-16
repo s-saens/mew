@@ -29,5 +29,6 @@ if (process.platform === 'win32') {
   buildHelper('mcp-relay')
   if (process.platform === 'linux') {
     buildHelper('shared-mcp-relay')
+    buildHelper('history-parser')
   }
 }

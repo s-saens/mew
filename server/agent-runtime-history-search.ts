@@ -8,6 +8,7 @@ import { mergeSessionSearchResults, type SessionSearchResult } from '../shared/a
 import { resolvedSpec } from './agentRuntimes.ts'
 import { stripLocalCommandMeta } from './agentSessionList.ts'
 import { initializeAgentSessionSearch, queryAgentSessionSearch, removeAgentSessionSearch, updateAgentSessionSearch } from './agent-transcript-search.ts'
+import { projectHistory } from './history-projection.ts'
 import { workload } from './workload-profile.ts'
 import { DATA_DIR } from './dataDir.ts'
 import { protectDirectory } from './platform/storage.ts'
@@ -143,40 +144,53 @@ async function indexSource(store: DatabaseSync, runtime: Runtime, cwd: string, s
   const add = store.prepare('INSERT INTO pending_history_messages(role,text) VALUES(?,?)')
   let sessionId: string | null = runtime === 'claude' ? path.basename(source.file, '.jsonl') : null
   let matchedCwd = false, count = 0
-  for await (const line of lines(source.file)) {
+  const input = lines(source.file)
+  const rows = process.platform === 'linux' && process.env.MEW_HISTORY_INDEX === 'rust'
+    ? projectHistory(input, runtime) : input
+  for await (const line of rows) {
     count++
-    let entry: Entry | null
-    try { entry = object(JSON.parse(line)) } catch { continue }
-    if (!entry || entry.isSidechain === true) continue
     let role: 'user' | 'assistant' | null = null, text = ''
-    if (runtime === 'codex') {
-      const payload = object(entry.payload)
-      if (!payload) continue
-      if (entry.type === 'session_meta') {
-        const origin = payload.source
-        if (typeof origin === 'string' && origin.toLowerCase().includes('subagent')
-          || object(origin)?.subagent !== undefined || typeof payload.parent_thread_id === 'string') return null
-        if (typeof payload.cwd !== 'string' || !sameCwd(payload.cwd, cwd)) return null
-        if (typeof payload.id !== 'string' || !payload.id.trim()) return null
-        sessionId = payload.id
+    if (typeof line !== 'string') {
+      const [directory, speaker, body] = line
+      if (directory !== null) {
+        if (!sameCwd(directory, cwd)) return null
         matchedCwd = true
-      } else if (entry.type === 'response_item' && payload.type === 'message'
-        && (payload.role === 'user' || payload.role === 'assistant') && payload.channel !== 'analysis') {
-        role = payload.role
-        text = textContent(payload.content, runtime)
       }
+      role = speaker
+      text = body
     } else {
-      if (typeof entry.cwd === 'string') {
-        if (!sameCwd(entry.cwd, cwd)) return null
-        matchedCwd = true
-      }
-      if (entry.isMeta === true) continue
-      if (entry.type === 'user' || entry.type === 'assistant') {
-        role = entry.type
-        text = textContent(object(entry.message)?.content, runtime)
-        if (role === 'user') text = stripLocalCommandMeta(text)
+      let entry: Entry | null
+      try { entry = object(JSON.parse(line)) } catch { continue }
+      if (!entry || entry.isSidechain === true) continue
+      if (runtime === 'codex') {
+        const payload = object(entry.payload)
+        if (!payload) continue
+        if (entry.type === 'session_meta') {
+          const origin = payload.source
+          if (typeof origin === 'string' && origin.toLowerCase().includes('subagent')
+            || object(origin)?.subagent !== undefined || typeof payload.parent_thread_id === 'string') return null
+          if (typeof payload.cwd !== 'string' || !sameCwd(payload.cwd, cwd)) return null
+          if (typeof payload.id !== 'string' || !payload.id.trim()) return null
+          sessionId = payload.id
+          matchedCwd = true
+        } else if (entry.type === 'response_item' && payload.type === 'message'
+          && (payload.role === 'user' || payload.role === 'assistant') && payload.channel !== 'analysis') {
+          role = payload.role
+          text = textContent(payload.content, runtime)
+        }
+      } else {
+        if (typeof entry.cwd === 'string') {
+          if (!sameCwd(entry.cwd, cwd)) return null
+          matchedCwd = true
+        }
+        if (entry.isMeta === true) continue
+        if (entry.type === 'user' || entry.type === 'assistant') {
+          role = entry.type
+          text = textContent(object(entry.message)?.content, runtime)
+        }
       }
     }
+    if (runtime === 'claude' && role === 'user') text = stripLocalCommandMeta(text)
     if (role === 'user') text = userText(text, runtime)
     if (role && text.trim()) {
       add.run(role, text)

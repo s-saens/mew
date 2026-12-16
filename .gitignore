@@ -67,3 +67,5 @@ Oreo Cat - Aichan_owo.zip
 # 프로젝트 첨부·그림 임시 데이터와 기존 그림 원본
 /.mew/temp/
 /.mew/drawings/
+/native/history-parser/target/
+/native/history-parser/mew-history-parser*
