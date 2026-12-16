@@ -1,6 +1,6 @@
 import { canAutoFocusInput } from '@mew/ui'
 import { useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react'
-import { clipboardImages } from '../utils/clipboard-images'
+import { clipboardFiles } from '../utils/clipboard-files'
 import { EditorState, Transaction } from '@codemirror/state'
 import { EditorView, keymap, placeholder as inputPlaceholder } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, isolateHistory } from '@codemirror/commands'
@@ -27,7 +27,7 @@ export function AgentComposerInput(props: {
   value: string
   onChange: (value: string, caret: number) => void
   onKeyDown: (event: KeyboardEvent) => void
-  onImagesPasted?: (files: File[]) => void
+  onFilesPasted?: (files: File[]) => void
   attachmentForToken?: (token: string) => ComposerAttachment
   resolvePendingToken?: (token: string) => string | undefined
   onOpenFile?: OpenAgentDocument
@@ -49,12 +49,12 @@ export function AgentComposerInput(props: {
     const document = new ComposerDocument(token => latest.current.resolvePendingToken?.(token))
     documentRef.current = document
     document.remember(latest.current.value)
-    const receiveImages = (event: ClipboardEvent | InputEvent) => {
-      if (!latest.current.onImagesPasted) return false
-      const files = clipboardImages('clipboardData' in event ? event.clipboardData : event.dataTransfer)
+    const receiveFiles = (event: ClipboardEvent | InputEvent) => {
+      if (!latest.current.onFilesPasted) return false
+      const files = clipboardFiles('clipboardData' in event ? event.clipboardData : event.dataTransfer)
       if (!files.length) return false
       event.preventDefault()
-      latest.current.onImagesPasted(files)
+      latest.current.onFilesPasted(files)
       return true
     }
     const view = new EditorView({
@@ -93,10 +93,10 @@ export function AgentComposerInput(props: {
               latest.current.onKeyDown(event)
               return event.defaultPrevented
             },
-            paste: receiveImages,
+            paste: receiveFiles,
             // Android keyboards can commit an image through beforeinput without a paste event.
             beforeinput(event) {
-              return event.inputType === 'insertFromPaste' && receiveImages(event)
+              return event.inputType === 'insertFromPaste' && receiveFiles(event)
             },
           }),
           keymap.of([...defaultKeymap, ...historyKeymap]),

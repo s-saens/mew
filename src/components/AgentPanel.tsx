@@ -4936,7 +4936,7 @@ function AgentSessionView({
             submitHint={editingQueued ? uiText("대기 메시지 수정칸") : composerCliMode ? uiText("Ctrl+Enter로 명령 실행") : uiText("Ctrl+Enter로 전송")}
             submitShortcut="mod-enter"
             onFilesDropped={composerCliMode ? undefined : (files) => { void attachFiles(files, editingQueued ? 'queue' : 'composer') }}
-            onImagesPasted={composerCliMode ? undefined : (files) => { void attachFiles(files, editingQueued ? 'queue' : 'composer') }}
+            onFilesPasted={composerCliMode ? undefined : (files) => { void attachFiles(files, editingQueued ? 'queue' : 'composer') }}
             inputRef={agentInputRef}
             onHistoryNavigate={editingQueued ? undefined : navigateAgentHistory}
           />

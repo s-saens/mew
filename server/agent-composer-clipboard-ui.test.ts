@@ -23,7 +23,7 @@ test('agent composer accepts keyboard clipboard images and plain text', { timeou
 import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {AgentComposerInput} from '${root}/src/components/agent-composer-input.tsx';
-window.pastedImages=[];
+window.pastedFiles=[];
 function Fixture(){
   const [value,setValue]=React.useState('');
   const input=React.useRef(null);
@@ -34,7 +34,7 @@ function Fixture(){
   };
   return <AgentComposerInput value={value} onChange={next=>setValue(next)} onKeyDown={()=>{}}
     inputRef={input} label="Clipboard input" style={{height:160}}
-    onImagesPasted={files=>window.pastedImages.push(files.map(file=>({name:file.name,type:file.type})))}/>;
+    onFilesPasted={files=>window.pastedFiles.push(files.map(file=>({name:file.name,type:file.type})))}/>;
 }
 createRoot(document.getElementById('root')).render(<Fixture/>);`
   const bundle = await build({
@@ -64,13 +64,13 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       await page.goto('http://mew-clipboard.test/')
       const input = page.getByRole('textbox', { name: 'Clipboard input', exact: true })
       await input.waitFor()
-      await matrix.test('keyboard image input is rich-editable and delivered once without replacing text', async () => {
+      await matrix.test('keyboard image and copied video input are delivered once without replacing text', async () => {
         await reset(page, 'before after')
         await select(page, 7)
         assert.equal(await input.evaluate(element => element.ownerDocument.defaultView!.getComputedStyle(element).getPropertyValue('-webkit-user-modify')), 'read-write', 'the OS keyboard must see an image-capable editor, not plaintext-only')
         assert.equal(await input.evaluate(element => element.ownerDocument.queryCommandEnabled('insertImage')), true, 'the focused browser editing host permits image insertion')
         for (const eventType of ['paste', 'beforeinput']) {
-          const previous = await page.evaluate<number>('window.pastedImages.length')
+          const previous = await page.evaluate<number>('window.pastedFiles.length')
           const prevented = await input.evaluate((element, eventType) => {
             const browserWindow = element.ownerDocument.defaultView!
             const data = new browserWindow.DataTransfer()
@@ -82,10 +82,21 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
             return event.defaultPrevented
           }, eventType)
           assert.equal(prevented, true)
-          assert.equal(await page.evaluate<number>('window.pastedImages.length'), previous + 1)
-          assert.deepEqual(await page.evaluate('window.pastedImages.at(-1)'), [{ name: 'keyboard.png', type: 'image/png' }])
+          assert.equal(await page.evaluate<number>('window.pastedFiles.length'), previous + 1)
+          assert.deepEqual(await page.evaluate('window.pastedFiles.at(-1)'), [{ name: 'keyboard.png', type: 'image/png' }])
           assert.equal(await rawDocument(page), 'before after')
         }
+        const prevented = await input.evaluate(element => {
+          const browserWindow = element.ownerDocument.defaultView!
+          const data = new browserWindow.DataTransfer()
+          data.items.add(new browserWindow.File(['video'], 'explorer.mp4', { type: 'video/mp4' }))
+          const event = new browserWindow.ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+          element.dispatchEvent(event)
+          return event.defaultPrevented
+        })
+        assert.equal(prevented, true, 'a video copied from the OS file manager is attached instead of ignored')
+        assert.deepEqual(await page.evaluate('window.pastedFiles.at(-1)'), [{ name: 'explorer.mp4', type: 'video/mp4' }])
+        assert.equal(await rawDocument(page), 'before after')
         await input.evaluate(element => {
           const browserWindow = element.ownerDocument.defaultView!
           const data = new browserWindow.DataTransfer()

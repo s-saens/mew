@@ -5,7 +5,7 @@ import type { MentionInputHandle } from './agent-composer-input'
 import { deferredComponent } from './deferred-component'
 import type { ComposerAttachment } from './agent-composer-attachments'
 import type { OpenAgentDocument } from './agent-document-tag'
-import { clipboardImages } from '../utils/clipboard-images'
+import { clipboardFiles } from '../utils/clipboard-files'
 import { prefixMatch } from '@mew/editor/fuzzy'
 import { useOverlayDismiss } from '@mew/ui'
 
@@ -67,7 +67,7 @@ export function MentionTextarea({
   triggers,
   submitShortcut = 'enter',
   onFilesDropped,
-  onImagesPasted,
+  onFilesPasted,
   onOptionSelect,
   inputRef,
   onHistoryNavigate,
@@ -100,7 +100,7 @@ export function MentionTextarea({
   /** 운영체제 파일을 입력칸에 놓았을 때 받는다. 텍스트 드래그는 기존처럼 무시한다. */
   onFilesDropped?: (files: File[]) => void
   /** 이미지 클립보드를 붙여넣었을 때 받는다. 일반 텍스트 붙여넣기는 그대로 textarea가 처리한다. */
-  onImagesPasted?: (files: File[]) => void
+  onFilesPasted?: (files: File[]) => void
   /** 선택된 멘션의 부수 동작(예: 에이전트 탭 이름)을 호출한다. */
   onOptionSelect?: (option: MentionOption) => void
   /** 호스트가 모바일 보조키 등으로 입력 커서를 조작할 때 쓴다. */
@@ -328,7 +328,7 @@ export function MentionTextarea({
           syncMention(next, caret)
         }}
         onKeyDown={handleKeyDown}
-        onImagesPasted={onImagesPasted}
+        onFilesPasted={onFilesPasted}
         attachmentForToken={attachmentForToken}
         resolvePendingToken={resolvePendingToken}
         onOpenFile={onOpenFile}
@@ -351,11 +351,11 @@ export function MentionTextarea({
         }}
         onClick={(e) => syncMention(value, (e.target as HTMLTextAreaElement).selectionStart ?? 0)}
         onPaste={(event) => {
-          if (!onImagesPasted) return
-          const files = clipboardImages(event.clipboardData)
+          if (!onFilesPasted) return
+          const files = clipboardFiles(event.clipboardData)
           if (!files.length) return
           event.preventDefault()
-          onImagesPasted(files)
+          onFilesPasted(files)
         }}
         onKeyDown={handleKeyDown}
         style={style}
