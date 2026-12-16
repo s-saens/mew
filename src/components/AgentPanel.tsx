@@ -186,7 +186,7 @@ const ACTIVE_TAB_KEY = 'mew:agent-active-tab'
 const LEGACY_PENDING_TAB_LABEL = '새 대화'
 
 /** 탭 줄이 그리는 살아 있는 값 — 대화가 아니라 상태라 localStorage에 남기지 않는다 */
-type TabInfo = { busy: boolean; awaitingApproval: boolean; sessionId: string; backgroundTasks: number }
+type TabInfo = { busy: boolean; awaitingApproval: boolean; sessionId: string; backgroundTasks: number; pendingRuntime?: string }
 
 // 새 탭은 반드시 서버에서 확인한 cwd가 있어야 한다. 복원 데이터 호환 때문에 AgentTab.cwd 자체는
 // null을 허용하지만, 새 탭 생성 경로까지 허용하면 렌더 필터에서 빠져 빈 화면만 남는다.
@@ -999,7 +999,7 @@ function AgentTabBar({
       {group && <DockGrip group={group} />}
       {tabs.length > 0 && <TabOverview detail={overviewDetail} onSelect={onActivate} onReorder={onReorder}
         items={tabs.map(tab => {
-          const runtime = runtimeOf(tab.runtime ?? DEFAULT_RUNTIME_ID)
+          const runtime = runtimeOf(infos[tab.id]?.pendingRuntime ?? tab.runtime ?? DEFAULT_RUNTIME_ID)
           return { id: tab.id, label: tab.label, active: !pickerOpen && tab.id === activeId, icon: <runtime.Glyph /> }
         })} />}
       <TabScrollArea className="h-full min-w-0 flex-1" viewportClassName="flex h-full items-center">
@@ -1007,7 +1007,7 @@ function AgentTabBar({
         {tabs.map((tab, i) => {
           // 새 탭 선택기가 열려 있으면 `+`가 가상 활성 탭이다. 직전 대화 탭을 함께 활성으로 보이지 않는다.
           const isActive = !pickerOpen && tab.id === activeId
-          const runtime = runtimeOf(tab.runtime ?? DEFAULT_RUNTIME_ID)
+          const runtime = runtimeOf(infos[tab.id]?.pendingRuntime ?? tab.runtime ?? DEFAULT_RUNTIME_ID)
           // 에이전트 탭은 번호만 보인다. 런타임·셋에서 온 기본 이름은 숨기고 직접 붙인 이름만 그린다.
           const name = !isTerminalRuntime(runtime.id) && (RUNTIMES.some(item => item.label === tab.label)) ? '' : tab.label
           return (
@@ -1051,7 +1051,7 @@ function AgentTabBar({
               />}
               {(() => {
                 const working = !infos[tab.id]?.awaitingApproval && infos[tab.id]?.busy
-                return <span className={`flex h-4 w-4 shrink-0 items-center justify-center ${working ? 'agent-tab-working text-accent' : 'text-ink-muted'}`} title={working ? BUBBLE_LABEL.running : runtime.label} aria-label={working ? BUBBLE_LABEL.running : runtime.label}>
+                return <span className={`flex h-4 w-4 shrink-0 items-center justify-center ${working ? 'agent-tab-working text-accent' : 'text-ink-muted'}`} data-agent-tab-runtime={runtime.id} title={working ? BUBBLE_LABEL.running : runtime.label} aria-label={working ? BUBBLE_LABEL.running : runtime.label}>
                 <runtime.Glyph />
                 </span>
               })()}
@@ -2170,7 +2170,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
 
   const setTabInfo = useCallback((id: string, runtime: string, cwd: string, info: TabInfo) => {
     setInfos((prev) =>
-      prev[id]?.busy === info.busy && prev[id]?.awaitingApproval === info.awaitingApproval && prev[id]?.sessionId === info.sessionId && prev[id]?.backgroundTasks === info.backgroundTasks ? prev : { ...prev, [id]: info },
+      prev[id]?.busy === info.busy && prev[id]?.awaitingApproval === info.awaitingApproval && prev[id]?.sessionId === info.sessionId && prev[id]?.backgroundTasks === info.backgroundTasks && prev[id]?.pendingRuntime === info.pendingRuntime ? prev : { ...prev, [id]: info },
     )
     if (info.sessionId) { setTabs((prev) => withSessionId(prev, id, runtime, cwd, info.sessionId)); onRuntimeReady?.(runtime) }
   }, [onRuntimeReady])
@@ -3623,11 +3623,6 @@ function AgentSessionView({
     onLabel(tabId, labelOf(items))
   }, [items, onLabel, tabId])
 
-  useEffect(() => {
-    if (restoreFailureRef.current) return
-    onInfo(tabId, runtime, cwd, { busy: promptWaiting || startupPrompts.length > 0 || connected && ((meta?.busy ?? false) || cli.records.some(command => command.state === 'running')), awaitingApproval: connected && pending, sessionId: meta?.sessionId ?? '', backgroundTasks: connected ? meta?.backgroundTasks?.length ?? 0 : 0 })
-  }, [connected, cwd, meta?.busy, meta?.sessionId, meta?.backgroundTasks?.length, cli.records, pending, onInfo, runtime, tabId, startupPrompts.length, promptWaiting])
-
   /** 다른 탭이 붙들고 있는 세션 — 이 탭에서 또 열지 못하게 막는다 */
   const takenIds = useMemo(
     () => [...new Set([
@@ -3678,6 +3673,12 @@ function AgentSessionView({
     setPendingChoice(current => current?.runtime === runtime ? null : current)
     setSwitchArmed(false)
   }, [runtime])
+  // 입력창에서 고른 다음 런타임은 전송 전이라도 탭 아이콘에 바로 보인다
+  const pendingRuntime = pendingChoice?.runtime
+  useEffect(() => {
+    if (restoreFailureRef.current) return
+    onInfo(tabId, runtime, cwd, { busy: promptWaiting || startupPrompts.length > 0 || connected && ((meta?.busy ?? false) || cli.records.some(command => command.state === 'running')), awaitingApproval: connected && pending, sessionId: meta?.sessionId ?? '', backgroundTasks: connected ? meta?.backgroundTasks?.length ?? 0 : 0, pendingRuntime })
+  }, [connected, cwd, meta?.busy, meta?.sessionId, meta?.backgroundTasks?.length, cli.records, pending, onInfo, runtime, tabId, startupPrompts.length, promptWaiting, pendingRuntime])
   const rememberDefault = (patch: { modelId?: string; thinkingId?: string; modeId?: string }) => {
     if (editingQueued || composerCliMode) return
     void api.saveAgentDefault(runtime, { modelId: models?.currentModelId, thinkingId: thinking?.currentValue, modeId: modes?.currentModeId, ...patch })

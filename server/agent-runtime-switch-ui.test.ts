@@ -97,6 +97,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.locator('[data-agent-composer]').getByRole('meter', { name: '구독 한도 5시간 · 42% 남음' }).waitFor()
       const switched = "window.urls.some(url => new URL(url).searchParams.get('runtime') === 'claude')"
       assert.equal(await page.evaluate(switched), false, 'choosing a runtime does not reconnect yet')
+      assert.equal(await page.locator('[role="tab"] [data-agent-tab-runtime]').first().getAttribute('data-agent-tab-runtime'), 'claude', 'the tab icon follows the chosen runtime before sending')
       await page.getByRole('button', { name: '전송', exact: true }).click()
       await page.waitForTimeout(100)
       const startupQueue = page.locator('[data-agent-startup-queue]')
