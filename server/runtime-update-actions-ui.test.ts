@@ -348,3 +348,33 @@ test('runtime install shows an inline warning on tap and opens output after star
     release()
   }
 })
+
+test('runtime update action targets the ACP adapter when its CLI is already up to date', { timeout: 60_000 }, async t => {
+  const fixture = await pickerFixture()
+  const browser = await connectTestBrowser()
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  page.setDefaultTimeout(5000)
+  const requests: { ids: string[] }[] = []
+  const status: UpdatesStatus = {
+    checkedAt: 1,
+    items: [updateItem('cli:codex', 'Codex CLI', false), updateItem('agent:codex', 'Codex ACP', true)],
+    job: { running: false, items: [] },
+  }
+  await page.route('http://mew.test/**', async route => {
+    const url = route.request().url()
+    if (url.includes('/api/updates/status')) return route.fulfill({ json: status })
+    if (url.includes('/api/updates/run')) {
+      requests.push(route.request().postDataJSON())
+      return route.fulfill({ json: { started: true, job: { running: true, items: [{ id: 'agent:codex', state: 'running', error: null }] } } })
+    }
+    return route.fulfill({ contentType: 'text/html', body: fixture })
+  })
+  await page.goto('http://mew.test/')
+  await page.getByRole('button', { name: 'open picker' }).click()
+  const codexBtn = page.locator('[data-id="codex"] button')
+  await codexBtn.waitFor()
+  assert.equal(await codexBtn.getAttribute('data-tip'), 'Codex ACP 업데이트')
+  await codexBtn.click()
+  assert.deepEqual(requests, [{ ids: ['agent:codex'] }])
+})

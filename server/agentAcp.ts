@@ -264,13 +264,44 @@ export type ThinkingState = {
   options: { id: string; name: string; description?: string | null }[]
 }
 
+function flattenSelectOptions(raw: unknown): { value: string; name: string; description: string | null }[] {
+  if (!Array.isArray(raw)) return []
+  const items: unknown[] = []
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue
+    if ('options' in entry && Array.isArray((entry as { options?: unknown }).options)) {
+      items.push(...((entry as { options: unknown[] }).options))
+    } else {
+      items.push(entry)
+    }
+  }
+  const result: { value: string; name: string; description: string | null }[] = []
+  for (const entry of items) {
+    if (!entry || typeof entry !== 'object') continue
+    const rec = entry as { value?: unknown; name?: unknown; description?: unknown }
+    if (typeof rec.value !== 'string') continue
+    result.push({
+      value: rec.value,
+      name: typeof rec.name === 'string' ? rec.name : rec.value,
+      description: typeof rec.description === 'string' ? rec.description : null,
+    })
+  }
+  return result
+}
+
 function thinkingFrom(configOptions: SessionConfigOption[] | null | undefined): ThinkingState | null {
-  const option = configOptions?.find((item) => item.category === 'thought_level' && item.type === 'select')
-  if (!option || typeof option.currentValue !== 'string' || !Array.isArray(option.options)) return null
-  const options = option.options.flatMap((item: any) => 'options' in item ? item.options : [item])
-    .filter((item: any) => typeof item?.value === 'string')
-    .map((item: any) => ({ id: item.value, name: typeof item.name === 'string' ? item.name : item.value, description: item.description ?? null }))
-  return options.length > 0 ? { configId: option.id, currentValue: option.currentValue, options } : null
+  if (!Array.isArray(configOptions)) return null
+  for (const item of configOptions) {
+    if (!item || typeof item !== 'object' || item.category !== 'thought_level' || item.type !== 'select') continue
+    if (typeof item.id !== 'string' || typeof item.currentValue !== 'string') continue
+    const options = flattenSelectOptions((item as { options?: unknown }).options).map((entry) => ({
+      id: entry.value,
+      name: entry.name,
+      description: entry.description,
+    }))
+    if (options.length > 0) return { configId: item.id, currentValue: item.currentValue, options }
+  }
+  return null
 }
 
 /**
@@ -451,7 +482,8 @@ export class AgentSession {
   #models: SessionModelState | null = null
   #modes: SessionModeState | null = null
   #thinking: ThinkingState | null = null
-  #claudeModelConfigId: string | null = null
+  #modelConfigId: string | null = null
+  #modeConfigId: string | null = null
   #promptSettingsActive = false
   #capacitySettingsOverride = false
   #draftSettingsRevision = 0
@@ -550,28 +582,32 @@ export class AgentSession {
     let stderrLine = ''
     let discardStderrLine = false
     this.#child.stderr?.on('data', (chunk: Buffer) => {
-      if (this.runtime === 'antigravity') {
-        // Its OAuth protocol prints a URL to stderr, sometimes across multiple chunks.
-        // Do not persist the URL (or token-bearing diagnostics) in supervisor logs.
-        for (const part of chunk.toString().split(/(?<=\n)/)) {
-          stderrLine += part
-          if (stderrLine.length > 32_768) { stderrLine = ''; discardStderrLine = true }
-          if (!part.endsWith('\n')) continue
-          if (!discardStderrLine && child === this.#child && this.#authenticating && !this.#restarting) {
-            const url = antigravityAuthUrl(stderrLine)
-            if (url && ![...this.#authUrls.values()].some((event) => event.url === url)) {
-              const id = `antigravity-oauth-${++this.#stderrAuthSequence}`
-              const event = { type: 'auth_url', id, url, message: 'Google 계정으로 로그인하세요.' } as const
-              this.#authUrls.set(id, event)
-              this.#broadcast(event)
+      try {
+        if (this.runtime === 'antigravity') {
+          // Its OAuth protocol prints a URL to stderr, sometimes across multiple chunks.
+          // Do not persist the URL (or token-bearing diagnostics) in supervisor logs.
+          for (const part of chunk.toString().split(/(?<=\n)/)) {
+            stderrLine += part
+            if (stderrLine.length > 32_768) { stderrLine = ''; discardStderrLine = true }
+            if (!part.endsWith('\n')) continue
+            if (!discardStderrLine && child === this.#child && this.#authenticating && !this.#restarting) {
+              const url = antigravityAuthUrl(stderrLine)
+              if (url && ![...this.#authUrls.values()].some((event) => event.url === url)) {
+                const id = `antigravity-oauth-${++this.#stderrAuthSequence}`
+                const event = { type: 'auth_url', id, url, message: 'Google 계정으로 로그인하세요.' } as const
+                this.#authUrls.set(id, event)
+                this.#broadcast(event)
+              }
             }
+            stderrLine = ''
+            discardStderrLine = false
           }
-          stderrLine = ''
-          discardStderrLine = false
+          return
         }
-        return
+        console.error(`[mew:agent:${this.runtime}]`, chunk.toString().trimEnd())
+      } catch (err) {
+        console.warn(`[mew:agent:${this.runtime}] stderr 처리 오류를 건너뜁니다:`, err)
       }
-      console.error(`[mew:agent:${this.runtime}]`, chunk.toString().trimEnd())
     })
     this.#child.on('error', (err) => {
       if (!this.#disposed && child === this.#child && !this.#hibernated) this.#failStartup(`에이전트를 실행하지 못했습니다: ${err.message}`)
@@ -776,12 +812,19 @@ export class AgentSession {
     this.#reader = runWithAgentAccount(this.#account, () => new UsageReader(this.cwd, sessionId))
     this.#usage = null
     if (models) this.#useModels(models)
-    if (modes) {
-      this.#modes = modes
-      this.#emit({ type: 'modes', modes })
+    if (modes && typeof modes === 'object' && Array.isArray(modes.availableModes)) {
+      const availableModes = modes.availableModes
+        .filter((mode): mode is SessionModeState['availableModes'][number] => Boolean(mode && typeof mode === 'object' && typeof mode.id === 'string'))
+        .map((mode) => ({ ...mode, name: typeof mode.name === 'string' ? mode.name : mode.id }))
+      const currentModeId = typeof modes.currentModeId === 'string' ? modes.currentModeId : (availableModes[0]?.id ?? '')
+      if (currentModeId || availableModes.length > 0) {
+        this.#modes = { currentModeId, availableModes }
+        this.#emit({ type: 'modes', modes: this.#modes })
+      }
     }
-    this.#claudeModelConfigId = null
-    if (configOptions) this.#useConfigOptions(configOptions)
+    this.#modelConfigId = null
+    this.#modeConfigId = null
+    if (Array.isArray(configOptions)) this.#useConfigOptions(configOptions)
     else this.#useThinking(null)
   }
 
@@ -835,70 +878,80 @@ export class AgentSession {
   #client(): Client {
     return {
       sessionUpdate: async (params: SessionNotification) => {
-        const attempt = this.#capacityAttempt
-        if (attempt) {
-          const update = params.update
-          if (update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text') {
-            attempt.reply = (attempt.reply + update.content.text).slice(-16_000)
-            attempt.chunks.push(update.content.text)
-            if (attempt.chunks.length > 128) attempt.chunks.shift()
-          } else if (['agent_thought_chunk', 'tool_call', 'tool_call_update'].includes(update.sessionUpdate)) attempt.progressed = true
-        }
-        // Per-message settings overrides must not replace the settings for the next draft.
-        if (this.#promptSettingsActive && (params.update.sessionUpdate === 'current_mode_update'
-          || params.update.sessionUpdate === 'config_option_update')) return
-        // 에이전트가 스스로 모드를 바꾸기도 한다(계획 모드 종료 등) — 창의 선택기가 따라가야 한다
-        if (params.update.sessionUpdate === 'current_mode_update' && this.#modes) {
-          this.#modes = { ...this.#modes, currentModeId: params.update.currentModeId }
-          this.#emit({ type: 'modes', modes: this.#modes })
-        }
-        if (params.update.sessionUpdate === 'config_option_update') {
-          const update = params.update as any
-          const thinking = this.#thinking
-          if (Array.isArray(update.configOptions)) {
-            this.#useConfigOptions(update.configOptions)
-          } else if (typeof update.configId === 'string' && typeof update.value === 'string' && thinking?.configId === update.configId) {
-            this.#useThinking({ ...thinking, currentValue: update.value } as ThinkingState)
+        try {
+          if (!params || typeof params !== 'object' || !params.update || typeof params.update !== 'object') return
+          const update = params.update as Record<string, unknown>
+          const kind = typeof update.sessionUpdate === 'string' ? update.sessionUpdate : ''
+          const attempt = this.#capacityAttempt
+          if (attempt) {
+            const content = update.content as { type?: unknown; text?: unknown } | undefined
+            if (kind === 'agent_message_chunk' && content && !Array.isArray(content) && content.type === 'text' && typeof content.text === 'string') {
+              attempt.reply = (attempt.reply + content.text).slice(-16_000)
+              attempt.chunks.push(content.text)
+              if (attempt.chunks.length > 128) attempt.chunks.shift()
+            } else if (['agent_thought_chunk', 'tool_call', 'tool_call_update'].includes(kind)) attempt.progressed = true
           }
-        }
-        // 불러온 히스토리의 사용자 발화에는 CLI 메타가 섞여 온다(어댑터가 기록을 그대로 되재생한다).
-        // 창에서 방금 친 프롬프트는 #run이 직접 넣으므로 이 길로 오지 않는다 — 여기 필터는 히스토리만 탄다.
-        if (params.update.sessionUpdate === 'user_message_chunk') {
-          const content = params.update.content
-          if (!Array.isArray(content) && content?.type === 'text') {
-            const prompt = restoreUserPrompt(stripLocalCommandMeta(content.text), stripMewContext)
-            if (!prompt) return
-            if (prompt.text !== content.text) {
-              this.#emit({
-                type: 'update', update: { ...params.update, content: { ...content, text: prompt.text } },
-                ...(prompt.reply ? { reply: prompt.reply } : {}),
-              })
-              return
+          // Per-message settings overrides must not replace the settings for the next draft.
+          if (this.#promptSettingsActive && (kind === 'current_mode_update' || kind === 'config_option_update')) return
+          // 에이전트가 스스로 모드를 바꾸기도 한다(계획 모드 종료 등) — 창의 선택기가 따라가야 한다
+          if (kind === 'current_mode_update' && this.#modes && typeof update.currentModeId === 'string') {
+            this.#modes = { ...this.#modes, currentModeId: update.currentModeId }
+            this.#emit({ type: 'modes', modes: this.#modes })
+          }
+          if (kind === 'config_option_update') {
+            const thinking = this.#thinking
+            if (Array.isArray(update.configOptions)) {
+              this.#useConfigOptions(update.configOptions as SessionConfigOption[])
+            } else if (typeof update.configId === 'string' && typeof update.value === 'string') {
+              if (thinking?.configId === update.configId) {
+                this.#useThinking({ ...thinking, currentValue: update.value } as ThinkingState)
+              } else if (this.#modelConfigId === update.configId && this.#models) {
+                this.#useModels({ ...this.#models, currentModelId: update.value })
+              } else if (this.#modeConfigId === update.configId && this.#modes) {
+                this.#modes = { ...this.#modes, currentModeId: update.value }
+                this.#emit({ type: 'modes', modes: this.#modes })
+              }
             }
           }
-        }
-        const update = params.update as Record<string, unknown>
-        const kind = typeof update.sessionUpdate === 'string' ? update.sessionUpdate : ''
-        const isCurrentSession = !params.sessionId || params.sessionId === this.#sessionId
-        if (!this.#loadingEvents && !this.#disposed && isCurrentSession) {
-          const isFollowUpContent = kind === 'agent_message_chunk' || kind === 'agent_thought_chunk'
-            || (kind === 'tool_call' && !['completed', 'failed', 'cancelled'].includes(String(update.status ?? '')))
-          if (isFollowUpContent && (!this.busy || this.#promptFinishing) && !this.#activePrompt && this.#followUpStartedAt === null) {
-            this.#startFollowUpTurn('implicit')
-          }
-          if (!this.#runtimeBackgroundSessions.has(this.#sessionId) && this.#toolBackgroundTracker.onUpdate(params.update)) {
-            if (this.#idleTimer && this.#totalLiveBackgroundTasks() > 0) {
-              clearTimeout(this.#idleTimer)
-              this.#idleTimer = null
+          // 불러온 히스토리의 사용자 발화에는 CLI 메타가 섞여 온다(어댑터가 기록을 그대로 되재생한다).
+          // 창에서 방금 친 프롬프트는 #run이 직접 넣으므로 이 길로 오지 않는다 — 여기 필터는 히스토리만 탄다.
+          if (kind === 'user_message_chunk') {
+            const content = update.content as { type?: unknown; text?: unknown } | undefined
+            if (content && !Array.isArray(content) && content.type === 'text' && typeof content.text === 'string') {
+              const prompt = restoreUserPrompt(stripLocalCommandMeta(content.text), stripMewContext)
+              if (!prompt) return
+              if (prompt.text !== content.text) {
+                this.#emit({
+                  type: 'update', update: { ...params.update, content: { ...content, text: prompt.text } } as SessionNotification['update'],
+                  ...(prompt.reply ? { reply: prompt.reply } : {}),
+                })
+                return
+              }
             }
-            this.#broadcast(this.#metaEvent())
-            this.#armIdleTimer()
           }
-          if (this.#followUpMode === 'implicit' && ['agent_message_chunk', 'agent_thought_chunk', 'tool_call', 'tool_call_update'].includes(kind)) {
-            this.#armImplicitFollowUpTimer()
+          const isCurrentSession = !params.sessionId || params.sessionId === this.#sessionId
+          if (!this.#loadingEvents && !this.#disposed && isCurrentSession) {
+            const isFollowUpContent = kind === 'agent_message_chunk' || kind === 'agent_thought_chunk'
+              || (kind === 'tool_call' && !['completed', 'failed', 'cancelled'].includes(String(update.status ?? '')))
+            if (isFollowUpContent && (!this.busy || this.#promptFinishing) && !this.#activePrompt && this.#followUpStartedAt === null) {
+              this.#startFollowUpTurn('implicit')
+            }
+            if (!this.#runtimeBackgroundSessions.has(this.#sessionId) && this.#toolBackgroundTracker.onUpdate(params.update)) {
+              if (this.#idleTimer && this.#totalLiveBackgroundTasks() > 0) {
+                clearTimeout(this.#idleTimer)
+                this.#idleTimer = null
+              }
+              this.#broadcast(this.#metaEvent())
+              this.#armIdleTimer()
+            }
+            if (this.#followUpMode === 'implicit' && ['agent_message_chunk', 'agent_thought_chunk', 'tool_call', 'tool_call_update'].includes(kind)) {
+              this.#armImplicitFollowUpTimer()
+            }
           }
+          this.#emit({ type: 'update', update: params.update })
+        } catch (err) {
+          console.warn(`[mew:agent:${this.runtime}] 호환되지 않는 ACP sessionUpdate 형식을 건너뜁니다:`, err)
         }
-        this.#emit({ type: 'update', update: params.update })
       },
       requestPermission: (params: RequestPermissionRequest) => {
         const id = String(this.#nextPermissionId++)
@@ -911,10 +964,10 @@ export class AgentSession {
       // URL은 브라우저가 명시적으로 동의해 열 때까지 기다리고, 비밀값은 ACP로 되돌리지 않는다.
       extMethod: (method, params) => {
         if (method !== 'elicitation/create') return Promise.reject(new Error(`지원하지 않는 ACP 요청입니다: ${method}`))
-        const url = safeAuthUrl(params.url)
-        const id = typeof params.elicitationId === 'string' ? params.elicitationId : `auth-${Date.now()}`
-        if (params.mode !== 'url' || !url) return Promise.reject(new Error('안전한 HTTPS 로그인 주소가 아닙니다'))
-        const message = typeof params.message === 'string' ? params.message : '브라우저에서 로그인을 완료하세요.'
+        const url = safeAuthUrl(params?.url)
+        const id = typeof params?.elicitationId === 'string' ? params.elicitationId : `auth-${Date.now()}`
+        if (params?.mode !== 'url' || !url) return Promise.reject(new Error('안전한 HTTPS 로그인 주소가 아닙니다'))
+        const message = typeof params?.message === 'string' ? params.message : '브라우저에서 로그인을 완료하세요.'
         return new Promise<Record<string, unknown>>((resolve) => {
           this.#pendingElicitations.set(id, resolve)
           const event = { type: 'auth_url', id, url, message } as const
@@ -923,24 +976,28 @@ export class AgentSession {
         })
       },
       extNotification: async (method, params) => {
-        if (method === BACKGROUND_TASKS_METHOD) {
-          const reported = backgroundTaskNotification(params)
-          if (reported) this.#setBackgroundTasks(reported.sessionId, reported.tasks)
-          return
+        try {
+          if (method === BACKGROUND_TASKS_METHOD) {
+            const reported = backgroundTaskNotification(params)
+            if (reported) this.#setBackgroundTasks(reported.sessionId, reported.tasks)
+            return
+          }
+          if (method === BACKGROUND_TASK_PROGRESS_METHOD) {
+            const reported = backgroundTaskProgressNotification(params)
+            if (reported) this.#applyBackgroundTaskProgress(reported.sessionId, reported.patch)
+            return
+          }
+          if (method === SESSION_STATE_METHOD) {
+            const reported = sessionStateNotification(params)
+            if (reported?.sessionId === this.#sessionId) this.#onRuntimeState(reported.state)
+            return
+          }
+          if (method !== 'elicitation/complete') return
+          const id = typeof params?.elicitationId === 'string' ? params.elicitationId : ''
+          if (id) this.#closeAuthUrl(id)
+        } catch (err) {
+          console.warn(`[mew:agent:${this.runtime}] 호환되지 않는 ACP extNotification(${method})을 건너뜁니다:`, err)
         }
-        if (method === BACKGROUND_TASK_PROGRESS_METHOD) {
-          const reported = backgroundTaskProgressNotification(params)
-          if (reported) this.#applyBackgroundTaskProgress(reported.sessionId, reported.patch)
-          return
-        }
-        if (method === SESSION_STATE_METHOD) {
-          const reported = sessionStateNotification(params)
-          if (reported?.sessionId === this.#sessionId) this.#onRuntimeState(reported.state)
-          return
-        }
-        if (method !== 'elicitation/complete') return
-        const id = typeof params.elicitationId === 'string' ? params.elicitationId : ''
-        if (id) this.#closeAuthUrl(id)
       },
       // fs capability를 광고하지 않으므로 readTextFile·writeTextFile은 구현하지 않는다 — 파일은
       // CLI가 자기 Read/Write/Edit로 직접 다룬다(ADR 0044).
@@ -1340,12 +1397,11 @@ export class AgentSession {
   async #applyMessageSettings(settings: AgentMessageSettings) {
     const compositeEffort = this.runtime === 'antigravity' && settings.thinkingConfigId === MODEL_EFFORT_CONFIG_ID && settings.thinkingId
     const modelId = compositeEffort ? this.#effortModelId(settings.modelId ?? this.#models?.currentModelId ?? '', settings.thinkingId!) : settings.modelId
-    if (modelId) {
-      if (this.#claudeModelConfigId) await this.#conn.setSessionConfigOption({ sessionId: this.#sessionId, configId: this.#claudeModelConfigId, value: modelId })
-      else await this.#conn.unstable_setSessionModel({ sessionId: this.#sessionId, modelId })
+    if (modelId) await this.#applyRemoteModel(modelId)
+    if (!compositeEffort && settings.thinkingConfigId && settings.thinkingId) {
+      await this.#conn.setSessionConfigOption({ sessionId: this.#sessionId, configId: settings.thinkingConfigId, value: settings.thinkingId })
     }
-    if (!compositeEffort && settings.thinkingConfigId && settings.thinkingId) await this.#conn.setSessionConfigOption({ sessionId: this.#sessionId, configId: settings.thinkingConfigId, value: settings.thinkingId })
-    if (settings.modeId) await this.#conn.setSessionMode({ sessionId: this.#sessionId, modeId: settings.modeId })
+    if (settings.modeId) await this.#applyRemoteMode(settings.modeId)
   }
 
   #run({ text, promptText, images, imageRefs, settings, attachments, reply }: QueuedPrompt) {
@@ -1730,12 +1786,43 @@ export class AgentSession {
     if (pick && pick !== this.#modes?.currentModeId) await this.setMode(pick)
   }
 
+  async #applyRemoteMode(modeId: string): Promise<SessionConfigOption[] | null> {
+    if (this.#modeConfigId) {
+      try {
+        const result = await this.#conn.setSessionConfigOption({ sessionId: this.#sessionId, configId: this.#modeConfigId, value: modeId })
+        return Array.isArray(result?.configOptions) ? result.configOptions : null
+      } catch (err) {
+        if (typeof this.#conn.setSessionMode !== 'function') throw err
+        await this.#conn.setSessionMode({ sessionId: this.#sessionId, modeId })
+        return null
+      }
+    }
+    await this.#conn.setSessionMode({ sessionId: this.#sessionId, modeId })
+    return null
+  }
+
+  async #applyRemoteModel(modelId: string): Promise<SessionConfigOption[] | null> {
+    if (this.#modelConfigId) {
+      try {
+        const result = await this.#conn.setSessionConfigOption({ sessionId: this.#sessionId, configId: this.#modelConfigId, value: modelId })
+        return Array.isArray(result?.configOptions) ? result.configOptions : null
+      } catch (err) {
+        if (typeof this.#conn.unstable_setSessionModel !== 'function') throw err
+        await this.#conn.unstable_setSessionModel({ sessionId: this.#sessionId, modelId })
+        return null
+      }
+    }
+    await this.#conn.unstable_setSessionModel({ sessionId: this.#sessionId, modelId })
+    return null
+  }
+
   /** 권한 모드 전환 — `bypassPermissions`면 승인 프롬프트 없이 돈다(ADR 0037) */
   async setMode(modeId: string) {
     if (this.#capacitySettingsOverride && !this.#modes?.availableModes.some(mode => mode.id === modeId)) throw new Error(`지원하지 않는 권한 모드입니다: ${modeId}`)
     await this.#draftSettingChange(async () => {
-      if (!this.#capacitySettingsOverride) await this.#conn.setSessionMode({ sessionId: this.#sessionId, modeId })
-      if (this.#modes) {
+      const updated = this.#capacitySettingsOverride ? null : await this.#applyRemoteMode(modeId)
+      if (updated) this.#useConfigOptions(updated)
+      if (this.#modes && this.#modes.currentModeId !== modeId) {
         this.#modes = { ...this.#modes, currentModeId: modeId }
         this.#emit({ type: 'modes', modes: this.#modes })
       }
@@ -1756,13 +1843,14 @@ export class AgentSession {
     }
     if (this.#capacitySettingsOverride && !this.#models?.availableModels.some(model => model.modelId === modelId)) throw new Error(`지원하지 않는 모델입니다: ${modelId}`)
     await this.#draftSettingChange(async () => {
-      if (!this.#capacitySettingsOverride && this.#claudeModelConfigId) {
-        const result = await this.#conn.setSessionConfigOption({ sessionId: this.#sessionId, configId: this.#claudeModelConfigId, value: modelId })
-        this.#useConfigOptions(result.configOptions)
-      } else {
-        if (!this.#capacitySettingsOverride) await this.#conn.unstable_setSessionModel({ sessionId: this.#sessionId, modelId })
-        if (this.#models) this.#useModels({ ...this.#models, currentModelId: modelId })
+      if (!this.#capacitySettingsOverride) {
+        const updated = await this.#applyRemoteModel(modelId)
+        if (updated) {
+          this.#useConfigOptions(updated)
+          return
+        }
       }
+      if (this.#models) this.#useModels({ ...this.#models, currentModelId: modelId })
     })
   }
 
@@ -1776,7 +1864,7 @@ export class AgentSession {
     await this.#draftSettingChange(async () => {
       const result = this.#capacitySettingsOverride ? { configOptions: [] }
         : await this.#conn.setSessionConfigOption({ sessionId: this.#sessionId, configId, value })
-      this.#useConfigOptions(result.configOptions, this.#thinking?.configId === configId ? { ...this.#thinking, currentValue: value } : null)
+      this.#useConfigOptions(Array.isArray(result?.configOptions) ? result.configOptions : [], this.#thinking?.configId === configId ? { ...this.#thinking, currentValue: value } : null)
     })
   }
 
@@ -1787,69 +1875,105 @@ export class AgentSession {
     finally { this.#draftSettingsPending.delete(pending) }
   }
 
-  #useConfigOptions(configOptions: SessionConfigOption[], fallback: ThinkingState | null = null) {
-    if (this.runtime === 'claude') {
-      const model = configOptions.find(item => item.category === 'model' && item.type === 'select')
-      if (model && typeof model.currentValue === 'string' && Array.isArray(model.options)) {
-        const availableModels = model.options.flatMap((item: any) => 'options' in item ? item.options : [item])
-          .filter((item: any) => typeof item?.value === 'string')
-          .map((item: any) => ({ modelId: item.value, name: typeof item.name === 'string' ? item.name : item.value, description: item.description }))
-        this.#claudeModelConfigId = model.id
-        this.#useModels({ currentModelId: model.currentValue, availableModels })
-      }
-      const mode = configOptions.find(item => item.category === 'mode' && item.type === 'select')
-      if (mode && typeof mode.currentValue === 'string' && Array.isArray(mode.options)) {
-        const availableModes = mode.options.flatMap((item: any) => 'options' in item ? item.options : [item])
-          .filter((item: any) => typeof item?.value === 'string')
-          .map((item: any) => ({ id: item.value, name: typeof item.name === 'string' ? item.name : item.value, description: item.description }))
-        this.#modes = { currentModeId: mode.currentValue, availableModes }
-        this.#emit({ type: 'modes', modes: this.#modes })
-      }
-    }
-    if (this.runtime === 'antigravity' && this.#models) {
-      const option = configOptions.find(item => item.category === 'model' && item.type === 'select')
-      if (typeof option?.currentValue === 'string' && this.#models.availableModels.some(item => item.modelId === option.currentValue)) {
-        this.#useModels({ ...this.#models, currentModelId: option.currentValue })
-      }
-      this.#useThinking(null)
+  #useConfigOptions(configOptions: SessionConfigOption[] | null | undefined, fallback: ThinkingState | null = null) {
+    if (!Array.isArray(configOptions)) {
+      this.#useThinking(fallback)
       return
     }
-    const thinking = thinkingFrom(configOptions) ?? fallback
-    // Effort changes also change Codex's composite model ID. Keep defaults and reconnects in sync.
-    if (this.runtime === 'codex' && this.#models) {
-      const option = configOptions.find(item => item.category === 'model' && item.type === 'select')
-      const model = typeof option?.currentValue === 'string' ? option.currentValue : splitCodexModelId(this.#models.currentModelId).model
-      const modelId = thinking ? `${model}[${thinking.currentValue}]` : model
-      if (this.#models.availableModels.some(item => item.modelId === modelId)) {
-        this.#useModels({ ...this.#models, currentModelId: modelId })
+    try {
+      const findSelect = (category: string) => configOptions.find(
+        (item): item is SessionConfigOption & { id: string; currentValue: string; options?: unknown } =>
+          Boolean(item && typeof item === 'object' && item.category === category && item.type === 'select'
+            && typeof item.id === 'string' && typeof item.currentValue === 'string'),
+      )
+
+      const modelOption = findSelect('model')
+      if (modelOption) {
+        const availableModels = flattenSelectOptions(modelOption.options)
+          .map((item) => ({ modelId: item.value, name: item.name, description: item.description ?? undefined }))
+        const isCodexComposite = this.runtime === 'codex' && this.#models
+          && this.#models.availableModels.some((item) => item.modelId.includes('['))
+          && !availableModels.some((item) => item.modelId.includes('['))
+        if (!isCodexComposite) {
+          if (availableModels.length > 0) {
+            this.#modelConfigId = modelOption.id
+            this.#useModels({ currentModelId: modelOption.currentValue, availableModels })
+          } else if (this.#models && this.#models.availableModels.some((item) => item.modelId === modelOption.currentValue)) {
+            this.#useModels({ ...this.#models, currentModelId: modelOption.currentValue })
+          }
+        }
       }
+
+      const modeOption = findSelect('mode')
+      if (modeOption) {
+        const availableModes = flattenSelectOptions(modeOption.options)
+          .map((item) => ({ id: item.value, name: item.name, description: item.description ?? undefined }))
+        if (availableModes.length > 0) {
+          this.#modeConfigId = modeOption.id
+          this.#modes = { currentModeId: modeOption.currentValue, availableModes }
+          this.#emit({ type: 'modes', modes: this.#modes })
+        } else if (this.#modes) {
+          this.#modes = { ...this.#modes, currentModeId: modeOption.currentValue }
+          this.#emit({ type: 'modes', modes: this.#modes })
+        }
+      }
+
+      const thinking = thinkingFrom(configOptions) ?? fallback
+      // Effort changes also change Codex's composite model ID. Keep defaults and reconnects in sync.
+      if (this.runtime === 'codex' && this.#models) {
+        const model = modelOption?.currentValue ?? splitCodexModelId(this.#models.currentModelId).model
+        const modelId = thinking ? `${model}[${thinking.currentValue}]` : model
+        if (this.#models.availableModels.some(item => item.modelId === modelId)) {
+          this.#useModels({ ...this.#models, currentModelId: modelId })
+        }
+      }
+      this.#useThinking(thinking)
+    } catch (err) {
+      console.warn(`[mew:agent:${this.runtime}] 호환되지 않는 ACP configOptions 형식을 건너뜁니다:`, err)
+      this.#useThinking(fallback)
     }
-    this.#useThinking(thinking)
   }
 
   /** 모델 상태를 갈아끼운다 — 창에 흘리는 김에 런타임별 후보 목록도 같이 채운다 */
   #useModels(models: SessionModelState) {
-    if (this.runtime === 'claude') models = { ...models, availableModels: models.availableModels.map(item => ({ ...item, name: claudeModelName(item.name, item.description) })) }
-    this.#models = models
-    knownModels.set(
-      `${this.#account ?? ''} ${this.runtime}`,
-      models.availableModels.map(({ modelId, name }) => ({ modelId, name })),
-    )
-    this.#emit({ type: 'models', models })
-    if (this.runtime === 'antigravity') this.#useThinking(null)
-    // Legacy session/set_model returns no config options. Its advertised variants still
-    // tell us the selected effort and the new model's supported choices.
-    if (this.runtime === 'codex' && this.#thinking) {
-      const selected = splitCodexModelId(models.currentModelId)
-      if (selected.effort) {
-        const options = models.availableModels.flatMap(item => {
-          const { model, effort } = splitCodexModelId(item.modelId)
-          if (model !== selected.model || !effort) return []
-          return [this.#thinking!.options.find(option => option.id === effort)
-            ?? { id: effort, name: effort.charAt(0).toUpperCase() + effort.slice(1) }]
+    try {
+      if (!models || typeof models !== 'object' || !Array.isArray(models.availableModels)) return
+      const availableModels = models.availableModels
+        .filter((item): item is SessionModelState['availableModels'][number] => Boolean(item && typeof item === 'object' && typeof item.modelId === 'string'))
+        .map((item) => {
+          const baseName = typeof item.name === 'string' ? item.name : item.modelId
+          return {
+            ...item,
+            name: this.runtime === 'claude' ? claudeModelName(baseName, item.description) : baseName,
+          }
         })
-        this.#useThinking({ ...this.#thinking, currentValue: selected.effort, options })
+      const currentModelId = typeof models.currentModelId === 'string' ? models.currentModelId : (availableModels[0]?.modelId ?? '')
+      const normalized: SessionModelState = { currentModelId, availableModels }
+      this.#models = normalized
+      knownModels.set(
+        `${this.#account ?? ''} ${this.runtime}`,
+        normalized.availableModels.map(({ modelId, name }) => ({ modelId, name })),
+      )
+      this.#emit({ type: 'models', models: normalized })
+      if (this.runtime === 'antigravity' && (!this.#thinking || this.#thinking.configId === MODEL_EFFORT_CONFIG_ID)) {
+        this.#useThinking(null)
       }
+      // Legacy session/set_model returns no config options. Its advertised variants still
+      // tell us the selected effort and the new model's supported choices.
+      if (this.runtime === 'codex' && this.#thinking) {
+        const selected = splitCodexModelId(normalized.currentModelId)
+        if (selected.effort) {
+          const options = normalized.availableModels.flatMap(item => {
+            const { model, effort } = splitCodexModelId(item.modelId)
+            if (model !== selected.model || !effort) return []
+            return [this.#thinking!.options.find(option => option.id === effort)
+              ?? { id: effort, name: effort.charAt(0).toUpperCase() + effort.slice(1) }]
+          })
+          this.#useThinking({ ...this.#thinking, currentValue: selected.effort, options })
+        }
+      }
+    } catch (err) {
+      console.warn(`[mew:agent:${this.runtime}] 호환되지 않는 ACP 모델 목록 형식을 건너뜁니다:`, err)
     }
   }
 
@@ -1862,7 +1986,7 @@ export class AgentSession {
   }
 
   #useThinking(thinking: ThinkingState | null) {
-    if (this.runtime === 'antigravity') {
+    if (this.runtime === 'antigravity' && !thinking) {
       const models = this.#models?.availableModels ?? []
       const selected = splitModelVariant(this.runtime, this.#models?.currentModelId ?? '', models)
       const efforts = [...new Set(models.flatMap(item => {

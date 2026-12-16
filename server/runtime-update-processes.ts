@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { setTimeout as delay } from 'node:timers/promises'
-import { claudeCliSpec, findRuntimeExecutable, isNpmAgentRuntime, LEGACY_OPENCODE_NPM_PACKAGE, NPM_CONNECTORS, NPM_RUNTIME_PACKAGES, resolvedSpec, RUNTIMES } from './agentRuntimes.ts'
+import { claudeCliSpec, findRuntimeExecutable, isNpmAgentRuntime, LEGACY_OPENCODE_NPM_PACKAGE, managedConnectorPath, NPM_CONNECTORS, NPM_RUNTIME_PACKAGES, resolvedSpec, RUNTIMES } from './agentRuntimes.ts'
 import { hostScripts } from './agent-host-script.ts'
 import { readUpdateProcessImages, type ProcessImage } from './platform/update-process-inventory.ts'
 
@@ -113,6 +113,10 @@ function runtimeTargets(runtime: string): Map<string, string> {
     const script = interpreter.test(path.basename(runner ?? '')) && realPath(spec.args[0])
     if (script) targets.set(script, entry.label)
     else add(spec.cmd, connector ? `${label} ACP` : label, connector?.name ?? (isNpmAgentRuntime(runtime) ? NPM_RUNTIME_PACKAGES[runtime] : undefined))
+  }
+  if (connector && (runtime === 'claude' || runtime === 'codex')) {
+    add(connector.bundled, `${label} ACP`, connector.name)
+    add(managedConnectorPath(runtime), `${label} ACP`, connector.name)
   }
   add(cli, `${label} CLI`, isNpmAgentRuntime(runtime) ? NPM_RUNTIME_PACKAGES[runtime] : undefined)
   if (runtime === 'prime') add(spec?.env?.MEW_PRIME_AGENT_EXECUTABLE || 'prime-agent', 'Prime CLI')

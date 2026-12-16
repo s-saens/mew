@@ -4,11 +4,11 @@ parent: "mew-settings"
 title: "App updates and operations access"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-02"
+updated: "2026-12-16"
 status_hash: "24b9ec9b4721cf44a384c60d727d8f59e62a1ffb0c0e48aad1304d2d19c99816"
 files: ["server/mewUpdate.ts", "server/mewReleaseUpdate.ts", "server/runMewUpdate.ts", "server/updates.ts", "server/updateSessions.ts", "server/runUpdates.ts", "server/updateProcess.ts", "src/components/updates-modal.tsx", "src/components/runtime-issue-tip.tsx", "shared/updates.ts"]
 commits: []
-description: "Defines update checks and actions for Mew, agents, and tools, including process review, live hc sessions, automatic terminal cleanup, and persisted status or failure details."
+description: "Defines update checks and actions for Mew, CLIs, independent ACP adapters, and tools, including process review, live hc sessions, automatic terminal cleanup, and persisted status or failure details."
 상위파일:
   - "MOC.md"
   - "_appearance-accounts-operations.md"
@@ -22,10 +22,11 @@ description: "Defines update checks and actions for Mew, agents, and tools, incl
 
 ### Scope
 
-- Display Mew, installed standalone agent CLIs, and system tools in the unified update screen.
-- Update standalone agents individually. If the selected installation is in use, let the operator review the processes before proceeding. Run system tool batch updates sequentially and show progress, failure reasons, and retry actions.
+- Display Mew, installed standalone agent CLIs, independently managed ACP adapters (`Claude ACP`, `Codex ACP`, `Antigravity ACP`), and system tools in the unified update screen.
+- Update standalone agents and ACP adapters individually. If the selected installation is in use, let the operator review the processes before proceeding. Run system tool batch updates sequentially and show progress, failure reasons, and retry actions.
 - For installation methods that cannot be updated automatically, display the reason and exclude them from batch updates.
 - For Codex CLI installed through the official standalone installer, resolve the launcher to the active release and verify that the CLI supports `update`. Compare against the OpenAI stable channel, with GitHub Releases as a fallback, and run `codex update` through the selected launcher. Identified npm installations continue to use their npm prefix and the npm registry.
+- For Claude ACP and Codex ACP, compare the active connector version (preferring a newer managed copy under `MEW_DATA_DIR/runtimes/npm/<id>` over the bundled fallback) against npm `@latest` and install updates into the private runtime prefix. For Antigravity ACP, query the official ACP Registry manifest and install versioned releases under `MEW_DATA_DIR/runtimes/antigravity-acp` with atomic pointer swaps. See [ADR 0256](../../decisions/0256-independent-acp-adapter-management.md).
 - Run the Mew update last, after all dependency tasks succeed.
 
 - Source Mew, agent, and tool updates use dedicated hc terminals and continue after the update screen closes. Packaged Mew updates use the launcher supervisor.
@@ -34,7 +35,7 @@ description: "Defines update checks and actions for Mew, agents, and tools, incl
 
 ### Boundaries and limitations
 
-- App npm dependencies and bundled ACP adapters are excluded from latest-version checks, notifications, and individual and batch updates. Mew updates install the lockfile combination from the commit, and legacy `npm:*` API requests are also rejected.
+- App npm dependencies are excluded from latest-version checks, notifications, and individual and batch updates. Mew updates install the lockfile combination from the commit, and legacy `npm:*` API requests are also rejected. Bundled ACP connector fallbacks are never modified in place; adapter updates install into `MEW_DATA_DIR/runtimes` and reject auto-updates when an external custom executable override is configured.
 
 - The deployment documentation is the detailed canonical source for execution, configuration, HTTPS, and backups.
 

@@ -53,7 +53,21 @@ export function RuntimeUpdateAction({ runtimeId, runtimeLabel, installed, canVie
   installation?: { status?: AgentRuntimeStatus | null } & ReturnType<typeof useRuntimeInstall>
 }) {
   const [openedSession, setOpenedSession] = useState<string | null>(null)
-  const id = `${runtimeId === 'codex' || runtimeId === 'claude' ? 'cli' : 'agent'}:${runtimeId}`
+  const candidateIds = runtimeId === 'codex' || runtimeId === 'claude'
+    ? [`cli:${runtimeId}`, `agent:${runtimeId}`]
+    : [`agent:${runtimeId}`]
+  const id = candidateIds.find(cid => updates.starting === cid)
+    ?? candidateIds.find(cid => {
+      const entry = updates.status?.job.items.find(row => row.id === cid)
+      return !!updates.status?.job.running && (entry?.state === 'queued' || entry?.state === 'running')
+    })
+    ?? candidateIds.find(cid => updates.error?.id === cid || updates.status?.job.items.find(row => row.id === cid)?.state === 'failed')
+    ?? candidateIds.find(cid => {
+      const row = updates.status?.items.find(candidate => candidate.id === cid && candidate.category === 'agent')
+      const entry = updates.status?.job.items.find(candidate => candidate.id === cid)
+      return Boolean(row?.available && row.canUpdate && (entry?.state !== 'succeeded' || updates.status?.checkedAt !== 0))
+    })
+    ?? candidateIds[0]
   const item = updates.status?.items.find(row => row.id === id && row.category === 'agent')
   const job = updates.status?.job.items.find(row => row.id === id)
   const session = (job ? job.session : item?.session) ?? null
@@ -85,7 +99,11 @@ export function RuntimeUpdateAction({ runtimeId, runtimeLabel, installed, canVie
         aria-label={showTerminal ? uiText('{p0} 터미널 세션', { p0: label }) : undefined}
         aria-busy={running || undefined}
         aria-disabled={mainDisabled || undefined}
-        data-tip={showTerminal ? uiText(mainDisabled ? '업데이트 중…' : '터미널 세션 보기') : undefined}
+        data-tip={showTerminal
+          ? uiText(mainDisabled ? '업데이트 중…' : '터미널 세션 보기')
+          : candidateIds.length > 1 && item?.label
+            ? `${item.label} ${uiText('업데이트')}`
+            : undefined}
         onClick={() => {
           if (mainDisabled) return
           if (showTerminal) setOpenedSession(session)

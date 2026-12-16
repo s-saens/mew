@@ -305,19 +305,23 @@ export function normalizeToolTitle(title: string): string {
 
 /** Keep storage and ACP records intact; the conversation UI reads tool identity, state and compact display metadata. */
 export function agentDisplayEvent<T extends DisplayEvent>(event: T): T {
-  if (event.type !== 'update' || !event.update) return event
-  if (event.update.sessionUpdate === 'plan') return projectPlanEvent(event)
-  if (!['tool_call', 'tool_call_update'].includes(event.update.sessionUpdate)) return event
-  const source = event.update as Record<string, unknown>
-  const oversizedTitle = typeof source.title === 'string' && source.title.length > MAX_TITLE_LENGTH
-  if (Object.keys(source).every(key => TOOL_FIELDS.has(key)) && !oversizedTitle) return event
-  const update = Object.fromEntries(Object.entries(source).filter(([key]) => TOOL_FIELDS.has(key)))
-  if (oversizedTitle && typeof source.title === 'string') {
-    update.title = normalizeToolTitle(source.title)
+  if (!event || typeof event !== 'object' || event.type !== 'update' || !event.update || typeof event.update !== 'object') return event
+  try {
+    if (event.update.sessionUpdate === 'plan') return projectPlanEvent(event)
+    if (!['tool_call', 'tool_call_update'].includes(event.update.sessionUpdate)) return event
+    const source = event.update as Record<string, unknown>
+    const oversizedTitle = typeof source.title === 'string' && source.title.length > MAX_TITLE_LENGTH
+    if (Object.keys(source).every(key => TOOL_FIELDS.has(key)) && !oversizedTitle) return event
+    const update = Object.fromEntries(Object.entries(source).filter(([key]) => TOOL_FIELDS.has(key)))
+    if (oversizedTitle && typeof source.title === 'string') {
+      update.title = normalizeToolTitle(source.title)
+    }
+    const display = extractToolDisplay(source)
+    if (display) update.display = display
+    return { ...event, update }
+  } catch {
+    return event
   }
-  const display = extractToolDisplay(source)
-  if (display) update.display = display
-  return { ...event, update }
 }
 
 /** Apply the same display contract to paged, preview, live and legacy WS messages. */

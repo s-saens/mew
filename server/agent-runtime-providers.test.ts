@@ -130,7 +130,7 @@ test('Codex repair installs only missing default host and adapter components', t
   existing.delete(DEFAULT_CODEX_ACP_CMD)
   const repair = connectorInstallSteps('codex')
   assert.equal(repair.host, false)
-  assert.deepEqual(repair.connector?.args, ['install', '-g', '--prefix', runtimeNpmPrefix('codex'), '@agentclientprotocol/codex-acp@1.6.0', '--no-audit', '--no-fund'])
+  assert.deepEqual(repair.connector?.args, ['install', '-g', '--prefix', runtimeNpmPrefix('codex'), '@agentclientprotocol/codex-acp@latest', '--no-audit', '--no-fund'])
   const privateAdapter = path.join(managedBin, path.basename(DEFAULT_CODEX_ACP_CMD))
   existing.add(privateAdapter)
   assert.deepEqual(connectorInstallSteps('codex'), { host: false })

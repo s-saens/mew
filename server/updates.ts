@@ -5,11 +5,11 @@ import { userProcessCommands } from './platform/identity.ts'
 import { terminalBackend } from '../packages/tmux-term/src/server/backends/index.ts'
 import { MEW_APP_ROOT, isReleaseDistribution, releaseUpdateMessage } from './mewUpdate.ts'
 import {
-  claudeCliSpec, findExecutable, findRuntimeExecutable, isNpmAgentRuntime, LEGACY_OPENCODE_NPM_PACKAGE,
-  NPM_RUNTIME_PACKAGES, npmAgentInstallSpec, resolvedSpec, RUNTIMES, runtimeNpmBin, runtimeNpmPackageRoot,
-  runtimeNpmPrefix, type SpawnSpec,
+  claudeCliSpec, connectorStatusInfo, connectorUpdateSpec, findExecutable, findRuntimeExecutable, isNpmAgentRuntime,
+  LEGACY_OPENCODE_NPM_PACKAGE, NPM_RUNTIME_PACKAGES, npmAgentInstallSpec, resolvedSpec, RUNTIMES, runtimeNpmBin,
+  runtimeNpmPackageRoot, runtimeNpmPrefix, type SpawnSpec,
 } from './agentRuntimes.ts'
-import { ANTIGRAVITY_ACP_VERSION, antigravityCommand } from './antigravityAcp.ts'
+import { antigravityInstalledInfo, fetchAntigravityRegistryRelease } from './antigravityAcp.ts'
 import { CURSOR_INSTALL_URL, cursorUpdateSpec } from './cursorCliInstall.ts'
 import { hermesToolAction } from './hermesTool.ts'
 import { codexStandaloneRoot } from './standaloneCliUninstall.ts'
@@ -148,11 +148,40 @@ async function agents(): Promise<UpdateCandidate[]> {
   }
   const rows: UpdateCandidate[] = []
   for (const status of (await runtimeStatusesAsync()).filter(row => row.installed && row.id !== 'tmux')) {
-    if (status.id === 'claude' || status.id === 'codex') continue // Bundled ACP adapters are updated with Mew, not independently.
+    if (status.id === 'claude' || status.id === 'codex') {
+      const info = connectorStatusInfo(status.id)
+      const row = item(`agent:${status.id}`, status.id === 'claude' ? 'Claude ACP' : 'Codex ACP', 'agent', info.version)
+      row.lookup = () => npmLatest(info.packageName)
+      if (info.source === 'override') {
+        row.error = '직접 지정한 ACP 연결 프로그램은 자동 업데이트를 지원하지 않습니다'
+      } else if (!findExecutable('npm')) {
+        row.error = 'npm을 찾지 못해 ACP 연결 프로그램을 자동으로 업데이트할 수 없습니다'
+      } else {
+        row.command = connectorUpdateSpec(status.id)
+      }
+      rows.push(row)
+      continue
+    }
     if (status.id === 'antigravity') {
-      const row = item('agent:antigravity', status.label, 'agent', resolvedSpec('antigravity')?.cmd === antigravityCommand() ? ANTIGRAVITY_ACP_VERSION : null)
-      row.lookup = async () => (await remoteJson('https://raw.githubusercontent.com/agentclientprotocol/registry/main/antigravity-acp/agent.json')).version
-      row.error = isReleaseDistribution() ? releaseUpdateMessage() : '버전 고정 ACP 배포본은 Mew 업데이트로 적용합니다'
+      const installed = antigravityInstalledInfo()
+      const spec = resolvedSpec('antigravity')
+      const isManaged = Boolean(installed && spec?.cmd && path.relative(spec.cmd, installed.cmd) === '')
+      let current: string | null = isManaged ? installed!.version : null
+      if (!current && spec?.cmd) {
+        const exe = findRuntimeExecutable('antigravity', spec.cmd)
+        if (exe) {
+          try { current = (await output(exe, ['--version'])).match(/\d+\.\d+(?:\.\d+)?(?:-[\w.-]+)?/)?.[0] ?? null } catch { /* unknown */ }
+        }
+      }
+      const row = item('agent:antigravity', 'Antigravity ACP', 'agent', current)
+      row.lookup = async () => (await fetchAntigravityRegistryRelease()).version
+      if (!isManaged) {
+        row.error = '직접 지정한 Antigravity 실행 파일은 자동 업데이트를 지원하지 않습니다'
+      } else if (!RUNTIMES.antigravity.install) {
+        row.error = '현재 플랫폼에서는 Antigravity ACP 자동 업데이트를 지원하지 않습니다'
+      } else {
+        row.command = RUNTIMES.antigravity.install()
+      }
       rows.push(row)
       continue
     }

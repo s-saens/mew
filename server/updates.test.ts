@@ -3,7 +3,11 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { newer, selectUpdates, runUpdateQueue, updatesStatus, type UpdateCandidate } from './updates.ts'
+import type { UpdateCandidate } from './updates.ts'
+const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-update-test-'))
+process.env.MEW_DATA_DIR = dataDir
+test.after(() => fs.rm(dataDir, { recursive: true, force: true }))
+const { newer, selectUpdates, runUpdateQueue, updatesStatus } = await import('./updates.ts')
 import type { UpdateJob } from '../shared/updates.ts'
 test('version ordering avoids downgrades and compares prerelease identifiers numerically', () => {
   for (const [current, latest, result] of [['1.9.0', '1.10.0', true], ['2.0.0', '1.9.0', false], ['1.0.0', '1.0.0-beta', false], ['1.0.0-beta.2', '1.0.0-beta.10', true], ['1.0.0-beta', '1.0.0', true], ['1.0.0', '1.0.0', false], [null, '1.0.0', false], ['unknown', '1.0.0', false], ['2026.09.20-ab12', '2026.09.28-cd34', true]] as const) assert.equal(newer(current, latest), result)
@@ -28,10 +32,15 @@ test('the runtime picker catalog offers the official standalone Codex update', {
   process.env.MEW_AGENT_CODEX_CLI_CMD = launcher
   const fetch = t.mock.method(globalThis, 'fetch', async (url: string) => {
     if (url === 'https://releases.openai.com/codex/channels/latest') return Response.json({ tag_name: 'rust-v0.170.0' })
+    if (url === 'https://registry.npmjs.org/%40agentclientprotocol%2Fcodex-acp/latest') return Response.json({ version: '99.0.0' })
     if (url === 'https://registry.npmjs.org/%40openai%2Fcodex/latest') return Response.json({ version: '0.169.0' })
     return new Response(null, { status: 404 })
   })
-  const standaloneStatus = (await updatesStatus(true)).items.find(row => row.id === 'cli:codex')
+  const { items } = await updatesStatus(true)
+  const adapter = items.find(row => row.id === 'agent:codex')
+  assert.equal(adapter?.label, 'Codex ACP')
+  assert.equal(adapter?.canUpdate, true)
+  const standaloneStatus = items.find(row => row.id === 'cli:codex')
   assert.deepEqual(standaloneStatus, {
     id: 'cli:codex', label: 'Codex CLI', category: 'agent', current: '0.169.0',
     latest: '0.170.0', available: true, canUpdate: true, error: null, session: null,
@@ -122,5 +131,38 @@ test('API selection rejects batched agents and installation status checks the re
   } finally {
     if (previous === undefined) delete process.env.MEW_PRIME_AGENT_EXECUTABLE
     else process.env.MEW_PRIME_AGENT_EXECUTABLE = previous
+  }
+})
+
+test('independent ACP adapters (claude, codex, antigravity) are individually selectable and newer managed connectors win over bundled ones', async () => {
+  const { connectorStatusInfo, runtimeNpmBin, runtimeNpmPrefix, runtimeNpmPackageRoot, resolvedSpec } = await import('./agentRuntimes.ts')
+  for (const id of ['agent:claude', 'agent:codex', 'agent:antigravity'] as const) {
+    assert.deepEqual(selectUpdates([row(id)], [id]).map(item => item.id), [id])
+  }
+  assert.throws(() => selectUpdates([row('agent:claude'), row('agent:codex')], ['agent:claude', 'agent:codex']))
+
+  for (const id of ['claude', 'codex'] as const) {
+    const binDir = runtimeNpmBin(id)
+    const bin = id === 'claude' ? 'claude-agent-acp' : 'codex-acp'
+    const pkgDir = path.join(runtimeNpmPackageRoot(runtimeNpmPrefix(id)), '@agentclientprotocol', bin)
+    await fs.mkdir(binDir, { recursive: true })
+    await fs.mkdir(pkgDir, { recursive: true })
+    const exeName = process.platform === 'win32' ? `${bin}.cmd` : bin
+    const managedExe = path.join(binDir, exeName)
+    await fs.writeFile(managedExe, '#!/usr/bin/env node\n', { mode: 0o755 })
+    // Older managed version falls back to bundled
+    await fs.writeFile(path.join(pkgDir, 'package.json'), JSON.stringify({ name: `@agentclientprotocol/${bin}`, version: '0.0.1' }))
+    const olderInfo = connectorStatusInfo(id)
+    assert.equal(olderInfo.source, 'bundled')
+    assert.notEqual(resolvedSpec(id)?.cmd, managedExe)
+    // Newer managed version overrides bundled
+    await fs.writeFile(path.join(pkgDir, 'package.json'), JSON.stringify({ name: `@agentclientprotocol/${bin}`, version: '99.0.0' }))
+    await fs.unlink(managedExe)
+    assert.equal(connectorStatusInfo(id).source, 'bundled')
+    await fs.writeFile(managedExe, '#!/usr/bin/env node\n', { mode: 0o755 })
+    const newerInfo = connectorStatusInfo(id)
+    assert.equal(newerInfo.source, 'managed')
+    assert.equal(newerInfo.version, '99.0.0')
+    assert.equal(resolvedSpec(id)?.cmd, managedExe)
   }
 })

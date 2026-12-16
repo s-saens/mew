@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  LEGACY_OPENCODE_NPM_PACKAGE, npmRuntimeInstallerProvides, pinnedConnectorInstallSpec,
+  LEGACY_OPENCODE_NPM_PACKAGE, npmRuntimeInstallerProvides, connectorInstallSpec,
   NPM_CONNECTORS, NPM_RUNTIME_PACKAGES, RUNTIMES, findRuntimeExecutable, isNpmAgentRuntime,
   runtimeInstallationCommand, runtimeNodePath, runtimeNpmBin, runtimeNpmPackageRoot, runtimeNpmPrefix, type NpmAgentRuntime, type SpawnSpec,
 } from './agentRuntimes.ts'
@@ -27,7 +27,7 @@ export function connectorInstallSteps(id: 'claude' | 'codex'): { connector?: Spa
   if (!npmRuntimeInstallerProvides(id, command)) {
     throw new Error(`설정된 ${runtime.label} 연결 프로그램을 실행할 수 없습니다. 실행 파일 경로를 확인하세요.`)
   }
-  return { connector: pinnedConnectorInstallSpec(id), host }
+  return { connector: connectorInstallSpec(id), host }
 }
 
 async function prepareManagedPrefix(id: NpmAgentRuntime, names: string[]) {
@@ -49,7 +49,8 @@ export async function installNpmAgentRuntime(id: NpmAgentRuntime, suppliedPrefix
   const prefix = suppliedPrefix ?? runtimeNpmPrefix(id)
   const packageName = suppliedPackage ?? NPM_RUNTIME_PACKAGES[id]
   if (!path.isAbsolute(prefix)) throw new Error('npm 전역 설치 경로를 확인할 수 없습니다.')
-  if (packageName !== NPM_RUNTIME_PACKAGES[id] && !(id === 'opencode' && packageName === LEGACY_OPENCODE_NPM_PACKAGE)) {
+  const isConnectorPackage = (id === 'claude' || id === 'codex') && packageName === NPM_CONNECTORS[id].name
+  if (!isConnectorPackage && packageName !== NPM_RUNTIME_PACKAGES[id] && !(id === 'opencode' && packageName === LEGACY_OPENCODE_NPM_PACKAGE)) {
     throw new Error('등록되지 않은 에이전트 패키지입니다.')
   }
   if (id === 'kimi') {
@@ -61,6 +62,15 @@ export async function installNpmAgentRuntime(id: NpmAgentRuntime, suppliedPrefix
 
   const label = RUNTIMES[id].label
   const env = npmEnvironment()
+  if (isConnectorPackage) {
+    if (path.relative(prefix, runtimeNpmPrefix(id)) !== '') throw new Error('ACP 설치 경로가 올바르지 않습니다.')
+    await prepareManagedPrefix(id, [packageName])
+    const spec = { ...connectorInstallSpec(id), env }
+    console.log(`${label} ACP 연결 프로그램 설치 중…`)
+    await runNpmInstaller(spec, `${label} ACP 연결 프로그램`)
+    return
+  }
+
   if (suppliedPrefix === undefined) {
     const steps = id === 'codex' || id === 'claude' ? connectorInstallSteps(id) : undefined
     if (steps && !steps.connector && !steps.host) return

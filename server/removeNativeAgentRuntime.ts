@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { SpawnSpec } from './agentRuntimes.ts'
-import { antigravityInstallDir } from './antigravityAcp.ts'
+import { antigravityCurrentPointerPath, antigravityInstalledInfo } from './antigravityAcp.ts'
 import { cursorInstallDirectories } from './cursorCliInstall.ts'
 import { DATA_DIR } from './dataDir.ts'
 import { primeInstallPrefix } from './primeCliInstall.ts'
@@ -120,10 +120,22 @@ function removal(id: NativeRuntime, executable: string, home: string, platform: 
   if (id === 'cursor') return executable ? cursorRemoval(executable, home, platform) : undefined
   if (id === 'prime') return executable ? primeRemoval(executable, home, platform) : undefined
   if (id === 'antigravity') {
-    const directory = antigravityInstallDir()
-    const files = ['agy_acp_server.par', 'localharness_external']
-    if (installedDirectory(DATA_DIR, directory) && fs.readdirSync(directory).length === files.length &&
-        files.every(name => entry(path.join(directory, name))?.isFile())) return { directories: [directory], launchers: [] }
+    const installed = antigravityInstalledInfo(platform)
+    if (!installed) return
+    if (!installedDirectory(DATA_DIR, installed.dir)) return
+    if (installed.legacy) {
+      const files = ['agy_acp_server.par', 'localharness_external']
+      if (fs.readdirSync(installed.dir).length === files.length &&
+          files.every(name => entry(path.join(installed.dir, name))?.isFile())) {
+        return { directories: [installed.dir], launchers: [] }
+      }
+      return
+    }
+    const manifest = path.join(installed.dir, 'mew-antigravity.json')
+    if (!entry(manifest)?.isFile()) return
+    const pointer = antigravityCurrentPointerPath(platform)
+    const launchers = entry(pointer)?.isFile() ? [pointer] : []
+    return { directories: [installed.dir], launchers }
   }
 }
 

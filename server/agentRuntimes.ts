@@ -1,3 +1,4 @@
+import { newer } from './update-policy.ts'
 // 에이전트 런타임 등록표 — 대화형 탭과 예약 작업이 모두 이 표를 본다.
 // 탭 표면은 ACP 채팅 또는 공식 CLI의 tmux TUI이며, 실행 명령은 서버에만 둔다.
 import fs from 'node:fs'
@@ -7,16 +8,16 @@ import { terminalBackend } from '../packages/tmux-term/src/server/backends/index
 import { fileURLToPath } from 'node:url'
 import { readAgentSetting } from './agentSettings.ts'
 import { AGENT_ACCOUNT_ENV, agentSettingsAccount } from './agent-account-settings.ts'
-import { antigravityCommand, antigravityInstallSupported } from './antigravityAcp.ts'
+import { antigravityInstallSupported, antigravityLaunchSpec, antigravityRootDir } from './antigravityAcp.ts'
 import { cursorInstallDirectories, cursorInstallSpec } from './cursorCliInstall.ts'
 import { primeInstallPrefix, primeInstallSpec } from './primeCliInstall.ts'
 import { nativeAgentUninstallSpec } from './removeNativeAgentRuntime.ts'
 import { DATA_DIR } from './dataDir.ts'
-import { externalNpmPackage, ownsNpmRuntime } from './npmRuntimeOwnership.ts'
+import { externalNpmPackage, ownsNpmRuntime, runtimeNpmPackageRoot } from './npmRuntimeOwnership.ts'
 import { standaloneCliUninstallSpec } from './standaloneCliUninstall.ts'
 import { hermesInstalledCommands, hermesToolAction, hermesToolEnv } from './hermesTool.ts'
 import { selectedRuntimePrompt } from '../shared/selected-runtime-prompt.ts'
-export { runtimeNpmPackageRoot } from './npmRuntimeOwnership.ts'
+export { runtimeNpmPackageRoot }
 export { selectedRuntimePrompt } from '../shared/selected-runtime-prompt.ts'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -31,7 +32,7 @@ export const NPM_CONNECTORS = {
   claude: { name: '@agentclientprotocol/claude-agent-acp', version: '0.65.0', bundled: DEFAULT_CLAUDE_ACP_CMD },
   codex: { name: '@agentclientprotocol/codex-acp', version: '1.6.0', bundled: DEFAULT_CODEX_ACP_CMD },
 } as const
-type ConnectorRuntime = keyof typeof NPM_CONNECTORS
+export type ConnectorRuntime = keyof typeof NPM_CONNECTORS
 export const NPM_RUNTIME_PACKAGES = {
   claude: '@anthropic-ai/claude-code',
   codex: '@openai/codex',
@@ -153,8 +154,47 @@ export function runtimeNpmBin(id: NpmAgentRuntime): string {
   return process.platform === 'win32' ? prefix : path.join(prefix, 'bin')
 }
 
-function managedConnector(id: ConnectorRuntime): string {
+export function managedConnectorPath(id: ConnectorRuntime): string {
   return path.join(runtimeNpmBin(id), path.basename(NPM_CONNECTORS[id].bundled))
+}
+
+function readPackageVersion(packageJsonPath: string): string | null {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8')) as { version?: unknown }
+    return typeof parsed.version === 'string' && parsed.version.trim() ? parsed.version.trim() : null
+  } catch {
+    return null
+  }
+}
+
+function bundledConnectorVersion(id: ConnectorRuntime): string | null {
+  const pkgPath = path.join(LOCAL_NODE_MODULES, ...NPM_CONNECTORS[id].name.split('/'), 'package.json')
+  return readPackageVersion(pkgPath) ?? NPM_CONNECTORS[id].version
+}
+
+function managedConnectorVersion(id: ConnectorRuntime): string | null {
+  const pkgPath = path.join(runtimeNpmPackageRoot(runtimeNpmPrefix(id)), ...NPM_CONNECTORS[id].name.split('/'), 'package.json')
+  return readPackageVersion(pkgPath)
+}
+
+function preferManagedConnector(id: ConnectorRuntime): boolean {
+  const managedVer = managedConnectorVersion(id)
+  if (!managedVer) return false
+  const bundledVer = bundledConnectorVersion(id)
+  return !bundledVer || newer(bundledVer, managedVer)
+}
+
+/** Report the same executable that a new session would launch. */
+export function connectorStatusInfo(id: ConnectorRuntime) {
+  const { name: packageName, bundled } = NPM_CONNECTORS[id]
+  const executable = findRuntimeExecutable(id, runtimeInstallationCommand(id))
+  if (!executable) return { packageName, source: 'missing', version: null }
+  const matches = (command: string) => executableCandidates(command).some(candidate => path.relative(candidate, executable) === '')
+  if (matches(managedConnectorPath(id))) return { packageName, source: 'managed', version: managedConnectorVersion(id) }
+  if (matches(bundled)) return { packageName, source: 'bundled', version: bundledConnectorVersion(id) }
+  const ext = externalNpmPackage(executable, [packageName])
+  const version = ext ? readPackageVersion(path.join(runtimeNpmPackageRoot(ext.prefix), ...ext.name.split('/'), 'package.json')) : null
+  return { packageName, source: 'override', version }
 }
 
 function connectorCommand(id: ConnectorRuntime): string {
@@ -162,17 +202,21 @@ function connectorCommand(id: ConnectorRuntime): string {
   return override || NPM_CONNECTORS[id].bundled
 }
 
-export function pinnedConnectorInstallSpec(id: ConnectorRuntime): SpawnSpec {
-  const { name, version } = NPM_CONNECTORS[id]
+export function connectorInstallSpec(id: ConnectorRuntime, version = 'latest'): SpawnSpec {
+  const { name } = NPM_CONNECTORS[id]
   return {
-    cmd: 'npm', args: ['install', '-g', '--prefix', runtimeNpmPrefix(id), name + '@' + version, '--no-audit', '--no-fund'],
+    cmd: 'npm', args: ['install', '-g', '--prefix', runtimeNpmPrefix(id), `${name}@${version}`, '--no-audit', '--no-fund'],
   }
+}
+
+export function connectorUpdateSpec(id: ConnectorRuntime): SpawnSpec {
+  return npmAgentInstallSpec(id, runtimeNpmPrefix(id), NPM_CONNECTORS[id].name)
 }
 
 export function npmRuntimeInstallerProvides(id: NpmAgentRuntime, command: string, component: 'primary' | 'required' = 'primary'): boolean {
   const samePath = (expected: string) => path.isAbsolute(command) && path.relative(command, expected) === ''
   if ((id === 'claude' || id === 'codex') && component === 'primary') {
-    return samePath(NPM_CONNECTORS[id].bundled) || executableCandidates(command).some(candidate => path.relative(candidate, managedConnector(id)) === '')
+    return samePath(NPM_CONNECTORS[id].bundled) || executableCandidates(command).some(candidate => path.relative(candidate, managedConnectorPath(id)) === '')
   }
   const cli = path.join(runtimeNpmBin(id), runtimeCommandNames[id])
   return command === runtimeCommandNames[id] || samePath(cli) || (process.platform === 'win32' && samePath(cli + '.cmd'))
@@ -197,8 +241,8 @@ export function runtimeNodePath(): string {
 export function runtimeExecutableCandidates(id: string, command: string): string[] {
   const candidates = executableCandidates(command)
   if ((id === 'codex' || id === 'claude') && path.isAbsolute(command) && path.relative(command, NPM_CONNECTORS[id].bundled) === '') {
-    candidates.push(managedConnector(id))
-    return candidates
+    const managed = executableCandidates(managedConnectorPath(id))
+    return preferManagedConnector(id) ? [...managed, ...candidates] : [...candidates, ...managed]
   }
   const isDefault = runtimeCommandNames[id] === command
   const isCursorAlias = id === 'cursor' && command === 'cursor-agent'
@@ -357,9 +401,10 @@ export function claudeCliSpec(args: string[], spec = resolvedSpec('claude')!): S
 }
 
 function antigravitySpawnSpec(): SpawnSpec {
+  const launch = antigravityLaunchSpec()
   return {
-    cmd: process.env.MEW_AGENT_ANTIGRAVITY_ACP_CMD || antigravityCommand(),
-    args: splitArgs(process.env.MEW_AGENT_ANTIGRAVITY_ACP_ARGS, process.platform === 'linux' ? ['--uid='] : []),
+    cmd: process.env.MEW_AGENT_ANTIGRAVITY_ACP_CMD || launch.cmd,
+    args: splitArgs(process.env.MEW_AGENT_ANTIGRAVITY_ACP_ARGS, launch.args),
     env: { PYTHONUNBUFFERED: '1', BROWSER: 'true' },
   }
 }
@@ -673,8 +718,7 @@ export function runtimeInstallerProvides(id: string, command: string, component:
   let installed: string[]
   switch (id) {
     case 'antigravity':
-      installed = [antigravityCommand()]
-      break
+      return runtimeExecutableCandidates(id, command).some(candidate => path.isAbsolute(candidate) && isInside(antigravityRootDir(), candidate))
     case 'hermes':
       installed = hermesInstalledCommands
       break

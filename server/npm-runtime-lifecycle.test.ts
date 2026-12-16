@@ -159,7 +159,7 @@ test('npm runtimes install, remove and reinstall private packages through the ru
     fs.writeFileSync(path.join(src, 'package.json'), JSON.stringify({ name, version, bin: { [alias]: 'cli.js' } }))
     fs.writeFileSync(path.join(src, 'cli.js'), '#!/usr/bin/env node\n', { mode: 0o755 })
     const { stdout } = await execHostFile(npm, ['pack', '--json', '--pack-destination', area], { cwd: src })
-    archives[name + '@' + (alias.endsWith('-acp') ? version : 'latest')] = path.join(area, JSON.parse(stdout)[0].filename)
+    archives[`${name}@latest`] = path.join(area, JSON.parse(stdout)[0].filename)
   }
   // Run real npm with local tarballs wherever the worker would request a registered package.
   fs.writeFileSync(path.join(bin, 'npm'), `#!${process.execPath}

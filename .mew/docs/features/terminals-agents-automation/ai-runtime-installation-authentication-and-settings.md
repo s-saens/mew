@@ -4,11 +4,11 @@ parent: "mew-agents"
 title: "AI runtime installation, authentication, and execution settings"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-10"
+updated: "2026-12-17"
 status_hash: "ce50d3fa70fce93520dfd200e419db9b718cebd2b370a52a9250e624fc80aed1"
 files: ["src/components/RuntimeInstallProgress.tsx", "src/components/runtime-update-actions.tsx", "src/components/runtime-issue-tip.tsx", "src/hooks/use-runtime-install.ts", "src/components/AgentPanel.tsx", "src/components/RuntimeSettingsModal.tsx", "src/components/RuntimeLaunchSettings.tsx", "src/components/agentRuntimes.tsx", "server/agentRuntimes.ts", "server/agentRuntimeInstall.ts", "server/agentDefaults.ts"]
 commits: []
-description: "Runtime sign-in layout, picker warnings, installation output, hc agent update sessions and completion status, process review, settings loading placeholders and transitions, and provider installation, recovery, and removal."
+description: "Independent ACP updates, handling of malformed adapter responses, runtime sign-in layout, picker warnings, installation output, hc agent update sessions and completion status, process review, settings loading placeholders and transitions, and provider installation, recovery, and removal."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -63,11 +63,14 @@ The sign-in panel shows the selected runtime’s icon and name above its availab
 - `AgentPanel` groups Codex's composite model list by base model. `AgentSession` synchronizes supported effort levels and actual model IDs on model changes, Thinking changes, and ACP configuration updates ([display contract](agent-conversations-queue-and-restoration.md#model-and-effort-selection)).
 - Claude ACP configuration options provide the model and permission lists and supported effort levels on new or restored sessions and on later updates. Model changes use the advertised configuration option; queued message settings use the same interface. Older adapters that provide legacy model state continue to use the legacy model request.
 - Claude advertises aliases (`opus`, `default`) whose names omit the version. `AgentSession` adds the family and version from each option's description to the label (`Opus 5.5`, `Sonnet 5 (1M context)`, `Default (recommended) · Opus 5.5`) while keeping the alias as the model ID. Codex and Antigravity names already carry versions and stay unchanged.
+- Claude ACP, Codex ACP, and Antigravity ACP can be installed and updated independently of Mew releases under `MEW_DATA_DIR/runtimes`. `RuntimeUpdateAction` tracks both the CLI (`cli:<id>`) and ACP adapter (`agent:<id>`) for Claude and Codex, and `AgentSession` guards `sessionUpdate`, `configOptions`, model/mode/thinking updates, and stderr parsing so upstream payload drift logs a warning and degrades gracefully without crashing active sessions ([ADR 0256](../../decisions/0256-independent-acp-adapter-management.md)).
 
 <!-- mew:implementation:end -->
 
 <!-- mew:validation:start -->
 ## Verification
+
+- 2026-12-17 — [Independent adapter management](../../decisions/0256-independent-acp-adapter-management.md). Local tests covered update selection in Chromium, npm connector precedence, archive checksum failure, legacy migration, malformed ACP responses, and continued prompting. The runtime and update suite passed 96 tests. A further 48 focused checks passed after simplifying connector lookup. Type checks and documentation checks passed. No live provider upgrade or deployment was performed.
 
 - Use isolated installation commands to test stdout/stderr visibility before installation completes, rejection of duplicate installations, retention of failure logs, reset on retry, and success detection. Do not run actual provider installations.
 - Verify that logs do not overflow horizontally on small screens, retain position when reading earlier logs, and stop polling after completion.

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -7,7 +9,17 @@ import test from 'node:test'
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-antigravity-test-'))
 process.env.MEW_DATA_DIR = path.join(root, 'data')
 process.env.MEW_WORKSPACE = root
-const { antigravityAuthUrl, antigravityDistribution, antigravityCommand, antigravityInstallSupported, antigravityQuotaNotice } = await import('./antigravityAcp.ts')
+const {
+  antigravityAuthUrl,
+  antigravityTargetKey,
+  antigravityInstallDir,
+  antigravityCommand,
+  antigravityInstallSupported,
+  antigravityInstalledInfo,
+  antigravityQuotaNotice,
+  antigravityRootDir,
+  ANTIGRAVITY_REGISTRY_URL,
+} = await import('./antigravityAcp.ts')
 const { agentReplyExcerpt } = await import('../shared/agent-reply.ts')
 const { restoreUserPrompt } = await import('../shared/agent-user-message.ts')
 const { resolvedSpec, acpSurfaceRuntimeList } = await import('./agentRuntimes.ts')
@@ -19,16 +31,11 @@ type AgentEvent = import('./agentAcp.ts').AgentEvent
 test.after(() => fs.rmSync(root, { recursive: true, force: true }))
 
 test('official distribution selects supported architectures and ignores saved agy TUI commands', () => {
-  for (const [platform, arch, target] of [['linux', 'x64', 'linux-x86_64'], ['linux', 'arm64', 'linux-arm64'], ['darwin', 'arm64', 'darwin-arm64']] as const) {
-    const { url, args } = antigravityDistribution(platform, arch)
-    assert.equal(antigravityInstallSupported(platform, arch), true)
-    assert.equal(new URL(url).hostname, 'dl.google.com')
-    assert.ok(url.endsWith(`1.1.1-${target}.zip`))
-    assert.deepEqual(args, platform === 'linux' ? ['--uid='] : [])
-  }
-  assert.throws(() => antigravityDistribution('darwin', 'x64'), /공식 배포본/)
-  assert.equal(antigravityInstallSupported('darwin', 'x64'), false)
-  assert.equal(antigravityInstallSupported('win32', 'x64'), false)
+  assert.equal(antigravityTargetKey('linux', 'x64'), 'linux-x86_64')
+  assert.equal(antigravityTargetKey('darwin', 'arm64'), 'darwin-aarch64')
+  assert.equal(antigravityInstallSupported('darwin', 'x64'), true)
+  assert.equal(antigravityInstallSupported('win32', 'x64'), true)
+  assert.equal(antigravityInstallSupported('freebsd' as NodeJS.Platform, 'x64'), false)
   process.env.MEW_AGENT_ANTIGRAVITY_CMD = '/old/agy'
   process.env.MEW_AGENT_ANTIGRAVITY_ARGS = '--agent old-tui'
   writeAgentSetting('antigravity', { cmd: '/old/custom-agy', extraArgs: ['--agent', 'saved-tui'], env: { GEMINI_HOME: path.join(root, 'gemini') } })
@@ -47,52 +54,112 @@ test('OAuth stderr URL rejects spoofed hosts, credentials, ports and unrelated G
   }
 })
 
-test('installer checks for unzip before requesting the archive', { skip: !antigravityInstallSupported() }, async t => {
+function registryPayload(version: string, archiveUrl: string, cmd = './agy_acp_server.par', args: string[] = process.platform === 'linux' ? ['--uid='] : []) {
+  const key = `${process.platform === 'win32' ? 'windows' : process.platform}-${process.arch === 'x64' ? 'x86_64' : 'aarch64'}`
+  return JSON.stringify({
+    id: 'antigravity',
+    name: 'Antigravity',
+    version,
+    distribution: {
+      binary: {
+        [key]: { archive: archiveUrl, cmd, args },
+      },
+    },
+  })
+}
+
+test('installer checks for unzip before requesting the archive', { skip: !antigravityInstallSupported() || process.platform === 'win32' }, async t => {
   const previousPath = process.env.PATH
   process.env.PATH = path.join(root, 'missing-bin')
   t.after(() => { if (previousPath === undefined) delete process.env.PATH; else process.env.PATH = previousPath })
-  const download = t.mock.method(globalThis, 'fetch', () => { throw new Error('unexpected download') })
+  const archiveUrl = 'https://dl.google.com/antigravity/antigravity-acp-2.0.0.zip'
+  let archiveRequests = 0
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url === ANTIGRAVITY_REGISTRY_URL) return new Response(registryPayload('2.0.0', archiveUrl), { status: 200 })
+    archiveRequests++
+    throw new Error('unexpected archive download')
+  })
   await assert.rejects(installAntigravityAcp(), /unzip/)
-  assert.equal(download.mock.callCount(), 0)
+  assert.equal(archiveRequests, 0)
 })
 
-test('installer stages the official archive, cleans failures and preserves an existing installation', { skip: !antigravityInstallSupported() }, async (t) => {
+test('registry tarball replaces only the legacy install after checksum verification', { skip: !antigravityInstallSupported() || process.platform === 'win32' }, async t => {
+  const legacy = antigravityInstallDir()
+  const other = path.join(antigravityRootDir(), `custom-${process.platform}-${process.arch}`)
+  fs.mkdirSync(legacy, { recursive: true })
+  fs.mkdirSync(other)
+  t.after(() => fs.rmSync(antigravityRootDir(), { recursive: true, force: true }))
+  for (const name of ['agy_acp_server.par', 'localharness_external']) fs.writeFileSync(path.join(legacy, name), 'legacy')
+  fs.writeFileSync(path.join(root, 'antigravity'), 'fixture')
+  const data = execFileSync('tar', ['-czf', '-', '-C', root, 'antigravity'])
+  const archive = 'https://storage.googleapis.com/antigravity-public/antigravity-cli/fixture/cli.tar.gz'
+  const args = ['acp', '--process-per-session']
+  const manifest = JSON.parse(registryPayload('1.5.29', archive, './antigravity', args))
+  const entry = manifest.distribution.binary[antigravityTargetKey()!]
+  entry.sha256 = '0'.repeat(64)
+  t.mock.method(globalThis, 'fetch', async (url: string) => url === ANTIGRAVITY_REGISTRY_URL ? Response.json(manifest) : new Response(data))
+  await assert.rejects(installAntigravityAcp(), /SHA-256/)
+  assert.equal(antigravityInstalledInfo()?.legacy, true)
+  entry.sha256 = createHash('sha256').update(data).digest('hex')
+  const installed = await installAntigravityAcp()
+  assert.equal(resolvedSpec('antigravity')?.cmd, installed.cmd)
+  assert.deepEqual(resolvedSpec('antigravity')?.args, args)
+  assert.equal(fs.existsSync(legacy), false)
+  assert.equal(fs.existsSync(other), true)
+})
+
+test('installer stages the official archive, cleans failures, upgrades versions and preserves an existing installation', { skip: !antigravityInstallSupported() || process.platform === 'win32' }, async (t) => {
   // A stored ZIP with two inert files named like the distribution (never executable test code).
   const zip = Buffer.from('UEsDBBQAAAAAAJMKL11lSM2QGAAAABgAAAASAAAAYWd5X2FjcF9zZXJ2ZXIucGFyZml4dHVyZSwgZG8gbm90IGV4ZWN1dGUKUEsDBBQAAAAAAJMKL11lSM2QGAAAABgAAAAVAAAAbG9jYWxoYXJuZXNzX2V4dGVybmFsZml4dHVyZSwgZG8gbm90IGV4ZWN1dGUKUEsBAhQDFAAAAAAAkwovXWVIzZAYAAAAGAAAABIAAAAAAAAAAAAAAIABAAAAAGFneV9hY3Bfc2VydmVyLnBhclBLAQIUAxQAAAAAAJMKL11lSM2QGAAAABgAAAAVAAAAAAAAAAAAAACAAUgAAABsb2NhbGhhcm5lc3NfZXh0ZXJuYWxQSwUGAAAAAAIAAgCDAAAAkwAAAAAA', 'base64')
   const output: string[] = []
   t.mock.method(console, 'log', (message: string) => output.push(message))
+  let version = '2.0.0'
   let broken = true
-  t.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
-    assert.equal(url, antigravityDistribution().url)
-    assert.equal(options.redirect, 'error')
+  const archiveUrl = () => `https://dl.google.com/antigravity/antigravity-acp-${version}.zip`
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url === ANTIGRAVITY_REGISTRY_URL) return new Response(registryPayload(version, archiveUrl()), { status: 200 })
+    assert.equal(url, archiveUrl())
     return new Response(broken ? 'invalid zip' : zip, { headers: { 'content-length': String(zip.length) } })
   })
-  const destination = path.dirname(antigravityCommand())
-  const parent = path.dirname(destination)
+  const parent = antigravityRootDir()
   await assert.rejects(installAntigravityAcp())
-  assert.equal(fs.existsSync(destination), false)
+  assert.equal(antigravityInstalledInfo(), null)
   assert.deepEqual(fs.readdirSync(parent), [])
+
   broken = false
   output.length = 0
-  await installAntigravityAcp()
+  const installed = await installAntigravityAcp()
+  assert.equal(installed.version, '2.0.0')
   assert.ok(output.some(line => /다운로드:.*100%/.test(line)))
-  assert.ok(output.some(line => line.includes('배포 파일 검사')))
   assert.ok(output.some(line => line.includes('압축 해제')))
-  assert.ok(output.some(line => line.includes('실행 파일 확인')))
-  assert.match(output.at(-1)!, /설치했습니다/)
+  assert.ok(output.some(line => line.includes('설치했습니다')))
 
-  assert.match(fs.readFileSync(antigravityCommand(), 'utf8'), /fixture/)
-  assert.equal(fs.statSync(path.join(destination, 'localharness_external')).mode & 0o777, 0o700)
-  fs.writeFileSync(antigravityCommand(), 'existing installation')
+  assert.equal(antigravityInstalledInfo()?.version, '2.0.0')
+  assert.match(fs.readFileSync(installed.cmd, 'utf8'), /fixture/)
+  assert.equal(fs.statSync(path.join(installed.dir, 'localharness_external')).mode & 0o777, 0o700)
+
+  // Failed upgrade to a newer version preserves the existing working 2.0.0 installation.
+  fs.writeFileSync(installed.cmd, 'existing installation')
+  version = '2.1.0'
+  broken = true
   await assert.rejects(installAntigravityAcp())
-  assert.equal(fs.readFileSync(antigravityCommand(), 'utf8'), 'existing installation')
-  assert.deepEqual(fs.readdirSync(parent), [path.basename(destination)])
+  assert.equal(antigravityInstalledInfo()?.version, '2.0.0')
+  assert.equal(fs.readFileSync(installed.cmd, 'utf8'), 'existing installation')
+
+  // Successful upgrade switches pointer to 2.1.0 and removes old 2.0.0 directory.
+  broken = false
+  const upgraded = await installAntigravityAcp()
+  assert.equal(upgraded.version, '2.1.0')
+  assert.equal(antigravityInstalledInfo()?.version, '2.1.0')
+  assert.equal(fs.existsSync(installed.dir), false)
+
   const removed = await uninstallRuntime('antigravity')
   assert.equal(removed.status.removal, 'uninstalled')
-  assert.equal(fs.existsSync(antigravityCommand()), false)
+  assert.equal(antigravityInstalledInfo(), null)
+  assert.equal(fs.existsSync(upgraded.cmd), false)
   await installAntigravityAcp()
   assert.equal((await installRuntime('antigravity')).status.installed, true)
-  assert.match(fs.readFileSync(antigravityCommand(), 'utf8'), /fixture/)
+  assert.match(fs.readFileSync(antigravityInstalledInfo()!.cmd, 'utf8'), /fixture/)
 })
 
 const fixture = path.join(root, 'agent.mjs')
