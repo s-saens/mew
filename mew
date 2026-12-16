@@ -608,7 +608,7 @@ mew — a browser workspace for a folder on your machine
 EOF
 }
 
-case "${1:-setup}" in
+case "${1-help}" in
   setup) cmd_setup "${2:-}" ;;
   setup-link) cmd_setup_link ;;
   remote-access) load_config; remote_access_guide "${2:-account}" ;;

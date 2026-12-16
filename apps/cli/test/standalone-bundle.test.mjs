@@ -118,9 +118,11 @@ test('the real standalone CLI opens help without npm or the source checkout', as
   const extracted = path.join(root, 'cli')
   await fs.mkdir(extracted)
   await tar.x({ file: artifact.archive, cwd: extracted })
-  const result = await promisify(execFile)(process.execPath, [path.join(extracted, 'bin/mew.mjs'), '--help'], { cwd: root, env: { ...process.env, NODE_PATH: '' } })
-  assert.match(result.stdout, /Usage: mew-ide/)
-  assert.match(result.stdout, /install\.sh|install\.ps1/)
+  for (const args of [[], ['--native-windows'], ['--help']]) {
+    const result = await promisify(execFile)(process.execPath, [path.join(extracted, 'bin/mew.mjs'), ...args], { cwd: root, env: { ...process.env, NODE_PATH: '' }, timeout: 5000 })
+    assert.match(result.stdout, /Usage: mew-ide/)
+    assert.match(result.stdout, /install\.sh|install\.ps1/)
+  }
 })
 
 test('PowerShell installer remains Windows PowerShell 5.1 safe', async () => {

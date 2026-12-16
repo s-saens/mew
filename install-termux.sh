@@ -113,7 +113,7 @@ cd -- "$install_dir"
 bash ./mew setup --termux-defaults </dev/null
 
 launcher_temp=$(mktemp -d "$bin/.mew.XXXXXXXX")
-printf '#!%s/bash\n%s\nif [ "$#" -eq 0 ]; then set -- start; fi\nexec %q %q "$@"\n' "$bin" "$launcher_marker" "$bin/bash" "$install_dir/mew" > "$launcher_temp/mew"
+printf '#!%s/bash\n%s\nif [ "$#" -eq 0 ]; then set -- help; fi\nexec %q %q "$@"\n' "$bin" "$launcher_marker" "$bin/bash" "$install_dir/mew" > "$launcher_temp/mew"
 chmod 755 -- "$launcher_temp/mew"
 check_launcher
 if [ -e "$launcher" ] || [ -L "$launcher" ]; then

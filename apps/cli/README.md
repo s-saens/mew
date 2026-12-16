@@ -10,7 +10,8 @@ The launcher prepares Mew (and local Postgres on POSIX/WSL) without asking for c
 
 After installation, both `mew` and `mew-ide` are registered on `PATH` (skip with `MEW_NO_MODIFY_PATH=1` on POSIX/Windows or `-NoModifyPath` in PowerShell; existing unrelated `mew` commands are preserved with a warning), so the same commands work across Linux, macOS, WSL 2, and native Windows:
 
-- `mew` / `mew start` (or `mew-ide`) — start Mew or reopen the running instance in your browser
+- `mew` (or `mew-ide`) — list available commands
+- `mew start` (or `mew-ide start`) — start Mew or reopen the running instance in your browser
 - `mew status` (or `mew-ide status`) — check readiness and URL
 - `mew stop` (or `mew-ide stop`) — stop the background instance while preserving data and login startup
 - `mew disable-autostart` (or `mew-ide disable-autostart`) — remove Mew's login startup registration (systemd, launchd, WSL Task Scheduler, or Windows Task Scheduler)

@@ -33,7 +33,7 @@ Usage: mew-ide [start|status|stop|disable-autostart|remove|uninstall] [options] 
 
 Installed via install.sh (Linux/macOS/WSL) or install.ps1 (Windows), which supply Node.js 24.
 Mew prepares local Postgres automatically on Linux, macOS, and WSL.
-Run again to reopen Mew. Use stop to stop it without deleting data.
+Run mew start to open or reopen Mew. Use mew stop to stop it without deleting data.
 Use remove (or uninstall) to remove Mew cleanly; add --keep-data to preserve accounts and conversations.
 Existing source data: --data-dir <existing-installation>/.data`
 
@@ -92,7 +92,10 @@ async function execute(options) {
 }
 
 try {
-  const options = parseOptions(process.argv.slice(2))
+  const args = process.argv.slice(2)
+  // Native Windows bootstrap wrappers always inject --native-windows.
+  const noCommand = args.length === 0 || (args.length === 1 && args[0] === '--native-windows')
+  const options = noCommand ? { help: true } : parseOptions(args)
   if (options.help) console.log(help)
   else if (options.version) console.log(version)
   else {

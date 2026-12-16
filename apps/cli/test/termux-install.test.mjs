@@ -101,8 +101,8 @@ esac
   const { stdout } = await exec('mew', ['users', 'a b', ''], { cwd: directory, env })
   assert.equal(stdout, '<' + path.join(legacyDestination, 'mew') + '>\n<users>\n<a b>\n<>\n')
   assert.equal((await exec('mew-ide', ['status'], { cwd: directory, env })).stdout, '<' + path.join(legacyDestination, 'mew') + '>\n<status>\n')
-  assert.equal((await exec('mew', [], { cwd: directory, env })).stdout, '<' + path.join(legacyDestination, 'mew') + '>\n<start>\n')
-  assert.equal((await exec('mew-ide', [], { cwd: directory, env })).stdout, '<' + path.join(legacyDestination, 'mew') + '>\n<start>\n')
+  assert.equal((await exec('mew', [], { cwd: directory, env })).stdout, '<' + path.join(legacyDestination, 'mew') + '>\n<help>\n')
+  assert.equal((await exec('mew-ide', [], { cwd: directory, env })).stdout, '<' + path.join(legacyDestination, 'mew') + '>\n<help>\n')
   await assert.rejects(fs.stat(legacyDestination + '.lock'), { code: 'ENOENT' })
 
   const updated = path.join(home, '.local/opt/mew-termux-0.1.9')

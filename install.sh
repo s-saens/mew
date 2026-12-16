@@ -377,6 +377,7 @@ JS
   rm -rf "$mew_tmp"
   rmdir "$mew_lock"
   trap - EXIT HUP INT TERM
+  if [ "$#" -eq 0 ]; then set -- start; fi
   # Piped script input is finished. Restore a terminal for OS authorization.
   if [ -t 1 ] && ( : </dev/tty ) 2>/dev/null; then exec "$wrapper" "$@" </dev/tty
   else exec "$wrapper" "$@"; fi

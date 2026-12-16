@@ -267,7 +267,7 @@ if ($MyInvocation.InvocationName -ne '.') {
         if ($pathUpdated) {
             Write-Host 'Added Mew to your Windows User Path. Run: mew start | mew status | mew stop (or mew-ide ...)'
         }
-        if (!$InstallOnly) { & $installation.Node $installation.Entry --native-windows }
+        if (!$InstallOnly) { & $installation.Node $installation.Entry --native-windows start }
         if (!$InstallOnly -and $LASTEXITCODE -notin 0, 130, 143) { throw "Mew exited with code $LASTEXITCODE." }
     }
 }

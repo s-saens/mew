@@ -77,8 +77,10 @@ test('curl bootstrap installs privately without npm, preserves argument boundari
   assert.equal(requests.filter(url => url.includes('nodejs.org')).length, 1)
   assert.equal(requests.filter(url => url.endsWith('mew-cli-standalone.tar.gz')).length, 1)
   await execute(f.wrapper, ['stop'], { env: f.env })
+  await f.run()
+  await execute(f.wrapper, [], { env: f.env })
   const launches = (await fs.readFile(f.env.MEW_TEST_LAUNCH_RECORD, 'utf8')).trim().split('\n').map(JSON.parse)
-  assert.deepEqual(launches.map(item => item.args), [args, ['status'], ['stop']])
+  assert.deepEqual(launches.map(item => item.args), [args, ['status'], ['stop'], ['start'], []])
 })
 
 test('curl bootstrap resolves the latest vX.Y.Z release dynamically and supports legacy tags and v-prefixed overrides', posix, async t => {

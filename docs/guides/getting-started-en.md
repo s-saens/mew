@@ -61,7 +61,8 @@ The script selects the newest stable `v<version>` release containing the require
 Manage the background instance with `mew` (or `mew-ide`) from PowerShell or Command Prompt:
 
 ```powershell
-mew                    # Reopen or start Mew (also: mew start / mew-ide)
+mew                    # List available commands (also: mew-ide)
+mew start              # Reopen or start Mew
 mew status             # Check status and URL
 mew stop               # Stop Mew while preserving data
 mew disable-autostart  # Remove the Windows login task
@@ -87,14 +88,15 @@ Native Linux uses user systemd for login startup; macOS uses a user LaunchAgent.
 The convenience commands are installed at `~/.local/bin/mew` and `~/.local/bin/mew-ide` (any unrelated existing `mew` command is preserved with a warning). When `~/.local/bin` is not already on `PATH`, the installer adds it to your shell profile (`~/.zshrc`, `~/.bashrc`, `~/.profile`, or fish `conf.d/mew.fish`) unless `MEW_NO_MODIFY_PATH=1` is set. Open a new terminal (or source the updated profile printed by the installer) and run:
 
 ```bash
-mew                    # Reopen or start Mew (also: mew start / mew-ide)
+mew                    # List available commands (also: mew-ide)
+mew start              # Reopen or start Mew
 mew status             # Check status and URL
 mew stop               # Stop Mew while preserving data
 mew disable-autostart  # Remove Mew's login registration
 mew remove             # Completely remove Mew (use --keep-data to keep accounts/config/DB; alias: mew uninstall)
 ```
 
-Running `mew` or `mew-ide` again reopens Mew. `stop` preserves account and database data. `disable-autostart` removes Mew's login registration. `remove` (or `uninstall`) stops Mew, unregisters login startup, removes Mew's launchers, PATH entries, private Node, runtimes, and Mew data after confirmation (`--keep-data` preserves accounts, conversations, config, and local Postgres; `--dry-run` previews; `-y`/`--yes` skips the prompt; workspace folders are never deleted). See [Running and updating](#running-and-updating) for updates.
+`stop` preserves account and database data. `disable-autostart` removes Mew's login registration. `remove` (or `uninstall`) stops Mew, unregisters login startup, removes Mew's launchers, PATH entries, private Node, runtimes, and Mew data after confirmation (`--keep-data` preserves accounts, conversations, config, and local Postgres; `--dry-run` previews; `-y`/`--yes` skips the prompt; workspace folders are never deleted). See [Running and updating](#running-and-updating) for updates.
 
 ### Install from source
 
@@ -203,7 +205,7 @@ The installer discovers the latest published `v<version>` release (or falls back
 
 Termux is experimental and full setup has not been verified. When running the source setup directly in Termux, it offers to install a missing Node LTS and npm, compiler, make, and Python using `pkg` without sudo. The official hc builds do not target Android, so Mew-managed CLI jobs require a compatible hc installation. If Node fails to start because of mismatched Termux libraries, update the installed Termux packages with `pkg update` and `pkg upgrade`, then check `node --version` before retrying.
 
-After setup, run `mew`, `mew start`, `mew status`, `mew stop`, `mew logs`, or `mew help` (or `mew-ide ...`) from any folder. The installer puts both commands in Termux's `$PREFIX/bin` (which is already on `PATH`). To replace an expired or exposed link on a running instance, run `mew setup-link`.
+After setup, run `mew` (or `mew-ide`) from any folder to list commands. Use `mew start` to start the server. The installer puts both commands in Termux's `$PREFIX/bin` (which is already on `PATH`). To replace an expired or exposed link on a running instance, run `mew setup-link`.
 
 If setup reports that the server process exited (older installers print `kill ESRCH`), read the last startup error in the server log. At the default location, run:
 
@@ -409,6 +411,7 @@ Run these commands from the Mew repository. On Windows, use the Ubuntu terminal.
 ./mew start                    # Start the server
 ./mew stop                     # Stop it
 ./mew restart                  # Restart it
+./mew                          # List available commands
 ./mew status                   # Show status and paths
 ./mew logs                     # Follow the server log
 ./mew update                   # Pull origin/main, install, build, and restart
@@ -437,7 +440,7 @@ On macOS, mew repairs a missing execute permission on `node-pty` 1.1.0's `spawn-
 
 ## Documentation
 
-Start at the [document map](../../.mew/docs/MOC.md). Detailed product specs, usage, operating procedures, and work records belong in `docs/`; this guide covers setup and everyday use. Update the relevant documentation whenever code changes.
+Start at the [document map](../../.mew/docs/_docs.md). Detailed product specs, usage, operating procedures, and work records belong in `docs/`; this guide covers setup and everyday use. Update the relevant documentation whenever code changes.
 
 | Topic | Start here |
 | --- | --- |
@@ -445,7 +448,7 @@ Start at the [document map](../../.mew/docs/MOC.md). Detailed product specs, usa
 | Environment variables, accounts, search, and agent runtimes | [Configuration](../configuration/MOC.md) |
 | HTTPS, systemd, updates, and backups | [Deployment](../deployment/native.md) |
 | Code structure, packages, UI, collaboration, and agent protocols | [Development docs](../../.mew/docs/development/MOC.md) |
-| Product specs, operations, current work, and history | [Document map](../../.mew/docs/MOC.md) |
+| Product specs, operations, current work, and history | [Document map](../../.mew/docs/_docs.md) |
 | Per-account features and file permissions | [Account settings](../configuration/accounts.md#my-account-and-account-management) · [Access control](../../.mew/docs/development/access-control.md) |
 | Roles, authentication, and guest access | [Security](../operations/security.md) |
 
