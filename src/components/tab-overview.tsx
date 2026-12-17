@@ -102,8 +102,8 @@ export function TabOverview({ items, detail, onSelect, onReorder }: {
 function StackedSquaresIcon() {
   return (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-      <path d="M8 8V3h13v13h-5" />
-      <rect x="3" y="8" width="13" height="13" />
+      <path d="M8 8V4.5a1.5 1.5 0 0 1 1.5-1.5h10a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5H16" />
+      <rect x="3" y="8" width="13" height="13" rx="1.5" />
     </svg>
   )
 }
