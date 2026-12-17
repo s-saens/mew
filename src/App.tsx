@@ -17,6 +17,8 @@ import { useToolPresentation, setToolPresentation } from './hooks/use-tool-prese
 import { Clock, Download, Folder, Link, Refresh, Settings } from 'iconoir-react'
 
 import { uuid } from './utils/uuid'
+import { identityColor } from './utils/collabColor'
+import { presenceWithoutSelf } from './utils/presence-without-self'
 import type { MewcatAction } from '../shared/mewcat-assistant'
 import { writeAgentInputDraft } from './utils/agentInputDrafts'
 import { GitLoginDialog } from './components/github-account'
@@ -1152,7 +1154,8 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     rootProjectPath,
   )
 
-  const editorPresence = useMemo(() => Object.fromEntries(Object.entries(tabPresence).map(([path, colors]) => [editorTabPath(activeFile.project, path, project), colors])), [tabPresence, activeFile.project, project])
+  // 편집기 탭 점은 다른 참가자만 보여 준다 — 지금 보고 있는 탭에 내 점이 뜨지 않게 한다
+  const editorPresence = useMemo(() => Object.fromEntries(Object.entries(presenceWithoutSelf(tabPresence, activeFile.path, identityColor(authEmail))).map(([path, colors]) => [editorTabPath(activeFile.project, path, project), colors])), [tabPresence, activeFile.path, activeFile.project, project, authEmail])
 
   const { width: sidebarWidth, restoreWidth: restoreSidebarWidth, startResize: startSidebarResize } = usePanelWidth('mew:sidebar-width', {
     min: 180,
