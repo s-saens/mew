@@ -68,6 +68,19 @@ test('manual resizing overrides long drafts until automatic sizing is restored',
     assert.equal(await height(), minimum)
   }, [1100, 390]))
 
+test('a caret on the first line keeps that line fully visible at the minimum input height', async () =>
+  runComposerFixture(async (page, composer) => {
+    const draft = composer.locator('.cm-content')
+    const separator = composer.getByRole('separator')
+    const minimum = Number(await separator.getAttribute('aria-valuemin'))
+    await draft.fill('first line\n'.repeat(40))
+    while ((await composer.boundingBox())!.height > minimum) await separator.press('ArrowDown')
+    await draft.press('Control+Home')
+    await draft.press('End')
+    await page.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+    assert.equal(await composer.locator('.cm-scroller').evaluate(el => el.scrollTop), 0, 'the first line is not scrolled under the top edge')
+  }))
+
 async function runComposerFixture(checkResize?: (page: Page, composer: Locator) => Promise<void>, widths = checkResize ? [1100] : [1100, 390]) {
   const source = `
 import React from '${root}/node_modules/react/index.js';
@@ -251,7 +264,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         })
         assert.equal(actionStyle.position, 'absolute', 'actions float over the input instead of reserving a bottom bar')
         assert.equal(actionStyle.background, 'rgba(0, 0, 0, 0)', 'the floating group has no bar background')
-        assert.ok(Math.abs(editorBox.height - (inputBox.height - 12)) < 0.5, 'the scrollable editor keeps the full input height')
+        assert.ok(Math.abs(editorBox.height - (inputBox.height - 12)) < 0.5, `the scrollable editor keeps the full input height ${editorBox.height} ${inputBox.height}`)
         assert.ok(Math.abs(actionBox.x + actionBox.width - (inputBox.x + inputBox.width - 4)) < 0.5
           && Math.abs(actionBox.y + actionBox.height - (inputBox.y + inputBox.height - 4)) < 0.5, 'the group floats at the bottom-right inset')
         const add = await actions.getByRole('button', { name: '추가', exact: true }).boundingBox()
@@ -261,7 +274,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         assert.ok(add.y >= send.y && add.y + add.height <= send.y + send.height)
         if (hasSchedule) {
           const clock = await actions.getByRole('button', { name: '예약 메시지', exact: true }).boundingBox()
-          assert.ok(clock && clock.y >= inputBox.y && clock.y + clock.height <= send.y)
+          assert.ok(clock && clock.x + clock.width <= send.x && clock.x >= add.x + add.width, 'schedule sits between Add and Send')
+          assert.ok(clock.y >= send.y && clock.y + clock.height <= send.y + send.height, 'schedule shares the Send row')
         }
 
       }
@@ -322,6 +336,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       }
       if (width === 390) {
         await page.setViewportSize({ width: 280, height: 844 })
+        // The composer minimum follows the measured action row a frame after the resize.
+        await page.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
         await assertComposerActionsContained()
         if (process.env.MEW_CLI_SCREENSHOTS) {
           await fs.mkdir(process.env.MEW_CLI_SCREENSHOTS, { recursive: true })

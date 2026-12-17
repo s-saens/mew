@@ -5037,9 +5037,9 @@ function AgentSessionView({
               attachmentInputRef.current?.click()
             }} />
             </div>
-            {/* 예약 입력은 버튼 열의 폭을 늘리지 않고 왼쪽으로 펼친다. */}
-            <div data-composer-send-col className="pointer-events-auto flex w-8 shrink-0 flex-col items-end gap-1">
-            {(rescheduling || !editingQueued) && (scheduleOpen && (rescheduling || meta?.sessionId) ? (
+            <div data-composer-send-col className="pointer-events-auto flex shrink-0 items-end gap-1">
+            {/* 예약 입력은 시계 자리의 폭을 늘리지 않고 왼쪽으로 펼친다. */}
+            {(rescheduling || !editingQueued) && <div data-composer-schedule-slot className="flex w-8 shrink-0 justify-end">{scheduleOpen && (rescheduling || meta?.sessionId) ? (
               <AgentScheduleInput
                 key={rescheduling?.id ?? 'new'}
                 onClose={() => { setScheduleOpen(false); setRescheduling(null); focusComposerInput() }}
@@ -5065,7 +5065,7 @@ function AgentSessionView({
             </button>
             </div>
             </HoverTipLayer>
-            ))}
+            )}</div>}
             <HoverTipLayer className="flex items-stretch">
             <div data-composer-tip-wrap data-tip={editingQueued ? uiText("저장") : composerCliMode ? uiText("명령 실행 (Ctrl+Enter)") : uiText("전송 (Ctrl+Enter)")} className="flex min-h-8 items-center">
             <button

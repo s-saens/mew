@@ -2,7 +2,7 @@
 title: "Agent composer action row"
 created: "2026-11-02"
 updated: "2026-12-17"
-description: "Covers compact automatic sizing, manual resizing of long drafts, and the Add button beside Send. Records moving the agent composer actions into the input surface, the rounder right-pointing Send button, aligned hover tooltips, transparent editor and control backgrounds, the correction from a reserved footer row to floating controls, responsive and keyboard regression checks, and local build verification. Also records replacement of the schedule picker with inline relative-time fields, component checks, the fixed-width schedule button column, entrance animation and reduced-motion behavior, and blocked browser verification. Includes immediate clearing of idle conversations, context usage in the session toolbar and the quota battery beside the model selector. Distinguishes local checks from physical-device and server lifecycle verification."
+description: "Covers compact automatic sizing, manual resizing of long drafts, and the Add button beside Send. Records moving the agent composer actions into the input surface, the rounder right-pointing Send button, aligned hover tooltips, transparent editor and control backgrounds, the correction from a reserved footer row to floating controls, responsive and keyboard regression checks, and local build verification. Also records replacement of the schedule picker with inline relative-time fields, component checks, the fixed-width schedule button column, Schedule moving beside Send with the first-line scroll-margin cap, entrance animation and reduced-motion behavior, and blocked browser verification. Includes immediate clearing of idle conversations, context usage in the session toolbar and the quota battery beside the model selector. Distinguishes local checks from physical-device and server lifecycle verification."
 ---
 
 ## Compact composer and manual resizing (2026-12-17)
@@ -140,3 +140,11 @@ The context count now sits before the clear-conversation action in the session t
 ## 2026-12-17 — Remove overlapping composer backgrounds
 
 The [composer](../features/terminals-agents-automation/agent-input-mentions-skills-and-attachments.md#composer-input) now paints its surface once to avoid darker patches under the editor and selectors. Both model control browser tests passed, including computed transparency checks on desktop and mobile. TypeScript and scoped lint passed with lint warnings. No build or deployment ran.
+
+## 2026-12-17 — Schedule beside Send and first-line scrolling
+
+Schedule now sits directly left of Send in the same row instead of above it, so the action group is one row shorter. Its fixed-width slot still lets the inline schedule form extend leftward. The [composer contract](../features/terminals-agents-automation/agent-input-mentions-skills-and-attachments.md#composer-input) owns the layout.
+
+At the minimum input height the space above the controls could be shorter than one line plus CodeMirror's 5px scroll margin, so placing the caret on the first line scrolled the editor down by a few pixels and clipped that line's top. The bottom scroll margin is now capped at the viewport height minus one line and that margin. A new browser regression test failed before the cap (`scrollTop` 3) and passes after it. The composer browser test now checks Schedule between Add and Send in the Send row and waits one layout frame after narrowing the viewport, because the shorter row shrinks the minimum height a frame later.
+
+`agent-command-ui`, `agent-schedule-input`, and `agent-model-controls-ui` browser tests passed (7/7); one earlier full-file run failed intermittently in the CLI scenario, matching a failure seen on the unchanged baseline, and passed on rerun. TypeScript showed no errors in the changed files, and scoped oxlint reported only existing warnings. No build or deployment ran.

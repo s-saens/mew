@@ -23,6 +23,17 @@ export interface MentionInputHandle {
   replaceAttachment?(token: string, replacement: string, occurrence?: number): boolean
 }
 
+/** CodeMirror keeps this much room after the caret when scrolling it into view. */
+const CODEMIRROR_SCROLL_Y_MARGIN = 5
+
+/**
+ * Clearance for the floating controls, capped so a caret on the first line never scrolls the
+ * line's top out of view when the space above the controls is shorter than one line.
+ */
+export function composerBottomScrollMargin(inset: number, viewportHeight: number, lineHeight: number) {
+  return Math.max(0, Math.min(inset, viewportHeight - lineHeight - CODEMIRROR_SCROLL_Y_MARGIN))
+}
+
 export function AgentComposerInput(props: {
   value: string
   onChange: (value: string, caret: number) => void
@@ -75,7 +86,11 @@ export function AgentComposerInput(props: {
         extensions: [
           EditorView.lineWrapping,
           EditorView.scrollMargins.of(view => ({
-            bottom: parseFloat(view.dom.ownerDocument.defaultView!.getComputedStyle(view.dom).getPropertyValue('--agent-composer-bottom-inset')) || 0,
+            bottom: composerBottomScrollMargin(
+              parseFloat(view.dom.ownerDocument.defaultView!.getComputedStyle(view.dom).getPropertyValue('--agent-composer-bottom-inset')) || 0,
+              view.scrollDOM.clientHeight,
+              view.defaultLineHeight,
+            ),
           })),
           history(),
           composerAttachments(
