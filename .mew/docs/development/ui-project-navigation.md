@@ -2,7 +2,7 @@
 title: "UI project navigation and file browsing"
 description: "Shared Projects panel, mobile safe-area placement and full-width current-project highlight, desktop title alignment, project name and path truncation, square project choices and the Git toggle for new projects, and owner-only external registration removal and managed permanent deletion, separate from shortcut removal. Defines document tab shortcuts, navigation behavior, recovery, catalog import, root/worktree switching, validation, and favorites."
 created: "2026-11-03"
-updated: "2026-12-16"
+updated: "2026-12-18"
 상위파일: "ui-contracts.md"
 ---
 
@@ -81,7 +81,7 @@ The sidebar command menu pins the target root through the optional `workspacePat
 
 Reduce waiting within the contracts for per-account active roots in [ADR 0200](../history/decisions/0200-mew-account-active-workspace.md), SPA switching in [ADR 0086](../history/decisions/0086-mew-root-project-spa-handoff-and-cache.md), and preserving agent work in [ADR 0092](../history/decisions/0092-mew-agent-survives-root-project-switch.md). Do not switch to inactive roots in advance to read actual folders or files.
 
-**Switch state and selection.** While `switchingRootProject` is true, `ProjectLoadingOverlay` shows a central, translated accessible status without darkening or blocking screen input. Reduced motion disables rotation. Root/subproject entry shares this state; only the current operation clears it in `finally`. It ends on completion/failure unless uncached session restoration continues. Cached tree and body validation runs in the background without keeping the workspace loading status visible; body editing still waits for current permissions and content validation. Workspace notifications after initial entry also reconcile in the background. Do not restore removed tab-bar status text without a user request.
+**Switch state and selection.** While `switchingRootProject` is true, `ProjectLoadingOverlay` sweeps a skeleton shimmer across the cached screen with a translated accessible status, without darkening or blocking screen input. Reduced motion stops the sweep. Root/subproject entry shares this state; only the current operation clears it in `finally`. It ends on completion/failure unless uncached session restoration continues. Cached tree and body validation runs in the background without keeping the workspace loading status visible; body editing still waits for current permissions and content validation. Workspace notifications after initial entry also reconcile in the background. Do not restore removed tab-bar status text without a user request.
 
 | Selection during a regular root switch | Behavior |
 | --- | --- |

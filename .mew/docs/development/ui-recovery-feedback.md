@@ -1,8 +1,8 @@
 ---
 title: "UI installation, loading, and recovery feedback"
-description: "Workspace names and icon proportions, installation guidance, loading, the shared PercentIndicator, session restoration, quiet recovery, and hamburger notification previews with full history. Defines retained content, acknowledgment, and retry/error feedback boundaries."
+description: "Workspace names and icon proportions, installation guidance, loading indicators and the full-screen skeleton, the shared PercentIndicator, session restoration, quiet recovery, and hamburger notification previews with full history. Defines retained content, acknowledgment, and retry/error feedback boundaries."
 created: "2026-11-03"
-updated: "2026-12-02"
+updated: "2026-12-18"
 상위파일: "ui-contracts.md"
 ---
 
@@ -30,23 +30,27 @@ Actual Android/iOS installation and fullscreen/back navigation behavior in insta
 
 | Type | variant | Usage |
 | --- | --- | --- |
-| Logo | `logo` | Full entry into Mew, the demo, and Mewlink; full project restoration and switching |
+| Logo | `logo` | Mewlink full connection only |
 | Three dots | `dots` (default) | Inside panels, editors, and buttons; agent connection, initial preparation, and history retrieval; Mewlink lists and recovery |
 | Circular | `spinner` | Indeterminate waits that call for a compact ring |
 
-Do not use the logo for internal retrieval or recovery.
+Do not use the logo for internal retrieval or recovery. Mew and demo full-screen loading use the [workspace skeleton](#full-screen-skeleton) instead of any indicator.
 
 The three dots inherit the current text color. Arrange three equally sized circles in a row and vary each dot's transform scale and opacity over a 1.2-second cycle. Offset their phases by 160ms so they grow and shrink in sequence from the left without changing position. The default height is 16px, the width is 1.5 times the height, and the dot diameter is 24% of the height. Use 15px for comment submission and 20px for editor/panel waiting states. Agent connection, initial preparation, and history retrieval use the same three dots, replacing the previous empty-bubble shimmer.
 
 The circular indicator uses a 2px circular border in the current text color with only the top border transparent, rotating at a constant speed over a 0.8-second cycle. See [ADR 0075](../decisions/0075-attachment-spinner-indicator.md) for the spinner’s original use in attachment tags.
 
-The full loading logo embeds the favicon artwork at build time. Keep the tile fixed and rotate the muted gray-purple and blue-gray highlight inside its rounded edges every 2.4 seconds. `StartupScreen` on the shared Mew/demo entry screen and `ProjectLoadingOverlay` during full restoration/project switching display a 56px logo. Both screens apply two shadow layers colored with the selected theme background (`--color-surface-deep`) to the `mew-loading-logo-shadow` wrapper outside the logo. Preserve the 80% and 60% opacities, offsets, and blur radii; theme changes update both layers immediately. Gradient themes use their base background color. The shadow spreads downward along the logo outline, is not clipped by the mask, and does not rotate with the logo's light layer. The entry screen uses the lightweight `@mew/ui/loading-indicator` entry point so the initial display does not load unnecessary UI package dependencies.
+The logo embeds the favicon artwork at build time. Keep the tile fixed and rotate the muted gray-purple and blue-gray highlight inside its rounded edges every 2.4 seconds.
 
-React logo indicators share the document timeline origin. When loading stages replace the logo during startup, authentication, workspace preparation, or restoration, initialize the new running highlight to the current page phase before paint rather than restarting at zero. Preserve the 2.4-second CSS transform animation and existing pause/reduced-motion behavior; do not add a JavaScript frame loop. This synchronization is local to the current document and does not coordinate separate Mewlink launcher frames. See the [continuous rotation work record](../work/loading-indicators.md#continuous-logo-rotation--2026-10-30).
+### Full-screen skeleton
+
+Full-screen loading shows no loading indicator. `StartupScreen` on the shared Mew/demo entry screen draws a workspace skeleton: a 36px header bar, a 240px sidebar on wide layouts, and editor lines. Bones use `.mew-skeleton-bone` from `src/components/workspace-skeleton.css` on `--color-surface-hover`, with a translucent ink gradient sweeping left to right every 1.4 seconds through a transform-only animation. `ProjectLoadingOverlay` during full restoration/project switching keeps the cached screen visible and runs the same sweep across the viewport (`.mew-skeleton-sweep`), without blocking pointer input. Reduced motion stops the sweep; forced colors draw bones in `GrayText` without the sweep. The entry screen keeps the lightweight `@mew/ui/loading-indicator` and `@mew/ui/i18n-startup` entry points so the initial display does not load unnecessary UI package dependencies.
+
+React logo indicators share the document timeline origin. When loading stages replace a React logo, initialize the new running highlight to the current page phase before paint rather than restarting at zero. Preserve the 2.4-second CSS transform animation and existing pause/reduced-motion behavior; do not add a JavaScript frame loop. This synchronization is local to the current document and does not coordinate separate Mewlink launcher frames. See the [continuous rotation work record](../work/loading-indicators.md#continuous-logo-rotation--2026-10-30).
 
 Git-excluded Mewlink uses the same CSS and the `loadingIndicator` DOM helper. Explicitly specify a 48px logo for the initial full connection, and use three dots for buttons, lists, connected-browser retrieval, and top-bar recovery. The public entry HTML also specifies the logo class before JS is ready. Applying this requires the user to build the local app and deploy the central frontend separately.
 
-The indicator itself is decorative, so set `aria-hidden`. Communicate status through the container's translated name and `role="status"`, or the button's `aria-busy`. Pause the dots, circular indicator, and light layer together with `active=false` or `data-paused` on an ancestor. With reduced motion, retain three static dots, a static circular indicator, and a static logo highlight; in forced colors mode, use the system body text color and the logo’s luminance mask to emphasize the mark. Keep the circular indicator's top border transparent even in forced colors mode. Do not use additional SVG requests, JS frame loops, SVG path animations, or animated filters. Use a static CSS filter only for the full-screen logo's shadow.
+The indicator itself is decorative, so set `aria-hidden`. Communicate status through the container's translated name and `role="status"`, or the button's `aria-busy`. Pause the dots, circular indicator, and light layer together with `active=false` or `data-paused` on an ancestor. With reduced motion, retain three static dots, a static circular indicator, and a static logo highlight; in forced colors mode, use the system body text color and the logo’s luminance mask to emphasize the mark. Keep the circular indicator's top border transparent even in forced colors mode. Do not use additional SVG requests, JS frame loops, SVG path animations, or animated filters.
 
 On 2026-10-26, the full logo and internal three dots were checked in isolated Chromium on mobile/desktop and in both themes. In a trace collected for 1.5 seconds after initial display with 48 instances of each type animating simultaneously, Layout, Paint, and UpdateLayoutTree each occurred 0 times. These results cover the logo and three dots at that time and do not include circular indicator validation. They do not replace performance guarantees for actual mobile or production environments. The validation and application status of the subsequent circular indicator restoration follows the [work record](../work/loading-indicators.md).
 
@@ -96,7 +100,7 @@ Keep notification channels and tests in Settings → Notifications, with additio
 
 ## Full-screen loading during session restoration and return
 
-During account/workspace restoration or revalidation after hidden-page return, bfcache restoration, or presence reconnection, keep the cached screen visible under a central nonmodal indicator. Use `pointer-events: none` and no black cover to preserve header/Dock/panel input and focus. One `ProjectLoadingOverlay` combines project-switch and session-refresh status, using body text color in both themes, `common.loading`, and reduced-motion behavior.
+During account/workspace restoration or revalidation after hidden-page return, bfcache restoration, or presence reconnection, keep the cached screen visible under a central nonmodal indicator. Use `pointer-events: none` and no black cover to preserve header/Dock/panel input and focus. One `ProjectLoadingOverlay` combines project-switch and session-refresh status as a skeleton sweep with `common.loading` and reduced-motion behavior.
 
 `useRefreshTasks` tracks explicitly registered restoration requests with individual tokens. These include App authentication, current workspace, per-account workspace/root tabs, and first-level tree queries; AgentPanel account-tab restoration; and useTabs restoration of active document bodies and revalidation of open-file permissions. Concurrent requests wait until the last request succeeds or fails, and completion by an unmounted owner does not update state. Body loading when a user opens a file retains the editor-panel indicator; regular tree-change signals, autosave, activity heartbeats, agent turns/streaming, and lazy loading of inactive documents do not trigger full-screen loading.
 

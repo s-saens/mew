@@ -116,8 +116,8 @@ test('authenticated workspace mounts without waiting for the lazy retry deadline
     const actual = await fixture()
     try {
       await actual.page.locator('[data-startup-screen]').waitFor()
-      assert.equal(await actual.page.locator('[data-startup-screen] .mew-loading-logo').count(), 1, 'full workspace entry uses the logo')
-      assert.equal(await actual.page.locator('[data-startup-screen] .mew-loading-dots').count(), 0)
+      assert.ok(await actual.page.locator('[data-startup-screen] .mew-skeleton-bone').count() > 0, 'full workspace entry shows the skeleton')
+      assert.equal(await actual.page.locator('[data-startup-screen] .mew-loading-indicator').count(), 0, 'full workspace entry has no loading indicator')
       assert.equal(actual.moduleRequests(), 0, 'unverified status cannot evaluate or request the workspace')
       actual.releaseAuth(owner)
       await actual.page.waitForRequest(request => new URL(request.url()).pathname === '/' + workspaceChunk.fileName)

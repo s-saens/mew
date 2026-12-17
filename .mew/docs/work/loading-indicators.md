@@ -1,8 +1,8 @@
 ---
 title: "Shared Loading Indicator Work Record"
-description: "Records circular attachment indicator restoration on 2026-10-27 and continuous logo highlight rotation across React loading-stage replacements on 2026-10-30. Distinguishes isolated verification from application to the running instance."
+description: "Records circular attachment indicator restoration on 2026-10-27, continuous logo highlight rotation across React loading-stage replacements on 2026-10-30, and replacement of full-screen logo loading with a workspace skeleton on 2026-12-18. Distinguishes isolated verification from application to the running instance."
 created: "2026-10-27"
-updated: "2026-10-30"
+updated: "2026-12-18"
 ---
 
 ## Purpose and resulting behavior
@@ -32,3 +32,13 @@ The regression fixture replaces the logo three times at desktop and mobile width
 - Impeccable's detector reported no findings for the changed component; `git diff --check` passed.
 
 This change has not been built or applied to the running instance. Separate Mewlink launcher documents and frame transitions are outside this page-local synchronization.
+
+## Full-screen skeleton — 2026-12-18
+
+The full-screen logo felt heavy, so Mew and demo full-screen loading no longer show a loading indicator. `StartupScreen` draws a header, sidebar, and editor skeleton with a 1.4-second shimmer, and `ProjectLoadingOverlay` sweeps the same shimmer across the cached screen. The unused `mew-loading-logo-shadow` wrapper style was removed; the `logo` variant remains for Mewlink. The contract is owned by [Full-screen skeleton](../development/ui-recovery-feedback.md#full-screen-skeleton).
+
+- `npx tsc -p tsconfig.app.json --noEmit`: passed.
+- `node --test src/workspace-loading.browser.test.ts server/theme-shadows-ui.test.ts src/app-bootstrap.browser.test.ts packages/ui/src/loading-indicator.browser.test.ts`: 11 passed.
+- `server/workspace-switch-ui.test.ts`: the overlay visibility assertion passes; other cases fail on project-setup layout assertions that fail identically with the previous components. `src/editor-loading.browser.test.ts` fails on an `EditorPane` import-count fixture assertion unrelated to this change.
+
+Not built or applied to the running instance.

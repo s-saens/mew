@@ -35,10 +35,6 @@
   0%, 70%, 100% { transform: scale(.55); opacity: .45; }
   35% { transform: scale(1); opacity: 1; }
 }
-.mew-loading-logo-shadow {
-  display: inline-flex;
-  filter: drop-shadow(0 3px 4px color-mix(in srgb, var(--color-surface-deep) 80%, transparent)) drop-shadow(0 8px 14px color-mix(in srgb, var(--color-surface-deep) 60%, transparent));
-}
 .mew-loading-logo {
   --mew-logo-art: url("../../../public/favicon.svg?inline");
   background: var(--mew-logo-art) center / contain no-repeat;

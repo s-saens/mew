@@ -8,11 +8,10 @@ import { connectTestBrowser } from './test-browser.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
 
-test('tab arrows, loading logos and notification shadows follow the theme background', { timeout: 30_000 }, async t => {
+test('tab arrows and notification shadows follow the theme background', { timeout: 30_000 }, async t => {
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {TabScrollArea} from '${root}/packages/ui/src/tab-scroll-area.tsx';
-import {LoadingIndicator} from '${root}/packages/ui/src/loading-indicator.tsx';
 import {applyThemePalette,THEME_PRESETS} from '${root}/src/utils/theme-color.ts';
 window.themes=[...THEME_PRESETS,
   {id:'custom-solid',palette:{background:'#b5d6c8',text:'#152c24',primary:'#5642c7'}},
@@ -21,7 +20,6 @@ window.themes=[...THEME_PRESETS,
 window.setTheme=palette=>applyThemePalette(palette);
 createRoot(document.getElementById('root')).render(<main className="mew-workspace">
   <TabScrollArea><div style={{display:'flex',minWidth:1200,height:40}}>Theme tabs</div></TabScrollArea>
-  <div style={{padding:64}}><span className="mew-loading-logo-shadow"><LoadingIndicator variant="logo" size={56}/></span></div>
   <div className="mewcat-notifications"><div className="mewcat-notifications-content">Notification</div></div>
 </main>);`
   const bundle = await build({
@@ -68,7 +66,6 @@ createRoot(document.getElementById('root')).render(<main className="mew-workspac
         return [
           { selector: '[data-tab-scroll-direction="left"] svg', alphas: [.9, .75], geometry: 'drop-shadow( 0px 1px 2px) drop-shadow( 0px 2px 5px)' },
           { selector: '[data-tab-scroll-direction="right"] svg', alphas: [.9, .75], geometry: 'drop-shadow( 0px 1px 2px) drop-shadow( 0px 2px 5px)' },
-          { selector: '.mew-loading-logo-shadow', alphas: [.8, .6], geometry: 'drop-shadow( 0px 3px 4px) drop-shadow( 0px 8px 14px)' },
           { selector: '.mewcat-notifications', alphas: [.24], geometry: 'drop-shadow( 0px 4px 10px)' },
         ].map(({ selector, alphas, geometry }) => {
           const filter = view.getComputedStyle(doc.querySelector(selector)!).filter

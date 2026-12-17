@@ -1,0 +1,24 @@
+.mew-skeleton-bone {
+  position: relative;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--color-surface-hover);
+}
+.mew-skeleton-bone::after,
+.mew-skeleton-sweep::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-ink) 7%, transparent), transparent);
+  transform: translateX(-100%);
+  animation: mew-skeleton-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes mew-skeleton-shimmer { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .mew-skeleton-bone::after { animation: none; opacity: 0; }
+  .mew-skeleton-sweep::after { animation: none; transform: none; }
+}
+@media (forced-colors: active) {
+  .mew-skeleton-bone { forced-color-adjust: none; background: GrayText; }
+  .mew-skeleton-bone::after, .mew-skeleton-sweep::after { display: none; }
+}
