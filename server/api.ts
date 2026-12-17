@@ -127,7 +127,7 @@ import { installRuntime, logoutRuntime, previewRuntimeRemoval, runtimeInstallRes
 import { readRuntimeAccount } from './agentAccount.ts'
 import { AgentDefaultError, readAgentDefault, writeAgentDefault } from './agentDefaults.ts'
 import { AgentCwdError, resolveAgentCwd, suggestAgentCwds } from './agentCwd.ts'
-import { AgentScheduledPromptError, cancelAgentScheduledPrompt, listAgentScheduledPrompts, scheduleAgentPrompt, updateAgentScheduledPrompt } from './agentScheduledPrompts.ts'
+import { AgentScheduledPromptError, cancelAgentScheduledPrompt, cancelAgentTabScheduledPrompts, countAgentTabScheduledPrompts, listAgentScheduledPrompts, scheduleAgentPrompt, updateAgentScheduledPrompt } from './agentScheduledPrompts.ts'
 import { AgentTerminalError, installTerminalBackend, isShellTerminal, startAgentTerminal, stopAgentTerminal, terminalBackends } from './agentTerminal.ts'
 import { currentWorkspaceScope } from './workspace-scope.ts'
 import { AgentCommandStore } from './agent-commands.ts'
@@ -2554,6 +2554,14 @@ export function createApiApp() {
     } catch (err) {
       handleError(res, err)
     }
+  })
+
+  app.get('/agent/scheduled-prompts/tabs/:tab', requireFeature('agent'), (req, res) => {
+    try { res.json({ count: countAgentTabScheduledPrompts(req.params.tab) }) } catch (err) { handleError(res, err) }
+  })
+
+  app.delete('/agent/scheduled-prompts/tabs/:tab', requireFeature('agent'), (req, res) => {
+    try { res.json({ cancelled: cancelAgentTabScheduledPrompts(req.params.tab) }) } catch (err) { handleError(res, err) }
   })
 
   app.delete('/agent/scheduled-prompts/:id', requireFeature('agent'), (req, res) => {

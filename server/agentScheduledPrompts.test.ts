@@ -34,7 +34,7 @@ const hooks = registerHooks({
 const transport = await import(transportUrl) as { connections: Array<{
   runtime: string; tab: string; cwd: string; sessionId: string; account: string | null; messages: AgentHostCommand[]; closed: boolean
 }> }
-const { scheduleAgentPrompt, updateAgentScheduledPrompt, listAgentScheduledPrompts, startAgentScheduledPrompts } = await import('./agentScheduledPrompts.ts')
+const { scheduleAgentPrompt, updateAgentScheduledPrompt, listAgentScheduledPrompts, startAgentScheduledPrompts, countAgentTabScheduledPrompts, cancelAgentTabScheduledPrompts } = await import('./agentScheduledPrompts.ts')
 const { upsertUser } = await import('./auth.ts')
 upsertUser('schedule@example.test', { role: 'owner', hash: '', mustChangePassword: false, createdAt: 1, passwordChangedAt: 0 })
 const { runWithAgentAccount } = await import('./agent-account-settings.ts')
@@ -59,6 +59,18 @@ test('one-time schedules persist without execution options', () => {
   assert.equal(Object.hasOwn(job, 'execution'), false)
   assert.equal(Object.hasOwn(saved()[0], 'execution'), false)
   assert.equal(listAgentScheduledPrompts(scope).length, 1)
+})
+
+test('closing a tab cancels its schedules across runtimes and keeps other tabs', () => {
+  scheduleAgentPrompt(input())
+  scheduleAgentPrompt({ ...input(), runtime: 'claude' })
+  scheduleAgentPrompt({ ...input(), tab: 'other-tab' })
+  assert.equal(countAgentTabScheduledPrompts(scope.tab), 2)
+  assert.equal(cancelAgentTabScheduledPrompts(scope.tab), 2)
+  assert.equal(countAgentTabScheduledPrompts(scope.tab), 0)
+  assert.deepEqual(saved().map(job => job.tab), ['other-tab'])
+  assert.equal(cancelAgentTabScheduledPrompts(scope.tab), 0)
+  assert.throws(() => countAgentTabScheduledPrompts('../bad'), /범위/)
 })
 
 test('editing or rescheduling retains the reply and strips legacy execution fields', () => {

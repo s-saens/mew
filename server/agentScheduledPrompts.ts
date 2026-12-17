@@ -139,6 +139,28 @@ export function cancelAgentScheduledPrompt(input: unknown): boolean {
   return true
 }
 
+function validateTab(tab: unknown): string {
+  if (typeof tab !== 'string' || !TAB_ID.test(tab)) throw new AgentScheduledPromptError('예약 메시지 범위가 올바르지 않습니다')
+  return tab
+}
+
+/** 런타임·작업 경로를 바꾼 뒤의 예약까지 포함해, 탭 하나에 남은 예약 수를 센다. */
+export function countAgentTabScheduledPrompts(tab: unknown): number {
+  const id = validateTab(tab)
+  return read().filter((job) => job.tab === id && belongsToAccount(job)).length
+}
+
+/** 탭을 닫으면 그 탭의 모든 예약을 취소한다. 취소한 수를 돌려준다. */
+export function cancelAgentTabScheduledPrompts(tab: unknown): number {
+  const id = validateTab(tab)
+  const jobs = read()
+  const keep = jobs.filter((job) => !(job.tab === id && belongsToAccount(job)))
+  if (keep.length === jobs.length) return 0
+  write(keep)
+  arm()
+  return jobs.length - keep.length
+}
+
 /** 아직 실행되지 않은 같은 탭의 예약 메시지 내용과 시각을 바꾼다. */
 export function updateAgentScheduledPrompt(input: unknown): AgentScheduledPrompt {
   if (!input || typeof input !== 'object') throw new AgentScheduledPromptError('예약 메시지를 찾을 수 없습니다')

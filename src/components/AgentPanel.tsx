@@ -1543,7 +1543,7 @@ function ComposerRuntimeButton({ runtime, connectedRuntime, disabled, onSelect, 
 
 export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = false, onPickerRuntimeChosen, onRuntimeReady, cacheAccount = 'local', notificationFocused = false, trackRestore, onRunningAgentsChange, requestedNoticeTab, onNoticeHandled, preparedTabs, requestedTab, onRequestedTabHandled, allowAgent = true, allowTerminal = true, project, workspacePath, workingPath = workspacePath, tree, focusedFilePath, getSelectedText, renderCommandButtons, onOpenFile, onOpenGuidanceFile, onClose, nextTabSignal = 0, previousTabSignal = 0, closeTabSignal = 0, agentOpen = true, terminalOpen = false, onCloseTerminal, onPanelFocus, foregroundKind }: { embedded?: boolean; startupPrompt?: { tabId: string; text: string; displayText?: string }; requestedPicker?: boolean; onPickerRuntimeChosen?: (runtime: string) => void; onRuntimeReady?: (runtime: string) => void; cacheAccount?: string; notificationFocused?: boolean; trackRestore?: <T>(request: Promise<T>) => Promise<T>; onRunningAgentsChange?: (count: number) => void; requestedNoticeTab?: string; onNoticeHandled?: () => void; preparedTabs?: ReturnType<typeof fetchAgentTabs>; requestedTab?: RequestedAgentTab | null; onRequestedTabHandled?: () => void; allowAgent?: boolean; allowTerminal?: boolean; foregroundKind?: string | null; agentOpen?: boolean; terminalOpen?: boolean; onCloseTerminal?: () => void; onPanelFocus?: (kind: 'agent' | 'terminal') => void; project: string; workspacePath: string | null; workingPath?: string | null; tree: TreeNode[]; focusedFilePath: string | null; getSelectedText?: () => string | null; renderCommandButtons?: (run: (command: string) => void) => ReactNode; onOpenFile: OpenWorkspaceFile; onOpenGuidanceFile?: (path: string) => void; onClose: () => void; nextTabSignal?: number; previousTabSignal?: number; closeTabSignal?: number }) {
   const api = useWorkspaceApi()
-  const { resolveAgentCwd, fetchAgentTabs, saveAgentTabs, stopAgentTerminal, stopAgentTabCommands } = api
+  const { resolveAgentCwd, fetchAgentTabs, saveAgentTabs, stopAgentTerminal, stopAgentTabCommands, countAgentTabScheduledPrompts, cancelAgentTabScheduledPrompts } = api
   const inputScope = useMemo(() => ({ account: cacheAccount,
     projectPath: api.scope?.projectPath ?? workspacePath ?? workingPath ?? '',
     workspacePath: api.scope?.workspacePath ?? workingPath ?? workspacePath ?? '',
@@ -1611,6 +1611,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   const [opened, setOpened] = useState<Set<string>>(() => new Set(!docked && activeId ? [activeId] : []))
   const [infos, setInfos] = useState<Record<string, TabInfo>>({})
   const [closeTarget, setCloseTarget] = useState<string | null>(null)
+  const [closeScheduled, setCloseScheduled] = useState(0)
   const savedPreviews = useAgentTabPreviews(cacheAccount, workspacePath, tabs, activeId, allowAgent && tabsSynced)
   // Opened sessions publish their current conversation here without re-rendering the panel.
   const tabItemsRef = useRef(new Map<string, Item[]>())
@@ -1954,6 +1955,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     } else {
       if (allowTerminal) void stopAgentTabCommands(id).catch(console.error)
       sendersRef.current.get(id)?.({ type: 'close_session' })
+      void cancelAgentTabScheduledPrompts(id).catch(console.error)
     }
     clearAgentInputDraft(id, inputScope)
     // unmount may flush the last events. Remove every runtime/cwd cache after it finishes.
@@ -1988,22 +1990,34 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     }
   }
 
+  // The count arrives after a request, so the close runs through the latest render's state.
+  const finishCloseTabRef = useRef(finishCloseTab)
+  finishCloseTabRef.current = finishCloseTab
   const closeTab = (id: string) => {
     const tab = tabs.find(candidate => candidate.id === id)
     if (!tab) return
-    if (!isTerminalRuntime(tab.runtime) && (infos[id]?.busy || (infos[id]?.backgroundTasks ?? 0) > 0)) {
+    if (isTerminalRuntime(tab.runtime)) { finishCloseTab(id); return }
+    const working = infos[id]?.busy || (infos[id]?.backgroundTasks ?? 0) > 0
+    // An unreadable count must not block closing; the close still cancels server-side schedules.
+    void countAgentTabScheduledPrompts(id).then(({ count }) => count > 0 ? count : 0, () => 0).then((scheduled) => {
+      if (!working && scheduled === 0) { finishCloseTabRef.current(id); return }
+      setCloseScheduled(scheduled)
       setCloseTarget(id)
-      return
-    }
-    finishCloseTab(id)
+    })
   }
   const closingTab = tabs.find(tab => tab.id === closeTarget)
   const closingBackgroundTasks = closingTab ? infos[closingTab.id]?.backgroundTasks ?? 0 : 0
+  const closingWorking = !!closingTab && (infos[closingTab.id]?.busy || closingBackgroundTasks > 0)
   const closeConfirmation = closingTab && <ConfirmDialog
-    message={uiText("{p0} 에이전트가 작업 중입니다. 탭을 닫을까요?", { p0: closingTab.label })}
-    detail={closingBackgroundTasks > 0
-      ? uiText("탭을 닫으면 진행 중인 작업과 백그라운드 작업 {p0}개가 종료됩니다.", { p0: closingBackgroundTasks })
-      : uiText("탭을 닫으면 진행 중인 작업이 종료됩니다.")}
+    message={closingWorking
+      ? uiText("{p0} 에이전트가 작업 중입니다. 탭을 닫을까요?", { p0: closingTab.label })
+      : uiText("{p0} 탭에 예약 메시지 {p1}개가 남아 있습니다. 탭을 닫을까요?", { p0: closingTab.label, p1: closeScheduled })}
+    detail={[
+      closingWorking && (closingBackgroundTasks > 0
+        ? uiText("탭을 닫으면 진행 중인 작업과 백그라운드 작업 {p0}개가 종료됩니다.", { p0: closingBackgroundTasks })
+        : uiText("탭을 닫으면 진행 중인 작업이 종료됩니다.")),
+      closeScheduled > 0 && uiText("탭을 닫으면 예약 메시지 {p0}개가 취소됩니다.", { p0: closeScheduled }),
+    ].filter(Boolean).join(' ')}
     confirmLabel={uiText("닫기")} danger
     onCancel={() => setCloseTarget(null)}
     onConfirm={() => { setCloseTarget(null); finishCloseTab(closingTab.id) }}

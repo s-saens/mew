@@ -1618,6 +1618,8 @@ export const uiMessages = {
   "{p0} 에이전트가 작업 중입니다. 탭을 닫을까요?": ["Agent {p0} is working. Close this tab?", "智能体 {p0} 正在工作。要关闭此标签页吗？", "エージェント {p0} は作業中です。このタブを閉じますか？"],
   "탭을 닫으면 진행 중인 작업이 종료됩니다.": ["Closing this tab stops the current work.", "关闭此标签页将停止正在进行的工作。", "このタブを閉じると、進行中の作業が終了します。"],
   "탭을 닫으면 진행 중인 작업과 백그라운드 작업 {p0}개가 종료됩니다.": ["Closing this tab stops the current work and {p0} background tasks.", "关闭此标签页将停止正在进行的工作和 {p0} 个后台任务。", "このタブを閉じると、進行中の作業と {p0} 件のバックグラウンド作業が終了します。"],
+  "{p0} 탭에 예약 메시지 {p1}개가 남아 있습니다. 탭을 닫을까요?": ["Tab {p0} has {p1} scheduled messages. Close this tab?", "标签页 {p0} 还有 {p1} 条预约消息。要关闭此标签页吗？", "タブ {p0} に予約メッセージが {p1} 件残っています。このタブを閉じますか？"],
+  "탭을 닫으면 예약 메시지 {p0}개가 취소됩니다.": ["Closing this tab cancels {p0} scheduled messages.", "关闭此标签页将取消 {p0} 条预约消息。", "このタブを閉じると、予約メッセージ {p0} 件が取り消されます。"],
   "백그라운드 작업 {p0}개가 실행 중입니다. 새 대화를 시작할까요?": ["{p0} background tasks are running. Start a new conversation?", "{p0} 个后台任务正在运行。要开始新对话吗？", "{p0} 件のバックグラウンド作業が実行中です。新しい会話を始めますか？"],
   "새 대화를 시작하면 이 세션의 백그라운드 작업이 종료됩니다.": ["Starting a new conversation stops this session's background tasks.", "开始新对话将停止此会话的后台任务。", "新しい会話を始めると、このセッションのバックグラウンド作業が終了します。"],
   "백그라운드 작업 {p0}개 실행 중": ["{p0} background tasks running", "{p0} 个后台任务正在运行", "{p0} 件のバックグラウンド作業を実行中"],

@@ -6,9 +6,9 @@ status: "implemented"
 created: "2026-09-18"
 updated: "2026-12-17"
 status_hash: "333669f522d259fe25acbfd4326c1e55deca98f9f89df6cb5443d61057d19e0a"
-files: ["src/components/AgentPanel.tsx", "src/components/agent-schedule-input.tsx", "src/hooks/use-scheduled-prompts.ts", "src/utils/agent-scheduled-cache.ts", "server/agentScheduledPrompts.ts"]
+files: ["src/components/AgentPanel.tsx", "src/components/agent-schedule-input.tsx", "src/hooks/use-scheduled-prompts.ts", "src/utils/agent-scheduled-cache.ts", "server/agentScheduledPrompts.ts", "server/api.ts"]
 commits: []
-description: "One-time agent messages scheduled through floating hours and minutes controls that preserve the composer settings layout, with reduced-motion support, cancellation, and text and time edits. Covers document tags, linked replies, device list restoration, and queued execution in the original session."
+description: "One-time agent messages scheduled through floating hours and minutes controls that preserve the composer settings layout, with reduced-motion support, cancellation, and text and time edits. Covers document tags, linked replies, device list restoration, queued execution in the original session, and cancellation with a warning when the tab closes."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -28,6 +28,7 @@ description: "One-time agent messages scheduled through floating hours and minut
 
 - This differs from cron scheduled tasks that repeatedly execute independent work.
 - At execution time, restore the original session and append the message to the queue if the session is busy.
+- Scheduled messages belong to their agent tab. Closing the tab cancels them; closing the panel or browser does not.
 
 ### Related documents
 
@@ -47,6 +48,13 @@ A scheduled reply keeps its source reference in the original conversation. Chang
 
 Scheduled messages remain in the server data folder. At the scheduled time, the original ACP session is reconnected to send the message; if that session is working, the message executes at the end of the server queue. Separate cron-based [scheduled tasks](../../../../docs/guides/commands.md) are independent agent tasks and do not appear in this list. Storage and session restoration follow [ADR 0091](../../history/decisions/0091-mew-agent-tab-scheduled-prompts.md).
 
+### Closing the Tab
+
+- Closing an agent tab with `×` or the close shortcut first asks the server how many scheduled messages remain for that tab ID, across every runtime and working path the tab used.
+- If any remain, a confirmation names the count and states that closing cancels them. A busy tab shows the existing working-tab confirmation with the cancellation count added to its detail.
+- Confirming the close deletes every scheduled message for the tab on the server (`DELETE /api/agent/scheduled-prompts/tabs/:tab`). Reopening a closed tab does not restore them.
+- If the count query fails, the tab closes without the warning, and the close still requests cancellation.
+
 ### Browser List Restoration
 
 - As with conversation history, asynchronously store a display list in IndexedDB. Isolate the `lists` store in the `mew-agent-scheduled-prompts` database by account, runtime, tab ID, and cwd, and display that tab's list first after checking the server tab ledger. This is independent of conversation transcript storage and its budget.
@@ -60,6 +68,7 @@ Scheduled messages remain in the server data folder. At the scheduled time, the 
 
 - `AgentScheduleInput` owns the floating relative-time form; `AgentPanel` replaces the clock, submits absolute ISO timestamps through the existing schedule API, and measures wrapped controls for editor clearance.
 - Display lists are stored in IndexedDB by account, runtime, tab, and working path. Successful creation, modification, and cancellation operations and server query results are reflected immediately, and the server list is rechecked on reconnection, return to the window, or return online.
+- `AgentPanel.closeTab` reads `GET /api/agent/scheduled-prompts/tabs/:tab` before closing an agent tab and `finishCloseTab` sends the matching `DELETE`. `countAgentTabScheduledPrompts` and `cancelAgentTabScheduledPrompts` match by tab ID and account only, so schedules made before a runtime or cwd change are included ([tab close contract](#closing-the-tab)).
 - Query failures do not clear the cache, and late cache results or earlier query responses do not overwrite the latest server results or changes. The server owns actual scheduled execution and restoration ([display cache contract](#browser-list-restoration)).
 
 <!-- mew:implementation:end -->
@@ -70,6 +79,7 @@ Scheduled messages remain in the server data folder. At the scheduled time, the 
 - The [composer work record](../../work/agent-composer-actions.md#follow-up-inline-relative-scheduling) records the inline scheduling checks and remaining browser-verification limits.
 
 - 2026-09-30: Isolated Chromium tests in `agent-scheduled-cache-ui.test.ts` (1100/390px, both themes) verified cache-first display during delayed server queries; persistence after refresh following creation, modification, and cancellation during query failures; protection against overwrites by late cache and server responses; account, runtime, tab, and cwd isolation; and unavailable storage and quota failures. The existing `agent-history-ui.test.ts` also passed.
+- 2026-12-17: `agentScheduledPrompts.test.ts` verified tab-wide counting and cancellation across runtimes while other tabs keep their schedules. `agent-close-ui.test.ts` gained the scheduled-close warning and `DELETE` assertions; an isolated run passed them at 1100/390px in both themes, but the full test still fails intermittently at its existing busy-pulse step, which also fails without this change.
 - User verification criteria: Reopen the browser and confirm that the last schedule list appears while waiting for the server query, then updates to reflect executed, modified, and canceled states after the query completes.
 - The following items are user verification criteria, not results of tests run during this documentation cleanup:
   - Confirm that schedules persist after closing and returning to the browser, modifications and cancellations are reflected, and messages are delivered to the original session.

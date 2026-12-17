@@ -704,6 +704,14 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     return mewFetch(`/api/agent/scheduled-prompts/${encodeURIComponent(id)}?${params.toString()}`, { method: 'DELETE' }).then(json<{ ok: true }>)
   }
 
+  function countAgentTabScheduledPrompts(tab: string): Promise<{ count: number }> {
+    return mewFetch(`/api/agent/scheduled-prompts/tabs/${encodeURIComponent(tab)}`).then(json<{ count: number }>)
+  }
+
+  function cancelAgentTabScheduledPrompts(tab: string): Promise<{ cancelled: number }> {
+    return mewFetch(`/api/agent/scheduled-prompts/tabs/${encodeURIComponent(tab)}`, { method: 'DELETE' }).then(json<{ cancelled: number }>)
+  }
+
   function updateAgentScheduledPrompt(id: string, input: AgentScheduledPromptScope & { text: string; skills: string[]; at: string }): Promise<{ job: AgentScheduledPrompt }> {
     return mewFetch(`/api/agent/scheduled-prompts/${encodeURIComponent(id)}`, {
       method: 'PUT',
@@ -2266,6 +2274,8 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     scheduleAgentPrompt,
     fetchAgentScheduledPrompts,
     cancelAgentScheduledPrompt,
+    countAgentTabScheduledPrompts,
+    cancelAgentTabScheduledPrompts,
     updateAgentScheduledPrompt,
     setProjectIcon,
     setProjectLayout,
@@ -2466,6 +2476,8 @@ export const {
   scheduleAgentPrompt,
   fetchAgentScheduledPrompts,
   cancelAgentScheduledPrompt,
+  countAgentTabScheduledPrompts,
+  cancelAgentTabScheduledPrompts,
   updateAgentScheduledPrompt,
   setProjectIcon,
   setProjectLayout,

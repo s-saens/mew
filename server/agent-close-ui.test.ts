@@ -8,7 +8,7 @@ import { connectTestBrowser } from './test-browser.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
 
-test('busy agent tabs require confirmation for Alt+W and close buttons, idle tabs close immediately', { timeout: 40_000 }, async () => {
+test('busy or scheduled agent tabs require confirmation for Alt+W and close buttons, idle tabs close immediately', { timeout: 40_000 }, async () => {
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {AgentPanel} from '${root}/src/components/AgentPanel.tsx';
@@ -65,6 +65,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       page.setDefaultTimeout(5000)
       const errors: string[] = []
       const stopped: string[] = []
+      const scheduled: Record<string, number> = {}
+      const cancelled: string[] = []
       let ledger: unknown = null
       page.on('pageerror', error => errors.push(error.message))
       await page.route('http://mew-close.test/**', async route => {
@@ -78,6 +80,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         if (pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
         if (pathname === '/api/projects') return route.fulfill({ json: [] })
         if (pathname === '/api/agent/commands') return route.fulfill({ json: { commands: [] } })
+        if (pathname.startsWith('/api/agent/scheduled-prompts/tabs/')) {
+          const tab = pathname.split('/').at(-1)!
+          if (route.request().method() === 'DELETE') { cancelled.push(tab); return route.fulfill({ json: { cancelled: scheduled[tab] ?? 0 } }) }
+          return route.fulfill({ json: { count: scheduled[tab] ?? 0 } })
+        }
         if (pathname.includes('/stop-tab/')) { stopped.push(pathname.split('/').at(-1)!); return route.fulfill({ json: {} }) }
         if (pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, skills: [], jobs: [], commands: [], runtimes: [] } })
         return route.fulfill({ contentType: 'text/html', body: `<html class="${dark ? 'dark' : ''}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}html,body,#root{height:100%;margin:0}</style></head><body><div id="root"></div><script src="/app.js"></script></body></html>` })
@@ -93,7 +100,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await page.getByRole('tab').count(), 0, 'without an installed runtime, closing the last tab leaves the runtime picker')
       assert.equal(await page.evaluate('window.editorCloses'), 0)
       stopped.length = 0
-      await page.waitForLoadState('networkidle') // let the tab ledger save settle before resetting the fixture
+      cancelled.length = 0
+      // Let the tab ledger record the empty state before resetting the fixture; polling requests keep the network busy.
+      for (const deadline = Date.now() + 5000; (ledger as { tabs?: unknown[] } | null)?.tabs?.length !== 0;) {
+        assert.ok(Date.now() < deadline, 'the closed tabs were never saved')
+        await page.waitForTimeout(50)
+      }
       ledger = null
       await page.reload()
       await page.waitForFunction('!!window.sockets?.first')
@@ -128,7 +140,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.deepEqual(await page.evaluate("window.messages.filter(m=>m.type==='close_session').map(m=>m.tab)"), ['first'])
       assert.equal(await second.count(), 1)
       assert.equal(await page.locator('[data-agent-tab-bar]').evaluateAll(bars => bars.some(bar => bar === bar.ownerDocument.activeElement)), true)
+      scheduled.second = 2
       await page.keyboard.press('Alt+w')
+      await dialog.waitFor()
+      assert.match(await dialog.innerText(), /second 탭에 예약 메시지 2개가 남아 있습니다[\s\S]*예약 메시지 2개가 취소됩니다/)
+      assert.deepEqual(cancelled, ['first'])
+      await dialog.getByRole('button', { name: '닫기', exact: true }).click()
       await second.waitFor({ state: 'detached' })
       assert.equal(await page.locator('[data-agent-tab-bar]').evaluateAll(bars => bars.some(bar => bar === bar.ownerDocument.activeElement)), true)
       await page.keyboard.press('Alt+w')
@@ -136,6 +153,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await dialog.count(), 0)
       assert.deepEqual(await page.evaluate("window.messages.filter(m=>m.type==='close_session').map(m=>m.tab)"), ['first', 'second'])
       assert.deepEqual(stopped, ['first', 'second'])
+      assert.deepEqual(cancelled, ['first', 'second'])
       assert.deepEqual(errors, [])
       await page.close()
     }
