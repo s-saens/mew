@@ -53,6 +53,7 @@ import { TableTooltip } from './editor/TableTooltip'
 import { TableCopyMenu } from './editor/TableCopyMenu'
 import { LinkTooltip } from './editor/LinkTooltip'
 import { MentionTooltip, type MentionResult } from './editor/MentionTooltip'
+import { inlineAgentTrigger, isInlineAgentSpace, type OpenInlineAgent } from './editor/inlineAgent'
 import { SlashMenu, type SlashCommand } from './editor/SlashMenu'
 import { ListConversion } from './editor/listConversion'
 import { IndentableListItem, liftFirstListItemTransaction, sinkFirstListItemTransaction } from './editor/listIndent'
@@ -283,6 +284,7 @@ export const Editor = forwardRef<
     /** 파일 댓글 스레드 — 본문 위 장식(하이라이트)으로만 그린다. 저장·해석은 호스트 몫 */
     commentThreads?: CommentThreadInput[]
     onCommentClick?: (id: string, x: number, y: number) => void
+    onInlineAgent?: OpenInlineAgent
     onAnnotationOpen?: (num: number, x: number, y: number) => void
     /** 주면 모바일 보조키에 댓글 아이콘이 뜬다 — 폰에는 Alt+Shift+C가 없다. 호스트가 앵커를 만든다 */
     onStartComment?: () => void
@@ -290,7 +292,7 @@ export const Editor = forwardRef<
     showMobileKeyBar?: boolean
   }
 >(function Editor(
-  { value, onChange, api, readOnly, editPending, allowVoiceRecording = true, path = '', fileLinkContext, tree = [], onOpenLink, onCreateChildPage, prepareMedia, renderDrawingEditor, onSelectionChars, collab, collaborationPending, commentThreads, onCommentClick, onAnnotationOpen, onStartComment, showMobileKeyBar = true },
+  { value, onChange, api, readOnly, editPending, allowVoiceRecording = true, path = '', fileLinkContext, tree = [], onOpenLink, onCreateChildPage, prepareMedia, renderDrawingEditor, onSelectionChars, collab, collaborationPending, commentThreads, onCommentClick, onInlineAgent, onAnnotationOpen, onStartComment, showMobileKeyBar = true },
   ref,
 ) {
   useUiLocale()
@@ -464,6 +466,8 @@ export const Editor = forwardRef<
   // 댓글 스레드·클릭 콜백 — 확장 옵션은 에디터 생성 시 한 번 잡히므로 ref 게터로 최신 값을 본다
   const commentThreadsRef = useRef<CommentThreadInput[]>(commentThreads ?? [])
   const onCommentClickRef = useRef(onCommentClick)
+  const inlineAgentRef = useRef(onInlineAgent)
+  inlineAgentRef.current = onInlineAgent
   const onAnnotationOpenRef = useRef(onAnnotationOpen)
   onAnnotationOpenRef.current = onAnnotationOpen
   // 보조키바 Ctrl/Shift 토글 — beforeinput 리스너가 매 렌더 재등록 없이 최신 값을 읽도록 ref로도 둔다
@@ -1046,6 +1050,28 @@ export const Editor = forwardRef<
         return true
       },
       handleDOMEvents: {
+        beforeinput(view, event) {
+          const open = inlineAgentRef.current
+          if (!open || !view.editable || readOnlyRef.current || keyBarCtrlRef.current || !isInlineAgentSpace(event)) return false
+          const { selection, doc, tr } = view.state
+          const { $from, from, empty } = selection
+          if (!empty || !$from.parent.isTextblock) return false
+          const prefix = $from.parent.textBetween(0, $from.parentOffset, '\n', '\ufffc')
+          const length = inlineAgentTrigger(prefix.slice(prefix.lastIndexOf('\n') + 1))
+          if (!length) return false
+          event.preventDefault()
+          const pos = from - length
+          view.dispatch(tr.delete(pos, from))
+          setSlash(null)
+          const snapshot = view.state.doc
+          open({
+            before: doc.textBetween(Math.max(0, pos - 120), pos, '\n'),
+            after: doc.textBetween(from, Math.min(doc.content.size, from + 120), '\n'),
+            coords: () => !view.isDestroyed && view.state.doc === snapshot ? view.coordsAtPos(pos) : null,
+            focus: () => view.focus(),
+          })
+          return true
+        },
         // 표 우클릭 → 셀 기준 행·열 추가·삭제와 복사 메뉴. readOnly에서도 복사는 된다
         contextmenu: (view, event) => {
           const e = event as MouseEvent

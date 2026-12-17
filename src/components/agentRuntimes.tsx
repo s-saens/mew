@@ -1,3 +1,4 @@
+import { ACP_RUNTIMES } from '../utils/agent-runtime-options'
 import { uiText } from '@mew/ui/i18n-core'
 /**
  * 창에서 고를 수 있는 에이전트 런타임 — 서버의 RUNTIMES(server/agentRuntimes.ts)와 id가 같아야 한다.
@@ -18,21 +19,25 @@ import {
 } from './agentRuntimeIcons'
 import { Terminal } from 'iconoir-react'
 
+const glyphs = {
+  claude: ClaudeCodeGlyph,
+  antigravity: AntigravityGlyph,
+  codex: CodexGlyph,
+  hermes: HermesAgentGlyph,
+  kimi: KimiGlyph,
+  openclaw: OpenClawGlyph,
+  opencode: OpenCodeGlyph,
+  cursor: CursorGlyph,
+  prime: PrimeAgentGlyph,
+}
+
 export const RUNTIMES = [
   { id: 'shell', get label() { return uiText('시스템 셸') }, surface: 'terminal' as const, Glyph: Terminal },
   { id: 'zellij', label: 'Zellij', surface: 'terminal' as const, Glyph: Terminal },
   { id: 'screen', label: 'GNU Screen', surface: 'terminal' as const, Glyph: Terminal },
   { id: 'hc', label: 'herdr-core (hc)', surface: 'terminal' as const, Glyph: Terminal },
   { id: 'tmux', get label() { return uiText("tmux 터미널") }, surface: 'terminal' as const, Glyph: Terminal },
-  { id: 'claude', label: 'Claude Agent', surface: 'acp' as const, Glyph: ClaudeCodeGlyph },
-  { id: 'antigravity', label: 'Antigravity', surface: 'acp' as const, Glyph: AntigravityGlyph },
-  { id: 'codex', label: 'Codex', surface: 'acp' as const, Glyph: CodexGlyph },
-  { id: 'hermes', label: 'Hermes', surface: 'acp' as const, Glyph: HermesAgentGlyph },
-  { id: 'kimi', label: 'Kimi Code', surface: 'acp' as const, Glyph: KimiGlyph },
-  { id: 'openclaw', label: 'OpenClaw', surface: 'acp' as const, Glyph: OpenClawGlyph },
-  { id: 'opencode', label: 'OpenCode', surface: 'acp' as const, Glyph: OpenCodeGlyph },
-  { id: 'cursor', label: 'Cursor CLI', surface: 'acp' as const, Glyph: CursorGlyph },
-  { id: 'prime', label: 'Prime Agent', surface: 'acp' as const, Glyph: PrimeAgentGlyph },
+  ...ACP_RUNTIMES.map(({ id, label }) => ({ id: String(id), label, surface: 'acp' as const, Glyph: glyphs[id] })),
 ]
 
 /** 표시 순서와 무관한 기존 탭의 안전한 기본 런타임. */

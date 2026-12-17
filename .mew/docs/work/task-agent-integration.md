@@ -1,8 +1,8 @@
 ---
 title: "Task editor agent integration"
-description: "Records the task editor brain action and its 2026-11-02 change from automatic submission to runtime selection and editable prompt drafts, and the November 5 extension to all file views with titled reference-only drafts. Includes regression checks and runtime application limits."
+description: "Records the task editor brain action and its 2026-11-02 change from automatic submission to runtime selection and editable prompt drafts, and the November 5 extension to all file views with titled reference-only drafts. Covers explicit inline editor requests, regression checks and runtime application limits."
 created: "2026-11-01"
-updated: "2026-11-05"
+updated: "2026-12-17"
 ---
 
 Implemented the task editor's rightmost **Run task** brain icon so a task can move directly from its document to an agent conversation. Current behavior belongs to the [file AI action contract](../features/terminals-agents-automation/agent-sets-and-tab-creation.md#scope), [task feature contract](../features/projects-files-search/task-panel-list-calendar-and-gantt.md#requirements) and [agent tab contract](../features/terminals-agents-automation/agent-sets-and-tab-creation.md#requirements); everyday use is in the [project guide](../../../docs/guides/projects.md).
@@ -53,3 +53,9 @@ Local verification:
 - Inspected the 390px light-theme screenshot of the download fallback and shared Agent button. Toolbar browser checks also cover 1100px, all four translated labels, Hotview/Plain, code, media/PDF, Documents/external scopes, and read-only/loading/pending/error behavior. The toolbar fixture stubs PDF and sheet bodies; it does not verify their renderers. The opening fixture uses intercepted routes and checks existing HTML sandbox behavior without starting a listening server.
 
 The required build updated local `dist/` assets. No deployment, launcher, or server lifecycle operations were performed. Browser and file APIs use isolated fixtures; real agent providers and physical mobile devices remain unverified.
+
+## Inline editor requests (2026-12-17)
+
+The [inline prompt](../features/document-code-media-editing/code-text-editing-and-document-search.md#inline-agent-prompts) lets users start an agent task at the cursor without leaving the editor to compose a message. It reuses [agent tab creation](../features/terminals-agents-automation/agent-sets-and-tab-creation.md#scope), runtime choices, quota checks and the startup queue. The toolbar action still prepares an editable draft. A regression test caught a race where an earlier save response could prevent a newly requested tab from opening. Tab synchronization now preserves the pending local selection.
+
+The local TypeScript check and 39 focused tests passed. The browser tests covered CodeMirror and Hotview, popup placement, runtime changes, remaining quota, model and effort selection, explicit submission, startup queuing and draft isolation. Oxlint completed with warnings. Tests used intercepted requests and a simulated agent connection. No real provider, physical device, project build, deployment or running server was involved.

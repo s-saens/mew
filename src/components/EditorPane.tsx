@@ -1,5 +1,8 @@
+import type { InlineAgentAnchor, OpenInlineAgent } from '@mew/editor/inline-agent'
+import type { InlineAgentRequest } from '../utils/file-agent'
 import { useWorkspaceApi } from '../api/workspace-api-context'
 import { watchChildPageTitle } from '../utils/document-title-preview'
+import InlineAgent from './InlineAgent'
 import { PanelCloseButton } from './panel-close-button'
 import { LoadingIndicator, observeEditorViewport, useToast } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
@@ -7,7 +10,7 @@ import { useUiLocale } from '@mew/ui/i18n'
 import { useShortcutBindings } from '@mew/shortcuts'
 import { ArrowLeft, ArrowRight, Brain, Database, OpenNewWindow, Quote } from 'iconoir-react'
 import { useDock, DockGrip, DockInlineBody } from './DockWorkspace'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { type CommentThread, type Role, type TreeNode } from '../api/client'
 import type { CommentAnchor, EditorContextTarget, EditorDbApi, EditorHandle, EditorOpenLink, EditorOpenLinkOptions, EditorViewAnchor } from '@mew/editor'
 import { AnnotationPopover } from '@mew/editor/annotation-popover'
@@ -166,7 +169,7 @@ export interface EditorPaneProps {
   onNavigateTab?: (direction: -1 | 1) => void
   onCreateChildPage?: (path: string, name: string, onCreated: (result: DocumentPageMutation) => void) => Promise<void>
   onOpenHistory: () => void
-  onAskAgent?: (path: string, content: string) => Promise<void>
+  onAskAgent?: (path: string, content: string, inline?: InlineAgentRequest) => Promise<void>
   onOpenDatabase?: () => void
   onSetTocOpen: (open: boolean) => void
   onOpenSidebar: () => void
@@ -347,6 +350,15 @@ export function EditorPane({
   const permanentlyReadOnly = isGuest || !activeTab || isArchivedPath(activeTab.path, project) || (!loading && !revalidating && !activeTab.editable)
   const editPending = !permanentlyReadOnly && (loading || revalidating || collaborationPending)
   const hotviewReadOnly = permanentlyReadOnly || editPending
+  const [inlineAnchor, setInlineAnchor] = useState<InlineAgentAnchor | null>(null)
+  const closeInlineAgent = useCallback(() => setInlineAnchor(null), [])
+  const inlineEnabled = !!onAskAgent && !hotviewReadOnly && !activeTab?.anchorPreview && !fileLoadFailed
+  const openInlineAgent: OpenInlineAgent | undefined = inlineEnabled ? anchor => {
+    setInlineAnchor(anchor.line ? anchor : { ...anchor, line: editorRef.current?.getSelectedLineRange()?.start })
+  } : undefined
+  useLayoutEffect(() => {
+    setInlineAnchor(null)
+  }, [workspace?.path, project, selectedTab?.id, activePath, activeTab?.viewMode, authEmail, inlineEnabled])
 
   // 하단 상태줄 — 파일 종류를 가리지 않아야 하므로 뷰어(Editor)가 아니라 칸이 그린다.
   const [selChars, setSelChars] = useState(0)
@@ -1095,6 +1107,7 @@ export function EditorPane({
                   <SvgPreview content={activeTab.content} />
                 ) : activeTab.viewMode === 'plain' ? (
                   <DeferredCodePane
+                    onInlineAgent={openInlineAgent}
                     ref={codePaneRef}
                     showMobileKeyBar
                     path={activeTab.path}
@@ -1115,6 +1128,7 @@ export function EditorPane({
                     onOpenPlain={() => changeViewMode('plain')}
                   >
                     <DeferredHotviewEditor
+                      onInlineAgent={openInlineAgent}
                       key={activeTab.documentId ?? pane.activePath}
                       ref={editorRef}
                       value={activeTab.content}
@@ -1181,6 +1195,11 @@ export function EditorPane({
                 onClose={() => onSetTocOpen(false)}
               />
             )}
+            {inlineEnabled && inlineAnchor && onAskAgent && selectedTab && activeTab && <InlineAgent
+              anchor={inlineAnchor} filename={activeTab.path.split('/').at(-1)!} account={authEmail ?? 'local'}
+              onClose={closeInlineAgent}
+              onSend={(text, choice) => onAskAgent(selectedTab.path, activeTab.content, { text, choice, anchor: inlineAnchor })}
+            />}
             {editorMenu && <EditorContextMenu {...editorMenu} selectionRoot={editorMenu.touchSelection ? editorMenuRoot : undefined} canAnnotate={isMd && !annotationReadOnly} canComment={canWriteComment}
               onClose={() => setEditorMenu(null)} onAction={action => runEditorAction(editorMenu, action)} />}
             {/* 댓글 작성·스레드 보기 — 하이라이트나 커서 자리에 붙는 카드 하나. 둘이 동시에 뜨지 않는다 */}

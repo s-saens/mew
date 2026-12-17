@@ -1,3 +1,4 @@
+import { inlineAgentTrigger, isInlineAgentSpace, type OpenInlineAgent } from '@mew/editor/inline-agent'
 import { insertSourceAnnotation, updateSourceAnnotation, deleteSourceAnnotation, findSourceAnnotation, sourceAnnotationIdentity } from '@mew/editor/annotation-source'
 import { subscribeUiLocale } from '@mew/ui/i18n-core'
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
@@ -256,13 +257,14 @@ type CodePaneProps = {
   /** 파일 댓글 스레드 — 본문 위 장식(하이라이트)으로만 그린다. 저장·해석은 호스트 몫 */
   commentThreads?: CommentThreadInput[]
   onCommentClick?: (id: string, x: number, y: number) => void
+  onInlineAgent?: OpenInlineAgent
   onAnnotationOpen?: (num: number, x: number, y: number) => void
   onOpenDatabase?: (reference: DatabaseLink) => void
   /** 부분 preview는 문서 전체 줄 번호를 유지한다. 일반 문서는 0이다. */
   lineOffset?: number
 }
 
-const PreparedCodePane = forwardRef<CodePaneHandle, CodePaneProps & { language: CodeLanguage }>(function PreparedCodePane({ language, path, project, value, onChange, readOnly, serverLint = true, showMobileKeyBar = false, collab, commentThreads, onCommentClick, onAnnotationOpen, onOpenDatabase, lineOffset = 0 }, ref) {
+const PreparedCodePane = forwardRef<CodePaneHandle, CodePaneProps & { language: CodeLanguage }>(function PreparedCodePane({ language, path, project, value, onChange, readOnly, serverLint = true, showMobileKeyBar = false, collab, commentThreads, onCommentClick, onInlineAgent, onAnnotationOpen, onOpenDatabase, lineOffset = 0 }, ref) {
   const api = useWorkspaceApi()
   const containerRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
@@ -290,6 +292,8 @@ const PreparedCodePane = forwardRef<CodePaneHandle, CodePaneProps & { language: 
   const valueRef = useRef(value)
   const commentThreadsRef = useRef(commentThreads ?? [])
   const onCommentClickRef = useRef(onCommentClick)
+  const inlineAgentRef = useRef(onInlineAgent)
+  inlineAgentRef.current = onInlineAgent
   const onAnnotationOpenRef = useRef(onAnnotationOpen)
   onAnnotationOpenRef.current = onAnnotationOpen
   const onOpenDatabaseRef = useRef(onOpenDatabase)
@@ -356,6 +360,28 @@ const PreparedCodePane = forwardRef<CodePaneHandle, CodePaneProps & { language: 
         // hotview(tiptap)와 삽입 결과가 같도록 맞춘다.
         EditorView.domEventHandlers({
           beforeinput(event, view) {
+            const open = inlineAgentRef.current
+            const { selection, doc, readOnly } = view.state
+            if (open && !readOnly && !keyBarState.current.ctrl && isInlineAgentSpace(event)
+              && selection.ranges.length === 1 && selection.main.empty) {
+              const end = selection.main.from
+              const line = doc.lineAt(end)
+              const length = inlineAgentTrigger(doc.sliceString(line.from, end))
+              if (length) {
+                event.preventDefault()
+                const pos = end - length
+                view.dispatch({ changes: { from: pos, to: end }, selection: { anchor: pos }, userEvent: 'delete.backward' })
+                const snapshot = view.state.doc
+                open({
+                  line: line.number + lineOffset, column: pos - line.from + 1,
+                  before: doc.sliceString(Math.max(0, pos - 120), pos),
+                  after: doc.sliceString(end, Math.min(doc.length, end + 120)),
+                  coords: () => view.dom.isConnected && view.state.doc === snapshot ? view.coordsAtPos(pos) : null,
+                  focus: () => view.focus(),
+                })
+                return true
+              }
+            }
             if (!keyBarState.current.ctrl || !['insertText', 'insertCompositionText'].includes(event.inputType) || !event.data || event.data.length !== 1) return false
             const mac = /Mac|iPhone|iPad|iPod/.test(navigator.platform)
             event.preventDefault()

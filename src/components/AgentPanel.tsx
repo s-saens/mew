@@ -110,6 +110,7 @@ import {
   mergeAgentReplay,
   pruneAgentLocalCaches,
 } from '../utils/agentEventCache'
+import { preferredRuntime, RUNTIME_KEY } from '../utils/agent-runtime-options'
 import { DEFAULT_RUNTIME_ID, RUNTIMES, isTerminalRuntime, runtimeOf } from './agentRuntimes'
 import { TerminalPicker } from './TerminalPicker'
 import { type fetchAgentTabs, type WorkspaceClient, type AgentRuntimeStatus, type AgentAuthTerminalStatus, type AgentSessionClaim, type AgentCwdSuggestions, type ProjectInfo, type AgentScheduledPrompt, type SkillSummary } from '../api/client'
@@ -177,7 +178,6 @@ const MODE_LABEL: Record<string, string> = {
   get dont_ask() { return uiText("묻지 않음(허용)") },
 }
 
-const RUNTIME_KEY = 'mew:agent-runtime'
 const TABS_KEY = 'mew:agent-tabs'
 /** 마지막으로 보던 탭 — 창을 다시 열거나 브라우저를 껐다 켜도 그 대화로 돌아온다 */
 const ACTIVE_TAB_KEY = 'mew:agent-active-tab'
@@ -1503,20 +1503,6 @@ function RuntimePicker({ canViewSessions, onSelect }: { canViewSessions: boolean
   )
 }
 
-/** 새 탭이 바로 쓸 런타임 — 마지막으로 고른 것, 없으면 선택기 순서의 첫 설치본. */
-function preferredRuntime(statuses: AgentRuntimeStatus[]): string | null {
-  const installed = (id: string | null) => !!id && !isTerminalRuntime(id) && RUNTIMES.some(runtime => runtime.id === id)
-    && statuses.some(status => status.id === id && status.installed && !status.installing)
-  const last = scopedBrowserStorage().getItem(RUNTIME_KEY)
-  if (installed(last)) return last
-  let order: string[] = []
-  try {
-    const saved: unknown = JSON.parse(scopedBrowserStorage().getItem('mew:agent-runtime-order') ?? 'null')
-    if (Array.isArray(saved)) order = saved.filter((id): id is string => typeof id === 'string')
-  } catch { /* 순서를 못 읽어도 기본 순서를 쓴다 */ }
-  return [...order, 'codex', 'claude', 'kimi', ...RUNTIMES.map(runtime => runtime.id)].find(installed) ?? null
-}
-
 /** 입력칸의 런타임 아이콘 — 모델·노력도·권한처럼 위로 펼치는 드롭다운. 설치된 런타임만 고른다. */
 function ComposerRuntimeButton({ runtime, connectedRuntime, disabled, onSelect, onReturnToInput, onSubmit }: { runtime: string; connectedRuntime: string; disabled: boolean; onSelect: (runtime: string) => void; onReturnToInput?: () => void; onSubmit?: () => void }) {
   useUiLocale()
@@ -1571,6 +1557,12 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   const activeTabKey = agentTabStorageKey(ACTIVE_TAB_KEY, workspacePath)
   const [tabs, setTabs] = useState<AgentTab[]>(() => loadTabs(workspacePath))
   const pendingRequestedTab = useRef<RequestedAgentTab | null>(null)
+  const inlinePrompts = useRef(new Map<string, string>())
+  const takeInlinePrompt = useCallback((id: string) => {
+    const text = inlinePrompts.current.get(id)
+    inlinePrompts.current.delete(id)
+    return text
+  }, [])
   const handledRequestedTab = useRef<string | null>(null)
   const currentWorkspace = useRef(workspacePath)
   currentWorkspace.current = workspacePath
@@ -1719,18 +1711,20 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
         const remaining = new Set(state.tabs.map(tab => tab.id))
         pruneAgentLocalCaches(new Set([...latestClaims.map(claim => claim.tabId), ...remaining]))
         const activeChanged = previous.activeId !== state.activeId
+        const rendered = new Set(previous.tabs.map(tab => tab.id))
         setTabs(current => {
           // 아직 렌더되지 않은 로컬 추가/삭제는 sync가 모르므로, 저장 응답이 먼저 와도 덮지 않는다.
-          const rendered = new Set(previous.tabs.map(tab => tab.id)), live = new Set(current.map(tab => tab.id))
+          const live = new Set(current.map(tab => tab.id))
           const merged = state.tabs.filter(tab => live.has(tab.id) || !rendered.has(tab.id)).map(tab => {
             const existing = current.find(candidate => candidate.id === tab.id)
             return existing && JSON.stringify(existing) === JSON.stringify(tab) ? existing : tab
           })
           return [...merged, ...current.filter(tab => !rendered.has(tab.id) && !remaining.has(tab.id))]
         })
-        setActiveId(state.activeId)
+        // A save can finish between requesting a new tab and its first render.
+        setActiveId(current => !initial && current && !rendered.has(current) ? current : state.activeId)
         setOpened(current => {
-          const next = new Set(initial ? [] : [...current].filter(id => remaining.has(id)))
+          const next = new Set(initial ? [] : [...current].filter(id => remaining.has(id) || !rendered.has(id)))
           if (!docked && state.activeId) next.add(state.activeId)
           return next
         })
@@ -1774,6 +1768,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
 
   useEffect(() => {
     pendingRequestedTab.current = null
+    inlinePrompts.current.clear()
   }, [workspacePath, cacheAccount])
 
   // Requests without a runtime open the default runtime; drafts never enter the send queue.
@@ -1790,7 +1785,8 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
       return
     }
     pendingRequestedTab.current = null
-    const { initialDraft, ...tab } = requestedTab
+    const { initialDraft, inlinePrompt, ...tab } = requestedTab
+    if (inlinePrompt) inlinePrompts.current.set(tab.id, inlinePrompt)
     if (initialDraft) writeAgentInputDraft(tab.id, initialDraft, inputScope)
     setTabs(previous => previous.some(existing => existing.id === tab.id) ? previous : [...previous, tab])
     setActiveId(requestedTab.id)
@@ -1946,6 +1942,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   }
 
   const finishCloseTab = (id: string) => {
+    inlinePrompts.current.delete(id)
     const closing = tabs.find((tab) => tab.id === id)
     if (!closing) return
     closingFocusGroup.current = dock?.groupFor(isTerminalRuntime(closing.runtime) ? 'terminal' : 'agent', id) ?? ''
@@ -2058,9 +2055,8 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   const noAgentTabs = tabsSynced && allowAgent && agentOpen && !tabs.some(tab => !isTerminalRuntime(tab.runtime))
   const autoOpenPending = noAgentTabs && !pickerRequested && !openRuntimeError
   useEffect(() => {
-    // A runtime-less request opens its own tab, possibly synchronously earlier in this commit,
-    // before `tabs` shows it and after the pending ref is already cleared.
-    const requested = requestedTab && !requestedTab.runtime && requestedTab.cwd === workspacePath
+    // A requested tab can already be opening before it appears in tabs.
+    const requested = requestedTab && requestedTab.cwd === workspacePath
     if (!autoOpenPending || openingRuntime || requested || pendingRequestedTab.current) return
     // 마지막 탭을 닫은 그룹이 남아 있으면 그 자리에서 새 대화를 연다.
     const closedGroup = closingFocusGroup.current
@@ -2253,6 +2249,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               tabId={tab.id}
               active={isActive}
               autoFocus={isActive && tab.id === autoFocusTabId}
+              takeInlinePrompt={takeInlinePrompt}
               initialPrompt={startupPrompt?.tabId === tab.id ? startupPrompt : undefined}
               visible={visible}
               runtime={tab.runtime!}
@@ -2454,6 +2451,7 @@ function AgentSessionView({
   active,
   autoFocus,
   initialPrompt,
+  takeInlinePrompt,
   runtime,
   cwd,
   preset,
@@ -2489,6 +2487,7 @@ function AgentSessionView({
   active: boolean
   autoFocus: boolean
   initialPrompt?: { text: string; displayText?: string }
+  takeInlinePrompt: (tabId: string) => string | undefined
   /** 다른 패널에 포커스가 있어도 현재 표시 중인 탭은 로딩을 재생한다. */
   visible: boolean
   runtime: string
@@ -2566,6 +2565,17 @@ function AgentSessionView({
   const [startupQueue] = useState(() => new AgentStartupQueue<StartupPrompt>())
   const [startupPrompts, setStartupPrompts] = useState(startupQueue.snapshot())
   const [startupReady, setStartupReady] = useState(false)
+  // Consume on mount, so restoring or reopening the tab can never replay an editor request.
+  useEffect(() => {
+    const text = takeInlinePrompt(tabId)
+    if (!text) return
+    startupQueue.enqueue({
+      type: 'prompt', text, displayText: text, images: [], imageRefs: [], attachments: [], skills: [],
+      settings: { runtime, modelId: preset?.modelId || undefined, thinkingId: preset?.thinkingId,
+        thinkingConfigId: preset?.thinkingConfigId, model: '—', thinking: '—', permission: '—' },
+    })
+    setStartupPrompts(startupQueue.snapshot())
+  }, [takeInlinePrompt, tabId, startupQueue, runtime, preset])
   const initialPromptSent = useRef(false)
   const startupClosingSocketRef = useRef<WebSocket | null>(null)
   const clearStartupPrompts = useCallback(() => {

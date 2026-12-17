@@ -4,11 +4,11 @@ parent: "mew-agents"
 title: "Agent Setup and Tab Creation"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-12"
+updated: "2026-12-17"
 status_hash: "3e9a3293848b77d07af2e0bbeb65a930bb54c18ce2da6a1b7543c145fb06a0b9"
 files: ["src/components/AgentPanel.tsx", "src/components/AgentChoiceFields.tsx", "shared/agent-choice.ts", "server/agentCwd.ts"]
 commits: []
-description: "Includes the picker and its toolbar after closing the last agent tab. First-run and menu agent setup, installation-wide task defaults, per-task runtime/model/effort choices, and project tabs. Covers the manual new-tab runtime picker, exact-model restoration, tab ordering, tab-bar focus indication, keyboard-aware input focus, shortcuts and swipes, AI Commit, and file AI actions that prepare titled reference-only drafts without submitting them."
+description: "Includes the picker and its toolbar after closing the last agent tab. First-run and menu agent setup, installation-wide task defaults, per-task runtime/model/effort choices, and project tabs. Covers the manual new-tab runtime picker, exact-model restoration, tab ordering, tab-bar focus indication, keyboard-aware input focus, shortcuts and swipes, AI Commit, file toolbar drafts and explicit inline prompts queued once for a new conversation."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -25,6 +25,8 @@ description: "Includes the picker and its toolbar after closing the last agent t
 - The editor's rightmost **Agent** brain button is available for every open file, regardless of extension or view: Markdown Hotview/Plain, code, PDF, media, sheets, extensionless files, and download-only unsupported-file tabs. Include Documents, other project scopes, and external file tabs. Agent access is required; guests have no action. Read-only files can prepare references. Disable the action during loading, permission revalidation, failed file reads, or preparation. Duplicate clicks are blocked and failures allow retry.
 - Save pending editable content before opening the conversation. [Task documents](../projects-files-search/task-panel-list-calendar-and-gantt.md#requirements) retain stable-ID resolution across title renames and completion moves. Project changes cancel preparation. Requests without a runtime open the [default runtime](#default-runtime) directly in the current root project and seed the existing input-draft storage before mounting the composer; the user can switch the runtime from the composer.
 - The draft contains exactly one [titled file reference](agent-input-mentions-skills-and-attachments.md#titled-file-references), with no predefined instructions. Use the current Markdown frontmatter title, falling back to its filename without `.md`; other formats use the complete filename. Use the same title for the conversation and preserve it during automatic labeling. The user adds any instructions and sends explicitly. Consume each request once and keep `initialDraft` outside persisted `AgentTab` state; connection readiness, rerenders, and restoration never send it. Project/account switching discards a request whose tab has not been created yet. External requests that already specify a runtime, including Mewcat work drafts, retain their direct-tab behavior. See the [implementation record](../../work/task-agent-integration.md).
+
+- The [inline editor prompt](../document-code-media-editing/code-text-editing-and-document-search.md#inline-agent-prompts) sends only on explicit submission. After saving pending edits, Mew opens a new tab for the selected installed ACP runtime with its model and effort preset. The startup queue carries the request, file path and cursor location through connection and authentication. The prompt stays outside the tab ledger. Restoring a tab cannot resend it. A preceding tab save that finishes before the new tab renders must preserve its open and active state. Permissions and responses use the regular agent conversation.
 
 - Provide per-project tab and tab name management. After first-owner creation, show agent setup before remote-access setup; owners can reopen it from **Menu → Agent setup**. The popup lists ACP runtime installation status, supported installation and runtime settings, and task defaults.
 - Owners can assign an installation-wide runtime, model, and effort default for the Mew assistant, AI Commit, scheduled tasks, and Create with AI. An unassigned task retains its existing selection flow, and individual tasks can choose differently. Agent-authorized users can read the defaults; only owners can change them.

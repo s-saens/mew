@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./server": "./src/serverExtensions.ts",
+    "./inline-agent": "./src/editor/inlineAgent.ts",
     "./context-target": "./src/editor/contextTarget.ts",
     "./fuzzy": "./src/utils/fuzzy.ts",
     "./frontmatter": "./src/utils/frontmatter.ts",

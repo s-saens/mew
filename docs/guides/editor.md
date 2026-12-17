@@ -1,6 +1,6 @@
 ---
 title: "Document Editing and Storage Formats"
-description: "Explains document and file editing, portable attachment paths and Git behavior, previews, mobile navigation and editor actions, workspace controls, and fullscreen."
+description: "Explains document and file editing, inline agent requests, portable attachment paths and Git behavior, previews, mobile navigation and editor actions, workspace controls, and fullscreen."
 updated: "2026-12-17"
 상위파일:
   - "MOC.md"
@@ -54,6 +54,12 @@ For Mewlink, the installed launcher must delegate microphone access. The host he
 Click the rightmost **Agent** brain button above an open file, then choose a runtime. The new conversation contains only a file tag showing the document title; add your instructions and send when ready. Markdown uses its document title, or the filename when no title is set. Other formats use the filename, including its extension.
 
 The button works in Hotview and Plain, code, PDFs, images, media, sheets, and other file views. Read-only files are supported, and agent access is required. Mew saves pending editable content before opening the picker. Opening the picker or choosing a runtime does not send a message. [Runtime setup](terminal-agents.md) · [File AI behavior](../../.mew/docs/features/terminals-agents-automation/agent-sets-and-tab-creation.md#scope).
+
+### Ask at the cursor
+
+1. In editable code, Plain or Hotview, type `/ai` at the start of a line or after whitespace, then press Space. At the start of a line, including after indentation, you can also type `"` and press Space.
+2. Type a request in the floating input. Choose an installed agent and optionally select a model and reasoning effort. For supported runtimes, click the quota indicator to see remaining limits. [Runtime settings](../configuration/agent-runtimes.md) explain which providers report usage.
+3. Press Enter to send or Shift+Enter to add a line. Press Esc to cancel. Mew saves your edits and sends the request with the file path and cursor position to a new agent conversation. In Hotview it also includes nearby text. Review permissions and results in the agent tab.
 
 ## Links and Attachments
 

@@ -4,11 +4,11 @@ parent: "mew-editor"
 title: "Code and text editing and in-document search"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-27"
+updated: "2026-12-17"
 status_hash: "4d8fe6026b3341576de674bb4b2ae85cd1124f3eb3638b2e33e15d8697ed1fc1"
-files: ["src/components/EditorPane.tsx", "src/hooks/useTabs.ts", "src/components/CodePane.tsx", "src/utils/codeSearch.ts", "src/utils/code-search-panel.ts", "src/utils/code-pinch-zoom.ts", "packages/editor/src/editor/EditorSearchBar.tsx"]
+files: ["src/components/InlineAgent.tsx", "packages/editor/src/editor/inlineAgent.ts", "src/components/EditorPane.tsx", "src/hooks/useTabs.ts", "src/components/CodePane.tsx", "src/utils/codeSearch.ts", "src/utils/code-search-panel.ts", "src/utils/code-pinch-zoom.ts", "packages/editor/src/editor/EditorSearchBar.tsx"]
 commits: []
-description: "Plain/code editing, syntax and diagnostics, Find/Replace, and document search controls. Covers mobile keyboard activation, editor-local font zoom, floating auxiliary keys, and tab gestures that preserve horizontal scrolling."
+description: "Plain/code editing, syntax and diagnostics, Find/Replace, and document search controls. Covers inline agent prompts in CodeMirror and Hotview, mobile keyboard activation, editor-local font zoom, floating auxiliary keys, and tab gestures that preserve horizontal scrolling."
 상위파일:
   - "MOC.md"
   - "_document-code-media-editing.md"
@@ -38,6 +38,14 @@ description: "Plain/code editing, syntax and diagnostics, Find/Replace, and docu
 ### Detailed contracts
 
 - [Editing guide](../../../../docs/guides/editor.md)
+
+### Inline agent prompts
+
+In editable code, Plain and Hotview, users with agent access can type `/ai` at a word boundary after whitespace or at the start of a line, then press Space. A lone `"` at the start of a line or after indentation works the same way. Closing quotes, composition events, multiple cursors and nonempty selections keep their normal behavior. The editor consumes the shortcut and keeps the indentation.
+
+The floating input follows the cursor above or below the line, stays within the visual viewport and scrolls internally when space is limited. It uses the agent runtime, model and effort controls and the [quota battery](../terminals-agents-automation/linked-accounts-subscriptions-and-usage.md). Shift+Enter adds a line. Esc dismisses the top overlay and closing the prompt returns focus to the editor. Switching files or views discards the prompt.
+
+Enter or the send button starts the [inline agent request](../terminals-agents-automation/agent-sets-and-tab-creation.md#scope). CodeMirror supplies the line and column. Hotview supplies the source line when available and up to 120 characters of rendered text on each side to locate the insertion point. If the document changes, the previous cursor snapshot cannot submit a request.
 
 ### In-document search for code and plain text
 

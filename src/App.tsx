@@ -59,7 +59,7 @@ import { FileTree, type TreePersistenceState } from './components/FileTree'
 import { CommandButtonMenu } from './components/CommandButtonMenu'
 import type { SearchMatch } from './api/client'
 import type { RequestedAgentTab } from './utils/agentTabs'
-import { fileAgentDraft, fileAgentTitle } from './utils/file-agent'
+import { fileAgentDraft, fileAgentTitle, inlineAgentPrompt, type InlineAgentRequest } from './utils/file-agent'
 import { DockWorkspace, DockPanel, type DockHandle } from './components/DockWorkspace'
 import type { DockState } from './utils/dock-layout'
 import { getBinding, matchesShortcut } from '@mew/shortcuts'
@@ -96,7 +96,7 @@ import { useI18n } from './i18n'
 import { normalizeFontPreferences } from './utils/fontPreferences'
 import { useAccountEditorTabs } from './hooks/use-account-editor-tabs'
 import { IconPackProvider } from './components/icon-pack-context'
-import { externalTabPath, isExternalTabPath } from './utils/externalFiles'
+import { externalAbsolutePath, externalTabPath, isExternalTabPath } from './utils/externalFiles'
 import { loadSidebarState, saveSidebarState } from './utils/sidebarState'
 import { gitDiffTabPath, gitDiffTarget } from './utils/git-diff-tabs'
 import { DEFAULT_GIT_WORKBENCH_VIEW, gitWorkbenchScreenKey, type GitWorkbenchView } from './utils/git-workbench-navigation'
@@ -1774,7 +1774,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   // 사이드바 여는 버튼은 사이드바가 서는 자리와 붙은 맨 앞 칸(왼쪽·위)이 맡는다
   const sidebarPaneId = paneIds(layout)[0]
 
-  const askFileAgent = async (path: string, content: string) => {
+  const askFileAgent = async (path: string, content: string, inline?: InlineAgentRequest) => {
     if (!caps.agent) return
     const root = rootProjectPath
     const file = editorFile(path, project)
@@ -1784,9 +1784,14 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     const release = await prepareDocumentPageMutation(file.project, isExternalTabPath(file.path) ? file.path : false)
     release()
     if (!isCurrent()) return
+    if (inline && !inline.anchor.coords()) return
+    const base = file.project === 'docs' ? workspaceInfoRef.current?.docsPath ?? root
+      : file.project === '.workspace' ? root : `${root}/${file.project}`
+    const target = isExternalTabPath(file.path) ? externalAbsolutePath(file.path) : `${base}/${file.path}`
     setRequestedAgentTab({
-      id: `file-${uuid()}`, label: title, renamed: true,
-      cwd: root, initialDraft: fileAgentDraft(file, title),
+      id: `file-${uuid()}`, label: title, renamed: true, cwd: root,
+      ...(inline ? { runtime: inline.choice.runtime, preset: inline.choice, inlinePrompt: inlineAgentPrompt(target, inline) }
+        : { initialDraft: fileAgentDraft(file, title) }),
     })
     openWorkspacePanel('agent')
   }
