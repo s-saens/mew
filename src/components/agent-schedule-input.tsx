@@ -4,7 +4,8 @@ import { HoverTipLayer } from '@mew/ui'
 import { useUiLocale } from '@mew/ui/i18n'
 import { uiText } from '@mew/ui/i18n-core'
 
-export function AgentScheduleInput({ onClose, onConfirm, disabled, initialAt }: {
+export function AgentScheduleInput({ id, onClose, onConfirm, disabled, initialAt }: {
+  id: string
   onClose: () => void
   onConfirm: (at: string) => Promise<void>
   disabled: boolean
@@ -62,7 +63,11 @@ export function AgentScheduleInput({ onClose, onConfirm, disabled, initialAt }: 
   const inputClass = 'h-6 w-8 rounded border border-edge bg-surface px-0.5 text-center text-xs tabular-nums text-ink outline-none disabled:opacity-50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none'
   const buttonClass = 'flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40'
   return (
-    <form ref={form} data-composer-schedule-form aria-label={uiText('예약 전송')} onSubmit={submit}
+    <form ref={form} id={id} data-composer-schedule-form aria-label={uiText('예약 전송')} onSubmit={submit}
+      onReset={event => {
+        event.preventDefault()
+        if (!submitting.current) onClose()
+      }}
       onKeyDown={event => {
         if (event.nativeEvent.isComposing) return
         if (event.key === 'Escape') {
@@ -71,7 +76,7 @@ export function AgentScheduleInput({ onClose, onConfirm, disabled, initialAt }: 
           if (!submitting.current) onClose()
         }
       }}
-      className="relative flex min-h-8 shrink-0 items-center gap-1 rounded-lg border border-edge bg-surface-raised px-1 text-xs text-ink-secondary"
+      className="absolute right-0 bottom-full flex min-h-8 w-max items-center gap-1 rounded-lg border border-edge bg-surface-raised px-1 text-xs text-ink-secondary"
       aria-busy={saving}>
       {prefix.trim() && <span>{prefix.trim()}</span>}
       <label className="flex items-center gap-0.5">
@@ -92,7 +97,7 @@ export function AgentScheduleInput({ onClose, onConfirm, disabled, initialAt }: 
           disabled={saving || disabled || !valid} className={buttonClass}>
           <Check width={16} height={16} aria-hidden="true" />
         </button>
-        <button type="button" onClick={onClose} aria-label={uiText('예약 전송 닫기')} data-tip={uiText('닫기')}
+        <button type="reset" aria-label={uiText('예약 전송 닫기')} data-tip={uiText('닫기')}
           disabled={saving} className={buttonClass}>
           <Xmark width={16} height={16} aria-hidden="true" />
         </button>

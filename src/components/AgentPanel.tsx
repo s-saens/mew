@@ -3795,6 +3795,8 @@ function AgentSessionView({
   const { scheduled, refresh: refreshScheduled, upsert: upsertScheduled, remove: removeScheduled } = useScheduledPrompts(cacheAccount, runtime, tabId, cwd, connected)
   const [editingScheduled, setEditingScheduled] = useState<{ id: string; text: string; original: string } | null>(null)
   const [rescheduling, setRescheduling] = useState<AgentScheduledPrompt | null>(null)
+  const scheduleFormId = useId()
+  const showScheduleForm = scheduleOpen && !!(rescheduling || meta?.sessionId)
   // Scheduled messages that hold a queue slot render in the queue; the list below shows the rest.
   const scheduledSlotIds = (queueMeta?.queuedScheduled ?? []).flatMap(slot => slot ? [slot.id] : [])
   const visibleScheduled = scheduled.filter(job => !scheduledSlotIds.includes(job.id) || editingScheduled?.id === job.id)
@@ -5083,10 +5085,29 @@ function AgentSessionView({
             }} />
             </div>
             <div data-composer-send-col className="pointer-events-auto flex shrink-0 items-end gap-1">
-            {/* 예약 입력은 시계 자리의 폭을 늘리지 않고 왼쪽으로 펼친다. */}
-            {(rescheduling || !editingQueued) && <div data-composer-schedule-slot className="flex w-8 shrink-0 justify-end">{scheduleOpen && (rescheduling || meta?.sessionId) ? (
-              <AgentScheduleInput
+            {(rescheduling || !editingQueued) && <div data-composer-schedule-slot className="relative flex w-8 shrink-0 justify-end">
+              <HoverTipLayer className="flex items-stretch">
+                <div data-composer-tip-wrap data-tip={showScheduleForm ? undefined : uiText('예약 메시지')} className="flex min-h-8 items-center">
+                  <button
+                    type="button"
+                    form={scheduleFormId}
+                    data-composer-schedule
+                    aria-expanded={showScheduleForm}
+                    onClick={event => {
+                      if (showScheduleForm) event.currentTarget.form?.reset()
+                      else setScheduleOpen(true)
+                    }}
+                    disabled={!showScheduleForm && (composerCliMode || composerAttaching || !meta?.sessionId)}
+                    className="flex h-6 w-8 items-center justify-center rounded text-ink-secondary hover:bg-surface-raised disabled:opacity-40"
+                    aria-label={uiText("예약 메시지")}
+                  >
+                    <ClockGlyph />
+                  </button>
+                </div>
+              </HoverTipLayer>
+              {showScheduleForm && <AgentScheduleInput
                 key={rescheduling?.id ?? 'new'}
+                id={scheduleFormId}
                 onClose={() => { setScheduleOpen(false); setRescheduling(null); focusComposerInput() }}
                 initialAt={rescheduling?.at}
                 onConfirm={async (at) => {
@@ -5094,23 +5115,8 @@ function AgentSessionView({
                   else await schedule(at)
                 }}
                 disabled={rescheduling ? false : composerCliMode || composerAttaching || !draft.trim()}
-              />
-            ) : (
-            <HoverTipLayer className="flex items-stretch">
-            <div data-composer-tip-wrap data-tip={uiText('예약 메시지')} className="flex min-h-8 items-center">
-            <button
-              type="button"
-              data-composer-schedule
-              onClick={() => { setRescheduling(null); setScheduleOpen(true) }}
-              disabled={composerCliMode || composerAttaching || !meta?.sessionId}
-              className="flex h-6 w-8 items-center justify-center rounded text-ink-secondary hover:bg-surface-raised disabled:opacity-40"
-              aria-label={uiText("예약 메시지")}
-            >
-              <ClockGlyph />
-            </button>
-            </div>
-            </HoverTipLayer>
-            )}</div>}
+              />}
+            </div>}
             <HoverTipLayer className="flex items-stretch">
             <div data-composer-tip-wrap data-tip={editingQueued ? uiText("저장") : composerCliMode ? uiText("명령 실행 (Ctrl+Enter)") : uiText("전송 (Ctrl+Enter)")} className="flex min-h-8 items-center">
             <button

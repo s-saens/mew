@@ -121,7 +121,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       assert.ok(initialBounds)
       await page.getByRole('button', { name: '예약 메시지', exact: true }).click()
       const scheduleForm = page.getByRole('form', { name: '예약 전송', exact: true })
-      assert.equal(await page.getByRole('button', { name: '예약 메시지', exact: true }).count(), 0)
+      assert.ok(await page.getByRole('button', { name: '예약 메시지', exact: true }).isVisible())
       assert.ok(await scheduleForm.evaluate(element => !!element.closest('[data-agent-composer-actions]')))
       assert.deepEqual(await settings.boundingBox(), initialBounds, 'Schedule must leave the settings row in place')
       await scheduleForm.getByRole('spinbutton', { name: '시간', exact: true }).fill('0')

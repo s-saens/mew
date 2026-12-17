@@ -310,7 +310,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       // Expanding Schedule stays inside the editor, including in narrow panels.
       for (const panelWidth of [null, '280px']) {
         if (panelWidth) await composer.evaluate((el, width) => { el.style.width = width! }, panelWidth)
-        await composer.getByRole('button', { name: '예약 메시지', exact: true }).click()
+        const clock = composer.getByRole('button', { name: '예약 메시지', exact: true })
+        const clockBounds = await clock.boundingBox()
+        assert.ok(clockBounds)
+        await clock.click()
         const schedule = composer.getByRole('form', { name: '예약 전송', exact: true })
         await schedule.getByRole('spinbutton', { name: '시간', exact: true }).waitFor()
         await page.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
@@ -321,9 +324,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
           assert.ok(bounds && bounds.x >= inputBounds.x && bounds.x + bounds.width <= inputBounds.x + inputBounds.width
             && bounds.y >= inputBounds.y && bounds.y + bounds.height <= inputBounds.y + inputBounds.height, 'expanded fields and actions remain inside the input')
         }
-        assert.equal(await composer.locator('[data-agent-composer-actions]').getByRole('button', { name: '예약 메시지', exact: true }).count(), 0)
-        await schedule.getByRole('spinbutton', { name: '분', exact: true }).press('Escape')
-        await composer.getByRole('button', { name: '예약 메시지', exact: true }).waitFor()
+        const formBounds = await schedule.boundingBox()
+        assert.ok(formBounds && formBounds.y + formBounds.height < clockBounds.y, 'the time fields open above the clock')
+        assert.deepEqual(await clock.boundingBox(), clockBounds, 'the clock stays visible in its original position')
+        if (panelWidth) await clock.click()
+        else await schedule.getByRole('spinbutton', { name: '분', exact: true }).press('Escape')
+        await schedule.waitFor({ state: 'detached' })
       }
       await composer.evaluate(el => { el.style.removeProperty('width') })
       assert.ok(await composer.getByRole('button', { name: '전송', exact: true }).evaluate(el => parseFloat(el.ownerDocument.defaultView!.getComputedStyle(el).borderRadius)) >= 12, 'send has rounder corners')

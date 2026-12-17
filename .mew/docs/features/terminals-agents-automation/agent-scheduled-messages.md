@@ -4,11 +4,11 @@ parent: "mew-agents"
 title: "Agent Scheduled Messages"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-17"
+updated: "2026-12-18"
 status_hash: "333669f522d259fe25acbfd4326c1e55deca98f9f89df6cb5443d61057d19e0a"
 files: ["src/components/AgentPanel.tsx", "src/components/agent-schedule-input.tsx", "src/hooks/use-scheduled-prompts.ts", "src/utils/agent-scheduled-cache.ts", "server/agentScheduledPrompts.ts", "server/agent-scheduled-store.ts", "server/agent-usage-limit.ts", "server/agentAcp.ts", "server/api.ts"]
 commits: []
-description: "One-time agent messages scheduled through floating hours and minutes controls that preserve the composer settings layout, with reduced-motion support, cancellation, and text and time edits. Covers reorderable queue slots that hold later messages until the send time, automatic continuation after a usage limit resets, document tags, linked replies, device list restoration, execution in the original session, and cancellation with a warning when the tab closes."
+description: "One-time agent messages scheduled through hours and minutes fields above the composer clock, with reduced-motion support, cancellation, and text and time edits. Covers reorderable queue slots that hold later messages until the send time, automatic continuation after a usage limit resets, document tags, linked replies, device list restoration, execution in the original session, and cancellation with a warning when the tab closes."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -37,7 +37,11 @@ description: "One-time agent messages scheduled through floating hours and minut
 
 ## Detailed behavior
 
-The clock button inside the input field is replaced in place by a compact floating hours/minutes form with Check and X buttons on the right. The form extends left from the clock's fixed-width slot to the left of Send. Opening it keeps the quota, effort, and permission controls in place. It starts at 5 hours and 0 minutes. Hours accept whole numbers from 0 to 999; minutes accept 0 to 59, with a positive total required. Check or Enter schedules the current input, including attachment references, relative to the confirmation time. X or Escape returns to the clock without changing the draft. There is no separate popup or date/time picker. Opening the form reveals it from the clock side over 240ms with a short leftward movement and fade. With reduced motion enabled, use a 100ms fade without movement or clipping. Fields are immediately interactive; closing cancels any remaining animation, and reopening plays a fresh entrance. Browsers without the Web Animations API show the form immediately.
+Click the clock beside Send to open the hours and minutes fields directly above it. The form aligns with the clock’s right edge and keeps the clock and settings visible in their original positions. Check and X sit to the right of the fields.
+
+The delay starts at 5 hours and 0 minutes. Hours accept whole numbers from 0 to 999; minutes accept 0 to 59, with a positive total required. Check or Enter schedules the current input, including attachment references, relative to the confirmation time. Click the clock again, click X, or press Escape to close the form without changing the draft. There is no separate date/time picker.
+
+Opening the form reveals it from the clock side over 240ms with a short leftward movement and fade. With reduced motion enabled, use a 100ms fade without movement or clipping. Fields are immediately interactive; closing cancels any remaining animation, and reopening plays a fresh entrance. Browsers without the Web Animations API show the form immediately.
 
 While registration is pending, lock the fields and both actions to prevent duplicate requests. On failure, retain the entered duration and draft and show the error beside the form for retry. Only successful creation clears the input draft and attachment display. Existing session, CLI, upload, and queue-edit restrictions remain. Floating controls wrap within narrow panels; their measured height updates editor clearance without adding a separate footer.
 
@@ -51,7 +55,7 @@ When a subscription usage limit stops a turn and the provider names a reset time
 
 ### Editing
 
-Click a separate-list message body, or a slot's pencil, to edit it in place. Like the input, pending and scheduled message editors can be resized by dragging the top border up or down, or with the up and down arrow keys when the border has keyboard focus. Click the date/time text to replace the composer clock with the same relative-time fields and update that message's send time. Initialize them from the remaining time, rounding partial minutes up and using at least one minute for elapsed times. A time edit preserves the message body and current composer draft. Scheduled messages can also be deleted. Regular pending messages lock queue execution until editing is completed or canceled ([ADR 0118](../../history/decisions/0118-mew-agent-queue-edit-lock.md)).
+Click a separate-list message body, or a slot's pencil, to edit it in place. Like the input, pending and scheduled message editors can be resized by dragging the top border up or down, or with the up and down arrow keys when the border has keyboard focus. Click the date/time text to open the same fields above the composer clock and update that message's send time. Initialize them from the remaining time, rounding partial minutes up and using at least one minute for elapsed times. A time edit preserves the message body and current composer draft. Scheduled messages can also be deleted. Regular pending messages lock queue execution until editing is completed or canceled ([ADR 0118](../../history/decisions/0118-mew-agent-queue-edit-lock.md)).
 
 Display ordinary document references as compact document tags in the scheduled list and its inline editor. Preview tags are passive parts of the message edit button, so clicking the body still starts editing. The editor supports `@` candidates, filename actions, and atomic reference removal and undo through the shared [agent input contract](agent-input-mentions-skills-and-attachments.md). Saving preserves exact scoped reference strings, including repeated references; changing the presentation does not alter scheduled payloads.
 
@@ -78,7 +82,7 @@ Scheduled messages remain in the server data folder. At the scheduled time, the 
 ## Implementation details
 
 - `agent-scheduled-store.ts` owns the schedule file. The server timer in `agentScheduledPrompts.ts` sends due messages with their schedule ID, rereads the file at least once a minute for host-added jobs, and asks a running host to resync after create, edit and cancel. `AgentSession` mirrors the tab's schedules as `scheduled` queue items (`queuedKinds`, `queuedScheduled` in session meta), stops draining at a slot, and replaces the slot with the sent message. `agent-usage-limit.ts` detects limit notices and parses reset times.
-- `AgentScheduleInput` owns the floating relative-time form; `AgentPanel` replaces the clock, submits absolute ISO timestamps through the existing schedule API, and measures wrapped controls for editor clearance.
+- `AgentScheduleInput` owns the floating relative-time form. `AgentPanel` anchors it above the clock, submits absolute ISO timestamps through the existing schedule API, and measures wrapped controls for editor clearance.
 - Display lists are stored in IndexedDB by account, runtime, tab, and working path. Successful creation, modification, and cancellation operations and server query results are reflected immediately, and the server list is rechecked on reconnection, return to the window, or return online.
 - `AgentPanel.closeTab` reads `GET /api/agent/scheduled-prompts/tabs/:tab` before closing an agent tab and `finishCloseTab` sends the matching `DELETE`. `countAgentTabScheduledPrompts` and `cancelAgentTabScheduledPrompts` match by tab ID and account only, so schedules made before a runtime or cwd change are included ([tab close contract](#closing-the-tab)).
 - Query failures do not clear the cache, and late cache results or earlier query responses do not overwrite the latest server results or changes. The server owns actual scheduled execution and restoration ([display cache contract](#browser-list-restoration)).

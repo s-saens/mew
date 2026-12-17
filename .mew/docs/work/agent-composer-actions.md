@@ -1,8 +1,8 @@
 ---
 title: "Agent composer action row"
 created: "2026-11-02"
-updated: "2026-12-17"
-description: "Covers compact automatic sizing, manual resizing of long drafts, and the Add button beside Send. Records moving the agent composer actions into the input surface, the rounder right-pointing Send button, aligned hover tooltips, transparent editor and control backgrounds, the correction from a reserved footer row to floating controls, responsive and keyboard regression checks, and local build verification. Also records replacement of the schedule picker with inline relative-time fields, component checks, the fixed-width schedule button column, Schedule moving beside Send with the first-line scroll-margin cap, entrance animation and reduced-motion behavior, and blocked browser verification. Includes immediate clearing of idle conversations, context usage in the session toolbar and the quota battery beside the model selector. Distinguishes local checks from physical-device and server lifecycle verification."
+updated: "2026-12-18"
+description: "Covers compact automatic sizing, manual resizing of long drafts, and the Add button beside Send. Records moving the agent composer actions into the input surface, the rounder right-pointing Send button, aligned hover tooltips, transparent editor and control backgrounds, the correction from a reserved footer row to floating controls, responsive and keyboard regression checks, and local build verification. Also records replacement of the schedule picker with inline relative-time fields, component checks, the fixed-width schedule button column, Schedule moving beside Send, the first-line scroll-margin cap, entrance animation, reduced motion, and browser checks for the form above the clock. Includes immediate clearing of idle conversations, context usage in the session toolbar and the quota battery beside the model selector. Distinguishes local checks from physical-device and server lifecycle verification."
 ---
 
 ## Compact composer and manual resizing (2026-12-17)
@@ -148,3 +148,9 @@ Schedule now sits directly left of Send in the same row instead of above it, so 
 At the minimum input height the space above the controls could be shorter than one line plus CodeMirror's 5px scroll margin, so placing the caret on the first line scrolled the editor down by a few pixels and clipped that line's top. The bottom scroll margin is now capped at the viewport height minus one line and that margin. A new browser regression test failed before the cap (`scrollTop` 3) and passes after it. The composer browser test now checks Schedule between Add and Send in the Send row and waits one layout frame after narrowing the viewport, because the shorter row shrinks the minimum height a frame later.
 
 `agent-command-ui`, `agent-schedule-input`, and `agent-model-controls-ui` browser tests passed (7/7); one earlier full-file run failed intermittently in the CLI scenario, matching a failure seen on the unchanged baseline, and passed on rerun. TypeScript showed no errors in the changed files, and scoped oxlint reported only existing warnings. No build or deployment ran.
+
+## 2026-12-18 — Keep the clock visible while scheduling
+
+The [schedule form](../features/terminals-agents-automation/agent-scheduled-messages.md#detailed-behavior) used to replace the clock and cover adjacent controls. It now opens above the clock. Clicking the clock again closes the form unless a save is in progress.
+
+The new position check failed before the fix. Chromium verified the form above the stationary clock at 1100px and 390px and in a 280px panel. All nine focused tests passed in sequence after an earlier run failed while clearing a draft after a CLI mode change. Scoped lint reported warnings only. App and server type checks passed on the isolated change. A full workspace check found an unrelated type error in `server/git-ai-commit-runner.ts`. No physical device, build, or deployment was involved.
