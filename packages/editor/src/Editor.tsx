@@ -14,7 +14,8 @@ import { CodeBlockWithCopy } from './editor/CodeBlockWithCopy'
 import Heading from '@tiptap/extension-heading'
 import BulletList from '@tiptap/extension-bullet-list'
 import OrderedList from '@tiptap/extension-ordered-list'
-import Blockquote from '@tiptap/extension-blockquote'
+import { EditorBlockquote as Blockquote } from './editor/blockquote'
+import { Toggle, ToggleSummary, ToggleContent } from './editor/toggle'
 import HorizontalRule from '@tiptap/extension-horizontal-rule'
 import { EditorLink as Link, isFileLinkHref } from './editor/file-link'
 import type { FileLinkContext } from './editor/file-link'
@@ -595,6 +596,14 @@ export const Editor = forwardRef<
         onEntryClick: (num) => footnoteHandlersRef.current.onEntry(num),
       }),
       Blockquote,
+      ToggleSummary,
+      ToggleContent,
+      Toggle.configure({
+        a11y: {
+          collapseLabel: () => uiText('토글 접기'),
+          expandLabel: () => uiText('토글 펼치기'),
+        },
+      }),
       HorizontalRule.extend({
         addNodeView() {
           return ({ HTMLAttributes }) => {

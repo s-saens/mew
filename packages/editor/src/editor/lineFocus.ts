@@ -105,24 +105,38 @@ function fallbackLineNumberAttrs(doc: PMNode, lineOffset = 0): LineNumberAttr[] 
 function sourceLineCandidates(source: string, lineOffset = 0): SourceLineCandidate[] {
   const candidates: SourceLineCandidate[] = []
   const offset = normalizedLineOffset(lineOffset)
+  let detailsDepth = 0
   for (const token of sourceMarkdown.parse(source, {})) {
     if (!token.map) continue
+    if (token.type === 'html_block') {
+      const opens = (token.content.match(/<details(?:\s[^>]*)?>/gi) ?? []).length
+      const closes = (token.content.match(/<\/details>/gi) ?? []).length
+      if (opens > 0 || closes > 0) {
+        if (detailsDepth === 0 && opens > 0) {
+          candidates.push({ startLine: token.map[0] + 1 + offset, lineCount: token.map[1] - token.map[0], kind: 'block' })
+        }
+        detailsDepth = Math.max(0, detailsDepth + opens - closes)
+        continue
+      }
+      if (detailsDepth === 0 && token.level === 0 && token.content.replace(/<!--[\s\S]*?-->/g, '').trim()) {
+        candidates.push({ startLine: token.map[0] + 1 + offset, lineCount: token.map[1] - token.map[0], kind: 'block' })
+      }
+      continue
+    }
     if (token.type === 'list_item_open') {
       candidates.push({ startLine: token.map[0] + 1 + offset, lineCount: 1, kind: 'list' })
-    } else if (token.level === 0 && token.type === 'heading_open') {
+    } else if (detailsDepth === 0 && token.level === 0 && token.type === 'heading_open') {
       candidates.push({ startLine: token.map[0] + 1 + offset, lineCount: token.map[1] - token.map[0], kind: 'block' })
-    } else if (token.level === 0 && token.type === 'paragraph_open') {
+    } else if (detailsDepth === 0 && token.level === 0 && token.type === 'paragraph_open') {
       candidates.push({ startLine: token.map[0] + 1 + offset, lineCount: token.map[1] - token.map[0], kind: 'block' })
-    } else if (token.level === 0 && token.type === 'blockquote_open') {
+    } else if (detailsDepth === 0 && token.level === 0 && token.type === 'blockquote_open') {
       candidates.push({ startLine: token.map[0] + 1 + offset, lineCount: token.map[1] - token.map[0], kind: 'block' })
-    } else if (token.level === 0 && (token.type === 'fence' || token.type === 'code_block')) {
+    } else if (detailsDepth === 0 && token.level === 0 && (token.type === 'fence' || token.type === 'code_block')) {
       candidates.push({ startLine: token.map[0] + 1 + offset, lineCount: token.map[1] - token.map[0], kind: 'code' })
-    } else if (token.level === 0 && token.type === 'table_open') {
+    } else if (detailsDepth === 0 && token.level === 0 && token.type === 'table_open') {
       candidates.push({ startLine: token.map[0] + 1 + offset, lineCount: token.map[1] - token.map[0], kind: 'table' })
-    } else if (token.level === 0 && token.type === 'hr') {
+    } else if (detailsDepth === 0 && token.level === 0 && token.type === 'hr') {
       candidates.push({ startLine: token.map[0] + 1 + offset, lineCount: 1, kind: 'block' })
-    } else if (token.level === 0 && token.type === 'html_block' && token.content.replace(/<!--[\s\S]*?-->/g, '').trim()) {
-      candidates.push({ startLine: token.map[0] + 1 + offset, lineCount: token.map[1] - token.map[0], kind: 'block' })
     }
   }
   return candidates
@@ -192,7 +206,7 @@ export function listLevel(doc: PMNode, pos: number): number {
   if (!['listItem', 'taskItem'].includes(doc.nodeAt(pos)?.type.name ?? '')) return 0
   const $pos = doc.resolve(pos)
   let level = 1
-  for (let depth = 1; depth <= $pos.depth; depth++) if (['listItem', 'taskItem'].includes($pos.node(depth).type.name)) level++
+  for (let depth = 1; depth <= $pos.depth; depth++) if (['listItem', 'taskItem', 'toggle'].includes($pos.node(depth).type.name)) level++
   return level
 }
 
@@ -202,9 +216,9 @@ function lineNodes(doc: PMNode): { pos: number; node: PMNode; depth: number; tai
     parent.forEach((node, offset, index) => {
       const pos = from + offset
       const item = node.type.name === 'listItem' || node.type.name === 'taskItem'
-      const nextDepth = depth + (item ? 1 : 0)
+      const nextDepth = depth + (item || node.type.name === 'toggle' ? 1 : 0)
       if (item || (top && !isListContainer(node))) {
-        result.push({ pos, node, depth: nextDepth, tail: top && index === parent.childCount - 1 })
+        result.push({ pos, node, depth: item ? nextDepth : depth, tail: top && index === parent.childCount - 1 })
       }
       if (node.childCount) visit(node, pos + 1, nextDepth, false)
     })

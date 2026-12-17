@@ -147,6 +147,67 @@
   color: var(--color-ink-secondary);
   font-style: italic;
 }
+.tiptap .mew-toggle {
+  position: relative;
+  padding-left: 24px;
+  margin: 0.35em 0;
+}
+.tiptap .mew-toggle-button {
+  position: absolute;
+  left: 2px;
+  top: 0;
+  width: 20px;
+  height: var(--mew-body-line-height);
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.tiptap .mew-toggle-button:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-ink);
+}
+.tiptap .mew-toggle-button:focus-visible {
+  outline: 2px solid var(--color-accent, var(--color-ink));
+  outline-offset: 1px;
+}
+.tiptap .mew-toggle-button svg {
+  display: block;
+  transition: transform 0.12s ease;
+}
+.tiptap .mew-toggle[data-open="true"] > .mew-toggle-button svg {
+  transform: rotate(90deg);
+}
+.tiptap .mew-toggle-body {
+  min-width: 0;
+}
+.tiptap .mew-toggle-summary {
+  list-style: none;
+  min-height: var(--mew-body-line-height);
+}
+.tiptap .mew-toggle-summary::-webkit-details-marker {
+  display: none;
+}
+.tiptap .mew-toggle-content {
+  margin-top: 0.15em;
+}
+.tiptap .mew-toggle-content > :first-child {
+  margin-top: 0;
+}
+.tiptap .mew-toggle-content > :last-child {
+  margin-bottom: 0;
+}
+.tiptap .mew-toggle[data-open="false"] > .mew-toggle-body > .mew-toggle-content {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tiptap .mew-toggle-button svg { transition: none; }
+}
 .tiptap code {
   background: var(--color-surface-raised);
   color: var(--color-code);

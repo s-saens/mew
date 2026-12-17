@@ -15,7 +15,8 @@ import CodeBlock from '@tiptap/extension-code-block'
 import Heading from '@tiptap/extension-heading'
 import BulletList from '@tiptap/extension-bullet-list'
 import OrderedList from '@tiptap/extension-ordered-list'
-import Blockquote from '@tiptap/extension-blockquote'
+import { EditorBlockquote as Blockquote } from './editor/blockquote.ts'
+import { Toggle, ToggleSummary, ToggleContent } from './editor/toggle.ts'
 import HorizontalRule from '@tiptap/extension-horizontal-rule'
 import { EditorLink as Link } from './editor/file-link.ts'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
@@ -77,6 +78,9 @@ export function serverEditorExtensions(): Extensions {
     IndentableListItem,
     ListConversion,
     Blockquote,
+    ToggleSummary,
+    ToggleContent,
+    Toggle,
     HorizontalRule,
     Link.configure({ openOnClick: false, HTMLAttributes: { class: 'text-link underline', target: null, rel: null } }),
     // table 노드는 md 직렬화를 고친 MarkdownTable로 등록 — Editor.tsx와 같은 것을 써야 한다

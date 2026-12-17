@@ -4,7 +4,7 @@ parent: "mew-editor"
 title: "Markdown Hotview, source, and document properties"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-28"
+updated: "2026-12-17"
 status_hash: "2741d359b18c61eecb53b8ce0ba2862f0f42c088d7d02cf55c88a23d1d44a98e"
 files: ["packages/editor/src/editor/FrontmatterSelect.tsx", "server/frontmatter-options.ts", "src/hooks/useTabs.ts", "src/components/EditorPane.tsx", "src/components/markdown-error-boundary.tsx", "packages/editor/src/Editor.tsx", "packages/editor/src/editor/FrontmatterPanel.tsx", "src/components/TableOfContents.tsx"]
 commits: []
@@ -21,7 +21,8 @@ description: "Markdown Hotview and Plain editing contract covering line-number s
 ### Scope
 
 - Repeated Hotview computations use per-block caches, and with 120 or more top-level blocks, Pretext height prediction avoids creating DOM for off-screen content. Cursor, selection, and IME positions and the full editing and collaboration model are preserved.
-- Provides Hotview/Plain switching, headings, lists, checkboxes, quotes, code blocks, and emphasis.
+- Provides Hotview/Plain switching, headings, lists, checkboxes, quotes, collapsible toggles, code blocks, and emphasis.
+- Typing `| ` at the beginning of a line creates a blockquote (saved as standard Markdown `> `). Typing `> ` at the beginning of a line creates a collapsible toggle block (`<details open><summary>…</summary>…</details>` in Markdown) whose chevron folds or unfolds child lines; read-only views toggle locally without modifying saved content.
 - Click or tap a body line number to select its block. Drag the number above or below another block to preview the new order. The grabbed block and its neighbors slide into place while the pointer moves. With reduced motion enabled, they change positions immediately. A list item carries its nested content. Release to commit one undoable move, or press Esc to restore the original order.
 - On mobile, Hotview and Plain auxiliary keys remain visible before focus and after blur or keyboard dismissal. The file-size/selection status row sits below the keys and above the Dock or keyboard. The body continues behind the floating keys down to status, and gaps pass touches through to the document. Trailing scroll padding keeps the final cursor line reachable above the keys. Embedded hosts retain their explicit visibility option. See [Mobile auxiliary key bar](../../development/ui-editor-input.md#mobile-auxiliary-key-bar).
 - Hotview code blocks preserve original line breaks, spaces, and tabs. Long lines do not wrap automatically and scroll horizontally within the block, with the same behavior on mobile and in read-only mode. The copy button remains fixed at the block's upper right.
@@ -100,7 +101,8 @@ The [editor package contract](../../development/packages.md#editor-package) owns
 
 - Reposition the focused cursor after mobile viewport or editor height changes, and restore the height when the keyboard closes. The detailed contract follows [Mobile Editor and Keyboard](../../development/ui-editor-input.md#mobile-editor-and-keyboard).
 
-- Provides Hotview/Plain switching, headings, lists, checkboxes, quotes, code blocks, and emphasis.
+- Provides Hotview/Plain switching, headings, lists, checkboxes, quotes, collapsible toggles, code blocks, and emphasis.
+- `packages/editor/src/editor/blockquote.ts` maps the Hotview blockquote input rule to `| ` while keeping standard `> ` Markdown parsing and serialization. `packages/editor/src/editor/toggle.ts` registers shared `Toggle`, `ToggleSummary`, and `ToggleContent` nodes on both client and collaboration server (`serverExtensions.ts`), handling `> ` input, Enter/Backspace/arrow navigation, read-only local folding, `<details>` Markdown round-trips, `LineFocus` source line numbering, and `clipboardTextSerializer` readable text.
 - Position the slash insertion menu above or below the input location based on the screen space available excluding the mobile keyboard. Detailed behavior follows [Basic Editing](../../../../docs/guides/editor.md#basic-editing).
 
 - Isolate Hotview initialization and rendering errors within the document and provide recovery in source mode.
@@ -169,6 +171,8 @@ The [editor package contract](../../development/packages.md#editor-package) owns
 - Use `server/editor-diagram-ui.test.ts` to verify default code display and the image button popup on desktop and mobile, Esc, closing, focus restoration, and syntax errors and recovery. `packages/editor/src/serverExtensions.test.ts` verifies round-trip preservation of Mermaid fences through the collaboration schema.
 
 - Use `packages/editor/src/editor/slashMenuPosition.test.ts` to verify placement below, placement above in a keyboard-reduced viewport, viewport movement, height/width limits on narrow screens, and shrinking search results. Keyboard animations on physical devices require user verification.
+
+- Use `packages/editor/src/editor/toggle.test.ts`, `packages/editor/src/serverExtensions.test.ts`, and `server/editor-toggle-ui.test.ts` to verify `| ` blockquote input, `> ` toggle creation, Enter/Backspace/arrow navigation, collapse/expand in editable and read-only modes on desktop and mobile in both themes, `<details>` Markdown and collaboration round-trips, source line numbers, and readable clipboard copy.
 
 <!-- mew:validation:end -->
 

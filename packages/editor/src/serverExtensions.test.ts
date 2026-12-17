@@ -139,3 +139,20 @@ test('annotations use the same inline schema and Markdown in the headless collab
     assert.equal(storage.markdown.getMarkdown(), serialized)
   } finally { editor.destroy(); ydoc.destroy() }
 })
+
+test('toggle details blocks survive headless collaboration schema round trips', () => {
+  const { editor, ydoc } = buildEditor()
+  try {
+    const source = '<details open>\n<summary>토글 제목</summary>\n\n하위 내용\n\n</details>\n\n<details>\n<summary>접힌 토글</summary>\n\n숨긴 내용\n\n</details>'
+    const storage = editor.storage as { markdown: { parser: { parse(md: string): unknown }; getMarkdown(): string } }
+    editor.commands.setContent(storage.markdown.parser.parse(source) as never)
+    assert.equal(editor.state.doc.child(0).type.name, 'toggle')
+    assert.equal(editor.state.doc.child(0).attrs.open, true)
+    assert.equal(editor.state.doc.child(1).type.name, 'toggle')
+    assert.equal(editor.state.doc.child(1).attrs.open, false)
+    const serialized = storage.markdown.getMarkdown().trim()
+    assert.equal(serialized, source)
+    editor.commands.setContent(storage.markdown.parser.parse(serialized) as never)
+    assert.equal(storage.markdown.getMarkdown().trim(), source)
+  } finally { editor.destroy(); ydoc.destroy() }
+})

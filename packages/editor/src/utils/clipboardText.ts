@@ -46,6 +46,15 @@ function nodeText(node: Node): string {
       })
       return items.join('\n')
     }
+    case 'toggle': {
+      const summary = node.firstChild ? nodeText(node.firstChild) : ''
+      const content = node.childCount > 1 ? nodeText(node.child(1)) : ''
+      return content ? `${summary}\n${content}` : summary
+    }
+    case 'toggleSummary':
+      return fragmentText(node.content, '')
+    case 'toggleContent':
+      return fragmentText(node.content, '\n\n')
     case 'table': return tableText(node)
     case 'tableRow': return fragmentText(node.content, '\t')
     case 'tableCell':
