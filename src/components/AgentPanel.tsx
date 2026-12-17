@@ -829,12 +829,13 @@ function SessionPicker({
         aria-expanded={open}
         aria-label={uiText("히스토리")}
         title={uiText("히스토리")}
-        className={`flex h-6 items-center gap-1 rounded px-1.5 hover:bg-surface-hover disabled:opacity-40 ${
+        data-agent-toolbar-history
+        className={`flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 hover:bg-surface-hover disabled:opacity-40 ${
           open ? 'bg-surface-hover text-ink' : 'text-ink-secondary hover:text-ink'
         }`}
       >
         <HistoryGlyph />
-        <span>{uiText("히스토리")}</span>
+        <span data-agent-toolbar-history-label>{uiText("히스토리")}</span>
       </button>
       {open && (
         <div
@@ -1374,12 +1375,14 @@ void AgentPathBar
  */
 function NewAgentToolbar({ cwd, workspacePath, onOpenGuidanceFile }: { cwd: string | null; workspacePath: string | null; onOpenGuidanceFile?: (path: string) => void }) {
   useUiLocale()
-  return <div data-agent-new-toolbar className="relative z-20 flex h-8 shrink-0 items-center justify-between border-b border-edge bg-surface px-3">
-    <button type="button" disabled aria-label={uiText("히스토리")} title={uiText("히스토리")} className="flex h-6 items-center gap-1 rounded px-1.5 text-xs text-ink-secondary disabled:opacity-40"><HistoryGlyph /><span>{uiText("히스토리")}</span></button>
-    <div className="flex items-center gap-1">
-      <button type="button" disabled aria-label={uiText("세션 정보 · 계정 · 사용량")} title={uiText("세션 정보 · 계정 · 사용량")} className="flex h-6 w-6 items-center justify-center rounded text-ink-secondary disabled:opacity-40"><InfoGlyph /></button>
-      {cwd && <AgentHarnessButtons cwd={cwd} />}
-      {onOpenGuidanceFile && <AgentGuidanceButton workspacePath={workspacePath} onOpenFile={onOpenGuidanceFile} />}
+  return <div data-agent-new-toolbar data-agent-toolbar className="relative z-20 h-8 shrink-0 border-b border-edge bg-surface">
+    <div data-agent-toolbar-row className="flex h-full w-full items-center justify-between px-3">
+      <button type="button" disabled data-agent-toolbar-history aria-label={uiText("히스토리")} title={uiText("히스토리")} className="flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 text-xs text-ink-secondary disabled:opacity-40"><HistoryGlyph /><span data-agent-toolbar-history-label>{uiText("히스토리")}</span></button>
+      <div data-agent-toolbar-right className="flex items-center gap-1">
+        <button type="button" disabled aria-label={uiText("세션 정보 · 계정 · 사용량")} title={uiText("세션 정보 · 계정 · 사용량")} className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-secondary disabled:opacity-40"><InfoGlyph /></button>
+        {cwd && <AgentHarnessButtons cwd={cwd} />}
+        {onOpenGuidanceFile && <AgentGuidanceButton workspacePath={workspacePath} onOpenFile={onOpenGuidanceFile} />}
+      </div>
     </div>
   </div>
 }
@@ -4376,8 +4379,9 @@ function AgentSessionView({
       <div className="relative flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1 flex-col">
       {/* 탭바 바로 아래의 세션 도구 바. 히스토리·정보 팝업만 이 바에서 펼친다. */}
-      <div ref={infoOverlayRef} className="relative z-20 flex h-8 shrink-0 items-center justify-between border-b border-edge bg-surface px-3">
-        <div className="flex items-center gap-1">
+      <div ref={infoOverlayRef} data-agent-toolbar className="relative z-20 h-8 shrink-0 border-b border-edge bg-surface">
+        <div data-agent-toolbar-row className="flex h-full w-full items-center justify-between px-3">
+        <div data-agent-toolbar-left className="flex items-center gap-1">
         <div inert={!connected}><SessionPicker
           sessions={sessions}
           searching={searchingSessions}
@@ -4434,10 +4438,10 @@ function AgentSessionView({
           <AgentReplyPending label={t('common.loading')} active={visible} />
         </div>}
         </div>
-        <div inert={!connected} className="flex items-center gap-1">
+        <div data-agent-toolbar-right inert={!connected} className="flex items-center gap-1">
           <HoverTipLayer className="flex items-center">
             {!historyPreview && contextUsed != null && (
-              <span className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-ink-secondary"
+              <span data-agent-context-count className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-ink-secondary"
                 data-tip={`${uiText("컨텍스트")} ${nf.format(contextUsed)} / ${contextSize ? nf.format(contextSize) : '—'}`}>
                 {tf.format(contextUsed)} / {contextSize ? tf.format(contextSize) : '—'}
               </span>
@@ -4447,7 +4451,7 @@ function AgentSessionView({
             type="button"
             onClick={() => send({ type: 'clear_session' })}
             disabled={!connected || clearFeedback === 'clearing'}
-            className="flex h-6 w-6 items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink disabled:opacity-40"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink disabled:opacity-40"
             aria-label={uiText("대화 비우기")}
             title={uiText("대화 비우기 (/clear)")}
           >
@@ -4457,7 +4461,7 @@ function AgentSessionView({
             type="button"
             onClick={onToggleInfo}
             disabled={!connected}
-            className={`flex h-6 w-6 items-center justify-center rounded hover:bg-surface-hover hover:text-ink disabled:opacity-40 ${
+            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-surface-hover hover:text-ink disabled:opacity-40 ${
               showInfo ? 'bg-surface-hover text-ink' : 'text-ink-secondary'
             }`}
             aria-label={uiText("세션 정보 · 계정 · 사용량")}
@@ -4483,6 +4487,7 @@ function AgentSessionView({
             }}
           />
           {onOpenGuidanceFile && <AgentGuidanceButton workspacePath={notificationWorkspace} onOpenFile={onOpenGuidanceFile} />}
+        </div>
         </div>
 
         {showInfo && (

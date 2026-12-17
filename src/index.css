@@ -1114,3 +1114,61 @@ strong {
     --composer-schedule-icon: 12px;
   }
 }
+
+/* Shrink session toolbar controls, hide the History text label, and tighten spacing in narrow panels. */
+[data-agent-toolbar] {
+  container: agent-toolbar / inline-size;
+}
+
+@container agent-toolbar (max-width: 340px) {
+  [data-agent-toolbar-row] {
+    --toolbar-px: 6px;
+    --toolbar-gap: 2px;
+    --toolbar-btn: 22px;
+    --toolbar-icon: 12px;
+    --toolbar-font: 10px;
+    padding-inline: var(--toolbar-px);
+  }
+
+  [data-agent-toolbar-left],
+  [data-agent-toolbar-right] {
+    gap: var(--toolbar-gap);
+  }
+
+  [data-agent-toolbar-history] {
+    width: var(--toolbar-btn);
+    height: var(--toolbar-btn);
+    padding-inline: 0;
+    justify-content: center;
+    gap: 0;
+  }
+
+  [data-agent-toolbar-history-label] {
+    display: none;
+  }
+
+  [data-agent-toolbar-right] > button {
+    width: var(--toolbar-btn);
+    height: var(--toolbar-btn);
+  }
+
+  [data-agent-toolbar-history] svg,
+  [data-agent-toolbar-right] > button svg {
+    width: var(--toolbar-icon);
+    height: var(--toolbar-icon);
+  }
+
+  [data-agent-context-count] {
+    font-size: var(--toolbar-font);
+  }
+}
+
+@container agent-toolbar (max-width: 245px) {
+  [data-agent-toolbar-row] {
+    --toolbar-px: 4px;
+    --toolbar-gap: 1px;
+    --toolbar-btn: 18px;
+    --toolbar-icon: 11px;
+    --toolbar-font: 9px;
+  }
+}
