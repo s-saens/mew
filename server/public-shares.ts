@@ -6,18 +6,22 @@ import { assertNotServerDataPath, DEFAULT_PROJECT, isDeniedSegment, isSecretFile
 import { fileAccess, subtreeAccess } from './access-policy.ts'
 import { getUser } from './auth.ts'
 import type { RequestAuth } from './reqAuth.ts'
-import type { PublicShare, PublicShareFile, PublicShareInfo } from '../shared/public-share.ts'
+import type { PublicShare, PublicShareFile, PublicShareInfo, PublicShareMode } from '../shared/public-share.ts'
 import type { TreeNode } from './tree.ts'
 import { textFileVersion } from './text-file.ts'
 import { broadcast } from './presence.ts'
+import { publicProjectId } from './public-page-ids.ts'
+import { publicPageAddress } from '../shared/app-route.ts'
 
 const STORE = path.join(DATA_DIR, 'public-shares.json')
 const TOKEN = /^[A-Za-z0-9_-]{43}$/
 const MAX_TEXT_BYTES = 10 * 1024 * 1024
 const EXTRA_PRIVATE = new Set(['.git', '.ssh', '.gnupg', '.aws', '.kube', '.npmrc', '.netrc', '.pypirc', '.worktrees'])
 
-interface StoredShare extends Omit<PublicShare, 'url' | 'mode'> {
-  mode: 'view' | 'edit' // Version 1 stores can contain legacy edit grants.
+export interface StoredShare extends Omit<PublicShare, 'url' | 'mode'> {
+  mode: 'view' | 'edit' // Legacy edit grants stay read-only but still require edit permission over their scope.
+  /** Current access level. Records without it predate public editing and allow viewing only. */
+  access?: PublicShareMode
   project: string
   workspace: string
   root: string
@@ -37,15 +41,15 @@ export class PublicShareError extends Error {
   }
 }
 
-function missing(): never { throw new PublicShareError('Public link or file is unavailable.', 404) }
-function within(root: string, target: string): boolean {
+export function missing(): never { throw new PublicShareError('Public link or file is unavailable.', 404) }
+export function within(root: string, target: string): boolean {
   const relative = path.relative(root, target)
   return relative === '' || relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)
 }
-function privateSegment(segment: string): boolean {
+export function privateSegment(segment: string): boolean {
   return isDeniedSegment(segment) || isSecretFile(segment) || EXTRA_PRIVATE.has(segment.toLowerCase())
 }
-function relativePath(value: unknown): string {
+export function relativePath(value: unknown): string {
   if (typeof value !== 'string' || value.length > 4096 || value.includes('\0') || value.includes('\\') || value.startsWith('/') || value.split('/').some(segment => segment === '..' || segment === '.' || privateSegment(segment))) {
     throw new PublicShareError('Invalid shared path.')
   }
@@ -59,13 +63,29 @@ function load(): Store {
   return data
 }
 function save(data: Store): void { writeFileAtomic(STORE, JSON.stringify(data, null, 2) + '\n') }
+export function accessOf(share: StoredShare): PublicShareMode {
+  return share.access === 'edit' ? 'edit' : 'view'
+}
+export function toPosix(value: string): string { return value.split(path.sep).join('/') }
 function external(share: StoredShare): PublicShare {
   const { id, type, path: relative } = share
-  return { id, type, path: relative, mode: 'view', url: `/share/${type}/${id}` }
+  const project = publicProjectId(share.workspace)
+  const url = project ? publicPageAddress(project, toPosix(path.relative(share.workspace, share.target))) : `/share/${type}/${id}`
+  return { id, type, path: relative, mode: accessOf(share), url }
 }
 
+/** A published leaf page that later gained children lives at `name/_name.md`; keep its publication on the folder. */
+function effective(share: StoredShare): StoredShare {
+  if (share.type !== 'f' || !/\.md$/i.test(share.target) || fs.existsSync(share.target)) return share
+  const folder = share.target.slice(0, -3)
+  if (!fs.existsSync(path.join(folder, `_${path.basename(folder)}.md`))) return share
+  return { ...share, type: 'd', target: folder, path: share.path.slice(0, -3) }
+}
+/** Live records with current page-folder paths. */
+export function liveShares(): StoredShare[] { return load().shares.map(effective) }
+
 /** Public links never follow a project-relative symlink, including intermediate directories. */
-function safeTarget(root: string, relative: string): string {
+export function safeTarget(root: string, relative: string): string {
   const target = path.resolve(root, relative)
   if (!within(root, target)) missing()
   assertNotServerDataPath(target)
@@ -95,35 +115,35 @@ function requireOwner(auth: RequestAuth) {
   return owner
 }
 
-function belongsToOwner(share: StoredShare): boolean {
+export function belongsToOwner(share: StoredShare): boolean {
   const user = getUser(share.creator)
   return user?.role === 'owner' && !user.mustChangePassword && user.createdAt === share.creatorCreatedAt
 }
 
-function allowed(auth: RequestAuth, project: string, relative: string, originalMode: StoredShare['mode']): boolean {
-  return fileAccess(auth, project, relative).edit && subtreeAccess(auth, project, relative, originalMode === 'edit', false)
+function allowed(auth: RequestAuth, project: string, relative: string, mode: PublicShareMode): boolean {
+  return fileAccess(auth, project, relative).edit && subtreeAccess(auth, project, relative, mode === 'edit', false)
 }
 
 export function getPublicShare(auth: RequestAuth, project: string, input: unknown): PublicShare | null {
   requireOwner(auth)
   const relative = relativePath(input), { workspace, root } = currentRoot(project)
   if (!fileAccess(auth, project, relative).view) throw new PublicShareError('Access denied.', 403)
-  const share = load().shares.find(item => item.workspace === workspace && item.root === root && item.path === relative && belongsToOwner(item))
+  const share = liveShares().find(item => item.workspace === workspace && item.root === root && item.path === relative && belongsToOwner(item))
   return share ? external(share) : null
 }
 
 export function listPublicShares(auth: RequestAuth, project: string): PublicShare[] {
   requireOwner(auth)
   const { workspace, root } = currentRoot(project)
-  return load().shares.filter(share => share.workspace === workspace && share.root === root && belongsToOwner(share) && fileAccess(auth, project, share.path).view).map(external)
+  return liveShares().filter(share => share.workspace === workspace && share.root === root && belongsToOwner(share) && fileAccess(auth, project, share.path).view).map(external)
 }
 
 export function setPublicShare(auth: RequestAuth, project: string, input: unknown, mode: unknown): PublicShare | null {
   const user = requireOwner(auth)
-  if (mode !== 'off' && mode !== 'view') throw new PublicShareError('Choose a public link permission.')
+  if (mode !== 'off' && mode !== 'view' && mode !== 'edit') throw new PublicShareError('Choose a public link permission.')
   const relative = relativePath(input), { workspace, root } = currentRoot(project)
   if (!fileAccess(auth, project, relative).edit) throw new PublicShareError('Access denied.', 403)
-  const data = load(), matches = (share: StoredShare) => share.workspace === workspace && share.root === root && share.path === relative && share.creator === auth.email && share.creatorCreatedAt === user.createdAt
+  const data = load(), matches = (share: StoredShare) => share.workspace === workspace && share.root === root && effective(share).path === relative && share.creator === auth.email && share.creatorCreatedAt === user.createdAt
   const existing = data.shares.find(matches)
   data.shares = data.shares.filter(share => !matches(share))
   if (mode === 'off') { save(data); broadcast({ type: 'tree' }); return null }
@@ -132,7 +152,7 @@ export function setPublicShare(auth: RequestAuth, project: string, input: unknow
   if (!stat.isFile() && !stat.isDirectory()) throw new PublicShareError('Only files and folders can be shared.')
   // Check the ordinary resolver too, so aliases cannot lift its server data boundary.
   resolveProjectPath(project, relative)
-  const share: StoredShare = { id: existing?.id ?? randomBytes(32).toString('base64url'), type: stat.isDirectory() ? 'd' : 'f', mode, path: relative, project, workspace, root, target, creator: auth.email!, creatorCreatedAt: user.createdAt }
+  const share: StoredShare = { id: existing?.id ?? randomBytes(32).toString('base64url'), type: stat.isDirectory() ? 'd' : 'f', mode: 'view', access: mode, path: relative, project, workspace, root, target, creator: auth.email!, creatorCreatedAt: user.createdAt }
   data.shares.push(share)
   save(data)
   broadcast({ type: 'tree' })
@@ -143,12 +163,17 @@ function scope<T>(type: unknown, id: unknown, action: (share: StoredShare, auth:
   if (typeof id !== 'string' || !TOKEN.test(id) || !['f', 'd'].includes(type as string)) missing()
   const share = load().shares.find(item => item.id === id && item.type === type)
   if (!share) missing()
+  return withShare(share, action)
+}
+
+/** Revalidate the publisher, roots and target, then run the action as the publisher in the share's workspace. */
+export function withShare<T>(share: StoredShare, action: (share: StoredShare, auth: RequestAuth) => T): T {
   try {
     if (!belongsToOwner(share)) missing()
     const auth: RequestAuth = { role: 'owner', email: share.creator, mustChangePassword: false }
     return workspaceContext.run(pathsForWorkspace(share.workspace, share.creator), () => {
       const current = currentRoot(share.project)
-      if (current.workspace !== share.workspace || current.root !== share.root || safeTarget(share.root, share.path) !== share.target || !allowed(auth, share.project, share.path, share.mode)) missing()
+      if (current.workspace !== share.workspace || current.root !== share.root || safeTarget(share.root, share.path) !== share.target || !allowed(auth, share.project, share.path, share.mode === 'edit' ? 'edit' : accessOf(share))) missing()
       const stat = fs.statSync(share.target)
       if (share.type === 'f' ? !stat.isFile() : !stat.isDirectory()) missing()
       return action(share, auth)
@@ -159,7 +184,7 @@ function scope<T>(type: unknown, id: unknown, action: (share: StoredShare, auth:
   }
 }
 
-function targetFor(share: StoredShare, auth: RequestAuth, input: unknown): { target: string; relative: string } {
+export function targetFor(share: StoredShare, auth: RequestAuth, input: unknown): { target: string; relative: string } {
   let relative: string
   try { relative = relativePath(input ?? '') } catch { missing() }
   if (share.type === 'f') {
@@ -176,25 +201,28 @@ export function publicShareInfo(type: unknown, id: unknown): PublicShareInfo {
   return scope(type, id, share => ({ name: path.basename(share.target), type: share.type, mode: 'view' }))
 }
 
-export function publicShareTree(type: unknown, id: unknown, input: unknown): TreeNode[] {
-  return scope(type, id, (share, auth) => {
-    if (share.type !== 'd') missing()
-    const { target, relative } = targetFor(share, auth, input)
-    if (!fs.statSync(target).isDirectory()) missing()
-    return fs.readdirSync(target, { withFileTypes: true }).flatMap(entry => {
-      try {
-        if (privateSegment(entry.name) || entry.isSymbolicLink()) return []
-        const childPath = [relative, entry.name].filter(Boolean).join('/')
-        const child = targetFor(share, auth, childPath)
-        const stat = fs.statSync(child.target)
-        if (!stat.isFile() && !stat.isDirectory()) return []
-        return [{ name: entry.name, path: childPath, type: stat.isDirectory() ? 'dir' as const : 'file' as const, editable: false, ...(stat.isDirectory() ? { children: [] } : {}) }]
-      } catch { return [] }
-    }).sort((a, b) => a.type === b.type ? a.name.localeCompare(b.name) : a.type === 'dir' ? -1 : 1)
-  })
+/** Visible children of a published folder path; `path` is relative to the share target. */
+export function shareChildren(share: StoredShare, auth: RequestAuth, input: unknown): TreeNode[] {
+  if (share.type !== 'd') missing()
+  const { target, relative } = targetFor(share, auth, input)
+  if (!fs.statSync(target).isDirectory()) missing()
+  return fs.readdirSync(target, { withFileTypes: true }).flatMap(entry => {
+    try {
+      if (privateSegment(entry.name) || entry.isSymbolicLink()) return []
+      const childPath = [relative, entry.name].filter(Boolean).join('/')
+      const child = targetFor(share, auth, childPath)
+      const stat = fs.statSync(child.target)
+      if (!stat.isFile() && !stat.isDirectory()) return []
+      return [{ name: entry.name, path: childPath, type: stat.isDirectory() ? 'dir' as const : 'file' as const, editable: false, ...(stat.isDirectory() ? { children: [] } : {}) }]
+    } catch { return [] }
+  }).sort((a, b) => a.type === b.type ? a.name.localeCompare(b.name) : a.type === 'dir' ? -1 : 1)
 }
 
-function openFile(target: string): number {
+export function publicShareTree(type: unknown, id: unknown, input: unknown): TreeNode[] {
+  return scope(type, id, (share, auth) => shareChildren(share, auth, input))
+}
+
+export function openFile(target: string): number {
   const descriptor = fs.openSync(target, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
   const stat = fs.fstatSync(descriptor)
   if (!stat.isFile() || stat.size > MAX_TEXT_BYTES) {
@@ -203,43 +231,53 @@ function openFile(target: string): number {
   }
   return descriptor
 }
-function decodeText(content: Buffer): string {
+export function decodeText(content: Buffer): string {
   try {
     if (content.includes(0)) throw new Error('Binary')
     return new TextDecoder('utf-8', { fatal: true }).decode(content)
   } catch { throw new PublicShareError('This file cannot be opened as text.', 415) }
 }
 
+/** Read a stable text snapshot of an already validated file. */
+export function readTextTarget(target: string): Omit<PublicShareFile, 'path' | 'name'> {
+  const descriptor = openFile(target)
+  try {
+    const before = textFileVersion(target, fs.fstatSync(descriptor))
+    const content = decodeText(fs.readFileSync(descriptor))
+    const version = textFileVersion(target, fs.fstatSync(descriptor))
+    if (before.tag !== version.tag) throw new PublicShareError('The file changed. Reload it.', 409, 'file-conflict')
+    return { content, version }
+  } finally { fs.closeSync(descriptor) }
+}
+
 export function readPublicShareFile(type: unknown, id: unknown, input: unknown): PublicShareFile {
   return scope(type, id, (share, auth) => {
     const { target, relative } = targetFor(share, auth, input)
-    const descriptor = openFile(target)
-    try {
-      const before = textFileVersion(target, fs.fstatSync(descriptor))
-      const content = decodeText(fs.readFileSync(descriptor))
-      const version = textFileVersion(target, fs.fstatSync(descriptor))
-      if (before.tag !== version.tag) throw new PublicShareError('The file changed. Reload it.', 409, 'file-conflict')
-      return { content, version, path: relative, name: path.basename(target) }
-    } finally { fs.closeSync(descriptor) }
+    return { ...readTextTarget(target), path: relative, name: path.basename(target) }
   })
+}
+
+/** Open an already validated regular file without following a final symbolic link. */
+export function openRawTarget(target: string): { descriptor: number; name: string; size: number } {
+  const descriptor = fs.openSync(target, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
+  const stat = fs.fstatSync(descriptor)
+  if (!stat.isFile()) { fs.closeSync(descriptor); missing() }
+  return { descriptor, name: path.basename(target), size: stat.size }
 }
 
 /** The route streams this descriptor, keeping validation and opening in the same synchronous scope. */
 export function openPublicShareRaw(type: unknown, id: unknown, input: unknown): { descriptor: number; name: string; size: number } {
-  return scope(type, id, (share, auth) => {
-    const { target } = targetFor(share, auth, input)
-    const descriptor = fs.openSync(target, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
-    const stat = fs.fstatSync(descriptor)
-    if (!stat.isFile()) { fs.closeSync(descriptor); missing() }
-    return { descriptor, name: path.basename(target), size: stat.size }
-  })
+  return scope(type, id, (share, auth) => openRawTarget(targetFor(share, auth, input).target))
 }
 
 export function decoratePublicShares(project: string, nodes: TreeNode[]): TreeNode[] {
   try {
     const { workspace, root } = currentRoot(project)
-    const sharedPaths = new Set(load().shares.filter(share => share.workspace === workspace && share.root === root && belongsToOwner(share)).map(share => share.path))
-    const visit = (entries: TreeNode[]): TreeNode[] => entries.map(node => ({ ...node, ...(sharedPaths.has(node.path) ? { publicShare: 'view' as const } : {}), ...(node.children ? { children: visit(node.children) } : {}) }))
+    const sharedPaths = new Map(liveShares().filter(share => share.workspace === workspace && share.root === root && belongsToOwner(share)).map(share => [share.path, accessOf(share)]))
+    const visit = (entries: TreeNode[]): TreeNode[] => entries.map(node => {
+      const mode = sharedPaths.get(node.path)
+      return { ...node, ...(mode ? { publicShare: mode } : {}), ...(node.children ? { children: visit(node.children) } : {}) }
+    })
     return visit(nodes)
   } catch { return nodes }
 }

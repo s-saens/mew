@@ -39,4 +39,4 @@ The current [feature contract](../features/appearance-accounts-operations/accoun
 
 ## Decision notes
 
-[ADR 0224](0224-require-workspace-login.md) later requires login on ordinary browser workspace entry and retains these public capability routes.
+[ADR 0224](0224-require-workspace-login.md) later requires login on ordinary browser workspace entry and retains these public capability routes. [ADR 0267](0267-path-addressed-public-pages.md) adds path-addressed pages and edit access on the same publication records.

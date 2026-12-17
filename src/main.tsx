@@ -15,6 +15,7 @@ import { StartupScreen } from './components/startup-screen.tsx'
 import { getAppRuntime } from './runtime/app-runtime.ts'
 import { startAppInstallTracking } from './utils/app-install.ts'
 import { parsePublicSharePath } from './utils/public-share-route.ts'
+import { parsePublicPagePath } from '../shared/app-route.ts'
 import { appRoute } from '../shared/app-route.ts'
 import { AppErrorBoundary, WorkspaceErrorScreen } from './components/app-error-boundary.tsx'
 import { fetchAuthStatus, GUEST_AUTH } from './api/auth.ts'
@@ -72,13 +73,17 @@ async function startApp() {
     ])
     const sharePath = remoteApp ? new URLSearchParams(location.search).get('sharePath') : location.pathname
     const share = sharePath ? parsePublicSharePath(sharePath) : null
+    const publicPage = !share && sharePath && (remoteApp || initialRoute === 'page') ? parsePublicPagePath(sharePath) : null
     let page: ReactNode
-    if (initialRoute === 'not-found' || remoteApp && sharePath && !share) {
+    if (initialRoute === 'not-found' || remoteApp && sharePath && !share && !publicPage) {
       const { NotFoundPage } = await import('./components/not-found-page.tsx')
       page = <NotFoundPage homeHref={remoteApp ? location.pathname : getAppRuntime().basePath ?? '/'} />
     } else if (share) {
       const { PublicSharePage } = await import('./components/public-share-page.tsx')
       page = <PublicSharePage share={share} />
+    } else if (publicPage) {
+      const { PublicPage } = await import('./components/public-page.tsx')
+      page = <PublicPage project={publicPage.project} initialPath={publicPage.path} addressBar={!remoteApp} />
     } else {
       const { default: AppBootstrap } = bootstrap ?? await import('./AppBootstrap.tsx')
       page = <AppBootstrap initialAuth={initialAuth} />

@@ -23,7 +23,9 @@ export type RemoteFrame =
   | { type: 'error'; id: string; code: string }
 export function publicShareRequest(method: string, path: string): boolean {
   const pathname = path.split('?')[0]
-  return ['GET', 'HEAD'].includes(method) && /^\/api\/public-shares\/[fd]\/[A-Za-z0-9_-]{43}(?:\/(?:tree|file|raw))?$/.test(pathname)
+  if (method === 'PUT') return /^\/api\/public-shares\/pages\/[^/]+\/file$/.test(pathname)
+  return ['GET', 'HEAD'].includes(method) && (/^\/api\/public-shares\/[fd]\/[A-Za-z0-9_-]{43}(?:\/(?:tree|file|raw))?$/.test(pathname)
+    || /^\/api\/public-shares\/pages\/[^/]+(?:\/(?:tree|file|raw|db\/[0-9a-fA-F-]{36}))?$/.test(pathname))
 }
 const blockedPreviewHeaders = new Set(['cookie', 'set-cookie', 'host', 'origin', 'referer', 'connection', 'upgrade', 'content-length', 'transfer-encoding', 'te', 'trailers', 'trailer', 'keep-alive', 'forwarded', 'clear-site-data', 'content-security-policy', 'service-worker-allowed'])
 

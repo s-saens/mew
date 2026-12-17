@@ -4,6 +4,7 @@ import { authOf } from './reqAuth.ts'
 import { DEFAULT_PROJECT } from './paths.ts'
 import { protectFileResponse } from './file-response.ts'
 import { remoteContext } from './remote-access-context.ts'
+import { openPublicPageRaw, publicPageDatabase, publicPageInfo, publicPageTree, readPublicPage, writePublicPage } from './public-pages.ts'
 import { PublicShareError, getPublicShare, listPublicShares, openPublicShareRaw, publicShareInfo, publicShareTree, readPublicShareFile, setPublicShare } from './public-shares.ts'
 
 function projectOf(req: express.Request): string {
@@ -14,6 +15,22 @@ function handle(res: express.Response, error: unknown): void {
   if (error instanceof PublicShareError) { res.status(error.status).json({ error: error.message, ...(error.code ? { code: error.code } : {}) }); return }
   const code = (error as NodeJS.ErrnoException).code
   res.status(['ENOENT', 'ENOTDIR'].includes(code ?? '') ? 404 : 400).json({ error: 'Public link or file is unavailable.' })
+}
+function retainPage(req: express.Request, input: unknown): void {
+  const project = req.params.project
+  remoteContext(req)?.allowPublicShare?.(() => {
+    try { publicPageInfo(project, input); return true } catch { return false }
+  })
+}
+function sendRaw(req: express.Request, res: express.Response, file: { descriptor: number; name: string; size: number }): void {
+  const { descriptor, name, size } = file
+  protectFileResponse(res)
+  res.type(name).setHeader('Content-Length', size)
+  if (req.method === 'HEAD') { fs.closeSync(descriptor); res.end(); return }
+  const stream = fs.createReadStream('', { fd: descriptor, autoClose: true })
+  res.once('close', () => stream.destroy())
+  stream.once('error', () => { if (!res.headersSent) handle(res, new PublicShareError('File unavailable.', 404)); else res.destroy() })
+  stream.pipe(res)
 }
 function retainConnection(req: express.Request): void {
   const { type, id } = req.params
@@ -39,6 +56,50 @@ export function createPublicSharesRouter(): express.Router {
   router.put('/', (req, res) => {
     try { res.json({ share: setPublicShare(authOf(req), projectOf(req), req.body?.path ?? '', req.body?.mode) }) } catch (error) { handle(res, error) }
   })
+  // Path-addressed pages: /pages/{projectId}?path=… with project-relative paths.
+  router.get('/pages/:project', (req, res) => {
+    try {
+      const result = publicPageInfo(req.params.project, req.query.path)
+      retainPage(req, req.query.path)
+      res.json(result)
+    } catch (error) { handle(res, error) }
+  })
+  router.get('/pages/:project/tree', (req, res) => {
+    try {
+      const tree = publicPageTree(req.params.project, req.query.path)
+      retainPage(req, req.query.path)
+      res.json({ tree })
+    } catch (error) { handle(res, error) }
+  })
+  router.get('/pages/:project/file', (req, res) => {
+    try {
+      const file = readPublicPage(req.params.project, req.query.path)
+      retainPage(req, req.query.path)
+      res.json(file)
+    } catch (error) { handle(res, error) }
+  })
+  router.put('/pages/:project/file', (req, res) => {
+    try {
+      if (!req.is('application/json')) throw new PublicShareError('Send the document as JSON.', 415)
+      const result = writePublicPage(req.params.project, req.body?.path, req.body?.content, req.body?.baseVersion)
+      retainPage(req, req.body?.path)
+      res.json(result)
+    } catch (error) { handle(res, error) }
+  })
+  router.get('/pages/:project/raw', (req, res) => {
+    try {
+      const file = openPublicPageRaw(req.params.project, req.query.path, req.query.from)
+      retainPage(req, req.query.from ?? req.query.path)
+      sendRaw(req, res, file)
+    } catch (error) { handle(res, error) }
+  })
+  router.get('/pages/:project/db/:id', async (req, res) => {
+    try {
+      const view = await publicPageDatabase(req.params.project, req.query.from, req.params.id)
+      retainPage(req, req.query.from)
+      res.json(view)
+    } catch (error) { handle(res, error) }
+  })
   router.get('/:type/:id', (req, res) => {
     try {
       const result = publicShareInfo(req.params.type, req.params.id)
@@ -62,15 +123,9 @@ export function createPublicSharesRouter(): express.Router {
   })
   router.get('/:type/:id/raw', (req, res) => {
     try {
-      const { descriptor, name, size } = openPublicShareRaw(req.params.type, req.params.id, req.query.path ?? '')
+      const file = openPublicShareRaw(req.params.type, req.params.id, req.query.path ?? '')
       retainConnection(req)
-      protectFileResponse(res)
-      res.type(name).setHeader('Content-Length', size)
-      if (req.method === 'HEAD') { fs.closeSync(descriptor); res.end(); return }
-      const stream = fs.createReadStream('', { fd: descriptor, autoClose: true })
-      res.once('close', () => stream.destroy())
-      stream.once('error', () => { if (!res.headersSent) handle(res, new PublicShareError('File unavailable.', 404)); else res.destroy() })
-      stream.pipe(res)
+      sendRaw(req, res, file)
     } catch (error) { handle(res, error) }
   })
   return router

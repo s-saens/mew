@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Copy, EditPencil, Eye, Folder, FolderPlus, FolderSettings, GitBranch, MultiplePagesPlus, PagePlus, PasteClipboard, Scissor, Star, Trash, Upload } from 'iconoir-react'
+import { Copy, EditPencil, Folder, FolderPlus, FolderSettings, GitBranch, Link, MultiplePagesPlus, PagePlus, PasteClipboard, Scissor, Star, Trash, Upload } from 'iconoir-react'
 import { ActionMenu, ActionMenuItem } from '@mew/ui'
 import { useI18n } from '../i18n'
 import { publicShareCopy } from './public-share-copy'
@@ -22,7 +22,8 @@ export function FileActionMenu({
   onCreateSubproject,
   onAddFavorite,
   onOpenProject,
-  onPublicShare,
+  publishing,
+  onCopyPublicLink,
   pasteDisabled = false,
   onClose,
 }: {
@@ -46,7 +47,9 @@ export function FileActionMenu({
   onCreateSubproject?: () => void
   onAddFavorite?: () => void
   onOpenProject?: () => void
-  onPublicShare?: () => void
+  /** Inline publishing control, rendered in place of a dialog */
+  publishing?: ReactNode
+  onCopyPublicLink?: () => void
   pasteDisabled?: boolean
   onClose: () => void
 }) {
@@ -59,7 +62,8 @@ export function FileActionMenu({
     {onCutClip && <ActionMenuItem icon={<Scissor />} onClick={onCutClip}>{t('fileExplorer.cut')}</ActionMenuItem>}
     {onPasteClip && <ActionMenuItem icon={<PasteClipboard />} onClick={onPasteClip} disabled={pasteDisabled}>{t('fileExplorer.paste')}</ActionMenuItem>}
     {onDownload}
-    {onPublicShare && <ActionMenuItem icon={<Eye />} onClick={onPublicShare}>{publicShareCopy[locale].title}</ActionMenuItem>}
+    {publishing}
+    {onCopyPublicLink && <ActionMenuItem icon={<Link />} onClick={onCopyPublicLink}>{publicShareCopy[locale].copyLink}</ActionMenuItem>}
     {onNewFile && <ActionMenuItem icon={<PagePlus />} onClick={onNewFile}>{t('sidebar.newFile')}</ActionMenuItem>}
     {onNewFolder && <ActionMenuItem icon={<FolderPlus />} onClick={onNewFolder}>{t('sidebar.newFolder')}</ActionMenuItem>}
     {onUpload && <ActionMenuItem icon={<Upload />} onClick={onUpload}>{t('fileExplorer.upload')}</ActionMenuItem>}

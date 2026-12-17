@@ -104,7 +104,7 @@ test('public capability links stay read-only, isolate retired publishers, revoke
     assert.equal((await request(endpoint + '/tree')).status, 404)
     assert.equal((await request(endpoint + '/file', { path: '', content: 'denied', baseVersion: file.version })).status, 404)
     owner()
-    assert.equal((await manage('published/note.md', 'edit')).status, 400)
+    assert.equal((await manage('published/note.md', 'write')).status, 400)
 
     const storePath = path.join(DATA_DIR, 'public-shares.json')
     const store = JSON.parse(fs.readFileSync(storePath, 'utf8'))

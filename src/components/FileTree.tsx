@@ -29,9 +29,11 @@ import { VirtualTreeRows } from './virtual-tree-rows'
 import { explorerSearchTree, type ExplorerSearch } from '../utils/explorer-search'
 import { ExplorerSearchPreview } from './explorer-search-preview'
 import { selectTreeItem, topLevelTreeItems, type TreeSelection, type TreeSelectionItem } from '../utils/tree-selection'
-import type { PublicShareMode } from '../../shared/public-share'
-import { listPublicShares } from '../api/public-shares'
-import { PublicShareBadge, PublicShareDialog } from './public-share-dialog'
+import type { PublicShare, PublicShareMode } from '../../shared/public-share'
+import { fetchPublicShare, listPublicShares } from '../api/public-shares'
+import { PublicShareBadge, PublishingMenuItem } from './public-share-controls'
+import { publicShareCopy } from './public-share-copy'
+import { publicShareUrl } from '../utils/public-share-url'
 import {
   childrenForOpenDirs,
   visibleOpenDirectories,
@@ -746,7 +748,7 @@ export function FileTree({
   onOpenGit?: (path: string) => void
 }) {
   const { createSubproject, initializeGitRepository, mutateDocumentPage, copyFile, deleteFile, renamePath, createNewDocument, createFolder, copyInto, uploadInto, downloadUrl } = useWorkspaceApi()
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const persistedProject = stateKey ?? project
   const searchActive = search !== undefined
   const titleDrafts = useTitlePreviews()
@@ -794,12 +796,11 @@ export function FileTree({
   const [hadSavedOpenDirs] = useState(() => accountState !== undefined || loadOpenDirs(persistedProject) !== null)
   const [editing, setEditing] = useState<EditingState>(null)
   const [popover, setPopover] = useState<PopoverState>(null)
-  const [shareTarget, setShareTarget] = useState<{ path: string } | null>(null)
   const [publicShares, setPublicShares] = useState<Map<string, PublicShareMode> | null>(null)
   const [shareRefresh, setShareRefresh] = useState(0)
   const shareRevision = useRef(0)
   useEffect(() => {
-    if (!canManagePublicShares) { setPublicShares(null); setShareTarget(null); return }
+    if (!canManagePublicShares) { setPublicShares(null); return }
     const controller = new AbortController()
     const revision = shareRevision.current
     void listPublicShares(project, controller.signal).then(shares => {
@@ -807,6 +808,31 @@ export function FileTree({
     }).catch(() => {})
     return () => controller.abort()
   }, [project, canManagePublicShares, refreshSignal, treeInvalidation, shareRefresh])
+  const publicShareChanged = (target: string, share: PublicShare | null) => {
+    shareRevision.current++
+    setPublicShares(current => {
+      const next = new Map(current ?? [])
+      if (!current) {
+        const visit = (nodes: TreeNode[]) => nodes.forEach(node => { if (node.publicShare) next.set(node.path, node.publicShare); if (node.children) visit(node.children) })
+        visit(tree)
+        Object.values(directoryChildren).forEach(visit)
+      }
+      if (share) next.set(target, share.mode)
+      else next.delete(target)
+      return next
+    })
+    setShareRefresh(value => value + 1)
+  }
+  const copyPublicLink = async (target: string) => {
+    const copy = publicShareCopy[locale]
+    let url: string
+    try {
+      const share = await fetchPublicShare(project, target)
+      if (!share) return
+      url = publicShareUrl(share.url)
+    } catch { onNotice(copy.linkUnavailable); return }
+    try { await navigator.clipboard.writeText(url); onNotice(copy.copied) } catch { onNotice(`${copy.copyFailed} ${url}`) }
+  }
   const [deleteTarget, setDeleteTarget] = useState<TreeSelectionItem[] | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [clipboard, setClipboardState] = useState<FileClipboard>(() => readFileClipboard())
@@ -1861,7 +1887,14 @@ export function FileTree({
           onShowInFileBrowser={documentPages && !rootMenu && !multipleSelected && onShowInFileBrowser
             ? () => onShowInFileBrowser(popover.path, popover.type)
             : undefined}
-          onPublicShare={canManagePublicShares && !rootMenu && !multipleSelected ? () => { setShareTarget({ path: popover.path }); setPopover(null) } : undefined}
+          publishing={canManagePublicShares && !rootMenu && !multipleSelected
+            ? <PublishingMenuItem key={`${project}:${popover.path}`} project={project} path={popover.path}
+                mode={publicShares ? publicShares.get(popover.path) ?? 'off' : undefined}
+                onChanged={share => publicShareChanged(popover.path, share)} />
+            : undefined}
+          onCopyPublicLink={canManagePublicShares && !rootMenu && !multipleSelected && publicShares?.has(popover.path)
+            ? () => { void copyPublicLink(popover.path) }
+            : undefined}
           onRename={
             rootMenu || multipleSelected || !selectionWritable
               ? undefined
@@ -1944,23 +1977,6 @@ export function FileTree({
           onClose={() => setPopover(null)}
         />
       )}
-      {shareTarget && canManagePublicShares && <PublicShareDialog key={`${project}:${shareTarget.path}`} project={project} path={shareTarget.path}
-        onChanged={share => {
-          shareRevision.current++
-          setPublicShares(current => {
-            const next = new Map(current ?? [])
-            if (!current) {
-              const visit = (nodes: TreeNode[]) => nodes.forEach(node => { if (node.publicShare) next.set(node.path, node.publicShare); if (node.children) visit(node.children) })
-              visit(tree)
-              Object.values(directoryChildren).forEach(visit)
-            }
-            if (share) next.set(shareTarget.path, share.mode)
-            else next.delete(shareTarget.path)
-            return next
-          })
-          setShareRefresh(value => value + 1)
-        }}
-        onClose={() => setShareTarget(null)} />}
       <input
         ref={uploadInputRef}
         type="file"

@@ -34,7 +34,8 @@ import { refreshWindowsScheduledTask } from './platform/windows/scheduler.ts'
 import { DATA_DIR } from './dataDir.ts'
 import { workspaceSearchPolicy } from './search-indexing.ts'
 import { sendDirectUiHtml } from './direct-ui.ts'
-import { appRoute } from '../shared/app-route.ts'
+import { appRoute, parsePublicPagePath } from '../shared/app-route.ts'
+import { publicPageInfo } from './public-pages.ts'
 import { securityHeaders } from './security-headers.ts'
 import { uiStaticAssets } from './ui-static-assets.ts'
 
@@ -74,6 +75,11 @@ if (!fs.existsSync(INDEX_HTML)) {
 
 const PORT = Number(process.env.MEW_TEAM_PORT ?? 5000)
 
+function publicPageExists(address: string): boolean {
+  const page = parsePublicPagePath(address)
+  try { return !!page && !!publicPageInfo(page.project, page.path) } catch { return false }
+}
+
 function addStaticAndSpaFallback(app: express.Express) {
   // vite가 해시를 붙이는 /assets는 영구 캐시, 그 외(index.html 등)는 항상 재검증
   app.use('/assets', uiStaticAssets(path.join(DIST, 'assets')))
@@ -84,7 +90,8 @@ function addStaticAndSpaFallback(app: express.Express) {
       return
     }
     res.setHeader('Cache-Control', 'no-cache')
-    if (appRoute(req.path) === 'not-found') res.status(404)
+    const route = appRoute(req.path)
+    if (route === 'not-found' || route === 'page' && !publicPageExists(req.path)) res.status(404)
     await sendDirectUiHtml(res, INDEX_HTML)
   })
 }

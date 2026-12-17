@@ -1,12 +1,11 @@
 import type { Locale } from '../i18n-locales'
 
 const en = {
-  title: 'Publish', off: 'Not public', view: 'Public viewing',
-  viewBadge: 'Public: view only',
-  close: 'Close', copy: 'Copy link', copied: 'Link copied', open: 'Open public link',
-  loading: 'Loading…', saving: 'Saving…', retry: 'Try again',
+  title: 'Publishing', off: 'Private', view: 'Allow viewing', edit: 'Allow editing',
+  viewBadge: 'Public: view only', editBadge: 'Public: editable', copyLink: 'Copy public link',
+  copied: 'Link copied',
   loadFailed: 'Could not load public access. Try again.', saveFailed: 'Could not save public access. Try again.',
-  copyFailed: 'Could not copy the link. Select and copy the address.', link: 'Public link',
+  copyFailed: 'Could not copy the link. Select and copy the address.',
   linkUnavailable: 'The public address is unavailable. Reconnect and try again.',
 }
 type Copy = { [K in keyof typeof en]: string }
@@ -14,30 +13,27 @@ type Copy = { [K in keyof typeof en]: string }
 export const publicShareCopy: Record<Locale, Copy> = {
   en,
   ko: {
-    title: '공개', off: '공개 안 함', view: '공개함',
-    viewBadge: '공개: 보기 허용',
-    close: '닫기', copy: '링크 복사', copied: '링크를 복사했습니다', open: '공개 링크 열기',
-    loading: '불러오는 중…', saving: '저장 중…', retry: '다시 시도',
+    title: '공개 설정', off: '비공개', view: '읽기 허용', edit: '편집 허용',
+    viewBadge: '공개: 읽기 허용', editBadge: '공개: 편집 허용', copyLink: '공개 링크 복사',
+    copied: '링크를 복사했습니다',
     loadFailed: '공개 설정을 불러오지 못했습니다. 다시 시도해 주세요.', saveFailed: '공개 설정을 저장하지 못했습니다. 다시 시도해 주세요.',
-    copyFailed: '링크를 복사하지 못했습니다. 주소를 선택해 복사해 주세요.', link: '공개 링크',
+    copyFailed: '링크를 복사하지 못했습니다. 주소를 선택해 복사해 주세요.',
     linkUnavailable: '공개 주소를 확인하지 못했습니다. 다시 연결해 시도해 주세요.',
   },
   ja: {
-    title: '公開', off: '公開しない', view: '公開する',
-    viewBadge: '公開：閲覧のみ',
-    close: '閉じる', copy: 'リンクをコピー', copied: 'リンクをコピーしました', open: '公開リンクを開く',
-    loading: '読み込み中…', saving: '保存中…', retry: '再試行',
+    title: '公開設定', off: '非公開', view: '閲覧を許可', edit: '編集を許可',
+    viewBadge: '公開：閲覧のみ', editBadge: '公開：編集可', copyLink: '公開リンクをコピー',
+    copied: 'リンクをコピーしました',
     loadFailed: '公開設定を読み込めませんでした。再試行してください。', saveFailed: '公開設定を保存できませんでした。再試行してください。',
-    copyFailed: 'リンクをコピーできませんでした。アドレスを選択してコピーしてください。', link: '公開リンク',
+    copyFailed: 'リンクをコピーできませんでした。アドレスを選択してコピーしてください。',
     linkUnavailable: '公開アドレスを確認できませんでした。再接続してお試しください。',
   },
   'zh-CN': {
-    title: '公开', off: '不公开', view: '公开查看',
-    viewBadge: '公开：仅查看',
-    close: '关闭', copy: '复制链接', copied: '链接已复制', open: '打开公开链接',
-    loading: '正在加载…', saving: '正在保存…', retry: '重试',
+    title: '公开设置', off: '不公开', view: '允许查看', edit: '允许编辑',
+    viewBadge: '公开：仅查看', editBadge: '公开：可编辑', copyLink: '复制公开链接',
+    copied: '链接已复制',
     loadFailed: '无法加载公开设置，请重试。', saveFailed: '无法保存公开设置，请重试。',
-    copyFailed: '无法复制链接，请选择并复制地址。', link: '公开链接',
+    copyFailed: '无法复制链接，请选择并复制地址。',
     linkUnavailable: '无法获取公开地址，请重新连接后重试。',
   },
 }

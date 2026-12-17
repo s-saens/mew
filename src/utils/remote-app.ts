@@ -7,6 +7,7 @@ import { DataChannelTransport, setRemoteTransport } from './remote-transport.ts'
 import type { AuthStatus } from '../api/auth.ts'
 import { installHostedAppInstall } from './app-install.ts'
 import { installHostedBrowserNotifications } from './browser-notifications.ts'
+import { parsePublicPagePath } from '../../shared/app-route.ts'
 
 let preview: RemoteAppPreview | undefined
 export const remoteAppPreview = () => preview
@@ -52,7 +53,7 @@ export async function initializeRemoteApp() {
   })
   configurePortPreviewBaseUrl(context.previewBaseUrl ?? null)
   preview = context.previewTarget === undefined ? undefined : { url: localAppTarget(context.previewTarget).href, domain: context.previewDomain ?? '' }
-  if (typeof context.sharePath === 'string' && /^\/share\/[fd]\/[A-Za-z0-9_-]{43}$/.test(context.sharePath)) {
+  if (typeof context.sharePath === 'string' && context.sharePath.length <= 4096 && !/[?#\\]/.test(context.sharePath) && (/^\/share\/[fd]\/[A-Za-z0-9_-]{43}$/.test(context.sharePath) || parsePublicPagePath(context.sharePath))) {
     const address = new URL(location.href)
     address.searchParams.set('sharePath', context.sharePath)
     history.replaceState(null, '', address)

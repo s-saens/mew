@@ -188,7 +188,7 @@ To locate a Wiki item on disk, select it, right-click, and choose **Show in file
 - Use Download in the file menu to download the original. Dragging a selected file or folder moves the selected group, processing selected descendants under a selected folder once. Read-only destinations and dropping a folder onto itself or its descendants reject the move. Dragging files from your device into the file explorer uploads them ([Behavior by drop location](editor.md#dragging-and-dropping-file-explorer-items)).
 - When recording Git history after moving files or cutting and pasting, the move completes normally even if the original path, which Git had not yet tracked, no longer exists. For previously tracked files and folders, both the deletion at the original path and the new path are recorded.
 - The owner can initialize the folder itself using **Create Git Repository** in the folder menu. Creating a new project at an arbitrary server path is done through the owner's [project selection dialog](#프로젝트-탭).
-- To share a file or folder with a reader, use **Publish** in the explorer. [Public viewing links](collaboration.md#public-file-and-folder-links).
+- To share a file or folder, use **Publishing** in the explorer. [Public links](collaboration.md#public-file-and-folder-links).
 
 ## Documents Folder Contract
 

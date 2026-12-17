@@ -1,12 +1,12 @@
 ---
 title: "Collaborative Editing, Comments, and Guest Sharing"
-description: "Using documents, memos and comments across owner devices and publishing read-only file or folder links."
+description: "Using documents, memos and comments across owner devices and publishing files or folders for public viewing or editing."
 updated: "2026-11-28"
 상위파일:
   - "../../.mew/docs/_docs.md"
   - "MOC.md"
 ---
-Sign in on each device to continue editing, or publish a link for someone to read your work.
+Sign in on each device to continue editing, or publish a link so others can read or edit your work.
 
 [Collaborative Editing](#collaborative-editing-and-participants) · [Shared Notes](#shared-memo) · [Active Sessions](#active-mew-sessions) · [Comments](#comments-and-replies) · [Public Links](#public-file-and-folder-links) · [Guest Sharing](#guest-sharing)
 
@@ -63,16 +63,19 @@ Comments are managed separately rather than inserted as text in the body. They a
 
 ## Public file and folder links
 
-1. As the owner, right-click a file or folder in the explorer and choose **Publish**. On touch screens, long-press the item.
-2. Choose **Public viewing**, copy the link, and send it to visitors. Anyone with the link can read the published content.
-3. To stop access, reopen **Publish** and choose **Not public**. The old link stops working. Publishing again creates a different link.
+1. As the owner, right-click a file or folder in the explorer and choose **Publishing**. On touch screens, long-press the item.
+2. The entry turns into three icons: crossed-out eye (private), eye (allow viewing) and pencil (allow editing). Choose one.
+3. Choose **Copy public link** and send the address. Anyone with it can open the page.
+4. To stop access, open **Publishing** again and choose the crossed-out eye. The address then shows a 404 page.
 
-An eye on an explorer item indicates a viewing link. File links open only the document editor or media view. Folder links include an explorer limited to the published folder. Existing owner links that used to allow editing now open for viewing.
+The address is your Mew address, the project ID, then the path inside the project, for example `https://mew.example.com/saens/.mew/wiki/Tasks.md`. Through Mewlink, it follows the device address: `https://link.mew.run/saens/win/saens/.mew/wiki/Tasks.md`. The project ID is the project name. When two registered projects share a name, the later one becomes `saens-1`, `saens-2`, and so on.
 
-A file link does not publish sibling images or attachments. To include local resources, publish a folder that contains both the document and those resources. Secret files, server data, symbolic links, and paths outside the published folder remain unavailable.
+The page shows only the document, without panels, dock or menus. A published document shows the images it uses and its embedded databases (read-only). Publishing a page with subpages, or its folder, also publishes those subpages. With editing allowed, visitors can change the text of existing documents; inline AI, the full database view, uploads and new files are not available. Older `/share/...` links keep working for viewing.
+
+Secret files, server data, symbolic links, and paths outside the publication remain unavailable.
 
 Links work at the localhost or custom-domain address used to copy them, subject to that address being reachable by the visitor. Through Mewlink, the link uses the public device address. The host must remain online, and both the host app and central Mewlink launcher must have the sharing update applied. See the [connection contract](../../.mew/docs/development/remote-access.md#public-file-and-folder-links) for application and verification boundaries.
 
 ## Guest Sharing
 
-The workspace requires owner login. For access without an account, use a [public viewing link](#public-file-and-folder-links). Each request checks the scope of the published file or folder. [Guest boundaries](../operations/security.md#guest-boundaries).
+The workspace requires owner login. For access without an account, use a [public link](#public-file-and-folder-links). Each request checks the scope of the published file or folder. [Guest boundaries](../operations/security.md#guest-boundaries).

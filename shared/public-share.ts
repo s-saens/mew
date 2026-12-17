@@ -1,6 +1,6 @@
 import type { FileVersion } from './file-version.ts'
 
-export type PublicShareMode = 'view'
+export type PublicShareMode = 'view' | 'edit'
 export type PublicShareSetting = 'off' | PublicShareMode
 export type PublicShareType = 'f' | 'd'
 
@@ -9,6 +9,7 @@ export interface PublicShare {
   type: PublicShareType
   path: string
   mode: PublicShareMode
+  /** Host-relative public address: `/{projectId}/{path}`, or the legacy capability path when the workspace has no project ID. */
   url: string
 }
 
@@ -23,4 +24,15 @@ export interface PublicShareFile {
   path: string
   content: string
   version: FileVersion
+}
+
+/** Metadata for a path-addressed public page. Paths are relative to the published project root. */
+export interface PublicPageInfo extends PublicShareInfo {
+  path: string
+  /** Representative document opened for a published page folder. */
+  entry: string | null
+}
+
+export interface PublicPageFile extends PublicShareFile {
+  editable: boolean
 }

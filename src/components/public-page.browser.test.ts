@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import fs from 'node:fs/promises'
+import { build } from 'rolldown'
+import { compile } from '@tailwindcss/node'
+import { chromium } from 'playwright-core'
+import { domBrowserExecutable } from '../../server/browser-dom-executable.ts'
+
+const root = new URL('../../', import.meta.url).pathname
+
+test('path-addressed public pages open without workspace chrome, save editable documents, follow subpages and hide private paths', { skip: !domBrowserExecutable(), timeout: 60_000 }, async () => {
+  const bundle = await build({
+    input: `${root}src/main.tsx`, logLevel: 'silent', write: false, platform: 'browser', output: { format: 'esm' },
+    transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('production'), 'import.meta.hot': 'undefined' } },
+    plugins: [{
+      name: 'public-page',
+      resolveId(source) {
+        if (source.endsWith('.css')) return 'virtual:style'
+        if (source.endsWith('AppBootstrap.tsx')) return 'virtual:forbidden-auth'
+      },
+      async load(source) {
+        if (source === 'virtual:style') return ''
+        if (source === 'virtual:forbidden-auth') return "throw new Error('Public pages must bypass workspace authentication');export default function Forbidden(){return null}"
+        if (source.endsWith('?raw')) return 'export default ' + JSON.stringify(await fs.readFile(source.slice(0, -4), 'utf8'))
+      },
+    }],
+  })
+  const chunks = bundle.output.filter(chunk => chunk.type === 'chunk')
+  const entry = chunks.find(chunk => chunk.isEntry)!
+  const scripts = new Map(chunks.map(chunk => [`/${chunk.fileName}`, chunk.code]))
+  const sources = ['src/components/public-page.tsx', 'src/components/not-found-page.tsx', 'packages/editor/src/Editor.tsx', 'packages/ui/src/loading-indicator.tsx']
+  const content = (await Promise.all(sources.map(file => fs.readFile(`${root}${file}`, 'utf8')))).join('\n')
+  const compiler = await compile(await fs.readFile(`${root}src/index.css`, 'utf8'), { base: `${root}src`, onDependency() {} })
+  const styles = [compiler.build([...new Set(content.match(/[A-Za-z0-9_@:/.[\]()%,-]+/g))]), await fs.readFile(`${root}packages/editor/src/editor/editor.css`, 'utf8')].join('\n')
+  const browser = await chromium.launch({ executablePath: domBrowserExecutable(), chromiumSandbox: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 760 } })
+    page.setDefaultTimeout(6000)
+    const errors: string[] = [], requests: string[] = []
+    const saves: { path: string; content: string; baseVersion: string }[] = []
+    page.on('pageerror', error => errors.push(error.message))
+    let revision = 1
+    const files = new Map([
+      ['.mew/wiki/Tasks.md', '# Tasks\n\nOpen [Child](Tasks/Child.md).\n\n![pic](../../assets/pic.png)\n'],
+      ['.mew/wiki/Tasks/Child.md', '# Child page\n'],
+    ])
+    const info = (path: string) => ({ name: path.split('/').pop(), type: 'f', mode: path === '.mew/wiki/Tasks.md' ? 'edit' : 'view', path, entry: null })
+    await page.route('http://public-page.test/**', async route => {
+      const url = new URL(route.request().url())
+      requests.push(url.pathname + url.search)
+      const target = url.searchParams.get('path') ?? ''
+      if (url.pathname === '/api/public-shares/pages/saens-1') {
+        await route.fulfill(files.has(target) ? { json: info(target) } : { status: 404, json: { error: 'missing' } }); return
+      }
+      if (url.pathname === '/api/public-shares/pages/saens-1/file') {
+        if (route.request().method() === 'PUT') {
+          const body = route.request().postDataJSON()
+          saves.push(body)
+          files.set(body.path, body.content)
+          revision++
+          await route.fulfill({ json: { version: { size: body.content.length, mtimeMs: revision, tag: `v${revision}` } } }); return
+        }
+        const text = files.get(target)!
+        await route.fulfill({ json: { path: target, name: target.split('/').pop(), content: text, editable: target === '.mew/wiki/Tasks.md', version: { size: text.length, mtimeMs: revision, tag: `v${revision}` } } }); return
+      }
+      if (url.pathname === '/api/public-shares/pages/saens-1/raw') {
+        await route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') }); return
+      }
+      if (url.pathname.startsWith('/api/')) { await route.fulfill({ status: 403, json: { error: 'Workspace access is unavailable' } }); return }
+      const script = scripts.get(url.pathname)
+      await route.fulfill(script !== undefined ? { contentType: 'text/javascript', body: script }
+        : { contentType: 'text/html', body: `<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${styles}</style><div id="root"></div><script type="module" src="/${entry.fileName}"></script></html>` })
+    })
+    await page.addInitScript("localStorage.setItem('mew:locale','en')")
+    await page.goto('http://public-page.test/saens-1/.mew/wiki/Tasks.md')
+    await page.locator('.tiptap h1').waitFor()
+    assert.equal(await page.locator('.tiptap').getAttribute('contenteditable'), 'true')
+    assert.equal(await page.locator('aside, nav, [data-dock], [role="menubar"]').count(), 0, 'no workspace panels, dock or menus')
+    assert.equal(requests.some(request => request.startsWith('/api/auth/')), false)
+    await page.locator('.tiptap img').waitFor()
+    assert.ok(requests.some(request => request === '/api/public-shares/pages/saens-1/raw?path=assets%2Fpic.png&from=.mew%2Fwiki%2FTasks.md'), 'images load through the referencing page')
+
+    await page.locator('.tiptap h1').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' updated')
+    await page.waitForFunction(() => document.title === 'Tasks')
+    const deadline = Date.now() + 5000
+    while (!saves.length && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50))
+    assert.equal(saves.length >= 1, true, 'edits save automatically')
+    assert.equal(saves[0]!.path, '.mew/wiki/Tasks.md')
+    assert.equal(saves[0]!.baseVersion, 'v1')
+    assert.match(saves.at(-1)!.content, /^# Tasks updated/)
+    await page.screenshot({ path: '/tmp/mew-public-page-edit.png' })
+
+    await page.evaluate(() => { history.pushState(null, '', '/saens-1/.mew/wiki/Tasks/Child.md'); dispatchEvent(new PopStateEvent('popstate')) })
+    await page.locator('.tiptap h1', { hasText: 'Child page' }).waitFor()
+    assert.equal(await page.locator('.tiptap').getAttribute('contenteditable'), 'false', 'view-only pages stay read-only')
+
+    await page.goto('http://public-page.test/saens-1/.mew/wiki/Private.md')
+    await page.getByText('404').waitFor()
+    assert.equal(await page.locator('.tiptap').count(), 0)
+    assert.deepEqual(errors, [])
+  } finally { await browser.close() }
+})

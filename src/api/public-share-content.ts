@@ -1,4 +1,6 @@
-import type { PublicShareInfo } from '../../shared/public-share.ts'
+import type { PublicPageFile, PublicPageInfo, PublicShareInfo } from '../../shared/public-share.ts'
+import type { FileVersion } from '../../shared/file-version.ts'
+import type { DbView } from '@mew/editor'
 export type { PublicShareFile } from '../../shared/public-share.ts'
 import type { PublicShareFile } from '../../shared/public-share.ts'
 import type { TreeNode } from './client.ts'
@@ -36,4 +38,27 @@ export function fetchPublicShareTree(share: PublicShareIdentity, path = '', sign
 }
 export function fetchPublicShareFile(share: PublicShareIdentity, path: string, signal?: AbortSignal): Promise<PublicShareFile> {
   return request(publicShareApiPath(share, 'file', path), { signal })
+}
+
+// Path-addressed public pages use project-relative paths under one project ID.
+export function publicPageApiPath(project: string, action: '' | 'tree' | 'file' | 'raw', path: string, from?: string): string {
+  const query = new URLSearchParams({ path, ...(from === undefined ? {} : { from }) })
+  return `/api/public-shares/pages/${encodeURIComponent(project)}${action ? '/' + action : ''}?${query}`
+}
+export function fetchPublicPage(project: string, path: string, signal?: AbortSignal): Promise<PublicPageInfo> {
+  return request(publicPageApiPath(project, '', path), { signal })
+}
+export function fetchPublicPageTree(project: string, path: string, signal?: AbortSignal): Promise<{ tree: TreeNode[] }> {
+  return request(publicPageApiPath(project, 'tree', path), { signal })
+}
+export function fetchPublicPageFile(project: string, path: string, signal?: AbortSignal): Promise<PublicPageFile> {
+  return request(publicPageApiPath(project, 'file', path), { signal })
+}
+export function savePublicPageFile(project: string, path: string, content: string, baseVersion: string, signal?: AbortSignal): Promise<{ version: FileVersion }> {
+  return request(`/api/public-shares/pages/${encodeURIComponent(project)}/file`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path, content, baseVersion }), signal,
+  })
+}
+export function fetchPublicPageDatabase(project: string, from: string, id: string): Promise<DbView> {
+  return request(`/api/public-shares/pages/${encodeURIComponent(project)}/db/${encodeURIComponent(id)}?${new URLSearchParams({ from })}`)
 }

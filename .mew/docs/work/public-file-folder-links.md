@@ -1,8 +1,8 @@
 ---
 title: "Public file and folder links work record"
-description: "Records the 2026-10-30 public file/folder link implementation and follow-up for blank direct deep links: startup asset URL correction, regression checks, and read-only evidence that deployed Mewlink lacks the public routes and handoff. Distinguishes local verification from pending host and central application."
+description: "Records the 2026-10-30 public file/folder link implementation, its blank deep-link follow-up, and the 2026-12-17 path-addressed public pages with inline private/view/edit publishing. Distinguishes local verification from pending host restart and central Mewlink deployment."
 created: "2026-10-30"
-updated: "2026-10-30"
+updated: "2026-12-17"
 ---
 
 ## Purpose and result
@@ -51,3 +51,24 @@ Follow-up checks:
 - `npx tsc -b` and targeted oxlint for the response helper and regression fixture passed.
 
 The source fix has not been applied to the running host, and no central deployment was performed. The user must apply the host server change and deploy the current central Worker/frontend before verifying both public entrypoints again.
+
+## Path-addressed pages (2026-12-17)
+
+Purpose: open a published file at `{mew address}/{projectId}/{path}` (and the same path after a Mewlink device address) as a standalone editor, with a private/view/edit choice set inline from the explorer menu. [ADR 0267](../decisions/0267-path-addressed-public-pages.md) records the decision.
+
+Result:
+
+- `server/public-page-ids.ts` derives project IDs from registry order (`saens`, `saens-1`, …) and skips host route names. `server/public-pages.ts` resolves the covering publication and serves metadata, folder listings, text, versioned edit saves, referenced media and embedded read-only databases. The direct HTML fallback answers 404 for uncovered page paths.
+- Publications store `access: view | edit`; older records stay view-only. A leaf page that gains children stays published at its folder.
+- `src/components/public-page.tsx` renders only the editor, saves edits after a short delay with stale-version conflict handling, follows in-publication links, and shows the shared 404 page for private paths. It passes no inline-agent handler, upload, child-page creation or full database view.
+- The explorer's **Publishing** menu entry expands into three icon-only choices; **Copy public link** copies the path address. The previous publishing dialog was removed.
+- Mewlink: the host app and central `device-path.ts`/`connection-parent.ts` accept the page path after `/{user}/{device}`. The central change is separate from the host commit.
+
+Checks run locally:
+
+- `node --test` over `server/public-pages.test.ts`, `server/public-shares.test.ts`, `server/remote-public-shares.test.ts`, `server/remote-public-share-ui.test.ts`, `server/public-share-management-ui.test.ts`, `src/components/public-page.browser.test.ts`, `src/components/public-share-page.browser.test.ts`, `src/utils/public-share-url.test.ts`, `src/utils/app-route.test.ts`, `src/api/public-shares.test.ts`, `src/api/public-share-content.test.ts`, `src/utils/public-share-route.test.ts`, `src/workspace-startup.browser.test.ts`: 23 passed.
+- Central `node --test test/device-path.node.test.ts` and both central TypeScript projects: passed.
+- `tsc` for the app and Node projects and `oxlint` on changed files: passed.
+- A wider run of other explorer and App browser suites had 19 failures in header menus, project switching and layout click interception that these changes do not touch.
+
+Remaining limits: the embedded database check needs a configured database and was not exercised end to end; database row page links are not offered from the public database view. Server code applies after a host restart, and central Mewlink needs its own deployment before Mewlink page addresses work. No build, restart or deployment was run.

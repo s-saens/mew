@@ -236,7 +236,7 @@ View changed files and commit history in **Git** in the dock. Open files to revi
 
 ### Collaboration and sharing
 
-Edit across your signed-in devices, keep document comments, and publish read-only links to files or folders.
+Edit across your signed-in devices, keep document comments, and publish files or folders for public viewing or editing.
 
 [Collaboration, comments, and sharing](collaboration.md) · [Security](../operations/security.md).
 
