@@ -4,11 +4,11 @@ parent: "mew-projects"
 title: "Documents and document map management"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-16"
+updated: "2026-12-18"
 status_hash: "67f36d128f8ff98f55ff2f44e2197710413f6968309439a998bd606dad06b477"
 files: ["src/components/DocsSettingsModal.tsx", "src/components/FileTree.tsx", "server/docsRepo.ts", "src/components/DocumentGraph.tsx", "server/document-graph.ts", "src/utils/document-graph-layout.ts", "src/utils/document-graph-colors.ts", "server/document-pages.ts", "src/hooks/useTabs.ts"]
 commits: []
-description: "Feature contract covering the Wiki explorer view, document parent and child storage, selection, icon and new-tab shortcuts and drag destinations, caching, graphs, and import/export. Covers title entry inside the /page child link, preservation of input, open tabs and drafts, and project boundaries."
+description: "Feature contract covering the Wiki explorer view, document parent and child storage, selection, icon and new-tab shortcuts and drag destinations, caching, zoom-aware scrolling in large child lists, graphs, and import/export. Covers title entry inside the /page child link, preservation of input, open tabs and drafts, and project boundaries."
 상위파일:
   - "MOC.md"
   - "_projects-files-search.md"
@@ -20,7 +20,7 @@ description: "Feature contract covering the Wiki explorer view, document parent 
 
 ### Scope
 
-- The parent document name and expansion arrow share the same child-list cache and in-flight requests. Preserve existing documents during refetching, and render rows near the viewport for large lists. Representative content, sticky rows, hierarchy lines, keyboard navigation, and offscreen tab location indicators follow the [explorer implementation contract](file-folder-exploration-and-operations.md#implementation-details).
+- The parent document name and expansion arrow share the same child-list cache and in-flight requests. Preserve existing documents during refetching. In large child lists, keep the visible rows aligned and populated through fast scrolling and workspace zoom changes. Representative content, sticky rows, hierarchy lines, keyboard navigation, and offscreen tab location indicators follow the [explorer implementation contract](file-folder-exploration-and-operations.md#implementation-details).
 
 - Expanded folder and parent document rows stack by level at the top of the scrolling list and are pushed out at the end of each child list. Leave no gaps between sticky rows and continue displaying vertical ancestor hierarchy lines.
 

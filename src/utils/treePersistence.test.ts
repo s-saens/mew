@@ -70,13 +70,18 @@ test('같은 경로의 Docs·하위 프로젝트를 구별하고 높이·늦은 
   const window = new Window()
   const list = window.document.createElement('div')
   list.innerHTML = '<div data-tree-key="docs"><button data-path="README.md"></button></div><div data-tree-key="project"><button data-path="README.md"></button></div>'
+  const zoom = 0.8
+  Object.defineProperty(list, 'currentCSSZoom', { value: zoom })
   let height = 400
   let rowPosition = 290
   Object.defineProperty(list, 'clientHeight', { get: () => height })
-  list.getBoundingClientRect = () => ({ top: 100, height, bottom: 100 + height }) as DOMRect
+  const bounds = (top: number, size: number) => ({
+    top: top * zoom, height: size * zoom, bottom: (top + size) * zoom,
+  }) as DOMRect
+  list.getBoundingClientRect = () => bounds(100, height)
   const rows = list.querySelectorAll('button')
-  rows[0].getBoundingClientRect = () => ({ top: 120 - list.scrollTop, bottom: 140 - list.scrollTop, height: 20 }) as DOMRect
-  rows[1].getBoundingClientRect = () => ({ top: rowPosition - list.scrollTop, bottom: rowPosition + 20 - list.scrollTop, height: 20 }) as DOMRect
+  rows[0].getBoundingClientRect = () => bounds(120 - list.scrollTop, 20)
+  rows[1].getBoundingClientRect = () => bounds(rowPosition - list.scrollTop, 20)
   const element = list as unknown as HTMLElement
   const anchor = readTreeCenter(element)!
   assert.deepEqual(anchor, { tree: 'project', path: 'README.md', fraction: 0.5 })

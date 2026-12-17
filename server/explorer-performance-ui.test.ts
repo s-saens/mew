@@ -15,7 +15,8 @@ import {FileTree} from '${root}/src/components/FileTree.tsx';
 import {I18nProvider} from '${root}/src/i18n.tsx';
 const noop=()=>{}; const file=path=>({path,name:path.split('/').pop(),type:'file'}); const dir=path=>({path,name:path,type:'dir'});
 const docs=location.search.includes('docs'); const restored=location.search.includes('restore');
-window.loads=[]; window.waiting={}; window.block=false; window.notices=[];
+document.documentElement.style.zoom=new URLSearchParams(location.search).get('zoom') || '1';
+window.loads=[]; window.waiting={}; window.block=false; window.notices=[]; window.saves=[];
 window.items=(name,count=1000)=>Array.from({length:count},(_,i)=>file(name+'/item-'+String(i).padStart(4,'0')+'.md'));
 const load=async name=>{window.loads.push(name);return window.block ? new Promise(resolve=>window.waiting[name]=resolve) : window.items(name)};
 function Fixture(){
@@ -25,6 +26,7 @@ window.invalidate=parents=>setInvalidation(old=>({n:(old?.n??0)+1,project:'.work
 window.reveal=path=>{setSelected(path);setSignal(n=>n+1)};
 return <div style={{height:480,width:320}}><FileTree project='.workspace' tree={tree} documentPages={docs} treeInvalidation={invalidation} refreshSignal={refreshSignal} selectedPath={selected} revealSignal={signal}
 readOnly searchFocusSignal={0} newFileSignal={{n:0,parentPath:null}} presence={{}} registerSearchCancel={noop}
+onAccountStateChange={location.search.includes('zoom') ? state=>window.saves.push(state.centerAnchor?.path) : undefined}
 accountState={restored?{openDirs:['folder'],scrollTop:0,centerAnchor:{tree:'.workspace',path:'folder/item-0800.md',fraction:0.5},directoryChildren:{folder:window.items('folder')}}:{openDirs:[],scrollTop:0}} onSelect={path=>window.selected=path} onFileCreated={noop} onFolderCreated={noop} onRenamed={noop} onDeleted={noop} onNotice={text=>window.notices.push(text)} loadChildren={load}/></div>;
 }
 createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvider><Fixture/></I18nProvider></React.StrictMode>);`
@@ -123,6 +125,55 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
     await page.evaluate("window.reveal('closed-0999/item-0000.md')")
     await page.locator('[data-path="closed-0999/item-0000.md"]').waitFor()
     assert.deepEqual(await page.evaluate('window.loads'), ['folder', 'closed-0999'], 'reveal only loads the expanded target folder')
+    for (const zoom of [0.8, 1.25]) {
+      await page.goto(`http://mew-explorer.test/?restore&zoom=${zoom}${docs ? '&docs' : ''}`)
+      const group = page.locator('[data-tree-virtual]')
+      await group.waitFor()
+      const pitch = await group.evaluate(el => el.getBoundingClientRect().height / 1000)
+      assert.ok(Math.abs(pitch - 28 * zoom) < 0.02, `expected one zoom factor for row spacing, got ${pitch} at ${zoom}`)
+      const centerError = await group.locator('[data-path="folder/item-0800.md"]').evaluate(row => {
+        const r = row.getBoundingClientRect()
+        const s = row.closest('[data-tree-key] > div')!.getBoundingClientRect()
+        return Math.abs(r.top + r.bottom - s.top - s.bottom) / 2
+      })
+      assert.ok(centerError < 1.5, `center restoration drifted by ${centerError}px at ${zoom}`)
+      const list = page.locator('[data-tree-key] > div').first()
+      await list.dispatchEvent('wheel')
+      for (const index of [120, 875, 880, 982, 305]) {
+        const result = await list.evaluate(async (el, index) => {
+          const view = el.ownerDocument.defaultView!
+          const group = el.querySelector('[data-tree-virtual]')!
+          const pitch = group.getBoundingClientRect().height / 1000
+          const frame = new Promise<void>(resolve => el.addEventListener('scroll', () => {
+            view.requestAnimationFrame(() => resolve())
+          }, { once: true }))
+          el.scrollTop += (group.getBoundingClientRect().top - el.getBoundingClientRect().top + index * pitch) / el.currentCSSZoom
+          await frame
+          const viewport = el.getBoundingClientRect()
+          const missing = []
+          for (let i = index; i < index + Math.ceil(viewport.height / pitch); i++) {
+            const row = group.querySelector(`[data-tree-index="${i}"] [data-path]`)?.getBoundingClientRect()
+            if (!row || Math.abs(row.top - viewport.top - (i - index) * pitch) > 1 ||
+                Math.abs(row.height - pitch) > 1) missing.push(i)
+          }
+          return { missing, count: group.childElementCount }
+        }, index)
+        assert.deepEqual(result.missing, [], `first frame at row ${index} and zoom ${zoom}`)
+        assert.ok(result.count < 100, 'fast jumps keep the mounted window bounded')
+      }
+      await page.waitForFunction("window.saves.at(-1)==='folder/item-0313.md'")
+      const saves = await list.evaluate(el => {
+        const view = el.ownerDocument.defaultView!
+        const state = view as unknown as { saves: string[] }
+        state.saves = []
+        for (let i = 0; i < 10; i++) el.dispatchEvent(new view.Event('scroll'))
+        const during = state.saves.length
+        el.dispatchEvent(new view.PointerEvent('pointerdown', { bubbles: true }))
+        return { during, paths: state.saves }
+      })
+      assert.deepEqual(saves, { during: 0, paths: ['folder/item-0313.md'] }, 'save the center once before navigation')
+      assert.deepEqual(errors, [])
+    }
     await page.close()
   }
 })

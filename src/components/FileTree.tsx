@@ -11,7 +11,7 @@ import { useTreeMoveAnimation } from '../hooks/use-tree-move-animation'
 import { useTreeTouchGesture } from '../hooks/use-tree-touch-gesture'
 import type { SidebarCreateRequest } from '../hooks/use-sidebar-create'
 import { writeBrowserStorage } from '@mew/ui/browser-storage'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { TreeNode } from '../api/client'
 import { ConfirmDialog, setPathDragData, useDialog, useUploadConfirmation } from '@mew/ui'
 import { getBinding, matchesShortcut } from '@mew/shortcuts'
@@ -26,6 +26,7 @@ import { ProjectIcon } from './ProjectIcon'
 import { FileTypeIcon, FolderTypeIcon } from './file-type-icon'
 import { GitButton } from './GitButton'
 import { VirtualTreeRows } from './virtual-tree-rows'
+import { treeRowOffset } from '../utils/tree-geometry'
 import { explorerSearchTree, type ExplorerSearch } from '../utils/explorer-search'
 import { ExplorerSearchPreview } from './explorer-search-preview'
 import { selectTreeItem, topLevelTreeItems, type TreeSelection, type TreeSelectionItem } from '../utils/tree-selection'
@@ -220,7 +221,7 @@ function MocItem({
       className={`mb-0.5 flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-sm select-none focus-visible:outline-2 focus-visible:outline-accent ${
         selected ? 'bg-accent/20 hover:bg-accent/25 font-medium text-ink' : `hover:bg-surface-raised ${active ? 'bg-surface-raised font-medium text-ink' : opened ? 'bg-surface-raised/50 text-ink-secondary' : 'text-ink-secondary'}`
       }`}
-      style={{ paddingLeft: `${depth * 14 + 8}px`, scrollMarginTop: `${depth * 1.75}rem` }}
+      style={{ paddingLeft: `${depth * 14 + 8}px`, scrollMarginTop: treeRowOffset(depth) }}
     >
       <span data-open-icon className="flex shrink-0 cursor-pointer"><MapIcon size={14} /></span>
       <span className="min-w-0 flex-1 truncate">{search?.paths.includes(path) ? <mark className="rounded bg-accent/25 px-0.5 font-semibold text-ink">{label}</mark> : label}</span>
@@ -333,7 +334,7 @@ function TreeChildren({ depth, documentPages = false, children }: { depth: numbe
 }
 
 function TreeHeader({ depth, open, children }: { depth: number; open: boolean; children: React.ReactNode }) {
-  return <div data-tree-sticky-depth={open ? depth : undefined} className={open ? 'sticky z-20 bg-surface-deep' : undefined} style={open ? { top: `calc(${depth * 1.75}rem - var(--tree-sticky-inset, 0px))` } : undefined}>
+  return <div data-tree-sticky-depth={open ? depth : undefined} className={open ? 'sticky z-20 bg-surface-deep' : undefined} style={open ? { top: `calc(${treeRowOffset(depth)} - var(--tree-sticky-inset, 0px))` } : undefined}>
     {children}
   </div>
 }
@@ -451,7 +452,7 @@ function Node({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: NodeCt
           </button> : <span aria-hidden="true" data-document-leaf className="flex h-7 w-5 shrink-0 items-center justify-center text-ink-muted">
             <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><circle cx="6" cy="6" r="2" /></svg>
           </span>}
-          <button type="button" {...searchProps} aria-current={active ? 'page' : undefined} data-path={node.path} data-tab-target data-page-file={pageFile} style={{ scrollMarginTop: `${depth * 1.75}rem` }} draggable={!readOnly} onDragStart={handleDragStart} onDragEnd={ctx.endDrag}
+          <button type="button" {...searchProps} aria-current={active ? 'page' : undefined} data-path={node.path} data-tab-target data-page-file={pageFile} style={{ scrollMarginTop: treeRowOffset(depth) }} draggable={!readOnly} onDragStart={handleDragStart} onDragEnd={ctx.endDrag}
             onClick={handleClick} onDoubleClick={handleDoubleClick} {...touchProps} className={`flex min-w-0 flex-1 items-center gap-1.5 rounded py-1 pr-1 text-left text-sm text-ink select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-accent ${holdHighlight} ${isMenuTarget && !selected ? 'bg-surface-raised' : ''}`}>
             <span data-open-icon className="flex shrink-0 cursor-pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="shrink-0 text-ink-muted" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9ZM14 3v6h6M8 13h8M8 17h5" /></svg></span>
             <span className="min-w-0 flex-1 truncate">{highlight(label)}</span>
@@ -493,7 +494,7 @@ function Node({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: NodeCt
           className={`flex min-w-0 flex-1 items-center gap-1.5 rounded px-2 py-1 text-left text-sm select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-accent ${holdHighlight} data-[touch-dragging=true]:bg-accent/15 data-[touch-dragging=true]:ring-1 data-[touch-dragging=true]:ring-accent ${
             selected ? 'bg-accent/20 hover:bg-accent/25 font-medium' : `hover:bg-surface-raised ${isSelected || isMenuTarget ? 'bg-surface-raised font-medium' : ctx.openPaths?.has(node.path) ? 'bg-surface-raised/50' : ''}`
           }`}
-          style={{ paddingLeft: `${depth * 14 + 8}px`, scrollMarginTop: `${depth * 1.75}rem` }}
+          style={{ paddingLeft: `${depth * 14 + 8}px`, scrollMarginTop: treeRowOffset(depth) }}
         >
           <span data-open-icon className="flex shrink-0 cursor-pointer"><FileTypeIcon name={node.path} /></span>
           <span className="min-w-0 flex-1 truncate">{highlight(ctx.documentTitles[node.path] !== undefined ? `${ctx.documentTitles[node.path] || uiText('제목 없음')}.md` : node.name)}</span>
@@ -555,7 +556,7 @@ function Node({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: NodeCt
             onDoubleClick={handleDoubleClick}
             {...touchProps}
             className={`flex min-w-0 ${projectLink || node.path === ctx.documentsFolder?.path ? 'max-w-[calc(100%-28px)]' : 'flex-1'} items-center gap-1.5 rounded px-2 py-1 text-left text-sm font-medium text-ink-secondary select-none [-webkit-touch-callout:none] ${projectLink || node.path === ctx.documentsFolder?.path ? 'after:absolute after:inset-0 after:rounded' : ''} before:absolute before:inset-0 before:-z-10 before:rounded data-[touch-holding=true]:before:bg-surface-raised data-[touch-dragging=true]:before:bg-accent/15 data-[touch-dragging=true]:before:ring-1 data-[touch-dragging=true]:before:ring-accent ${selected ? 'hover:before:bg-accent/25' : 'hover:before:bg-surface-raised'} focus-visible:outline-none focus-visible:before:outline-2 focus-visible:before:outline-accent ${isDropTarget ? 'before:bg-accent/15 before:ring-1 before:ring-accent' : selected ? 'before:bg-accent/20' : isMenuTarget ? 'before:bg-surface-raised' : ''}`}
-            style={{ paddingLeft: `${depth * 14 + 8}px`, scrollMarginTop: `${depth * 1.75}rem` }}
+            style={{ paddingLeft: `${depth * 14 + 8}px`, scrollMarginTop: treeRowOffset(depth) }}
           >
             <span data-folder-toggle aria-hidden="true" className="relative z-10 flex shrink-0 items-center justify-center">
               {node.project && node.icon ? <ProjectIcon icon={node.icon} size={14} /> : <FolderTypeIcon open={isOpen} />}
@@ -871,18 +872,14 @@ export function FileTree({
   })
   const onRevealHandledRef = useRef(onRevealHandled)
   onRevealHandledRef.current = onRevealHandled
-  const recordScrollRef = useRef(() => {})
-  recordScrollRef.current = () => {
-    const list = listRef.current
-    if (search || compact || !list || !list.clientHeight || restoringScrollRef.current) return
-    treeScrollRef.current = list.scrollTop
+  const recordCenter = useEffectEvent((list: HTMLElement) => {
+    if (!list.clientHeight || !onAccountStateChange) return
     centerAnchorRef.current = readTreeCenter(list)
-    saveTreeScroll(persistedProject, list.scrollTop)
-    onAccountStateChangeRef.current?.({
-      openDirs: [...openDirs], scrollTop: list.scrollTop, centerAnchor: centerAnchorRef.current,
+    onAccountStateChange({
+      openDirs: [...openDirs], scrollTop: treeScrollRef.current, centerAnchor: centerAnchorRef.current,
       directoryChildren: childrenForOpenDirs(openDirs, directoryChildrenRef.current),
     })
-  }
+  })
   // 팝오버의 "업로드"는 파일 선택창을 띄워야 해서 클릭 시점의 대상 폴더를 잠깐 들고 있는다
   const uploadInputRef = useRef<HTMLInputElement>(null)
   const uploadDirRef = useRef('')
@@ -975,14 +972,34 @@ export function FileTree({
     const list = listRef.current
     if (compact || searchActive || !list) return
     let frame = 0
+    let pending = 0
+    const flush = () => {
+      if (!pending) return
+      window.clearTimeout(pending)
+      pending = 0
+      recordCenter(list)
+    }
+    const record = () => {
+      if (restoringScrollRef.current || !list.clientHeight) return
+      treeScrollRef.current = list.scrollTop
+      centerAnchorRef.current = undefined
+      saveTreeScroll(persistedProject, list.scrollTop)
+      // Keep full tree snapshots and application rerenders out of the scroll loop.
+      if (!onAccountStateChangeRef.current) return
+      window.clearTimeout(pending)
+      pending = window.setTimeout(flush, 120)
+    }
     const restore = () => {
-      if (!restoringScrollRef.current) { recordScrollRef.current(); return }
+      if (!restoringScrollRef.current) { record(); return }
       if (!centerAnchorRef.current || !restoreTreeCenter(list, centerAnchorRef.current)) {
         list.scrollTop = treeScrollRef.current
       }
     }
     const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(restore) }
     const stop = () => { restoringScrollRef.current = false }
+    list.addEventListener('scroll', record, { passive: true })
+    // Commit the outgoing position before a scope switch, search or navigation.
+    for (const event of ['pointerdown', 'keydown', 'pagehide']) window.addEventListener(event, flush, true)
     list.addEventListener('mew:tree-reveal', stop)
     const mutations = new MutationObserver(schedule)
     mutations.observe(list, { childList: true, subtree: true })
@@ -992,12 +1009,15 @@ export function FileTree({
     restore()
     return () => {
       cancelAnimationFrame(frame)
+      window.clearTimeout(pending)
+      list.removeEventListener('scroll', record)
+      for (const event of ['pointerdown', 'keydown', 'pagehide']) window.removeEventListener(event, flush, true)
       mutations.disconnect()
       resize.disconnect()
       list.removeEventListener('mew:tree-reveal', stop)
       for (const event of ['wheel', 'pointerdown', 'touchstart', 'keydown', 'mew:scrollbar-drag-start']) list.removeEventListener(event, stop)
     }
-  }, [compact, searchActive])
+  }, [compact, searchActive, persistedProject])
 
   const treeReady = tree.length > 0
   // 파일 선택·탭 재선택은 일회성 요청이다. 완료·취소 뒤 목록 갱신으로 다시 실행하지 않는다.
@@ -1795,10 +1815,6 @@ export function FileTree({
       <div
         ref={listRef}
         tabIndex={-1}
-        // 스크롤 위치도 기억한다 — 저장은 문서 스크롤과 같은 저장소가 모아서 쓴다(utils/scrollMemory.ts)
-        onScroll={(e) => {
-          if (e.target === e.currentTarget) recordScrollRef.current()
-        }}
         onKeyDown={handleTreeKeyDown}
         onClick={e => {
           if (!(e.target as HTMLElement).closest('button,input,a,[role="button"]')) clearSelection()

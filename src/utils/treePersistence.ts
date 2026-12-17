@@ -1,6 +1,7 @@
 import { scopedBrowserStorage } from '@mew/ui/browser-storage-scope'
 import { writeBrowserStorage } from '@mew/ui/browser-storage'
 import type { TreeNode } from '../api/client'
+import { scrollTreeBy } from './tree-geometry.ts'
 
 export type DirectoryChildren = Record<string, TreeNode[]>
 
@@ -98,16 +99,18 @@ export function visibleOpenDirectories(tree: TreeNode[], open: Set<string>, cach
 }
 
 export function readTreeCenter(list: HTMLElement): TreeCenterAnchor | undefined {
-  const middle = list.getBoundingClientRect().top + list.clientHeight / 2
-  let best: { row: HTMLElement; distance: number } | undefined
+  const viewport = list.getBoundingClientRect()
+  const middle = viewport.top + viewport.height / 2
+  let best: { row: HTMLElement; rect: DOMRect; distance: number } | undefined
   for (const row of list.querySelectorAll<HTMLElement>('[data-path]')) {
     const rect = row.getBoundingClientRect()
     if (!rect.height) continue
     const distance = Math.max(rect.top - middle, middle - rect.bottom, 0)
-    if (!best || distance < best.distance) best = { row, distance }
+    if (!best || distance < best.distance) best = { row, rect, distance }
+    if (distance === 0) break
   }
   if (!best) return undefined
-  const rect = best.row.getBoundingClientRect()
+  const { rect } = best
   return {
     tree: best.row.closest<HTMLElement>('[data-tree-key]')?.dataset.treeKey ?? '',
     path: best.row.dataset.path!,
@@ -119,7 +122,7 @@ export const TREE_MATERIALIZE_EVENT = 'mew:tree-materialize'
 export type TreeMaterializeDetail = { tree: string; path: string; fraction?: number }
 
 export function materializeTreePath(list: HTMLElement, detail: TreeMaterializeDetail): boolean {
-  const event = new CustomEvent(TREE_MATERIALIZE_EVENT, { detail, cancelable: true })
+  const event = new list.ownerDocument.defaultView!.CustomEvent(TREE_MATERIALIZE_EVENT, { detail, cancelable: true })
   list.dispatchEvent(event)
   return event.defaultPrevented
 }
@@ -129,8 +132,9 @@ export function restoreTreeCenter(list: HTMLElement, anchor: TreeCenterAnchor): 
     item.dataset.path === anchor.path && item.closest<HTMLElement>('[data-tree-key]')?.dataset.treeKey === anchor.tree
   ))
   if (!row) return materializeTreePath(list, anchor)
-  if (!row.getBoundingClientRect().height || !list.clientHeight) return false
   const rect = row.getBoundingClientRect()
-  list.scrollTop += rect.top + rect.height * anchor.fraction - list.getBoundingClientRect().top - list.clientHeight / 2
+  const viewport = list.getBoundingClientRect()
+  if (!rect.height || !viewport.height) return false
+  scrollTreeBy(list, rect.top + rect.height * anchor.fraction - viewport.top - viewport.height / 2)
   return true
 }
