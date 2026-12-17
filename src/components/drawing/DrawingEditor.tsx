@@ -126,7 +126,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
   const svgRef = useRef<SVGSVGElement>(null), stageRef = useRef<HTMLDivElement>(null)
   const objectsGroupRef = useRef<SVGGElement>(null), liveStrokeGroupRef = useRef<SVGGElement>(null), overlayGroupRef = useRef<SVGGElement>(null), originGroupRef = useRef<SVGGElement>(null)
   const liveStrokePathRef = useRef<SVGPathElement>(null), gridLayerRef = useRef<HTMLDivElement>(null), zoomButtonRef = useRef<HTMLButtonElement>(null)
-  const stageRectRef = useRef<DOMRect | null>(null)
+  const clientToStage = useRef<DOMMatrix | null>(null)
   const frame = useRef<number | null>(null), queuedMove = useRef<(() => void) | null>(null)
   const wheelFrame = useRef<number | null>(null), wheelSettleTimer = useRef<number | null>(null)
   const wheelDelta = useRef({ dx: 0, dy: 0, zoomDelta: 0, clientX: 0, clientY: 0 })
@@ -143,11 +143,11 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
   const bounds = useMemo(() => selectionBounds(selectedObjects), [selectedObjects])
   const activeText = useMemo(() => textId ? doc.objects.find(object => object.id === textId) : undefined, [doc.objects, textId])
 
-  const getStageRect = useCallback((refresh = false): DOMRect => {
-    if (!refresh && stageRectRef.current) return stageRectRef.current
-    const rect = stageRef.current!.getBoundingClientRect()
-    stageRectRef.current = rect
-    return rect
+  // The root SVG includes workspace zoom but excludes the drawing's own pan and zoom.
+  const pointOf = useCallback(({ clientX, clientY }: { clientX: number; clientY: number }, refresh = false): Point => {
+    if (refresh || !clientToStage.current) clientToStage.current = svgRef.current!.getScreenCTM()!.inverse()
+    const m = clientToStage.current
+    return { x: m.a * clientX + m.c * clientY + m.e, y: m.b * clientX + m.d * clientY + m.f }
   }, [])
 
   const applyViewportDom = useCallback((next: DrawingViewport) => {
@@ -204,11 +204,10 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
       preview(baseline); savedDocRef.current = baseline
       // Photo pixels, not screen pixels: keep annotations legible on large images.
       if (embedded) setDefaults(current => ({ ...current, strokeWidth: Math.max(4, Math.round(Math.max(image.width, image.height) / 300)) }))
-      const stage = stageRef.current!
-      stageRectRef.current = stage.getBoundingClientRect()
+      const { clientWidth: width, clientHeight: height } = stageRef.current!
       // A local file can decode before the first resize notification.
-      viewportSize.current = stageRectRef.current
-      commitView(fitViewportForRect(stage.clientWidth, stage.clientHeight, { x: -image.width / 2, y: -image.height / 2, width: image.width, height: image.height }, 1))
+      viewportSize.current = { width, height }
+      commitView(fitViewportForRect(width, height, { x: -image.width / 2, y: -image.height / 2, width: image.width, height: image.height }, 1))
       setImageLoaded(true)
     }).catch(error => { if (!controller.signal.aborted) setError(uiText('이미지를 추가하지 못했습니다.') + ' ' + (error instanceof Error ? error.message : '')) })
       .finally(() => { if (!controller.signal.aborted) setImageLoading(false) })
@@ -234,11 +233,10 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
 
   useEffect(() => {
     const stage = stageRef.current!
-    const invalidateRect = () => { stageRectRef.current = null }
-    const observer = new ResizeObserver(() => {
-      const rect = stage.getBoundingClientRect()
-      const width = rect.width, height = rect.height
-      stageRectRef.current = rect
+    const invalidateTransform = () => { clientToStage.current = null }
+    const observer = new ResizeObserver(([entry]) => {
+      invalidateTransform()
+      const { width, height } = entry.contentRect
       setSize({ width, height })
       if (!initialized.current && !initialImage && width > 0 && height > 0) {
         initialized.current = true
@@ -257,14 +255,14 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     const release = (event: Event) => { if (event instanceof KeyboardEvent && event.code !== 'Space') return; space.current = false; setPanning(false) }
     window.addEventListener('keyup', release)
     window.addEventListener('blur', release)
-    window.addEventListener('resize', invalidateRect)
-    window.addEventListener('scroll', invalidateRect, true)
+    window.addEventListener('resize', invalidateTransform)
+    window.addEventListener('scroll', invalidateTransform, true)
     return () => {
       observer.disconnect()
       window.removeEventListener('keyup', release)
       window.removeEventListener('blur', release)
-      window.removeEventListener('resize', invalidateRect)
-      window.removeEventListener('scroll', invalidateRect, true)
+      window.removeEventListener('resize', invalidateTransform)
+      window.removeEventListener('scroll', invalidateTransform, true)
     }
   }, [initialImage?.src])
 
@@ -285,8 +283,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
       const current = viewRef.current
       let next = current
       if (zoomDelta !== 0) {
-        const rect = getStageRect()
-        const at = { x: clientX - rect.left, y: clientY - rect.top }
+        const at = pointOf({ clientX, clientY }, true)
         const nextZoom = boundedZoom(current.zoom * Math.exp(-zoomDelta * .008))
         const ratio = nextZoom / current.zoom
         next = { zoom: nextZoom, x: at.x - (at.x - current.x) * ratio, y: at.y - (at.y - current.y) * ratio }
@@ -322,12 +319,8 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     }
     stage.addEventListener('wheel', wheel, { passive: false })
     return () => stage.removeEventListener('wheel', wheel)
-  }, [applyViewportDom, commitView, getStageRect])
+  }, [applyViewportDom, commitView, pointOf])
 
-  function pointOf(event: { clientX: number; clientY: number }, refresh = false): Point {
-    const rect = getStageRect(refresh)
-    return { x: event.clientX - rect.left, y: event.clientY - rect.top }
-  }
   function worldAt(point: Point, viewport = viewRef.current): Point { return { x: (point.x - viewport.x) / viewport.zoom, y: (point.y - viewport.y) / viewport.zoom } }
   function snapped(point: Point, skip = false, targets?: SnapTargets): Point {
     if (skip) { setGuides([]); return point }
@@ -645,12 +638,8 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
       return
     }
     if (active.mode === 'freehand' && tracked) {
-      const rect = getStageRect()
-      const coalesced = event.nativeEvent.getCoalescedEvents?.()
-      if (coalesced && coalesced.length > 0) {
-        for (const sample of coalesced) active.samples!.append(worldAt({ x: sample.clientX - rect.left, y: sample.clientY - rect.top }))
-      }
-      active.samples!.append(worldAt({ x: event.clientX - rect.left, y: event.clientY - rect.top }))
+      for (const sample of event.nativeEvent.getCoalescedEvents?.() ?? []) active.samples!.append(worldAt(pointOf(sample)))
+      active.samples!.append(worldAt(screen))
     }
     const snapshot = { pointerId: event.pointerId, screen, shiftKey: event.shiftKey, altKey: event.altKey }
     queuedMove.current = () => movePointer(snapshot)
@@ -1059,7 +1048,9 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
               setContext({ x: event.clientX, y: event.clientY }); setPaint(null)
             }} onKeyDown={event => {
               if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') {
-                event.preventDefault(); const rect = getStageRect(true); setContext({ x: rect.left + size.width / 2, y: rect.top + size.height / 2 })
+                event.preventDefault()
+                const rect = event.currentTarget.getBoundingClientRect()
+                setContext({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 })
               }
             }}>
             {canvasRect && <defs><clipPath id={clipId}><rect x={canvasRect.x} y={canvasRect.y} width={canvasRect.width} height={canvasRect.height} /></clipPath></defs>}

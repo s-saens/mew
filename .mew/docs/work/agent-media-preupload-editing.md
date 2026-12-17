@@ -1,11 +1,19 @@
 ---
 title: "Pre-upload media editing"
-description: "Records image drawing and video speed controls in the shared media preparation dialog, browser verification, and remaining verification limits."
+description: "Records touch alignment under workspace zoom, image drawing, and video speed controls in the shared media preparation dialog, with browser checks and device limits."
 created: "2026-12-10"
-updated: "2026-12-16"
+updated: "2026-12-18"
 ---
 
 # Pre-upload media editing
+
+## Touch alignment in the image preview (2026-12-18)
+
+At 90% workspace zoom, a stroke in the mobile preview started 12 CSS pixels left and 18 pixels above the touch point. The [drawing editor](../features/terminals-agents-automation/agent-drawing-editor.md#workspace-and-grid) now accounts for workspace zoom before mapping a gesture into the drawing.
+
+The new Chromium regression failed before the fix. At 390px wide and 90% and 125% workspace zoom, both ends of the live and completed stroke landed within one CSS pixel of the simulated touches. All 50 tests in the drawing model, tools, image editing, media preparation, and editor paint suites passed. TypeScript passed and scoped lint reported three hook dependency warnings.
+
+A separate agent drawing test timed out at `server/agent-drawing-ui.test.ts:305` because the composer controls intercepted a click after attachment. The unchanged baseline failed at the same step. No physical phone test, build, or deployment ran.
 
 ## Video speed (2026-12-16)
 

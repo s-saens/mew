@@ -376,6 +376,38 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await preview.getByRole('button', { name: '사진 편집' }).click()
       const prep = page.locator('[data-media-prep-dialog]')
       await prep.locator('[data-drawing-object] image').waitFor()
+      if (width === 390) {
+        const session = await page.context().newCDPSession(page)
+        try {
+          for (const zoom of ['90%', '125%']) {
+            await prep.evaluate((el, value) => { el.ownerDocument.documentElement.style.zoom = value }, zoom)
+            await prep.getByRole('button', { name: '모두 보기', exact: true }).click()
+            const photo = await prep.locator('[data-drawing-object] image').boundingBox()
+            assert.ok(photo)
+            const start = { x: photo.x + photo.width * .35, y: photo.y + photo.height * .35 }
+            const end = { x: photo.x + photo.width * .7, y: photo.y + photo.height * .7 }
+            const stroke = prep.locator('[data-drawing-object] path')
+            const checkStroke = async (phase: string) => {
+              const rect = await stroke.evaluate(el => el.getBoundingClientRect().toJSON())
+              assert.ok(Math.hypot(rect.left - start.x, rect.top - start.y) < 1,
+                `${zoom} ${phase} start (${rect.left}, ${rect.top}) should match touch (${start.x}, ${start.y})`)
+              assert.ok(Math.hypot(rect.right - end.x, rect.bottom - end.y) < 1,
+                `${zoom} ${phase} end (${rect.right}, ${rect.bottom}) should match touch (${end.x}, ${end.y})`)
+            }
+            await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] })
+            await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [end] })
+            await stroke.waitFor()
+            await checkStroke('preview')
+            await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+            await prep.locator('[data-drawing-object][transform] path').waitFor()
+            await checkStroke('committed')
+            await prep.getByRole('button', { name: '실행 취소', exact: true }).click()
+          }
+        } finally {
+          await session.detach()
+          await prep.evaluate(el => { el.ownerDocument.documentElement.style.zoom = '' })
+        }
+      }
       const scale = prep.locator('input[type=range]').first()
       await scale.press('Home')
       await prep.locator('[data-dialog-autofocus]').click()

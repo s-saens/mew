@@ -4,8 +4,8 @@ parent: "mew-agents"
 title: "Agent Drawing Board"
 status: "implemented"
 created: "2026-10-16"
-updated: "2026-12-15"
-description: "Defines the drawing board for new drawings, the handoff to media preparation for attached images, transparent previews and PNG exports, freehand and Bézier pens with point-level draft undo, grid and object snapping, transformations, fonts, and shortcuts. Covers agent SVG history, document image insertion without agent permissions, storage and access boundaries, isolated loading and render-error recovery, geometry caching, and verification criteria."
+updated: "2026-12-18"
+description: "Defines the drawing board for new drawings, the handoff to media preparation for attached images, transparent previews and PNG exports, touch coordinates at different workspace zoom levels, freehand and Bézier pens with point-level draft undo, grid and object snapping, transformations, fonts, and shortcuts. Covers agent SVG history, document image insertion without agent permissions, storage and access boundaries, isolated loading and render-error recovery, geometry caching, and verification criteria."
 files: ["src/components/drawing/DrawingEditor.tsx", "src/components/drawing/model.ts", "src/components/drawing/geometry.ts", "src/components/drawing/svg.ts", "server/agent-drawings.ts", "src/components/AgentPanel.tsx"]
 상위파일: "_terminals-agents-automation.md"
 ---
@@ -24,7 +24,7 @@ Both entry points use `DeferredDrawingEditor` with a local error boundary around
 
 ## Workspace and Grid
 
-Draw while panning the workspace without setting a canvas width or height in advance. The origin `(0, 0)` is marked with a crosshair and axes. Positive X points right and positive Y points down, with units in workspace-coordinate px. Zooming the view does not change these coordinate values.
+Draw while panning the workspace without setting a canvas width or height in advance. The origin `(0, 0)` is marked with a crosshair and axes. Positive X points right and positive Y points down, with units in workspace-coordinate px. Zooming the view does not change these coordinate values. On the board and in attachment previews, strokes follow the touch, pen, or mouse position at every workspace zoom level.
 
 When editing a finite canvas (such as an opened image or bounded drawing), hovering the canvas border edges or corners switches to resize cursors (`ew-resize`, `ns-resize`, `nwse-resize`, `nesw-resize`) and highlights the active edge. Dragging any edge or corner resizes the canvas interactively while keeping the opposite edge/corner and all objects stationary in world space (holding `Shift` on a corner preserves aspect ratio; holding `Alt` bypasses object edge snapping). Shrinking the canvas smaller than underlying images or objects crops overflowing content live on screen via clipping and exports only the active canvas bounds in SVG and PNG output. Canvas resizes support single-step Undo/Redo.
 
@@ -151,6 +151,8 @@ The server allows only editor-generated SVG tags and attributes, raster image da
 Drag previews are applied once per frame using `requestAnimationFrame`, and a single document snapshot is committed when the gesture ends. Intermediate pointer movement states are not added to undo history. Document object coordinates are separate from the viewport; internal object X/Y coordinates indicate the top-left corner before rotation. Center coordinates in the properties menu are calculated from the selection bounds. New object types require corresponding implementations in the document model, geometry calculations, renderer, and SVG conversion. The rationale for technical choices is documented in [ADR 0008](../../decisions/0008-agent-vector-drawing.md).
 
 Undo during a drag cancels the change in progress first and does not remove the previously committed object. Normalization during document restoration and export is capped at 5,000 objects and 10,000 path points per object. Actual editing latency for large documents has not been measured separately.
+
+The editor maps client coordinates through the inverse screen transform of the root SVG before applying the drawing’s pan and zoom. It measures the stage in local CSS pixels, including fractional dimensions. Live and completed strokes use the same mapping for every pointer sample.
 
 Freehand collects coalesced pointer samples outside React state, updates its preview at most once per frame, and smooths the completed stroke into the existing path format. Sampling spacing follows zoom and decimates long strokes before the 10,000-point limit. Geometry caches path extrema by immutable point-array identity and rotation, size, and closure; translating unchanged paths reuses those extrema. Object snap targets and movement bounds are prepared once per gesture. These optimizations do not establish a real-device latency target; local measurements and checks are recorded in [Drawing board integration](../../work/hotview-drawing-tools.md).
 
