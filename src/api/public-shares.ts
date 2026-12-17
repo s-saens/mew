@@ -17,9 +17,10 @@ export async function listPublicShares(project: string, signal?: AbortSignal): P
   return result.shares
 }
 
-export async function setPublicShare(project: string, path: string, mode: PublicShareSetting, signal?: AbortSignal): Promise<PublicShare | null> {
+/** `descendants` also clears nested publications so the whole subtree follows this setting. */
+export async function setPublicShare(project: string, path: string, mode: PublicShareSetting, signal?: AbortSignal, descendants = false): Promise<PublicShare | null> {
   const result = await request<{ share: PublicShare | null }>('/api/public-shares', {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project, path, mode }), signal,
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project, path, mode, ...(descendants ? { descendants: true } : {}) }), signal,
   })
   return result.share
 }

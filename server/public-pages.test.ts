@@ -117,6 +117,22 @@ test('public pages resolve by project ID and path, honour view and edit access, 
     assert.equal((await (await page('', { path: '.mew/wiki/Leaf' })).json() as PublicPageInfo).entry, '.mew/wiki/Leaf/_Leaf.md', 'a leaf that gains children stays published')
     assert.equal((await page('/file', { path: '.mew/wiki/Leaf/sub.md' })).status, 200)
 
+    await publish('.mew/wiki/Guide/child.md', 'edit')
+    assert.equal((await (await page('/file', { path: '.mew/wiki/Guide/child.md' })).json() as PublicPageFile).editable, true, 'a nested publication overrides its folder')
+    owner()
+    const cascade = await fetch(api, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: WORKSPACE_PROJECT, path: '.mew/wiki/Guide', mode: 'view', descendants: true }) })
+    assert.equal(cascade.status, 200, await cascade.clone().text())
+    const listed = await (await fetch(`${api}/list?project=${WORKSPACE_PROJECT}`)).json() as { shares: PublicShare[] }
+    assert.deepEqual(listed.shares.filter(share => share.path.startsWith('.mew/wiki/Guide')).map(share => [share.path, share.mode]), [['.mew/wiki/Guide', 'view']], 'cascading clears nested publications')
+    anonymous()
+    assert.equal((await (await page('/file', { path: '.mew/wiki/Guide/child.md' })).json() as PublicPageFile).editable, false, 'descendants follow the cascaded setting')
+    await publish('.mew/wiki/Guide/child.md', 'edit')
+    owner()
+    await fetch(api, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: WORKSPACE_PROJECT, path: '.mew/wiki/Guide', mode: 'off', descendants: true }) })
+    anonymous()
+    assert.equal((await page('/file', { path: '.mew/wiki/Guide/child.md' })).status, 404, 'cascading private hides the whole subtree')
+    assert.equal((await page('/file', { path: '.mew/wiki/Leaf/sub.md' })).status, 200, 'cascading leaves sibling publications alone')
+
     await publish('.mew/wiki/Tasks.md', 'off')
     for (const route of ['', '/file']) assert.equal((await page(route, { path: '.mew/wiki/Tasks.md' })).status, 404)
 

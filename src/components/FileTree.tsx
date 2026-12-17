@@ -1905,11 +1905,8 @@ export function FileTree({
             : undefined}
           publishing={canManagePublicShares && !rootMenu && !multipleSelected
             ? <PublishingMenuItem key={`${project}:${popover.path}`} project={project} path={popover.path}
-                mode={publicShares ? publicShares.get(popover.path) ?? 'off' : undefined}
-                onChanged={share => publicShareChanged(popover.path, share)} />
-            : undefined}
-          onCopyPublicLink={canManagePublicShares && !rootMenu && !multipleSelected && publicShares?.has(popover.path)
-            ? () => { void copyPublicLink(popover.path) }
+                mode={publicShares ? publicShares.get(popover.path) ?? 'off' : undefined} folder={popover.type === 'dir'}
+                onChanged={share => publicShareChanged(popover.path, share)} onCopyLink={() => { void copyPublicLink(popover.path) }} />
             : undefined}
           onRename={
             rootMenu || multipleSelected || !selectionWritable

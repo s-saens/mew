@@ -66,6 +66,7 @@ Comments are managed separately rather than inserted as text in the body. They a
 1. As the owner, right-click a file or folder in the explorer and choose **Publishing**. On touch screens, long-press the item.
 2. The entry turns into three icons: crossed-out eye (private), eye (allow viewing) and pencil (allow editing). Choose one.
 3. Choose **Copy public link** and send the address. Anyone with it can open the page.
+   For a folder or a page with subpages, turn on **Apply to all nested items** to give every nested item the same setting. Nested items then follow the parent and lose their own settings.
 4. To stop access, open **Publishing** again and choose the crossed-out eye. The address then shows a 404 page.
 
 The address is your Mew address, the project ID, then the path inside the project, for example `https://mew.example.com/saens/.mew/wiki/Tasks.md`. Through Mewlink, it follows the device address: `https://link.mew.run/saens/win/saens/.mew/wiki/Tasks.md`. The project ID is the project name. When two registered projects share a name, the later one becomes `saens-1`, `saens-2`, and so on.

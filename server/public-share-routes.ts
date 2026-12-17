@@ -54,7 +54,7 @@ export function createPublicSharesRouter(): express.Router {
     try { res.json({ shares: listPublicShares(authOf(req), projectOf(req)) }) } catch (error) { handle(res, error) }
   })
   router.put('/', (req, res) => {
-    try { res.json({ share: setPublicShare(authOf(req), projectOf(req), req.body?.path ?? '', req.body?.mode) }) } catch (error) { handle(res, error) }
+    try { res.json({ share: setPublicShare(authOf(req), projectOf(req), req.body?.path ?? '', req.body?.mode, req.body?.descendants) }) } catch (error) { handle(res, error) }
   })
   // Path-addressed pages: /pages/{projectId}?path=… with project-relative paths.
   router.get('/pages/:project', (req, res) => {

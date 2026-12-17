@@ -22,7 +22,7 @@ Old manager and member records remain inactive. If multiple owners exist, the ho
 
 ### Public file and folder links
 
-The owner publishes a file or folder from the explorer context menu. **Publishing** expands in place into three icon-only choices: private (crossed-out eye), allow viewing (eye) and allow editing (pencil). Published items show an eye or pencil badge, and **Copy public link** copies the address.
+The owner publishes a file or folder from the explorer context menu. **Publishing** expands in place into three icon-only choices: private (crossed-out eye), allow viewing (eye) and allow editing (pencil). The choices, an **Apply to all nested items** switch for folders and pages with subpages, and **Copy public link** sit together in one framed panel. Turning the switch on applies the current choice to the whole subtree immediately, and later choices also cover it: nested items lose their own settings and follow this one. Published items show an eye or pencil badge; nested items that follow a parent show no badge of their own.
 
 The address is `{mew address}/{project ID}/{project-relative path}`, for example `/saens/.mew/wiki/Tasks.md`. The project ID is the registered project name; a later project with the same name becomes `saens-1`, then `saens-2`. Mewlink uses `https://link.mew.run/{user}/{device}/{project ID}/{path}`. A private or missing path shows a 404 page.
 

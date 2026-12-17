@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react'
-import { Copy, EditPencil, Folder, FolderPlus, FolderSettings, GitBranch, Link, MultiplePagesPlus, PagePlus, PasteClipboard, Scissor, Star, Trash, Upload } from 'iconoir-react'
+import { Copy, EditPencil, Folder, FolderPlus, FolderSettings, GitBranch, MultiplePagesPlus, PagePlus, PasteClipboard, Scissor, Star, Trash, Upload } from 'iconoir-react'
 import { ActionMenu, ActionMenuItem } from '@mew/ui'
 import { useI18n } from '../i18n'
-import { publicShareCopy } from './public-share-copy'
 
 export function FileActionMenu({
   x,
@@ -23,7 +22,6 @@ export function FileActionMenu({
   onAddFavorite,
   onOpenProject,
   publishing,
-  onCopyPublicLink,
   pasteDisabled = false,
   onClose,
 }: {
@@ -49,11 +47,10 @@ export function FileActionMenu({
   onOpenProject?: () => void
   /** Inline publishing control, rendered in place of a dialog */
   publishing?: ReactNode
-  onCopyPublicLink?: () => void
   pasteDisabled?: boolean
   onClose: () => void
 }) {
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
   return <ActionMenu x={x} y={y} onClose={onClose} fileMenu>
     {onShowInFileBrowser && <ActionMenuItem icon={<Folder />} onClick={onShowInFileBrowser}>{t('fileExplorer.showInFileBrowser')}</ActionMenuItem>}
     {onRename && <ActionMenuItem icon={<EditPencil />} onClick={onRename}>{t('fileExplorer.rename')}</ActionMenuItem>}
@@ -63,7 +60,6 @@ export function FileActionMenu({
     {onPasteClip && <ActionMenuItem icon={<PasteClipboard />} onClick={onPasteClip} disabled={pasteDisabled}>{t('fileExplorer.paste')}</ActionMenuItem>}
     {onDownload}
     {publishing}
-    {onCopyPublicLink && <ActionMenuItem icon={<Link />} onClick={onCopyPublicLink}>{publicShareCopy[locale].copyLink}</ActionMenuItem>}
     {onNewFile && <ActionMenuItem icon={<PagePlus />} onClick={onNewFile}>{t('sidebar.newFile')}</ActionMenuItem>}
     {onNewFolder && <ActionMenuItem icon={<FolderPlus />} onClick={onNewFolder}>{t('sidebar.newFolder')}</ActionMenuItem>}
     {onUpload && <ActionMenuItem icon={<Upload />} onClick={onUpload}>{t('fileExplorer.upload')}</ActionMenuItem>}

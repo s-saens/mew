@@ -138,7 +138,8 @@ export function listPublicShares(auth: RequestAuth, project: string): PublicShar
   return liveShares().filter(share => share.workspace === workspace && share.root === root && belongsToOwner(share) && fileAccess(auth, project, share.path).view).map(external)
 }
 
-export function setPublicShare(auth: RequestAuth, project: string, input: unknown, mode: unknown): PublicShare | null {
+/** Set one item's publication. With `descendants`, nested publications are removed so the whole subtree follows this setting. */
+export function setPublicShare(auth: RequestAuth, project: string, input: unknown, mode: unknown, descendants: unknown = false): PublicShare | null {
   const user = requireOwner(auth)
   if (mode !== 'off' && mode !== 'view' && mode !== 'edit') throw new PublicShareError('Choose a public link permission.')
   const relative = relativePath(input), { workspace, root } = currentRoot(project)
@@ -146,6 +147,13 @@ export function setPublicShare(auth: RequestAuth, project: string, input: unknow
   const data = load(), matches = (share: StoredShare) => share.workspace === workspace && share.root === root && effective(share).path === relative && share.creator === auth.email && share.creatorCreatedAt === user.createdAt
   const existing = data.shares.find(matches)
   data.shares = data.shares.filter(share => !matches(share))
+  if (descendants === true) {
+    const folder = safeTarget(root, relative)
+    data.shares = data.shares.filter(share => {
+      const nested = effective(share).target
+      return share.workspace !== workspace || nested === folder || !within(folder, nested)
+    })
+  }
   if (mode === 'off') { save(data); broadcast({ type: 'tree' }); return null }
   if (!allowed(auth, project, relative, mode)) throw new PublicShareError('The entire shared scope must allow the selected permission.', 403)
   const target = safeTarget(root, relative), stat = fs.statSync(target)

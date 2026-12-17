@@ -22,7 +22,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   const files = ['src/components/FileTree.tsx', 'src/components/file-action-menu.tsx', 'src/components/public-share-controls.tsx', 'packages/ui/src/action-menu.tsx']
   const content = (await Promise.all(files.map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
-  const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@:/.[\]()%,-]+/g))])
+  const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@:/.[\]()%,-]+/g))]) + await fs.readFile(`${root}/packages/ui/src/action-menu.css`, 'utf8') + await fs.readFile(`${root}/src/components/public-share-controls.css`, 'utf8')
   const browser = await connectTestBrowser()
   try {
     const context = await browser.newContext({ viewport: { width: 1100, height: 800 }, hasTouch: true })
@@ -32,6 +32,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     page.on('pageerror', error => errors.push(error.message))
     const shares = new Map<string, { id: string; type: 'f' | 'd'; path: string; mode: string; url: string }>()
     const writes: string[] = []
+    const cascades: boolean[] = []
     let failWrite = false
     let holdWrite: Promise<void> | null = null
     await page.route('http://mew-share.test/**', async route => {
@@ -43,6 +44,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         }
         const payload = route.request().postDataJSON()
         writes.push(payload.mode)
+        cascades.push(payload.descendants === true)
         if (holdWrite) await holdWrite
         if (failWrite) { failWrite = false; await route.fulfill({ status: 500, json: { error: 'failed' } }); return }
         if (payload.mode === 'off') shares.delete(payload.path)
@@ -78,6 +80,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.equal(await page.getByRole('dialog').count(), 0)
     assert.equal(await choice('Private').getAttribute('aria-checked'), 'true')
     for (const name of ['Private', 'Allow viewing', 'Allow editing']) assert.equal((await choice(name).textContent())?.trim(), '', `${name} shows only an icon`)
+    assert.equal(await page.getByRole('menuitemcheckbox', { name: 'Apply to all nested items' }).count(), 0, 'files have no nested items')
+    assert.equal(await page.getByRole('menuitem', { name: 'Copy public link', exact: true }).count(), 0, 'private items have no link')
     let release: () => void = () => {}
     holdWrite = new Promise<void>(resolve => { release = resolve })
     await choice('Allow viewing').click()
@@ -116,8 +120,20 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       setTimeout(() => el.dispatchEvent(new browserWindow.TouchEvent('touchend', { bubbles: true, touches: [], changedTouches: [touch] })), 600)
     })
     await page.getByRole('menuitem', { name: 'Publishing', exact: true }).click()
+    const nested = page.getByRole('menuitemcheckbox', { name: 'Apply to all nested items', exact: true })
+    assert.equal(await nested.getAttribute('aria-checked'), 'false')
     await choice('Allow viewing').click()
     await page.locator('button[data-path="notes"]').locator('..').locator('[data-public-share="view"]').waitFor()
+    assert.equal(cascades.at(-1), false)
+    await nested.click()
+    await page.locator('[data-publishing-cascade][aria-checked="true"]').waitFor()
+    await choice('Allow viewing').waitFor()
+    while (cascades.length < 6) await new Promise(resolve => setTimeout(resolve, 20))
+    assert.deepEqual([writes.at(-1), cascades.at(-1)], ['view', true], 'turning the switch on applies the current setting to the subtree')
+    await choice('Allow editing').click()
+    await page.locator('button[data-path="notes"]').locator('..').locator('[data-public-share="edit"]').waitFor()
+    assert.deepEqual([writes.at(-1), cascades.at(-1)], ['edit', true], 'later choices also cover the subtree')
+    await page.getByRole('menuitem', { name: 'Copy public link', exact: true }).waitFor()
     const menu = await page.getByRole('menu').boundingBox()
     assert.ok(menu && menu.x >= 0 && menu.x + menu.width <= 390)
     await page.screenshot({ path: '/tmp/mew-public-share-mobile.png' })
@@ -125,7 +141,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await row('notes').click()
     assert.equal(await row('notes/child.md').locator('[data-public-share]').count(), 0, 'folder publication does not mark children as explicitly published')
     await page.evaluate('window.fixture.setPages(true)')
-    await page.locator('[data-document-page="notes"] [data-public-share="view"]').waitFor()
+    await page.locator('[data-document-page="notes"] [data-public-share="edit"]').waitFor()
     for (const [locale, label] of [['ko', '공개 설정'], ['ja', '公開設定'], ['zh-CN', '公开设置']]) {
       await page.evaluate(`window.fixture.setLocale(${JSON.stringify(locale)})`)
       await openPublishing('README.md', label)
