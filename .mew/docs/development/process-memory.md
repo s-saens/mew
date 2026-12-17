@@ -1,6 +1,6 @@
 ---
 title: "Process memory"
-description: "Resident-memory contract for Mew's server, agent supervisors, ACP adapters, and stdio MCP relays: which process runs which code form, idle and hidden-tab release, lazy optional packages, supervisor imports, rejected V8 flags, Linux role counts, the bundled Linux x64 Rust default for local shared commands, isolated tab measurements, and links to the decisions that reduced each cost."
+description: "Resident-memory contract for Mew's server, agent supervisors, ACP adapters, and stdio MCP relays: which process runs which code form, idle and hidden-tab release, lazy optional packages, supervisor imports, rejected V8 flags, Linux role counts, the bundled Linux x64 Rust default for local shared commands, isolated tab and Claude ACP handshake measurements, and links to the decisions that reduced each cost."
 created: "2026-12-16"
 updated: "2026-12-17"
 ---
@@ -64,6 +64,8 @@ Repeat each measurement at least twice. Record the platform and Node version wit
 ### Process counts and tab states
 
 Run `node server/workload-processes.ts` for a read-only Linux snapshot. It matches this checkout's server, supervisor and relay entry points against accessible same-user processes and emits counts only. It recognizes direct Claude and Codex ACP children of supervisors and direct native provider children of those adapters. Wrappers, short-lived processes and inaccessible rows can escape detection. The `sharedRust` count excludes version probes. The Node counts `sharedWithChild` and `sharedWithoutChild` exclude the private configuration and failure processes. A Node relay with a visible child suggests a local command. A missing child does not prove a remote connection. Repeat during representative work. Process counts alone cannot identify tab state.
+
+For an isolated Claude ACP initialization comparison on Linux, use a current agent host bundle, run `cargo test --locked --manifest-path native/supervisor-trial/Cargo.toml` to compile the debug example, then run `node server/supervisor-initialize-benchmark.mjs`. The driver alternates 30 fresh processes per owner, with temporary homes and a 15-second timeout. It exposes the bundled AgentSession class in memory without opening the host listener. Both drivers invoke the installed Claude ACP entry through Node and expect session loading support. They sample owner and adapter PSS separately 250 ms after initialization. See [scope and results](../work/rust-backend-migration.md#claude-acp-initialization).
 
 Run `node server/shared-mcp-relay-benchmark.mjs` after a Linux build with Cargo for the [local relay comparison](../work/rust-backend-migration.md#2-replace-a-local-shared-mcp-relay-process). Its memory totals include the fixture command. The historical shared relay row below measures only the bridge.
 

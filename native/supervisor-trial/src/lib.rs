@@ -1,8 +1,8 @@
-//! Single-session experiment. Only the replay harness supplies an adapter.
+//! Isolated session replay and ACP initialization experiments.
 //! The journal holds display events, never executable requests.
 use serde_json::{json, Value};
 use std::fs::File;
-use std::io::{self, BufRead, BufReader, Seek, Write};
+use std::io::{self, BufRead, BufReader, Read, Seek, Write};
 use std::process::{Child, ChildStdout, Command, Stdio};
 
 struct Adapter {
@@ -18,10 +18,22 @@ impl Drop for Adapter {
 }
 
 impl Adapter {
+    fn start(command: &mut Command) -> io::Result<Self> {
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        let replies = BufReader::new(child.stdout.take().unwrap());
+        Ok(Self { child, replies })
+    }
+
     fn request(&mut self, message: Value) -> io::Result<Value> {
         writeln!(self.child.stdin.as_mut().unwrap(), "{message}")?;
         let mut line = String::new();
-        self.replies.read_line(&mut line)?;
+        let count = (&mut self.replies).take(1024 * 1024).read_line(&mut line)?;
+        if count == 0 || !line.ends_with('\n') {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
         Ok(serde_json::from_str(&line)?)
     }
 }
@@ -51,16 +63,36 @@ impl Supervisor {
         })
     }
 
+    /// Hold a real adapter only through initialize. No session or tool calls.
+    pub fn initialize_only(&mut self, command: &mut Command) -> io::Result<()> {
+        if self.adapter.is_some() || self.session.is_some() {
+            return Err(io::ErrorKind::AlreadyExists.into());
+        }
+        let mut adapter = Adapter::start(command)?;
+        let reply = adapter.request(json!({
+            "jsonrpc":"2.0", "id":1, "method":"initialize",
+            "params":{"protocolVersion":1,"clientCapabilities":{
+                "auth":{"terminal":true},"elicitation":{"url":{}},
+                "session":{"configOptions":{}},"_meta":{"terminal-auth":true}
+            }}
+        }))?;
+        if reply["jsonrpc"] != "2.0"
+            || reply["id"] != 1
+            || reply.get("error").is_some()
+            || reply["result"]["protocolVersion"] != 1
+            || reply["result"]["agentCapabilities"]["loadSession"] != true
+        {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        self.adapter = Some(adapter);
+        Ok(())
+    }
+
     pub fn wake(&mut self, command: &mut Command) -> io::Result<()> {
         if self.adapter.is_some() {
             return Err(io::ErrorKind::AlreadyExists.into());
         }
-        let mut child = command
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()?;
-        let replies = BufReader::new(child.stdout.take().unwrap());
-        let mut adapter = Adapter { child, replies };
+        let mut adapter = Adapter::start(command)?;
         adapter.request(json!({"method":"initialize"}))?;
         let reply = match &self.session {
             Some(id) => adapter.request(json!({"method":"session/load","sessionId":id}))?,
@@ -98,7 +130,7 @@ impl Supervisor {
     }
 
     pub fn prompt(&mut self) -> io::Result<Permission> {
-        if !self.attached || self.permission.is_some() {
+        if self.session.is_none() || !self.attached || self.permission.is_some() {
             return Err(io::ErrorKind::WouldBlock.into());
         }
         let reply = self

@@ -73,3 +73,33 @@ fn reconnect_cancel_sleep_and_recover() {
     drop(restored);
     fs::remove_file(file).unwrap();
 }
+
+#[test]
+fn initialize_only_checks_the_envelope_and_never_opens_a_session() {
+    let file = std::env::temp_dir().join(format!("mew-initialize-{}", std::process::id()));
+    let journal = fs::OpenOptions::new()
+        .read(true)
+        .append(true)
+        .create_new(true)
+        .open(&file)
+        .unwrap();
+    let mut owner = Supervisor::open(journal).unwrap();
+    for id in [2, 1] {
+        let mut adapter = Command::new("node");
+        adapter.arg("-e").arg(r#"
+          process.stdin.once('data', data => {
+            const request = JSON.parse(data)
+            if (request.method !== 'initialize' || request.params.protocolVersion !== 1) process.exit(1)
+            console.log(JSON.stringify({jsonrpc:'2.0',id:Number(process.argv[1]),
+              result:{protocolVersion:1,agentCapabilities:{loadSession:true}}}))
+          })
+        "#).arg(id.to_string());
+        assert_eq!(owner.initialize_only(&mut adapter).is_ok(), id == 1);
+    }
+    owner.attach(0).unwrap();
+    assert!(owner.prompt().is_err());
+    assert!(owner.hibernate());
+    drop(owner);
+    assert_eq!(fs::metadata(&file).unwrap().len(), 0);
+    fs::remove_file(file).unwrap();
+}

@@ -1,6 +1,6 @@
 ---
 title: "Rust backend migration plan"
-description: "Reports independent search trials, the bundled Linux x64 shared MCP rollout, History and supervisor experiments. Includes local latency and memory measurements, conditional savings, parity tests, rollout and rollback."
+description: "Reports independent search trials, the bundled Linux x64 shared MCP rollout, History and the isolated Claude ACP supervisor handshake. Includes local latency and memory measurements, conditional savings, parity tests, rollout and rollback."
 created: "2026-12-17"
 updated: "2026-12-17"
 ---
@@ -189,6 +189,19 @@ The ten hibernating source sessions in phase 0 retained 629.4 MiB PSS. This just
 
 The harness uses a reduced protocol and explicit idle transitions. It excludes real tools, production IPC, provider credentials and the production transcript database. No production supervisor or HTTP routing changed. A comparable memory estimate requires the full protocol and bundled host baseline.
 
+#### Claude ACP initialization
+
+The [initialization benchmark](../development/process-memory.md#process-counts-and-tab-states) extended the isolated trial to the installed Claude ACP adapter. The Rust example requires a matching JSON-RPC ID, protocol v1 and session loading support. It limits the reply to one MiB, rejects prompts and leaves the journal empty. The Node comparison uses the bundled AgentSession with session creation deferred.
+
+Linux x64, Node 24.16.0, 30 alternating samples per owner. Values give p50 / p95. Other checks ran during part of the comparison.
+
+| Owner | Ready ms | Owner PSS MiB | Adapter PSS MiB |
+| --- | ---: | ---: | ---: |
+| Bundled Node | 381.45 / 530.86 | 41.04 / 45.49 | 67.70 / 72.30 |
+| Rust debug example | 201.13 / 292.10 | 0.91 / 0.94 | 67.91 / 73.04 |
+
+These figures describe initialization only. Node also prepares account and runtime settings. The example does not implement those policies, authenticated host IPC, live sessions, tools or durable conversation recovery. No credentials or prompts were supplied. Keep production ownership in Node under [ADR 0262](../decisions/0262-history-and-supervisor-trials.md). Verify the full lifecycle and review ownership separately before switching.
+
 ## Conditional savings
 
 The following scenarios test whether an experiment is worth running. The following hypothetical budgets are independent of the measured phase 2 fixture.
@@ -208,3 +221,5 @@ The following scenarios test whether an experiment is worth running. The followi
 On 2026-12-17 the resumed work passed 101 targeted Node tests with the trials disabled and 101 with parallel reads, parallel index preparation, Rust shared MCP and Rust History enabled. The suites cover workload privacy, search and index parity, local relay faults, History fallback and background sessions. Five Rust tests passed across the relay, parser and supervisor crates. The replay test includes permission ID reuse after hibernation and recovery. Both TypeScript checks, Rust formatting, Clippy and documentation checks passed. Lint reported warnings outside the changed files. The runs used existing helper binaries. No application build, deployment or Mew service restart took place during this verification.
 
 The Linux rollout checks passed 105 targeted Node tests with search and relay switches disabled and 105 with both search switches and the Rust relay enabled. All 20 stdio tests also passed with a current isolated bridge bundle, including automatic selection, rollback and failure handling. Both relay Rust tests, both TypeScript checks and documentation checks passed. Lint reported warnings outside the changed files. No project build, deployment or service restart ran.
+
+Both supervisor Rust tests passed, including wrong-ID rejection and the no-session check. Formatting and Clippy passed for the supervisor crate. The comparison used an isolated temporary host bundle.
