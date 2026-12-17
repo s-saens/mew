@@ -4,7 +4,7 @@ parent: "mew-settings"
 title: "Owner access and public sharing"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-17"
+updated: "2026-12-18"
 status_hash: "65b2a28fe6a84c2ae5140eff868f32aefcd8cd25f5aabc3ea17d470b8cd0ec3d"
 files: ["server/auth.ts", "server/authRoutes.ts", "server/public-shares.ts", "server/public-pages.ts", "server/public-page-ids.ts", "src/components/public-page.tsx", "src/components/public-share-controls.tsx", "server/reqAuth.ts", "server/usersCli.ts", "src/components/FirstOwnerSetup.tsx", "src/components/AccountSettingsModal.tsx", "src/components/LoginPage.tsx"]
 commits: []
@@ -26,7 +26,7 @@ The owner publishes a file or folder from the explorer context menu. **Publishin
 
 The address is `{mew address}/{project ID}/{project-relative path}`, for example `/saens/.mew/wiki/Tasks.md`. The project ID is the registered project name; a later project with the same name becomes `saens-1`, then `saens-2`. Mewlink uses `https://link.mew.run/{user}/{device}/{project ID}/{path}`. A private or missing path shows a 404 page.
 
-The page shows only the editor, without panels, dock or menus. A published folder covers its subpages; a document also shows the images it references and its embedded databases read-only. Edit access lets anyone with the address change existing text documents with conflict detection. Inline AI, the full database view, uploads, new files and database row pages stay unavailable.
+The page shows only the editor, without panels, dock, menus, line numbers or the mobile key bar. A published folder covers its subpages; a document also shows the images it references and its embedded databases read-only. Edit access lets anyone with the address change existing text documents with conflict detection. Inline AI, the full database view, uploads, new files and database row pages stay unavailable.
 
 Each request checks the publication, its original creator, and the current path and file permissions. Older capability links (`/share/f/{id}`) keep working read-only. Links belonging to an inactive creator stay unavailable. [Public capability contract](../../development/access-control.md#public-capability-links) · [ADR 0267](../../decisions/0267-path-addressed-public-pages.md).
 

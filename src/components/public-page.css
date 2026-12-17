@@ -1,0 +1,3 @@
+/* Public pages show only the document: no line-number gutter in Markdown, frontmatter or source. */
+[data-public-page-editor] [data-mew-line-numbers]::before { content: none !important; }
+[data-public-page-editor] .cm-lineNumbers { display: none !important; }

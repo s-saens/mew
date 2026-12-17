@@ -16,6 +16,7 @@ import { CodePane } from './CodePane.tsx'
 import { MarkdownErrorBoundary } from './markdown-error-boundary.tsx'
 import { NotFoundPage } from './not-found-page.tsx'
 import { publicSharePageCopy } from './public-share-page-copy.ts'
+import './public-page.css'
 
 const SAVE_DELAY_MS = 700
 const textCandidate = (name: string) => { const media = mediaKind(name); return !media || media === 'sheet' && /\.(csv|tsv)$/i.test(name) }
@@ -121,7 +122,7 @@ function PublicPageDocument({ project, file, onOpen }: { project: string; file: 
     <div className="relative min-h-0 flex-1 overflow-hidden" data-public-page-editor data-editable={file.editable || undefined}>
       {markdown ? <MarkdownErrorBoundary resetKey={file.path} onOpenPlain={() => {}}>
         <Editor key={file.path} value={content} onChange={change} api={api} path={file.path} readOnly={!file.editable || state === 'conflict'}
-          allowVoiceRecording={false} onOpenLink={openLink} />
+          allowVoiceRecording={false} showMobileKeyBar={false} onOpenLink={openLink} />
       </MarkdownErrorBoundary> : <CodePane path={file.name} value={content} onChange={change} readOnly={!file.editable || state === 'conflict'} serverLint={false} />}
     </div>
   </div>

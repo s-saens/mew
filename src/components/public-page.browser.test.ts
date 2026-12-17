@@ -31,7 +31,7 @@ test('path-addressed public pages open without workspace chrome, save editable d
   const sources = ['src/components/public-page.tsx', 'src/components/not-found-page.tsx', 'packages/editor/src/Editor.tsx', 'packages/ui/src/loading-indicator.tsx']
   const content = (await Promise.all(sources.map(file => fs.readFile(`${root}${file}`, 'utf8')))).join('\n')
   const compiler = await compile(await fs.readFile(`${root}src/index.css`, 'utf8'), { base: `${root}src`, onDependency() {} })
-  const styles = [compiler.build([...new Set(content.match(/[A-Za-z0-9_@:/.[\]()%,-]+/g))]), await fs.readFile(`${root}packages/editor/src/editor/editor.css`, 'utf8')].join('\n')
+  const styles = [compiler.build([...new Set(content.match(/[A-Za-z0-9_@:/.[\]()%,-]+/g))]), await fs.readFile(`${root}packages/editor/src/editor/editor.css`, 'utf8'), await fs.readFile(`${root}src/components/public-page.css`, 'utf8')].join('\n')
   const browser = await chromium.launch({ executablePath: domBrowserExecutable(), chromiumSandbox: true })
   try {
     const page = await browser.newPage({ viewport: { width: 1000, height: 760 } })
@@ -95,6 +95,14 @@ test('path-addressed public pages open without workspace chrome, save editable d
     await page.evaluate(() => { history.pushState(null, '', '/saens-1/.mew/wiki/Tasks/Child.md'); dispatchEvent(new PopStateEvent('popstate')) })
     await page.locator('.tiptap h1', { hasText: 'Child page' }).waitFor()
     assert.equal(await page.locator('.tiptap').getAttribute('contenteditable'), 'false', 'view-only pages stay read-only')
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('http://public-page.test/saens-1/.mew/wiki/Tasks.md')
+    await page.locator('.tiptap h1').waitFor()
+    await page.locator('.tiptap h1').click()
+    assert.equal(await page.locator('[data-mobile-key-bar]').count(), 0, 'public pages hide the mobile key bar')
+    assert.equal(await page.locator('.tiptap [data-mew-line-numbers]').first().evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el, '::before').content), 'none', 'public pages hide line numbers')
+    await page.screenshot({ path: '/tmp/mew-public-page-mobile.png' })
 
     await page.goto('http://public-page.test/saens-1/.mew/wiki/Private.md')
     await page.getByText('404').waitFor()
