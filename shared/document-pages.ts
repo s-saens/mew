@@ -12,6 +12,13 @@ export function documentPageTarget(file: string): string {
   const parts = file.split('/'), name = parts.pop()!, directory = parts.join('/')
   return name === representativeName(directory) || name === 'MOC.md' || name === '_MOC.md' ? directory : file
 }
+/** Representative candidates of the page folder that contains `file`; root pages have none. */
+export function pageParentCandidates(file: string): string[] {
+  const target = documentPageTarget(file), cut = target.lastIndexOf('/')
+  if (cut < 0) return []
+  const directory = target.slice(0, cut)
+  return representativeNames(directory).map(name => `${directory}/${name}`)
+}
 /** The filename used by /page, including when a child later becomes a folder. */
 export function documentPageLinkLabel(path: string): string {
   const target = documentPageTarget(path)

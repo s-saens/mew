@@ -275,7 +275,18 @@ export function EditorPane({
     : undefined, [markdownPath, activeContent])
   const parentValue = fields?.find(field => field.key === '상위파일')?.value
   const hasParent = !!parentValue?.trim() && parentValue !== '[]'
-  const { fetchBacklinks, fetchParent } = editorApi
+  const { fetchBacklinks, fetchParent, fetchPageParent } = editorApi
+  // Folder pages have a structural parent even without a declared 상위파일.
+  const [pageParent, setPageParent] = useState<{ path: string; parent?: string } | null>(null)
+  useEffect(() => {
+    if (!markdownPath || hasParent || !fetchPageParent) return
+    const controller = new AbortController()
+    void fetchPageParent(markdownPath, controller.signal)
+      .then(parent => { if (!controller.signal.aborted) setPageParent({ path: markdownPath, parent }) })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [markdownPath, hasParent, fetchPageParent])
+  const showParent = hasParent || !!pageParent?.parent && pageParent.path === markdownPath
   const databasePage = useMemo(() => {
     if (!activePath || isExternalTabPath(activePath)) return null
     const dbId = fields?.find(field => field.key === '_mew_database')?.value
@@ -882,7 +893,7 @@ export function EditorPane({
                       >
                         <ArrowRight width={14} height={14} aria-hidden="true" />
                       </button>
-                      {markdownPath && hasParent && fetchParent && <ParentDocumentButton key={`${project}:${markdownPath}:parent`} path={markdownPath} rowOwner={databasePage ? parentValue : undefined} fetchParent={fetchParent} onOpenLink={onOpenLink} className={editorToolbarButton} />}
+                      {markdownPath && showParent && fetchParent && <ParentDocumentButton key={`${project}:${markdownPath}:parent`} path={markdownPath} rowOwner={databasePage ? parentValue : undefined} fetchParent={fetchParent} onOpenLink={onOpenLink} className={editorToolbarButton} />}
                       {markdownPath && fetchBacklinks && <DocumentBacklinks key={`${project}:${markdownPath}:backlinks`} path={markdownPath} fetchBacklinks={fetchBacklinks} onOpenLink={onOpenLink} className={editorToolbarButton} />}
                     </div>
                     {showSidebarButton && <SidebarOpenButton onClick={onOpenSidebar} className={editorToolbarButton} />}

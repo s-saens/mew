@@ -137,6 +137,8 @@ export interface EditorApi {
   fetchFileCandidates?: (signal?: AbortSignal) => Promise<string[]>
   fetchParent?: (path: string, rowOwner: string | undefined, signal: AbortSignal) => Promise<string | undefined>
   fetchBacklinks?: (path: string, signal?: AbortSignal) => Promise<DocumentBacklinksData>
+  /** Representative of the page folder containing `path`, found from the disk hierarchy. */
+  fetchPageParent?: (path: string, signal?: AbortSignal) => Promise<string | undefined>
   fetchFile: (path: string) => Promise<{ path: string; content: string; editable: boolean }>
   uploadAsset: (file: File, onProgress?: (percent: number) => void) => Promise<{ url: string; name: string; mimetype: string }>
   fetchLinkPreview: (url: string) => Promise<{ title: string | null; description: string | null }>

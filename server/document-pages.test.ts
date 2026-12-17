@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { parseDocument } from 'yaml'
 import { DocumentPages } from './document-pages.ts'
-import { documentPageLabel, rewritePageLinks, pageRepresentative } from '../shared/document-pages.ts'
+import { documentPageLabel, rewritePageLinks, pageRepresentative, pageParentCandidates } from '../shared/document-pages.ts'
 
 function fixture(t: test.TestContext) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-pages-'))
@@ -266,4 +266,13 @@ test('natural page names survive promotion, rename and demotion with valid encod
   pages.delete('한글 API (홈)/한글 가이드 (초안).md')
   assert.equal(read('한글 API (홈).md'), '# Notes')
   assert.equal(read('MOC.md'), '[notes](<%ED%95%9C%EA%B8%80%20API%20%28%ED%99%88%29.md#intro>)')
+})
+
+test('page parent candidates follow the folder hierarchy without frontmatter', () => {
+  const home = ['Home/_Home.md', 'Home/_MOC.md', 'Home/MOC.md']
+  assert.deepEqual(pageParentCandidates('Home/Diary/_Diary.md'), home)
+  assert.deepEqual(pageParentCandidates('Home/Diary/MOC.md'), home)
+  assert.deepEqual(pageParentCandidates('Home/SNS.md'), home)
+  assert.deepEqual(pageParentCandidates('Home/_Home.md'), [])
+  assert.deepEqual(pageParentCandidates('Note.md'), [])
 })

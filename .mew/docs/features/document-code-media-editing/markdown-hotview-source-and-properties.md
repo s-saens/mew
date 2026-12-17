@@ -29,7 +29,7 @@ description: "Markdown Hotview and Plain editing contract covering line-number s
 - Typing `[] ` or `[ ] ` at the beginning of a line creates a checkbox line. Click to toggle completion, press Enter to continue the list, or return to a normal paragraph from an empty item.
 - Provides frontmatter property editing, a document table of contents, and list indentation.
 - A block-style YAML mapping at the start of a document is shown as properties even without `title`. Body and property edits preserve the absence of `title` until a title is entered; the empty title control has no source line number.
-- The editor's upper-left floating navigation shows Back, Forward, Parent File when declared, and Backlinks in that order. These controls are available in Markdown Hotview and Plain. Parent metadata stays in source frontmatter and stays hidden from regular property rows.
+- The editor's upper-left floating navigation shows Back, Forward, Parent File when declared or when the containing page folder has a representative, and Backlinks in that order. These controls are available in Markdown Hotview and Plain. Parent metadata stays in source frontmatter and stays hidden from regular property rows.
 - Date properties use the same shared calendar as the task panel to select or clear a single date. Direct year and month changes and keyboard navigation are supported, and stored values retain `YYYY-MM-DD`.
 - The shared date picker calendar switches months with horizontal touch swipes while retaining the selected value. Vertical scrolling and date tapping remain supported.
 - The frontmatter title and each property row also display their Markdown source line numbers.

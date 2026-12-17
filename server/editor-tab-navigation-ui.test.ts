@@ -15,6 +15,7 @@ test('editor floating navigation follows tab-local links and modified clicks ope
     'two.md': '# Two', 'three.md': '# Three',
     'nested/four.md': '# Four\n\n[Five](./five.md)\n\n[Branch](./branch.md)\n\n[Origin](../one.md)',
     'nested/five.md': '# Five', 'nested/branch.md': '# Branch',
+    'pages/_pages.md': '# Pages', 'pages/Leaf/_Leaf.md': '# Leaf',
     'children/Child/_Child.md': '---\ntitle: Child\n상위파일: ../../one.md\n---\n\n# Child\n\n[Six](../../six.md)', 'six.md': '# Six',
     [owner]: '# Journal\n\n<div data-mew-db="11111111-1111-4111-8111-111111111111"></div>',
     [row]: "---\ntitle: 하루\n_mew_database: 11111111-1111-4111-8111-111111111111\n_mew_row: 22222222-2222-4222-8222-222222222222\n상위파일: '../_일기 #100%.md'\n---\n\n# Entry",
@@ -77,8 +78,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
           return route.fulfill({ json: { parents: child ? [{ path: 'one.md', title: 'One' }] : [], documents: child ? [{ path: 'two.md', title: 'Two' }] : [], skipped: 0 } })
         }
         if (url.pathname === '/api/raw' && route.request().method() === 'HEAD') {
-          checkedOwners.push(url.searchParams.get('path')!)
+          const target = url.searchParams.get('path')!
           assert.equal(url.searchParams.get('project'), 'docs')
+          if (target !== owner) return route.fulfill({ status: target in files ? 200 : 404 })
+          checkedOwners.push(target)
           return route.fulfill({ status: ownerStatus })
         }
         if (url.pathname === '/api/db/11111111-1111-4111-8111-111111111111') {
@@ -239,6 +242,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.deepEqual(checkedOwners, [owner, owner], 'only the declared owner is checked, including literal filename characters')
       assert.equal(rowBacklinkRequests, 0, 'opening the owner does not scan workspace backlinks')
       await back.click(); await heading('Entry')
+      await page.evaluate(`window.tabs.openFile('pages/Leaf/_Leaf.md')`); await heading('Leaf')
+      await pressParent(); await heading('Pages')
+      assert.equal(await parent.count(), 0, 'root pages have no folder parent')
       assert.deepEqual(await page.evaluate('window.notices'), []); assert.deepEqual(errors, [])
       await page.close()
     }

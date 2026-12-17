@@ -1,6 +1,6 @@
 import type { AgentRuntimeStatus, RuntimeRemovalPreview } from '../../shared/agent-runtime-status'
 export type { AgentRuntimeStatus } from '../../shared/agent-runtime-status'
-import type { DocumentPageMutation } from '../../shared/document-pages'
+import { pageParentCandidates, type DocumentPageMutation } from '../../shared/document-pages'
 import type { AgentReplyReference } from '../../shared/agent-reply'
 import type { AgentTaskBindings } from '../../shared/agent-task-bindings'
 import type { AgentChoice } from '../../shared/agent-choice'
@@ -2167,9 +2167,18 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     const fetchBacklinks: NonNullable<EditorApi['fetchBacklinks']> = (path, signal) =>
       mewFetch(`/api/docs/backlinks?path=${encodeURIComponent(path)}&${projectQs(project)}`, { signal })
         .then(json<import('@mew/editor').DocumentBacklinksData>)
+    const fetchPageParent: NonNullable<EditorApi['fetchPageParent']> = async (path, signal) => {
+      if (path.startsWith('/')) return undefined
+      for (const candidate of pageParentCandidates(path)) {
+        const result = await mewFetch(`/api/raw?path=${encodeURIComponent(candidate)}&${projectQs(project)}`, { method: 'HEAD', signal })
+        if (result.ok) return candidate
+        if (result.status !== 403 && result.status !== 404) return json<never>(result)
+      }
+    }
     return {
       fetchFileCandidates: signal => fetchFullTree(project, signal).then(flattenFiles),
       fetchBacklinks,
+      fetchPageParent,
       async fetchParent(path, rowOwner, signal) {
         // Row synchronization stores a literal path relative to the row file.
         if (rowOwner && /\.md$/i.test(rowOwner) && !rowOwner.startsWith('/') && !path.startsWith('/')) {
@@ -2181,7 +2190,7 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
             return json<never>(result)
           }
         }
-        return (await fetchBacklinks(path, signal)).parents[0]?.path
+        return (await fetchBacklinks(path, signal)).parents[0]?.path ?? fetchPageParent(path, signal)
       },
       fetchFile: path => fetchFile(path, project),
       resolveImageUrl: (src, path) => editorImageUrl(src, path, project, workspace, appResourceUrl),
