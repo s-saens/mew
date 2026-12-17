@@ -159,10 +159,11 @@ Because Mew runs on the owner's own Linux/Docker/WSL/macOS/Windows machine with 
 | **Phase 2: Parallelism & Visual Loop** | 4. **Opt-in Task Worktree Agents** (concurrent worktrees per repo + merge/cleanup)<br>5. **`/__mew_app` Inspect & Prompt** overlay (desktop + mobile) | Safe parallel coding on one repo; fast frontend iteration remotely and on mobile | `.worktrees/` convention, `AgentPanel` cwd binding, `/__mew_app` client runtime |
 | **Phase 3: Async Autonomy & Recipes** | 6. **Event-Driven Mew Bots** (GitHub/Slack/Linear/Webhook → worktree → PR)<br>7. **Cross-Runtime Recipes** & **Spec-to-PR Dispatch** | Always-on self-hosted AI teammates; repeatable multi-model pipelines tied to docs and tasks | `runAgentJob.ts` + `hc`, Build/Deploy actions, AI Commit, Tasks & Hotview docs |
 
-## 8. Open questions for design decisions
+## 8. Follow-up design and open decisions
 
-Before moving any phase into implementation, the following architectural boundaries need explicit ADRs in `.mew/docs/decisions/`:
+The proposed architecture and phased implementation plan based on this benchmark are documented in:
 
-1. **Tab ledger identity for concurrent worktrees:** Decide how the account tab ledger (`account-tabs.md`) scopes multiple concurrent worktrees of the same logical repository without causing conflicting writes.
-2. **Bot authentication and inbound transport:** Decide whether Mew Bots use outbound polling/WebSockets (Slack Socket Mode, GitHub polling) by default to avoid requiring public inbound webhooks, or support Mewlink-relayed webhooks as an opt-in path.
-3. **Orchestration permission and budget guardrails:** Define maximum child-agent depth, concurrency caps, and tool-approval inheritance when a parent agent spawns worker agents.
+- [ADR 0266 — Server-owned agent run registry as the base for inbox, orchestration, worktree agents, and bots](../decisions/0266-agent-run-registry-and-orchestration.md) (proposed)
+- [Agent fleet design and phased plan](../work/agent-fleet-design.md) (design only; no code implemented)
+
+The original architectural boundaries identified during benchmarking—concurrent worktree tab ledger scoping, outbound-first bot transport vs. Mewlink webhooks, and orchestration depth/concurrency/approval guardrails—are addressed in ADR 0266 and remain open for owner review before Phase 1A coding begins.
