@@ -5,7 +5,7 @@ import { LoadingIndicator, observeEditorViewport, useToast } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 import { useShortcutBindings } from '@mew/shortcuts'
-import { ArrowLeft, ArrowRight, Brain, Database, Menu, OpenNewWindow, Quote } from 'iconoir-react'
+import { ArrowLeft, ArrowRight, Brain, Database, OpenNewWindow, Quote } from 'iconoir-react'
 import { useDock, DockGrip, DockInlineBody } from './DockWorkspace'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { type CommentThread, type Role, type TreeNode } from '../api/client'
@@ -46,7 +46,7 @@ import { AttachmentMediaEditor } from './AttachmentMediaEditor'
 import { useEditorMediaPreparation } from './use-editor-media-preparation'
 
 const DatabaseListModal = deferredComponent(async () => ({ default: (await import('./DatabaseListModal')).DatabaseListModal }), null, { suspend: false })
-const editorNavigationButton = 'rounded border border-edge-strong bg-surface-raised p-1.5 text-ink-muted shadow-sm enabled:hover:bg-surface-hover disabled:cursor-default disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent'
+const editorToolbarButton = 'flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-secondary enabled:hover:bg-surface-hover enabled:hover:text-ink disabled:cursor-default disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent'
 
 /** 상태줄용 바이트 표기 — 1KB 미만은 바이트 그대로, 그 위는 소수 한 자리 */
 function formatBytes(bytes: number): string {
@@ -96,13 +96,13 @@ type EditorMenuSession = {
 }
 
 /** 사이드바가 닫혀 있을 때 맨 왼쪽 칸 좌상단에 뜨는 여는 버튼 — 우상단 도구 줄과 같은 생김새 */
-function SidebarOpenButton({ onClick }: { onClick: () => void }) {
+function SidebarOpenButton({ onClick, className }: { onClick: () => void; className?: string }) {
   useUiLocale()
   return (
     <button
       type="button"
       onClick={onClick}
-      className="rounded border border-edge-strong bg-surface-raised p-1.5 text-ink-muted shadow-sm hover:bg-surface-hover"
+      className={className ?? 'rounded border border-edge-strong bg-surface-raised p-1.5 text-ink-muted shadow-sm hover:bg-surface-hover'}
       title={uiText("파일 탐색기 열기 (Ctrl+B)")}
       aria-label={uiText("파일 탐색기 열기")}
     >
@@ -224,8 +224,6 @@ export function EditorPane({
   const { t } = useI18n()
   const { toast: commentToast, showToast } = useToast()
   const [preparingAgent, setPreparingAgent] = useState(false)
-  const [mobileToolsOpen, setMobileToolsOpen] = useState(false)
-  const mobileToolsRef = useRef<HTMLDivElement>(null)
   const agentRequestPending = useRef(false)
   const shortcutBindings = useShortcutBindings()
   const selectedTab = (pane.activeTabId ? pane.tabs.find((t) => t.id === pane.activeTabId) : undefined) ?? pane.tabs.find((t) => t.path === pane.activePath) ?? null
@@ -401,19 +399,6 @@ export function EditorPane({
   }, [workspace?.path, project, activePath, authEmail, canComment, canWriteComment, activeTab?.viewMode])
   const annotationButtonRef = useRef<HTMLButtonElement>(null)
   const [annotationPopup, setAnnotationPopup] = useState<{ num: number | null; identity?: string | null; x: number; y: number } | null>(null)
-  useEffect(() => { setMobileToolsOpen(false) }, [project, activePath])
-  useEffect(() => {
-    if (!mobileToolsOpen || commentListOpen || annotationPopup) return
-    const dismiss = (event: PointerEvent) => {
-      if (!mobileToolsRef.current?.contains(event.target as Node)) setMobileToolsOpen(false)
-    }
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMobileToolsOpen(false)
-    }
-    document.addEventListener('pointerdown', dismiss)
-    document.addEventListener('keydown', escape)
-    return () => { document.removeEventListener('pointerdown', dismiss); document.removeEventListener('keydown', escape) }
-  }, [mobileToolsOpen, commentListOpen, annotationPopup])
   const annotationEntries = useMemo(() => activeTab?.path.endsWith('.md') ? readSourceAnnotations(activeTab.content) : [], [activeTab?.path, activeTab?.content])
   const annotationReadOnly = loading || revalidating || !activeTab?.editable || !!activeTab?.anchorPreview || (!!activeTab && isArchivedPath(activeTab.path, project))
   const [editorMenu, setEditorMenu] = useState<EditorMenuSession | null>(null)
@@ -872,224 +857,217 @@ export function EditorPane({
             onOpenFile={(project, path) => onOpenDiffFile?.(project, path)} />
         ) : activeTab ? (
           <>
-            {isArchivedPath(activeTab.path, project) && !isGuest && (
-              <div className="absolute inset-x-0 top-0 z-10 bg-warning-surface px-4 py-1 text-center text-sm text-warning-ink">
-                {uiText("보관 문서 · 읽기 전용")}</div>
-            )}
             <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-              <div data-editor-floating-bar className="pointer-events-none absolute inset-x-0 top-3 z-20">
-              <div className="pointer-events-auto absolute left-3 top-0 flex items-start gap-2">
-                <div data-editor-navigation className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onNavigateTab?.(-1)}
-                    disabled={!onNavigateTab || !canGoBack || loading}
-                    className={editorNavigationButton}
-                    aria-label={uiText('뒤로가기')}
-                    data-tip={uiText('뒤로가기')}
-                  >
-                    <ArrowLeft width={14} height={14} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onNavigateTab?.(1)}
-                    disabled={!onNavigateTab || !canGoForward || loading}
-                    className={editorNavigationButton}
-                    aria-label={uiText('앞으로가기')}
-                    data-tip={uiText('앞으로가기')}
-                  >
-                    <ArrowRight width={14} height={14} aria-hidden="true" />
-                  </button>
-                  {markdownPath && hasParent && fetchParent && <ParentDocumentButton key={`${project}:${markdownPath}:parent`} path={markdownPath} rowOwner={databasePage ? parentValue : undefined} fetchParent={fetchParent} onOpenLink={onOpenLink} className={editorNavigationButton} />}
-                  {markdownPath && fetchBacklinks && <DocumentBacklinks key={`${project}:${markdownPath}:backlinks`} path={markdownPath} fetchBacklinks={fetchBacklinks} onOpenLink={onOpenLink} className={editorNavigationButton} />}
-                </div>
-                {showSidebarButton && <SidebarOpenButton onClick={onOpenSidebar} />}
-              </div>
-              {/* right-5 leaves room for the editor's scrollbar. */}
-              <div ref={mobileToolsRef} data-editor-tools className="pointer-events-auto absolute right-5 top-0">
-                <button type="button" data-editor-tools-toggle aria-label={uiText('에디터 메뉴')} data-tip={uiText('에디터 메뉴')}
-                  aria-expanded={mobileToolsOpen} onClick={() => {
-                    if (mobileToolsOpen) { setCommentListOpen(false); setAnnotationPopup(null) }
-                    setMobileToolsOpen(open => !open)
-                  }}
-                  className="rounded border border-edge-strong bg-surface-raised p-1.5 text-ink-muted shadow-sm hover:bg-surface-hover">
-                  <Menu width={14} height={14} aria-hidden="true" />
-                </button>
-                <div data-editor-tool-actions data-open={mobileToolsOpen ? '' : undefined} className="flex flex-row items-start gap-2" onClick={event => {
-                  if (!commentToolsRef.current?.contains(event.target as Node)) setMobileToolsOpen(false)
-                }}>
-                {htmlUrl && (
-                  <a
-                    href={htmlUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="rounded border border-edge-strong bg-surface-raised p-1.5 text-ink-muted shadow-sm hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent"
-                    aria-label={uiText('브라우저 새 탭에서 열기')}
-                    data-tip={uiText('브라우저 새 탭에서 열기')}
-                  >
-                    <OpenNewWindow width={14} height={14} aria-hidden="true" />
-                  </a>
-                )}
-                {(isMd || isSvg) && (
-                  <>
-                    {!isGuest && (
+              <div data-editor-toolbar className="relative z-20 h-8 shrink-0 border-b border-edge bg-surface">
+                <div data-editor-toolbar-row className="flex h-full w-full items-center justify-between gap-1 px-2">
+                  <div data-editor-toolbar-left className="flex items-center gap-1">
+                    <div data-editor-navigation className="flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={onOpenHistory}
-                        className="rounded border border-edge-strong bg-surface-raised p-1.5 text-ink-muted shadow-sm hover:bg-surface-hover"
-                        title={uiText("히스토리")}
-                        aria-label={uiText("히스토리")}
+                        onClick={() => onNavigateTab?.(-1)}
+                        disabled={!onNavigateTab || !canGoBack || loading}
+                        className={editorToolbarButton}
+                        aria-label={uiText('뒤로가기')}
+                        data-tip={uiText('뒤로가기')}
                       >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M3 3v5h5" />
-                          <path d="M3.05 13a9 9 0 1 0 .5-4.5L3 8" />
-                          <path d="M12 7v5l4 2" />
+                        <ArrowLeft width={14} height={14} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onNavigateTab?.(1)}
+                        disabled={!onNavigateTab || !canGoForward || loading}
+                        className={editorToolbarButton}
+                        aria-label={uiText('앞으로가기')}
+                        data-tip={uiText('앞으로가기')}
+                      >
+                        <ArrowRight width={14} height={14} aria-hidden="true" />
+                      </button>
+                      {markdownPath && hasParent && fetchParent && <ParentDocumentButton key={`${project}:${markdownPath}:parent`} path={markdownPath} rowOwner={databasePage ? parentValue : undefined} fetchParent={fetchParent} onOpenLink={onOpenLink} className={editorToolbarButton} />}
+                      {markdownPath && fetchBacklinks && <DocumentBacklinks key={`${project}:${markdownPath}:backlinks`} path={markdownPath} fetchBacklinks={fetchBacklinks} onOpenLink={onOpenLink} className={editorToolbarButton} />}
+                    </div>
+                    {showSidebarButton && <SidebarOpenButton onClick={onOpenSidebar} className={editorToolbarButton} />}
+                  </div>
+                  <div data-editor-tools className="flex items-center gap-1">
+                    {htmlUrl && (
+                      <a
+                        href={htmlUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={editorToolbarButton}
+                        aria-label={uiText('브라우저 새 탭에서 열기')}
+                        data-tip={uiText('브라우저 새 탭에서 열기')}
+                      >
+                        <OpenNewWindow width={14} height={14} aria-hidden="true" />
+                      </a>
+                    )}
+                    {(isMd || isSvg) && (
+                      <>
+                        {!isGuest && (
+                          <button
+                            type="button"
+                            onClick={onOpenHistory}
+                            className={editorToolbarButton}
+                            title={uiText("히스토리")}
+                            aria-label={uiText("히스토리")}
+                          >
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M3 3v5h5" />
+                              <path d="M3.05 13a9 9 0 1 0 .5-4.5L3 8" />
+                              <path d="M12 7v5l4 2" />
+                            </svg>
+                          </button>
+                        )}
+                        {/* 렌더 보기(md=Hotview 눈, svg=이미지) ↔ 원문 보기(Plain, 코드 괄호) */}
+                        <div data-editor-toolbar-group className="flex shrink-0 items-center overflow-hidden rounded border border-edge">
+                          <button
+                            type="button"
+                            onClick={() => changeViewMode('hotview')}
+                            className={`flex h-6 w-6 items-center justify-center focus-visible:outline-2 focus-visible:outline-accent ${
+                              activeTab.viewMode === 'hotview'
+                                ? 'bg-accent text-ink-on-accent'
+                                : 'text-ink-secondary hover:bg-surface-hover hover:text-ink'
+                            }`}
+                            title={isSvg ? uiText("이미지") : 'Hotview'}
+                            aria-label={isSvg ? uiText("이미지") : 'Hotview'}
+                          >
+                            {isSvg ? (
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <rect x="3" y="3" width="18" height="18" rx="2" />
+                                <circle cx="9" cy="9" r="1.5" />
+                                <path d="m21 15-4.5-4.5L6 21" />
+                              </svg>
+                            ) : (
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
+                                <circle cx="12" cy="12" r="3" />
+                              </svg>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => changeViewMode('plain')}
+                            className={`flex h-6 w-6 items-center justify-center border-l border-edge focus-visible:outline-2 focus-visible:outline-accent ${
+                              activeTab.viewMode === 'plain'
+                                ? 'bg-accent text-ink-on-accent'
+                                : 'text-ink-secondary hover:bg-surface-hover hover:text-ink'
+                            }`}
+                            title={isSvg ? uiText("텍스트") : 'Plain'}
+                            aria-label={isSvg ? uiText("텍스트") : 'Plain'}
+                          >
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="m18 16 4-4-4-4" />
+                              <path d="m6 8-4 4 4 4" />
+                              <path d="m14.5 4-5 16" />
+                            </svg>
+                          </button>
+                        </div>
+                      </>
+                    )}
+                    {(canComment || (isMd && !diffTarget && !loading && !revalidating)) && (
+                      <div ref={commentToolsRef} data-editor-toolbar-group className="flex shrink-0 items-center rounded border border-edge">
+                        {canComment && (
+                          <div className="relative">
+                            <button
+                              type="button"
+                              ref={commentButtonRef}
+                              aria-expanded={commentListOpen}
+                              onClick={() => { setCommentPopup(null); setAnnotationPopup(null); setCommentListOpen((open) => !open) }}
+                              className={`flex h-6 w-6 items-center justify-center rounded-l focus-visible:outline-2 focus-visible:outline-accent ${
+                                !(isMd && !diffTarget && !loading && !revalidating) ? 'rounded-r' : ''
+                              } ${
+                                commentListOpen ? 'bg-accent text-ink-on-accent' : 'text-ink-secondary hover:bg-surface-hover hover:text-ink'
+                              }`}
+                              title={uiText("댓글 목록 ({p0}로 달기)", { p0: shortcutBindings.addComment })}
+                              aria-label={uiText("댓글 목록")}
+                            >
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M21 11.5a8.38 8.38 0 0 1-9 8.4 8.5 8.5 0 0 1-3.8-.9L3 21l1.9-5.2A8.5 8.5 0 0 1 4 11.5a8.38 8.38 0 0 1 8.5-8.4 8.38 8.38 0 0 1 8.5 8.4z" />
+                              </svg>
+                              {threads.length > 0 && (
+                                <span className="absolute -right-1 -top-1 min-w-[14px] rounded-full bg-accent px-1 text-[9px] leading-[14px] text-ink-on-accent">
+                                  {threads.length}
+                                </span>
+                              )}
+                            </button>
+                            {commentListOpen && (
+                              <CommentListPopover outsideIgnore={() => commentToolsRef.current} anchorRef={commentButtonRef} threads={threads} onPick={jumpToThread} onClose={() => setCommentListOpen(false)} />
+                            )}
+                          </div>
+                        )}
+                        {isMd && !diffTarget && !loading && !revalidating && (
+                          <button
+                            ref={annotationButtonRef}
+                            type="button"
+                            aria-label={uiText('주석 목록')}
+                            title={uiText('주석 목록')}
+                            aria-expanded={annotationPopup?.num === null}
+                            onClick={event => {
+                              if (annotationPopup?.num === null) { setAnnotationPopup(null); return }
+                              const rect = event.currentTarget.getBoundingClientRect()
+                              setCommentListOpen(false)
+                              setCommentPopup(null)
+                              setAnnotationPopup({ num: null, x: rect.right - 288, y: rect.bottom })
+                            }}
+                            className={`flex h-6 w-6 items-center justify-center rounded-r focus-visible:outline-2 focus-visible:outline-accent ${
+                              canComment ? 'border-l border-edge' : 'rounded-l'
+                            } ${annotationPopup ? 'bg-accent text-ink-on-accent' : 'text-ink-secondary hover:bg-surface-hover hover:text-ink'}`}
+                          >
+                            <Quote width={14} height={14} aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {isMd && (
+                      <button
+                        type="button"
+                        onClick={() => onSetTocOpen(!tocOpen)}
+                        className={`hidden h-6 w-6 shrink-0 items-center justify-center rounded focus-visible:outline-2 focus-visible:outline-accent lg:flex ${
+                          tocOpen ? 'bg-accent text-ink-on-accent' : 'text-ink-secondary hover:bg-surface-hover hover:text-ink'
+                        }`}
+                        title={uiText("목차")}
+                        aria-label={uiText("목차")}
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                          <path d="M9 6h12M9 12h12M9 18h12" />
+                          <circle cx="4" cy="6" r="1" fill="currentColor" />
+                          <circle cx="4" cy="12" r="1" fill="currentColor" />
+                          <circle cx="4" cy="18" r="1" fill="currentColor" />
                         </svg>
                       </button>
                     )}
-                    {/* 렌더 보기(md=Hotview 눈, svg=이미지) ↔ 원문 보기(Plain, 코드 괄호) */}
-                    <div className="flex overflow-hidden rounded border border-edge-strong shadow-sm">
+                    {!isGuest && onOpenDatabase && (
+                      <button type="button" data-editor-database onClick={onOpenDatabase}
+                        aria-label={t('header.database')} data-tip={t('header.database')} aria-haspopup="dialog"
+                        className={editorToolbarButton}>
+                        <Database width={14} height={14} aria-hidden="true" />
+                      </button>
+                    )}
+                    {!isGuest && onAskAgent && (
                       <button
                         type="button"
-                        onClick={() => changeViewMode('hotview')}
-                        className={`p-1.5 ${
-                          activeTab.viewMode === 'hotview'
-                            ? 'bg-accent text-ink-on-accent'
-                            : 'bg-surface-raised text-ink-secondary hover:bg-surface-hover'
-                        }`}
-                        title={isSvg ? uiText("이미지") : 'Hotview'}
-                        aria-label={isSvg ? uiText("이미지") : 'Hotview'}
+                        aria-label={t('header.agent')}
+                        data-tip={t('header.agent')}
+                        disabled={preparingAgent || loading || revalidating || fileLoadFailed}
+                        onClick={() => {
+                          if (agentRequestPending.current) return
+                          agentRequestPending.current = true
+                          setPreparingAgent(true)
+                          void onAskAgent(selectedTab!.path, activeTab.content)
+                            .catch(error => showToast(error instanceof Error ? error.message : String(error)))
+                            .finally(() => { agentRequestPending.current = false; setPreparingAgent(false) })
+                        }}
+                        className={editorToolbarButton}
                       >
-                        {isSvg ? (
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <rect x="3" y="3" width="18" height="18" rx="2" />
-                            <circle cx="9" cy="9" r="1.5" />
-                            <path d="m21 15-4.5-4.5L6 21" />
-                          </svg>
-                        ) : (
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
-                            <circle cx="12" cy="12" r="3" />
-                          </svg>
-                        )}
+                        <Brain width={14} height={14} aria-hidden="true" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => changeViewMode('plain')}
-                        className={`p-1.5 ${
-                          activeTab.viewMode === 'plain'
-                            ? 'bg-accent text-ink-on-accent'
-                            : 'bg-surface-raised text-ink-secondary hover:bg-surface-hover'
-                        }`}
-                        title={isSvg ? uiText("텍스트") : 'Plain'}
-                        aria-label={isSvg ? uiText("텍스트") : 'Plain'}
-                      >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="m18 16 4-4-4-4" />
-                          <path d="m6 8-4 4 4 4" />
-                          <path d="m14.5 4-5 16" />
-                        </svg>
-                      </button>
-                    </div>
-                  </>
-                )}
-                {(canComment || (isMd && !diffTarget && !loading && !revalidating)) && <div ref={commentToolsRef} className="flex items-center gap-2">
-                {/* 댓글 목록 — 목차 버튼 **왼쪽**의 플로팅 버튼. 목차와 달리 md가 아니어도,
-                    좁은 화면에서도 뜬다(댓글은 코드 파일에도 달린다). 팝업은 이 버튼 아래에 붙는다 */}
-                {canComment && (
-                  <div className="relative">
-                    <button
-                      type="button"
-                      ref={commentButtonRef}
-                      aria-expanded={commentListOpen}
-                      onClick={() => { setCommentPopup(null); setAnnotationPopup(null); setCommentListOpen((open) => !open) }}
-                      className={`rounded border border-edge-strong p-1.5 shadow-sm ${
-                        commentListOpen ? 'bg-accent text-ink-on-accent' : 'bg-surface-raised text-ink-muted hover:bg-surface-hover'
-                      }`}
-                      title={uiText("댓글 목록 ({p0}로 달기)", { p0: shortcutBindings.addComment })}
-                      aria-label={uiText("댓글 목록")}
-                    >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M21 11.5a8.38 8.38 0 0 1-9 8.4 8.5 8.5 0 0 1-3.8-.9L3 21l1.9-5.2A8.5 8.5 0 0 1 4 11.5a8.38 8.38 0 0 1 8.5-8.4 8.38 8.38 0 0 1 8.5 8.4z" />
-                      </svg>
-                      {threads.length > 0 && (
-                        <span className="absolute -right-1 -top-1 min-w-[14px] rounded-full bg-accent px-1 text-[9px] leading-[14px] text-ink-on-accent">
-                          {threads.length}
-                        </span>
-                      )}
-                    </button>
-                    {commentListOpen && (
-                      <CommentListPopover outsideIgnore={() => commentToolsRef.current} anchorRef={commentButtonRef} threads={threads} onPick={jumpToThread} onClose={() => setCommentListOpen(false)} />
                     )}
                   </div>
-                )}
-                {isMd && !diffTarget && !loading && !revalidating && (
-                  <button
-                    ref={annotationButtonRef}
-                    type="button"
-                    aria-label={uiText('주석 목록')}
-                    title={uiText('주석 목록')}
-                    aria-expanded={annotationPopup?.num === null}
-                    onClick={event => {
-                      if (annotationPopup?.num === null) { setAnnotationPopup(null); return }
-                      const rect = event.currentTarget.getBoundingClientRect()
-                      setCommentListOpen(false)
-                      setCommentPopup(null)
-                      setAnnotationPopup({ num: null, x: rect.right - 288, y: rect.bottom })
-                    }}
-                    className={`rounded border border-edge-strong p-1.5 shadow-sm ${annotationPopup ? 'bg-accent text-ink-on-accent' : 'bg-surface-raised text-ink-muted hover:bg-surface-hover'}`}
-                  >
-                    <Quote width={14} height={14} aria-hidden="true" />
-                  </button>
-                )}
-                </div>}
-                {isMd && (
-                  <button
-                    type="button"
-                    onClick={() => onSetTocOpen(!tocOpen)}
-                    className={`hidden rounded border border-edge-strong p-1.5 shadow-sm lg:block ${
-                      tocOpen ? 'bg-accent text-ink-on-accent' : 'bg-surface-raised text-ink-muted hover:bg-surface-hover'
-                    }`}
-                    title={uiText("목차")}
-                    aria-label={uiText("목차")}
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                      <path d="M9 6h12M9 12h12M9 18h12" />
-                      <circle cx="4" cy="6" r="1" fill="currentColor" />
-                      <circle cx="4" cy="12" r="1" fill="currentColor" />
-                      <circle cx="4" cy="18" r="1" fill="currentColor" />
-                    </svg>
-                  </button>
-                )}
-                {!isGuest && onOpenDatabase && (
-                  <button type="button" data-editor-database onClick={onOpenDatabase}
-                    aria-label={t('header.database')} data-tip={t('header.database')} aria-haspopup="dialog"
-                    className="rounded border border-edge-strong bg-surface-raised p-1.5 text-ink-muted shadow-sm hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
-                    <Database width={14} height={14} aria-hidden="true" />
-                  </button>
-                )}
-                {!isGuest && onAskAgent && (
-                  <button
-                    type="button"
-                    aria-label={t('header.agent')}
-                    data-tip={t('header.agent')}
-                    disabled={preparingAgent || loading || revalidating || fileLoadFailed}
-                    onClick={() => {
-                      if (agentRequestPending.current) return
-                      agentRequestPending.current = true
-                      setPreparingAgent(true)
-                      void onAskAgent(selectedTab!.path, activeTab.content)
-                        .catch(error => showToast(error instanceof Error ? error.message : String(error)))
-                        .finally(() => { agentRequestPending.current = false; setPreparingAgent(false) })
-                    }}
-                    className="rounded border border-edge-strong bg-surface-raised p-1.5 text-ink-muted shadow-sm enabled:hover:bg-surface-hover disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent"
-                  >
-                    <Brain width={14} height={14} aria-hidden="true" />
-                  </button>
-                )}
                 </div>
               </div>
-              </div>
+              {isArchivedPath(activeTab.path, project) && !isGuest && (
+                <div className="shrink-0 bg-warning-surface px-4 py-1 text-center text-sm text-warning-ink">
+                  {uiText("보관 문서 · 읽기 전용")}</div>
+              )}
               {/* 뷰어는 남는 높이를 전부 차지한다 — 그래야 아래 상태줄이 짧은 문서에서도 칸 맨 밑에 선다.
                   min-h-0이 없으면 내용이 긴 문서에서 뷰어가 칸 밖으로 자라 상태줄을 밀어낸다. */}
               <div ref={editorMenuRoot} className="relative min-h-0 flex-1" onContextMenuCapture={openEditorMenu}>

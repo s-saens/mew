@@ -1037,7 +1037,7 @@ strong {
     height: var(--composer-add-icon);
   }
 
-  [data-agent-composer-actions] [data-composer-send-col] {
+  [data-agent-composer-actions] [data-composer-schedule-slot] {
     width: var(--composer-send-size);
   }
 
@@ -1173,31 +1173,44 @@ strong {
   }
 }
 
-/* Collapse editor floating tools into the menu button whenever the editor pane itself is narrow. */
-[data-editor-floating-bar] {
-  container: editor-floating-bar / inline-size;
+/* Shrink editor toolbar buttons, icons, and spacing when the editor pane is narrow. */
+[data-editor-toolbar] {
+  container: editor-toolbar / inline-size;
 }
 
-[data-editor-tools-toggle] {
-  display: none;
+@container editor-toolbar (max-width: 380px) {
+  [data-editor-toolbar-row] {
+    --editor-toolbar-px: 6px;
+    --editor-toolbar-gap: 2px;
+    --editor-toolbar-btn: 22px;
+    --editor-toolbar-icon: 12px;
+    padding-inline: var(--editor-toolbar-px);
+    gap: var(--editor-toolbar-gap);
+  }
+
+  [data-editor-toolbar-left],
+  [data-editor-navigation],
+  [data-editor-tools] {
+    gap: var(--editor-toolbar-gap);
+  }
+
+  [data-editor-toolbar-row] button,
+  [data-editor-toolbar-row] a {
+    width: var(--editor-toolbar-btn);
+    height: var(--editor-toolbar-btn);
+  }
+
+  [data-editor-toolbar-row] svg {
+    width: var(--editor-toolbar-icon);
+    height: var(--editor-toolbar-icon);
+  }
 }
 
-@container editor-floating-bar (max-width: 520px) {
-  [data-editor-tools-toggle] {
-    display: block;
-  }
-
-  [data-editor-tool-actions] {
-    display: none;
-    position: absolute;
-    right: 0;
-    top: 100%;
-    margin-top: 8px;
-    flex-direction: column;
-    align-items: flex-end;
-  }
-
-  [data-editor-tool-actions][data-open] {
-    display: flex;
+@container editor-toolbar (max-width: 280px) {
+  [data-editor-toolbar-row] {
+    --editor-toolbar-px: 4px;
+    --editor-toolbar-gap: 1px;
+    --editor-toolbar-btn: 18px;
+    --editor-toolbar-icon: 11px;
   }
 }

@@ -81,7 +81,10 @@ export function FileHistoryModal({ path, project, canRevert, editorApi, tree, on
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4" onClick={onClose}>
       <div
-        className={`flex max-h-[85vh] w-full flex-col rounded-lg border border-edge bg-surface-deep ${
+        role="dialog"
+        aria-modal="true"
+        aria-label={path}
+        className={`mew-overlay-surface flex max-h-[85vh] w-full flex-col rounded-lg border border-edge-bright bg-surface-deep shadow-xl ${
           selected ? 'max-w-3xl' : 'max-w-md'
         }`}
         onClick={(e) => e.stopPropagation()}

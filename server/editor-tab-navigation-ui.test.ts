@@ -21,19 +21,23 @@ test('editor floating navigation follows tab-local links and modified clicks ope
   }
   const source = `import React from 'react';import {createRoot} from 'react-dom/client';
 import {EditorPane} from '${root}/src/components/EditorPane.tsx';
+import {FileHistoryModal} from '${root}/src/components/FileHistoryModal.tsx';
 import {useTabs} from '${root}/src/hooks/useTabs.ts';
 import {I18nProvider} from '${root}/src/i18n.tsx';
 const noop=()=>{}, stored={docs:{unifiedScopes:true,panes:[{id:'main',activePath:'one.md',tabs:['one.md','two.md','three.md'].map(path=>({path,preview:false,viewMode:'hotview'}))}],layout:{kind:'leaf',pane:'main'},focusedPaneId:'main'}};
-const callbacks=Object.fromEntries(['registerHandle','registerElement','registerTabBar','onFocus','onOpenHistory','onSetTocOpen','onOpenSidebar','onTabDragMove','onTabDrop'].map(k=>[k,noop]));
+const callbacks=Object.fromEntries(['registerHandle','registerElement','registerTabBar','onFocus','onSetTocOpen','onOpenSidebar','onTabDragMove','onTabDrop'].map(k=>[k,noop]));
 window.notices=[];
 function Fixture(){const tabs=useTabs('docs',noop,m=>window.notices.push(m),'/fixture',stored);window.tabs=tabs;
 const [showSidebarButton,setShowSidebarButton]=React.useState(false);window.setShowSidebarButton=setShowSidebarButton;
-return <div className="flex h-dvh flex-col bg-surface-deep text-ink"><EditorPane {...callbacks} pane={tabs.panes[0]}
+const [historyOpen,setHistoryOpen]=React.useState(false);
+return <div className="mew-workspace flex h-dvh flex-col bg-surface-deep text-ink"><EditorPane {...callbacks} pane={tabs.panes[0]}
 role="owner" authEmail="owner@example.test" canCollaborate={false} project="docs" tree={[]} presence={{}} focused isGuest={false} showSidebarButton={showSidebarButton} tocOpen={false} dropZone={null}
+onOpenHistory={()=>setHistoryOpen(true)}
 onActivate={(p,id)=>tabs.setActivePath(p,'main',id)} onPin={p=>tabs.pinTab(p,'main')} onCloseTab={(p,id)=>tabs.closeTab(p,'main',id)}
 onReorder={(a,b)=>tabs.reorderTabs(a,b,'main')} onSetViewMode={(p,m)=>tabs.setTabViewMode(p,m,'main')} onChangeContent={tabs.updateTabContent}
 onOpenLink={(p,o)=>tabs.openFile(p,{preview:false,forceNewTab:!!o?.newTab,replaceActive:!o?.newTab,paneId:'main'})}
-onNavigateTab={d=>tabs.navigateTab(d,'main')}/></div>}
+onNavigateTab={d=>tabs.navigateTab(d,'main')}/>
+{historyOpen && <FileHistoryModal path={tabs.activePath ?? 'one.md'} project="docs" canRevert={false} editorApi={{}} tree={[]} onRevert={async()=>{}} onClose={()=>setHistoryOpen(false)} />}</div>}
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
   const styles: string[] = []
   const bundle = await build({
@@ -51,7 +55,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     }],
   })
   const compiler = await compile(await fs.readFile(path.join(root, 'src/index.css'), 'utf8'), { base: path.join(root, 'src'), onDependency() {} })
-  const sources = await Promise.all(['src/components/EditorPane.tsx', 'src/components/TabBar.tsx', 'packages/editor/src/Editor.tsx'].map(file => fs.readFile(path.join(root, file), 'utf8')))
+  const sources = await Promise.all(['src/components/EditorPane.tsx', 'src/components/FileHistoryModal.tsx', 'src/components/TabBar.tsx', 'packages/editor/src/Editor.tsx'].map(file => fs.readFile(path.join(root, file), 'utf8')))
   const css = compiler.build([...new Set((source + sources.join('\n')).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))]) + styles.join('\n')
   const code = bundle.output.find(item => item.type === 'chunk')!.code
   const browser = await connectTestBrowser()
@@ -92,8 +96,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         if (url.pathname === '/api/comments') return route.fulfill({ json: { threads: [] } })
         if (url.pathname === '/api/members') return route.fulfill({ json: { members: [] } })
         if (url.pathname === '/api/table-layout') return route.fulfill({ json: { tables: [] } })
+        if (url.pathname === '/api/file-history') return route.fulfill({ json: { history: [] } })
         if (url.pathname.startsWith('/api/')) return route.fulfill({ json: [] })
-        return route.fulfill(url.pathname === '/app.js' ? { contentType: 'text/javascript', body: code } : { contentType: 'text/html', body: `<!doctype html><html class="${dark ? 'dark' : ''}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><div id="root"></div><script type="module" src="/app.js"></script></html>` })
+        return route.fulfill(url.pathname === '/app.js' ? { contentType: 'text/javascript', body: code } : { contentType: 'text/html', body: `<!doctype html><html class="${dark ? 'dark theme-gradient' : 'theme-gradient'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><div id="root"></div><script type="module" src="/app.js"></script></html>` })
       })
       await page.goto('http://mew-editor-navigation.test/')
       const back = page.getByRole('button', { name: '뒤로가기', exact: true }), forward = page.getByRole('button', { name: '앞으로가기', exact: true })
@@ -116,35 +121,41 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await back.isDisabled(), true)
       assert.equal(await forward.isDisabled(), true)
       assert.equal(await page.locator('[data-editor-tools] [data-editor-navigation]').count(), 0, 'navigation is separate from the right-hand tools')
-      const a = (await back.boundingBox())!, b = (await forward.boundingBox())!, c = (await page.getByRole('button', { name: width < 768 ? '에디터 메뉴' : '히스토리', exact: true }).boundingBox())!
-      assert.equal(a.x, 12, 'Back stays at the left edge of the editor body')
+      const toolbar = page.locator('[data-editor-toolbar]')
+      const tabBarBox = (await page.locator('[data-dock-tab-bar]').boundingBox())!
+      const toolbarBox = (await toolbar.boundingBox())!
+      assert.equal(Math.round(toolbarBox.y), Math.round(tabBarBox.y + tabBarBox.height), 'editor toolbar sits directly below the tab bar')
+      assert.equal(await page.getByRole('button', { name: '에디터 메뉴', exact: true }).count(), 0)
+      const historyBtn = toolbar.getByRole('button', { name: '히스토리', exact: true })
+      const hotviewBtn = toolbar.getByRole('button', { name: 'Hotview', exact: true })
+      const plainBtn = toolbar.getByRole('button', { name: 'Plain', exact: true })
+      const annotationsBtn = toolbar.getByRole('button', { name: '주석 목록', exact: true })
+      const a = (await back.boundingBox())!, b = (await forward.boundingBox())!, c = (await historyBtn.boundingBox())!
+      assert.equal(a.x, 8, 'Back stays at the left edge of the editor toolbar')
       assert.ok(a.x + a.width < b.x && b.x + b.width < c.x)
       assert.equal(a.y, c.y); assert.equal(a.height, c.height)
+      const hotBox = (await hotviewBtn.boundingBox())!, plainBox = (await plainBtn.boundingBox())!
+      const annotationBox = (await annotationsBtn.boundingBox())!
+      assert.ok(c.x + c.width < hotBox.x && hotBox.x + hotBox.width <= plainBox.x && plainBox.x + plainBox.width < annotationBox.x)
       const tools = (await page.locator('[data-editor-tools]').boundingBox())!
-      assert.equal(tools.x + tools.width, width - 20, 'file tools retain their right inset')
-      if (width >= 768) {
-        const menuToggle = page.getByRole('button', { name: '에디터 메뉴', exact: true })
-        const historyBtn = page.getByRole('button', { name: '히스토리', exact: true })
-        assert.equal(await menuToggle.isVisible(), false)
-        assert.equal(await historyBtn.isVisible(), true)
-        await page.locator('#root').evaluate(el => { el.style.width = '440px' })
-        await menuToggle.waitFor()
-        assert.equal(await historyBtn.isVisible(), false, 'narrow desktop editor collapses right tools into the menu button')
-        const collapsedToggle = (await menuToggle.boundingBox())!
-        const navBox = (await navigation.boundingBox())!
-        assert.ok(navBox.x + navBox.width < collapsedToggle.x, 'collapsed menu button stays clear of left navigation')
-        assert.equal(collapsedToggle.y, a.y)
-        assert.equal(collapsedToggle.height, a.height)
-        await menuToggle.click()
-        await historyBtn.waitFor()
-        const expandedHistory = (await historyBtn.boundingBox())!
-        assert.ok(expandedHistory.y > collapsedToggle.y + collapsedToggle.height, 'collapsed tools open vertically below the menu button')
-        await menuToggle.click()
-        await historyBtn.waitFor({ state: 'hidden' })
-        await page.locator('#root').evaluate(el => { el.style.removeProperty('width') })
-        await historyBtn.waitFor()
-        assert.equal(await menuToggle.isVisible(), false)
+      assert.equal(tools.x + tools.width, width - 8, 'file tools align to the right edge of the toolbar')
+      await historyBtn.click()
+      const historyDialog = page.getByRole('dialog', { name: 'one.md', exact: true })
+      await historyDialog.getByText('커밋 이력이 없습니다', { exact: true }).waitFor()
+      const dialogBg = await historyDialog.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backgroundColor)
+      assert.notEqual(dialogBg, 'rgba(0, 0, 0, 0)', 'file history modal keeps an opaque background in gradient themes')
+      await page.keyboard.press('Escape')
+      await historyDialog.waitFor({ state: 'hidden' })
+      for (const [paneWidth, expectedBtn, expectedIcon] of [['340px', 22, 12], ['260px', 18, 11]] as const) {
+        await page.locator('#root').evaluate((el, size) => { el.style.width = size }, paneWidth)
+        const narrowBack = (await back.boundingBox())!
+        const narrowTools = (await page.locator('[data-editor-tools]').boundingBox())!
+        const narrowBar = (await toolbar.boundingBox())!
+        assert.ok(Math.abs(narrowBack.width - expectedBtn) < 1)
+        assert.equal(await back.locator('svg').evaluate(el => Math.round(el.getBoundingClientRect().width)), expectedIcon)
+        assert.ok(narrowTools.x + narrowTools.width <= narrowBar.x + narrowBar.width)
       }
+      await page.locator('#root').evaluate(el => { el.style.removeProperty('width') })
       await page.evaluate('window.setShowSidebarButton(true)')
       const explorer = page.getByRole('button', { name: '파일 탐색기 열기', exact: true })
       await explorer.waitFor()
