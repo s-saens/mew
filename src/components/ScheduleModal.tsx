@@ -409,6 +409,7 @@ export function ScheduleModal({ onClose }: { onClose: () => void }) {
           onRun={() => runSchedule(session.id)}
           onClose={() => setSessionId(null)}
           onChanged={refreshSessions}
+          copyText={!session.running && savedOutput?.id === session.id && savedOutput.text ? savedOutput.text : undefined}
           completedContent={!session.running && savedOutput?.id === session.id && savedOutput.text
             ? <pre tabIndex={0} aria-label={uiText('저장된 터미널 출력')} className="h-full select-text overflow-auto whitespace-pre p-3 font-mono text-xs text-ink">{savedOutput.text}</pre>
             : undefined}

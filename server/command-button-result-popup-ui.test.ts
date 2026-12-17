@@ -84,9 +84,23 @@ createRoot(document.getElementById('root')).render(<App/>);`
 
   const history = await openPage('?history', 390)
   await history.page.getByText('saved success output').waitFor()
+  await history.page.locator('#root').evaluate(el => {
+    const win = el.ownerDocument.defaultView as unknown as { copied: string[]; navigator: object }
+    win.copied = []
+    Object.defineProperty(win.navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (text: string) => { win.copied.push(text) } },
+    })
+  })
+  await history.page.getByRole('button', { name: '터미널 전체 복사', exact: true }).click()
+  await history.page.waitForFunction('window.copied && window.copied.length === 1')
+  assert.equal(await history.page.evaluate('window.copied[0]'), 'saved success output')
   await history.page.getByRole('combobox', { name: '실행 기록 보기' }).click()
   await history.page.getByRole('option', { name: /실패/ }).click()
   await history.page.getByText('older historical output').waitFor()
+  await history.page.getByRole('button', { name: '터미널 전체 복사', exact: true }).click()
+  await history.page.waitForFunction('window.copied && window.copied.length === 2')
+  assert.equal(await history.page.evaluate('window.copied[1]'), 'older historical output')
   assert.equal(await history.page.getByRole('link', { name: '전체 출력 다운로드' }).getAttribute('href'), '/archive?run=older')
   assert.deepEqual(history.errors, [])
   await history.page.close()

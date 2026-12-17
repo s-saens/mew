@@ -98,6 +98,40 @@ createRoot(document.getElementById('root')).render(<TmuxTerminal sessionName="ke
     assert.ok((await bar.boundingBox())!.y + (await bar.boundingBox())!.height <= (await draft.boundingBox())!.y)
     await page.setViewportSize({ width: 1024, height: 700 })
     await bar.waitFor({ state: 'detached' })
+    await page.locator('#root').evaluate(el => {
+      const win = el.ownerDocument.defaultView as unknown as {
+        copied?: string[]
+        navigator: { clipboard?: { writeText: (text: string) => Promise<void> } }
+        sockets: Array<{ onmessage?: (event: { data: string }) => void }>
+      }
+      win.copied = []
+      Object.defineProperty(win.navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async (text: string) => { win.copied!.push(text) } },
+      })
+      win.sockets[1].onmessage?.({ data: 'line one\r\nline two\r\n' })
+    })
+    await page.getByRole('button', { name: '터미널 전체 복사', exact: true }).click()
+    await page.waitForFunction('window.copied && window.copied.length === 1')
+    const copiedAll = await page.evaluate('window.copied[0]') as string
+    assert.match(copiedAll, /\$ terminal ready/)
+    assert.match(copiedAll, /line one\nline two/)
+    await page.getByRole('button', { name: '선택 모드', exact: true }).click()
+    await page.locator('pre').evaluate(el => {
+      const doc = el.ownerDocument
+      const range = doc.createRange()
+      const textNode = el.firstChild!
+      const start = textNode.textContent!.indexOf('line one')
+      range.setStart(textNode, start)
+      range.setEnd(textNode, start + 'line one'.length)
+      const sel = doc.defaultView!.getSelection()!
+      sel.removeAllRanges()
+      sel.addRange(range)
+    })
+    await page.getByRole('button', { name: '선택 영역 또는 터미널 전체 복사', exact: true }).click()
+    await page.waitForFunction('window.copied && window.copied.length === 2')
+    assert.equal(await page.evaluate('window.copied[1]'), 'line one', 'selection mode copies active selection first')
+    await page.getByRole('button', { name: '선택 모드', exact: true }).click()
     await page.evaluate('window.sockets[1].disconnect(4001)')
     await page.getByRole('status').getByText('터미널이 종료되었습니다').waitFor()
     await page.evaluate('window.dispatchEvent(new Event("online"))')

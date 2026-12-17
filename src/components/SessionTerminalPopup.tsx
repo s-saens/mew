@@ -8,13 +8,51 @@ import { useWorkspaceApi } from '../api/workspace-api-context'
 // data-cmd-overlay도 함께 붙인다 — 없으면 팝업 안을 누를 때 이름표가 닫히며 팝업까지 사라진다.
 import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { DialogFrame, useOverlayDismiss } from '@mew/ui'
+import { Check, Copy, Xmark } from 'iconoir-react'
+import { DialogFrame, HoverTipLayer, copyText as writeClipboardText, useOverlayDismiss } from '@mew/ui'
+import { useUiLocale } from '@mew/ui/i18n'
 import { uiText } from '@mew/ui/i18n-core'
 
 import { outsideTerminal } from '../utils/terminalFocus'
 import { useI18n } from '../i18n'
 
 const TmuxTerminal = lazy(() => import('@mew/tmux-term').then(module => ({ default: module.TmuxTerminal })))
+
+function TerminalCopyButton({ text }: { text: string }) {
+  useUiLocale()
+  const [copied, setCopied] = useState<'ok' | 'fail' | null>(null)
+  const timerRef = useRef<number | null>(null)
+
+  useEffect(() => () => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+  }, [])
+
+  async function onCopy() {
+    if (!text) return
+    const ok = await writeClipboardText(text)
+    setCopied(ok ? 'ok' : 'fail')
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null
+      setCopied(null)
+    }, 1500)
+  }
+
+  return <button
+    type="button"
+    onClick={() => void onCopy()}
+    disabled={!text}
+    aria-label={uiText('터미널 전체 복사')}
+    data-tip={uiText('터미널 전체 복사')}
+    className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-edge text-ink-secondary enabled:hover:bg-surface-hover enabled:hover:text-ink disabled:opacity-40"
+  >
+    {copied === 'ok'
+      ? <Check width={15} height={15} strokeWidth={1.8} aria-hidden="true" />
+      : copied === 'fail'
+        ? <Xmark width={15} height={15} strokeWidth={1.8} aria-hidden="true" />
+        : <Copy width={15} height={15} strokeWidth={1.8} aria-hidden="true" />}
+  </button>
+}
 
 export function SessionTerminalOutputPopup({ title, output, status, tone, onClose }: {
   title: string
@@ -23,6 +61,7 @@ export function SessionTerminalOutputPopup({ title, output, status, tone, onClos
   tone: 'muted' | 'success' | 'danger'
   onClose: () => void
 }) {
+  useUiLocale()
   const titleId = useId()
   const outputRef = useRef<HTMLPreElement>(null)
   const followOutput = useRef(true)
@@ -33,11 +72,13 @@ export function SessionTerminalOutputPopup({ title, output, status, tone, onClos
   }, [output])
 
   return <DialogFrame labelledBy={titleId} onClose={onClose} className="flex h-full max-h-[92dvh] max-w-3xl flex-col border-edge-bright bg-surface-raised" overlayClassName="p-3 sm:p-4">
+    <HoverTipLayer className="contents">
     <div className="flex items-center gap-2 border-b border-edge px-3 py-2.5">
       <PlayGlyph className="shrink-0 text-accent-strong" />
-      <div id={titleId} className="min-w-0 truncate text-sm font-semibold text-ink">{title}</div>
+      <div id={titleId} className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{title}</div>
+      <TerminalCopyButton text={output} />
     </div>
-    <pre ref={outputRef} tabIndex={0} aria-label={uiText('실행 로그')}
+    <pre ref={outputRef} tabIndex={0} data-dialog-autofocus aria-label={uiText('실행 로그')}
       onScroll={event => {
         const element = event.currentTarget
         followOutput.current = element.scrollHeight - element.scrollTop - element.clientHeight < 24
@@ -51,6 +92,7 @@ export function SessionTerminalOutputPopup({ title, output, status, tone, onClos
         {uiText('닫기')}
       </button>
     </div>
+    </HoverTipLayer>
   </DialogFrame>
 }
 
@@ -67,6 +109,7 @@ export function SessionTerminalPopup({
   onChanged,
   zIndex,
   completedContent,
+  copyText,
   onStop,
   canStop = true,
   canRunAfterCompletion = false,
@@ -95,6 +138,8 @@ export function SessionTerminalPopup({
   zIndex?: number
   /** Finished command output replaces the live connection without recreating a session. */
   completedContent?: ReactNode
+  /** Full saved terminal output to copy from the header when showing completedContent. */
+  copyText?: string | null
   onStop?: () => Promise<unknown>
   canStop?: boolean
   canRunAfterCompletion?: boolean
@@ -191,6 +236,7 @@ export function SessionTerminalPopup({
           else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
         }}
       >
+        <HoverTipLayer className="contents">
         <div className="flex items-center gap-2 border-b border-edge px-3 py-2.5">
           <PlayGlyph className="shrink-0 text-accent-strong" />
           <div className="min-w-0 flex-1">
@@ -202,6 +248,7 @@ export function SessionTerminalPopup({
             )}
           </div>
           {headerActions}
+          {completedContent !== undefined && copyText !== undefined && <TerminalCopyButton text={copyText ?? ''} />}
           {started && completedContent === undefined && <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-[10px] text-ink-secondary">{t('terminal.runningSession')}</span>}
         </div>
 
@@ -254,6 +301,7 @@ export function SessionTerminalPopup({
             {t('common.close')}
           </button>
         </div>
+        </HoverTipLayer>
       </div>
     </div>,
     document.body,

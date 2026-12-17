@@ -6,58 +6,19 @@ import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import './terminal.css'
 import { Check, Copy, FastArrowDown, FrameSelect, Lock, Xmark } from 'iconoir-react'
-import { LoadingIndicator, HoverTipLayer, hasPathDrag, isTextareaCaretOnVisualBoundary, keepFocusOnPress, pathFromDrag } from '@mew/ui'
+import { LoadingIndicator, HoverTipLayer, copyText, hasPathDrag, isTextareaCaretOnVisualBoundary, keepFocusOnPress, pathFromDrag } from '@mew/ui'
 import { MobileKeyBar, useMobileLayout } from '@mew/mobile-keys'
 import { getBinding, matchesShortcut } from '@mew/shortcuts'
 import { readInputDraft, readInputHistory, recordInputHistory, writeInputDraft } from './inputDrafts'
 import { readKeyboardLock, writeKeyboardLock } from './keyboardLock'
 import { activateTerminalHyperlink, createLocalBrowserLinkProvider } from './localBrowserLinks'
+import { serializeTerminalBuffer } from './terminalBuffer'
 import { createTerminalSocketDecoder } from './terminalSocketDecoder'
 
 function arrowSequence(dir: 'up' | 'down' | 'left' | 'right' | 'home' | 'end', ctrl: boolean, shift: boolean): string {
   const letter = { up: 'A', down: 'B', right: 'C', left: 'D', home: 'H', end: 'F' }[dir]
   const mod = ctrl && shift ? 6 : ctrl ? 5 : shift ? 2 : 1
   return mod === 1 ? `\x1b[${letter}` : `\x1b[1;${mod}${letter}`
-}
-
-// navigator.clipboard는 https·localhost에서만 존재한다. LAN/Tailscale IP를 http로 접속하면
-// undefined라 복사가 조용히 실패하므로, 그럴 땐 execCommand('copy') 폴백으로 넘어간다.
-async function copyToClipboard(text: string): Promise<boolean> {
-  if (!text) return false
-  if (navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text)
-      return true
-    } catch {
-      // 권한 거부 등 — 아래 폴백을 시도한다
-    }
-  }
-  try {
-    const ta = document.createElement('textarea')
-    ta.value = text
-    ta.setAttribute('readonly', '')
-    ta.style.position = 'fixed'
-    ta.style.top = '-9999px'
-    document.body.appendChild(ta)
-    ta.select()
-    const ok = document.execCommand('copy')
-    document.body.removeChild(ta)
-    return ok
-  } catch {
-    return false
-  }
-}
-
-// 터미널 스크롤백 + 보이는 화면 전체를 텍스트로 직렬화한다 (선택이 없을 때 "출력 전체 복사"용)
-function serializeBuffer(term: Terminal): string {
-  const buf = term.buffer.active
-  const lines: string[] = []
-  for (let i = 0; i < buf.length; i++) {
-    const line = buf.getLine(i)
-    lines.push(line ? line.translateToString(true) : '')
-  }
-  while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop()
-  return lines.join('\n')
 }
 
 // 터미널 영역 안에서 이뤄진 브라우저 네이티브 텍스트 선택(모바일 롱프레스 등)을 가져온다
@@ -178,6 +139,7 @@ export function TmuxTerminal({
   const [keyboardLocked, setKeyboardLocked] = useState(readKeyboardLock)
   const [selectSnapshot, setSelectSnapshot] = useState('')
   const [copied, setCopied] = useState<'ok' | 'fail' | null>(null)
+  const copiedTimerRef = useRef<number | null>(null)
   const [connState, setConnState] = useState<'connecting' | 'open' | 'reconnecting' | 'exited'>('connecting')
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const selectPreRef = useRef<HTMLPreElement>(null)
@@ -399,26 +361,29 @@ export function TmuxTerminal({
     if (selectPreRef.current) selectPreRef.current.scrollTop = selectPreRef.current.scrollHeight
   }
 
-  // 세션을 옮기거나 터미널을 닫으면 남은 휠 뭉치를 버린다 (죽은 소켓에 계속 쏘지 않게)
+  // 세션을 옮기거나 터미널을 닫으면 남은 타이머를 버린다
   useEffect(
     () => () => {
       if (jumpTimerRef.current !== null) window.clearInterval(jumpTimerRef.current)
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current)
     },
     [],
   )
 
-  // 복사 버튼: 선택 영역이 있으면(xterm 드래그 선택 또는 터치 네이티브 선택) 그걸, 없으면 터미널
-  // 출력 전체를 클립보드에 넣는다. 비보안 컨텍스트(IP+http)에서도 되도록 copyToClipboard가 폴백한다.
-  async function copySelectionOrScreen() {
+  // 복사 버튼: 평소에는 해당 터미널 세션의 버퍼 텍스트 전체를 복사한다.
+  // 모바일 선택 모드에서 텍스트를 직접 선택한 경우에는 그 선택 영역을 우선 복사한다.
+  async function copyTerminalOutput() {
     const term = termRef.current
     if (!term) return
-    let text = term.getSelection()
-    if (!text && selectPreRef.current) text = nativeSelectionWithin(selectPreRef.current)
-    if (!text && containerRef.current) text = nativeSelectionWithin(containerRef.current)
-    if (!text) text = serializeBuffer(term)
-    const ok = await copyToClipboard(text)
+    const selected = selectModeRef.current && selectPreRef.current ? nativeSelectionWithin(selectPreRef.current) : ''
+    const text = selected || serializeTerminalBuffer(term.buffer.active)
+    const ok = await copyText(text)
     setCopied(ok ? 'ok' : 'fail')
-    window.setTimeout(() => setCopied(null), 1500)
+    if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current)
+    copiedTimerRef.current = window.setTimeout(() => {
+      copiedTimerRef.current = null
+      setCopied(null)
+    }, 1500)
   }
 
   useEffect(() => {
@@ -472,7 +437,7 @@ export function TmuxTerminal({
       if (!payload || payload === '?') return true // 클립보드 읽기 질의는 지원하지 않음
       try {
         const bytes = Uint8Array.from(atob(payload), (c) => c.charCodeAt(0))
-        void copyToClipboard(new TextDecoder().decode(bytes))
+        void copyText(new TextDecoder().decode(bytes))
       } catch {
         // 잘못된 base64 — 무시
       }
@@ -487,7 +452,7 @@ export function TmuxTerminal({
       selectionTimer = window.setTimeout(() => {
         selectionTimer = null
         const text = term.getSelection()
-        if (text) void copyToClipboard(text)
+        if (text) void copyText(text)
       }, 200)
     })
 
@@ -776,7 +741,7 @@ export function TmuxTerminal({
           type="button"
           onClick={() => {
             const next = !selectMode
-            if (next && termRef.current) setSelectSnapshot(serializeBuffer(termRef.current))
+            if (next && termRef.current) setSelectSnapshot(serializeTerminalBuffer(termRef.current.buffer.active))
             setSelectMode(next)
           }}
           aria-pressed={selectMode}
@@ -784,21 +749,21 @@ export function TmuxTerminal({
           aria-label={uiText("선택 모드")}
           className={selectMode ? TOOL_BUTTON_ON_CLASS : TOOL_BUTTON_CLASS}
         >
-          <FrameSelect width={15} height={15} strokeWidth={1.8} />
+          <FrameSelect width={15} height={15} strokeWidth={1.8} aria-hidden="true" />
         </button>
         <button
           type="button"
-          onClick={copySelectionOrScreen}
-          data-tip={uiText("선택모드에서 선택된 내용 복사")}
-          aria-label={uiText("복사")}
+          onClick={copyTerminalOutput}
+          data-tip={uiText(selectMode ? "선택 영역 또는 터미널 전체 복사" : "터미널 전체 복사")}
+          aria-label={uiText(selectMode ? "선택 영역 또는 터미널 전체 복사" : "터미널 전체 복사")}
           className={TOOL_BUTTON_CLASS}
         >
           {copied === 'ok' ? (
-            <Check width={15} height={15} strokeWidth={1.8} />
+            <Check width={15} height={15} strokeWidth={1.8} aria-hidden="true" />
           ) : copied === 'fail' ? (
-            <Xmark width={15} height={15} strokeWidth={1.8} />
+            <Xmark width={15} height={15} strokeWidth={1.8} aria-hidden="true" />
           ) : (
-            <Copy width={15} height={15} strokeWidth={1.8} />
+            <Copy width={15} height={15} strokeWidth={1.8} aria-hidden="true" />
           )}
         </button>
       </HoverTipLayer>

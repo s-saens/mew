@@ -124,6 +124,7 @@ export function CommandButtonResultPopup({ button, onClose, onChanged, onRun, on
     onStop={onStop ? async () => { await onStop(); refresh() } : undefined}
     footerActions={finished && <button type="button" disabled={starting || !!selectedRun} onClick={() => { void start().then(onChanged).catch(() => {}) }}
       className="shrink-0 rounded bg-accent px-3 py-1 text-sm text-ink-on-accent disabled:opacity-50">{uiText('실행')}</button>}
+    copyText={finished ? finished.text ?? '' : undefined}
     completedContent={finished ? <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-edge px-3 py-2 text-xs text-ink-secondary">
         <span className="flex-1">{finished.previewTruncated ? finished.archived ? uiText('최근 출력만 표시합니다. 전체 출력은 다운로드하세요.') : shortOutput : uiText('저장된 출력 · 읽기 전용')}</span>

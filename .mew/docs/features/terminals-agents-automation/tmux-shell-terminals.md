@@ -4,11 +4,11 @@ parent: "mew-agents"
 title: "Shell terminals and multiplexers"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-10"
+updated: "2026-12-17"
 status_hash: "b19a2771f0bfb2f727bc14539350c69b524d222b67a2322b322f359fefd6a804"
-files: ["src/components/AgentPanel.tsx", "src/components/TerminalPicker.tsx", "src/components/TermButtonBar.tsx", "src/components/CommandButtonMenu.tsx", "server/termButtons.ts", "packages/tmux-term/src/TmuxTerminal.tsx", "packages/tmux-term/src/server/tmuxWs.ts", "packages/tmux-term/src/server/direct-terminal.ts", "packages/tmux-term/src/server/herdr-core.ts", "server/agentTerminal.ts"]
+files: ["src/components/AgentPanel.tsx", "src/components/TerminalPicker.tsx", "src/components/TermButtonBar.tsx", "src/components/CommandButtonMenu.tsx", "src/components/SessionTerminalPopup.tsx", "server/termButtons.ts", "packages/tmux-term/src/TmuxTerminal.tsx", "packages/tmux-term/src/terminalBuffer.ts", "packages/tmux-term/src/server/tmuxWs.ts", "packages/tmux-term/src/server/direct-terminal.ts", "packages/tmux-term/src/server/herdr-core.ts", "server/agentTerminal.ts"]
 commits: []
-description: "Default herdr-core terminals and auto-removed CLI jobs, per-tab system shell and multiplexer choices, on-demand hc installation, legacy tmux reattachment, and terminal connection behavior."
+description: "Default herdr-core terminals and auto-removed CLI jobs, per-tab system shell and multiplexer choices, on-demand hc installation, legacy tmux reattachment, full-session terminal text copying across regular shells and popups, and terminal connection behavior."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -69,7 +69,9 @@ description: "Default herdr-core terminals and auto-removed CLI jobs, per-tab sy
 - Existing drafts, focus, keyboard locking, and arrow-key history navigation are preserved.
 - Detailed contracts and verification follow [Shared Packages](../../development/packages.md).
 
-- Provides regular shell tab creation, reconnection, input, session termination, and terminal command buttons.
+- Provides regular shell tab creation, reconnection, input, session termination, full-session text copying, and terminal command buttons.
+- The toolbar copy button in `TmuxTerminal` copies the entire serialized active terminal buffer (`serializeTerminalBuffer`, rejoining soft-wrapped rows and trimming trailing empty lines) across regular shell tabs and live `SessionTerminalPopup` surfaces (command buttons, updates, scheduled tasks, agent CLI commands, and runtime login). When mobile selection mode is active with an active text selection, it copies that selection first and falls back to the full buffer.
+- `SessionTerminalPopup` (when showing saved/completed output for command buttons, agent CLI commands, or scheduled tasks) and `SessionTerminalOutputPopup` (for runtime installation logs) provide a header copy icon button with shared `HoverTipLayer` tooltips and clipboard fallback (`copyText`).
 
 <!-- mew:implementation:end -->
 
@@ -77,6 +79,8 @@ description: "Default herdr-core terminals and auto-removed CLI jobs, per-tab sy
 ## Verification
 
 - `src/components/deferred-agent-terminal.browser.test.ts` holds the real terminal module, verifies cancellation without an old socket, and checks current-session attachment, command input, and cleanup after reopening. The editor startup graph also rejects xterm in the background agent panel's static closure.
+
+- 2026-12-17: Verified full-session buffer serialization (`packages/tmux-term/src/terminalBuffer.test.ts`), live terminal full-copy and selection-mode copy (`server/terminal-keybar-ui.test.ts`), saved command-button output copy (`server/command-button-result-popup-ui.test.ts`), runtime installation log copy (`server/agent-install-progress-ui.test.ts`), shared translations (`packages/ui/src/i18n.test.ts`), frontend type checks, targeted `oxlint`, and `npm run check:docs`. Project build was skipped per request settings; live server/device verification was not run.
 
 - `server/terminal-keybar-ui.test.ts` checks indicator-only initial connection and automatic recovery, removal after the socket opens, preserved input drafts, and the existing auxiliary-key input, focus, responsive layout, and transparent-background behavior.
 

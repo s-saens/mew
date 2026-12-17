@@ -132,6 +132,17 @@ createRoot(document.getElementById('root')).render(
     state = 'succeeded'; output += 'fixture complete'
     await popup.getByRole('status').getByText('설치됨', { exact: true }).waitFor()
     await log.getByText(/fixture complete/).waitFor()
+    await popup.evaluate(el => {
+      const win = el.ownerDocument.defaultView as unknown as { copied: string[]; navigator: object }
+      win.copied = []
+      Object.defineProperty(win.navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async (text: string) => { win.copied.push(text) } },
+      })
+    })
+    await popup.getByRole('button', { name: '터미널 전체 복사', exact: true }).click()
+    await page.waitForFunction('window.copied && window.copied.length === 1')
+    assert.match(await page.evaluate('window.copied[0]') as string, /fixture complete/)
     await popup.getByRole('button', { name: '닫기', exact: true }).click()
     await terminal.and(page.locator(':not([aria-busy])')).waitFor()
     const finalPolls = polls

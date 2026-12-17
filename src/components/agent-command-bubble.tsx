@@ -55,6 +55,7 @@ export function AgentCommandPopup({ command, onClose, onChanged, onCancel }: { c
     statusTone={command.state === 'completed' ? 'success' : command.state === 'failed' ? 'danger' : 'muted'}
     onRun={async () => {}} onClose={onClose} onChanged={onChanged}
     onStop={async () => { if (onCancel) onCancel(); else await stopAgentCommand(command.id) }}
+    copyText={running ? undefined : output ?? ''}
     completedContent={running ? undefined : <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-edge px-3 py-2 text-xs text-ink-secondary">
         <span className="flex-1">{command.previewTruncated ? uiText("최근 출력만 표시합니다. 전체 출력은 다운로드하세요.") : uiText("저장된 출력 · 읽기 전용")}</span>
