@@ -28,7 +28,7 @@ const [{ createElement, useState, act }, { createRoot }, { useWorkspacePanelDism
   import('./use-panel-dismissals.ts'),
 ])
 
-const ids = ['sidebar', 'agent', 'terminal', 'browser', 'git', 'memo', 'tasks', 'debugger'] as const
+const ids = ['sidebar', 'agent', 'terminal', 'browser', 'git', 'memo', 'tasks'] as const
 type PanelId = (typeof ids)[number]
 
 function Harness({ closed }: { closed: PanelId[] }) {
@@ -50,7 +50,7 @@ function Harness({ closed }: { closed: PanelId[] }) {
     terminal: panel('terminal'),
     browser: panel('browser'),
     git: panel('git'),
-    memo: panel('memo'), tasks: panel('tasks'), debugger: panel('debugger'),
+    memo: panel('memo'), tasks: panel('tasks'),
   }, stack.at(-1) ?? null)
   return null
 }
@@ -73,7 +73,7 @@ function SidebarSearchHarness({ closed }: { closed: string[] }) {
     terminal: closedPanel,
     browser: closedPanel,
     git: closedPanel,
-    memo: closedPanel, tasks: closedPanel, debugger: closedPanel,
+    memo: closedPanel, tasks: closedPanel,
   }, 'sidebar')
   return createElement('span', { 'data-query': query })
 }
@@ -88,7 +88,7 @@ test('only the foreground browser delegates Back; Escape keeps panels open', asy
     useWorkspacePanelDismissals({
       sidebar: panel('sidebar'), terminal: panel('terminal'),
       agent: panel('agent'), git: panel('git'), features: panel('features'),
-      memo: panel('memo'), tasks: panel('tasks'), debugger: panel('debugger'),
+      memo: panel('memo'), tasks: panel('tasks'),
       browser: { ...panel('browser'), closeOnBack: () => {
         if (!canGoBack) return true
         navigations++

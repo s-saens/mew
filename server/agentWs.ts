@@ -29,7 +29,6 @@ import { workspacePaths } from './paths.ts'
 import { listSkills } from './skills.ts'
 import { resolveAgentCwd } from './agentCwd.ts'
 import { bindAgentEdit } from './agent-edit-mcp.ts'
-import { debuggerMcpServers } from './debugger-mcp.ts'
 import type { McpServer } from '@agentclientprotocol/sdk'
 
 export const AGENT_WS_PATH = '/api/agent/ws'
@@ -185,7 +184,6 @@ async function handleConnection(
   preset: { modelId: string; thinkingId: string; thinkingConfigId: string },
   history?: HistoryRequest,
   assistant?: MewcatBinding,
-  debuggerServers: McpServer[] = [],
   editAuth?: () => ReturnType<typeof resolveAuth>,
   continueFrom: AgentContinuation | null = null,
 ) {
@@ -377,7 +375,7 @@ async function handleConnection(
 
   let started: AgentHostClient
   try {
-    const projectServers = [...debuggerServers]
+    const projectServers: McpServer[] = []
     if (!assistant && account && cwd === workspacePaths.root) {
       const binding = await bindAgentEdit(account, runtime, tab, async write => {
         if (write && await session?.request<boolean>({ type: 'can_edit_text' }) !== true) return null
@@ -493,11 +491,9 @@ export function attachAgentWebSocket(
           ws.on('close', () => { if (assistant?.options === bindingOptions) assistant.disconnect() })
           if (ws.readyState !== ws.OPEN) { assistant.disconnect(); return }
         }
-        const account = resolveAuth(req).email
-        const debuggerServers = !assistant && account ? await debuggerMcpServers(account, workspacePaths.root) : []
         await handleConnection(ws, runtime, tab, cwd, resumeSessionId, { modelId, thinkingId, thinkingConfigId }, url.searchParams.get('history') === '1'
           ? validHistoryRequest({ generation: url.searchParams.get('generation'), after: url.searchParams.has('after') ? Number(url.searchParams.get('after')) : undefined,
-            deferWork: url.searchParams.get('deferWork') === '1', turns: url.searchParams.has('turns') ? Number(url.searchParams.get('turns')) : undefined }) : undefined, assistant, debuggerServers, () => resolveAuth(req),
+            deferWork: url.searchParams.get('deferWork') === '1', turns: url.searchParams.has('turns') ? Number(url.searchParams.get('turns')) : undefined }) : undefined, assistant, () => resolveAuth(req),
             parseContinuation(url.searchParams.get('continue')))
       })().catch(() => { send(ws, { type: 'fatal', message: 'MEWCAT_CONNECTION_FAILED' }); ws.close() })
     })

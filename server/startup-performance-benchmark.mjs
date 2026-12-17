@@ -7,7 +7,6 @@ import { once } from 'node:events'
 import { createHash } from 'node:crypto'
 import { connectTestBrowser } from './test-browser.ts'
 import { DEFAULT_THEME_PALETTE } from '../shared/theme.ts'
-import { defaultDebugConfig } from '../shared/debugger.ts'
 import express from 'express'
 import { uiStaticAssets } from './ui-static-assets.ts'
 
@@ -85,7 +84,6 @@ const server = http.createServer(async (req, res) => {
       else if (url.pathname === '/api/agent/sessions') value = { sessions: [] }
       else if (url.pathname === '/api/comments') value = { threads: [] }
       else if (url.pathname === '/api/table-layout') value = { tables: [] }
-      else if (url.pathname === '/api/debugger') value = { config: defaultDebugConfig('js-debug', '/example'), session: { id: null, state: 'idle', reason: '', frames: [], output: '', breakpoints: [], capabilities: {} }, adapter: { installed: false, version: '' }, sessions: [] }
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
       res.end(JSON.stringify(value))
     } else {

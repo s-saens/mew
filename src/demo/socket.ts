@@ -3,7 +3,6 @@ import type { LiveResource } from '../../shared/live-updates.ts'
 import { DEMO_USER } from './fixtures.ts'
 import type { DemoWorkspaceStore } from './workspace-store.ts'
 import { DemoTerminal } from './terminal.ts'
-import { demoDebuggerStatus } from './http-debugger.ts'
 
 type Payload = Record<string, unknown>
 type AgentPrompt = { text: string; displayText?: string; settings?: AgentMessageSettings }
@@ -240,8 +239,7 @@ export function createDemoSocketFactory(store: DemoWorkspaceStore): DemoSocketFa
         await store.loadDiff(resource.file)
         if (!active()) return
         value = { ...store.gitDiff(resource.file), deleted: store.gitWorkingTree().files.some(file => file.path === resource.file && file.status === 'D') }
-      } else if (resource.kind === 'debugger') value = { ...demoDebuggerStatus(store, resource.workspace) }
-      else { socket.emit({ type: 'error', id, message: '이 기능은 데모에서 제공하지 않습니다.' }); return }
+      } else { socket.emit({ type: 'error', id, message: '이 기능은 데모에서 제공하지 않습니다.' }); return }
       if (!active()) return
       socket.emit({ type: 'snapshot', id, revision: ++channel.revision, value })
     } catch (error) { if (active()) socket.emit({ type: 'error', id, message: error instanceof Error ? error.message : '데모 상태를 읽지 못했습니다.' }) }
@@ -288,7 +286,6 @@ export function createDemoSocketFactory(store: DemoWorkspaceStore): DemoSocketFa
       if (update) for (const [socket, subscriptions] of databases) if (subscriptions.has(JSON.stringify([update.project, update.dbId]))) socket.emit({ type: 'db.event', ...update })
     }
     if (event.type === 'git' || event.type === 'reset') for (const [socket, channels] of live) for (const [id, channel] of channels) if (event.type === 'reset' || channel.resource.kind === 'git' || channel.resource.kind === 'git-diff') void snapshot(socket, id, channel)
-    if (event.type === 'state' && event.key?.startsWith('debug-')) for (const [socket, channels] of live) for (const [id, channel] of channels) if (channel.resource.kind === 'debugger') snapshot(socket, id, channel)
     if (event.type === 'state' && event.key?.startsWith('tmux-session-output:')) terminals.get(event.key.slice('tmux-session-output:'.length))?.shell.log(store.getState(event.key, ''))
     if (event.type === 'state' && event.key === 'tmux-session-rename') {
       const rename = store.getState<{ oldName: string; newName: string } | null>('tmux-session-rename', null)

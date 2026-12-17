@@ -37,9 +37,4 @@ export async function verifyDemoHost(page: Page, width: number, screenshots: str
   await mewlink.getByText('Mew Demo', { exact: true }).waitFor()
   assert.equal(await mewlink.getByRole('alert').count(), 0)
   await mewlink.getByRole('button', { name: '닫기', exact: true }).click()
-  await page.locator('.mobile-dock [data-dock-item="debugger"]').click()
-  await page.getByText('initializeDemo (simulated)', { exact: true }).waitFor()
-  await page.getByRole('button', { name: '다음 줄', exact: true }).click()
-  await page.waitForFunction(`globalThis.demoWorkspace.getState('debug-session:/demo/mew-playground', {}).stopRevision === 2`)
-  await page.locator('[data-workspace-panel="debugger"]').getByRole('button', { name: '닫기', exact: true }).click()
 }

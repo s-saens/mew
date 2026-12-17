@@ -63,14 +63,3 @@ test('retired Android routes and capability are absent from the demo', async t =
   }
   assert.deepEqual(store.getState('tmux-sessions', []), [])
 })
-
-test('debugger stepping changes only mock state', async t => {
-  const store = new DemoWorkspaceStore(); t.after(() => store.close())
-  const initial = await data(store, '/api/debugger')
-  await data(store, '/api/debugger/command', write('POST', { command: 'next', arguments: {} }))
-  const next = await data(store, '/api/debugger')
-  assert.equal(next.session.stopRevision, initial.session.stopRevision + 1)
-  const evaluated = await data(store, '/api/debugger/command', write('POST', { command: 'evaluate', arguments: { expression: 'step' } }))
-  assert.equal(evaluated.result, '2')
-  assert.equal(store.gitWorkingTree().files.length, 0)
-})

@@ -4,7 +4,6 @@ export const WORKSPACE_PANEL_IDS = [
   'agent',
   'terminal',
   'git',
-  'debugger',
   'memo', 'tasks',
 ] as const
 

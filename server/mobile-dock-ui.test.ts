@@ -14,7 +14,7 @@ import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {I18nProvider} from '${root}/src/i18n.tsx';
 import {MobileDock} from '${root}/src/components/mobile-dock.tsx';
 import {useDockPreferences,setDockPosition,setDockPanelVisible} from '${root}/src/hooks/use-dock-preferences.ts';
-const available=['sidebar','editor','agent','terminal','git','debugger','memo','tasks'];
+const available=['sidebar','editor','agent','terminal','git','memo','tasks'];
 window.actions=[];
 function Fixture(){const {positions}=useDockPreferences();const [desktop,setDesktop]=React.useState(window.innerWidth>=768);const [host,setHost]=React.useState(null);const [hidden,setHidden]=React.useState(false);React.useEffect(()=>{const update=()=>setDesktop(window.innerWidth>=768);window.addEventListener('resize',update);return()=>window.removeEventListener('resize',update)},[]);window.setPosition=position=>setDockPosition(window.innerWidth>=768?'desktop':'mobile',position);window.setDockHidden=setHidden;window.setAllVisible=visible=>available.forEach(id=>setDockPanelVisible(id,visible));const position=positions[desktop?'desktop':'mobile'];return <div className="mew-workspace" data-mobile-keyboard={hidden||undefined} style={{height:'100dvh',display:'flex',flexDirection:'column'}}><header style={{height:48,flexShrink:0}}>Workspace</header><div className="workspace-dock-layout" data-dock-position={position}><aside className="desktop-dock-rail" data-sidebar-dock ref={setHost}/><main className="mew-workspace-content" data-content style={{minWidth:0,minHeight:0,overflow:'auto'}}>Document content</main></div>{host&&<MobileDock position={position} portalTarget={host} active="editor" available={available} hidden={hidden} onSelect={id=>window.actions.push({select:id})} onNavigate={direction=>window.actions.push({navigate:direction})}/>}</div>}
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
@@ -163,7 +163,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     const dock = page.getByRole('navigation', { name: 'Workspace dock' })
     const items = () => dock.locator('[data-dock-item]').evaluateAll(elements => elements.map(el => el.getAttribute('data-dock-item')))
     await dock.waitFor()
-    assert.deepEqual(await items(), ['sidebar', 'editor', 'agent', 'terminal', 'git', 'debugger', 'memo', 'tasks'])
+    assert.deepEqual(await items(), ['sidebar', 'editor', 'agent', 'terminal', 'git', 'memo', 'tasks'])
     assert.equal(await dock.getByRole('button').last().getAttribute('data-dock-item'), 'tasks')
     const tooltip = page.getByRole('tooltip')
     const notice = page.locator('[data-dock-notice]')
@@ -192,15 +192,15 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.equal(await notice.count(), 1)
     await page.clock.runFor(1)
     assert.equal(await notice.count(), 0, 'touch toast disappears at 500ms')
-    await dock.getByRole('button', { name: 'Debugger', exact: true }).tap()
-    assert.equal(await page.evaluate('window.actions.at(-1)'), 'debugger')
-    const debuggerNotice = (await notice.boundingBox())!
-    assert.equal(debuggerNotice.x + debuggerNotice.width / 2, 195)
-    assert.equal(debuggerNotice.y + debuggerNotice.height, desktopNotice.y + desktopNotice.height)
+    await dock.getByRole('button', { name: 'Git', exact: true }).tap()
+    assert.equal(await page.evaluate('window.actions.at(-1)'), 'git')
+    const gitNotice = (await notice.boundingBox())!
+    assert.equal(gitNotice.x + gitNotice.width / 2, 195)
+    assert.equal(gitNotice.y + gitNotice.height, desktopNotice.y + desktopNotice.height)
     await page.clock.runFor(250)
-    await dock.getByRole('button', { name: 'Debugger', exact: true }).tap()
+    await dock.getByRole('button', { name: 'Git', exact: true }).tap()
     await page.clock.runFor(250)
-    assert.equal(await notice.textContent(), 'Debugger', 'repeated taps restart the toast lifetime')
+    assert.equal(await notice.textContent(), 'Git', 'repeated taps restart the toast lifetime')
     await page.screenshot({ path: '/tmp/mew-dock-touch-notice.png' })
     await page.clock.runFor(250)
     assert.equal(await notice.count(), 0)
@@ -212,12 +212,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.deepEqual(await page.evaluate('window.actions'), ['terminal'])
     const box = (await dock.boundingBox())!, y = box.y + box.height / 2
     await touch('touchStart', 170, y); await touch('touchMove', 245, y); await touch('touchEnd')
-    assert.deepEqual(await page.evaluate('window.actions.at(-1)'), { dir: -1, order: ['sidebar', 'editor', 'agent', 'terminal', 'git', 'debugger', 'memo', 'tasks'] })
+    assert.deepEqual(await page.evaluate('window.actions.at(-1)'), { dir: -1, order: ['sidebar', 'editor', 'agent', 'terminal', 'git', 'memo', 'tasks'] })
     await touch('touchStart', 245, y); await touch('touchMove', 170, y); await touch('touchEnd')
     assert.equal(await page.evaluate('window.actions.at(-1).dir'), 1)
     assert.equal(await page.evaluate('window.actions.length'), 3, 'swiping never clicks an icon')
     assert.equal(await notice.count(), 0, 'swiping does not show a touch toast')
-    let from = (await dock.locator('[data-dock-item=debugger]').boundingBox())!
+    let from = (await dock.locator('[data-dock-item=git]').boundingBox())!
     let to = (await dock.locator('[data-dock-item=sidebar]').boundingBox())!
     const preview = dock.locator('.dock-drag-preview')
     await touch('touchStart', from.x + 22, y); await page.waitForTimeout(480)
@@ -239,34 +239,34 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     const followed = (await preview.boundingBox())!
     assert.ok(Math.abs(followed.x - to.x) < 1)
     assert.ok(Math.abs(followed.y - lifted.y + 60) < 1, 'icon follows the finger above the dock')
-    assert.equal(await dock.locator('[data-dragging]').getAttribute('data-dock-item'), 'debugger')
+    assert.equal(await dock.locator('[data-dragging]').getAttribute('data-dock-item'), 'git')
     assert.equal(await page.evaluate("localStorage.getItem('mew:mobile-dock-order')"), null, 'preview is not saved before release')
     await touch('touchMove', to.x + 23, y - 60)
-    assert.equal((await items())[0], 'debugger', 'small movement within the destination slot does not swap items back')
+    assert.equal((await items())[0], 'git', 'small movement within the destination slot does not swap items back')
     await page.screenshot({ path: '/tmp/mew-dock-touch-reorder.png' })
     await touch('touchEnd')
     assert.equal(await preview.count(), 0)
-    assert.deepEqual(await items(), ['debugger', 'sidebar', 'editor', 'agent', 'terminal', 'git', 'memo', 'tasks'])
+    assert.deepEqual(await items(), ['git', 'sidebar', 'editor', 'agent', 'terminal', 'memo', 'tasks'])
     assert.equal(await page.evaluate('window.actions.length'), 3, 'reordering does not navigate')
     assert.equal(await notice.count(), 0, 'reordering does not show a touch toast')
     await page.reload(); await dock.waitFor()
-    assert.equal((await items())[0], 'debugger', 'order persists')
+    assert.equal((await items())[0], 'git', 'order persists')
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    from = (await dock.locator('[data-dock-item=debugger]').boundingBox())!
-    to = (await dock.locator('[data-dock-item=git]').boundingBox())!
+    from = (await dock.locator('[data-dock-item=git]').boundingBox())!
+    to = (await dock.locator('[data-dock-item=terminal]').boundingBox())!
     await touch('touchStart', from.x + 22, y); await page.waitForTimeout(480)
     await touch('touchMove', to.x + 22, y)
     assert.equal(await dock.locator('[data-dock-item]').evaluateAll(elements => elements.reduce((sum, el) => sum + el.getAnimations().length, 0)), 0, 'reduced motion skips dock movement')
     await touch('touchCancel')
-    assert.equal((await items())[0], 'debugger', 'cancel rolls back the preview')
-    await dock.locator('[data-dock-item=debugger]').focus(); await page.keyboard.press('Alt+ArrowRight')
-    assert.deepEqual((await items()).slice(0, 2), ['sidebar', 'debugger'])
+    assert.equal((await items())[0], 'git', 'cancel rolls back the preview')
+    await dock.locator('[data-dock-item=git]').focus(); await page.keyboard.press('Alt+ArrowRight')
+    assert.deepEqual((await items()).slice(0, 2), ['sidebar', 'git'])
     await page.keyboard.press('Enter')
-    assert.equal(await page.evaluate('window.actions.at(-1)'), 'debugger')
+    assert.equal(await page.evaluate('window.actions.at(-1)'), 'git')
     await page.emulateMedia({ reducedMotion: 'no-preference' })
-    // The app uses eight available panels in this fixture.
-    await page.evaluate("window.setAvailable(['sidebar','editor','agent','terminal','git','debugger','memo','tasks'])")
-    await page.waitForFunction("document.querySelectorAll('.mobile-dock [data-dock-item]').length === 8")
+    // The app uses seven available panels in this fixture.
+    await page.evaluate("window.setAvailable(['sidebar','editor','agent','terminal','git','memo','tasks'])")
+    await page.waitForFunction("document.querySelectorAll('.mobile-dock [data-dock-item]').length === 7")
     for (const width of [320, 390, 767]) for (const dark of [true, false]) {
       await page.setViewportSize({ width, height: 844 })
       await page.evaluate(`document.documentElement.classList.toggle('dark', ${dark})`)
@@ -323,7 +323,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await page.evaluate("window.setAvailable(['sidebar','editor'])")
     assert.equal(await dock.getByRole('button').count(), 2)
     await page.getByRole('textbox', { name: 'Message' }).blur()
-    await page.evaluate('window.setAvailable([...'+JSON.stringify(['sidebar', 'editor', 'agent', 'terminal', 'git', 'debugger', 'memo', 'tasks'])+'])')
+    await page.evaluate('window.setAvailable([...'+JSON.stringify(['sidebar', 'editor', 'agent', 'terminal', 'git', 'memo', 'tasks'])+'])')
     await page.setViewportSize({ width: 1024, height: 844 })
     await dock.waitFor({ state: 'visible' })
     const assertDesktopCatGround = () => page.waitForFunction(`(() => {

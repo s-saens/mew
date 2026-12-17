@@ -4,7 +4,7 @@ import { DockSettingsPanel } from './dock-settings-panel'
 import type { MobileDockPanel } from '../utils/mobile-dock'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
-import { lazy, Suspense, useEffect, useId, useState, type Ref } from 'react'
+import { useEffect, useId, useState, type Ref } from 'react'
 import { SelectField, useOverlayDismiss } from '@mew/ui'
 
 import { DEFAULT_SHORTCUTS, formatKeyCombo, resetAllBindings, resetBinding, setBinding, useShortcutBindings } from '@mew/shortcuts'
@@ -18,16 +18,11 @@ import { MewcatSizeSettings } from './mewcat-size-settings'
 import { MewcatNotificationSettings } from './mewcat-notifications'
 import { MewcatBreakSettings } from './mewcat-break'
 
-const DebuggerSettings = lazy(() => import('./debugger-settings'))
-
-type Section = 'debugger' | 'appearance' | 'notifications' | 'dock' | 'mewcat' | 'shortcuts' | 'ignore'
+type Section = 'appearance' | 'notifications' | 'dock' | 'mewcat' | 'shortcuts' | 'ignore'
 
 interface SettingsModalProps {
   mewcatHostRef?: Ref<HTMLDivElement>
   mewcatRequest?: number
-  initialDebugger?: boolean
-  debuggerRoot?: string
-  onOpenDebugger?: () => void
   dockAvailable?: readonly MobileDockPanel[]
   /** owner·manager만 숨김 목록 탭을 본다 — 모두의 트리를 바꾸는 전역 설정이라 */
   canEditIgnore: boolean
@@ -41,7 +36,6 @@ interface SettingsModalProps {
 }
 
 const SECTION_LABEL: Record<Section, TranslationKey> = {
-  debugger: 'settings.debugger',
   appearance: 'settings.appearance',
   dock: 'settings.dock',
   notifications: 'settings.notifications',
@@ -51,12 +45,12 @@ const SECTION_LABEL: Record<Section, TranslationKey> = {
 }
 
 /** Workspace appearance, notifications, tools, shortcuts, and shared ignore rules. */
-export function SettingsModal({ mewcatHostRef, mewcatRequest, initialDebugger, debuggerRoot, onOpenDebugger, dockAvailable, canEditIgnore, themeSettings = { palette: DEFAULT_THEME_PALETTE, custom: [] }, fontPreferences, mewcatSkin, onFontPreferencesChange, onThemeSettingsChange = () => {}, onMewcatSkinChange, onClose }: SettingsModalProps) {
+export function SettingsModal({ mewcatHostRef, mewcatRequest, dockAvailable, canEditIgnore, themeSettings = { palette: DEFAULT_THEME_PALETTE, custom: [] }, fontPreferences, mewcatSkin, onFontPreferencesChange, onThemeSettingsChange = () => {}, onMewcatSkinChange, onClose }: SettingsModalProps) {
   useUiLocale()
   const [portalContainer, setPortalContainer] = useState<HTMLDivElement | null>(null)
-  const [section, setSection] = useState<Section>(mewcatRequest ? 'mewcat' : debuggerRoot && initialDebugger ? 'debugger' : 'appearance')
+  const [section, setSection] = useState<Section>(mewcatRequest ? 'mewcat' : 'appearance')
   // Mobile begins with the category list; the selected panel is a second screen.
-  const [mobileSection, setMobileSection] = useState<Section | null>(section === 'debugger' || mewcatRequest ? section : null)
+  const [mobileSection, setMobileSection] = useState<Section | null>(mewcatRequest ? section : null)
   const { t } = useI18n()
   const sectionLabel = (id: Section) => t(SECTION_LABEL[id])
   const [previousMewcatRequest, setPreviousMewcatRequest] = useState(mewcatRequest)
@@ -82,7 +76,6 @@ export function SettingsModal({ mewcatHostRef, mewcatRequest, initialDebugger, d
     'appearance',
     'notifications',
     'dock',
-    ...(debuggerRoot ? (['debugger'] as Section[]) : []),
     'mewcat',
     'shortcuts',
     ...(canEditIgnore ? (['ignore'] as Section[]) : []),
@@ -156,7 +149,6 @@ export function SettingsModal({ mewcatHostRef, mewcatRequest, initialDebugger, d
               />
             )}
             {section === 'notifications' && <MewcatNotificationSettings hasCat={mewcatSkin !== null} />}
-            {section === 'debugger' && debuggerRoot && <Suspense fallback={<div role="status">…</div>}><DebuggerSettings key={debuggerRoot} root={debuggerRoot} portalContainer={portalContainer} onOpen={onOpenDebugger ?? onClose} /></Suspense>}
             {section === 'dock' && <DockSettingsPanel available={dockAvailable} portalContainer={portalContainer} />}
             {section === 'mewcat' && <><MewcatSkinSettings skin={mewcatSkin} onChange={onMewcatSkinChange} /><MewcatSizeSettings /><MewcatBreakSettings /></>}
             {section === 'shortcuts' && <ShortcutsPanel />}

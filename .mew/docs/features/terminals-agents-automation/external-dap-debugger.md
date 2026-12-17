@@ -2,13 +2,15 @@
 id: "mew-debugger"
 parent: "mew-agents"
 title: "External DAP Debugger"
-status: "implemented"
+status: "removed"
 created: "2026-10-07"
-updated: "2026-12-16"
-files: ["src/components/debugger-panel.tsx", "src/components/debugger-source-field.tsx", "src/components/debugger-settings.tsx", "src/components/debugger-controls.tsx", "src/components/debugger-helpers.ts", "server/debugger.ts", "server/debugger-dap.ts", "server/debugger-routes.ts", "server/debugger-commands.ts", "server/debugger-profiles.ts", "server/debugger-browser.ts", "server/debugger-mcp.ts", "server/mcp-line-relay.mjs", "server/agentWs.ts", "src/utils/debugger-editor.ts", "src/components/debugger-variable.tsx", "src/components/debugger-inspector.tsx", "src/components/debugger-artifacts.tsx"]
+updated: "2026-12-17"
+files: []
 commits: []
-description: "External DAP debugger setup, sessions, stepping, red breakpoint dots in the editor gutter, watches, variables, memory, stop history, analysis imports, and optional agent MCP access. Distinguishes implemented support from research plans and remaining external-engine, collaboration, and Wasm gates; tab CDP connections are absent."
+description: "Historical requirements and verification for the removed external DAP debugger (panel, settings, editor breakpoint gutter, server DAP routes, and agent MCP bridge). ADR 0264 records the removal."
 ---
+
+> Historical feature: [ADR 0264](../../decisions/0264-remove-external-dap-debugger.md) removes the external DAP debugger from Mew's server, client UI, Dock, Settings, editor gutter, and agent MCP wiring. Saved dock layouts ignore retired `debugger` entries; the description below records the former behavior.
 
 ## Requirements
 

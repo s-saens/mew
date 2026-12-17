@@ -134,7 +134,6 @@ const AgentPanel = deferredComponent(async () => ({ default: (await agentPanelPr
 const FileHistoryModal = deferredComponent(async () => ({ default: (await import('./components/FileHistoryModal')).FileHistoryModal }), null)
 const GitPanel = deferredComponent(async () => ({ default: (await import('./components/git-panel')).GitPanel }), null)
 const TermButtonBar = deferredComponent(async () => ({ default: (await import('./components/TermButtonBar')).TermButtonBar }), null)
-const DebuggerPanel = lazy(() => import('./components/debugger-panel'))
 
 
 
@@ -242,7 +241,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   const canOpenProjects = !isGuest
   const caps = useMemo(() => ({ ...(auth.capabilities ?? defaultCapabilities(role)) }), [auth.capabilities, role])
   const canUseTerminal = caps.terminal
-  const canDebug = caps.terminal && isOwner
 
   // 사용자에게 보이는 프로젝트는 서버가 현재 연 루트 폴더다. 내부 API 식별자는 호환을 위해
   // `.workspace` 안에서 편집 상태를 공유하고 Documents 파일의 API 스코프는 별도로 유지한다.
@@ -350,7 +348,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   }, [])
   useEffect(() => { setProjectSidebarOpen(scopedBrowserStorage().getItem('mew:project-sidebar-open') === '1') }, [authEmail, api])
   const [terminalOpen, setTerminalOpen] = useState(() => canUseTerminal && (scopedBrowserStorage().getItem(viewStorageKey(TERMINAL_OPEN_KEY)) !== null ? scopedBrowserStorage().getItem(viewStorageKey(TERMINAL_OPEN_KEY)) === '1' : scopedBrowserStorage().getItem(viewStorageKey(LEGACY_TMUX_OPEN_KEY)) === '1' || scopedBrowserStorage().getItem(viewStorageKey(AGENT_OPEN_KEY)) === '1'))
-  const [debuggerOpen, setDebuggerOpen] = useState(false)
   const [agentOpen, setAgentOpen] = useState(() => caps.agent && scopedBrowserStorage().getItem(viewStorageKey(AGENT_OPEN_KEY)) === '1')
   const gitMounted = useRef(false)
   const [gitOpen, setGitOpen] = useState(() => caps.git && scopedBrowserStorage().getItem(viewStorageKey(GIT_OPEN_KEY)) === '1')
@@ -376,7 +373,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
       if (panel === 'git') return gitOpen
       if (panel === 'tasks') return tasksOpen
       if (panel === 'memo') return memoOpen
-      if (panel === 'debugger') return debuggerOpen
       return false
     }),
   )
@@ -401,7 +397,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   const [accountSettingsOpen, setAccountSettingsOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [mewcatSettingsRequest, setMewcatSettingsRequest] = useState(0)
-  const [debuggerSettingsRequested, setDebuggerSettingsRequested] = useState(false)
   const [remoteAccessOpen, setRemoteAccessOpen] = useState(false)
   const [agentSetupOpen, setAgentSetupOpen] = useState(false)
   const [dbListOpen, setDbListOpen] = useState(false)
@@ -418,8 +413,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     git: gitOpen,
     tasks: tasksOpen,
     memo: memoOpen,
-    debugger: debuggerOpen,
-  } satisfies Record<WorkspacePanelId, boolean>), [sidebarOpen, agentOpen, terminalOpen, gitOpen, debuggerOpen, memoOpen, tasksOpen])
+  } satisfies Record<WorkspacePanelId, boolean>), [sidebarOpen, agentOpen, terminalOpen, gitOpen, memoOpen, tasksOpen])
   const workspacePanelSetters = useMemo(() => ({
     sidebar: setSidebarOpen,
     agent: setAgentOpen,
@@ -427,7 +421,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     git: setGitOpen,
     tasks: setTasksOpen,
     memo: setMemoOpen,
-    debugger: setDebuggerOpen,
   } satisfies Record<WorkspacePanelId, (open: boolean) => void>), [])
 
   const mobileForegroundPanel = mobilePanelStack.at(-1) ?? null
@@ -801,7 +794,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     hostRef.current?.onScopeChanged(info)
     setActiveProject(WORKSPACE_PROJECT)
     setRootProjectPath(info.path)
-    if (!sameProject && !isDesktop()) setDebuggerOpen(false)
     // 계정 UI·탭 복원을 기다리지 않고, 워크스페이스를 받은 첫 렌더부터 직전 모바일
     // 전면 화면을 올린다. 그렇지 않으면 빈 에디터의 자동 사이드바가 잠깐 보인다.
     if (!sameProject && !isDesktop()) {
@@ -1003,6 +995,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     desktopMode ? editorIds(normalizeLayoutSnapshot({ version: 1, dock: workspaceUi.dock })) : undefined,
     desktopMode && typeof (workspaceUi.chrome as Record<string, unknown> | null)?.focusedEditorPaneId === 'string'
       ? (workspaceUi.chrome as Record<string, string>).focusedEditorPaneId : undefined,
+    !desktopMode && !mobileForegroundPanel ? () => openWorkspacePanel('sidebar') : undefined,
   )
   desktopDockReadyRef.current = desktopMode && workspaceUiLoaded && tabsHydrated
 
@@ -1172,7 +1165,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     open: { ...workspacePanelOpen, editor: editorOpen }, sidebarWidth,
     tools: toolPresentation, popups: { memo: loadFloatingRect(popupKey('memo')), tasks: loadFloatingRect(popupKey('tasks')) },
   })
-  const permitted: Record<WorkspacePanelId, boolean> = { sidebar: caps.filesRead, agent: caps.agent, terminal: canUseTerminal, git: caps.git, debugger: canDebug && !!auth.email && !!rootProjectPath, tasks: false, memo: caps.collaboration && !!auth.email }
+  const permitted: Record<WorkspacePanelId, boolean> = { sidebar: caps.filesRead, agent: caps.agent, terminal: canUseTerminal, git: caps.git, tasks: false, memo: caps.collaboration && !!auth.email }
   const layoutFactory = factoryLayout(captureLayout())
   for (const panel of WORKSPACE_PANEL_IDS) layoutFactory.open[panel] &&= permitted[panel]
   const applyLayoutPreset = (next: LayoutSnapshot) => {
@@ -1212,7 +1205,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     git: { open: gitOpen, close: () => closeWorkspacePanel('git') },
     tasks: { open: tasksOpen, close: () => closeWorkspacePanel('tasks') },
     memo: { open: memoOpen, close: memoSession.close },
-    debugger: { open: debuggerOpen, close: () => closeWorkspacePanel('debugger') },
   }, active ? mobileForegroundPanel : null, {
     enabled: active && !isDesktop() && workspaceUiLoaded,
     scope: `${auth.email}:${projectUiPath}`,
@@ -1273,14 +1265,13 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   if (caps.agent) mobileDockPanels.push('agent')
   if (caps.terminal) mobileDockPanels.push('terminal')
   if (caps.git) mobileDockPanels.push('git')
-  if (canDebug && auth.email && rootProjectPath) mobileDockPanels.push('debugger')
   if (caps.collaboration && auth.email) mobileDockPanels.push('memo')
   const selectDockPanel = (panel: MobileDockPanel, toggle = true) => {
     if (!mobileDockPanels.includes(panel)) return
     const closeFocused = isDesktop() && toggle && focusedDockPanel === panel
     dockRef.current?.restore()
     if (panel === 'memo') setMemoFocusSignal(value => value + 1)
-    if (panel !== 'memo' && panel !== 'debugger') activeTabbedSurfaceRef.current = panel
+    if (panel !== 'memo') activeTabbedSurfaceRef.current = panel
     if (panel === 'editor') {
       if (closeFocused && editorOpen) {
         setEditorOpen(false)
@@ -1412,7 +1403,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     const localTerminal = caps.terminal && (terminalValue !== null ? terminalValue === '1' : localValue(LEGACY_TMUX_OPEN_KEY) === '1' || localAgent)
     const defaults = { tocOpen: localValue(TOC_KEY) !== '0', sidebarOpen: isDesktop(), sidebarView: 'files',
       agentOpen: localAgent, terminalOpen: localTerminal, gitOpen: caps.git && localValue(GIT_OPEN_KEY) === '1',
-      debuggerOpen: false, memoOpen: false, tasksOpen: false }
+      memoOpen: false, tasksOpen: false }
     const value = workspaceUi.chrome
     const stored = !!value && typeof value === 'object' && !Array.isArray(value)
     const chrome: Record<string, unknown> = stored ? value as Record<string, unknown> : defaults
@@ -1420,19 +1411,18 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     const restoredOpen: Record<WorkspacePanelId, boolean> = {
       agent: defaults.agentOpen, terminal: defaults.terminalOpen,
       sidebar: typeof chrome.sidebarOpen === 'boolean' ? chrome.sidebarOpen : defaults.sidebarOpen,
-      git: defaults.gitOpen, tasks: false, memo: false, debugger: false,
+      git: defaults.gitOpen, tasks: false, memo: false,
     }
     setTocOpen(typeof chrome.tocOpen === 'boolean' ? chrome.tocOpen : defaults.tocOpen)
     setSidebarOpen(restoredOpen.sidebar)
     setSidebarView(chrome.sidebarView === 'content-search' ? 'content-search' : 'files')
     if (isDesktop() || compact) {
       restoredOpen.memo = !!auth.email && caps.collaboration && chrome.memoOpen === true
-      restoredOpen.debugger = canDebug && !!auth.email && chrome.debuggerOpen === true
       restoredOpen.agent = caps.agent && (typeof chrome.agentOpen === 'boolean' ? chrome.agentOpen : defaults.agentOpen)
       restoredOpen.terminal = caps.terminal && (typeof chrome.terminalOpen === 'boolean' ? chrome.terminalOpen : chrome.tmuxOpen === true || restoredOpen.agent)
       restoredOpen.git = caps.git && chrome.gitOpen === true
     }
-    for (const panel of ['agent', 'terminal', 'git', 'tasks', 'memo', 'debugger'] as const) workspacePanelSetters[panel](restoredOpen[panel])
+    for (const panel of ['agent', 'terminal', 'git', 'tasks', 'memo'] as const) workspacePanelSetters[panel](restoredOpen[panel])
     if (!stored && projectUiPath && !isGuest) {
       setWorkspaceUi(previous => ({ ...previous, chrome: { ...defaults,
         ...(isDesktop() && tabsHydrated ? { focusedEditorPaneId: focusedPaneId } : {}) } }))
@@ -1447,7 +1437,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     }
     chromeStateLoadedScopeRef.current = deviceLayoutScope
     chromeStateRestorePendingRef.current = deviceLayoutScope
-  }, [deviceLayoutRestored, deviceLayoutScope, compact, isDesktop, loadMobileForegroundPanel, viewStorageKey, canDebug, caps, auth.email, isGuest, projectUiPath,
+  }, [deviceLayoutRestored, deviceLayoutScope, compact, isDesktop, loadMobileForegroundPanel, viewStorageKey, caps, auth.email, isGuest, projectUiPath,
     workspaceUi.chrome, workspaceUiLoaded, workspacePanelSetters, focusedPaneId, tabsHydrated, api])
 
   useEffect(() => {
@@ -1524,10 +1514,10 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     }
     setWorkspaceUi((previous) => ({
       ...previous,
-      chrome: { ...(previous.chrome as Record<string, unknown> | undefined), tocOpen, sidebarOpen, sidebarView, agentOpen, terminalOpen, gitOpen, debuggerOpen, memoOpen, tasksOpen,
+      chrome: { ...(previous.chrome as Record<string, unknown> | undefined), tocOpen, sidebarOpen, sidebarView, agentOpen, terminalOpen, gitOpen, memoOpen, tasksOpen,
         ...(isDesktop() && tabsHydrated ? { focusedEditorPaneId: focusedPaneId } : {}) },
     }))
-  }, [agentOpen, terminalOpen, gitOpen, debuggerOpen, memoOpen, tasksOpen, isGuest, projectUiPath, sidebarOpen, sidebarView, tocOpen, workspaceUiLoaded, deviceLayoutRestored, deviceLayoutScope, isDesktop, focusedPaneId, tabsHydrated, api])
+  }, [agentOpen, terminalOpen, gitOpen, memoOpen, tasksOpen, isGuest, projectUiPath, sidebarOpen, sidebarView, tocOpen, workspaceUiLoaded, deviceLayoutRestored, deviceLayoutScope, isDesktop, focusedPaneId, tabsHydrated, api])
 
   const handleRenamed = useCallback(
     (oldPath: string, newPath: string, type: 'file' | 'dir') => {
@@ -2206,9 +2196,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
           }} onClose={() => closeWorkspacePanel('git')}
           onPanelFocus={() => { activeTabbedSurfaceRef.current = 'git'; bringWorkspacePanelToFront('git') }}
           nextTabSignal={gitNextTabSignal} previousTabSignal={gitPreviousTabSignal} />}
-        {rootProjectPath && canDebug && auth.email && <DockPanel id="debugger" kind="debugger" visible={debuggerOpen} mobileSelected onFocus={() => bringWorkspacePanelToFront('debugger')}>
-          {debuggerOpen && <Suspense fallback={<div role="status" className="p-2 text-xs text-ink-secondary">…</div>}><DebuggerPanel key={`${auth.email}:${rootProjectPath}`} root={rootProjectPath} onClose={() => closeWorkspacePanel('debugger')} onSettings={() => { setDebuggerSettingsRequested(true); setSettingsOpen(true) }} onOpenFile={(file, line) => { const relative = file.startsWith(rootProjectPath + '/') ? file.slice(rootProjectPath.length + 1) : file; if (!relative.startsWith('/')) openMentionedFile(WORKSPACE_PROJECT, relative, line) }} /></Suspense>}
-        </DockPanel>}
         {caps.collaboration && auth.email && <DockPanel floating={toolPresentation.memo === 'popup'} storageKey={popupKey('memo')} legacyStorageKey={projectUiPath ? `mew:popup:${authEmail}:${projectUiPath}:memo` : undefined} id="memo" kind="memo" visible={memoOpen} tabs={['memo']} mobileSelected onFocus={() => bringWorkspacePanelToFront('memo')}>
           {memoMounted.current && <SharedMemo session={memoSession} open={memoOpen} />}
         </DockPanel>}
@@ -2233,9 +2220,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
           mewcatHostRef={setSettingsMewcatHost}
           mewcatRequest={mewcatSettingsRequest}
           dockAvailable={mobileDockPanels}
-          initialDebugger={debuggerSettingsRequested}
-          debuggerRoot={canDebug && auth.email ? rootProjectPath ?? undefined : undefined}
-          onOpenDebugger={() => { setSettingsOpen(false); setMewcatSettingsRequest(0); setDebuggerSettingsRequested(false); openWorkspacePanel('debugger') }}
           canEditIgnore={caps.system}
           fontPreferences={fontPreferences}
           themeSettings={themeSettings}
@@ -2247,7 +2231,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
             setFontPreferences((fonts) => normalizeFontPreferences(fonts))
             setSettingsOpen(false)
             setMewcatSettingsRequest(0)
-            setDebuggerSettingsRequested(false)
           }}
         />
       )}

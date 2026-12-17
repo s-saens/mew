@@ -20,14 +20,13 @@ test('dock order preserves customization and removes the retired desktop entry',
   assert.deepEqual(normalizeMobileDockOrder(null), MOBILE_DOCK_ORDER)
   assert.deepEqual(normalizeMobileDockOrder(MOBILE_DOCK_ORDER), MOBILE_DOCK_ORDER)
   assert.deepEqual(normalizeMobileDockOrder(['sidebar', 'editor', 'agent', 'terminal', 'git', 'browser', 'desktop']), MOBILE_DOCK_ORDER)
-  assert.deepEqual(normalizeMobileDockOrder(['git', 'git', 'unknown', 'editor']), ['git', 'editor', 'sidebar', 'agent', 'terminal', 'debugger', 'memo'])
+  assert.deepEqual(normalizeMobileDockOrder(['git', 'git', 'unknown', 'editor']), ['git', 'editor', 'sidebar', 'agent', 'terminal', 'memo'])
   assert.deepEqual(normalizeMobileDockOrder(['browser', 'sidebar', 'editor', 'agent', 'terminal', 'git']), MOBILE_DOCK_ORDER)
 })
 test('swipes use adjacent allowed panels, preserve custom order and stop at either end', () => {
   assert.equal(adjacentDockPanel(MOBILE_DOCK_ORDER, 'editor', -1), 'sidebar')
   assert.equal(adjacentDockPanel(MOBILE_DOCK_ORDER, 'editor', 1), 'agent')
-  assert.equal(adjacentDockPanel(MOBILE_DOCK_ORDER, 'debugger', 1), 'memo')
-  assert.equal(adjacentDockPanel(MOBILE_DOCK_ORDER, 'git', 1), 'debugger')
+  assert.equal(adjacentDockPanel(MOBILE_DOCK_ORDER, 'git', 1), 'memo')
   assert.equal(adjacentDockPanel(MOBILE_DOCK_ORDER, 'sidebar', -1), undefined)
   assert.equal(adjacentDockPanel(['sidebar', 'editor'], 'editor', 1), undefined)
   assert.equal(adjacentDockPanel(MOBILE_DOCK_ORDER, 'memo', 1), undefined)
@@ -37,7 +36,7 @@ test('swipes use adjacent allowed panels, preserve custom order and stop at eith
 test('remote browser, task and RAG entries disappear without changing the customized dock order', () => {
   const saved = ['browser', 'memo', 'tasks', 'rag', 'git', 'editor', 'sidebar', 'agent', 'terminal', 'debugger', 'desktop', 'rag']
   assert.deepEqual(normalizeHiddenDockPanels(['memo', 'browser', 'git']), ['memo', 'git'])
-  assert.deepEqual(normalizeMobileDockOrder(saved), ['memo', 'git', 'editor', 'sidebar', 'agent', 'terminal', 'debugger'])
+  assert.deepEqual(normalizeMobileDockOrder(saved), ['memo', 'git', 'editor', 'sidebar', 'agent', 'terminal'])
 })
 
 test('visibility filters preferences and permissions without losing stored order', () => {
@@ -51,7 +50,7 @@ test('visibility filters preferences and permissions without losing stored order
 
 test('retired database and chat entries are ignored in saved Dock preferences', () => {
   const order = normalizeMobileDockOrder(['database', 'chat', 'editor', 'database', 'sidebar'])
-  assert.deepEqual(order, ['editor', 'sidebar', 'agent', 'terminal', 'git', 'debugger', 'memo'])
+  assert.deepEqual(order, ['editor', 'sidebar', 'agent', 'terminal', 'git', 'memo'])
   assert.deepEqual(normalizeHiddenDockPanels(['database', 'chat', 'agent', 'database']), ['agent'])
   assert.equal(adjacentDockPanel(order, 'chat', 1), undefined)
 })

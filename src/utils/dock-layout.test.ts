@@ -121,3 +121,10 @@ test('retired browser groups, tabs and selection disappear while editor geometry
   assert.deepEqual(state.tabs, { 'editor:main': 'editor' })
   assert.deepEqual(state.active, { editor: 'main' })
 })
+
+test('retired debugger groups disappear without losing neighboring panels', () => {
+  const state = normalizeDock({ version: 1, groups: [{ id: 'debugger', kind: 'debugger' }, { id: 'agent', kind: 'agent' }, { id: 'editor', kind: 'editor' }], tree: { axis: 'row', ratio: .6, first: { id: 'editor' }, second: { axis: 'col', ratio: .65, first: { id: 'agent' }, second: { id: 'debugger' } } }, tabs: { 'editor:main': 'editor' }, active: { debugger: 'session', editor: 'main' } })
+  assert.deepEqual(state.groups.map(g => g.id), ['agent', 'editor'])
+  assert.deepEqual(dockIds(state.tree), ['editor', 'agent'])
+  assert.deepEqual(state.active, { editor: 'main' })
+})

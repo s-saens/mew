@@ -217,7 +217,7 @@ test('Git authentication continuation retries its captured workspace after anoth
   assert.deepEqual(urls.map(url => url.searchParams.get('mewWorkspacePath')), ['/a', '/a'])
 })
 
-test('ancillary editor, agent, drawing and debugger APIs use the same fixed client scope', async t => {
+test('ancillary editor, agent, and drawing APIs use the same fixed client scope', async t => {
   installGlobals(t)
   const api = await fixture()
   const requests: { url: URL; init?: RequestInit }[] = []
@@ -230,12 +230,10 @@ test('ancillary editor, agent, drawing and debugger APIs use the same fixed clie
   await client.fetchHarness('/worktree', 'mcp')
   await client.listAgentCommands({ runtime: 'codex', cwd: '/worktree', sessionId: 's' })
   await client.drawingStorage.getDrawingScope('/worktree')
-  await client.debuggerRequest('/worktree')
-  assert.equal(new Headers(requests.at(-1)!.init!.headers).get('X-Mew-Debug-Workspace'), '%2Fworktree')
   await client.fetchProjectSetup()
   await client.fetchSkillLibrary('/worktree')
   await client.fetchMcpManagement('/worktree')
-  assert.deepEqual(requests.map(request => request.url.pathname), ['/api/user-ui/editor-tabs', '/api/agent/harness', '/api/agent/commands', '/api/agent/drawings', '/api/debugger', '/api/docs/agent-context', '/api/agent/skill-library', '/api/agent/mcp-management'])
+  assert.deepEqual(requests.map(request => request.url.pathname), ['/api/user-ui/editor-tabs', '/api/agent/harness', '/api/agent/commands', '/api/agent/drawings', '/api/docs/agent-context', '/api/agent/skill-library', '/api/agent/mcp-management'])
   for (const { url } of requests) {
     assert.equal(url.searchParams.get('mewWorkspacePath'), '/worktree')
     assert.equal(url.searchParams.get('mewProjectPath'), '/logical')

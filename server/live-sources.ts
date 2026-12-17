@@ -3,24 +3,21 @@ import { canUse, unrestrictedFiles } from './access-policy.ts'
 import { runAccountWorkspace } from './account-workspace.ts'
 import { runRequestWorkspace, workspaceScopeAllowed } from './workspace-scope.ts'
 import { resolveAuth, type RequestAuth } from './reqAuth.ts'
-import { pathsForWorkspace, workspaceContext, workspacePaths, WORKSPACE_PROJECT } from './paths.ts'
+import { pathsForWorkspace, workspaceContext, workspacePaths } from './paths.ts'
 import { requestIp } from './change-ip.ts'
 import { repositoryInfo, repositoryLog, workingTreeDetail, workingTreeFileDiff } from './gitWorkbench.ts'
-import { readDebuggerStatus, readDebuggerBrowserStatus } from './debugger-routes.ts'
 import type { LiveResource } from '../shared/live-updates.ts'
 import type { LiveSource } from './live-socket.ts'
 
 function text(value: unknown, empty = false): value is string { return typeof value === 'string' && value.length <= 4096 && (empty || !!value) && !value.includes('\0') }
 function valid(resource: LiveResource) {
   if (!resource || typeof resource !== 'object') return false
-  if (['debugger', 'debugger-browser'].includes(resource.kind)) return 'workspace' in resource && text(resource.workspace)
   if (resource.kind === 'git' || resource.kind === 'git-diff') return text(resource.project) && text(resource.path, true) && (resource.kind !== 'git-diff' || text(resource.file))
   return false
 }
 function permitted(auth: RequestAuth, resource: LiveResource): boolean {
   if (!auth.email || auth.mustChangePassword) return false
-  if (resource.kind === 'git' || resource.kind === 'git-diff') return canUse(auth, 'git') && unrestrictedFiles(auth, resource.project)
-  return resource.workspace === workspacePaths.root && ['owner', 'manager'].includes(auth.role) && canUse(auth, 'terminal') && unrestrictedFiles(auth, WORKSPACE_PROJECT, true)
+  return canUse(auth, 'git') && unrestrictedFiles(auth, resource.project)
 }
 
 export function createLiveSource(req: IncomingMessage, resource: LiveResource, getAuth = resolveAuth): LiveSource {
@@ -37,13 +34,11 @@ export function createLiveSource(req: IncomingMessage, resource: LiveResource, g
       return runAccountWorkspace(current.email, () => workspacePaths.root === scope.root && workspacePaths.docsRoot === scope.docsRoot && permitted(current, resource))
     }
     return {
-      // Account scopes keep debugger state and authorization isolated. Git IP attribution is per viewer.
+      // Git IP attribution is per viewer.
       key: JSON.stringify([auth.email, scope.root, scope.docsRoot, resource, resource.kind === 'git' ? ip : null]),
-      interval: resource.kind === 'debugger' ? 1000 : 2000,
+      interval: 2000,
       allowed,
       read: () => workspaceContext.run(scope, async () => {
-        if (resource.kind === 'debugger') return readDebuggerStatus(auth.email!)
-        if (resource.kind === 'debugger-browser') return readDebuggerBrowserStatus(auth.email!)
         if (resource.kind === 'git') {
           const info = await repositoryInfo(resource.project, resource.path)
           if (!info.repository) return { info, commits: [], workingTree: { files: [] } }

@@ -536,7 +536,6 @@ import { createContentCache, getCachedFile, loadCachedFile, putCachedFile, dropC
 import { createAgentCommandsClient } from './agent-commands.ts'
 import { createAgentHarnessClient } from './agent-harness.ts'
 import { createEditorTabsClient } from './editor-tabs.ts'
-import { createDebuggerClient } from './debugger.ts'
 import { createDrawingStorage } from '../components/drawing/storage.ts'
 import { createWorkspaceLiveUpdates } from '../utils/live-updates.ts'
 import { createProjectSetupClient } from './project-setup.ts'
@@ -556,7 +555,6 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
   const commands = createAgentCommandsClient(mewFetch, appResourceUrl)
   const harness = createAgentHarnessClient(mewFetch)
   const accountEditorTabs = createEditorTabsClient(mewFetch)
-  const debuggerApi = createDebuggerClient(mewFetch)
   const drawingStorage = createDrawingStorage(mewFetch)
   const subscribeLive = createWorkspaceLiveUpdates(scope)
   const projectSetup = createProjectSetupClient(mewFetch)
@@ -2243,7 +2241,7 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
   function mutateDocumentPage(action: 'create' | 'rename' | 'delete' | 'move' | 'copy', path: string, name = '', destination = '', project = 'docs', unique = false): Promise<import('../../shared/document-pages').DocumentPageMutation> {
     return mewFetch(`/api/docs/pages/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path, name, destination, project, unique }) }).then(json<import('../../shared/document-pages').DocumentPageMutation>)
   }
-  return { ...transport, ...mutations, ...commands, ...harness, ...accountEditorTabs, ...debuggerApi,
+  return { ...transport, ...mutations, ...commands, ...harness, ...accountEditorTabs,
     ...projectSetup, ...skillLibrary, ...mcpManagement,
     drawingStorage, subscribeLive, scope, cache, fetchAuthStatus, login, logout, changePassword,
     getProject,
