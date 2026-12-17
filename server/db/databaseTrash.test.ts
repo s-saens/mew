@@ -21,7 +21,7 @@ async function withTempWorkspace(run: (root: string) => Promise<void>) {
   process.env.MEW_DATA_DIR = path.join(dir, 'data')
   await closePool()
   try {
-    await workspaceContext.run(pathsForWorkspace(dir, { explicit: true }), () => run(dir))
+    await workspaceContext.run(pathsForWorkspace(dir, 'owner@example.test'), () => run(dir))
   } finally {
     await closePool()
     if (prevDataDir === undefined) delete process.env.MEW_DATA_DIR
@@ -97,7 +97,7 @@ test('DELETE /api/db/trash empties trashed databases via REST route', async () =
     app.use(express.json())
     app.use((req, _res, next) => {
       ;(req as express.Request & { auth?: unknown }).auth = { email: 'owner@example.test', role: 'owner', mustChangePassword: false }
-      workspaceContext.run(pathsForWorkspace(root, { explicit: true }), next)
+      workspaceContext.run(pathsForWorkspace(root, 'owner@example.test'), next)
     })
     app.use('/api/db', createDbRouter())
 
