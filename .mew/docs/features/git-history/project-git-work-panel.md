@@ -4,11 +4,11 @@ parent: "mew-git"
 title: "Current project Git operations panel"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-02"
+updated: "2026-12-18"
 status_hash: "ad2d450aae96362a9d082f3989ccd04643632b17559700c16044ef32ca54d690"
 files: ["src/components/GitWorkbench.tsx", "src/components/git-workbench-tabs.tsx", "src/components/git-commit-composer.tsx", "src/utils/git-graph.ts", "src/utils/git-graph-branches.ts", "src/components/git-diff-editor.tsx", "src/components/git-changes-menu.tsx", "src/utils/git-diff-tabs.ts", "src/components/git-branch-picker.tsx", "src/components/git-panel.tsx", "src/components/github-account.tsx", "server/github-auth.ts", "server/github-auth-routes.ts", "src/components/git-ai-commit-dialog.tsx", "server/gitWorkbench.ts", "server/git-ai-commit.ts", "server/git-commit-analysis.ts", "server/git-commit-packets.ts", "server/git-diff-codec.ts", "server/git-change-intent.ts", "server/git-change-intent-cli.ts", "server/git-ai-commit-runner.ts", "server/git-ai-commit-routes.ts"]
 commits: []
-description: "The current project's Commit history and Current changes tabs, search layout, commit controls, detail, diff, and explorer navigation, branch and worktree operations, and Pull/Push. Covers the selection-dependent Discard button, selected-file commits, and AI work-unit analysis, review, and JSON recovery."
+description: "The current project's Commit history and Current changes tabs, search layout, commit controls, detail, diff, and explorer navigation, branch and worktree operations, and Pull/Push. Covers the selection-dependent Discard button, selected-file commits, and direct /commit AI auto-commit with composer-style runtime/model selectors and live progress."
 상위파일:
   - "MOC.md"
   - "_git-history.md"
@@ -63,9 +63,8 @@ The two tabs split the available panel width equally. In Commit history, the sea
 - When a touch or mouse drag starts in the file checkbox area, select every item crossed if the starting item is unselected, or deselect them all if it is already selected. Crossing the same item again preserves its state; a single tap, click, or keyboard action toggles selection.
 - While dragging checkboxes, hovering near the top or bottom edge of the changes list scrolls automatically and continues selecting or deselecting newly revealed items. Releasing or canceling stops scrolling.
 - While the panel is visible, automatically refresh commit history, branch information, the uncommitted changes list, and open working-tree diffs when external edits or Git operations change them.
-- In AI auto-commit, choose the runtime, model, and effort, then use a dedicated task with the Mew commit skill to divide selected changes into work units and create actual commits.
-- For large changes, index the full diff locally, then construct commits based on evidence from the changes and batch the original content of uncertain portions for additional analysis. Actual commits use the complete original content.
-- Provide progress logs, cancellation, and reconnection.
+- In AI auto-commit, choose the runtime, model, and effort using the same bottom-bar selector style as the agent chat composer (`AgentComposerChoiceBar` / `HeaderSelect`), then invoke `/commit` directly against the selected files in an isolated ACP session so the agent inspects and creates logical commits itself.
+- Stream structured progress (plan checklist, thoughts, tool calls, and rendered markdown summary) live using the shared `AgentWorkDetails` view, with cancellation, reconnection, and a summary of created commits.
 - Provide branch and tag creation, detached checkout, cherry-pick, and revert.
 - Remove the Git icon and title from the title bar and always display the branch dropdown in the left title position. Use it to view the current branch and search for, select, and switch to local or remote branches. Do not repeat the current branch name to the right of the commit history search field.
 - In the same dropdown, specify a name and base (current HEAD, local or remote branch, tag, or commit hash) to create and switch to a new branch.
@@ -165,10 +164,9 @@ The form uses the `surface-deep` background, `surface` fields, and two 32px icon
 - Pause queries when Git is closed, another mobile panel is selected, another desktop panel is maximized, or the browser is hidden. Requery on visibility/window return. Never duplicate slow requests or accept stale replies after closing, navigation, or manual refresh. Automatic failures retain content, show an error, and retry on the next query.
 ### AI commit execution
 
-- AI commit analyzes only selected files with the chosen runtime, model, and effort and displays work-unit descriptions, paths, and reasons for excluded changes before committing anything. The user selects work units and confirms; Mew commits only those units in order. A review survives closing and reopening the dialog. Files cannot be split into hunks.
-- For malformed plan, intermediate-analysis, or original-content-request JSON, ask to repair only that response up to 2 times and show recovery progress. Handle code fences/comments/trailing commas directly; do not guess missing syntax locally. Recovered replies still need file/fragment omission, duplicate, and scope checks. Failed recovery shows Korean guidance, makes no commit, and preserves staging.
-- Losslessly compress the fixed-snapshot full diff with 3 context lines, sharing repeated lines, prefixes/suffixes, and identical changes without dropping fragments. A single packet needs 1 plan; multiple packets are fully analyzed in parallel pairs before planning.
-- Use intent records only when old/new objects match; never skip full-diff analysis. Size, excerpts, or the former maximum of 3 attempts cannot skip content. Check selected-file coverage/duplicates and post-analysis changes; retain only actual uncertainties with reasons.
+- `GitAiCommitDialog` uses `AgentComposerChoiceBar` (sharing `ComposerRuntimeButton` and `HeaderSelect` with `AgentPanel`) in its footer alongside the primary **커밋 실행** button. Before running, it lists the selected files; while running and after completion, it renders structured ACP progress (`events`) through `foldEvents`, `splitTurnChildren`, `AgentWorkDetails`, and `renderMarkdown`, followed by the actual commits created between the starting `HEAD` and the ending `HEAD`.
+- AI commit validates the selected paths via `git status` without generating diffs, touching the index, or running lossless diff compression. It sends `/commit` directly with the enabled `commit` skill attached through `composeRuntimePrompt`, the owning account's snapshotted commit language, and explicit scope authorization for only the selected files.
+- There is no separate `mew-commit-plan` JSON review/approval step; `POST /api/git/ai-commit/:id/approve` returns `400` with guidance to start a new AI commit. Legacy jobs in `review` state or with only raw `output` remain readable as status/log entries.
 - Support model ID formats from older Codex sets in the current connector, and record the stage and detailed error in status and progress logs on failure.
 - Follow the [Execution and Storage Contract](../../development/agent-sessions.md#git-ai-commit-jobs).
 ### Account connection

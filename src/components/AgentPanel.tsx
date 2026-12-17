@@ -5,6 +5,7 @@ import { useWorkspaceDesktop, useWorkspaceView } from '../workspace/workspace-vi
 import { useAgentControlSelection } from '../hooks/use-agent-control-selection'
 import { useAgentPromptFeedback } from '../hooks/use-agent-prompt-feedback'
 import { HeaderSelect } from './agent-header-select'
+import { ComposerRuntimeButton } from './agent-composer-choice'
 import { AgentComposerAddMenu } from './agent-composer-add-menu'
 import { AntigravityInstructionPrompt } from './antigravity-instruction-prompt'
 import { AgentReplyLink, AgentReplyPreview } from './agent-reply-preview'
@@ -1503,30 +1504,6 @@ function RuntimePicker({ canViewSessions, onSelect }: { canViewSessions: boolean
       </div>
     </div>
   )
-}
-
-/** 입력칸의 런타임 아이콘 — 모델·노력도·권한처럼 위로 펼치는 드롭다운. 설치된 런타임만 고른다. */
-function ComposerRuntimeButton({ runtime, connectedRuntime, disabled, onSelect, onReturnToInput, onSubmit }: { runtime: string; connectedRuntime: string; disabled: boolean; onSelect: (runtime: string) => void; onReturnToInput?: () => void; onSubmit?: () => void }) {
-  useUiLocale()
-  const [statuses, setStatuses] = useState<AgentRuntimeStatus[] | null>(cachedAgentRuntimes)
-  useEffect(() => {
-    void refreshAgentRuntimes().then(setStatuses).catch(() => undefined)
-    return subscribeAgentRuntimes(setStatuses)
-  }, [])
-  const current = runtimeOf(runtime)
-  let order: string[] = []
-  try {
-    const saved: unknown = JSON.parse(scopedBrowserStorage().getItem('mew:agent-runtime-order') ?? 'null')
-    if (Array.isArray(saved)) order = saved.filter((id): id is string => typeof id === 'string')
-  } catch { /* 순서를 못 읽어도 기본 순서를 쓴다 */ }
-  const options = [...new Set([...order, 'codex', 'claude', 'kimi', ...RUNTIMES.map(item => item.id)])]
-    .flatMap(id => RUNTIMES.filter(item => item.id === id && !isTerminalRuntime(id)))
-    .filter(item => item.id === runtime || item.id === connectedRuntime || statuses?.some(status => status.id === item.id && status.installed && !status.installing))
-    .map(item => ({ id: item.id, label: item.label, icon: <item.Glyph /> }))
-  const title = uiText("에이전트: {p0}", { p0: current.label })
-  return <HeaderSelect className="composer-runtime-select w-8 shrink-0" value={runtime} options={options} title={title} disabled={disabled}
-    trigger={<span className="flex w-full justify-center"><current.Glyph /></span>}
-    onPick={onSelect} onReturnToInput={onReturnToInput} onSubmit={onSubmit} />
 }
 
 export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = false, onPickerRuntimeChosen, onRuntimeReady, cacheAccount = 'local', notificationFocused = false, trackRestore, onRunningAgentsChange, requestedNoticeTab, onNoticeHandled, preparedTabs, requestedTab, onRequestedTabHandled, allowAgent = true, allowTerminal = true, project, workspacePath, workingPath = workspacePath, tree, focusedFilePath, getSelectedText, renderCommandButtons, onOpenFile, onOpenGuidanceFile, onClose, nextTabSignal = 0, previousTabSignal = 0, closeTabSignal = 0, agentOpen = true, terminalOpen = false, onCloseTerminal, onPanelFocus, foregroundKind }: { embedded?: boolean; startupPrompt?: { tabId: string; text: string; displayText?: string }; requestedPicker?: boolean; onPickerRuntimeChosen?: (runtime: string) => void; onRuntimeReady?: (runtime: string) => void; cacheAccount?: string; notificationFocused?: boolean; trackRestore?: <T>(request: Promise<T>) => Promise<T>; onRunningAgentsChange?: (count: number) => void; requestedNoticeTab?: string; onNoticeHandled?: () => void; preparedTabs?: ReturnType<typeof fetchAgentTabs>; requestedTab?: RequestedAgentTab | null; onRequestedTabHandled?: () => void; allowAgent?: boolean; allowTerminal?: boolean; foregroundKind?: string | null; agentOpen?: boolean; terminalOpen?: boolean; onCloseTerminal?: () => void; onPanelFocus?: (kind: 'agent' | 'terminal') => void; project: string; workspacePath: string | null; workingPath?: string | null; tree: TreeNode[]; focusedFilePath: string | null; getSelectedText?: () => string | null; renderCommandButtons?: (run: (command: string) => void) => ReactNode; onOpenFile: OpenWorkspaceFile; onOpenGuidanceFile?: (path: string) => void; onClose: () => void; nextTabSignal?: number; previousTabSignal?: number; closeTabSignal?: number }) {

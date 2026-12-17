@@ -24,7 +24,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider>{location.pathn
     async load(id) { if (id === 'virtual:defaults.tsx') return source; if (id === 'virtual:style') return ''; if (id.endsWith('?raw')) return `export default ${JSON.stringify(await fs.readFile(id.slice(0, -4), 'utf8'))}` },
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
-  const files = ['src/components/git-ai-commit-dialog.tsx', 'src/components/AgentChoiceFields.tsx', 'src/components/ScheduleModal.tsx', 'packages/ui/src/dialog-frame.tsx', 'packages/ui/src/select-field.tsx']
+  const files = ['src/components/git-ai-commit-dialog.tsx', 'src/components/agent-composer-choice.tsx', 'src/components/agent-header-select.tsx', 'src/components/agent-work-details.tsx', 'src/components/panel-close-button.tsx', 'src/components/AgentChoiceFields.tsx', 'src/components/ScheduleModal.tsx', 'packages/ui/src/dialog-frame.tsx', 'packages/ui/src/select-field.tsx']
   const content = (await Promise.all(files.map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
@@ -47,6 +47,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider>{location.pathn
         if (delayBindings) await new Promise<void>(resolve => { pending.release = resolve })
         return route.fulfill({ json: { bindings: { gitCommit: codex, schedule: codex } } })
       }
+      if (p === '/api/agent-runtimes') return route.fulfill({ json: { runtimes: [{ id: 'codex', installed: true }, { id: 'claude', installed: true }] } })
       if (p.endsWith('/models')) return route.fulfill({ json: { models: [] } })
       if (p === '/api/projects') return route.fulfill({ json: [] })
       if (p === '/api/workspace') return route.fulfill({ json: { path: '/workspace', projects: [] } })
@@ -64,12 +65,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider>{location.pathn
     const commitAgent = page.getByRole('combobox', { name: 'AI 커밋 에이전트', exact: true })
     const choose = async (name: string) => { await commitAgent.click(); await page.getByRole('option', { name, exact: true }).click() }
     await commitAgent.filter({ hasText: 'Codex' }).waitFor()
-    await page.getByRole('button', { name: '변경사항 분석' }).click()
+    await page.getByRole('button', { name: '커밋 실행' }).click()
     assert.deepEqual(started, ['codex'])
     await page.reload()
     await commitAgent.filter({ hasText: 'Codex' }).waitFor()
     await choose('Claude Agent')
-    await page.getByRole('button', { name: '변경사항 분석' }).click()
+    await page.getByRole('button', { name: '커밋 실행' }).click()
     assert.deepEqual(started, ['codex', 'claude'])
     delayBindings = true
     pending.release = undefined
@@ -79,7 +80,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider>{location.pathn
     releasePending(pending)
     await bindingResponse
     await commitAgent.filter({ hasText: 'Claude Agent' }).waitFor()
-    await page.getByRole('button', { name: '변경사항 분석' }).click()
+    await page.getByRole('button', { name: '커밋 실행' }).click()
     assert.deepEqual(started, ['codex', 'claude', 'claude'], 'late defaults do not replace an explicit choice')
     delayBindings = false
     existingCommit = true

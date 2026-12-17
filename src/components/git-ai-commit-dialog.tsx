@@ -1,12 +1,47 @@
-import { useWorkspaceApi } from '../api/workspace-api-context'
-import { uiText, getUiLocale } from '@mew/ui/i18n-core'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowUp, CheckCircle, Page, WarningCircle } from 'iconoir-react'
+import { DialogFrame, HoverTipLayer } from '@mew/ui'
 import { useUiLocale } from '@mew/ui/i18n'
-import { useEffect, useRef, useState } from 'react'
-import { DialogFrame } from '@mew/ui'
-import { AgentChoiceFields } from './AgentChoiceFields'
+import { getUiLocale, uiText } from '@mew/ui/i18n-core'
+import { useWorkspaceApi } from '../api/workspace-api-context'
 import type { AgentChoice } from '../../shared/agent-choice'
 import { gitAiCommitActive, type GitAiCommitJob } from '../../shared/git-ai-commit'
+import { useAgentChoiceCatalog } from '../hooks/use-agent-choice-catalog'
+import { foldEvents, type AgentEvent } from '../utils/agentFold'
+import { splitTurnChildren } from '../utils/agent-turn-parts'
+import { renderMarkdown } from '../utils/agentMarkdown'
+import { refreshAgentRuntimes } from '../utils/agentPickerCache'
+import { preferredRuntime } from '../utils/agent-runtime-options'
 import { uuid } from '../utils/uuid'
+import { AgentComposerChoiceBar } from './agent-composer-choice'
+import { AgentWorkDetails } from './agent-work-details'
+import { runtimeOf } from './agentRuntimes'
+import { PanelCloseButton } from './panel-close-button'
+
+function formatElapsed(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  const minutes = Math.floor(total / 60)
+  const seconds = total % 60
+  return minutes > 0 ? uiText('{m}분 {s}초', { m: minutes, s: seconds }) : uiText('{s}초', { s: seconds })
+}
+
+function splitPath(file: string): { name: string; dir: string } {
+  const index = file.lastIndexOf('/')
+  return index < 0 ? { name: file, dir: '' } : { name: file.slice(index + 1), dir: file.slice(0, index + 1) }
+}
+
+function statusMeta(job: GitAiCommitJob, active: boolean, stopping: boolean): { text: string; dot: string } {
+  if (active) {
+    if (stopping) return { text: uiText('중단 중…'), dot: 'bg-warning' }
+    if (job.phase === '모델 설정') return { text: uiText('모델 설정 중…'), dot: 'bg-accent animate-pulse motion-reduce:animate-none' }
+    if (job.phase === '커밋 실행') return { text: uiText('커밋 실행 중…'), dot: 'bg-accent animate-pulse motion-reduce:animate-none' }
+    return { text: uiText('에이전트 준비 중…'), dot: 'bg-accent animate-pulse motion-reduce:animate-none' }
+  }
+  if (job.state === 'completed') return { text: uiText('자동 커밋 완료'), dot: 'bg-success' }
+  if (job.state === 'cancelled') return { text: uiText('작업 중단됨'), dot: 'bg-ink-muted' }
+  if (job.state === 'review') return { text: uiText('이전 버전의 검토 작업'), dot: 'bg-ink-muted' }
+  return { text: uiText('자동 커밋 실패'), dot: 'bg-danger' }
+}
 
 export function GitAiCommitDialog({ project, files, onFinished, onClose }: {
   project: string
@@ -14,8 +49,8 @@ export function GitAiCommitDialog({ project, files, onFinished, onClose }: {
   onFinished: () => void
   onClose: () => void
 }) {
-  const { fetchWorkspace, fetchGitAiCommit, startGitAiCommit, stopGitAiCommit, approveGitAiCommit, fetchAgentTaskBindings } = useWorkspaceApi()
-  useUiLocale()
+  const { fetchWorkspace, fetchGitAiCommit, startGitAiCommit, stopGitAiCommit, fetchAgentTaskBindings, resourceUrl } = useWorkspaceApi()
+  const locale = useUiLocale()
   const [workspace, setWorkspace] = useState<string | null>(null)
   const [job, setJob] = useState<GitAiCommitJob | null>(null)
   const [selected, setSelected] = useState<AgentChoice | null>(null)
@@ -24,31 +59,48 @@ export function GitAiCommitDialog({ project, files, onFinished, onClose }: {
   const [stopping, setStopping] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
-  const [selection, setSelection] = useState<{ jobId: string; groups: number[] }>({ jobId: '', groups: [] })
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const [now, setNow] = useState(Date.now)
   const alive = useRef(true)
   const selectionTouched = useRef(false)
   const retryId = useRef<string | null>(null)
   const notified = useRef('')
   const onFinishedRef = useRef(onFinished)
   onFinishedRef.current = onFinished
+
   const active = gitAiCommitActive(job)
-  const groups = selection.jobId === job?.id ? selection.groups : []
+  const catalog = useAgentChoiceCatalog(selected)
+
   useEffect(() => {
     if (!job || active || job.state === 'review' || notified.current === job.id) return
     notified.current = job.id
     onFinishedRef.current()
   }, [job, active])
+
   useEffect(() => {
     alive.current = true
     return () => { alive.current = false }
   }, [])
+
   useEffect(() => {
     let disposed = false
-    void fetchAgentTaskBindings().then(({ bindings }) => {
-      if (!disposed && bindings.gitCommit && !selectionTouched.current) setSelected(bindings.gitCommit)
-    }).catch(() => {})
+    void Promise.all([
+      fetchAgentTaskBindings().catch(() => null),
+      refreshAgentRuntimes().catch(() => null),
+    ]).then(([bindingsResult, statuses]) => {
+      if (disposed || selectionTouched.current) return
+      if (bindingsResult?.bindings?.gitCommit) {
+        setSelected(bindingsResult.bindings.gitCommit)
+        return
+      }
+      if (Array.isArray(statuses)) {
+        const fallback = preferredRuntime(statuses)
+        if (fallback) setSelected({ runtime: fallback, modelId: '' })
+      }
+    })
     return () => { disposed = true }
   }, [fetchAgentTaskBindings])
+
   useEffect(() => {
     let disposed = false
     setLoading(true)
@@ -56,11 +108,16 @@ export function GitAiCommitDialog({ project, files, onFinished, onClose }: {
     void fetchWorkspace().then(async info => {
       const result = await fetchGitAiCommit(project, info.path)
       if (disposed) return
-      setWorkspace(info.path); setJob(result.job)
-    }).catch(err => { if (!disposed) setError(err instanceof Error ? err.message : String(err)) })
-      .finally(() => { if (!disposed) setLoading(false) })
+      setWorkspace(info.path)
+      setJob(result.job)
+    }).catch(err => {
+      if (!disposed) setError(err instanceof Error ? err.message : String(err))
+    }).finally(() => {
+      if (!disposed) setLoading(false)
+    })
     return () => { disposed = true }
   }, [project, reload, fetchWorkspace, fetchGitAiCommit])
+
   useEffect(() => {
     if (!active || !workspace) return
     let disposed = false
@@ -69,82 +126,304 @@ export function GitAiCommitDialog({ project, files, onFinished, onClose }: {
       try {
         const result = await fetchGitAiCommit(project, workspace)
         if (!disposed) { setJob(result.job); setError(null) }
-      } catch (err) { if (!disposed) setError(err instanceof Error ? err.message : String(err)) }
-      if (!disposed) timer = setTimeout(poll, 1000)
+      } catch (err) {
+        if (!disposed) setError(err instanceof Error ? err.message : String(err))
+      }
+      if (!disposed) timer = setTimeout(poll, 350)
     }
-    timer = setTimeout(poll, 500)
+    timer = setTimeout(poll, 250)
     return () => { disposed = true; clearTimeout(timer) }
   }, [active, project, workspace, fetchGitAiCommit])
-  const choose = (next: AgentChoice | null) => { selectionTouched.current = true; setSelected(next); retryId.current = null }
-  const generate = async () => {
-    if (!workspace || !selected || busy || active) return
-    setBusy(true); setStopping(false); setError(null)
+
+  useEffect(() => {
+    if (!active) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [active])
+
+  const choose = (next: AgentChoice) => {
+    selectionTouched.current = true
+    setSelected(next)
+    retryId.current = null
+  }
+
+  const startCommit = async () => {
+    if (!workspace || !selected || busy || active || !files.length) return
+    setBusy(true)
+    setStopping(false)
+    setError(null)
+    setDetailsOpen(false)
     retryId.current ??= uuid()
     try {
       const result = await startGitAiCommit(project, workspace, retryId.current, selected, files)
-      if (alive.current) { setJob(result.job); retryId.current = null }
-    } catch (err) { if (alive.current) setError(err instanceof Error ? err.message : String(err)) }
-    finally { if (alive.current) setBusy(false) }
+      if (alive.current) {
+        setJob(result.job)
+        setNow(Date.now())
+        retryId.current = null
+      }
+    } catch (err) {
+      if (alive.current) setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      if (alive.current) setBusy(false)
+    }
   }
-  const stop = async () => {
+
+  const stopCommit = async () => {
     if (!workspace || !job || stopping) return
     setStopping(true)
-    try { await stopGitAiCommit(project, workspace, job.id) }
-    catch (err) { if (alive.current) { setError(err instanceof Error ? err.message : String(err)); setStopping(false) } }
-  }
-  const approve = async () => {
-    if (!workspace || !job || !groups.length || busy) return
-    setBusy(true); setError(null)
     try {
-      const result = await approveGitAiCommit(project, workspace, job.id, groups)
-      if (alive.current) setJob(result.job)
-    } catch (err) { if (alive.current) setError(err instanceof Error ? err.message : String(err)) }
-    finally { if (alive.current) setBusy(false) }
+      await stopGitAiCommit(project, workspace, job.id)
+    } catch (err) {
+      if (alive.current) {
+        setError(err instanceof Error ? err.message : String(err))
+        setStopping(false)
+      }
+    }
   }
-  return (
-    <DialogFrame labelledBy="git-ai-title" onClose={onClose} className="flex max-h-[90dvh] max-w-lg flex-col text-ink">
-        <div className="flex items-center justify-between border-b border-edge px-4 py-3">
-          <h2 id="git-ai-title" className="text-sm font-semibold">{uiText("AI 자동 커밋")}</h2>
-          <button type="button" onClick={onClose} className="rounded px-3 py-2 text-xs text-ink-secondary hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-link">{uiText("닫기")}</button>
-        </div>
-        <div className="min-h-0 space-y-4 overflow-y-auto p-4">
-          <p className="text-xs leading-relaxed text-ink-secondary">{uiText("선택한 파일 {count}개를 작업 단위로 분석합니다. 내용을 확인하고 커밋할 작업을 선택하세요.", { count: job?.files?.length ?? files.length })}</p>
-          <p className="text-xs text-ink-secondary">{uiText("지침 파일은 Skills 관리 → Mew → commit에서 편집할 수 있습니다.")}</p>
-          {loading ? <p role="status" className="text-sm text-ink-secondary">{uiText("커밋 작업을 확인하는 중…")}</p> : <>
-            {error && <div role="alert" className="space-y-2 text-xs text-danger"><p className="whitespace-pre-wrap break-words">{error}</p>{!workspace && <button type="button" onClick={() => setReload(value => value + 1)} className="rounded border border-edge-strong px-3 py-2 text-ink">{uiText("다시 시도")}</button>}</div>}
-            {job && <section className="space-y-2" aria-label={uiText("커밋 작업")}>
-              <div role="status" className="text-sm font-medium">{job.agentName} · {active ? stopping ? uiText("중단 중…") : job.state === 'committing' ? uiText("커밋 중…") : uiText("변경사항 분석 중…") : job.state === 'review' ? uiText("분석 완료 · 커밋할 작업 선택") : job.state === 'completed' ? uiText("자동 커밋 완료") : job.state === 'cancelled' ? uiText("작업 중단됨") : uiText("자동 커밋 실패")}</div>
-              <p className="text-xs text-ink-secondary">{uiText("{time} 기준 변경사항", { time: new Date(job.startedAt).toLocaleString(getUiLocale()) })}</p>
 
-              {job.error && <p role="alert" className="whitespace-pre-wrap break-words text-xs text-danger">{job.error}</p>}
-              {job.state === 'review' && job.plan && <>
-                {job.plan.commits.map((group, index) => <div key={index} className="space-y-1 border-b border-edge py-2">
-                  <label className="flex cursor-pointer items-start gap-2 text-sm font-medium"><input type="checkbox" checked={groups.includes(index)} onChange={event => setSelection({ jobId: job.id, groups: event.target.checked ? [...groups, index] : groups.filter(value => value !== index) })} aria-label={`${uiText("작업 선택")} · ${group.title}`} /><span className="break-words">{group.title}</span></label>
-                  {(group.summary || group.description) && <p className="select-text whitespace-pre-wrap break-words text-xs text-ink-secondary">{group.summary || group.description}</p>}
-                  <details className="text-xs text-ink-secondary"><summary className="cursor-pointer py-1">{uiText("포함 파일")} · {group.files.length}</summary>{group.files.map(file => <p key={file} className="select-text break-all">{file}</p>)}</details>
-                </div>)}
-                {!!job.plan.skipped.length && <div className="space-y-1 text-xs text-ink-secondary"><p className="font-medium">{uiText("커밋하지 않는 파일")}</p>{job.plan.skipped.map(item => <p key={item.file} className="select-text break-words">{item.file}: {item.reason}</p>)}</div>}
-                <p className="text-xs text-ink-secondary">{uiText("검토 결과는 다시 열어 확인할 수 있습니다.")}</p>
-              </>}
-              {job.result?.commits?.map(commit => <div key={commit.hash} className="space-y-1 border-b border-edge py-2">
-                <p className="select-text break-words text-sm font-medium">{commit.title}</p>
-                <p className="select-text text-xs text-ink-secondary">{commit.hash.slice(0, 8)} · {commit.files.length}{uiText("개 파일")}</p>
-                {commit.description && <p className="select-text whitespace-pre-wrap break-words text-xs text-ink-secondary">{commit.description}</p>}
-                <details className="text-xs text-ink-secondary"><summary className="cursor-pointer py-1">{uiText("포함 파일")}</summary>{commit.files.map(file => <p key={file} className="select-text break-all">{file}</p>)}</details>
-              </div>)}
-              {job.result?.skipped?.map(item => <p key={item.file} className="select-text break-words text-xs text-ink-secondary">{uiText("남김 ·")} {item.file}: {item.reason}</p>)}
-              {job.result && job.state !== 'completed' && !!job.result.commits.length && <p className="text-xs text-ink-secondary">{uiText("이미 만든 커밋은 유지됩니다. 남은 변경을 확인한 뒤 다시 실행하세요.")}</p>}
-              {job.output && <details className="text-xs text-ink-secondary"><summary className="cursor-pointer py-2">{uiText("진행 로그")}</summary><pre className="max-h-48 select-text overflow-auto whitespace-pre-wrap break-words rounded bg-surface p-3 font-mono text-xs">{job.output}</pre></details>}
-              {active && <p className="text-xs text-ink-secondary">{uiText("창을 닫아도 커밋 작업은 계속됩니다. AI 자동 커밋을 다시 열면 확인할 수 있습니다.")}</p>}
-            </section>}
-            {!active && !busy && job?.state !== 'review' && <AgentChoiceFields label={uiText("AI 커밋")} value={selected} onChange={choose} />}
-          </>}
+  const jobEvents = job?.events
+  const turnView = useMemo(() => {
+    if (!jobEvents?.length) return null
+    const items = foldEvents(jobEvents as AgentEvent[], locale)
+    const turn = items.find(item => item.kind === 'turn')
+    if (!turn || turn.kind !== 'turn') return null
+    const { details, answers } = splitTurnChildren(turn.children)
+    const answerText = answers.map(child => child.text).join('\n\n').trim()
+    return {
+      details,
+      plan: turn.plan,
+      hasWork: details.length > 0 || (turn.plan?.length ?? 0) > 0,
+      answerText,
+    }
+  }, [jobEvents, locale])
+
+  const answerText = turnView?.answerText
+  const answerHtml = useMemo(() => {
+    if (!answerText) return null
+    return { __html: renderMarkdown(answerText, locale, 'hidden', { workspacePath: workspace, resourceUrl }) }
+  }, [answerText, locale, workspace, resourceUrl])
+
+  const fileCount = active ? (job?.files?.length ?? files.length) : files.length
+  const status = job ? statusMeta(job, active, stopping) : null
+  const jobRuntime = job?.runtime ? runtimeOf(job.runtime) : null
+  const elapsedMs = job ? Math.max(0, (active ? now : (job.finishedAt ?? now)) - job.startedAt) : null
+  const canStart = !loading && !busy && !!workspace && !!selected && files.length > 0
+  const hasLegacyOutput = !!job && !job.events?.length && !!job.output.trim()
+
+  return (
+    <DialogFrame labelledBy="git-ai-title" onClose={onClose} className="flex max-h-[85dvh] max-w-lg flex-col text-ink">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-edge px-3 py-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <h2 id="git-ai-title" className="truncate text-sm font-semibold">{uiText('AI 자동 커밋')}</h2>
+          <span className="shrink-0 rounded-full bg-surface-raised px-2 py-0.5 text-[11px] font-medium tabular-nums text-ink-secondary">
+            {fileCount}{uiText('개 파일')}
+          </span>
         </div>
-        <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-edge p-3">
-          {active ? <button type="button" disabled={stopping} onClick={() => void stop()} className="rounded border border-edge-strong px-4 py-2 text-xs hover:bg-surface-hover disabled:opacity-40">{uiText("작업 중단")}</button> : <>
-            {job?.state === 'review' ? <><button type="button" disabled={busy} onClick={() => { setJob(null); setSelection({ jobId: '', groups: [] }) }} className="rounded border border-edge-strong px-4 py-2 text-xs hover:bg-surface-hover disabled:opacity-40">{uiText("다시 분석")}</button><button type="button" disabled={busy || !groups.length} onClick={() => void approve()} className="rounded border border-edge-strong px-4 py-2 text-xs hover:bg-surface-hover disabled:opacity-40">{busy ? uiText("처리 중…") : uiText("선택한 작업 커밋")}</button></> : <button type="button" disabled={loading || busy || !workspace || !selected || !files.length} onClick={() => void generate()} className="rounded border border-edge-strong px-4 py-2 text-xs hover:bg-surface-hover disabled:opacity-40">{busy ? uiText("처리 중…") : uiText("변경사항 분석")}</button>}
-          </>}
+        <PanelCloseButton aria-label={uiText('닫기')} onClick={onClose} />
+      </div>
+
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+        {loading ? (
+          <div role="status" className="flex items-center gap-2 py-6 text-xs text-ink-secondary">
+            <span aria-hidden="true" className="agent-work-spinner" />
+            <span>{uiText('커밋 작업을 확인하는 중…')}</span>
+          </div>
+        ) : (
+          <>
+            {error && (
+              <div role="alert" className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-xs text-danger">
+                <WarningCircle width={14} height={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <p className="whitespace-pre-wrap break-words">{error}</p>
+                  {!workspace && (
+                    <button type="button" onClick={() => setReload(value => value + 1)}
+                      className="rounded border border-edge-strong bg-surface px-2.5 py-1 text-xs text-ink hover:bg-surface-hover">
+                      {uiText('다시 시도')}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {job ? (
+              <section className="space-y-2.5" aria-label={uiText('커밋 작업')}>
+                <div className="rounded-lg border border-edge bg-surface">
+                  <div className="flex items-center gap-2 border-b border-edge px-2.5 py-2">
+                    <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${status!.dot}`} />
+                    {jobRuntime && (
+                      <span aria-hidden="true" className="flex shrink-0 items-center text-ink-secondary">
+                        <jobRuntime.Glyph />
+                      </span>
+                    )}
+                    <div role="status" className="min-w-0 flex-1 truncate text-xs font-medium text-ink">
+                      {job.agentName} · {status!.text}
+                    </div>
+                    {elapsedMs != null && (
+                      <span className="shrink-0 text-[11px] tabular-nums text-ink-muted">
+                        {formatElapsed(elapsedMs)}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="space-y-2.5 p-2.5">
+                    {turnView?.hasWork ? (
+                      <AgentWorkDetails
+                        details={turnView.details}
+                        plan={turnView.plan}
+                        deferred={false}
+                        detailsOpen={detailsOpen}
+                        running={active}
+                        project={project}
+                        workspacePath={workspace}
+                        onToggle={() => setDetailsOpen(open => !open)}
+                        onRetry={() => {}}
+                      />
+                    ) : active ? (
+                      <div className="flex items-center gap-2 rounded-md bg-surface-deep/60 px-2.5 py-2 text-xs text-ink-secondary">
+                        <span aria-hidden="true" className="agent-work-spinner" />
+                        <span>{uiText('/commit 스킬로 변경사항을 확인하고 있습니다…')}</span>
+                      </div>
+                    ) : null}
+
+                    {answerHtml && (
+                      <div
+                        data-git-ai-answer
+                        className="select-text mew-agent-markdown prose prose-sm max-w-none break-words [overflow-wrap:anywhere] text-xs leading-relaxed text-ink dark:prose-invert prose-p:my-1.5 prose-ul:my-1.5 prose-li:my-0.5 prose-pre:whitespace-pre-wrap prose-pre:break-words prose-pre:bg-surface-deep prose-code:text-ink-secondary"
+                        dangerouslySetInnerHTML={answerHtml}
+                      />
+                    )}
+
+                    {job.error && (
+                      <p role="alert" className="whitespace-pre-wrap break-words rounded-md border border-danger/30 bg-danger/5 px-2.5 py-2 text-xs text-danger">
+                        {job.error}
+                      </p>
+                    )}
+
+                    {job.state === 'review' && (
+                      <p className="text-xs text-ink-secondary">
+                        {uiText('이전 버전에서 생성된 검토 대기 작업입니다. 아래에서 새로 실행하세요.')}
+                      </p>
+                    )}
+
+                    {hasLegacyOutput && (
+                      <details className="text-xs text-ink-secondary">
+                        <summary className="cursor-pointer py-1 hover:text-ink">{uiText('진행 로그')}</summary>
+                        <pre className="mt-1 max-h-48 select-text overflow-auto whitespace-pre-wrap break-words rounded bg-surface-deep p-2.5 font-mono text-[11px]">{job.output}</pre>
+                      </details>
+                    )}
+                  </div>
+                </div>
+
+                {!!job.result?.commits?.length && (
+                  <div className="overflow-hidden rounded-lg border border-edge bg-surface">
+                    <div className="flex items-center gap-1.5 border-b border-edge bg-surface-deep/50 px-2.5 py-1.5 text-[11px] font-medium text-ink-secondary">
+                      <CheckCircle width={13} height={13} className="text-success" aria-hidden="true" />
+                      <span>{uiText('생성된 커밋')} · {job.result.commits.length}</span>
+                    </div>
+                    <div className="divide-y divide-edge">
+                      {job.result.commits.map(commit => (
+                        <div key={commit.hash} className="space-y-1 px-2.5 py-2">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <p className="select-text min-w-0 flex-1 break-words text-xs font-medium text-ink">{commit.title}</p>
+                            <span className="select-text shrink-0 rounded bg-surface-raised px-1.5 py-0.5 font-mono text-[10.5px] text-ink-muted">
+                              {commit.hash.slice(0, 7)}
+                            </span>
+                          </div>
+                          {commit.description && (
+                            <p className="select-text whitespace-pre-wrap break-words text-[11px] text-ink-secondary">{commit.description}</p>
+                          )}
+                          <details className="text-[11px] text-ink-muted">
+                            <summary className="cursor-pointer hover:text-ink-secondary">{commit.files.length}{uiText('개 파일')}</summary>
+                            <div className="mt-1 space-y-0.5 pl-2 font-mono">
+                              {commit.files.map(file => <p key={file} className="select-text break-all text-ink-secondary">{file}</p>)}
+                            </div>
+                          </details>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {!!job.result?.skipped?.length && (
+                  <div className="space-y-1 rounded-lg border border-edge bg-surface-deep/40 px-2.5 py-2 text-xs text-ink-secondary">
+                    {job.result.skipped.map(item => (
+                      <p key={item.file} className="select-text break-words">{uiText('남김 ·')} {item.file}: {item.reason}</p>
+                    ))}
+                  </div>
+                )}
+
+                <p className="text-[11px] text-ink-muted">
+                  {uiText('{time} 시작', { time: new Date(job.startedAt).toLocaleString(getUiLocale()) })}
+                </p>
+              </section>
+            ) : (
+              <div className="space-y-2">
+                {files.length > 0 ? (
+                  <ul aria-label={uiText('선택한 파일')} className="max-h-56 divide-y divide-edge/60 overflow-y-auto rounded-lg border border-edge bg-surface-deep/40">
+                    {files.map(file => {
+                      const { name, dir } = splitPath(file)
+                      return (
+                        <li key={file} className="flex items-center gap-2 px-2.5 py-1.5 text-xs">
+                          <Page width={13} height={13} className="shrink-0 text-ink-muted" aria-hidden="true" />
+                          <span className="truncate font-medium text-ink">{name}</span>
+                          {dir && <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-ink-muted">{dir}</span>}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                ) : (
+                  <p className="rounded-lg border border-dashed border-edge px-3 py-6 text-center text-xs text-ink-muted">
+                    {uiText('커밋할 파일을 선택하세요.')}
+                  </p>
+                )}
+                <p className="text-xs text-ink-secondary">
+                  {uiText('선택한 파일에 /commit 스킬을 바로 실행해 작업 단위로 커밋합니다.')}
+                </p>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {!active && catalog.catalog?.failed && (
+        <div role="alert" className="flex items-center justify-between gap-2 border-t border-edge bg-danger/5 px-3 py-1.5 text-xs text-danger">
+          <span>{uiText('모델 목록을 불러오지 못했습니다')}</span>
+          <button type="button" disabled={busy} onClick={catalog.retry}
+            className="shrink-0 rounded px-2 py-0.5 text-accent hover:bg-surface-raised disabled:opacity-40">
+            {uiText('다시 시도')}
+          </button>
         </div>
+      )}
+
+      <div className="shrink-0 border-t border-edge bg-surface-deep/60 px-2.5 py-2">
+        {active ? (
+          <div className="flex items-center justify-between gap-2">
+            <span className="min-w-0 truncate text-[11px] text-ink-muted">
+              {uiText('창을 닫아도 커밋 작업은 계속됩니다.')}
+            </span>
+            <button type="button" disabled={stopping} onClick={() => void stopCommit()}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-danger/40 px-3 text-xs font-medium text-danger hover:bg-danger/10 focus-visible:outline-2 focus-visible:outline-danger disabled:opacity-40">
+              <span aria-hidden="true" className="size-2 rounded-[1px] bg-current" />
+              <span>{stopping ? uiText('중단 중…') : uiText('작업 중단')}</span>
+            </button>
+          </div>
+        ) : (
+          <HoverTipLayer className="flex items-center gap-2">
+            <AgentComposerChoiceBar
+              label={uiText('AI 커밋')}
+              value={selected}
+              catalog={catalog}
+              disabled={loading || busy}
+              onChange={choose}
+            />
+            <button type="button" disabled={!canStart} onClick={() => void startCommit()}
+              className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-accent px-3 text-xs font-medium text-ink-on-accent hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-40">
+              <ArrowUp width={14} height={14} strokeWidth={2} aria-hidden="true" />
+              <span>{busy ? uiText('실행 중…') : uiText('커밋 실행')}</span>
+            </button>
+          </HoverTipLayer>
+        )}
+      </div>
     </DialogFrame>
   )
 }

@@ -35,7 +35,8 @@ export function DialogFrame({ children, labelledBy, describedBy, onClose, classN
     }
     focusFirst()
     const containFocus = (event: FocusEvent) => {
-      if (frames.at(-1) === element && !element.contains(event.target as Node)) focusFirst()
+      const target = event.target as HTMLElement | null
+      if (frames.at(-1) === element && !element.contains(target) && !target?.closest('[data-dialog-portal]')) focusFirst()
     }
     document.addEventListener('focusin', containFocus)
     return () => {

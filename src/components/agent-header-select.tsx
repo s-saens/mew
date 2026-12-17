@@ -16,6 +16,7 @@ export function HeaderSelect({
   onReturnToInput,
   onSubmit,
   title,
+  ariaLabel,
   trigger,
   searchable,
   disabled,
@@ -28,6 +29,7 @@ export function HeaderSelect({
   onReturnToInput?: () => void
   onSubmit?: () => void
   title: string
+  ariaLabel?: string
   /** 버튼에 이름 대신 그릴 것(런타임 아이콘) */
   trigger?: ReactNode
   /** 목록이 길 때(모델) — 열리면 검색 입력이 먼저 뜬다 */
@@ -75,12 +77,16 @@ export function HeaderSelect({
       menu.style.minWidth = `${limits.minWidth}px`
       menu.style.maxWidth = `${limits.maxWidth}px`
       const width = menu.getBoundingClientRect().width
-      const anchor = Math.max(top, Math.min(bounds.top - gap, bottom))
+      const anchorTop = Math.max(top, Math.min(bounds.top - gap, bottom))
+      const anchorBottom = Math.max(top, Math.min(bounds.bottom + gap, bottom))
+      const above = Math.max(0, anchorTop - top)
+      const below = Math.max(0, bottom - anchorBottom)
+      const openBelow = above < 140 && below > above
       const next = layout.toStyle({
         left: Math.max(left, Math.min(bounds.left, right - width)),
         minWidth: Math.min(bounds.width, maxWidth), maxWidth,
-        maxHeight: Math.max(0, anchor - top),
-        bottom: window.innerHeight - anchor,
+        maxHeight: openBelow ? below : above,
+        ...(openBelow ? { top: anchorBottom } : { bottom: window.innerHeight - anchorTop }),
       })
       setMenuPosition(previous => previous && Object.keys(next).every(key => previous[key as keyof CSSProperties] === next[key as keyof CSSProperties]) ? previous : next)
     }
@@ -160,10 +166,11 @@ export function HeaderSelect({
         }}
         onKeyDown={onKeyDown}
         role="combobox"
-        aria-label={title}
+        aria-label={ariaLabel ?? title}
         aria-controls={open ? listId : undefined}
         aria-activedescendant={open && shown[activeIndex] ? `${listId}-${activeIndex}` : undefined}
         title={title}
+        data-tip={title}
         aria-haspopup="listbox"
         aria-expanded={open}
         className={`flex h-6 w-full min-w-0 items-center gap-1 rounded px-1.5 text-left text-xs hover:bg-surface-raised hover:text-ink ${
@@ -176,9 +183,10 @@ export function HeaderSelect({
         <div
           ref={menuRef}
           id={listId}
+          data-dialog-portal=""
           onKeyDown={onKeyDown}
           role="listbox"
-          aria-label={title}
+          aria-label={ariaLabel ?? title}
           className="fixed z-[1201] flex flex-col overflow-hidden whitespace-nowrap rounded-lg border border-edge-bright bg-surface-raised py-1 shadow-xl"
           style={{ ...menuPosition, width: 'max-content', visibility: menuPosition ? undefined : 'hidden' }}
         >
