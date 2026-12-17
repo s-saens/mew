@@ -48,8 +48,7 @@ import { HeaderMenu, type HeaderMenuItem } from './components/HeaderMenu'
 import { MobileDock } from './components/mobile-dock'
 import { useDockPreferences } from './hooks/use-dock-preferences'
 import { useMobileKeyboard } from './hooks/use-mobile-keyboard'
-import { adjacentDockPanel, visibleDockPanels, type MobileDockPanel } from './utils/mobile-dock'
-import { handleDockShortcut } from './utils/dock-shortcuts'
+import { adjacentDockPanel, type MobileDockPanel } from './utils/mobile-dock'
 import { OPEN_NOTICE_EVENT, publishMewcatNotice, type MewcatNotice } from './utils/mewcat-notifications'
 import { mewUpdateNoticeVersion } from './utils/mewcat-notification-rules'
 import { SidebarCreateButtons } from './components/sidebar-create-buttons'
@@ -1308,14 +1307,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     const next = adjacentDockPanel(order, panel, direction)
     if (next) selectDockPanel(next, false)
   }
-
-  useEffect(() => {
-    if (!active || projectView !== 'workspace' || mobileKeyboardOpen) return
-    const panels = visibleDockPanels(dockPreferences.order, mobileDockPanels, dockPreferences.hidden)
-    const onKeyDown = (event: KeyboardEvent) => handleDockShortcut(event, panels, panel => selectDockPanel(panel, false))
-    window.addEventListener('keydown', onKeyDown, true)
-    return () => window.removeEventListener('keydown', onKeyDown, true)
-  })
 
   const switchCurrentWindowTabRight = useCallback(() => {
     let surface = activeTabbedSurfaceRef.current

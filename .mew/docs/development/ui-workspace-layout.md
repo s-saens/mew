@@ -203,7 +203,7 @@ Mobile dock selection only changes the foreground through the shared `openWorksp
 
 In compact workspaces, horizontal Dock buttons share the available width without gaps, so the selected background fills its entire slot. Each button retains a 32px minimum width and the Dock scrolls horizontally when the items do not fit.
 
-Unmodified F1–F12 select visible Dock items by their current display order in the active workspace. Selection uses the non-toggle path, skips hidden and unavailable items, consumes unmatched keys and repeats, and leaves dialog and remote input alone. The fullscreen app keyboard lock requests these keys; browser and OS reservations may still prevent delivery. See [keyboard shortcuts](../../../docs/configuration/appearance.md#keyboard-shortcut-settings).
+Function keys are not assigned to Dock selection. F2 remains available to rename focused files and agent or terminal tabs.
 
 Dock swipes select the adjacent panel in the displayed dock order, relative to the mobile foreground panel or desktop focused panel. Left-to-right selects the previous panel (-1), and right-to-left selects the next (+1), triggering once when movement reaches at least 20px and horizontal movement exceeds 1.5 times vertical movement. Hidden and unauthorized items are skipped, and navigation stops at either end. Selected tabs are preserved; this does not switch tabs instead.
 
