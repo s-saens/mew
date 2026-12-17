@@ -154,6 +154,16 @@ export function createDbRouter(): express.Router {
     }
   })
 
+  // 휴지통 비우기 (trashed_at IS NOT NULL 인 DB 일괄 영구 삭제)
+  r.delete('/trash', async (req, res) => {
+    try {
+      const result = await svc.emptyDatabaseTrash(projectOf(req), accessOf(req, true))
+      res.json({ ok: true, ...result })
+    } catch (err) {
+      handleDbError(res, err)
+    }
+  })
+
   // 데이터베이스 삭제 (managed는 물리 테이블까지, external은 참조만 해제)
   r.delete('/:id', async (req, res) => {
     if (!requireUuid(res, req.params.id)) return

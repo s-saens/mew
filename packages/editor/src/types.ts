@@ -79,6 +79,7 @@ export interface DbSummary {
   kind: 'managed' | 'external'
   editable: boolean
   references?: { project: string; path: string; line: number }[]
+  trashedAt?: string | null
 }
 
 /** 실시간 이벤트 — 서버 hub의 DbEvent와 동일 구조 */
@@ -98,6 +99,7 @@ export interface EditorDbApi {
   /** Synchronous warm cache peek for instant stale-while-revalidate mounts. */
   peekView?: (id: string, options?: { allRows?: boolean }) => DbView | null
   remove: (id: string) => Promise<void>
+  emptyTrash?: () => Promise<{ deleted: number }>
   rename: (id: string, title: string) => Promise<void>
   insertRow: (id: string, cells?: Record<string, unknown>) => Promise<DbRow>
   updateCell: (id: string, rowId: string, columnId: string, value: unknown) => Promise<unknown>

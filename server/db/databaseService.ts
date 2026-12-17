@@ -119,7 +119,12 @@ export interface DatabaseSummary {
   kind: 'managed' | 'external'
   editable: boolean
   references?: DatabaseReference[]
+  trashedAt?: string | null
 }
+
+export const DATABASE_TRASH_RETENTION_DAYS = 30
+const DATABASE_TRASH_RETENTION_MS = DATABASE_TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000
+const DATABASE_UNREFERENCED_GRACE_MS = 60_000
 
 const ROW_LIMIT = 1000
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -279,11 +284,23 @@ export async function attachExternal(
 
 export interface DatabaseAccessOptions {
   allowUnboundLegacy?: boolean
+  now?: Date
+  unreferencedGraceMs?: number
 }
 
 export async function listDatabases(project: string, options: DatabaseAccessOptions = {}): Promise<DatabaseSummary[]> {
   await ensureCatalog()
   const allowUnboundLegacy = options.allowUnboundLegacy ?? true
+  const now = options.now ?? new Date()
+  const cutoffIso = new Date(now.getTime() - DATABASE_TRASH_RETENTION_MS).toISOString()
+  const graceMs = options.unreferencedGraceMs ?? DATABASE_UNREFERENCED_GRACE_MS
+  const createdBeforeIso = new Date(now.getTime() - graceMs).toISOString()
+  const { purged, trashed } = await withTransaction(async (tx) => {
+    const purged = await catalog.purgeExpiredTrashedDatabaseRows(tx, project, cutoffIso, allowUnboundLegacy)
+    const trashed = await catalog.trashUnreferencedDatabaseRows(tx, project, now.toISOString(), createdBeforeIso, allowUnboundLegacy)
+    return { purged, trashed }
+  })
+  for (const id of [...purged, ...trashed]) invalidateDatabaseViewCache(id)
   const [rows, references] = await Promise.all([
     catalog.listDatabaseRows(exec, project, allowUnboundLegacy),
     listDatabaseReferences(project, allowUnboundLegacy),
@@ -751,6 +768,14 @@ export async function deleteDatabase(project: string, id: string, options: Datab
   invalidateDatabaseViewCache(id)
 }
 
+export async function emptyDatabaseTrash(project: string, options: DatabaseAccessOptions = {}): Promise<{ deleted: number }> {
+  await ensureCatalog()
+  const allowUnboundLegacy = options.allowUnboundLegacy ?? true
+  const deletedIds = await withTransaction((tx) => catalog.emptyTrashedDatabaseRows(tx, project, allowUnboundLegacy))
+  for (const id of deletedIds) invalidateDatabaseViewCache(id)
+  return { deleted: deletedIds.length }
+}
+
 async function getDatabaseOrThrow(q: Exec, project: string, id: string, allowUnboundLegacy = true): Promise<DatabaseRow> {
   const db = await catalog.getDatabaseRow(q, project, id, allowUnboundLegacy)
   if (!db) throw new DbObjectNotFoundError('데이터베이스를 찾을 수 없습니다')
@@ -973,7 +998,7 @@ function view(db: DatabaseRow, columns: ColumnRow[], rows: RowData[]): DatabaseV
 }
 
 function summary(db: DatabaseRow): DatabaseSummary {
-  return { id: db.id, title: db.title, kind: db.kind, editable: db.kind === 'managed' }
+  return { id: db.id, title: db.title, kind: db.kind, editable: db.kind === 'managed', trashedAt: db.trashed_at ?? null }
 }
 
 function isSelection(type: ColumnType): boolean {

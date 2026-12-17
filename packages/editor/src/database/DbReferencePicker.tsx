@@ -31,7 +31,7 @@ export function DbReferencePicker({
     api
       .list()
       .then((list) => {
-        if (!cancelled) setItems(list)
+        if (!cancelled) setItems(list.filter((item) => !item.trashedAt))
       })
       .catch((e) => {
         if (!cancelled) setError(e instanceof Error ? e.message : uiText("목록을 불러오지 못했습니다"))

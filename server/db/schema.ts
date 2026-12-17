@@ -1,6 +1,6 @@
 // SQLite 카탈로그/데이터 스키마 부트스트랩 + 컬럼 타입 매핑.
 // 모든 DDL은 멱등(IF NOT EXISTS)이며, 프로세스당 1회만 실행하고 closePool() 시 초기화된다.
-import { execRawSqlite, onPoolClose } from './pool.ts'
+import { exec, execRawSqlite, onPoolClose } from './pool.ts'
 import { migrateFromPostgresIfNeeded } from './migrateFromPostgres.ts'
 
 export const COLUMN_TYPES = ['text', 'page', 'number', 'checkbox', 'date', 'select', 'multi_select'] as const
@@ -52,7 +52,8 @@ const SQLITE_SCHEMA_DDL = `
     created_by TEXT,
     owner_path TEXT,
     workspace_root TEXT,
-    file_root TEXT
+    file_root TEXT,
+    trashed_at TEXT
   );
   CREATE INDEX IF NOT EXISTS idx_mew_databases_project ON mew_databases (project);
   CREATE INDEX IF NOT EXISTS idx_mew_databases_ws_project ON mew_databases (workspace_root, project);
@@ -110,5 +111,9 @@ const SQLITE_SCHEMA_DDL = `
 
 async function bootstrap(): Promise<void> {
   execRawSqlite(SQLITE_SCHEMA_DDL)
+  const columns = await exec<{ name: string }>('PRAGMA table_info(mew_databases)')
+  if (!columns.rows.some((column) => column.name === 'trashed_at')) {
+    execRawSqlite('ALTER TABLE mew_databases ADD COLUMN trashed_at TEXT')
+  }
   await migrateFromPostgresIfNeeded()
 }

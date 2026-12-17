@@ -15,10 +15,12 @@ test('database catalog displays persisted project-file-line references and Dock 
     { project: 'docs', path: 'planning.md', line: 29 },
     { project: 'research', path: 'long-directory/'.repeat(12) + 'findings.md', line: 103 },
   ]
+  const trashedAt = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString()
   const summaries = [
     { id: 'tracked', title: 'Tracked database', references },
     { id: 'legacy', title: 'Legacy database' },
     { id: 'empty', title: 'No references', references: [] },
+    { id: 'trashed', title: 'Trashed database', references: [], trashedAt },
   ].map(item => ({ ...item, kind: 'managed', editable: true }))
   const source = `import React from 'react';import {createRoot} from 'react-dom/client';
 import {DatabaseListModal} from '${root}/src/components/DatabaseListModal.tsx';
@@ -26,8 +28,9 @@ import {DockSettingsPanel} from '${root}/src/components/dock-settings-panel.tsx'
 import {I18nProvider} from '${root}/src/i18n.tsx';
 import {applyThemePalette,THEME_PRESETS} from '${root}/src/utils/theme-color.ts';
 applyThemePalette(THEME_PRESETS.find(p=>p.id===new URL(location.href).searchParams.get('theme')).palette);
-const summaries=${JSON.stringify(summaries)};
-const api={list:async()=>summaries,getView:async id=>({...summaries.find(item=>item.id===id),columns:[],rows:[]}),subscribe:()=>()=>{}};
+let summaries=${JSON.stringify(summaries)};
+window.emptyTrashCalls=0;
+const api={list:async()=>summaries,getView:async id=>({...summaries.find(item=>item.id===id),columns:[],rows:[]}),remove:async id=>{summaries=summaries.filter(item=>item.id!==id)},emptyTrash:async()=>{window.emptyTrashCalls++;const removed=summaries.filter(item=>item.trashedAt).length;summaries=summaries.filter(item=>!item.trashedAt);return {deleted:removed}},subscribe:()=>()=>{}};
 function Fixture(){const [open,setOpen]=React.useState(true);return open?<DatabaseListModal api={api} project="docs" onClose={()=>setOpen(false)}/>:<DockSettingsPanel/>}
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
   const candidates = [source], styles: string[] = []
@@ -77,6 +80,15 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     }
     await page.getByRole('button', { name: 'Tracked database', exact: true }).click()
     await region.getByRole('heading', { name: 'Database reference (4)', exact: true }).waitFor()
+    assert.equal(await page.getByRole('button', { name: /Trashed database/ }).count(), 0, 'trashed DBs are excluded from the active tab')
+    await page.getByRole('tab', { name: /Trash/ }).click()
+    await page.getByRole('button', { name: /Trashed database/ }).waitFor()
+    await page.getByRole('button', { name: 'Empty trash', exact: true }).click()
+    await page.getByRole('button', { name: 'Delete permanently', exact: true }).first().click()
+    await page.getByText('Trash is empty', { exact: true }).first().waitFor()
+    assert.equal(await page.evaluate('window.emptyTrashCalls'), 1)
+    await page.getByRole('tab', { name: /Database/ }).click()
+    await page.getByRole('button', { name: 'Tracked database', exact: true }).waitFor()
     await page.getByRole('button', { name: 'Close', exact: true }).click()
     await page.locator('[data-dock-settings]').waitFor()
     for (const retired of ['database', 'chat']) {

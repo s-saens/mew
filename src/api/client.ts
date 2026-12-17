@@ -1992,6 +1992,17 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
       .then(() => { forgetDbView(project, id) })
   }
 
+  function dbEmptyTrash(project: string = currentProject): Promise<{ deleted: number }> {
+    return mewFetch(`${DB_BASE}/trash?${projectQs(project)}`, { method: 'DELETE' })
+      .then(dbJson<{ ok: true; deleted: number }>)
+      .then(({ deleted }) => {
+        for (const key of dbViewCache.keys()) {
+          if (key.startsWith(`${project}\0`)) dbViewCache.delete(key)
+        }
+        return { deleted }
+      })
+  }
+
   function dbRename(id: string, title: string, project: string = currentProject): Promise<void> {
     return mewFetch(`${DB_BASE}/${encodeURIComponent(id)}`, {
       method: 'PATCH',
@@ -2096,7 +2107,7 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
       })
   }
 
-  const ALWAYS_WRAP_DB_METHODS = new Set<keyof EditorDbApi>(['create', 'attachExternal', 'remove', 'changeColumnType'])
+  const ALWAYS_WRAP_DB_METHODS = new Set<keyof EditorDbApi>(['create', 'attachExternal', 'remove', 'emptyTrash', 'changeColumnType'])
 
   function createDbApi(project?: string, ownerPath?: string): EditorDbApi {
     const api: EditorDbApi = {
@@ -2106,6 +2117,7 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
       getView: (id, options) => dbGetView(id, project, options),
       peekView: (id, options) => dbPeekView(id, project, options),
       remove: id => dbRemove(id, project),
+      emptyTrash: () => dbEmptyTrash(project),
       rename: (id, title) => dbRename(id, title, project),
       insertRow: (id, cells) => dbInsertRow(id, project, cells),
       updateCell: (id, rowId, columnId, value) => dbUpdateCell(id, rowId, columnId, value, project),

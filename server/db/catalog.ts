@@ -14,10 +14,12 @@ export interface DatabaseRow extends Record<string, unknown> {
   kind: 'managed' | 'external'
   phys_schema: string
   phys_table: string
+  created_at?: string
   created_by: string | null
   owner_path: string | null
   workspace_root: string | null
   file_root: string | null
+  trashed_at?: string | null
 }
 
 export interface ColumnRow extends Record<string, unknown> {
@@ -108,7 +110,7 @@ export async function insertDatabase(
   const { rows } = await q<DatabaseRow>(
     `INSERT INTO mew_databases (id, project, title, kind, phys_schema, phys_table, created_by, owner_path, workspace_root, file_root)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     RETURNING id, project, title, kind, phys_schema, phys_table, created_by, owner_path, workspace_root, file_root`,
+     RETURNING id, project, title, kind, phys_schema, phys_table, created_at, created_by, owner_path, workspace_root, file_root, trashed_at`,
     [
       id,
       input.project,
@@ -141,7 +143,7 @@ export async function getScopedDatabaseRow(
   if (fileRoots.length === 0) {
     if (!allowUnboundLegacy) return null
     const { rows } = await q<DatabaseRow>(
-      `SELECT id, project, title, kind, phys_schema, phys_table, created_by, owner_path, workspace_root, file_root
+      `SELECT id, project, title, kind, phys_schema, phys_table, created_at, created_by, owner_path, workspace_root, file_root, trashed_at
        FROM mew_databases
        WHERE id = ? AND project = ? AND workspace_root IS NULL AND file_root IS NULL`,
       [id, project],
@@ -150,7 +152,7 @@ export async function getScopedDatabaseRow(
   }
   const placeholders = fileRoots.map(() => '?').join(', ')
   const { rows } = await q<DatabaseRow>(
-    `SELECT id, project, title, kind, phys_schema, phys_table, created_by, owner_path, workspace_root, file_root
+    `SELECT id, project, title, kind, phys_schema, phys_table, created_at, created_by, owner_path, workspace_root, file_root, trashed_at
      FROM mew_databases
      WHERE id = ? AND project = ?
        AND ((workspace_root = ? AND file_root IN (${placeholders}))
@@ -162,7 +164,7 @@ export async function getScopedDatabaseRow(
 
 export async function getDatabaseRow(q: Exec, project: string, id: string, allowUnboundLegacy = true): Promise<DatabaseRow | null> {
   const { rows } = await q<DatabaseRow>(
-    `SELECT id, project, title, kind, phys_schema, phys_table, created_by, owner_path, workspace_root, file_root
+    `SELECT id, project, title, kind, phys_schema, phys_table, created_at, created_by, owner_path, workspace_root, file_root, trashed_at
      FROM mew_databases
      WHERE id = ? AND project = ?
        AND (workspace_root = ? OR (? = 1 AND workspace_root IS NULL))`,
@@ -173,7 +175,7 @@ export async function getDatabaseRow(q: Exec, project: string, id: string, allow
 
 export async function listDatabaseRows(q: Exec, project: string, allowUnboundLegacy = true): Promise<DatabaseRow[]> {
   const { rows } = await q<DatabaseRow>(
-    `SELECT id, project, title, kind, phys_schema, phys_table, created_by, owner_path, workspace_root, file_root
+    `SELECT id, project, title, kind, phys_schema, phys_table, created_at, created_by, owner_path, workspace_root, file_root, trashed_at
      FROM mew_databases
      WHERE project = ?
        AND (workspace_root = ? OR (? = 1 AND workspace_root IS NULL))
@@ -190,6 +192,63 @@ export async function deleteDatabaseRow(q: Exec, project: string, id: string, al
        AND (workspace_root = ? OR (? = 1 AND workspace_root IS NULL))`,
     [id, project, currentWorkspaceRoot(), allowUnboundLegacy ? 1 : 0],
   )
+}
+
+export async function trashUnreferencedDatabaseRows(
+  q: Exec,
+  project: string,
+  trashedAtIso: string,
+  createdBeforeIso: string,
+  allowUnboundLegacy = true,
+): Promise<string[]> {
+  const { rows } = await q<{ id: string }>(
+    `UPDATE mew_databases
+        SET trashed_at = ?
+      WHERE project = ?
+        AND trashed_at IS NULL
+        AND created_at <= ?
+        AND (workspace_root = ? OR (? = 1 AND workspace_root IS NULL))
+        AND NOT EXISTS (
+          SELECT 1 FROM mew_database_references r WHERE r.database_id = mew_databases.id
+        )
+      RETURNING id`,
+    [trashedAtIso, project, createdBeforeIso, currentWorkspaceRoot(), allowUnboundLegacy ? 1 : 0],
+  )
+  return rows.map((row) => row.id)
+}
+
+export async function purgeExpiredTrashedDatabaseRows(
+  q: Exec,
+  project: string,
+  cutoffIso: string,
+  allowUnboundLegacy = true,
+): Promise<string[]> {
+  const { rows } = await q<{ id: string }>(
+    `DELETE FROM mew_databases
+      WHERE project = ?
+        AND trashed_at IS NOT NULL
+        AND trashed_at <= ?
+        AND (workspace_root = ? OR (? = 1 AND workspace_root IS NULL))
+      RETURNING id`,
+    [project, cutoffIso, currentWorkspaceRoot(), allowUnboundLegacy ? 1 : 0],
+  )
+  return rows.map((row) => row.id)
+}
+
+export async function emptyTrashedDatabaseRows(
+  q: Exec,
+  project: string,
+  allowUnboundLegacy = true,
+): Promise<string[]> {
+  const { rows } = await q<{ id: string }>(
+    `DELETE FROM mew_databases
+      WHERE project = ?
+        AND trashed_at IS NOT NULL
+        AND (workspace_root = ? OR (? = 1 AND workspace_root IS NULL))
+      RETURNING id`,
+    [project, currentWorkspaceRoot(), allowUnboundLegacy ? 1 : 0],
+  )
+  return rows.map((row) => row.id)
 }
 
 export async function updateDatabaseTitle(q: Exec, project: string, id: string, title: string, allowUnboundLegacy = true): Promise<void> {

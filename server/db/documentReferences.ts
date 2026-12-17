@@ -97,6 +97,7 @@ export async function reconcileDatabaseReferences(
     [project, ...paths, root, root, allowFlag],
   )
 
+  const restored = new Set<string>()
   for (const reference of next) {
     if (!available.has(reference.databaseId)) continue
     await q(
@@ -104,17 +105,32 @@ export async function reconcileDatabaseReferences(
        VALUES (?, ?, ?, ?, ?, ?)`,
       [reference.databaseId, project, reference.path, reference.line, reference.occurrence, root],
     )
+    restored.add(reference.databaseId)
   }
 
+  for (const db of databases.rows) {
+    if (!restored.has(db.id) || !db.trashed_at) continue
+    await q(
+      `UPDATE mew_databases
+          SET trashed_at = NULL
+        WHERE project = ? AND id = ?
+          AND (workspace_root = ? OR (? = 1 AND workspace_root IS NULL))`,
+      [project, db.id, root, allowFlag],
+    )
+    notifyDatabaseCacheInvalidate(db.id)
+  }
+
+  const trashedAtIso = new Date().toISOString()
   for (const db of databases.rows) {
     if (!removedCandidates.has(db.id)) continue
     const remaining = await q('SELECT 1 AS found FROM mew_database_references WHERE database_id = ? LIMIT 1', [db.id])
     if (remaining.rows.length) continue
     await q(
-      `DELETE FROM mew_databases
+      `UPDATE mew_databases
+          SET trashed_at = COALESCE(trashed_at, ?)
         WHERE project = ? AND id = ?
           AND (workspace_root = ? OR (? = 1 AND workspace_root IS NULL))`,
-      [project, db.id, root, allowFlag],
+      [trashedAtIso, project, db.id, root, allowFlag],
     )
     notifyDatabaseCacheInvalidate(db.id)
   }
