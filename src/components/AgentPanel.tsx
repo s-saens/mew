@@ -607,17 +607,24 @@ function turnState(item: Extract<Item, { kind: 'turn' }>, busy: boolean | null):
   return 'done'
 }
 
-/** Overview lines for one agent tab: question start, answer end, and the answer bubble's state dot. */
-function AgentTabOverviewDetail({ items, info }: { items: Item[]; info?: TabInfo }) {
+/** Overview summary for one agent tab: question start, answer end, and answer bubble state. */
+function agentTabOverviewSummary(items: Item[], info?: TabInfo) {
   const { question, answer, turn } = lastExchange(items)
   const state: BubbleState | null = info?.awaitingApproval ? 'awaitingApproval' : info?.busy ? 'running' : turn ? turnState(turn, false) : null
   const tail = trailingWords(answer)
+  return { question: question ? leadingWords(question) : '', tail, state }
+}
+
+/** Overview lines for one agent tab: question start, answer end (or state label), and status dot. */
+function AgentTabOverviewDetail({ question, tail, state }: { question: string; tail: string; state: BubbleState | null }) {
   return <>
-    {question && <div data-tab-overview-question className="truncate leading-5 text-ink-secondary">{leadingWords(question)}</div>}
-    {(tail || state) && <div data-tab-overview-answer className="flex min-w-0 items-center gap-1.5 leading-5 text-ink-muted">
+    {question && <div data-tab-overview-question className="truncate leading-[18px] text-ink-secondary">{question}</div>}
+    {(tail || state) && <div data-tab-overview-answer className="flex min-h-[18px] min-w-0 items-center gap-1.5 leading-[18px] text-ink-muted">
       {state && <span data-tab-overview-state={state} className={`size-1.5 shrink-0 rounded-full ${state === 'running' ? 'animate-pulse ' : ''}${BUBBLE_DOT[state]}`} title={BUBBLE_LABEL[state]} aria-label={BUBBLE_LABEL[state]} />}
-      {/* RTL clipping keeps the answer's end visible when even the shortened tail overflows. */}
-      <span dir="rtl" className="min-w-0 flex-1 overflow-hidden whitespace-nowrap text-left"><span dir="ltr">{tail}</span></span>
+      {tail
+        /* RTL clipping keeps the answer's end visible when even the shortened tail overflows. */
+        ? <span dir="rtl" className="min-w-0 flex-1 overflow-hidden whitespace-nowrap text-left"><span dir="ltr">{tail}</span></span>
+        : state && <span className="truncate">{BUBBLE_LABEL[state]}</span>}
     </div>}
   </>
 }
@@ -1617,7 +1624,9 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     const sessionId = sessionIdOf(tab, tab.runtime, tab.cwd)
     const preview = sessionId ? savedPreviews.get({ id, runtime: tab.runtime, cwd: tab.cwd, sessionId }) : null
     const items = tabItemsRef.current.get(id) ?? (preview ? previewItems(preview) : null)
-    return items || infos[id] ? <AgentTabOverviewDetail items={items ?? []} info={infos[id]} /> : null
+    if (!items && !infos[id]) return null
+    const summary = agentTabOverviewSummary(items ?? [], infos[id])
+    return summary.question || summary.tail || summary.state ? <AgentTabOverviewDetail {...summary} /> : null
   }
   useEffect(() => {
     const running = tabs.filter(tab => allowAgent && tabsSynced && tab.runtime && !isTerminalRuntime(tab.runtime) && opened.has(tab.id) && infos[tab.id]?.busy).length

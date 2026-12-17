@@ -69,27 +69,39 @@ export function TabOverview({ items, detail, onSelect, onReorder }: {
       className="pointer-events-auto absolute inset-0 z-30 flex min-h-0 flex-col bg-surface-deep text-ink outline-none">
       <HoverTipLayer className="flex h-9 shrink-0 items-center border-b border-edge">
         <button type="button" aria-label={label} data-tip={label} aria-expanded onClick={close} style={{ marginLeft: inset }}
-          className="flex h-full w-8 shrink-0 items-center justify-center bg-surface-raised text-ink hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
+          className="flex h-full w-8 shrink-0 items-center justify-center border-r border-edge bg-surface-raised text-ink transition-colors hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
           <StackedSquaresIcon />
         </button>
-        <span className="min-w-0 truncate px-2 text-xs text-ink-secondary">{uiText('탭 {count}개', { count: items.length })}</span>
+        <span className="min-w-0 truncate px-2.5 text-xs font-medium tabular-nums text-ink-secondary">{uiText('탭 {count}개', { count: items.length })}</span>
       </HoverTipLayer>
-      <div className="min-h-0 flex-1 overflow-y-auto p-2">
-        <div className="mx-auto flex max-w-xl flex-col gap-1">
+      <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
+        <div className="mx-auto flex max-w-xl flex-col gap-1.5">
           {items.map((item, index) => {
             const { ref, ...handleProps } = drag.getItemProps(index)
+            const extra = detail?.(item.id)
+            const hasDetail = extra !== null && extra !== undefined && extra !== false
             return <div key={item.id} ref={ref} data-tab-overview-item={item.id} aria-current={item.active || undefined}
-              className={`relative isolate flex min-h-9 items-start gap-1.5 rounded-md border px-1.5 ${item.active ? 'border-accent bg-surface-raised' : 'border-edge bg-surface'}`}>
+              className={`group relative isolate flex min-h-9 gap-1.5 rounded-lg border pl-1.5 pr-2.5 transition-colors ${hasDetail ? 'items-start py-2' : 'items-center py-1'} ${
+                item.active ? 'border-accent/75 bg-surface-raised' : 'border-edge bg-surface hover:border-edge-strong'
+              } ${drag.dragIndex === index ? 'opacity-70 ring-1 ring-inset ring-accent' : ''}`}>
               <button type="button" data-tab-overview-select aria-label={item.label} onClick={() => select(item.id)}
-                className="absolute inset-0 rounded-md hover:bg-surface-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent" />
-              {onReorder && <span className="relative"><MenuReorderHandle {...handleProps} onMove={direction => reorder(index, index + direction)}
-                onClick={() => { drag.consumeClick() }} aria-label={`${item.label} · ${uiText('드래그해서 순서 변경')}`} /></span>}
-              {item.icon && <span className="pointer-events-none relative flex h-8 w-5 shrink-0 items-center justify-center text-ink-secondary">{item.icon}</span>}
-              <div className="pointer-events-none relative min-w-0 flex-1 py-1.5 text-xs">
-                <div className="truncate text-sm leading-5">{item.label}</div>
-                {detail?.(item.id)}
+                className={`absolute inset-0 rounded-lg transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${
+                  item.active ? '' : 'hover:bg-surface-raised/80'
+                }`} />
+              {onReorder && <span className={`relative shrink-0 opacity-75 transition-opacity group-hover:opacity-100 ${hasDetail ? '-mt-1.5' : ''}`}>
+                <MenuReorderHandle {...handleProps} onMove={direction => reorder(index, index + direction)}
+                  onClick={() => { drag.consumeClick() }} aria-label={`${item.label} · ${uiText('드래그해서 순서 변경')}`} />
+              </span>}
+              {item.icon && <span className={`pointer-events-none relative flex h-5 w-5 shrink-0 items-center justify-center ${item.active ? 'text-ink' : 'text-ink-secondary'}`}>{item.icon}</span>}
+              <div className="pointer-events-none relative min-w-0 flex-1 text-xs">
+                <div className="flex min-w-0 items-center gap-2">
+                  <div className={`min-w-0 flex-1 truncate text-sm font-medium leading-5 ${item.active ? 'text-ink-bright' : 'text-ink'}`}>{item.label}</div>
+                  <kbd aria-hidden="true" className={`inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded border px-1 font-mono text-[11px] leading-none tabular-nums ${
+                    item.active ? 'border-accent/40 bg-surface/70 text-ink-secondary' : 'border-edge bg-surface-deep/60 text-ink-muted'
+                  }`}>{index + 1}</kbd>
+                </div>
+                {hasDetail && <div className="mt-1 flex min-w-0 flex-col gap-0.5">{extra}</div>}
               </div>
-              <kbd aria-hidden="true" className="pointer-events-none relative py-2 text-xs tabular-nums text-ink-muted">{index + 1}</kbd>
             </div>
           })}
         </div>

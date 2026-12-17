@@ -188,11 +188,16 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   assert.equal(await second.locator('[data-tab-overview-state]').getAttribute('data-tab-overview-state'), 'cancelled', 'unopened tabs use their saved preview')
   assert.deepEqual(await page.evaluate('Object.keys(window.sockets)'), ['first'], 'the overview does not open agent connections')
 
+  await page.evaluate(`window.sockets.first.emit({type:'update',update:{sessionUpdate:'user_message_chunk',content:{type:'text',text:'Waiting for the next reply'}}})`)
+  await page.getByText('Waiting for the next reply').waitFor()
   await page.evaluate('window.sockets.first.meta(true)')
   await first.locator('[data-tab-overview-state="running"]').waitFor()
+  assert.equal(await first.locator('[data-tab-overview-question]').innerText(), 'Waiting for the next reply')
+  assert.equal(await first.locator('[data-tab-overview-answer]').innerText(), '작업 중', 'a pending reply shows the status label beside the dot')
   await page.evaluate(`window.sockets.first.emit({type:'permission',id:'approve',toolCall:{title:'Edit'},options:[{optionId:'allow',name:'Allow',kind:'allow_once'}]})`)
   await first.locator('[data-tab-overview-state="awaitingApproval"]').waitFor()
   assert.equal(await first.locator('[data-tab-overview-state]').evaluate(element => element.className.includes('bg-orange-500')), true, 'the dot reuses the answer bubble color')
+  assert.equal(await first.locator('[data-tab-overview-answer]').innerText(), '승인 대기', 'awaiting approval without an answer shows its status label')
 
   await second.locator('[data-tab-overview-select]').click()
   assert.equal(await overview.count(), 0)
