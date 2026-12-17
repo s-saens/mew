@@ -48,7 +48,8 @@ const REQUEST_TIMEOUT_MS = 30_000
 const MAX_LINE_BYTES = 64 * 1024 * 1024
 
 export type AgentHostCommand =
-  | { type: 'prompt'; text: string; promptText: string; images?: AgentImage[]; imageRefs?: AgentImageRef[]; settings?: AgentMessageSettings; automatic?: boolean; attachments?: AgentAttachmentInput[]; reply?: AgentReplyReference }
+  | { type: 'prompt'; text: string; promptText: string; images?: AgentImage[]; imageRefs?: AgentImageRef[]; settings?: AgentMessageSettings; automatic?: boolean; attachments?: AgentAttachmentInput[]; reply?: AgentReplyReference; scheduledId?: string }
+  | { type: 'sync_scheduled' }
   | { type: 'cancel' }
   | { type: 'permission'; id: string; optionId: string | null }
   | { type: 'authenticate'; methodId: string; secret?: string }
@@ -405,6 +406,7 @@ async function runHost(runtime: string, tab: string, cwd: string, resumeSessionI
         return
       }
       session = started
+      started.bindSchedules(tab)
       preparing = null
       startupError = null
       started.onDispose(() => {
@@ -501,6 +503,7 @@ async function runHost(runtime: string, tab: string, cwd: string, resumeSessionI
           return
         }
         session = started
+        started.bindSchedules(tab)
         preparing = null
         startupError = null
         restoreFailure = null
@@ -588,8 +591,10 @@ async function handleHostMessage(
   try {
     if (command.type === 'prompt') {
       chooseFallback()
-      session.prompt(String(command.text), String(command.promptText), command.images, command.imageRefs, command.settings, command.automatic === true, command.attachments, command.reply)
+      session.prompt(String(command.text), String(command.promptText), command.images, command.imageRefs, command.settings, command.automatic === true, command.attachments, command.reply,
+        typeof command.scheduledId === 'string' ? command.scheduledId : undefined)
     }
+    else if (command.type === 'sync_scheduled') session.syncScheduled()
     else if (command.type === 'cancel') session.cancel()
     else if (command.type === 'permission') session.answerPermission(String(command.id), command.optionId ?? null)
     else if (command.type === 'authenticate') void session.authenticate(String(command.methodId), command.secret).catch(() => {})

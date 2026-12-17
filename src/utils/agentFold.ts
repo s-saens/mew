@@ -41,7 +41,9 @@ export type SessionMeta = {
   turns: number
   busy: boolean
   queued: string[]
-  queuedKinds?: ('prompt' | 'clear' | 'cli')[]
+  queuedKinds?: ('prompt' | 'clear' | 'cli' | 'scheduled')[]
+  /** Scheduled-message id and send time for `scheduled` slots, null elsewhere. */
+  queuedScheduled?: ({ id: string; at: string } | null)[]
   queuedAttachments?: AgentAttachmentRef[][]
   queuedSettings?: (AgentMessageSettings | null)[]
   queuedReplies?: (AgentReplyReference | null)[]

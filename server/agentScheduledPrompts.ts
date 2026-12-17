@@ -4,34 +4,21 @@ import { agentSettingsAccount, runWithAgentAccount } from './agent-account-setti
 // 실행되어야 하므로, 목록은 DATA_DIR에 저장하고 서버 시작 때 다시 타이머를 건다.
 import crypto from 'node:crypto'
 import path from 'node:path'
-import { DATA_DIR, readJsonFile, writeFileAtomic } from './dataDir.ts'
 import { composeRuntimePrompt, RUNTIMES } from './agentRuntimes.ts'
 import { listSkills } from './skills.ts'
-import { validAgentReply, type AgentReplyReference } from '../shared/agent-reply.ts'
+import { validAgentReply } from '../shared/agent-reply.ts'
+import { AgentScheduledPromptError, readScheduledPrompts as read, writeScheduledPrompts as write, type AgentScheduledPrompt } from './agent-scheduled-store.ts'
 
-const FILE = path.join(DATA_DIR, 'agent-scheduled-prompts.json')
+export { AgentScheduledPromptError, type AgentScheduledPrompt }
 const TAB_ID = /^[A-Za-z0-9_-]{1,64}$/
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/
 const MAX_PROMPT = 100_000
 
-export type AgentScheduledPrompt = { account?: string | null; id: string; runtime: string; tab: string; cwd: string; sessionId: string; text: string; skills: string[]; disableMewInstructions?: boolean; reply?: AgentReplyReference; at: string; createdAt: string }
-export class AgentScheduledPromptError extends Error {}
 type AgentScheduledPromptScope = Pick<AgentScheduledPrompt, 'runtime' | 'tab' | 'cwd'>
 
-function read(): AgentScheduledPrompt[] {
-  const saved = readJsonFile<unknown>(FILE)
-  if (saved === null) return []
-  if (!Array.isArray(saved)) throw new AgentScheduledPromptError('예약 전송 목록 형식이 올바르지 않습니다')
-  return saved.filter((item): item is AgentScheduledPrompt => {
-    const job = item as Partial<AgentScheduledPrompt>
-    return typeof job?.id === 'string' && typeof job.runtime === 'string' && typeof job.tab === 'string' && typeof job.cwd === 'string'
-      && typeof job.sessionId === 'string' && typeof job.text === 'string' && Array.isArray(job.skills) && typeof job.at === 'string' && typeof job.createdAt === 'string'
-  })
-}
 function belongsToAccount(job: AgentScheduledPrompt): boolean {
   return job.account === undefined || job.account === agentSettingsAccount()
 }
-function write(jobs: AgentScheduledPrompt[]) { writeFileAtomic(FILE, JSON.stringify(jobs, null, 2)) }
 
 function validate(input: unknown): Omit<AgentScheduledPrompt, 'id' | 'createdAt'> {
   if (!input || typeof input !== 'object') throw new AgentScheduledPromptError('예약 전송 내용이 올바르지 않습니다')
@@ -73,10 +60,11 @@ function arm() {
   if (timer) clearTimeout(timer)
   const jobs = read()
   const next = jobs.filter(eligible).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0]
-  if (!jobs.length) return
-  // A host-side owner recovery can make a dormant schedule eligible again.
+  // ponytail: agent hosts add usage-limit continuations to the file directly, and a host-side owner
+  // recovery can make a dormant schedule eligible, so re-read at least once a minute. Switch to a
+  // host-to-server notification if minute-level pickup for host-added jobs is too slow.
   const delay = next ? Math.max(0, Date.parse(next.at) - Date.now()) : 60_000
-  timer = setTimeout(() => void runDue(), Math.min(delay, 2_147_483_647))
+  timer = setTimeout(() => void runDue(), Math.min(delay, 60_000))
   timer.unref?.()
 }
 async function dispatch(job: AgentScheduledPrompt) {
@@ -89,7 +77,8 @@ async function dispatch(job: AgentScheduledPrompt) {
     const promptText = !skipMewInstructions && wanted.size ? composeRuntimePrompt(job.runtime, job.text, listSkills(job.cwd, job.runtime).filter((skill) => wanted.has(skill.name))) : job.text
     // prompt()는 실행 중인 세션에 자동으로 큐잉한다. 새 감독은 resume 힌트로 원 세션을 먼저 load한다.
     const settings = skipMewInstructions ? { model: '', thinking: '', permission: '', disableMewInstructions: true } : undefined
-    client.send({ type: 'prompt', text: job.text, promptText, automatic: true, ...(settings ? { settings } : {}),
+    // scheduledId lets the host run the message in place of the queue slot it has held for it.
+    client.send({ type: 'prompt', text: job.text, promptText, automatic: true, scheduledId: job.id, ...(settings ? { settings } : {}),
       ...(job.reply ? { reply: job.reply } : {}) })
   } finally { client.close() }
 }
@@ -97,23 +86,33 @@ async function runDue() {
   if (running) return
   running = true
   try {
-    const jobs = read(); const due = jobs.filter((job) => eligible(job) && Date.parse(job.at) <= Date.now())
-    const keep = jobs.filter((job) => !due.includes(job))
+    const due = read().filter((job) => eligible(job) && Date.parse(job.at) <= Date.now())
+    const retry = new Map<string, AgentScheduledPrompt>()
     for (const job of due) {
       try {
         await runWithAgentAccount(job.account ?? null, () => dispatch(job))
       } catch (err) {
         // 서버가 막 재시작했거나 런타임이 잠깐 준비 중이어도 예약을 잃지 않는다.
         console.error('[mew:agent-schedule] 실행 실패:', err)
-        keep.push({ ...job, at: new Date(Date.now() + 60_000).toISOString() })
+        retry.set(job.id, { ...job, at: new Date(Date.now() + 60_000).toISOString() })
       }
     }
-    if (due.length) write(keep)
+    // Re-read: hosts may have added or removed jobs while dispatch awaited.
+    const done = new Set(due.map(job => job.id))
+    if (due.length) write(read().flatMap(job => retry.get(job.id) ?? (done.has(job.id) ? [] : [job])))
   } finally { running = false; arm() }
 }
 export function scheduleAgentPrompt(input: unknown): AgentScheduledPrompt {
   const job = { ...validate(input), account: agentSettingsAccount(), id: crypto.randomUUID(), createdAt: new Date().toISOString() }
-  const jobs = read(); jobs.push(job); write(jobs); arm(); return job
+  const jobs = read(); jobs.push(job); write(jobs); arm(); syncHost(job); return job
+}
+
+/** Lets a running agent host re-read its tab's schedules so its queue holds their slots. */
+function syncHost(scope: AgentScheduledPromptScope) {
+  void import('./agentHost.ts')
+    .then(({ connectExistingAgentHost }) => connectExistingAgentHost(scope.runtime, scope.tab, scope.cwd))
+    .then(client => { client.send({ type: 'sync_scheduled' }); client.close() })
+    .catch(() => { /* No running host: it syncs when it starts. */ })
 }
 
 /** 현재 에이전트 탭의 아직 실행되지 않은 메시지만 시간순으로 돌려준다. */
@@ -136,6 +135,7 @@ export function cancelAgentScheduledPrompt(input: unknown): boolean {
   if (keep.length === jobs.length) return false
   write(keep)
   arm()
+  syncHost(scope)
   return true
 }
 
@@ -180,6 +180,7 @@ export function updateAgentScheduledPrompt(input: unknown): AgentScheduledPrompt
   jobs[index] = job
   write(jobs)
   arm()
+  syncHost(job)
   return job
 }
 export function startAgentScheduledPrompts() { arm() }

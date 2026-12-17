@@ -9,7 +9,7 @@ export function accessIssueFromError(error: unknown): AccessIssue | null {
   const text = `${message} ${details}`.slice(0, 16_000)
   if (/insufficient[_ ](?:credit|balance)|(?:credit|balance)s? (?:are |is )?(?:exhausted|depleted|insufficient)|credit balance is too low/i.test(text)) return 'credits_exhausted'
   if (/subscription (?:is )?required|(?:no|without an?|inactive|expired) (?:active |paid )?subscription|(?:requires?|need) (?:an? )?(?:paid |active )?(?:plan|subscription)|not subscribed/i.test(text)) return 'subscription_required'
-  if (/insufficient_quota|usage_limit_reached|(?:reached|exceeded|exhausted) (?:[\w-]+ ){0,5}(?:usage limit|quota)|(?:usage limit|quota).{0,45}(?:reached|exceeded|exhausted)|out of (?:usage|quota)/i.test(text)) return 'quota_exhausted'
+  if (/insufficient_quota|usage_limit_reached|usageLimitExceeded|hit your (?:usage )?limit|\b\d+-hour limit reached|weekly limit reached|(?:reached|exceeded|exhausted) (?:[\w-]+ ){0,5}(?:usage limit|quota)|(?:usage limit|quota).{0,45}(?:reached|exceeded|exhausted)|out of (?:usage|quota)/i.test(text)) return 'quota_exhausted'
   return null
 }
 

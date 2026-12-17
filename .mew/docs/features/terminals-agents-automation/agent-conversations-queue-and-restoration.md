@@ -307,6 +307,7 @@ Successful login does not guarantee subscription entitlement or remaining usage.
 Distinguish subscription requirements, exhausted usage, and insufficient credits from expired authentication. Even if the provider wraps an error as Authentication required, preserve
 the existing conversation and login state when it is an explicit limit error. Preserve queued messages and stop automatic sending. Refreshing
 account information, reconnecting the panel, and editing queued messages do not signal execution to resume. When the user sends a new message, resume in queue order.
+When a usage-limit error names its reset time, Mew instead puts a [continuation scheduled for that time](agent-scheduled-messages.md#continuation-after-a-usage-limit) at the front of the queue; the queue resumes after it without a new message.
 
 Do not treat free or unsubscribed status as equivalent to being unable to make requests now. Products with an available free allowance can be used without a subscription.
 Do not infer unsubscribed status from a plan code or lookup failure alone; display values whose paid status could not be confirmed, such as Kimi's VIP10, as returned and defer judgment.

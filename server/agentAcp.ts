@@ -39,6 +39,8 @@ import { accessIssueFromError, type AccessIssue } from '../shared/agent-access.t
 import { readClaudeLoginStatus } from './agentAccount.ts'
 import { readAgentCapacityRetrySettings } from './agent-guidance.ts'
 import { capacityContinuationPrompt, isModelCapacityError, terminalCapacityMessage, waitForCapacityRetry } from './agent-capacity.ts'
+import { terminalUsageLimitMessage, usageLimitContinuationPrompt, usageLimitResetAt } from './agent-usage-limit.ts'
+import { addScheduledPrompt, removeScheduledPrompt, scheduledPromptsForTab } from './agent-scheduled-store.ts'
 import {
   ClientSideConnection,
   ndJsonStream,
@@ -182,7 +184,9 @@ export type AgentQueuedTask = {
   cancel: () => void
 }
 type QueuedCli = AgentQueuedTask & { kind: 'cli' }
-type QueuedItem = (QueuedPrompt | QueuedClear | QueuedCli) & {
+/** Holds a scheduled message's place: nothing behind it runs until the server sends it at `at`. */
+type QueuedScheduled = { kind: 'scheduled'; id: string; text: string; at: string }
+type QueuedItem = (QueuedPrompt | QueuedClear | QueuedCli | QueuedScheduled) & {
   /** 이 연결에서 내용을 고치는 동안 큐 실행을 멈추는 소유자 표식. */
   editOwner?: string
 }
@@ -196,7 +200,9 @@ export type SessionMeta = {
   busy: boolean
   /** 진행 중인 턴이 끝나면 순서대로 실행될 대기 메시지 */
   queued: string[]
-  queuedKinds?: ('prompt' | 'clear' | 'cli')[]
+  queuedKinds?: ('prompt' | 'clear' | 'cli' | 'scheduled')[]
+  /** Scheduled-message id and send time for `scheduled` slots, null elsewhere. */
+  queuedScheduled?: ({ id: string; at: string } | null)[]
   queuedAttachments?: AgentAttachmentRef[][]
   queuedSettings?: (AgentMessageSettings | null)[]
   queuedReplies?: (AgentReplyReference | null)[]
@@ -500,6 +506,8 @@ export class AgentSession {
   #startedAt = new Date().toISOString()
   #turns = 0
   #queue: QueuedItem[] = []
+  /** Agent tab whose scheduled messages hold slots in this queue; set by the host. */
+  #scheduleTab: string | null = null
   #activeTask: QueuedCli | null = null
   #reader: UsageReader | null = null
   #usage: Usage | null = null
@@ -702,7 +710,7 @@ export class AgentSession {
 
   /** 히스토리 전환 전에 현재 writer가 안전하게 내려갈 수 있는 상태인지 확인한다. */
   assertCanLoadSession() {
-    if (this.busy || this.#pending.size > 0 || this.#queue.length > 0) {
+    if (this.busy || this.#pending.size > 0 || this.#queue.some(item => item.kind !== 'scheduled')) {
       throw new Error('진행 중인 작업과 대기 메시지가 끝난 뒤 세션을 불러오세요')
     }
     if (this.#loadingEvents) throw new Error('이미 다른 세션을 불러오는 중입니다')
@@ -1192,7 +1200,7 @@ export class AgentSession {
   }
 
   /** 진행 중인 턴이 있으면 줄을 세운다 — 끝나는 대로 순서대로 이어 돈다 */
-  prompt(text: string, promptText = text, images: AgentImage[] = [], imageRefs: AgentImageRef[] = [], settings?: AgentMessageSettings, automatic = false, attachments?: AgentAttachmentInput[], reply?: AgentReplyReference) {
+  prompt(text: string, promptText = text, images: AgentImage[] = [], imageRefs: AgentImageRef[] = [], settings?: AgentMessageSettings, automatic = false, attachments?: AgentAttachmentInput[], reply?: AgentReplyReference, scheduledId?: string) {
     if (this.#authRequired || !this.#sessionId) throw new Error('먼저 에이전트에 로그인하세요')
     settings = { ...this.#currentMessageSettings(), ...settings }
     attachments = attachments?.map(file => ({
@@ -1201,6 +1209,16 @@ export class AgentSession {
     reply = validAgentReply(reply)
     if (reply && !reply.sessionId) reply = { ...reply, sessionId: this.#sessionId }
     const item: QueuedPrompt = { kind: 'prompt', text, promptText, images, imageRefs, settings, attachments, reply }
+    const slot = scheduledId ? this.#queue.findIndex(queued => queued.kind === 'scheduled' && queued.id === scheduledId) : -1
+    if (slot >= 0) {
+      // The schedule is the plan to try again, so it also lifts a usage-limit or capacity hold.
+      this.#queue[slot] = item
+      this.#accessIssue = null
+      this.#capacityPaused = false
+      if (this.busy) this.#broadcast(this.#metaEvent())
+      else this.#drainQueue()
+      return
+    }
     if (automatic) {
       const pressure = this.#memoryProblem()
       if (pressure) this.#pauseForMemory(pressure)
@@ -1298,11 +1316,61 @@ export class AgentSession {
     })
   }
 
+  /** The host names the tab so scheduled messages can hold their slots in this queue. */
+  bindSchedules(tab: string) {
+    this.#scheduleTab = tab
+    this.syncScheduled()
+  }
+
+  /** Re-reads the tab's scheduled messages: drops slots that were sent or cancelled, adds new ones at the end. */
+  syncScheduled() {
+    if (!this.#scheduleTab || this.#disposed) return
+    let jobs: ReturnType<typeof scheduledPromptsForTab>
+    try { jobs = scheduledPromptsForTab({ runtime: this.runtime, tab: this.#scheduleTab, cwd: this.cwd, account: this.#account }) }
+    catch (error) { console.error('[mew:agent-schedule] 예약 목록을 읽지 못했습니다:', error); return }
+    const byId = new Map(jobs.map(job => [job.id, job]))
+    const queue: QueuedItem[] = []
+    for (const item of this.#queue) {
+      if (item.kind !== 'scheduled') { queue.push(item); continue }
+      const job = byId.get(item.id)
+      if (job) queue.push({ ...item, text: job.text, at: job.at })
+      byId.delete(item.id)
+    }
+    for (const job of byId.values()) queue.push({ kind: 'scheduled', id: job.id, text: job.text, at: job.at })
+    const slots = (items: QueuedItem[]) => JSON.stringify(items.flatMap(item => item.kind === 'scheduled' ? [item] : []))
+    if (slots(queue) === slots(this.#queue)) return
+    this.#queue = queue
+    if (this.busy) this.#broadcast(this.#metaEvent())
+    else this.#drainQueue()
+  }
+
+  /** Puts a continuation at the front of the queue for when the usage limit resets. */
+  #scheduleUsageLimitContinuation(error: unknown): Date | null {
+    if (!this.#scheduleTab || !this.#sessionId) return null
+    const data = error && typeof error === 'object' ? (error as { data?: unknown }).data : undefined
+    let details = ''
+    try { details = data ? JSON.stringify(data) : '' } catch { /* circular local metadata */ }
+    const at = usageLimitResetAt(`${describeError(error)} ${details}`)
+    if (!at) return null
+    try {
+      const job = addScheduledPrompt({
+        account: this.#account, runtime: this.runtime, tab: this.#scheduleTab, cwd: this.cwd, sessionId: this.#sessionId,
+        text: usageLimitContinuationPrompt, skills: [], at: at.toISOString(),
+      })
+      this.#queue.unshift({ kind: 'scheduled', id: job.id, text: job.text, at: job.at })
+      return at
+    } catch (saveError) {
+      console.error('[mew:agent-schedule] 한도 재개 예약을 저장하지 못했습니다:', saveError)
+      return null
+    }
+  }
+
   /** 대기 중인 메시지를 취소한다(진행 중인 턴은 건드리지 않는다) */
   unqueue(index: number) {
     if (index < 0 || index >= this.#queue.length) return
     const [removed] = this.#queue.splice(index, 1)
     if (removed.kind === 'cli') removed.cancel()
+    if (removed.kind === 'scheduled') removeScheduledPrompt(removed.id)
     if (this.busy) this.#broadcast(this.#metaEvent())
     else this.#drainQueue()
   }
@@ -1514,7 +1582,7 @@ export class AgentSession {
           ] : prompt
           const response = await this.#conn.prompt({ sessionId: this.#sessionId, prompt: content })
           if (abort.signal.aborted || response.stopReason === 'cancelled') return { stopReason: 'cancelled' }
-          const quotaNotice = this.runtime === 'antigravity' ? antigravityQuotaNotice(attempt.reply) : null
+          const quotaNotice = this.runtime === 'antigravity' ? antigravityQuotaNotice(attempt.reply) : terminalUsageLimitMessage(attempt.reply)
           if (quotaNotice) throw new Error(quotaNotice)
           terminal = terminalCapacityMessage(attempt.reply, attempt.chunks)
           if (!terminal) return response
@@ -1550,8 +1618,11 @@ export class AgentSession {
         if (this.#disposed) return
         const accessIssue = accessIssueFromError(err)
         if (accessIssue) {
-          this.#accessIssue = accessIssue
-          this.#emit({ type: 'error', message: describeError(err), accessIssue })
+          const resumeAt = accessIssue === 'quota_exhausted' ? this.#scheduleUsageLimitContinuation(err) : null
+          // A continuation slot at the front holds the queue until the limit resets.
+          if (!resumeAt) this.#accessIssue = accessIssue
+          const notice = resumeAt ? `\n${resumeAt.toLocaleString()}에 이어서 진행하도록 예약했습니다. 대기열은 그 뒤에 이어집니다.` : ''
+          this.#emit({ type: 'error', message: describeError(err) + notice, accessIssue })
           emitTurnEnd('error')
           return
         }
@@ -1618,6 +1689,11 @@ export class AgentSession {
     // 덮어쓰는 경합을 막고, 완료·취소 뒤 원래 순서에서 다시 시작한다.
     if (this.#queue.some((item) => item.editOwner)) {
       this.#broadcast(this.#metaEvent())
+      return
+    }
+    if (next.kind === 'scheduled') {
+      this.#broadcast(this.#metaEvent())
+      this.#armIdleTimer()
       return
     }
     if (next === this.#memoryContinuation) this.#memoryContinuation = null
@@ -1746,7 +1822,7 @@ export class AgentSession {
     // session/load는 유휴 세션을 전환하는 정상 경로다. 여기서 무조건 ACP cancel을 보내면
     // 일부 어댑터가 방금 불러온 대화까지 "사용자 인터럽트"로 기록한다. 실제로 돌고 있거나
     // 승인/대기열이 있을 때만 먼저 정리한다.
-    if (this.busy || this.#pending.size > 0 || this.#queue.length > 0) this.cancel()
+    if (this.busy || this.#pending.size > 0 || this.#queue.some(item => item.kind !== 'scheduled')) this.cancel()
     // The replaced session's closing idle is filtered by session ID, so release its follow-up here.
     this.#clearImplicitFollowUpTimer()
     if (this.#followUpStartedAt !== null) {
@@ -1758,7 +1834,8 @@ export class AgentSession {
     this.#toolBackgroundTracker.clear()
     this.#resetHistory()
     for (const item of this.#queue) if (item.kind === 'cli') item.cancel()
-    this.#queue = []
+    // Scheduled messages belong to the tab, not the replaced conversation.
+    this.#queue = this.#queue.filter(item => item.kind === 'scheduled')
     this.#turns = 0
     this.#startedAt = new Date().toISOString()
     this.#broadcast({ type: 'reset' })
@@ -2129,6 +2206,7 @@ export class AgentSession {
         busy: this.busy,
         queued: this.#queue.map((item) => item.text),
         queuedKinds: this.#queue.map((item) => item.kind),
+        queuedScheduled: this.#queue.map(item => item.kind === 'scheduled' ? { id: item.id, at: item.at } : null),
         queuedSettings: this.#queue.map(item => item.kind === 'prompt' ? item.settings ?? null : null),
         queuedReplies: this.#queue.map(item => item.kind === 'prompt' ? item.reply ?? null : null),
         queuedAttachments: this.#queue.map(item => item.kind === 'prompt'
@@ -2291,7 +2369,8 @@ export class AgentSession {
 
   /** Whether nothing is running, waiting, or owned by the adapter that a restart would lose. */
   #quiet(): boolean {
-    return !this.busy && !this.#promptFinishing && this.#queue.length === 0 && this.#pending.size === 0 && !this.#memoryPaused
+    // A queue held only by a scheduled slot may wait hours; the adapter can sleep until then.
+    return !this.busy && !this.#promptFinishing && this.#queue.every(item => item.kind === 'scheduled') && this.#pending.size === 0 && !this.#memoryPaused
       && this.#memoryContinuation === null && this.#totalLiveBackgroundTasks() === 0 && !this.#authenticating
       && !this.#authRequired && this.#pendingElicitations.size === 0 && !this.#loadingEvents && !this.#restarting
       && this.#followUpStartedAt === null && this.#capacityRetry === null && this.#draftSettingsPending.size === 0

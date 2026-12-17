@@ -3787,6 +3787,14 @@ function AgentSessionView({
   const { scheduled, refresh: refreshScheduled, upsert: upsertScheduled, remove: removeScheduled } = useScheduledPrompts(cacheAccount, runtime, tabId, cwd, connected)
   const [editingScheduled, setEditingScheduled] = useState<{ id: string; text: string; original: string } | null>(null)
   const [rescheduling, setRescheduling] = useState<AgentScheduledPrompt | null>(null)
+  // Scheduled messages that hold a queue slot render in the queue; the list below shows the rest.
+  const scheduledSlotIds = (queueMeta?.queuedScheduled ?? []).flatMap(slot => slot ? [slot.id] : [])
+  const visibleScheduled = scheduled.filter(job => !scheduledSlotIds.includes(job.id) || editingScheduled?.id === job.id)
+  const unknownScheduledSlot = scheduledSlotIds.some(id => !scheduled.some(job => job.id === id))
+  useEffect(() => {
+    // A host-made usage-limit continuation appears in the queue before this list knows it.
+    if (unknownScheduledSlot) void refreshScheduled().catch(() => {})
+  }, [unknownScheduledSlot, refreshScheduled])
   const composerDraft = editingQueued?.text ?? draft
   const composerAttachments = filesInDraft(composerDraft, editingQueued?.attachments ?? attachments)
   const draftAttachments = cliMode ? [] : filesInDraft(draft, attachments)
@@ -4702,7 +4710,7 @@ function AgentSessionView({
       {!historyPreview && connected && meta?.capacityRetry && <AgentCapacityRetryNotice state={meta.capacityRetry} now={now} onCancel={() => send({ type: 'cancel' })} />}
       <AgentBackgroundTasks tasks={backgroundTasks} now={now} busy={Boolean(meta?.busy)} />
       <AgentStartupQueueView entries={startupPrompts} runtime={runtime} onCancel={cancelStartupPrompt} />
-      {(queued.length > 0 || scheduled.length > 0) && (
+      {(queued.length > 0 || visibleScheduled.length > 0) && (
         <div data-agent-queue className="relative z-10 max-h-[109px] shrink-0 space-y-1 overflow-y-auto overscroll-contain border-t border-edge bg-surface px-3 py-1.5 text-xs">
           {queued.map((text, index) => {
             const kind = queueMeta?.queuedKinds?.[index] ?? (text === '/clear' ? 'clear' : 'prompt')
@@ -4715,6 +4723,8 @@ function AgentSessionView({
             const queuedFiles = queueMeta?.queuedAttachments?.[index] ?? []
             const queuedSettings = editing?.settings ?? queueMeta?.queuedSettings?.[index]
             const queuedReply = queueMeta?.queuedReplies?.[index]
+            const scheduledSlot = kind === 'scheduled' ? queueMeta?.queuedScheduled?.[index] ?? null : null
+            const scheduledJob = scheduledSlot ? scheduled.find(job => job.id === scheduledSlot.id) : undefined
             return (
               <div
                 key={`${index}-${text}`}
@@ -4763,11 +4773,11 @@ function AgentSessionView({
                       setExpandedQueued(expanded ? null : { index, text })
                     }}
                     aria-expanded={expanded}
-                    title={isClearBoundary ? uiText("새 대화 시작 지점") : isCliCommand ? uiText("대기 중인 CLI 명령") : expanded ? uiText("접기") : uiText("펼치기")}
+                    title={isClearBoundary ? uiText("새 대화 시작 지점") : isCliCommand ? uiText("대기 중인 CLI 명령") : scheduledSlot && !expanded ? uiText("예약된 메시지") : expanded ? uiText("접기") : uiText("펼치기")}
                     className={`flex min-w-0 flex-1 gap-1 text-left text-ink-secondary disabled:cursor-default ${expanded ? 'flex-col items-stretch' : 'items-center'} ${isCliCommand ? 'font-mono' : ''}`}
                   >
                     <span className={expanded ? 'min-w-0 whitespace-pre-wrap break-words text-left leading-4 select-text' : 'min-w-0 truncate'}>{isCliCommand ? `$ ${text}` : withoutAttachmentTokens(text).trim()}</span>
-                    {expanded && !isClearBoundary && !isCliCommand && <AgentQueueSettings settings={queuedSettings} runtime={runtime} />}
+                    {expanded && kind === 'prompt' && <AgentQueueSettings settings={queuedSettings} runtime={runtime} />}
                     {queuedFiles.length > 0 && <span data-queue-attachments className={expanded ? 'flex flex-wrap gap-1' : 'flex max-w-1/2 shrink-0 gap-1 overflow-hidden'}>
                       {queuedFiles.map(file => <span key={`${file.project}:${file.path}`} title={file.path.split('/').pop()}
                         className="inline-flex max-w-full shrink-0 items-center gap-1 rounded-md bg-surface-raised p-1 text-ink-secondary">
@@ -4775,11 +4785,22 @@ function AgentSessionView({
                       </span>)}
                     </span>}
                   </button>
+                  {scheduledSlot && <button
+                    type="button"
+                    onClick={() => { if (scheduledJob) { setRescheduling(scheduledJob); setScheduleOpen(true) } }}
+                    disabled={!scheduledJob}
+                    className="shrink-0 text-ink-muted hover:text-ink hover:underline disabled:no-underline"
+                    aria-label={uiText("예약 시간 수정")}
+                    title={uiText("예약 시간 수정")}
+                  ><time dateTime={scheduledSlot.at}>{formatTime(scheduledSlot.at)}</time></button>}
                   {!editing && !isClearBoundary && !isCliCommand && <button
                     type="button"
                     onPointerDown={keepFocusOnPress}
-                    onClick={() => startQueuedEdit(index, text)}
-                    disabled={!connected || !meta || editingQueued !== null}
+                    onClick={() => {
+                      if (!scheduledSlot) startQueuedEdit(index, text)
+                      else if (scheduledJob) setEditingScheduled({ id: scheduledJob.id, text: scheduledJob.text, original: scheduledJob.text })
+                    }}
+                    disabled={!connected || !meta || editingQueued !== null || (!!scheduledSlot && (!scheduledJob || editingScheduled !== null))}
                     className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-muted hover:bg-surface-raised hover:text-ink disabled:opacity-40"
                     aria-label={uiText("편집")}
                     title={uiText("편집")}
@@ -4799,6 +4820,8 @@ function AgentSessionView({
                     type="button"
                     onClick={() => {
                       send({ type: 'unqueue', index })
+                      // The host also cancels the schedule behind a scheduled slot.
+                      if (scheduledSlot) removeScheduled(scheduledSlot.id)
                     }}
                     disabled={!connected || !meta || editingQueued !== null}
                     className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-muted hover:bg-surface-raised hover:text-ink disabled:opacity-40"
@@ -4811,9 +4834,9 @@ function AgentSessionView({
               </div>
             )
           })}
-          {scheduled.length > 0 && (
+          {visibleScheduled.length > 0 && (
             <div className={queued.length > 0 ? 'border-t border-edge pt-1.5' : ''} aria-label={uiText("예약된 메시지")}>
-              {scheduled.map((job) => {
+              {visibleScheduled.map((job) => {
                 const editing = editingScheduled?.id === job.id ? editingScheduled : null
                 return <div key={job.id} className="min-w-0">
                   {job.reply && <AgentReplyLink reply={job.reply}

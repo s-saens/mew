@@ -6,9 +6,9 @@ status: "implemented"
 created: "2026-09-18"
 updated: "2026-12-17"
 status_hash: "333669f522d259fe25acbfd4326c1e55deca98f9f89df6cb5443d61057d19e0a"
-files: ["src/components/AgentPanel.tsx", "src/components/agent-schedule-input.tsx", "src/hooks/use-scheduled-prompts.ts", "src/utils/agent-scheduled-cache.ts", "server/agentScheduledPrompts.ts", "server/api.ts"]
+files: ["src/components/AgentPanel.tsx", "src/components/agent-schedule-input.tsx", "src/hooks/use-scheduled-prompts.ts", "src/utils/agent-scheduled-cache.ts", "server/agentScheduledPrompts.ts", "server/agent-scheduled-store.ts", "server/agent-usage-limit.ts", "server/agentAcp.ts", "server/api.ts"]
 commits: []
-description: "One-time agent messages scheduled through floating hours and minutes controls that preserve the composer settings layout, with reduced-motion support, cancellation, and text and time edits. Covers document tags, linked replies, device list restoration, queued execution in the original session, and cancellation with a warning when the tab closes."
+description: "One-time agent messages scheduled through floating hours and minutes controls that preserve the composer settings layout, with reduced-motion support, cancellation, and text and time edits. Covers reorderable queue slots that hold later messages until the send time, automatic continuation after a usage limit resets, document tags, linked replies, device list restoration, execution in the original session, and cancellation with a warning when the tab closes."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -22,12 +22,13 @@ description: "One-time agent messages scheduled through floating hours and minut
 ### Scope
 
 - Provide scheduled time and message creation, content/time editing and deletion, and queued execution in the original session.
+- Hold a slot in the work queue for each pending schedule so later messages wait for it, and schedule a continuation when a usage limit stops work ([ADR 0265](../../decisions/0265-scheduled-queue-slots-and-usage-limit-continuation.md)).
 - Provide early display of device-stored lists and synchronization with the server list on reconnection.
 
 ### Boundaries and limitations
 
 - This differs from cron scheduled tasks that repeatedly execute independent work.
-- At execution time, restore the original session and append the message to the queue if the session is busy.
+- At execution time, restore the original session and run the message in its queue slot, after any work ahead of it.
 - Scheduled messages belong to their agent tab. Closing the tab cancels them; closing the panel or browser does not.
 
 ### Related documents
@@ -40,13 +41,23 @@ The clock button inside the input field is replaced in place by a compact floati
 
 While registration is pending, lock the fields and both actions to prevent duplicate requests. On failure, retain the entered duration and draft and show the error beside the form for retry. Only successful creation clears the input draft and attachment display. Existing session, CLI, upload, and queue-edit restrictions remain. Floating controls wrap within narrow panels; their measured height updates editor clearance without adding a separate footer.
 
-View unexecuted scheduled messages in the **pending queue list** directly above the input bar. They appear only after regular pending messages, ordered by send time ascending. Click a message body once to edit it in place. Like the input, pending and scheduled message editors can be resized by dragging the top border up or down, or with the up and down arrow keys when the border has keyboard focus. Click the date/time text to replace the composer clock with the same relative-time fields and update that message's send time. Initialize them from the remaining time, rounding partial minutes up and using at least one minute for elapsed times. A time edit preserves the message body and current composer draft. Scheduled messages cannot be reordered relative to one another and can also be deleted. Regular pending messages lock queue execution until editing is completed or canceled ([ADR 0118](../../history/decisions/0118-mew-agent-queue-edit-lock.md)).
+### Queue slots
+
+Each unexecuted scheduled message occupies a slot in the **pending queue list** directly above the input bar, with its send time on the right. A slot holds the queue: messages behind it, including ones sent while the agent is idle, wait until the scheduled message is sent at its time and finishes. Drag a slot or use the up and down arrow keys on its handle like other queue items; a message moved above a slot runs as soon as the agent is free. New schedules take a slot at the end of the queue. The X on a slot cancels the schedule. Scheduled messages whose slot the connected session has not reported yet appear in a separate list after the queue, ordered by send time.
+
+### Continuation after a usage limit
+
+When a subscription usage limit stops a turn and the provider names a reset time, Mew schedules `사용량 한도 때문에 중단된 작업을 이어서 진행하세요…` for one minute after that time and puts its slot at the front of the queue. Messages that were queued follow it, so they are not sent into the exhausted limit. The error message shows the scheduled time. Recognized forms include Codex's `try again at 5:20 PM`, `try again at Dec 18th, 2026 5:20 PM` and `try again in 2 hours 5 minutes`, and Claude's `resets 5pm` and `usage limit reached|<epoch>`. Clock times without a date are the next such time in the server's local time zone; a named zone is ignored. Without a reset time, the queue stays held until a new message is sent ([conversation contract](agent-conversations-queue-and-restoration.md#connected-accounts-subscriptions-and-usage-limits)). The continuation can be edited, moved or cancelled like any scheduled message.
+
+### Editing
+
+Click a separate-list message body, or a slot's pencil, to edit it in place. Like the input, pending and scheduled message editors can be resized by dragging the top border up or down, or with the up and down arrow keys when the border has keyboard focus. Click the date/time text to replace the composer clock with the same relative-time fields and update that message's send time. Initialize them from the remaining time, rounding partial minutes up and using at least one minute for elapsed times. A time edit preserves the message body and current composer draft. Scheduled messages can also be deleted. Regular pending messages lock queue execution until editing is completed or canceled ([ADR 0118](../../history/decisions/0118-mew-agent-queue-edit-lock.md)).
 
 Display ordinary document references as compact document tags in the scheduled list and its inline editor. Preview tags are passive parts of the message edit button, so clicking the body still starts editing. The editor supports `@` candidates, filename actions, and atomic reference removal and undo through the shared [agent input contract](agent-input-mentions-skills-and-attachments.md). Saving preserves exact scoped reference strings, including repeated references; changing the presentation does not alter scheduled payloads.
 
 A scheduled reply keeps its source reference in the original conversation. Changing its text or send time preserves the reference. [Reply behavior](agent-conversations-queue-and-restoration.md#reply-to-a-message).
 
-Scheduled messages remain in the server data folder. At the scheduled time, the original ACP session is reconnected to send the message; if that session is working, the message executes at the end of the server queue. Separate cron-based [scheduled tasks](../../../../docs/guides/commands.md) are independent agent tasks and do not appear in this list. Storage and session restoration follow [ADR 0091](../../history/decisions/0091-mew-agent-tab-scheduled-prompts.md).
+Scheduled messages remain in the server data folder. At the scheduled time, the original ACP session is reconnected to send the message, which runs in its slot. If the agent host restarted and lost the slot, the message joins the end of the queue. Separate cron-based [scheduled tasks](../../../../docs/guides/commands.md) are independent agent tasks and do not appear in this list. Storage and session restoration follow [ADR 0091](../../history/decisions/0091-mew-agent-tab-scheduled-prompts.md).
 
 ### Closing the Tab
 
@@ -66,6 +77,7 @@ Scheduled messages remain in the server data folder. At the scheduled time, the 
 <!-- mew:implementation:start -->
 ## Implementation details
 
+- `agent-scheduled-store.ts` owns the schedule file. The server timer in `agentScheduledPrompts.ts` sends due messages with their schedule ID, rereads the file at least once a minute for host-added jobs, and asks a running host to resync after create, edit and cancel. `AgentSession` mirrors the tab's schedules as `scheduled` queue items (`queuedKinds`, `queuedScheduled` in session meta), stops draining at a slot, and replaces the slot with the sent message. `agent-usage-limit.ts` detects limit notices and parses reset times.
 - `AgentScheduleInput` owns the floating relative-time form; `AgentPanel` replaces the clock, submits absolute ISO timestamps through the existing schedule API, and measures wrapped controls for editor clearance.
 - Display lists are stored in IndexedDB by account, runtime, tab, and working path. Successful creation, modification, and cancellation operations and server query results are reflected immediately, and the server list is rechecked on reconnection, return to the window, or return online.
 - `AgentPanel.closeTab` reads `GET /api/agent/scheduled-prompts/tabs/:tab` before closing an agent tab and `finishCloseTab` sends the matching `DELETE`. `countAgentTabScheduledPrompts` and `cancelAgentTabScheduledPrompts` match by tab ID and account only, so schedules made before a runtime or cwd change are included ([tab close contract](#closing-the-tab)).
@@ -75,6 +87,8 @@ Scheduled messages remain in the server data folder. At the scheduled time, the 
 
 <!-- mew:validation:start -->
 ## Verification
+
+- 2026-12-17: `agent-usage-limit.test.ts` covers reset-time parsing for Codex and Claude forms, quota classification, slot gating of an idle send, moving a message above a slot, in-place execution, cancellation through the slot, and a Codex `usageLimitExceeded` failure that schedules a front continuation and runs B and C after it. `agent-scheduled-queue-ui.test.ts` checks slot rendering, reorder, edit and cancel in isolated Chromium at 1100/390px in both themes. Related scheduling, capacity, account, ACP and queue tests and type checks passed. No build, server restart or real provider limit was exercised.
 
 - The [composer work record](../../work/agent-composer-actions.md#follow-up-inline-relative-scheduling) records the inline scheduling checks and remaining browser-verification limits.
 
