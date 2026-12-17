@@ -168,10 +168,13 @@ export function useTabs(
   presentationScope = workspaceScope,
   desktopPaneIds?: string[],
   desktopFocusedPaneId?: string,
+  onLastTabClosed?: () => void,
 ) {
   const { externalRawUrl, rawUrl, fetchFileAnchorPreview, fetchFile, fetchExternalFile, fetchRules, saveExternalFile, saveFile: writeFile, isArchivedPath, mutateDocumentPage,
     cache, fetch: mewFetch, registerDatabasePageMutations, scope: requestScope } = useWorkspaceApi()
   const { dropCachedFile, getCachedFile, loadCachedFile, putCachedFile } = cache
+  const onLastTabClosedRef = useRef(onLastTabClosed)
+  onLastTabClosedRef.current = onLastTabClosed
   const desktopPaneIdsRef = useRef(desktopPaneIds)
   desktopPaneIdsRef.current = desktopPaneIds
   const desktopFocusedPaneIdRef = useRef(desktopFocusedPaneId)
@@ -1009,6 +1012,9 @@ export function useTabs(
           }),
         }),
       )
+      if (closing && stateOf(p).panes.every(pane =>
+        pane.tabs.length === 0 || (pane.id === id && pane.tabs.length === 1 && pane.tabs[0] === closing)
+      )) onLastTabClosedRef.current?.()
     },
     [autosave, settlePendingSave, patch],
   )

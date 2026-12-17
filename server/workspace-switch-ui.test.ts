@@ -586,6 +586,13 @@ for (const mode of ['create-project', 'onboarding', 'empty-projects', 'missing-a
       await swipe('.mobile-dock', 65)
       await foreground('editor')
       assert.equal(await page.locator('[data-test-editor]').getAttribute('data-test-active'), selected, 'tabbed panels still use dock swipes to change panels')
+      const closeReadme = page.getByRole('button', { name: 'Close README.md' })
+      await closeReadme.press('Enter')
+      await closeReadme.waitFor({ state: 'detached' })
+      await foreground('editor')
+      await page.getByRole('button', { name: 'Close extra.md' }).tap()
+      await foreground('sidebar')
+      await sidebar.waitFor({ state: 'visible' })
       await cdp.detach()
       assert.deepEqual(errors, [])
       return

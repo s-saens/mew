@@ -4,11 +4,11 @@ parent: "mew-settings"
 title: "Panel Layout, Mobile, and State Restoration"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-01"
+updated: "2026-12-17"
 status_hash: "018bca32e486b43c386b29de3e2087d6d1447fae6a33abc99d745367947a9382"
 files: ["src/components/tool-presentation-toggle.tsx", "src/components/SettingsModal.tsx", "src/hooks/use-refresh-tasks.ts", "src/hooks/usePresence.ts", "src/components/project-loading-overlay.tsx", "src/App.tsx", "src/components/DockWorkspace.tsx", "src/components/EditorPane.tsx", "src/components/TabBar.tsx", "src/components/AgentPanel.tsx", "src/components/mobile-dock.tsx", "src/components/layout-presets.tsx", "src/utils/layout-presets.ts", "server/layout-icon-cli.ts", "src/utils/mobile-dock.ts", "src/hooks/use-mobile-keyboard.ts", "src/hooks/use-mobile-panel-swipe.ts", "src/hooks/useTabs.ts", "server/userUiState.ts"]
 commits: []
-description: "Describes panel docking, maximization, mobile gestures, safe areas, presets, and restoration of supported tools per account and device."
+description: "Describes panel docking, maximization, mobile gestures, the return to File Explorer after closing the last mobile editor tab, safe areas, presets, and restoration of supported tools per account and device."
 상위파일:
   - "MOC.md"
   - "_appearance-accounts-operations.md"
@@ -42,6 +42,7 @@ The desktop behavior below is **single-project mode**. The optional **multi-proj
 
 - Provide document tabs, splitting, docking, resizing, per-account restoration, and a mobile dock with configurable edge placement, fullscreen, and Back navigation.
 - Preserve the same tab list, editor panes, and docking layout when switching between Documents and regular files.
+- On mobile, closing the last tab across all editor panes brings File Explorer to the front if the editor is visible. Opening an empty editor still shows its shortcuts.
 - When the active editor tab closes, open the remaining tab most recently used in the same editor pane. Manage same-tab navigation through internal document links using per-tab document visit history.
 - All horizontal tab bars scroll smoothly to reveal the target tab when opening a new tab, selecting one with a shortcut, or moving focus within tabs. Keep the position if the tab is already visible, and scroll instantly when reduced motion is enabled.
 - At each end with remaining scroll space, overlay a chevron button with a shadow colored by the selected theme background (`--color-surface-deep`) on the tabs, preserving its opacity and geometry in solid and gradient themes. Scroll at 320px per second while held, stop immediately on release, and hide the button upon reaching that end. Normal wheel input also scrolls horizontally without Shift.
@@ -183,6 +184,8 @@ Input includes `version`, `dock` (existing DockState), `open` (a boolean per pan
 
 <!-- mew:validation:start -->
 ## Verification
+
+- 2026-12-17: To let mobile users choose another file immediately, closing the last editor tab now opens File Explorer. The Chromium mobile dock test confirmed that closing one of two tabs keeps the editor visible and closing the second opens File Explorer. Targeted lint passed with warnings. Type checking reported unrelated unused imports in App and DOM type errors in the editor package. No build or deployment ran.
 
 - Verify that the target tab becomes visible when tabs extend beyond the horizontal area and a new tab is opened, an earlier tab is selected with Ctrl+number, or focus moves into a tab. Already visible tabs, vertical position, outer scrolling, and input focus must be preserved. Also check restoration, resizing, layout switching, dragging, and reduced motion settings.
 - For a horizontally overflowing tab bar, check directional arrow visibility at the left end, middle, and right end, along with overlap over tabs, no background, no border, and shadows. Movement must continue at a constant speed while pressed and stop on release, preserving the active tab and input focus. Check horizontal movement with the regular wheel and preservation of Ctrl+wheel zoom. Also check scrolling, resizing, tab addition, deletion, renaming, reduced motion settings, keyboard, touch, and dragging.
