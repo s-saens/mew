@@ -22,6 +22,48 @@ async function composerValue(input: Locator): Promise<string> {
 
 test('CLI composer, code block execution, live-to-saved popup, keyboard focus and reload on desktop/mobile', { timeout: 45_000 }, () => runComposerFixture())
 
+test('closing Schedule preserves the mobile keyboard state and desktop focus', async () =>
+  runComposerFixture(async (page, composer) => {
+    const draft = composer.locator('.cm-content')
+    const clock = composer.getByRole('button', { name: '예약 메시지', exact: true })
+    const close = composer.getByRole('button', { name: '예약 전송 닫기', exact: true })
+    const hours = composer.getByRole('spinbutton', { name: '시간', exact: true })
+    const focused = () => draft.evaluate(el => el.ownerDocument.activeElement === el)
+    await draft.fill('keep this draft')
+    if (page.viewportSize()!.width === 390) {
+      await clock.tap()
+      await hours.focus()
+      // Android Back can leave a number field focused after hiding the keyboard.
+      await close.tap()
+      await close.waitFor({ state: 'detached' })
+      assert.equal(await focused(), false, 'X must not summon a dismissed keyboard')
+
+      await clock.tap()
+      await hours.evaluate(el => el.blur())
+      await close.tap()
+      assert.equal(await focused(), false, 'X leaves an unfocused editor alone')
+
+      await clock.tap()
+      await hours.waitFor()
+      await draft.focus()
+      await close.tap()
+      assert.equal(await focused(), false, 'X clears stale draft focus while the keyboard is hidden')
+
+      await clock.tap()
+      await hours.focus()
+      await page.setViewportSize({ width: 390, height: 550 })
+      await page.locator('[data-mobile-keyboard]').waitFor()
+      await close.tap()
+      assert.equal(await focused(), true, 'an open keyboard keeps an editable target')
+    } else {
+      await clock.click()
+      await close.click()
+      assert.equal(await focused(), true, 'desktop focus returns to the draft')
+    }
+    await close.waitFor({ state: 'detached' })
+    assert.equal(await composerValue(draft), 'keep this draft')
+  }, [390, 1100], true))
+
 test('agent composer grows upward when dragged at 50% workspace zoom', { timeout: 15_000 }, () =>
   runComposerFixture(async (page, composer) => {
     const resizeHandle = composer.getByRole('separator', { name: '입력창 높이 조절' })
@@ -81,7 +123,7 @@ test('a caret on the first line keeps that line fully visible at the minimum inp
     assert.equal(await composer.locator('.cm-scroller').evaluate(el => el.scrollTop), 0, 'the first line is not scrolled under the top edge')
   }))
 
-async function runComposerFixture(checkResize?: (page: Page, composer: Locator) => Promise<void>, widths = checkResize ? [1100] : [1100, 390]) {
+async function runComposerFixture(checkResize?: (page: Page, composer: Locator) => Promise<void>, widths = checkResize ? [1100] : [1100, 390], touchOnMobile = false) {
   const source = `
 import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
@@ -143,7 +185,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   const browser = await connectTestBrowser()
   try {
     for (const width of widths) {
-      const page = await browser.newPage({ viewport: { width, height: 844 }, locale: 'ko-KR' })
+      const page = await browser.newPage({ viewport: { width, height: 844 }, locale: 'ko-KR', hasTouch: touchOnMobile && width === 390 })
       page.setDefaultTimeout(6000)
       const errors: string[] = []
       page.on('pageerror', error => errors.push(error.message))

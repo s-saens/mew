@@ -8,7 +8,7 @@ updated: "2026-12-18"
 status_hash: "333669f522d259fe25acbfd4326c1e55deca98f9f89df6cb5443d61057d19e0a"
 files: ["src/components/AgentPanel.tsx", "src/components/agent-schedule-input.tsx", "src/hooks/use-scheduled-prompts.ts", "src/utils/agent-scheduled-cache.ts", "server/agentScheduledPrompts.ts", "server/agent-scheduled-store.ts", "server/agent-usage-limit.ts", "server/agentAcp.ts", "server/api.ts"]
 commits: []
-description: "One-time agent messages scheduled through hours and minutes fields above the composer clock, with reduced-motion support, cancellation, and text and time edits. Covers reorderable queue slots that hold later messages until the send time, automatic continuation after a usage limit resets, document tags, linked replies, device list restoration, execution in the original session, and cancellation with a warning when the tab closes."
+description: "One-time agent messages scheduled through hours and minutes fields above the composer clock, with reduced-motion support, mobile keyboard behavior on dismissal, cancellation, and text and time edits. Covers reorderable queue slots that hold later messages until the send time, automatic continuation after a usage limit resets, document tags, linked replies, device list restoration, execution in the original session, and cancellation with a warning when the tab closes."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -39,7 +39,9 @@ description: "One-time agent messages scheduled through hours and minutes fields
 
 Click the clock beside Send to open the hours and minutes fields directly above it. The form aligns with the clock’s right edge and keeps the clock and settings visible in their original positions. Check and X sit to the right of the fields.
 
-The delay starts at 5 hours and 0 minutes. Hours accept whole numbers from 0 to 999; minutes accept 0 to 59, with a positive total required. Check or Enter schedules the current input, including attachment references, relative to the confirmation time. Click the clock again, click X, or press Escape to close the form without changing the draft. There is no separate date/time picker.
+The delay starts at 5 hours and 0 minutes. Hours accept whole numbers from 0 to 999; minutes accept 0 to 59, with a positive total required. Check or Enter schedules the current input, including attachment references, relative to the confirmation time. There is no separate date/time picker.
+
+Click the clock again, click X, or press Escape to close the form without changing the draft. On touch devices, keep the keyboard open if it was visible and leave it closed otherwise. A focused field alone does not mean the keyboard is visible. On desktop, return focus to the draft.
 
 Opening the form reveals it from the clock side over 240ms with a short leftward movement and fade. With reduced motion enabled, use a 100ms fade without movement or clipping. Fields are immediately interactive; closing cancels any remaining animation, and reopening plays a fresh entrance. Browsers without the Web Animations API show the form immediately.
 

@@ -5108,7 +5108,13 @@ function AgentSessionView({
               {showScheduleForm && <AgentScheduleInput
                 key={rescheduling?.id ?? 'new'}
                 id={scheduleFormId}
-                onClose={() => { setScheduleOpen(false); setRescheduling(null); focusComposerInput() }}
+                onClose={reason => {
+                  setScheduleOpen(false)
+                  setRescheduling(null)
+                  if (reason === 'confirm' || !usesTouchKeyboard() || composerRef.current?.closest('[data-mobile-keyboard]')) {
+                    focusComposerInput()
+                  }
+                }}
                 initialAt={rescheduling?.at}
                 onConfirm={async (at) => {
                   if (rescheduling) await updateScheduled(rescheduling, rescheduling.text, at)

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Check, Xmark } from 'iconoir-react'
-import { HoverTipLayer } from '@mew/ui'
+import { HoverTipLayer, keepFocusOnPress } from '@mew/ui'
 import { useUiLocale } from '@mew/ui/i18n'
 import { uiText } from '@mew/ui/i18n-core'
 
 export function AgentScheduleInput({ id, onClose, onConfirm, disabled, initialAt }: {
   id: string
-  onClose: () => void
+  onClose: (reason: 'dismiss' | 'confirm') => void
   onConfirm: (at: string) => Promise<void>
   disabled: boolean
   initialAt?: string
@@ -52,7 +52,7 @@ export function AgentScheduleInput({ id, onClose, onConfirm, disabled, initialAt
     setError(null)
     try {
       await onConfirm(new Date(Date.now() + (hours * 60 + minutes) * 60_000).toISOString())
-      onClose()
+      onClose('confirm')
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -66,14 +66,14 @@ export function AgentScheduleInput({ id, onClose, onConfirm, disabled, initialAt
     <form ref={form} id={id} data-composer-schedule-form aria-label={uiText('예약 전송')} onSubmit={submit}
       onReset={event => {
         event.preventDefault()
-        if (!submitting.current) onClose()
+        if (!submitting.current) onClose('dismiss')
       }}
       onKeyDown={event => {
         if (event.nativeEvent.isComposing) return
         if (event.key === 'Escape') {
           event.preventDefault()
           event.stopPropagation()
-          if (!submitting.current) onClose()
+          if (!submitting.current) onClose('dismiss')
         }
       }}
       className="absolute right-0 bottom-full flex min-h-8 w-max items-center gap-1 rounded-lg border border-edge bg-surface-raised px-1 text-xs text-ink-secondary"
@@ -98,6 +98,13 @@ export function AgentScheduleInput({ id, onClose, onConfirm, disabled, initialAt
           <Check width={16} height={16} aria-hidden="true" />
         </button>
         <button type="reset" aria-label={uiText('예약 전송 닫기')} data-tip={uiText('닫기')}
+          onPointerDown={event => {
+            keepFocusOnPress(event)
+            if (event.pointerType !== 'touch' || event.currentTarget.closest('[data-mobile-keyboard]')) return
+            // Android can keep an input focused after Back hides the keyboard.
+            const active = event.currentTarget.ownerDocument.activeElement
+            if (active instanceof HTMLElement && (active.isContentEditable || active.matches('input, textarea'))) active.blur()
+          }}
           disabled={saving} className={buttonClass}>
           <Xmark width={16} height={16} aria-hidden="true" />
         </button>
