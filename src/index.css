@@ -374,6 +374,17 @@ body {
   display: none;
 }
 
+.mew-agent-markdown :is(img, video, audio) {
+  display: block;
+  max-width: 100%;
+  margin-block: 0.5rem;
+}
+.mew-agent-markdown :is(img, video) {
+  height: auto;
+  max-height: 60vh;
+  object-fit: contain;
+}
+
 /* 에이전트 답변 마크다운 표 — 긴 열은 말풍선을 밀지 않고 표 안에서만 가로로 굴러간다. */
 .mew-agent-markdown .mew-agent-code-copy,
 .mew-agent-markdown .mew-agent-table-scroll {

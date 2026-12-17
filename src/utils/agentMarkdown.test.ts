@@ -3,6 +3,36 @@ import test from 'node:test'
 import MarkdownIt from 'markdown-it'
 import { commandFromAgentCode, isAgentWorkspaceHref, renderMarkdown } from './agentMarkdown.ts'
 
+test('agent media resolves per workspace without changing normal links or leaking cached URLs', () => {
+  const source = '![cat](.mew/temp/assets/yuzu.gif) [voice](<my file.mp3>) ![movie](./clip.WEBM#t=3) [doc](notes.md)'
+  for (const workspacePath of ['/one', '/two']) {
+    const html = renderMarkdown(source, 'en', 'hidden', { workspacePath, resourceUrl: url => workspacePath + url })
+    assert.ok(html.includes(`src="${workspacePath}/api/raw?path=.mew%2Ftemp%2Fassets%2Fyuzu.gif&amp;project=.workspace"`))
+    assert.ok(html.includes(`src="${workspacePath}/api/raw?path=my%20file.mp3&amp;project=.workspace"`))
+    assert.match(html, /<\/a><audio controls/)
+    assert.match(html, /<video controls [^>]*playsinline [^>]*clip.WEBM&amp;project=.workspace#t=3/)
+    assert.match(html, /href="notes.md"/)
+    assert.doesNotMatch(html, /autoplay/)
+  }
+})
+
+test('agent media handles Windows drive paths inside and outside the workspace', () => {
+  const html = renderMarkdown('![cat](C:\\work\\cat.gif) ![dog](file:///D:/dog.gif)', 'en', 'hidden', { workspacePath: 'C:\\work' })
+  assert.match(html, /src="\/api\/raw\?path=cat.gif/)
+  assert.match(html, /src="\/api\/fs\/raw\?path=D%3A%2Fdog.gif"/)
+})
+
+test('agent media preserves escaped URLs and labels, linked thumbnails and code', () => {
+  const render = (source: string) => renderMarkdown(source, 'en', 'hidden', { workspacePath: '/work' })
+  assert.match(render('![a](file:///work/cat.png)'), /src="\/api\/raw\?path=cat.png/)
+  assert.match(render('[a](/outside/cat.gif)'), /src="\/api\/fs\/raw\?path=%2Foutside%2Fcat.gif"/)
+  assert.match(render('![a](https://example.org/v.mp4?a=1&b=2)'), /src="https:\/\/example.org\/v.mp4\?a=1&amp;b=2"/)
+  assert.match(render('![a](/api/raw?path=clip.mp4&project=docs)'), /<video controls/)
+  assert.match(render('!["<bad>](a.wav)'), /aria-label="&quot;&lt;bad&gt;"/)
+  assert.equal(render('[![a](small.png)](big.png)').match(/<img/g)?.length, 1)
+  assert.doesNotMatch(render('`![x](a.mp3)` <video src="x.mp4"> https://example.org/a.gif'), /<(audio|video|img)\b/)
+})
+
 test('워크스페이스 경로와 외부 링크를 가른다', () => {
   assert.equal(isAgentWorkspaceHref('/home/me/work/app.ts:12'), true)
   assert.equal(isAgentWorkspaceHref('app/src/main.ts#L4'), true)

@@ -22,7 +22,7 @@ import {editorImageUrl} from '${root}/src/utils/editor-image-url.ts';
 import {readAgentInputDraft} from '${root}/src/utils/agentInputDrafts.ts';
 localStorage.setItem('mew:locale','en');window.sockets=[];window.socketMessages=[];window.opened=[];window.prepared=[];
 class Socket {readyState=0;bufferedAmount=0;
-constructor(url){this.url=url;window.sockets.push(this);setTimeout(()=>{if(this.readyState===3)return;this.readyState=1;this.onopen?.();if(new URL(url).pathname!='/api/agent/ws')return;this.emit({type:'replay',restored:true,events:[{type:'update',update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'[Open same document](./same.md) · [Open server document](/outside/server.md:12)'}}}]});this.emit({type:'meta',meta:{sessionId:'saved',startedAt:new Date().toISOString(),turns:1,busy:false,queued:[],usage:null,canLoad:true,canList:true}})},20)}
+constructor(url){this.url=url;window.sockets.push(this);setTimeout(()=>{if(this.readyState===3)return;this.readyState=1;this.onopen?.();if(new URL(url).pathname!='/api/agent/ws')return;this.emit({type:'replay',restored:true,events:[{type:'update',update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'[Open same document](./same.md) · [Open server document](/outside/server.md:12) ![cat](.mew/temp/assets/yuzu.gif) [voice](voice.wav) ![clip](clip.webm)'}}}]});this.emit({type:'meta',meta:{sessionId:'saved',startedAt:new Date().toISOString(),turns:1,busy:false,queued:[],usage:null,canLoad:true,canList:true}})},20)}
 emit(value){this.onmessage?.({data:JSON.stringify(value)})}send(raw){window.socketMessages.push({url:this.url,message:JSON.parse(raw)})}close(){this.readyState=3;this.onclose?.()}}
 configureAppRuntime({transport:{fetch:(...args)=>fetch(...args),socket:url=>new Socket(url),close(){}},resourceUrl:url=>url,prepareResourceUrl:async url=>{window.prepared.push(url);return url},releaseResourceUrl(){}});
 const specs=[{id:'a',workspacePath:'/worktrees/a',projectPath:'/projects/a'},{id:'b',workspacePath:'/projects/b',projectPath:'/projects/b'}].map(scope=>({...scope,api:createWorkspaceClient(scope)}));
@@ -61,6 +61,10 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
     if (pathname.startsWith('/api/')) {
       requests.push({ url, method: route.request().method() })
       const scope = url.searchParams.get('mewWorkspacePath')
+      if (pathname === '/api/updates/status') return route.fulfill({ json: { items: [], job: { running: false, items: [] } } })
+      if (pathname === '/api/raw' && url.searchParams.get('path') === '.mew/temp/assets/yuzu.gif') {
+        return route.fulfill({ contentType: 'image/gif', body: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64') })
+      }
       if (pathname === '/api/raw') return route.fulfill(url.searchParams.get('path')!.endsWith('.csv')
         ? { contentType: 'text/csv', body: 'Name\n' + scope }
         : { contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="red"/></svg>' })
@@ -80,6 +84,18 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
   await page.locator('#b [data-agent-turn-header] button').first().click()
   await page.locator('#a').getByRole('link', { name: 'Open same document' }).waitFor().catch(async error => { throw new Error(error.message + '\n' + JSON.stringify({ errors, state: await page.evaluate('({text:document.body.innerText,sockets:window.sockets?.map(socket=>socket.url)})') })) })
   await page.locator('#b').getByRole('link', { name: 'Open same document' }).waitFor()
+  for (const [panel, workspace] of [['a', '/worktrees/a'], ['b', '/projects/b']]) {
+    const answer = page.locator('#' + panel + ' .mew-agent-markdown')
+    for (const [element, path] of [['img', '.mew/temp/assets/yuzu.gif'], ['audio', 'voice.wav'], ['video', 'clip.webm']]) {
+      const media = answer.locator(element)
+      const url = new URL((await media.getAttribute('src'))!, page.url())
+      assert.equal(url.pathname, '/api/raw')
+      assert.equal(url.searchParams.get('path'), path)
+      assert.equal(url.searchParams.get('mewWorkspacePath'), workspace)
+      if (element === 'img') await page.waitForFunction("document.querySelector('#" + panel + " .mew-agent-markdown img')?.naturalWidth > 0")
+      else assert.notEqual(await media.getAttribute('controls'), null)
+    }
+  }
   await page.locator('#a td').getByText('/worktrees/a', { exact: true }).waitFor()
   await page.locator('#b td').getByText('/projects/b', { exact: true }).waitFor()
   await page.locator('#b').getByRole('button', { name: 'Focus b', exact: true }).click()

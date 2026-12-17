@@ -5150,13 +5150,14 @@ function errorTitle(text: string): string {
   return first || 'Internal Error'
 }
 
-const AgentMarkdownText = memo(function AgentMarkdownText({ text, onOpenFile, onRunCommand, codeRunDisabled }: {
+const AgentMarkdownText = memo(function AgentMarkdownText({ text, workspacePath, onOpenFile, onRunCommand, codeRunDisabled }: {
+  workspacePath?: string | null
   text: string; onOpenFile: OpenWorkspaceFile; onRunCommand?: (command: string) => void; codeRunDisabled: boolean
 }) {
-  const { resolveAgentFileLink } = useWorkspaceApi()
+  const { resolveAgentFileLink, resourceUrl } = useWorkspaceApi()
   const locale = useUiLocale()
   const codeActions = !onRunCommand ? 'hidden' : codeRunDisabled ? 'disabled' : 'enabled'
-  const html = useMemo(() => ({ __html: renderMarkdown(text, locale, codeActions) }), [text, locale, codeActions])
+  const html = useMemo(() => ({ __html: renderMarkdown(text, locale, codeActions, { workspacePath, resourceUrl }) }), [text, locale, codeActions, workspacePath, resourceUrl])
   return <div
     className="select-text mew-agent-markdown prose prose-sm max-w-none break-words [overflow-wrap:anywhere] text-ink dark:prose-invert prose-pre:whitespace-pre-wrap prose-pre:break-words prose-pre:[overflow-wrap:anywhere] prose-pre:bg-surface-deep prose-code:text-ink-secondary"
     onClick={event => handleMarkdownClick(event, onOpenFile, resolveAgentFileLink, onRunCommand)} dangerouslySetInnerHTML={html}
@@ -5358,7 +5359,7 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
                 return (
                   child.imageSrc
                     ? <img key={child.key} src={child.imageSrc} alt={uiText('사진')} className="max-h-96 max-w-full rounded object-contain" />
-                    : <AgentMarkdownText key={child.key} text={child.text} onOpenFile={onOpenFile} onRunCommand={onRunCommand} codeRunDisabled={codeRunDisabled} />
+                    : <AgentMarkdownText key={child.key} workspacePath={workspacePath} text={child.text} onOpenFile={onOpenFile} onRunCommand={onRunCommand} codeRunDisabled={codeRunDisabled} />
                 )
               if (child.kind === 'thought' || child.kind === 'tool_group' || child.kind === 'deferred_work') return null
               if (child.kind === 'permission')

@@ -1,5 +1,6 @@
 import { uiText, getUiLocale } from '@mew/ui/i18n-core'
 import MarkdownIt from 'markdown-it'
+import { installAgentMedia, type AgentMediaContext } from './agent-markdown-media.ts'
 
 /**
  * 에이전트 답변을 그릴 마크다운 — 모델이 만든 글이므로 raw HTML은 끈다(html:false).
@@ -8,6 +9,7 @@ import MarkdownIt from 'markdown-it'
  * 에이전트 창의 답변을 한 규칙으로 그린다.
  */
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true })
+installAgentMedia(md)
 const validateMarkdownLink = md.validateLink
 md.validateLink = href => /^file:\/\/(?:localhost)?\//i.test(href) || validateMarkdownLink(href)
 const fence = md.renderer.rules.fence
@@ -152,7 +154,7 @@ const MAX_RENDERED_BYTES = 4 * 1024 * 1024
 const MAX_RENDERED_ENTRY_BYTES = 512 * 1024
 let renderedBytes = 0
 
-export function renderMarkdown(text: string, locale = getUiLocale(), codeActions: AgentCodeActions = 'hidden'): string {
+export function renderMarkdown(text: string, locale = getUiLocale(), codeActions: AgentCodeActions = 'hidden', media?: AgentMediaContext): string {
   const key = `${locale}\0${codeActions}\0${text}`
   const hit = rendered.get(key)
   if (hit !== undefined) {
@@ -160,7 +162,10 @@ export function renderMarkdown(text: string, locale = getUiLocale(), codeActions
     rendered.set(key, hit)
     return hit.html
   }
-  const html = md.render(text, { source: text, locale, codeActions })
+  const env = { source: text, locale, codeActions, media, hasMedia: false }
+  const html = md.render(text, env)
+  // Never reuse resolved resource URLs across workspaces or transports.
+  if (env.hasMedia) return html
   const bytes = (key.length + html.length) * 2
   if (bytes > MAX_RENDERED_ENTRY_BYTES) return html
   while (rendered.size >= 128 || renderedBytes + bytes > MAX_RENDERED_BYTES) {
