@@ -6,6 +6,14 @@
   font-size: 13px;
   border-radius: 12px;
   box-shadow: 0 8px 28px #0002;
+  animation: mew-workspace-menu-enter 180ms ease-out;
+}
+@keyframes mew-workspace-menu-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mew-action-menu[data-workspace-menu] { animation: none; }
 }
 .mew-action-menu[data-workspace-menu] .mew-action-menu-item {
   min-height: 32px;

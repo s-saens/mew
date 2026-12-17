@@ -1,6 +1,6 @@
 ---
 title: "UI overlays, selection controls, and menus"
-description: "Shared popup positioning, selection, layering, workspace zoom and compact menu dismissal, toasts, agent errors, and action menus. Defines mobile Back history, panel parent screens, Git tab restoration, History guards in normal and fullscreen views, owner settings, deferred dialogs, and input and focus boundaries."
+description: "Shared popup positioning, selection, layering, workspace zoom, hamburger menu entrance and dismissal, toasts, agent errors, and action menus. Defines mobile Back history, panel parent screens, Git tab restoration, History guards in normal and fullscreen views, owner settings, deferred dialogs, and input and focus boundaries."
 created: "2026-11-03"
 updated: "2026-12-13"
 상위파일: "ui-contracts.md"
@@ -162,7 +162,7 @@ Validation: `server/action-menu-horizontal-ui.test.ts` checks rendering the same
 
 ### Header hamburger menu
 
-`HeaderMenuPopup` uses shared `ActionMenu` and `ActionMenuItem` primitives with the compact workspace styling described above. Its sections are User & Account, Notifications, Tools, and Mew. The profile card combines the avatar (initials on missing/failed photos), name, and email, and opens the independent account settings dialog. General Settings opens Appearance and has no account section.
+`HeaderMenuPopup` uses shared `ActionMenu` and `ActionMenuItem` primitives with the compact workspace styling described above. The workspace hamburger fades in over 180 ms when opened; reduced-motion preferences disable the animation. Its sections are User & Account, Notifications, Tools, and Mew. The profile card combines the avatar (initials on missing/failed photos), name, and email, and opens the independent account settings dialog. General Settings opens Appearance and has no account section.
 
 The zoom controls and Close button stay at the top while the menu scrolls. When the menu content is 240 CSS pixels wide or narrower, the row hides the zoom label so all four buttons fit on one line. Minus and plus adjust the interface from 50% to 200% in preset steps; selecting the percentage resets it to 100%. The browser stores the choice locally and restores it before the first application render. The setting applies to this Mew page and is independent of browser zoom and editor-local font resizing.
 
