@@ -12,14 +12,14 @@ const rounds = Number(process.env.MEW_SEARCH_BENCH_ROUNDS ?? 30)
 assert.ok(Number.isInteger(files) && files >= 100 && files <= 4000)
 assert.ok(Number.isInteger(rounds) && rounds >= 1 && rounds <= 100)
 
-async function trial(root, parallel) {
+async function trial(root, modeName) {
   process.loadEnvFile = () => {}
   const project = 'fixture'
   const directory = path.join(root, project)
   process.env.MEW_WORKSPACE = root
   process.env.MEW_DATA_DIR = path.join(root, 'data')
   process.env.MEW_SEARCH_INDEX_ENABLED = '1'
-  process.env.MEW_SEARCH_PARALLEL_INDEX = parallel ? '1' : '0'
+  process.env.MEW_SEARCH_PARALLEL_INDEX = modeName === 'index' || modeName === 'parallel' ? '1' : '0'
   process.env.MEW_PERF_LOG = '0'
   process.env.MEW_WORKLOAD_PROFILE = '1'
   const { searchInProjectProgressively, searchInProject, searchReadAhead } = await import('./search.ts')
@@ -76,7 +76,7 @@ async function trial(root, parallel) {
       let scan
       await measure(name + '_' + mode, async first => {
         const selected = mode === 'indexed' ? index.exactSearchCandidates(project, 'workspace phrase', new Set(paths)).paths : paths
-        const ahead = parallel && mode === 'fallback' ? searchReadAhead(auth, project) : undefined
+        const ahead = (modeName === 'reads' || modeName === 'parallel') && mode === 'fallback' ? searchReadAhead(auth, project) : undefined
         scan = await searchInProjectProgressively(project, selected, query, opts, file => {
           if (ahead) assert.ok(ahead.check(file.path))
           first()
@@ -107,11 +107,13 @@ function summarize(samples) {
 }
 
 if (process.argv[2] === 'trial') {
-  console.log(JSON.stringify(await trial(process.argv[3], process.argv[4] === 'parallel')))
+  console.log(JSON.stringify(await trial(process.argv[3], process.argv[4])))
 } else {
-  const samples = { serial: [], parallel: [] }
+  const samples = { serial: [], index: [], reads: [], parallel: [] }
   for (let i = 0; i < rounds; i++) {
-    for (const mode of i % 2 ? ['parallel', 'serial'] : ['serial', 'parallel']) {
+    const modes = Object.keys(samples)
+    const offset = i % modes.length
+    for (const mode of [...modes.slice(offset), ...modes.slice(0, offset)]) {
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-search-read-'))
       try {
         const start = performance.now()
@@ -120,5 +122,5 @@ if (process.argv[2] === 'trial') {
       } finally { fs.rmSync(root, { recursive: true, force: true }) }
     }
   }
-  console.log(JSON.stringify({ node: process.version, files, rounds, serial: summarize(samples.serial), parallel: summarize(samples.parallel) }, null, 2))
+  console.log(JSON.stringify({ node: process.version, files, rounds, ...Object.fromEntries(Object.entries(samples).map(([mode, rows]) => [mode, summarize(rows)])) }, null, 2))
 }

@@ -2,7 +2,7 @@
 title: "Rust backend migration plan"
 description: "Ranks Rust experiments for project search, shared MCP, History and agent supervisors. Includes local latency and memory measurements, conditional savings, parity tests, rollout and rollback."
 created: "2026-12-17"
-updated: "2026-12-16"
+updated: "2026-12-17"
 ---
 
 # Rust backend migration plan
@@ -106,6 +106,19 @@ The p95 completion time fell about 30% for both fallback queries. Literal first-
 Each measured process ran alone without a helper. In `prepareIndexChange`, cold median summed stat, metadata lookup and read times were 42.39, 21.01 and 152.21 ms in serial and 170.74, 4.56 and 336.02 ms in parallel. Concurrent waits overlap. The writer took 6.59 and 6.29 ms respectively. Both variants read exactly 500, 0 and 5 files in the three index passes. A separate `MEW_SEARCH_BENCH_FILES=4000 MEW_SEARCH_BENCH_ROUNDS=1 node server/search-read-benchmark.mjs` check verified parity at the file cap and 4,000 / 0 / 40 index reads.
 
 The first-result and event-loop regressions exceed the 5% gate. Separate the contributions of the two switches and measure representative project sizes, access rules and storage before considering a default change. Production fallback frequency remains unknown.
+
+#### Independent search trials
+
+The benchmark now rotates serial, index only, fallback reads only and both options. Each variant passed the existing result and index-read assertions over 30 fresh processes with 500 files on Linux x64 and Node 24.16.0. Values below are p95 milliseconds.
+
+| Mode | Cold index | Unchanged | 1% edits | Literal scan | First literal | Wildcard scan | Event loop |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Serial | 367.05 | 144.28 | 144.56 | 203.22 | 3.28 | 214.22 | 5.31 |
+| Index only | 261.11 | 77.06 | 76.86 | 205.33 | 3.54 | 208.65 | 5.72 |
+| Reads only | 360.80 | 137.66 | 140.80 | 146.17 | 5.43 | 149.60 | 5.53 |
+| Both | 239.66 | 75.59 | 76.96 | 142.60 | 5.00 | 149.85 | 6.27 |
+
+Index preparation alone cut cold p95 by 29% but event-loop p95 rose 7.7%. Read-ahead alone cut literal completion by 28% but delayed the first hit by 65%. Neither clears the 5% regression limit. Keep serial defaults under [ADR 0260](../decisions/0260-bounded-search-reads.md). Repeat on other storage and project sizes before rollout.
 
 ### 2. Replace a local shared MCP relay process
 
