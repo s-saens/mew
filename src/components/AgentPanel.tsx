@@ -112,7 +112,7 @@ import {
 } from '../utils/agentEventCache'
 import { preferredRuntime, RUNTIME_KEY } from '../utils/agent-runtime-options'
 import { DEFAULT_RUNTIME_ID, RUNTIMES, isTerminalRuntime, runtimeOf } from './agentRuntimes'
-import { TerminalPicker } from './TerminalPicker'
+import { TerminalLauncher } from './TerminalLauncher'
 import { type fetchAgentTabs, type WorkspaceClient, type AgentRuntimeStatus, type AgentAuthTerminalStatus, type AgentSessionClaim, type AgentCwdSuggestions, type ProjectInfo, type AgentScheduledPrompt, type SkillSummary } from '../api/client'
 import type { MentionInputHandle } from './agent-composer-input'
 import { MentionTextarea, type MentionOption, type TriggerOptionSet } from './MentionTextarea'
@@ -1021,13 +1021,15 @@ function AgentTabBar({
           // 새 탭 선택기가 열려 있으면 `+`가 가상 활성 탭이다. 직전 대화 탭을 함께 활성으로 보이지 않는다.
           const isActive = !pickerOpen && tab.id === activeId
           const runtime = runtimeOf(infos[tab.id]?.pendingRuntime ?? tab.runtime ?? DEFAULT_RUNTIME_ID)
-          // 에이전트 탭은 번호만 보인다. 런타임·셋에서 온 기본 이름은 숨기고 직접 붙인 이름만 그린다.
-          const name = !isTerminalRuntime(runtime.id) && (RUNTIMES.some(item => item.label === tab.label)) ? '' : tab.label
+          // 탭은 번호만 보인다. 런타임·셋에서 온 기본 이름은 숨기고 직접 붙인 이름만 그린다.
+          const name = RUNTIMES.some(item => item.label === tab.label) ? '' : tab.label
+          // 터미널 탭은 모두 같은 아이콘이라 번호와 닫기만 남긴다.
+          const terminalTab = isTerminalRuntime(runtime.id)
           return (
             <div
               key={tab.id}
               {...drag.getItemProps(i)}
-              role="tab" tabIndex={0} aria-selected={isActive} aria-keyshortcuts="Shift+Enter F2"
+              role="tab" tabIndex={0} aria-selected={isActive} aria-keyshortcuts="Shift+Enter F2" aria-label={terminalTab ? `${name || runtime.label} ${i + 1}` : undefined}
               onKeyDown={(event) => {
                 if (event.target !== event.currentTarget) return
                 if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
@@ -1067,7 +1069,7 @@ function AgentTabBar({
                 title={uiText('백그라운드 작업 {p0}개 실행 중', { p0: infos[tab.id]!.backgroundTasks })}
                 aria-label={uiText('백그라운드 작업 {p0}개 실행 중', { p0: infos[tab.id]!.backgroundTasks })}
               />}
-              {(() => {
+              {!terminalTab && (() => {
                 const working = !infos[tab.id]?.awaitingApproval && infos[tab.id]?.busy
                 return <span className={`flex h-4 w-4 shrink-0 items-center justify-center ${working ? 'agent-tab-working text-accent' : 'text-ink-muted'}`} data-agent-tab-runtime={runtime.id} title={working ? BUBBLE_LABEL.running : runtime.label} aria-label={working ? BUBBLE_LABEL.running : runtime.label}>
                 <runtime.Glyph />
@@ -1963,6 +1965,8 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     // 여기서 붙여야 활성 ID만 바뀌고 빈 화면으로 남지 않는다.
     const nextActiveId = rest[index]?.id ?? rest[index - 1]?.id ?? null
     setTabs(rest)
+    // 빈 터미널 패널은 곧바로 새 hc 탭을 열므로, 마지막 터미널 탭을 닫으면 패널도 닫는다.
+    if (isTerminalRuntime(closing.runtime) && !rest.some(tab => isTerminalRuntime(tab.runtime))) onCloseTerminal?.()
     setOpened((prev) => {
       const set = new Set(prev)
       set.delete(id)
@@ -2103,18 +2107,12 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     },
   })
 
-  // Terminal swipes include the shell picker as the final tab; agent swipes wrap because new agent tabs open directly.
+  // Swipes wrap: new agent and terminal tabs open directly, so there is no picker position to visit.
   const switchTab = (dir: 'left' | 'right') => {
     const list = dock ? groupTabs(focusedGroup) : tabs
-    if (!list.length) return
-    const includePicker = focusedGroup.startsWith('terminal')
-    const picking = includePicker && pickerOpen && (!dock || pickerGroup === focusedGroup)
-    const idx = picking ? list.length : list.findIndex((tab) => tab.id === focusedActiveId)
+    const idx = list.findIndex((tab) => tab.id === focusedActiveId)
     if (idx < 0) return
-    const count = list.length + Number(includePicker)
-    const next = (idx + (dir === 'left' ? 1 : -1) + count) % count
-    if (next === list.length) { addTab(); return }
-    activate(list[next].id)
+    activate(list[(idx + (dir === 'left' ? 1 : -1) + list.length) % list.length].id)
   }
   const seenNextTabSignal = useRef(nextTabSignal)
   useEffect(() => {
@@ -2298,7 +2296,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
         {!tabsSynced && (() => {
           return !terminal ? <AgentRestoringView /> : <div className="px-4 py-3 text-xs text-ink-muted" aria-busy="true">{uiText("불러오는 중…")}</div>
         })()}
-        {tabsSynced && picking && terminal && terminalOpen && <TerminalPicker onSelect={(runtime) => addRuntimeTab(runtime, undefined, group)} />}
+        {tabsSynced && picking && terminal && terminalOpen && <TerminalLauncher onSelect={(runtime) => addRuntimeTab(runtime, undefined, group)} />}
         {picking && !terminal && <div className="relative flex min-h-0 flex-1 flex-col">
           <NewAgentToolbar cwd={workingPath} workspacePath={workspacePath} onOpenGuidanceFile={onOpenGuidanceFile} />
           {openRuntimeError && <PanelNotice>{openRuntimeError}</PanelNotice>}

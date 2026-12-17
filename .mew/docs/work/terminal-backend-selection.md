@@ -1,13 +1,15 @@
 ---
 title: "Terminal backend selection"
-description: "Records per-tab default shell, tmux, Zellij, GNU Screen, and herdr-core (hc) selection, on-demand hc installation, local verification, and remaining runtime and deployment limits."
+description: "Records per-tab default shell, tmux, Zellij, GNU Screen, and herdr-core (hc) selection, its 2026-12-17 replacement by direct hc tabs, on-demand hc installation, local verification, and remaining runtime and deployment limits."
 created: "2026-11-12"
-updated: "2026-12-10"
+updated: "2026-12-17"
 ---
 
 ## Purpose and result
 
 Allow a project terminal tab to use the default shell or a selected multiplexer (`tmux`, `zellij`, `screen`, or `hc` / `herdr-core`). The terminal panel's `+` opens a picker, unavailable executables are disabled, `hc` exposes an on-demand **Install** action backed by `POST /api/terminal-backends/:id/install`, and the chosen type is retained with account tab metadata. Existing tmux tabs retain their session path. The [terminal contract](../features/terminals-agents-automation/tmux-shell-terminals.md) defines selection, session lifetimes, recovery, and input; [ADR 0170](../decisions/0170-terminal-backends.md) records the design choice.
+
+On 2026-12-17 [ADR 0269](../decisions/0269-terminal-tabs-open-hc-directly.md) removed the picker: `TerminalLauncher` opens hc directly, installs it when possible, and otherwise opens the system shell.
 
 ## Local verification
 

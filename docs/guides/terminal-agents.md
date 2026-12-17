@@ -22,7 +22,7 @@ The terminal and tools run by AI operate with the OS account permissions of the 
 
 ## Choose a terminal
 
-Open **Terminal** and select `+`. herdr-core (`hc`) is the default and opens when you press Enter in the picker. You can also choose **System shell**, **Zellij**, or **GNU Screen**. If hc is missing on a supported source installation, select **Install** next to it. Each tab starts in the current project folder.
+Open **Terminal** or select `+` to open a herdr-core (`hc`) tab. If hc is missing, Mew installs it on supported platforms and otherwise opens the system shell. Tabs show only their number and close button until you rename them. Each tab starts in the current project folder. Closing the last tab closes the panel.
 
 Closing the panel or browser leaves the terminal running. Close the tab to end its session. The system shell ends with the Mew server. Named multiplexer sessions can reconnect after a Mew restart while they remain live. A saved tmux tab can still reconnect to a live tmux session. [Terminal contract](../../.mew/docs/features/terminals-agents-automation/tmux-shell-terminals.md).
 

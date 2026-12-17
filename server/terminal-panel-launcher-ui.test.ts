@@ -8,7 +8,7 @@ import { connectTestBrowser } from './test-browser.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
 
-test('terminal panel creates and restores selected terminal backends', { timeout: 40_000 }, async () => {
+test('terminal panel opens hc tabs without a backend picker and closes after its last tab', { timeout: 40_000 }, async () => {
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {AgentPanel} from '${root}/src/components/AgentPanel.tsx';
@@ -33,17 +33,18 @@ class Socket {
  close(){this.readyState=3;this.onclose?.()}
 }
 window.WebSocket=Socket;
-window.fileCreates=0;window.editorCloses=0;window.setNewBinding=keys=>setBinding('newTab',keys);
+window.fileCreates=0;window.terminalCloses=0;window.editorCloses=0;window.setNewBinding=keys=>setBinding('newTab',keys);
 captureAppTabShortcuts({closeEditorTab(){window.editorCloses++},create(){window.fileCreates++}});
 function Fixture({terminal=false}){
  useFocusedWorkspacePanel();
+ const [terminalOpen,setTerminalOpen]=React.useState(true);
  const [next,setNext]=React.useState(0),[previous,setPrevious]=React.useState(0);
  const navigate=direction=>direction>0?setNext(value=>value+1):setPrevious(value=>value+1);
  window.moveAgentTab=navigate;
  const swipe=useMobilePanelSwipe((panel,direction)=>navigate(direction));
  const group=terminal?'terminal:restored':'agent:restored',kind=terminal?'terminal':'agent';
  const [layout,setLayout]=React.useState({version:1,groups:[{id:group,kind}],tabs:{[kind+':first']:group,[kind+':second']:group},active:{[group]:'first'},tree:{id:group}});
- const panel=<div ref={swipe} data-workspace-panel={kind} style={{height:'100%',width:'100%'}}><AgentPanel nextTabSignal={next} previousTabSignal={previous} terminalOpen={terminal} agentOpen={!terminal} project="test" workspacePath="/workspace" tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onClose={()=>{}} /></div>;
+ const panel=<div ref={swipe} data-workspace-panel={kind} style={{height:'100%',width:'100%'}}><AgentPanel nextTabSignal={next} previousTabSignal={previous} terminalOpen={terminal&&terminalOpen} agentOpen={!terminal} onCloseTerminal={()=>{window.terminalCloses++;setTerminalOpen(false)}} project="test" workspacePath="/workspace" tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onClose={()=>{}} /></div>;
  return <><button id="outside" data-sidebar data-workspace-panel="sidebar">Sidebar</button><input id="editor" data-workspace-panel="editor"/><div style={{height:'calc(100% - 40px)',position:'relative',display:'flex'}}>{matchMedia('(min-width:768px)').matches?<DockWorkspace value={layout} onChange={setLayout} foreground={kind} apiRef={null} onEditorDrop={()=>'main'}>{panel}</DockWorkspace>:panel}</div></>;
 }
 let rootView=createRoot(document.getElementById('root'));
@@ -91,28 +92,22 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
     await page.goto('http://mew-close.test/')
     await page.evaluate('window.showTerminal()')
     await page.getByRole('tab', { name: /first/ }).waitFor()
+    const saved = page.waitForResponse(response => response.url().includes('/api/user-ui/agent-tabs') && response.request().method() === 'PUT' && response.request().postDataJSON().tabs.some((tab: { runtime: string }) => tab.runtime === 'hc'))
     await page.getByRole('button', { name: '새 탭', exact: true }).click()
-    await page.getByRole('button', { name: /^시스템 셸/ }).click()
-    await page.getByRole('tab', { name: /시스템 셸/, selected: true }).waitFor()
-    await page.getByRole('button', { name: '새 탭', exact: true }).click()
-    assert.equal(await page.getByRole('button', { name: /Zellij/ }).isDisabled(), true)
-    const saved = page.waitForResponse(response => response.url().includes('/api/user-ui/agent-tabs') && response.request().method() === 'PUT' && response.request().postDataJSON().tabs.some((tab: { runtime: string }) => tab.runtime === 'screen'))
-    await page.getByRole('button', { name: /^GNU Screen/ }).click()
-    await page.getByRole('tab', { name: /GNU Screen/, selected: true }).waitFor()
-    await page.waitForFunction("document.querySelectorAll('[role=tab]').length === 3")
+    await page.getByRole('tab', { name: 'herdr-core (hc) 2', selected: true }).waitFor()
+    assert.equal(await page.getByRole('button', { name: /^시스템 셸/ }).count(), 0)
+    const hcTab = page.getByRole('tab', { name: 'herdr-core (hc) 2' })
+    assert.equal(await hcTab.locator('[data-agent-tab-runtime]').count(), 0)
+    assert.deepEqual((await hcTab.innerText()).split(/\s+/), ['2', '×'])
     await saved
-    await page.getByRole('button', { name: '새 탭', exact: true }).click()
-    const savedHc = page.waitForResponse(response => response.url().includes('/api/user-ui/agent-tabs') && response.request().method() === 'PUT' && response.request().postDataJSON().tabs.some((tab: { runtime: string }) => tab.runtime === 'hc'))
-    await page.getByRole('button', { name: /^herdr-core \(hc\)/ }).click()
-    await page.getByRole('tab', { name: /herdr-core \(hc\)/, selected: true }).waitFor()
-    await page.waitForFunction("document.querySelectorAll('[role=tab]').length === 4")
-    await savedHc
-    assert.deepEqual(state.tabs.map(tab => tab.runtime), ['tmux', 'shell', 'screen', 'hc'])
-    assert.ok(starts.includes('shell') && starts.includes('screen') && starts.includes('hc'))
+    assert.deepEqual(state.tabs.map(tab => tab.runtime), ['tmux', 'hc'])
+    assert.deepEqual(starts, ['tmux', 'hc'])
     await page.evaluate('window.showTerminal()')
-    await page.getByRole('tab', { name: /시스템 셸/ }).waitFor()
-    await page.getByRole('tab', { name: /GNU Screen/ }).waitFor()
-    await page.getByRole('tab', { name: /herdr-core \(hc\)/ }).waitFor()
-    assert.equal(await page.getByRole('tab').count(), 4)
+    await page.getByRole('tab', { name: /^herdr-core \(hc\) \d$/ }).waitFor()
+    assert.equal(await page.getByRole('tab').count(), 2)
+    for (const name of [/^herdr-core \(hc\)/, /^first/]) await page.getByRole('tab', { name }).getByRole('button', { name: '탭 닫기' }).click()
+    await page.waitForFunction('window.terminalCloses === 1')
+    await page.waitForTimeout(300)
+    assert.equal(await page.getByRole('tab').count(), 0)
   } finally { await browser.close() }
 })

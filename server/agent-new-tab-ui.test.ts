@@ -85,9 +85,9 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
           if (route.request().method() === 'PUT') { const { tabs, activeId } = route.request().postDataJSON(); ledger = { tabs, activeId }; return route.fulfill({ json: { state: ledger, claims: [] } }) }
           return route.fulfill({ json: { state: ledger ?? initial, claims: [] } })
         }
-        if (pathname === '/api/terminal-backends') return route.fulfill({ json: { backends: [{ id: 'shell', label: 'Shell', installed: true }, { id: 'tmux', label: 'tmux', installed: true }, { id: 'zellij', label: 'Zellij', installed: false }, { id: 'screen', label: 'Screen', installed: true }] } })
+        if (pathname === '/api/terminal-backends') return route.fulfill({ json: { backends: [{ id: 'hc', label: 'herdr-core (hc)', installed: true }, { id: 'shell', label: 'Shell', installed: true }, { id: 'tmux', label: 'tmux', installed: true }, { id: 'zellij', label: 'Zellij', installed: false }, { id: 'screen', label: 'Screen', installed: true }] } })
         if (pathname === '/api/agent-runtimes') return route.fulfill({ json: { runtimes: [{ id: 'codex', installed: true }, { id: 'tmux', installed: true }] } })
-        if (/^\/api\/agent-runtimes\/(tmux|shell|screen)\/terminal\//.test(pathname)) return route.fulfill({ json: { ok: true, session: 'fixture-shell' } })
+        if (/^\/api\/agent-runtimes\/(tmux|shell|screen|hc)\/terminal\//.test(pathname)) return route.fulfill({ json: { ok: true, session: 'fixture-shell' } })
         if (pathname === '/api/updates/status') return route.fulfill({ json: { items: [], job: { running: false, items: [] } } })
         if (pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
         if (pathname === '/api/projects') return route.fulfill({ json: [] })
@@ -104,14 +104,14 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
       const expectPositions = async (count: number) => {
         await page.waitForFunction(`[...document.querySelectorAll('[role=tab] [data-tab-position]')].map(el => el.textContent).join() === '${Array.from({ length: count }, (_, index) => index + 1).join()}'`)
         assert.deepEqual(await page.getByRole('tab').locator('[data-tab-position]').allTextContents(), Array.from({ length: count }, (_, index) => String(index + 1)))
-        assert.equal(await page.getByRole('tab').evaluateAll(tabs => tabs.every(tab => {
+        assert.equal(await page.getByRole('tab').evaluateAll((tabs, terminal) => tabs.every(tab => {
           const number = tab.querySelector('[data-tab-position]')!
           const close = number.nextElementSibling!
           const style = tab.ownerDocument.defaultView!.getComputedStyle(number)
           return number.getAttribute('aria-hidden') === 'true' && close.tagName === 'BUTTON'
-            && style.color === tab.ownerDocument.defaultView!.getComputedStyle(tab.querySelector('span[title][aria-label]')!).color
+            && (terminal ? !tab.querySelector('[data-agent-tab-runtime]') : style.color === tab.ownerDocument.defaultView!.getComputedStyle(tab.querySelector('span[title][aria-label]')!).color)
             && number.getBoundingClientRect().right <= close.getBoundingClientRect().left
-        })), true, 'positions use muted text immediately before close without changing tab names')
+        }), terminalMode), true, 'positions use muted text immediately before close without changing tab names')
       }
       await expectPositions(2)
       const moveTab = async (direction: number, selected: string | null) => {
@@ -335,37 +335,30 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
         await expectPositions(2)
         await page.getByRole('tab', { name: /first/ }).click()
         await moveTab(1, 'second')
-        await moveTab(1, null)
-        await page.getByRole('button', { name: /^시스템 셸/ }).waitFor()
-        assert.equal(await page.getByRole('button', { name: /Zellij/ }).isDisabled(), true)
         await moveTab(1, 'first')
-        await moveTab(-1, null)
         await moveTab(-1, 'second')
-        assert.equal(await page.getByRole('tab').count(), 2, 'terminal navigation does not create a shell')
+        assert.equal(await page.getByRole('tab').count(), 2, 'terminal navigation wraps without creating a shell')
         let count = 2
         for (const surface of [page.getByRole('tab', { name: /first/ }), page.locator('[data-test-terminal]:visible')]) for (const combo of ['Control+t', 'Meta+t']) {
           await surface.focus(); await page.keyboard.press(combo)
-          await page.getByRole('button', { name: /^시스템 셸/ }).click()
           await page.waitForFunction('document.querySelectorAll("[role=tab]").length===' + ++count)
           assert.equal(await page.evaluate('window.fileCreates'), 2, 'terminal bar and PTY create terminal tabs instead of files')
         }
         while (count > 2) {
           const tab = page.getByRole('tab').filter({ hasNotText: /first|second/ }).first()
-          await tab.click(); await tab.focus(); await page.keyboard.press('Control+w')
+          await tab.click({ position: { x: 4, y: 4 } }); await tab.focus(); await page.keyboard.press('Control+w')
           count--
           await page.waitForFunction('document.querySelectorAll("[role=tab]").length===' + count)
         }
-        for (const label of ['first', 'second']) {
-          const tab = page.getByRole('tab', { name: new RegExp(label) })
+        // Closing the last terminal tab closes the panel, so reopen while another tab stays.
+        for (const [surface, combo] of [[page.locator('[data-agent-tab-bar]:visible'), 'Meta+Shift+t'], [page.locator('[data-test-terminal]:visible'), 'Control+Shift+t']] as const) {
+          const tab = page.getByRole('tab', { name: /first/ })
           await tab.click(); await tab.focus(); await page.keyboard.press('Control+w')
           await tab.waitFor({ state: 'detached' })
-          count--
+          await surface.focus(); await page.keyboard.press(combo)
+          await tab.waitFor()
         }
-        await page.locator('[data-agent-tab-bar]:visible').focus(); await page.keyboard.press('Meta+Shift+t')
-        await page.getByRole('tab', { name: /second/ }).waitFor()
-        await page.locator('[data-test-terminal]:visible').focus(); await page.keyboard.press('Control+Shift+t')
-        await page.getByRole('tab', { name: /first/ }).waitFor()
-        assert.equal(await page.getByRole('tab').count(), count + 2)
+        assert.equal(await page.getByRole('tab').count(), count)
         assert.equal(await page.evaluate('window.fileCreates'), 2, 'restoring does not create files')
       }
       assert.deepEqual(errors, [])

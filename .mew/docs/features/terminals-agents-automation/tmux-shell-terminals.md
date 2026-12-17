@@ -6,9 +6,9 @@ status: "implemented"
 created: "2026-09-18"
 updated: "2026-12-17"
 status_hash: "b19a2771f0bfb2f727bc14539350c69b524d222b67a2322b322f359fefd6a804"
-files: ["src/components/AgentPanel.tsx", "src/components/TerminalPicker.tsx", "src/components/TermButtonBar.tsx", "src/components/CommandButtonMenu.tsx", "src/components/SessionTerminalPopup.tsx", "server/termButtons.ts", "packages/tmux-term/src/TmuxTerminal.tsx", "packages/tmux-term/src/terminalBuffer.ts", "packages/tmux-term/src/server/tmuxWs.ts", "packages/tmux-term/src/server/direct-terminal.ts", "packages/tmux-term/src/server/herdr-core.ts", "server/agentTerminal.ts"]
+files: ["src/components/AgentPanel.tsx", "src/components/TerminalLauncher.tsx", "src/components/TermButtonBar.tsx", "src/components/CommandButtonMenu.tsx", "src/components/SessionTerminalPopup.tsx", "server/termButtons.ts", "packages/tmux-term/src/TmuxTerminal.tsx", "packages/tmux-term/src/terminalBuffer.ts", "packages/tmux-term/src/server/tmuxWs.ts", "packages/tmux-term/src/server/direct-terminal.ts", "packages/tmux-term/src/server/herdr-core.ts", "server/agentTerminal.ts"]
 commits: []
-description: "Default herdr-core terminals and auto-removed CLI jobs, per-tab system shell and multiplexer choices, on-demand hc installation, legacy tmux reattachment, full-session terminal text copying across regular shells and popups, and terminal connection behavior."
+description: "Direct herdr-core terminal tabs without a backend picker, number-only terminal tabs, auto-removed CLI jobs, on-demand hc installation with system-shell fallback, legacy tmux reattachment, full-session terminal text copying across regular shells and popups, and terminal connection behavior."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -22,8 +22,8 @@ description: "Default herdr-core terminals and auto-removed CLI jobs, per-tab sy
 
 - The terminal's default background is transparent, allowing the panel background to show through. Text, cursors, the ANSI palette, and the selection-mode screen follow mew's light and dark themes.
 
-- Shell tabs show their current one-based position in muted gray immediately before the close button, following the shared [tab position contract](agent-sets-and-tab-creation.md#scope).
-- Use herdr-core (`hc`) by default. It appears first in the terminal picker, and Enter on the picker opens it when installed. The system shell, Zellij, and GNU Screen remain available. A source installation with missing hc offers **Install** on supported platforms.
+- Shell tabs show only their current one-based position in muted gray and the close button, following the shared [tab position contract](agent-sets-and-tab-creation.md#scope). Default backend names and the terminal icon are hidden; a name the user assigns is shown.
+- New terminal tabs open herdr-core (`hc`) directly, without a backend picker. If hc is missing on a supported platform, Mew installs it first; otherwise the tab opens the system shell. Saved system shell, Zellij, GNU Screen, and tmux tabs still restore. Closing the last terminal tab closes the panel. [ADR 0269](../../decisions/0269-terminal-tabs-open-hc-directly.md).
 - Detects localhost TCP listening ports opened by project commands and opens the app from the same command row.
 - Unifies the input area's background, input field, and send button design with the agent panel.
 
@@ -50,7 +50,7 @@ description: "Default herdr-core terminals and auto-removed CLI jobs, per-tab sy
 - The command menu is wider to show more of each name, with smaller text, spacing, and control widths. Specific dimensions follow the [shared UI contract](../../development/ui-overlays.md#dropdowns-and-selection-components).
 
 
-- `Ctrl/Cmd+N/T` and `Alt+N` use the same new-terminal flow as the group's `+` through focus registration for the regular shell tab bar and body. The shared terminal panel opens the same backend picker. The keys are not sent to the PTY or used to create a new file, and key repeats, IME input, and modals do not trigger creation. Browser-reserved key conditions, tab closing, and cycling follow the [Shared Keyboard Shortcut Contract](../../development/ui-editor-input.md#focus-based-tab-shortcuts).
+- `Ctrl/Cmd+N/T` and `Alt+N` use the same new-terminal flow as the group's `+` through focus registration for the regular shell tab bar and body. The shared terminal panel opens the same hc tab. The keys are not sent to the PTY or used to create a new file, and key repeats, IME input, and modals do not trigger creation. Browser-reserved key conditions, tab closing, and cycling follow the [Shared Keyboard Shortcut Contract](../../development/ui-editor-input.md#focus-based-tab-shortcuts).
 
 - `Ctrl/Cmd+Shift+T` reopens tabs in the current root's terminal panel, starting with the most recently closed. It preserves tab names, terminal types, working directories, and order, and starts terminated shells as new sessions. It does nothing if there is no closed-tab history. Actions that only hide the panel are not recorded, and the history is cleared on refresh or root/account changes. Up to 50 closed agent and terminal tabs combined are kept in memory, with the most recent entry selected by panel type.
 
@@ -77,6 +77,8 @@ description: "Default herdr-core terminals and auto-removed CLI jobs, per-tab sy
 
 <!-- mew:validation:start -->
 ## Verification
+
+- 2026-12-17: Removed the terminal backend picker. `server/terminal-launcher-ui.test.ts` covers installed hc, on-demand installation, and system-shell fallback; `server/terminal-panel-launcher-ui.test.ts` covers direct hc creation, number-and-close-only tabs, restoration, and panel closing after the last tab; `server/agent-new-tab-ui.test.ts` covers wrapping terminal swipes and shortcut creation. Frontend/Node type checks and targeted `oxlint` passed. Project build was skipped; live server verification was not run.
 
 - `src/components/deferred-agent-terminal.browser.test.ts` holds the real terminal module, verifies cancellation without an old socket, and checks current-session attachment, command input, and cleanup after reopening. The editor startup graph also rejects xterm in the background agent panel's static closure.
 
