@@ -8,6 +8,7 @@ import {
   defaultImageScalePercent,
   defaultVideoScalePercent,
   encodeMonoWav,
+  QUALITY_MAX,
   estimateAudioOutputBytes,
   estimateVideoOutputBytes,
   formatMediaBytes,
@@ -119,4 +120,8 @@ test('helpers format names, sizes, and durations cleanly', () => {
   assert.equal(formatMediaBytes(512), '512 B')
   assert.equal(formatMediaBytes(2048), '2.0 KB')
   assert.equal(formatMediaDuration(65.4), '1:05.4')
+})
+
+test('media quality slider reaches 100 percent', () => {
+  assert.equal(QUALITY_MAX, 100)
 })

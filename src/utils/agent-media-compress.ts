@@ -53,7 +53,7 @@ export interface ProcessedMediaResult {
 export const IMAGE_SCALE_MIN = 10
 export const VIDEO_SCALE_MIN = 25
 export const QUALITY_MIN = 20
-export const QUALITY_MAX = 95
+export const QUALITY_MAX = 100
 export const VIDEO_FPS_OPTIONS = [10, 15, 24, 30] as const
 export const MIN_TRIM_DURATION_SEC = 0.2
 
