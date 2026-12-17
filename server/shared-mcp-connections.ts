@@ -7,7 +7,7 @@ import { accessChanges } from './access-policy.ts'
 import { getUser } from './auth.ts'
 import { readSharedMcpConfig, sharedMcpConfigIdentity, sharedMcpDirectory, type SharedMcpConfig } from './shared-mcp.ts'
 import { classifySharedMcpError, clearSharedMcpAuth, createSharedMcpConnection, markSharedMcpConnected, sharedMcpAuthStatus, type AuthStatus, type SharedMcpToolSummary } from './shared-mcp-oauth.ts'
-import { createSharedMcpLocalTransport } from './shared-mcp-stdio.ts'
+import { createSharedMcpLocalTransport } from './shared-mcp-bridge.ts'
 
 export class SharedMcpConnectionError extends Error {
   readonly status: number

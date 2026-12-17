@@ -15,6 +15,8 @@ assert.equal(process.platform, 'linux')
 const tickMs = 1000 / Number(execFileSync('getconf', ['CLK_TCK']))
 const rounds = Number(process.env.MEW_RELAY_BENCH_ROUNDS ?? 30)
 assert.ok(Number.isInteger(rounds) && rounds > 0 && rounds <= 100)
+const concurrency = Number(process.env.MEW_RELAY_BENCH_CONCURRENCY ?? 1)
+assert.ok(Number.isInteger(concurrency) && concurrency >= 1 && concurrency <= 8)
 const variants = ['node', 'rust', 'direct']
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-relay-bench-'))
 process.loadEnvFile = () => {}
@@ -22,7 +24,7 @@ process.env.MEW_WORKSPACE = root
 process.env.MEW_DATA_DIR = path.join(root, 'data')
 const { sharedMcpServers } = await import('./shared-mcp.ts')
 const direct = { command: process.execPath, args: ['fixture.cjs'], cwd: root }
-const fixture = `
+const lightweight = `
   const send = data => console.log(JSON.stringify({ jsonrpc: '2.0', ...data }))
   require('node:readline').createInterface({input: process.stdin}).on('line', line => {
     const { id, method, params, result } = JSON.parse(line)
@@ -31,6 +33,21 @@ const fixture = `
     if (result) send({method:'notifications/tools/list_changed'})
     if (method === 'tools/list') send({id, result:{tools:[{name:'fixture',description:'도구🚀',inputSchema:{type:'object'}}]}})
   })`
+
+const sdk = process.env.MEW_RELAY_BENCH_SDK === '1'
+const fixture = sdk ? `
+  const { Server } = require('@modelcontextprotocol/sdk/server/index.js')
+  const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio.js')
+  const { ListToolsRequestSchema } = require('@modelcontextprotocol/sdk/types.js')
+  const server = new Server({name:'fixture',version:'1'}, {capabilities:{tools:{listChanged:true}}})
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools:[{name:'fixture',description:'도구🚀',inputSchema:{type:'object'}}]
+  }))
+  server.oninitialized = async () => {
+    await server.listRoots()
+    await server.sendToolListChanged()
+  }
+  server.connect(new StdioServerTransport())` : lightweight
 
 // The driver spawns one variant at a time. Reaped child ticks include the
 // compatibility probe, bootstrap, local fixture and shutdown.
@@ -60,6 +77,29 @@ async function trial(variant) {
   await delay(6)
   const before = childCpuMs()
   const start = performance.now()
+  const gates = [Promise.withResolvers(), Promise.withResolvers()]
+  const remaining = [concurrency, concurrency]
+  const trials = Array.from({ length: concurrency }, () => relay(variant, start, index => {
+    if (--remaining[index] === 0) gates[index].resolve()
+    return gates[index].promise
+  }))
+  try {
+    const rows = await Promise.all(trials)
+    const metrics = { cpu: childCpuMs() - before, lag95: lag.percentile(95) / 1e6 }
+    for (const key of Object.keys(rows[0])) {
+      const values = rows.map(row => row[key])
+      metrics[key] = ['peakRss', 'peakPss', 'rss', 'pss'].includes(key)
+        ? values.reduce((a, b) => a + b, 0) : Math.max(...values)
+    }
+    return metrics
+  } finally {
+    lag.disable()
+    for (const gate of gates) gate.resolve()
+    await Promise.allSettled(trials)
+  }
+}
+
+async function relay(variant, start, synchronize) {
   const binding = variant === 'direct' ? direct : sharedMcpServers(root)[0]
   if (variant !== 'direct') {
     assert.equal(path.basename(binding.args[0]), BUNDLES.sharedMcp.bundle)
@@ -83,14 +123,17 @@ async function trial(variant) {
   }, 5)
   try {
     const protocolVersion = '2025-11-25'
-    send({ id: 1, method: 'initialize', params: { protocolVersion } })
+    send({ id: 1, method: 'initialize', params: { protocolVersion, capabilities: { roots: {} }, clientInfo: { name: 'fixture', version: '1' } } })
     const initialized = await read()
     const startup = performance.now() - start
     assert.equal(initialized.result.protocolVersion, protocolVersion)
     if (variant === 'rust') assert.equal(fs.readlinkSync('/proc/' + child.pid + '/exe'), SHARED_RELAY_BINARY)
     send({ method: 'notifications/initialized' })
-    assert.deepEqual(await read(), { jsonrpc: '2.0', id: 1, method: 'roots/list' })
-    send({ id: 1, result: { roots: [] } })
+    const request = await read()
+    assert.equal(request.jsonrpc, '2.0')
+    assert.equal(request.method, 'roots/list')
+    assert.equal(typeof request.id, 'number')
+    send({ id: request.id, result: { roots: [] } })
     assert.equal((await read()).method, 'notifications/tools/list_changed')
     async function list(id) {
       send({ id, method: 'tools/list' })
@@ -103,16 +146,16 @@ async function trial(variant) {
     for (let i = 3; i < 103; i++) await list(i)
     const warm100 = performance.now() - warm
     observe()
+    await synchronize(0)
     await delay(100)
     const { rss, pss } = observe()
+    await synchronize(1)
     const shutdown = performance.now()
     child.stdin.end()
     assert.equal((await closed)[0], 0)
     const end = performance.now()
-    const cpu = childCpuMs() - before
-    return { startup, first, warm100, shutdown: end - shutdown, total: end - start, cpu, lag95: lag.percentile(95) / 1e6, peakRss, peakPss, rss, pss }
+    return { startup, first, warm100, shutdown: end - shutdown, total: end - start, peakRss, peakPss, rss, pss }
   } finally {
-    lag.disable()
     clearInterval(monitor)
     clearTimeout(timeout)
     if (child.exitCode === null) child.kill()
@@ -120,6 +163,7 @@ async function trial(variant) {
 }
 
 try {
+  if (sdk) fs.symlinkSync(path.resolve(import.meta.dirname, '../node_modules'), path.join(root, 'node_modules'), 'dir')
   fs.writeFileSync(path.join(root, 'fixture.cjs'), fixture)
   fs.writeFileSync(path.join(root, 'servers.json'), JSON.stringify({ mcpServers: { fixture: direct } }))
   const rows = { node: [], rust: [], direct: [] }
@@ -135,6 +179,6 @@ try {
       const values = trials.map(row => row[key]).sort((a, b) => a - b)
       metrics[key] = [0.5, 0.95].map(q => +values[Math.ceil(q * rounds) - 1].toFixed(2))
     }
-    console.log(JSON.stringify({ variant, rounds, metrics }))
+    console.log(JSON.stringify({ variant, rounds, concurrency, sdk, metrics }))
   }
 } finally { fs.rmSync(root, { recursive: true, force: true }) }

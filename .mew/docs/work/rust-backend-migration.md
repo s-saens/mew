@@ -1,13 +1,13 @@
 ---
 title: "Rust backend migration plan"
-description: "Ranks Rust experiments for project search, shared MCP, History and agent supervisors. Includes local latency and memory measurements, conditional savings, parity tests, rollout and rollback."
+description: "Reports independent search trials, the bundled Linux x64 shared MCP rollout, History and supervisor experiments. Includes local latency and memory measurements, conditional savings, parity tests, rollout and rollback."
 created: "2026-12-17"
 updated: "2026-12-17"
 ---
 
 # Rust backend migration plan
 
-**Experimental on 2026-12-17.** [ADR 0259](../decisions/0259-incremental-rust-backend.md) describes the boundary. Start with search if full scans are frequent. If idle RAM is the priority, count live local shared MCP relays first and move phase 2 ahead of phase 1 when several run together. Skip phases that lack a measurable workload.
+**2026-12-17.** Bundled Linux x64 now prefers Rust for eligible local shared MCP commands. Other phases remain experimental. [ADR 0259](../decisions/0259-incremental-rust-backend.md) describes the boundary. Start with search if full scans are frequent. If idle RAM is the priority, count live local shared MCP relays first and move phase 2 ahead of phase 1 when several run together. Skip phases that lack a measurable workload.
 
 ## Local baseline
 
@@ -126,7 +126,7 @@ Target only local command definitions in `server/shared-mcp-stdio.ts`. Compare w
 
 #### Phase 2 results on 2026-12-17
 
-**Keep the Linux Rust relay opt-in.** [ADR 0261](../decisions/0261-local-shared-mcp-relay.md) records the decision. The [runtime contract](../development/shared-mcp.md#local-rust-relay-trial) covers `MEW_SHARED_MCP_RUST=1`, private launch settings, failure reporting and rollback. Node exits before the configured local command starts. The built-in relay, connection checks, HTTP, SSE and OAuth keep their existing paths.
+**Initial opt-in trial, superseded for bundled Linux x64.** [ADR 0261](../decisions/0261-local-shared-mcp-relay.md) records the decision. The [runtime contract](../development/shared-mcp.md#local-rust-relay-trial) covers `MEW_SHARED_MCP_RUST=1`, private launch settings, failure reporting and rollback. Node exits before the configured local command starts. The built-in relay, connection checks, HTTP, SSE and OAuth keep their existing paths.
 
 On Linux x86-64 under WSL2 with Node 24.16.0 and Cargo, run `npm run build` and then `node server/shared-mcp-relay-benchmark.mjs`. Each set rotates the order of the current Node bundle, the Rust relay and direct execution over 30 fresh launches per variant. Each uses the same isolated local Node fixture and verifies initialization, a server request, notifications and tool responses. Direct execution measures the protocol cost for this fixture. It lacks Mew's private settings handoff and readiness reporting.
 
@@ -147,6 +147,21 @@ The table shows p50 / p95 from the second of two full comparisons. Timing begins
 | Settled PSS (MiB) | 54.12 / 54.31 | 23.46 / 23.47 | 22.67 / 22.69 |
 
 Median settled PSS fell 56.7%, clearing the 30% memory target. Cold initialization p95 rose 6.5%, exceeding the 5% regression limit. The first set also showed 54.07 versus 23.42 MiB median settled PSS and 89.68 versus 95.53 ms p95 initialization. Reduce bootstrap cost and measure representative local commands and concurrency before reconsidering rollout. No live shared relays appeared in the read-only baseline snapshots.
+
+#### Bundled Linux rollout
+
+[ADR 0263](../decisions/0263-bundled-linux-shared-relay.md) changes selection for new local bindings. The Node reader defers transport and OAuth initialization. Run the relay benchmark above with `MEW_RELAY_BENCH_CONCURRENCY=1` or `3` and optionally `MEW_RELAY_BENCH_SDK=1` for a local MCP SDK server. Each group starts together, waits for all warm batches, then samples all process trees before shutdown. Startup and first list use the slowest binding from group start. Peak memory sums per-binding maxima, which can occur at different times.
+
+The isolated Linux x64 comparison used Node 24.16.0, a temporary bundle and the existing Rust binary. Each row covers 30 groups per variant. Pairs give Node / Rust. Memory includes commands.
+
+| Command | Count | Startup p95 ms | First list p95 ms | Settled median PSS MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Lightweight | 1 | 93.47 / 86.42 | 95.16 / 87.13 | 49.16 / 19.50 |
+| Lightweight | 3 | 104.80 / 103.53 | 107.19 / 105.17 | 126.84 / 48.13 |
+| SDK | 1 | 199.80 / 173.71 | 205.18 / 177.06 | 69.76 / 40.24 |
+| SDK | 3 | 221.57 / 211.56 | 228.63 / 215.06 | 186.71 / 108.38 |
+
+Settled median PSS fell 42–62%. Other measured latency and memory regressions stayed under 5%. These isolated commands do not establish deployment-wide savings. See [runtime limits and rollback](../development/shared-mcp.md#local-rust-relay-trial).
 
 ### 3. Reduce History indexing costs
 
@@ -191,3 +206,5 @@ The following scenarios test whether an experiment is worth running. The followi
 ## Verification record
 
 On 2026-12-17 the resumed work passed 101 targeted Node tests with the trials disabled and 101 with parallel reads, parallel index preparation, Rust shared MCP and Rust History enabled. The suites cover workload privacy, search and index parity, local relay faults, History fallback and background sessions. Five Rust tests passed across the relay, parser and supervisor crates. The replay test includes permission ID reuse after hibernation and recovery. Both TypeScript checks, Rust formatting, Clippy and documentation checks passed. Lint reported warnings outside the changed files. The runs used existing helper binaries. No application build, deployment or Mew service restart took place during this verification.
+
+The Linux rollout checks passed 105 targeted Node tests with search and relay switches disabled and 105 with both search switches and the Rust relay enabled. All 20 stdio tests also passed with a current isolated bridge bundle, including automatic selection, rollback and failure handling. Both relay Rust tests, both TypeScript checks and documentation checks passed. Lint reported warnings outside the changed files. No project build, deployment or service restart ran.

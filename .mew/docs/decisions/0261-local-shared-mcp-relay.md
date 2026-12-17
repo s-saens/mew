@@ -1,6 +1,6 @@
 ---
 title: "0261. Trial a Rust relay for local shared MCP commands"
-description: "Records the Linux-only opt-in relay, short-lived Node configuration and failure handling, fallback before local launch, and the startup cost that keeps Node as the default."
+description: "Records the Linux-only opt-in relay, short-lived Node configuration and failure handling, fallback before local launch, and the original startup regression. ADR 0263 changes the bundled Linux x64 default."
 status: accepted
 created: "2026-12-17"
 updated: "2026-12-17"
@@ -9,6 +9,8 @@ related:
   - "0248-native-mcp-line-relay.md"
   - "0259-incremental-rust-backend.md"
 ---
+
+[ADR 0263](0263-bundled-linux-shared-relay.md) supersedes the default for bundled Linux x64 installations.
 
 ## Context
 

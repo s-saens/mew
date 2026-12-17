@@ -2,8 +2,9 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
 import type { TestContext } from 'node:test'
+import { BUNDLES, currentScript } from './bundle-freshness.mjs'
 import { sharedMcpServers } from './shared-mcp.ts'
-import { compatibleSharedRelay, SHARED_RELAY_BINARY } from './shared-mcp-relay.ts'
+import { compatibleSharedRelay, preferSharedRelay, SHARED_RELAY_BINARY } from './shared-mcp-relay.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -13,7 +14,7 @@ import { PassThrough } from 'node:stream'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js'
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
-import { relaySharedMcp, createSharedMcpLocalTransport } from './shared-mcp-stdio.ts'
+import { relaySharedMcp, createSharedMcpLocalTransport } from './shared-mcp-bridge.ts'
 import { markSharedMcpConnected, sharedMcpAuthStatus, sharedMcpEnvironment } from './shared-mcp-oauth.ts'
 
 test('stdio bridge forwards notifications, server requests, responses and negotiated protocol without interpreting payloads', async () => {
@@ -82,7 +83,35 @@ test('stdio bridge notifies onFailure when upstream send fails so cached status 
 })
 
 
+test('only current Linux x64 bundles prefer Rust by default and explicit rollback wins', () => {
+  assert.equal(preferSharedRelay(undefined, true, 'linux', 'x64'), true)
+  assert.equal(preferSharedRelay(undefined, false, 'linux', 'x64'), false)
+  assert.equal(preferSharedRelay(undefined, true, 'linux', 'arm64'), false)
+  assert.equal(preferSharedRelay('1', false, 'linux', 'arm64'), true)
+  assert.equal(preferSharedRelay('1', true, 'darwin', 'x64'), false)
+  for (const setting of ['0', '', 'invalid']) assert.equal(preferSharedRelay(setting, true, 'linux', 'x64'), false)
+})
+
 const native = compatibleSharedRelay()
+
+test('unset relay switch follows bundle freshness and keeps remote bindings in Node', t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-selection-'))
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  fs.writeFileSync(path.join(directory, 'servers.json'), JSON.stringify({ mcpServers: {
+    local: { command: 'fixture' }, remote: { url: 'https://example.invalid/mcp' },
+  } }))
+  const previous = process.env.MEW_SHARED_MCP_RUST
+  delete process.env.MEW_SHARED_MCP_RUST
+  try {
+    const [local, remote] = sharedMcpServers(directory)
+    assert.ok('command' in local && 'command' in remote)
+    const bundled = path.basename(currentScript(BUNDLES.sharedMcp)) === BUNDLES.sharedMcp.bundle
+    assert.equal(local.command, native && bundled && process.arch === 'x64' ? SHARED_RELAY_BINARY : process.execPath)
+    assert.equal(remote.command, process.execPath)
+  } finally {
+    if (previous !== undefined) process.env.MEW_SHARED_MCP_RUST = previous
+  }
+})
 
 function fixture(t: TestContext, rust: boolean, source: string, command = '${NODE}') {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-stdio-'))

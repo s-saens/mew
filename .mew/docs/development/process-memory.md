@@ -1,6 +1,6 @@
 ---
 title: "Process memory"
-description: "Resident-memory contract for Mew's server, agent supervisors, ACP adapters, and stdio MCP relays: which process runs which code form, idle and hidden-tab release, lazy optional packages, supervisor imports, rejected V8 flags, Linux role counts, the optional Rust relay for local shared commands, isolated tab measurements, and links to the decisions that reduced each cost."
+description: "Resident-memory contract for Mew's server, agent supervisors, ACP adapters, and stdio MCP relays: which process runs which code form, idle and hidden-tab release, lazy optional packages, supervisor imports, rejected V8 flags, Linux role counts, the bundled Linux x64 Rust default for local shared commands, isolated tab measurements, and links to the decisions that reduced each cost."
 created: "2026-12-16"
 updated: "2026-12-17"
 ---
@@ -15,7 +15,7 @@ Mew's memory use grows with agent tabs, because each tab runs several processes.
 | Supervisor (`agentHost`) | `server/agentHost.bundle.mjs` when current, else TypeScript source; 4 MB semispace | [ADR 0239](../decisions/0239-bundled-agent-host.md), [ADR 0251](../decisions/0251-adapter-young-generation.md) |
 | ACP adapter (Claude, Codex) | Third-party JavaScript under `node_modules`, 4 MB semispace | [ADR 0251](../decisions/0251-adapter-young-generation.md) |
 | Built-in stdio MCP relay, one per binding | `native/mcp-relay/mew-mcp-relay` when built, else `server/mcp-line-relay.mjs` | [ADR 0248](../decisions/0248-native-mcp-line-relay.md) |
-| Shared MCP relay, one per shared definition | Current `server/shared-mcp-stdio.bundle.mjs` or TypeScript source by default. Optional Rust process for local commands on Linux | [ADR 0249](../decisions/0249-bundled-server-and-young-generation.md), [ADR 0261](../decisions/0261-local-shared-mcp-relay.md) |
+| Shared MCP relay, one per shared definition | Rust for local commands on Linux x64 with a current bridge bundle and compatible binary. Node bundle or source otherwise | [ADR 0249](../decisions/0249-bundled-server-and-young-generation.md), [ADR 0263](../decisions/0263-bundled-linux-shared-relay.md) |
 | Provider CLI (`claude`, `codex`) | Provider binary; outside Mew's control | — |
 
 A long-lived Node process also keeps a young generation of up to 16 MB per semispace after allocation bursts. Cap it with `--max-semi-space-size` on the command line, never through `NODE_OPTIONS`, which child processes inherit.

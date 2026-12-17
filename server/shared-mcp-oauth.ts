@@ -8,8 +8,10 @@ import type { OAuthClientProvider, OAuthDiscoveryState } from '@modelcontextprot
 import type { OAuthClientInformationMixed, OAuthClientMetadata, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js'
 import type { FetchLike, Transport, TransportSendOptions } from '@modelcontextprotocol/sdk/shared/transport.js'
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
-import type { SharedMcpConfig } from './shared-mcp.ts'
 import { readSharedMcpConfig, sharedMcpConfigIdentity } from './shared-mcp.ts'
+
+import { SharedMcpEnvError, expandSharedMcpValue, sharedMcpEnvironment } from './shared-mcp-environment.ts'
+export { SharedMcpEnvError, expandSharedMcpValue, sharedMcpEnvironment } from './shared-mcp-environment.ts'
 
 export type AuthStatus = {
   status: 'disconnected' | 'connected' | 'needs_auth' | 'error'
@@ -42,12 +44,6 @@ export class SharedMcpLoginRequiredError extends Error {
   readonly code = 'MCP_LOGIN_REQUIRED'
   constructor() { super('Connect this MCP server in Mew first.') }
 }
-export class SharedMcpEnvError extends Error {
-  readonly code = 'MCP_ENV_MISSING'
-  readonly variable?: string
-  constructor(message: string, variable?: string) { super(message); this.variable = variable }
-}
-
 const SAFE_TOOL_NAME = /^[A-Za-z0-9][A-Za-z0-9_.:/@ -]{0,79}$/
 function sanitizeToolSummary(summary?: SharedMcpToolSummary): SharedMcpToolSummary {
   if (!summary) return {}
@@ -108,33 +104,6 @@ function privateDirectory(directory: string) {
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 })
   if (fs.lstatSync(directory).isSymbolicLink()) throw new Error('MCP credential storage is unavailable.')
   fs.chmodSync(directory, 0o700)
-}
-export function expandSharedMcpValue(value: string, environment: NodeJS.ProcessEnv = process.env): string {
-  return value.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_match, key: string) => {
-    const expanded = environment[key]
-    if (expanded === undefined) throw new SharedMcpEnvError('A required MCP environment variable is unavailable.', key)
-    return expanded
-  })
-}
-export function sharedMcpEnvironment(config: SharedMcpConfig): Record<string, string> {
-  const environment = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined))
-  const definitions = config.env ?? {}, resolved = new Map<string, string>()
-  const resolve = (key: string, trail: string[]): string => {
-    if (resolved.has(key)) return resolved.get(key)!
-    if (trail.includes(key)) throw new SharedMcpEnvError('MCP environment variables contain a circular reference.')
-    if (!Object.hasOwn(definitions, key)) {
-      if (process.env[key] === undefined) throw new SharedMcpEnvError('A required MCP environment variable is unavailable.', key)
-      return process.env[key]!
-    }
-    const value = definitions[key].replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_match, reference: string) => {
-      if (reference === key && process.env[key] !== undefined) return process.env[key]!
-      return resolve(reference, [...trail, key])
-    })
-    resolved.set(key, value)
-    return value
-  }
-  for (const key of Object.keys(definitions)) Object.defineProperty(environment, key, { value: resolve(key, []), enumerable: true, writable: true, configurable: true })
-  return environment
 }
 function atomic(file: string, value: unknown) {
   const temporary = `${file}.${randomUUID()}.tmp`
