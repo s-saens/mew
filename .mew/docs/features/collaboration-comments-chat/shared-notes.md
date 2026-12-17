@@ -4,10 +4,10 @@ parent: "mew-collaboration"
 title: "Shared and private memo tabs"
 status: "changed"
 created: "2026-09-26"
-updated: "2026-11-07"
-files: ["src/components/shared-memo.tsx", "src/hooks/use-shared-memo.ts", "src/hooks/use-memo-tabs.ts", "src/hooks/use-memo-documents.ts", "src/utils/collab-connection.ts", "src/components/DockWorkspace.tsx", "src/App.tsx", "server/shared-memo.ts", "server/private-memos.ts", "server/memo-tab-routes.ts", "server/collab.ts"]
+updated: "2026-12-18"
+files: ["src/components/shared-memo.tsx", "src/hooks/use-shared-memo.ts", "src/hooks/use-memo-tabs.ts", "src/hooks/use-memo-documents.ts", "src/components/deferred-shared-memo.tsx", "src/utils/idle-startup.ts", "src/utils/collab-connection.ts", "src/components/DockWorkspace.tsx", "src/App.tsx", "server/shared-memo.ts", "server/private-memos.ts", "server/memo-tab-routes.ts", "server/collab.ts"]
 commits: []
-description: "Defines the permanent shared memo tab and account-private tabs with add/delete controls, persistent collaborative editing, and Hotview/Plain views across projects. Covers shared panel styling, popup and dock behavior, focus, participants, and preservation of inactive edits and undo history."
+description: "Defines the permanent shared memo tab and account-private tabs with add/delete controls, persistent collaborative editing, and Hotview/Plain views across projects. Covers warm-up before first open, shared panel styling, popup and dock behavior, focus, participants, and preservation of inactive edits and undo history."
 상위파일:
   - "MOC.md"
   - "_collaboration-comments-chat.md"
@@ -45,11 +45,14 @@ description: "Defines the permanent shared memo tab and account-private tabs wit
 
 - Retain Hotview, Yjs, PresenceDots, the existing shared room and file. Store private tab metadata and CRDT updates separately per account. Login and collaboration permissions are required; private room authorization additionally checks ownership and tab existence. [ADR 0157](../../decisions/0157-private-memo-tabs.md) records this extension.
 - App-owned `useSharedMemo` maintains the collaboration session, focus, and shortcuts outside the per-project DockWorkspace, while SharedMemo renders the docking header and body.
+- First open must show content immediately. For a logged-in account with collaboration permission, about one second after the workspace's first paint (`afterIdleStartup`), `useSharedMemo` connects the shared memo room and `DeferredSharedMemo` downloads the memo code, before the panel is ever opened. The idle connection publishes no presence until the panel opens. Opening earlier than the warm-up still starts both immediately. Private tab metadata is fetched only while the panel is open.
 - On 2026-10-01, at the user's request, the task panel and API were removed and the memo popup was replaced with a panel. Existing task storage files are preserved, and the feature must not be reintroduced without a separate request. [Removed task history](../../history/project-tasks.md).
 - On 2026-10-03, at the user's request, a new [task panel](../projects-files-search/task-panel-list-calendar-and-gantt.md) is provided separately from the memo. The memo has no task switch button.
 - Dock behavior, docking, mobile foreground state, Esc/Back, and layout restoration were integrated into the shared panel path. Existing popup movement, 8-direction resizing, and viewport position correction were removed.
 
 ## Verification
+
+- 2026-12-18: `src/components/shared-memo-startup.browser.test.ts` confirmed that the memo room connection starts before the panel opens and fails when the warm-up is removed. Related memo and workspace-view browser tests and targeted lint passed. Full type checking failed only in unrelated in-progress Git AI Commit files. Logged-in timing against a running server was not measured, and no build or server restart was performed.
 
 - Current tab acceptance and verification are recorded in the [memo tab work record](../../work/shared-memo-tabs.md). `server/private-memos.test.ts` covers persistence, ownership, deletion, and stale connections; `server/private-memo-ui.test.ts` covers actual tab controls and multi-browser editing.
 

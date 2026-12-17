@@ -33,7 +33,7 @@ test('memo preserves focus and content while initial connection and recovery sho
           import {I18nProvider} from ${JSON.stringify(i18n)};
           const SharedMemo=deferredComponent(async()=>({default:(await import(${JSON.stringify(memo)})).SharedMemo}));
           localStorage.setItem('mew:locale','ko');
-          window.WebSocket=class {static OPEN=1;readyState=0;send(){}close(){this.readyState=3}};
+          window.memoSockets=[];window.WebSocket=class {static OPEN=1;readyState=0;constructor(url){window.memoSockets.push(String(url))}send(){}close(){this.readyState=3}};
           function Fixture(){
             const [open,setOpen]=React.useState(false);
             const [connected,setConnected]=React.useState(false),[synced,setSynced]=React.useState(false);
@@ -67,6 +67,8 @@ test('memo preserves focus and content while initial connection and recovery sho
       : { contentType: 'text/html', body: `<html><body><div id="root"></div><script type="module" src="/${entry.fileName}"></script></body></html>` })
   })
   await page.goto('http://memo-focus.test/')
+  await page.waitForFunction(() => (window as unknown as { memoSockets: string[] }).memoSockets.length > 0, undefined, { timeout: 5000 })
+  assert.equal(releaseMemo, undefined, 'the idle memo connection starts before the panel is opened')
   const existing = page.getByRole('textbox', { name: 'Existing editor' })
   await existing.focus()
   await existing.press('Control+m')

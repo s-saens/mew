@@ -105,6 +105,8 @@ import { normalizeDirectoryChildren, normalizeTreeCenterAnchor } from './utils/t
 import { observeWorkspaceViewport } from './utils/workspace-viewport'
 import { requestFullscreenWithKeyboard } from '@mew/ui/virtual-keyboard'
 import { deferredComponent } from './components/deferred-component'
+import { DeferredSharedMemo, prepareSharedMemo } from './components/deferred-shared-memo'
+import { afterIdleStartup } from './utils/idle-startup'
 import { deferredDialog } from './components/deferred-dialog'
 import { afterFirstPaint } from './utils/fileOpenPerformance'
 
@@ -114,7 +116,6 @@ function toggleFullscreen() {
 }
 
 const UpdatesModal = deferredDialog(async () => ({ default: (await import('./components/updates-modal')).UpdatesModal }), { title: () => uiText('업데이트'), className: 'flex max-h-[90dvh] max-w-3xl flex-col' })
-const SharedMemo = deferredComponent(async () => ({ default: (await import('./components/shared-memo')).SharedMemo }))
 const ProjectAddInline = deferredComponent(async () => ({ default: (await import('./components/project-add-inline')).ProjectAddInline }), null)
 const DocumentGraph = deferredComponent(async () => ({ default: (await import('./components/DocumentGraph')).DocumentGraph }), null)
 const DocsSettingsModal = deferredComponent(async () => ({ default: (await import('./components/DocsSettingsModal')).DocsSettingsModal }), null)
@@ -474,6 +475,8 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   }, [openWorkspacePanel, closeWorkspacePanel, setFocusedWorkspacePanel])
   const focusMemo = useCallback(() => { dockRef.current?.restore(); bringWorkspacePanelToFront('memo'); setFocusedWorkspacePanel('memo') }, [bringWorkspacePanelToFront, setFocusedWorkspacePanel])
   const memoSession = useSharedMemo({ authEmail: caps.collaboration ? auth.email ?? '' : '', open: memoOpen, onOpenChange: changeMemoOpen, onFocus: focusMemo, focusSignal: memoFocusSignal })
+  const memoAvailable = caps.collaboration && !!auth.email
+  useEffect(() => memoAvailable ? afterIdleStartup(prepareSharedMemo) : undefined, [memoAvailable])
 
   // 모바일에서 파일을 열 때는 패널의 열림 상태를 바꾸지 않는다. 그래야 화면을 데스크톱으로
   // 넓혔을 때 열린 패널들이 그대로 남는다. 보조 패널 스택만 비워 에디터를 전면에 둔다.
@@ -2193,7 +2196,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
           onPanelFocus={() => { activeTabbedSurfaceRef.current = 'git'; bringWorkspacePanelToFront('git') }}
           nextTabSignal={gitNextTabSignal} previousTabSignal={gitPreviousTabSignal} />}
         {caps.collaboration && auth.email && <DockPanel floating={toolPresentation.memo === 'popup'} storageKey={popupKey('memo')} legacyStorageKey={projectUiPath ? `mew:popup:${authEmail}:${projectUiPath}:memo` : undefined} id="memo" kind="memo" visible={memoOpen} tabs={['memo']} mobileSelected onFocus={() => bringWorkspacePanelToFront('memo')}>
-          {memoMounted.current && <SharedMemo session={memoSession} open={memoOpen} />}
+          {memoMounted.current && <DeferredSharedMemo session={memoSession} open={memoOpen} />}
         </DockPanel>}
         </DockWorkspace>
 

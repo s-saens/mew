@@ -6,6 +6,7 @@ import { useMemoDocuments } from './use-memo-documents'
 import { useMobileKeyboard } from './use-mobile-keyboard'
 import { identityColor } from '../utils/collabColor'
 import { useWorkspaceView } from '../workspace/workspace-view-context'
+import { afterIdleStartup } from '../utils/idle-startup'
 
 /** Owned above the project-keyed dock: closing or switching projects keeps the CRDT and pending edits. */
 export function useSharedMemo({ authEmail, open, onOpenChange, focusSignal = 0, onFocus }: {
@@ -51,6 +52,11 @@ export function useSharedMemo({ authEmail, open, onOpenChange, focusSignal = 0, 
     window.addEventListener('keydown', onKeyDown, true)
     return () => window.removeEventListener('keydown', onKeyDown, true)
   }, [authEmail, open, close, focusEditor, onOpenChange, onFocus, active])
+  // Connect once startup settles so the first open shows synced, editable content without a network wait.
+  useEffect(() => {
+    if (!authEmail || !active || activated) return
+    return afterIdleStartup(() => setActivated(true))
+  }, [authEmail, active, activated])
   useLayoutEffect(() => {
     if (!open) return
     setActivated(true)
