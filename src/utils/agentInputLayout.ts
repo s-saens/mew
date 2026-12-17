@@ -1,5 +1,5 @@
-/** Settings, gap, one editing line, inset action row, padding, and top border; the UI measures the rendered minimum. */
-export const MIN_AGENT_INPUT_HEIGHT = 28 + 4 + 32 + 36 + 16 + 1
+/** Two lines with top padding, inset action row, outer padding, and border before layout measurement. */
+export const MIN_AGENT_INPUT_HEIGHT = 44 + 36 + 16 + 1
 
 /** 입력칸을 끝까지 키워도 대화가 사라지지 않게 남겨 두는 최소 높이. */
 export const MIN_AGENT_CONVERSATION_HEIGHT = 48

@@ -2,8 +2,14 @@
 title: "Agent composer action row"
 created: "2026-11-02"
 updated: "2026-12-18"
-description: "Covers compact automatic sizing, manual resizing of long drafts, and the Add button beside Send. Records moving the agent composer actions into the input surface, the rounder right-pointing Send button, aligned hover tooltips, transparent editor and control backgrounds, the correction from a reserved footer row to floating controls, responsive and keyboard regression checks, and local build verification. Also records replacement of the schedule picker with inline relative-time fields, component checks, the fixed-width schedule button column, Schedule moving beside Send, the first-line scroll-margin cap, entrance animation, reduced motion, and browser checks for the form above the clock and mobile keyboard state on dismissal. Includes immediate clearing of idle conversations, context usage in the session toolbar and the quota battery beside the model selector. Distinguishes local checks from physical-device and server lifecycle verification."
+description: "Covers the two-line minimum, automatic sizing, manual resizing of long drafts, and the Add button beside Send. Records moving the agent composer actions into the input surface, the rounder right-pointing Send button, aligned hover tooltips, transparent editor and control backgrounds, the correction from a reserved footer row to floating controls, responsive and keyboard regression checks, and local build verification. Also records replacement of the schedule picker with inline relative-time fields, component checks, the fixed-width schedule button column, Schedule moving beside Send, the first-line scroll-margin cap, entrance animation, reduced motion, and browser checks for the form above the clock and mobile keyboard state on dismissal. Includes immediate clearing of idle conversations, context usage in the session toolbar and the quota battery beside the model selector. Distinguishes local checks from physical-device and server lifecycle verification."
 ---
+
+## Two-line minimum (2026-12-18)
+
+The [composer](../features/terminals-agents-automation/agent-input-mentions-skills-and-attachments.md#composer-input) now shows two complete lines above a single row of controls. Its minimum input surface grew from 68px to 80px. The editor starts 4px below the top and uses the measured control inset for bottom clearance.
+
+The new 390px Chromium test failed at 68px before the fix. With the keyboard simulated, both lines fit without scrolling and manual resizing respected the same minimum. All 14 focused tests passed across runs. The full composer check needed updated padding assertions. A tab request count check passed on its own after an initial failure. TypeScript passed and scoped lint reported warnings only. No physical device, build, or deployment was involved.
 
 ## Compact composer and manual resizing (2026-12-17)
 

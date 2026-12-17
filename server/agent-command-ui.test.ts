@@ -110,6 +110,34 @@ test('manual resizing overrides long drafts until automatic sizing is restored',
     assert.equal(await height(), minimum)
   }, [1100, 390]))
 
+test('the minimum composer shows two complete lines above the actions with the keyboard open', async () =>
+  runComposerFixture(async (page, composer) => {
+    const draft = composer.locator('.cm-content')
+    const input = composer.locator('[data-agent-input]')
+    const separator = composer.getByRole('separator')
+    const minimum = Number(await separator.getAttribute('aria-valuemin'))
+    assert.equal((await input.boundingBox())!.height, 80, 'empty input includes two lines and the action row')
+    await draft.focus()
+    await page.setViewportSize({ width: 390, height: 470 })
+    await page.locator('[data-mobile-keyboard]').waitFor()
+    await draft.fill('첫 번째 줄\n두 번째 줄')
+    await draft.press('Control+End')
+    await page.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+    assert.equal((await composer.boundingBox())!.height, minimum)
+    assert.equal(await composer.locator('.cm-scroller').evaluate(el => el.scrollTop), 0)
+    const secondLine = await draft.locator('.cm-line').nth(1).boundingBox()
+    const actions = await composer.locator('[data-agent-composer-actions]').boundingBox()
+    assert.ok(secondLine && actions && secondLine.y + secondLine.height <= actions.y)
+    if (process.env.MEW_CLI_SCREENSHOTS) {
+      await fs.mkdir(process.env.MEW_CLI_SCREENSHOTS, { recursive: true })
+      await composer.screenshot({ path: path.join(process.env.MEW_CLI_SCREENSHOTS, 'composer-two-lines.png') })
+    }
+    await separator.press('ArrowUp')
+    await separator.press('ArrowDown')
+    await separator.press('ArrowDown')
+    assert.equal((await composer.boundingBox())!.height, minimum, 'manual resizing respects the same lower bound')
+  }, [390], true))
+
 test('a caret on the first line keeps that line fully visible at the minimum input height', async () =>
   runComposerFixture(async (page, composer) => {
     const draft = composer.locator('.cm-content')
@@ -306,7 +334,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         })
         assert.equal(actionStyle.position, 'absolute', 'actions float over the input instead of reserving a bottom bar')
         assert.equal(actionStyle.background, 'rgba(0, 0, 0, 0)', 'the floating group has no bar background')
-        assert.ok(Math.abs(editorBox.height - (inputBox.height - 12)) < 0.5, `the scrollable editor keeps the full input height ${editorBox.height} ${inputBox.height}`)
+        assert.ok(Math.abs(editorBox.y - inputBox.y - 4) < 0.5, 'the editor has a 4px top inset')
+        assert.ok(Math.abs(editorBox.y + editorBox.height - inputBox.y - inputBox.height) < 0.5,
+          'the scrollable editor extends to the bottom of the input behind the controls')
         assert.ok(Math.abs(actionBox.x + actionBox.width - (inputBox.x + inputBox.width - 4)) < 0.5
           && Math.abs(actionBox.y + actionBox.height - (inputBox.y + inputBox.height - 4)) < 0.5, 'the group floats at the bottom-right inset')
         const add = await actions.getByRole('button', { name: '추가', exact: true }).boundingBox()
@@ -398,7 +428,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       for (let i = 0; i < 20; i++) await resizeHandle.press('ArrowDown')
       await assertComposerActionsContained()
       const minimum = Number(await resizeHandle.getAttribute('aria-valuemin'))
-      assert.equal((await composer.boundingBox())!.height, minimum, 'minimum includes a usable editing line and the inset action rows')
+      assert.equal((await composer.boundingBox())!.height, minimum, 'minimum includes two editing lines and the inset action rows')
       if (process.env.MEW_CLI_SCREENSHOTS) {
         await fs.mkdir(process.env.MEW_CLI_SCREENSHOTS, { recursive: true })
         await composer.screenshot({ path: path.join(process.env.MEW_CLI_SCREENSHOTS, `composer-minimum-${width}.png`) })
@@ -418,7 +448,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       }, minimum)
       await resizeHandle.press('Enter')
       await draft.fill('one\ntwo\nthree')
-      assert.ok((await composer.boundingBox())!.height >= minimum + 39)
+      assert.ok((await composer.boundingBox())!.height >= minimum + 19, 'the third line grows the composer by one line')
       await draft.fill('')
       await assertComposerActionsContained()
       const initialComposer = await composer.boundingBox()
