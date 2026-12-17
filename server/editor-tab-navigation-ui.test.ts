@@ -122,6 +122,29 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(a.y, c.y); assert.equal(a.height, c.height)
       const tools = (await page.locator('[data-editor-tools]').boundingBox())!
       assert.equal(tools.x + tools.width, width - 20, 'file tools retain their right inset')
+      if (width >= 768) {
+        const menuToggle = page.getByRole('button', { name: '에디터 메뉴', exact: true })
+        const historyBtn = page.getByRole('button', { name: '히스토리', exact: true })
+        assert.equal(await menuToggle.isVisible(), false)
+        assert.equal(await historyBtn.isVisible(), true)
+        await page.locator('#root').evaluate(el => { el.style.width = '440px' })
+        await menuToggle.waitFor()
+        assert.equal(await historyBtn.isVisible(), false, 'narrow desktop editor collapses right tools into the menu button')
+        const collapsedToggle = (await menuToggle.boundingBox())!
+        const navBox = (await navigation.boundingBox())!
+        assert.ok(navBox.x + navBox.width < collapsedToggle.x, 'collapsed menu button stays clear of left navigation')
+        assert.equal(collapsedToggle.y, a.y)
+        assert.equal(collapsedToggle.height, a.height)
+        await menuToggle.click()
+        await historyBtn.waitFor()
+        const expandedHistory = (await historyBtn.boundingBox())!
+        assert.ok(expandedHistory.y > collapsedToggle.y + collapsedToggle.height, 'collapsed tools open vertically below the menu button')
+        await menuToggle.click()
+        await historyBtn.waitFor({ state: 'hidden' })
+        await page.locator('#root').evaluate(el => { el.style.removeProperty('width') })
+        await historyBtn.waitFor()
+        assert.equal(await menuToggle.isVisible(), false)
+      }
       await page.evaluate('window.setShowSidebarButton(true)')
       const explorer = page.getByRole('button', { name: '파일 탐색기 열기', exact: true })
       await explorer.waitFor()

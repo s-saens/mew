@@ -877,7 +877,8 @@ export function EditorPane({
                 {uiText("보관 문서 · 읽기 전용")}</div>
             )}
             <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-              <div className="absolute left-3 top-3 z-20 flex items-start gap-2">
+              <div data-editor-floating-bar className="pointer-events-none absolute inset-x-0 top-3 z-20">
+              <div className="pointer-events-auto absolute left-3 top-0 flex items-start gap-2">
                 <div data-editor-navigation className="flex gap-2">
                   <button
                     type="button"
@@ -905,16 +906,16 @@ export function EditorPane({
                 {showSidebarButton && <SidebarOpenButton onClick={onOpenSidebar} />}
               </div>
               {/* right-5 leaves room for the editor's scrollbar. */}
-              <div ref={mobileToolsRef} data-editor-tools className="absolute right-5 top-3 z-20">
-                <button type="button" aria-label={uiText('에디터 메뉴')} data-tip={uiText('에디터 메뉴')}
+              <div ref={mobileToolsRef} data-editor-tools className="pointer-events-auto absolute right-5 top-0">
+                <button type="button" data-editor-tools-toggle aria-label={uiText('에디터 메뉴')} data-tip={uiText('에디터 메뉴')}
                   aria-expanded={mobileToolsOpen} onClick={() => {
                     if (mobileToolsOpen) { setCommentListOpen(false); setAnnotationPopup(null) }
                     setMobileToolsOpen(open => !open)
                   }}
-                  className="rounded border border-edge-strong bg-surface-raised p-1.5 text-ink-muted shadow-sm hover:bg-surface-hover md:hidden">
+                  className="rounded border border-edge-strong bg-surface-raised p-1.5 text-ink-muted shadow-sm hover:bg-surface-hover">
                   <Menu width={14} height={14} aria-hidden="true" />
                 </button>
-                <div data-editor-tool-actions className={`${mobileToolsOpen ? 'flex' : 'hidden'} absolute right-0 top-full mt-2 flex-col items-end gap-2 md:static md:mt-0 md:flex md:flex-row md:items-start`} onClick={event => {
+                <div data-editor-tool-actions data-open={mobileToolsOpen ? '' : undefined} className="flex flex-row items-start gap-2" onClick={event => {
                   if (!commentToolsRef.current?.contains(event.target as Node)) setMobileToolsOpen(false)
                 }}>
                 {htmlUrl && (
@@ -1087,6 +1088,7 @@ export function EditorPane({
                   </button>
                 )}
                 </div>
+              </div>
               </div>
               {/* 뷰어는 남는 높이를 전부 차지한다 — 그래야 아래 상태줄이 짧은 문서에서도 칸 맨 밑에 선다.
                   min-h-0이 없으면 내용이 긴 문서에서 뷰어가 칸 밖으로 자라 상태줄을 밀어낸다. */}

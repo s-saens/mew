@@ -1172,3 +1172,32 @@ strong {
     --toolbar-font: 9px;
   }
 }
+
+/* Collapse editor floating tools into the menu button whenever the editor pane itself is narrow. */
+[data-editor-floating-bar] {
+  container: editor-floating-bar / inline-size;
+}
+
+[data-editor-tools-toggle] {
+  display: none;
+}
+
+@container editor-floating-bar (max-width: 520px) {
+  [data-editor-tools-toggle] {
+    display: block;
+  }
+
+  [data-editor-tool-actions] {
+    display: none;
+    position: absolute;
+    right: 0;
+    top: 100%;
+    margin-top: 8px;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  [data-editor-tool-actions][data-open] {
+    display: flex;
+  }
+}
