@@ -101,10 +101,9 @@ export function TabOverview({ items, detail, onSelect, onReorder }: {
 /** 겹친 네모 두 개 — 전체 탭 버튼 아이콘 */
 function StackedSquaresIcon() {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
-      {/* 15px에 그리므로 r 5 ≈ 3px */}
-      <path d="M8 8a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v3a5 5 0 0 1-5 5" />
-      <rect x="3" y="8" width="13" height="13" rx="5" />
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+      <path d="M8 8V3h13v13h-5" />
+      <rect x="3" y="8" width="13" height="13" />
     </svg>
   )
 }
