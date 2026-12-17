@@ -19,6 +19,7 @@ import { GitWorkbenchTabs } from './git-workbench-tabs'
 import { GitChangesMenu } from './git-changes-menu'
 import { GitBranchPicker } from './git-branch-picker'
 import { GitAiCommitDialog } from './git-ai-commit-dialog'
+import { gitAiCommitActive, type GitAiCommitJob } from '../../shared/git-ai-commit'
 import { type GitBranchRef, type GitChangedFile, type GitCommitAction, type GitCommitDetail, type GitLogEntry, type GitRepositoryInfo, type GitWorkingTreeDetail } from '../api/client'
 
 const LANE_GAP = 10
@@ -229,7 +230,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
   visible?: boolean
   navigation?: GitWorkbenchNavigation
 }) {
-  const { fetchGitRepository, fetchGitLog, fetchGitWorkingTree, fetchGitCommit, commitGitWorkingTree, discardGitWorkingTree, runGitCommitAction, runGitBranchAction, runGitRemoteAction, subscribeLive } = useWorkspaceApi()
+  const { fetchGitRepository, fetchGitLog, fetchGitWorkingTree, fetchGitCommit, commitGitWorkingTree, discardGitWorkingTree, runGitCommitAction, runGitBranchAction, runGitRemoteAction, fetchGitAiCommit, subscribeLive } = useWorkspaceApi()
   useUiLocale()
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -265,7 +266,10 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
     return () => window.clearTimeout(timer)
   }, [remoteFeedback])
   const [actionRunning, setActionRunning] = useState(false)
-  const busy = committing || actionRunning || remoteAction !== null
+  const [aiJob, setAiJob] = useState<GitAiCommitJob | null>(null)
+  const [aiWorkspace, setAiWorkspace] = useState<string | null>(null)
+  const aiCommitActive = gitAiCommitActive(aiJob)
+  const busy = committing || actionRunning || remoteAction !== null || aiCommitActive
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set())
   const [highlightedFiles, setHighlightedFiles] = useState<Set<string>>(new Set())
   const highlightAnchor = useRef<string | null>(null)
@@ -327,6 +331,9 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
     setChangeQuery('')
     setHistoryQuery('')
     setAiOpen(false)
+    aiJobRef.current = null
+    setAiJob(null)
+    setAiWorkspace(null)
   }, [project, repositoryPath])
 
   useEffect(() => {
@@ -352,6 +359,45 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
       setRefreshError(null)
     }, err => setRefreshError(err.message))
   }, [visible, loading, busy, project, repositoryPath, workspacePath, subscribeLive])
+
+  const effectiveAiWorkspace = aiWorkspace ?? info?.workspace ?? workspacePath ?? null
+  const lastFinishedAiJobId = useRef<string>('')
+  const aiJobRef = useRef<GitAiCommitJob | null>(null)
+  const applyAiJob = useCallback((next: GitAiCommitJob | null) => {
+    const previous = aiJobRef.current
+    aiJobRef.current = next
+    setAiJob(next)
+    if (gitAiCommitActive(previous) && next && !gitAiCommitActive(next) && lastFinishedAiJobId.current !== next.id) {
+      lastFinishedAiJobId.current = next.id
+      if (next.state === 'completed') onNotice(uiText('자동 커밋 완료'))
+      else if (next.state === 'failed') setError(next.error ?? uiText('자동 커밋 실패'))
+      void refresh()
+    }
+  }, [onNotice, refresh])
+
+  useEffect(() => {
+    if (!visible || !effectiveAiWorkspace || !info?.repository || aiOpen) return
+    let disposed = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const check = async () => {
+      try {
+        const result = await fetchGitAiCommit(project, effectiveAiWorkspace)
+        if (disposed) return
+        const next = result?.job ?? null
+        applyAiJob(next)
+        if (gitAiCommitActive(next)) timer = setTimeout(check, 500)
+      } catch { /* ignore transient lookup failures while polling */ }
+    }
+    void check()
+    return () => { disposed = true; if (timer) clearTimeout(timer) }
+  }, [visible, effectiveAiWorkspace, info?.repository, aiOpen, aiCommitActive, project, fetchGitAiCommit, applyAiJob])
+
+  useEffect(() => {
+    if (!aiCommitActive) return
+    setChangesMenu(null)
+    setMenu(null)
+    setGraphMenu(null)
+  }, [aiCommitActive])
 
   useEffect(() => {
     if (view.kind !== 'commit') return
@@ -601,7 +647,11 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
             : <OpenNewWindow width={16} height={16} aria-hidden="true" />}
         </a>}
       </>, actionsHost)}
-      {aiOpen && <GitAiCommitDialog key={project} project={project} files={[...selectedFiles]} onClose={() => { setAiOpen(false); void refresh() }} onFinished={() => { void refresh() }} />}
+      {aiOpen && <GitAiCommitDialog key={project} project={project} files={[...selectedFiles]}
+        onStarted={(startedJob, startedWorkspace) => { setAiWorkspace(startedWorkspace); applyAiJob(startedJob); setAiOpen(false) }}
+        onJobChange={applyAiJob}
+        onClose={() => { setAiOpen(false); void refresh() }}
+        onFinished={() => { void refresh() }} />}
       {(!isListView || onBack) && <div className="flex h-11 shrink-0 items-center gap-2 border-b border-edge bg-surface-deep px-3">
         <button type="button" onClick={isListView ? onBack : goBack} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink" aria-label={isListView ? uiText("저장소 목록") : uiText("뒤로 가기")} title={isListView ? uiText("저장소 목록") : uiText("뒤로 가기")}><BackIcon /></button>
         <span className={`min-w-0 flex-1 truncate font-semibold text-ink ${view.kind === 'diff' ? 'text-[10px]' : 'text-sm'}`} title={heading}>{heading}</span>
@@ -609,7 +659,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
 
       {(error || refreshError) && <div role="alert" className="flex shrink-0 items-center gap-2 border-b border-edge bg-danger/10 px-3 py-2 text-xs text-danger"><span className="select-text min-w-0 flex-1">{error || refreshError}</span><button type="button" onClick={() => { setError(null); setRefreshError(null) }} aria-label={uiText("오류 닫기")}>×</button></div>}
 
-      <div className={`${isListView ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col`}>
+      <div className={`${isListView ? 'flex' : 'hidden'} relative min-h-0 flex-1 flex-col`}>
         {loading && !info ? (
           <div className="p-5 text-center text-xs text-ink-muted">{uiText("변경사항과 커밋을 불러오는 중…")}</div>
         ) : info?.repository === false || !info ? (
@@ -619,7 +669,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
           </div>
         ) : (
           <GitWorkbenchTabs key={`${project}:${repositoryPath}`} active={view.kind === 'changes' ? 'changes' : 'graph'}
-            onChange={switchTab} changesCount={workingTree.files.length} loading={loading}
+            onChange={switchTab} changesCount={workingTree.files.length} loading={loading} disabled={aiCommitActive}
             history={<>
               <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-edge px-2 text-[11px] @min-[400px]:px-3">
                 <HoverTipLayer className="flex h-7 min-w-0 flex-1 items-center gap-1 rounded border border-edge bg-surface-deep px-1.5 text-ink-muted">
@@ -717,6 +767,18 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
                   onSubmit={() => { void commit() }} onOpenAiCommit={() => setAiOpen(true)} />
               </div>
             </>} />
+        )}
+        {aiCommitActive && (
+          <div role="status" aria-live="polite" data-git-ai-overlay
+            className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 bg-surface/75 px-4 text-center backdrop-blur-[1px]">
+            <span aria-hidden="true" className="agent-work-spinner" />
+            <p className="text-sm font-medium text-ink">{uiText('AI가 커밋하는 중')}</p>
+            {aiJob?.agentName && <p className="max-w-full truncate text-xs text-ink-secondary">{aiJob.agentName}</p>}
+            <button type="button" onClick={() => setAiOpen(true)}
+              className="rounded-md border border-edge-strong bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent">
+              {uiText('진행 보기')}
+            </button>
+          </div>
         )}
       </div>
 

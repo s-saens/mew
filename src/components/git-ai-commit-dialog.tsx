@@ -43,9 +43,11 @@ function statusMeta(job: GitAiCommitJob, active: boolean, stopping: boolean): { 
   return { text: uiText('자동 커밋 실패'), dot: 'bg-danger' }
 }
 
-export function GitAiCommitDialog({ project, files, onFinished, onClose }: {
+export function GitAiCommitDialog({ project, files, onStarted, onJobChange, onFinished, onClose }: {
   project: string
   files: string[]
+  onStarted?: (job: GitAiCommitJob, workspace: string) => void
+  onJobChange?: (job: GitAiCommitJob | null) => void
   onFinished: () => void
   onClose: () => void
 }) {
@@ -67,9 +69,17 @@ export function GitAiCommitDialog({ project, files, onFinished, onClose }: {
   const notified = useRef('')
   const onFinishedRef = useRef(onFinished)
   onFinishedRef.current = onFinished
+  const onJobChangeRef = useRef(onJobChange)
+  onJobChangeRef.current = onJobChange
+  const onStartedRef = useRef(onStarted)
+  onStartedRef.current = onStarted
 
   const active = gitAiCommitActive(job)
   const catalog = useAgentChoiceCatalog(selected)
+
+  useEffect(() => {
+    if (!loading) onJobChangeRef.current?.(job)
+  }, [job, loading])
 
   useEffect(() => {
     if (!job || active || job.state === 'review' || notified.current === job.id) return
@@ -157,9 +167,13 @@ export function GitAiCommitDialog({ project, files, onFinished, onClose }: {
     try {
       const result = await startGitAiCommit(project, workspace, retryId.current, selected, files)
       if (alive.current) {
-        setJob(result.job)
-        setNow(Date.now())
         retryId.current = null
+        if (onStartedRef.current) {
+          onStartedRef.current(result.job, workspace)
+        } else {
+          setJob(result.job)
+          setNow(Date.now())
+        }
       }
     } catch (err) {
       if (alive.current) setError(err instanceof Error ? err.message : String(err))

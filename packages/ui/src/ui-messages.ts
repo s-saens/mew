@@ -1180,6 +1180,8 @@ export const uiMessages = {
   "에이전트 준비 중…": ["Preparing agent…","正在准备智能体…","エージェントを準備中…"],
   "모델 설정 중…": ["Setting model…","正在设置模型…","モデルを設定中…"],
   "커밋 실행 중…": ["Running commit…","正在执行提交…","コミットを実行中…"],
+  "AI가 커밋하는 중": ["AI is committing","AI 正在提交","AI がコミット中"],
+  "진행 보기": ["View progress","查看进度","進行状況を見る"],
   "이전 버전의 검토 작업": ["Legacy review job","旧版审核任务","旧バージョンのレビュー処理"],
   "이전 버전에서 생성된 검토 대기 작업입니다. 아래에서 새로 실행하세요.": ["This pending review was created by an older version. Start a new run below.","此待审核任务由旧版本创建，请在下方重新运行。","このレビュー待ち処理は旧バージョンで作成されました。下から新しく実行してください。"],
   "/commit 스킬로 변경사항을 확인하고 있습니다…": ["Inspecting changes with /commit…","正在使用 /commit 技能检查更改…","/commit スキルで変更を確認しています…"],

@@ -155,7 +155,17 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       await runtime.click()
       await page.getByRole('option', { name: 'Claude Agent', exact: true }).click()
       await click('커밋 실행')
-      await dialog.getByText('Claude Agent · 커밋 실행 중…', { exact: true }).waitFor()
+      await dialog.waitFor({ state: 'hidden' })
+
+      const overlay = page.locator('[data-git-ai-overlay]')
+      await overlay.waitFor()
+      await overlay.getByText('AI가 커밋하는 중', { exact: true }).waitFor()
+      assert.equal(await changesTab.isDisabled(), true)
+      assert.equal(await page.getByRole('tab', { name: '커밋 기록', exact: true }).isDisabled(), true)
+      if (process.env.MEW_GIT_AI_SCREENSHOTS) {
+        await fs.mkdir(process.env.MEW_GIT_AI_SCREENSHOTS, { recursive: true })
+        await page.screenshot({ path: path.join(process.env.MEW_GIT_AI_SCREENSHOTS, `overlay-${width}.png`) })
+      }
 
       job = {
         ...job!,
@@ -165,6 +175,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
           { type: 'update', update: { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'git diff -- file.ts', status: 'completed', kind: 'execute', display: { summary: 'Inspect git diff', command: 'git diff -- file.ts', exitCode: 0 } } },
         ],
       }
+      await overlay.getByRole('button', { name: '진행 보기', exact: true }).click()
+      await dialog.getByText('Claude Agent · 커밋 실행 중…', { exact: true }).waitFor()
       await dialog.locator('[data-agent-work-details]').waitFor()
       await dialog.getByText('Inspect git diff', { exact: false }).waitFor()
       await dialog.getByText('Create logical commits', { exact: false }).waitFor()
@@ -173,8 +185,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       await verifyDraft()
       assert.equal(starts, 1)
       assert.equal(commits, 0)
+      await overlay.waitFor()
 
-      await click('AI 자동 커밋')
+      await overlay.getByRole('button', { name: '진행 보기', exact: true }).click()
       await dialog.getByText('Claude Agent · 커밋 실행 중…', { exact: true }).waitFor()
       job = {
         ...job!,
@@ -202,6 +215,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
 
       // Unselecting all files keeps completed result readable and disables rerun
       await dialog.getByRole('button', { name: '닫기', exact: true }).click()
+      await overlay.waitFor({ state: 'hidden' })
+      assert.equal(await changesTab.isDisabled(), false)
       await page.getByRole('checkbox', { name: 'file.ts 커밋에 포함' }).uncheck()
       await page.getByRole('checkbox', { name: 'new.ts 커밋에 포함' }).uncheck()
       await click('AI 자동 커밋')
@@ -234,13 +249,17 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       assert.equal(await dialog.getByRole('combobox', { name: 'AI 커밋 사고', exact: true }).isVisible(), true)
 
       await click('커밋 실행')
-      await dialog.getByText('Codex · alpha[high] · 커밋 실행 중…', { exact: true }).waitFor()
+      await dialog.waitFor({ state: 'hidden' })
+      await overlay.waitFor()
       assert.deepEqual(chosen, { runtime: 'codex', modelId: 'alpha[high]' })
 
+      await overlay.getByRole('button', { name: '진행 보기', exact: true }).click()
+      await dialog.getByText('Codex · alpha[high] · 커밋 실행 중…', { exact: true }).waitFor()
       await click('작업 중단')
       await dialog.getByText('Codex · alpha[high] · 작업 중단됨', { exact: true }).waitFor()
       await page.keyboard.press('Escape')
       await dialog.waitFor({ state: 'hidden' })
+      await overlay.waitFor({ state: 'hidden' })
       await verifyDraft()
 
       const overflow = await page.evaluate(() => {
