@@ -3,6 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DocumentLinkIndex, documentLinks, type DocumentLinkEntry } from './document-link-index.ts'
 import type { DocumentLinkStorage } from './document-link-storage.ts'
+import { pageParentCandidates } from '../shared/document-pages.ts'
 
 export type DocumentBacklink = { path: string; title: string }
 export type DocumentBacklinks = { documents: DocumentBacklink[]; parents: DocumentBacklink[]; skipped: number }
@@ -43,6 +44,7 @@ export class DocumentBacklinkIndex {
     for (const root of await Promise.all(roots.map(root => fs.realpath(root).catch(() => null)))) {
       if (root) directories.add(root)
     }
+    const rootDirectories = new Set(directories)
     const queue = [...directories]
     // Read directories in batches so unrelated subtrees can make progress together.
     for (let offset = 0; offset < queue.length;) {
@@ -135,6 +137,10 @@ export class DocumentBacklinkIndex {
     const targetEntry = entries.get(wanted) ?? await this.index.read(wanted)
     const parentLinks = targetEntry?.parents.flatMap(value => documentLinks(value).links.length ? documentLinks(value).links : [value]) ?? []
     const parentPaths = await destinations(wanted, parentLinks)
+    // The representative of the containing page folder is a parent too; search roots have none.
+    const folderParent = pageParentCandidates(wanted).find(candidate => entries.has(candidate)
+      && directories.has(path.dirname(candidate)) && !rootDirectories.has(path.dirname(candidate)))
+    if (folderParent && folderParent !== wanted) parentPaths.add(folderParent)
     const parents: DocumentBacklink[] = []
     for (const parent of parentPaths) {
       if (!mayReadParent(parent)) continue

@@ -138,3 +138,23 @@ test('backlinks still parse Markdown when the SQLite cache cannot open', async t
   assert.deepEqual(result.documents.map(doc => doc.path), [source])
   assert.equal(result.skipped, 0)
 })
+
+test('page folder representatives are parents, not backlinks', async t => {
+  const docs = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'mew-folder-parent-')))
+  t.after(() => fs.rm(docs, { recursive: true, force: true }))
+  await fs.mkdir(path.join(docs, 'Home', 'Diary'), { recursive: true })
+  const home = path.join(docs, 'Home', '_Home.md'), diary = path.join(docs, 'Home', 'Diary', '_Diary.md'), sns = path.join(docs, 'Home', 'SNS.md')
+  await fs.writeFile(home, '---\ntitle: Home\n---\n[Diary](Diary/_Diary.md)\n[SNS](SNS.md)')
+  await fs.writeFile(diary, '# Diary'); await fs.writeFile(sns, '# SNS')
+  await fs.writeFile(path.join(docs, '_' + path.basename(docs) + '.md'), '[Home](Home/_Home.md)')
+  const index = new DocumentBacklinkIndex()
+  for (const target of [diary, sns]) {
+    const result = await index.read(target, [docs], () => true)
+    assert.deepEqual(result.parents, [{ path: home, title: 'Home' }])
+    assert.deepEqual(result.documents, [], 'the folder parent is excluded from backlinks')
+  }
+  const root = await index.read(home, [docs], () => true)
+  assert.deepEqual(root.parents, [], 'search roots are not folder parents')
+  assert.equal(root.documents.length, 1)
+  assert.deepEqual((await index.read(sns, [docs], source => source !== home)).parents, [], 'unreadable folder parents are not returned')
+})
