@@ -44,7 +44,9 @@ The guidance asks agents to skip announcing skill use in introductions or progre
 
 Mew keeps guidance separate from the displayed conversation. Use **View guidance to be passed** in settings to inspect the full project guidance. Agents started in a subfolder also receive entry points for that folder.
 
-To reduce repeated input, Mew sends a short summary and line numbers in a temporary local file. The agent reads the initial instructions before work and the relevant sections as needed. It can reuse sections already read at the same revision. Reading a section still consumes context. If Mew cannot write the file, it sends the full guidance. The runtime may retain prompts and tool results in its own logs.
+Mew sends a short summary and line ranges for a temporary file. It shortens recognized defaults and keeps your custom rules intact. The agent reads the initial range before work, Git rules before editing and recording instructions before committing or finishing edits. It can reuse ranges already read at the same revision. Reading a range consumes context.
+
+If Mew cannot write the file, it sends the full guidance. The runtime may retain prompts and tool results in its logs.
 
 ## Edit the shared guidance file
 

@@ -125,7 +125,7 @@ new AgentSideConnection(conn => ({
   ])
   for (const call of calls.filter(call => call.method === 'prompt')) {
     assert.equal(call.params.prompt.length, 2)
-    assert.match(call.params.prompt[1].text, /Only auto-select these skills this turn/)
+    assert.match(call.params.prompt[1].text, /Auto-select only below/)
   }
   const prompts = calls.filter(call => call.method === 'prompt').map(call => call.params.prompt[1].text)
   assert.match(prompts[0], /runtime-policy-fixture/)

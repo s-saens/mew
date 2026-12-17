@@ -1,4 +1,5 @@
-import { skillLibrary } from './skill-library.ts'
+import path from 'node:path'
+import { COMMIT_SEED, PACKAGE_SKILLS, skillLibrary } from './skill-library.ts'
 
 interface PolicySkill { name: string; description: string; path: string }
 export interface RuntimeSkillPolicy {
@@ -47,6 +48,33 @@ export function skillLibraryPrompt(cwd: string, policy = currentSkillPolicy(cwd)
     'Read an enabled skill\'s SKILL.md before following it. Its supporting dependencies may be read only as part of that enabled workflow; do not select those dependencies independently. Explicit user requests for other skills remain ordinary user instructions.',
     ...(policy.enabled.length ? policy.enabled.map(skill => `- ${skill.name}${skill.description ? `: ${skill.description.replace(/\s+/g, ' ').trim()}` : ''}\n  SKILL.md: ${JSON.stringify(skill.path)}`) : ['No skills are enabled.']),
   ].join('\n')
+}
+
+const builtinUses = new Map([
+  ['chinese-technical-docs', 'Simplified Chinese docs/translation'],
+  ['english-technical-docs', 'English docs/translation'],
+  ['japanese-technical-docs', 'Japanese docs/translation'],
+  ['korean-technical-docs', 'Korean docs/translation'],
+  ['compact-docs', 'Lossless wiki/technical prose compression'],
+  ['mew-project-setting', 'Project setup, build/deploy, outputs, publishing, docs, tests first by default'],
+  ['commit', 'Approved logical commits and message editing, including /commit and AI commits'],
+])
+
+export function compactSkillCatalog({ enabled }: RuntimeSkillPolicy): string {
+  if (!enabled.length) return 'No skills are enabled. Explicit requests still apply.'
+  const lines = ['Mew skills policy — supersedes prior/native catalogs. Dependencies only within enabled workflows. Honor explicit requests.']
+  const bundled: string[] = []
+  for (const skill of enabled) {
+    // Edited common copies can still be labeled builtin. Only shorten packaged files.
+    const packaged = skill.name === 'commit' ? COMMIT_SEED : path.join(PACKAGE_SKILLS, skill.name, 'SKILL.md')
+    const usage = skill.path === packaged && builtinUses.get(skill.name)
+    const description = usage || skill.description.replace(/\s+/g, ' ').trim()
+    const entry = `- ${skill.name}${description ? ` — ${description}` : ''}`
+    if (usage && skill.name !== 'commit') bundled.push(entry)
+    else lines.push(`${entry} ${JSON.stringify(skill.path)}`)
+  }
+  if (bundled.length) lines.push(`Bundled files ${JSON.stringify(path.join(PACKAGE_SKILLS, '<name>', 'SKILL.md'))}`, ...bundled)
+  return lines.join('\n')
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

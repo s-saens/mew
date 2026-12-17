@@ -9,8 +9,8 @@ import { projectSettingsRoot } from './project-settings-root.ts'
 import { readAgentSettings } from './agentSettings.ts'
 import type { SkillImportCandidate, SkillLibraryDetail, SkillLibraryInventory, SkillLibraryItem, SkillLibraryMutation, SkillScope } from '../shared/skill-library.ts'
 
-const PACKAGE_SKILLS = fileURLToPath(new URL('../resources/skills/', import.meta.url))
-const COMMIT_SEED = fileURLToPath(new URL('./prompts/commit-skill.txt', import.meta.url))
+export const PACKAGE_SKILLS = fileURLToPath(new URL('../resources/skills/', import.meta.url))
+export const COMMIT_SEED = fileURLToPath(new URL('./prompts/commit-skill.txt', import.meta.url))
 const STATE_FILE = '.library.json'
 const MAX_TEXT = 2 * 1024 * 1024
 const NAME = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/

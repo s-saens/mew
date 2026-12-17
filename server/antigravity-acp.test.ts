@@ -276,7 +276,7 @@ test('Antigravity sends only the user prompt with no Mew context or skill instru
   const [normal, reduced, unwrapped] = fs.readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line) as { text: string }[])
   assert.equal(normal.length, 2)
   assert.match(normal[1].text, /Before any work \d+-\d+/)
-  assert.match(normal[1].text, /Before commit or finishing edits/)
+  assert.match(normal[1].text, /Before commit\/edit completion/)
   assert.doesNotMatch(normal[1].text, /<!-- mew:agent-setting:/)
   assert.match(normal[1].text, /Skills \d+-\d+/)
   assert.deepEqual(reduced, [{ type: 'text', text }])

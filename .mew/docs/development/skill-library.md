@@ -1,8 +1,8 @@
 ---
 title: "Managed skill library"
-description: "Defines common and project skill resolution, enablement, imports, defaults, management APIs, composer search and compact ACP catalog delivery. Distinguishes native adapter controls from guidance and filesystem access."
+description: "Defines common and project skill resolution, enablement, imports, defaults, management APIs, composer search and compact ACP catalog delivery with separate handling for packaged and edited skills. Distinguishes native adapter controls from guidance and filesystem access."
 created: "2026-11-05"
-updated: "2026-12-17"
+updated: "2026-12-18"
 ---
 
 ## Ownership and resolution
@@ -36,7 +36,11 @@ Common settings are shared by accounts using the server OS user. The API require
 
 ## Applying the current inventory
 
-[Compact guidance](agent-guidance.md#context-delivery-and-session-pinning) lists enabled names inline and points to the current policy, descriptions and paths in the Skills range. The same resolved inventory supplies selected skill wrappers, documentation routing and the commit skill. Agents consult descriptions when selection is unclear and read the chosen skill file before use.
+[Compact guidance](agent-guidance.md#context-delivery-and-session-pinning) lists enabled names inline. The Skills range supplies the selection policy and file locations. Agents read the matching entry and skill file before use.
+
+- **Packaged paths** — short usage cues and one shared `<name>/SKILL.md` pattern. The packaged commit skill has its own path.
+- **Other paths** — retain descriptions and explicit paths, including edited common copies with a built-in name.
+- **Resolution** — selected skill wrappers, documentation routing and commit instructions use the same active inventory.
 
 The composer `/` menu matches enabled skill names case-insensitively anywhere in the name. `@` mentions retain prefix matching. `server/skills.ts` uses the library resolver for suggestions and selected skills. Documentation routing receives only enabled resolved entrypoints and preserves project language requirements. The optional commit workflow uses the enabled resolved commit source; disabling it leaves the built-in Git plan format and execution validation available without applying the disabled workflow.
 

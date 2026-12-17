@@ -11,7 +11,7 @@ export const AGENT_GUIDANCE_PATH = path.join(DATA_DIR, 'agent-guidance.md')
 export const agentGuidancePath = () => agentSettingsPath('agent-guidance.md')
 const legacyPath = () => agentSettingsPath('agent-guidance.txt')
 const template = new URL('./prompts/agent-guidance.txt', import.meta.url)
-const skillUsageGuidance = 'Do not announce skill use in opening or progress messages unless higher-priority instructions require it. End the final response with one line naming only the skills used, without duplicates. Use "사용된 스킬: <names>" in Korean, "Used skills: <names>" in English, or the equivalent in the response language. Omit this line when no skills were used.'
+export const skillUsageGuidance = 'Do not announce skill use in opening or progress messages unless higher-priority instructions require it. End the final response with one line naming only the skills used, without duplicates. Use "사용된 스킬: <names>" in Korean, "Used skills: <names>" in English, or the equivalent in the response language. Omit this line when no skills were used.'
 const formerSkillUsageGuidance = 'Do not announce skill use in opening or progress messages. If you used skills, end the final response with a single line listing only the skills actually used, without duplicates: "사용된 스킬: <names>" for Korean responses, "Used skills: <names>" for English responses, or an equivalent label in the response language. Omit this line when no skills were used. Follow higher-priority instructions when they require a skill announcement.'
 export type CommitLanguageSnapshot = { commitLanguage: string; responseLanguage: string | null }
 const commitLanguageContext = new AsyncLocalStorage<CommitLanguageSnapshot>()

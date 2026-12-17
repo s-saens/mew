@@ -20,7 +20,9 @@ export function describeAgentContext(binding: AgentContextBinding, settings: Pro
 export type ProjectContextParts = ReturnType<typeof projectContextParts>
 
 export function fullProjectContext(parts: ProjectContextParts): string {
-  return [parts.guidance + parts.documentation, parts.commit, parts.recorder, parts.paths, parts.project].filter(Boolean).join('\n\n')
+  const recorder = `Change intent recorder: run ${parts.recorderCommand} with JSON on stdin: {"purpose":"brief reason for this task's changes","files":["repository-root-relative changed paths"],"verification":"checks actually performed (optional)"}. This writes disposable Git metadata only; it does not stage, commit or authorize a commit.`
+  const project = parts.project ? `Additional project guidance:\nThese instructions apply only to this project and take precedence over conflicting Mew-wide preferences. Explicit user requests and applicable project instructions still apply.\n${parts.project}` : ''
+  return [parts.guidance + parts.documentation, parts.commit, recorder, parts.paths, project].filter(Boolean).join('\n\n')
 }
 
 export function projectContextParts(binding: AgentContextBinding, settings: ProjectAgentSettings, cwd: string, skills: SkillSummary[], locale?: string) {
@@ -43,16 +45,16 @@ export function projectContextParts(binding: AgentContextBinding, settings: Proj
     guidance,
     documentation: withDocumentationSkillGuidance(guidance, skills).slice(guidance.length),
     commit: commit ? commitSkillGuidance(commit.path) : '',
-    recorder: `Change intent recorder: run ${shellQuote(process.execPath)} ${shellQuote(fileURLToPath(new URL('./git-change-intent-cli.ts', import.meta.url)))} --cwd ${shellQuote(binding.projectRoot)} with JSON on stdin: {"purpose":"brief reason for this task's changes","files":["repository-root-relative changed paths"],"verification":"checks actually performed (optional)"}. This writes disposable Git metadata only; it does not stage, commit or authorize a commit.`,
+    recorderCommand: `${shellQuote(process.execPath)} ${shellQuote(fileURLToPath(new URL('./git-change-intent-cli.ts', import.meta.url)))} --cwd ${shellQuote(binding.projectRoot)}`,
     paths,
     readingList: [
-      `Project root: ${JSON.stringify(binding.projectRoot)}`,
-      cwd !== binding.projectRoot && `Working directory: ${JSON.stringify(cwd)}`,
-      `Documents folder: ${JSON.stringify(binding.docsRoot)}. Read AGENT.md and README.md there if present.`,
-      entries.length ? `Entrypoints relative to project root: ${JSON.stringify(entries.map(p => path.relative(binding.projectRoot, p)))}` : 'No entrypoints found. Keep the existing structure. Documents setup is available in Mew.',
+      `Root ${JSON.stringify(binding.projectRoot)}`,
+      cwd !== binding.projectRoot && `Cwd ${JSON.stringify(cwd)}`,
+      `Documents ${JSON.stringify(binding.docsRoot)} — read AGENT.md and README.md if present.`,
+      entries.length ? `Root-relative entries ${JSON.stringify(entries.map(p => path.relative(binding.projectRoot, p)))}` : 'No entries. Keep existing structure. Documents setup in Mew settings.',
       ...settings.entrypoints.filter(p => !entries.includes(path.join(binding.projectRoot, p))).map(p => `Report missing entrypoint: ${JSON.stringify(p)}`),
     ].filter(Boolean).join('\n'),
-    project: settings.instructions ? `Additional project guidance:\nThese instructions apply only to this project and take precedence over conflicting Mew-wide preferences. Explicit user requests and applicable project instructions still apply.\n${settings.instructions}` : '',
+    project: settings.instructions,
   }
 }
 

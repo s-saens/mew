@@ -1,14 +1,30 @@
 ---
 title: "Project agent context implementation plan"
 created: 2026-09-16
-updated: 2026-12-17
-description: "Records Documents linking, nondestructive setup, Antigravity opt-out and agent guidance verification for sessions, queues and schedules. Includes compact prompt measurements and their limits."
+updated: 2026-12-18
+description: "Records Documents linking, nondestructive setup, Antigravity opt-out and agent guidance verification for sessions, queues and schedules. Compares token counts for the inline prompt, required reading and the full temporary file."
 상위파일: "_work.md"
 ---
 
 Decision: [ADR 0155](../history/decisions/0155-mew-project-agent-context.md).
 
 ## Compact guidance
+
+### Shorter rules and skill entries — 2026-12-18
+
+[Scoped defaults](../development/agent-guidance.md#context-delivery-and-session-pinning) reduce both direct input and file reads. The comparison used this repository's paths, unchanged project instructions, the former account template, Korean responses, automatic commits and seven bundled skills. Counts use `o200k_base` and the median of 100 random file names per version.
+
+| Input | Before | After |
+| --- | ---: | ---: |
+| Inline guidance | 277 | 220 |
+| Initial range | 783 | 353 |
+| Inline plus initial range | 1,060 | 573 |
+| Entire temporary file, including initial range | 2,444 | 1,208 |
+| Inline plus entire file | 2,721 | 1,428 |
+
+Local verification passed 167 Node tests, the Node TypeScript check, scoped Oxlint and documentation checks. Coverage includes managed skill overrides, custom wording, project-only choices, missing entrypoints, range boundaries and write failure. Counts exclude tool overhead, selected skill wrappers, other files and provider formatting. No live provider, billing, build, deployment or server lifecycle checks.
+
+### Per-turn files — 2026-12-17
 
 On 2026-12-17, [compact delivery](../development/agent-guidance.md#context-delivery-and-session-pinning) reduced repeated ACP guidance while retaining access to current rules. A create-project preview now skips skill lookup until its working directory exists.
 

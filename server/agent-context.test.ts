@@ -82,7 +82,7 @@ new AgentSideConnection(conn => new Agent(conn), ndJsonStream(Writable.toWeb(pro
     assert.ok(call.guidance.includes(path.join(a, 'notes')))
   }
   assert.match(calls()[0].guidance, /Change intent recorder:/, 'other runtimes keep shared instructions')
-  assert.match(calls()[0].guidance, /Do not run project builds or deployments by default/)
+  assert.match(calls()[0].guidance, /Build\/deploy only on current request/)
   const messages = events.filter(event => event.type === 'update' && event.update.sessionUpdate === 'user_message_chunk')
   assert.deepEqual(messages.map(event => 'settings' in event ? event.settings?.disableMewInstructions : undefined), [true, undefined])
   assert.ok(!JSON.stringify(events).includes('<mew-context'))

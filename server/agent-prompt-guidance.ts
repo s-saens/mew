@@ -5,9 +5,11 @@ import { guidanceOptions, type GuidanceKey } from '../shared/agent-guidance.ts'
 import { guidanceSections } from './agent-guidance.ts'
 import { DATA_DIR } from './dataDir.ts'
 import { contextBlock, fullProjectContext, type ProjectContextParts } from './project-context-text.ts'
-import { skillLibraryPrompt, type RuntimeSkillPolicy } from './skill-runtime-policy.ts'
+import { compactPresets, routeDefaultProse } from './compact-agent-rules.ts'
+import { documentationLocale, documentationSkills } from './documentation-skills.ts'
+import { compactSkillCatalog, skillLibraryPrompt, type RuntimeSkillPolicy } from './skill-runtime-policy.ts'
 
-const wait = 'Collect needed background results this turn via wait or status tool. Never rerun or rely on notifications. Exclude detached services.'
+const wait = 'Needed background results → wait or status tool now. Never rerun or rely on notifications. Detached services exempt.'
 
 function projectRules(parts: ProjectContextParts) {
   const inline: string[] = [], start: string[] = [], finish: string[] = []
@@ -21,25 +23,31 @@ function projectRules(parts: ProjectContextParts) {
   for (const { key, text } of guidanceSections(parts.guidance)) {
     if (!text.trim()) continue
     if (!key || !(key in guidanceOptions)) {
-      start.push(text.trim())
+      if (key) start.push(text)
+      else routeDefaultProse(text.trim(), start, changes, finish)
       continue
     }
     const setting = key as GuidanceKey
     const target = destinations[setting]
-    if (key === 'commit' && text === guidanceOptions.commit.always) inline.push('Commit only task files after each completed change.')
-    else if (key === 'commit' && text === guidanceOptions.commit.requested) inline.push('Commit only on request.')
-    else if (target === inline || Object.values(guidanceOptions[setting]).some(value => value === text)) target.push(text)
+    if (Object.values(guidanceOptions[setting]).some(value => value === text)) {
+      target.push(compactPresets.get(text) ?? text)
+    } else if (target === inline) inline.push(text)
     else start.push(text)
   }
-  start.push(parts.readingList, parts.project)
-  docs.push(parts.documentation)
-  finish.push(parts.commit, parts.recorder)
+  start.push(parts.readingList)
+  if (parts.project) start.push('Project rules override Mew defaults', parts.project)
+  if (parts.documentation) {
+    const locale = documentationLocale(parts.guidance)
+    const language = locale ? documentationSkills[locale].language : 'response language, else user language'
+    docs.push(`- Default source: ${language}. Honor explicit/project languages, preserve file languages. Read matching technical-docs skill before planning/editing. Resolve references from real skill path. Requested translations only, final source → each target directly with target skill. No unrelated rewrites.`)
+  }
+  if (parts.commit) finish.push('- Authorized by user or preference → read listed commit skill, split logically. No runtime copies.')
+  finish.push(`Change intent recorder: ${parts.recorderCommand}\nstdin JSON {"purpose":"brief reason","files":["repo-relative paths"],"verification":"optional checks run"} — disposable metadata only, no staging or commit authority.`)
   return { inline, start, code, changes, docs, finish }
 }
 
 /** One private file per active turn. Retries reuse it even if the settings change. */
 export function promptGuidance(parts: ProjectContextParts | null, policy: RuntimeSkillPolicy) {
-  const catalog = skillLibraryPrompt('', policy)
   const lines: string[] = [], index: string[] = [], inline: string[] = []
   function section(label: string, texts: string[]) {
     const body = texts.filter(Boolean).join('\n').trim()
@@ -52,12 +60,12 @@ export function promptGuidance(parts: ProjectContextParts | null, policy: Runtim
     const rules = projectRules(parts)
     inline.push(...rules.inline)
     section('Before any work', rules.start)
+    section('Before edits', rules.changes)
     section('Code/tests/debug', rules.code)
-    section('Changes/ADRs/logs', rules.changes)
     section('Docs', rules.docs)
-    section('Before commit or finishing edits', rules.finish)
+    section('Before commit/edit completion', rules.finish)
   }
-  section('Skills', [catalog])
+  section('Skills', [compactSkillCatalog(policy)])
   const body = lines.join('\n') + '\n'
   const version = createHash('sha256').update(JSON.stringify(inline)).update(body).digest('hex').slice(0, 16)
   const directory = path.resolve(DATA_DIR, 'prompt-guidance')
@@ -71,16 +79,16 @@ export function promptGuidance(parts: ProjectContextParts | null, policy: Runtim
     fs.writeFileSync(file, body, { flag: 'wx', mode: 0o600 })
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') dispose()
-    return { text: contextBlock([parts && fullProjectContext(parts), catalog, wait].filter(Boolean).join('\n\n')), dispose: () => {} }
+    return { text: contextBlock([parts && fullProjectContext(parts), skillLibraryPrompt('', policy), wait].filter(Boolean).join('\n\n')), dispose: () => {} }
   }
 
   const text = contextBlock([
-    'You are working through mew. User and project instructions prevail.',
-    `Read and follow required lines from ${JSON.stringify(file)} unless already read at revision ${version}. Report inaccessible rules.`,
+    'You are working through mew. User/project rules prevail.',
+    `Read applicable lines from ${JSON.stringify(file)} unless retained at revision ${version}. Follow them. Report access failures.`,
     index.join(', '),
-    parts && 'Read README and entrypoints. Check Git first. Preserve work. Use existing main or stop and report. Push/build/deploy/launcher/server actions each need explicit requests. Run applicable checks. List used skills only on the final line.',
+    parts && 'Preserve work. Push/build/deploy and launcher/server lifecycle each require explicit requests.',
     ...inline,
-    `Only auto-select these skills this turn. Check descriptions if unsure. Read matching entries and skill files first. Workflow-only dependencies. Honor explicit requests.\n${policy.enabled.map(skill => skill.name).join(' ') || '(none)'}`,
+    `Auto-select only below. Read entry and skill file first.\n${policy.enabled.map(skill => skill.name).join(' ') || '(none)'}`,
     wait,
   ].filter(Boolean).join('\n'))
   return { text, dispose }
