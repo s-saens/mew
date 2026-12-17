@@ -1,10 +1,16 @@
 import { InputRule, Node, mergeAttributes } from '@tiptap/core'
 import { Fragment, type Node as PMNode } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
+import type { EditorView } from '@tiptap/pm/view'
 import MarkdownIt from 'markdown-it'
 
 const summaryMarkdown = new MarkdownIt({ html: true, linkify: false, typographer: false })
 const TOGGLE_INPUT_RE = /^\s*>\s$/
+
+// The server headless editor (serverExtensions.ts) compiles this file without the DOM lib, where these resolve to any.
+type DomElement = EditorView['dom']
+type DomNode = DomElement['childNodes'][number]
+type DomEvent = { preventDefault(): void; stopPropagation(): void }
 
 export interface ToggleOptions {
   HTMLAttributes: Record<string, unknown>
@@ -23,13 +29,13 @@ function isSingleEmptyParagraph(contentNode: PMNode): boolean {
   return contentNode.childCount === 1 && isEmptyParagraph(contentNode.firstChild)
 }
 
-function normalizeDetailsDom(root: HTMLElement): void {
-  const detailsList = Array.from(root.querySelectorAll('details')).reverse()
+function normalizeDetailsDom(root: DomElement): void {
+  const detailsList = Array.from<DomElement>(root.querySelectorAll('details')).reverse()
   const doc = root.ownerDocument
   for (const details of detailsList) {
-    const children = Array.from(details.childNodes)
+    const children = Array.from<DomNode>(details.childNodes)
     let summary = children.find(
-      (child): child is HTMLElement => child.nodeType === 1 && (child as HTMLElement).tagName === 'SUMMARY',
+      (child): child is DomElement => child.nodeType === 1 && (child as DomElement).tagName === 'SUMMARY',
     )
     if (!summary) {
       summary = doc.createElement('summary')
@@ -40,14 +46,14 @@ function normalizeDetailsDom(root: HTMLElement): void {
       summary.setAttribute('data-mew-toggle-parsed', '1')
     }
 
-    const existingContent = Array.from(details.children).find(
+    const existingContent = Array.from<DomElement['children'][number]>(details.children).find(
       (child) => child.tagName === 'DIV' && child.getAttribute('data-type') === 'toggle-content',
     )
     if (existingContent) continue
 
     const contentWrapper = doc.createElement('div')
     contentWrapper.setAttribute('data-type', 'toggle-content')
-    for (const child of Array.from(details.childNodes)) {
+    for (const child of Array.from<DomNode>(details.childNodes)) {
       if (child === summary) continue
       if (child.nodeType === 3 && !(child.textContent ?? '').trim()) {
         child.remove()
@@ -134,7 +140,7 @@ export const Toggle = Node.create<ToggleOptions>({
     return {
       open: {
         default: true,
-        parseHTML: (element: HTMLElement) => element.hasAttribute('open'),
+        parseHTML: (element: DomElement) => element.hasAttribute('open'),
         renderHTML: (attrs: Record<string, unknown>) => (attrs.open ? { open: '' } : {}),
       },
     }
@@ -151,6 +157,7 @@ export const Toggle = Node.create<ToggleOptions>({
   addNodeView() {
     const { a11y } = this.options
     return ({ node, getPos, editor }) => {
+      const { document } = globalThis as unknown as { document: DomElement['ownerDocument'] }
       const dom = document.createElement('div')
       dom.className = 'mew-toggle'
       dom.dataset.type = 'toggle'
@@ -177,8 +184,8 @@ export const Toggle = Node.create<ToggleOptions>({
 
       syncOpen(localOpen)
 
-      button.addEventListener('mousedown', (event) => event.preventDefault())
-      button.addEventListener('click', (event) => {
+      button.addEventListener('mousedown', (event: DomEvent) => event.preventDefault())
+      button.addEventListener('click', (event: DomEvent) => {
         event.preventDefault()
         event.stopPropagation()
 
@@ -511,7 +518,7 @@ export const Toggle = Node.create<ToggleOptions>({
           state.closeBlock(node)
         },
         parse: {
-          updateDOM(element: HTMLElement) {
+          updateDOM(element: DomElement) {
             normalizeDetailsDom(element)
           },
         },
