@@ -14,8 +14,8 @@ export function AgentComposerAddMenu({ disabled, onDraw, onAttach }: {
   const [menu, setMenu] = useState<{ x: number; y: number; byPointer: boolean } | null>(null)
   return <>
     <HoverTipLayer className="flex items-stretch">
-      <div data-tip={uiText('추가')} className="flex min-h-8 items-center">
-        <button type="button" disabled={disabled} aria-label={uiText('추가')}
+      <div data-composer-tip-wrap data-tip={uiText('추가')} className="flex min-h-8 items-center">
+        <button type="button" data-composer-add disabled={disabled} aria-label={uiText('추가')}
           aria-haspopup="menu" aria-expanded={menu !== null}
           className="flex h-7 w-8 items-center justify-center rounded text-ink-secondary hover:bg-surface-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40"
           onMouseDown={keepFocusOnPress}

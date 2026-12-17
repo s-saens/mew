@@ -935,3 +935,176 @@ strong {
 [data-tree-key] [data-new-tab] [data-tab-target] {
   cursor: pointer;
 }
+
+/* Shrink composer controls, icons, text, and spacing when the agent panel is very narrow. */
+[data-agent-composer] {
+  container: agent-composer / inline-size;
+}
+
+@container agent-composer (max-width: 340px) {
+  [data-agent-input] {
+    --composer-gap: 2px;
+    --composer-font: 11px;
+    --composer-editor-font: 13px;
+    --composer-select-height: 22px;
+    --composer-select-px: 3px;
+    --composer-model-min: 48px;
+    --composer-settings-basis: 112px;
+    --composer-runtime-w: 22px;
+    --composer-runtime-icon: 12px;
+    --composer-quota-w: 30px;
+    --composer-quota-h: 18px;
+    --composer-quota-font: 10px;
+    --composer-add-w: 22px;
+    --composer-add-h: 24px;
+    --composer-add-icon: 15px;
+    --composer-send-size: 26px;
+    --composer-send-radius: 10px;
+    --composer-send-icon: 14px;
+    --composer-clock-h: 20px;
+    --composer-clock-icon: 12px;
+    --composer-schedule-input-w: 26px;
+    --composer-schedule-input-h: 20px;
+    --composer-schedule-btn: 22px;
+    --composer-schedule-icon: 14px;
+  }
+
+  [data-agent-input] .cm-editor,
+  [data-agent-input] textarea {
+    font-size: var(--composer-editor-font);
+  }
+
+  [data-agent-composer-actions],
+  [data-agent-composer-actions] [data-composer-settings],
+  [data-agent-composer-actions] [data-composer-right],
+  [data-agent-composer-actions] [data-composer-send-col] {
+    gap: var(--composer-gap);
+  }
+
+  [data-agent-composer-actions] [data-composer-settings] {
+    min-height: var(--composer-send-size);
+    flex-basis: var(--composer-settings-basis);
+  }
+
+  [data-agent-composer-actions] [role="combobox"] {
+    height: var(--composer-select-height);
+    padding-inline: var(--composer-select-px);
+    font-size: var(--composer-font);
+  }
+
+  [data-agent-composer-actions] .composer-runtime-select {
+    width: var(--composer-runtime-w);
+  }
+
+  [data-agent-composer-actions] .composer-runtime-select > button {
+    padding-inline: 1px;
+  }
+
+  [data-agent-composer-actions] .composer-runtime-select > button > span > span,
+  [data-agent-composer-actions] .composer-runtime-select > button svg {
+    width: var(--composer-runtime-icon);
+    height: var(--composer-runtime-icon);
+    font-size: var(--composer-runtime-icon);
+  }
+
+  [data-agent-composer-actions] .composer-model-select {
+    min-width: var(--composer-model-min);
+  }
+
+  [data-agent-composer-actions] [data-composer-quota-pill] {
+    width: var(--composer-quota-w);
+    height: var(--composer-quota-h);
+    font-size: var(--composer-quota-font);
+  }
+
+  [data-agent-composer-actions] [data-composer-tip-wrap] {
+    min-height: var(--composer-send-size);
+  }
+
+  [data-agent-composer-actions] [data-composer-add] {
+    width: var(--composer-add-w);
+    height: var(--composer-add-h);
+  }
+
+  [data-agent-composer-actions] [data-composer-add] svg {
+    width: var(--composer-add-icon);
+    height: var(--composer-add-icon);
+  }
+
+  [data-agent-composer-actions] [data-composer-send-col] {
+    width: var(--composer-send-size);
+  }
+
+  [data-agent-composer-actions] [data-composer-schedule] {
+    width: var(--composer-send-size);
+    height: var(--composer-clock-h);
+  }
+
+  [data-agent-composer-actions] [data-composer-schedule] svg {
+    width: var(--composer-clock-icon);
+    height: var(--composer-clock-icon);
+  }
+
+  [data-agent-composer-actions] [data-composer-send] {
+    width: var(--composer-send-size);
+    height: var(--composer-send-size);
+    border-radius: var(--composer-send-radius);
+  }
+
+  [data-agent-composer-actions] [data-composer-send] svg {
+    width: var(--composer-send-icon);
+    height: var(--composer-send-icon);
+  }
+
+  [data-agent-composer-actions] [data-composer-schedule-form] {
+    min-height: var(--composer-send-size);
+    gap: var(--composer-gap);
+    padding-inline: 3px;
+    font-size: var(--composer-font);
+  }
+
+  [data-agent-composer-actions] [data-composer-schedule-form] input {
+    width: var(--composer-schedule-input-w);
+    height: var(--composer-schedule-input-h);
+    font-size: var(--composer-font);
+  }
+
+  [data-agent-composer-actions] [data-composer-schedule-form] button {
+    width: var(--composer-schedule-btn);
+    height: var(--composer-schedule-btn);
+  }
+
+  [data-agent-composer-actions] [data-composer-schedule-form] button svg {
+    width: var(--composer-schedule-icon);
+    height: var(--composer-schedule-icon);
+  }
+}
+
+@container agent-composer (max-width: 245px) {
+  [data-agent-input] {
+    --composer-gap: 1px;
+    --composer-font: 10px;
+    --composer-editor-font: 12px;
+    --composer-select-height: 20px;
+    --composer-select-px: 2px;
+    --composer-model-min: 36px;
+    --composer-settings-basis: 96px;
+    --composer-runtime-w: 18px;
+    --composer-runtime-icon: 10px;
+    --composer-quota-w: 24px;
+    --composer-quota-h: 16px;
+    --composer-quota-font: 9px;
+    --composer-add-w: 18px;
+    --composer-add-h: 20px;
+    --composer-add-icon: 13px;
+    --composer-send-size: 22px;
+    --composer-send-radius: 8px;
+    --composer-send-icon: 12px;
+    --composer-clock-h: 18px;
+    --composer-clock-icon: 11px;
+    --composer-schedule-input-w: 22px;
+    --composer-schedule-input-h: 18px;
+    --composer-schedule-btn: 18px;
+    --composer-schedule-icon: 12px;
+  }
+}

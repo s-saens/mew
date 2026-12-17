@@ -110,18 +110,31 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
         await page.evaluate("window.socket.emit({type:'update',update:{sessionUpdate:'usage_update',used:15600,size:1000000}})")
         const context = page.locator('[data-tip="컨텍스트 15,600 / 1,000,000"]')
         await context.waitFor()
-        for (const panelWidth of ['', '330px', '280px']) {
+        const send = actions.getByRole('button', { name: '전송', exact: true })
+        const add = actions.getByRole('button', { name: '추가', exact: true })
+        for (const [panelWidth, expected] of [
+          ['', { gap: 4, font: 12, send: 32, sendIcon: 17, addIcon: 18, quota: 40 }],
+          ['330px', { gap: 2, font: 11, send: 26, sendIcon: 14, addIcon: 15, quota: 30 }],
+          ['280px', { gap: 2, font: 11, send: 26, sendIcon: 14, addIcon: 15, quota: 30 }],
+          ['230px', { gap: 1, font: 10, send: 22, sendIcon: 12, addIcon: 13, quota: 24 }],
+        ] as const) {
           await composer.evaluate((el, size) => { el.style.width = size }, panelWidth)
           const modelBox = (await model.boundingBox())!
           const quotaBox = (await battery.boundingBox())!
           const effortBox = (await effort.boundingBox())!
+          const sendBox = (await send.boundingBox())!
           const contextBox = (await context.boundingBox())!
           assert.equal(await context.innerText(), '15.6K / 1M')
           const clearBox = (await page.getByRole('button', { name: '대화 비우기', exact: true }).boundingBox())!
           assert.ok(contextBox.x + contextBox.width <= clearBox.x)
           assert.equal(contextBox.y + contextBox.height / 2, clearBox.y + clearBox.height / 2)
           assert.equal((await permission.boundingBox())!.y, modelBox.y)
-          assert.ok(Math.abs(quotaBox.x - modelBox.x - modelBox.width - 4) < 1)
+          assert.ok(Math.abs(quotaBox.x - modelBox.x - modelBox.width - expected.gap) < 1)
+          assert.equal(await model.evaluate(el => parseFloat(el.ownerDocument.defaultView!.getComputedStyle(el).fontSize)), expected.font)
+          assert.ok(Math.abs(sendBox.width - expected.send) < 1)
+          assert.ok(Math.abs(quotaBox.width - expected.quota) < 1)
+          assert.equal(await send.locator('svg').evaluate(el => Math.round(el.getBoundingClientRect().width)), expected.sendIcon)
+          assert.equal(await add.locator('svg').evaluate(el => Math.round(el.getBoundingClientRect().width)), expected.addIcon)
           assert.ok(effortBox.y >= quotaBox.y + quotaBox.height || effortBox.x >= quotaBox.x + quotaBox.width)
           assert.ok(effortBox.width > 20 && (await permission.boundingBox())!.width > 20)
           assert.equal(quotaBox.y + quotaBox.height / 2, modelBox.y + modelBox.height / 2)

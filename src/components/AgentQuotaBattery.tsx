@@ -129,7 +129,7 @@ export function AgentQuotaBattery({ runtime, account, enabled, model }: { runtim
   if (quota?.resetsAt) label += ` · ${c.reset} ${new Date(quota.resetsAt).toLocaleString(locale)}`
   return <div className="flex shrink-0 items-center">
     <button ref={buttonRef} type="button" onClick={() => allowed ? setOpen(value => !value) : choose(true)} aria-label={label} aria-expanded={allowed ? open : undefined} aria-controls={open ? popupId : undefined} aria-haspopup={allowed ? 'dialog' : undefined} className="flex items-center rounded-full focus-visible:outline-2 focus-visible:outline-accent">
-    <span role={quota ? 'meter' : 'img'} aria-label={label} aria-valuemin={quota ? 0 : undefined} aria-valuemax={quota ? 100 : undefined} aria-valuenow={value ?? undefined} aria-valuetext={quota ? label : undefined} data-tip={label}
+    <span data-composer-quota-pill role={quota ? 'meter' : 'img'} aria-label={label} aria-valuemin={quota ? 0 : undefined} aria-valuemax={quota ? 100 : undefined} aria-valuenow={value ?? undefined} aria-valuetext={quota ? label : undefined} data-tip={label}
     className="relative my-1 flex h-5 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-edge-bright bg-surface-deep text-[11px] font-medium tabular-nums text-ink">
     {quota && <span aria-hidden="true" className={`absolute inset-y-0 left-0 ${value! <= 10 ? 'bg-danger/25' : value! <= 25 ? 'bg-warning/25' : 'bg-accent/25'}`} style={{ width: `${quota.remainingPercent}%` }} />}
     <span aria-hidden="true" className="relative">{value ?? '—'}</span>

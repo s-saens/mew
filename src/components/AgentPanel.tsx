@@ -1526,7 +1526,7 @@ function ComposerRuntimeButton({ runtime, connectedRuntime, disabled, onSelect, 
     .filter(item => item.id === runtime || item.id === connectedRuntime || statuses?.some(status => status.id === item.id && status.installed && !status.installing))
     .map(item => ({ id: item.id, label: item.label, icon: <item.Glyph /> }))
   const title = uiText("에이전트: {p0}", { p0: current.label })
-  return <HeaderSelect className="w-8 shrink-0" value={runtime} options={options} title={title} disabled={disabled}
+  return <HeaderSelect className="composer-runtime-select w-8 shrink-0" value={runtime} options={options} title={title} disabled={disabled}
     trigger={<span className="flex w-full justify-center"><current.Glyph /></span>}
     onPick={onSelect} onReturnToInput={onReturnToInput} onSubmit={onSubmit} />
 }
@@ -4968,11 +4968,11 @@ function AgentSessionView({
           />
           </div>
           <div ref={composerActionsRef} data-agent-composer-actions className="pointer-events-none absolute inset-x-1 bottom-1 z-10 flex flex-wrap items-end justify-end gap-1">
-          <div className="pointer-events-auto flex min-h-8 min-w-0 flex-1 basis-36 items-center gap-1">
+          <div data-composer-settings className="pointer-events-auto flex min-h-8 min-w-0 flex-1 basis-36 items-center gap-1">
             <ComposerRuntimeButton runtime={pendingChoice?.runtime ?? runtime} connectedRuntime={runtime}
               disabled={!!editingQueued || composerCliMode}
               onSelect={chooseRuntime} onReturnToInput={focusComposerInput} onSubmit={submit} />
-            <HeaderSelect className="min-w-14 flex-1" value={displayedModelId} options={displayedModels} title={uiText("모델")} searchable
+            <HeaderSelect className="composer-model-select min-w-14 flex-1" value={displayedModelId} options={displayedModels} title={uiText("모델")} searchable
               disabled={!pendingChoice && (!selectableModels || selectableModels.availableModels.length < 2)}
               onReturnToInput={focusComposerInput} onSubmit={submit}
               onPick={(modelId) => {
@@ -5002,7 +5002,7 @@ function AgentSessionView({
             }} title={uiText("권한")} disabled={!modes || modes.availableModes.length < 2} />
             </>}
           </div>
-          <div className="flex items-stretch justify-end gap-1">
+          <div data-composer-right className="flex items-stretch justify-end gap-1">
           <input
             ref={attachmentInputRef}
             type="file"
@@ -5024,7 +5024,7 @@ function AgentSessionView({
             }} />
             </div>
             {/* 예약 입력은 버튼 열의 폭을 늘리지 않고 왼쪽으로 펼친다. */}
-            <div className="pointer-events-auto flex w-8 shrink-0 flex-col items-end gap-1">
+            <div data-composer-send-col className="pointer-events-auto flex w-8 shrink-0 flex-col items-end gap-1">
             {(rescheduling || !editingQueued) && (scheduleOpen && (rescheduling || meta?.sessionId) ? (
               <AgentScheduleInput
                 key={rescheduling?.id ?? 'new'}
@@ -5038,9 +5038,10 @@ function AgentSessionView({
               />
             ) : (
             <HoverTipLayer className="flex items-stretch">
-            <div data-tip={uiText('예약 메시지')} className="flex min-h-8 items-center">
+            <div data-composer-tip-wrap data-tip={uiText('예약 메시지')} className="flex min-h-8 items-center">
             <button
               type="button"
+              data-composer-schedule
               onClick={() => { setRescheduling(null); setScheduleOpen(true) }}
               disabled={composerCliMode || composerAttaching || !meta?.sessionId}
               className="flex h-6 w-8 items-center justify-center rounded text-ink-secondary hover:bg-surface-raised disabled:opacity-40"
@@ -5052,9 +5053,10 @@ function AgentSessionView({
             </HoverTipLayer>
             ))}
             <HoverTipLayer className="flex items-stretch">
-            <div data-tip={editingQueued ? uiText("저장") : composerCliMode ? uiText("명령 실행 (Ctrl+Enter)") : uiText("전송 (Ctrl+Enter)")} className="flex min-h-8 items-center">
+            <div data-composer-tip-wrap data-tip={editingQueued ? uiText("저장") : composerCliMode ? uiText("명령 실행 (Ctrl+Enter)") : uiText("전송 (Ctrl+Enter)")} className="flex min-h-8 items-center">
             <button
               type="button"
+              data-composer-send
               onClick={submit}
               disabled={(!connected && !(canQueueStartup && !composerCliMode && !editingQueued)) || !!loadingSession || !!historyPreview || composerAttaching || (composerCliMode && (cli.submitting || !meta?.sessionId || !allowTerminal)) || (!composerDraft.trim() && composerAttachments.length === 0)}
               className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent text-ink-on-accent disabled:opacity-40"
