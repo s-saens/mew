@@ -127,7 +127,7 @@ export function AccountProfileForm({ email, displayName, avatarDataUrl, hasPassw
         <div className="mt-1.5 flex items-center gap-2">
           <input aria-label={uiText('표시 이름')} placeholder={uiText('표시 이름')} value={name} disabled={saving}
             onChange={event => { setName(event.target.value); setSaved(false) }} maxLength={50} required
-            className="min-w-0 w-full rounded border border-edge-strong bg-surface px-2 py-1.5 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-edge-bright disabled:opacity-40" />
+            className="min-w-0 w-full rounded border border-edge-strong bg-surface px-2 py-1.5 text-sm text-ink outline-none placeholder:text-ink-faint disabled:opacity-40" />
           <button type="submit" disabled={disabled || !name.trim()} className="shrink-0 rounded bg-accent px-3 py-1.5 text-sm font-medium text-ink-on-accent hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40">
             {saving ? uiText('저장 중…') : uiText('저장')}
           </button>

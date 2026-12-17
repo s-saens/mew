@@ -1,8 +1,8 @@
 ---
 title: "UI foundations, themes, and copy"
-description: "Shared visual foundations for compact layouts, icons, nested tooltip ownership, scrollbars, theme colors, UI copy, and translations with a canonical lightweight startup subset. Defines reusable presentation rules while feature documents retain their requirements."
+description: "Shared visual foundations for compact layouts, icons, nested tooltip ownership, caret-only text field focus, scrollbars, theme colors, UI copy, and translations with a canonical lightweight startup subset. Defines reusable presentation rules while feature documents retain their requirements."
 created: "2026-11-03"
-updated: "2026-11-16"
+updated: "2026-12-17"
 상위파일: "ui-contracts.md"
 ---
 
@@ -41,6 +41,10 @@ The Mewpet notification bubble also colors its outline shadow with `--color-surf
 - Even when increasing density, preserve readable text and line spacing, click/touch areas, focus indicators, and device safe areas. Reduce container padding and redundant space first; do not truncate content or make interactive targets excessively small.
 
 Even when using design skills such as `impeccable`, prioritize this project's task-focused density standards. During review, check how well key content and controls remain visible at the same screen size and whether spacing actually helps distinguish sections and improve usability.
+
+## Text field focus
+
+Focused text fields (`input` other than checkbox, radio, range, color, file, and button types; `textarea`; and editable `contenteditable` regions) show focus with the blinking caret only. Do not add an outline, ring, or border color change to the field or its wrapper on focus. The unlayered rule in `src/index.css` removes outlines and rings that Tailwind utilities add, and `server/text-field-focus-ui.test.ts` rejects focus border classes and text field focus outlines in component styles. Buttons, checkboxes, radios, and other non-text controls keep their keyboard focus indicators.
 
 ## Prefer icon buttons
 

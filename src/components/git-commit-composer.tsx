@@ -76,7 +76,7 @@ export function GitCommitComposer({ title, description, selectedCount, busy, com
       <HoverTipLayer className="flex shrink-0 items-center gap-1.5">
         <input value={title} disabled={busy} onChange={event => onTitleChange(event.target.value)} maxLength={500}
           placeholder={uiText('커밋 제목')} aria-label={uiText('커밋 제목')}
-          className="h-8 min-w-0 flex-1 rounded-md border border-edge bg-surface px-2 text-sm text-ink outline-none placeholder:text-ink-muted focus:border-accent" />
+          className="h-8 min-w-0 flex-1 rounded-md border border-edge bg-surface px-2 text-sm text-ink outline-none placeholder:text-ink-muted" />
         <button type="submit" disabled={busy || !title.trim() || selectedCount === 0} aria-label={sendLabel} data-tip={sendLabel}
           className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md bg-accent text-ink-on-accent hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-40">
           <SendDiagonal width={15} height={15} aria-hidden="true" />
@@ -92,7 +92,7 @@ export function GitCommitComposer({ title, description, selectedCount, busy, com
       </HoverTipLayer>
       <textarea value={description} disabled={busy} onChange={event => onDescriptionChange(event.target.value)} maxLength={20000}
         placeholder={uiText('설명 (선택)')} aria-label={uiText('커밋 설명')}
-        className="min-h-7 w-full flex-1 resize-none rounded-md border border-edge bg-surface px-2 py-1.5 text-xs text-ink outline-none placeholder:text-ink-muted focus:border-accent" />
+        className="min-h-7 w-full flex-1 resize-none rounded-md border border-edge bg-surface px-2 py-1.5 text-xs text-ink outline-none placeholder:text-ink-muted" />
     </div>
   </form>
 }

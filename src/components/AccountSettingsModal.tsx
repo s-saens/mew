@@ -103,7 +103,7 @@ function PasswordForm() {
     } finally { setBusy(false) }
   }
 
-  const inputClass = 'min-w-0 w-full rounded-md border border-edge-strong bg-surface px-2.5 py-1.5 text-sm text-ink outline-none placeholder:text-ink-faint focus-visible:border-accent focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-40'
+  const inputClass = 'min-w-0 w-full rounded-md border border-edge-strong bg-surface px-2.5 py-1.5 text-sm text-ink outline-none placeholder:text-ink-faint disabled:opacity-40'
 
   return <form onSubmit={handleChangePassword} aria-labelledby={titleId} className="flex flex-col gap-2 border-t border-edge pt-3">
     <h3 id={titleId} className="text-sm font-medium text-ink">{t('settings.changePassword')}</h3>

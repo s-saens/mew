@@ -58,7 +58,7 @@ export function IconPicker({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t('icon.searchPlaceholder')}
-          className="min-w-0 flex-1 rounded border border-edge-strong bg-surface px-2 py-1 text-xs text-ink outline-none placeholder:text-ink-faint focus:border-edge-bright"
+          className="min-w-0 flex-1 rounded border border-edge-strong bg-surface px-2 py-1 text-xs text-ink outline-none placeholder:text-ink-faint"
         />
         <button
           type="button"
@@ -106,7 +106,7 @@ export function IconPicker({
           onChange={(e) => setEmojiDraft(e.target.value)}
           placeholder={t('icon.emojiPlaceholder')}
           maxLength={16}
-          className="min-w-0 flex-1 rounded border border-edge-strong bg-surface px-3 py-1.5 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-edge-bright"
+          className="min-w-0 flex-1 rounded border border-edge-strong bg-surface px-3 py-1.5 text-sm text-ink outline-none placeholder:text-ink-faint"
         />
         <button
           type="button"
@@ -134,7 +134,7 @@ export function IconPicker({
           rows={3}
           spellCheck={false}
           placeholder={t('icon.svgPlaceholder')}
-          className="w-full resize-y rounded border border-edge-strong bg-surface px-2 py-1.5 font-mono text-[11px] text-ink outline-none placeholder:text-ink-faint focus:border-edge-bright"
+          className="w-full resize-y rounded border border-edge-strong bg-surface px-2 py-1.5 font-mono text-[11px] text-ink outline-none placeholder:text-ink-faint"
         />
         <div className="mt-2 flex items-center gap-2">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded border border-edge text-ink">

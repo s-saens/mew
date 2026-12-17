@@ -246,7 +246,7 @@ export function SelectField({ id: fieldId, label, value, options, disabled = fal
   const chevron = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true" className="shrink-0"><path d={expanded ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} /></svg>
   return <>
     <div ref={field} className={className}>
-      {editable ? <div className={`flex rounded border border-edge-strong bg-surface text-ink focus-within:border-edge-bright ${compact ? 'min-h-8 text-xs pointer-coarse:min-h-11' : 'min-h-11 text-sm'}`}>
+      {editable ? <div className={`flex rounded border border-edge-strong bg-surface text-ink ${compact ? 'min-h-8 text-xs pointer-coarse:min-h-11' : 'min-h-11 text-sm'}`}>
         <input ref={input} {...accessibility} value={value} placeholder={placeholder} disabled={disabled} autoComplete="off" spellCheck={false}
           className="min-w-0 flex-1 rounded bg-transparent px-2.5 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
           onClick={() => { if (!expanded) show() }} onKeyDown={onKeyDown}

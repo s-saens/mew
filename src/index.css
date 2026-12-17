@@ -556,9 +556,15 @@ strong {
   }
 }
 
-.mew-dialog :is(button, input, textarea, a):focus-visible {
+.mew-dialog :is(button, a):focus-visible {
   outline: 2px solid var(--color-link);
   outline-offset: 2px;
+}
+
+/* Text fields show focus with the caret only: no outline, ring, or border highlight. */
+:is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"]), textarea, [contenteditable]:not([contenteditable="false"])):focus {
+  outline: none;
+  box-shadow: none;
 }
 .mew-dialog :is(input, textarea) { caret-color: var(--color-link); }
 .mew-dialog input::placeholder { color: var(--color-ink-secondary); }

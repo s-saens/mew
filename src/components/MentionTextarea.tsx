@@ -361,7 +361,7 @@ export function MentionTextarea({
         style={style}
         className={
           className ??
-          'w-full resize-none rounded-lg border border-edge bg-surface px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-muted focus:border-edge-bright'
+          'w-full resize-none rounded-lg border border-edge bg-surface px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-muted'
         }
       />}
     </div>

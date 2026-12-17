@@ -4,7 +4,7 @@ import type { ProjectAction } from '../../shared/project-actions'
 import type { ProjectActionsCopy } from './project-actions-copy'
 import { PanelCloseButton } from './panel-close-button'
 
-const fieldClass = 'w-full min-w-0 rounded border border-edge-strong bg-surface px-2 py-1.5 text-sm text-ink outline-none focus:border-edge-bright'
+const fieldClass = 'w-full min-w-0 rounded border border-edge-strong bg-surface px-2 py-1.5 text-sm text-ink outline-none'
 
 export function ProjectActionsEditor({ action, isNew, copy, onSave, onDelete, onClose }: {
   action: ProjectAction

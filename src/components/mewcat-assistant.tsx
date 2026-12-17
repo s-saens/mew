@@ -69,7 +69,7 @@ export function MewcatAssistant({ state, runtime, onConnect, onRuntimeChange, em
         <button type="button" className="min-h-9 underline underline-offset-2" onClick={state.reconnect}>{t('mewcat.assistant.retry')}</button>
         {!state.error.startsWith('MEWCAT_') && <details className="text-ink-secondary"><summary>{t('mewcat.assistant.details')}</summary><p className="whitespace-pre-wrap break-words">{state.error}</p></details>}
       </div>}
-      <form className="mt-2 flex items-end gap-1 rounded-lg border border-edge bg-surface-raised p-1 focus-within:border-accent" onSubmit={event => { event.preventDefault(); submit() }}>
+      <form className="mt-2 flex items-end gap-1 rounded-lg border border-edge bg-surface-raised p-1" onSubmit={event => { event.preventDefault(); submit() }}>
         <textarea rows={2} className="min-w-0 flex-1 resize-none bg-transparent px-1.5 py-1 text-xs leading-5 text-ink outline-none placeholder:text-ink-secondary" aria-label={t('mewcat.assistant.input')} placeholder={t('mewcat.assistant.hint')} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => {
           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); submit() }
         }} />

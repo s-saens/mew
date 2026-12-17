@@ -138,7 +138,7 @@ export function GitBranchPicker({ info, project, path, disabled, busy, onAction 
           <button data-branch-last type="submit" disabled={busy || !name.trim() || !base.trim()} className="h-7 rounded bg-accent px-2 text-ink-on-accent hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40">{busy ? uiText('전환 중…') : uiText('생성 후 전환')}</button>
         </div>
       </form> : <>
-        <div className="shrink-0 border-b border-edge p-1.5"><div className="flex items-center gap-1.5 rounded border border-edge-strong bg-surface px-2 focus-within:border-accent">
+        <div className="shrink-0 border-b border-edge p-1.5"><div className="flex items-center gap-1.5 rounded border border-edge-strong bg-surface px-2">
           <Search width={13} height={13} className="shrink-0 text-ink-muted" aria-hidden="true" /><input ref={search} role="combobox" aria-haspopup="grid" aria-label={uiText('브랜치 검색')} aria-expanded="true" aria-controls={`${id}-list`} aria-autocomplete="list"
           aria-activedescendant={branches.length ? `${id}-${activeIndex}` : undefined} disabled={busy} value={query} spellCheck={false} autoComplete="off" placeholder={uiText('브랜치 검색')}
           onChange={event => { setQuery(event.target.value); setActive(0) }} onKeyDown={onKeyDown}

@@ -217,7 +217,7 @@ function TermButtonEditor({
           value={draft.name}
           onChange={(e) => setDraft({ ...draft, name: e.target.value })}
           placeholder={t('term.namePlaceholder')}
-          className="mb-3 w-full rounded border border-edge-strong bg-surface px-2 py-1.5 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-edge-bright"
+          className="mb-3 w-full rounded border border-edge-strong bg-surface px-2 py-1.5 text-sm text-ink outline-none placeholder:text-ink-faint"
         />
 
         <label className="mb-1 block text-[11px] text-ink-muted">{t('term.commandDescription')}</label>
@@ -229,7 +229,7 @@ function TermButtonEditor({
           spellCheck={false}
           autoCapitalize="off"
           autoCorrect="off"
-          className="mb-3 w-full resize-none rounded border border-edge-strong bg-surface px-2 py-1.5 font-mono text-sm text-ink outline-none placeholder:text-ink-faint focus:border-edge-bright"
+          className="mb-3 w-full resize-none rounded border border-edge-strong bg-surface px-2 py-1.5 font-mono text-sm text-ink outline-none placeholder:text-ink-faint"
         />
 
         <div className="mb-1 text-[11px] text-ink-muted">{t('term.icon')}</div>

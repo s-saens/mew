@@ -8,7 +8,7 @@
 .task-range-month .task-range-year-input { width: 50px; }
 .task-range-month .task-range-month-input { flex: none; width: 28px; }
 .task-range-month input:hover { background: var(--color-surface-raised); }
-.task-range-month input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; background: var(--color-surface); }
+.task-range-month input:focus-visible { background: var(--color-surface); }
 .task-range-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 8px; color: var(--color-ink-secondary); }
 .task-range-summary > span { display: flex; flex-direction: column; gap: 2px; padding: 2px 0 6px; border-bottom: 2px solid var(--color-edge); font-size: 11px; line-height: 16px; }
 .task-range-summary b { font-size: 12px; font-weight: 500; line-height: 18px; color: var(--color-ink); }

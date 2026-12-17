@@ -13,7 +13,6 @@
 .task-panel[data-sort-active] .task-check:not(:has(input:disabled)) { touch-action: manipulation; cursor: pointer; }
 .task-line > textarea, .task-content > textarea { display: block; width: 100%; min-width: 0; resize: none; overflow: hidden; border: 0; border-radius: 3px; background: transparent; color: var(--color-ink); font: inherit; font-size: 14px; line-height: 22px; padding: 3px 2px; caret-color: var(--color-accent); }
 .task-line > textarea::placeholder, .task-content > textarea::placeholder { color: var(--color-ink-secondary); }
-.task-line > textarea:focus-visible, .task-content > textarea:focus-visible { outline: 1px solid var(--color-accent); outline-offset: 1px; }
 .task-line[data-done="true"] .task-content > textarea { text-decoration: line-through; color: var(--color-ink-secondary); }
 .task-swipe { position: relative; min-width: 0; }
 .task-row-content { display: flex; align-items: flex-start; gap: 4px; min-width: 0; flex: 1; padding-right: var(--task-swipe-offset, 0px); transition: padding-right 160ms cubic-bezier(.16, 1, .3, 1); }
@@ -130,7 +129,6 @@
 .task-text-input:has(textarea:focus) > .task-text-preview { display: none; }
 .task-text-input > textarea { display: block; width: 100%; opacity: 0; min-width: 0; height: 28px; white-space: nowrap; text-overflow: ellipsis; resize: none; overflow: hidden; border: 0; border-radius: 3px; background: transparent; color: var(--color-ink); font: inherit; font-size: 14px; line-height: 22px; padding: 3px 2px; caret-color: var(--color-accent); }
 .task-text-input > textarea:focus { opacity: 1; white-space: pre-wrap; text-overflow: clip; }
-.task-text-input > textarea:focus-visible { outline: 1px solid var(--color-accent); outline-offset: 1px; }
 .task-text-input > textarea::selection { background: var(--color-accent); color: var(--color-ink-on-accent); }
 .task-line[data-done="true"] .task-text-input > textarea, .task-line[data-done="true"] .task-text-preview { text-decoration: line-through; color: var(--color-ink-secondary); }
 .task-tags { display: flex; align-items: center; flex: 0 1 auto; max-width: 50%; min-width: 0; gap: 4px; overflow-x: auto; scrollbar-width: thin; padding: 4px 0; }

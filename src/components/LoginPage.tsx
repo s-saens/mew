@@ -127,7 +127,7 @@ export function LoginPage({ onClose, onSuccess, initialMustChangePassword = fals
   }
 
   const inputClass =
-    'w-full rounded border border-edge-strong bg-surface px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-edge-bright'
+    'w-full rounded border border-edge-strong bg-surface px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint'
 
   const content = (
     <>

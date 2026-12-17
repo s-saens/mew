@@ -19,7 +19,7 @@ export function FirstOwnerSetup({ token, onSuccess, onInitialized }: FirstOwnerS
   const [busy, setBusy] = useState(false)
   const [tokenRejected, setTokenRejected] = useState(false)
   const canSetUp = !!token && !tokenRejected
-  const inputClass = 'w-full rounded border border-edge-strong bg-surface px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-edge-bright disabled:opacity-40'
+  const inputClass = 'w-full rounded border border-edge-strong bg-surface px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint disabled:opacity-40'
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

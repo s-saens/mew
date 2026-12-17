@@ -622,7 +622,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
             onChange={switchTab} changesCount={workingTree.files.length} loading={loading}
             history={<>
               <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-edge px-2 text-[11px] @min-[400px]:px-3">
-                <HoverTipLayer className="flex h-7 min-w-0 flex-1 items-center gap-1 rounded border border-edge bg-surface-deep px-1.5 text-ink-muted focus-within:border-accent focus-within:ring-1 focus-within:ring-accent/20">
+                <HoverTipLayer className="flex h-7 min-w-0 flex-1 items-center gap-1 rounded border border-edge bg-surface-deep px-1.5 text-ink-muted">
                   <Search width={12} height={12} aria-hidden="true" className="hidden shrink-0 @min-[400px]:block" />
                   <input ref={historySearchRef} type="text" role="searchbox" value={historyQuery} onChange={event => setHistoryQuery(event.target.value)}
                     onKeyDown={event => {
@@ -681,7 +681,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
                   })
                 }} className="h-4 w-4 shrink-0 accent-accent focus-visible:outline-2 focus-visible:outline-accent" />
                 <span className="shrink-0 whitespace-nowrap text-[10px] tabular-nums text-ink-muted"><span role="status" aria-label={uiText("{count}개 선택", { count: selectedFiles.size })}>{selectedFiles.size}</span> / {workingTree.files.length}</span>
-                <HoverTipLayer className="flex h-7 min-w-0 flex-1 items-center gap-0.5 rounded border border-edge bg-surface-deep px-1 text-ink-muted focus-within:border-accent focus-within:ring-1 focus-within:ring-accent/20 @min-[400px]:gap-1 @min-[400px]:px-1.5">
+                <HoverTipLayer className="flex h-7 min-w-0 flex-1 items-center gap-0.5 rounded border border-edge bg-surface-deep px-1 text-ink-muted @min-[400px]:gap-1 @min-[400px]:px-1.5">
                   <Search width={12} height={12} aria-hidden="true" className="hidden shrink-0 @min-[400px]:block" />
                   <input ref={changeSearchRef} type="text" role="searchbox" value={changeQuery} onChange={event => setChangeQuery(event.target.value)}
                     onKeyDown={event => {

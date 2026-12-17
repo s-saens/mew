@@ -59,7 +59,7 @@ export function AgentScheduleInput({ onClose, onConfirm, disabled, initialAt }: 
       setSaving(false)
     }
   }
-  const inputClass = 'h-6 w-8 rounded border border-edge bg-surface px-0.5 text-center text-xs tabular-nums text-ink outline-none focus-visible:border-accent disabled:opacity-50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none'
+  const inputClass = 'h-6 w-8 rounded border border-edge bg-surface px-0.5 text-center text-xs tabular-nums text-ink outline-none disabled:opacity-50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none'
   const buttonClass = 'flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40'
   return (
     <form ref={form} data-composer-schedule-form aria-label={uiText('예약 전송')} onSubmit={submit}

@@ -320,7 +320,7 @@ function IgnorePanel() {
           onChange={(e) => setDraft(e.target.value)}
           placeholder={uiText("숨길 폴더·파일 이름 (예: coverage)")}
           spellCheck={false}
-          className="min-w-0 flex-1 rounded border border-edge-strong bg-surface px-3 py-1.5 font-mono text-sm text-ink outline-none placeholder:font-sans placeholder:text-ink-faint focus:border-edge-bright"
+          className="min-w-0 flex-1 rounded border border-edge-strong bg-surface px-3 py-1.5 font-mono text-sm text-ink outline-none placeholder:font-sans placeholder:text-ink-faint"
         />
         <button
           type="submit"

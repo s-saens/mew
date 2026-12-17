@@ -12,7 +12,7 @@
 .pdf-viewer button:not(:disabled):hover, .pdf-download:hover { background: var(--color-surface-raised); color: var(--color-ink-bright); }
 .pdf-viewer button:disabled { opacity: .4; cursor: default; }
 .pdf-viewer button[aria-pressed=true] { background: color-mix(in srgb, var(--color-link) 18%, transparent); color: var(--color-ink-bright); }
-.pdf-viewer :is(button, a, input, [tabindex]):focus-visible { outline: 2px solid var(--color-link); outline-offset: 2px; }
+.pdf-viewer :is(button, a, [tabindex]:not(input)):focus-visible { outline: 2px solid var(--color-link); outline-offset: 2px; }
 .pdf-viewer svg { width: 14px; height: 14px; stroke-width: 1.6; }
 .pdf-toolbar form { display: flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; color: var(--color-ink-secondary); }
 .pdf-viewer input, .pdf-viewer button[role=combobox] { height: 24px; border: 1px solid color-mix(in srgb, var(--color-ink) 12%, transparent); border-radius: 5px; background: color-mix(in srgb, var(--color-surface) 72%, transparent); color: var(--color-ink); padding: 2px 4px; font: inherit; }

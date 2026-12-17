@@ -248,7 +248,7 @@ function ProjectDropdown({
                 autoFocus={autoFocusSearch}
                 placeholder={uiText("프로젝트 검색")}
                 aria-label={uiText("프로젝트 검색")}
-                className="w-full rounded border border-edge-strong bg-surface px-2 py-1.5 text-xs text-ink outline-none placeholder:text-ink-faint focus:border-edge-bright"
+                className="w-full rounded border border-edge-strong bg-surface px-2 py-1.5 text-xs text-ink outline-none placeholder:text-ink-faint"
               />
             </div>
             <div className="min-h-0 overflow-y-auto px-1.5 pb-1.5">
@@ -432,7 +432,7 @@ function NewTodoRow({
         }}
         maxLength={240}
         placeholder={uiText("{p0} 할 일", { p0: TYPE_META[type].label })}
-        className="min-w-0 flex-1 rounded border border-edge-strong bg-transparent px-1.5 py-0.5 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-edge-bright"
+        className="min-w-0 flex-1 rounded border border-edge-strong bg-transparent px-1.5 py-0.5 text-sm text-ink outline-none placeholder:text-ink-faint"
       />
       {type === 'dated' && (
         <DateFields
@@ -524,7 +524,7 @@ function TodoRow({
             }}
             maxLength={240}
             autoFocus={canAutoFocusInput()}
-            className="min-w-0 rounded border border-edge-strong bg-transparent px-1.5 py-0.5 text-sm text-ink outline-none focus:border-edge-bright"
+            className="min-w-0 rounded border border-edge-strong bg-transparent px-1.5 py-0.5 text-sm text-ink outline-none"
           />
         ) : (
           <button

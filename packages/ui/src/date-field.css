@@ -3,7 +3,6 @@
 .mew-date-field input { min-width: 0; width: 98px; height: 28px; padding: 0 5px; font: inherit; font-size: 12px; border: 0; background: transparent; color: inherit; caret-color: var(--color-accent); border-radius: 4px; }
 .mew-date-field input::placeholder { color: var(--color-ink-secondary); }
 .mew-date-field[data-has-date] { color: var(--color-ink); }
-.mew-date-field input:focus-visible { outline: 1px solid var(--color-accent); outline-offset: -1px; }
 .mew-date-field[data-invalid] { height: auto; flex-wrap: wrap; }
 .mew-date-field[data-invalid] input { outline: 1px solid var(--color-danger); outline-offset: -1px; }
 .mew-date-icon { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex-shrink: 0; border: 0; border-radius: 5px; background: transparent; color: var(--color-ink-secondary); cursor: pointer; }

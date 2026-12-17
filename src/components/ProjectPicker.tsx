@@ -319,7 +319,7 @@ export function ProjectPicker({
                   }}
                   placeholder={uiText("새 프로젝트 이름")}
                   autoFocus={canAutoFocusInput()}
-                  className="min-w-0 flex-1 rounded border border-edge-strong bg-surface px-3 py-1.5 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-edge-bright"
+                  className="min-w-0 flex-1 rounded border border-edge-strong bg-surface px-3 py-1.5 text-sm text-ink outline-none placeholder:text-ink-faint"
                 />
                 <button
                   type="button"
@@ -390,7 +390,7 @@ export function ProjectPicker({
                       }
                     }}
                     placeholder={uiText("프로젝트 이름")}
-                    className="min-w-0 flex-1 rounded border border-edge-strong bg-surface px-3 py-1.5 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-edge-bright"
+                    className="min-w-0 flex-1 rounded border border-edge-strong bg-surface px-3 py-1.5 text-sm text-ink outline-none placeholder:text-ink-faint"
                   />
                   <button
                     type="button"
@@ -454,7 +454,7 @@ export function ProjectPicker({
             }}
             placeholder={deleteTarget}
             autoFocus={canAutoFocusInput()}
-            className="mt-2 w-full rounded border border-edge-strong bg-surface px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-danger"
+            className="mt-2 w-full rounded border border-edge-strong bg-surface px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint"
           />
           {error && <div className="select-text mt-2 text-sm text-danger">{error}</div>}
           <div className="mt-4 flex justify-end gap-2">

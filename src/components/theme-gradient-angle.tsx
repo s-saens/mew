@@ -49,7 +49,7 @@ export function ThemeGradientAngle({ value, onChange, label }: { value: number; 
         </g>
       </svg>
     </div>
-    <label className="flex h-8 items-center gap-1 rounded border border-edge-strong bg-surface px-2 text-xs text-ink focus-within:border-accent pointer-coarse:h-11">
+    <label className="flex h-8 items-center gap-1 rounded border border-edge-strong bg-surface px-2 text-xs text-ink pointer-coarse:h-11">
       <input type="number" min={0} max={359} step={1} inputMode="numeric" aria-label={label} value={input ?? value}
         className="w-12 min-w-0 bg-transparent text-right tabular-nums outline-none pointer-coarse:text-base"
         onChange={event => {

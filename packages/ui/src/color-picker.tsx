@@ -118,7 +118,7 @@ export function ColorPicker({ value, onChange, defaultValue, disabled = false, c
   const fields = <div className="flex min-w-0 flex-1 items-center gap-1">
       <input id={`${id}-hex`} type="text" value={draft} disabled={disabled} aria-label={labels.hex}
         onChange={event => changeHex(event.target.value)} onFocus={() => setEditing(true)} onBlur={() => { setEditing(false); setDraft(color) }}
-        className="h-7 min-w-0 flex-1 rounded border border-edge-strong bg-surface px-2 font-mono text-xs pointer-coarse:h-11 pointer-coarse:text-base text-ink outline-none focus:border-accent disabled:opacity-40"
+        className="h-7 min-w-0 flex-1 rounded border border-edge-strong bg-surface px-2 font-mono text-xs pointer-coarse:h-11 pointer-coarse:text-base text-ink outline-none disabled:opacity-40"
         placeholder="#RRGGBB" maxLength={7} autoComplete="off" autoCapitalize="off" spellCheck={false} />
       <button type="button" onClick={() => changeHex(defaultValue)} disabled={disabled || (color === defaultValue && draft === defaultValue)}
         aria-label={labels.reset} data-tip={labels.reset} className={iconButton}><RefreshDouble width={14} height={14} aria-hidden="true" /></button>

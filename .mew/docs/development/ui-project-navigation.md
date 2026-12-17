@@ -171,7 +171,7 @@ Validation checks macOS/WSL virtual directories and per-account storage in `serv
 
 The explorer search row contains one field and case-sensitivity, regular-expression, and content-search icons. In both modes, replace placeholder text with a decorative magnifier while retaining a translated, mode-specific accessible name.
 
-- Keep the row 36px high including its bottom divider, matching panel tabs, with no extra vertical padding. Place controls directly on the panel surface without rounded borders or inset backgrounds; retain the input focus outline and 24px button areas.
+- Keep the row 36px high including its bottom divider, matching panel tabs, with no extra vertical padding. Place controls directly on the panel surface without rounded borders or inset backgrounds; keep 24px button areas. The field follows the [text field focus rule](ui-foundations.md#text-field-focus).
 - Put scope tags and expanded replacement controls below that fixed row. Keep the shared `PanelCloseButton` X outside the field at its right, always visible to close the explorer.
 - Below search, retain the Documents/Files buttons and Create button on one row. Preserve rounded/selected surfaces, `aria-pressed`, click/touch, left/right arrows, Home/End, and the owner's Documents right-click settings. Do not substitute a dropdown.
 - Keep results in the existing `FileTree`, showing matches and expanded ancestors instead of a separate search tab/list. Search expansion and scrolling remain independent of browsing.
