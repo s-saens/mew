@@ -273,6 +273,25 @@ function region(content: string, key: GuidanceRegionKey) {
   return { from, to: closing + end.length, text: content.slice(from + start.length, closing).trim() }
 }
 
+/** Keep unrecognized and damaged guidance intact in the required reading for the turn. */
+export function guidanceSections(content: string) {
+  const sections: { key?: GuidanceRegionKey; text: string }[] = []
+  let offset = 0
+  try {
+    const blocks = regionKeys.flatMap(key => {
+      const block = region(content, key)
+      return block ? [{ ...block, key }] : []
+    }).sort((a, b) => a.from - b.from)
+    for (const block of blocks) {
+      if (block.from < offset) return [{ text: content, key: undefined }]
+      sections.push({ text: content.slice(offset, block.from) }, { key: block.key, text: block.text })
+      offset = block.to
+    }
+  } catch { return [{ text: content, key: undefined }] }
+  sections.push({ text: content.slice(offset) })
+  return sections
+}
+
 function isolatedRegion(content: string, key: GuidanceRegionKey) {
   const block = region(content, key)
   if (!block) return null

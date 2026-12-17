@@ -1,8 +1,8 @@
 ---
 title: "Managed skill library"
-description: "Defines common/project skill resolution, persistent enablement and removal, source-preserving imports, default project setup, document compression, and documentation skills, management APIs, composer substring search, and shared prompt/runtime application. Distinguishes native adapter controls from guidance and filesystem access."
+description: "Defines common and project skill resolution, enablement, imports, defaults, management APIs, composer search and compact ACP catalog delivery. Distinguishes native adapter controls from guidance and filesystem access."
 created: "2026-11-05"
-updated: "2026-12-09"
+updated: "2026-12-17"
 ---
 
 ## Ownership and resolution
@@ -35,6 +35,8 @@ Common settings are shared by accounts using the server OS user. The API require
 | `GET /api/skills?cwd=...&runtime=...` | Enabled effective skills for explicit composer selection |
 
 ## Applying the current inventory
+
+[Compact guidance](agent-guidance.md#context-delivery-and-session-pinning) lists enabled names inline and points to the current policy, descriptions and paths in the Skills range. The same resolved inventory supplies selected skill wrappers, documentation routing and the commit skill. Agents consult descriptions when selection is unclear and read the chosen skill file before use.
 
 The composer `/` menu matches enabled skill names case-insensitively anywhere in the name. `@` mentions retain prefix matching. `server/skills.ts` uses the library resolver for suggestions and selected skills. Documentation routing receives only enabled resolved entrypoints and preserves project language requirements. The optional commit workflow uses the enabled resolved commit source; disabling it leaves the built-in Git plan format and execution validation available without applying the disabled workflow.
 

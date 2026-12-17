@@ -1,7 +1,7 @@
 ---
 title: "Agent guidance and context delivery"
-description: "Owns bundled compact default instructions, owner-scoped storage, read-time migration of exact former presets, revision APIs, and account/project context delivery. Covers wiki-only descriptions, direct work on main, per-message Build/Deploy precedence, saved-guidance preservation, the Antigravity opt-out and shorter reply quotes, and interactive and scheduled runtime boundaries."
-updated: "2026-12-10"
+description: "Defines account and project guidance, preset migration, revision APIs, and compact ACP prompts with temporary instruction files. Covers Git, documentation, Build/Deploy, session pinning, scheduled execution and Antigravity opt-out."
+updated: "2026-12-17"
 상위파일: "agent-sessions.md"
 ---
 
@@ -121,7 +121,14 @@ These values are Mew execution policy, excluded from agent text and independent 
 
 ### Context delivery and session pinning
 
-`AgentSession.#run` sends mew guidance as a separate ACP text block from the user prompt and attachments. `agent-context.ts` combines the project and Documents paths pinned to the session with the settings at execution time. Queued, scheduled, and one-shot runners share this path.
+At execution, `AgentSession.#run` combines the pinned project and Documents paths with current account settings, project instructions and the [enabled skill inventory](skill-library.md#applying-the-current-inventory). Queued, scheduled and one-shot requests use the same path. The user message and attachments remain separate.
+
+[ADR 0268](../decisions/0268-compact-agent-guidance.md) defines compact delivery. `agent-prompt-guidance.ts` sends one context block with immediate preferences, execution limits, enabled skill names, background completion guidance and a line index. The agent must read the initial range before work and each applicable range before its task. Only ranges already read at the same revision can be reused. Mew asks the agent to report inaccessible instructions.
+
+- The initial range contains account prose, project instructions, entrypoints, Git and execution rules. Unrecognized wording stays intact. Ambiguous settings that pass the existing guidance reader stay together in this range.
+- Separate ranges cover code and testing, change records and documentation updates, writing, commit and intent recording, and skill descriptions and paths. Project-only selections retain their original wording.
+- Each turn gets a private file under `DATA_DIR/prompt-guidance/`. Retries share it. Mew removes it on completion, cancellation or failure. An abrupt process exit can leave a file behind. A write failure sends expanded instructions inline.
+- Settings previews show the expanded project guidance. Previewing a project before its directory exists skips skill resolution. Previewing creates no turn file.
 
 Antigravity conversations can omit injected Mew guidance, project context and instructions, the enabled-skills catalog, and automatic Mew skill wrappers. Mew still sends user-selected attachments and uses the short [reply excerpt](conversation-storage.md#reply-references) for linked replies. This choice applies to the current conversation across browser reloads. If the user remembers the choice, Mew persists it per account on the server and syncs it across projects and devices on the same Mew instance so new Antigravity conversations reuse it without asking again. Existing conversations keep their own choice. The choice leaves the saved account and project guidance intact. See the [empty conversation controls](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#empty-conversation).
 

@@ -4,39 +4,56 @@ import { fileURLToPath } from 'node:url'
 import { readAgentGuidance } from './agent-guidance.ts'
 import { withDocumentationSkillGuidance } from './documentation-skills.ts'
 import { commitSkillGuidance } from './mew-skills.ts'
-import { listSkills } from './skills.ts'
+import { listSkills, type SkillSummary } from './skills.ts'
 import type { AgentContextBinding, ProjectAgentSettings } from '../shared/project-agent-context.ts'
 
 export const CONTEXT_START = '<mew-context version="1">'
 export const CONTEXT_END = '</mew-context>'
 
-function defaultInstructions(binding: AgentContextBinding, cwd: string, locale?: string): string[] {
-  const skills = listSkills(cwd)
-  const commit = skills.find(skill => skill.name === 'commit')
-  return [
-    withDocumentationSkillGuidance(readAgentGuidance(locale), skills),
-    commit ? commitSkillGuidance(commit.path) : '',
-    `Change intent recorder: run ${shellQuote(process.execPath)} ${shellQuote(fileURLToPath(new URL('./git-change-intent-cli.ts', import.meta.url)))} --cwd ${shellQuote(binding.projectRoot)} with JSON on stdin: {"purpose":"brief reason for this task's changes","files":["repository-root-relative changed paths"],"verification":"checks actually performed (optional)"}. This writes disposable Git metadata only; it does not stage, commit or authorize a commit.`,
-  ]
-}
-
 export function describeAgentContext(binding: AgentContextBinding, settings: ProjectAgentSettings, cwd: string, locale?: string, disableMewInstructions = false): string {
   if (!settings.enabled || disableMewInstructions) return ''
+  // A create-project preview has no folder from which to resolve project skills yet.
+  const skills = fs.existsSync(cwd) ? listSkills(cwd) : []
+  return fullProjectContext(projectContextParts(binding, settings, cwd, skills, locale))
+}
+
+export type ProjectContextParts = ReturnType<typeof projectContextParts>
+
+export function fullProjectContext(parts: ProjectContextParts): string {
+  return [parts.guidance + parts.documentation, parts.commit, parts.recorder, parts.paths, parts.project].filter(Boolean).join('\n\n')
+}
+
+export function projectContextParts(binding: AgentContextBinding, settings: ProjectAgentSettings, cwd: string, skills: SkillSummary[], locale?: string) {
+  const guidance = readAgentGuidance(locale)
+  const commit = skills.find(skill => skill.name === 'commit')
   const candidates = [path.join(binding.projectRoot, 'AGENTS.md'), path.join(binding.projectRoot, 'README.md'),
     ...['AGENT.md', 'README.md'].map(p => path.join(binding.docsRoot, p)),
     ...settings.entrypoints.map(p => path.join(binding.projectRoot, p))]
   if (cwd !== binding.projectRoot) candidates.push(path.join(cwd, 'AGENTS.md'), path.join(cwd, 'README.md'), path.join(cwd, 'docs/AGENT.md'), path.join(cwd, 'docs/README.md'))
   const entries = [...new Set(candidates)].filter(p => { try { return fs.statSync(p).isFile() } catch { return false } })
-  return [
-    ...defaultInstructions(binding, cwd, locale),
+  const paths = [
     `Project root: ${JSON.stringify(binding.projectRoot)}`,
     `Working directory: ${JSON.stringify(cwd)}`,
     `Documents folder: ${JSON.stringify(binding.docsRoot)}`,
     `Documentation boot paths (read if present):\n${['AGENT.md', 'README.md'].map(p => `- ${JSON.stringify(path.join(binding.docsRoot, p))}`).join('\n')}`,
     entries.length ? `Existing entrypoints (paths, not document contents):\n${entries.map(p => `- ${JSON.stringify(p)}`).join('\n')}` : 'No entrypoint documents found yet. Use the existing project structure; Documents setup is available from its settings in mew.',
     settings.entrypoints.length ? `Configured entrypoints (report missing files):\n${settings.entrypoints.map(p => `- ${JSON.stringify(path.join(binding.projectRoot, p))}`).join('\n')}` : '',
-    settings.instructions ? `Additional project guidance:\nThese instructions apply only to this project and take precedence over conflicting Mew-wide preferences. Explicit user requests and applicable project instructions still apply.\n${settings.instructions}` : '',
   ].filter(Boolean).join('\n\n')
+  return {
+    guidance,
+    documentation: withDocumentationSkillGuidance(guidance, skills).slice(guidance.length),
+    commit: commit ? commitSkillGuidance(commit.path) : '',
+    recorder: `Change intent recorder: run ${shellQuote(process.execPath)} ${shellQuote(fileURLToPath(new URL('./git-change-intent-cli.ts', import.meta.url)))} --cwd ${shellQuote(binding.projectRoot)} with JSON on stdin: {"purpose":"brief reason for this task's changes","files":["repository-root-relative changed paths"],"verification":"checks actually performed (optional)"}. This writes disposable Git metadata only; it does not stage, commit or authorize a commit.`,
+    paths,
+    readingList: [
+      `Project root: ${JSON.stringify(binding.projectRoot)}`,
+      cwd !== binding.projectRoot && `Working directory: ${JSON.stringify(cwd)}`,
+      `Documents folder: ${JSON.stringify(binding.docsRoot)}. Read AGENT.md and README.md there if present.`,
+      entries.length ? `Entrypoints relative to project root: ${JSON.stringify(entries.map(p => path.relative(binding.projectRoot, p)))}` : 'No entrypoints found. Keep the existing structure. Documents setup is available in Mew.',
+      ...settings.entrypoints.filter(p => !entries.includes(path.join(binding.projectRoot, p))).map(p => `Report missing entrypoint: ${JSON.stringify(p)}`),
+    ].filter(Boolean).join('\n'),
+    project: settings.instructions ? `Additional project guidance:\nThese instructions apply only to this project and take precedence over conflicting Mew-wide preferences. Explicit user requests and applicable project instructions still apply.\n${settings.instructions}` : '',
+  }
 }
 
 export function contextBlock(text: string): string {

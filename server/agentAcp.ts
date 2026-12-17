@@ -29,10 +29,11 @@ import { spawnHostProcess, stopProcessGroup, processGroupAlive } from './platfor
 import { Readable, Writable } from 'node:stream'
 import fs from 'node:fs'
 import { killMemoryScope, memoryPressure, memoryScopeCommand, readAgentMemory, type MemoryReader } from './agent-memory.ts'
-import { agentContextText, captureAgentContext, refreshAgentContext, restoreAgentContext, saveAgentContext } from './agent-context.ts'
+import { promptGuidance } from './agent-prompt-guidance.ts'
+import { readAgentContext, captureAgentContext, refreshAgentContext, restoreAgentContext, saveAgentContext } from './agent-context.ts'
 import { contextBlock, stripMewContext } from './project-context-text.ts'
 import { restoreUserPrompt } from '../shared/agent-user-message.ts'
-import { currentSkillPolicy, skillLibraryPrompt, skillRuntimeEnvironment, skillRuntimeSessionOptions } from './skill-runtime-policy.ts'
+import { currentSkillPolicy, skillRuntimeEnvironment, skillRuntimeSessionOptions } from './skill-runtime-policy.ts'
 import type { AgentContextBinding } from '../shared/project-agent-context.ts'
 import { antigravityAuthUrl, antigravityQuotaNotice } from './antigravityAcp.ts'
 import { accessIssueFromError, type AccessIssue } from '../shared/agent-access.ts'
@@ -1475,6 +1476,7 @@ export class AgentSession {
   #run({ text, promptText, images, imageRefs, settings, attachments, reply }: QueuedPrompt) {
     const omitMewInstructions = this.runtime === 'antigravity' && settings?.disableMewInstructions === true
     let context: string
+    let guidance: ReturnType<typeof promptGuidance> | undefined
     let retrySettings: ReturnType<typeof readAgentCapacityRetrySettings>
     try {
       context = runWithAgentAccount(this.#account, () => {
@@ -1484,16 +1486,14 @@ export class AgentSession {
         }
         const policy = currentSkillPolicy(this.cwd)
         promptText = refreshSelectedRuntimePrompt(this.runtime, promptText, policy.enabled)
-        return [
-          agentContextText(this.#context, this.cwd, settings?.uiLocale),
-          contextBlock(skillLibraryPrompt(this.cwd, policy)),
-          contextBlock('When a command runs in the background and its result is needed to finish the request, keep the turn open. Use the runtime’s wait or status tool to collect the result and continue the remaining work. Do not rely on a future notification or rerun the command. This does not apply to intentionally detached services.'),
-        ].filter(Boolean).join('\n\n')
+        guidance = promptGuidance(readAgentContext(this.#context, this.cwd, settings?.uiLocale, policy.enabled), policy)
+        return guidance.text
       })
       retrySettings = runWithAgentAccount(this.#account, () => readAgentCapacityRetrySettings())
     }
     catch (error) {
       this.#emit({ type: 'error', message: describeError(error) })
+      guidance?.dispose()
       // Keep queued work available for editing/retry; do not silently discard CLI tasks.
       this.#broadcast(this.#metaEvent())
       this.#armIdleTimer()
@@ -1613,6 +1613,7 @@ export class AgentSession {
         }
       }
     })
+      .finally(() => guidance?.dispose())
       .then((res) => { if (!this.#disposed) emitTurnEnd(res.stopReason) })
       .catch((err: unknown) => {
         if (this.#disposed) return

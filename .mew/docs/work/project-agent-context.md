@@ -1,12 +1,20 @@
 ---
 title: "Project agent context implementation plan"
 created: 2026-09-16
-updated: 2026-11-29
-description: "Records the GUI and CLI implementation sequence for Documents linking, nondestructive initialization, and automatic agent guidance; the UI direction; and local verification for sessions, queues, and scheduled execution. Includes the Antigravity conversation opt-out."
+updated: 2026-12-17
+description: "Records Documents linking, nondestructive setup, Antigravity opt-out and agent guidance verification for sessions, queues and schedules. Includes compact prompt measurements and their limits."
 상위파일: "_work.md"
 ---
 
 Decision: [ADR 0155](../history/decisions/0155-mew-project-agent-context.md).
+
+## Compact guidance
+
+On 2026-12-17, [compact delivery](../development/agent-guidance.md#context-delivery-and-session-pinning) reduced repeated ACP guidance while retaining access to current rules. A create-project preview now skips skill lookup until its working directory exists.
+
+Using this repository's paths and project instructions, the bundled account template, Korean replies, automatic commits and seven enabled skills, the previous three context blocks used 2,952 tokens with `o200k_base`. Across 100 generated file names, the single block used 276–281 tokens (over 90% less). The first required range added 760 tokens when read. These counts exclude provider formatting, tool overhead, user text, other sections and project documents. They measure local payloads, not billing.
+
+The targeted Node suite passed 152 tests, including ACP fixtures for queueing, resume, opt-out and live skill changes. The Node TypeScript check and scoped Oxlint passed. No live provider, build, deployment or server lifecycle operation was involved.
 
 ## Plan
 

@@ -42,7 +42,9 @@ The default guidance asks agents to record a brief purpose for the changes and t
 
 The guidance asks agents to skip announcing skill use in introductions or progress messages and summarize it in a single `사용된 스킬: 스킬명, 스킬명` line at the very end of the final response. English responses use `Used skills: ...`; other languages use a heading in that language. List only skills actually used, without duplicates, and omit the line if none were used. For existing accounts as well, the instructions are supplemented when passed without overwriting saved files. If higher-priority runtime instructions require advance notice, those instructions take priority.
 
-This guidance is not appended to user input or the displayed conversation. The ACP runtime's original conversation log may retain the content actually passed. Use **View guidance to be passed** in settings to inspect the content for the current root. Agents started in a subfolder also receive entry points for their actual working folder.
+Mew keeps guidance separate from the displayed conversation. Use **View guidance to be passed** in settings to inspect the full project guidance. Agents started in a subfolder also receive entry points for that folder.
+
+To reduce repeated input, Mew sends a short summary and line numbers in a temporary local file. The agent reads the initial instructions before work and the relevant sections as needed. It can reuse sections already read at the same revision. Reading a section still consumes context. If Mew cannot write the file, it sends the full guidance. The runtime may retain prompts and tool results in its own logs.
 
 ## Edit the shared guidance file
 

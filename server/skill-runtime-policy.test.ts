@@ -125,12 +125,12 @@ new AgentSideConnection(conn => ({
   ])
   for (const call of calls.filter(call => call.method === 'prompt')) {
     assert.equal(call.params.prompt.length, 2)
-    assert.match(call.params.prompt[1].text, /Mew skills policy for this request/)
+    assert.match(call.params.prompt[1].text, /Only auto-select these skills this turn/)
   }
   const prompts = calls.filter(call => call.method === 'prompt').map(call => call.params.prompt[1].text)
-  assert.match(prompts[0], /runtime-policy-fixture: Runtime policy test/)
+  assert.match(prompts[0], /runtime-policy-fixture/)
   for (const text of prompts.slice(1, 4)) assert.doesNotMatch(text, /runtime-policy-fixture/)
-  assert.match(prompts[4], /runtime-policy-fixture: Runtime policy test/)
+  assert.match(prompts[4], /runtime-policy-fixture/)
   assert.doesNotMatch(JSON.stringify(session.snapshot()), /Mew skills policy|<mew-context/)
 })
 

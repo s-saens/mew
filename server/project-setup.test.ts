@@ -72,6 +72,8 @@ test('CLI creates a new project only with apply and uses the same setup plan', t
   const args = [cli, '--project', root, '--create', '--init-docs', '--export-agents', '--docs', 'project notes']
   const preview = JSON.parse(execFileSync(process.execPath, args, { encoding: 'utf8' }))
   assert.equal(preview.applied, false)
+  assert.ok(preview.context.includes(root))
+  assert.doesNotMatch(preview.context, /Mew commit skill:/)
   assert.equal(fs.existsSync(root), false)
   const applied = JSON.parse(execFileSync(process.execPath, [...args, '--apply'], { encoding: 'utf8' }))
   assert.deepEqual(applied.files, preview.files)

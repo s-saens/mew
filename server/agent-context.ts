@@ -4,8 +4,9 @@ import crypto from 'node:crypto'
 import { DATA_DIR, writeFileAtomic } from './dataDir.ts'
 import { workspacePaths } from './paths.ts'
 import { defaultAgentSettings, projectDocsDir, readProjectAgentSettings, SETTINGS_PATH } from './project-agent-settings.ts'
-import { contextBlock, describeAgentContext } from './project-context-text.ts'
+import { contextBlock, fullProjectContext, projectContextParts } from './project-context-text.ts'
 import type { AgentContextBinding } from '../shared/project-agent-context.ts'
+import { listSkills, type SkillSummary } from './skills.ts'
 import { ensureAgentGuidance } from './agent-guidance.ts'
 
 function inside(root: string, target: string): boolean {
@@ -47,10 +48,15 @@ export function refreshAgentContext(binding: AgentContextBinding): AgentContextB
 
 export function agentContextText(binding: AgentContextBinding, cwd: string, locale?: string, disableMewInstructions = false): string {
   if (disableMewInstructions) return ''
+  const parts = readAgentContext(binding, cwd, locale)
+  return parts ? contextBlock(fullProjectContext(parts)) : ''
+}
+
+export function readAgentContext(binding: AgentContextBinding, cwd: string, locale?: string, skills?: SkillSummary[]) {
   const settings = readProjectAgentSettings(binding.projectRoot) ?? defaultAgentSettings(path.relative(binding.projectRoot, binding.docsRoot))
-  if (settings.enabled) ensureAgentGuidance()
-  const text = describeAgentContext(binding, settings, cwd, locale)
-  return text ? contextBlock(text) : ''
+  if (!settings.enabled) return null
+  ensureAgentGuidance()
+  return projectContextParts(binding, settings, cwd, skills ?? listSkills(cwd), locale)
 }
 
 function bindingFile(runtime: string, cwd: string, sessionId: string): string {

@@ -42,7 +42,9 @@ class Agent {
     return {}
   }
   async prompt({ sessionId, prompt }) {
-    fs.appendFileSync(log, JSON.stringify({ sessionId, prompt }) + '\\n')
+    const file = JSON.parse(prompt[1].text.split('lines from ')[1].split(' unless')[0])
+    const guidance = fs.readFileSync(file, 'utf8')
+    fs.appendFileSync(log, JSON.stringify({ sessionId, prompt, guidance, file }) + '\\n')
     await new Promise(resolve => setTimeout(resolve, 30))
     await this.conn.sessionUpdate({ sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'done' } } })
     return { stopReason: 'end_turn' }
@@ -74,13 +76,13 @@ new AgentSideConnection(conn => new Agent(conn), ndJsonStream(Writable.toWeb(pro
   assert.equal(calls().length, 2)
   for (const call of calls()) {
     assert.equal(call.prompt.length, 2)
-    assert.match(call.prompt[1].text, /A-specific guidance/)
-    assert.doesNotMatch(call.prompt[1].text, /Local RAG|server\/rag\/cli|MEW_RAG/)
-    assert.ok(!call.prompt[1].text.includes('B-specific guidance'))
-    assert.ok(call.prompt[1].text.includes(path.join(a, 'notes')))
+    assert.match(call.guidance, /A-specific guidance/)
+    assert.doesNotMatch(call.guidance, /Local RAG|server\/rag\/cli|MEW_RAG/)
+    assert.ok(!call.guidance.includes('B-specific guidance'))
+    assert.ok(call.guidance.includes(path.join(a, 'notes')))
   }
-  assert.match(calls()[0].prompt[1].text, /Change intent recorder:/, 'other runtimes keep shared instructions')
-  assert.match(calls()[0].prompt[1].text, /Do not run project builds or deployments by default/)
+  assert.match(calls()[0].guidance, /Change intent recorder:/, 'other runtimes keep shared instructions')
+  assert.match(calls()[0].guidance, /Do not run project builds or deployments by default/)
   const messages = events.filter(event => event.type === 'update' && event.update.sessionUpdate === 'user_message_chunk')
   assert.deepEqual(messages.map(event => 'settings' in event ? event.settings?.disableMewInstructions : undefined), [true, undefined])
   assert.ok(!JSON.stringify(events).includes('<mew-context'))
@@ -91,12 +93,12 @@ new AgentSideConnection(conn => new Agent(conn), ndJsonStream(Writable.toWeb(pro
   await waitIdle(3)
   assert.ok(calls().at(-1).prompt[1].text.includes(guidanceOptions.subagents.automatic), 'the next ACP request receives the updated delegation policy without restarting the session')
   assert.ok(!JSON.stringify(events).includes(guidanceOptions.subagents.automatic), 'guidance stays out of the displayed transcript')
-  assert.ok(calls().at(-1).prompt[1].text.includes(path.join(a, 'notes')))
+  assert.ok(calls().at(-1).guidance.includes(path.join(a, 'notes')))
   session.clearAfterQueue()
   session.prompt('after-clear')
   await waitIdle(4)
   assert.notEqual(session.sessionId, oldId)
-  assert.ok(calls().at(-1).prompt[1].text.includes(path.join(a, 'new-notes')))
+  assert.ok(calls().at(-1).guidance.includes(path.join(a, 'new-notes')))
   assert.equal(restoreAgentContext('claude', cwd, oldId)?.docsRoot, path.join(a, 'notes'))
   await session.disposeAndWait()
   const resumed = await AgentSession.start('claude', spec, cwd)
@@ -104,13 +106,15 @@ new AgentSideConnection(conn => new Agent(conn), ndJsonStream(Writable.toWeb(pro
   await resumed.loadSession(oldId)
   assert.ok(!JSON.stringify(resumed.snapshot()).includes('<mew-context'))
   await resumed.runOnce('resumed')
-  assert.ok(calls().at(-1).prompt[1].text.includes(path.join(a, 'notes')))
+  assert.ok(calls().at(-1).guidance.includes(path.join(a, 'notes')))
   writeProjectAgentSettings(a, { ...defaultAgentSettings('new-notes'), enabled: false })
   await new Promise(resolve => setTimeout(resolve, 20))
   await resumed.runOnce('disabled')
   assert.equal(calls().at(-1).prompt.length, 2, 'skill policy remains independent of project-document guidance')
   assert.match(calls().at(-1).prompt[1].text, /skill/i)
-  assert.doesNotMatch(calls().at(-1).prompt[1].text, /A updated|Documents folder:/)
+  assert.doesNotMatch(calls().at(-1).guidance, /A updated|Documents folder:/)
+  assert.match(calls().at(-1).guidance, /Mew skills policy/)
+  for (const { file } of calls()) assert.equal(fs.existsSync(file), false)
 })
 
 test('context display filtering preserves ordinary messages and removes separate or joined guidance', () => {
