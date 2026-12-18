@@ -158,20 +158,21 @@ function PublicPageDocument({ pageKey, file: initial, onOpen }: { pageKey: strin
 function PublicPageBody({ pageKey, info, onOpen }: { pageKey: string; info: PublicPageInfo; onOpen: (path: string) => void }) {
   const { locale } = useI18n(), copy = publicSharePageCopy(locale)
   const path = info.type === 'd' ? info.entry : info.path
+  const name = path || info.name
   const [file, setFile] = useState<PublicPageFile | null>(null)
   const [failed, setFailed] = useState<'missing' | 'binary' | null>(null)
   useEffect(() => {
-    if (!path || !textCandidate(path)) return
+    if (path === null || !textCandidate(name)) return
     const controller = new AbortController()
     void fetchPublicPageFile(pageKey, path, controller.signal).then(setFile, error => {
       if (!controller.signal.aborted) setFailed(error instanceof PublicShareError && [413, 415].includes(error.status) ? 'binary' : 'missing')
     })
     return () => controller.abort()
-  }, [pageKey, path])
-  if (!path) return <PublicPageFolder pageKey={pageKey} path={info.path} onOpen={onOpen} />
+  }, [pageKey, path, name])
+  if (path === null) return <PublicPageFolder pageKey={pageKey} path={info.path} onOpen={onOpen} />
   const raw = appResourceUrl(publicPageApiPath(pageKey, 'raw', path))
-  const media = mediaKind(path)
-  if (!textCandidate(path) || failed === 'binary') {
+  const media = mediaKind(name)
+  if (!textCandidate(name) || failed === 'binary') {
     return <div className="flex h-full min-h-0 flex-col items-center justify-center overflow-auto p-2">
       {media === 'image' ? <img src={raw} alt={info.name} className="max-h-full max-w-full object-contain" />
         : media === 'audio' ? <audio src={raw} controls aria-label={info.name} />

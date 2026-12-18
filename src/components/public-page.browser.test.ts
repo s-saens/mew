@@ -52,6 +52,12 @@ test('path-addressed public pages open without workspace chrome, save editable d
       const url = new URL(route.request().url())
       requests.push(url.pathname + url.search)
       const target = url.searchParams.get('path') ?? ''
+      if (url.pathname === '/api/public-shares/pages/baas') {
+        await route.fulfill({ json: { ...info(''), name: 'BAAS.md' } }); return
+      }
+      if (url.pathname === '/api/public-shares/pages/baas/file' && target === '') {
+        await route.fulfill({ json: { path: '', name: 'BAAS.md', content: '# BAAS', editable: false, version: { size: 6, mtimeMs: 1, tag: 'v1' } } }); return
+      }
       if (url.pathname === '/api/public-shares/pages/aZ3kP9qx') {
         await route.fulfill(files.has(target) ? { json: info(target) } : { status: 404, json: { error: 'missing' } }); return
       }
@@ -95,6 +101,9 @@ test('path-addressed public pages open without workspace chrome, save editable d
         : { contentType: 'text/html', body: `<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${styles}</style><div id="root"></div><script type="module" src="/${entry.fileName}"></script></html>` })
     })
     await page.addInitScript("localStorage.setItem('mew:locale','en')")
+    await page.goto('http://public-page.test/baas')
+    await page.locator('.tiptap h1', { hasText: 'BAAS' }).waitFor()
+    assert.equal(await page.locator('.tiptap').getAttribute('contenteditable'), 'false')
     await page.goto('http://public-page.test/aZ3kP9qx/Tasks.md')
     await page.locator('.tiptap h1').waitFor()
     assert.equal(await page.locator('.tiptap').getAttribute('contenteditable'), 'true')
