@@ -87,13 +87,6 @@ export function FrontmatterSelect({ field, readOnly, busy, onChange, onCreate, o
     </button>
     {anchor && !readOnly && <FrontmatterPopover anchor={anchor} label={field.key || uiText('값')} initialFocus="input" onClose={close}>
       {error && <div role="alert" className="px-1 py-0.5 text-danger-strong">{error}</div>}
-      {editing && <form className="mb-1 flex items-center gap-1" onSubmit={event => { event.preventDefault(); void editOption(editing.option, { name: editing.name }) }}>
-        <input autoFocus={canAutoFocusInput()} aria-label={uiText('항목 이름')} value={editing.name} disabled={saving || busy}
-          onChange={event => setEditing({ ...editing, name: event.target.value })}
-          className="min-w-0 flex-1 rounded border border-edge bg-surface px-1 py-0.5 outline-none focus:border-edge-bright" />
-        <button type="submit" disabled={saving || busy || !editing.name.trim()} aria-label={uiText('저장')} data-tip={uiText('저장')} className="frontmatter-option-tool"><Check checked /></button>
-        <button type="button" aria-label={uiText('취소')} data-tip={uiText('취소')} className="frontmatter-option-tool" onClick={() => setEditing(null)}><OptionIcon kind="close" /></button>
-      </form>}
       {colorPick && <div className="mb-1 rounded border border-edge p-1" role="group" aria-label={uiText('{p0} 색상', { p0: colorPick })}
         onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setColorPick(null) } }}>
         <div className="frontmatter-option-colors">{SELECTION_PALETTE.map((hue, index) => <button key={hue} type="button"
@@ -120,7 +113,15 @@ export function FrontmatterSelect({ field, readOnly, busy, onChange, onCreate, o
           }
         }} />
       <div id={`${id}-list`} role="listbox" aria-label={field.key || uiText('값')} aria-multiselectable={multi || undefined}>
-        {items.map((item, index) => <div key={item.create ? `${item.value}:create` : item.value} className="flex items-center gap-0.5">
+        {items.map((item, index) => editing && !item.create && editing.option === item.value ? <form key={item.value} className="flex items-center gap-0.5"
+          onSubmit={event => { event.preventDefault(); void editOption(editing.option, { name: editing.name }) }}
+          onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setEditing(null) } }}>
+          <input autoFocus={canAutoFocusInput()} aria-label={uiText('항목 이름')} value={editing.name} disabled={saving || busy}
+            onChange={event => setEditing({ ...editing, name: event.target.value })}
+            className="min-w-0 flex-1 rounded border border-edge bg-surface px-1 py-0.5 outline-none focus:border-edge-bright" />
+          <button type="submit" disabled={saving || busy || !editing.name.trim()} aria-label={uiText('저장')} data-tip={uiText('저장')} className="frontmatter-option-tool"><Check checked /></button>
+          <button type="button" aria-label={uiText('취소')} data-tip={uiText('취소')} className="frontmatter-option-tool" onClick={() => setEditing(null)}><OptionIcon kind="close" /></button>
+        </form> : <div key={item.create ? `${item.value}:create` : item.value} className="flex items-center gap-0.5">
           {!item.create && item.value && <button type="button" disabled={busy || saving} className="frontmatter-option-tool"
             aria-label={uiText('{p0} 색상', { p0: item.value })} data-tip={uiText('색상')}
             aria-expanded={colorPick === item.value} onClick={() => { setColorPick(colorPick === item.value ? null : item.value); setEditing(null) }}>

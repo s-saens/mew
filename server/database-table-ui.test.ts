@@ -56,6 +56,8 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       await choices.getByRole('button', { name: 'Draft 색상', exact: true }).click()
       await choices.getByRole('button', { name: '색상 12', exact: true }).click()
       await choices.getByRole('button', { name: 'Draft 항목 편집', exact: true }).click()
+      await choices.getByRole('listbox').getByRole('textbox', { name: '항목 이름', exact: true }).waitFor()
+      assert.equal(await choices.getByRole('option', { name: 'Draft', exact: true }).count(), 0)
       await choices.getByRole('textbox', { name: '항목 이름', exact: true }).fill('In progress')
       await choices.getByRole('textbox', { name: '항목 이름', exact: true }).press('Enter')
       await choices.getByRole('option', { name: 'In progress', exact: true }).waitFor()
