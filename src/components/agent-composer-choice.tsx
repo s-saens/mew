@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Brain } from 'iconoir-react'
 import { scopedBrowserStorage } from '@mew/ui/browser-storage-scope'
 import { useUiLocale } from '@mew/ui/i18n'
@@ -89,12 +89,15 @@ export function AgentComposerChoiceBar({
   catalog,
   disabled = false,
   onChange,
+  children,
 }: {
   label: string
   value: AgentChoice | null
   catalog: ReturnType<typeof useAgentChoiceCatalog>
   disabled?: boolean
   onChange: (value: AgentChoice) => void
+  /** 모델 선택 바로 뒤에 둘 것(에이전트 입력창처럼 남은 한도 배터리) */
+  children?: ReactNode
 }) {
   useUiLocale()
   const runtime = value?.runtime ?? ''
@@ -132,6 +135,7 @@ export function AgentComposerChoiceBar({
         disabled={disabled || !runtime}
         onPick={next => { const choice = withModel(next); if (choice) onChange(choice) }}
       />
+      {children}
       {showEffort && (
         <HeaderSelect
           className="max-w-28 shrink-0"

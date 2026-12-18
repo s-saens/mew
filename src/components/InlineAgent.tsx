@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowUp, Brain, Xmark } from 'iconoir-react'
+import { Brain, Send as SendIcon, Xmark } from 'iconoir-react'
 import { getFixedPopupLayout, useOverlayDismiss } from '@mew/ui'
 import type { InlineAgentAnchor } from '@mew/editor/inline-agent'
 import type { AgentChoice } from '../../shared/agent-choice'
 import { useI18n } from '../i18n'
 import { cachedAgentRuntimes, refreshAgentRuntimes } from '../utils/agentPickerCache'
 import { useAgentChoiceCatalog } from '../hooks/use-agent-choice-catalog'
-import { AgentChoiceControls } from './AgentChoiceFields'
+import { AgentComposerChoiceBar } from './agent-composer-choice'
 import { AgentQuotaBattery } from './AgentQuotaBattery'
 import { preferredRuntime } from '../utils/agent-runtime-options'
 
@@ -93,14 +93,13 @@ export default function InlineAgent({ anchor, account, filename, onClose, onSend
   }
 
   return createPortal(<div ref={panel} role="dialog" aria-label={c.send}
-    className="mew-overlay-surface fixed z-[1100] overflow-y-auto overscroll-contain rounded-xl border border-edge-bright bg-surface text-ink shadow-2xl ring-1 ring-accent/25 focus-within:border-accent/60"
+    className="mew-overlay-surface fixed z-[1100] overflow-y-auto overscroll-contain rounded-[0.525rem] bg-surface text-ink shadow-2xl"
     onKeyDown={event => event.stopPropagation()}>
     <div className="flex items-center gap-2 px-2.5 pt-1 text-xs text-ink-secondary">
       <Brain width={16} height={16} className="shrink-0 text-accent" aria-hidden="true" />
       <span className="truncate font-medium">{filename}</span>
       {anchor.line && <span className="rounded bg-accent/10 px-1.5 font-mono text-accent">L{anchor.line}{anchor.column && `:${anchor.column}`}</span>}
       <div className="flex-1" />
-      {choice && <AgentQuotaBattery runtime={choice.runtime} account={account} enabled model={model} />}
       <button type="button" disabled={busy} aria-label={t('common.close')} data-tip={t('common.close')} onClick={dismiss}
         className="grid size-7 shrink-0 place-items-center rounded-md hover:bg-surface-hover hover:text-ink">
         <Xmark width={16} height={16} />
@@ -115,12 +114,14 @@ export default function InlineAgent({ anchor, account, filename, onClose, onSend
         void send()
       }} />
     {error && <div role="alert" className="px-3 py-1 text-xs text-danger">{error}</div>}
-    <div className="flex items-end gap-2 border-t border-edge bg-surface-raised/50 p-2">
-      {choice ? <AgentChoiceControls catalog={catalog} compact label={c.send} installed={installed} value={choice} onChange={setSelected} disabled={busy} />
+    <div className="flex items-end gap-1 p-2 pt-1">
+      {choice ? <AgentComposerChoiceBar catalog={catalog} label={c.send} value={choice} onChange={setSelected} disabled={busy}>
+        <AgentQuotaBattery runtime={choice.runtime} account={account} enabled model={model} />
+      </AgentComposerChoiceBar>
         : <span role="status" className="mr-auto self-center text-xs text-ink-muted">{statuses ? c.setup : !error && t('common.loading')}</span>}
       <button type="button" disabled={!ready} aria-label={c.send} data-tip={c.send} onClick={() => void send()}
-        className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-ink-on-accent transition-opacity hover:opacity-85 disabled:opacity-40 pointer-coarse:size-11">
-        <ArrowUp width={18} height={18} strokeWidth={2} />
+        className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-accent text-ink-on-accent disabled:opacity-40 pointer-coarse:size-11">
+        <SendIcon width={17} height={17} aria-hidden="true" />
       </button>
     </div>
   </div>, document.body)

@@ -41,6 +41,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       if (id === 'virtual:fixture.tsx') return source
       if (id.endsWith('.tsx')) candidates.push(await fs.readFile(id, 'utf8'))
       if (id.endsWith('.css')) return { code: '', moduleType: 'js' }
+      if (id.endsWith('?raw')) return `export default ${JSON.stringify(await fs.readFile(id.slice(0, -4), 'utf8'))}`
     } }],
   })
   const chunk = bundle.output.find(item => item.type === 'chunk' && item.isEntry)!
