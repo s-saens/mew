@@ -138,6 +138,9 @@ test('path-addressed public pages open without workspace chrome, save editable d
     await page.locator('.tiptap h1').click()
     assert.equal(await page.locator('[data-mobile-key-bar]').count(), 0, 'public pages hide the mobile key bar')
     assert.equal(await page.locator('.tiptap [data-mew-line-numbers]').first().evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el, '::before').content), 'none', 'public pages hide line numbers')
+    // Mobile toolbars can make 100dvh disagree with the visible area; the page follows the measured viewport instead.
+    await page.evaluate(() => { document.documentElement.style.height = '700px' })
+    await page.waitForFunction(() => document.querySelector('.mew-workspace')!.getBoundingClientRect().bottom === 700)
     await page.screenshot({ path: '/tmp/mew-public-page-mobile.png' })
     await page.keyboard.press('End')
     await page.keyboard.type(' local draft')

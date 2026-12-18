@@ -12,6 +12,7 @@ import { useI18n } from '../i18n.tsx'
 import { appResourceUrl } from '../runtime/app-runtime.ts'
 import { mediaKind } from '../utils/media.ts'
 import { publicShareRelativePath } from '../utils/public-share-route.ts'
+import { observeWorkspaceViewport } from '../utils/workspace-viewport.ts'
 import { CodePane } from './CodePane.tsx'
 import { MarkdownErrorBoundary } from './markdown-error-boundary.tsx'
 import { NotFoundPage } from './not-found-page.tsx'
@@ -210,8 +211,8 @@ function PublicPageAt({ project, path, onOpen, homeHref }: { project: string; pa
 
   useEffect(() => { if (info) document.title = info.name.replace(/\.mdx?$/i, '').replace(/^_/, '') }, [info])
   if (missing) return <NotFoundPage homeHref={homeHref} />
-  if (!info) return <main className="mew-workspace flex h-dvh items-center justify-center text-ink" role="status" aria-label={copy.loading}><LoadingIndicator size={20} /></main>
-  return <HoverTipLayer className="mew-workspace flex h-dvh min-w-0 flex-col overflow-hidden bg-surface text-ink" data-public-page={info.mode}>
+  if (!info) return <main className="mew-workspace flex h-[var(--app-height,100dvh)] items-center justify-center text-ink" role="status" aria-label={copy.loading}><LoadingIndicator size={20} /></main>
+  return <HoverTipLayer className="mew-workspace flex h-[var(--app-height,100dvh)] min-w-0 flex-col overflow-hidden bg-surface text-ink" data-public-page={info.mode}>
     <main className="min-h-0 flex-1" aria-label={info.name}>
       <PublicPageBody key={info.mode} project={project} info={info} onOpen={onOpen} />
     </main>
@@ -225,6 +226,8 @@ export function PublicPage({ project, initialPath, addressBar }: { project: stri
     if (addressBar) history.pushState(null, '', publicPageAddress(project, next))
     setPath(next)
   }, [addressBar, project])
+  // Mobile browser toolbars make 100dvh disagree with the visible area; size to the measured viewport like the workspace.
+  useEffect(() => observeWorkspaceViewport(), [])
   useEffect(() => {
     if (!addressBar) return
     const back = () => {
