@@ -1,8 +1,8 @@
 ---
 title: "Workspace authorization and file permissions"
 created: "2026-09-16"
-updated: "2026-12-01"
-description: "Defines owner-only workspace authorization, retained owner file and feature restrictions, read-only publication, server-data boundaries and live session revalidation."
+updated: "2026-12-18"
+description: "Defines owner-only workspace authorization, file and feature restrictions, public page access and read-only database snapshots, server-data boundaries and live session revalidation."
 상위파일: "MOC.md"
 ---
 
@@ -26,7 +26,9 @@ The owner sets a file or directory to private, view or edit in its original work
 
 Each request checks the creator's stable ID and creation time, the workspace and target roots, and the creator's current permissions. Secret files, symbolic links, server data and traversal are excluded, and uncovered paths return 404. Raw responses receive sandbox and cache protections. A management request with `descendants: true` also deletes publications nested under the target in the same workspace, so the subtree follows the target's setting. Records without `access` predate editing and stay view-only; legacy `mode: edit` records still need edit permission over their scope. Links from retired accounts cannot be reused by republishing.
 
-Path pages add three narrow grants. Edit publications accept `PUT …/file` for existing text files with a matching version tag, rejecting database row pages and changes to embedded database references. `…/raw?from=` serves media outside the publication only when the published Markdown document `from` references that exact file. `…/db/{id}?from=` returns the read-only scoped database view only for a database the document embeds. [Feature contract](../features/appearance-accounts-operations/accounts-roles-feature-permissions-and-guest-sharing.md#public-file-and-folder-links).
+Path pages add three narrow grants. Edit publications accept `PUT …/file` for existing text files with a matching version tag, rejecting database row pages and changes to embedded database references. `…/raw?from=` serves media outside the publication only when the published Markdown document `from` references that exact file.
+
+`…/db/{id}?from=` returns a read-only snapshot only if the published Markdown file embeds that database. `withShare` resolves an explicit workspace from the stored publication. The publisher must retain database access and unrestricted read access to the file project. The catalog must match the workspace and file root, including a permitted Files or Wiki alias. Unbound legacy records stay inaccessible. The response omits the owner path and linked row pages. [Feature contract](../features/appearance-accounts-operations/accounts-roles-feature-permissions-and-guest-sharing.md#public-file-and-folder-links).
 
 ## Storage and paths
 

@@ -1,7 +1,7 @@
 ---
 title: "Collaborative Editing, Comments, and Guest Sharing"
 description: "Using documents, memos and comments across owner devices and publishing files or folders for public viewing or editing."
-updated: "2026-11-28"
+updated: "2026-12-18"
 상위파일:
   - "../../.mew/docs/_docs.md"
   - "MOC.md"
@@ -71,7 +71,9 @@ Comments are managed separately rather than inserted as text in the body. They a
 
 The address is your Mew address, the project ID, then the path inside the project, for example `https://mew.example.com/saens/.mew/wiki/Tasks.md`. Through Mewlink, it follows the device address: `https://link.mew.run/saens/win/saens/.mew/wiki/Tasks.md`. The project ID is the project name. When two registered projects share a name, the later one becomes `saens-1`, `saens-2`, and so on.
 
-The page shows only the document, without panels, dock or menus. A published document shows the images it uses and its embedded databases (read-only). Publishing a page with subpages, or its folder, also publishes those subpages. With editing allowed, visitors can change the text of existing documents; inline AI, the full database view, uploads and new files are not available. Older `/share/...` links keep working for viewing.
+The page shows only the document and its images, without panels, dock or menus. Publishing a page with subpages, or its folder, also publishes those subpages. With editing allowed, visitors can change the text of existing documents. Inline AI, the full database view, uploads and new files are unavailable. Older `/share/...` links keep working for viewing.
+
+Before publishing, review every embedded database. Anyone with the page address can read the rows and columns in the snapshot, even if the current view hides some of them. Visitors cannot change the database, even on an editable page. Embedding a database does not publish its linked row pages.
 
 Secret files, server data, symbolic links, and paths outside the publication remain unavailable.
 

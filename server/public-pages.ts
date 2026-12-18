@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileAccess } from './access-policy.ts'
+import { canUse, fileAccess, unrestrictedFiles } from './access-policy.ts'
 import { DEFAULT_PROJECT, WORKSPACE_PROJECT } from './paths.ts'
 import { publicProjectRoot } from './public-page-ids.ts'
 import {
@@ -144,7 +144,7 @@ export async function publicPageDatabase(projectId: unknown, from: unknown, id: 
   try {
     return await inPage(projectId, from, async ({ share, relative }, auth) => {
       const document = targetFor(share, auth, relative).target
-      if (!/\.md$/i.test(document)) missing()
+      if (!/\.md$/i.test(document) || !canUse(auth, 'database') || !unrestrictedFiles(auth, share.project)) missing()
       const scoped = await scopedDatabaseDocument(auth, share.project, projectPath(share, document), id)
       if (!scoped) missing()
       return getScopedDatabaseView(share.project === WORKSPACE_PROJECT ? DEFAULT_PROJECT : share.project, id, scoped)

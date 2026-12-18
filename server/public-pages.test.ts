@@ -9,7 +9,10 @@ import express from 'express'
 import { stringify } from 'yaml'
 import { DATA_DIR } from './dataDir.ts'
 import { upsertUser } from './auth.ts'
-import { WORKSPACE_PROJECT, WORKSPACE_ROOT, setWorkspaceRoot } from './paths.ts'
+import { DEFAULT_PROJECT, WORKSPACE_PROJECT, WORKSPACE_ROOT, pathsForWorkspace, setWorkspaceRoot, workspaceContext } from './paths.ts'
+import { setFeature, setFileRule } from './access-policy.ts'
+import { createDatabase } from './db/databaseService.ts'
+import { closePool } from './db/pool.ts'
 import { createApiApp } from './api.ts'
 import { publicProjectIds } from './public-page-ids.ts'
 import type { RequestAuth } from './reqAuth.ts'
@@ -25,7 +28,7 @@ test('public project IDs keep registry order, suffix duplicates and avoid reserv
   assert.deepEqual([...ids], [['saens', '/a/saens'], ['saens-1', '/b/saens'], ['api-1', '/c'], ['My-Notes', '/d'], ['3000-1', '/e'], ['saens-1-1', '/f']])
 })
 
-test('public pages resolve by project ID and path, honour view and edit access, and expose only referenced media', async () => {
+test('public pages resolve by project ID and path, honour view and edit access, and expose only referenced media and databases', async () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-public-page-'))
   const root = fs.realpathSync(base)
   const wiki = path.join(root, '.mew/wiki')
@@ -136,6 +139,35 @@ test('public pages resolve by project ID and path, honour view and edit access, 
     await publish('.mew/wiki/Tasks.md', 'off')
     for (const route of ['', '/file']) assert.equal((await page(route, { path: '.mew/wiki/Tasks.md' })).status, 404)
 
+    process.env.MEW_SQLITE_PATH = path.join(DATA_DIR, 'public-pages.sqlite')
+    process.env.MEW_SQLITE_SKIP_PG_MIGRATION = '1'
+    const embedded = await createDatabase(DEFAULT_PROJECT, 'Team', email, 'Private.md')
+    const hidden = await createDatabase(DEFAULT_PROJECT, 'Unlisted', email, undefined, undefined, WORKSPACE_PROJECT)
+    const foreign = await workspaceContext.run(pathsForWorkspace(other, email), () =>
+      createDatabase(DEFAULT_PROJECT, 'Other workspace', email, undefined, undefined, WORKSPACE_PROJECT))
+    const from = '.mew/wiki/Board.md'
+    const content = [embedded, foreign].map(db => `<div data-mew-db="${db.id}"></div>`).join('\n\n')
+    fs.writeFileSync(path.join(root, from), content)
+    const database = (id: string) => page(`/db/${id}`, { from })
+    assert.equal((await database(embedded.id)).status, 404, 'private document')
+    for (const mode of ['view', 'edit']) {
+      await publish(from, mode)
+      const response = await database(embedded.id)
+      assert.equal(response.status, 200, await response.clone().text())
+      assert.deepEqual(await response.json(), { ...embedded, editable: false, ownerPath: null })
+    }
+    assert.equal((await database(hidden.id)).status, 404, 'unreferenced database')
+    assert.equal((await database(foreign.id)).status, 404, 'database in another workspace')
+    setFeature(email, 'database', false)
+    assert.equal((await database(embedded.id)).status, 404, 'publisher lost database access')
+    setFeature(email, 'database', null)
+    setFileRule(email, WORKSPACE_PROJECT, '.mew/wiki/Private.md', 'deny')
+    assert.equal((await database(embedded.id)).status, 404, 'publisher has restricted file access')
+    setFileRule(email, WORKSPACE_PROJECT, '.mew/wiki/Private.md', 'inherit')
+    assert.equal((await database(embedded.id)).status, 200, 'publisher regained access')
+    await publish(from, 'off')
+    assert.equal((await database(embedded.id)).status, 404, 'revoked publication')
+
     assert.equal(publicShareRequest('GET', '/api/public-shares/pages/site-1/file?path=a.md'), true)
     assert.equal(publicShareRequest('PUT', '/api/public-shares/pages/site-1/file'), true)
     assert.equal(publicShareRequest('GET', '/api/public-shares/pages/site-1/db/11111111-1111-4111-8111-111111111111?from=a.md'), true)
@@ -146,6 +178,7 @@ test('public pages resolve by project ID and path, honour view and edit access, 
     assert.equal(publicShareRequest('DELETE', '/api/public-shares/pages/site-1/file'), false)
   } finally {
     await new Promise<void>(resolve => server.close(() => resolve()))
+    await closePool()
     resetTreeWatchers()
     setWorkspaceRoot(oldWorkspace)
     fs.rmSync(base, { recursive: true, force: true })

@@ -2,7 +2,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { DATA_DIR, readJsonFile, writeFileAtomic } from './dataDir.ts'
-import { assertNotServerDataPath, DEFAULT_PROJECT, isDeniedSegment, isSecretFile, pathsForWorkspace, projectRoot, resolveProjectPath, workspaceContext, workspacePaths } from './paths.ts'
+import { assertNotServerDataPath, DEFAULT_PROJECT, isDeniedSegment, isSecretFile, projectRoot, resolveProjectPath, workspaceContext, workspacePaths } from './paths.ts'
+import { resolveWorkspaceScope } from './workspace-scope.ts'
 import { fileAccess, subtreeAccess } from './access-policy.ts'
 import { getUser } from './auth.ts'
 import type { RequestAuth } from './reqAuth.ts'
@@ -179,7 +180,8 @@ export function withShare<T>(share: StoredShare, action: (share: StoredShare, au
   try {
     if (!belongsToOwner(share)) missing()
     const auth: RequestAuth = { role: 'owner', email: share.creator, mustChangePassword: false }
-    return workspaceContext.run(pathsForWorkspace(share.workspace, share.creator), () => {
+    const scope = resolveWorkspaceScope(auth, { workspacePath: share.workspace, projectPath: share.workspace })
+    return workspaceContext.run(scope, () => {
       const current = currentRoot(share.project)
       if (current.workspace !== share.workspace || current.root !== share.root || safeTarget(share.root, share.path) !== share.target || !allowed(auth, share.project, share.path, share.mode === 'edit' ? 'edit' : accessOf(share))) missing()
       const stat = fs.statSync(share.target)

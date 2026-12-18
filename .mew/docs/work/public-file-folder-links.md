@@ -1,8 +1,8 @@
 ---
 title: "Public file and folder links work record"
-description: "Records the 2026-10-30 public file/folder link implementation, its blank deep-link follow-up, and the 2026-12-17 path-addressed public pages with inline private/view/edit publishing. Distinguishes local verification from pending host restart and central Mewlink deployment."
+description: "Records public file and folder links, deep-link loading, path-addressed publication and the December 18 fix for read-only embedded database snapshots. Distinguishes local checks from host and Mewlink rollout."
 created: "2026-10-30"
-updated: "2026-12-17"
+updated: "2026-12-18"
 ---
 
 ## Purpose and result
@@ -72,3 +72,11 @@ Checks run locally:
 - A wider run of other explorer and App browser suites had 19 failures in header menus, project switching and layout click interception that these changes do not touch.
 
 Remaining limits: the embedded database check needs a configured database and was not exercised end to end; database row page links are not offered from the public database view. Server code applies after a host restart, and central Mewlink needs its own deployment before Mewlink page addresses work. No build, restart or deployment was run.
+
+## Embedded database snapshots (2026-12-18)
+
+An isolated SQLite fixture reproduced a 404 for a valid embed. The publication selected the correct workspace but lacked the explicit scope required by the snapshot reader. The server now resolves the stored workspace explicitly and checks the publisher's database and file access before reading the snapshot. See the [access contract](../development/access-control.md#public-capability-links) and [publishing guide](../../../docs/guides/collaboration.md#public-file-and-folder-links).
+
+All 18 focused public link tests passed. The HTTP test covers view and edit links, redaction of the owner path, unpublished documents, unrelated tables, cross-workspace references, permission changes and revocation. Chromium rendered a cell from a simulated public response on a read-only subpage. TypeScript and targeted lint passed. Four additional tests in `server/db/documentReferences.test.ts` failed because their PostgreSQL mock rejects the SQLite catalog query.
+
+Verification was local. No build, deployment or host restart ran. The running host needs to reload the server code before visitors see the fix.

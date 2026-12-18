@@ -40,9 +40,10 @@ test('path-addressed public pages open without workspace chrome, save editable d
     const saves: { path: string; content: string; baseVersion: string }[] = []
     page.on('pageerror', error => errors.push(error.message))
     let revision = 1
+    const databaseId = '11111111-1111-4111-8111-111111111111'
     const files = new Map([
       ['.mew/wiki/Tasks.md', '# Tasks\n\nOpen [Child](Tasks/Child.md).\n\n![pic](../../assets/pic.png)\n'],
-      ['.mew/wiki/Tasks/Child.md', '# Child page\n'],
+      ['.mew/wiki/Tasks/Child.md', `# Child page\n\n<div data-mew-db="${databaseId}"></div>\n`],
     ])
     const info = (path: string) => ({ name: path.split('/').pop(), type: 'f', mode: path === '.mew/wiki/Tasks.md' ? 'edit' : 'view', path, entry: null })
     await page.route('http://public-page.test/**', async route => {
@@ -62,6 +63,13 @@ test('path-addressed public pages open without workspace chrome, save editable d
         }
         const text = files.get(target)!
         await route.fulfill({ json: { path: target, name: target.split('/').pop(), content: text, editable: target === '.mew/wiki/Tasks.md', version: { size: text.length, mtimeMs: revision, tag: `v${revision}` } } }); return
+      }
+      if (url.pathname === `/api/public-shares/pages/saens-1/db/${databaseId}` && url.searchParams.get('from') === '.mew/wiki/Tasks/Child.md') {
+        await route.fulfill({ json: {
+          id: databaseId, title: 'Team', kind: 'managed', editable: false, ownerPath: null,
+          columns: [{ id: 'name', name: 'Name', type: 'text' }],
+          rows: [{ id: 'one', pos: 0, cells: { name: 'Alex' } }],
+        } }); return
       }
       if (url.pathname === '/api/public-shares/pages/saens-1/raw') {
         await route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') }); return
@@ -95,6 +103,9 @@ test('path-addressed public pages open without workspace chrome, save editable d
     await page.evaluate(() => { history.pushState(null, '', '/saens-1/.mew/wiki/Tasks/Child.md'); dispatchEvent(new PopStateEvent('popstate')) })
     await page.locator('.tiptap h1', { hasText: 'Child page' }).waitFor()
     assert.equal(await page.locator('.tiptap').getAttribute('contenteditable'), 'false', 'view-only pages stay read-only')
+    await page.locator('td[data-db-cell]', { hasText: 'Alex' }).waitFor()
+    assert.equal(await page.locator('[data-db-add-row]').count(), 0)
+    assert.equal(requests.some(request => request.startsWith('/api/db')), false)
 
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('http://public-page.test/saens-1/.mew/wiki/Tasks.md')
