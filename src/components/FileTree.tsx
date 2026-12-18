@@ -444,7 +444,7 @@ function Node({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: NodeCt
       onDragOver={event => { if (hasExternalFiles(event.dataTransfer)) return; event.stopPropagation(); if (!ctx.canDropInto(node.path)) { ctx.onDragOverDir(null); return }; event.preventDefault(); ctx.onDragOverDir(node.path) }}
       onDrop={event => { if (hasExternalFiles(event.dataTransfer)) return; event.preventDefault(); event.stopPropagation(); if (ctx.canDropInto(node.path)) ctx.onDropDir(node.path) }}>
       <TreeHeader depth={depth} open={open}>
-        <div className={`flex min-w-0 items-center rounded ${selected ? 'bg-accent/20 hover:bg-accent/25' : `hover:bg-surface-raised ${active ? 'bg-surface-raised' : ctx.openPaths?.has(pageFile ?? node.path) ? 'bg-surface-raised/50' : ''}`} ${ctx.dropDir === node.path ? 'ring-1 ring-accent' : ''}`} style={{ paddingLeft: depth * 14 + 4 }}>
+        <div className={`flex min-w-0 items-center rounded outline-accent -outline-offset-2 has-[[data-path]:focus-visible]:outline-2 ${selected ? 'bg-accent/20 hover:bg-accent/25' : `hover:bg-surface-raised ${active ? 'bg-surface-raised' : ctx.openPaths?.has(pageFile ?? node.path) ? 'bg-surface-raised/50' : ''}`} ${ctx.dropDir === node.path ? 'ring-1 ring-accent' : ''}`} style={{ paddingLeft: depth * 14 + 4 }}>
           {hasChildren ? <button type="button" aria-label={uiText('{p0} 하위 문서', { p0: label })} aria-expanded={open}
             onClick={() => { ctx.toggleDir(node.path); ctx.focusNode(node.path, 'dir') }} className="flex h-7 w-5 shrink-0 items-center justify-center rounded text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d={open ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6'} /></svg>
@@ -452,7 +452,7 @@ function Node({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: NodeCt
             <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><circle cx="6" cy="6" r="2" /></svg>
           </span>}
           <button type="button" {...searchProps} aria-current={active ? 'page' : undefined} data-path={node.path} data-tab-target data-page-file={pageFile} style={{ scrollMarginTop: treeRowOffset(depth) }} draggable={!readOnly} onDragStart={handleDragStart} onDragEnd={ctx.endDrag}
-            onClick={handleClick} onDoubleClick={handleDoubleClick} {...touchProps} className={`flex min-w-0 flex-1 items-center gap-1.5 rounded py-1 pr-1 text-left text-sm text-ink select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-accent ${holdHighlight} ${isMenuTarget && !selected ? 'bg-surface-raised' : ''}`}>
+            onClick={handleClick} onDoubleClick={handleDoubleClick} {...touchProps} className={`flex min-w-0 flex-1 items-center gap-1.5 rounded py-1 pr-1 text-left text-sm text-ink select-none [-webkit-touch-callout:none] focus-visible:outline-none ${holdHighlight} ${isMenuTarget && !selected ? 'bg-surface-raised' : ''}`}>
             <span data-open-icon className="flex shrink-0 cursor-pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="shrink-0 text-ink-muted" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9ZM14 3v6h6M8 13h8M8 17h5" /></svg></span>
             <span className="min-w-0 flex-1 truncate">{highlight(label)}</span>
             <PresenceDots colors={ctx.presence[pageFile ?? node.path] ?? []} />

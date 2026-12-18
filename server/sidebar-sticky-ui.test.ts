@@ -75,6 +75,25 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
             return !!hit&&el.contains(hit);
           });assert.equal(hits,true,'sticky ancestors cover scrolled child content');
         }
+        if (docs) {
+          const path = 'parent/child/child/note-20.md'
+          const title = page.locator(`[data-path="${path}"]`)
+          await page.keyboard.press('Tab')
+          await title.focus()
+          await scrollTo(path, 84)
+          const focus = await title.evaluate(button => {
+            const row = button.parentElement!
+            const view = row.ownerDocument.defaultView!
+            const style = view.getComputedStyle(row)
+            const rect = row.getBoundingClientRect()
+            return {
+              width: rect.width, top: rect.top, outline: style.outlineWidth,
+              offset: style.outlineOffset, inner: view.getComputedStyle(button).outlineStyle,
+              visible: row.contains(row.ownerDocument.elementFromPoint(rect.left + 100, rect.top + 1)),
+            }
+          })
+          assert.deepEqual(focus, { width: listBox.width, top: stackTop + 84, outline: '2px', offset: '-2px', inner: 'none', visible: true })
+        }
         for(const theme of ['dark','light']) {
           await page.locator('html').evaluate((el,theme)=>{el.className=theme},theme);
           await page.screenshot({path:'/tmp/mew-sticky-'+(docs?'docs':'files')+'-'+(mobile?'mobile':'desktop')+'-'+theme+'.png'});
