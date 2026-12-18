@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Brain, Send as SendIcon, Xmark } from 'iconoir-react'
+import { Send as SendIcon, Xmark } from 'iconoir-react'
 import { getFixedPopupLayout, useOverlayDismiss } from '@mew/ui'
 import type { InlineAgentAnchor } from '@mew/editor/inline-agent'
 import type { AgentChoice } from '../../shared/agent-choice'
@@ -12,16 +12,15 @@ import { AgentQuotaBattery } from './AgentQuotaBattery'
 import { preferredRuntime } from '../utils/agent-runtime-options'
 
 const copy = {
-  ko: { ask: '이 위치에서 무엇을 할까요?', send: '에이전트로 실행', setup: '에이전트 설정에서 런타임을 설치하세요.' },
-  en: { ask: 'What should the agent do here?', send: 'Run with agent', setup: 'Install a runtime in Agent setup.' },
-  ja: { ask: 'ここで何をしますか？', send: 'エージェントで実行', setup: 'エージェント設定でランタイムをインストールしてください。' },
-  'zh-CN': { ask: '希望智能体在此处做什么？', send: '使用智能体执行', setup: '请在智能体设置中安装运行时。' },
+  ko: { ask: '에이전트에게 시킬 작업을 입력하세요', send: '에이전트로 실행', setup: '에이전트 설정에서 런타임을 설치하세요.' },
+  en: { ask: 'Enter a task for the agent', send: 'Run with agent', setup: 'Install a runtime in Agent setup.' },
+  ja: { ask: 'エージェントに任せる作業を入力してください', send: 'エージェントで実行', setup: 'エージェント設定でランタイムをインストールしてください。' },
+  'zh-CN': { ask: '输入要交给智能体的任务', send: '使用智能体执行', setup: '请在智能体设置中安装运行时。' },
 }
 
-export default function InlineAgent({ anchor, account, filename, onClose, onSend }: {
+export default function InlineAgent({ anchor, account, onClose, onSend }: {
   anchor: InlineAgentAnchor
   account: string
-  filename: string
   onClose: () => void
   onSend: (text: string, choice: AgentChoice) => Promise<void>
 }) {
@@ -95,24 +94,20 @@ export default function InlineAgent({ anchor, account, filename, onClose, onSend
   return createPortal(<div ref={panel} role="dialog" aria-label={c.send}
     className="mew-overlay-surface fixed z-[1100] overflow-y-auto overscroll-contain rounded-[0.525rem] bg-surface text-ink shadow-2xl"
     onKeyDown={event => event.stopPropagation()}>
-    <div className="flex items-center gap-2 px-2.5 pt-1 text-xs text-ink-secondary">
-      <Brain width={16} height={16} className="shrink-0 text-accent" aria-hidden="true" />
-      <span className="truncate font-medium">{filename}</span>
-      {anchor.line && <span className="rounded bg-accent/10 px-1.5 font-mono text-accent">L{anchor.line}{anchor.column && `:${anchor.column}`}</span>}
-      <div className="flex-1" />
+    <div className="flex items-start gap-1 pt-1 pr-1">
+      <textarea ref={input} rows={2} aria-label={c.ask} placeholder={c.ask} value={text} disabled={busy}
+        className="block max-h-36 min-w-0 flex-1 resize-none bg-transparent px-3 py-1.5 text-sm leading-5 outline-none placeholder:text-ink-muted [field-sizing:content]"
+        onChange={event => setText(event.target.value)}
+        onKeyDown={event => {
+          if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return
+          event.preventDefault()
+          void send()
+        }} />
       <button type="button" disabled={busy} aria-label={t('common.close')} data-tip={t('common.close')} onClick={dismiss}
-        className="grid size-7 shrink-0 place-items-center rounded-md hover:bg-surface-hover hover:text-ink">
+        className="grid size-7 shrink-0 place-items-center rounded-md text-ink-secondary hover:bg-surface-hover hover:text-ink">
         <Xmark width={16} height={16} />
       </button>
     </div>
-    <textarea ref={input} rows={2} aria-label={c.ask} placeholder={c.ask} value={text} disabled={busy}
-      className="block max-h-36 w-full resize-none bg-transparent px-3 py-1.5 text-sm leading-5 outline-none placeholder:text-ink-muted [field-sizing:content]"
-      onChange={event => setText(event.target.value)}
-      onKeyDown={event => {
-        if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return
-        event.preventDefault()
-        void send()
-      }} />
     {error && <div role="alert" className="px-3 py-1 text-xs text-danger">{error}</div>}
     <div className="flex items-end gap-1 p-2 pt-1">
       {choice ? <AgentComposerChoiceBar catalog={catalog} label={c.send} value={choice} onChange={setSelected} disabled={busy}>

@@ -1196,7 +1196,7 @@ export function EditorPane({
               />
             )}
             {inlineEnabled && inlineAnchor && onAskAgent && selectedTab && activeTab && <InlineAgent
-              anchor={inlineAnchor} filename={activeTab.path.split('/').at(-1)!} account={authEmail ?? 'local'}
+              anchor={inlineAnchor} account={authEmail ?? 'local'}
               onClose={closeInlineAgent}
               onSend={(text, choice) => onAskAgent(selectedTab.path, activeTab.content, { text, choice, anchor: inlineAnchor })}
             />}

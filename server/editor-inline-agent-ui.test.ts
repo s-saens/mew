@@ -25,7 +25,7 @@ function Fixture(){
  const props={value,onChange,onInlineAgent,path:hot?'file.md':'file.ts',showMobileKeyBar:false,readOnly:false,serverLint:false}
  return <main style={{height:240,marginTop:hot?0:310}}>
    {hot?<Editor {...props} api={api}/>:<CodePane {...props}/>}
-   {anchor&&<InlineAgent anchor={anchor} account="test" filename={props.path} onClose={()=>onInlineAgent(null)}
+   {anchor&&<InlineAgent anchor={anchor} account="test" onClose={()=>onInlineAgent(null)}
      onSend={async(text,choice)=>window.sent.push({text:inlineAgentPrompt(props.path,{anchor,text,choice}),choice})}/>}
  </main>
 }
