@@ -125,7 +125,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
         ] as const) {
           await composer.evaluate((el, size) => { el.style.width = size }, panelWidth)
           await toolbar.evaluate((el, size) => { el.style.width = size }, panelWidth)
+          const runtimeBox = (await actions.getByTitle(/^에이전트:/).boundingBox())!
           const modelBox = (await model.boundingBox())!
+          assert.equal(modelBox.x - runtimeBox.x - runtimeBox.width, Math.min(2, expected.gap))
           const quotaBox = (await battery.boundingBox())!
           const effortBox = (await effort.boundingBox())!
           const sendBox = (await send.boundingBox())!

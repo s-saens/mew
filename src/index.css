@@ -943,6 +943,12 @@ strong {
   container: agent-composer / inline-size;
 }
 
+@container agent-composer (width > 340px) {
+  [data-agent-composer-actions] .composer-runtime-select + .composer-model-select {
+    margin-inline-start: -2px;
+  }
+}
+
 @container agent-composer (max-width: 340px) {
   [data-agent-input] {
     --composer-gap: 2px;

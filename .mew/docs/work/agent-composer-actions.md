@@ -2,8 +2,14 @@
 title: "Agent composer action row"
 created: "2026-11-02"
 updated: "2026-12-18"
-description: "Covers the two-line minimum, automatic sizing, manual resizing of long drafts, and the Add button beside Send. Records moving the agent composer actions into the input surface, the rounder right-pointing Send button, aligned hover tooltips, transparent editor and control backgrounds, the correction from a reserved footer row to floating controls, responsive and keyboard regression checks, and local build verification. Also records replacement of the schedule picker with inline relative-time fields, component checks, the fixed-width schedule button column, Schedule moving beside Send, the first-line scroll-margin cap, entrance animation, reduced motion, and browser checks for the form above the clock and mobile keyboard state on dismissal. Includes immediate clearing of idle conversations, context usage in the session toolbar and the quota battery beside the model selector. Distinguishes local checks from physical-device and server lifecycle verification."
+description: "Covers runtime and model selector spacing, the two-line minimum, automatic sizing, manual resizing of long drafts, and the Add button beside Send. Records moving the agent composer actions into the input surface, the rounder right-pointing Send button, aligned hover tooltips, transparent editor and control backgrounds, the correction from a reserved footer row to floating controls, responsive and keyboard regression checks, and local build verification. Also records replacement of the schedule picker with inline relative-time fields, component checks, the fixed-width schedule button column, Schedule moving beside Send, the first-line scroll-margin cap, entrance animation, reduced motion, and browser checks for the form above the clock and mobile keyboard state on dismissal. Includes immediate clearing of idle conversations, context usage in the session toolbar and the quota battery beside the model selector. Distinguishes local checks from physical-device and server lifecycle verification."
 ---
+
+## Runtime and model spacing (2026-12-18)
+
+The [composer](../features/terminals-agents-automation/agent-input-mentions-skills-and-attachments.md#composer-input) now groups the runtime icon and model name more closely. Their gap shrank from 4px to 2px above 340px. Other controls and compact layouts retain their spacing.
+
+The new Chromium assertion measured 4px before the change. Both panel tests passed afterward. The Codex test checked selector spacing at desktop and mobile widths and in 330px, 280px, and 230px containers. TypeScript and scoped lint passed. Verification was local, with no physical device, build, or deployment.
 
 ## Two-line minimum (2026-12-18)
 
