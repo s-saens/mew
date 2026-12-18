@@ -2706,7 +2706,6 @@ function AgentSessionView({
       const style = getComputedStyle(composer)
       const zoom = workspaceZoomRatio()
       const actionInset = Math.ceil(actions.getBoundingClientRect().height / zoom) + 4
-      editor.style.setProperty('--agent-composer-bottom-inset', `${actionInset}px`)
       const contentHeight = (reply?.getBoundingClientRect().height ?? 0) / zoom
         + (parseFloat(getComputedStyle(editor).minHeight) || 0)
         + actionInset
@@ -4952,7 +4951,8 @@ function AgentSessionView({
               setReplyTarget(null)
               if (!usesTouchKeyboard()) focusComposerInput()
             }} />
-          <div ref={composerEditorRef} className="relative flex min-h-11 flex-1">
+          {/* The controls row sits below the editor, whose bottom edge fades out. The 12px inset (two lines plus the fade in min-h-14) pads the end of the draft and the caret scroll margin clear of the fade. */}
+          <div ref={composerEditorRef} data-agent-composer-editor className="relative flex min-h-14 flex-1 [--agent-composer-bottom-inset:12px] after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-(--agent-composer-bottom-inset) after:bg-linear-to-t after:from-surface after:to-transparent">
           <MentionTextarea
             key={editingQueued ? `queue:${editingQueued.index}` : 'draft'}
             autoFocus={autoFocus && !editingQueued}
@@ -5007,7 +5007,7 @@ function AgentSessionView({
             onHistoryNavigate={editingQueued ? undefined : navigateAgentHistory}
           />
           </div>
-          <div ref={composerActionsRef} data-agent-composer-actions className="pointer-events-none absolute inset-x-1 bottom-1 z-10 flex flex-wrap items-end justify-end gap-1">
+          <div ref={composerActionsRef} data-agent-composer-actions className="mx-1 mb-1 flex shrink-0 flex-wrap items-end justify-end gap-1">
           <div data-composer-settings className="pointer-events-auto flex min-h-8 min-w-0 flex-1 basis-36 items-center gap-1">
             <ComposerRuntimeButton runtime={pendingChoice?.runtime ?? runtime} connectedRuntime={runtime}
               disabled={!!editingQueued || composerCliMode}

@@ -116,7 +116,7 @@ test('the minimum composer shows two complete lines above the actions with the k
     const input = composer.locator('[data-agent-input]')
     const separator = composer.getByRole('separator')
     const minimum = Number(await separator.getAttribute('aria-valuemin'))
-    assert.equal((await input.boundingBox())!.height, 80, 'empty input includes two lines and the action row')
+    assert.equal((await input.boundingBox())!.height, 92, 'empty input includes two lines, the bottom fade, and the action row')
     await draft.focus()
     await page.setViewportSize({ width: 390, height: 470 })
     await page.locator('[data-mobile-keyboard]').waitFor()
@@ -332,13 +332,15 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
           const style = el.ownerDocument.defaultView!.getComputedStyle(el)
           return { position: style.position, background: style.backgroundColor }
         })
-        assert.equal(actionStyle.position, 'absolute', 'actions float over the input instead of reserving a bottom bar')
-        assert.equal(actionStyle.background, 'rgba(0, 0, 0, 0)', 'the floating group has no bar background')
+        assert.notEqual(actionStyle.position, 'absolute', 'actions sit below the editor instead of covering it')
+        assert.equal(actionStyle.background, 'rgba(0, 0, 0, 0)', 'the controls row has no bar background')
         assert.ok(Math.abs(editorBox.y - inputBox.y - 4) < 0.5, 'the editor has a 4px top inset')
-        assert.ok(Math.abs(editorBox.y + editorBox.height - inputBox.y - inputBox.height) < 0.5,
-          'the scrollable editor extends to the bottom of the input behind the controls')
+        assert.ok(editorBox.y + editorBox.height <= actionBox.y + 0.5,
+          'the scrollable editor and its scrollbar end above the controls row')
+        assert.match(await input.locator('[data-agent-composer-editor]').evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el, '::after').backgroundImage),
+          /linear-gradient/, 'the editor bottom fades out above the controls')
         assert.ok(Math.abs(actionBox.x + actionBox.width - (inputBox.x + inputBox.width - 4)) < 0.5
-          && Math.abs(actionBox.y + actionBox.height - (inputBox.y + inputBox.height - 4)) < 0.5, 'the group floats at the bottom-right inset')
+          && Math.abs(actionBox.y + actionBox.height - (inputBox.y + inputBox.height - 4)) < 0.5, 'the controls keep the bottom-right inset')
         const add = await actions.getByRole('button', { name: '추가', exact: true }).boundingBox()
         const send = await actions.getByRole('button', { name: submitLabel, exact: true }).boundingBox()
         const settings = await actions.locator(':scope > div').first().boundingBox()
