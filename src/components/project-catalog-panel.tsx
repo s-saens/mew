@@ -9,10 +9,11 @@ import { ProjectIcon } from './ProjectIcon'
 import { projectAddCopy } from './project-add-copy'
 import { cachedProjectCatalog, loadProjectCatalogSnapshot, nextProjectCatalogVersion, rememberProjectCatalog } from './project-catalog-cache'
 
-export function ProjectCatalogPanel({ paths, onOpen, onProjectsChanged, beforeMutation, onBusyChange, selection = false, onFavoritesChange, activePath, onContextMenu, renderActions, deletedProject }: {
+export function ProjectCatalogPanel({ paths, onOpen, onProjectsChanged, beforeMutation, onBusyChange, selection = false, onFavoritesChange, activePath, contextPath, onContextMenu, renderActions, deletedProject }: {
   paths: string[]
   selection?: boolean
   activePath?: string | null
+  contextPath?: string
   deletedProject?: { path: string } | null
   onContextMenu?: (path: string, event: React.MouseEvent<HTMLButtonElement>) => void
   renderActions?: (path: string) => React.ReactNode
@@ -165,7 +166,7 @@ export function ProjectCatalogPanel({ paths, onOpen, onProjectsChanged, beforeMu
           const mine = paths.includes(row.path) || imported.has(row.path)
           const showPath = !project.inManagedRoot || duplicates.has(project.name)
           const indent = Math.min(row.depth, 5)
-          return <div key={row.path} ref={selection ? ref : undefined} data-catalog-project={row.path} data-project-depth={row.depth} data-active={row.path === activePath || undefined} className="mew-project-catalog-row">
+          return <div key={row.path} ref={selection ? ref : undefined} data-catalog-project={row.path} data-project-depth={row.depth} data-active={row.path === activePath || undefined} data-context={row.path === contextPath || undefined} className="mew-project-catalog-row">
             {selection && <MenuReorderHandle {...handleProps}
               aria-label={`${project.name} · ${hasChildren ? isExpanded ? '−' : '+' : t('project.reorder')}`}
               aria-expanded={hasChildren ? isExpanded : undefined}

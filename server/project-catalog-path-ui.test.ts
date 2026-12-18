@@ -13,7 +13,7 @@ test('project catalog preserves names and the ends of external paths in narrow r
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {ProjectCatalogPanel} from '${root}/src/components/project-catalog-panel.tsx';
 import {I18nProvider} from '${root}/src/i18n.tsx';
-createRoot(document.getElementById('root')).render(<I18nProvider><ProjectCatalogPanel paths={[]} selection onOpen={()=>{}}/></I18nProvider>);`
+createRoot(document.getElementById('root')).render(<I18nProvider><ProjectCatalogPanel paths={[]} contextPath="/home/me/.mew/projects/managed" selection onOpen={()=>{}}/></I18nProvider>);`
   const bundle = await build({ onLog(level, log, handler) { if (log.code !== 'MODULE_LEVEL_DIRECTIVE') handler(level, log) }, input: 'virtual:catalog.tsx', write: false, platform: 'browser', output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{ name: 'fixture', resolveId(id) { if (id === 'virtual:catalog.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' }, load(id) { if (id === 'virtual:catalog.tsx') return source; if (id === 'virtual:style') return '' } }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const component = await readFile(path.join(root, 'src/components/project-catalog-panel.tsx'), 'utf8')
@@ -41,6 +41,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><ProjectCatalog
     const inside = page.locator('[data-catalog-project="/home/me/.mew/projects/managed"]')
     const outside = page.locator(`[data-catalog-project="${externalPath}"]`)
     await outside.waitFor()
+    const background = (locator: typeof outside) => locator.evaluate(element => element.ownerDocument.defaultView!.getComputedStyle(element).backgroundColor)
+    await outside.locator('.mew-project-catalog-open').hover()
+    assert.notEqual(await background(outside), 'rgba(0, 0, 0, 0)')
+    assert.equal(await background(inside), await background(outside), 'the context target stays highlighted when the pointer moves away')
+    assert.equal(await background(outside.locator('.mew-project-catalog-open')), 'rgba(0, 0, 0, 0)')
     assert.equal(await inside.getByText('/home/me/.mew/projects/managed', { exact: true }).count(), 0)
     const open = outside.locator('.mew-project-catalog-open')
     assert.ok((await open.getAttribute('aria-label'))?.includes(externalPath))

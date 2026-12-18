@@ -230,7 +230,7 @@ export function ProjectSwitcher({ paths, activePath, pendingPath, fallbackLabel,
   </>
 
   function catalog() {
-    return <ProjectCatalogPanel selection paths={paths} activePath={activePath} deletedProject={deletedProject} onFavoritesChange={onReorder}
+    return <ProjectCatalogPanel selection contextPath={contextMenu?.path} paths={paths} activePath={activePath} deletedProject={deletedProject} onFavoritesChange={onReorder}
       onContextMenu={(path, event) => { if (canChangeIcon) { event.preventDefault(); openContextMenu(path, event.clientX, event.clientY, event.currentTarget) } }}
       renderActions={path => showingSidebar && canUseCommands ? <CommandButtonMenu project={WORKSPACE_PROJECT} workspacePath={path === activePath ? activeWorkingPath ?? path : path} shortcutEnabled={active && path === activePath} title={`${labelOf(path)} · ${t('project.commands')}`} className="mew-project-command" /> : null} beforeMutation={beforeProjectMutation} onBusyChange={setCatalogBusy}
       onOpen={async path => {
