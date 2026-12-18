@@ -276,6 +276,21 @@ export function createDbRouter(): express.Router {
     }
   })
 
+  // 컬럼 순서 변경 — beforeColumnId 앞으로(null이면 맨 끝)
+  r.post('/:id/columns/:columnId/move', async (req, res) => {
+    if (!requireUuid(res, req.params.id)) return
+    const { beforeColumnId } = req.body as { beforeColumnId?: unknown }
+    try {
+      if (beforeColumnId !== null && typeof beforeColumnId !== 'string') {
+        res.status(400).json({ error: 'beforeColumnId가 필요합니다' })
+        return
+      }
+      res.json(await svc.moveColumn(projectOf(req), req.params.id, req.params.columnId, beforeColumnId, accessOf(req, true)))
+    } catch (err) {
+      handleDbError(res, err)
+    }
+  })
+
   // 컬럼 삭제
   r.delete('/:id/columns/:columnId', async (req, res) => {
     if (!requireUuid(res, req.params.id)) return

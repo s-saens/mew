@@ -1,6 +1,6 @@
 import type { DbColumn, DbColumnType, DbEvent, DbView } from '../../packages/editor/src/types.ts'
 import { DATABASE_INITIAL_ROWS, DATABASE_TEXT_COLUMN_NAME } from '../../shared/database-defaults.ts'
-import { moveRowId, orderRows } from '../../shared/database-row-order.ts'
+import { moveId, orderRows } from '../../shared/database-row-order.ts'
 import { prepareDatabaseTable, type DatabaseTableData } from '../../shared/database-table.ts'
 import { demoJson, requireMethod, stringArray, stringField, type DemoHttpHandler } from './http.ts'
 import { DemoError, type DemoWorkspaceStore } from './workspace-store.ts'
@@ -80,7 +80,7 @@ export const handleDemoDatabase: DemoHttpHandler = async ({ store, request, url,
     if (segments[3] === 'move') {
       requireMethod(request, 'POST')
       const beforeRowId = typeof body.beforeRowId === 'string' ? body.beforeRowId : null
-      const rowIds = moveRowId(view.rows.map(item => item.id), row.id, beforeRowId)
+      const rowIds = moveId(view.rows.map(item => item.id), row.id, beforeRowId)
       view.rows = orderRows(view.rows, rowIds); save(view, { type: 'row.order', rowIds }); return demoJson({ rowIds })
     }
     requireMethod(request, 'PATCH', 'DELETE')
@@ -103,6 +103,14 @@ export const handleDemoDatabase: DemoHttpHandler = async ({ store, request, url,
     }
     const column = view.columns.find(item => item.id === segments[2])
     if (!column) throw new DemoError('열을 찾을 수 없습니다.', 404)
+    if (segments[3] === 'move') {
+      requireMethod(request, 'POST')
+      const beforeColumnId = typeof body.beforeColumnId === 'string' ? body.beforeColumnId : null
+      if (column.id === view.columns[0]?.id || beforeColumnId === view.columns[0]?.id) throw new DemoError('대표 열은 맨 앞에 있어야 합니다.')
+      const ids = moveId(view.columns.map(item => item.id), column.id, beforeColumnId)
+      view.columns = ids.map(id => view.columns.find(item => item.id === id)!)
+      save(view, { type: 'schema', columns: view.columns }); return demoJson(view.columns)
+    }
     requireMethod(request, 'PATCH', 'DELETE')
     if (method === 'DELETE') {
       if (column.primary) throw new DemoError('대표 열은 삭제할 수 없습니다.')

@@ -14,7 +14,7 @@ import { quoteVerifiedIdent, projectSchema, newTableName, newColumnName } from '
 import * as catalog from './catalog.ts'
 import type { DatabaseRow, ColumnRow } from './catalog.ts'
 import { publishDbEvent, type DbEvent } from './hub.ts'
-import { moveRowId } from '../../shared/database-row-order.ts'
+import { moveId } from '../../shared/database-row-order.ts'
 import {
   clearSyncedFileCache,
   createRowPageSession,
@@ -603,7 +603,7 @@ export async function moveRow(
   const rowIds = await withTransaction(async (tx) => {
     const ids = (await tx<{ id: string }>(`SELECT id FROM mew_rows WHERE database_id = ? ORDER BY pos, id`, [meta.db.id])).rows.map((row) => String(row.id))
     if (!ids.includes(rowId) || (beforeRowId !== null && !ids.includes(beforeRowId))) throw new DbObjectNotFoundError('행을 찾을 수 없습니다')
-    const next = moveRowId(ids, rowId, beforeRowId)
+    const next = moveId(ids, rowId, beforeRowId)
     for (const [pos, nextId] of next.entries()) {
       await tx(`UPDATE mew_rows SET pos = ? WHERE database_id = ? AND id = ?`, [pos, meta.db.id, nextId])
     }
@@ -755,6 +755,25 @@ export async function editColumnOption(
     await catalog.updateColumnOptionsAndColors(tx, col.id, next.options, next.optionColors)
   }, undefined, access.allowUnboundLegacy ?? true)
   return updated.columns.find((column) => column.id === columnId)!
+}
+
+/** Move a non-primary column before another (null = to the end); the primary column stays first. */
+export async function moveColumn(
+  project: string,
+  id: string,
+  columnId: string,
+  beforeColumnId: string | null,
+  access: DatabaseAccessOptions = {},
+): Promise<ColumnDef[]> {
+  const { view: updated } = await withManagedChange(project, id, async (tx, db, columns) => {
+    const ids = columns.map((column) => column.id)
+    if (!ids.includes(columnId) || (beforeColumnId !== null && !ids.includes(beforeColumnId))) throw new DbObjectNotFoundError('컬럼을 찾을 수 없습니다')
+    if (columnId === ids[0] || beforeColumnId === ids[0]) throw new DbValidationError('대표열은 맨 앞에 있어야 합니다')
+    for (const [position, nextId] of moveId(ids, columnId, beforeColumnId).entries()) {
+      await tx(`UPDATE mew_columns SET position = ? WHERE database_id = ? AND id = ?`, [position, db.id, nextId])
+    }
+  }, undefined, access.allowUnboundLegacy ?? true)
+  return updated.columns
 }
 
 export async function deleteColumn(project: string, id: string, columnId: string, access: DatabaseAccessOptions = {}): Promise<void> {

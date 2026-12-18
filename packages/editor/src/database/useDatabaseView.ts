@@ -5,7 +5,7 @@ import { uiText } from '@mew/ui/i18n-core'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { DbColumn, DbColumnType, DbRow, DbView, EditorDbApi } from '../types'
 import { applyDbEvent, setCell } from './databaseState'
-import { moveRowId } from '../../../../shared/database-row-order.ts'
+import { moveId } from '../../../../shared/database-row-order.ts'
 
 // 컬럼 타입 라벨/글리프 — 헤더·열 추가 메뉴에서 공유한다
 export const TYPE_LABELS: Record<DbColumnType, string> = {
@@ -48,6 +48,8 @@ export interface DatabaseController {
   addColumn: (type: DbColumnType, name?: string) => Promise<DbColumn | undefined>
   renameColumn: (columnId: string, name: string) => void
   deleteColumn: (columnId: string) => void
+  /** Present only when the host can persist column order. */
+  moveColumn?: (columnId: string, beforeColumnId: string | null) => void
   changeColumnType: (columnId: string, type: DbColumnType) => void
   updateColumnOptions: (columnId: string, options: string[]) => Promise<boolean>
   editColumnOption: (columnId: string, option: string, edit: { name?: string; hue?: number; remove?: boolean }) => Promise<boolean>
@@ -256,7 +258,7 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
   const moveRow = useCallback(async (rowId: string, beforeRowId: string | null) => {
     if (!api?.moveRow || !dbId) return
     const rowIds = viewRef.current?.rows.map(row => row.id) ?? []
-    setView(prev => prev ? applyDbEvent(prev, { type: 'row.order', rowIds: moveRowId(rowIds, rowId, beforeRowId) }) : prev)
+    setView(prev => prev ? applyDbEvent(prev, { type: 'row.order', rowIds: moveId(rowIds, rowId, beforeRowId) }) : prev)
     try {
       const saved = await api.moveRow(dbId, rowId, beforeRowId)
       setView(prev => prev ? applyDbEvent(prev, { type: 'row.order', rowIds: saved }) : prev)
@@ -326,6 +328,21 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
     [api, dbId],
   )
 
+  const moveColumn = useCallback(async (columnId: string, beforeColumnId: string | null) => {
+    if (!api?.moveColumn || !dbId) return
+    const previous = viewRef.current?.columns ?? []
+    const byId = new Map(previous.map(column => [column.id, column]))
+    setView(prev => prev ? { ...prev, columns: moveId(previous.map(column => column.id), columnId, beforeColumnId).map(id => byId.get(id)!) } : prev)
+    try {
+      const columns = await api.moveColumn(dbId, columnId, beforeColumnId)
+      setView(prev => prev ? { ...prev, columns } : prev)
+      setError(null)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : uiText('열 순서 변경 실패'))
+      setView(prev => prev ? { ...prev, columns: previous } : prev)
+    }
+  }, [api, dbId])
+
   const changeColumnType = useCallback(async (columnId: string, type: DbColumnType) => {
     if (!api || !dbId) return
     setChangingColumn(columnId)
@@ -379,6 +396,7 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
     addColumn,
     renameColumn,
     deleteColumn,
+    moveColumn: api?.moveColumn ? moveColumn : undefined,
     changeColumnType,
     updateColumnOptions,
     editColumnOption,

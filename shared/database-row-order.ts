@@ -1,5 +1,5 @@
-/** Move one row id before another (null = to the end). Unknown ids leave the order unchanged. */
-export function moveRowId(ids: readonly string[], rowId: string, beforeRowId: string | null): string[] {
+/** Move one id before another (null = to the end). Unknown ids leave the order unchanged. */
+export function moveId(ids: readonly string[], rowId: string, beforeRowId: string | null): string[] {
   if (rowId === beforeRowId || !ids.includes(rowId) || (beforeRowId !== null && !ids.includes(beforeRowId))) return [...ids]
   const rest = ids.filter(id => id !== rowId)
   const at = beforeRowId === null ? rest.length : rest.indexOf(beforeRowId)

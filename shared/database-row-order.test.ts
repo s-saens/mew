@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { moveRowId, orderRows } from './database-row-order.ts'
+import { moveId, orderRows } from './database-row-order.ts'
 
-test('moveRowId places a row before another or at the end', () => {
-  assert.deepEqual(moveRowId(['a', 'b', 'c'], 'c', 'a'), ['c', 'a', 'b'])
-  assert.deepEqual(moveRowId(['a', 'b', 'c'], 'a', 'c'), ['b', 'a', 'c'])
-  assert.deepEqual(moveRowId(['a', 'b', 'c'], 'a', null), ['b', 'c', 'a'])
-  assert.deepEqual(moveRowId(['a', 'b'], 'x', null), ['a', 'b'])
-  assert.deepEqual(moveRowId(['a', 'b'], 'a', 'x'), ['a', 'b'])
+test('moveId places a row before another or at the end', () => {
+  assert.deepEqual(moveId(['a', 'b', 'c'], 'c', 'a'), ['c', 'a', 'b'])
+  assert.deepEqual(moveId(['a', 'b', 'c'], 'a', 'c'), ['b', 'a', 'c'])
+  assert.deepEqual(moveId(['a', 'b', 'c'], 'a', null), ['b', 'c', 'a'])
+  assert.deepEqual(moveId(['a', 'b'], 'x', null), ['a', 'b'])
+  assert.deepEqual(moveId(['a', 'b'], 'a', 'x'), ['a', 'b'])
 })
 
 test('orderRows follows the id order, renumbers pos and keeps unknown rows last', () => {

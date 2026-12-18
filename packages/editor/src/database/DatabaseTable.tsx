@@ -1,4 +1,4 @@
-import { ActionMenu, ActionMenuItem, ActionMenuSeparator, canAutoFocusInput, MenuReorderHandle, useDragReorder } from '@mew/ui'
+import { ActionMenu, ActionMenuItem, ActionMenuSeparator, canAutoFocusInput, MenuReorderHandle, useDragReorder, type DragItemProps } from '@mew/ui'
 import { Table2Columns, TableRows } from 'iconoir-react'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
@@ -63,8 +63,10 @@ const DatabaseTableRow = memo(function DatabaseTableRow({
   onUpdateColumnOptions,
   onEditColumnOption,
   rowRef,
+  draggedColumn,
 }: {
   rowRef?: (element: HTMLElement | null) => void
+  draggedColumn?: string
   row: DbRow
   columns: DbColumn[]
   editable: boolean
@@ -79,7 +81,7 @@ const DatabaseTableRow = memo(function DatabaseTableRow({
   return (
     <tr ref={rowRef} data-db-row-id={row.id} className="border-b border-edge-strong last:border-b-0 hover:bg-surface">
       {columns.map((col) => (
-        <td key={col.id} data-db-cell data-db-column-id={col.id} tabIndex={-1} className="border-r border-edge-strong p-0.5 align-middle last:border-r-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
+        <td key={col.id} data-db-cell data-db-column-id={col.id} data-tab-drag-placeholder={col.id === draggedColumn ? '' : undefined} tabIndex={-1} className="border-r border-edge-strong p-0.5 align-middle last:border-r-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
           <DatabaseCell
             col={col}
             row={row}
@@ -112,6 +114,7 @@ export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false
   const sortColumn = view?.columns.find(column => column.id === activeSort?.columnId)
   const rows = useMemo(() => sortDatabaseRows(visibleRows ?? view?.rows ?? [], sortColumn, activeSort, locale), [visibleRows, view?.rows, sortColumn, activeSort, locale])
   const menuColumn = view?.columns.find(col => col.id === columnMenu?.columnId)
+  const columnDrag = useColumnReorder(view?.columns ?? [], editable && !ctrl.changingColumn && view?.kind === 'managed' ? ctrl.moveColumn : undefined)
   const primaryColumn = view?.kind === 'managed' ? view.columns[0]?.id : undefined
   const menuCell = surfaceMenu?.cell
   const cellEditable = editable && !ctrl.changingColumn
@@ -201,10 +204,12 @@ export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false
           <table className="mew-database-table w-max max-w-none border-collapse whitespace-nowrap text-sm leading-[18px]">
             <thead className="bg-surface-raised/20">
               <tr className="border-b border-edge-strong">
-                {view.columns.map((col) => (
+                {columnDrag.columns.map((col, index) => (
                   <ColumnHeader
                     key={col.id}
                     col={col}
+                    drag={columnDrag.itemProps(index)}
+                    consumeDragClick={columnDrag.consumeClick}
                     editable={cellEditable}
                     locale={locale}
                     sortDirection={activeSort?.columnId === col.id ? activeSort.direction : undefined}
@@ -221,7 +226,8 @@ export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false
                   key={row.id}
                   rowRef={reorderRowRef(index)}
                   row={row}
-                  columns={view.columns}
+                  columns={columnDrag.columns}
+                  draggedColumn={columnDrag.dragged}
                   editable={cellEditable}
                   primaryColumn={primaryColumn}
                   locale={locale}
@@ -294,6 +300,8 @@ const ColumnHeader = memo(function ColumnHeader({
   onColumnMenu,
   sortDirection,
   onSort,
+  drag,
+  consumeDragClick,
 }: {
   col: DbColumn
   editable: boolean
@@ -302,6 +310,8 @@ const ColumnHeader = memo(function ColumnHeader({
   onColumnMenu: (columnId: string, trigger: HTMLElement, source: ColumnMenuSource, position?: { x: number; y: number }) => void
   sortDirection?: DbSort['direction']
   onSort: (columnId: string) => void
+  drag?: DragItemProps
+  consumeDragClick?: () => boolean
 }) {
   const [renaming, setRenaming] = useState<'pointer' | 'keyboard' | null>(null)
   const [draft, setDraft] = useState(col.name)
@@ -323,7 +333,10 @@ const ColumnHeader = memo(function ColumnHeader({
   }
 
   return (
-    <th {...columnMenuHandlers} data-db-cell tabIndex={-1} aria-sort={sortDirection ?? 'none'} className="border-r border-edge-strong px-2.5 py-1 text-left align-middle last:border-r-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
+    <th {...columnMenuHandlers} {...drag} data-db-column-id={col.id}
+      onPointerDown={event => { if (!(event.target as Element).closest('input')) drag?.onPointerDown(event) }}
+      onClickCapture={event => { if (consumeDragClick?.()) { event.preventDefault(); event.stopPropagation() } }}
+      data-db-cell tabIndex={-1} aria-sort={sortDirection ?? 'none'} className="border-r border-edge-strong px-2.5 py-1 text-left align-middle last:border-r-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
       <div className="flex items-center justify-between gap-1">
         <button type="button" disabled={!editable} aria-label={uiText('{p0} 열 타입 변경', { p0: col.name })}
           data-tip={TYPE_LABELS[col.type]} onClick={event => onColumnMenu(col.id, event.currentTarget, 'type-icon')}
@@ -605,5 +618,44 @@ function useRowReorder(rows: DbRow[], primaryColumn: string | undefined, moveRow
           commit(active.id, direction < 0 ? rows[target].id : rows[target + 1]?.id ?? null)
         }} />
     </span>,
+  }
+}
+
+// A blocking listener present at touchstart keeps later touchmoves cancelable, so the
+// long-press drag can stop the table's native horizontal pan once it arms.
+function keepTouchCancelable() {}
+
+/** Column headers drag like tab bars: live reorder with sliding headers and edge auto-scroll; the primary column stays first. */
+function useColumnReorder(columns: DbColumn[], moveColumn: ((columnId: string, beforeColumnId: string | null) => void) | undefined) {
+  const [dragOrder, setDragOrder] = useState<string[] | null>(null)
+  const order = useRef<string[]>([])
+  const drag = useDragReorder({
+    immediateMouseDrag: true,
+    canReorder: (from, to) => from !== 0 && to !== 0,
+    onReorder: (from, to) => {
+      if (from === 0 || to === 0) return from
+      const next = [...order.current]
+      next.splice(to, 0, ...next.splice(from, 1))
+      order.current = next
+      setDragOrder(next)
+    },
+    onDrop: index => {
+      const id = order.current[index]
+      if (id && columns[index]?.id !== id) moveColumn?.(id, order.current[index + 1] ?? null)
+    },
+  })
+  const byId = new Map(columns.map(column => [column.id, column]))
+  const shown = drag.dragIndex !== null && dragOrder ? dragOrder.flatMap(id => byId.get(id) ?? []) : columns
+  return {
+    columns: shown,
+    dragged: drag.dragIndex !== null && drag.dragIndex > 0 ? shown[drag.dragIndex]?.id : undefined,
+    consumeClick: drag.consumeClick,
+    itemProps: (index: number): DragItemProps | undefined => {
+      if (!moveColumn) return undefined
+      const props = drag.getItemProps(index)
+      if (index === 0) return { ...props, onPointerDown: () => {} }
+      const ref = (element: HTMLElement | null) => { props.ref(element); element?.addEventListener('touchmove', keepTouchCancelable, { passive: false }) }
+      return { ...props, ref, onPointerDown: event => { order.current = columns.map(column => column.id); setDragOrder(order.current); props.onPointerDown(event) } }
+    },
   }
 }

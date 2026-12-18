@@ -239,11 +239,11 @@ test('database rows reorder from a handle left of the hovered row with mouse, to
   const source = `import React from ${JSON.stringify(import.meta.resolve('react'))};
 import {createRoot} from ${JSON.stringify(import.meta.resolve('react-dom/client'))};
 import {DatabaseTable} from ${JSON.stringify(path.join(root, 'packages/editor/src/database/DatabaseTable.tsx'))};
-import {moveRowId, orderRows} from ${JSON.stringify(path.join(root, 'shared/database-row-order.ts'))};
+import {moveId, orderRows} from ${JSON.stringify(path.join(root, 'shared/database-row-order.ts'))};
 window.moves=[];
 function Fixture(){const [rows,setRows]=React.useState(['Alpha','Beta','Gamma'].map((name,pos)=>({id:name.toLowerCase(),pos,cells:{name}})));
 const ctrl={view:{id:'db',title:'Tasks',kind:'managed',columns:[{id:'name',name:'Name',type:'text'}],rows},editable:true,loading:false,error:null,addRow(){},setTitleDraft(){},renameTitle(){},localCell(){},commitCell(){},
-moveRow(rowId,before){window.moves.push([rowId,before]);setRows(prev=>orderRows(prev,moveRowId(prev.map(row=>row.id),rowId,before)))}};
+moveRow(rowId,before){window.moves.push([rowId,before]);setRows(prev=>orderRows(prev,moveId(prev.map(row=>row.id),rowId,before)))}};
 return <div style={{padding:'24px 48px'}}><DatabaseTable ctrl={ctrl}/></div>}
 createRoot(document.getElementById('root')).render(<Fixture/>);`
   const { code, css } = await databaseFixture(source)
@@ -297,6 +297,82 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       if (touch) await sort.tap(); else await sort.click()
       if (touch) await row('Beta').locator('td').tap(); else await row('Beta').hover()
       assert.equal(await handle.count(), 0, 'sorted tables hide the handle because stored order is not shown')
+      await page.close()
+    }
+  } finally { await browser.close() }
+})
+
+test('database column headers drag to reorder with a live preview and edge auto-scroll', { timeout: 30_000 }, async () => {
+  const source = `import React from ${JSON.stringify(import.meta.resolve('react'))};
+import {createRoot} from ${JSON.stringify(import.meta.resolve('react-dom/client'))};
+import {DatabaseTable} from ${JSON.stringify(path.join(root, 'packages/editor/src/database/DatabaseTable.tsx'))};
+import {moveId} from ${JSON.stringify(path.join(root, 'shared/database-row-order.ts'))};
+window.moves=[];
+const names=['Name','Alpha','Beta','Gamma','Delta','Epsilon','Zeta','Eta'];
+function Fixture(){const [columns,setColumns]=React.useState(names.map(name=>({id:name.toLowerCase(),name,type:'text'})));
+const rows=[{id:'r',pos:0,cells:Object.fromEntries(names.map(name=>[name.toLowerCase(),name]))}];
+const ctrl={view:{id:'db',title:'Tasks',kind:'managed',columns,rows},editable:true,loading:false,error:null,addRow(){},setTitleDraft(){},renameTitle(){},localCell(){},commitCell(){},
+moveColumn(id,before){window.moves.push([id,before]);setColumns(prev=>moveId(prev.map(c=>c.id),id,before).map(next=>prev.find(c=>c.id===next)))}};
+return <div style={{padding:'24px 16px',maxWidth:'600px'}}><DatabaseTable ctrl={ctrl}/></div>}
+createRoot(document.getElementById('root')).render(<Fixture/>);`
+  const { code, css } = await databaseFixture(source)
+  const browser = await connectTestBrowser()
+  try {
+    for (const width of [1100, 390]) {
+      const touch = width < 500
+      const page = await browser.newPage({ viewport: { width, height: 700 }, isMobile: touch, hasTouch: touch })
+      page.setDefaultTimeout(4000)
+      await page.route('http://mew-db.test/**', route => route.fulfill(route.request().url().endsWith('/app.js')
+        ? { contentType: 'text/javascript', body: code }
+        : { contentType: 'text/html', body: `<!doctype html><html class="dark" lang="ko"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><div id="root"></div><script type="module" src="/app.js"></script></html>` }))
+      await page.goto('http://mew-db.test/')
+      const headers = () => page.locator('thead th').evaluateAll(cells => cells.map(cell => cell.getAttribute('data-db-column-id')))
+      const cells = () => page.locator('tbody tr td').evaluateAll(cells => cells.map(cell => cell.getAttribute('data-db-column-id')))
+      const header = (id: string) => page.locator(`thead th[data-db-column-id="${id}"]`)
+      const grid = page.locator('[data-db-grid]')
+      const cdp = touch ? await page.context().newCDPSession(page) : null
+      const point = async (id: string) => { const box = (await header(id).boundingBox())!; return { x: box.x + box.width / 2, y: box.y + 6 } }
+      const down = async (p: { x: number; y: number }) => {
+        if (cdp) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [p] }); await page.waitForTimeout(450) }
+        else { await page.mouse.move(p.x, p.y); await page.mouse.down() }
+      }
+      const move = async (p: { x: number; y: number }) => cdp ? cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [p] }) : page.mouse.move(p.x, p.y)
+      const up = async () => cdp ? cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }) : page.mouse.up()
+      const glide = async (from: { x: number; y: number }, toX: number) => { const step = toX > from.x ? 8 : -8; for (let x = from.x; step > 0 ? x < toX : x > toX; x += step) await move({ x, y: from.y }) ; await move({ x: toX, y: from.y }) }
+
+      const gridStart = (await grid.boundingBox())!.x
+      await grid.evaluate((el, shift) => { el.scrollLeft += shift }, (await point('alpha')).x - (gridStart + 100))
+      const beta = await point('beta'), alpha = await point('alpha')
+      await down(beta)
+      await glide(beta, alpha.x - 10)
+      assert.deepEqual((await headers()).slice(0, 3), ['name', 'beta', 'alpha'], `headers reorder live while dragging ${width}`)
+      assert.deepEqual((await cells()).slice(0, 3), ['name', 'beta', 'alpha'], 'body cells follow the preview order')
+      assert.equal(await header('beta').getAttribute('data-tab-drag-placeholder'), '', 'the destination slot is marked')
+      assert.equal(await page.locator('td[data-tab-drag-placeholder]').getAttribute('data-db-column-id'), 'beta')
+      await page.screenshot({ path: path.join(os.tmpdir(), `mew-db-column-drag-${width}.png`) })
+      await up()
+      assert.deepEqual(await page.evaluate('window.moves'), [['beta', 'alpha']])
+      assert.equal(await page.locator('[data-tab-drag-placeholder], [data-tab-drag-preview]').count(), 0)
+
+      const name = await point('name')
+      await down(name)
+      await glide(name, name.x + 120)
+      await up()
+      assert.equal((await headers())[0], 'name', 'the primary column stays first')
+      assert.deepEqual(await page.evaluate('window.moves.length'), 1)
+
+      await grid.evaluate(el => { el.scrollLeft = 0 })
+      const gridBox = (await grid.boundingBox())!
+      const first = (await headers())[1]
+      const from = await point(first)
+      await down(from)
+      await glide(from, gridBox.x + gridBox.width - 6)
+      await page.waitForTimeout(600)
+      assert.ok(await grid.evaluate(el => el.scrollLeft) > 40, 'dragging at the right edge scrolls the table')
+      await up()
+      const order = await headers()
+      assert.ok(order.indexOf(first) > 3, `the column moved toward the scrolled end: ${order}`)
+      assert.equal(await page.locator('[data-db-cell-editor] + input').count(), 0, 'a drag does not start a rename')
       await page.close()
     }
   } finally { await browser.close() }

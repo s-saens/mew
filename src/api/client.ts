@@ -2129,6 +2129,19 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
       })
   }
 
+  function dbMoveColumn(id: string, columnId: string, beforeColumnId: string | null, project: string = currentProject): Promise<DbColumn[]> {
+    return mewFetch(`${DB_BASE}/${encodeURIComponent(id)}/columns/${encodeURIComponent(columnId)}/move`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ beforeColumnId, project }),
+    })
+      .then(dbJson<DbColumn[]>)
+      .then(columns => {
+        patchCachedDbViews(project, id, v => applyDbEventToCachedView(v, { type: 'schema', columns }))
+        return columns
+      })
+  }
+
   const ALWAYS_WRAP_DB_METHODS = new Set<keyof EditorDbApi>(['create', 'attachExternal', 'remove', 'emptyTrash', 'changeColumnType'])
 
   function createDbApi(project?: string, ownerPath?: string): EditorDbApi {
@@ -2154,6 +2167,7 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project, option, ...edit }),
       }).then(dbJson<DbColumn>),
       deleteColumn: (id, columnId) => dbDeleteColumn(id, columnId, project),
+      moveColumn: (id, columnId, beforeColumnId) => dbMoveColumn(id, columnId, beforeColumnId, project),
       subscribe: (id, listener) => subscribeDb(id, (event) => {
         const effProject = project ?? currentProject
         if (event.type === 'schema' && event.columns[0]?.type === 'page') {

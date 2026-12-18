@@ -115,6 +115,8 @@ export interface EditorDbApi {
   updateColumnOptions: (id: string, columnId: string, options: string[]) => Promise<DbColumn>
   editColumnOption?: (id: string, columnId: string, option: string, edit: { name?: string; hue?: number; remove?: boolean }) => Promise<DbColumn>
   deleteColumn: (id: string, columnId: string) => Promise<void>
+  /** Move a column before another (null = to the end); hosts without it keep column order fixed. */
+  moveColumn?: (id: string, columnId: string, beforeColumnId: string | null) => Promise<DbColumn[]>
   /** 실시간 구독 — 반환된 함수를 호출하면 구독 해제 */
   subscribe: (id: string, onEvent: (event: DbEvent) => void) => () => void
 }

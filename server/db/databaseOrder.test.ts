@@ -5,13 +5,13 @@ import os from 'node:os'
 import path from 'node:path'
 import { closePool } from './pool.ts'
 import { ensureCatalog } from './schema.ts'
-import { createDatabase, getView, insertRow, moveRow } from './databaseService.ts'
+import { addColumn, createDatabase, getView, insertRow, moveColumn, moveRow } from './databaseService.ts'
 import { subscribeDb, type DbEvent } from './hub.ts'
 import { pathsForWorkspace, workspaceContext } from '../paths.ts'
 
 process.env.DATABASE_URL = ''
 
-test('moveRow persists the new row order and broadcasts it', async () => {
+test('moveRow and moveColumn persist the new order and broadcast it', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-db-row-order-'))
   await fs.mkdir(path.join(dir, 'docs'), { recursive: true })
   const prevDataDir = process.env.MEW_DATA_DIR
@@ -33,6 +33,16 @@ test('moveRow persists the new row order and broadcasts it', async () => {
         assert.deepEqual((await getView('docs', db.id)).rows.map(row => row.id), [ids[0], ids[1], ids[2]])
         assert.deepEqual(events.at(-1), { type: 'row.order', rowIds: [ids[0], ids[1], ids[2]] })
         await assert.rejects(moveRow('docs', db.id, ids[0], '00000000-0000-4000-8000-000000000000'), /행을 찾을 수 없습니다/)
+        const a = await addColumn('docs', db.id, 'A', 'text'), b = await addColumn('docs', db.id, 'B', 'number')
+        const columnIds = () => getView('docs', db.id).then(view => view.columns.map(column => column.id))
+        const [primary, text] = await columnIds()
+        assert.deepEqual((await moveColumn('docs', db.id, b.id, text)).map(column => column.id), [primary, b.id, text, a.id])
+        assert.deepEqual(await columnIds(), [primary, b.id, text, a.id])
+        assert.deepEqual(events.at(-1)?.type, 'schema')
+        await moveColumn('docs', db.id, b.id, null)
+        assert.deepEqual(await columnIds(), [primary, text, a.id, b.id])
+        await assert.rejects(moveColumn('docs', db.id, b.id, primary), /대표열은 맨 앞/)
+        await assert.rejects(moveColumn('docs', db.id, primary, null), /대표열은 맨 앞/)
       } finally { stop() }
     })
   } finally {

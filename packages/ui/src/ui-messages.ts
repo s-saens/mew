@@ -911,6 +911,7 @@ export const uiMessages = {
   "행 삭제 실패": ["Could not delete row","删除行失败","行の削除に失敗しました"],
   "행 순서 변경 실패": ["Could not reorder row","调整行顺序失败","行の並べ替えに失敗しました"],
   "{p0} 행 · 드래그해서 순서 변경": ["{p0} row · Drag to reorder","{p0} 行 · 拖动排序","{p0} 行 · ドラッグして並べ替え"],
+  "열 순서 변경 실패": ["Could not reorder column","调整列顺序失败","列の並べ替えに失敗しました"],
   "열 추가 실패": ["Could not add column","添加列失败","列の追加に失敗しました"],
   "셀 메뉴": ["Cell menu", "单元格菜单", "セルメニュー"],
   "열 메뉴": ["Column menu","列菜单","列メニュー"],
