@@ -10,7 +10,7 @@ import { relayLine } from './mcp-line-relay.mjs'
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-approval-'))
 process.env.MEW_DATA_DIR = path.join(dir, 'data')
 process.env.MEW_WORKSPACE = dir
-const { AgentSession } = await import('./agentAcp.ts')
+const { AgentSession, MEW_FULL_ACCESS_MODE, withMewFullAccess } = await import('./agentAcp.ts')
 const { bindAgentEdit } = await import('./agent-edit-mcp.ts')
 const adapter = path.join(dir, 'agent.mjs')
 fs.writeFileSync(adapter, `
@@ -24,7 +24,14 @@ new AgentSideConnection(conn => ({
     availableModes: ['default', 'accept-edits', 'auto', 'plan'].map(id => ({ id, name: id }))
   } }),
   setSessionMode: async () => ({}),
-  prompt: async ({ sessionId }) => {
+  prompt: async ({ sessionId, prompt }) => {
+    if (prompt.some(block => block.text?.includes('ask-permission'))) {
+      const { outcome } = await conn.requestPermission({ sessionId, toolCall: { toolCallId: 'run', title: 'run' }, options: [
+        { optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Deny', kind: 'reject_once' },
+      ] })
+      await conn.sessionUpdate({ sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'answer:' + (outcome.optionId ?? outcome.outcome) } } })
+      return { stopReason: 'end_turn' }
+    }
     const done = new Promise(resolve => { finish = resolve })
     await conn.sessionUpdate({ sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'ready' } } })
     await done
@@ -46,6 +53,7 @@ test('Antigravity checks each approval against the current prompt and latest fil
     return connected ? auth : null
   })
   t.after(async () => { binding.close(); await session.disposeAndWait() })
+  await session.setMode('default')
   const [endpoint, directory] = binding.config.args.slice(-2)
   const edit = async (expected: string, replacement: string) => {
     const line = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call',
@@ -122,4 +130,39 @@ test('an identically named auto mode on another runtime grants no new access', {
   await ready
   await assert.rejects(session.authorizeWorkspaceEdit('notes.md'), /permission mode/)
   session.cancel()
+})
+
+test('Mew full access answers approvals for a runtime without its own', { timeout: 15_000 }, async t => {
+  const session = await AgentSession.start('antigravity', { cmd: process.execPath, args: [adapter] }, dir)
+  t.after(() => session.disposeAndWait())
+  assert.equal(session.modes?.currentModeId, MEW_FULL_ACCESS_MODE)
+  const events = new EventEmitter()
+  let approvals = 0
+  session.attach(event => {
+    if (event.type === 'permission') { approvals++; events.emit('approval', event.id) }
+    if (event.type === 'update' && event.update.sessionUpdate === 'agent_message_chunk' && event.update.content.type === 'text') events.emit('text', event.update.content.text)
+  })
+  const reply = () => once(events, 'text').then(([text]) => text as string)
+
+  let answer = reply()
+  session.prompt('ask-permission')
+  assert.equal(await answer, 'answer:yes')
+  answer = reply()
+  session.prompt('edit')
+  assert.equal(await answer, 'ready')
+  assert.equal(await session.authorizeWorkspaceEdit('notes.md'), true)
+  session.cancel()
+  assert.equal(approvals, 0)
+
+  await session.setMode('default')
+  answer = reply()
+  session.prompt('ask-permission')
+  session.answerPermission((await once(events, 'approval'))[0], 'no')
+  assert.equal(await answer, 'answer:no')
+})
+
+test('runtimes with a native full-access mode get no Mew mode', () => {
+  const native = [{ id: 'default', name: 'Default' }, { id: 'yolo', name: 'YOLO' }]
+  assert.equal(withMewFullAccess(native), native)
+  assert.deepEqual(withMewFullAccess([{ id: 'default', name: 'Default' }, { id: 'dontAsk', name: 'Deny' }]).map(mode => mode.id), ['default', 'dontAsk', MEW_FULL_ACCESS_MODE])
 })

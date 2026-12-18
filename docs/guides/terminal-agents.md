@@ -51,7 +51,7 @@ When the tab bar or input field has focus, use `Ctrl/Cmd+N/T` or `Alt+N` to crea
 
 As the project owner, open an agent tab at the project root. Ask the agent to use `mew-edit` to change a specific passage while you work elsewhere in the same file. Keep the tab connected. If the editor is still saving or you both changed the same passage, the agent needs to reread the saved text before retrying.
 
-In Antigravity's **Default** mode, check the path in the approval prompt and allow or deny that edit within 50 seconds. **Accept edits** and **Auto** allow workspace edits without this extra prompt. **Plan** blocks edits. Other runtimes still require a supported full-access mode. See the [checked edit contract](../../.mew/docs/development/collaboration.md#checked-agent-edits).
+Antigravity's **Full access** lets Mew approve every request, including edits. In **Default** mode, check the path in the approval prompt and allow or deny that edit within 50 seconds. **Accept edits** and **Auto** allow workspace edits without this extra prompt. **Plan** blocks edits. Other runtimes still require a supported full-access mode. See the [checked edit contract](../../.mew/docs/development/collaboration.md#checked-agent-edits).
 
 ## Edit a document database with an agent
 

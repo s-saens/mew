@@ -177,6 +177,8 @@ const MODE_LABEL: Record<string, string> = {
   // hermes
   get accept_edits() { return uiText("편집 자동 승인") },
   get dont_ask() { return uiText("묻지 않음(허용)") },
+  // Mew가 승인 요청에 대신 답하는 전체 허용(ADR 0274)
+  get 'mew-full-access'() { return uiText("전체 허용") },
 }
 
 const TABS_KEY = 'mew:agent-tabs'

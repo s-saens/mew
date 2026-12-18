@@ -11,7 +11,7 @@ import { spawn } from 'node:child_process'
 const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-acp-ws-'))
 process.env.MEW_WORKSPACE = workspace
 process.env.MEW_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-acp-data-'))
-const { AgentSession, disposeSession, modelsByRuntime, probeModels, reapOrphanAgents, runtimeLoginAuthEvent, sessionFor } = await import(
+const { AgentSession, MEW_FULL_ACCESS_MODE, disposeSession, modelsByRuntime, probeModels, reapOrphanAgents, runtimeLoginAuthEvent, sessionFor } = await import(
   './agentAcp.ts'
 )
 const { writeAgentDefault } = await import('./agentDefaults.ts')
@@ -94,7 +94,8 @@ new AgentSideConnection(conn=>({
   t.after(async () => { await session.disposeAndWait(); fs.rmSync(dir, { recursive: true, force: true }) })
   const last = () => session.snapshot()
   assert.deepEqual(session.models?.availableModels.map(model => model.modelId), ['sonnet', 'opus'])
-  assert.equal(last().findLast(event => event.type === 'modes')?.modes.currentModeId, 'default')
+  // Without bypassPermissions (Claude running as root), Mew full access is the default.
+  assert.equal(last().findLast(event => event.type === 'modes')?.modes.currentModeId, MEW_FULL_ACCESS_MODE)
   assert.equal(last().findLast(event => event.type === 'thinking')?.thinking?.currentValue, 'low')
   await session.setModel('opus')
   assert.equal(session.models?.currentModelId, 'opus')
@@ -863,9 +864,10 @@ test('an idle session stops its adapter and reloads the conversation on the next
   await done
   assert.equal(session.hibernated, false)
   const lines = fs.readFileSync(log, 'utf8').trim().split('\n')
-  assert.deepEqual(lines.map(line => line.split(' ')[0]), ['start', 'mode', 'start', 'load', 'mode'])
-  assert.equal(lines[3], 'load stub-hibernation')
-  assert.equal(lines[4], 'mode plan', 'the window\'s permission mode is applied again')
+  // The first mode is the default Mew full access, which keeps the adapter in its starting mode.
+  assert.deepEqual(lines.map(line => line.split(' ')[0]), ['start', 'mode', 'mode', 'start', 'load', 'mode'])
+  assert.equal(lines[4], 'load stub-hibernation')
+  assert.equal(lines[5], 'mode plan', 'the window\'s permission mode is applied again')
   const text = textOf(session.snapshot())
   assert.match(text, /answer:first/)
   assert.match(text, /answer:second/)

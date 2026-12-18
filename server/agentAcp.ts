@@ -117,7 +117,8 @@ const OWNER_ENV = 'MEW_AGENT_OWNER'
  * 모드 id를 박아 준다(그 하나만 시도한다).
  */
 const MODE_OVERRIDE = process.env.MEW_AGENT_MODE || null
-const FULL_ACCESS_MODES = [
+/** Runtime-advertised modes that skip approval prompts. Claude's `dontAsk` denies instead, so it is absent. */
+const NATIVE_FULL_ACCESS_MODES = [
   'bypassPermissions',
   'agent-full-access',
   'full-access',
@@ -125,8 +126,19 @@ const FULL_ACCESS_MODES = [
   'fullAccess',
   'yolo',
   'dont_ask',
-  'dontAsk',
 ]
+/**
+ * Added to runtimes that advertise no native full-access mode (Antigravity, for example). The adapter stays in
+ * its starting mode and Mew answers each permission request with its allow option. ADR 0274.
+ */
+export const MEW_FULL_ACCESS_MODE = 'mew-full-access'
+const FULL_ACCESS_MODES = [...NATIVE_FULL_ACCESS_MODES, MEW_FULL_ACCESS_MODE, 'dontAsk']
+
+/** Appends the Mew full-access mode when the runtime advertises none of its own. */
+export function withMewFullAccess(availableModes: SessionModeState['availableModes']): SessionModeState['availableModes'] {
+  if (availableModes.some(mode => mode.id === MEW_FULL_ACCESS_MODE || NATIVE_FULL_ACCESS_MODES.includes(mode.id))) return availableModes
+  return [...availableModes, { id: MEW_FULL_ACCESS_MODE, name: 'Full access', description: 'Mew approves every permission request' }]
+}
 
 /** 작업이 끝났고 붙어 있는 창도 없는 채로 이만큼 지나면 에이전트를 죽인다 */
 export const AGENT_IDLE_MS = 30 * 60_000
@@ -481,6 +493,9 @@ export class AgentSession {
   #loadingEvents: AgentEvent[] | null = null
   #listeners = new Set<(event: AgentEvent) => void>()
   #pending = new Map<string, (response: RequestPermissionResponse) => void>()
+  /** Mew full access is active: permission requests are answered here. The adapter runs in #autoApproveBase. */
+  #autoApprove = false
+  #autoApproveBase: string | null = null
   #idleTimer: NodeJS.Timeout | null = null
   #idleKillMs: number
   #disposeListeners = new Set<() => void>()
@@ -827,14 +842,16 @@ export class AgentSession {
         .map((mode) => ({ ...mode, name: typeof mode.name === 'string' ? mode.name : mode.id }))
       const currentModeId = typeof modes.currentModeId === 'string' ? modes.currentModeId : (availableModes[0]?.id ?? '')
       if (currentModeId || availableModes.length > 0) {
-        this.#modes = { currentModeId, availableModes }
+        this.#modes = { currentModeId, availableModes: withMewFullAccess(availableModes) }
         this.#emit({ type: 'modes', modes: this.#modes })
       }
     }
     this.#modelConfigId = null
     this.#modeConfigId = null
+    this.#autoApprove = false
     if (Array.isArray(configOptions)) this.#useConfigOptions(configOptions)
     else this.#useThinking(null)
+    this.#autoApproveBase = this.#modes?.currentModeId ?? null
   }
 
   /**
@@ -904,7 +921,7 @@ export class AgentSession {
           if (this.#promptSettingsActive && (kind === 'current_mode_update' || kind === 'config_option_update')) return
           // 에이전트가 스스로 모드를 바꾸기도 한다(계획 모드 종료 등) — 창의 선택기가 따라가야 한다
           if (kind === 'current_mode_update' && this.#modes && typeof update.currentModeId === 'string') {
-            this.#modes = { ...this.#modes, currentModeId: update.currentModeId }
+            this.#modes = { ...this.#modes, currentModeId: this.#remoteModeId(update.currentModeId) }
             this.#emit({ type: 'modes', modes: this.#modes })
           }
           if (kind === 'config_option_update') {
@@ -917,7 +934,7 @@ export class AgentSession {
               } else if (this.#modelConfigId === update.configId && this.#models) {
                 this.#useModels({ ...this.#models, currentModelId: update.value })
               } else if (this.#modeConfigId === update.configId && this.#modes) {
-                this.#modes = { ...this.#modes, currentModeId: update.value }
+                this.#modes = { ...this.#modes, currentModeId: this.#remoteModeId(update.value) }
                 this.#emit({ type: 'modes', modes: this.#modes })
               }
             }
@@ -962,7 +979,10 @@ export class AgentSession {
           console.warn(`[mew:agent:${this.runtime}] 호환되지 않는 ACP sessionUpdate 형식을 건너뜁니다:`, err)
         }
       },
-      requestPermission: (params: RequestPermissionRequest) => this.#requestPermission(params.toolCall, params.options),
+      requestPermission: (params: RequestPermissionRequest) => {
+        const allow = this.#autoApprove && (params.options.find(option => option.kind === 'allow_once') ?? params.options.find(option => option.kind === 'allow_always'))
+        return allow ? Promise.resolve({ outcome: { outcome: 'selected', optionId: allow.optionId } }) : this.#requestPermission(params.toolCall, params.options)
+      },
       // SDK 0.14가 아직 이름을 모르는 ACP v1 elicitation 요청은 확장 메서드 통로로 들어온다.
       // URL은 브라우저가 명시적으로 동의해 열 때까지 기다리고, 비밀값은 ACP로 되돌리지 않는다.
       extMethod: (method, params) => {
@@ -1862,7 +1882,7 @@ export class AgentSession {
 
   async authorizeWorkspaceEdit(path?: string): Promise<boolean> {
     const mode = this.#workspaceEditMode()
-    if (['agent-full-access', 'bypassPermissions', 'full-access', 'full_access', 'fullAccess', 'yolo'].includes(mode ?? '')) return true
+    if (mode === MEW_FULL_ACCESS_MODE || NATIVE_FULL_ACCESS_MODES.includes(mode ?? '')) return true
     if (!path) throw new Error('The server must supply a file path for edit approval')
     // Mode IDs such as "auto" have different meanings across adapters.
     if (this.runtime !== 'antigravity' || !this.#modes?.availableModes.some(item => item.id === mode)) {
@@ -1900,7 +1920,26 @@ export class AgentSession {
     if (pick && pick !== this.#modes?.currentModeId) await this.setMode(pick)
   }
 
+  /** A mode reported by the adapter. Its starting mode stays Mew full access; any other mode ends it. */
+  #remoteModeId(modeId: string) {
+    if (this.#autoApprove && modeId === this.#autoApproveBase) return MEW_FULL_ACCESS_MODE
+    this.#autoApprove = false
+    return modeId
+  }
+
   async #applyRemoteMode(modeId: string): Promise<SessionConfigOption[] | null> {
+    if (modeId !== MEW_FULL_ACCESS_MODE) {
+      const updated = await this.#sendRemoteMode(modeId)
+      this.#autoApprove = false
+      return updated
+    }
+    const base = this.#autoApproveBase
+    const updated = base ? await this.#sendRemoteMode(base) : null
+    this.#autoApprove = true
+    return updated
+  }
+
+  async #sendRemoteMode(modeId: string): Promise<SessionConfigOption[] | null> {
     if (this.#modeConfigId) {
       try {
         const result = await this.#conn.setSessionConfigOption({ sessionId: this.#sessionId, configId: this.#modeConfigId, value: modeId })
@@ -2024,10 +2063,10 @@ export class AgentSession {
           .map((item) => ({ id: item.value, name: item.name, description: item.description ?? undefined }))
         if (availableModes.length > 0) {
           this.#modeConfigId = modeOption.id
-          this.#modes = { currentModeId: modeOption.currentValue, availableModes }
+          this.#modes = { currentModeId: this.#remoteModeId(modeOption.currentValue), availableModes: withMewFullAccess(availableModes) }
           this.#emit({ type: 'modes', modes: this.#modes })
         } else if (this.#modes) {
-          this.#modes = { ...this.#modes, currentModeId: modeOption.currentValue }
+          this.#modes = { ...this.#modes, currentModeId: this.#remoteModeId(modeOption.currentValue) }
           this.#emit({ type: 'modes', modes: this.#modes })
         }
       }
