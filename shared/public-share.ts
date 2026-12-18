@@ -9,8 +9,12 @@ export interface PublicShare {
   type: PublicShareType
   path: string
   mode: PublicShareMode
-  /** Host-relative public address: `/{projectId}/{path}`, or the legacy capability path when the workspace has no project ID. */
+  /** Host-relative public address: `/{name or code}`, or the legacy capability path for records without a short code. */
   url: string
+  /** Random 8-character address. */
+  code: string | null
+  /** Owner-chosen address name that replaces the code in `url`. */
+  name: string | null
 }
 
 export interface PublicShareInfo {
@@ -28,7 +32,7 @@ export interface PublicShareFile {
   databaseRevision?: string
 }
 
-/** Metadata for a path-addressed public page. Paths are relative to the published project root. */
+/** Metadata for an addressed public page. Paths are relative to the addressed publication. */
 export interface PublicPageInfo extends PublicShareInfo {
   path: string
   /** Representative document opened for a published page folder. */

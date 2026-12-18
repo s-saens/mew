@@ -12,11 +12,11 @@ test('public shares preserve localhost/custom origins and validated public devic
     Object.defineProperty(globalThis, 'location', { configurable: true, value: new URL(origin + '/?project=private') })
     configurePortPreviewBaseUrl()
     assert.equal(publicShareUrl(`/share/f/${token}`), `${origin}/share/f/${token}`)
-    assert.equal(publicShareUrl('/saens-1/.mew/wiki/Tasks.md'), `${origin}/saens-1/.mew/wiki/Tasks.md`)
+    assert.equal(publicShareUrl('/aZ3kP9qx'), `${origin}/aZ3kP9qx`)
   }
   configurePortPreviewBaseUrl('https://mew.run/someone/laptop')
   assert.equal(publicShareUrl(`/share/d/${token}`), `https://mew.run/someone/laptop/share/d/${token}`)
-  assert.equal(publicShareUrl('/saens/a%20b.md'), 'https://mew.run/someone/laptop/saens/a%20b.md')
+  assert.equal(publicShareUrl('/%EC%9E%91%EC%97%85'), 'https://mew.run/someone/laptop/%EC%9E%91%EC%97%85')
 })
 
 test('invalid remote bases and share identifiers fail without exposing the internal app origin', t => {
@@ -26,5 +26,5 @@ test('invalid remote bases and share identifiers fail without exposing the inter
     assert.throws(() => publicShareUrl(`/share/f/${token}`), /기기 주소/)
   }
   configurePortPreviewBaseUrl('https://mew.run/someone/laptop')
-  for (const address of ['', '//evil.test/x', '/share/f/' + 'a'.repeat(42), '/saens', '/api/raw', '/saens/x.md?token=1', 'https://evil.test/saens/x.md']) assert.throws(() => publicShareUrl(address), /공개 링크/, address)
+  for (const address of ['', '//evil.test/x', '/share/f/' + 'a'.repeat(42), '/', '/api/raw', '/saens/x.md?token=1', 'https://evil.test/saens/x.md']) assert.throws(() => publicShareUrl(address), /공개 링크/, address)
 })

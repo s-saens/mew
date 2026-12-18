@@ -65,11 +65,13 @@ Comments are managed separately rather than inserted as text in the body. They a
 
 1. As the owner, right-click a file or folder in the explorer and choose **Publishing**. On touch screens, long-press the item.
 2. The entry turns into three icons: crossed-out eye (private), eye (allow viewing) and pencil (allow editing). Choose one.
-3. Choose **Copy public link** and send the address. Anyone with it can open the page.
+3. Choose **Copy public link** and send the address. Anyone with it can open the page. The row shows the current address; select the pencil next to it to type your own name, then press Enter.
    For a folder or a page with subpages, turn on **Apply to all nested items** to give every nested item the same setting. Nested items then follow the parent and lose their own settings.
 4. To stop access, open **Publishing** again and choose the crossed-out eye. The address then shows a 404 page.
 
-The address is your Mew address, the project ID, then the path inside the project, for example `https://mew.example.com/saens/.mew/wiki/Tasks.md`. Through Mewlink, it follows the device address: `https://link.mew.run/saens/win/saens/.mew/wiki/Tasks.md`. The project ID is the project name. When two registered projects share a name, the later one becomes `saens-1`, `saens-2`, and so on.
+The address is your Mew address followed by an 8-character code, for example `https://mew.example.com/aZ3kP9qx`. Through Mewlink, it follows the device address: `https://link.mew.run/saens/win/aZ3kP9qx`. A custom name such as `tasks` or `작업-목록` replaces the code: use 2–64 lowercase letters, digits, Korean or single hyphens. Names made only of digits, reserved words such as `api` or `share`, and names already in use are refused. Leave the field empty to go back to the code. Renaming breaks the old link. On an editable page, a custom name is easier to guess than the code, so anyone who guesses it can edit.
+
+Switching between viewing and editing keeps the address. Making an item private and publishing it again gives it a new code, so copies of the old code stop working; a custom name stays.
 
 The page shows only the document and its images, without panels, dock or menus. Publishing a page with subpages, or its folder, also publishes those subpages. With editing allowed, visitors can change the text of existing documents. Inline AI, the full database view, uploads and new files are unavailable. Older `/share/...` links keep working for viewing.
 

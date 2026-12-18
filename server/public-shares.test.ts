@@ -74,7 +74,7 @@ test('public capability links stay read-only, isolate retired publishers, revoke
     upsertUser(managerEmail, { hash: '', role: 'manager', mustChangePassword: false, createdAt: 200, passwordChangedAt: 0 })
     const share = await shared('published/note.md', 'view')
     assert.match(share.id, /^[A-Za-z0-9_-]{43}$/)
-    assert.equal(share.url, `/share/f/${share.id}`)
+    assert.equal(share.url, `/${share.code}`)
     assert.equal(share.type, 'f')
     assert.equal(fs.statSync(path.join(DATA_DIR, 'public-shares.json')).mode & 0o777, 0o600)
     const endpoint = `/f/${share.id}`

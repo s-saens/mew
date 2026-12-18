@@ -3,7 +3,7 @@ import { Editor, type EditorApi } from '@mew/editor'
 import { Download, Folder, Page } from 'iconoir-react'
 import { HoverTipLayer, LoadingIndicator } from '@mew/ui'
 import {
-  fetchPublicPage, fetchPublicPageDatabase, fetchPublicPageFile, fetchPublicPageTree, publicPageApiPath, PublicShareError, savePublicPageFile,
+  fetchPublicPage, fetchPublicPageDatabase, fetchPublicPageFile, fetchPublicPageTree, publicPageApiPath, publicPageMediaPath, PublicShareError, savePublicPageFile,
 } from '../api/public-share-content.ts'
 import type { TreeNode } from '../api/client.ts'
 import type { PublicPageFile, PublicPageInfo } from '../../shared/public-share.ts'
@@ -23,15 +23,15 @@ import './public-page.css'
 const SAVE_DELAY_MS = 700
 const textCandidate = (name: string) => { const media = mediaKind(name); return !media || media === 'sheet' && /\.(csv|tsv)$/i.test(name) }
 
-function PublicPageFolder({ project, path, onOpen }: { project: string; path: string; onOpen: (path: string) => void }) {
+function PublicPageFolder({ pageKey, path, onOpen }: { pageKey: string; path: string; onOpen: (path: string) => void }) {
   const { locale } = useI18n(), copy = publicSharePageCopy(locale)
   const [nodes, setNodes] = useState<TreeNode[] | null>(null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
-    void fetchPublicPageTree(project, path, controller.signal).then(result => setNodes(result.tree), () => { if (!controller.signal.aborted) setFailed(true) })
+    void fetchPublicPageTree(pageKey, path, controller.signal).then(result => setNodes(result.tree), () => { if (!controller.signal.aborted) setFailed(true) })
     return () => controller.abort()
-  }, [project, path])
+  }, [pageKey, path])
   if (failed) return <p role="alert" className="p-3 text-sm text-danger">{copy.unavailable}</p>
   if (!nodes) return <div className="p-3" role="status"><LoadingIndicator size={16} /></div>
   if (!nodes.length) return <p className="p-3 text-sm text-ink-muted">{copy.empty}</p>
@@ -45,7 +45,7 @@ function PublicPageFolder({ project, path, onOpen }: { project: string; path: st
   </ul>
 }
 
-function PublicPageDocument({ project, file: initial, onOpen }: { project: string; file: PublicPageFile; onOpen: (path: string) => void }) {
+function PublicPageDocument({ pageKey, file: initial, onOpen }: { pageKey: string; file: PublicPageFile; onOpen: (path: string) => void }) {
   const { locale } = useI18n(), copy = publicSharePageCopy(locale)
   const [file, setFile] = useState(initial)
   const [unavailable, setUnavailable] = useState(false)
@@ -65,7 +65,7 @@ function PublicPageDocument({ project, file: initial, onOpen }: { project: strin
     try {
       while (true) {
         const submitted = latest.current
-        const result = await savePublicPageFile(project, file.path, submitted, version.current ?? '')
+        const result = await savePublicPageFile(pageKey, file.path, submitted, version.current ?? '')
         version.current = result.version.tag
         if (latest.current === submitted) {
           setFile(previous => ({ ...previous, content: submitted, version: result.version }))
@@ -76,7 +76,7 @@ function PublicPageDocument({ project, file: initial, onOpen }: { project: strin
     } catch (error) {
       setState(error instanceof PublicShareError && error.status === 409 ? 'conflict' : 'failed')
     } finally { saving.current = false }
-  }, [project, file.path])
+  }, [pageKey, file.path])
 
   const change = useCallback((next: string) => {
     setContent(next)
@@ -95,7 +95,7 @@ function PublicPageDocument({ project, file: initial, onOpen }: { project: strin
   }, [state])
   useEffect(() => () => clearTimeout(timer.current), [])
 
-  usePublicFileUpdates(publicPageApiPath(project, 'file', file.path), state === 'saved' && !unavailable ? file : null, next => {
+  usePublicFileUpdates(publicPageApiPath(pageKey, 'file', file.path), state === 'saved' && !unavailable ? file : null, next => {
     if (saving.current || latest.current !== file.content || state !== 'saved') return
     version.current = next.version.tag
     latest.current = next.content
@@ -110,16 +110,16 @@ function PublicPageDocument({ project, file: initial, onOpen }: { project: strin
   const api = useMemo<EditorApi>(() => {
     const unavailable = () => Promise.reject(new Error(copy.unsupported))
     return {
-      fetchFile: async path => ({ ...(await fetchPublicPageFile(project, path)), editable: false }),
+      fetchFile: async path => ({ ...(await fetchPublicPageFile(pageKey, path)), editable: false }),
       resolveImageUrl: (src, documentPath) => {
         if (/^https?:\/\//i.test(src) || /^data:image\/(?:png|jpeg|gif|webp|avif|bmp);/i.test(src)) return src
         const target = publicShareRelativePath(documentPath, src)
-        return target === null ? 'data:,' : appResourceUrl(publicPageApiPath(project, 'raw', target, documentPath))
+        return appResourceUrl(target === null ? publicPageMediaPath(pageKey, documentPath, src) : publicPageApiPath(pageKey, 'raw', target))
       },
       uploadAsset: unavailable,
       fetchLinkPreview: async () => ({ title: null, description: null }),
       db: {
-        list: async () => [], getView: id => fetchPublicPageDatabase(project, file.path, id),
+        list: async () => [], getView: id => fetchPublicPageDatabase(pageKey, file.path, id),
         create: unavailable, attachExternal: unavailable, remove: unavailable, rename: unavailable, insertRow: unavailable, updateCell: unavailable,
         deleteRow: unavailable, addColumn: unavailable, renameColumn: unavailable, changeColumnType: unavailable, updateColumnOptions: unavailable,
         deleteColumn: unavailable,
@@ -131,7 +131,7 @@ function PublicPageDocument({ project, file: initial, onOpen }: { project: strin
         },
       },
     }
-  }, [project, file.path, copy.unsupported])
+  }, [pageKey, file.path, copy.unsupported])
 
   const openLink = (href: string) => {
     if (/^https?:\/\//i.test(href)) { window.open(href, '_blank', 'noopener,noreferrer'); return }
@@ -155,7 +155,7 @@ function PublicPageDocument({ project, file: initial, onOpen }: { project: strin
   </div>
 }
 
-function PublicPageBody({ project, info, onOpen }: { project: string; info: PublicPageInfo; onOpen: (path: string) => void }) {
+function PublicPageBody({ pageKey, info, onOpen }: { pageKey: string; info: PublicPageInfo; onOpen: (path: string) => void }) {
   const { locale } = useI18n(), copy = publicSharePageCopy(locale)
   const path = info.type === 'd' ? info.entry : info.path
   const [file, setFile] = useState<PublicPageFile | null>(null)
@@ -163,13 +163,13 @@ function PublicPageBody({ project, info, onOpen }: { project: string; info: Publ
   useEffect(() => {
     if (!path || !textCandidate(path)) return
     const controller = new AbortController()
-    void fetchPublicPageFile(project, path, controller.signal).then(setFile, error => {
+    void fetchPublicPageFile(pageKey, path, controller.signal).then(setFile, error => {
       if (!controller.signal.aborted) setFailed(error instanceof PublicShareError && [413, 415].includes(error.status) ? 'binary' : 'missing')
     })
     return () => controller.abort()
-  }, [project, path])
-  if (!path) return <PublicPageFolder project={project} path={info.path} onOpen={onOpen} />
-  const raw = appResourceUrl(publicPageApiPath(project, 'raw', path))
+  }, [pageKey, path])
+  if (!path) return <PublicPageFolder pageKey={pageKey} path={info.path} onOpen={onOpen} />
+  const raw = appResourceUrl(publicPageApiPath(pageKey, 'raw', path))
   const media = mediaKind(path)
   if (!textCandidate(path) || failed === 'binary') {
     return <div className="flex h-full min-h-0 flex-col items-center justify-center overflow-auto p-2">
@@ -181,11 +181,11 @@ function PublicPageBody({ project, info, onOpen }: { project: string; info: Publ
   }
   if (failed) return <p role="alert" className="p-3 text-sm text-danger">{copy.unavailable}</p>
   if (!file) return <div className="flex h-full items-center justify-center" role="status"><LoadingIndicator size={20} /></div>
-  return <PublicPageDocument key={file.path} project={project} file={file} onOpen={onOpen} />
+  return <PublicPageDocument key={file.path} pageKey={pageKey} file={file} onOpen={onOpen} />
 }
 
 /** One addressed path; remounted per path so navigation starts from a clean state. */
-function PublicPageAt({ project, path, onOpen, homeHref }: { project: string; path: string; onOpen: (path: string) => void; homeHref: string }) {
+function PublicPageAt({ pageKey, path, onOpen, homeHref }: { pageKey: string; path: string; onOpen: (path: string) => void; homeHref: string }) {
   const { locale } = useI18n(), copy = publicSharePageCopy(locale)
   const [info, setInfo] = useState<PublicPageInfo | null>(null)
   const [missing, setMissing] = useState(false)
@@ -197,7 +197,7 @@ function PublicPageAt({ project, path, onOpen, homeHref }: { project: string; pa
     const controller = new AbortController()
     const refresh = async () => {
       try {
-        const next = await fetchPublicPage(project, path, controller.signal)
+        const next = await fetchPublicPage(pageKey, path, controller.signal)
         if (controller.signal.aborted) return
         setInfo(current => current && current.mode === next.mode && current.type === next.type && current.entry === next.entry ? current : next)
       } catch (error) {
@@ -207,25 +207,25 @@ function PublicPageAt({ project, path, onOpen, homeHref }: { project: string; pa
     void refresh()
     const interval = setInterval(() => { if (document.visibilityState !== 'hidden') void refresh() }, 15_000)
     return () => { controller.abort(); clearInterval(interval) }
-  }, [project, path])
+  }, [pageKey, path])
 
   useEffect(() => { if (info) document.title = info.name.replace(/\.mdx?$/i, '').replace(/^_/, '') }, [info])
   if (missing) return <NotFoundPage homeHref={homeHref} />
   if (!info) return <main className="mew-workspace flex h-[var(--app-height,100dvh)] items-center justify-center text-ink" role="status" aria-label={copy.loading}><LoadingIndicator size={20} /></main>
   return <HoverTipLayer className="mew-workspace flex h-[var(--app-height,100dvh)] min-w-0 flex-col overflow-hidden bg-surface text-ink" data-public-page={info.mode}>
     <main className="min-h-0 flex-1" aria-label={info.name}>
-      <PublicPageBody key={info.mode} project={project} info={info} onOpen={onOpen} />
+      <PublicPageBody key={info.mode} pageKey={pageKey} info={info} onOpen={onOpen} />
     </main>
   </HoverTipLayer>
 }
 
 /** Standalone published page: no workspace chrome, panels, dock or menus. */
-export function PublicPage({ project, initialPath, addressBar }: { project: string; initialPath: string; addressBar: boolean }) {
+export function PublicPage({ pageKey, initialPath, addressBar }: { pageKey: string; initialPath: string; addressBar: boolean }) {
   const [path, setPath] = useState<string | null>(initialPath)
   const open = useCallback((next: string) => {
-    if (addressBar) history.pushState(null, '', publicPageAddress(project, next))
+    if (addressBar) history.pushState(null, '', publicPageAddress(pageKey, next))
     setPath(next)
-  }, [addressBar, project])
+  }, [addressBar, pageKey])
   // Mobile browser toolbars make 100dvh disagree with the visible area; size to the measured viewport like the workspace.
   useEffect(() => observeWorkspaceViewport(), [])
   useEffect(() => {
@@ -239,5 +239,5 @@ export function PublicPage({ project, initialPath, addressBar }: { project: stri
   }, [addressBar])
   const homeHref = addressBar ? '/' : location.pathname
   if (path === null) return <NotFoundPage homeHref={homeHref} />
-  return <PublicPageAt key={path} project={project} path={path} onOpen={open} homeHref={homeHref} />
+  return <PublicPageAt key={path} pageKey={pageKey} path={path} onOpen={open} homeHref={homeHref} />
 }

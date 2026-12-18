@@ -77,7 +77,7 @@ const PORT = Number(process.env.MEW_TEAM_PORT ?? 5000)
 
 function publicPageExists(address: string): boolean {
   const page = parsePublicPagePath(address)
-  try { return !!page && !!publicPageInfo(page.project, page.path) } catch { return false }
+  try { return !!page && !!publicPageInfo(page.key, page.path) } catch { return false }
 }
 
 function addStaticAndSpaFallback(app: express.Express) {

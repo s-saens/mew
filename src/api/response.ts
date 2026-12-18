@@ -1,10 +1,13 @@
 export class ApiResponseError extends Error {
   readonly status: number
+  /** Machine-readable reason some endpoints add next to the message. */
+  readonly code?: string
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, code?: string) {
     super(message)
     this.name = 'ApiResponseError'
     this.status = status
+    this.code = code
   }
 }
 
@@ -16,7 +19,7 @@ export async function json<T>(res: Response): Promise<T> {
     }
     const body = await res.json().catch(() => ({ error: res.statusText }))
     const message = typeof body?.error === 'string' ? body.error.trim() : ''
-    throw new ApiResponseError(message || res.statusText.trim() || `HTTP ${res.status}`, res.status)
+    throw new ApiResponseError(message || res.statusText.trim() || `HTTP ${res.status}`, res.status, typeof body?.code === 'string' ? body.code : undefined)
   }
   return res.json() as Promise<T>
 }

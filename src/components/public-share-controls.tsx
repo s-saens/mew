@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type SVGProps } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type SVGProps } from 'react'
 import { EditPencil, Eye, Link } from 'iconoir-react'
 import { ActionMenuItem } from '@mew/ui'
 import type { PublicShare, PublicShareMode, PublicShareSetting } from '../../shared/public-share'
-import { fetchPublicShare, setPublicShare } from '../api/public-shares'
+import { fetchPublicShare, setPublicShare, setPublicShareName } from '../api/public-shares'
+import { ApiResponseError } from '../api/response'
 import { useI18n } from '../i18n'
 import { publicShareCopy } from './public-share-copy'
 import './public-share-controls.css'
@@ -45,27 +46,47 @@ export function PublishingMenuItem({ project, path, mode, folder = false, onChan
   const [current, setCurrent] = useState<PublicShareSetting | undefined>(mode)
   const [cascade, setCascade] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<'load' | 'save' | null>(null)
+  const [share, setShare] = useState<PublicShare | null>(null)
+  const [naming, setNaming] = useState<string | null>(null)
+  const [error, setError] = useState<'load' | 'save' | 'nameTaken' | 'nameReserved' | 'nameInvalid' | null>(null)
   const mounted = useRef(true)
   useEffect(() => () => { mounted.current = false }, [])
   useEffect(() => {
-    if (!expanded || current !== undefined) return
+    if (!expanded) return
     const controller = new AbortController()
-    void fetchPublicShare(project, path, controller.signal)
-      .then(share => setCurrent(share?.mode ?? 'off'), () => { if (!controller.signal.aborted) setError('load') })
+    void fetchPublicShare(project, path, controller.signal).then(found => {
+      setShare(found)
+      setCurrent(found?.mode ?? 'off')
+    }, () => { if (!controller.signal.aborted) setError('load') })
     return () => controller.abort()
-  }, [expanded, current, project, path])
+  }, [expanded, project, path])
 
   async function apply(next: PublicShareSetting, descendants: boolean) {
     if (saving || current === undefined || next === current && !descendants) return
     setSaving(true); setError(null)
     try {
-      const share = await setPublicShare(project, path, next, undefined, descendants)
+      const saved = await setPublicShare(project, path, next, undefined, descendants)
       if (!mounted.current) return
-      setCurrent(share?.mode ?? 'off')
-      onChanged(share)
+      setShare(saved)
+      setCurrent(saved?.mode ?? 'off')
+      onChanged(saved)
     } catch { if (mounted.current) setError('save') }
     finally { if (mounted.current) setSaving(false) }
+  }
+  async function saveName(event: FormEvent) {
+    event.preventDefault()
+    if (saving || naming === null) return
+    setSaving(true); setError(null)
+    try {
+      const saved = await setPublicShareName(project, path, naming.trim() || null)
+      if (!mounted.current) return
+      setShare(saved); setNaming(null)
+      onChanged(saved)
+    } catch (failure) {
+      if (!mounted.current) return
+      const code = failure instanceof ApiResponseError ? failure.code : undefined
+      setError(code === 'name-taken' ? 'nameTaken' : code === 'name-reserved' ? 'nameReserved' : code === 'name-invalid' ? 'nameInvalid' : 'save')
+    } finally { if (mounted.current) setSaving(false) }
   }
   function toggleCascade() {
     const next = !cascade
@@ -90,8 +111,21 @@ export function PublishingMenuItem({ project, path, mode, folder = false, onChan
     </div>
     {folder && <ActionMenuItem role="menuitemcheckbox" checked={cascade} closeOnSelect={false} disabled={busy} data-publishing-cascade
       icon={<SubtreeIcon />} hint={<span className="mew-publishing-switch" aria-hidden="true" />} onClick={toggleCascade}>{copy.descendants}</ActionMenuItem>}
-    {onCopyLink && current !== undefined && current !== 'off' && <ActionMenuItem icon={<Link />} onClick={onCopyLink}>{copy.copyLink}</ActionMenuItem>}
-    {error && <p role="alert" className="px-2 pb-1 text-xs text-danger">{error === 'load' ? copy.loadFailed : copy.saveFailed}</p>}
+    {share && current !== 'off' && (naming === null
+      ? <div className="mew-publishing-address">
+        {onCopyLink && <ActionMenuItem icon={<Link />} hint={<span className="mew-publishing-url" data-tip={decodeURIComponent(share.url)}>{decodeURIComponent(share.url)}</span>} onClick={onCopyLink}>{copy.copyLink}</ActionMenuItem>}
+        <ActionMenuItem icon={<EditPencil />} closeOnSelect={false} aria-label={copy.editAddress} data-tip={copy.editAddress}
+          onClick={() => { setError(null); setNaming(share.name ?? '') }} />
+      </div>
+      : <form className="mew-publishing-name" onSubmit={event => void saveName(event)}>
+        <span aria-hidden="true">/</span>
+        {/* Keys stay in the field; Escape still closes the menu through the overlay's capture handler. */}
+        <input autoFocus value={naming} maxLength={64} disabled={saving} aria-label={copy.addressName} placeholder={share.code ?? copy.addressPlaceholder}
+          aria-describedby={share.mode === 'edit' ? 'mew-publishing-guessable' : undefined}
+          onChange={event => setNaming(event.target.value.toLowerCase())} onKeyDown={event => event.stopPropagation()} />
+      </form>)}
+    {naming && share?.mode === 'edit' && <p id="mew-publishing-guessable" className="px-2 pb-1 text-xs text-ink-secondary">{copy.guessable}</p>}
+    {error && <p role="alert" className="px-2 pb-1 text-xs text-danger">{error === 'load' ? copy.loadFailed : error === 'save' ? copy.saveFailed : copy[error]}</p>}
   </div>
 }
 

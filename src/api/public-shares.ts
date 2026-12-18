@@ -24,3 +24,11 @@ export async function setPublicShare(project: string, path: string, mode: Public
   })
   return result.share
 }
+
+/** Sets the custom address name of a published item; null or empty returns it to its random code. */
+export async function setPublicShareName(project: string, path: string, name: string | null, signal?: AbortSignal): Promise<PublicShare> {
+  const result = await request<{ share: PublicShare }>('/api/public-shares/name', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project, path, name }), signal,
+  })
+  return result.share
+}

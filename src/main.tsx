@@ -83,7 +83,7 @@ async function startApp() {
       page = <PublicSharePage share={share} />
     } else if (publicPage) {
       const { PublicPage } = await import('./components/public-page.tsx')
-      page = <PublicPage project={publicPage.project} initialPath={publicPage.path} addressBar={!remoteApp} />
+      page = <PublicPage pageKey={publicPage.key} initialPath={publicPage.path} addressBar={!remoteApp} />
     } else {
       const { default: AppBootstrap } = bootstrap ?? await import('./AppBootstrap.tsx')
       page = <AppBootstrap initialAuth={initialAuth} />

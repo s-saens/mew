@@ -44,18 +44,18 @@ test('path-addressed public pages open without workspace chrome, save editable d
     let disconnected = true
     const databaseId = '11111111-1111-4111-8111-111111111111'
     const files = new Map([
-      ['.mew/wiki/Tasks.md', '# Tasks\n\nOpen [Child](Tasks/Child.md).\n\n![pic](../../assets/pic.png)\n'],
-      ['.mew/wiki/Tasks/Child.md', `# Child page\n\n<div data-mew-db="${databaseId}"></div>\n`],
+      ['Tasks.md', '# Tasks\n\nOpen [Child](Tasks/Child.md).\n\n![pic](../../assets/pic.png)\n'],
+      ['Tasks/Child.md', `# Child page\n\n<div data-mew-db="${databaseId}"></div>\n`],
     ])
-    const info = (path: string) => ({ name: path.split('/').pop(), type: 'f', mode: path === '.mew/wiki/Tasks.md' ? 'edit' : 'view', path, entry: null })
+    const info = (path: string) => ({ name: path.split('/').pop(), type: 'f', mode: path === 'Tasks.md' ? 'edit' : 'view', path, entry: null })
     await page.route('http://public-page.test/**', async route => {
       const url = new URL(route.request().url())
       requests.push(url.pathname + url.search)
       const target = url.searchParams.get('path') ?? ''
-      if (url.pathname === '/api/public-shares/pages/saens-1') {
+      if (url.pathname === '/api/public-shares/pages/aZ3kP9qx') {
         await route.fulfill(files.has(target) ? { json: info(target) } : { status: 404, json: { error: 'missing' } }); return
       }
-      if (url.pathname === '/api/public-shares/pages/saens-1/file') {
+      if (url.pathname === '/api/public-shares/pages/aZ3kP9qx/file') {
         if (route.request().method() === 'PUT') {
           const body = route.request().postDataJSON()
           saves.push(body)
@@ -77,16 +77,16 @@ test('path-addressed public pages open without workspace chrome, save editable d
           }
         }
         const text = files.get(target)!
-        await route.fulfill({ json: { path: target, name: target.split('/').pop(), content: text, databaseRevision, editable: target === '.mew/wiki/Tasks.md', version: { size: text.length, mtimeMs: revision, tag: `v${revision}` } } }); return
+        await route.fulfill({ json: { path: target, name: target.split('/').pop(), content: text, databaseRevision, editable: target === 'Tasks.md', version: { size: text.length, mtimeMs: revision, tag: `v${revision}` } } }); return
       }
-      if (url.pathname === `/api/public-shares/pages/saens-1/db/${databaseId}` && url.searchParams.get('from') === '.mew/wiki/Tasks/Child.md') {
+      if (url.pathname === `/api/public-shares/pages/aZ3kP9qx/db/${databaseId}` && url.searchParams.get('from') === 'Tasks/Child.md') {
         await route.fulfill({ json: {
           id: databaseId, title: 'Team', kind: 'managed', editable: false, ownerPath: null,
           columns: [{ id: 'name', name: 'Name', type: 'text' }],
           rows: [{ id: 'one', pos: 0, cells: { name: databaseRevision === 'first' ? 'Alex' : 'Robin' } }],
         } }); return
       }
-      if (url.pathname === '/api/public-shares/pages/saens-1/raw') {
+      if (url.pathname === '/api/public-shares/pages/aZ3kP9qx/raw') {
         await route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') }); return
       }
       if (url.pathname.startsWith('/api/')) { await route.fulfill({ status: 403, json: { error: 'Workspace access is unavailable' } }); return }
@@ -95,15 +95,15 @@ test('path-addressed public pages open without workspace chrome, save editable d
         : { contentType: 'text/html', body: `<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${styles}</style><div id="root"></div><script type="module" src="/${entry.fileName}"></script></html>` })
     })
     await page.addInitScript("localStorage.setItem('mew:locale','en')")
-    await page.goto('http://public-page.test/saens-1/.mew/wiki/Tasks.md')
+    await page.goto('http://public-page.test/aZ3kP9qx/Tasks.md')
     await page.locator('.tiptap h1').waitFor()
     assert.equal(await page.locator('.tiptap').getAttribute('contenteditable'), 'true')
     assert.equal(await page.locator('aside, nav, [data-dock], [role="menubar"]').count(), 0, 'no workspace panels, dock or menus')
     assert.equal(requests.some(request => request.startsWith('/api/auth/')), false)
     await page.locator('.tiptap img').waitFor()
-    assert.ok(requests.some(request => request === '/api/public-shares/pages/saens-1/raw?path=assets%2Fpic.png&from=.mew%2Fwiki%2FTasks.md'), 'images load through the referencing page')
+    assert.ok(requests.some(request => request === '/api/public-shares/pages/aZ3kP9qx/raw?from=Tasks.md&src=..%2F..%2Fassets%2Fpic.png'), 'images load through the referencing page')
 
-    files.set('.mew/wiki/Tasks.md', '# Revised\n\nUpdated by owner.\n')
+    files.set('Tasks.md', '# Revised\n\nUpdated by owner.\n')
     revision++
     await page.locator('.tiptap h1', { hasText: 'Revised' }).waitFor()
     assert.equal(saves.length, 0, 'receiving an update does not write it back')
@@ -114,18 +114,18 @@ test('path-addressed public pages open without workspace chrome, save editable d
     const deadline = Date.now() + 5000
     while (!saves.length && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50))
     assert.equal(saves.length >= 1, true, 'edits save automatically')
-    assert.equal(saves[0]!.path, '.mew/wiki/Tasks.md')
+    assert.equal(saves[0]!.path, 'Tasks.md')
     assert.equal(saves[0]!.baseVersion, 'v2')
     assert.match(saves.at(-1)!.content, /^# Revised updated/)
     await page.screenshot({ path: '/tmp/mew-public-page-edit.png' })
 
-    await page.evaluate(() => { history.pushState(null, '', '/saens-1/.mew/wiki/Tasks/Child.md'); dispatchEvent(new PopStateEvent('popstate')) })
+    await page.evaluate(() => { history.pushState(null, '', '/aZ3kP9qx/Tasks/Child.md'); dispatchEvent(new PopStateEvent('popstate')) })
     await page.locator('.tiptap h1', { hasText: 'Child page' }).waitFor()
     assert.equal(await page.locator('.tiptap').getAttribute('contenteditable'), 'false', 'view-only pages stay read-only')
     await page.locator('td[data-db-cell]', { hasText: 'Alex' }).waitFor()
     databaseRevision = 'second'
     await page.locator('td[data-db-cell]', { hasText: 'Robin' }).waitFor()
-    files.set('.mew/wiki/Tasks/Child.md', '# New child heading\n')
+    files.set('Tasks/Child.md', '# New child heading\n')
     revision++
     await page.locator('.tiptap h1', { hasText: 'New child heading' }).waitFor()
     assert.equal(await page.locator('td[data-db-cell]').count(), 0)
@@ -133,7 +133,7 @@ test('path-addressed public pages open without workspace chrome, save editable d
     assert.equal(requests.some(request => request.startsWith('/api/db')), false)
 
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto('http://public-page.test/saens-1/.mew/wiki/Tasks.md')
+    await page.goto('http://public-page.test/aZ3kP9qx/Tasks.md')
     await page.locator('.tiptap h1').waitFor()
     await page.locator('.tiptap h1').click()
     assert.equal(await page.locator('[data-mobile-key-bar]').count(), 0, 'public pages hide the mobile key bar')
@@ -144,12 +144,12 @@ test('path-addressed public pages open without workspace chrome, save editable d
     await page.screenshot({ path: '/tmp/mew-public-page-mobile.png' })
     await page.keyboard.press('End')
     await page.keyboard.type(' local draft')
-    files.set('.mew/wiki/Tasks.md', '# Simultaneous owner edit\n')
+    files.set('Tasks.md', '# Simultaneous owner edit\n')
     revision++
     await page.getByRole('alert').filter({ hasText: 'changed elsewhere' }).waitFor()
     assert.match(await page.locator('.tiptap h1').innerText(), /local draft/)
 
-    await page.goto('http://public-page.test/saens-1/.mew/wiki/Private.md')
+    await page.goto('http://public-page.test/aZ3kP9qx/Private.md')
     await page.getByText('404').waitFor()
     assert.equal(await page.locator('.tiptap').count(), 0)
     assert.deepEqual(errors, [])

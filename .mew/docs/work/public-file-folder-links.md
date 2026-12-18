@@ -73,6 +73,20 @@ Checks run locally:
 
 Remaining limits: the embedded database check needs a configured database and was not exercised end to end; database row page links are not offered from the public database view. Server code applies after a host restart, and central Mewlink needs its own deployment before Mewlink page addresses work. No build, restart or deployment was run.
 
+## Short addresses (2026-12-18)
+
+Purpose: replace the long `/{projectId}/{path}` page address with `/{code}` or an owner-chosen name. [ADR 0275](../decisions/0275-short-public-page-addresses.md) records the decision and partially supersedes ADR 0267.
+
+Result:
+
+- `server/public-addresses.ts` draws 8-character codes and validates names; `server/public-page-ids.ts` is removed. Publication records gain `code` and `name`, and `PUT /api/public-shares/name` sets or clears the name.
+- `server/public-pages.ts` looks pages up by name or code with paths inside the publication. Media outside it is requested as `raw?from=&src=` and resolved on the server.
+- `shared/app-route.ts` parses `/{key}/{path}`; `src/main.tsx` and `src/components/public-page.tsx` use the key.
+- The publishing panel shows the address in its copy row and edits the name inline, with errors for taken, reserved and invalid names and a guessability warning for edit access.
+- Central Mewlink `publicPagePath` admits `/{user}/{device}/{key}`; the central change stays separate from the host commit.
+
+Checks run locally: 25 public-share, page, remote public-share, route and response tests passed, plus central `test/device-path.node.test.ts`. `tsc` for the app and Node projects and `oxlint` on changed files passed. No build, restart or deployment was run.
+
 ## Embedded database snapshots (2026-12-18)
 
 An isolated SQLite fixture reproduced a 404 for a valid embed. The publication selected the correct workspace but lacked the explicit scope required by the snapshot reader. The server now resolves the stored workspace explicitly and checks the publisher's database and file access before reading the snapshot. See the [access contract](../development/access-control.md#public-capability-links) and [publishing guide](../../../docs/guides/collaboration.md#public-file-and-folder-links).

@@ -6,7 +6,7 @@ import { protectFileResponse } from './file-response.ts'
 import { remoteContext } from './remote-access-context.ts'
 import type { PublicShareFile } from '../shared/public-share.ts'
 import { openPublicPageRaw, publicPageDatabase, publicPageInfo, publicPageTree, publicPageSnapshot, writePublicPage } from './public-pages.ts'
-import { PublicShareError, getPublicShare, listPublicShares, openPublicShareRaw, publicShareInfo, publicShareTree, publicShareSnapshot, setPublicShare } from './public-shares.ts'
+import { PublicShareError, setPublicShareName, getPublicShare, listPublicShares, openPublicShareRaw, publicShareInfo, publicShareTree, publicShareSnapshot, setPublicShare } from './public-shares.ts'
 
 function projectOf(req: express.Request): string {
   const value = req.query.project ?? req.body?.project
@@ -18,9 +18,9 @@ function handle(res: express.Response, error: unknown): void {
   res.status(['ENOENT', 'ENOTDIR'].includes(code ?? '') ? 404 : 400).json({ error: 'Public link or file is unavailable.' })
 }
 function retainPage(req: express.Request, input: unknown): void {
-  const project = req.params.project
+  const key = req.params.key
   remoteContext(req)?.allowPublicShare?.(() => {
-    try { publicPageInfo(project, input); return true } catch { return false }
+    try { publicPageInfo(key, input); return true } catch { return false }
   })
 }
 function sendRaw(req: express.Request, res: express.Response, file: { descriptor: number; name: string; size: number }): void {
@@ -77,41 +77,44 @@ export function createPublicSharesRouter(): express.Router {
   router.put('/', (req, res) => {
     try { res.json({ share: setPublicShare(authOf(req), projectOf(req), req.body?.path ?? '', req.body?.mode, req.body?.descendants) }) } catch (error) { handle(res, error) }
   })
-  // Path-addressed pages: /pages/{projectId}?path=… with project-relative paths.
-  router.get('/pages/:project', (req, res) => {
+  router.put('/name', (req, res) => {
+    try { res.json({ share: setPublicShareName(authOf(req), projectOf(req), req.body?.path ?? '', req.body?.name ?? null) }) } catch (error) { handle(res, error) }
+  })
+  // Addressed pages: /pages/{name or code}?path=… with paths inside the addressed publication.
+  router.get('/pages/:key', (req, res) => {
     try {
-      const result = publicPageInfo(req.params.project, req.query.path)
+      const result = publicPageInfo(req.params.key, req.query.path)
       retainPage(req, req.query.path)
       res.json(result)
     } catch (error) { handle(res, error) }
   })
-  router.get('/pages/:project/tree', (req, res) => {
+  router.get('/pages/:key/tree', (req, res) => {
     try {
-      const tree = publicPageTree(req.params.project, req.query.path)
+      const tree = publicPageTree(req.params.key, req.query.path)
       retainPage(req, req.query.path)
       res.json({ tree })
     } catch (error) { handle(res, error) }
   })
-  router.get('/pages/:project/file', (req, res) => sendFile(req, res,
-    () => publicPageSnapshot(req.params.project, req.query.path), () => retainPage(req, req.query.path)))
-  router.put('/pages/:project/file', (req, res) => {
+  router.get('/pages/:key/file', (req, res) => sendFile(req, res,
+    () => publicPageSnapshot(req.params.key, req.query.path), () => retainPage(req, req.query.path)))
+  router.put('/pages/:key/file', (req, res) => {
     try {
       if (!req.is('application/json')) throw new PublicShareError('Send the document as JSON.', 415)
-      const result = writePublicPage(req.params.project, req.body?.path, req.body?.content, req.body?.baseVersion)
+      const result = writePublicPage(req.params.key, req.body?.path, req.body?.content, req.body?.baseVersion)
       retainPage(req, req.body?.path)
       res.json(result)
     } catch (error) { handle(res, error) }
   })
-  router.get('/pages/:project/raw', (req, res) => {
+  router.get('/pages/:key/raw', (req, res) => {
     try {
-      const file = openPublicPageRaw(req.params.project, req.query.path, req.query.from)
+      const file = openPublicPageRaw(req.params.key, req.query.path, req.query.from, req.query.src)
       retainPage(req, req.query.from ?? req.query.path)
       sendRaw(req, res, file)
     } catch (error) { handle(res, error) }
   })
-  router.get('/pages/:project/db/:id', async (req, res) => {
+  router.get('/pages/:key/db/:id', async (req, res) => {
     try {
-      const view = await publicPageDatabase(req.params.project, req.query.from, req.params.id)
+      const view = await publicPageDatabase(req.params.key, req.query.from, req.params.id)
       retainPage(req, req.query.from)
       res.json(view)
     } catch (error) { handle(res, error) }

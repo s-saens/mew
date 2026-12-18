@@ -43,6 +43,40 @@
 }
 [aria-checked="true"] .mew-publishing-switch { background: var(--color-accent); border-color: var(--color-accent); }
 [aria-checked="true"] .mew-publishing-switch::after { transform: translateX(10px); background: var(--color-ink-on-accent); }
+/* Copy-link row shows the current address; the pencil swaps it for an inline name field. */
+.mew-publishing-address { display: flex; gap: 2px; }
+.mew-publishing-address > .mew-action-menu-item { width: auto; flex: none; }
+.mew-publishing-address > .mew-action-menu-item:first-child:not(:last-child) { flex: 1; min-width: 0; white-space: nowrap; }
+.mew-publishing-url {
+  max-width: 10em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono, monospace);
+}
+.mew-publishing-name {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 2px;
+  padding: 0 6px;
+  border: 1px solid var(--color-accent);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-ink-secondary);
+  font-family: var(--font-mono, monospace);
+}
+.mew-publishing-name input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 28px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+}
 @media (prefers-reduced-motion: reduce) {
   .mew-publishing-switch, .mew-publishing-switch::after { transition: none; }
 }

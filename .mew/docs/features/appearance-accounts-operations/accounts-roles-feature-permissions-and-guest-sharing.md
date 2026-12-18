@@ -8,7 +8,7 @@ updated: "2026-12-18"
 status_hash: "65b2a28fe6a84c2ae5140eff868f32aefcd8cd25f5aabc3ea17d470b8cd0ec3d"
 files: ["server/auth.ts", "server/authRoutes.ts", "server/public-shares.ts", "server/public-pages.ts", "server/public-page-ids.ts", "src/components/public-page.tsx", "src/components/public-share-controls.tsx", "server/reqAuth.ts", "server/usersCli.ts", "src/components/FirstOwnerSetup.tsx", "src/components/AccountSettingsModal.tsx", "src/components/LoginPage.tsx"]
 commits: []
-description: "Defines owner-only workspace access, owner profile and recovery, cross-device sessions, and private/view/edit publication at `/{projectId}/{path}`, including live document updates and read-only embedded databases."
+description: "Defines owner-only workspace access, owner profile and recovery, cross-device sessions, and private/view/edit publication at short `/{code}` or custom-name addresses, including live document updates and read-only embedded databases."
 상위파일:
   - "MOC.md"
   - "_appearance-accounts-operations.md"
@@ -22,15 +22,15 @@ Old manager and member records remain inactive. If multiple owners exist, the ho
 
 ### Public file and folder links
 
-The owner publishes a file or folder from the explorer context menu. **Publishing** expands in place into three icon-only choices: private (crossed-out eye), allow viewing (eye) and allow editing (pencil). The choices, an **Apply to all nested items** switch for folders and pages with subpages, and **Copy public link** sit together in one framed panel. Turning the switch on applies the current choice to the whole subtree immediately, and later choices also cover it: nested items lose their own settings and follow this one. Published items show an eye or pencil badge; nested items that follow a parent show no badge of their own.
+The owner publishes a file or folder from the explorer context menu. **Publishing** expands in place into three icon-only choices: private (crossed-out eye), allow viewing (eye) and allow editing (pencil). The choices, an **Apply to all nested items** switch for folders and pages with subpages, and **Copy public link** sit together in one framed panel. The copy row shows the current address; its pencil opens an inline name field (Enter saves, Escape cancels). Turning the switch on applies the current choice to the whole subtree immediately, and later choices also cover it: nested items lose their own settings and follow this one. Published items show an eye or pencil badge; nested items that follow a parent show no badge of their own.
 
-The address is `{mew address}/{project ID}/{project-relative path}`, for example `/saens/.mew/wiki/Tasks.md`. The project ID is the registered project name; a later project with the same name becomes `saens-1`, then `saens-2`. Mewlink uses `https://link.mew.run/{user}/{device}/{project ID}/{path}`. A private or missing path shows a 404 page.
+The address is `{mew address}/{code}`, for example `/aZ3kP9qx`. The code is 8 random characters without look-alike characters (`0`, `O`, `1`, `l`, `I`). The owner can replace it with a custom name of 2–64 lowercase letters, digits, Korean and single hyphens, such as `/작업-목록`. All-digit names, host route names and names already in use are rejected. Clearing the name returns to the code. Edit-allowed items warn that a custom name is guessable. Pages inside a published folder add their path: `/{name or code}/child.md`. Mewlink uses `https://link.mew.run/{user}/{device}/{name or code}`. Switching between view and edit keeps the address. Making an item private retires the code; publishing it again draws a new code and keeps the custom name. A private or missing address shows a 404 page.
 
 The page shows only the editor, without panels, dock, menus, line numbers or the mobile key bar. Like the workspace, it sizes itself to the measured visible viewport (`--app-height`), so mobile browser toolbars cannot clip its bottom. A published folder covers its subpages. A published Markdown document shows the images it references and read-only snapshots of databases it embeds in the same workspace. Edit access lets anyone with the address change existing text documents with conflict detection. The databases remain read-only. Inline AI, the full database view, uploads, new files and database row pages stay unavailable.
 
 Visible pages follow saved text changes in place. Older read-only capability links also follow their open file. Path-addressed pages refresh embedded databases when Mew publishes database events. Hidden tabs catch up when visible. A visitor's pending, failed or conflicting save suspends incoming replacements. Successful saves resume updates from the acknowledged version.
 
-Each request checks the publication, its original creator, and the current path and file permissions. Links belonging to an inactive creator stay unavailable. [Public capability contract](../../development/access-control.md#public-capability-links) · [Live updates](../../development/access-control.md#live-public-file-updates) · [ADR 0267](../../decisions/0267-path-addressed-public-pages.md).
+Each request checks the publication, its original creator, and the current path and file permissions. Links belonging to an inactive creator stay unavailable. [Public capability contract](../../development/access-control.md#public-capability-links) · [Live updates](../../development/access-control.md#live-public-file-updates) · [ADR 0267](../../decisions/0267-path-addressed-public-pages.md) · [ADR 0275](../../decisions/0275-short-public-page-addresses.md).
 
 ## Verification
 

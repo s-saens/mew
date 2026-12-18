@@ -11,19 +11,23 @@ import type { PublicShare, PublicShareFile, PublicShareInfo, PublicShareMode } f
 import type { TreeNode } from './tree.ts'
 import { textFileVersion } from './text-file.ts'
 import { broadcast } from './presence.ts'
-import { publicProjectId } from './public-page-ids.ts'
+import { newPublicCode, PUBLIC_CODE, publicNameProblem } from './public-addresses.ts'
 import { publicFileSnapshot } from './public-file-updates.ts'
-import { publicPageAddress } from '../shared/app-route.ts'
 
 const STORE = path.join(DATA_DIR, 'public-shares.json')
 const TOKEN = /^[A-Za-z0-9_-]{43}$/
 const MAX_TEXT_BYTES = 10 * 1024 * 1024
 const EXTRA_PRIVATE = new Set(['.git', '.ssh', '.gnupg', '.aws', '.kube', '.npmrc', '.netrc', '.pypirc', '.worktrees'])
 
-export interface StoredShare extends Omit<PublicShare, 'url' | 'mode'> {
+export interface StoredShare extends Omit<PublicShare, 'url' | 'mode' | 'code' | 'name'> {
   mode: 'view' | 'edit' // Legacy edit grants stay read-only but still require edit permission over their scope.
-  /** Current access level. Records without it predate public editing and allow viewing only. */
-  access?: PublicShareMode
+  /** Current access level. Records without it predate public editing and allow viewing only.
+   *  `off` keeps an unpublished record only to remember its custom address name. */
+  access?: PublicShareMode | 'off'
+  /** Short public address; records from before short addresses lack it until republished. */
+  code?: string
+  /** Owner-chosen public address name. */
+  name?: string
   project: string
   workspace: string
   root: string
@@ -59,7 +63,7 @@ export function relativePath(value: unknown): string {
 }
 function load(): Store {
   const data = readJsonFile<Store>(STORE) ?? { version: 1, shares: [] }
-  if (data.version !== 1 || !Array.isArray(data.shares) || data.shares.some(share => !share || !TOKEN.test(share.id) || !['f', 'd'].includes(share.type) || !['view', 'edit'].includes(share.mode) || !['workspace', 'root', 'target', 'creator', 'project', 'path'].every(key => typeof (share as unknown as Record<string, unknown>)[key] === 'string') || !Number.isFinite(share.creatorCreatedAt))) {
+  if (data.version !== 1 || !Array.isArray(data.shares) || data.shares.some(share => !share || !TOKEN.test(share.id) || share.code !== undefined && !PUBLIC_CODE.test(share.code) || share.name !== undefined && (typeof share.name !== 'string' || publicNameProblem(share.name) !== null) || !['f', 'd'].includes(share.type) || !['view', 'edit'].includes(share.mode) || !['workspace', 'root', 'target', 'creator', 'project', 'path'].every(key => typeof (share as unknown as Record<string, unknown>)[key] === 'string') || !Number.isFinite(share.creatorCreatedAt))) {
     throw new PublicShareError('Public link settings are unavailable.', 503)
   }
   return data
@@ -71,9 +75,9 @@ export function accessOf(share: StoredShare): PublicShareMode {
 export function toPosix(value: string): string { return value.split(path.sep).join('/') }
 function external(share: StoredShare): PublicShare {
   const { id, type, path: relative } = share
-  const project = publicProjectId(share.workspace)
-  const url = project ? publicPageAddress(project, toPosix(path.relative(share.workspace, share.target))) : `/share/${type}/${id}`
-  return { id, type, path: relative, mode: accessOf(share), url }
+  const key = share.name ?? share.code
+  const url = key ? '/' + encodeURIComponent(key) : `/share/${type}/${id}`
+  return { id, type, path: relative, mode: accessOf(share), url, code: share.code ?? null, name: share.name ?? null }
 }
 
 /** A published leaf page that later gained children lives at `name/_name.md`; keep its publication on the folder. */
@@ -84,7 +88,7 @@ function effective(share: StoredShare): StoredShare {
   return { ...share, type: 'd', target: folder, path: share.path.slice(0, -3) }
 }
 /** Live records with current page-folder paths. */
-export function liveShares(): StoredShare[] { return load().shares.map(effective) }
+export function liveShares(): StoredShare[] { return load().shares.filter(share => share.access !== 'off').map(effective) }
 
 /** Public links never follow a project-relative symlink, including intermediate directories. */
 export function safeTarget(root: string, relative: string): string {
@@ -151,27 +155,63 @@ export function setPublicShare(auth: RequestAuth, project: string, input: unknow
   data.shares = data.shares.filter(share => !matches(share))
   if (descendants === true) {
     const folder = safeTarget(root, relative)
-    data.shares = data.shares.filter(share => {
+    data.shares = data.shares.flatMap(share => {
       const nested = effective(share).target
-      return share.workspace !== workspace || nested === folder || !within(folder, nested)
+      if (share.workspace !== workspace || nested === folder || !within(folder, nested)) return [share]
+      return share.name ? [{ ...share, access: 'off' as const }] : []
     })
   }
-  if (mode === 'off') { save(data); broadcast({ type: 'tree' }); return null }
+  if (mode === 'off') {
+    // An unpublished item keeps only its custom name, so republishing reuses the chosen address.
+    if (existing?.name) data.shares.push({ ...existing, access: 'off' })
+    save(data); broadcast({ type: 'tree' }); return null
+  }
   if (!allowed(auth, project, relative, mode)) throw new PublicShareError('The entire shared scope must allow the selected permission.', 403)
   const target = safeTarget(root, relative), stat = fs.statSync(target)
   if (!stat.isFile() && !stat.isDirectory()) throw new PublicShareError('Only files and folders can be shared.')
   // Check the ordinary resolver too, so aliases cannot lift its server data boundary.
   resolveProjectPath(project, relative)
-  const share: StoredShare = { id: existing?.id ?? randomBytes(32).toString('base64url'), type: stat.isDirectory() ? 'd' : 'f', mode: 'view', access: mode, path: relative, project, workspace, root, target, creator: auth.email!, creatorCreatedAt: user.createdAt }
+  // Republishing after `off` issues fresh addresses so earlier copies of the random link stop working.
+  const kept = existing && existing.access !== 'off' ? existing : undefined
+  const share: StoredShare = {
+    id: kept?.id ?? randomBytes(32).toString('base64url'), code: kept?.code ?? newPublicCode(takenAddresses(data.shares)),
+    ...(existing?.name ? { name: existing.name } : {}),
+    type: stat.isDirectory() ? 'd' : 'f', mode: 'view', access: mode, path: relative, project, workspace, root, target, creator: auth.email!, creatorCreatedAt: user.createdAt,
+  }
   data.shares.push(share)
   save(data)
   broadcast({ type: 'tree' })
   return external(share)
 }
 
+function takenAddresses(shares: readonly StoredShare[]): Set<string> {
+  return new Set(shares.flatMap(share => [share.code, share.name].filter((value): value is string => !!value)))
+}
+
+/** Set or clear the custom public address name of a published item. */
+export function setPublicShareName(auth: RequestAuth, project: string, input: unknown, name: unknown): PublicShare {
+  const user = requireOwner(auth)
+  if (name !== null && typeof name !== 'string') throw new PublicShareError('Invalid address name.')
+  const relative = relativePath(input), { workspace, root } = currentRoot(project)
+  if (!fileAccess(auth, project, relative).edit) throw new PublicShareError('Access denied.', 403)
+  const data = load()
+  const share = data.shares.find(item => item.workspace === workspace && item.root === root && effective(item).path === relative && item.access !== 'off' && item.creator === auth.email && item.creatorCreatedAt === user.createdAt)
+  if (!share) throw new PublicShareError('Publish this item first.', 409, 'not-published')
+  const next = typeof name === 'string' ? name.trim().normalize('NFC') : ''
+  if (next) {
+    const problem = publicNameProblem(next)
+    if (problem) throw new PublicShareError(problem === 'reserved' ? 'This address is reserved.' : 'Use 2-64 lowercase letters, digits, Korean or single hyphens.', 400, `name-${problem}`)
+    if (next !== share.name && takenAddresses(data.shares).has(next)) throw new PublicShareError('This address is already in use.', 409, 'name-taken')
+    share.name = next
+  } else delete share.name
+  share.code ??= newPublicCode(takenAddresses(data.shares))
+  save(data)
+  return external(share)
+}
+
 function scope<T>(type: unknown, id: unknown, action: (share: StoredShare, auth: RequestAuth) => T): T {
   if (typeof id !== 'string' || !TOKEN.test(id) || !['f', 'd'].includes(type as string)) missing()
-  const share = load().shares.find(item => item.id === id && item.type === type)
+  const share = load().shares.find(item => item.id === id && item.type === type && item.access !== 'off')
   if (!share) missing()
   return withShare(share, action)
 }

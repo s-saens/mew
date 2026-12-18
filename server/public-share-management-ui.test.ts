@@ -30,7 +30,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     page.setDefaultTimeout(4000)
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
-    const shares = new Map<string, { id: string; type: 'f' | 'd'; path: string; mode: string; url: string }>()
+    const shares = new Map<string, { id: string; type: 'f' | 'd'; path: string; mode: string; url: string; code: string; name: string | null }>()
     const writes: string[] = []
     const cascades: boolean[] = []
     let failWrite = false
@@ -38,6 +38,14 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await page.route('http://mew-share.test/**', async route => {
       const url = new URL(route.request().url())
       if (url.pathname === '/api/public-shares/list') { await route.fulfill({ json: { shares: [...shares.values()] } }); return }
+      if (url.pathname === '/api/public-shares/name') {
+        const payload = route.request().postDataJSON()
+        const share = shares.get(payload.path)!
+        if (payload.name === 'taken') { await route.fulfill({ status: 409, json: { error: 'In use', code: 'name-taken' } }); return }
+        share.name = payload.name
+        share.url = '/' + encodeURIComponent(payload.name ?? share.code)
+        await route.fulfill({ json: { share } }); return
+      }
       if (url.pathname === '/api/public-shares') {
         if (route.request().method() !== 'PUT') {
           await route.fulfill({ json: { share: shares.get(url.searchParams.get('path')!) ?? null } }); return
@@ -50,8 +58,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         if (payload.mode === 'off') shares.delete(payload.path)
         else {
           const type = payload.path === 'notes' ? 'd' as const : 'f' as const
-          const id = shares.get(payload.path)?.id ?? (payload.path === 'notes' ? 'd' : 'f').repeat(43)
-          shares.set(payload.path, { id, type, path: payload.path, mode: payload.mode, url: '/saens/' + payload.path })
+          const kept = shares.get(payload.path)
+          const id = kept?.id ?? (payload.path === 'notes' ? 'd' : 'f').repeat(43)
+          const code = kept?.code ?? (payload.path === 'notes' ? 'notesK3y' : 'aZ3kP9qx')
+          shares.set(payload.path, { id, type, path: payload.path, mode: payload.mode, url: kept?.url ?? '/' + code, code, name: kept?.name ?? null })
         }
         await route.fulfill({ json: { share: shares.get(payload.path) ?? null } }); return
       }
@@ -81,7 +91,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.equal(await choice('Private').getAttribute('aria-checked'), 'true')
     for (const name of ['Private', 'Allow viewing', 'Allow editing']) assert.equal((await choice(name).textContent())?.trim(), '', `${name} shows only an icon`)
     assert.equal(await page.getByRole('menuitemcheckbox', { name: 'Apply to all nested items' }).count(), 0, 'files have no nested items')
-    assert.equal(await page.getByRole('menuitem', { name: 'Copy public link', exact: true }).count(), 0, 'private items have no link')
+    assert.equal(await page.getByRole('menuitem', { name: /^Copy public link/ }).count(), 0, 'private items have no link')
     let release: () => void = () => {}
     holdWrite = new Promise<void>(resolve => { release = resolve })
     await choice('Allow viewing').click()
@@ -92,9 +102,23 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.equal(await choice('Allow viewing').getAttribute('aria-checked'), 'true')
     await choice('Allow editing').click()
     await row('README.md').locator('[data-public-share="edit"]').waitFor()
-    await page.getByRole('menuitem', { name: 'Copy public link', exact: true }).click()
+    const copyLink = page.getByRole('menuitem', { name: /^Copy public link/ })
+    assert.equal((await copyLink.textContent())?.trim(), 'Copy public link/aZ3kP9qx', 'the copy row shows the address')
+    await page.getByRole('menuitem', { name: 'Edit address', exact: true }).click()
+    const field = page.getByRole('textbox', { name: 'Address name' })
+    await field.fill('Taken')
+    assert.equal(await field.inputValue(), 'taken', 'names are lowercase')
+    await page.getByText('Anyone who guesses this address can edit the page.').waitFor()
+    await page.screenshot({ path: '/tmp/mew-public-share-naming.png' })
+    await field.press('Enter')
+    await page.getByRole('alert').filter({ hasText: 'This address is already in use.' }).waitFor()
+    await field.fill('readme')
+    await field.press('Enter')
+    await copyLink.filter({ hasText: '/readme' }).waitFor()
+    await page.screenshot({ path: '/tmp/mew-public-share-address.png' })
+    await copyLink.click()
     await page.waitForFunction('window.copied')
-    assert.equal(await page.evaluate('window.copied'), 'http://mew-share.test/saens/README.md')
+    assert.equal(await page.evaluate('window.copied'), 'http://mew-share.test/readme')
     assert.equal(await page.evaluate('window.notices.at(-1)'), 'Link copied')
     await page.screenshot({ path: '/tmp/mew-public-share-desktop.png' })
 
@@ -133,7 +157,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await choice('Allow editing').click()
     await page.locator('button[data-path="notes"]').locator('..').locator('[data-public-share="edit"]').waitFor()
     assert.deepEqual([writes.at(-1), cascades.at(-1)], ['edit', true], 'later choices also cover the subtree')
-    await page.getByRole('menuitem', { name: 'Copy public link', exact: true }).waitFor()
+    await page.getByRole('menuitem', { name: /^Copy public link/ }).waitFor()
     const menu = await page.getByRole('menu').boundingBox()
     assert.ok(menu && menu.x >= 0 && menu.x + menu.width <= 390)
     await page.screenshot({ path: '/tmp/mew-public-share-mobile.png' })

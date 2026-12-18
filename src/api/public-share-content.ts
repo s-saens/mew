@@ -45,25 +45,29 @@ export function waitForPublicFile<T extends PublicShareFile>(url: string, file: 
   return request(`${url}&${query}`, { signal })
 }
 
-// Path-addressed public pages use project-relative paths under one project ID.
-export function publicPageApiPath(project: string, action: '' | 'tree' | 'file' | 'raw', path: string, from?: string): string {
-  const query = new URLSearchParams({ path, ...(from === undefined ? {} : { from }) })
-  return `/api/public-shares/pages/${encodeURIComponent(project)}${action ? '/' + action : ''}?${query}`
+// Addressed public pages: `pageKey` is the publication's name or code; paths are inside it.
+export function publicPageApiPath(pageKey: string, action: '' | 'tree' | 'file' | 'raw', path: string): string {
+  const query = new URLSearchParams({ path })
+  return `/api/public-shares/pages/${encodeURIComponent(pageKey)}${action ? '/' + action : ''}?${query}`
 }
-export function fetchPublicPage(project: string, path: string, signal?: AbortSignal): Promise<PublicPageInfo> {
-  return request(publicPageApiPath(project, '', path), { signal })
+export function fetchPublicPage(pageKey: string, path: string, signal?: AbortSignal): Promise<PublicPageInfo> {
+  return request(publicPageApiPath(pageKey, '', path), { signal })
 }
-export function fetchPublicPageTree(project: string, path: string, signal?: AbortSignal): Promise<{ tree: TreeNode[] }> {
-  return request(publicPageApiPath(project, 'tree', path), { signal })
+export function fetchPublicPageTree(pageKey: string, path: string, signal?: AbortSignal): Promise<{ tree: TreeNode[] }> {
+  return request(publicPageApiPath(pageKey, 'tree', path), { signal })
 }
-export function fetchPublicPageFile(project: string, path: string, signal?: AbortSignal): Promise<PublicPageFile> {
-  return request(publicPageApiPath(project, 'file', path), { signal })
+export function fetchPublicPageFile(pageKey: string, path: string, signal?: AbortSignal): Promise<PublicPageFile> {
+  return request(publicPageApiPath(pageKey, 'file', path), { signal })
 }
-export function savePublicPageFile(project: string, path: string, content: string, baseVersion: string, signal?: AbortSignal): Promise<{ version: FileVersion }> {
-  return request(`/api/public-shares/pages/${encodeURIComponent(project)}/file`, {
+export function savePublicPageFile(pageKey: string, path: string, content: string, baseVersion: string, signal?: AbortSignal): Promise<{ version: FileVersion }> {
+  return request(`/api/public-shares/pages/${encodeURIComponent(pageKey)}/file`, {
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path, content, baseVersion }), signal,
   })
 }
-export function fetchPublicPageDatabase(project: string, from: string, id: string): Promise<DbView> {
-  return request(`/api/public-shares/pages/${encodeURIComponent(project)}/db/${encodeURIComponent(id)}?${new URLSearchParams({ from })}`)
+export function fetchPublicPageDatabase(pageKey: string, from: string, id: string): Promise<DbView> {
+  return request(`/api/public-shares/pages/${encodeURIComponent(pageKey)}/db/${encodeURIComponent(id)}?${new URLSearchParams({ from })}`)
+}
+/** Media a published document references outside the publication, authorized through that document. */
+export function publicPageMediaPath(pageKey: string, from: string, src: string): string {
+  return `/api/public-shares/pages/${encodeURIComponent(pageKey)}/raw?${new URLSearchParams({ from, src })}`
 }
