@@ -9,6 +9,7 @@ export type DbEvent =
   | { type: 'row.insert'; row: RowData }
   | { type: 'row.update'; rowId: string; columnId: string; value: unknown }
   | { type: 'row.delete'; rowId: string }
+  | { type: 'row.order'; rowIds: string[] } // 행 순서 변경 → 전체 순서
   | { type: 'schema'; columns: ColumnDef[] } // 컬럼 추가/이름변경/삭제 → 클라이언트가 컬럼 세트를 교체
   | { type: 'title'; title: string } // 데이터베이스 제목 변경
 

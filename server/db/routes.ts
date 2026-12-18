@@ -205,6 +205,22 @@ export function createDbRouter(): express.Router {
     }
   })
 
+  // 행 순서 변경 — beforeRowId 앞으로(null이면 맨 끝)
+  r.post('/:id/rows/:rowId/move', async (req, res) => {
+    if (!requireUuid(res, req.params.id)) return
+    const { beforeRowId } = req.body as { beforeRowId?: unknown }
+    try {
+      if (beforeRowId !== null && typeof beforeRowId !== 'string') {
+        res.status(400).json({ error: 'beforeRowId가 필요합니다' })
+        return
+      }
+      const rowIds = await svc.moveRow(projectOf(req), req.params.id, req.params.rowId, beforeRowId, accessOf(req, true))
+      res.json({ rowIds })
+    } catch (err) {
+      handleDbError(res, err)
+    }
+  })
+
   // 행 삭제
   r.delete('/:id/rows/:rowId', async (req, res) => {
     if (!requireUuid(res, req.params.id)) return

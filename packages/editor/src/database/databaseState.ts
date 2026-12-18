@@ -1,6 +1,7 @@
 // /db 뷰의 실시간 상태 리듀서 — 순수 함수라 node:test로 검증한다(React/DOM 없음).
 // 서버 hub의 DbEvent를 로컬 DbView에 접었다 폈다 하며, 렌더는 DatabaseView가 담당한다.
 import type { DbEvent, DbView } from '../types'
+import { orderRows } from '../../../../shared/database-row-order.ts'
 
 /** 한 셀 값을 불변으로 갱신 — 해당 행이 없으면 원본 그대로 반환 */
 export function setCell(view: DbView, rowId: string, columnId: string, value: unknown): DbView {
@@ -25,6 +26,8 @@ export function applyDbEvent(view: DbView, event: DbEvent): DbView {
       return setCell(view, event.rowId, event.columnId, event.value)
     case 'row.delete':
       return { ...view, rows: view.rows.filter((r) => r.id !== event.rowId) }
+    case 'row.order':
+      return { ...view, rows: orderRows(view.rows, event.rowIds) }
     case 'schema':
       return { ...view, columns: event.columns }
     case 'title':

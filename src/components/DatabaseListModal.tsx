@@ -219,7 +219,7 @@ export function DatabaseListModal({ onClose, onOpenPage, api: apiProp, project: 
         </div>}
 
         {/* 오른쪽: 선택한 DB */}
-        <div className="min-w-0 flex-1 overflow-auto p-3">
+        <div className="min-w-0 flex-1 overflow-auto p-3 pl-8">
           {selected ? (
             <>
               {selectedIsTrashed && selectedItem?.trashedAt && (

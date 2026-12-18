@@ -14,6 +14,7 @@ import { quoteVerifiedIdent, projectSchema, newTableName, newColumnName } from '
 import * as catalog from './catalog.ts'
 import type { DatabaseRow, ColumnRow } from './catalog.ts'
 import { publishDbEvent, type DbEvent } from './hub.ts'
+import { moveRowId } from '../../shared/database-row-order.ts'
 import {
   clearSyncedFileCache,
   createRowPageSession,
@@ -581,6 +582,36 @@ export async function deleteRow(project: string, id: string, rowId: string, opti
     if (!rowCount) throw new DbObjectNotFoundError('행을 찾을 수 없습니다')
   }, rowId, allowUnboundLegacy)
   publishDbEvent(project, id, { type: 'row.delete', rowId })
+}
+
+/** Move one row before another (null = to the end) and renumber every row's pos. */
+export async function moveRow(
+  project: string,
+  id: string,
+  rowId: string,
+  beforeRowId: string | null,
+  options: DatabaseAccessOptions = {},
+): Promise<string[]> {
+  assertRowId(rowId)
+  if (beforeRowId !== null) assertRowId(beforeRowId)
+  const allowUnboundLegacy = options.allowUnboundLegacy ?? true
+  await ensureCatalog()
+  const meta = await catalog.getDatabaseMeta(exec, project, id, allowUnboundLegacy)
+  if (!meta) throw new DbObjectNotFoundError('데이터베이스를 찾을 수 없습니다')
+  if (meta.db.kind !== 'managed') throw new DbReadOnlyError('참조(external) 데이터베이스는 편집할 수 없습니다')
+  // ponytail: renumbers every row in one transaction (O(n) updates); switch to sparse positions if row counts grow large.
+  const rowIds = await withTransaction(async (tx) => {
+    const ids = (await tx<{ id: string }>(`SELECT id FROM mew_rows WHERE database_id = ? ORDER BY pos, id`, [meta.db.id])).rows.map((row) => String(row.id))
+    if (!ids.includes(rowId) || (beforeRowId !== null && !ids.includes(beforeRowId))) throw new DbObjectNotFoundError('행을 찾을 수 없습니다')
+    const next = moveRowId(ids, rowId, beforeRowId)
+    for (const [pos, nextId] of next.entries()) {
+      await tx(`UPDATE mew_rows SET pos = ? WHERE database_id = ? AND id = ?`, [pos, meta.db.id, nextId])
+    }
+    return next
+  })
+  invalidateDatabaseViewCache(id)
+  publishDbEvent(project, id, { type: 'row.order', rowIds })
+  return rowIds
 }
 
 export async function addColumn(

@@ -1,6 +1,7 @@
 import type { AgentRuntimeStatus, RuntimeRemovalPreview } from '../../shared/agent-runtime-status'
 export type { AgentRuntimeStatus } from '../../shared/agent-runtime-status'
 import { pageParentCandidates, type DocumentPageMutation } from '../../shared/document-pages'
+import { orderRows } from '../../shared/database-row-order.ts'
 import type { AgentReplyReference } from '../../shared/agent-reply'
 import type { AgentTaskBindings } from '../../shared/agent-task-bindings'
 import type { AgentChoice } from '../../shared/agent-choice'
@@ -1924,6 +1925,8 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
         }
       case 'row.delete':
         return { ...view, rows: view.rows.filter(r => r.id !== event.rowId) }
+      case 'row.order':
+        return { ...view, rows: orderRows(view.rows, event.rowIds) }
       case 'schema': {
         const valid = new Set(event.columns.map(c => c.id))
         return {
@@ -2057,6 +2060,19 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
       })
   }
 
+  function dbMoveRow(id: string, rowId: string, beforeRowId: string | null, project: string = currentProject): Promise<string[]> {
+    return mewFetch(`${DB_BASE}/${encodeURIComponent(id)}/rows/${encodeURIComponent(rowId)}/move`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ beforeRowId, project }),
+    })
+      .then(dbJson<{ rowIds: string[] }>)
+      .then(({ rowIds }) => {
+        patchCachedDbViews(project, id, v => applyDbEventToCachedView(v, { type: 'row.order', rowIds }))
+        return rowIds
+      })
+  }
+
   function dbAddColumn(id: string, name: string, type: DbColumnType, project: string = currentProject): Promise<DbColumn> {
     return mewFetch(`${DB_BASE}/${encodeURIComponent(id)}/columns`, {
       method: 'POST',
@@ -2129,6 +2145,7 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
       updateCell: (id, rowId, columnId, value) => dbUpdateCell(id, rowId, columnId, value, project),
       previewPageTitle: (path, title) => previewDatabasePageTitle(project ?? currentProject, path, title),
       deleteRow: (id, rowId) => dbDeleteRow(id, rowId, project),
+      moveRow: (id, rowId, beforeRowId) => dbMoveRow(id, rowId, beforeRowId, project),
       addColumn: (id, name, type) => dbAddColumn(id, name, type, project),
       renameColumn: (id, columnId, name) => dbRenameColumn(id, columnId, name, project),
       changeColumnType: (id, columnId, type) => dbUpdateColumn(id, columnId, { type }, project),

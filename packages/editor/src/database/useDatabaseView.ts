@@ -5,6 +5,7 @@ import { uiText } from '@mew/ui/i18n-core'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { DbColumn, DbColumnType, DbRow, DbView, EditorDbApi } from '../types'
 import { applyDbEvent, setCell } from './databaseState'
+import { moveRowId } from '../../../../shared/database-row-order.ts'
 
 // 컬럼 타입 라벨/글리프 — 헤더·열 추가 메뉴에서 공유한다
 export const TYPE_LABELS: Record<DbColumnType, string> = {
@@ -38,6 +39,8 @@ export interface DatabaseController {
   addRow: () => void
   createRow?: (cells?: Record<string, unknown>) => Promise<DbRow | undefined>
   deleteRow: (rowId: string) => void
+  /** Present only when the host can persist row order. */
+  moveRow?: (rowId: string, beforeRowId: string | null) => void
   commitCell: (rowId: string, columnId: string, value: unknown) => void
   localCell: (rowId: string, columnId: string, value: unknown) => void
   /** Live page-title preview without re-rendering the entire table on every keystroke. */
@@ -250,6 +253,20 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
     [api, dbId],
   )
 
+  const moveRow = useCallback(async (rowId: string, beforeRowId: string | null) => {
+    if (!api?.moveRow || !dbId) return
+    const rowIds = viewRef.current?.rows.map(row => row.id) ?? []
+    setView(prev => prev ? applyDbEvent(prev, { type: 'row.order', rowIds: moveRowId(rowIds, rowId, beforeRowId) }) : prev)
+    try {
+      const saved = await api.moveRow(dbId, rowId, beforeRowId)
+      setView(prev => prev ? applyDbEvent(prev, { type: 'row.order', rowIds: saved }) : prev)
+      setError(null)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : uiText('행 순서 변경 실패'))
+      setView(prev => prev ? applyDbEvent(prev, { type: 'row.order', rowIds }) : prev)
+    }
+  }, [api, dbId])
+
   const addColumn = useCallback(
     async (type: DbColumnType, requestedName?: string) => {
       if (!api || !dbId) return
@@ -355,6 +372,7 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
     addRow,
     createRow,
     deleteRow,
+    moveRow: api?.moveRow ? moveRow : undefined,
     commitCell,
     localCell,
     previewCellTitle,

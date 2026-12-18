@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
 import { build } from 'rolldown'
 import { compile } from '@tailwindcss/node'
@@ -229,6 +230,73 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       await assertScroll()
       await sortClick('Name 오름차순 정렬')
       assert.equal(await sortedTable.locator('th').first().getAttribute('aria-sort'), 'ascending', 'read-only tables also allow local sorting')
+      await page.close()
+    }
+  } finally { await browser.close() }
+})
+
+test('database rows reorder from a handle left of the hovered row with mouse, touch and keyboard', { timeout: 30_000 }, async () => {
+  const source = `import React from ${JSON.stringify(import.meta.resolve('react'))};
+import {createRoot} from ${JSON.stringify(import.meta.resolve('react-dom/client'))};
+import {DatabaseTable} from ${JSON.stringify(path.join(root, 'packages/editor/src/database/DatabaseTable.tsx'))};
+import {moveRowId, orderRows} from ${JSON.stringify(path.join(root, 'shared/database-row-order.ts'))};
+window.moves=[];
+function Fixture(){const [rows,setRows]=React.useState(['Alpha','Beta','Gamma'].map((name,pos)=>({id:name.toLowerCase(),pos,cells:{name}})));
+const ctrl={view:{id:'db',title:'Tasks',kind:'managed',columns:[{id:'name',name:'Name',type:'text'}],rows},editable:true,loading:false,error:null,addRow(){},setTitleDraft(){},renameTitle(){},localCell(){},commitCell(){},
+moveRow(rowId,before){window.moves.push([rowId,before]);setRows(prev=>orderRows(prev,moveRowId(prev.map(row=>row.id),rowId,before)))}};
+return <div style={{padding:'24px 48px'}}><DatabaseTable ctrl={ctrl}/></div>}
+createRoot(document.getElementById('root')).render(<Fixture/>);`
+  const { code, css } = await databaseFixture(source)
+  const browser = await connectTestBrowser()
+  try {
+    for (const width of [1100, 390]) {
+      const touch = width < 500
+      const page = await browser.newPage({ viewport: { width, height: 700 }, isMobile: touch, hasTouch: touch })
+      page.setDefaultTimeout(4000)
+      await page.route('http://mew-db.test/**', route => route.fulfill(route.request().url().endsWith('/app.js')
+        ? { contentType: 'text/javascript', body: code }
+        : { contentType: 'text/html', body: `<!doctype html><html class="dark" lang="ko"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><div id="root"></div><script type="module" src="/app.js"></script></html>` }))
+      await page.goto('http://mew-db.test/')
+      const names = () => page.locator('tbody tr td:first-child input').evaluateAll(inputs => inputs.map(input => (input as unknown as { value: string }).value))
+      const row = (name: string) => page.locator(`tr[data-db-row-id="${name.toLowerCase()}"]`)
+      const handle = page.locator('[data-db-row-handle]')
+      assert.equal(await handle.count(), 0, 'no handle before a row is hovered')
+      if (touch) await row('Gamma').locator('td').tap()
+      else await row('Gamma').hover()
+      await handle.waitFor()
+      const box = async (locator: ReturnType<typeof page.locator>) => (await locator.boundingBox())!
+      const [h, r, grid] = [await box(handle), await box(row('Gamma')), await box(page.locator('[data-db-grid]'))]
+      assert.ok(h.x + h.width <= grid.x + 1, 'the handle sits outside the table on its left')
+      assert.ok(Math.abs(h.y + h.height / 2 - (r.y + r.height / 2)) <= 1, 'the handle centers on the hovered row')
+      assert.equal(await handle.getAttribute('aria-label'), 'Gamma 행 · 드래그해서 순서 변경')
+      await page.screenshot({ path: path.join(os.tmpdir(), `mew-db-row-handle-${width}.png`) })
+      const target = await box(row('Alpha'))
+      const start = { x: h.x + h.width / 2, y: h.y + h.height / 2 }
+      if (touch) {
+        const cdp = await page.context().newCDPSession(page)
+        const touchAt = (type: 'touchStart' | 'touchMove' | 'touchEnd', y: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: start.x, y }] })
+        await touchAt('touchStart', start.y)
+        for (let y = start.y; y >= target.y + 2; y -= 6) await touchAt('touchMove', y)
+        await touchAt('touchMove', target.y + 2)
+        await touchAt('touchEnd', target.y + 2)
+      } else {
+        await page.mouse.move(start.x, start.y)
+        await page.mouse.down()
+        for (let y = start.y; y >= target.y + 2; y -= 6) await page.mouse.move(start.x, y)
+        await page.mouse.move(start.x, target.y + 2)
+        await page.mouse.up()
+      }
+      await page.waitForFunction('window.moves.length === 1')
+      assert.deepEqual(await page.evaluate('window.moves'), [['gamma', 'alpha']])
+      assert.deepEqual(await names(), ['Gamma', 'Alpha', 'Beta'])
+      await row('Beta').locator('td').focus()
+      await handle.focus()
+      await page.keyboard.press('ArrowUp')
+      assert.deepEqual(await names(), ['Gamma', 'Beta', 'Alpha'], 'the handle moves its row with arrow keys')
+      const sort = page.getByRole('button', { name: 'Name 오름차순 정렬', exact: true })
+      if (touch) await sort.tap(); else await sort.click()
+      if (touch) await row('Beta').locator('td').tap(); else await row('Beta').hover()
+      assert.equal(await handle.count(), 0, 'sorted tables hide the handle because stored order is not shown')
       await page.close()
     }
   } finally { await browser.close() }

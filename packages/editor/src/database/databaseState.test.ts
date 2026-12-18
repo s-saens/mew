@@ -41,3 +41,8 @@ test('row.update / row.delete / schema', () => {
   assert.equal(schema.columns.length, 2)
   assert.equal(applyDbEvent(v, { type: 'title', title: '새 제목' }).title, '새 제목')
 })
+
+test('row.order follows the broadcast order and renumbers pos', () => {
+  const view = { id: 'db', title: 'T', kind: 'managed', columns: [], rows: [{ id: 'a', pos: 0, cells: {} }, { id: 'b', pos: 1, cells: {} }] } as unknown as DbView
+  assert.deepEqual(applyDbEvent(view, { type: 'row.order', rowIds: ['b', 'a'] }).rows.map(row => [row.id, row.pos]), [['b', 0], ['a', 1]])
+})

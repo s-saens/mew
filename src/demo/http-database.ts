@@ -1,5 +1,6 @@
 import type { DbColumn, DbColumnType, DbEvent, DbView } from '../../packages/editor/src/types.ts'
 import { DATABASE_INITIAL_ROWS, DATABASE_TEXT_COLUMN_NAME } from '../../shared/database-defaults.ts'
+import { moveRowId, orderRows } from '../../shared/database-row-order.ts'
 import { prepareDatabaseTable, type DatabaseTableData } from '../../shared/database-table.ts'
 import { demoJson, requireMethod, stringArray, stringField, type DemoHttpHandler } from './http.ts'
 import { DemoError, type DemoWorkspaceStore } from './workspace-store.ts'
@@ -74,9 +75,15 @@ export const handleDemoDatabase: DemoHttpHandler = async ({ store, request, url,
       }
       view.rows.push(row); save(view, { type: 'row.insert', row }); return demoJson(row)
     }
-    requireMethod(request, 'PATCH', 'DELETE')
     const row = view.rows.find(item => item.id === segments[2])
     if (!row) throw new DemoError('행을 찾을 수 없습니다.', 404)
+    if (segments[3] === 'move') {
+      requireMethod(request, 'POST')
+      const beforeRowId = typeof body.beforeRowId === 'string' ? body.beforeRowId : null
+      const rowIds = moveRowId(view.rows.map(item => item.id), row.id, beforeRowId)
+      view.rows = orderRows(view.rows, rowIds); save(view, { type: 'row.order', rowIds }); return demoJson({ rowIds })
+    }
+    requireMethod(request, 'PATCH', 'DELETE')
     if (method === 'DELETE') { view.rows = view.rows.filter(item => item.id !== row.id); save(view, { type: 'row.delete', rowId: row.id }); return demoJson({ ok: true }) }
     const columnId = stringField(body, 'columnId'), column = view.columns.find(item => item.id === columnId)
     if (!column) throw new DemoError('열을 찾을 수 없습니다.', 404)

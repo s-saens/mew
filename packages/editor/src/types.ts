@@ -87,6 +87,7 @@ export type DbEvent =
   | { type: 'row.insert'; row: DbRow }
   | { type: 'row.update'; rowId: string; columnId: string; value: unknown }
   | { type: 'row.delete'; rowId: string }
+  | { type: 'row.order'; rowIds: string[] }
   | { type: 'schema'; columns: DbColumn[] }
   | { type: 'title'; title: string }
 
@@ -106,6 +107,8 @@ export interface EditorDbApi {
   /** Preview a linked page title without changing its path; settle only this draft after saving. */
   previewPageTitle?: (path: string, title: string) => (confirmedTitle?: string) => void
   deleteRow: (id: string, rowId: string) => Promise<void>
+  /** Move a row before another (null = to the end); hosts without it hide row handles. */
+  moveRow?: (id: string, rowId: string, beforeRowId: string | null) => Promise<string[]>
   addColumn: (id: string, name: string, type: DbColumnType) => Promise<DbColumn>
   renameColumn: (id: string, columnId: string, name: string) => Promise<DbColumn>
   changeColumnType: (id: string, columnId: string, type: DbColumnType) => Promise<DbColumn>

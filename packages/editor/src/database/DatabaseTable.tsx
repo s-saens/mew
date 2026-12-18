@@ -1,10 +1,10 @@
-import { ActionMenu, ActionMenuItem, ActionMenuSeparator, canAutoFocusInput } from '@mew/ui'
+import { ActionMenu, ActionMenuItem, ActionMenuSeparator, canAutoFocusInput, MenuReorderHandle, useDragReorder } from '@mew/ui'
 import { Table2Columns, TableRows } from 'iconoir-react'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 // /db 표의 프레젠테이션 — 서버 연동은 useDatabaseView(controller)가 넘겨주고, 여기선 렌더만 한다.
 // TipTap을 모르므로 노드뷰(DatabaseView)와 독립 팝업(DatabasePanel)이 그대로 재사용한다.
-import { memo, useCallback, useMemo, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import type { EditorOpenLink, DbColumn, DbColumnType, DbRow } from '../types'
 import { FrontmatterSelect } from '../editor/FrontmatterSelect'
 import { Check } from '../editor/FrontmatterFieldMenu'
@@ -62,7 +62,9 @@ const DatabaseTableRow = memo(function DatabaseTableRow({
   onCommitCell,
   onUpdateColumnOptions,
   onEditColumnOption,
+  rowRef,
 }: {
+  rowRef?: (element: HTMLElement | null) => void
   row: DbRow
   columns: DbColumn[]
   editable: boolean
@@ -75,7 +77,7 @@ const DatabaseTableRow = memo(function DatabaseTableRow({
   onEditColumnOption: (columnId: string, option: string, edit: { name?: string; hue?: number; remove?: boolean }) => Promise<boolean>
 }) {
   return (
-    <tr data-db-row-id={row.id} className="border-b border-edge-strong last:border-b-0 hover:bg-surface">
+    <tr ref={rowRef} data-db-row-id={row.id} className="border-b border-edge-strong last:border-b-0 hover:bg-surface">
       {columns.map((col) => (
         <td key={col.id} data-db-cell data-db-column-id={col.id} tabIndex={-1} className="border-r border-edge-strong p-0.5 align-middle last:border-r-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
           <DatabaseCell
@@ -113,6 +115,7 @@ export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false
   const primaryColumn = view?.kind === 'managed' ? view.columns[0]?.id : undefined
   const menuCell = surfaceMenu?.cell
   const cellEditable = editable && !ctrl.changingColumn
+  const { surface: reorderSurface, rows: tableRows, rowRef: reorderRowRef, track: trackReorder, leave: leaveReorder, handle: reorderHandle } = useRowReorder(rows, primaryColumn, cellEditable && !activeSort && !content ? ctrl.moveRow : undefined)
   const showCellActions = cellEditable && menuCell && rows.some(row => row.id === menuCell.rowId)
     && view?.columns.some(column => column.id === menuCell.columnId)
   const handleSortColumn = useCallback((columnId: string) => {
@@ -192,7 +195,8 @@ export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false
       ) : !view ? (
         <div className="px-2 py-4 text-center text-xs text-ink-muted">{uiText("데이터베이스를 찾을 수 없습니다")}</div>
       ) : content ? content : (
-        <div className="grid w-fit max-w-full grid-cols-[minmax(0,1fr)_auto]">
+        <div ref={reorderSurface} onPointerLeave={leaveReorder} className="relative grid w-fit max-w-full grid-cols-[minmax(0,1fr)_auto]">
+        {reorderHandle}
         <div data-db-grid className="col-start-1 row-start-1 min-w-0 overflow-x-auto rounded-md border border-edge-strong bg-surface-deep">
           <table className="mew-database-table w-max max-w-none border-collapse whitespace-nowrap text-sm leading-[18px]">
             <thead className="bg-surface-raised/20">
@@ -211,10 +215,11 @@ export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false
                 ))}
               </tr>
             </thead>
-            <tbody>
-              {rows.map((row) => (
+            <tbody onPointerOver={trackReorder} onFocus={trackReorder}>
+              {tableRows.map((row, index) => (
                 <DatabaseTableRow
                   key={row.id}
+                  rowRef={reorderRowRef(index)}
                   row={row}
                   columns={view.columns}
                   editable={cellEditable}
@@ -542,3 +547,63 @@ const PlusIcon = memo(function PlusIcon() {
     </svg>
   )
 })
+
+type RowHandle = { id: string; top: number; height: number }
+
+/** One handle floats left of the hovered or focused row, outside the table's horizontal scroller. */
+function useRowReorder(rows: DbRow[], primaryColumn: string | undefined, moveRow: ((rowId: string, beforeRowId: string | null) => void) | undefined) {
+  const surface = useRef<HTMLDivElement>(null)
+  const [handle, setHandle] = useState<RowHandle | null>(null)
+  const [dragOrder, setDragOrder] = useState<string[] | null>(null)
+  const order = useRef<string[]>([])
+  // offsetTop ignores the reorder animation's transforms, so the handle lands on the row's final slot.
+  const place = (row: Element | null | undefined) => {
+    const tr = row as HTMLTableRowElement | null | undefined, table = tr?.closest('table')
+    const box = surface.current?.getBoundingClientRect(), id = tr?.dataset.dbRowId
+    const next = box && table && id ? { id, top: table.getBoundingClientRect().top - box.top + tr.offsetTop, height: tr.offsetHeight } : null
+    setHandle(prev => prev?.id === next?.id && prev?.top === next?.top && prev?.height === next?.height ? prev : next)
+  }
+  const handleId = handle?.id
+  // Moves, realtime edits and row growth shift the handled row; follow it after each commit.
+  useLayoutEffect(() => {
+    if (handleId) place(surface.current?.querySelector(`tr[data-db-row-id="${CSS.escape(handleId)}"]`))
+  }, [rows, handleId])
+  const commit = (rowId: string, beforeRowId: string | null) => moveRow?.(rowId, beforeRowId)
+  const drag = useDragReorder({
+    axis: 'y', handleOnly: true,
+    onReorder: (from, to) => {
+      const next = [...order.current]
+      next.splice(to, 0, ...next.splice(from, 1))
+      order.current = next
+      setDragOrder(next)
+    },
+    onDrop: index => {
+      const id = order.current[index]
+      if (id && rows[index]?.id !== id) commit(id, order.current[index + 1] ?? null)
+    },
+  })
+  const dragging = drag.dragIndex !== null
+  const byId = new Map(rows.map(row => [row.id, row]))
+  const shown = dragging && dragOrder ? dragOrder.flatMap(id => byId.get(id) ?? []) : rows
+  const index = handle ? rows.findIndex(row => row.id === handle.id) : -1
+  const active = moveRow && index >= 0 ? handle : null
+  const { ref: _ref, ...handleProps } = drag.getItemProps(Math.max(0, index))
+  return {
+    rows: moveRow ? shown : rows,
+    surface,
+    rowRef: (rowIndex: number) => moveRow ? drag.getItemProps(rowIndex).ref : undefined,
+    track: (event: { target: EventTarget }) => { if (moveRow && !dragging) place((event.target as Element).closest?.('tr[data-db-row-id]')) },
+    leave: () => { if (!dragging && !surface.current?.contains(document.activeElement)) setHandle(null) },
+    handle: active && <span className={`absolute -left-7 z-10 flex -translate-y-1/2 ${dragging ? 'opacity-0' : ''}`} style={{ top: active.top + active.height / 2 }}>
+      <MenuReorderHandle data-db-row-handle {...handleProps}
+        aria-label={uiText('{p0} 행 · 드래그해서 순서 변경', { p0: String((primaryColumn && rows[index]?.cells[primaryColumn]) ?? index + 1) })}
+        onPointerDown={event => { order.current = rows.map(row => row.id); setDragOrder(order.current); handleProps.onPointerDown(event) }}
+        onClick={() => { drag.consumeClick() }}
+        onMove={direction => {
+          const target = index + direction
+          if (target < 0 || target >= rows.length) return
+          commit(active.id, direction < 0 ? rows[target].id : rows[target + 1]?.id ?? null)
+        }} />
+    </span>,
+  }
+}
