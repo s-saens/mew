@@ -24,7 +24,7 @@ export interface StoredShare extends Omit<PublicShare, 'url' | 'mode' | 'code' |
   /** Current access level. Records without it predate public editing and allow viewing only.
    *  `off` keeps an unpublished record only to remember its custom address name. */
   access?: PublicShareMode | 'off'
-  /** Short public address; records from before short addresses lack it until republished. */
+  /** Short public address; records from before short addresses lack it until the owner requests their links. */
   code?: string
   /** Owner-chosen public address name. */
   name?: string
@@ -76,7 +76,8 @@ export function toPosix(value: string): string { return value.split(path.sep).jo
 function external(share: StoredShare): PublicShare {
   const { id, type, path: relative } = share
   const key = share.name ?? share.code
-  const url = key ? '/' + encodeURIComponent(key) : `/share/${type}/${id}`
+  if (!key) throw new PublicShareError('Public address is unavailable.', 503)
+  const url = '/' + encodeURIComponent(key)
   return { id, type, path: relative, mode: accessOf(share), url, code: share.code ?? null, name: share.name ?? null }
 }
 
@@ -89,6 +90,21 @@ function effective(share: StoredShare): StoredShare {
 }
 /** Live records with current page-folder paths. */
 export function liveShares(): StoredShare[] { return load().shares.filter(share => share.access !== 'off').map(effective) }
+
+function ownerShares(workspace: string, root: string): StoredShare[] {
+  const data = load()
+  const shares = data.shares.filter(share => share.access !== 'off' && share.workspace === workspace && share.root === root && belongsToOwner(share))
+  const legacy = shares.filter(share => !share.code)
+  if (legacy.length) {
+    const taken = takenAddresses(data.shares)
+    for (const share of legacy) {
+      share.code = newPublicCode(taken)
+      taken.add(share.code)
+    }
+    save(data)
+  }
+  return shares.map(effective)
+}
 
 /** Public links never follow a project-relative symlink, including intermediate directories. */
 export function safeTarget(root: string, relative: string): string {
@@ -134,14 +150,14 @@ export function getPublicShare(auth: RequestAuth, project: string, input: unknow
   requireOwner(auth)
   const relative = relativePath(input), { workspace, root } = currentRoot(project)
   if (!fileAccess(auth, project, relative).view) throw new PublicShareError('Access denied.', 403)
-  const share = liveShares().find(item => item.workspace === workspace && item.root === root && item.path === relative && belongsToOwner(item))
+  const share = ownerShares(workspace, root).find(item => item.path === relative)
   return share ? external(share) : null
 }
 
 export function listPublicShares(auth: RequestAuth, project: string): PublicShare[] {
   requireOwner(auth)
   const { workspace, root } = currentRoot(project)
-  return liveShares().filter(share => share.workspace === workspace && share.root === root && belongsToOwner(share) && fileAccess(auth, project, share.path).view).map(external)
+  return ownerShares(workspace, root).filter(share => fileAccess(auth, project, share.path).view).map(external)
 }
 
 /** Set one item's publication. With `descendants`, nested publications are removed so the whole subtree follows this setting. */

@@ -77,6 +77,15 @@ test('public capability links stay read-only, isolate retired publishers, revoke
     assert.equal(share.url, `/${share.code}`)
     assert.equal(share.type, 'f')
     assert.equal(fs.statSync(path.join(DATA_DIR, 'public-shares.json')).mode & 0o777, 0o600)
+    const legacyPath = path.join(DATA_DIR, 'public-shares.json')
+    const legacy = JSON.parse(fs.readFileSync(legacyPath, 'utf8'))
+    delete legacy.shares[0].code
+    fs.writeFileSync(legacyPath, JSON.stringify(legacy))
+    const readLink = async () => (await (await request('?project=project&path=published/note.md')).json() as { share: PublicShare }).share
+    const migrated = await readLink()
+    assert.match(migrated.url, /^\/[a-zA-Z0-9]{8}$/)
+    assert.equal((await readLink()).url, migrated.url)
+    assert.equal((await request('/pages' + migrated.url)).status, 200)
     const endpoint = `/f/${share.id}`
     const tree = await (await fetch(base.replace('/public-shares', '') + '/tree?project=project')).json() as { path: string; children?: { path: string; publicShare?: string }[] }[]
     assert.equal(tree.find(node => node.path === 'published')?.children?.find(node => node.path === 'published/note.md')?.publicShare, 'view')
@@ -129,7 +138,7 @@ test('public capability links stay read-only, isolate retired publishers, revoke
     fs.writeFileSync(storePath, JSON.stringify(store))
 
     assert.deepEqual(await (await request('?project=project&path=' + retiredPath)).json(), { share: null })
-    assert.deepEqual(await (await request('/list?project=project')).json(), { shares: [share] })
+    assert.deepEqual(await (await request('/list?project=project')).json(), { shares: [migrated] })
     assert.equal((await request('/f/' + retired.id)).status, 404)
     const fresh = await shared(retiredPath, 'view')
     assert.notEqual(fresh.id, retired.id)
