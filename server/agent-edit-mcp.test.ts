@@ -17,7 +17,11 @@ test('the agent stdio edit tool uses its bound workspace, rechecks access, and s
   const { bindAgentEdit } = await import('./agent-edit-mcp.ts')
   let auth: RequestAuth | null = { role: 'owner', email: 'owner@test.local', mustChangePassword: false }
   const mode = { current: 'agent-full-access' }
-  const connect = () => workspaceContext.run(pathsForWorkspace(root, auth?.email ?? null), () => bindAgentEdit('owner@test.local', 'codex', 'tab1', async write => write && mode.current !== 'agent-full-access' ? null : auth))
+  const connect = () => workspaceContext.run(pathsForWorkspace(root, auth?.email ?? null), () =>
+    bindAgentEdit('owner@test.local', 'codex', 'tab1', async rel => {
+      if (rel && mode.current !== 'agent-full-access') throw new Error('Permission mode blocks edits')
+      return auth
+    }))
   const binding = await connect()
   const second = await connect()
   t.after(() => { binding.close(); second.close(); fs.rmSync(dir, { recursive: true, force: true }) })
@@ -41,9 +45,9 @@ test('the agent stdio edit tool uses its bound workspace, rechecks access, and s
   const edit = (expected: string, replacement: string) => call('tools/call', { name: 'replace_text', arguments: { path: 'test.txt', expected, replacement } })
   assert.deepEqual((await edit('old', 'new')).result.content, [{ type: 'text', text: 'Applied' }])
   mode.current = 'read-only'
-  assert.equal((await edit('new', 'forbidden')).result.isError, true)
+  assert.equal((await edit('new', 'forbidden')).result.content[0].text, 'Permission mode blocks edits')
   mode.current = 'agent-full-access'
   auth = null
-  assert.equal((await edit('new', 'forbidden')).result.isError, true)
+  assert.match((await edit('new', 'forbidden')).result.content[0].text, /authenticated/)
   assert.equal(fs.readFileSync(file, 'utf8'), 'new')
 })

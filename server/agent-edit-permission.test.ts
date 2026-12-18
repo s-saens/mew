@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict'
+import { EventEmitter, once } from 'node:events'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import type { AgentEvent } from './agentAcp.ts'
+import { relayLine } from './mcp-line-relay.mjs'
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-approval-'))
+process.env.MEW_DATA_DIR = path.join(dir, 'data')
+process.env.MEW_WORKSPACE = dir
+const { AgentSession } = await import('./agentAcp.ts')
+const { bindAgentEdit } = await import('./agent-edit-mcp.ts')
+const adapter = path.join(dir, 'agent.mjs')
+fs.writeFileSync(adapter, `
+import { AgentSideConnection, ndJsonStream, PROTOCOL_VERSION } from ${JSON.stringify(import.meta.resolve('@agentclientprotocol/sdk'))}
+import { Readable, Writable } from 'node:stream'
+let finish
+new AgentSideConnection(conn => ({
+  initialize: async () => ({ protocolVersion: PROTOCOL_VERSION }),
+  newSession: async () => ({ sessionId: 'edit', modes: {
+    currentModeId: 'default',
+    availableModes: ['default', 'accept-edits', 'auto', 'plan'].map(id => ({ id, name: id }))
+  } }),
+  setSessionMode: async () => ({}),
+  prompt: async ({ sessionId }) => {
+    const done = new Promise(resolve => { finish = resolve })
+    await conn.sessionUpdate({ sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'ready' } } })
+    await done
+    return { stopReason: 'cancelled' }
+  },
+  cancel: async () => { finish() }
+}), ndJsonStream(Writable.toWeb(process.stdout), Readable.toWeb(process.stdin)))
+`)
+test.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+
+test('Antigravity checks each approval against the current prompt and latest file', { timeout: 15_000 }, async t => {
+  const file = path.join(dir, 'notes.md')
+  fs.writeFileSync(file, 'original')
+  const session = await AgentSession.start('antigravity', { cmd: process.execPath, args: [adapter] }, dir)
+  const auth = { role: 'owner' as const, email: 'owner@test.local', mustChangePassword: false }
+  let connected = true
+  const binding = await bindAgentEdit(auth.email, 'antigravity', 'tab', async rel => {
+    if (rel) await session.authorizeWorkspaceEdit(rel)
+    return connected ? auth : null
+  })
+  t.after(async () => { binding.close(); await session.disposeAndWait() })
+  const [endpoint, directory] = binding.config.args.slice(-2)
+  const edit = async (expected: string, replacement: string) => {
+    const line = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call',
+      params: { name: 'replace_text', arguments: { path: 'notes.md', expected, replacement } } })
+    return JSON.parse(await relayLine(endpoint, line, directory)).result.content[0].text as string
+  }
+  const events = new EventEmitter()
+  const approvals: Extract<AgentEvent, { type: 'permission' }>[] = []
+  session.attach(event => {
+    if (event.type === 'update' && event.update.sessionUpdate === 'agent_message_chunk') events.emit('ready')
+    if (event.type === 'permission') {
+      approvals.push(event)
+      events.emit('approval', event.id)
+    }
+  })
+  const waitForApproval = async (): Promise<string> => (await once(events, 'approval'))[0]
+  assert.match(await edit('original', 'idle'), /active prompt/)
+  const ready = once(events, 'ready')
+  session.prompt('edit')
+  await ready
+  const first = edit('original', 'agent')
+  const id = await waitForApproval()
+  assert.match(approvals[0].toolCall.title ?? '', /notes\.md/)
+  assert.equal(fs.readFileSync(file, 'utf8'), 'original')
+  fs.appendFileSync(file, '\nuser typing')
+  session.answerPermission(id, 'allow')
+  assert.equal(await first, 'Applied')
+  assert.equal(fs.readFileSync(file, 'utf8'), 'agent\nuser typing')
+
+  const second = edit('agent', 'denied')
+  session.answerPermission(await waitForApproval(), 'deny')
+  assert.match(await second, /declined/)
+  const third = edit('agent', 'stale')
+  const thirdId = await waitForApproval()
+  fs.writeFileSync(file, 'user revision')
+  session.answerPermission(thirdId, 'allow')
+  assert.match(await third, /CONFLICT/)
+  assert.equal(fs.readFileSync(file, 'utf8'), 'user revision')
+
+  const fourth = edit('user', 'blocked')
+  const fourthId = await waitForApproval()
+  await session.setMode('plan')
+  session.answerPermission(fourthId, 'allow')
+  assert.match(await fourth, /mode changed/)
+  assert.match(await edit('user', 'blocked'), /requires Default/)
+  await session.setMode('accept-edits')
+  assert.equal(await edit('user', 'accepted'), 'Applied')
+  await session.setMode('auto')
+  assert.equal(await edit('accepted', 'auto'), 'Applied')
+  assert.equal(approvals.length, 4)
+  await session.setMode('default')
+  const disconnected = edit('auto', 'disconnected')
+  const disconnectedId = await waitForApproval()
+  connected = false
+  session.answerPermission(disconnectedId, 'allow')
+  assert.match(await disconnected, /authenticated/)
+  connected = true
+
+  const cancelled = edit('auto', 'cancelled')
+  await waitForApproval()
+  session.cancel()
+  assert.match(await cancelled, /cancelled/)
+  assert.equal(fs.readFileSync(file, 'utf8'), 'auto revision')
+})
+
+test('an identically named auto mode on another runtime grants no new access', { timeout: 10_000 }, async t => {
+  const session = await AgentSession.start('codex', { cmd: process.execPath, args: [adapter] }, dir)
+  t.after(() => session.disposeAndWait())
+  await session.setMode('auto')
+  const ready = new Promise<void>(resolve => session.attach(event => {
+    if (event.type === 'update' && event.update.sessionUpdate === 'agent_message_chunk') resolve()
+  }))
+  session.prompt('edit')
+  await ready
+  await assert.rejects(session.authorizeWorkspaceEdit('notes.md'), /permission mode/)
+  session.cancel()
+})

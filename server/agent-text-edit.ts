@@ -31,12 +31,16 @@ function replaceOnDisk(file: string, before: Buffer, next: string, mode: number)
   } finally { fs.rmSync(temp, { force: true }) }
 }
 
-/** No awaits between verification, rename and room publication. Other Mew edits cannot interleave. */
-export function editAgentText(auth: RequestAuth, rel: string, expected: string, replacement: string) {
+export function validateAgentTextEdit(rel: string, expected: string, replacement: string) {
   if (typeof rel !== 'string' || !rel || path.isAbsolute(rel) || rel.includes('\\') ||
       rel.split('/').some(s => !s || s === '..' || s === '.' || s.toLowerCase() === '.git')) throw new Error('Invalid workspace-relative path')
   if (typeof expected !== 'string' || !expected || typeof replacement !== 'string' ||
       Math.max(expected.length, replacement.length) > MAX_PASSAGE) throw new Error('Supply a nonempty expected passage and a bounded replacement')
+}
+
+/** No awaits between verification, rename and room publication. Other Mew edits cannot interleave. */
+export function editAgentText(auth: RequestAuth, rel: string, expected: string, replacement: string) {
+  validateAgentTextEdit(rel, expected, replacement)
   if (!fileAccess(auth, WORKSPACE_PROJECT, rel).edit) throw new Error('File access denied')
   const file = resolveProjectPath(WORKSPACE_PROJECT, rel)
   if (fs.realpathSync(file).split(path.sep).includes('archives')) throw new Error('Archived file is read-only')

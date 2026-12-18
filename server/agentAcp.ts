@@ -962,13 +962,7 @@ export class AgentSession {
           console.warn(`[mew:agent:${this.runtime}] 호환되지 않는 ACP sessionUpdate 형식을 건너뜁니다:`, err)
         }
       },
-      requestPermission: (params: RequestPermissionRequest) => {
-        const id = String(this.#nextPermissionId++)
-        return new Promise<RequestPermissionResponse>((resolve) => {
-          this.#pending.set(id, resolve)
-          this.#emit({ type: 'permission', id, toolCall: params.toolCall, options: params.options })
-        })
-      },
+      requestPermission: (params: RequestPermissionRequest) => this.#requestPermission(params.toolCall, params.options),
       // SDK 0.14가 아직 이름을 모르는 ACP v1 elicitation 요청은 확장 메서드 통로로 들어온다.
       // URL은 브라우저가 명시적으로 동의해 열 때까지 기다리고, 비밀값은 ACP로 되돌리지 않는다.
       extMethod: (method, params) => {
@@ -1592,7 +1586,10 @@ export class AgentSession {
           if (!isModelCapacityError(error)) throw error
           terminal = terminalCapacityMessage(attempt.reply, attempt.chunks)
           failure = error
-        } finally { this.#capacityAttempt = null }
+        } finally {
+          this.#capacityAttempt = null
+          for (const id of this.#pending.keys()) if (id.startsWith('mew-edit:')) this.answerPermission(id, null)
+        }
         progressed ||= attempt.progressed || !!(terminal ? attempt.reply.slice(0, attempt.reply.lastIndexOf(terminal)) : attempt.reply).trim()
         if (retries >= retrySettings.maxRetries) {
           this.#capacityPaused = true
@@ -1846,11 +1843,50 @@ export class AgentSession {
     return this.#models
   }
 
-  get canEditWorkspaceText(): boolean {
-    if (!this.#activePrompt || !this.#capacityAttempt || this.#disposed || this.#promptAbort?.signal.aborted ||
-        this.#draftSettingsPending.size || this.#promptSettingsActive) return false
-    const mode = this.#modes?.currentModeId
-    return ['agent-full-access', 'bypassPermissions', 'full-access', 'full_access', 'fullAccess', 'yolo'].includes(mode ?? '')
+  #requestPermission(toolCall: ToolCallUpdate, options: PermissionOption[], id = String(this.#nextPermissionId++)) {
+    return new Promise<RequestPermissionResponse>(resolve => {
+      this.#pending.set(id, resolve)
+      this.#emit({ type: 'permission', id, toolCall, options })
+    })
+  }
+
+  #workspaceEditMode() {
+    if (!this.#activePrompt || !this.#capacityAttempt || this.#disposed || this.#promptAbort?.signal.aborted) {
+      throw new Error('Editing requires an active prompt')
+    }
+    if (this.#draftSettingsPending.size || this.#promptSettingsActive) {
+      throw new Error('Editing unavailable while session settings are changing or overridden')
+    }
+    return this.#modes?.currentModeId
+  }
+
+  async authorizeWorkspaceEdit(path?: string): Promise<boolean> {
+    const mode = this.#workspaceEditMode()
+    if (['agent-full-access', 'bypassPermissions', 'full-access', 'full_access', 'fullAccess', 'yolo'].includes(mode ?? '')) return true
+    if (!path) throw new Error('The server must supply a file path for edit approval')
+    // Mode IDs such as "auto" have different meanings across adapters.
+    if (this.runtime !== 'antigravity' || !this.#modes?.availableModes.some(item => item.id === mode)) {
+      throw new Error('This session does not allow checked edits in the current permission mode')
+    }
+    if (mode === 'accept-edits' || mode === 'auto') return true
+    if (mode !== 'default') throw new Error('Antigravity requires Default, Accept edits or Auto for checked edits')
+    const attempt = this.#capacityAttempt
+    const id = 'mew-edit:' + randomUUID()
+    const locale = this.#activePromptSettings?.uiLocale
+    const [allow, deny] = locale === 'ko' ? ['이번 편집 허용', '거절']
+      : locale === 'ja' ? ['今回の編集を許可', '拒否']
+      : locale === 'zh-CN' ? ['允许本次编辑', '拒绝'] : ['Allow this edit', 'Deny']
+    const timer = setTimeout(() => this.answerPermission(id, null), 50_000)
+    try {
+      const { outcome } = await this.#requestPermission(
+        { toolCallId: id, kind: 'edit', title: `mew-edit · ${JSON.stringify(path)}` },
+        [{ optionId: 'allow', name: allow, kind: 'allow_once' }, { optionId: 'deny', name: deny, kind: 'reject_once' }],
+        id,
+      )
+      if (outcome.outcome !== 'selected' || outcome.optionId !== 'allow') throw new Error('Edit declined, cancelled or timed out')
+      if (this.#capacityAttempt !== attempt || this.#workspaceEditMode() !== mode) throw new Error('Prompt or permission mode changed during edit approval')
+      return true
+    } finally { clearTimeout(timer) }
   }
 
   get modes(): SessionModeState | null {

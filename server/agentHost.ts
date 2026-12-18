@@ -70,7 +70,7 @@ export type AgentHostCommand =
 type AgentImage = { data: string; mimeType: string }
 
 type AgentHostRequest =
-  | { type: 'can_edit_text' }
+  | { type: 'can_edit_text'; path: string }
   | { type: 'history'; range: HistoryRequest }
   | { type: 'history_details'; range: HistoryDetailsRequest }
   | { type: 'queue_command'; owner: string; input: AgentCommandInput }
@@ -566,11 +566,9 @@ async function handleHostMessage(
   if (message.type === 'request') {
     try {
       const request = message.request
-      if (request.type === 'can_edit_text') {
-        sendLine(peer.socket, { type: 'response', id: String(message.id), ok: true, value: session.canEditWorkspaceText })
-        return
-      }
-      const value = request.type === 'history'
+      const value = request.type === 'can_edit_text'
+        ? await session.authorizeWorkspaceEdit(request.path)
+        : request.type === 'history'
         ? session.historyPage(validHistoryRequest({ ...request.range, deferWork: !request.range.targetId && peer.history?.deferWork === true, turns: request.range.turns ?? peer.history?.turns }))
         : request.type === 'history_details'
         ? session.historyDetails(request.range)
@@ -706,7 +704,7 @@ export class AgentHostClient {
       const timer = setTimeout(() => {
         this.#pending.delete(id)
         reject(new Error('에이전트 감독 응답 시간 초과'))
-      }, REQUEST_TIMEOUT_MS)
+      }, request.type === 'can_edit_text' ? 55_000 : REQUEST_TIMEOUT_MS)
       timer.unref?.()
       this.#pending.set(id, { resolve: resolve as (value: unknown) => void, reject, timer })
       this.#socket.write(`${JSON.stringify({ type: 'request', id, request } satisfies HostInbound)}\n`)

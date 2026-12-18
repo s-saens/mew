@@ -7,7 +7,7 @@ import { canUse } from './access-policy.ts'
 import { DATA_DIR } from './dataDir.ts'
 import { lineRelayMcpServer } from './mcp-line-relay-config.ts'
 import { workspacePaths } from './paths.ts'
-import { editAgentText } from './agent-text-edit.ts'
+import { editAgentText, validateAgentTextEdit } from './agent-text-edit.ts'
 import { createPrivateIpcServer, ipcEndpoint, listenPrivateIpc, removeIpcEndpoint } from './platform/ipc.ts'
 
 const tool = {
@@ -17,20 +17,30 @@ const tool = {
   annotations: { readOnlyHint: false, destructiveHint: true },
 }
 
-type Check = (write: boolean) => Promise<RequestAuth | null>
+type Check = (rel?: string) => Promise<RequestAuth | null>
+
+function requireEditAccess(auth: RequestAuth | null) {
+  if (!auth) throw new Error('No active authenticated agent connection')
+  if (auth.role !== 'owner' || auth.mustChangePassword || !canUse(auth, 'agent') || !canUse(auth, 'collaboration')) {
+    throw new Error('Editing requires owner access with agent and collaboration enabled')
+  }
+  return auth
+}
+
 async function request(line: string, check: Check) {
   const req = JSON.parse(line)
   const response = { jsonrpc: '2.0', id: req.id }
   try {
-    const auth = await check(req.method === 'tools/call')
-    if (!auth || auth.role !== 'owner' || auth.mustChangePassword || !canUse(auth, 'agent') || !canUse(auth, 'collaboration')) throw new Error('Edit access expired')
     if (req.jsonrpc !== '2.0') throw new Error('Invalid JSON-RPC')
-    if (req.method === 'initialize') return { ...response, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'mew-edit', version: '1' }, instructions: 'Use replace_text for edits to existing workspace text. Read with your normal tools. On conflict reread before retrying. Follow session permissions.' } }
+    requireEditAccess(await check())
+    if (req.method === 'initialize') return { ...response, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'mew-edit', version: '1' }, instructions: 'Use replace_text for existing workspace text, including files the user is editing. Read with your normal tools. Replace only the intended passage. On conflict, wait for autosave and reread before retrying. Respect permission denials.' } }
     if (req.method === 'ping') return { ...response, result: {} }
     if (req.method === 'tools/list') return { ...response, result: { tools: [tool] } }
     if (req.method !== 'tools/call' || req.params?.name !== tool.name) throw new Error('Unknown method or tool')
     const args = req.params.arguments
-    const text = editAgentText(auth, args?.path, args?.expected, args?.replacement)
+    validateAgentTextEdit(args?.path, args?.expected, args?.replacement)
+    const auth = requireEditAccess(await check(args.path))
+    const text = editAgentText(auth, args.path, args.expected, args.replacement)
     return { ...response, result: { content: [{ type: 'text', text }] } }
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Edit failed'
@@ -62,8 +72,14 @@ function createBinding(id: string) {
       if (end < 0) return
       socket.pause()
       try {
-        void inWorkspace(request, buffer.slice(0, end), async (write: boolean) => {
-          for (const check of checks) { const auth = await check(write); if (auth && checks.has(check)) return auth }
+        // Leave time for one approval before the stdio relay's 65-second deadline.
+        socket.setTimeout(60_000)
+        void inWorkspace(request, buffer.slice(0, end), async (rel?: string) => {
+          for (const check of checks) {
+            const auth = await check(rel)
+            if (socket.destroyed || !checks.has(check)) return null
+            if (auth) return auth
+          }
           return null
         }).then(value => socket.end(JSON.stringify(value) + '\n')).catch(() => socket.destroy())
       } catch { socket.destroy() }
@@ -89,7 +105,7 @@ export async function bindAgentEdit(account: string, runtime: string, tab: strin
     bindings.set(id, binding)
   }
   const run = AsyncLocalStorage.snapshot()
-  const scoped = (write: boolean) => run(check, write)
+  const scoped: Check = rel => run(check, rel)
   binding.checks.add(scoped)
   try { await binding.ready } catch (error) {
     if (bindings.get(id) === binding) bindings.delete(id)

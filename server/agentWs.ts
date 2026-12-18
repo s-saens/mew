@@ -377,11 +377,20 @@ async function handleConnection(
   try {
     const projectServers: McpServer[] = []
     if (!assistant && account && cwd === workspacePaths.root) {
-      const binding = await bindAgentEdit(account, runtime, tab, async write => {
-        if (write && await session?.request<boolean>({ type: 'can_edit_text' }) !== true) return null
+      const currentAuth = () => {
         if (ws.readyState !== ws.OPEN || accessChecks.get(ws)?.() !== true) return null
         const current = editAuth?.()
         return current?.email === account ? current : null
+      }
+      const binding = await bindAgentEdit(account, runtime, tab, async rel => {
+        if (!rel) return currentAuth()
+        if (!session || !currentAuth()) return null
+        if (await session.request<boolean>({ type: 'can_edit_text', path: rel }) !== true) {
+          throw new Error('The agent host did not authorize this edit')
+        }
+        const auth = currentAuth()
+        if (!auth) throw new Error('Agent connection closed during edit approval')
+        return auth
       })
       if (ws.readyState !== ws.OPEN) { binding.close(); return }
       ws.once('close', binding.close)
