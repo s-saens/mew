@@ -87,7 +87,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       assert.equal(measured.titleFont, '17px')
       assert.equal(measured.tabHeight, width < 500 ? 40 : 28)
       for (const heading of measured.headings) assert.deepEqual(heading, { font: '12px', margin: '0px' })
-      for (const font of measured.inputFonts) assert.equal(font, '14px', 'table text, date and number inputs use larger type')
+      for (const font of measured.inputFonts) assert.equal(font, '13px', 'table text, date and number inputs use table type')
       if (mode === 'cards' || mode === 'board') {
         assert.equal(measured.cardPadding, '8px')
         assert.equal(measured.cardGap, '8px')

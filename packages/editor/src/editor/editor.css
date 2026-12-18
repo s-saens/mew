@@ -372,7 +372,7 @@
   margin: 0.5em 0;
   border-radius: 6px;
 }
-.mew-database-table :is(input, button, span, div) {
+.mew-database-table td :is(input, button, span, div) {
   font-size: inherit;
   line-height: inherit;
 }

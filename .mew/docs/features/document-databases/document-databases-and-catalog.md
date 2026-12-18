@@ -69,13 +69,13 @@ description: "Defines the document database catalog, persisted references, trash
 
 ### Multiple views and item details
 
-- All five views use the UI font, independent of the surrounding document's font, weight, and line height. The shared surface uses 12px text and 16px line height; table headers and values use 14px text and 18px line height. DB titles use 17px in editable and read-only views. Document heading styles exclude DB controls: board/calendar headings retain 12px type and compact margins in embedded and standalone views. These sizes assume the default browser root font size.
+- All five views use the UI font, independent of the surrounding document's font, weight, and line height. The shared surface uses 12px text and 16px line height; table headers use 12px text and table values use 13px text, both with 18px line height, so tables sit close to 15px document body text. DB titles use 17px in editable and read-only views. Document heading styles exclude DB controls: board/calendar headings retain 12px type and compact margins in embedded and standalone views. These sizes assume the default browser root font size.
 
 Table dimensions preserve compact rows and touch targets:
 
 | Element | Size |
 | --- | --- |
-| Text, number, date, and page-title cells | Body cells vertically center their contents so page titles, date fields, and calendar icons align. Text uses 14px. Cell padding adds 2px on every side of the existing controls (text inputs retain 8px horizontal and 4px vertical padding, or 6px vertically for coarse pointers; date inputs size to localized fields with 8px left, 4px right, compact indicator padding, and 3px/5px coarse vertical padding to match row heights) |
+| Text, number, date, and page-title cells | Body cells vertically center their contents so page titles, date fields, and calendar icons align. Text uses 13px. Cell padding adds 2px on every side of the existing controls (text inputs retain 8px horizontal and 4px vertical padding, or 6px vertically for coarse pointers; date inputs size to localized fields with 8px left, 4px right, compact indicator padding, and 3px/5px coarse vertical padding to match row heights) |
 | Headers | 10px horizontal and 4px vertical padding around existing 24px desktop or 32px touch controls |
 | Standard text rows, including dividers | About 31px desktop or 35px touch; selection tags can increase height |
 | View tabs | At least 28px desktop; 40px touch targets |

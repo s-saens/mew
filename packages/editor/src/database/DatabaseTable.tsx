@@ -205,7 +205,7 @@ export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false
         <div ref={reorderSurface} onPointerLeave={leaveReorder} className="relative grid w-fit max-w-full grid-cols-[minmax(0,1fr)_auto]">
         {reorderHandle}
         <div ref={trackScrollEdges} data-db-grid className="col-start-1 row-start-1 min-w-0 overflow-x-auto rounded-md border border-edge-strong bg-surface-deep data-[scroll-before]:rounded-l-none data-[scroll-after]:rounded-r-none">
-          <table className="mew-database-table w-max max-w-none border-collapse whitespace-nowrap text-sm leading-[18px]">
+          <table className="mew-database-table w-max max-w-none border-collapse whitespace-nowrap text-[13px] leading-[18px]">
             <thead className="bg-surface-raised/20">
               <tr className="border-b border-edge-strong">
                 {columnDrag.columns.map((col, index) => (
