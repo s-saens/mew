@@ -1906,6 +1906,11 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     dbViewCache.delete(dbCacheKey(project, id, true))
   }
 
+  function invalidateCachedDbViews(project: string, id: string): void {
+    dbViewCache.delete(dbCacheKey(project, id, false))
+    dbViewCache.delete(dbCacheKey(project, id, true))
+  }
+
   function patchCachedDbViews(project: string, id: string, patch: (view: DbView) => DbView): void {
     for (const allRows of [false, true]) {
       const key = dbCacheKey(project, id, allRows)
@@ -2050,14 +2055,31 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
       })
   }
 
-  function dbDeleteRow(id: string, rowId: string, project: string = currentProject): Promise<void> {
+  function dbDeleteRow(id: string, rowId: string, project: string = currentProject): Promise<{ pageBody?: string }> {
     return mewFetch(`${DB_BASE}/${encodeURIComponent(id)}/rows/${encodeURIComponent(rowId)}?${projectQs(project)}`, {
       method: 'DELETE',
     })
-      .then(dbJson<{ ok: true }>)
-      .then(() => {
+      .then(dbJson<{ ok: true; pageBody?: string }>)
+      .then(({ pageBody }) => {
         patchCachedDbViews(project, id, v => applyDbEventToCachedView(v, { type: 'row.delete', rowId }))
+        return pageBody === undefined ? {} : { pageBody }
       })
+  }
+
+  function dbRestoreRow(id: string, row: { id: string; cells: Record<string, unknown> }, beforeRowId: string | null, pageBody: string | undefined, project: string = currentProject): Promise<DbRow> {
+    return mewFetch(`${DB_BASE}/${encodeURIComponent(id)}/rows/restore`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ project, row, beforeRowId, ...(pageBody === undefined ? {} : { pageBody }) }),
+    }).then(dbJson<DbRow>).then(saved => { invalidateCachedDbViews(project, id); return saved })
+  }
+
+  function dbRestoreColumn(id: string, column: DbColumn, values: Record<string, unknown>, beforeColumnId: string | null, project: string = currentProject): Promise<DbColumn[]> {
+    return mewFetch(`${DB_BASE}/${encodeURIComponent(id)}/columns/restore`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ project, column, values, beforeColumnId }),
+    }).then(dbJson<DbColumn[]>).then(columns => { invalidateCachedDbViews(project, id); return columns })
   }
 
   function dbMoveRow(id: string, rowId: string, beforeRowId: string | null, project: string = currentProject): Promise<string[]> {
@@ -2159,6 +2181,8 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
       previewPageTitle: (path, title) => previewDatabasePageTitle(project ?? currentProject, path, title),
       deleteRow: (id, rowId) => dbDeleteRow(id, rowId, project),
       moveRow: (id, rowId, beforeRowId) => dbMoveRow(id, rowId, beforeRowId, project),
+      restoreRow: (id, row, beforeRowId, pageBody) => dbRestoreRow(id, row, beforeRowId, pageBody, project),
+      restoreColumn: (id, column, values, beforeColumnId) => dbRestoreColumn(id, column, values, beforeColumnId, project),
       addColumn: (id, name, type) => dbAddColumn(id, name, type, project),
       renameColumn: (id, columnId, name) => dbRenameColumn(id, columnId, name, project),
       changeColumnType: (id, columnId, type) => dbUpdateColumn(id, columnId, { type }, project),

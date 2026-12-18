@@ -262,9 +262,9 @@ export async function updateDatabaseTitle(q: Exec, project: string, id: string, 
 
 export async function insertColumn(
   q: Exec,
-  input: { database_id: string; name: string; pg_name: string; type: ColumnType; position: number; options?: string[] },
+  input: { id?: string; database_id: string; name: string; pg_name: string; type: ColumnType; position: number; options?: string[] },
 ): Promise<ColumnRow> {
-  const id = randomUUID()
+  const id = input.id ?? randomUUID()
   const { rows } = await q<RawColumnRow>(
     `INSERT INTO mew_columns (id, database_id, name, pg_name, type, position, options)
      VALUES (?, ?, ?, ?, ?, ?, ?)

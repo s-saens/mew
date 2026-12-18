@@ -13,6 +13,7 @@ import { sortDatabaseRows, type DbSort } from './databaseSort'
 import { DatabaseLayoutIcon } from './DatabaseLayoutIcon'
 import { navigateDatabaseTable } from './databaseNavigation'
 import { useDatabaseRowDelete } from './useDatabaseRowDelete'
+import { activateDatabaseUndo, markDatabaseInput, releaseDatabaseUndo } from './databaseUndoKeys'
 
 type MenuAnchor = { x: number; y: number; trigger: HTMLElement }
 type SurfaceMenu = MenuAnchor & { cell?: { rowId: string; columnId: string } }
@@ -107,6 +108,7 @@ export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false
   const [columnMenu, setColumnMenu] = useState<ColumnMenu | null>(null)
   const [surfaceMenu, setSurfaceMenu] = useState<SurfaceMenu | null>(null)
   const rowDelete = useDatabaseRowDelete(ctrl)
+  const { ref: undoSurface, activate: activateUndo } = useUndoTarget(ctrl)
   const [sort, setSort] = useState<(DbSort & { databaseId: string }) | null>(null)
   const navigationColumn = useRef(0)
   const viewId = view?.id ?? ''
@@ -158,7 +160,9 @@ export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false
   ><PlusIcon /></button> : null
 
   return (
-    <div data-db-surface style={toolbar && !wide ? { minWidth: 'min(100%, 208px)' } : undefined} className={`min-w-0 max-w-full font-sans text-xs font-normal leading-4 ${wide ? '@container/db w-full' : 'w-fit'}`}
+    <div ref={undoSurface} onPointerDownCapture={activateUndo} onFocusCapture={activateUndo}
+      onInputCapture={event => markDatabaseInput(event.target, true)} onBlurCapture={event => markDatabaseInput(event.target, false)}
+      data-db-surface style={toolbar && !wide ? { minWidth: 'min(100%, 208px)' } : undefined} className={`min-w-0 max-w-full font-sans text-xs font-normal leading-4 ${wide ? '@container/db w-full' : 'w-fit'}`}
       onContextMenu={event => openSurfaceMenu(event, { x: event.clientX, y: event.clientY })}
       onKeyDown={event => {
         if (navigateDatabaseTable(event, navigationColumn)) return
@@ -672,5 +676,22 @@ function useColumnReorder(columns: DbColumn[], moveColumn: ((columnId: string, b
       const ref = (element: HTMLElement | null) => { props.ref(element); element?.addEventListener('touchmove', keepTouchCancelable, { passive: false }) }
       return { ...props, ref, onPointerDown: event => { order.current = columns.map(column => column.id); setDragOrder(order.current); props.onPointerDown(event) } }
     },
+  }
+}
+
+/** Ctrl/Cmd+Z and redo keys reach this view's history while the user works in it (see databaseUndoKeys). */
+function useUndoTarget(ctrl: DatabaseController) {
+  const latest = useRef(ctrl)
+  const surface = useRef<HTMLDivElement | null>(null)
+  useLayoutEffect(() => { latest.current = ctrl })
+  return {
+    ref: useCallback((element: HTMLDivElement | null) => {
+      if (element) { surface.current = element; return }
+      if (surface.current) releaseDatabaseUndo(surface.current)
+      surface.current = null
+    }, []),
+    activate: useCallback(() => {
+      if (surface.current && latest.current.editable) activateDatabaseUndo({ surface: surface.current, undo: () => latest.current.undo(), redo: () => latest.current.redo() })
+    }, []),
   }
 }

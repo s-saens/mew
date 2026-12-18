@@ -205,6 +205,23 @@ export function createDbRouter(): express.Router {
     }
   })
 
+  // 실행 취소용 행 복원 — 지운 행을 같은 id·값·자리·페이지 본문으로 되살린다
+  r.post('/:id/rows/restore', async (req, res) => {
+    if (!requireUuid(res, req.params.id)) return
+    const { row, beforeRowId, pageBody } = req.body as { row?: unknown; beforeRowId?: unknown; pageBody?: unknown }
+    try {
+      const candidate = row as { id?: unknown; cells?: unknown } | null
+      if (!candidate || typeof candidate.id !== 'string' || !candidate.cells || typeof candidate.cells !== 'object' || Array.isArray(candidate.cells)
+        || (beforeRowId !== null && typeof beforeRowId !== 'string') || (pageBody !== undefined && typeof pageBody !== 'string')) {
+        res.status(400).json({ error: '복원할 행이 올바르지 않습니다' })
+        return
+      }
+      res.json(await svc.restoreRow(projectOf(req), req.params.id, { id: candidate.id, cells: candidate.cells as Record<string, unknown> }, beforeRowId, pageBody, accessOf(req, true)))
+    } catch (err) {
+      handleDbError(res, err)
+    }
+  })
+
   // 행 순서 변경 — beforeRowId 앞으로(null이면 맨 끝)
   r.post('/:id/rows/:rowId/move', async (req, res) => {
     if (!requireUuid(res, req.params.id)) return
@@ -225,8 +242,8 @@ export function createDbRouter(): express.Router {
   r.delete('/:id/rows/:rowId', async (req, res) => {
     if (!requireUuid(res, req.params.id)) return
     try {
-      await svc.deleteRow(projectOf(req), req.params.id, req.params.rowId, accessOf(req, true))
-      res.json({ ok: true })
+      const deleted = await svc.deleteRow(projectOf(req), req.params.id, req.params.rowId, accessOf(req, true))
+      res.json({ ok: true, ...deleted })
     } catch (err) {
       handleDbError(res, err)
     }
@@ -271,6 +288,23 @@ export function createDbRouter(): express.Router {
       }
       const col = await svc.updateColumn(projectOf(req), req.params.id, req.params.columnId, { name, type, options }, accessOf(req, true))
       res.json(col)
+    } catch (err) {
+      handleDbError(res, err)
+    }
+  })
+
+  // 실행 취소용 열 복원 — 정의·모든 행의 값·자리를 되돌리고, 지운 열이면 같은 id로 다시 만든다
+  r.post('/:id/columns/restore', async (req, res) => {
+    if (!requireUuid(res, req.params.id)) return
+    const { column, values, beforeColumnId } = req.body as { column?: unknown; values?: unknown; beforeColumnId?: unknown }
+    try {
+      const candidate = column as svc.RestoredColumn | null
+      if (!candidate || typeof candidate.id !== 'string' || typeof candidate.name !== 'string' || typeof candidate.type !== 'string'
+        || !values || typeof values !== 'object' || Array.isArray(values) || (beforeColumnId !== null && typeof beforeColumnId !== 'string')) {
+        res.status(400).json({ error: '복원할 열이 올바르지 않습니다' })
+        return
+      }
+      res.json(await svc.restoreColumn(projectOf(req), req.params.id, candidate, values as Record<string, unknown>, beforeColumnId, accessOf(req, true)))
     } catch (err) {
       handleDbError(res, err)
     }

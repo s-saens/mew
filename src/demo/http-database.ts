@@ -75,6 +75,17 @@ export const handleDemoDatabase: DemoHttpHandler = async ({ store, request, url,
       }
       view.rows.push(row); save(view, { type: 'row.insert', row }); return demoJson(row)
     }
+    if (segments[2] === 'restore') {
+      requireMethod(request, 'POST')
+      const restored = body.row as { id?: unknown; cells?: unknown } | undefined
+      if (typeof restored?.id !== 'string' || !restored.cells || typeof restored.cells !== 'object') throw new DemoError('복원할 행이 올바르지 않습니다.')
+      if (view.rows.some(item => item.id === restored.id)) throw new DemoError('이미 있는 행입니다.')
+      const row = { id: restored.id, pos: 0, cells: { ...restored.cells as Record<string, unknown> } }
+      view.rows.push(row)
+      const rowIds = moveId(view.rows.map(item => item.id), row.id, typeof body.beforeRowId === 'string' ? body.beforeRowId : null)
+      view.rows = orderRows(view.rows, rowIds)
+      save(view, { type: 'row.insert', row }); return demoJson(row)
+    }
     const row = view.rows.find(item => item.id === segments[2])
     if (!row) throw new DemoError('행을 찾을 수 없습니다.', 404)
     if (segments[3] === 'move') {
@@ -100,6 +111,17 @@ export const handleDemoDatabase: DemoHttpHandler = async ({ store, request, url,
       if (!TYPES.includes(type)) throw new DemoError('열 타입을 확인해 주세요.')
       const column: DbColumn = { id: crypto.randomUUID(), name: stringField(body, 'name'), type, ...(type === 'select' || type === 'multi_select' ? { options: [] } : {}) }
       view.columns.push(column); save(view, { type: 'schema', columns: view.columns }); return demoJson(column)
+    }
+    if (segments[2] === 'restore') {
+      requireMethod(request, 'POST')
+      const restored = body.column as DbColumn | undefined, values = (body.values ?? {}) as Record<string, unknown>
+      if (typeof restored?.id !== 'string' || restored.id === view.columns[0]?.id || !TYPES.includes(restored.type)) throw new DemoError('복원할 열이 올바르지 않습니다.')
+      view.columns = [...view.columns.filter(item => item.id !== restored.id), { ...restored, primary: undefined }]
+      for (const item of view.rows) item.cells[restored.id] = values[item.id] ?? null
+      const before = typeof body.beforeColumnId === 'string' && body.beforeColumnId !== view.columns[0]?.id ? body.beforeColumnId : null
+      const ids = moveId(view.columns.map(item => item.id), restored.id, before)
+      view.columns = ids.map(id => view.columns.find(item => item.id === id)!)
+      save(view, { type: 'schema', columns: view.columns }); return demoJson(view.columns)
     }
     const column = view.columns.find(item => item.id === segments[2])
     if (!column) throw new DemoError('열을 찾을 수 없습니다.', 404)

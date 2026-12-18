@@ -106,7 +106,12 @@ export interface EditorDbApi {
   updateCell: (id: string, rowId: string, columnId: string, value: unknown) => Promise<unknown>
   /** Preview a linked page title without changing its path; settle only this draft after saving. */
   previewPageTitle?: (path: string, title: string) => (confirmedTitle?: string) => void
-  deleteRow: (id: string, rowId: string) => Promise<void>
+  /** Page databases return the removed page body so undo can restore it. */
+  deleteRow: (id: string, rowId: string) => Promise<void | { pageBody?: string }>
+  /** Undo support: re-create a deleted row with its id, cells, place and page body. */
+  restoreRow?: (id: string, row: { id: string; cells: Record<string, unknown> }, beforeRowId: string | null, pageBody?: string) => Promise<DbRow>
+  /** Undo support: put a non-primary column's definition, values and place back, re-creating it if deleted. */
+  restoreColumn?: (id: string, column: DbColumn, values: Record<string, unknown>, beforeColumnId: string | null) => Promise<DbColumn[]>
   /** Move a row before another (null = to the end); hosts without it hide row handles. */
   moveRow?: (id: string, rowId: string, beforeRowId: string | null) => Promise<string[]>
   addColumn: (id: string, name: string, type: DbColumnType) => Promise<DbColumn>

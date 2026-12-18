@@ -561,7 +561,8 @@ export async function updateCell(
   return saved
 }
 
-export async function deleteRow(project: string, id: string, rowId: string, options: DatabaseAccessOptions = {}): Promise<void> {
+/** Returns the deleted row page's body so an undo can restore it. */
+export async function deleteRow(project: string, id: string, rowId: string, options: DatabaseAccessOptions = {}): Promise<{ pageBody?: string }> {
   assertRowId(rowId)
   const allowUnboundLegacy = options.allowUnboundLegacy ?? true
   await ensureCatalog()
@@ -575,13 +576,52 @@ export async function deleteRow(project: string, id: string, rowId: string, opti
     if (!rowCount) throw new DbObjectNotFoundError('행을 찾을 수 없습니다')
     invalidateDatabaseViewCache(id)
     publishDbEvent(project, id, { type: 'row.delete', rowId })
-    return
+    return {}
   }
-  await withManagedChange(project, id, async (tx, db) => {
+  const { deletedPageBody } = await withManagedChange(project, id, async (tx, db) => {
     const { rowCount } = await tx(`DELETE FROM mew_rows WHERE database_id = ? AND id = ?`, [db.id, rowId])
     if (!rowCount) throw new DbObjectNotFoundError('행을 찾을 수 없습니다')
   }, rowId, allowUnboundLegacy)
   publishDbEvent(project, id, { type: 'row.delete', rowId })
+  return deletedPageBody === undefined ? {} : { pageBody: deletedPageBody }
+}
+
+export type RestoredRow = { id: string; cells: Record<string, unknown> }
+
+/** Undo support: re-create a deleted row with its id, cells, place and (for page databases) page body. */
+export async function restoreRow(
+  project: string,
+  id: string,
+  row: RestoredRow,
+  beforeRowId: string | null,
+  pageBody?: string,
+  options: DatabaseAccessOptions = {},
+): Promise<RowData> {
+  assertRowId(row.id)
+  if (beforeRowId !== null) assertRowId(beforeRowId)
+  const bodies = pageBody === undefined ? undefined : new Map([[row.id, pageBody]])
+  const { view: restored } = await withManagedChange(project, id, async (tx, db, columns) => {
+    const exists = await tx<{ id: string }>(`SELECT id FROM mew_rows WHERE database_id = ? AND id = ?`, [db.id, row.id])
+    if (exists.rows.length) throw new DbValidationError('이미 있는 행입니다')
+    const primary = columns[0]
+    const title = String(row.cells[primary.id] ?? '').trim()
+    if (!title) throw new DbValidationError('대표열 값은 비워 둘 수 없습니다')
+    try {
+      await tx(`INSERT INTO mew_rows (database_id, id, pos, primary_value, cells) VALUES (?, ?, ?, ?, ?)`, [db.id, row.id, -1, title, '{}'])
+      for (const column of columns) await setCell(tx, db, columns, row.id, column.id, column.id === primary.id ? title : row.cells[column.id] ?? null)
+    } catch (err) {
+      mapConstraintError(err)
+    }
+    const ids = (await tx<{ id: string }>(`SELECT id FROM mew_rows WHERE database_id = ? AND id != ? ORDER BY pos, id`, [db.id, row.id])).rows.map((item) => String(item.id))
+    const next = moveId([...ids, row.id], row.id, beforeRowId !== null && ids.includes(beforeRowId) ? beforeRowId : null)
+    for (const [pos, nextId] of next.entries()) await tx(`UPDATE mew_rows SET pos = ? WHERE database_id = ? AND id = ?`, [pos, db.id, nextId])
+  }, undefined, options.allowUnboundLegacy ?? true, bodies)
+  const view = restored.rows.length ? restored : await getView(project, id, true, options)
+  const saved = view.rows.find((candidate) => candidate.id === row.id)
+  if (!saved) throw new DbObjectNotFoundError('행을 찾을 수 없습니다')
+  publishDbEvent(project, id, { type: 'row.insert', row: saved })
+  publishDbEvent(project, id, { type: 'row.order', rowIds: view.rows.map((candidate) => candidate.id) })
+  return saved
 }
 
 /** Move one row before another (null = to the end) and renumber every row's pos. */
@@ -776,6 +816,49 @@ export async function moveColumn(
   return updated.columns
 }
 
+export type RestoredColumn = { id: string; name: string; type: ColumnType; options?: string[]; optionColors?: Record<string, number> }
+
+/**
+ * Undo support: put a non-primary column back exactly — definition, every row's value and place —
+ * re-creating it when it was deleted. Rows missing from `values` become empty.
+ */
+export async function restoreColumn(
+  project: string,
+  id: string,
+  column: RestoredColumn,
+  values: Record<string, unknown>,
+  beforeColumnId: string | null,
+  access: DatabaseAccessOptions = {},
+): Promise<ColumnDef[]> {
+  if (!isColumnType(column.type) || column.type === 'page') throw new DbValidationError('알 수 없는 컬럼 타입입니다')
+  const { view: updated } = await withManagedChange(project, id, async (tx, db, columns) => {
+    if (columns[0]?.id === column.id) throw new DbValidationError('대표열은 복원할 수 없습니다')
+    const name = validateColumnName(column.name, columns, column.id)
+    const options = isSelection(column.type) ? coerceOptions(column.options ?? []) : []
+    const existing = columns.find((candidate) => candidate.id === column.id)
+    if (existing) {
+      await catalog.updateColumnName(tx, column.id, name)
+      await catalog.updateColumnDefinition(tx, column.id, column.type, options)
+    } else {
+      if (!UUID_RE.test(column.id)) throw new DbValidationError('올바르지 않은 열 ID입니다')
+      await catalog.insertColumn(tx, { id: column.id, database_id: db.id, name, pg_name: newColumnName(), type: column.type, position: columns.length, options })
+    }
+    await catalog.updateColumnOptionsAndColors(tx, column.id, options, column.optionColors ?? {})
+    const raw = await tx<{ id: string; cells: string }>(`SELECT id, cells FROM mew_rows WHERE database_id = ?`, [db.id])
+    for (const row of raw.rows) {
+      const parsed = parseCellsJson(row.cells)
+      parsed[column.id] = coerceCellValue(column.type, values[row.id] ?? null)
+      await tx(`UPDATE mew_rows SET cells = ? WHERE database_id = ? AND id = ?`, [JSON.stringify(parsed), db.id, row.id])
+    }
+    const ids = (await catalog.listColumns(tx, db.id)).map((candidate) => candidate.id)
+    const before = beforeColumnId !== null && beforeColumnId !== ids[0] && ids.includes(beforeColumnId) ? beforeColumnId : null
+    for (const [position, nextId] of moveId(ids, column.id, before).entries()) {
+      await tx(`UPDATE mew_columns SET position = ? WHERE database_id = ? AND id = ?`, [position, db.id, nextId])
+    }
+  }, undefined, access.allowUnboundLegacy ?? true)
+  return updated.columns
+}
+
 export async function deleteColumn(project: string, id: string, columnId: string, access: DatabaseAccessOptions = {}): Promise<void> {
   await withManagedChange(project, id, async (tx, db, columns) => {
     const col = columns.find((candidate) => candidate.id === columnId)
@@ -838,7 +921,8 @@ async function withManagedChange<T>(
   operation: (tx: Exec, db: DatabaseRow, columns: ColumnRow[]) => Promise<T>,
   deletedRowId?: string,
   allowUnboundLegacy = true,
-): Promise<{ value: T; view: DatabaseView }> {
+  restoredBodies?: ReadonlyMap<string, string>,
+): Promise<{ value: T; view: DatabaseView; deletedPageBody?: string }> {
   await ensureCatalog()
   const events: DbEvent[] = []
   let value!: T
@@ -873,7 +957,7 @@ async function withManagedChange<T>(
         if (hasPages) {
           const rows = await readManagedRows(tx, db.id, afterColumns, true)
           synced = view(db, afterColumns, rows)
-          pageChanges = await syncDatabasePages(project, synced, tx, deletedRowId, allowUnboundLegacy, getSession())
+          pageChanges = await syncDatabasePages(project, synced, tx, deletedRowId, allowUnboundLegacy, getSession(), restoredBodies)
           synced = await decoratePageRows(project, synced, tx, getSession())
         } else {
           synced = view(db, afterColumns, [])
@@ -889,7 +973,7 @@ async function withManagedChange<T>(
   invalidateDatabaseViewCache(id)
   if (schemaChanged) publishDbEvent(project, id, { type: 'schema', columns: synced.columns })
   for (const event of events) publishDbEvent(project, id, event)
-  return { value, view: synced }
+  return { value, view: synced, ...(pageChanges?.deletedBody !== undefined ? { deletedPageBody: pageChanges.deletedBody } : {}) }
 }
 
 async function setCell(

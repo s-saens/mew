@@ -24,6 +24,7 @@ description: "Defines body autosave and local undo/redo, including protection of
 - Loading existing contents or applying an external refresh does not create an undo step. Repeated Undo stops at the loaded baseline; it must not clear the initial body or restore a stale buffer over an external update. Local edits remain undoable and redoable.
 
 ### Boundaries and limitations
+- Embedded database views keep a separate undo history for their server-side edits; see the [database contract](../document-databases/document-databases-and-catalog.md#undo-and-redo).
 
 - Autosave and Git commits are separate.
 - Because saves from an open editor can conflict with externally modified files, file history and Revert File flows are distinguished.

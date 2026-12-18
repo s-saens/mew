@@ -6,6 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { DbColumn, DbColumnType, DbRow, DbView, EditorDbApi } from '../types'
 import { applyDbEvent, setCell } from './databaseState'
 import { moveId } from '../../../../shared/database-row-order.ts'
+import { createDatabaseHistory } from './databaseHistory'
 
 // 컬럼 타입 라벨/글리프 — 헤더·열 추가 메뉴에서 공유한다
 export const TYPE_LABELS: Record<DbColumnType, string> = {
@@ -53,7 +54,15 @@ export interface DatabaseController {
   changeColumnType: (columnId: string, type: DbColumnType) => void
   updateColumnOptions: (columnId: string, options: string[]) => Promise<boolean>
   editColumnOption: (columnId: string, option: string, edit: { name?: string; hue?: number; remove?: boolean }) => Promise<boolean>
+  /** Revert or replay this view's own edits, newest first. */
+  undo: () => void
+  redo: () => void
 }
+
+type ColumnSnapshot = { column: DbColumn; values: Record<string, unknown>; before: string | null }
+
+const sameValue = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+const pageBodyOf = (result: void | { pageBody?: string }) => result ? result.pageBody : undefined
 
 export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, readonly = false): DatabaseController {
   const initialCached = dbId && api?.peekView ? api.peekView(dbId) : null
@@ -68,6 +77,11 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
   const pagePathReadSequence = useRef(0)
 
   useLayoutEffect(() => { viewRef.current = view; scopeRef.current = scope }, [view, scope])
+  // One history per database; inverses call the API directly so undoing never records new steps.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a different database starts a new history
+  const history = useMemo(() => createDatabaseHistory(), [scope])
+  /** Server value of each cell before its first uncommitted local edit. */
+  const cellBaselines = useRef(new Map<string, unknown>())
 
   useEffect(() => {
     const drafts = pageTitleDrafts.current = new Map<string, PageTitleDraft>()
@@ -80,6 +94,38 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
     for (const [rowId, draft] of pageTitleDrafts.current) next = setCell(next, rowId, primary.id, draft.value)
     return next
   }, [])
+
+  const rowPlace = useCallback((rowId: string) => {
+    const rows = viewRef.current?.rows ?? [], index = rows.findIndex(row => row.id === rowId)
+    return index < 0 ? null : { cells: rows[index].cells, before: rows[index + 1]?.id ?? null }
+  }, [])
+
+  /** Full definition, every row's value and place — read fresh so rows past the default page are kept. */
+  const snapshotColumn = useCallback(async (columnId: string): Promise<ColumnSnapshot | null> => {
+    if (!api?.restoreColumn || !dbId) return null
+    try {
+      const full = await api.getView(dbId, { allRows: true })
+      const index = full.columns.findIndex(column => column.id === columnId)
+      if (index < 1) return null
+      return { column: full.columns[index], values: Object.fromEntries(full.rows.map(row => [row.id, row.cells[columnId] ?? null])), before: full.columns[index + 1]?.id ?? null }
+    } catch { return null }
+  }, [api, dbId])
+  const restoreSnapshot = useCallback((snapshot: ColumnSnapshot) => api!.restoreColumn!(dbId!, snapshot.column, snapshot.values, snapshot.before), [api, dbId])
+
+  const replay = useCallback((direction: 'undo' | 'redo') => {
+    if (!api || !dbId) return
+    void history[direction]().then(async changed => {
+      if (!changed || scopeRef.current !== scope) return
+      const next = await api.getView(dbId)
+      if (scopeRef.current === scope) { setView(retainPageTitleDrafts(next)); setError(null) }
+    }).catch(async e => {
+      if (scopeRef.current !== scope) return
+      setError(e instanceof Error ? e.message : (direction === 'undo' ? uiText('실행 취소 실패') : uiText('다시 실행 실패')))
+      try { const next = await api.getView(dbId); if (scopeRef.current === scope) setView(retainPageTitleDrafts(next)) } catch { /* Keep the error visible. */ }
+    })
+  }, [api, dbId, history, scope, retainPageTitleDrafts])
+  const undo = useCallback(() => replay('undo'), [replay])
+  const redo = useCallback(() => replay('redo'), [replay])
 
   // 최초 로드 (캐시 히트 시 즉시 렌더 후 백그라운드 재검증)
   useEffect(() => {
@@ -142,8 +188,12 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
       const primary = viewRef.current?.columns[0]
       const pageTitle = primary?.type === 'page' && primary.id === columnId
       const draft = pageTitle ? pageTitleDrafts.current.get(rowId) : undefined
+      const key = `${rowId}\0${columnId}`
+      const before = cellBaselines.current.has(key) ? cellBaselines.current.get(key) : viewRef.current?.rows.find(row => row.id === rowId)?.cells[columnId]
+      cellBaselines.current.delete(key)
       try {
         const saved = await api.updateCell(dbId, rowId, columnId, value)
+        if (!sameValue(before, saved)) history.record({ undo: () => api.updateCell(dbId, rowId, columnId, before ?? null), redo: () => api.updateCell(dbId, rowId, columnId, saved) })
         if (scopeRef.current !== scope) return
         const currentDraft = pageTitleDrafts.current.get(rowId)
         const newer = pageTitle && currentDraft !== draft && currentDraft !== undefined
@@ -181,7 +231,7 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
         } else if (confirmed && sequence === pagePathReadSequence.current) setView(retainPageTitleDrafts(confirmed))
       }
     },
-    [api, dbId, scope, retainPageTitleDrafts],
+    [api, dbId, scope, retainPageTitleDrafts, history],
   )
 
   const previewCellTitle = useCallback((rowId: string, columnId: string, value: string) => {
@@ -197,6 +247,8 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
   }, [api])
 
   const localCell = useCallback((rowId: string, columnId: string, value: unknown) => {
+    const key = `${rowId}\0${columnId}`
+    if (!cellBaselines.current.has(key)) cellBaselines.current.set(key, viewRef.current?.rows.find(row => row.id === rowId)?.cells[columnId])
     previewCellTitle(rowId, columnId, String(value ?? ''))
     setView((prev) => (prev ? setCell(prev, rowId, columnId, value) : prev))
   }, [previewCellTitle])
@@ -209,14 +261,16 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
     async (title: string) => {
       if (!api || !dbId) return
       const trimmed = title.trim() || uiText("제목 없음")
+      const previous = viewRef.current?.title
       setView((prev) => (prev && prev.title !== trimmed ? { ...prev, title: trimmed } : prev))
       try {
         await api.rename(dbId, trimmed)
+        if (previous !== undefined && previous !== trimmed) history.record({ undo: () => api.rename(dbId, previous), redo: () => api.rename(dbId, trimmed) })
       } catch (e) {
         setError(e instanceof Error ? e.message : uiText("제목 변경 실패"))
       }
     },
-    [api, dbId],
+    [api, dbId, history],
   )
 
   const createRow = useCallback(async (cells: Record<string, unknown> = {}) => {
@@ -237,22 +291,38 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
         }
       }
       setError(null)
+      if (api.restoreRow) {
+        const created = row
+        let removed = { cells: created.cells, before: null as string | null, body: undefined as string | undefined }
+        history.record({
+          undo: async () => {
+            const place = rowPlace(created.id) ?? { cells: created.cells, before: null }
+            removed = { ...place, body: pageBodyOf(await api.deleteRow(dbId, created.id)) }
+          },
+          redo: () => api.restoreRow!(dbId, { id: created.id, cells: removed.cells }, removed.before, removed.body),
+        })
+      }
       return row
     } catch (e) { setError(e instanceof Error ? e.message : uiText("행 추가 실패")) }
-  }, [api, dbId])
+  }, [api, dbId, history, rowPlace])
   const addRow = useCallback(() => { void createRow() }, [createRow])
 
   const deleteRow = useCallback(
     async (rowId: string) => {
       if (!api || !dbId) return
+      const place = rowPlace(rowId)
       try {
-        await api.deleteRow(dbId, rowId)
+        let body = pageBodyOf(await api.deleteRow(dbId, rowId))
         setView((prev) => (prev ? applyDbEvent(prev, { type: 'row.delete', rowId }) : prev))
+        if (api.restoreRow && place) history.record({
+          undo: () => api.restoreRow!(dbId, { id: rowId, cells: place.cells }, place.before, body),
+          redo: async () => { body = pageBodyOf(await api.deleteRow(dbId, rowId)) },
+        })
       } catch (e) {
         setError(e instanceof Error ? e.message : uiText("행 삭제 실패"))
       }
     },
-    [api, dbId],
+    [api, dbId, history, rowPlace],
   )
 
   const moveRow = useCallback(async (rowId: string, beforeRowId: string | null) => {
@@ -263,11 +333,13 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
       const saved = await api.moveRow(dbId, rowId, beforeRowId)
       setView(prev => prev ? applyDbEvent(prev, { type: 'row.order', rowIds: saved }) : prev)
       setError(null)
+      const previousBefore = rowIds[rowIds.indexOf(rowId) + 1] ?? null
+      if (previousBefore !== beforeRowId) history.record({ undo: () => api.moveRow!(dbId, rowId, previousBefore), redo: () => api.moveRow!(dbId, rowId, beforeRowId) })
     } catch (e) {
       setError(e instanceof Error ? e.message : uiText('행 순서 변경 실패'))
       setView(prev => prev ? applyDbEvent(prev, { type: 'row.order', rowIds }) : prev)
     }
-  }, [api, dbId])
+  }, [api, dbId, history])
 
   const addColumn = useCallback(
     async (type: DbColumnType, requestedName?: string) => {
@@ -290,12 +362,19 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
           }
         })
         setError(null)
+        if (api.restoreColumn) {
+          let removed: ColumnSnapshot | null = null
+          history.record({
+            undo: async () => { removed = await snapshotColumn(col.id); await api.deleteColumn(dbId, col.id) },
+            redo: async () => { if (removed) await restoreSnapshot(removed) },
+          })
+        }
         return col
       } catch (e) {
         setError(e instanceof Error ? e.message : uiText("열 추가 실패"))
       }
     },
-    [api, dbId],
+    [api, dbId, history, snapshotColumn, restoreSnapshot],
   )
 
   const renameColumn = useCallback(
@@ -303,29 +382,33 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
       if (!api || !dbId) return
       const trimmed = name.trim()
       if (!trimmed) return
+      const previous = viewRef.current?.columns.find(column => column.id === columnId)?.name
       setView((prev) =>
         prev ? { ...prev, columns: prev.columns.map((c) => (c.id === columnId ? { ...c, name: trimmed } : c)) } : prev,
       )
       try {
         await api.renameColumn(dbId, columnId, trimmed)
+        if (previous !== undefined && previous !== trimmed) history.record({ undo: () => api.renameColumn(dbId, columnId, previous), redo: () => api.renameColumn(dbId, columnId, trimmed) })
       } catch (e) {
         setError(e instanceof Error ? e.message : uiText("열 이름 변경 실패"))
       }
     },
-    [api, dbId],
+    [api, dbId, history],
   )
 
   const deleteColumn = useCallback(
     async (columnId: string) => {
       if (!api || !dbId) return
       try {
+        const snapshot = await snapshotColumn(columnId)
         await api.deleteColumn(dbId, columnId)
         setView((prev) => (prev ? { ...prev, columns: prev.columns.filter((c) => c.id !== columnId) } : prev))
+        if (snapshot) history.record({ undo: () => restoreSnapshot(snapshot), redo: () => api.deleteColumn(dbId, columnId) })
       } catch (e) {
         setError(e instanceof Error ? e.message : uiText("열 삭제 실패"))
       }
     },
-    [api, dbId],
+    [api, dbId, history, snapshotColumn, restoreSnapshot],
   )
 
   const moveColumn = useCallback(async (columnId: string, beforeColumnId: string | null) => {
@@ -337,46 +420,57 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
       const columns = await api.moveColumn(dbId, columnId, beforeColumnId)
       setView(prev => prev ? { ...prev, columns } : prev)
       setError(null)
+      const previousBefore = previous[previous.findIndex(column => column.id === columnId) + 1]?.id ?? null
+      if (previousBefore !== beforeColumnId) history.record({ undo: () => api.moveColumn!(dbId, columnId, previousBefore), redo: () => api.moveColumn!(dbId, columnId, beforeColumnId) })
     } catch (e) {
       setError(e instanceof Error ? e.message : uiText('열 순서 변경 실패'))
       setView(prev => prev ? { ...prev, columns: previous } : prev)
     }
-  }, [api, dbId])
+  }, [api, dbId, history])
 
   const changeColumnType = useCallback(async (columnId: string, type: DbColumnType) => {
     if (!api || !dbId) return
     setChangingColumn(columnId)
     try {
+      const current = viewRef.current?.columns, previous = current?.find(column => column.id === columnId)?.type
+      // The primary column converts losslessly between text and page; other columns restore their values.
+      const snapshot = current?.[0]?.id === columnId ? null : await snapshotColumn(columnId)
       await api.changeColumnType(dbId, columnId, type)
       setView(await api.getView(dbId))
       setError(null)
+      if (snapshot) history.record({ undo: () => restoreSnapshot(snapshot), redo: () => api.changeColumnType(dbId, columnId, type) })
+      else if (previous && previous !== type) history.record({ undo: () => api.changeColumnType(dbId, columnId, previous), redo: () => api.changeColumnType(dbId, columnId, type) })
     } catch (e) {
       setError(e instanceof Error ? e.message : uiText("열 타입 변경 실패"))
     } finally { setChangingColumn(null) }
-  }, [api, dbId])
+  }, [api, dbId, history, snapshotColumn, restoreSnapshot])
 
   const updateColumnOptions = useCallback(async (columnId: string, options: string[]) => {
     if (!api || !dbId) return false
     try {
+      const snapshot = await snapshotColumn(columnId)
       const column = await api.updateColumnOptions(dbId, columnId, options)
       setView(prev => prev ? { ...prev, columns: prev.columns.map(c => c.id === columnId ? column : c) } : prev)
       setError(null)
+      if (snapshot) history.record({ undo: () => restoreSnapshot(snapshot), redo: () => api.updateColumnOptions(dbId, columnId, options) })
       return true
     } catch (e) {
       setError(e instanceof Error ? e.message : uiText("선택 항목 저장 실패"))
       return false
     }
-  }, [api, dbId])
+  }, [api, dbId, history, snapshotColumn, restoreSnapshot])
 
   const editColumnOption = useCallback(async (columnId: string, option: string, edit: { name?: string; hue?: number; remove?: boolean }) => {
     if (!api?.editColumnOption || !dbId) return false
     try {
+      const snapshot = await snapshotColumn(columnId)
       await api.editColumnOption(dbId, columnId, option, edit)
       setView(await api.getView(dbId))
       setError(null)
+      if (snapshot) history.record({ undo: () => restoreSnapshot(snapshot), redo: () => api.editColumnOption!(dbId, columnId, option, edit) })
       return true
     } catch (e) { setError(e instanceof Error ? e.message : uiText('선택 항목 저장 실패')); return false }
-  }, [api, dbId])
+  }, [api, dbId, history, snapshotColumn, restoreSnapshot])
 
   return {
     view,
@@ -397,6 +491,8 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
     renameColumn,
     deleteColumn,
     moveColumn: api?.moveColumn ? moveColumn : undefined,
+    undo,
+    redo,
     changeColumnType,
     updateColumnOptions,
     editColumnOption,

@@ -386,6 +386,96 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
   } finally { await browser.close() }
 })
 
+test('database edits undo and redo with Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y while the view is in use', { timeout: 45_000 }, async () => {
+  const source = `import React from ${JSON.stringify(import.meta.resolve('react'))};
+import {createRoot} from ${JSON.stringify(import.meta.resolve('react-dom/client'))};
+import {DatabaseTable} from ${JSON.stringify(path.join(root, 'packages/editor/src/database/DatabaseTable.tsx'))};
+import {useDatabaseView} from ${JSON.stringify(path.join(root, 'packages/editor/src/database/useDatabaseView.ts'))};
+import {moveId, orderRows} from ${JSON.stringify(path.join(root, 'shared/database-row-order.ts'))};
+let seq=0;const uid=()=>'id'+(++seq);
+const db={id:'db',title:'Tasks',kind:'managed',editable:true,columns:[{id:'name',name:'Name',type:'text',primary:true},{id:'note',name:'Note',type:'text'}],
+rows:[{id:'r1',pos:0,cells:{name:'One',note:'first'}},{id:'r2',pos:1,cells:{name:'Two',note:'second'}}]};
+window.db=db;
+const copy=()=>JSON.parse(JSON.stringify(db));
+const api={getView:async()=>copy(),subscribe:()=>()=>{},rename:async(id,title)=>{db.title=title},
+insertRow:async()=>{const row={id:uid(),pos:db.rows.length,cells:Object.fromEntries(db.columns.map(c=>[c.id,c.primary?'New':null]))};db.rows.push(row);return JSON.parse(JSON.stringify(row))},
+updateCell:async(id,rowId,col,value)=>{db.rows.find(r=>r.id===rowId).cells[col]=value;return value},
+deleteRow:async(id,rowId)=>{db.rows=db.rows.filter(r=>r.id!==rowId);return {}},
+restoreRow:async(id,row,before)=>{db.rows.push({id:row.id,pos:0,cells:{...row.cells}});db.rows=orderRows(db.rows,moveId(db.rows.map(r=>r.id),row.id,before));return row},
+addColumn:async(id,name,type)=>{const col={id:uid(),name,type};db.columns.push(col);db.rows.forEach(r=>r.cells[col.id]=null);return col},
+renameColumn:async(id,col,name)=>{const c=db.columns.find(c=>c.id===col);c.name=name;return c},
+changeColumnType:async(id,col,type)=>{const c=db.columns.find(c=>c.id===col);c.type=type;db.rows.forEach(r=>{if(type==='number')r.cells[col]=null});return c},
+updateColumnOptions:async(id,col,options)=>{const c=db.columns.find(c=>c.id===col);c.options=options;return c},
+deleteColumn:async(id,col)=>{db.columns=db.columns.filter(c=>c.id!==col);db.rows.forEach(r=>delete r.cells[col])},
+restoreColumn:async(id,column,values,before)=>{db.columns=db.columns.filter(c=>c.id!==column.id);db.columns.push({...column});db.rows.forEach(r=>r.cells[column.id]=values[r.id]??null);
+const ids=moveId(db.columns.map(c=>c.id),column.id,before);db.columns=ids.map(i=>db.columns.find(c=>c.id===i));return db.columns}};
+function Fixture(){const ctrl=useDatabaseView(api,'db');return <><textarea aria-label="Document"/><div style={{padding:24}}><DatabaseTable ctrl={ctrl}/></div></>}
+createRoot(document.getElementById('root')).render(<Fixture/>);`
+  const { code, css } = await databaseFixture(source)
+  const browser = await connectTestBrowser()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1100, height: 700 } })
+    page.setDefaultTimeout(4000)
+    await page.route('http://mew-db.test/**', route => route.fulfill(route.request().url().endsWith('/app.js')
+      ? { contentType: 'text/javascript', body: code }
+      : { contentType: 'text/html', body: `<!doctype html><html class="dark" lang="ko"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><div id="root"></div><script type="module" src="/app.js"></script></html>` }))
+    await page.goto('http://mew-db.test/')
+    const headers = () => page.locator('thead th').evaluateAll(cells => cells.map(cell => cell.getAttribute('data-db-column-id')))
+    const names = () => page.locator('tbody tr td:first-child input').evaluateAll(inputs => inputs.map(input => (input as unknown as { value: string }).value))
+    const server = () => page.evaluate('JSON.parse(JSON.stringify(window.db))') as Promise<{ columns: { id: string }[]; rows: { id: string; cells: Record<string, unknown> }[] }>
+    const note = page.locator('tbody tr').first().locator('td[data-db-column-id="note"] input')
+    await note.waitFor()
+
+    // Column deletion: Ctrl+Z brings back the column with its values; Ctrl+Shift+Z deletes it again.
+    await page.locator('th[data-db-column-id="note"]').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: '열 삭제' }).click()
+    await page.waitForFunction('!document.querySelector(\'th[data-db-column-id="note"]\')')
+    await page.keyboard.press('Control+z')
+    await note.waitFor()
+    assert.deepEqual(await headers(), ['name', 'note'])
+    assert.equal(await note.inputValue(), 'first')
+    await page.keyboard.press('Control+Shift+z')
+    await page.waitForFunction('!document.querySelector(\'th[data-db-column-id="note"]\')')
+    await page.keyboard.press('Control+z')
+    await note.waitFor()
+
+    // Cell edit: committed text reverts; uncommitted typing keeps the input's own undo.
+    await note.fill('edited')
+    await note.press('Enter')
+    await page.waitForFunction('window.db.rows[0].cells.note === "edited"')
+    await note.focus()
+    await page.keyboard.press('Control+z')
+    await page.waitForFunction('window.db.rows[0].cells.note === "first"')
+    assert.equal(await note.inputValue(), 'first')
+    await page.keyboard.press('Control+y')
+    await page.waitForFunction('window.db.rows[0].cells.note === "edited"')
+    await note.press('End')
+    await page.keyboard.type('!')
+    await page.keyboard.press('Control+z')
+    assert.equal((await server()).rows[0].cells.note, 'edited', 'typing in progress is undone by the input, not the database')
+
+    // Row deletion and addition.
+    await page.locator('tbody tr').nth(1).locator('td').first().click({ button: 'right' })
+    await page.getByRole('menuitem', { name: '행 삭제' }).click()
+    await page.getByRole('button', { name: '삭제', exact: true }).click()
+    await page.waitForFunction('window.db.rows.length === 1')
+    await page.keyboard.press('Control+z')
+    await page.waitForFunction('window.db.rows.length === 2')
+    assert.deepEqual(await names(), ['One', 'Two'])
+    await page.getByRole('button', { name: '행 추가', exact: true }).click()
+    await page.waitForFunction('window.db.rows.length === 3')
+    await page.keyboard.press('Control+z')
+    await page.waitForFunction('window.db.rows.length === 2')
+    assert.deepEqual(await names(), ['One', 'Two'])
+
+    // Working in other editable content hands Ctrl+Z back to it.
+    await page.getByRole('textbox', { name: 'Document' }).fill('text')
+    await page.keyboard.press('Control+z')
+    assert.equal((await server()).rows.length, 2, 'the database ignores undo for other editors')
+    await page.close()
+  } finally { await browser.close() }
+})
+
 test('database column deletion, types, creatable choices, page links and failed edits work on desktop and touch layouts', { timeout: 30_000 }, async () => {
   const source = `import React from ${JSON.stringify(import.meta.resolve('react'))};
 import {createRoot} from ${JSON.stringify(import.meta.resolve('react-dom/client'))};

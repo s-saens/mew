@@ -348,6 +348,7 @@ function removeBoundRowPage(project: string, dbId: string, rowId: string, relati
   assertBinding(frontmatter(content.toString('utf8')).doc, dbId, rowId)
   fs.unlinkSync(file)
   return {
+    body: frontmatter(content.toString('utf8')).body,
     rollback: () => fs.writeFileSync(file, content, { flag: 'wx', mode: stat.mode }),
     async commit() {
       await saveDocumentDatabaseReferences(project, relative, '', content.toString('utf8'))
@@ -364,7 +365,8 @@ export async function syncDatabasePages(
   deletedRowId?: string,
   allowUnboundLegacy = true,
   session?: RowPageSession,
-): Promise<{ rollback(): void; commit(): Promise<void>; mutation?: DocumentPageMutation }> {
+  restoredBodies?: ReadonlyMap<string, string>,
+): Promise<{ rollback(): void; commit(): Promise<void>; mutation?: DocumentPageMutation; deletedBody?: string }> {
   const pending = new Map<string, string>(), before = new Map<string, string | null>(), madeDirs: string[] = []
   const moves: DocumentPageMove[] = [], removals = new Set<string>()
   const renames: DocumentPageMutation[] = [], renameUndos: Array<() => void> = []
@@ -526,7 +528,9 @@ export async function syncDatabasePages(
           if (oldPath && oldPath !== relative) { moves.push({ from: oldPath, to: relative }); removals.add(oldPath) }
         }
         rowPaths.set(row.id, relative)
-        const { doc, body } = parseFrontmatterCached(relative, content, session)
+        const parsed = parseFrontmatterCached(relative, content, session), doc = parsed.doc
+        // Undo of a row deletion brings back the page body that the deletion removed.
+        const body = content === null ? restoredBodies?.get(row.id) ?? parsed.body : parsed.body
         if (content !== null) assertBinding(doc, view.id, row.id)
         for (const old of record?.baseline.columns ?? []) {
           const key = field(old, primary.id)
@@ -637,7 +641,7 @@ export async function syncDatabasePages(
     }
     const mutation = combinedMutation(view.ownerPath ?? '', [...renames, ...(moves.length || removedPath ? [{ path: view.ownerPath ?? '', moves, changed }] : [])])
     if (mutation && removedPath) mutation.removed = { path: removedPath, directory: false }
-    return { rollback, commit, ...(mutation ? { mutation } : {}) }
+    return { rollback, commit, ...(mutation ? { mutation } : {}), ...(deletion ? { deletedBody: deletion.body } : {}) }
   } catch (error) {
     rollback()
     if (error instanceof DocumentPageError || error instanceof ConflictError) throw new RowPageError(error.message, error instanceof DocumentPageError ? error.status : 409)
