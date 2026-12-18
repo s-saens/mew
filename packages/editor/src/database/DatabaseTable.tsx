@@ -200,7 +200,7 @@ export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false
       ) : content ? content : (
         <div ref={reorderSurface} onPointerLeave={leaveReorder} className="relative grid w-fit max-w-full grid-cols-[minmax(0,1fr)_auto]">
         {reorderHandle}
-        <div data-db-grid className="col-start-1 row-start-1 min-w-0 overflow-x-auto rounded-md border border-edge-strong bg-surface-deep">
+        <div ref={trackScrollEdges} data-db-grid className="col-start-1 row-start-1 min-w-0 overflow-x-auto rounded-md border border-edge-strong bg-surface-deep data-[scroll-before]:rounded-l-none data-[scroll-after]:rounded-r-none">
           <table className="mew-database-table w-max max-w-none border-collapse whitespace-nowrap text-sm leading-[18px]">
             <thead className="bg-surface-raised/20">
               <tr className="border-b border-edge-strong">
@@ -619,6 +619,21 @@ function useRowReorder(rows: DbRow[], primaryColumn: string | undefined, moveRow
         }} />
     </span>,
   }
+}
+
+/** Square the grid's corners on a side that still has hidden columns; round them once scrolled to that end. */
+function trackScrollEdges(grid: HTMLDivElement | null) {
+  if (!grid) return
+  const update = () => {
+    grid.toggleAttribute('data-scroll-before', grid.scrollLeft > 1)
+    grid.toggleAttribute('data-scroll-after', grid.scrollLeft + grid.clientWidth < grid.scrollWidth - 1)
+  }
+  update()
+  const observer = new ResizeObserver(update)
+  observer.observe(grid)
+  if (grid.firstElementChild) observer.observe(grid.firstElementChild)
+  grid.addEventListener('scroll', update, { passive: true })
+  return () => { observer.disconnect(); grid.removeEventListener('scroll', update) }
 }
 
 // A blocking listener present at touchstart keeps later touchmoves cancelable, so the

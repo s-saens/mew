@@ -341,6 +341,14 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       const glide = async (from: { x: number; y: number }, toX: number) => { const step = toX > from.x ? 8 : -8; for (let x = from.x; step > 0 ? x < toX : x > toX; x += step) await move({ x, y: from.y }) ; await move({ x: toX, y: from.y }) }
 
       const gridStart = (await grid.boundingBox())!.x
+      const corners = () => grid.evaluate(el => { const style = el.ownerDocument.defaultView!.getComputedStyle(el); return [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius] })
+      await grid.evaluate(el => { el.scrollLeft = 0 })
+      await page.waitForFunction("!document.querySelector('[data-db-grid]').hasAttribute('data-scroll-before')")
+      assert.deepEqual(await corners(), ['6px', '0px', '0px', '6px'], 'hidden columns on the right square the right corners')
+      await grid.evaluate(el => { el.scrollLeft = el.scrollWidth })
+      await page.waitForFunction("!document.querySelector('[data-db-grid]').hasAttribute('data-scroll-after')")
+      assert.deepEqual(await corners(), ['0px', '6px', '6px', '0px'], 'the scrolled end rounds the right corners and squares the left')
+      await grid.evaluate((el, shift) => { el.scrollLeft = shift }, 0)
       await grid.evaluate((el, shift) => { el.scrollLeft += shift }, (await point('alpha')).x - (gridStart + 100))
       const beta = await point('beta'), alpha = await point('alpha')
       await down(beta)
