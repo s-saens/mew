@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { configureAppRuntime } from '../runtime/app-runtime.ts'
-import { fetchPublicShare, listPublicShares, setPublicShare } from './public-shares.ts'
+import { createPublicSharesClient } from './public-shares.ts'
+import { createWorkspaceTransport } from './workspace-transport.ts'
+
+const { fetchPublicShare, listPublicShares, setPublicShare } = createPublicSharesClient(createWorkspaceTransport().fetch)
 
 const share = { id: 'a'.repeat(43), type: 'f', path: 'notes/space #+.md', mode: 'view', url: `/share/f/${'a'.repeat(43)}` }
 
@@ -27,6 +30,13 @@ test('public share management uses the app transport with encoded paths and expl
     assert.deepEqual(JSON.parse(String(requests[2].init?.body)), { project: 'space dir', path: share.path, mode: 'view' })
     assert.deepEqual(JSON.parse(String(requests[3].init?.body)), { project: 'space dir', path: share.path, mode: 'off' })
     assert.ok(requests.every(request => request.init?.signal instanceof AbortSignal))
+    const scoped = createPublicSharesClient(createWorkspaceTransport({ workspacePath: '/work', projectPath: '/work' }).fetch)
+    await scoped.fetchPublicShare('docs', share.path)
+    await scoped.setPublicShare('docs', share.path, 'view')
+    await scoped.setPublicShareName('docs', share.path, 'baas')
+    for (const { url } of requests.slice(4)) {
+      assert.equal(new URL(url, 'http://mew.local').searchParams.get('mewWorkspacePath'), '/work')
+    }
   } finally { configureAppRuntime({}) }
 })
 

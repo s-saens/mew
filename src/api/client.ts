@@ -534,6 +534,7 @@ import { uploadProjectFile } from './project-upload.ts'
 import { createWorkspaceTransport } from './workspace-transport.ts'
 import { createTaskListClient } from './task-list.ts'
 import { createContentCache, getCachedFile, loadCachedFile, putCachedFile, dropCachedFile } from '../utils/contentCache.ts'
+import { createPublicSharesClient } from './public-shares.ts'
 import { createAgentCommandsClient } from './agent-commands.ts'
 import { createAgentHarnessClient } from './agent-harness.ts'
 import { createEditorTabsClient } from './editor-tabs.ts'
@@ -2304,7 +2305,7 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
   function mutateDocumentPage(action: 'create' | 'rename' | 'delete' | 'move' | 'copy', path: string, name = '', destination = '', project = 'docs', unique = false): Promise<import('../../shared/document-pages').DocumentPageMutation> {
     return mewFetch(`/api/docs/pages/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path, name, destination, project, unique }) }).then(json<import('../../shared/document-pages').DocumentPageMutation>)
   }
-  return { ...transport, ...mutations, ...commands, ...harness, ...accountEditorTabs,
+  return { ...transport, ...createPublicSharesClient(mewFetch), ...mutations, ...commands, ...harness, ...accountEditorTabs,
     ...projectSetup, ...skillLibrary, ...mcpManagement,
     drawingStorage, subscribeLive, scope, cache, fetchAuthStatus, login, logout, changePassword,
     getProject,

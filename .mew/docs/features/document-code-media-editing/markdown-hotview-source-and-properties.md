@@ -4,11 +4,11 @@ parent: "mew-editor"
 title: "Markdown Hotview, source, and document properties"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-17"
+updated: "2026-12-19"
 status_hash: "2741d359b18c61eecb53b8ce0ba2862f0f42c088d7d02cf55c88a23d1d44a98e"
 files: ["packages/editor/src/editor/FrontmatterSelect.tsx", "server/frontmatter-options.ts", "src/hooks/useTabs.ts", "src/components/EditorPane.tsx", "src/components/markdown-error-boundary.tsx", "packages/editor/src/Editor.tsx", "packages/editor/src/editor/FrontmatterPanel.tsx", "src/components/TableOfContents.tsx"]
 commits: []
-description: "Markdown Hotview and Plain editing contract covering line-number selection and live block reordering, document properties, source saving, copying, media insertion, parent navigation, backlink popups, performance, and mobile input."
+description: "Markdown Hotview and Plain editing contract covering toolbar publishing, line-number selection and live block reordering, document properties, source saving, copying, media insertion, parent navigation, backlink popups, performance, and mobile input."
 상위파일:
   - "MOC.md"
   - "_document-code-media-editing.md"
@@ -29,6 +29,7 @@ description: "Markdown Hotview and Plain editing contract covering line-number s
 - Typing `[] ` or `[ ] ` at the beginning of a line creates a checkbox line. Click to toggle completion, press Enter to continue the list, or return to a normal paragraph from an empty item.
 - Provides frontmatter property editing, a document table of contents, and list indentation.
 - A block-style YAML mapping at the start of a document is shown as properties even without `title`. Body and property edits preserve the absence of `title` until a title is entered; the empty title control has no source line number.
+- The toolbar uses a page with a star for Hotview and code brackets for Plain. The eye opens [publishing settings](../appearance-accounts-operations/accounts-roles-feature-permissions-and-guest-sharing.md#public-file-and-folder-links) for the owner in either view of an editable workspace file. External files and diffs omit this control.
 - The editor's upper-left floating navigation shows Back, Forward, Parent File when declared or when the containing page folder has a representative, and Backlinks in that order. These controls are available in Markdown Hotview and Plain. Parent metadata stays in source frontmatter and stays hidden from regular property rows.
 - Date properties use the same shared calendar as the task panel to select or clear a single date. Direct year and month changes and keyboard navigation are supported, and stored values retain `YYYY-MM-DD`.
 - The shared date picker calendar switches months with horizontal touch swipes while retaining the selected value. Vertical scrolling and date tapping remain supported.

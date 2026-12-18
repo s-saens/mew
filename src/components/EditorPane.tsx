@@ -3,12 +3,13 @@ import type { InlineAgentRequest } from '../utils/file-agent'
 import { useWorkspaceApi } from '../api/workspace-api-context'
 import { watchChildPageTitle } from '../utils/document-title-preview'
 import InlineAgent from './InlineAgent'
+import { EditorPublishingButton } from './public-share-controls'
 import { PanelCloseButton } from './panel-close-button'
 import { LoadingIndicator, observeEditorViewport, useToast } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 import { useShortcutBindings } from '@mew/shortcuts'
-import { ArrowLeft, ArrowRight, Brain, Database, OpenNewWindow, Quote } from 'iconoir-react'
+import { ArrowLeft, ArrowRight, Brain, Database, OpenNewWindow, PageStar, Quote } from 'iconoir-react'
 import { useDock, DockGrip, DockInlineBody } from './DockWorkspace'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { type CommentThread, type Role, type TreeNode } from '../api/client'
@@ -911,6 +912,10 @@ export function EditorPane({
                     {showSidebarButton && <SidebarOpenButton onClick={onOpenSidebar} className={editorToolbarButton} />}
                   </div>
                   <div data-editor-tools className="flex items-center gap-1">
+                    {role === 'owner' && !permanentlyReadOnly && !loading && !revalidating && !activeTab.anchorPreview && !isExternalTabPath(activeTab.path) && (
+                      <EditorPublishingButton key={JSON.stringify([workspace?.path, project, activeTab.path])} project={project}
+                        path={activeTab.path} className={editorToolbarButton} onNotice={showToast} />
+                    )}
                     {htmlUrl && (
                       <a
                         href={htmlUrl}
@@ -940,7 +945,7 @@ export function EditorPane({
                             </svg>
                           </button>
                         )}
-                        {/* 렌더 보기(md=Hotview 눈, svg=이미지) ↔ 원문 보기(Plain, 코드 괄호) */}
+                        {/* 렌더 보기(md=Hotview, svg=이미지) ↔ 원문 보기(Plain, 코드 괄호) */}
                         <div data-editor-toolbar-group className="flex shrink-0 items-center overflow-hidden rounded border border-edge">
                           <button
                             type="button"
@@ -950,7 +955,7 @@ export function EditorPane({
                                 ? 'bg-accent text-ink-on-accent'
                                 : 'text-ink-secondary hover:bg-surface-hover hover:text-ink'
                             }`}
-                            title={isSvg ? uiText("이미지") : 'Hotview'}
+                            data-tip={isSvg ? uiText("이미지") : 'Hotview'}
                             aria-label={isSvg ? uiText("이미지") : 'Hotview'}
                           >
                             {isSvg ? (
@@ -960,10 +965,7 @@ export function EditorPane({
                                 <path d="m21 15-4.5-4.5L6 21" />
                               </svg>
                             ) : (
-                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
-                                <circle cx="12" cy="12" r="3" />
-                              </svg>
+                              <PageStar width={15} height={15} strokeWidth={1.8} aria-hidden />
                             )}
                           </button>
                           <button

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type SVGProps } from 'react'
-import { EditPencil, Eye, Link } from 'iconoir-react'
-import { ActionMenuItem } from '@mew/ui'
+import { Check, Copy, EditPencil, Eye, Link } from 'iconoir-react'
+import { ActionMenu, ActionMenuItem, LoadingIndicator } from '@mew/ui'
 import type { PublicShare, PublicShareMode, PublicShareSetting } from '../../shared/public-share'
-import { fetchPublicShare, setPublicShare, setPublicShareName } from '../api/public-shares'
+import { useWorkspaceApi } from '../api/workspace-api-context'
+import { publicShareUrl } from '../utils/public-share-url'
 import { ApiResponseError } from '../api/response'
 import { useI18n } from '../i18n'
 import { publicShareCopy } from './public-share-copy'
@@ -28,21 +29,74 @@ export function PublicShareBadge({ mode, className = '' }: { mode?: PublicShareM
   </span>
 }
 
-/** "Publishing" context-menu entry that expands in place into a grouped panel:
- *  private / view / edit choices, an optional subtree switch, and link copying. */
-export function PublishingMenuItem({ project, path, mode, folder = false, onChanged, onCopyLink }: {
+export function EditorPublishingButton({ project, path, className, onNotice }: {
   project: string
   path: string
+  className: string
+  onNotice: (message: string) => void
+}) {
+  const { locale } = useI18n()
+  const label = publicShareCopy[locale].title
+  const [anchor, setAnchor] = useState<{ x: number; y: number; trigger: HTMLButtonElement } | null>(null)
+  return <>
+    <button type="button" className={className} data-editor-publishing aria-label={label} data-tip={label}
+      aria-haspopup="menu" aria-expanded={!!anchor} onClick={event => {
+        const trigger = event.currentTarget
+        const rect = trigger.getBoundingClientRect()
+        setAnchor(anchor ? null : { x: rect.left + rect.width / 2 - 130, y: rect.bottom + 4, trigger })
+      }}>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden>
+        <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
+        <circle cx="12" cy="12" r="3" />
+      </svg>
+    </button>
+    {anchor && <ActionMenu {...anchor} label={label} onClose={() => setAnchor(null)} outsideIgnore={() => anchor.trigger}>
+      <PublishingPanel project={project} path={path} onNotice={onNotice} />
+    </ActionMenu>}
+  </>
+}
+
+function EditorPublicLink({ share, onNotice }: { share: PublicShare; onNotice: (message: string) => void }) {
+  const { locale } = useI18n()
+  const copy = publicShareCopy[locale]
+  let url: string, display: string
+  try { url = publicShareUrl(share.url); display = decodeURI(url) }
+  catch { return <span role="alert" className="text-xs text-danger">{copy.linkUnavailable}</span> }
+  async function copyLink() {
+    try { await navigator.clipboard.writeText(url); onNotice(copy.copied) }
+    catch { onNotice(`${copy.copyFailed} ${url}`) }
+  }
+  return <ActionMenuItem icon={<Copy />} aria-label={copy.copyLink} data-tip={copy.copyLink} onClick={() => void copyLink()}>
+    <span className="mew-publishing-full-url">{display}</span>
+  </ActionMenuItem>
+}
+
+type PublicationTarget = { project: string; path: string }
+type ExplorerPublishingOptions = {
   /** Known mode from the tree, or undefined while it is unknown. */
   mode: PublicShareSetting | undefined
   /** Folders and pages with children can apply the choice to every nested item. */
   folder?: boolean
   onChanged: (share: PublicShare | null) => void
   onCopyLink?: () => void
-}) {
+}
+
+export function PublishingMenuItem(props: PublicationTarget & ExplorerPublishingOptions) {
   const { locale } = useI18n()
-  const copy = publicShareCopy[locale]
   const [expanded, setExpanded] = useState(false)
+  const Icon = ICONS[props.mode ?? 'off']
+  return expanded ? <PublishingPanel {...props} />
+    : <ActionMenuItem icon={<Icon />} closeOnSelect={false} aria-expanded={false} onClick={() => setExpanded(true)}>{publicShareCopy[locale].title}</ActionMenuItem>
+}
+
+type PublishingPanelProps = PublicationTarget & Partial<ExplorerPublishingOptions> & {
+  onNotice?: (message: string) => void
+}
+
+function PublishingPanel({ project, path, mode, folder = false, onChanged, onCopyLink, onNotice }: PublishingPanelProps) {
+  const { locale, t } = useI18n()
+  const { fetchPublicShare, setPublicShare, setPublicShareName } = useWorkspaceApi()
+  const copy = publicShareCopy[locale]
   const [current, setCurrent] = useState<PublicShareSetting | undefined>(mode)
   const [cascade, setCascade] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -50,16 +104,16 @@ export function PublishingMenuItem({ project, path, mode, folder = false, onChan
   const [naming, setNaming] = useState<string | null>(null)
   const [error, setError] = useState<'load' | 'save' | 'nameTaken' | 'nameReserved' | 'nameInvalid' | null>(null)
   const mounted = useRef(true)
-  useEffect(() => () => { mounted.current = false }, [])
   useEffect(() => {
-    if (!expanded) return
+    mounted.current = true
     const controller = new AbortController()
     void fetchPublicShare(project, path, controller.signal).then(found => {
+      if (controller.signal.aborted) return
       setShare(found)
       setCurrent(found?.mode ?? 'off')
     }, () => { if (!controller.signal.aborted) setError('load') })
-    return () => controller.abort()
-  }, [expanded, project, path])
+    return () => { mounted.current = false; controller.abort() }
+  }, [fetchPublicShare, project, path])
 
   async function apply(next: PublicShareSetting, descendants: boolean) {
     if (saving || current === undefined || next === current && !descendants) return
@@ -69,7 +123,8 @@ export function PublishingMenuItem({ project, path, mode, folder = false, onChan
       if (!mounted.current) return
       setShare(saved)
       setCurrent(saved?.mode ?? 'off')
-      onChanged(saved)
+      if (!saved) setNaming(null)
+      onChanged?.(saved)
     } catch { if (mounted.current) setError('save') }
     finally { if (mounted.current) setSaving(false) }
   }
@@ -81,7 +136,7 @@ export function PublishingMenuItem({ project, path, mode, folder = false, onChan
       const saved = await setPublicShareName(project, path, naming.trim() || null)
       if (!mounted.current) return
       setShare(saved); setNaming(null)
-      onChanged(saved)
+      onChanged?.(saved)
     } catch (failure) {
       if (!mounted.current) return
       const code = failure instanceof ApiResponseError ? failure.code : undefined
@@ -95,24 +150,27 @@ export function PublishingMenuItem({ project, path, mode, folder = false, onChan
     if (next && current !== undefined) void apply(current, true)
   }
 
-  if (!expanded) {
-    const Icon = ICONS[current ?? 'off']
-    return <ActionMenuItem icon={<Icon />} closeOnSelect={false} aria-expanded={false} onClick={() => setExpanded(true)}>{copy.title}</ActionMenuItem>
-  }
   const busy = saving || current === undefined
-  return <div className="mew-publishing" role="group" aria-label={copy.title} aria-busy={busy || undefined}>
-    <div className="mew-publishing-choices">
-      {MODES.map(choice => {
-        const Icon = ICONS[choice]
-        return <ActionMenuItem key={choice} role="menuitemradio" checked={current === choice} closeOnSelect={false} disabled={busy}
-          aria-label={copy[choice]} data-tip={copy[choice]} autoFocus={current === choice} style={{ justifyContent: 'center' }}
-          icon={<Icon />} onClick={() => void apply(choice, cascade)} />
-      })}
-    </div>
+  return <div className="mew-publishing" data-editor-panel={onNotice ? '' : undefined} role="group" aria-label={copy.title} aria-busy={busy || undefined}>
+    {onNotice && <div className="mew-publishing-heading">
+      <span>{copy.title}</span>
+      <span aria-live="polite">{current && copy[current]}</span>
+    </div>}
+    {current === undefined
+      ? !error && <div className="flex h-8 items-center justify-center" role="status"><LoadingIndicator size={16} /></div>
+      : <div className="mew-publishing-choices">
+          {MODES.map(choice => {
+            const Icon = ICONS[choice]
+            return <ActionMenuItem key={choice} role="menuitemradio" checked={current === choice} closeOnSelect={false} disabled={busy}
+              aria-label={copy[choice]} data-tip={copy[choice]} autoFocus={current === choice} style={{ justifyContent: 'center' }}
+              icon={<Icon />} onClick={() => void apply(choice, cascade)} />
+          })}
+        </div>}
     {folder && <ActionMenuItem role="menuitemcheckbox" checked={cascade} closeOnSelect={false} disabled={busy} data-publishing-cascade
       icon={<SubtreeIcon />} hint={<span className="mew-publishing-switch" aria-hidden="true" />} onClick={toggleCascade}>{copy.descendants}</ActionMenuItem>}
     {share && current !== 'off' && (naming === null
       ? <div className="mew-publishing-address">
+        {onNotice && <EditorPublicLink share={share} onNotice={onNotice} />}
         {onCopyLink && <ActionMenuItem icon={<Link />} hint={<span className="mew-publishing-url" data-tip={decodeURIComponent(share.url)}>{decodeURIComponent(share.url)}</span>} onClick={onCopyLink}>{copy.copyLink}</ActionMenuItem>}
         <ActionMenuItem icon={<EditPencil />} closeOnSelect={false} aria-label={copy.editAddress} data-tip={copy.editAddress}
           onClick={() => { setError(null); setNaming(share.name ?? '') }} />
@@ -123,6 +181,9 @@ export function PublishingMenuItem({ project, path, mode, folder = false, onChan
         <input autoFocus value={naming} maxLength={64} disabled={saving} aria-label={copy.addressName} placeholder={share.code ?? copy.addressPlaceholder}
           aria-describedby={share.mode === 'edit' ? 'mew-publishing-guessable' : undefined}
           onChange={event => setNaming(event.target.value.toLowerCase())} onKeyDown={event => event.stopPropagation()} />
+        <button type="submit" disabled={saving} aria-label={t('common.save')} data-tip={t('common.save')} className="shrink-0 rounded p-1 text-accent hover:bg-surface-hover">
+          <Check width={16} height={16} aria-hidden />
+        </button>
       </form>)}
     {naming && share?.mode === 'edit' && <p id="mew-publishing-guessable" className="px-2 pb-1 text-xs text-ink-secondary">{copy.guessable}</p>}
     {error && <p role="alert" className="px-2 pb-1 text-xs text-danger">{error === 'load' ? copy.loadFailed : error === 'save' ? copy.saveFailed : copy[error]}</p>}

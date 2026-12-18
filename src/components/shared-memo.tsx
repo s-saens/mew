@@ -1,7 +1,7 @@
 import { ToolPresentationToggle } from './tool-presentation-toggle'
 import { PanelCloseButton } from './panel-close-button'
 import { useEffect, useRef, useState } from 'react'
-import { Notes } from 'iconoir-react'
+import { Notes, PageStar } from 'iconoir-react'
 import { Editor, type EditorHandle } from '@mew/editor'
 import { ConfirmDialog, HoverTipLayer, LoadingIndicator, TabScrollArea } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
@@ -86,9 +86,10 @@ export function SharedMemo({ session, open }: { session: SharedMemoSession; open
           onClick={() => setViewMode(mode)} aria-pressed={viewMode === mode}
           aria-label={mode === 'hotview' ? 'Hotview' : 'Plain'} data-tip={mode === 'hotview' ? 'Hotview' : 'Plain'}
           className={`p-1.5 ${viewMode === mode ? 'bg-accent text-ink-on-accent' : 'bg-surface-raised text-ink-secondary hover:bg-surface-hover'}`}>
-          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            {mode === 'hotview' ? <><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" /><circle cx="12" cy="12" r="3" /></> : <><path d="m18 16 4-4-4-4" /><path d="m6 8-4 4 4 4" /><path d="m14.5 4-5 16" /></>}
-          </svg>
+          {mode === 'hotview' ? <PageStar width={15} height={15} strokeWidth={1.8} aria-hidden /> :
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m18 16 4-4-4-4" /><path d="m6 8-4 4 4 4" /><path d="m14.5 4-5 16" />
+            </svg>}
         </button>)}
       </div>
       <ToolPresentationToggle tool="memo" />

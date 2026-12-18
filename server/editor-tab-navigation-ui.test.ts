@@ -51,12 +51,13 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       },
       async load(id) {
         if (id === 'virtual:editor-navigation.tsx') return source
+        if (id.endsWith('?raw')) return 'export default ' + JSON.stringify(await fs.readFile(id.slice(0, -4), 'utf8'))
         if (id.endsWith('.css')) { styles.push(await fs.readFile(id, 'utf8')); return { code: '', moduleType: 'js' } }
       },
     }],
   })
   const compiler = await compile(await fs.readFile(path.join(root, 'src/index.css'), 'utf8'), { base: path.join(root, 'src'), onDependency() {} })
-  const sources = await Promise.all(['src/components/EditorPane.tsx', 'src/components/FileHistoryModal.tsx', 'src/components/TabBar.tsx', 'packages/editor/src/Editor.tsx'].map(file => fs.readFile(path.join(root, file), 'utf8')))
+  const sources = await Promise.all(['src/components/EditorPane.tsx', 'src/components/public-share-controls.tsx', 'src/components/FileHistoryModal.tsx', 'src/components/TabBar.tsx', 'packages/editor/src/Editor.tsx'].map(file => fs.readFile(path.join(root, file), 'utf8')))
   const css = compiler.build([...new Set((source + sources.join('\n')).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))]) + styles.join('\n')
   const code = bundle.output.find(item => item.type === 'chunk')!.code
   const browser = await connectTestBrowser()
@@ -69,9 +70,19 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       let rowBacklinkRequests = 0
       let ownerStatus = 403
       page.on('pageerror', error => errors.push(error.message))
-      await page.addInitScript("localStorage.setItem('mew:locale','ko')")
+      await page.addInitScript("localStorage.setItem('mew:locale','ko'); Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>window.copied=value}})")
+      let published = false
+      let name: string | null = null
       await page.route('http://mew-editor-navigation.test/**', async route => {
         const url = new URL(route.request().url())
+        if (url.pathname === '/api/public-shares' || url.pathname === '/api/public-shares/name') {
+          const body = route.request().postDataJSON()
+          assert.equal(body?.project ?? url.searchParams.get('project'), 'docs')
+          assert.equal(body?.path ?? url.searchParams.get('path'), 'one.md')
+          if (body?.mode) published = body.mode === 'view'
+          if (body?.name) name = body.name
+          return route.fulfill({ json: { share: published ? { type: 'f', path: 'one.md', mode: 'view', code: 'aZ3kP9qx', name, url: '/' + (name ?? 'aZ3kP9qx') } : null } })
+        }
         if (url.pathname === '/api/docs/backlinks') {
           if (url.searchParams.get('path') === row) rowBacklinkRequests++
           const child = url.searchParams.get('path') === 'children/Child/_Child.md'
@@ -142,6 +153,32 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.ok(c.x + c.width < hotBox.x && hotBox.x + hotBox.width <= plainBox.x && plainBox.x + plainBox.width < annotationBox.x)
       const tools = (await page.locator('[data-editor-tools]').boundingBox())!
       assert.equal(tools.x + tools.width, width - 8, 'file tools align to the right edge of the toolbar')
+      const publishing = toolbar.getByRole('button', { name: '공개 설정' })
+      const menu = page.getByRole('menu', { name: '공개 설정' })
+      await publishing.click()
+      await menu.getByRole('menuitemradio', { name: '읽기 허용' }).click()
+      const copy = menu.getByRole('menuitem', { name: '공개 링크 복사' })
+      await copy.waitFor()
+      assert.equal(await copy.textContent(), 'http://mew-editor-navigation.test/aZ3kP9qx')
+      await menu.getByRole('menuitem', { name: '주소 편집' }).click()
+      await menu.getByRole('textbox').fill('baas')
+      await menu.getByRole('button', { name: '저장' }).click()
+      await copy.waitFor()
+      assert.equal(await copy.textContent(), 'http://mew-editor-navigation.test/baas')
+      const bounds = (await menu.boundingBox())!
+      assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width)
+      if (process.env.MEW_EDITOR_NAVIGATION_SCREENSHOTS) {
+        await fs.mkdir(process.env.MEW_EDITOR_NAVIGATION_SCREENSHOTS, { recursive: true })
+        await page.screenshot({ path: path.join(process.env.MEW_EDITOR_NAVIGATION_SCREENSHOTS, `publishing-${width}.png`) })
+      }
+      await copy.click()
+      assert.equal(await page.evaluate('window.copied'), 'http://mew-editor-navigation.test/baas')
+      await publishing.click()
+      await menu.getByRole('menuitemradio', { name: '비공개' }).click()
+      await copy.waitFor({ state: 'hidden' })
+      assert.equal(published, false)
+      await page.keyboard.press('Escape')
+      await menu.waitFor({ state: 'hidden' })
       await historyBtn.click()
       const historyDialog = page.getByRole('dialog', { name: 'one.md', exact: true })
       await historyDialog.getByText('커밋 이력이 없습니다', { exact: true }).waitFor()

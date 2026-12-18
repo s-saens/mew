@@ -31,7 +31,6 @@ import { explorerSearchTree, type ExplorerSearch } from '../utils/explorer-searc
 import { ExplorerSearchPreview } from './explorer-search-preview'
 import { selectTreeItem, topLevelTreeItems, type TreeSelection, type TreeSelectionItem } from '../utils/tree-selection'
 import type { PublicShare, PublicShareMode } from '../../shared/public-share'
-import { fetchPublicShare, listPublicShares } from '../api/public-shares'
 import { PublicShareBadge, PublishingMenuItem } from './public-share-controls'
 import { publicShareCopy } from './public-share-copy'
 import { publicShareUrl } from '../utils/public-share-url'
@@ -748,7 +747,7 @@ export function FileTree({
   /** 저장소 폴더의 Git 워크벤치 가상 탭을 연다. */
   onOpenGit?: (path: string) => void
 }) {
-  const { createSubproject, initializeGitRepository, mutateDocumentPage, copyFile, deleteFile, renamePath, createNewDocument, createFolder, copyInto, uploadInto, downloadUrl } = useWorkspaceApi()
+  const { fetchPublicShare, listPublicShares, createSubproject, initializeGitRepository, mutateDocumentPage, copyFile, deleteFile, renamePath, createNewDocument, createFolder, copyInto, uploadInto, downloadUrl } = useWorkspaceApi()
   const { t, locale } = useI18n()
   const persistedProject = stateKey ?? project
   const searchActive = search !== undefined
@@ -808,7 +807,7 @@ export function FileTree({
       if (!controller.signal.aborted && shareRevision.current === revision) setPublicShares(new Map(shares.map(share => [share.path, share.mode])))
     }).catch(() => {})
     return () => controller.abort()
-  }, [project, canManagePublicShares, refreshSignal, treeInvalidation, shareRefresh])
+  }, [project, canManagePublicShares, refreshSignal, treeInvalidation, shareRefresh, listPublicShares])
   const publicShareChanged = (target: string, share: PublicShare | null) => {
     shareRevision.current++
     setPublicShares(current => {
