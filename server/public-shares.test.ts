@@ -94,6 +94,19 @@ test('public capability links stay read-only, isolate retired publishers, revoke
     const file = await fileResponse.json() as PublicShareFile
     assert.equal(file.content, '# Public note')
     assert.equal(file.path, '')
+    const waiting = new Promise<void>(resolve => server.once('request', () => resolve()))
+    const updatePath = `/api/public-shares${endpoint}/file?path=&since=${file.version.tag}`
+    await dispatcher.receive(JSON.stringify({ type: 'request', id: 'live-file', method: 'GET', path: updatePath, headers: {} }))
+    await waiting
+    fs.writeFileSync(path.join(directory, 'note.md'), '# Changed')
+    const updateDeadline = performance.now() + 2000
+    while (!frames.some(frame => frame.type === 'end' && frame.id === 'live-file')) {
+      if (performance.now() > updateDeadline) throw new Error('Live public file transport timed out')
+      await new Promise(resolve => setTimeout(resolve, 5))
+    }
+    const body = frames.flatMap(frame => frame.type === 'chunk' && frame.id === 'live-file' ? [Buffer.from(frame.data, 'base64')] : [])
+    assert.equal(JSON.parse(Buffer.concat(body).toString()).content, '# Changed')
+    fs.writeFileSync(path.join(directory, 'note.md'), '# Public note')
     assert.match(fileResponse.headers.get('cache-control')!, /no-store/)
     assert.equal((await fetch(base.replace('/public-shares', '') + '/file?project=project&path=published/note.md')).status, 403)
     for (const target of ['../private.md', '/private.md', 'private.md', '.env', '.git/config', 'nested/second.md']) {

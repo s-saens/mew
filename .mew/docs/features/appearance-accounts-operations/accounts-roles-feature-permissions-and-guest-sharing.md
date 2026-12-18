@@ -8,7 +8,7 @@ updated: "2026-12-18"
 status_hash: "65b2a28fe6a84c2ae5140eff868f32aefcd8cd25f5aabc3ea17d470b8cd0ec3d"
 files: ["server/auth.ts", "server/authRoutes.ts", "server/public-shares.ts", "server/public-pages.ts", "server/public-page-ids.ts", "src/components/public-page.tsx", "src/components/public-share-controls.tsx", "server/reqAuth.ts", "server/usersCli.ts", "src/components/FirstOwnerSetup.tsx", "src/components/AccountSettingsModal.tsx", "src/components/LoginPage.tsx"]
 commits: []
-description: "Defines owner-only workspace access, owner profile and recovery, cross-device sessions, and private/view/edit publication at `/{projectId}/{path}`, including read-only embedded databases."
+description: "Defines owner-only workspace access, owner profile and recovery, cross-device sessions, and private/view/edit publication at `/{projectId}/{path}`, including live document updates and read-only embedded databases."
 상위파일:
   - "MOC.md"
   - "_appearance-accounts-operations.md"
@@ -28,7 +28,9 @@ The address is `{mew address}/{project ID}/{project-relative path}`, for example
 
 The page shows only the editor, without panels, dock, menus, line numbers or the mobile key bar. A published folder covers its subpages. A published Markdown document shows the images it references and read-only snapshots of databases it embeds in the same workspace. Edit access lets anyone with the address change existing text documents with conflict detection. The databases remain read-only. Inline AI, the full database view, uploads, new files and database row pages stay unavailable.
 
-Each request checks the publication, its original creator, and the current path and file permissions. Older capability links (`/share/f/{id}`) keep working read-only. Links belonging to an inactive creator stay unavailable. [Public capability contract](../../development/access-control.md#public-capability-links) · [ADR 0267](../../decisions/0267-path-addressed-public-pages.md).
+Visible pages follow saved text changes in place. Older read-only capability links also follow their open file. Path-addressed pages refresh embedded databases when Mew publishes database events. Hidden tabs catch up when visible. A visitor's pending, failed or conflicting save suspends incoming replacements. Successful saves resume updates from the acknowledged version.
+
+Each request checks the publication, its original creator, and the current path and file permissions. Links belonging to an inactive creator stay unavailable. [Public capability contract](../../development/access-control.md#public-capability-links) · [Live updates](../../development/access-control.md#live-public-file-updates) · [ADR 0267](../../decisions/0267-path-addressed-public-pages.md).
 
 ## Verification
 

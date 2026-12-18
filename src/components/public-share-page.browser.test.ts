@@ -43,7 +43,7 @@ test('anonymous public routes render read-only documents, browse only shared fol
     const errors: string[] = [], requests: string[] = [], writes: string[] = []
     page.on('pageerror', error => errors.push(error.message))
     let revoked = false
-    const revision = 1
+    let revision = 1
     const files = new Map([['', '# Published document\n\nA document open to everyone.\n'], ['root.txt', 'root file'], ['notes/guide.md', '# Nested guide\n\nFolder content.\n']])
     const file = (path: string) => ({ path, name: path.split('/').pop() || 'README.md', content: files.get(path)!, version: { size: files.get(path)!.length, mtimeMs: revision, ctimeMs: revision, tag: `v${revision}` } })
     await page.route('http://public-document.test/**', async route => {
@@ -80,10 +80,16 @@ test('anonymous public routes render read-only documents, browse only shared fol
     assert.equal(await page.getByRole('button', { name: 'Save', exact: true }).count(), 0)
     assert.equal(requests.some(request => request.startsWith('/api/auth/')), false, 'public entry never loads the account gate')
     await page.screenshot({ path: '/tmp/mew-public-document-desktop.png' })
+    files.set('', '# Revised document\n')
+    revision++
+    await page.locator('.tiptap h1', { hasText: 'Revised document' }).waitFor()
     await page.getByRole('button', { name: 'Source', exact: true }).click()
     const code = page.locator('.cm-content')
     await code.waitFor()
     assert.equal(await code.getAttribute('contenteditable'), 'false')
+    files.set('', '# Updated source\n')
+    revision++
+    await page.locator('.cm-content', { hasText: 'Updated source' }).waitFor()
     await code.click()
     await page.keyboard.type('MUST NOT WRITE')
     assert.equal((await code.textContent())?.includes('MUST NOT WRITE'), false)

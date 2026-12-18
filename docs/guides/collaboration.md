@@ -73,6 +73,8 @@ The address is your Mew address, the project ID, then the path inside the projec
 
 The page shows only the document and its images, without panels, dock or menus. Publishing a page with subpages, or its folder, also publishes those subpages. With editing allowed, visitors can change the text of existing documents. Inline AI, the full database view, uploads and new files are unavailable. Older `/share/...` links keep working for viewing.
 
+Visitors see saved text changes and edits to embedded Mew databases without reloading the page. When they return to a hidden tab, the page catches up. If a visitor is editing, the page keeps their draft and checks for conflicts when saving.
+
 Before publishing, review every embedded database. Anyone with the page address can read the rows and columns in the snapshot, even if the current view hides some of them. Visitors cannot change the database, even on an editable page. Embedding a database does not publish its linked row pages.
 
 Secret files, server data, symbolic links, and paths outside the publication remain unavailable.

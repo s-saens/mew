@@ -2,7 +2,7 @@
 title: "Workspace authorization and file permissions"
 created: "2026-09-16"
 updated: "2026-12-18"
-description: "Defines owner-only workspace authorization, file and feature restrictions, public page access and read-only database snapshots, server-data boundaries and live session revalidation."
+description: "Defines owner-only workspace authorization, file and feature restrictions, live public file updates and read-only database snapshots, server-data boundaries and session revalidation."
 상위파일: "MOC.md"
 ---
 
@@ -29,6 +29,12 @@ Each request checks the creator's stable ID and creation time, the workspace and
 Path pages add three narrow grants. Edit publications accept `PUT …/file` for existing text files with a matching version tag, rejecting database row pages and changes to embedded database references. `…/raw?from=` serves media outside the publication only when the published Markdown document `from` references that exact file.
 
 `…/db/{id}?from=` returns a read-only snapshot only if the published Markdown file embeds that database. `withShare` resolves an explicit workspace from the stored publication. The publisher must retain database access and unrestricted read access to the file project. The catalog must match the workspace and file root, including a permitted Files or Wiki alias. Unbound legacy records stay inaccessible. The response omits the owner path and linked row pages. [Feature contract](../features/appearance-accounts-operations/accounts-roles-feature-permissions-and-guest-sharing.md#public-file-and-folder-links).
+
+### Live public file updates
+
+Both public `GET …/file` routes accept the last file tag in `since` and the optional `databaseRevision` in `databases`. A matching request waits up to 12 seconds for a file or database change. The server repeats publication and path checks before returning a fresh snapshot or JSON `null` for an unchanged file. Readers of the same file share an OS watcher. A disconnected reader releases its subscriptions.
+
+The server derives database subscriptions from saved Markdown blocks in the publication's workspace. The opaque revision signals that the editor should fetch fresh snapshots through the authorized public database endpoint. Private event payloads, workspace sockets and collaboration rooms remain unavailable. See [ADR 0273](../decisions/0273-live-public-files.md).
 
 ## Storage and paths
 

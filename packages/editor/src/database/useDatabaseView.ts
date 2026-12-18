@@ -151,7 +151,7 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
         }
       })
       .catch((e) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : uiText("데이터베이스를 불러오지 못했습니다"))
+        if (!cancelled && sequence === pagePathReadSequence.current) setError(e instanceof Error ? e.message : uiText("데이터베이스를 불러오지 못했습니다"))
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -166,14 +166,20 @@ export function useDatabaseView(api: EditorDbApi | null, dbId: string | null, re
     if (!dbId || !api) return
     let cancelled = false
     const unsubscribe = api.subscribe(dbId, (event) => {
-      setView((prev) => (prev ? retainPageTitleDrafts(applyDbEvent(prev, event)) : prev))
+      if (event.type !== 'invalidate') setView((prev) => (prev ? retainPageTitleDrafts(applyDbEvent(prev, event)) : prev))
       const primary = viewRef.current?.columns[0]
-      if (event.type === 'schema' || event.type === 'row.update' && primary?.type === 'page' && event.columnId === primary.id) {
+      const reload = event.type === 'invalidate' || event.type === 'schema'
+      if (reload || event.type === 'row.update' && primary?.type === 'page' && event.columnId === primary.id) {
         const sequence = ++pagePathReadSequence.current
         void api.getView(dbId).then(next => {
-          if (!cancelled && sequence === pagePathReadSequence.current) setView(prev => event.type === 'schema' || !prev ? retainPageTitleDrafts(next) : withPagePaths(prev, next))
+          if (cancelled || sequence !== pagePathReadSequence.current) return
+          setView(prev => reload || !prev ? retainPageTitleDrafts(next) : withPagePaths(prev, next))
+          if (event.type === 'invalidate') setError(null)
+        }).catch(e => {
+          if (cancelled || sequence !== pagePathReadSequence.current) return
+          if (event.type === 'invalidate') setView(null)
+          setError(e instanceof Error ? e.message : uiText("데이터베이스를 불러오지 못했습니다"))
         })
-          .catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : uiText("데이터베이스를 불러오지 못했습니다")) })
       }
     })
     return () => { cancelled = true; unsubscribe() }

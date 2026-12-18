@@ -24,6 +24,8 @@ export interface PublicShareFile {
   path: string
   content: string
   version: FileVersion
+  /** Opaque change token for embedded database snapshots. */
+  databaseRevision?: string
 }
 
 /** Metadata for a path-addressed public page. Paths are relative to the published project root. */

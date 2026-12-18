@@ -1,6 +1,7 @@
 // /db 실시간 협업 이벤트 허브 — Postgres가 SSoT이고, 변경(mutation)은 여기로 방송된다.
 // 단일 서버이므로 인프로세스 EventEmitter로 충분 (다중 서버로 확장 시 이 파일만 pub/sub 백엔드로 교체).
 import { EventEmitter } from 'node:events'
+import { randomUUID } from 'node:crypto'
 import { workspacePaths } from '../paths.ts'
 import type { ColumnDef, RowData } from './databaseService.ts'
 
@@ -15,6 +16,8 @@ export type DbEvent =
 
 const emitter = new EventEmitter()
 emitter.setMaxListeners(0) // 룸(=구독) 수 제한 없음
+const epoch = randomUUID()
+const revisions = new Map<string, string>()
 
 // Root identity separates same-named API projects in different workspace sessions.
 function roomKey(project: string, databaseId: string): string {
@@ -22,7 +25,23 @@ function roomKey(project: string, databaseId: string): string {
 }
 
 export function publishDbEvent(project: string, databaseId: string, event: DbEvent): void {
-  emitter.emit(roomKey(project, databaseId), event)
+  const key = roomKey(project, databaseId)
+  revisions.delete(key)
+  if (revisions.size >= 4096) revisions.delete(revisions.keys().next().value!)
+  revisions.set(key, randomUUID())
+  emitter.emit(key, event)
+}
+
+/** Capture only a revision and a wake-up callback, never the contents of private database events. */
+export function databaseInvalidation(project: string, id: string) {
+  const key = roomKey(project, id)
+  return {
+    revision: revisions.get(key) ?? epoch,
+    subscribe(notify: () => void) {
+      emitter.on(key, notify)
+      return () => emitter.off(key, notify)
+    },
+  }
 }
 
 // 구독 해제 함수를 반환한다.

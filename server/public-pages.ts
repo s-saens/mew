@@ -3,6 +3,7 @@ import path from 'node:path'
 import { canUse, fileAccess, unrestrictedFiles } from './access-policy.ts'
 import { DEFAULT_PROJECT, WORKSPACE_PROJECT } from './paths.ts'
 import { publicProjectRoot } from './public-page-ids.ts'
+import { publicFileSnapshot } from './public-file-updates.ts'
 import {
   accessOf, belongsToOwner, liveShares, missing, openRawTarget, PublicShareError, privateSegment, readTextTarget, relativePath,
   safeTarget, shareChildren, targetFor, toPosix, within, withShare, type StoredShare,
@@ -15,7 +16,7 @@ import { getScopedDatabaseView } from './db/databaseService.ts'
 import type { RequestAuth } from './reqAuth.ts'
 import type { TreeNode } from './tree.ts'
 import type { FileVersion } from '../shared/file-version.ts'
-import type { PublicPageFile, PublicPageInfo } from '../shared/public-share.ts'
+import type { PublicPageInfo } from '../shared/public-share.ts'
 
 const MAX_TEXT_BYTES = 10 * 1024 * 1024
 const MEDIA = /\.(?:png|jpe?g|gif|webp|avif|bmp|svg|mp3|m4a|ogg|oga|wav|flac|mp4|m4v|webm|ogv|mov)$/i
@@ -75,11 +76,13 @@ function editable(share: StoredShare, auth: RequestAuth, target: string, content
   return accessOf(share) === 'edit' && !hasDatabasePageBinding(content) && fileAccess(auth, share.project, projectPath(share, target)).edit
 }
 
-export function readPublicPage(projectId: unknown, input: unknown): PublicPageFile {
+export function publicPageSnapshot(projectId: unknown, input: unknown) {
   return inPage(projectId, input, ({ share, relative, path: requested }, auth) => {
     const { target } = targetFor(share, auth, relative)
     const file = readTextTarget(target)
-    return { ...file, path: requested, name: path.basename(target), editable: editable(share, auth, target, file.content) }
+    const result = { ...file, path: requested, name: path.basename(target), editable: editable(share, auth, target, file.content) }
+    const project = share.project === WORKSPACE_PROJECT ? DEFAULT_PROJECT : share.project
+    return publicFileSnapshot(target, result, canUse(auth, 'database') && unrestrictedFiles(auth, share.project) ? project : undefined)
   })
 }
 

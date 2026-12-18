@@ -4,8 +4,9 @@ import { authOf } from './reqAuth.ts'
 import { DEFAULT_PROJECT } from './paths.ts'
 import { protectFileResponse } from './file-response.ts'
 import { remoteContext } from './remote-access-context.ts'
-import { openPublicPageRaw, publicPageDatabase, publicPageInfo, publicPageTree, readPublicPage, writePublicPage } from './public-pages.ts'
-import { PublicShareError, getPublicShare, listPublicShares, openPublicShareRaw, publicShareInfo, publicShareTree, readPublicShareFile, setPublicShare } from './public-shares.ts'
+import type { PublicShareFile } from '../shared/public-share.ts'
+import { openPublicPageRaw, publicPageDatabase, publicPageInfo, publicPageTree, publicPageSnapshot, writePublicPage } from './public-pages.ts'
+import { PublicShareError, getPublicShare, listPublicShares, openPublicShareRaw, publicShareInfo, publicShareTree, publicShareSnapshot, setPublicShare } from './public-shares.ts'
 
 function projectOf(req: express.Request): string {
   const value = req.query.project ?? req.body?.project
@@ -37,6 +38,26 @@ function retainConnection(req: express.Request): void {
   remoteContext(req)?.allowPublicShare?.(() => {
     try { publicShareInfo(type, id); return true } catch { return false }
   })
+}
+
+async function sendFile(req: express.Request, res: express.Response, read: () => ReturnType<typeof publicShareSnapshot>, retain: () => void) {
+  try {
+    const { since, databases } = req.query
+    const { file, wait } = read()
+    retain()
+    const unchanged = (snapshot: PublicShareFile) => since === snapshot.version.tag && (databases ?? '') === (snapshot.databaseRevision ?? '')
+    if (req.method !== 'GET' || !since || !unchanged(file)) {
+      res.json(file)
+      return
+    }
+    const controller = new AbortController()
+    res.once('close', () => controller.abort())
+    await wait(controller.signal)
+    if (controller.signal.aborted) return
+    // Never reuse authority from before the wait. A publication can be revoked or moved.
+    const next = read()
+    res.json(unchanged(next.file) ? null : next.file)
+  } catch (error) { handle(res, error) }
 }
 
 export function createPublicSharesRouter(): express.Router {
@@ -71,13 +92,8 @@ export function createPublicSharesRouter(): express.Router {
       res.json({ tree })
     } catch (error) { handle(res, error) }
   })
-  router.get('/pages/:project/file', (req, res) => {
-    try {
-      const file = readPublicPage(req.params.project, req.query.path)
-      retainPage(req, req.query.path)
-      res.json(file)
-    } catch (error) { handle(res, error) }
-  })
+  router.get('/pages/:project/file', (req, res) => sendFile(req, res,
+    () => publicPageSnapshot(req.params.project, req.query.path), () => retainPage(req, req.query.path)))
   router.put('/pages/:project/file', (req, res) => {
     try {
       if (!req.is('application/json')) throw new PublicShareError('Send the document as JSON.', 415)
@@ -114,13 +130,8 @@ export function createPublicSharesRouter(): express.Router {
       res.json({ tree })
     } catch (error) { handle(res, error) }
   })
-  router.get('/:type/:id/file', (req, res) => {
-    try {
-      const file = readPublicShareFile(req.params.type, req.params.id, req.query.path ?? '')
-      retainConnection(req)
-      res.json(file)
-    } catch (error) { handle(res, error) }
-  })
+  router.get('/:type/:id/file', (req, res) => sendFile(req, res,
+    () => publicShareSnapshot(req.params.type, req.params.id, req.query.path ?? ''), () => retainConnection(req)))
   router.get('/:type/:id/raw', (req, res) => {
     try {
       const file = openPublicShareRaw(req.params.type, req.params.id, req.query.path ?? '')

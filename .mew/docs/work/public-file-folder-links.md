@@ -1,6 +1,6 @@
 ---
 title: "Public file and folder links work record"
-description: "Records public file and folder links, deep-link loading, path-addressed publication and the December 18 fix for read-only embedded database snapshots. Distinguishes local checks from host and Mewlink rollout."
+description: "Records public file and folder links, deep-link loading, path-addressed publication, read-only embedded database snapshots and live updates to open documents. Distinguishes local checks from host and Mewlink rollout."
 created: "2026-10-30"
 updated: "2026-12-18"
 ---
@@ -80,3 +80,9 @@ An isolated SQLite fixture reproduced a 404 for a valid embed. The publication s
 All 18 focused public link tests passed. The HTTP test covers view and edit links, redaction of the owner path, unpublished documents, unrelated tables, cross-workspace references, permission changes and revocation. Chromium rendered a cell from a simulated public response on a read-only subpage. TypeScript and targeted lint passed. Four additional tests in `server/db/documentReferences.test.ts` failed because their PostgreSQL mock rejects the SQLite catalog query.
 
 Verification was local. No build, deployment or host restart ran. The running host needs to reload the server code before visitors see the fix.
+
+## Live public files (2026-12-18)
+
+Open public documents now [follow saved changes](../development/access-control.md#live-public-file-updates) without a manual reload. [ADR 0273](../decisions/0273-live-public-files.md) records the transport and draft protection decision.
+
+All 25 focused tests passed locally. HTTP fixtures covered atomic file replacement, database-only changes and revocation during a wait. The local anonymous Mewlink dispatcher delivered a changed file. Chromium fixtures verified Markdown and source updates, a refreshed database cell, retry after a temporary failure, the next save's version and draft preservation on conflict. TypeScript and targeted lint passed. No build, host restart, deployment or external device test ran.

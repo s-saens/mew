@@ -40,6 +40,11 @@ export function fetchPublicShareFile(share: PublicShareIdentity, path: string, s
   return request(publicShareApiPath(share, 'file', path), { signal })
 }
 
+export function waitForPublicFile<T extends PublicShareFile>(url: string, file: T, signal: AbortSignal): Promise<T | null> {
+  const query = new URLSearchParams({ since: file.version.tag ?? '', databases: file.databaseRevision ?? '' })
+  return request(`${url}&${query}`, { signal })
+}
+
 // Path-addressed public pages use project-relative paths under one project ID.
 export function publicPageApiPath(project: string, action: '' | 'tree' | 'file' | 'raw', path: string, from?: string): string {
   const query = new URLSearchParams({ path, ...(from === undefined ? {} : { from }) })

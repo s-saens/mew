@@ -11,6 +11,7 @@ import { publicShareRelativePath } from '../utils/public-share-route.ts'
 import { CodePane } from './CodePane.tsx'
 import { MarkdownErrorBoundary } from './markdown-error-boundary.tsx'
 import { publicSharePageCopy } from './public-share-page-copy.ts'
+import { usePublicFileUpdates } from './use-public-file-updates.ts'
 
 function PublicFolder({ share, path = '', selected, onSelect }: {
   share: PublicShareIdentity; path?: string; selected: string | null; onSelect: (path: string) => void
@@ -68,6 +69,10 @@ function PublicDocument({ share, metadata, path, onSelect }: {
     }
     return () => controller.abort()
   }, [share, path, name, media, attempt])
+  usePublicFileUpdates(publicShareApiPath(share, 'file', path), file, setFile, () => {
+    setFile(null)
+    setFailed(true)
+  })
   const reload = () => { setFailed(false); setDownloadOnly(false); setAttempt(value => value + 1) }
   const raw = appResourceUrl(publicShareApiPath(share, 'raw', path))
   if (downloadOnly || media && !(media === 'sheet' && /\.(csv|tsv)$/i.test(name))) {

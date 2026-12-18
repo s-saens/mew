@@ -123,7 +123,7 @@ export interface EditorDbApi {
   /** Move a column before another (null = to the end); hosts without it keep column order fixed. */
   moveColumn?: (id: string, columnId: string, beforeColumnId: string | null) => Promise<DbColumn[]>
   /** 실시간 구독 — 반환된 함수를 호출하면 구독 해제 */
-  subscribe: (id: string, onEvent: (event: DbEvent) => void) => () => void
+  subscribe: (id: string, onEvent: (event: DbEvent | { type: 'invalidate' }) => void) => () => void
 }
 
 /** 호스트 앱이 주입하는 서버 연동 — 에디터는 fetch 경로·인증을 모른다 */

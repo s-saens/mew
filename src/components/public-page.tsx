@@ -16,6 +16,7 @@ import { CodePane } from './CodePane.tsx'
 import { MarkdownErrorBoundary } from './markdown-error-boundary.tsx'
 import { NotFoundPage } from './not-found-page.tsx'
 import { publicSharePageCopy } from './public-share-page-copy.ts'
+import { usePublicFileUpdates } from './use-public-file-updates.ts'
 import './public-page.css'
 
 const SAVE_DELAY_MS = 700
@@ -43,8 +44,11 @@ function PublicPageFolder({ project, path, onOpen }: { project: string; path: st
   </ul>
 }
 
-function PublicPageDocument({ project, file, onOpen }: { project: string; file: PublicPageFile; onOpen: (path: string) => void }) {
+function PublicPageDocument({ project, file: initial, onOpen }: { project: string; file: PublicPageFile; onOpen: (path: string) => void }) {
   const { locale } = useI18n(), copy = publicSharePageCopy(locale)
+  const [file, setFile] = useState(initial)
+  const [unavailable, setUnavailable] = useState(false)
+  const refreshDatabases = useRef(new Set<() => void>())
   const [content, setContent] = useState(file.content)
   const [state, setState] = useState<'saved' | 'pending' | 'conflict' | 'failed'>('saved')
   const version = useRef(file.version.tag)
@@ -62,7 +66,11 @@ function PublicPageDocument({ project, file, onOpen }: { project: string; file: 
         const submitted = latest.current
         const result = await savePublicPageFile(project, file.path, submitted, version.current ?? '')
         version.current = result.version.tag
-        if (latest.current === submitted) { setState('saved'); break }
+        if (latest.current === submitted) {
+          setFile(previous => ({ ...previous, content: submitted, version: result.version }))
+          setState('saved')
+          break
+        }
       }
     } catch (error) {
       setState(error instanceof PublicShareError && error.status === 409 ? 'conflict' : 'failed')
@@ -86,6 +94,17 @@ function PublicPageDocument({ project, file, onOpen }: { project: string; file: 
   }, [state])
   useEffect(() => () => clearTimeout(timer.current), [])
 
+  usePublicFileUpdates(publicPageApiPath(project, 'file', file.path), state === 'saved' && !unavailable ? file : null, next => {
+    if (saving.current || latest.current !== file.content || state !== 'saved') return
+    version.current = next.version.tag
+    latest.current = next.content
+    setContent(next.content)
+    setFile(next)
+    if (next.databaseRevision !== file.databaseRevision) {
+      for (const refresh of refreshDatabases.current) refresh()
+    }
+  }, () => setUnavailable(true))
+
   // Public editors expose only the published document, its media and embedded databases.
   const api = useMemo<EditorApi>(() => {
     const unavailable = () => Promise.reject(new Error(copy.unsupported))
@@ -102,7 +121,13 @@ function PublicPageDocument({ project, file, onOpen }: { project: string; file: 
         list: async () => [], getView: id => fetchPublicPageDatabase(project, file.path, id),
         create: unavailable, attachExternal: unavailable, remove: unavailable, rename: unavailable, insertRow: unavailable, updateCell: unavailable,
         deleteRow: unavailable, addColumn: unavailable, renameColumn: unavailable, changeColumnType: unavailable, updateColumnOptions: unavailable,
-        deleteColumn: unavailable, subscribe: () => () => {},
+        deleteColumn: unavailable,
+        subscribe: (_id, notify) => {
+          const refresh = () => notify({ type: 'invalidate' })
+          const listeners = refreshDatabases.current
+          listeners.add(refresh)
+          return () => { listeners.delete(refresh) }
+        },
       },
     }
   }, [project, file.path, copy.unsupported])
@@ -113,6 +138,7 @@ function PublicPageDocument({ project, file, onOpen }: { project: string; file: 
     if (target !== null) onOpen(target)
   }
   const status = state === 'conflict' ? copy.conflict : state === 'failed' ? copy.saveFailed : null
+  if (unavailable) return <p role="alert" className="p-3 text-sm text-danger">{copy.unavailable}</p>
   return <div className="flex h-full min-h-0 flex-col">
     {status && <div role="alert" className="flex shrink-0 items-center justify-center gap-2 border-b border-edge px-2 py-1 text-xs text-danger">
       <span>{status}</span>

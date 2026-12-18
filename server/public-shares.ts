@@ -12,6 +12,7 @@ import type { TreeNode } from './tree.ts'
 import { textFileVersion } from './text-file.ts'
 import { broadcast } from './presence.ts'
 import { publicProjectId } from './public-page-ids.ts'
+import { publicFileSnapshot } from './public-file-updates.ts'
 import { publicPageAddress } from '../shared/app-route.ts'
 
 const STORE = path.join(DATA_DIR, 'public-shares.json')
@@ -260,10 +261,10 @@ export function readTextTarget(target: string): Omit<PublicShareFile, 'path' | '
   } finally { fs.closeSync(descriptor) }
 }
 
-export function readPublicShareFile(type: unknown, id: unknown, input: unknown): PublicShareFile {
+export function publicShareSnapshot(type: unknown, id: unknown, input: unknown) {
   return scope(type, id, (share, auth) => {
     const { target, relative } = targetFor(share, auth, input)
-    return { ...readTextTarget(target), path: relative, name: path.basename(target) }
+    return publicFileSnapshot(target, { ...readTextTarget(target), path: relative, name: path.basename(target) })
   })
 }
 

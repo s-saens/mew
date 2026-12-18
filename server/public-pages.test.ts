@@ -11,7 +11,7 @@ import { DATA_DIR } from './dataDir.ts'
 import { upsertUser } from './auth.ts'
 import { DEFAULT_PROJECT, WORKSPACE_PROJECT, WORKSPACE_ROOT, pathsForWorkspace, setWorkspaceRoot, workspaceContext } from './paths.ts'
 import { setFeature, setFileRule } from './access-policy.ts'
-import { createDatabase } from './db/databaseService.ts'
+import { createDatabase, updateCell } from './db/databaseService.ts'
 import { closePool } from './db/pool.ts'
 import { createApiApp } from './api.ts'
 import { publicProjectIds } from './public-page-ids.ts'
@@ -165,7 +165,35 @@ test('public pages resolve by project ID and path, honour view and edit access, 
     assert.equal((await database(embedded.id)).status, 404, 'publisher has restricted file access')
     setFileRule(email, WORKSPACE_PROJECT, '.mew/wiki/Private.md', 'inherit')
     assert.equal((await database(embedded.id)).status, 200, 'publisher regained access')
-    await publish(from, 'off')
+    const follow = async (file: PublicPageFile, change: () => Promise<void> | void) => {
+      const started = new Promise<void>(resolve => server.once('request', () => resolve()))
+      const response = page('/file', { path: from, since: file.version.tag!, databases: file.databaseRevision! })
+      await started
+      await change()
+      return response
+    }
+    const initial = await (await page('/file', { path: from })).json() as PublicPageFile
+    assert.ok(initial.databaseRevision)
+    const dbRefresh = await follow(initial, async () => {
+      await updateCell(DEFAULT_PROJECT, embedded.id, embedded.rows[0].id, embedded.columns[1].id, 'Updated cell')
+    })
+    const refreshed = await dbRefresh.json() as PublicPageFile
+    assert.notEqual(refreshed.databaseRevision, initial.databaseRevision)
+    assert.equal(refreshed.version.tag, initial.version.tag)
+    assert.equal(JSON.stringify(refreshed).includes('Updated cell'), false, 'cell values require their own authorized snapshot')
+    const changed = await follow(refreshed, () => {
+      fs.writeFileSync(path.join(root, 'new.md'), '# Updated\n\n' + content)
+      fs.renameSync(path.join(root, 'new.md'), path.join(root, from))
+    })
+    const latest = await changed.json() as PublicPageFile
+    assert.equal(latest.content, '# Updated\n\n' + content)
+    assert.notEqual(latest.version.tag, refreshed.version.tag)
+    const revoked = await follow(latest, async () => {
+      await publish(from, 'off')
+      fs.writeFileSync(path.join(root, from), 'Now private')
+    })
+    assert.equal(revoked.status, 404)
+    assert.doesNotMatch(await revoked.text(), /Now private/)
     assert.equal((await database(embedded.id)).status, 404, 'revoked publication')
 
     assert.equal(publicShareRequest('GET', '/api/public-shares/pages/site-1/file?path=a.md'), true)
