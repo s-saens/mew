@@ -8,9 +8,10 @@ import { DATA_DIR } from './dataDir.ts'
 import { lineRelayMcpServer } from './mcp-line-relay-config.ts'
 import { workspacePaths } from './paths.ts'
 import { editAgentText, validateAgentTextEdit } from './agent-text-edit.ts'
+import { agentDatabaseRequest, readDatabaseTool, updateCellsTool } from './agent-database.ts'
 import { createPrivateIpcServer, ipcEndpoint, listenPrivateIpc, removeIpcEndpoint } from './platform/ipc.ts'
 
-const tool = {
+const textTool = {
   name: 'replace_text',
   description: 'Edit an existing UTF-8 workspace file. Use a unique exact passage from your read and its replacement. On conflict reread the affected lines.',
   inputSchema: { type: 'object', properties: { path: { type: 'string' }, expected: { type: 'string' }, replacement: { type: 'string' } }, required: ['path', 'expected', 'replacement'], additionalProperties: false },
@@ -18,6 +19,24 @@ const tool = {
 }
 
 type Check = (rel?: string) => Promise<RequestAuth | null>
+
+const instructions = [
+  'Use replace_text for existing workspace text, including files the user is editing. Read with your normal tools. Replace only the intended passage.',
+  'For data-mew-db blocks, use read_database and update_database_cells with the Markdown path and databaseId. Never edit SQLite directly.',
+  'On conflict, wait for autosave and reread before retrying. Respect permission denials.',
+].join(' ')
+
+async function callTool(name: string, args: Record<string, unknown>, check: Check) {
+  const authorize = async (label?: string) => requireEditAccess(await check(label))
+  if (name === readDatabaseTool.name || name === updateCellsTool.name) {
+    return agentDatabaseRequest(args, name === updateCellsTool.name, authorize)
+  }
+  if (name !== textTool.name) throw new Error('Unknown tool')
+  const { path, expected, replacement } = args
+  if (typeof path !== 'string' || typeof expected !== 'string' || typeof replacement !== 'string') throw new Error('Invalid text edit')
+  validateAgentTextEdit(path, expected, replacement)
+  return editAgentText(await authorize(path), path, expected, replacement)
+}
 
 function requireEditAccess(auth: RequestAuth | null) {
   if (!auth) throw new Error('No active authenticated agent connection')
@@ -33,14 +52,11 @@ async function request(line: string, check: Check) {
   try {
     if (req.jsonrpc !== '2.0') throw new Error('Invalid JSON-RPC')
     requireEditAccess(await check())
-    if (req.method === 'initialize') return { ...response, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'mew-edit', version: '1' }, instructions: 'Use replace_text for existing workspace text, including files the user is editing. Read with your normal tools. Replace only the intended passage. On conflict, wait for autosave and reread before retrying. Respect permission denials.' } }
+    if (req.method === 'initialize') return { ...response, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'mew-edit', version: '1' }, instructions } }
     if (req.method === 'ping') return { ...response, result: {} }
-    if (req.method === 'tools/list') return { ...response, result: { tools: [tool] } }
-    if (req.method !== 'tools/call' || req.params?.name !== tool.name) throw new Error('Unknown method or tool')
-    const args = req.params.arguments
-    validateAgentTextEdit(args?.path, args?.expected, args?.replacement)
-    const auth = requireEditAccess(await check(args.path))
-    const text = editAgentText(auth, args.path, args.expected, args.replacement)
+    if (req.method === 'tools/list') return { ...response, result: { tools: [textTool, readDatabaseTool, updateCellsTool] } }
+    if (req.method !== 'tools/call') throw new Error('Unknown method')
+    const text = await callTool(req.params?.name, req.params?.arguments ?? {}, check)
     return { ...response, result: { content: [{ type: 'text', text }] } }
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Edit failed'

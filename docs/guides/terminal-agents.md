@@ -1,7 +1,7 @@
 ---
 title: "Terminal and Agent Tabs"
 description: "Covers shell and multiplexer selection, terminal sessions and browser requests, AI tabs, runtime setup, prompt drafts, linked replies, server file links, queues, history, and agent tools."
-updated: "2026-12-12"
+updated: "2026-12-18"
 상위파일:
   - "../../.mew/docs/AGENT.md"
   - "MOC.md"
@@ -52,6 +52,12 @@ When the tab bar or input field has focus, use `Ctrl/Cmd+N/T` or `Alt+N` to crea
 As the project owner, open an agent tab at the project root. Ask the agent to use `mew-edit` to change a specific passage while you work elsewhere in the same file. Keep the tab connected. If the editor is still saving or you both changed the same passage, the agent needs to reread the saved text before retrying.
 
 In Antigravity's **Default** mode, check the path in the approval prompt and allow or deny that edit within 50 seconds. **Accept edits** and **Auto** allow workspace edits without this extra prompt. **Plan** blocks edits. Other runtimes still require a supported full-access mode. See the [checked edit contract](../../.mew/docs/development/collaboration.md#checked-agent-edits).
+
+## Edit a document database with an agent
+
+Save the Markdown document and keep the project-root agent tab connected. Name the document, database and columns to change. For example, ask “In `Projects.md`, translate the Description cells of the Projects database into English. Keep the titles unchanged.”
+
+The agent can use `read_database` to inspect the rows and `update_database_cells` to change existing cells. The same [edit permissions](#edit-a-file-alongside-an-agent) apply to each batch. If another editor changes a target cell, the whole batch fails and the agent must reread the rows. External tables and read-only references allow viewing only. The tools do not create or delete rows or columns.
 
 ## Run CLI Commands in Conversations
 

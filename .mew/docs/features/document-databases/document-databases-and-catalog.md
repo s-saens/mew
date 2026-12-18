@@ -8,7 +8,7 @@ updated: "2026-12-18"
 status_hash: "ea759314baf1dca2105e78500c7277302e925451b58b01f45479cf00db9e02ad"
 files: ["src/components/explorer-database-button.tsx", "src/components/DatabaseListModal.tsx", "packages/editor/src/database/DatabaseTable.tsx", "packages/editor/src/database/databaseNavigation.ts", "packages/editor/src/database/DatabaseCollection.tsx", "packages/editor/src/database/DatabaseBoard.tsx", "packages/editor/src/database/DatabaseCalendar.tsx", "packages/editor/src/database/DatabaseGantt.tsx", "packages/editor/src/database/DatabaseRowDialog.tsx", "packages/editor/src/database/databaseLayout.ts", "packages/editor/src/database/databaseSchema.ts", "server/db/databaseService.ts", "server/db/documentReferences.ts", "server/db/documentReferenceIntegration.ts", "server/db/rowPages.ts", "server/db/routes.ts", "shared/database-row-order.ts", "packages/editor/src/database/databaseHistory.ts", "packages/editor/src/database/databaseUndoKeys.ts"]
 commits: []
-description: "Defines the explorer toolbar and editor toolbar entry points, persisted project/file/line references, 30-day database trash and empty-trash lifecycle, document DB editing, Markdown table conversion, table sizing and vertical alignment, compact calendar days, rounded field grids with icon-only addition bars, and calendar and Gantt date ranges. Also covers keyboard navigation with immediate input focus, inline column renaming, row reordering from a handle, column reordering by header drag, undo/redo of view edits, column type menus, row and column deletion from data cells, linked page deletion, queries, search, grouping, live and saved Wiki labels for linked pages and filename renames, synchronization, access boundaries, and separation from tasks."
+description: "Defines the document database catalog, persisted references, trash, Markdown table conversion, database layouts and editing controls. Covers linked pages, synchronization, access boundaries and checked agent updates to existing cells."
 상위파일:
   - "MOC.md"
   - "_document-databases.md"
@@ -35,8 +35,8 @@ description: "Defines the explorer toolbar and editor toolbar entry points, pers
 
 ### Boundaries and limitations
 
-- The Markdown body containing the DB stores its reference ID and per-document display settings; Postgres owns the actual row and column data. Fields of rows linked to pages are also synchronized to the subpages' frontmatter.
-- The DB API cannot be used without a Postgres connection.
+- Markdown stores the reference ID and display settings. Managed tables use SQLite. External tables require a Postgres connection and remain read-only. Fields of rows linked to pages also synchronize with the subpages' frontmatter.
+- Connected project agents can [read embedded databases and update existing cells](../../development/collaboration.md#document-database-tools). A stale cell cancels the entire batch. The tools preserve the document's reference and layout.
 - Check DB feature permissions and project-wide access permissions.
 - Saving linked subpage files requires the same feature permissions and project-wide modification permissions as editing the DB.
 

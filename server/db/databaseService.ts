@@ -1,5 +1,6 @@
 // SQLite(node:sqlite) 기반 관리형 DB + 선택적 외부 Postgres 읽기 전용 테이블 서비스.
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import {
   exec,
   execExternalPg,
@@ -391,26 +392,32 @@ export async function getView(
   return synced
 }
 
+interface RowWindow { offset: number; limit: number }
+
+function documentRoots(document: ScopedDatabaseDocument): string[] {
+  return document.alternateFileRoot ? [document.fileRoot, document.alternateFileRoot] : [document.fileRoot]
+}
+
 /** Read a single-snapshot, strictly read-only database view scoped to a document's workspace and file project. */
 export async function getScopedDatabaseView(
   project: string,
   id: string,
   document: ScopedDatabaseDocument,
-  options: DatabaseAccessOptions = {},
+  options: DatabaseAccessOptions & { page?: RowWindow } = {},
 ): Promise<DatabaseView> {
   const allowUnboundLegacy = options.allowUnboundLegacy ?? false
-  const fileRoots = [document.fileRoot, ...(document.alternateFileRoot && document.alternateFileRoot !== document.fileRoot ? [document.alternateFileRoot] : [])]
+  const fileRoots = documentRoots(document)
   const snapshot = await withScopedSnapshot(async (tx) => {
     const db = await catalog.getScopedDatabaseRow(tx, project, id, fileRoots, allowUnboundLegacy)
-    if (!db) throw new DbObjectNotFoundError('데이터베이스를 찾을 수 없습니다')
+    if (!db || db.trashed_at) throw new DbObjectNotFoundError('데이터베이스를 찾을 수 없습니다')
     const columns = await catalog.listColumns(tx, db.id)
     if (db.kind === 'managed') {
-      const rows = await readManagedRows(tx, db.id, columns, false)
+      const rows = await readManagedRows(tx, db.id, columns, false, options.page)
       return { db, columns, rows }
     }
     return { db, columns, rows: null as RowData[] | null }
   })
-  const rows = snapshot.rows ?? await withExternalPgSnapshot((pgTx) => readExternalRowsWith(pgTx, snapshot.db, snapshot.columns, false))
+  const rows = snapshot.rows ?? await withExternalPgSnapshot((pgTx) => readExternalRowsWith(pgTx, snapshot.db, snapshot.columns, false, options.page))
   return { ...view(snapshot.db, snapshot.columns, rows), editable: false, ownerPath: null }
 }
 
@@ -559,6 +566,30 @@ export async function updateCell(
   }, undefined, allowUnboundLegacy)
   publishDbEvent(project, id, { type: 'row.update', rowId, columnId, value: saved })
   return saved
+}
+
+export interface CheckedCellChange {
+  rowId: string
+  columnId: string
+  expected: unknown
+  value: unknown
+}
+
+/** Compare after importing linked page edits. Publish only after the entire batch commits. */
+export async function updateDocumentCells(
+  project: string, id: string, changes: CheckedCellChange[], verifyDocument: () => Promise<ScopedDatabaseDocument>,
+) {
+  const { value: updates } = await withManagedChange(project, id, async (tx, db, columns) => {
+    const updates = []
+    for (const { rowId, columnId, expected, value } of changes) {
+      assertRowId(rowId)
+      const saved = await setCell(tx, db, columns, rowId, columnId, value, { expected })
+      updates.push({ rowId, columnId, value: saved })
+    }
+    return updates
+  }, undefined, false, undefined, verifyDocument)
+  for (const update of updates) publishDbEvent(project, id, { type: 'row.update', ...update })
+  return updates
 }
 
 /** Returns the deleted row page's body so an undo can restore it. */
@@ -922,6 +953,7 @@ async function withManagedChange<T>(
   deletedRowId?: string,
   allowUnboundLegacy = true,
   restoredBodies?: ReadonlyMap<string, string>,
+  verifyDocument?: () => Promise<ScopedDatabaseDocument>,
 ): Promise<{ value: T; view: DatabaseView; deletedPageBody?: string }> {
   await ensureCatalog()
   const events: DbEvent[] = []
@@ -932,7 +964,12 @@ async function withManagedChange<T>(
   await withRowPageFileLock(project, async () => {
     try {
       await withTransaction(async (tx) => {
-        const db = await getDatabaseOrThrow(tx, project, id, allowUnboundLegacy)
+        const db = verifyDocument
+          ? await catalog.getScopedDatabaseRow(tx, project, id, documentRoots(await verifyDocument()), false)
+          : await getDatabaseOrThrow(tx, project, id, allowUnboundLegacy)
+        if (!db || (verifyDocument && db.trashed_at)) {
+          throw new DbObjectNotFoundError('Database is unavailable in this document')
+        }
         if (db.kind !== 'managed') throw new DbReadOnlyError('참조(external) 데이터베이스는 편집할 수 없습니다')
         const columns = await ensurePrimary(tx, db)
         let session: ReturnType<typeof createRowPageSession> | undefined
@@ -983,6 +1020,7 @@ async function setCell(
   rowId: string,
   columnId: string,
   value: unknown,
+  check?: { expected: unknown },
 ): Promise<unknown> {
   const col = columns.find((candidate) => candidate.id === columnId)
   if (!col) throw new DbObjectNotFoundError('컬럼을 찾을 수 없습니다')
@@ -1000,6 +1038,9 @@ async function setCell(
 
   const row = existing.rows[0]
   const parsed = parseCellsJson(row.cells)
+  if (check && !isDeepStrictEqual(normalizeOut(col.type, isPrimary ? row.primary_value : parsed[col.id]), check.expected)) {
+    throw new DbValidationError(`CONFLICT: reread row ${rowId}, column ${columnId} before retrying`)
+  }
   parsed[col.id] = coerced
   const nextPrimary = isPrimary ? String(coerced) : row.primary_value
 
@@ -1032,11 +1073,11 @@ async function ensurePrimary(tx: Exec, db: DatabaseRow): Promise<ColumnRow[]> {
   return [primary]
 }
 
-async function readManagedRows(q: Exec, dbId: string, columns: ColumnRow[], allRows = false): Promise<RowData[]> {
-  const limit = allRows ? '' : ` LIMIT ${ROW_LIMIT}`
+async function readManagedRows(q: Exec, dbId: string, columns: ColumnRow[], allRows = false, page?: RowWindow): Promise<RowData[]> {
+  const limit = page ? ' LIMIT ? OFFSET ?' : allRows ? '' : ` LIMIT ${ROW_LIMIT}`
   const { rows } = await q<RawManagedRow>(
     `SELECT id, pos, primary_value, cells FROM mew_rows WHERE database_id = ? ORDER BY pos, id${limit}`,
-    [dbId],
+    page ? [dbId, page.limit, page.offset] : [dbId],
   )
   return rows.map((row) => managedRowToRowData(columns, row))
 }
@@ -1050,14 +1091,15 @@ async function readExternalRowsWith(
   db: DatabaseRow,
   columns: ColumnRow[],
   allRows = false,
+  page?: RowWindow,
 ): Promise<RowData[]> {
   const selectCols = columns.map((c) => quoteVerifiedIdent(c.pg_name)).join(', ')
-  const limit = allRows ? '' : ` LIMIT ${ROW_LIMIT}`
+  const limit = page ? ' LIMIT $1 OFFSET $2' : allRows ? '' : ` LIMIT ${ROW_LIMIT}`
   const target = `${quoteVerifiedIdent(db.phys_schema)}.${quoteVerifiedIdent(db.phys_table)}`
-  const { rows } = await pgExec<Record<string, unknown>>(`SELECT ${selectCols} FROM ${target}${limit}`)
+  const { rows } = await pgExec<Record<string, unknown>>(`SELECT ${selectCols} FROM ${target}${limit}`, page ? [page.limit, page.offset] : [])
   return rows.map((r, i) => ({
-    id: `ext-${i}`,
-    pos: i,
+    id: `ext-${i + (page?.offset ?? 0)}`,
+    pos: i + (page?.offset ?? 0),
     cells: Object.fromEntries(columns.map((column) => [column.id, normalizeOut(column.type, r[column.pg_name])])),
   }))
 }

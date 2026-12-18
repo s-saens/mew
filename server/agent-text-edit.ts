@@ -31,9 +31,13 @@ function replaceOnDisk(file: string, before: Buffer, next: string, mode: number)
   } finally { fs.rmSync(temp, { force: true }) }
 }
 
-export function validateAgentTextEdit(rel: string, expected: string, replacement: string) {
+export function validateAgentPath(rel: unknown): asserts rel is string {
   if (typeof rel !== 'string' || !rel || path.isAbsolute(rel) || rel.includes('\\') ||
       rel.split('/').some(s => !s || s === '..' || s === '.' || s.toLowerCase() === '.git')) throw new Error('Invalid workspace-relative path')
+}
+
+export function validateAgentTextEdit(rel: string, expected: string, replacement: string) {
+  validateAgentPath(rel)
   if (typeof expected !== 'string' || !expected || typeof replacement !== 'string' ||
       Math.max(expected.length, replacement.length) > MAX_PASSAGE) throw new Error('Supply a nonempty expected passage and a bounded replacement')
 }

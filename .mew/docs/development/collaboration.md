@@ -1,6 +1,6 @@
 ---
 title: "Collaboration rooms and presence"
-description: "Defines checked agent edits and Antigravity approval, per-root Yjs rooms, seeding, lineage, and permission-checked recovery. Covers Markdown disk reconciliation and caret preservation for external appends, headless DOM restrictions, memo persistence, presence, and subscriptions."
+description: "Defines checked agent text edits, database reads and cell updates, Antigravity approval, per-root Yjs rooms, seeding, lineage and permission-checked recovery. Covers Markdown disk reconciliation, headless DOM restrictions, memo persistence, presence and subscriptions."
 updated: "2026-12-18"
 상위파일:
   - "../_docs.md"
@@ -110,8 +110,15 @@ A checked replacement identifies a unique literal passage in an existing workspa
 
 The operation orders writers using the same Mew process. External shell writes can race the final disk check. See [ADR 0240](../decisions/0240-mediated-agent-text-edits.md).
 
-Interactive project-root sessions receive the `mew-edit` MCP tool. Only `replace_text` requests use this path. Native tools and shell commands bypass it. The owner must have agent, collaboration, and file edit access. The host requires an active prompt attempt and rejects edits during settings changes or temporary overrides.
+Interactive project-root sessions receive the `mew-edit` MCP server. Its `replace_text` tool handles checked text replacements. Native tools and shell commands bypass it. The owner must have agent, collaboration, and file edit access. The host requires an active prompt attempt and rejects edits during settings changes or temporary overrides.
 
 Full-access sessions retain their existing behavior. [ADR 0271](../decisions/0271-antigravity-edit-approval.md) also permits Antigravity's advertised `accept-edits` and `auto` modes. In `default`, Mew shows the relative path and asks for one-time approval. Denial, cancellation, or 50 seconds without approval ends the request. The host checks the prompt and mode again after approval. Mew rechecks the connection, account, file, and current text before writing. Plan and unknown modes grant no edit access.
 
-See [editing alongside an agent](../../../docs/guides/terminal-agents.md#edit-a-file-alongside-an-agent) and the [verification record](../work/agent-collaborative-edits.md).
+### Document database tools
+
+The same connection exposes two tools for a saved Markdown block. Both take the workspace-relative `path` and the `databaseId` from `data-mew-db`. The server resolves the bound workspace and checks the document reference, catalog roots, owner identity, agent, collaboration and database permissions, and project-wide file access. A code example, missing reference, unbound legacy table or trashed table cannot grant access.
+
+- `read_database` returns a snapshot with column IDs and rows whose cells use those IDs as keys. Pass `nextOffset` as the next request's `offset` until it is null. The default limit is 25 rows and the maximum is 100.
+- `update_database_cells` accepts 1–100 distinct changes with `rowId`, `columnId`, `expected` and `value`. Only editable references to managed tables qualify. Each batch uses the host's edit authorization above. After approval and lock acquisition, Mew checks the connection, permissions and reference again. The database service imports linked page edits and checks the previous values in one transaction. A conflict cancels the batch. Successful writes synchronize linked pages, invalidate the cache and publish cell events.
+
+See [editing alongside an agent](../../../docs/guides/terminal-agents.md#edit-a-file-alongside-an-agent), [ADR 0272](../decisions/0272-agent-database-tools.md) and the [verification record](../work/agent-collaborative-edits.md).
