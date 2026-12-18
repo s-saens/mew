@@ -79,6 +79,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     const openPublishing = async (name: string, label = 'Publishing') => {
       await select(name)
       await row(name).click({ button: 'right' })
+      assert.equal(await page.getByRole('menu').getByRole('menuitem').first().textContent(), label, 'publishing leads the file menu')
       await page.getByRole('menuitem', { name: label, exact: true }).click()
       await page.getByRole('group', { name: label, exact: true }).waitFor()
     }

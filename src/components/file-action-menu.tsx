@@ -52,6 +52,7 @@ export function FileActionMenu({
 }) {
   const { t } = useI18n()
   return <ActionMenu x={x} y={y} onClose={onClose} fileMenu>
+    {publishing}
     {onShowInFileBrowser && <ActionMenuItem icon={<Folder />} onClick={onShowInFileBrowser}>{t('fileExplorer.showInFileBrowser')}</ActionMenuItem>}
     {onRename && <ActionMenuItem icon={<EditPencil />} onClick={onRename}>{t('fileExplorer.rename')}</ActionMenuItem>}
     {onDuplicate && <ActionMenuItem icon={<MultiplePagesPlus />} onClick={onDuplicate}>{t('fileExplorer.duplicate')}</ActionMenuItem>}
@@ -59,7 +60,6 @@ export function FileActionMenu({
     {onCutClip && <ActionMenuItem icon={<Scissor />} onClick={onCutClip}>{t('fileExplorer.cut')}</ActionMenuItem>}
     {onPasteClip && <ActionMenuItem icon={<PasteClipboard />} onClick={onPasteClip} disabled={pasteDisabled}>{t('fileExplorer.paste')}</ActionMenuItem>}
     {onDownload}
-    {publishing}
     {onNewFile && <ActionMenuItem icon={<PagePlus />} onClick={onNewFile}>{t('sidebar.newFile')}</ActionMenuItem>}
     {onNewFolder && <ActionMenuItem icon={<FolderPlus />} onClick={onNewFolder}>{t('sidebar.newFolder')}</ActionMenuItem>}
     {onUpload && <ActionMenuItem icon={<Upload />} onClick={onUpload}>{t('fileExplorer.upload')}</ActionMenuItem>}
