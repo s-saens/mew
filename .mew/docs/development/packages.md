@@ -1,7 +1,7 @@
 ---
 title: "Shared Packages"
 description: "Shared package responsibilities, independent imports, and host APIs. Covers lightweight startup copy and authentication controls, editor metadata, source mapping, live gutter reorder previews, voice recording, terminal auxiliary key focus, mobile keys, shared UI, diagrams, and verification boundaries."
-updated: "2026-11-28"
+updated: "2026-12-18"
 상위파일:
   - "../_docs.md"
   - "MOC.md"
@@ -149,7 +149,7 @@ String children supply accessible names/tooltips; complex labels provide `aria-l
 | Inline `ColorPicker` | [Color input](ui-foundations.md#theme-colors-and-derived-accents) |
 | Text-date/custom-calendar `DateField` | [Date storage and calendar](task-list.md#date-storage-and-calendar) |
 | Custom single-select `SelectField` | [Dropdowns](ui-overlays.md#dropdowns-and-selection-components) |
-| `ConfirmDialog` | Replace native confirm to avoid leaving fullscreen |
+| `ConfirmDialog` | Replace native confirm to avoid leaving fullscreen. Compact: at most 384px wide, 16px padding, 14px title and detail, 32px buttons (40px on coarse pointers) |
 | `useToast` | Brief, response-free bottom pill; one toast, auto-dismissed after 2.6 seconds, using `pointer-events-none`. Never register in the overlay stack: Android Back must not dismiss it |
 | `pathDrag` | [File explorer drag/drop](../../../docs/guides/editor.md#dragging-and-dropping-file-explorer-items) |
 | `useReorderAnimation` and `reorderLayoutRect` | [Drag motion](ui-workspace-layout.md#drag-reordering-motion) |

@@ -598,6 +598,10 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       assert.equal(await menu.count(), 0, 'page cells do not open column type menus')
       await removeRow.click()
       const confirmPageRow = page.getByRole('dialog', { name: '이 행과 하위 문서를 함께 삭제할까요?' })
+      const confirmBox = (await confirmPageRow.boundingBox())!
+      assert.ok(confirmBox.width <= 384 && confirmBox.height <= (width < 500 ? 140 : 130), `compact confirmation ${confirmBox.width}x${confirmBox.height}`)
+      const cancelHeight = (await confirmPageRow.getByRole('button', { name: '취소', exact: true }).boundingBox())!.height
+      assert.equal(cancelHeight, width < 500 ? 40 : 32, 'touch keeps a 40px target; mouse uses 32px')
       await confirmPageRow.getByRole('button', { name: '취소', exact: true }).click()
       assert.equal(await title.inputValue(), '송상훈')
       await typeButton.locator('svg path').click({ button: 'right' })
