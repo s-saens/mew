@@ -1860,7 +1860,7 @@ export function FileTree({
         {roots}
         {commands}
             {!search && onOpenGraph && rootPath === '' && <button type="button" data-docs-graph-entry onClick={onOpenGraph}
-              className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-sm text-ink-secondary hover:bg-surface-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
+              className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-sm text-ink-secondary hover:bg-surface-raised hover:text-ink -outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m6 7 11 0M6 7l5 11M17 7l-6 11"/><circle cx="6" cy="7" r="2.5"/><circle cx="17" cy="7" r="2.5"/><circle cx="11" cy="18" r="2.5"/></svg>
               {uiText('그래프 보기')}
             </button>}

@@ -1,8 +1,8 @@
 ---
 title: "Documents Parent and Child Document Contract"
 created: 2026-10-03
-updated: "2026-12-16"
-description: "Documents parent/child storage, full-row keyboard focus, selection, icon clicks and Ctrl/Cmd+click opening, title entry inside the child-page link for /page, new pages without generated descriptions, representative files, and relative attachment link repair in the project file explorer and link preservation on page rename, including default child-page labels. Defines title previews, structural mutation ordering, draft and tab lifetimes, and compatibility discovery; links the separate database row-page contract."
+updated: "2026-12-19"
+description: "Documents parent/child storage, full-row and graph button keyboard focus, selection, icon clicks and Ctrl/Cmd+click opening, title entry inside the child-page link for /page, new pages without generated descriptions, representative files, and relative attachment link repair in the project file explorer and link preservation on page rename, including default child-page labels. Defines title previews, structural mutation ordering, draft and tab lifetimes, and compatibility discovery; links the separate database row-page contract."
 상위파일: "MOC.md"
 ---
 
@@ -25,6 +25,7 @@ Document display names prioritize the representative's title over the path. File
 - Documents without children show a 4px bullet in the chevron position (the existing 20px column). This applies to single documents and folders that, after loading, have no children other than their representative or MOC. Unloaded folders retain the existing chevron for lazy loading. The bullet is an `aria-hidden` decoration, and existing document opening and child addition behavior is retained.
 - `FileTree.documentPages` displays the Docs list as parent and child documents. The regular file view retains existing navigation.
 - Child list requests from names and arrows share a per-folder cache and Promise and retain existing rows during revalidation. For runs of 200 or more files and closed folders, only rows near the viewport are rendered, while expanded parent document and representative body detection is retained. Detailed criteria follow [File and Folder Navigation](../features/projects-files-search/file-folder-exploration-and-operations.md#implementation-details).
+- The Graph view button draws its keyboard focus outline inside the button so the explorer scroll area keeps all four edges visible.
 - Keyboard focus on a document title outlines the full row, including the indentation and trailing actions. The outline sits inside the row so a sticky parent cannot cover its top edge. The expand and add buttons have separate focus indicators.
 - Clicking a document name selects it. Clicking its page icon, double-clicking its name, or pressing Enter opens the page or its representative body. The arrow only expands or collapses its child list. The representative file is hidden from that list. Document names and editor tab names omit `.md` and the representative file's underscore.
 - Documents editor tabs prioritize the current body's frontmatter `title` and use the path's display name if no title exists. Title input changes are reflected in the tab immediately. Confirmed task path changes and open body updates follow the [Task Storage Contract](task-list.md#client-lifecycle-and-errors).

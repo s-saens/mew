@@ -111,6 +111,12 @@ test('Documents pages select before opening, support explicit modifier tabs, and
   await page.goto('http://mew-pages.test/')
   await page.waitForTimeout(200)
   assert.deepEqual(errors, [], 'fixture mounts without browser errors')
+  const graph = page.locator('[data-docs-graph-entry]')
+  await graph.focus()
+  assert.deepEqual(await graph.evaluate(button => {
+    const style = button.ownerDocument.defaultView!.getComputedStyle(button)
+    return [style.outlineWidth, style.outlineOffset]
+  }), ['2px', '-2px'], 'graph focus stays inside the scroll area')
   assert.equal(await page.locator('[data-document-page="notes.md"] [data-document-leaf]').getAttribute('aria-hidden'), 'true', 'leaf pages mark the disclosure slot with a decorative bullet')
   assert.equal(await page.locator('[data-document-page="notes.md"] button[aria-expanded]').count(), 0)
   const active = () => page.locator('[data-active]').getAttribute('data-active')
