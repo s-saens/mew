@@ -212,7 +212,7 @@ test('selected commits preserve unrelated staged contents and support unborn, re
   } finally { paths.setWorkspaceRoot(root); fs.rmSync(cwd, { recursive: true, force: true }) }
 })
 
-test('remote actions pull fast-forward only and push only the tracked branch without force', async () => {
+test('remote actions pull fast-forward only and push only the tracked branch, forcing only on request', async () => {
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-git-remote-'))
   const remote = path.join(fixture, 'remote.git'), seed = path.join(fixture, 'seed'), client = path.join(fixture, 'client')
   fs.mkdirSync(remote); fs.mkdirSync(seed)
@@ -258,8 +258,10 @@ test('remote actions pull fast-forward only and push only the tracked branch wit
     await git.addConfig('pull.rebase', 'true')
     await assert.rejects(runRemoteAction(paths.WORKSPACE_PROJECT, '', 'pull'), /fast-forward|diverg/i)
     assert.equal(await git.revparse('HEAD'), head)
-    await assert.rejects(runRemoteAction(paths.WORKSPACE_PROJECT, '', 'push'), /rejected|fetch first|non-fast-forward/i)
+    await assert.rejects(runRemoteAction(paths.WORKSPACE_PROJECT, '', 'push'), (error: { code?: string }) => error.code === 'git-push-rejected')
     assert.equal(await simpleGit(remote).revparse('main'), remoteHead)
+    await runRemoteAction(paths.WORKSPACE_PROJECT, '', 'push', undefined, true)
+    assert.equal(await simpleGit(remote).revparse('main'), await git.revparse('HEAD'))
     await assert.rejects(runRemoteAction(paths.WORKSPACE_PROJECT, '', 'push --force'), /지원하지 않는/)
     await git.checkout('unpublished')
     await assert.rejects(runRemoteAction(paths.WORKSPACE_PROJECT, '', 'push'), /upstream/)

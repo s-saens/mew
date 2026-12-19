@@ -1,7 +1,7 @@
 import { changedFromIp } from './change-ip.ts'
 import { gitOriginLink } from './git-origin-link.ts'
 import { gitProgressParser, type GitRemoteProgress } from '../shared/git-remote-progress.ts'
-import { remoteGitFailure } from './git-remote-error.ts'
+import { pushRejectedFailure, remoteGitFailure } from './git-remote-error.ts'
 import { currentGitEnv, gitRequestContext, gitWriteEnvironment, providerRemote, requireGitConnection, withGitCredential } from './git-execution.ts'
 import { GitConnectionError, gitConnections, gitIdentityEnv } from './git-connections.ts'
 import fs from 'node:fs'
@@ -439,7 +439,7 @@ export type GitCommitAction = 'branch' | 'tag' | 'checkout' | 'cherry-pick' | 'r
 
 const remoteOperations = new Set<string>()
 
-export async function runRemoteAction(project: string, relPath: string, action: unknown, onProgress?: (progress: GitRemoteProgress) => void): Promise<void> {
+export async function runRemoteAction(project: string, relPath: string, action: unknown, onProgress?: (progress: GitRemoteProgress) => void, force = false): Promise<void> {
   if (action !== 'pull' && action !== 'push') throw new GitWorkbenchError('지원하지 않는 Git 작업입니다')
   const { abs, git } = repository(project, relPath)
   const key = fs.realpathSync(abs)
@@ -450,6 +450,8 @@ export async function runRemoteAction(project: string, relPath: string, action: 
     const child = execFile('git', args, { cwd: abs, env: { ...env, LC_ALL: 'C' }, encoding: 'utf8', timeout: 120_000, maxBuffer: 2_000_000 }, (error, _stdout, stderr) => error ? reject(Object.assign(error, { stderr })) : resolve())
     if (onProgress) child.stderr?.on('data', gitProgressParser(onProgress))
   })
+  // Force is sent only after the user confirms the overwrite warning in the Git panel.
+  const forceFlag = force ? '--force' : '--no-force'
   try {
     const status = await git.status()
     if (status.detached || !status.current) throw new GitWorkbenchError('브랜치로 전환한 뒤 다시 시도하세요')
@@ -471,7 +473,7 @@ export async function runRemoteAction(project: string, relPath: string, action: 
         const safeConfig = [...localOverrides.trim().split('\n').filter(Boolean).map(key => `${key}=`), ...config]
         const args = [...safeConfig.flatMap(value => ['-c', value]), ...(action === 'pull'
           ? ['pull', '--progress', '--ff-only', '--no-rebase', '--no-autostash', '--', target.url, ref]
-          : ['push', '--progress', '--no-force', '--no-follow-tags', '--recurse-submodules=no', '--', target.url, `HEAD:${ref}`])]
+          : ['push', '--progress', forceFlag, '--no-follow-tags', '--recurse-submodules=no', '--', target.url, `HEAD:${ref}`])]
         try { await execute(args, env) }
         catch (error) { throw remoteGitFailure(error) }
       }) } catch (error) {
@@ -482,8 +484,9 @@ export async function runRemoteAction(project: string, relPath: string, action: 
     }
     const args = action === 'pull'
       ? ['pull', '--progress', '--ff-only', '--no-rebase', '--no-autostash', '--', remote, ref]
-      : ['push', '--progress', '--no-force', '--no-follow-tags', '--recurse-submodules=no', '--', remote, `HEAD:${ref}`]
-    await execute(args, { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' })
+      : ['push', '--progress', forceFlag, '--no-follow-tags', '--recurse-submodules=no', '--', remote, `HEAD:${ref}`]
+    try { await execute(args, { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' }) }
+    catch (error) { throw pushRejectedFailure(error) ?? error }
   } finally {
     remoteOperations.delete(key)
     invalidateGit(project)

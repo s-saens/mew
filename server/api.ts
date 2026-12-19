@@ -1161,13 +1161,13 @@ export function createApiApp() {
     }
     try {
       await runRemoteAction(projectOf(req), String(req.body?.path ?? ''), req.body?.action,
-        streaming ? (progress: GitRemoteProgress) => send({ type: 'progress', progress }) : undefined)
+        streaming ? (progress: GitRemoteProgress) => send({ type: 'progress', progress }) : undefined, req.body?.force === true)
       if (streaming) { send({ type: 'complete' }); res.end() }
       else res.json({ ok: true })
     } catch (err) {
       // Preflight failures retain HTTP 428 so the existing login continuation works.
       if (!res.headersSent) handleError(res, err)
-      else { send({ type: 'error', error: err instanceof GitConnectionError ? err.message : 'Git 원격 작업에 실패했습니다.' }); res.end() }
+      else { send({ type: 'error', error: err instanceof GitConnectionError ? err.message : 'Git 원격 작업에 실패했습니다.', code: err instanceof GitConnectionError ? err.code : undefined }); res.end() }
     }
   })
 
