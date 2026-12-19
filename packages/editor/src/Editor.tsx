@@ -60,7 +60,7 @@ import { IndentableListItem, liftFirstListItemTransaction, sinkFirstListItemTran
 import { HeadingEnter } from './editor/headingEnter'
 import { HeadingShortcut } from './editor/headingShortcut'
 import { Footnotes, scanFootnotes } from './editor/footnoteSync'
-import { DeleteLine } from './editor/deleteLine'
+import { DeleteLine, isDeleteListLineShortcut } from './editor/deleteLine'
 import { LineFocus, lineFocusPositionAtLine, lineFocusSourceKey } from './editor/lineFocus'
 import { getIncrementalMarkdown, IncrementalMarkdown } from './editor/incrementalMarkdown'
 import { VirtualBlocks, materializeVirtualPosition } from './editor/virtualBlocks'
@@ -190,7 +190,7 @@ function nestBlockIntoPrevList(editor: TiptapEditor): boolean {
   return false
 }
 
-// Alt+Backspace — 현재 리스트 줄(항목)을 통째로 지운다. 그 항목에 하위 항목이 딸려 있으면
+// 현재 리스트 줄(항목)을 통째로 지운다. 그 항목에 하위 항목이 딸려 있으면
 // 바로 앞 형제 항목의 끝으로 흡수시켜 나머지를 자연스럽게 당긴다 (독스 예시의 동작). 앞 형제가
 // 없으면 하위 리스트 항목들을 이 항목 자리로 한 단계 승격시킨다.
 function deleteListLine(editor: TiptapEditor): boolean {
@@ -766,9 +766,7 @@ export const Editor = forwardRef<
           return true
         }
 
-        // Alt+Backspace: 리스트 줄이면 그 줄(항목)만 통째로 지우고 하위 항목은 앞 항목으로 흡수
-        // (기본 단어 삭제 대신). 리스트가 아니면 false로 넘겨 브라우저 기본 단어 삭제를 살린다.
-        if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.key === 'Backspace') {
+        if (isDeleteListLineShortcut(event, navigator.platform)) {
           if (editor && editor.isActive('listItem') && deleteListLine(editor)) {
             event.preventDefault()
             return true

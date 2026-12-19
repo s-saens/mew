@@ -1,8 +1,8 @@
 ---
 title: "UI editor input, navigation, and shortcuts"
-description: "Shared editor focus, external-keyboard autofocus on touch devices, mobile keyboard and bottom-aligned auxiliary keys with Hotview Attach above Esc, text selection, loading, tab navigation, and shortcuts. Covers context menus and editing-state boundaries across document and file editors."
+description: "Shared editor focus, external-keyboard autofocus on touch devices, mobile keyboard and bottom-aligned auxiliary keys with Hotview Attach above Esc, text selection, loading, tab navigation, and platform-specific list deletion shortcuts. Covers context menus and editing-state boundaries across document and file editors."
 created: "2026-11-03"
-updated: "2026-11-05"
+updated: "2026-12-19"
 상위파일: "ui-contracts.md"
 ---
 
@@ -105,6 +105,10 @@ Selection backgrounds in Hotview, Plain, and code editors use the current theme'
 - For new copyable content, apply `select-text` to the smallest container holding the content. Do not exempt an entire screen or determine selectability solely by color or heading tags. Do not globally block default focus, editing, scrolling, or clipboard behavior with JavaScript.
 
 Verification: `server/text-selection-ui.test.ts` checks non-selectable UI at desktop and mobile widths, nested content and button exceptions, copying read-only content and diagnostics, input selection and editing, portals, actual error buttons, and the shared error dialog. Also run `server/sidebar-touch-ui.test.ts` for mobile file explorer long presses.
+
+## Markdown list deletion
+
+In Hotview, Command+Backspace on macOS and Alt+Backspace on other platforms delete the current list item. On macOS, Option+Backspace keeps its usual word deletion behavior. Child items move under the previous sibling or move up one level if the deleted item was first.
 
 ## Focus-based tab shortcuts
 

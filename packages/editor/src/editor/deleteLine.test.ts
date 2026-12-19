@@ -17,7 +17,7 @@ for (const k of ['window', 'document', 'DOMParser', 'Node', 'Element', 'HTMLElem
 
 const { Editor } = await import('@tiptap/core')
 const { serverEditorExtensions } = await import('../serverExtensions.ts')
-const { deleteCurrentLine } = await import('./deleteLine.ts')
+const { deleteCurrentLine, isDeleteListLineShortcut } = await import('./deleteLine.ts')
 
 function buildEditor(content: string) {
   return new Editor({ element: document.createElement('div'), extensions: serverEditorExtensions(), content })
@@ -70,4 +70,15 @@ test('코드블록 마지막 줄 삭제 — 빈 줄이 남지 않는다', () => 
   placeCursorIn(editor, 'bbb')
   assert.equal(deleteCurrentLine(editor), true)
   assert.equal(markdown(editor), '```\naaa\n```')
+})
+
+test('list deletion uses Command on Mac and Alt on Windows', () => {
+  const command = { key: 'Backspace', ctrlKey: false, shiftKey: false, metaKey: true, altKey: false }
+  const option = { ...command, metaKey: false, altKey: true }
+  assert.equal(isDeleteListLineShortcut(command, 'MacIntel'), true)
+  assert.equal(isDeleteListLineShortcut(option, 'MacIntel'), false)
+  assert.equal(isDeleteListLineShortcut(option, 'Win32'), true)
+  assert.equal(isDeleteListLineShortcut(command, 'Win32'), false)
+  assert.equal(isDeleteListLineShortcut({ ...command, shiftKey: true }, 'MacIntel'), false)
+  assert.equal(isDeleteListLineShortcut({ ...command, altKey: true }, 'MacIntel'), false)
 })

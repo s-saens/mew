@@ -1,5 +1,15 @@
 import { Extension, type Editor } from '@tiptap/core'
 
+export function isDeleteListLineShortcut(
+  event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'shiftKey' | 'metaKey' | 'altKey'>,
+  platform: string,
+): boolean {
+  if (event.key !== 'Backspace' || event.ctrlKey || event.shiftKey) return false
+  return platform.startsWith('Mac')
+    ? event.metaKey && !event.altKey
+    : event.altKey && !event.metaKey
+}
+
 // Shift+Ctrl+Backspace — 커서가 있는 줄을 통째로 지운다. 일반 블록은 deleteRange가 빈 껍데기가 되는
 // 부모(리스트 항목, 항목 하나뿐인 리스트)까지 알아서 함께 지워 준다. 커서는 지워진 자리 근처에 남는다.
 export function deleteCurrentLine(editor: Editor): boolean {
