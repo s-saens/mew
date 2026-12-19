@@ -49,7 +49,8 @@ export function installAgentMedia(md: MarkdownIt) {
     const url = mediaSource(src, env)
     if (kind === 'audio' || kind === 'video') return player(kind, url, token.content || mediaPath(src))
     token.attrSet('src', url)
-    return image(tokens, index, options, env, renderer)
+    token.attrSet('aria-busy', 'true')
+    return image(tokens, index, options, env, renderer) + '<span class="mew-image-skeleton" aria-hidden="true"></span>'
   }
 
   // Keep the original file link and keep native controls outside its click target.
@@ -69,6 +70,6 @@ export function installAgentMedia(md: MarkdownIt) {
     const label = path.split('/').pop() || path
     const url = mediaSource(src, env)
     if (kind === 'video' || kind === 'audio') return close + player(kind, url, label)
-    return close + `<img loading="lazy" src="${escape(url)}" alt="${escape(label)}">`
+    return close + `<img aria-busy="true" loading="lazy" src="${escape(url)}" alt="${escape(label)}"><span class="mew-image-skeleton" aria-hidden="true"></span>`
   }
 }

@@ -5186,6 +5186,10 @@ function errorTitle(text: string): string {
   return first || 'Internal Error'
 }
 
+function finishImageLoad(event: { target: EventTarget }) {
+  if (event.target instanceof HTMLImageElement) event.target.removeAttribute('aria-busy')
+}
+
 const AgentMarkdownText = memo(function AgentMarkdownText({ text, workspacePath, onOpenFile, onRunCommand, codeRunDisabled }: {
   workspacePath?: string | null
   text: string; onOpenFile: OpenWorkspaceFile; onRunCommand?: (command: string) => void; codeRunDisabled: boolean
@@ -5195,6 +5199,7 @@ const AgentMarkdownText = memo(function AgentMarkdownText({ text, workspacePath,
   const codeActions = !onRunCommand ? 'hidden' : codeRunDisabled ? 'disabled' : 'enabled'
   const html = useMemo(() => ({ __html: renderMarkdown(text, locale, codeActions, { workspacePath, resourceUrl }) }), [text, locale, codeActions, workspacePath, resourceUrl])
   return <div
+    onLoadCapture={finishImageLoad} onErrorCapture={finishImageLoad}
     className="select-text mew-agent-markdown prose prose-sm max-w-none break-words [overflow-wrap:anywhere] text-ink dark:prose-invert prose-pre:whitespace-pre-wrap prose-pre:break-words prose-pre:[overflow-wrap:anywhere] prose-pre:bg-surface-deep prose-code:text-ink-secondary"
     onClick={event => handleMarkdownClick(event, onOpenFile, resolveAgentFileLink, onRunCommand)} dangerouslySetInnerHTML={html}
   />
@@ -5394,7 +5399,10 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
                 // (prose = @tailwindcss/typography, 다크는 index.css의 .dark 변형을 그대로 탄다)
                 return (
                   child.imageSrc
-                    ? <img key={child.key} src={child.imageSrc} alt={uiText('사진')} className="max-h-96 max-w-full rounded object-contain" />
+                    ? <span key={child.key} className="contents">
+                        <img key={child.imageSrc} aria-busy="true" onLoad={finishImageLoad} onError={finishImageLoad} src={child.imageSrc} alt={uiText('사진')} className="max-h-96 max-w-full rounded object-contain" />
+                        <span className="mew-image-skeleton" aria-hidden="true"></span>
+                      </span>
                     : <AgentMarkdownText key={child.key} workspacePath={workspacePath} text={child.text} onOpenFile={onOpenFile} onRunCommand={onRunCommand} codeRunDisabled={codeRunDisabled} />
                 )
               if (child.kind === 'thought' || child.kind === 'tool_group' || child.kind === 'deferred_work') return null

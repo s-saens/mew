@@ -55,7 +55,9 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
   page.setDefaultTimeout(5000)
   const requests: { url: URL; method: string }[] = [], errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
-  await page.route('http://mew-resources.test/**', route => {
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  await page.route('http://mew-resources.test/**', async route => {
     const url = new URL(route.request().url()), pathname = url.pathname
     if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: code })
     if (pathname.startsWith('/api/')) {
@@ -63,6 +65,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       const scope = url.searchParams.get('mewWorkspacePath')
       if (pathname === '/api/updates/status') return route.fulfill({ json: { items: [], job: { running: false, items: [] } } })
       if (pathname === '/api/raw' && url.searchParams.get('path') === '.mew/temp/assets/yuzu.gif') {
+        await pending
         return route.fulfill({ contentType: 'image/gif', body: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64') })
       }
       if (pathname === '/api/raw') return route.fulfill(url.searchParams.get('path')!.endsWith('.csv')
@@ -84,6 +87,19 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
   await page.locator('#b [data-agent-turn-header] button').first().click()
   await page.locator('#a').getByRole('link', { name: 'Open same document' }).waitFor().catch(async error => { throw new Error(error.message + '\n' + JSON.stringify({ errors, state: await page.evaluate('({text:document.body.innerText,sockets:window.sockets?.map(socket=>socket.url)})') })) })
   await page.locator('#b').getByRole('link', { name: 'Open same document' }).waitFor()
+  await t.test('agent images show a spinner until load or error', async () => {
+    await page.addStyleTag({ content: await fs.readFile(path.join(root, 'packages/ui/src/media-preview-dialog.css'), 'utf8') })
+    const skeleton = page.locator('#a .mew-agent-markdown .mew-image-skeleton')
+    try {
+      await skeleton.waitFor({ state: 'visible' })
+      assert.equal(await skeleton.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el, '::after').animationName), 'mew-image-spin')
+      await page.locator('#b .mew-agent-markdown img').dispatchEvent('error')
+      await page.locator('#b .mew-agent-markdown .mew-image-skeleton').waitFor({ state: 'hidden' })
+    } finally {
+      release()
+    }
+    await skeleton.waitFor({ state: 'hidden' })
+  })
   for (const [panel, workspace] of [['a', '/worktrees/a'], ['b', '/projects/b']]) {
     const answer = page.locator('#' + panel + ' .mew-agent-markdown')
     for (const [element, path] of [['img', '.mew/temp/assets/yuzu.gif'], ['audio', 'voice.wav'], ['video', 'clip.webm']]) {
