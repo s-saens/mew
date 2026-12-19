@@ -206,7 +206,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     }
     const showHistory = async () => { await historyTab.click(); await historyRegion.waitFor() }
     const showChanges = async () => { await changesTab.click(); await changesRegion.waitFor() }
-    await historyRegion.waitFor()
+    await showHistory()
     assert.equal(await historyTab.getAttribute('aria-selected'), 'true')
     assert.equal(await changesTab.getAttribute('aria-selected'), 'false')
     assert.equal(await changesRegion.isVisible(), false)
@@ -272,7 +272,14 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await historySearch.fill('tag: v?')
     assert.equal(await history.locator('[data-git-commit]').count(), 1)
     await history.locator('[data-git-commit]').first().click()
+    const commitFile = page.locator('[data-git-file-button]:visible').first()
+    await commitFile.waitFor()
+    assert.deepEqual(await commitFile.evaluate(el => {
+      const style = el.ownerDocument.defaultView!.getComputedStyle(el)
+      return [style.paddingBlock, style.paddingInline, style.fontSize]
+    }), ['6px', '8px', '12px'])
     await page.getByRole('button', { name: '뒤로 가기', exact: true }).click()
+    await showHistory()
     assert.equal(await historySearch.inputValue(), 'tag: v?')
     await historySearch.fill('no-matching-commit')
     await history.getByRole('status').getByText('검색 결과가 없습니다', { exact: true }).waitFor()

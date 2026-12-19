@@ -192,7 +192,7 @@ function ChangedFiles({ files, onOpen, compact = false, selected, onToggle, disa
           <button type="button" data-git-file-button aria-pressed={highlighted ? highlighted.has(file.path) : undefined}
             onClick={event => { if (onHighlight) onHighlight(file.path, event); else onOpen(file) }}
             onDoubleClick={() => { if (onHighlight) onOpen(file) }}
-            onKeyDown={event => { if (onHighlight && event.key === 'Enter') { event.preventDefault(); onOpen(file) } }} className={`flex min-w-0 flex-1 items-center text-left text-xs text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent select-none ${compact ? 'gap-2 pr-3 py-1.5' : 'gap-3 pr-4 py-3'} ${selected && onToggle ? compact ? 'pl-1.5' : 'pl-2.5' : compact ? 'pl-3' : 'pl-4'}`}>
+            onKeyDown={event => { if (onHighlight && event.key === 'Enter') { event.preventDefault(); onOpen(file) } }} className={`flex min-w-0 flex-1 items-center text-left text-xs text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent select-none ${compact ? 'gap-2 pr-3 py-1.5' : 'gap-2 pr-2 py-1.5'} ${selected && onToggle ? compact ? 'pl-1.5' : 'pl-2.5' : compact ? 'pl-3' : 'pl-2'}`}>
             <span className="shrink-0 rounded bg-surface-deep px-1 py-0.5 text-center font-mono text-[9px]" title={file.status}>
               {statusLabel(file.status).split('').map((mark, index) => <span key={index} className={statusColor(mark)}>{mark}</span>)}
             </span>
