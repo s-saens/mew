@@ -2,10 +2,12 @@
 title: "Large Markdown opening and native collaboration rooms"
 description: "Records the Plain default for large Markdown, the cost of full Hotview initialization, and native Yrs selection for collaboration room state."
 created: 2026-12-19
-status: accepted
+status: superseded
 ---
 
 # Large Markdown opening and native collaboration rooms
+
+Superseded by [ADR 0278](0278-paged-hotview.md).
 
 ## Context
 

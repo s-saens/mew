@@ -1,13 +1,15 @@
 ---
 title: "Hotview Input and Block Rendering Contract"
-description: "Covers large Markdown routing to Plain, initial parse reuse, table widths and Hotview's per-block Markdown serialization and line number caches, Pretext height prediction and offscreen DOM placeholders, preservation guarantees for ordinary and IME composition input at file link boundaries, selection, collaboration, navigation, and font changes, and verification methods."
+description: "Covers paged Markdown editing in Hotview, initial parse reuse, table widths and Hotview's per-block Markdown serialization and line number caches, Pretext height prediction and offscreen DOM placeholders, preservation guarantees for ordinary and IME composition input at file link boundaries, selection, collaboration, navigation, and font changes, and verification methods."
 created: 2026-10-19
 updated: 2026-10-30
 ---
 
 # Hotview Input and Block Rendering Contract
 
-On file load, Markdown documents of at least 1,000,000 UTF-16 code units open in [Plain](../features/document-code-media-editing/code-text-editing-and-document-search.md). Users can switch to Hotview for rich editing and live collaboration. [ADR 0277](../decisions/0277-large-markdown-and-yrs.md) explains the tradeoff.
+Hotview indexes Markdown documents of at least 1,000,000 UTF-16 code units into pages. The toolbar arrows and slider switch pages. The index looks for block breaks near 6,000 code units, tracks fenced code, comments and initial metadata, and allows longer pages for indivisible blocks such as tables. It is a line scanner, not a full Markdown parser. Complex nested constructs and cross-page references may render differently.
+
+Each page mounts a Tiptap editor. Edits splice the resulting Markdown into the full source and shift subsequent offsets. Separators remain outside the edited page. If the serialized prefix through the edited line matches the source, the editor preserves the untouched suffix verbatim. Otherwise the page can be normalized. Search, selection and undo are page-local. Changing pages resets undo. Paged documents do not join live collaboration rooms. Use [Plain](../features/document-code-media-editing/code-text-editing-and-document-search.md) for whole-document source operations. [ADR 0278](../decisions/0278-paged-hotview.md) records the tradeoffs.
 
 Hotview reuses the initial parse when the first synchronization effect sees the same source and editor. It skips the column width parser for cells without explicit widths in tables without a colgroup. HTML widths still use Tiptap's parser.
 

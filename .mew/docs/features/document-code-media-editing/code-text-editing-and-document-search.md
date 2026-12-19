@@ -17,7 +17,7 @@ description: "Large Markdown source editing, syntax and diagnostics, Find/Replac
 ## Requirements
 
 - Edit code and plain text and navigate within the open document.
-- Large Markdown files open in Plain with Markdown syntax highlighting and larger headings. CodeMirror renders visible lines even within one long list or table. For the [large file threshold and Hotview behavior](../../development/hotview-rendering.md), see the rendering contract. Select Hotview for rendered tables or live Markdown collaboration.
+- Large Markdown files use [paged Hotview](../../development/hotview-rendering.md) by default. Select Plain for whole-document search and edits. CodeMirror renders visible lines even within one long list or table.
 - For large local Markdown buffers, apply CodeMirror changes to slices of the previous source. The tab still receives a complete string for autosave. External replacements reset the source cache.
 
 ### Scope

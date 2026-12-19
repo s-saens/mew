@@ -1,4 +1,5 @@
 import { isArchivedPath, type Role } from '../api/client'
+import { largeMarkdown } from './large-markdown.ts'
 import type { Tab } from '../hooks/useTabs'
 import type { Collab } from '../hooks/useCollab'
 import { canOpenEditorFile } from './editor-open-policy'
@@ -16,6 +17,7 @@ export type PreparedEditorCollaboration = {
 export function primaryCollabPath(tab: Tab | null, role: Role, project: string, prepare = false): string | null {
   if (role === 'guest' || !tab || tab.deferredLoad || tab.anchorPreview || isExternalTabPath(tab.path) || !canOpenEditorFile(tab.path) || isArchivedPath(tab.path, project) || mediaKind(tab.path)) return null
   if (!(prepare && tab.revalidating) && (tab.revalidating || !tab.editable)) return null
+  if (largeMarkdown(tab.path, tab.content ?? '')) return null
   const eligible = tab.path.endsWith('.md') ? tab.viewMode === 'hotview' : tab.viewMode === 'plain'
   return eligible ? tab.path : null
 }

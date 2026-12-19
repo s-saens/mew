@@ -22,6 +22,9 @@ import { DocumentBacklinks, ParentDocumentButton } from '@mew/editor/document-ba
 import { deferredComponent } from './deferred-component'
 import type { DatabaseLink } from '../utils/database-links'
 import type { CodePaneHandle } from './CodePane'
+import { largeMarkdown } from '../utils/large-markdown'
+import { HotviewPages } from './hotview-pages'
+import { useHotviewPages } from '../hooks/use-hotview-pages'
 import { DeferredCodePane, DeferredHotviewEditor } from './deferred-editor-views'
 import { CommentComposer, CommentListPopover, CommentPopover, CommentThreadView } from './deferred-editor-comments'
 import { EditorContextMenu, type EditorContextAction } from './EditorContextMenu'
@@ -247,6 +250,13 @@ export function EditorPane({
   const onPin = (path: string) => pinTab(toTabPath(path))
   const onSetViewMode = (path: string, mode: Tab['viewMode']) => setViewMode(toTabPath(path), mode)
   const onChangeContent = (path: string, content: string) => changeContent(toTabPath(path), content, pane.id)
+  const paged = activeTab?.viewMode === 'hotview' && largeMarkdown(activeTab.path, activeTab.content)
+  const pages = useHotviewPages(pane.activePath ?? '', paged ? activeContent : undefined, text => {
+    if (activePath) onChangeContent(activePath, text)
+  })
+  const pendingHeading = useRef<number | null>(null)
+  const pagesRef = useRef(pages)
+  useLayoutEffect(() => { pagesRef.current = pages })
   const onOpenLink = (path: string, options?: EditorOpenLinkOptions) => openLink(editorLinkTabPath(project, path, workspace, tabProject), options)
   const navigation = selectedTab?.navigation
   const canGoBack = !!navigation && navigation.index > 0
@@ -319,6 +329,13 @@ export function EditorPane({
   }, [revalidating, databaseId, databaseRowId, editorApi.db, file.path, project, fetchFile, api.scope?.workspacePath, workspace?.path, api])
   const unsupportedFile = !!activeTab && !canOpenEditorFile(activeTab.path)
   const editorRef = useRef<EditorHandle>(null)
+  useEffect(() => {
+    const heading = pendingHeading.current
+    if (heading === null) return
+    pendingHeading.current = null
+    const frame = requestAnimationFrame(() => editorRef.current?.scrollToHeading(heading))
+    return () => cancelAnimationFrame(frame)
+  }, [pages.index])
   const codePaneRef = useRef<CodePaneHandle>(null)
   const [databasePopup, setDatabasePopup] = useState<(DatabaseLink & { api: EditorDbApi; project: string; onOpenPage: EditorOpenLink }) | null>(null)
   useEffect(() => setDatabasePopup(null), [project, activePath])
@@ -697,7 +714,9 @@ export function EditorPane({
         const tab = activeTabRef.current
         if (!tab) return null
         if (tab.viewMode === 'plain') return codePaneRef.current?.getSelectedLineRange() ?? null
-        return editorRef.current?.getSelectedLineRange() ?? null
+        const range = editorRef.current?.getSelectedLineRange()
+        const offset = pagesRef.current.page?.line ?? 0
+        return range ? { start: range.start + offset, end: range.end + offset } : null
       },
       // 검색 결과 점프는 칸 밖(사이드바) 클릭에서 와서 pin 해제 입력이 없다 — 직접 풀고 점프한다
       openSearch: (query) => {
@@ -713,7 +732,7 @@ export function EditorPane({
         disarmRestoreRef.current()
         return true
       },
-      setRawContent: (content) => editorRef.current?.setRawContent(content),
+      setRawContent: (content) => pagesRef.current.page ? pagesRef.current.publish(content) : editorRef.current?.setRawContent(content),
       startComment: () => startCommentRef.current(),
     }),
     [],
@@ -930,6 +949,7 @@ export function EditorPane({
                     )}
                     {(isMd || isSvg) && (
                       <>
+                        <HotviewPages {...pages} />
                         {!isGuest && (
                           <button
                             type="button"
@@ -1131,12 +1151,13 @@ export function EditorPane({
                   >
                     <DeferredHotviewEditor
                       onInlineAgent={openInlineAgent}
-                      key={activeTab.documentId ?? pane.activePath}
+                      key={JSON.stringify([activeTab.documentId ?? pane.activePath, paged, pages.index])}
                       ref={editorRef}
-                      value={activeTab.content}
+                      paged={paged}
+                      value={pages.value ?? activeTab.content}
                       api={editorApi}
                       allowVoiceRecording={!isExternalTabPath(activeTab.path)}
-                      onChange={(content) => onChangeContent(activeTab.path, content)}
+                      onChange={paged ? pages.change : (content) => onChangeContent(activeTab.path, content)}
                       readOnly={hotviewReadOnly}
                       editPending={editPending}
                       path={externalAbsolutePath(activeTab.path)}
@@ -1193,7 +1214,14 @@ export function EditorPane({
             {tocOpen && isMd && (
               <TableOfContents
                 content={activeTab.content}
-                onJump={(i) => editorRef.current?.scrollToHeading(i)}
+                onJump={(i) => {
+                  const { target, local } = pages.locateHeading(i)
+                  if (target === pages.index) editorRef.current?.scrollToHeading(local)
+                  else {
+                    pendingHeading.current = local
+                    pages.go(target)
+                  }
+                }}
                 onClose={() => onSetTocOpen(false)}
               />
             )}

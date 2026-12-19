@@ -21,6 +21,7 @@ import { EditorLink as Link, isFileLinkHref } from './editor/file-link'
 import type { FileLinkContext } from './editor/file-link'
 import { TaskList } from '@tiptap/extension-list'
 import { EditorTaskItem as TaskItem } from './editor/taskItem'
+import { pageSource } from './editor/page-source'
 import { MarkdownTable, markdownTableParts } from './editor/tableMarkdown'
 import { attachBlockGutter } from './editor/blockGutter'
 import { Collaboration } from '@tiptap/extension-collaboration'
@@ -261,6 +262,7 @@ export const Editor = forwardRef<
   EditorHandle,
   {
     value: string
+    paged?: boolean
     onChange: (value: string) => void
     /** 호스트 앱의 서버 연동 — 렌더 간 identity가 안정적인 객체를 넘길 것 */
     api: EditorApi
@@ -291,7 +293,7 @@ export const Editor = forwardRef<
     showMobileKeyBar?: boolean
   }
 >(function Editor(
-  { value, onChange, api, readOnly, editPending, allowVoiceRecording = true, path = '', fileLinkContext, tree = [], onOpenLink, onCreateChildPage, prepareMedia, renderDrawingEditor, onSelectionChars, collab, collaborationPending, commentThreads, onCommentClick, onInlineAgent, onAnnotationOpen, onStartComment, showMobileKeyBar = true },
+  { value, paged, onChange, api, readOnly, editPending, allowVoiceRecording = true, path = '', fileLinkContext, tree = [], onOpenLink, onCreateChildPage, prepareMedia, renderDrawingEditor, onSelectionChars, collab, collaborationPending, commentThreads, onCommentClick, onInlineAgent, onAnnotationOpen, onStartComment, showMobileKeyBar = true },
   ref,
 ) {
   useUiLocale()
@@ -312,6 +314,7 @@ export const Editor = forwardRef<
   const caretScrollFrameRef = useRef<number | null>(null)
   const lineNumberOffsetRef = useRef(lineNumberOffset)
   lineNumberOffsetRef.current = lineNumberOffset
+  const pageBaseline = useRef<{ editor: TiptapEditor; raw: string; serialized: string } | null>(null)
   const initialLoad = useRef<{ editor: TiptapEditor; body: string } | null>(null)
   const bodyRef = useRef(body)
   bodyRef.current = body
@@ -535,6 +538,7 @@ export const Editor = forwardRef<
       // 살아 있어 링크 클릭이 새 탭으로 새고, ListItem은 내부 listItemBranchingDeleteKeymap까지
       // 중복돼 Delete 키가 두 번 처리된다.
       StarterKit.configure({
+        ...(paged ? { trailingNode: false as const } : {}),
         document: false,
         text: false,
         paragraph: false,
@@ -664,7 +668,11 @@ export const Editor = forwardRef<
     editable: !readOnly,
     onUpdate: ({ editor }) => {
       const markdownInstance = (editor.storage as any).markdown
-      const markdown = markdownInstance ? markdownInstance.getMarkdown() : ''
+      const serialized = markdownInstance ? markdownInstance.getMarkdown() : ''
+      const baseline = pageBaseline.current
+      const markdown = paged && baseline?.editor === editor && typeof serialized === 'string'
+        ? pageSource(baseline.raw, baseline.serialized, serialized) : serialized
+      if (paged && typeof serialized === 'string') pageBaseline.current = { editor, raw: markdown, serialized }
       if (markdown !== undefined) {
         const previousBody = localMarkdownRef.current?.editor === editor ? localMarkdownRef.current.body : bodyRef.current
         localMarkdownRef.current = { editor, doc: editor.state.doc, body: markdown }
@@ -1657,6 +1665,7 @@ export const Editor = forwardRef<
       const initial = initialLoad.current
       initialLoad.current = null
       if (initial?.editor === editor && initial.body === body) {
+        if (paged) pageBaseline.current = { editor, raw: body, serialized: (editor.storage as any).markdown.getMarkdown() }
         editor.view.dispatch(editor.state.tr.setMeta(lineFocusSourceKey, { source: body }))
         return
       }
@@ -1671,10 +1680,11 @@ export const Editor = forwardRef<
         try { editor.view.dispatch(editor.state.tr.setSelection(selection.resolve(editor.state.doc))) } catch { /* The new body may have removed the selection. */ }
         if (containerRef.current && scrollTop !== undefined) containerRef.current.scrollTop = scrollTop
       }
+      if (paged) pageBaseline.current = { editor, raw: body, serialized: (editor.storage as any).markdown.getMarkdown() }
       localMarkdownRef.current = null
       editor.view.dispatch(editor.state.tr.setMeta(lineFocusSourceKey, { source: body }))
     }
-  }, [editor, body, collab])
+  }, [editor, body, collab, paged])
 
   useEffect(() => {
     if (!editor || editor.isDestroyed) return

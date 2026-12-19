@@ -3,7 +3,7 @@ import test from 'node:test'
 import { ChangeSet, Text } from '@codemirror/state'
 import { largeMarkdown, patchSource } from './large-markdown.ts'
 
-test('only large Markdown opens in the virtual source editor', () => {
+test('only large Markdown qualifies for paged Hotview and incremental Plain edits', () => {
   const text = 'a'.repeat(1_000_000)
   assert.ok(largeMarkdown('a.md', text))
   assert.ok(!largeMarkdown('a.md', text.slice(1)))
