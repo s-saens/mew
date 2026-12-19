@@ -54,7 +54,7 @@ export function HeaderMenu({ items, account, notifications = false }: { items: H
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
           <path d="M4 6h16M4 12h16M4 18h16" />
         </svg>
-        {count > 0 && <span aria-hidden="true" data-menu-notification-count className="absolute -right-0.5 -top-0.5 min-w-3.5 rounded-full bg-accent px-0.5 text-center text-[9px] font-semibold leading-3.5 text-ink-on-accent">{count}</span>}
+        {count > 0 && <span aria-hidden="true" data-menu-notification-count className="absolute -right-0.5 top-0.5 min-w-3.5 rounded-full bg-accent px-0.5 text-center text-[9px] font-semibold leading-3.5 text-ink-on-accent">{count}</span>}
         {count > 0 && <span id="workspace-menu-notification-count" className="sr-only">{t('mewcat.count')}: {count}</span>}
       </button></HoverTipLayer>
       {open && <HeaderMenuPopup x={position.x} y={position.y} label={t('common.menu')}

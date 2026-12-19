@@ -1,6 +1,6 @@
 ---
 title: "UI installation, loading, and recovery feedback"
-description: "Workspace names and icon proportions, installation guidance, account-level fullscreen dismissal, loading indicators and the full-screen skeleton, the shared PercentIndicator, session restoration, quiet recovery, and hamburger notification previews with full history. Defines retained content, acknowledgment, and retry/error feedback boundaries."
+description: "Workspace names and icon proportions, installation guidance, account-level fullscreen dismissal, loading indicators and the full-screen skeleton, the shared PercentIndicator, session restoration, quiet recovery, and hamburger badge placement, notification previews, and full history. Defines retained content, acknowledgment, and retry/error feedback boundaries."
 created: "2026-11-03"
 updated: "2026-12-18"
 상위파일: "ui-contracts.md"
@@ -94,7 +94,7 @@ On 2026-10-21, the 3 simulated-connection Chromium checks `connection-screen.bro
 
 ## Header notifications
 
-When in-app notifications are enabled, the hamburger trigger shows the unacknowledged count and its Notifications section displays up to four compact previews, ordered by danger, warning, then completion and newest first within each level. There is no separate header bell. **View all** opens the full queue in a dialog, including an empty state after the final item is acknowledged. Individual acknowledgment in the menu keeps it open and reveals the next queued item. Target navigation closes the menu and preserves approval notices until resolved; other target notices are acknowledged. The same queue and channel preferences remain independent of the Mewpet skin and remote viewer setting.
+When in-app notifications are enabled, the hamburger trigger shows the unacknowledged count and its Notifications section displays up to four compact previews, ordered by danger, warning, then completion and newest first within each level. Inset the unread badge 2px from the top of the menu button so the browser viewport cannot clip it. There is no separate header bell. **View all** opens the full queue in a dialog, including an empty state after the final item is acknowledged. Individual acknowledgment in the menu keeps it open and reveals the next queued item. Target navigation closes the menu and preserves approval notices until resolved; other target notices are acknowledged. The same queue and channel preferences remain independent of the Mewpet skin and remote viewer setting.
 
 Keep notification channels and tests in Settings → Notifications, with additional toast options only when Mewpet is enabled. Hide Mewpet, fallback images, and loading text while the selected skin loads. New notices use the shared `Toast` for 2.6 seconds; the latest notice replaces the previous toast without acknowledging it. Detailed storage, delivery, and defaults follow the [notification feature contract](../features/appearance-accounts-operations/mewpet-mascot-notifications-and-breaks.md#notification-settings-and-pc-desktop-notifications).
 

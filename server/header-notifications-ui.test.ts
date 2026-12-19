@@ -46,6 +46,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await page.getByRole('button', { name: 'Send notice' }).click(); await badge.waitFor()
     assert.equal(await page.locator('.mewcat').count(), 0)
     const menuRect = (await menu.boundingBox())!, sessions = (await page.getByLabel('활성 세션').boundingBox())!
+    assert.ok((await badge.boundingBox())!.y > (await menu.boundingBox())!.y, 'the unread badge clears the top edge of the menu button')
     assert.ok(sessions.x + sessions.width <= menuRect.x, 'unread count appears on the menu beside active sessions')
     await openHistory()
     const notices = page.getByRole('dialog', { name: '알림', exact: true }); await notices.waitFor()
@@ -76,6 +77,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await page.getByRole('button', { name: 'Toggle cat' }).click()
     assert.equal(await page.getByRole('status').filter({ hasText: /에이전트.*오류/ }).count(), 0, 'toast preference survives reload')
     await page.setViewportSize({ width: 320, height: 720 }); await page.locator('html').evaluate(el => el.classList.remove('dark'))
+    assert.ok((await badge.boundingBox())!.y > (await menu.boundingBox())!.y, 'the unread badge clears the top edge of the menu button')
     await openHistory(); await notices.waitFor()
     const bounds = (await notices.boundingBox())!; assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 320)
     await page.screenshot({ path: '/tmp/mew-header-notifications-mobile.png' })
