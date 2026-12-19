@@ -1,6 +1,6 @@
 import express from 'express'
 import { authOf, requireAuthenticated, requireAnyFeature, requireFeature, resolveAuth } from './reqAuth.ts'
-import { readAccountAntigravityInstructions, readAccountTheme, writeAccountAntigravityInstructions, writeAccountTheme, readAgentSessionClaims, readAgentTabs, readEditorTabs, readRootProjects, readWorkspaceUi, writeEditorTabs, writeRootProjects, writeWorkspaceUi } from './userUiState.ts'
+import { readFullscreenGuideHidden, writeFullscreenGuideHidden, readAccountAntigravityInstructions, readAccountTheme, writeAccountAntigravityInstructions, writeAccountTheme, readAgentSessionClaims, readAgentTabs, readEditorTabs, readRootProjects, readWorkspaceUi, writeEditorTabs, writeRootProjects, writeWorkspaceUi } from './userUiState.ts'
 import { AntigravityInstructionsError } from '../shared/antigravity-instructions.ts'
 import { readRootProjectIcons } from './projectIcons.ts'
 import { broadcastAccount } from './presence.ts'
@@ -19,6 +19,20 @@ export function createUserUiRouter(handleError: (res: express.Response, error: u
       if (requested !== expected) { res.status(409).json({ error: '요청의 프로젝트 범위가 일치하지 않습니다.' }); return }
     }
     next()
+  })
+
+  router.get('/fullscreen-guide', requireAuthenticated, (req, res) => {
+    try { res.json({ hidden: readFullscreenGuideHidden(authOf(req).email!) }) }
+    catch (err) { handleError(res, err) }
+  })
+
+  router.put('/fullscreen-guide', requireAuthenticated, (req, res) => {
+    const hidden = req.body?.hidden
+    if (typeof hidden !== 'boolean') { res.status(400).json({ error: 'Expected a boolean hidden value' }); return }
+    try {
+      writeFullscreenGuideHidden(authOf(req).email!, hidden)
+      res.json({ hidden })
+    } catch (err) { handleError(res, err) }
   })
 
   router.get('/theme', requireAuthenticated, (req, res) => {

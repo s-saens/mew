@@ -41,12 +41,12 @@ const clamp = (value: number, min: number, max: number) => Math.max(min, Math.mi
 function nextActivity(): 'idle' | 'walk' | 'run' { const options = ['idle', 'walk', 'run'] as const; return options[Math.floor(Math.random() * options.length)] }
 
 /** 화면 맨 아래를 자유롭게 오가며, 눌러서 잠깐 놀아 줄 수 있는 Mew의 고양이. */
-export function Mewcat({ skin, hidden = false, portalTarget, assistant, onOpenSettings }: { onOpenSettings?: () => void; hidden?: boolean; portalTarget?: HTMLElement | null; skin: MewcatSkin | null; assistant?: MewcatAssistantOptions & { onConnect: () => void; onRuntimeChange: (runtime: string) => void } }) {
+export function Mewcat({ skin, hidden = false, portalTarget, assistant, onOpenSettings, syncFullscreenGuide = false }: { syncFullscreenGuide?: boolean; onOpenSettings?: () => void; hidden?: boolean; portalTarget?: HTMLElement | null; skin: MewcatSkin | null; assistant?: MewcatAssistantOptions & { onConnect: () => void; onRuntimeChange: (runtime: string) => void } }) {
   const savedSpriteSkin = useMewcatSpriteSkin(skin)
   const draftPreview = useMewcatDraftPreview()
   const spriteSkin = useMemo(() => resolveMewcatPreviewSkin(savedSpriteSkin, draftPreview), [savedSpriteSkin, draftPreview])
   const [activated, setActivated] = useState(false)
-  const startup = useStartupGuide()
+  const startup = useStartupGuide(syncFullscreenGuide)
   const helper = useMewcatAssistant(assistant ? { ...assistant, enabled: assistant.enabled && activated } : { account: 'guest', enabled: false, runtime: null, projectRoot: null, onAction: async () => {} })
   const anchorRef = useRef<HTMLDivElement>(null)
   const remainingMs = useMewcatBreak()
@@ -75,7 +75,7 @@ export function Mewcat({ skin, hidden = false, portalTarget, assistant, onOpenSe
     </MewcatNotifications>
     {visibleGuide ? visibleGuide === 'install'
       ? <MewcatInstallGuide anchorRef={spriteSkin ? anchorRef : undefined} install={startup.install} onInstalled={startup.installed} hidden={startup.preferences.install} onHiddenChange={value => startup.setHidden('install', value)} onClose={() => startup.dismiss('install')} />
-      : <MewcatFullscreenGuide anchorRef={spriteSkin ? anchorRef : undefined} hidden={startup.preferences.fullscreen} onHiddenChange={value => startup.setHidden('fullscreen', value)} onClose={() => startup.dismiss('fullscreen')} />
+      : <MewcatFullscreenGuide anchorRef={spriteSkin ? anchorRef : undefined} saving={startup.saving} saveFailed={startup.saveFailed} hidden={startup.preferences.fullscreen} onHiddenChange={value => startup.setHidden('fullscreen', value)} onClose={() => startup.dismiss('fullscreen')} />
       : showBubble && assistant ? <MewcatResources onOpenSettings={onOpenSettings ? () => { closeBubble(); onOpenSettings() } : undefined} anchorRef={anchorRef} assistant={<MewcatAssistant embedded state={helper} runtime={assistant.runtime} onConnect={() => { closeBubble(); assistant.onConnect() }} onRuntimeChange={assistant.onRuntimeChange} />} onClose={closeBubble} /> : null}
   </>
   return portalTarget ? createPortal(content, portalTarget) : content

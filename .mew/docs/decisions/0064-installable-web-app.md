@@ -1,10 +1,13 @@
 ---
 title: "Installable web app and installation-first startup guidance"
-description: "Decision to provide an installation manifest and icons for direct access and Mewlink public device pages, recommend installation before fullscreen without adding offline caching, and separately store permanent dismissal of the two prompts. Defines boundaries for host updates, central deployment, and actual mobile verification."
+description: "Decision to provide an installation manifest and icons for direct access and Mewlink public device pages, recommend installation before fullscreen without adding offline caching, and separately store permanent dismissal of the two prompts. ADR 0276 replaces the browser scope for signed-in fullscreen dismissal."
 created: "2026-10-26"
-updated: "2026-10-26"
-status: "accepted"
+updated: "2026-12-19"
+status: "partially-superseded"
+partiallySupersededBy: ["0276-account-fullscreen-guide.md"]
 ---
+
+[ADR 0276](0276-account-fullscreen-guide.md) changes where signed-in users save fullscreen dismissal. Installation guidance retains its original scope.
 
 ## Background
 

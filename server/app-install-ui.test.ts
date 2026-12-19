@@ -65,7 +65,7 @@ const {startAppInstallTracking}=await import('${root}/src/utils/app-install.ts')
 const {Mewcat}=await import('${root}/src/components/Mewcat.tsx');
 startAppInstallTracking();
 if(query.has('native'))window.dispatchInstallPrompt(query.get('choice')||'dismissed',query.has('fail'));
-function Fixture(){window.setLocale=useI18n().setLocale;return <><main id="fixture-ready"/><Mewcat skin={null}/></>}
+function Fixture(){window.setLocale=useI18n().setLocale;return <><main id="fixture-ready"/><Mewcat skin={null} syncFullscreenGuide={query.has("account")}/></>}
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);
 }
 void bootstrap();`
@@ -101,6 +101,46 @@ test('app installation and fullscreen startup guidance follows platform, install
   const html = await installGuideBundle()
   const browser = await connectTestBrowser()
   try {
+    await t.test('account fullscreen choice overrides browser storage and survives a new browser context', async () => {
+      let saved = false
+      let fail = true
+      for (const first of [true, false]) {
+        const context = await browser.newContext()
+        try {
+          const page = await context.newPage()
+          page.setDefaultTimeout(4000)
+          await page.route('http://install.test/**', route => route.fulfill({ contentType: 'text/html', body: html }))
+          await page.route('**/api/user-ui/fullscreen-guide', route => {
+            if (route.request().method() === 'PUT') {
+              if (fail) return route.fulfill({ status: 500, json: { error: 'failed' } })
+              saved = route.request().postDataJSON().hidden
+            }
+            return route.fulfill({ json: { hidden: saved } })
+          })
+          if (first) await page.addInitScript(`localStorage.setItem('${fullscreenHidden}', '1')`)
+          const loaded = page.waitForResponse('**/api/user-ui/fullscreen-guide')
+          await page.goto('http://install.test/?firefox=1&account=1')
+          await loaded
+          await settle(page)
+          const checkbox = page.getByRole('checkbox')
+          if (!first) {
+            assert.equal(await checkbox.count(), 0)
+            continue
+          }
+          await checkbox.check()
+          await page.getByRole('alert').waitFor()
+          assert.equal(await checkbox.isChecked(), false)
+          fail = false
+          for (const value of [true, false, true]) {
+            await checkbox.setChecked(value)
+            await page.locator('input[type=checkbox]:enabled').waitFor()
+            assert.equal(saved, value)
+            assert.equal(await page.evaluate(`localStorage.getItem('${fullscreenHidden}')`), '1')
+          }
+        } finally { await context.close() }
+      }
+    })
+
     await t.test('mobile installation comes first without a pet and both opt-outs persist independently', async () => {
       const { page, close } = await fixturePage(browser, html)
       try {

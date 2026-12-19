@@ -75,7 +75,8 @@ export function WorkspaceAccountProvider({ auth, children }: { auth: AuthStatus;
         setProjectSetup(null)
         projectSetup.onClose?.()
       }} />}
-    {mascot && <Mewcat {...mascot.props} />}
+    {mascot && <Mewcat key={auth.email ?? 'guest'} {...mascot.props}
+      syncFullscreenGuide={!!auth.email && auth.role !== 'guest' && getAppRuntime().kind !== 'demo'} />}
   </ProjectSetupContext.Provider></ProjectPreviewContext.Provider></MascotContext.Provider></AccountContext.Provider>
 }
 

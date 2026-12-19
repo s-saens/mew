@@ -30,6 +30,7 @@ export type StoredWorkspaceUi = Record<string, unknown>
 export type StoredEditorTabsSnapshot = { state: Record<string, StoredWorkspaceUi> | null; revision: number }
 
 type UserUiState = {
+  fullscreenGuideHidden?: boolean
   theme?: ThemeSettings
   antigravityInstructions?: AntigravityInstructionsState
   activeWorkspace?: string
@@ -39,6 +40,16 @@ type UserUiState = {
   agentTabs?: Record<string, StoredAgentTabs>
   workspaceUi?: Record<string, StoredWorkspaceUi>
   editorTabs?: Record<string, StoredEditorTabsSnapshot>
+}
+
+export function readFullscreenGuideHidden(email: string): boolean {
+  return userState(readAll(), email).fullscreenGuideHidden === true
+}
+
+export function writeFullscreenGuideHidden(email: string, hidden: boolean) {
+  const all = readAll()
+  all[normalizeEmail(email)] = { ...userState(all, email), fullscreenGuideHidden: hidden }
+  writeAll(all)
 }
 
 export function readAccountTheme(email: string): ThemeSettings | null {

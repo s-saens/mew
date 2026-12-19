@@ -14,7 +14,7 @@ import { attachAuthContext, resolveAuth } from './reqAuth.ts'
 import { attachPresenceWebSocket } from './presence.ts'
 import { setFeature } from './access-policy.ts'
 import { WORKSPACE_ROOT, setWorkspaceRoot } from './paths.ts'
-import { readAccountAntigravityInstructions, readRootProjects, writeRootProjects, readEditorTabs, readAccountTheme, readWorkspaceUi, writeWorkspaceUi, writeAgentTabs, writeActiveWorkspace, type StoredEditorTabsSnapshot } from './userUiState.ts'
+import { readFullscreenGuideHidden, readAccountAntigravityInstructions, readRootProjects, writeRootProjects, readEditorTabs, readAccountTheme, readWorkspaceUi, writeWorkspaceUi, writeAgentTabs, writeActiveWorkspace, type StoredEditorTabsSnapshot } from './userUiState.ts'
 import { THEME_PRESETS } from '../shared/theme.ts'
 
 test('account UI routes preserve request identity, per-route permissions and API responses', { timeout: 15_000 }, async t => {
@@ -64,9 +64,21 @@ test('account UI routes preserve request identity, per-route permissions and API
     return response.json()
   }
 
+  await t.test('fullscreen dismissal follows the authenticated account across sessions', async () => {
+    const route = '/fullscreen-guide'
+    const otherSession = `mew_session=${createSession(alice)}`
+    assert.deepEqual(await json(route, cookies[0]), { hidden: false })
+    await json(route, cookies[0], { hidden: true, email: bob })
+    assert.deepEqual(await json(route, otherSession), { hidden: true })
+    assert.equal(readFullscreenGuideHidden(bob), false)
+    assert.equal((await request(route, otherSession, { hidden: 'false' })).status, 400)
+    await json(route, otherSession, { hidden: false })
+    assert.deepEqual(await json(route, cookies[0]), { hidden: false })
+  })
+
   await t.test('all account UI endpoints reject guests before reading or writing account data', async () => {
     for (const [route, body] of [
-      ['/theme', themeBody], ['/antigravity-instructions', antigravityBody], ['/root-projects', projectsBody],
+      ['/fullscreen-guide', { hidden: true }], ['/theme', themeBody], ['/antigravity-instructions', antigravityBody], ['/root-projects', projectsBody],
       ['/agent-tabs' + workspaceQuery, tabsBody], ['/workspace' + workspaceQuery, workspaceBody],
       ['/editor-tabs' + workspaceQuery, editorTabsBody],
     ] as const) {

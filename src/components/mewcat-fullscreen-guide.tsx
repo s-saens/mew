@@ -6,9 +6,9 @@ import { useMewcatBubble } from '../hooks/use-mewcat-bubble'
 import { useI18n } from '../i18n'
 import { promptAppInstall, type AppInstallState } from '../utils/app-install'
 
-type GuideProps = { anchorRef?: RefObject<HTMLDivElement | null>; onClose: () => void; hidden: boolean; onHiddenChange: (value: boolean) => void }
+type GuideProps = { saving?: boolean; saveFailed?: boolean; anchorRef?: RefObject<HTMLDivElement | null>; onClose: () => void; hidden: boolean; onHiddenChange: (value: boolean) => void }
 
-function GuideBubble({ anchorRef, onClose, hidden, onHiddenChange, message, children }: GuideProps & { message: string; children?: ReactNode }) {
+function GuideBubble({ saving, saveFailed, anchorRef, onClose, hidden, onHiddenChange, message, children }: GuideProps & { message: string; children?: ReactNode }) {
   const { t } = useI18n()
   const bubbleRef = useMewcatBubble(anchorRef, !!anchorRef, 300, false)
   return <aside ref={bubbleRef} className={`mewcat-notifications mewcat-notifications-auto${anchorRef ? ' mewcat-notifications-with-cat' : ''}`} aria-label={t('settings.mewcat')}>
@@ -19,9 +19,10 @@ function GuideBubble({ anchorRef, onClose, hidden, onHiddenChange, message, chil
       </div>
       {children}
       <label className="mt-1 flex min-h-7 w-fit cursor-pointer items-center gap-1.5 text-xs text-ink-secondary hover:text-ink pointer-coarse:mt-0 pointer-coarse:min-h-11">
-        <input type="checkbox" className="size-3.5 shrink-0 accent-accent" checked={hidden} onChange={event => onHiddenChange(event.target.checked)} />
+        <input type="checkbox" className="size-3.5 shrink-0 accent-accent" disabled={saving} checked={hidden} onChange={event => onHiddenChange(event.target.checked)} />
         {t('mewcat.guideDontShowAgain')}
       </label>
+      {saveFailed && <p role="alert" className="text-xs text-danger">{t('comment.saveFailed')}</p>}
     </div>
   </aside>
 }
