@@ -44,4 +44,4 @@ The [guidance contract](../development/agent-guidance.md#per-message-execution-o
 
 ## Decision notes
 
-Supersedes the execution-priority portion of [ADR 0153](0153-agent-composer-execution.md), the unconditional project build requirement in [ADR 0104](0104-required-agent-build-verification.md), and the agent deployment prohibition retained by [ADR 0167](0167-homepage-and-mewlink-subdomain.md). Existing UI placement, snapshots, source preservation, verification reporting, and origin/security decisions remain in force.
+Supersedes the execution-priority portion of [ADR 0153](0153-agent-composer-execution.md), the unconditional project build requirement in [ADR 0104](0104-required-agent-build-verification.md), and the agent deployment prohibition retained by ADR 0167 (private `mew-link/docs/decisions/0167-homepage-and-mewlink-subdomain.md`). Existing UI placement, snapshots, source preservation, verification reporting, and origin/security decisions remain in force.

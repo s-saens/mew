@@ -6,7 +6,7 @@ updated: "2026-11-02"
 
 # Port preview DNS and TLS repair
 
-The user reported that Worker deployment succeeded but the deployment script failed its port-preview readiness check with `ENOTFOUND`. The existing `*.preview.mew.run/*` route pointed to `mewlink`, but no preview DNS record existed, and active zone certificates did not cover `*.preview.mew.run`. The [central service runbook](../operations/remote-central.md#localhost-app-preview-origin) owns the recurring procedure.
+The user reported that Worker deployment succeeded but the deployment script failed its port-preview readiness check with `ENOTFOUND`. The existing `*.preview.mew.run/*` route pointed to `mewlink`, but no preview DNS record existed, and active zone certificates did not cover `*.preview.mew.run`. The central service runbook (private `mew-link/docs/operations/remote-central.md`) owns the recurring procedure.
 
 ## Applied Cloudflare configuration
 

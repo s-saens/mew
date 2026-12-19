@@ -272,7 +272,7 @@ Sign in to the device address with the local owner account. To share a file with
 
 To protect your Mewlink account, open your profile in the Mewlink dashboard and find **2단계 인증** (Two-factor authentication). Register a passkey on a supported browser, or scan the QR code in your authenticator app and enter its six-digit code. You can register both and use either at sign-in. Generate and save the one-time recovery codes if you need a way to sign in after losing your authentication device. At your next sign-in, complete this step after your usual email or provider sign-in. Changes to these settings require a recent sign-in.
 
-The host must stay running and online. Networks that block direct connections show an error. Run `./mew remote-access account` to see the registration instructions again. Operators should follow [Central service setup](../../.mew/docs/operations/remote-central.md). Applying this authentication change requires updating local mew and redeploying Mewlink; real external-network validation is separate.
+The host must stay running and online. Networks that block direct connections show an error. Run `./mew remote-access account` to see the registration instructions again. Operators should follow Central service setup (private `mew-link/docs/operations/remote-central.md`). Applying this authentication change requires updating local mew and redeploying Mewlink; real external-network validation is separate.
 
 For passwordless access, link your verified Mewlink identity from **My account** after signing in to the same connection with your owner password. [Owner identity linking](../configuration/accounts.md#linking-mewlink-to-an-existing-email-account).
 

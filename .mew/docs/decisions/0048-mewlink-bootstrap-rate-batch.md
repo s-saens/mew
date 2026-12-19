@@ -9,7 +9,7 @@ applicationStatus: "Implemented locally in the private central source; productio
 
 ## Background
 
-Even after the earlier startup parallelization, cases where the anonymous login screen took several seconds to appear were observed at the production URL. After looking up the device during bootstrap, the central Worker checked the IP launch, device launch, and IP browser signal limits in order, making three D1 calls. The conditions and limitations of the total time measurements are recorded in the [deployment record](../work/mewlink-deployment-history.md#2026-10-22-connection-latency-remeasurement-and-request-limit-batching).
+Even after the earlier startup parallelization, cases where the anonymous login screen took several seconds to appear were observed at the production URL. After looking up the device during bootstrap, the central Worker checked the IP launch, device launch, and IP browser signal limits in order, making three D1 calls. The conditions and limitations of the total time measurements are recorded in the deployment record (private `mew-link/docs/work/mewlink-deployment-history.md`).
 
 ## Decision
 

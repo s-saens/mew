@@ -34,7 +34,7 @@ Retain the existing HTTP launch and token consumption paths for older clients. N
 
 Remove the browser round trip that first waits for HTTP launch and the launch INSERT/DELETE operations in the new path, and overlap RTC preparation with the ticket round trip. Earlier preparation is not authorization and does not change the conditions for allowing final operations. Restore nonce and identity from the attachment; do not use in-memory state as a basis for authorization. [Cloudflare WebSocket hibernation](https://developers.cloudflare.com/durable-objects/best-practices/websockets/).
 
-Retain the device DO authorization state and revocation preservation from ADR 0025, while this decision supersedes the HTTP-launch-only startup path and the sequence that creates RTC after the ticket. Static resource caching and bundle composition are outside this decision's scope. [Remote access](../development/remote-access.md) owns the current connection and authorization contract, and [central deployment](../operations/remote-central.md) owns rollout and rollback.
+Retain the device DO authorization state and revocation preservation from ADR 0025, while this decision supersedes the HTTP-launch-only startup path and the sequence that creates RTC after the ticket. Static resource caching and bundle composition are outside this decision's scope. [Remote access](../development/remote-access.md) owns the current connection and authorization contract, and central deployment (private `mew-link/docs/operations/remote-central.md`) owns rollout and rollback.
 
 ## Verification Boundaries
 

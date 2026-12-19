@@ -2,14 +2,14 @@
 title: "Separate Mew IDE, Run, and remote desktop repositories"
 description: "Accepts a private Mew integration repository with independent IDE, Run, and optional remote desktop submodules. Defines ownership and publication boundaries while keeping existing runtime contracts in force until migration is verified."
 created: "2026-11-04"
-updated: "2026-11-04"
+updated: "2026-12-20"
 status: accepted
-applicationStatus: "Direction accepted, migration pending"
+applicationStatus: "Direction accepted; Mewlink documents separated 2026-12-20, code migration pending"
 ---
 
 ## Context
 
-Mew's public source currently contains the optional remote desktop implementation. Mewlink has an independent Git repository inside the ignored `mewlink/` directory, but still imports parent source, configuration, assets, and build tooling. Its current boundaries are documented in the [central service runbook](../operations/remote-central.md#location-and-deployment-configuration).
+Mew's public source currently contains the optional remote desktop implementation. Mewlink has an independent Git repository inside the ignored `mewlink/` directory, but still imports parent source, configuration, assets, and build tooling. Its current boundaries are documented in the central service runbook (private `mew-link/docs/operations/remote-central.md`).
 
 The owner wants a clear separation between the public workspace, the private central service, and optional desktop components, while retaining coordinated development. Moving repositories alone does not reduce installed desktop storage or make either component independently buildable.
 

@@ -152,7 +152,7 @@ Use Mewlink to connect from another browser, or choose Tailscale or Cloudflare T
 
 Sign in to the device address with the local owner account. To share a file with another person, give them a [public viewing link](collaboration.md#public-file-and-folder-links).
 
-The host must remain running and connected to the network; networks that block direct connections display a connection error. Run `./mew remote-access account` to view the registration instructions again. Operators should see [Central service configuration](../../.mew/docs/operations/remote-central.md). Applying this change requires updating local mew and redeploying Mewlink; verification over the actual public internet will be performed separately.
+The host must remain running and connected to the network; networks that block direct connections display a connection error. Run `./mew remote-access account` to view the registration instructions again. Operators should see Central service configuration (private `mew-link/docs/operations/remote-central.md`). Applying this change requires updating local mew and redeploying Mewlink; verification over the actual public internet will be performed separately.
 
 For passwordless access, link your verified Mewlink identity from **My account** after signing in to the same connection with your owner password. [Owner identity linking](../configuration/accounts.md#linking-mewlink-to-an-existing-email-account).
 

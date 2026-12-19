@@ -27,7 +27,7 @@ Within the applicable scopes, this decision extends per-resource revalidation fr
 
 The key is to briefly bind verified preparation results and overlap serial work while retaining checks. Verify [libdatachannel remote offer rollback](https://github.com/paullouisageneau/libdatachannel/blob/v0.24.5/src/peerconnection.cpp#L194) through actual browser and NAT regression checks. Do not forcibly relocate an existing DO or switch to a new object without revocation state.
 
-The central Worker, launcher, and D1 have different application locations from the local host and app. The [remote access contract](../development/remote-access.md) owns old-version, expiration, limit, and fallback behavior; the [central deployment procedure](../operations/remote-central.md) owns the application order and final verification. Results below 500ms in a synthetic environment do not guarantee actual external-network performance or completed production application.
+The central Worker, launcher, and D1 have different application locations from the local host and app. The [remote access contract](../development/remote-access.md) owns old-version, expiration, limit, and fallback behavior; the central deployment procedure (private `mew-link/docs/operations/remote-central.md`) owns the application order and final verification. Results below 500ms in a synthetic environment do not guarantee actual external-network performance or completed production application.
 
 ## Decision notes
 

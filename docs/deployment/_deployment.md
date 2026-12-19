@@ -16,4 +16,4 @@ For a first installation on a personal computer, follow the [user installation g
 
 ## Project maintenance procedures
 
-[CLI releases](../../.mew/docs/operations/cli-release.md) for Mew project publishers and [Mewlink deployment](../../.mew/docs/operations/remote-central.md) and [email login deployment](../../.mew/docs/operations/email-login.md) for central service operators are managed in project documentation. General host installations and the central service are separate deployment targets; check each document's actual publication, application, and verification status.
+[CLI releases](../../.mew/docs/operations/cli-release.md) for Mew project publishers and Mewlink deployment (private `mew-link/docs/operations/remote-central.md`) and email login deployment (private `mew-link/docs/operations/email-login.md`) for central service operators are managed in project documentation. General host installations and the central service are separate deployment targets; check each document's actual publication, application, and verification status.

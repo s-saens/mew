@@ -7,7 +7,7 @@ updated: 2026-10-24
 
 # Mewlink initial display and reconnection latency
 
-This document records research and measurements for `feat/mewlink-fast-connect`. [Remote Access](../development/remote-access.md) owns the current implementation contract, and [Central Deployment](../operations/remote-central.md) owns the rollout procedure. The production figures below predate the fixes; isolated measurements must not be interpreted as production performance.
+This document records research and measurements for `feat/mewlink-fast-connect`. [Remote Access](../development/remote-access.md) owns the current implementation contract, and Central Deployment (private `mew-link/docs/operations/remote-central.md`) owns the rollout procedure. The production figures below predate the fixes; isolated measurements must not be interpreted as production performance.
 
 ## Goals and measurement boundaries
 

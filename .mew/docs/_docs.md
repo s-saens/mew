@@ -18,7 +18,7 @@ The project documentation home for finding current features, shared implementati
 | Look up requirements and verification criteria for a specific feature | [Feature specifications](features/_features.md) |
 | Look up storage, communication, permissions, and UI implementation contracts | [Development contract](development/MOC.md) |
 | Check native Windows implementation and release conditions | [Windows execution contract](development/windows-native.md) · [CLI releases](operations/cli-release.md) |
-| Maintain central services and repositories | [Mewlink](operations/remote-central.md) · [Repository](operations/repository-maintenance.md) |
+| Maintain central services and repositories | Mewlink (private `mew-link/docs/operations/remote-central.md`) · [Repository](operations/repository-maintenance.md) |
 | Check access management, diagnostics, recovery, and rollout | [Operations](../../docs/operations/MOC.md) |
 | Check authentication, roles, and guest access boundaries | [Security](../../docs/operations/security.md) |
 

@@ -39,7 +39,7 @@ description: "Project command menu, root-isolated hc runs, source launcher resta
 - The list uses the same shared `ActionMenuSurface` header style as the hamburger and project menus. Width, font, row height, spacing, and focus indicators follow the [shared UI contract](../../development/ui-overlays.md#dropdowns-and-selection-components).
 - Restore previously saved file explorer command tabs as the file explorer.
 
-The repository’s `All` and `Mewlink Deploy` commands use the sibling `../mew-link` checkout. After deployment, `All` resumes in the IDE directory. See the [deployment prerequisites](../../operations/remote-central.md#location-and-deployment-configuration).
+The repository’s `All` and `Mewlink Deploy` commands use the sibling `../mew-link` checkout. After deployment, `All` resumes in the IDE directory. See the deployment prerequisites (private `mew-link/docs/operations/remote-central.md`).
 
 ### Boundaries and limitations
 

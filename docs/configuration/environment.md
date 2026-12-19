@@ -26,7 +26,7 @@ The server configuration file is `~/.config/mew/config.env` on Linux and macOS (
 | `MEW_HISTORY_INDEX` | `node` | Set to `rust` on Linux to try the [optional JSONL parser](../../.mew/docs/development/agent-sessions.md#history-search) for changed Codex and Claude History files. |
 | `MEW_WORKLOAD_PROFILE` | Off | Set to `1` at process startup for [search](../../.mew/docs/features/projects-files-search/filename-content-search-and-replacement.md#performance-instrumentation) and [History](../../.mew/docs/development/agent-sessions.md#history-search) counts and timings. The process writes cumulative `mew.workload` JSON to stdout every minute and at normal exit if totals changed. No paths, accounts, queries, prompts or file contents appear in these records. |
 | `MEW_AGENT_MEMORY_SCOPE` | `auto` | Applies ACP and CLI task memory limits through the installed systemd slice. `required` refuses execution if it is not installed; `off` disables only OS limits. [Installation and memory protection](../operations/agent-memory.md) |
-| `MEW_REMOTE_ORIGIN` | `https://link.mew.run` | Central HTTPS origin for new remote registrations. After registration, the saved origin is used. Existing `mew.run` and `mew.saens.kr` registrations are maintained through the central service's support for allowed previous origins. To switch to an arbitrary service, unregister and register again. [Central service operations](../../.mew/docs/operations/remote-central.md) |
+| `MEW_REMOTE_ORIGIN` | `https://link.mew.run` | Central HTTPS origin for new remote registrations. After registration, the saved origin is used. Existing `mew.run` and `mew.saens.kr` registrations are maintained through the central service's support for allowed previous origins. To switch to an arbitrary service, unregister and register again. Central service operations (private `mew-link/docs/operations/remote-central.md`) |
 | `MEW_TEAM_PORT` | 5000 | Server port |
 | `MEW_BIND` | `127.0.0.1` | Address the server listens on. The published default is loopback; specify an exposed address only when direct LAN access is essential. Keep server deployments on `127.0.0.1` behind an HTTPS proxy or tunnel |
 | `MEW_COLLAB_RUST` | Unset (=JS Yjs) | If `1`, uses Rust (yrs) for collaboration room state — run `npm run build:native` first ([Collaboration rooms](../../.mew/docs/development/collaboration.md)) |
@@ -34,7 +34,7 @@ The server configuration file is `~/.config/mew/config.env` on Linux and macOS (
 
 All are optional — the app starts even if none are set. To see where current values come from, use `./mew status`.
 
-Central mewlink is a Cloudflare Worker separate from local A and uses its own vars, secrets, and OAuth credentials. It does not share the local GitHub Device Flow settings. For the full central configuration, follow [Central service operations](../../.mew/docs/operations/remote-central.md).
+Central mewlink is a Cloudflare Worker separate from local A and uses its own vars, secrets, and OAuth credentials. It does not share the local GitHub Device Flow settings. For the full central configuration, follow Central service operations (private `mew-link/docs/operations/remote-central.md`).
 
 ## GitHub OAuth connection
 

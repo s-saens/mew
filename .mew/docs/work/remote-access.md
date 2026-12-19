@@ -28,7 +28,7 @@ Both project builds and Mewlink type checks passed. Lint completed with warnings
 
 The text below preserves the initial design, implementation, and release conditions of the existing task whose review date was recorded as 2026-10-07. Its statements and checkboxes about domains, features not implemented, undeployed changes, and `done` reflect the plans and verification scope at that time.
 
-The [P2P remote access contract](../development/remote-access.md) owns current behavior and verification scope, and [Central service deployment](../operations/remote-central.md) owns application procedures and production verification. Completion, tags, dates, and assignees are managed in [Build mew relay functionality](<../../tasks/Done/Build%20mew%20relay%20functionality.md>).
+The [P2P remote access contract](../development/remote-access.md) owns current behavior and verification scope, and Central service deployment (private `mew-link/docs/operations/remote-central.md`) owns application procedures and production verification. Completion, tags, dates, and assignees are managed in [Build mew relay functionality](<../../tasks/Done/Build%20mew%20relay%20functionality.md>).
 
 ## Goals and current status
 
@@ -36,7 +36,7 @@ The [P2P remote access contract](../development/remote-access.md) owns current b
 
 The central service is named **mewlink**, with its source in `mew/mewlink/`. It is separated from public mew installations through the parent `.gitignore` and exclusion from the npm workspace. The central service's own dependencies and tests are managed in its local folder, while connection protocols and signing tools use the public `shared/`. Workers + Static Assets deploy the connection frontend and backend together, using D1 and per-device Durable Objects. Actual mew HTML, JS, CSS, workers, and images are received from A over P2P. Supabase and a separate Pages project are not used. A separate Git repository has not yet been created. The public URL is retained, and only the internal app origin is separated.
 
-[P2P remote access](../development/remote-access.md) owns the current code contract, and [Central service installation](../operations/remote-central.md) owns the central service application procedure. The requirements and release criteria below continue to be managed in this task.
+[P2P remote access](../development/remote-access.md) owns the current code contract, and Central service installation (private `mew-link/docs/operations/remote-central.md`) owns the central service application procedure. The requirements and release criteria below continue to be managed in this task.
 
 Allow users to use their installed mew from another PC or mobile browser without configuring a separate domain, VPN, or tunnel. Register server computer A once, then B, C, and D log in through `https://mew.saens.kr/<user-id>/<device-name>` or the dashboard to connect. Registering the connecting browser or approving each connection on A is not required.
 
@@ -255,7 +255,7 @@ With direct connections, work data does not count toward central transfer volume
 
 ## Implementation Plan
 
-Checked items indicate the scope completed in code and local automated verification. Keep each stage's pass criteria for actual devices and external services, along with unsupported items, separately documented. The central service has been migrated to Workers, Static Assets, D1, and Durable Objects, but has not actually been deployed. Changes to UI deployment scope and execution origins follow subsequent ADR 0203. D1 creation, migrations, signing keys, and deployment to both domains have been automated through user-run commands. Follow the [minimum steps for the user](../operations/remote-central.md#what-i-need-to-do).
+Checked items indicate the scope completed in code and local automated verification. Keep each stage's pass criteria for actual devices and external services, along with unsupported items, separately documented. The central service has been migrated to Workers, Static Assets, D1, and Durable Objects, but has not actually been deployed. Changes to UI deployment scope and execution origins follow subsequent ADR 0203. D1 creation, migrations, signing keys, and deployment to both domains have been automated through user-run commands. Follow the minimum steps for the user (private `mew-link/docs/operations/remote-central.md`).
 
 This verification includes signed connections from an actual browser, actual file permissions and account roots, a 1 MiB stream, native images, Range, large WS messages, blocking central fallback after early 403 responses, cancellation, and connection termination, storage isolation by account/device, PC/mobile registration, and membership revocation. Failures remain in the full regression run, so it does not count as completed release verification.
 

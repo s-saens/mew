@@ -7,7 +7,7 @@ updated: "2026-10-29"
 
 # Search policy for the public introduction and workspace
 
-A Mew host is a workspace for documents, code, and agents. Distinguish the public product introduction intended to attract search traffic from the installed workspace. The product's current public primary source is the [official repository README](https://github.com/s-saens/mew#readme), and Mewlink's role follows the [project introduction](../../README.md#open-it-from-another-device) and [domain decision](../../.mew/docs/decisions/0005-mewlink-domain-and-private-dashboard.md).
+A Mew host is a workspace for documents, code, and agents. Distinguish the public product introduction intended to attract search traffic from the installed workspace. The product's current public primary source is the [official repository README](https://github.com/s-saens/mew#readme), and Mewlink's role follows the [project introduction](../../README.md#open-it-from-another-device) and domain decision (private `mew-link/docs/decisions/0005-mewlink-domain-and-private-dashboard.md`).
 
 ## Current workspace policy
 

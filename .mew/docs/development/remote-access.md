@@ -5,17 +5,17 @@ created: 2026-10-07
 updated: "2026-12-18"
 ---
 
-[Work and release criteria](<../work/remote-access.md>) · [Central service installation](../operations/remote-central.md) · [ADR 0195](../history/decisions/0195-mew-account-based-p2p-remote-access.md) · [Follow-up ADR 0203](../history/decisions/0203-mewlink-workers-p2p-ui.md) · [Local authentication ADR 0207](../history/decisions/0207-mewlink-device-access-local-auth.md) · [Permissions](access-control.md)
+[Work and release criteria](<../work/remote-access.md>) · Central service installation (private `mew-link/docs/operations/remote-central.md`) · [ADR 0195](../history/decisions/0195-mew-account-based-p2p-remote-access.md) · [Follow-up ADR 0203](../history/decisions/0203-mewlink-workers-p2p-ui.md) · [Local authentication ADR 0207](../history/decisions/0207-mewlink-device-access-local-auth.md) · [Permissions](access-control.md)
 
 Central accounts manage device registration, lists, deletion, and optional external identity proofs. Public device URLs start WebRTC without central login; the installed UI accepts **local email/password or the owner’s linked Mewlink identity**. Central identity, email, public address, and device registration do not grant local work permissions ([ADR 0208](../history/decisions/0208-mewlink-approved-login-identities.md)). Implementation/isolated checks do not establish production application: users must update local mew and redeploy central. Provider-specific production login, external Android/LTE, sleep, and network-switch measurements remain outstanding.
 
-Central account subscription integration is described in the [billing contract](mewlink-billing.md). Existing remote access remains available without a subscription.
+Central account subscription integration is described in the billing contract (private `mew-link/docs/development/mewlink-billing.md`). Existing remote access remains available without a subscription.
 
 On 2026-10-10, the user confirmed public-address UI/agent chat, then reported desktop/mobile disconnections. Native-RTC isolated loads found and fixed small-message IPC count limits and misclassified native send-wait returns. Checks also reproduced/fixed socket closure, callback exceptions, ordering, and central-tab-close races. They establish neither one cause for the reported symptoms nor deployment/mobile network-switch validation. Browser-view resource 503 is a separate issue.
 
 ## Domain migration and device dashboard
 
-`https://mew.run/` serves the independent [public homepage](../features/mew-run-homepage.md) without account queries or management scripts. `https://link.mew.run/` is the Mewlink entry: signed-out visitors see login, signed-in users with a username redirect to their private dashboard, and unnamed accounts choose a username. [ADR 0167](../decisions/0167-homepage-and-mewlink-subdomain.md) supersedes the previous canonical origin.
+`https://mew.run/` serves the independent public homepage (private `mew-link/docs/features/mew-run-homepage.md`) without account queries or management scripts. `https://link.mew.run/` is the Mewlink entry: signed-out visitors see login, signed-in users with a username redirect to their private dashboard, and unnamed accounts choose a username. ADR 0167 (private `mew-link/docs/decisions/0167-homepage-and-mewlink-subdomain.md`) supersedes the previous canonical origin.
 
 Device URL: `https://link.mew.run/{username}/{device}`; owner dashboard: `https://link.mew.run/{username}`. Only the centrally logged-in owner receives that device list. Another account gets 404; logged-out users see login without a list request. `/` and former `/dashboard` redirect to the owner's address after login. Public device connections need no central login.
 
@@ -24,7 +24,7 @@ Execution uses `https://app.mew.run`, a separate origin on the management site t
 
 New registrations default to `https://link.mew.run`. Host address lookup maps both previous public origins directly to it, but saved registration origins and proof audiences remain unchanged. Central host-only cookies and origin-scoped trusted-device keys do not migrate automatically; renewed central/local sign-in can be required. Do not transfer raw credentials in redirects or broaden cookie scope.
 
-Legacy provider callbacks use `OAUTH_ORIGIN=https://mew.saens.kr`. A single-use proof, valid 60 seconds and bound to the new origin's browser verification cookie, completes the first sign-in step only after origin, cookie, and expiry checks. The app origin exposes no such route. See the [migration decision](../decisions/0005-mewlink-domain-and-private-dashboard.md).
+Legacy provider callbacks use `OAUTH_ORIGIN=https://mew.saens.kr`. A single-use proof, valid 60 seconds and bound to the new origin's browser verification cookie, completes the first sign-in step only after origin, cookie, and expiry checks. The app origin exposes no such route. See the migration decision (private `mew-link/docs/decisions/0005-mewlink-domain-and-private-dashboard.md`).
 
 ## Launcher touch zoom
 
@@ -68,7 +68,7 @@ Isolated checks cover addresses/origins (`server/remote-access-address.test.ts`)
 
 ## Architecture and identity
 
-`mewlink/src/worker.ts` is the Cloudflare entry in an independent Git/package.json repository excluded from parent Git/npm workspace. Compatible parent protocols/tooling are still required; see [tracking/recovery boundaries](../operations/remote-central.md#location-and-deployment-configuration). Workers + Static Assets deploy login/device/connection frontend; D1 owns management accounts, registrations, sessions, and single-use requests; per-device Durable Objects own persistent WSS, signaling, and revocation. Central loads no local API/workspace/terminal/agent modules or parent `dist/`, and `/api` has no work routers. OAuth integrates Google, GitHub, Apple, and optional email OIDC directly, without Supabase.
+`mewlink/src/worker.ts` is the Cloudflare entry in an independent Git/package.json repository excluded from parent Git/npm workspace. Compatible parent protocols/tooling are still required; see tracking/recovery boundaries (private `mew-link/docs/operations/remote-central.md`). Workers + Static Assets deploy login/device/connection frontend; D1 owns management accounts, registrations, sessions, and single-use requests; per-device Durable Objects own persistent WSS, signaling, and revocation. Central loads no local API/workspace/terminal/agent modules or parent `dist/`, and `/api` has no work routers. OAuth integrates Google, GitHub, Apple, and optional email OIDC directly, without Supabase.
 
 The address bar remains `mew.run/{user}/{device}`. The launcher bootstraps the device through WSS without central login. `authMode: local` and random subject are connection context, not local account/role. Nonces, tickets, browser keys, and resume tokens stay in the central parent; `app.mew.run/launch/{임시 ID}` gets frame-specific public config and credential-stripped transport only. Management cookies use `__Host-`, Secure, HttpOnly and never reach app origin; app-host auth/account APIs are blocked. The installed UI is fetched from A into an internal iframe. Both hosts use one Worker.
 
@@ -90,7 +90,7 @@ Local auth reuses `createAuthRouter`, scrypt, and failure limits. Only signed ce
 
 The central-origin launcher stores/removes `x-mew-session` from login/password/trust/logout responses per device and strips it from app headers. WebRTC, keys, and resume tokens stay central-side; app launcher gets credential-stripped MessagePort only. Later visits resume through the first transport-auth message. `/api/auth/me` local email + instance ID partition app storage; account switching restarts the frame. See [browser storage](browser-storage.md).
 
-A atomically stores version 1, server key, pinned central key, and account mappings in `<DATA_DIR>/remote-access.json`. Private-key permissions allow only the OS user; damaged config is never replaced with new keys. Central key/DB backup locations follow the [installation contract](../operations/remote-central.md).
+A atomically stores version 1, server key, pinned central key, and account mappings in `<DATA_DIR>/remote-access.json`. Private-key permissions allow only the OS user; damaged config is never replaced with new keys. Central key/DB backup locations follow the installation contract (private `mew-link/docs/operations/remote-central.md`).
 
 ## Opening device connection settings
 
@@ -212,7 +212,7 @@ Provider identities, admin sessions, and device ownership retain immutable centr
 
 ## Direct Email Login
 
-Central email login appears only with Cloudflare `EMAIL` and valid `EMAIL_FROM`: email → send code → verify → first-use username → original registration/device path. Missing config hides it; Google/GitHub/Apple/email-OIDC remain independent. See [sending/deployment](../operations/email-login.md) and [ADR 0206](../history/decisions/0206-mewlink-email-code-login.md).
+Central email login appears only with Cloudflare `EMAIL` and valid `EMAIL_FROM`: email → send code → verify → first-use username → original registration/device path. Missing config hides it; Google/GitHub/Apple/email-OIDC remain independent. See sending/deployment (private `mew-link/docs/operations/email-login.md`) and [ADR 0206](../history/decisions/0206-mewlink-email-code-login.md).
 
 `POST /central/email/start` accepts only the canonical origin and checks the email address in a bounded body, then sets per-browser host-only Secure/HttpOnly `__Host-mew_email`. Cryptographic 6-digit codes last 10 minutes. D1 `email_logins` stores challenge hash and code hash bound to the raw challenge, never plaintext. Send success marks `ready`; failure deletes the request. Same-browser requests replace previous challenges.
 
@@ -230,7 +230,7 @@ The passkey requires WebAuthn user verification and is bound to the canonical HT
 
 Each pending login allows five verification attempts. Temporary per-account and per-IP counters also apply across requests. D1 transactions bind session creation to consumption of the pending login and the verified factor state. Settings changes require a management session issued within the previous ten minutes. Adding or deleting a factor or reissuing recovery codes revokes other central sessions and pending sign-ins. Removing the last registered factor turns off the second step and deletes its recovery codes.
 
-These settings protect the Mewlink account. Public device addresses still allow a connection to a host's local sign-in screen. Access to the host workspace follows its own local session and permissions. See the [decision](../decisions/0211-mewlink-two-factor-authentication.md) and [central service runbook](../operations/remote-central.md#state-keys-and-recovery).
+These settings protect the Mewlink account. Public device addresses still allow a connection to a host's local sign-in screen. Access to the host workspace follows its own local session and permissions. See the decision (private `mew-link/docs/decisions/0211-mewlink-two-factor-authentication.md`) and central service runbook (private `mew-link/docs/operations/remote-central.md`).
 
 ## Central login and device selection UI
 
@@ -329,7 +329,7 @@ SDP ready/answer/ICE never reread D1 device/browser state: password, saved-sessi
 
 Management revocation/disposal persists DO SQLite first, terminates targets, then updates D1. D1 failure returns an error without undoing DO revocation. Admission and post-verification/signing recheck latest revocations; late initial imports/trust registration cannot reverse them. Management lists read DO state.
 
-Renewals and the 10-second alarm merge D1 revocations monotonically and revalidate central sessions; active D1 rows never undo DO revocation. Direct D1 edits apply next renewal/alarm. Backup/rollback must cover both stores under [central deployment rules](../operations/remote-central.md#preserving-and-restoring-signaling-authorization-state).
+Renewals and the 10-second alarm merge D1 revocations monotonically and revalidate central sessions; active D1 rows never undo DO revocation. Direct D1 edits apply next renewal/alarm. Backup/rollback must cover both stores under central deployment rules (private `mew-link/docs/operations/remote-central.md`).
 
 ## Connection authentication and revocation
 
@@ -468,9 +468,9 @@ In the 2026-10-20 isolated mixed-load test with native RTC, Chromium, and both M
 
 ## Verification and remaining gates
 
-The 2026-10-22 rate-limit batch change has been applied to the local private central source and has not been deployed to production. Actual Workers/D1 regression tests and production timings before application are recorded separately in the [central deployment history](../work/mewlink-deployment-history.md#2026-10-22-connection-latency-remeasurement-and-request-limit-batching). This change removes two DB calls and does not guarantee resolution of overall initial connection time or external network latency.
+The 2026-10-22 rate-limit batch change has been applied to the local private central source and has not been deployed to production. Actual Workers/D1 regression tests and production timings before application are recorded separately in the central deployment history (private `mew-link/docs/work/mewlink-deployment-history.md`). This change removes two DB calls and does not guarantee resolution of overall initial connection time or external network latency.
 
-On 2026-10-20, isolated regression tests passed for consumption-based transport, signaling reattachment, and per-connection native ACK isolation. The central launcher and Worker were deployed, and anonymous initial connections and refreshes with the new bootstrap were verified 6 times, along with maintaining a connection for 80 seconds. The local mew build/restart and timing of actual conversations after login remain pending. Deployment versions, measurement scope, and DO propagation checks follow [central production verification](../work/mewlink-deployment-history.md#2026-10-20-production-verification). Undeployed labels in the earlier verification records below reflect the status at the time of each record.
+On 2026-10-20, isolated regression tests passed for consumption-based transport, signaling reattachment, and per-connection native ACK isolation. The central launcher and Worker were deployed, and anonymous initial connections and refreshes with the new bootstrap were verified 6 times, along with maintaining a connection for 80 seconds. The local mew build/restart and timing of actual conversations after login remain pending. Deployment versions, measurement scope, and DO propagation checks follow central production verification (private `mew-link/docs/work/mewlink-deployment-history.md`). Undeployed labels in the earlier verification records below reflect the status at the time of each record.
 
 The 2026-10-20 in-memory ESM and cache-disabled Chromium tests of role separation confirmed that the JS bodies of the two documents decreased from 194,482 B to 102,017 B. These used identical minification conditions excluding CSS, Vite preload helper code, and HTTP compression; they are not production build or connection timing figures. Management code and provider SVGs for ordinary connections, and JOSE and browser key implementations for the app bridge, were not included; there were 0 requests to `/config`. Tests passed for 1 new graph, 11 existing launcher tests, and 83 Workers tests covering role HTML and ASSETS boundaries.
 

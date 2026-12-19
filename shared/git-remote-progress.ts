@@ -4,7 +4,7 @@ export interface GitRemoteProgress {
   current?: number
   total?: number
 }
-export type GitRemoteEvent = { type: 'progress'; progress: GitRemoteProgress } | { type: 'complete' } | { type: 'error'; error: string }
+export type GitRemoteEvent = { type: 'progress'; progress: GitRemoteProgress } | { type: 'complete' } | { type: 'error'; error: string; code?: string }
 
 /** Only structured counters leave the server; never forward Git output or credentials. */
 export function gitProgressParser(emit: (progress: GitRemoteProgress) => void): (chunk: string) => void {

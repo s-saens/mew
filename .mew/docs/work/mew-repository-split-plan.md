@@ -1,8 +1,8 @@
 ---
 title: "Mew repository separation plan"
-description: "Plans the staged move to a private Mew integration workspace with IDE, Run, and remote desktop repositories. Covers current dependency edges, optional installation, Git and data preservation, clean-checkout verification, and user-managed cutover and rollback."
+description: "Plans the staged move to a private Mew integration workspace with IDE, Run, and remote desktop repositories. Records the completed Mewlink documentation separation and covers current dependency edges, optional installation, Git and data preservation, clean-checkout verification, and user-managed cutover and rollback."
 created: "2026-11-04"
-updated: "2026-11-04"
+updated: "2026-12-20"
 ---
 
 ## Purpose and scope
@@ -31,7 +31,11 @@ The November 4 source inspection found these migration entry points:
 | Shared networking | `server/remote-access-rtc.mjs` imports NAT/connectivity utilities from the desktop directory and uses root `node-datachannel`. | Public shared networking remains available to IDE/Mewlink without the desktop package. |
 | Setup and distribution | The `mew` setup prepares desktop components; server startup can warm an installed helper; `server/release-runtime.ts` includes native desktop source. | Explicit optional installation, on-use helper startup, and independently tested distribution contents. |
 
-Private checkout paths above are inventory references, not documentation dependencies. Current contracts remain in [central operations](../operations/remote-central.md), [remote access](../development/remote-access.md), [desktop architecture](../development/remote-desktop.md), and [CLI distribution](../development/cli-distribution.md).
+Private checkout paths above are inventory references, not documentation dependencies. Current contracts remain in central operations (private `mew-link/docs/operations/remote-central.md`), [remote access](../development/remote-access.md), [desktop architecture](../development/remote-desktop.md), and [CLI distribution](../development/cli-distribution.md).
+
+## Documentation separation (2026-12-20)
+
+Mewlink-owned documents moved to the private `mew-link/docs/` tree: the central runbook, email login, billing, homepage contract, deployment and billing work logs, and ADRs 0005, 0167, 0176, 0177, and 0211. IDE documents now name those owners by private path instead of linking. Their files were removed from this public repository's Git history; the force push and remote cleanup are tracked separately. Client-side remote access contracts, recovery work logs, and shared-protocol ADRs remain here.
 
 ## Phase 1: preserve the baseline and choose delivery
 

@@ -580,7 +580,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
     else setGraphMenu({ branches, x, y, source: commits })
   }
 
-  const syncRemote = async (action: 'pull' | 'push') => {
+  const syncRemote = async (action: 'pull' | 'push', force = false) => {
     if (busy || remotePending.current || loading || aiOpen || !info?.repository || info.detached || !info.workspace) return
     remotePending.current = true
     const version = ++remoteVersion.current
@@ -591,7 +591,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
     try {
       await runGitRemoteAction(repositoryPath, action, project, info.workspace, progress => {
         if (current()) setRemoteFeedback({ action, progress, complete: false })
-      })
+      }, force)
       if (!current()) return
       setRemoteFeedback({ action, progress: null, complete: true })
       if (!isListView) setView(DEFAULT_GIT_WORKBENCH_VIEW)
@@ -599,6 +599,16 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
     } catch (err) {
       if (!current()) return
       setRemoteFeedback(null)
+      if (action === 'push' && !force && (err as { code?: string }).code === 'git-push-rejected') {
+        remotePending.current = false
+        setRemoteAction(null)
+        const confirmed = await dialogs.confirm({
+          message: uiText('강제로 push할까요?'),
+          detail: uiText('원격 브랜치에 로컬에 없는 커밋이 있습니다. 강제 push하면 원격의 해당 커밋이 덮어써져 사라질 수 있습니다.'),
+          confirmLabel: uiText('강제 push'), danger: true,
+        })
+        if (confirmed && current()) return syncRemote('push', true)
+      }
       await refresh()
       if (current()) setError(err instanceof Error ? err.message : String(err))
     } finally {

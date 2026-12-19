@@ -30,11 +30,11 @@ A provides the UI that matches its running version, reducing the burden of synch
 
 The initial UI loads after the P2P connection is established and is unavailable when A is offline. The service worker and connection page route resource paths. Do not mark the release as complete before production validation with actual external networks, OAuth providers, and Cloudflare.
 
-The [Remote Access Contract](../../development/remote-access.md) and [mewlink Deployment](../../operations/remote-central.md) own the canonical sources for functionality and operations.
+The [Remote Access Contract](../../development/remote-access.md) and mewlink Deployment (private `mew-link/docs/operations/remote-central.md`) own the canonical sources for functionality and operations.
 
 ## Decision notes
 
 - Subsequent decision: [0207](0207-mewlink-device-access-local-auth.md) — Central accounts handle registration and management only; device addresses authenticate with a local mew account after connecting without login.
-- Subsequent address decision: [Mew 0005](../../decisions/0005-mewlink-domain-and-private-dashboard.md) — Use `mew.run` as the public address, `app.mew.run` as the app origin, and `/{username}` for the private dashboard.
+- Subsequent address decision: Mew 0005 (private `mew-link/docs/decisions/0005-mewlink-domain-and-private-dashboard.md`) — Use `mew.run` as the public address, `app.mew.run` as the app origin, and `/{username}` for the private dashboard.
 - Partially supersedes: The central web client deployment scope and central execution and storage choices in [0195](0195-mew-account-based-p2p-remote-access.md)
 - Roles: User (serve even the UI locally over P2P and deploy through Cloudflare integration), Codex (implementation contract)

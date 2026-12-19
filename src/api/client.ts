@@ -979,11 +979,11 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     }, project).then(json<GitRepositoryInfo & { worktreePath?: string }>)
   }
 
-  async function runGitRemoteAction(path: string, action: 'pull' | 'push', project: string, workspace: string, onProgress?: (progress: GitRemoteProgress) => void): Promise<{ ok: true }> {
+  async function runGitRemoteAction(path: string, action: 'pull' | 'push', project: string, workspace: string, onProgress?: (progress: GitRemoteProgress) => void, force = false): Promise<{ ok: true }> {
     const response = await gitFetch(`/api/git/remote?${projectQs(project)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
-      body: JSON.stringify({ path, action, workspace }),
+      body: JSON.stringify({ path, action, workspace, force }),
     }, project)
     if (!response.ok || !response.headers.get('Content-Type')?.includes('application/x-ndjson')) return json<{ ok: true }>(response)
     const reader = response.body?.getReader()
@@ -993,7 +993,7 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     const consume = (line: string) => {
       if (!line.trim()) return
       const event = JSON.parse(line) as GitRemoteEvent
-      if (event.type === 'error') throw new Error(event.error)
+      if (event.type === 'error') throw Object.assign(new Error(event.error), { code: event.code })
       if (event.type === 'complete') complete = true
       if (event.type === 'progress') onProgress?.(event.progress)
     }

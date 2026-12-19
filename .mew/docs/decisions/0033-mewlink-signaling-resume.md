@@ -30,7 +30,7 @@ Lease expiration or actual RTC failure is handed off to the app's existing autom
 
 Run isolated checks for key, nonce, generation, and device mismatches and reuse; session logout, revocation, and expiration; older versions; DO hibernation; and host replacement races. In checks using actual Workers, native RTC, and Chromium, verify that the same iframe and RTC are retained and ordinary requests succeed after brief interruptions to signaling on both sides. This does not represent an overall success rate for interruptions over external networks.
 
-[Remote access](../development/remote-access.md) and [Central deployment](../operations/remote-central.md) own the current contract and specific rollout and rollback procedures.
+[Remote access](../development/remote-access.md) and Central deployment (private `mew-link/docs/operations/remote-central.md`) own the current contract and specific rollout and rollback procedures.
 
 ## Decision notes
 

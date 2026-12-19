@@ -28,7 +28,7 @@ Retain the Base64 format for compatibility, but use native conversion in support
 
 Instead of introducing only a fixed small WS window, place bounds on latency, consumption, and CPU cost. New capabilities are used only when confirmed by the peer, so existing connections remain possible even when the central service, app, and host are updated in different orders. Do not change the single ordered DataChannel or message ordering and final assembly semantics.
 
-[Remote access](../development/remote-access.md) owns the common transport contract and specific validation results; [Deployment contract](../operations/remote-central.md) owns central rollout. This decision does not add arbitrary-byte protocol compression or raw tool detail lookup.
+[Remote access](../development/remote-access.md) owns the common transport contract and specific validation results; Deployment contract (private `mew-link/docs/operations/remote-central.md`) owns central rollout. This decision does not add arbitrary-byte protocol compression or raw tool detail lookup.
 
 ## Decision notes
 

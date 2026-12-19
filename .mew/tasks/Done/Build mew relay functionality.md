@@ -13,4 +13,4 @@ assignees:
 
 This task builds Mewlink remote access. Detailed design, implementation steps, verification results at the time, and release verification conditions are maintained in the [work record](../../docs/work/remote-access.md).
 
-Current behavior and verification scope follow the [P2P remote access contract](../../docs/development/remote-access.md); application procedures and production checks follow [Central service deployment](../../docs/operations/remote-central.md). Completion, tags, dates, and assignees in this document represent the task's status in the task panel.
+Current behavior and verification scope follow the [P2P remote access contract](../../docs/development/remote-access.md); application procedures and production checks follow Central service deployment (private `mew-link/docs/operations/remote-central.md`). Completion, tags, dates, and assignees in this document represent the task's status in the task panel.

@@ -157,7 +157,7 @@ Sign in to the device address with the local owner account. To share a file with
 
 For passwordless access, link your verified Mewlink identity from **My account** after signing in to the same connection with your owner password. [Owner identity linking](../configuration/accounts.md#linking-mewlink-to-an-existing-email-account).
 
-After installation, you can view the registration instructions again with `./mew remote-access account`. To operate the Mewlink central service yourself, follow [Central service installation](../../.mew/docs/operations/remote-central.md).
+After installation, you can view the registration instructions again with `./mew remote-access account`. To operate the Mewlink central service yourself, follow Central service installation (private `mew-link/docs/operations/remote-central.md`).
 
 You can also use Tailscale or Cloudflare Tunnel as described below. Both methods forward HTTPS traffic to the local mew server. Leave `MEW_BIND=127.0.0.1` as is, and if your installation uses a different port, replace `5000` with that port.
 

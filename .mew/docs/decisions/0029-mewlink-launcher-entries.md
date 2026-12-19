@@ -29,7 +29,7 @@ The Worker inserts only two public settings, the central and app origins, into r
 
 In isolated JS measurements using the same minification conditions as before separation, the combined body size for the connection parent and app bridge documents decreased by 47.54%, from 194,482B to 102,017B. Static shared chunks for each role were counted for each document; CSS, Vite preload helper code, and HTTP compression were excluded. These are not measurements of production build size or time to complete login.
 
-New JS/CSS permits only the designated file formats directly under `/launcher/`. It does not newly expose source maps, nested paths, arbitrary source code, or central APIs. Role-specific HTML, chunks, and the Worker must be included in the same central deployment. [Remote access](../development/remote-access.md) defines the owning contract, and [central deployment](../operations/remote-central.md) defines rollout conditions. Private central source remains excluded from public Git.
+New JS/CSS permits only the designated file formats directly under `/launcher/`. It does not newly expose source maps, nested paths, arbitrary source code, or central APIs. Role-specific HTML, chunks, and the Worker must be included in the same central deployment. [Remote access](../development/remote-access.md) defines the owning contract, and central deployment (private `mew-link/docs/operations/remote-central.md`) defines rollout conditions. Private central source remains excluded from public Git.
 
 ## Verification Boundaries
 

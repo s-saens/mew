@@ -26,7 +26,7 @@ After ready from the designated iframe and origin, remote previews wait for noti
 
 ## Impact
 
-Preserve the direct opaque sandbox, separate remote origin, and port capability from [ADR 0023](0023-login-desktop-and-port-preview.md). Unmodified support is not guaranteed for arbitrary app routers, imports assembled at runtime, or browser policies. DNS, HTTPS, and Worker readiness and user builds and deployments are still required. The [port preview contract](../development/port-preview.md) owns the current contract, [central deployment](../operations/remote-central.md#localhost-app-preview-origin) owns production readiness, and the [work record](../work/command-port-previews.md) owns actual verification.
+Preserve the direct opaque sandbox, separate remote origin, and port capability from [ADR 0023](0023-login-desktop-and-port-preview.md). Unmodified support is not guaranteed for arbitrary app routers, imports assembled at runtime, or browser policies. DNS, HTTPS, and Worker readiness and user builds and deployments are still required. The [port preview contract](../development/port-preview.md) owns the current contract, central deployment (private `mew-link/docs/operations/remote-central.md`) owns production readiness, and the [work record](../work/command-port-previews.md) owns actual verification.
 
 ## Decision notes
 

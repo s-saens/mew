@@ -33,7 +33,7 @@ Per-browser keys prevent resumption with only a copied token and allow access to
 
 Non-extractability does not guarantee protection against same-origin XSS, malicious extensions, or OS compromise. Deleting the key and authenticating with a new key and valid login method creates a new browser identity, so revoking access does not revoke the password or external account itself. If the authentication method is also compromised, a password change or revocation of the approved connection is required. Reauthentication is required after 90 days of inactivity or security revocation. Actual connection persistence while a phone sleeps and recovery on all external networks are not guaranteed.
 
-The user applies the local server and app together with the private central service and deploys D1 `0005_browser_access.sql`. The central folder remains excluded from public Git, so distinguish public code commits from retaining and deploying the central copy. Follow the [Central Deployment Guide](../work/mewlink-deployment-history.md#applying-persistent-browser-login-and-access-revocation-2026-10-19) for production application.
+The user applies the local server and app together with the private central service and deploys D1 `0005_browser_access.sql`. The central folder remains excluded from public Git, so distinguish public code commits from retaining and deploying the central copy. Follow the Central Deployment Guide (private `mew-link/docs/work/mewlink-deployment-history.md`) for production application.
 
 ## Verification Boundaries
 

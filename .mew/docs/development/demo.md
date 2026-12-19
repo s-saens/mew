@@ -126,7 +126,7 @@ npm run build:demo
 npm --prefix mewlink run deploy
 ```
 
-Actual production rollout follows [Central deployment](../operations/remote-central.md). Source changes and passing local isolated tests do not mean deployment to the public service is complete.
+Actual production rollout follows Central deployment (private `mew-link/docs/operations/remote-central.md`). Source changes and passing local isolated tests do not mean deployment to the public service is complete.
 
 ## Validation and maintenance
 
