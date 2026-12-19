@@ -16,7 +16,7 @@ import {ServerFileExplorer} from '${root}/src/components/ServerFileExplorer.tsx'
 import {I18nProvider} from '${root}/src/i18n.tsx';
 import {useDialog} from '${root}/packages/ui/src/use-dialog.tsx';
 localStorage.setItem('mew:locale',new URL(location.href).searchParams.get('locale')||'ko');
-function Fixture(){const [open,setOpen]=useState(false);const [explorer,setExplorer]=useState(false);const dialogs=useDialog();return <><button onClick={()=>setExplorer(true)}>파일 탐색</button>{explorer&&<ServerFileExplorer isOwner={false} onClose={()=>setExplorer(false)} onOpenFile={p=>window.openedFile=p} onRenamed={(...args)=>window.renamed=args} onDeleted={(...args)=>window.deleted=args}/>}<button onClick={()=>setOpen(true)}>프로젝트 추가</button><button onClick={async()=>{window.answer=await dialogs.prompt({message:'이름 변경',defaultValue:'before',confirmLabel:'저장'})}}>이름 바꾸기</button><button onClick={async()=>{window.answer=await dialogs.confirm({message:'삭제할까요?',danger:true,confirmLabel:'삭제'})}}>삭제 확인</button>{dialogs.dialog}{open&&<OpenProjectDialog basePath='/home/test' onClose={()=>setOpen(false)} onOpen={p=>{window.opened=p;setOpen(false)}}/>}</>}
+function Fixture(){const [open,setOpen]=useState(false);const [explorer,setExplorer]=useState(false);const dialogs=useDialog();return <><button onClick={()=>setExplorer(true)}>파일 탐색</button>{explorer&&<ServerFileExplorer initialPath={${compact} ? '' : '/home/test'} canOpenProjects={false} onClose={()=>setExplorer(false)} onOpenFile={p=>window.openedFile=p} onRenamed={(...args)=>window.renamed=args} onDeleted={(...args)=>window.deleted=args}/>}<button onClick={()=>setOpen(true)}>프로젝트 추가</button><button onClick={async()=>{window.answer=await dialogs.prompt({message:'이름 변경',defaultValue:'before',confirmLabel:'저장'})}}>이름 바꾸기</button><button onClick={async()=>{window.answer=await dialogs.confirm({message:'삭제할까요?',danger:true,confirmLabel:'삭제'})}}>삭제 확인</button>{dialogs.dialog}{open&&<OpenProjectDialog basePath='/home/test' onClose={()=>setOpen(false)} onOpen={p=>{window.opened=p;setOpen(false)}}/>}</>}
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
   const bundle = await build({ input: 'virtual:project.tsx', onLog(level, log, handler) { if (log.code !== 'MODULE_LEVEL_DIRECTIVE') handler(level, log) }, write: false, platform: 'browser', output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{ name: 'fixture', resolveId(id) { if (id === 'virtual:project.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' }, load(id) { if (id === 'virtual:project.tsx') return source; if (id === 'virtual:style') return '' } }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
@@ -32,6 +32,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     let failFolder = true
     let releaseClone: (() => void) | undefined
     let initialized = false
+    let lastBrowsePath = ''
     let externalFile = 'readme.txt'
     let externalDirectory = '/home/test/mew'
     let externalExists = true
@@ -66,7 +67,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       if (url.pathname === '/api/fs/download') return route.fulfill({ headers: { 'Content-Disposition': 'attachment; filename=readme.txt' }, contentType: 'text/plain', body: 'example' })
       if (url.pathname === '/api/agent-cwd/suggestions') return route.fulfill({ json: { dirs: [{ name: 'mew', path: '/home/test/mew' }] } })
       if (url.pathname === '/api/fs/entries') {
-        const current = url.searchParams.get('path') || '/home/test'
+        lastBrowsePath = url.searchParams.get('path') ?? ''
+        const current = lastBrowsePath || '/home/test'
         browsed.push(current)
         if (current === '/home/test/new-parent/new-project' && !directoryCreated) return route.fulfill({ status: 404, json: { error: 'Missing directory', code: 'MISSING_DIRECTORY', missing: { path: current, existingPath: '/home/test', missingName: 'new-parent' } } })
         if (current === '/missing') return route.fulfill({ status: 404, json: { error: '폴더를 찾을 수 없습니다' } })
@@ -372,6 +374,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.evaluate(`document.documentElement.classList.toggle('dark', ${dark})`)
       await explorerTrigger.click()
       await explorer.getByRole('button', { name: 'mew Git', exact: true }).waitFor()
+      assert.equal(lastBrowsePath, '/home/test')
       assert.equal(await explorer.evaluate(el => el.scrollWidth <= el.clientWidth), true)
       const box = await explorer.boundingBox()
       assert.ok(box && box.x >= 0 && box.x + box.width <= width && box.height < 850)

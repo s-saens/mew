@@ -2255,6 +2255,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
 
       {serverFileExplorerOpen && caps.serverFiles && (
         <ServerFileExplorer
+          initialPath={rootProjectPath ?? ''}
           canOpenProjects={canOpenProjects}
           onOpenFile={(path) => {
             showMobileEditor()

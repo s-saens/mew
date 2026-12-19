@@ -58,12 +58,14 @@ function TreeEntry({
 }
 
 export function ServerFileExplorer({
+  initialPath,
   canOpenProjects,
   onOpenFile,
   onRenamed,
   onDeleted,
   onClose,
 }: {
+  initialPath: string
   canOpenProjects: boolean
   onOpenFile: (path: string) => void
   onRenamed: (oldPath: string, newPath: string, type: 'file' | 'dir') => void
@@ -104,7 +106,7 @@ export function ServerFileExplorer({
   }, [t, browseExternalEntries])
 
   const invalidateRequests = useCallback(() => { requestSeq.current++ }, [])
-  useEffect(() => { navigate(''); return invalidateRequests }, [navigate, invalidateRequests])
+  useEffect(() => { navigate(initialPath); return invalidateRequests }, [initialPath, navigate, invalidateRequests])
 
   const loadDir = useCallback((path: string) => {
     const seq = requestSeq.current

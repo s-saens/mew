@@ -8,7 +8,7 @@ updated: "2026-12-18"
 status_hash: "67a95247d8f805106459a6f3cc3fd61abca57f6504dbe508c57550c824406a0a"
 files: ["src/components/file-action-menu.tsx", "src/hooks/use-external-file-actions.tsx", "src/components/file-browser-favorites.tsx", "server/file-favorites.ts", "src/components/file-browser.tsx", "src/components/FileTree.tsx", "src/App.tsx", "src/components/virtual-tree-rows.tsx", "src/utils/tree-geometry.ts", "src/utils/treePersistence.ts", "server/fsBrowse.ts", "src/components/ServerFileExplorer.tsx", "server/api.ts", "server/fileCatalog.ts", "src/components/file-type-icon.tsx", "src/components/file-type-icon-image.tsx", "src/utils/file-icons.ts", "src/utils/file-icon-manifest.json", "src/utils/file-icon-artwork.json", "src/utils/file-icon-default-artwork.json", "tools/generate-file-icons.mjs", "shared/icon-packs.ts", "src/components/icon-pack-context.tsx", "src/components/file-icon-artwork.tsx", "src/components/catppuccin-file-icon-image.tsx", "src/utils/catppuccin-icon-manifest.json", "src/utils/catppuccin-icon-artwork.json", "src/utils/catppuccin-icon-default-artwork.json", "src/utils/catppuccin-icon-source.json", "tools/generate-catppuccin-file-icons.mjs", "public/licenses/material-icon-theme-notices.txt", "public/licenses/catppuccin-icons.txt"]
 commits: []
-description: "Defines file explorer scopes, explicit selection, double-click or icon-click folder expansion, file icon shortcuts and Ctrl/Cmd+click tabs, modifier and keyboard multiselection, selection-bound context menus and bulk operations, relative link updates on moves and renames, large-file uploads, search, zoom-aware row virtualization, scroll restoration, caching, and revealing Wiki items in Files. Covers shared browser visibility and permissions, account-selected icons with deferred matching manifests and bounded artwork, fixed outline Documents page icons, source and license preservation, and offline generator verification."
+description: "Defines the server file explorer starting directory, file explorer scopes, explicit selection, double-click or icon-click folder expansion, file icon shortcuts and Ctrl/Cmd+click tabs, modifier and keyboard multiselection, selection-bound context menus and bulk operations, relative link updates on moves and renames, large-file uploads, search, zoom-aware row virtualization, scroll restoration, caching, and revealing Wiki items in Files. Covers shared browser visibility and permissions, account-selected icons with deferred matching manifests and bounded artwork, fixed outline Documents page icons, source and license preservation, and offline generator verification."
 상위파일:
   - "MOC.md"
   - "_projects-files-search.md"
@@ -134,6 +134,7 @@ After regenerating either pack, run `node tools/generate-file-icon-chunks.mjs` t
 - The list provides the server OS's default folders, detected cloud folders, and manually added paths.
 - Additions and removals are saved per account.
 
+- Each time the server file explorer opens, it starts in the active project root. Without an active project, it uses the server default directory.
 - Add Project and the server file explorer use shared explorer components based on the Add Project dialog's design.
 - They share the address bar, filter, list rows, and bottom path display while retaining each screen's existing operations.
 
