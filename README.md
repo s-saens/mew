@@ -1,14 +1,21 @@
-# mew : my easy workspace
+# Mew · My Easy Workspace
 
-**A browser workspace for your documents, code, and AI agents.**
+**Run AI agents on your own machine. Pick up the work from any browser.**
 
-Open a folder on your computer or server and work with it in your browser. Write Markdown, edit code, run AI agents, and review their changes in Git — with your files in the same place. Connect from your desktop or phone.
+Mew is a self-hosted development workspace for code, Markdown, and AI agents. Start a task on your desktop, close the browser, and review the diff on your phone. Your files, terminals, and agent sessions stay on the host.
 
-[Get started](#get-started) · [Screenshot tour](docs/guides/overview.md) · [User guides](docs/guides/MOC.md) · [Documentation](docs/README.md)
+[Get started](#get-started) · [Why Mew?](docs/why-mew.md) · [Screenshot tour](docs/guides/overview.md) · [User guides](docs/guides/MOC.md) · [Documentation](docs/README.md)
 
 ![Mew in Midnight: the Atlas Web project explorer, launch plan, and an AI agent conversation, with the capybara Mewpet](docs/assets/screenshots/desktop.png)
 
-*Your project files, a working document, and an agent conversation in one workspace. All screenshots use English example data. [Take the full screenshot tour](docs/guides/overview.md).*
+## Why Mew?
+
+- **Work where you write.** Type `/ai` and press Space in a project note or source file. Ask an agent to edit the passage under your cursor, then review the change in Git.
+- **Keep several projects in sight.** Put the API, web app, and docs side by side, each with its own files and agent conversation.
+- **Let work continue while you’re away.** The host keeps agents running when you close the browser. If a usage limit reports a reset time, Mew can schedule a follow-up automatically.
+- **Choose your host.** Run Mew on a home computer, a server, or even an Android phone with Termux. [Connect from another device](#open-it-from-another-device) without installing a desktop client.
+
+The editor, terminal, Git tools, and agent panels come built in. Connect your preferred [agent runtime](docs/configuration/agent-runtimes.md) without assembling a plugin stack. [Explore what makes Mew different](docs/why-mew.md).
 
 ## What you can do
 
