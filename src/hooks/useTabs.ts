@@ -1,3 +1,4 @@
+import { largeMarkdown } from '../utils/large-markdown'
 import { useWorkspaceApi } from '../api/workspace-api-context'
 import { scopedBrowserStorage } from '@mew/ui/browser-storage-scope'
 import { mergeTaskFrontmatter } from '../../packages/editor/src/utils/task-frontmatter-merge'
@@ -460,7 +461,7 @@ export function useTabs(
         path,
         editable: supported && !diffTarget && !!mediaKind(path),
         preview,
-        viewMode: opts?.viewMode ?? (previewFirst ? 'hotview' : 'plain'),
+        viewMode: largeMarkdown(path, shared?.content ?? cached?.content ?? '') ? 'plain' : opts?.viewMode ?? (previewFirst ? 'hotview' : 'plain'),
         deferredLoad: opts?.deferLoad === true,
         loading: cached === undefined && !diffTarget && (!supported || !mediaKind(path)),
         revalidating: !diffTarget && (!supported || !mediaKind(path)),
@@ -520,6 +521,7 @@ export function useTabs(
             const conflict = edited && t.savedContent !== content
             return {
               ...t,
+              viewMode: !edited && (t.loading || t.revalidating) && largeMarkdown(path, content) ? 'plain' : t.viewMode,
               content: edited ? t.content : content,
               savedContent: conflict ? t.savedContent : content,
               committedContent: content,
@@ -564,7 +566,7 @@ export function useTabs(
         const showCachedFile = (snapshot: CachedFile) => {
           previewBaseline = snapshot.content
           markFileOpen(trace, 'cache-ready')
-          mapTabsAtPath(p, path, tab => tab.content !== tab.savedContent || !matchesReadBaseline(tab.savedContent) ? tab : ({ ...tab, content: snapshot.content, savedContent: snapshot.content, committedContent: snapshot.content, loading: false, revalidating: true, editable: false }))
+          mapTabsAtPath(p, path, tab => tab.content !== tab.savedContent || !matchesReadBaseline(tab.savedContent) ? tab : ({ ...tab, viewMode: largeMarkdown(path, snapshot.content) ? 'plain' : tab.viewMode, content: snapshot.content, savedContent: snapshot.content, committedContent: snapshot.content, loading: false, revalidating: true, editable: false }))
         }
         if (!external && !cached && opts?.anchorLine !== undefined && opts.viewMode === 'plain') {
           // A blocked/queued browser database must not hold up the first server read.
@@ -737,7 +739,7 @@ export function useTabs(
             const cached = !supported || isExternalTabPath(tab.path) || gitDiffTarget(tab.path) ? undefined : getCachedFile(project, tab.path)
             return {
               ...blankTab(), ...tab, restoredFromSession: true, editable: supported && !gitDiffTarget(tab.path) && !!mediaKind(tab.path), deferredLoad: true, loading: !cached && !gitDiffTarget(tab.path) && (!supported || !mediaKind(tab.path)), revalidating: !gitDiffTarget(tab.path) && (!supported || !mediaKind(tab.path)),
-              ...(cached ? { content: cached.content, savedContent: cached.content, committedContent: cached.content } : {}),
+              ...(cached ? { viewMode: largeMarkdown(tab.path, cached.content) ? 'plain' as const : tab.viewMode, content: cached.content, savedContent: cached.content, committedContent: cached.content } : {}),
             }
           }),
         })),
@@ -947,7 +949,7 @@ export function useTabs(
         return {
           ...blankTab(), ...tab, editable: supported && !!mediaKind(tab.path), deferredLoad: true,
           loading: !cached && (!supported || !mediaKind(tab.path)), revalidating: !supported || !mediaKind(tab.path),
-          ...(cached ? { content: cached.content, savedContent: cached.content, committedContent: cached.content } : {}),
+          ...(cached ? { viewMode: largeMarkdown(tab.path, cached.content) ? 'plain' as const : tab.viewMode, content: cached.content, savedContent: cached.content, committedContent: cached.content } : {}),
         }
       }))
     }

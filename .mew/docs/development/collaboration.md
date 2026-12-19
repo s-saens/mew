@@ -1,6 +1,6 @@
 ---
 title: "Collaboration rooms and presence"
-description: "Defines checked agent text edits, database reads and cell updates, Antigravity approval, per-root Yjs rooms, seeding, lineage and permission-checked recovery. Covers Markdown disk reconciliation, headless DOM restrictions, memo persistence, presence and subscriptions."
+description: "Defines checked agent text edits, database reads and cell updates, Antigravity approval, per-root rooms with native Yrs discovery and Yjs compatibility, seeding, lineage and permission-checked recovery. Covers Markdown disk reconciliation, headless DOM restrictions, memo persistence, presence and subscriptions."
 updated: "2026-12-18"
 상위파일:
   - "../_docs.md"
@@ -25,7 +25,7 @@ updated: "2026-12-18"
 
 Active file body retrieval and collaboration preparation run in parallel. The server checks collaboration and file-edit permissions independently at socket connection. The client attaches the prepared document only after the file response confirms content and editing permission; until then, it neither seeds cached content nor autosaves. Failure, denial, or tab switching closes the prepared connection without retaining an inactive room. See the [file retrieval contract](file-loading.md) and [ADR 0014](../decisions/0014-parallel-file-collaboration.md).
 
-The Rust backend is optional and disabled by default ([ADR 0035](../history/decisions/0035-mew-collab-rooms-rust-yrs.md)):
+Room documents use Rust Yrs when the native module is installed. Without the module they use JS Yjs. Set `MEW_COLLAB_RUST=0` to force JS or `1` to require Yrs. Browser bindings, awareness and the Markdown bridge still use Yjs. [ADR 0277](../decisions/0277-large-markdown-and-yrs.md) revises the default from [ADR 0035](../history/decisions/0035-mew-collab-rooms-rust-yrs.md).
 
 ```bash
 npm run build:native        # native/collab (cargo, napi-rs) → native/collab/mew-collab.node

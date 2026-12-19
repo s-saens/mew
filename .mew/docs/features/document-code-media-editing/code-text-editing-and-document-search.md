@@ -8,7 +8,7 @@ updated: "2026-12-17"
 status_hash: "4d8fe6026b3341576de674bb4b2ae85cd1124f3eb3638b2e33e15d8697ed1fc1"
 files: ["src/components/InlineAgent.tsx", "packages/editor/src/editor/inlineAgent.ts", "src/components/EditorPane.tsx", "src/hooks/useTabs.ts", "src/components/CodePane.tsx", "src/utils/codeSearch.ts", "src/utils/code-search-panel.ts", "src/utils/code-pinch-zoom.ts", "packages/editor/src/editor/EditorSearchBar.tsx"]
 commits: []
-description: "Plain/code editing, syntax and diagnostics, Find/Replace, and document search controls. Covers inline agent prompts in CodeMirror and Hotview, mobile keyboard activation, editor-local font zoom, floating auxiliary keys, and tab gestures that preserve horizontal scrolling."
+description: "Large Markdown source editing, syntax and diagnostics, Find/Replace, and document search controls. Covers inline agent prompts in CodeMirror and Hotview, mobile keyboard activation, editor-local font zoom, floating auxiliary keys, and tab gestures that preserve horizontal scrolling."
 상위파일:
   - "MOC.md"
   - "_document-code-media-editing.md"
@@ -17,6 +17,8 @@ description: "Plain/code editing, syntax and diagnostics, Find/Replace, and docu
 ## Requirements
 
 - Edit code and plain text and navigate within the open document.
+- Large Markdown files open in Plain with Markdown syntax highlighting and larger headings. CodeMirror renders visible lines even within one long list or table. For the [large file threshold and Hotview behavior](../../development/hotview-rendering.md), see the rendering contract. Select Hotview for rendered tables or live Markdown collaboration.
+- For large local Markdown buffers, apply CodeMirror changes to slices of the previous source. The tab still receives a complete string for autosave. External replacements reset the source cache.
 
 ### Scope
 

@@ -1,7 +1,8 @@
-// 협업 방의 CRDT 상태. 백엔드 둘 — 기본은 JS Yjs, `MEW_COLLAB_RUST=1`이면 Rust(yrs). ADR 0035.
+// Prefer the packaged Yrs backend. Explicit selection overrides discovery.
 //
 // 인터페이스가 이 셋뿐인 이유: 방 서버가 CRDT에게 요구하는 것이 실제로 이것뿐이다. awareness·인증·
 // 방 수 상한·클라이언트 맵은 백엔드와 무관하게 collab.ts에 남는다.
+import { existsSync } from 'node:fs'
 import * as Y from 'yjs'
 import { createRequire } from 'node:module'
 
@@ -97,9 +98,11 @@ class RustRoomDoc implements RoomDoc {
   }
 }
 
+const nativeInstalled = existsSync(new URL('../native/collab/mew-collab.node', import.meta.url))
+
 /** 켜져 있는 백엔드 이름 — 로그·테스트가 어느 구현이 도는지 확인하는 데 쓴다 */
 export function roomBackend(): 'yjs' | 'rust' {
-  return process.env.MEW_COLLAB_RUST === '1' ? 'rust' : 'yjs'
+  return (process.env.MEW_COLLAB_RUST ?? (nativeInstalled ? '1' : '0')) === '1' ? 'rust' : 'yjs'
 }
 
 export function createRoomDoc(): RoomDoc {

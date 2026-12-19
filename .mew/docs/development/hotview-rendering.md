@@ -1,11 +1,15 @@
 ---
 title: "Hotview Input and Block Rendering Contract"
-description: "Defines Hotview's per-block Markdown serialization and line number caches, Pretext height prediction and offscreen DOM placeholders, preservation guarantees for ordinary and IME composition input at file link boundaries, selection, collaboration, navigation, and font changes, and verification methods."
+description: "Covers large Markdown routing to Plain, initial parse reuse, table widths and Hotview's per-block Markdown serialization and line number caches, Pretext height prediction and offscreen DOM placeholders, preservation guarantees for ordinary and IME composition input at file link boundaries, selection, collaboration, navigation, and font changes, and verification methods."
 created: 2026-10-19
 updated: 2026-10-30
 ---
 
 # Hotview Input and Block Rendering Contract
+
+On file load, Markdown documents of at least 1,000,000 UTF-16 code units open in [Plain](../features/document-code-media-editing/code-text-editing-and-document-search.md). Users can switch to Hotview for rich editing and live collaboration. [ADR 0277](../decisions/0277-large-markdown-and-yrs.md) explains the tradeoff.
+
+Hotview reuses the initial parse when the first synchronization effect sees the same source and editor. It skips the column width parser for cells without explicit widths in tables without a colgroup. HTML widths still use Tiptap's parser.
 
 Hotview separates computation for changed blocks from the DOM displayed onscreen while retaining the full ProseMirror document and existing Markdown storage format. It is based on the [adoption decision](../decisions/0016-hotview-pretext-windowing.md) and [pre-adoption measurements](../research/editor-input-performance.md). Performance comparisons and verification results are kept in [post-adoption measurements](../research/hotview-pretext-performance.md).
 

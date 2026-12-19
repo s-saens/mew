@@ -21,8 +21,7 @@ import { EditorLink as Link, isFileLinkHref } from './editor/file-link'
 import type { FileLinkContext } from './editor/file-link'
 import { TaskList } from '@tiptap/extension-list'
 import { EditorTaskItem as TaskItem } from './editor/taskItem'
-import { TableKit } from '@tiptap/extension-table'
-import { MarkdownTable } from './editor/tableMarkdown'
+import { MarkdownTable, markdownTableParts } from './editor/tableMarkdown'
 import { attachBlockGutter } from './editor/blockGutter'
 import { Collaboration } from '@tiptap/extension-collaboration'
 import { CollaborationCaret } from '@tiptap/extension-collaboration-caret'
@@ -313,6 +312,7 @@ export const Editor = forwardRef<
   const caretScrollFrameRef = useRef<number | null>(null)
   const lineNumberOffsetRef = useRef(lineNumberOffset)
   lineNumberOffsetRef.current = lineNumberOffset
+  const initialLoad = useRef<{ editor: TiptapEditor; body: string } | null>(null)
   const bodyRef = useRef(body)
   bodyRef.current = body
   const localMarkdownRef = useRef<{ editor: TiptapEditor; doc: PMNode; body: string } | null>(null)
@@ -626,7 +626,7 @@ export const Editor = forwardRef<
       // allowTableNodeSelection: 테이블 NodeSelection이 CellSelection으로 강제 변환되지 않게 함 (테두리 클릭 선택용)
       // resizable: 세로선(열 너비) 드래그 조절만 지원 — prosemirror-tables는 행 높이 조절 기능이 없음
       // table 노드는 md 직렬화를 고친 MarkdownTable로 등록한다 (editor/tableMarkdown.ts, 서버와 공유)
-      TableKit.configure({ table: false }),
+      ...markdownTableParts,
       MarkdownTable.configure({ allowTableNodeSelection: true, resizable: true }),
       ResizableImage,
       EditorAudio,
@@ -658,6 +658,9 @@ export const Editor = forwardRef<
     // onUpdate에 잡혀 방금 불러온 실제 내용을 onChange('')로 덮어써 버린다 — CodePane과
     // 동일하게 collab일 때는 빈 값으로 시작하고, 실제 시딩은 아래 별도 effect가 담당한다
     content: collab ? '' : body,
+    onBeforeCreate: ({ editor }) => {
+      initialLoad.current = collab ? null : { editor, body }
+    },
     editable: !readOnly,
     onUpdate: ({ editor }) => {
       const markdownInstance = (editor.storage as any).markdown
@@ -1651,6 +1654,12 @@ export const Editor = forwardRef<
     // 로드해 두므로 여기서 건드리면 원격 내용을 덮어써버린다. 시딩은 아래 별도 effect가 담당.
     if (collab) return
     if (editor && !editor.isDestroyed && body !== undefined) {
+      const initial = initialLoad.current
+      initialLoad.current = null
+      if (initial?.editor === editor && initial.body === body) {
+        editor.view.dispatch(editor.state.tr.setMeta(lineFocusSourceKey, { source: body }))
+        return
+      }
       const local = localMarkdownRef.current
       if (local?.editor === editor && local.doc === editor.state.doc && local.body === body) return
       const current = (editor.storage as any).markdown?.getMarkdown() ?? ''

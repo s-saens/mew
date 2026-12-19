@@ -1,3 +1,4 @@
+import { largeMarkdown, patchSource } from '../utils/large-markdown'
 import { inlineAgentTrigger, isInlineAgentSpace, type OpenInlineAgent } from '@mew/editor/inline-agent'
 import { insertSourceAnnotation, updateSourceAnnotation, deleteSourceAnnotation, findSourceAnnotation, sourceAnnotationIdentity } from '@mew/editor/annotation-source'
 import { subscribeUiLocale } from '@mew/ui/i18n-core'
@@ -290,6 +291,7 @@ const PreparedCodePane = forwardRef<CodePaneHandle, CodePaneProps & { language: 
   const contextSessionsRef = useRef(new Set<CodeContextSession>())
   const onChangeRef = useRef(onChange)
   const valueRef = useRef(value)
+  const sourceRef = useRef<string | null>(null)
   const commentThreadsRef = useRef(commentThreads ?? [])
   const onCommentClickRef = useRef(onCommentClick)
   const inlineAgentRef = useRef(onInlineAgent)
@@ -328,6 +330,8 @@ const PreparedCodePane = forwardRef<CodePaneHandle, CodePaneProps & { language: 
     const container = containerRef.current
     if (!container) return
     const contextSessions = contextSessionsRef.current
+    const large = !collab && largeMarkdown(path, valueRef.current)
+    sourceRef.current = large ? valueRef.current.replace(/\r\n?/g, '\n') : null
     const state = EditorState.create({
       // collab 모드는 yCollab의 ySync가 마운트 즉시 Y.Text 내용을 반영하므로 빈 문서로 시작한다
       doc: collab ? '' : valueRef.current,
@@ -346,6 +350,12 @@ const PreparedCodePane = forwardRef<CodePaneHandle, CodePaneProps & { language: 
         codeSearchExtensions, // Ctrl+F 문서 내 찾기·바꾸기
         EditorState.allowMultipleSelections.of(true),
         syntaxHighlighting(highlight),
+        ...(large ? [syntaxHighlighting(HighlightStyle.define([
+          { tag: tags.heading1, fontSize: '1.45em' },
+          { tag: tags.heading2, fontSize: '1.25em' },
+          { tag: tags.monospace, backgroundColor: 'var(--color-surface-hover)' },
+          { tag: tags.quote, color: 'var(--color-ink-secondary)', fontStyle: 'italic' },
+        ]))] : []),
         theme,
         codePinchZoom(),
         ...language.extensions,
@@ -416,7 +426,10 @@ const PreparedCodePane = forwardRef<CodePaneHandle, CodePaneProps & { language: 
           if (update.docChanged) for (const session of contextSessions) session.map(update.changes)
           if (!update.docChanged) return
           if (!collab && update.transactions.every((tr) => tr.annotation(externalSync))) return
-          onChangeRef.current(update.state.doc.toString())
+          if (sourceRef.current !== null) {
+            sourceRef.current = patchSource(sourceRef.current, update.changes)
+            onChangeRef.current(sourceRef.current)
+          } else onChangeRef.current(update.state.doc.toString())
         }),
       ],
     })
@@ -466,8 +479,9 @@ const PreparedCodePane = forwardRef<CodePaneHandle, CodePaneProps & { language: 
     if (collab) return
     const view = viewRef.current
     if (!view) return
-    const current = view.state.doc.toString()
+    const current = sourceRef.current ?? view.state.doc.toString()
     if (value !== current) {
+      if (sourceRef.current !== null) sourceRef.current = value.replace(/\r\n?/g, '\n')
       view.dispatch({ changes: { from: 0, to: current.length, insert: value }, annotations: [externalSync.of(true), Transaction.addToHistory.of(false)] })
     }
   }, [value, collab])

@@ -1,4 +1,5 @@
-import { Table } from '@tiptap/extension-table'
+import type { Attributes } from '@tiptap/core'
+import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import { DOMSerializer, type Node as PMNode } from '@tiptap/pm/model'
 
 // ── 표 마크다운 직렬화 (tiptap-markdown 기본을 두 가지만 고친 것) ──────────────
@@ -8,6 +9,31 @@ import { DOMSerializer, type Node as PMNode } from '@tiptap/pm/model'
 //    열 너비는 .mew/table-layout.json이 담당하는 레이아웃이라 md에 남기지 않는다.
 // 클라이언트(Editor.tsx)와 서버(serverExtensions.ts)가 반드시 같이 써야 협업 병합에서
 // 문서가 재포맷되지 않는다.
+
+// Markdown pipe tables have no colgroup. Avoid a selector query and a copy
+// of row.children for every cell. Keep Tiptap's parser for HTML widths.
+function withWidthParser(cell: typeof TableCell) {
+  return cell.extend({
+    addAttributes() {
+      const attributes: Attributes = this.parent?.() ?? {}
+      const width = attributes.colwidth
+      const result: Attributes = {
+        ...attributes,
+        colwidth: {
+          ...width,
+          parseHTML(element) {
+            const table = element.closest('table')
+            if (!element.hasAttribute('colwidth') && !table?.getElementsByTagName('colgroup').length) return null
+            return width?.parseHTML?.(element) ?? null
+          },
+        },
+      }
+      return result
+    },
+  })
+}
+
+export const markdownTableParts = [withWidthParser(TableCell), withWidthParser(TableHeader), TableRow]
 
 type SerializerState = {
   write(text: string): void

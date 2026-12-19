@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { readFile } from 'node:fs/promises'
 import { build } from 'rolldown'
 import * as Y from 'yjs'
 import * as encoding from 'lib0/encoding'
@@ -40,7 +41,8 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
     plugins: [{ name: 'editor-collab-handoff-fixture', resolveId(id) {
       if (id === 'virtual:editor-collab-handoff.tsx') return id
       if (id.endsWith('.css')) return 'virtual:style'
-    }, load(id) {
+    }, async load(id) {
+      if (id.endsWith('.svg?raw')) return 'export default ' + JSON.stringify(await readFile(id.slice(0, -4), 'utf8'))
       if (id === 'virtual:editor-collab-handoff.tsx') return source
       if (id === 'virtual:style') return ''
     } }],
