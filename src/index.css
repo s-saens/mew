@@ -938,6 +938,11 @@ strong {
   cursor: pointer;
 }
 
+/* Fade scrolling content without painting a second layer of the translucent surface. */
+[data-agent-composer-editor] .cm-scroller {
+  mask-image: linear-gradient(to top, transparent, black var(--agent-composer-bottom-inset));
+}
+
 /* Shrink composer controls, icons, text, and spacing when the agent panel is very narrow. */
 [data-agent-composer] {
   container: agent-composer / inline-size;

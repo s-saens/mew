@@ -337,8 +337,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         assert.ok(Math.abs(editorBox.y - inputBox.y - 4) < 0.5, 'the editor has a 4px top inset')
         assert.ok(editorBox.y + editorBox.height <= actionBox.y + 0.5,
           'the scrollable editor and its scrollbar end above the controls row')
-        assert.match(await input.locator('[data-agent-composer-editor]').evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el, '::after').backgroundImage),
-          /linear-gradient/, 'the editor bottom fades out above the controls')
+        assert.equal(await input.locator('[data-agent-composer-editor]').evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el, '::after').backgroundImage),
+          'none', 'the editor does not repaint the shared background above the controls')
+        assert.match(await input.locator('.cm-scroller').evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).maskImage),
+          /linear-gradient.*12px/, 'only scrolling content fades above the controls')
         assert.ok(Math.abs(actionBox.x + actionBox.width - (inputBox.x + inputBox.width - 4)) < 0.5
           && Math.abs(actionBox.y + actionBox.height - (inputBox.y + inputBox.height - 4)) < 0.5, 'the controls keep the bottom-right inset')
         const add = await actions.getByRole('button', { name: '추가', exact: true }).boundingBox()

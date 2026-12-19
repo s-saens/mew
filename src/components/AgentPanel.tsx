@@ -4951,8 +4951,8 @@ function AgentSessionView({
               setReplyTarget(null)
               if (!usesTouchKeyboard()) focusComposerInput()
             }} />
-          {/* The controls row sits below the editor, whose bottom edge fades out. The 12px inset (two lines plus the fade in min-h-14) pads the end of the draft and the caret scroll margin clear of the fade. */}
-          <div ref={composerEditorRef} data-agent-composer-editor className="relative flex min-h-14 flex-1 [--agent-composer-bottom-inset:12px] after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-(--agent-composer-bottom-inset) after:bg-linear-to-t after:from-surface after:to-transparent">
+          {/* Reserve two lines plus the scroll mask inset above the controls. */}
+          <div ref={composerEditorRef} data-agent-composer-editor className="relative flex min-h-14 flex-1 [--agent-composer-bottom-inset:12px]">
           <MentionTextarea
             key={editingQueued ? `queue:${editingQueued.index}` : 'draft'}
             autoFocus={autoFocus && !editingQueued}
