@@ -3,7 +3,7 @@
 // 인터페이스가 이 셋뿐인 이유: 방 서버가 CRDT에게 요구하는 것이 실제로 이것뿐이다. awareness·인증·
 // 방 수 상한·클라이언트 맵은 백엔드와 무관하게 collab.ts에 남는다.
 import { existsSync } from 'node:fs'
-import * as Y from 'yjs'
+import * as Y from 'ywasm'
 import { createRequire } from 'node:module'
 
 export interface RoomDoc {
@@ -21,10 +21,10 @@ export interface RoomDoc {
 
 // 방 자신이 적용한 것과 외부에서 온 것을 구분할 필요는 없다 — 어느 쪽이든 새로 생긴 diff를
 // 남은 클라이언트에게 보내야 하고, 보낸 상대만 collab.ts가 제외한다.
-const APPLY_ORIGIN = Symbol('room-apply')
+const APPLY_ORIGIN = 'room-apply'
 
-class YjsRoomDoc implements RoomDoc {
-  private doc = new Y.Doc()
+class WasmRoomDoc implements RoomDoc {
+  private doc = new Y.YDoc(undefined)
   private pending: Uint8Array[] = []
 
   constructor() {
@@ -46,11 +46,11 @@ class YjsRoomDoc implements RoomDoc {
     Y.applyUpdate(this.doc, update, APPLY_ORIGIN)
     if (this.pending.length === 0) return null
     // 한 트랜잭션이 여러 번 'update'를 낼 수 있다 — 하나로 합쳐 프레임 하나로 보낸다
-    return this.pending.length === 1 ? this.pending[0] : Y.mergeUpdates(this.pending)
+    return this.pending.length === 1 ? this.pending[0] : Y.mergeUpdatesV1(this.pending)
   }
 
   destroy(): void {
-    this.doc.destroy()
+    this.doc.free()
   }
 }
 
@@ -101,10 +101,10 @@ class RustRoomDoc implements RoomDoc {
 const nativeInstalled = existsSync(new URL('../native/collab/mew-collab.node', import.meta.url))
 
 /** 켜져 있는 백엔드 이름 — 로그·테스트가 어느 구현이 도는지 확인하는 데 쓴다 */
-export function roomBackend(): 'yjs' | 'rust' {
-  return (process.env.MEW_COLLAB_RUST ?? (nativeInstalled ? '1' : '0')) === '1' ? 'rust' : 'yjs'
+export function roomBackend(): 'wasm' | 'rust' {
+  return (process.env.MEW_COLLAB_RUST ?? (nativeInstalled ? '1' : '0')) === '1' ? 'rust' : 'wasm'
 }
 
 export function createRoomDoc(): RoomDoc {
-  return roomBackend() === 'rust' ? new RustRoomDoc() : new YjsRoomDoc()
+  return roomBackend() === 'rust' ? new RustRoomDoc() : new WasmRoomDoc()
 }

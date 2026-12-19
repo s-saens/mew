@@ -9,7 +9,7 @@ test('room discovery prefers installed Yrs and respects explicit selection', () 
   try {
     delete process.env.MEW_COLLAB_RUST
     const installed = existsSync(new URL('../native/collab/mew-collab.node', import.meta.url))
-    assert.equal(roomBackend(), installed ? 'rust' : 'yjs')
+    assert.equal(roomBackend(), installed ? 'rust' : 'wasm')
     const room = createRoomDoc()
     const client = new Y.Doc()
     const peer = new Y.Doc()
@@ -27,7 +27,7 @@ test('room discovery prefers installed Yrs and respects explicit selection', () 
       room.destroy()
     }
     process.env.MEW_COLLAB_RUST = '0'
-    assert.equal(roomBackend(), 'yjs')
+    assert.equal(roomBackend(), 'wasm')
     process.env.MEW_COLLAB_RUST = '1'
     assert.equal(roomBackend(), 'rust')
   } finally {

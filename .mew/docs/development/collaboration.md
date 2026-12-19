@@ -1,6 +1,6 @@
 ---
 title: "Collaboration rooms and presence"
-description: "Defines checked agent text edits, database reads and cell updates, Antigravity approval, per-root rooms with native Yrs discovery and Yjs compatibility, seeding, lineage and permission-checked recovery. Covers Markdown disk reconciliation, headless DOM restrictions, memo persistence, presence and subscriptions."
+description: "Defines checked agent text edits, database reads and cell updates, Antigravity approval, per-root rooms with native and WebAssembly Yrs backends, seeding, lineage and permission-checked recovery. Covers Markdown disk reconciliation, headless DOM restrictions, memo persistence, presence and subscriptions."
 updated: "2026-12-18"
 상위파일:
   - "../_docs.md"
@@ -15,7 +15,7 @@ updated: "2026-12-18"
 - Ephemeral file rooms guard against duplicate content seeding in two ways:
   - **Exclusive single-seeder admission:** When an empty file room opens, only the first real client receives initial sync (`room-epoch` with `needsSeed=1`, `step1`, `step2`). Concurrent peers wait until the room becomes populated, the seeder signals `META_SEED_DONE` (for empty files via `markSeeded()`), the seeder disconnects (promoting the next waiter), or a 2-second safety timeout expires. Waiting clients ignore incoming/outgoing sync frames until admitted with the seeded state.
   - **CRDT room lineage:** Each ephemeral file room assigns a UUID lineage and sends `room-epoch` before `step1`/`step2`. Reconnecting clients pass `?lineage=<knownLineage>`. If the room is empty and the reconnecting client is elected seeder, the room adopts that lineage so other peers from the same session remain compatible. If the room was evicted and freshly seeded by another client under a new lineage, `connectCollab` resets to a fresh `Y.Doc` and `Awareness` before applying `step1`/`step2` instead of merging disjoint CRDT histories, while same-lineage reconnects keep the active `Y.Doc`, offline edits, and undo stack. Durable shared/private memo rooms persist CRDT identity on disk and do not emit ephemeral lineages.
-- `server/roomDoc.ts` supports JS Yjs and Rust yrs through `stateVector()`, `encodeStateAsUpdate(sv?)`, and `applyUpdate(update)`. Broadcast the **newly received update** returned by `applyUpdate` (`null` if none). A state-vector diff can lose deletion-only updates as empty diffs.
+- `server/roomDoc.ts` supports native and WebAssembly Yrs through `stateVector()`, `encodeStateAsUpdate(sv?)`, and `applyUpdate(update)`. Broadcast the **newly received update** returned by `applyUpdate` (`null` if none). A state-vector diff can lose deletion-only updates as empty diffs.
 - `server/collabAgent.ts` bridges disk changes through an in-process client with its own Y.Doc and awareness, connected through the room's `connect()`. Holding the room's doc would prevent backend switching; a loopback socket would require bypassing `authorizeCollab` guest blocking. Terminal edits to `.md` appear in open rooms with the `agent` cursor, while the `appWrites` echo ledger protects user typing. This bridge is unrelated to the agent window removed on 2026-07-25 and must remain.
 - The bridge records the Markdown body on disk when its watcher starts and after each successful read, including reads of app saves. Repeated file notifications and changes limited to frontmatter leave the room body intact even when it contains newer edits. A changed body from an external write still reaches the room. [Regression and rollout record](../work/editor-autosave-echo.md).
 - When a disk edit appends complete Markdown blocks to an open room, the bridge inserts those blocks after the live body. Existing Yjs nodes keep their identity so pending typing and the local caret stay in place. Appends that change the structure of a preceding block use full-body reconciliation.
@@ -25,14 +25,14 @@ updated: "2026-12-18"
 
 Active file body retrieval and collaboration preparation run in parallel. The server checks collaboration and file-edit permissions independently at socket connection. The client attaches the prepared document only after the file response confirms content and editing permission; until then, it neither seeds cached content nor autosaves. Failure, denial, or tab switching closes the prepared connection without retaining an inactive room. See the [file retrieval contract](file-loading.md) and [ADR 0014](../decisions/0014-parallel-file-collaboration.md).
 
-Room documents use Rust Yrs when the native module is installed. Without the module they use JS Yjs. Set `MEW_COLLAB_RUST=0` to force JS or `1` to require Yrs. Browser bindings, awareness and the Markdown bridge still use Yjs. [ADR 0277](../decisions/0277-large-markdown-and-yrs.md) revises the default from [ADR 0035](../history/decisions/0035-mew-collab-rooms-rust-yrs.md).
+File rooms use Rust Yrs through the native module when installed and through ywasm otherwise. Set `MEW_COLLAB_RUST=0` for WebAssembly or `1` to require native Yrs. Browser bindings, awareness, memos and the Markdown bridge still use Yjs. Paged Hotview edits stay outside live rooms because a page cannot seed a whole document. See [ADR 0278](../decisions/0278-paged-hotview.md).
 
 ```bash
 npm run build:native        # native/collab (cargo, napi-rs) → native/collab/mew-collab.node
 MEW_COLLAB_RUST=1 npm run serve
 ```
 
-The platform-specific `.node` artifact is not committed. If `MEW_COLLAB_RUST=1` cannot load it, initialization throws instead of silently selecting JS; the active backend must remain explicit.
+The platform-specific `.node` artifact is not committed. If `MEW_COLLAB_RUST=1` cannot load it, initialization throws instead of silently selecting WebAssembly; the active backend must remain explicit.
 
 The headless editor DOM exposes `self`, `window`, and `document` from the same Window. `server/collabAgent.ts` prepares required globals before loading editor dependencies without overwriting existing globals. RAG and Transformers.js remain outside this contract under the [removal decision](../history/decisions/0176-mew-remove-local-rag.md).
 
