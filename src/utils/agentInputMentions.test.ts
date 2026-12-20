@@ -11,7 +11,6 @@ test('@ 멘션은 하위 프로젝트, 폴더, 파일 순으로 가나다 정렬
       { name: '가.md', path: '가.md', type: 'file' },
     ],
     'mew',
-    [{ name: '나무' }, { name: '가방' }],
   )
 
   const shown = options
@@ -19,8 +18,6 @@ test('@ 멘션은 하위 프로젝트, 폴더, 파일 순으로 가나다 정렬
     .map((option) => [option.label, option.insert, option.insertSuffix])
 
   assert.deepEqual(shown, [
-    ['가방', '[가방]', '\n'],
-    ['나무', '[나무]', '\n'],
     ['하위', '[하위]', '\n'],
     ['가이드', '[[mew:가이드]]', undefined],
     ['가.md', '[[mew:가.md]]', undefined],
@@ -35,7 +32,6 @@ test('@ 멘션은 마지막 포커스 파일을 하위 프로젝트보다 먼저
       { name: 'notes.md', path: 'notes.md', type: 'file' },
     ],
     'mew',
-    [{ name: 'alaaaarm' }],
     'notes.md',
   )
 
@@ -45,14 +41,13 @@ test('@ 멘션은 마지막 포커스 파일을 하위 프로젝트보다 먼저
 
   assert.deepEqual(shown, [
     ['notes.md', 'notes.md', '[[mew:notes.md]]', undefined],
-    ['alaaaarm', '하위 프로젝트', '[alaaaarm]', '\n'],
     ['med-app', '하위 프로젝트', '[med-app]', '\n'],
   ])
 })
 
 test('@ includes nested Documents and distinguishes identical project-relative paths', () => {
   const options = agentInputMentionOptions(
-    [{ name: 'README.md', path: 'README.md', type: 'file' }], '.workspace', [], 'README.md',
+    [{ name: 'README.md', path: 'README.md', type: 'file' }], '.workspace', 'README.md',
     [{ name: 'README.md', path: 'README.md', type: 'file' },
       { name: 'guides', path: 'guides', type: 'dir', children: [{ name: 'setup.md', path: 'guides/setup.md', type: 'file' }] }],
   )
@@ -67,7 +62,7 @@ test('@ includes nested Documents and distinguishes identical project-relative p
 
 test('editing Documents deduplicates loaded files and preserves the focused document priority', () => {
   const file = { name: 'notes.md', path: 'notes.md', type: 'file' as const }
-  const options = agentInputMentionOptions([file], 'docs', [], 'notes.md', [file])
+  const options = agentInputMentionOptions([file], 'docs', 'notes.md', [file])
   assert.equal(options.length, 1)
   assert.equal(options[0].insert, '[[docs:notes.md]]')
   assert.equal(options[0].hint, 'Documents/notes.md')

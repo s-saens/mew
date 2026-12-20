@@ -114,7 +114,7 @@ import {
 import { preferredRuntime, RUNTIME_KEY } from '../utils/agent-runtime-options'
 import { DEFAULT_RUNTIME_ID, RUNTIMES, isTerminalRuntime, runtimeOf } from './agentRuntimes'
 import { TerminalLauncher } from './TerminalLauncher'
-import { type fetchAgentTabs, type WorkspaceClient, type AgentRuntimeStatus, type AgentAuthTerminalStatus, type AgentSessionClaim, type AgentCwdSuggestions, type ProjectInfo, type AgentScheduledPrompt, type SkillSummary } from '../api/client'
+import { type fetchAgentTabs, type WorkspaceClient, type AgentRuntimeStatus, type AgentAuthTerminalStatus, type AgentSessionClaim, type AgentCwdSuggestions, type AgentScheduledPrompt, type SkillSummary } from '../api/client'
 import type { MentionInputHandle } from './agent-composer-input'
 import { MentionTextarea, type MentionOption, type TriggerOptionSet } from './MentionTextarea'
 import { agentInputMentionOptions } from '../utils/agentInputMentions'
@@ -2496,7 +2496,7 @@ function AgentSessionView({
   onToggleInfo: () => void
 }) {
   const api = useWorkspaceApi()
-  const { cancelAgentAuthTerminal, fetchAgentAuthTerminalStatus, uploadInto, scheduleAgentPrompt, cancelAgentScheduledPrompt, updateAgentScheduledPrompt, fetchSkills, fetchProjects, fetchFullTree, submitAgentAuthBrowserInput, runAgentAuthTerminal, rawUrl, openSocket } = api
+  const { cancelAgentAuthTerminal, fetchAgentAuthTerminalStatus, uploadInto, scheduleAgentPrompt, cancelAgentScheduledPrompt, updateAgentScheduledPrompt, fetchSkills, fetchFullTree, submitAgentAuthBrowserInput, runAgentAuthTerminal, rawUrl, openSocket } = api
   const fileWorkspace = api.scope?.workspacePath ?? workingWorkspace
   const inputScope = useMemo(() => ({ account: cacheAccount,
     projectPath: api.scope?.projectPath ?? notificationWorkspace,
@@ -2583,7 +2583,6 @@ function AgentSessionView({
   const [confirmedThinking, setThinking] = useState<ThinkingState | null>(() => initialControls.thinking)
   const { models, modes, thinking, selectModel, selectMode, selectThinking, acknowledge: acknowledgeSelection, reset: resetSelection } = useAgentControlSelection(runtime, confirmedModels, confirmedModes, confirmedThinking)
   const [skills, setSkills] = useState<SkillSummary[]>([])
-  const [projects, setProjects] = useState<ProjectInfo[]>([])
   const [meta, setMeta] = useState<SessionMeta | null>(null)
   const [cachedQueue, setCachedQueue] = useState<CachedQueue | null>(null)
   const cli = useAgentCommands({ runtime, cwd, sessionId: meta?.sessionId ?? resumeSessionId ?? '' }, allowTerminal)
@@ -4332,22 +4331,6 @@ function AgentSessionView({
     }
   }, [cwd, runtime, fetchSkills])
 
-  // @ 목록의 하위 프로젝트는 현재 파일 트리만으로는 빠질 수 있어, 역할별 워크스페이스
-  // 프로젝트 목록도 함께 쓴다(/api/projects).
-  useEffect(() => {
-    let alive = true
-    fetchProjects()
-      .then((items) => {
-        if (alive) setProjects(items)
-      })
-      .catch(() => {
-        if (alive) setProjects([])
-      })
-    return () => {
-      alive = false
-    }
-  }, [fetchProjects])
-
   const [mentionTrigger, setMentionTrigger] = useState<string | null>(null)
   const [documentsMentionTree, setDocumentsMentionTree] = useState<TreeNode[]>([])
   useEffect(() => {
@@ -4371,8 +4354,8 @@ function AgentSessionView({
   }, [mentionTrigger, cliMode, active, notificationWorkspace, fetchFullTree])
 
   const fileMentionOptions = useMemo<MentionOption[]>(
-    () => agentInputMentionOptions(tree, project, projects, focusedFilePath, documentsMentionTree, uiLocale),
-    [tree, project, projects, focusedFilePath, documentsMentionTree, uiLocale],
+    () => agentInputMentionOptions(tree, project, focusedFilePath, documentsMentionTree, uiLocale),
+    [tree, project, focusedFilePath, documentsMentionTree, uiLocale],
   )
   const slashTriggers = useMemo<TriggerOptionSet[]>(
     () => [
