@@ -93,3 +93,14 @@ Verification results:
 - `npm run check:docs`: All 582 descriptions and document links passed.
 
 Only isolated local checks were performed. No app build, deployment, or server startup/restart was performed. Physical phones and application to the running instance remain unverified.
+
+## 2026-12-20 Keep agent composer drags for native scrolling
+
+Slow vertical drags in the mobile agent composer did not scroll its draft. The CodeMirror input (`data-agent-composer-editor`) replaced a `textarea` and lost the input-field exclusion, so `useMobilePanelSwipe` could claim a slow, slightly horizontal drift and cancel native scrolling. The editor area is now excluded for the whole gesture; the composer control row and conversation body keep tab swipes. Current behavior is owned by [Agent input, mentions, skills, and attachments](../features/terminals-agents-automation/agent-input-mentions-skills-and-attachments.md).
+
+Verification results:
+
+- `node --test src/hooks/use-mobile-panel-swipe.test.ts`: Passed, including a new assertion that a swipe starting in the composer editor does not switch tabs.
+- `node --test server/mobile-panel-swipe-ui.test.ts`, `npx tsc -b`, and targeted `npx oxlint` passed. `npm run check:docs` reported only link errors in unrelated untracked `docs/ja`, `docs/ko`, and `docs/zh-CN` translations.
+
+Only local checks were performed. Physical phones and application to the running instance remain unverified.

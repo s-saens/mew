@@ -10,7 +10,7 @@ import {useMobilePanelSwipe} from ${JSON.stringify(new URL('./use-mobile-panel-s
 const root=createRoot(document.getElementById('root'));
 function Fixture({enabled}) {
   const ref=useMobilePanelSwipe((panel,direction)=>window.fixture.swipes.push({panel,direction}),enabled);
-  return enabled?<div ref={ref} data-test-host><div data-workspace-panel="sidebar"><button data-test-target>Files</button></div></div>:null;
+  return enabled?<div ref={ref} data-test-host><div data-workspace-panel="sidebar"><button data-test-target>Files</button><div data-agent-composer-editor><div data-test-composer>text</div></div></div></div>:null;
 }
 window.fixture.render=enabled=>flushSync(()=>root.render(<Fixture enabled={enabled}/>));
 window.fixture.close=()=>flushSync(()=>root.unmount());
@@ -34,8 +34,8 @@ test('mobile panel swipes attach after delayed workspace mount and reattach afte
   Object.assign(win, { fixture })
   win.eval(chunk.code)
   const settle = () => new Promise(resolve => setTimeout(resolve, 0))
-  const swipe = (direction: -1 | 1) => {
-    const target = win.document.querySelector('[data-test-target]')!
+  const swipe = (direction: -1 | 1, selector = '[data-test-target]') => {
+    const target = win.document.querySelector(selector)!
     win.document.elementFromPoint = () => target
     const touch = (x: number) => ({ identifier: 1, clientX: x, clientY: 100 })
     const dispatch = (type: string, touches: ReturnType<typeof touch>[], changedTouches: ReturnType<typeof touch>[]) => {
@@ -69,6 +69,8 @@ test('mobile panel swipes attach after delayed workspace mount and reattach afte
     assert.notEqual(win.document.querySelector('[data-test-host]'), previousHost)
     swipe(-1)
     assert.deepEqual(fixture.swipes.map(swipe => ({ ...swipe })), [{ panel: 'sidebar', direction: 1 }, { panel: 'sidebar', direction: -1 }], 'new workspace host receives one swipe handler after a project is added')
+    swipe(1, '[data-test-composer]')
+    assert.equal(fixture.swipes.length, 2, 'the agent composer keeps touch drags for native scrolling')
   } finally {
     fixture.close()
     await win.happyDOM.close()
