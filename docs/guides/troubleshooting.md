@@ -10,8 +10,8 @@ Start by checking the feature showing symptoms. Before restarting the server, ch
 
 | Symptom | Check First | Detailed Guide |
 | --- | --- | --- |
-| Address does not open or connection drops | Whether the server computer is on, whether the local address also fails to open, and server status and logs | [Running and Updating](getting-started-ko.md#running-and-updating) |
-| Logged into Mewlink but cannot access Mew | Distinguish the Mewlink account used for device registration from the local account on the Mew server you want to access | [External Access](getting-started-ko.md#connect-remotely) |
+| Address does not open or connection drops | Whether the server computer is on, whether the local address also fails to open, and server status and logs | [Running and Updating](getting-started-en.md#running-and-updating) |
+| Logged into Mewlink but cannot access Mew | Distinguish the Mewlink account used for device registration from the local account on the Mew server you want to access | [Remote Access](getting-started-en.md#remote-access) |
 | Folders, buttons, or files are missing or read-only | Feature permissions, file rules, and visibility settings under **Settings → Dock** | [Accounts and Permissions](../configuration/accounts.md#my-account-and-account-management) |
 | Markdown display error | Check the current content with **Open in Source Mode** in the error notice | [Basic Editing](editor.md#basic-editing) |
 | Files edited externally revert to earlier content | Check whether a Mew editor with the same file open saved stale content, and close the editor or use **Revert File** | [Execution and Verification Rules](../../.mew/docs/development/getting-started.md) |
@@ -21,7 +21,7 @@ Start by checking the feature showing symptoms. Before restarting the server, ch
 
 ## When WSL Freezes or Disconnects
 
-First distinguish whether Windows is functioning normally, the WSL terminal is also unresponsive, or only the mew connection has dropped. Do not conclude that mew shut down WSL solely because it happened while mew was running. If only mew disconnected, check [Server Status and Logs](getting-started-ko.md#running-and-updating). If all of WSL is unresponsive, also check Windows WSL and VM events.
+First distinguish whether Windows is functioning normally, the WSL terminal is also unresponsive, or only the mew connection has dropped. Do not conclude that mew shut down WSL solely because it happened while mew was running. If only mew disconnected, check [Server Status and Logs](getting-started-en.md#running-and-updating). If all of WSL is unresponsive, also check Windows WSL and VM events.
 
 ### Repeated WSLg Crashes
 

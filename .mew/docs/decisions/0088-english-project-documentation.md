@@ -2,8 +2,10 @@
 title: "English project documentation"
 description: "Adopts English for Mew's first-party project documentation and document names, preserves metadata and executable content, and retains legacy installation paths without changing product language behavior."
 created: "2026-10-29"
-updated: "2026-10-29"
-status: accepted
+updated: "2026-12-20"
+status: partially-superseded
+partiallySupersededBy:
+  - 0279-multilingual-public-documentation.md
 ---
 
 ## Context
@@ -19,6 +21,8 @@ Repair existing incoming links, heading fragments, and `상위파일` references
 Use the [English installation guide](../../../docs/guides/getting-started-en.md) for new installation links. Retain the complete content of the other locale-specific installation files in English at their existing paths, with a compatibility notice. This replaces the repository guide routing described in [historical ADR 0178](../history/decisions/0178-mew-multilingual-readme-router.md). Other product language behavior is outside this decision's scope.
 
 The [documentation rules](../README.md#documentation-language) own the current language policy. This repository's English source language is independent of the agent's response language and does not change language defaults for other projects opened in Mew.
+
+> **Partial supersession (2026-12-20):** [ADR 0279](0279-multilingual-public-documentation.md) supersedes the English-only policy for public user documentation (`README*.md` and `docs/`), which is now maintained in English, Korean, Japanese, and Simplified Chinese. Internal project documentation in `.mew/docs/`, `.mew/tasks/`, `.mew/notes/`, and `resources/` remains English.
 
 ## Alternatives
 

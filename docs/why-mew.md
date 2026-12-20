@@ -1,5 +1,7 @@
 # Why Mew?
 
+**English** · [한국어](ko/why-mew.md) · [日本語](ja/why-mew.md) · [简体中文](zh-CN/why-mew.md)
+
 Imagine you spot a bug on the train. You open your home computer’s Mew workspace on your phone, add a reproduction case to a Markdown checklist, and ask an agent to write a failing test. By the time you sit down at your desk, you can open the same conversation and inspect the diff.
 
 That’s the idea behind **My Easy Workspace**. The project lives on one machine you control. Any browser that can reach it gives you a place to work.

@@ -6,7 +6,7 @@ updated: "2026-10-30"
   - "../../.mew/docs/_docs.md"
   - "MOC.md"
 ---
-[Installation and execution](../guides/getting-started-ko.md)
+[Installation and execution](../guides/getting-started-en.md)
 
 ## Filename and Content Search and Replacement
 

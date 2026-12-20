@@ -45,7 +45,7 @@ Keep Mew on loopback. For an explicitly requested private `http://<tailscale-ip>
 ## Diagnosing macOS agent and terminal failures
 
 - First compare whether the same CLI and tmux run in a regular terminal. If only
-  the web terminal is blank, check `[mew:tmux]` and `posix_spawnp failed` in the server logs. Follow [macOS Terminal Verification Guide](../guides/getting-started-ko.md#running-and-updating) for correcting PTY helper file permissions and verifying them.
+  the web terminal is blank, check `[mew:tmux]` and `posix_spawnp failed` in the server logs. Follow [Running and updating](../guides/getting-started-en.md#running-and-updating) for correcting PTY helper file permissions and verifying them.
 - When investigating ACP's `Falling back from WebSockets to HTTPS` and `Connection refused`, distinguish the provider connection from the browser→mew connection. Since mew communicates
   with ACP adapters over stdio, do not conclude from these messages alone that the
   public proxy has a WebSocket upgrade problem.

@@ -63,7 +63,7 @@ If the project is a Git repository, click `notes.md` in the **Git** panel to rev
 
 | What to do next | Guide |
 | --- | --- |
-| Connect from a phone or another computer | [External access with Mewlink](getting-started-ko.md#connect-remotely) |
+| Connect from a phone or another computer | [Remote access with Mewlink](getting-started-en.md#remote-access) |
 | Link folders and configure default agent instructions | [Project setup](project-setup.md) |
 | Share a document with a reader | [Collaboration, comments, and sharing](collaboration.md) |
 | Change search, theme, and account settings | [Settings home](../configuration/MOC.md) |

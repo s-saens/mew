@@ -7,7 +7,7 @@ updated: "2026-12-17"
 
 # Server environment variables and CLI settings
 
-Read this when changing configuration files and launch options as a host operator. Follow the respective guides for [installation and startup](../guides/getting-started-ko.md), [appearance, notifications, and keyboard shortcuts](appearance.md), and [account and permission management](accounts.md).
+Read this when changing configuration files and launch options as a host operator. Follow the respective guides for [installation and startup](../guides/getting-started-en.md), [appearance, notifications, and keyboard shortcuts](appearance.md), and [account and permission management](accounts.md).
 
 ## Server settings
 

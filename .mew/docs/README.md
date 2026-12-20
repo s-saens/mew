@@ -1,8 +1,8 @@
 ---
 title: "Mew documentation rules"
-description: "Ownership, English-language policy, wiki-only description discovery, and concise authoring rules for Mew documentation. Defines current versus historical records, same-task write-back, metadata, the root README exception, links, and validation."
+description: "Ownership, documentation language policy (English internal wiki, multilingual public docs), wiki-only description discovery, and concise authoring rules for Mew documentation. Defines current versus historical records, same-task write-back, metadata, links, and validation."
 created: "2026-10-06"
-updated: "2026-11-03"
+updated: "2026-12-20"
 ---
 
 # Documentation authoring and navigation rules
@@ -11,11 +11,11 @@ Mew owns this repository's instructions and documentation under [ADR 0001](decis
 
 ## Documentation language
 
-Write project-owned documentation in **English**, regardless of the response language. This includes knowledge, tasks, notes, public guides, and first-party instructions in `resources/`.
+Write internal project-owned documentation in **English**, regardless of the response language. This includes knowledge in `.mew/docs/`, tasks in `.mew/tasks/`, notes in `.mew/notes/`, and first-party instructions in `resources/`.
 
-Preserve code, commands, identifiers, machine-owned metadata, and third-party source and license texts. Keep metadata keys, IDs, dates, and status tags intact. Translate human-readable titles and descriptions, repairing incoming links. Keep existing locale-specific guide paths for compatibility; maintain another language edition only when requested. New installation links use the [English guide](../../docs/guides/getting-started-en.md).
+Maintain public user-facing documentation (root `README*.md` and `docs/`) in **English** (canonical source: `README.md`, `docs/`), **Korean** (`README.ko.md`, `docs/ko/`), **Japanese** (`README.ja.md`, `docs/ja/`), and **Simplified Chinese** (`README.zh-CN.md`, `docs/zh-CN/`). Finalize changes in English first, then translate directly into each target language while preserving shared heading anchors and repository-relative links. Do not expose internal maintenance notices or legacy compatibility disclaimers in public user pages.
 
-This policy does not change UI languages, language skills, or another project's default language. See [ADR 0088](decisions/0088-english-project-documentation.md).
+Preserve code, commands, identifiers, machine-owned metadata, and third-party source and license texts. Keep metadata keys, IDs, dates, and status tags intact. This policy does not change UI languages, language skills, or another project's default language. See [ADR 0088](decisions/0088-english-project-documentation.md) and [ADR 0279](decisions/0279-multilingual-public-documentation.md).
 
 ## Finding the documents you need
 

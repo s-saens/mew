@@ -11,7 +11,7 @@ description: "Historical remote desktop contract retained for prior links; the f
 
 Click **Remote Desktop** in the hamburger menu on PC or mobile. It does not appear in the Dock. Remote desktop feature permission is required and is granted to managers and owners by default. It fills the entire screen independently of work panels, sharing the logged-in desktop on Mac/Linux servers or the Windows desktop on WSL. Only one connection can be used across the entire server.
 
-This is separate from [Mewlink](getting-started-ko.md#connect-remotely), which provides access to Mew documents and terminals. Headless Linux servers and containers have no desktop to share, and login screens, lock screens, and UAC screens are not supported. See the [development contract](../../.mew/docs/development/remote-desktop.md#verification) for the actual OS and high-resolution verification scope.
+This is separate from [Mewlink](getting-started-en.md#remote-access), which provides access to Mew documents and terminals. Headless Linux servers and containers have no desktop to share, and login screens, lock screens, and UAC screens are not supported. See the [development contract](../../.mew/docs/development/remote-desktop.md#verification) for the actual OS and high-resolution verification scope.
 
 [First Connection and Permissions](#first-connection) · [Image Quality, Keyboard, and Clipboard](#display-and-settings) · [Touch Controls](#mouse-and-touch) · [Connection Failures and Networking](#network-and-configuration)
 

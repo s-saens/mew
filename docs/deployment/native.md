@@ -6,7 +6,7 @@ description: "Covers installing the s-saens/mew source server, changing the remo
   - "../../.mew/docs/_docs.md"
   - "_deployment.md"
 ---
-[Installation and execution](../guides/getting-started-ko.md)
+[Installation and execution](../guides/getting-started-en.md)
 
 For the prebuilt CLI execution path and first public publication, follow the [CLI distribution contract](../../.mew/docs/development/cli-distribution.md) and [release procedure](../../.mew/docs/operations/cli-release.md). The following procedures cover existing clone-based installations and server operations. Because the CLI runs from the app cache, do not use this document's `./mew update` or systemd unit as-is.
 

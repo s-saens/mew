@@ -7,7 +7,7 @@ description: "Explains project locations, ports, OS execution permissions, and a
 
 # Access Model
 
-[Security Operations Standards](security.md) is the canonical source for roles, file permissions, guest sharing, and authentication. This document explains the location, port, and OS permission boundaries of server operations. For execution instructions, follow the [Korean User Guide](../guides/getting-started-ko.md); for checks on public installations, follow [Deployment Operations](deployment.md).
+[Security Operations Standards](security.md) is the canonical source for roles, file permissions, guest sharing, and authentication. This document explains the location, port, and OS permission boundaries of server operations. For execution instructions, follow the [Installation Guide](../guides/getting-started-en.md); for checks on public installations, follow [Deployment Operations](deployment.md).
 
 ## Source and Working Directories
 

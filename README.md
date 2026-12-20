@@ -96,20 +96,18 @@ After initial admin creation, Mew opens **Agent setup** (**Menu → Agent setup*
 - Manage registered devices privately at `https://link.mew.run/you` (visible only to the account owner).
 - Requirements: Keep the host awake, online, and running mew. Networks that block direct connections can prevent access; Mewlink registration and local mew sign-in remain separate.
 
-[Remote access & alternatives](docs/guides/getting-started-en.md#remote-access) · [Connection validation scope](.mew/docs/development/remote-access.md#verification-and-remaining-gates)
+[Remote access & alternatives](docs/guides/getting-started-en.md#remote-access)
 
 ## Documentation
 
 | Topic | Start here |
 | --- | --- |
-| Open a folder, edit a document, review changes | [First steps](docs/guides/first-steps.md) |
-| Everyday feature controls | [User guides](docs/guides/MOC.md) |
+| Why Mew and how it works | [Why Mew?](docs/why-mew.md) |
+| Install Mew and finish initial setup | [Installation](docs/guides/getting-started-en.md) · [First steps](docs/guides/first-steps.md) |
+| Everyday features and controls | [User guides](docs/guides/MOC.md) |
 | Accounts, appearance, search, agents, skills, MCP | [Configuration](docs/configuration/MOC.md) |
 | Server install, HTTPS, updates, recovery | [Deployment](docs/deployment/_deployment.md) · [Operations](docs/operations/MOC.md) |
-| Architecture, contracts, verification | [Development](.mew/docs/development/MOC.md) |
-| Features, work records, research, history | [Project knowledge](.mew/docs/AGENT.md) |
-
-Detailed documentation is maintained in English (earlier locale guide paths remain for existing links). This README is also available in [한국어](README.ko.md), [日本語](README.ja.md), and [简体中文](README.zh-CN.md).
+| Development setup and contributions | [Development setup](docs/development/getting-started.md) · [Contributing](docs/development/contributing.md) |
 
 ## Security
 
@@ -122,7 +120,7 @@ Terminal and agent access uses the server OS user's permissions — keep owner c
 
 ## Development
 
-Mew is an independent project owning its [AGENTS.md](AGENTS.md), [documentation rules](.mew/docs/README.md), and [decision records](.mew/docs/decisions/_decisions.md). Read [development setup](docs/development/getting-started.md) before changing code; agents start at [.mew/docs/AGENT.md](.mew/docs/AGENT.md) and follow [repository execution rules](.mew/docs/development/getting-started.md#execution-and-verification).
+Mew is an independent project. Read [development setup](docs/development/getting-started.md) and [contribution requirements](docs/development/contributing.md) before changing code. Internal contracts, agent instructions, and decision records live in [AGENTS.md](AGENTS.md), [project knowledge](.mew/docs/AGENT.md), [development contracts](.mew/docs/development/MOC.md), [documentation rules](.mew/docs/README.md), and [decision records](.mew/docs/decisions/_decisions.md).
 
 ```bash
 npm ci
@@ -133,9 +131,7 @@ npm run lint
 npm run check:docs
 ```
 
-- **Live `dist/` serving** — The server serves `dist/` directly, so a build immediately updates UI assets served by a running instance.
-- **Build & Deploy selections** ([rules](docs/guides/project-setup.md#build-verification)) — Per-message composer selections override older saved rules: **Build on** runs `npm run build` (fix and recheck failures); **Build off** skips it; **Deploy on** authorizes the task's documented deployment after verification. Requests without selections keep the required-build default and do not authorize automatic deployment.
-- **Server lifecycle** — Neither selection authorizes running the launcher or starting, stopping, or restarting the server; those require a separate explicit request.
+The server serves `dist/` directly, so a build immediately updates UI assets served by a running instance. Coding agents follow [repository execution rules](.mew/docs/development/getting-started.md#execution-and-verification) and [per-message Build/Deploy rules](docs/guides/project-setup.md#build-verification) — server start, stop, restart, and launcher runs always require a separate explicit request.
 
 ## License
 

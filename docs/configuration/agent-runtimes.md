@@ -6,7 +6,7 @@ updated: "2026-12-12"
   - "../../.mew/docs/_docs.md"
   - "MOC.md"
 ---
-[Installation and execution](../guides/getting-started-ko.md)
+[Installation and execution](../guides/getting-started-en.md)
 
 ## Installation, Login, and Subscriptions
 

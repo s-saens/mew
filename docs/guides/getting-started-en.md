@@ -6,7 +6,7 @@ description: "Covers the WSL/Linux/macOS curl installer, native Windows PowerShe
 
 # Getting started with mew
 
-
+**English** · [한국어](../ko/guides/getting-started.md) · [日本語](../ja/guides/getting-started.md) · [简体中文](../zh-CN/guides/getting-started.md)
 
 mew opens folders on your computer or server in a browser. Edit Markdown and code, run terminals and AI agents, review Git changes, and work on documents together. You can use it from your phone, too.
 

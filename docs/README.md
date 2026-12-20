@@ -1,24 +1,23 @@
 ---
-title: "Mew public documentation"
-description: "The public entry point for Mew installation, operation, and configuration instructions, self-hosted server operations, and external contributions. Distinguishes its role from project knowledge, tasks, and product resources."
-updated: "2026-10-29"
+title: "Mew documentation"
+description: "Entry point for Mew installation, everyday usage, configuration, self-hosted server deployment, operations, and contribution guides."
+updated: "2026-12-20"
 ---
 
 # Mew documentation
 
-These guides are maintained in English.
+**English** · [한국어](ko/README.md) · [日本語](ja/README.md) · [简体中文](zh-CN/README.md)
 
-Guides for installation, everyday use, configuration, self-hosted server operations, and contributions.
+Guides for installing, using, configuring, deploying, and contributing to Mew.
 
 | What you want to do | Where to start |
 | --- | --- |
+| See what makes Mew different | [Why Mew?](why-mew.md) |
 | Install and start your first task | [Installation](guides/getting-started-en.md) · [First steps](guides/first-steps.md) |
-| Use the interface and features | [User guide](guides/MOC.md) |
+| Use the interface and features | [User guides](guides/MOC.md) |
 | Configure accounts, appearance, and agents | [Configuration](configuration/MOC.md) |
-| Install and update the server | [Deployment](deployment/_deployment.md) |
-| Check security, backups, and recovery | [Operations](operations/MOC.md) |
-| Set up a development environment and contribute | [Development setup](development/getting-started.md) · [Contribution requirements](development/contributing.md) |
+| Deploy and update a self-hosted server | [Deployment](deployment/_deployment.md) |
+| Review security, backups, and recovery | [Operations](operations/MOC.md) |
+| Set up a development environment and contribute | [Development setup](development/getting-started.md) · [Contributing](development/contributing.md) |
 
-Keep project feature specifications, shared implementation contracts, decisions, and the rationale for work in [Project documentation](../.mew/docs/AGENT.md), and upcoming work in [Tasks](../.mew/tasks/_tasks.md). Follow the [Writing rules](../.mew/docs/README.md) for documentation writing and classification.
-
-Link guide images to permanent files in `docs/assets/` using repository-relative paths. Do not use the app's temporary upload API URLs in public documentation.
+Internal engineering specifications, decisions, and agent rules live in [Project documentation](../.mew/docs/AGENT.md).
