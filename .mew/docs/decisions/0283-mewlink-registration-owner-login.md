@@ -30,7 +30,7 @@ Device registration and workspace login were separate. An owner who registered a
 
 ## Rationale and consequences
 
-Anyone who controls central account A can now open the workspace of a device registered to A. Central two-factor authentication protects that account. Password login, trusted-browser checks, revocation on unlink, password change and owner change remain. Direct sessions created through Mewlink expire when their binding is removed.
+Anyone who controls central account A can now open the workspace of a device registered to A. Central two-factor authentication protects that account and is recommended after each sign-in (private `mew-link/docs/decisions/0285-recommended-mewlink-two-factor.md`). Password login, trusted-browser checks, revocation on unlink, password change and owner change remain. Direct sessions created through Mewlink expire when their binding is removed.
 
 A person who can reach a host directly could start a login and send the owner a central link that returns to an attacker origin. The state cookie stays in the attacker's browser, so the assertion is useless unless the owner continues on a page that shows the attacker's host. The confirmation page is the safeguard against this phishing case.
 
