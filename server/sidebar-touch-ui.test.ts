@@ -71,10 +71,8 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
     await scroller.evaluate(el => { el.scrollTop = 0 })
 
     await file.tap()
-    assert.deepEqual(await page.evaluate('window.selected'), [], 'a single tap only selects the file')
+    assert.deepEqual(await page.evaluate('window.selected'), ['note.md'], 'a single tap opens the file')
     assert.equal(await file.getAttribute('data-selected'), 'true')
-    await file.tap()
-    assert.deepEqual(await page.evaluate('window.selected'), ['note.md'])
     await page.evaluate('window.selected=[]')
     const start = await center(file)
     await touch('touchStart', start)
@@ -118,9 +116,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
     assert.deepEqual(await page.evaluate('window.selected'), [], 'post-drag click must not open the old path')
     await file.tap()
     assert.equal(await file.getAttribute('data-selected'), 'true', 'next deliberate tap is not swallowed')
-    assert.deepEqual(await page.evaluate('window.selected'), [], 'the deliberate tap selects without reopening the file')
-    await file.tap()
-    assert.deepEqual(await page.evaluate('window.selected'), ['note.md'], 'a second quick tap opens the file')
+    assert.deepEqual(await page.evaluate('window.selected'), ['note.md'], 'the deliberate tap opens the file')
 
     // Arming without movement must not dispatch a drop, including in nested trees.
     const drops = await page.evaluate('window.drops')

@@ -153,9 +153,7 @@ function clickSelection(event: React.MouseEvent) {
 }
 
 function shouldOpenItem(event: React.MouseEvent) {
-  if (event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) return false
-  const icon = (event.target as Element).closest('[data-open-icon]')
-  return event.type === 'click' ? !!icon : !icon
+  return !(event.altKey || event.shiftKey || event.ctrlKey || event.metaKey)
 }
 
 // MOC 한 줄 — 파일명(MOC.md/_MOC.md) 대신 지도 아이콘 + "Map Of Contents"로, 그 폴더의 첫 항목에 고정한다.
@@ -167,7 +165,6 @@ function MocItem({
   opened = false,
   presenceColors,
   label = 'Map Of Contents',
-  documentPages = false,
   search,
   onSelect,
   selected,
@@ -181,7 +178,6 @@ function MocItem({
   opened?: boolean
   presenceColors: string[]
   label?: string
-  documentPages?: boolean
   search?: ExplorerSearch
   onSelect: (path: string, opts?: TreeOpenOptions) => void
   selected: boolean
@@ -191,8 +187,9 @@ function MocItem({
 }) {
   useUiLocale()
   const { ref: setTouchElement, ...touch } = useTreeTouchGesture({ enabled: !!onMenu, onMenu: (x, y) => onMenu?.(x, y, true), onDragCancel: () => {} })
-  function openMap() {
-    onSelect(path, { preview: false, ...(documentPages ? { replaceActive: true } : {}) })
+  // Single click reuses the pane's preview tab; double click pins it.
+  function openMap(pin = false) {
+    onSelect(path, { preview: !pin })
   }
   return (
     <button
@@ -215,7 +212,7 @@ function MocItem({
           if (shouldOpenItem(event)) openMap()
         }
       }}
-      onDoubleClick={event => { if (shouldOpenItem(event) && !touch.consumeClick()) openMap() }}
+      onDoubleClick={event => { if (shouldOpenItem(event) && !touch.consumeClick()) openMap(true) }}
       title={path}
       className={`mb-0.5 flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-sm select-none focus-visible:outline-2 focus-visible:outline-accent ${
         selected ? 'bg-accent/20 hover:bg-accent/25 font-medium text-ink' : `hover:bg-surface-raised ${active ? 'bg-surface-raised font-medium text-ink' : opened ? 'bg-surface-raised/50 text-ink-secondary' : 'text-ink-secondary'}`
@@ -355,9 +352,10 @@ function Node({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: NodeCt
 
   const isPage = ctx.documentPages && !node.project && (node.type === 'dir' || /\.md$/i.test(node.name))
 
-  function openItem(newTab: boolean) {
-    const options = newTab ? { preview: false, forceNewTab: true } : { preview: false }
-    if (isPage) ctx.openPage(node, newTab ? options : { ...options, replaceActive: true })
+  // Single click opens a preview tab that the next single click replaces; double click pins it.
+  function openItem(newTab: boolean, pin = false) {
+    const options = newTab ? { preview: false, forceNewTab: true } : { preview: !pin }
+    if (isPage) ctx.openPage(node, options)
     else ctx.onSelect(node.path, options)
   }
 
@@ -369,15 +367,12 @@ function Node({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: NodeCt
     }
     ctx.selectNode(node.path, node.type, clickSelection(event))
     if ((isPage || node.type === 'file') && shouldOpenItem(event)) openItem(false)
-    else if (node.type === 'dir' && !ctx.documentPages && (event.target as Element).closest('[data-folder-toggle]') && !event.altKey && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
-      ctx.toggleDir(node.path)
-    }
+    else if (node.type === 'dir' && !ctx.documentPages && shouldOpenItem(event)) ctx.toggleDir(node.path)
   }
 
   function handleDoubleClick(event: React.MouseEvent) {
     if (!shouldOpenItem(event) || touch.consumeClick()) return
-    if (isPage || node.type === 'file') openItem(false)
-    else if (!(event.target as Element).closest('[data-folder-toggle]')) ctx.toggleDir(node.path)
+    if (isPage || node.type === 'file') openItem(false, true)
   }
 
   function handleContextMenu(e: React.MouseEvent) {
@@ -1869,7 +1864,6 @@ export function FileTree({
                 path={rootMoc.path}
                 depth={0}
                 label={documentPages ? uiText('문서 홈') : undefined}
-                documentPages={documentPages}
                 active={rootMoc.path === selectedPath}
                 opened={openPaths?.has(rootMoc.path)}
                 presenceColors={presence[rootMoc.path] ?? []}

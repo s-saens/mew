@@ -1,6 +1,6 @@
 ---
 title: "Explicit Files folder expansion"
-description: "Replaces plain-click folder expansion from ADR 0107 with double-click or icon-click expansion in the project Files tree, including subprojects and the linked Documents folder."
+description: "Replaces plain-click folder expansion from ADR 0107 with double-click or icon-click expansion in the project Files tree, including subprojects and the linked Documents folder. ADR 0280 restores plain-click folder expansion."
 created: "2026-11-02"
 updated: "2026-11-02"
 status: accepted
@@ -27,3 +27,5 @@ Selecting a Files folder no longer expands or collapses children. Keyboard Enter
 ## Decision notes
 
 Supersedes only the plain-click Files folder expansion rule in [ADR 0107](0107-explorer-selection-and-opening.md).
+
+[ADR 0280](0280-explorer-single-click-preview-tabs.md) supersedes this decision's plain-click selection without expansion.

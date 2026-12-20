@@ -1,6 +1,6 @@
 ---
 title: "Explorer selection and explicit opening"
-description: "Separates project explorer selection from opening with single-click selection, double-click or Enter opening, modifier multiselection, and menus bound to explicit selection. Supersedes the single-click Documents navigation in migrated decision 0191 while preserving its storage model. ADRs 0113 and 0255 revise folder expansion and modifier clicks."
+description: "Separates project explorer selection from opening with single-click selection, double-click or Enter opening, modifier multiselection, and menus bound to explicit selection. Supersedes the single-click Documents navigation in migrated decision 0191 while preserving its storage model. ADRs 0113, 0255, and 0280 revise folder expansion, modifier clicks, and single-click opening."
 created: "2026-11-01"
 updated: "2026-12-16"
 status: accepted
@@ -38,4 +38,4 @@ Explorer Ctrl/Cmd+click changes selection instead of opening another tab. Intern
 
 ## Decision notes
 
-[ADR 0113](0113-explicit-folder-expansion.md) supersedes plain-click Files folder expansion; [ADR 0255](0255-explorer-new-tab-click.md) supersedes Ctrl/Cmd+click selection for files and pages. Supersedes the click and Ctrl/Cmd+click opening behavior in [0191](../history/decisions/0191-mew-documents-parent-and-child-pages.md). Its representative-file structure, link preservation, and editor data protection remain.
+[ADR 0113](0113-explicit-folder-expansion.md) supersedes plain-click Files folder expansion; [ADR 0255](0255-explorer-new-tab-click.md) supersedes Ctrl/Cmd+click selection for files and pages; [ADR 0280](0280-explorer-single-click-preview-tabs.md) supersedes plain-click selection without opening. Supersedes the click and Ctrl/Cmd+click opening behavior in [0191](../history/decisions/0191-mew-documents-parent-and-child-pages.md). Its representative-file structure, link preservation, and editor data protection remain.
