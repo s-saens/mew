@@ -22,7 +22,10 @@ import {
   IMAGE_SCALE_MIN,
   QUALITY_MAX,
   QUALITY_MIN,
-  VIDEO_FPS_OPTIONS,
+  VIDEO_FPS_MIN,
+  VIDEO_SPEED_MAX,
+  VIDEO_SPEED_MIN,
+  videoMaxFps,
   VIDEO_SCALE_MIN,
   audioBitrateForQuality,
   clampPercent,
@@ -85,7 +88,6 @@ interface MediaPrepItemState {
   imageComputing: boolean
 }
 
-type PresetChoice = 'optimal' | 'compact' | 'high' | 'original'
 
 function initialSettingsForKind(kind: PrepMediaKind, animatedOrVector = false): MediaPrepSettings {
   if (kind === 'image') return createImagePresetSettings(animatedOrVector ? 'original' : 'optimal', 0, 0)
@@ -398,6 +400,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
             nextSettings = createImagePresetSettings(probe.animatedOrVector ? 'original' : 'optimal', probe.width, probe.height)
           } else if (entry.kind === 'video') {
             nextSettings = createVideoPresetSettings('optimal', probe.width, probe.height, probe.duration)
+            nextSettings = { ...nextSettings, fps: Math.min(nextSettings.fps, videoMaxFps(probe.fps)) }
           } else {
             nextSettings = createAudioPresetSettings('optimal', probe.duration)
           }
@@ -515,21 +518,6 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
     const targetId = activeItem.id
     setItems(current => current.map(entry => entry.id === targetId ? { ...entry, settings: updater(entry) } : entry))
   }, [activeItem])
-
-  const applyPreset = (preset: PresetChoice) => {
-    updateActiveSettings(item => {
-      const probe = item.probe
-      if (item.kind === 'image') {
-        return createImagePresetSettings(preset, probe?.width ?? 0, probe?.height ?? 0)
-      }
-      if (item.kind === 'video') {
-        const prev = item.settings as VideoPrepSettings
-        return createVideoPresetSettings(preset, probe?.width ?? 0, probe?.height ?? 0, probe?.duration ?? 0, prev)
-      }
-      const prev = item.settings as AudioPrepSettings
-      return createAudioPresetSettings(preset, probe?.duration ?? 0, prev)
-    })
-  }
 
   const applyToAllSameKind = () => {
     if (!activeItem) return
@@ -804,12 +792,6 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
 
   const compressedUrl = activeItem.kind === 'image' ? activeItem.imagePreview?.url : null
 
-  const presets: { id: PresetChoice; label: string }[] = [
-    { id: 'optimal', label: uiText('에이전트 최적') },
-    { id: 'compact', label: uiText('최대 압축') },
-    { id: 'high', label: activeItem.kind === 'audio' ? uiText('고음질') : uiText('고화질') },
-    { id: 'original', label: uiText('원본') },
-  ]
 
   return (
     <DialogFrame
@@ -1001,27 +983,8 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
             />
           )}
 
-          {(activeItem.kind !== 'image' || sameKindCount > 1) && (
+          {sameKindCount > 1 && (
             <div className="flex flex-wrap items-center justify-between gap-1.5">
-              {activeItem.kind !== 'image' && <div className="flex flex-wrap items-center gap-1" role="group" aria-label={uiText('미디어 첨부')}>
-                {presets.map(preset => {
-                  const selected = activeItem.settings.preset === preset.id
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      disabled={processing}
-                      aria-pressed={selected}
-                      onClick={() => applyPreset(preset.id)}
-                      className={`rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${selected
-                        ? 'border-accent bg-accent text-ink-on-accent hover:bg-accent-strong'
-                        : 'border-edge-strong bg-surface-raised text-ink-secondary hover:bg-surface-hover hover:text-ink'}`}
-                    >
-                      {preset.label}
-                    </button>
-                  )
-                })}
-              </div>}
               {sameKindCount > 1 && (
                 <button
                   type="button"
@@ -1100,6 +1063,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
 
           {activeProbe?.decodable && activeItem.kind === 'video' && (() => {
             const s = activeItem.settings as VideoPrepSettings
+            const maxFps = videoMaxFps(activeProbe.fps)
             return (
               <div className="flex flex-col gap-2">
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1157,50 +1121,50 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
                 </div>
 
                 {activeProbe.duration > 0 && (
-                  <div role="group" aria-label={uiText('재생 속도')} className="flex flex-wrap items-center gap-1 text-[11px]">
-                    <span className="mr-1 text-ink-secondary">{uiText('재생 속도')}</span>
-                    {[0.5, 1, 1.25, 1.5, 2, 3, 4].map(speed => (
-                      <button
-                        key={speed}
-                        type="button"
-                        disabled={processing}
-                        aria-pressed={s.speed === speed}
-                        onClick={() => updateActiveSettings(item => ({ ...item.settings, speed }))}
-                        className={`rounded border px-1.5 py-0.5 tabular-nums transition-colors ${s.speed === speed
-                          ? 'border-accent bg-accent text-ink-on-accent hover:bg-accent-strong'
-                          : 'border-edge-strong bg-surface-raised text-ink-secondary hover:bg-surface-hover hover:text-ink'}`}
-                      >
-                        {speed}×
-                      </button>
-                    ))}
-                    <span className="ml-auto tabular-nums text-ink-secondary">{formatMediaDuration((s.trimEnd - s.trimStart) / s.speed)}</span>
-                  </div>
+                  <label className="flex items-center gap-2 text-[12px]">
+                    <span className="w-14 shrink-0 text-ink-secondary">{uiText('재생 속도')}</span>
+                    <input
+                      type="range"
+                      min={VIDEO_SPEED_MIN}
+                      max={VIDEO_SPEED_MAX}
+                      step={0.05}
+                      disabled={processing}
+                      aria-label={uiText('재생 속도')}
+                      value={s.speed}
+                      onChange={e => {
+                        const speed = Math.min(VIDEO_SPEED_MAX, Math.max(VIDEO_SPEED_MIN, Number(e.target.value)))
+                        updateActiveSettings(item => ({ ...item.settings, speed }))
+                      }}
+                      className="h-1.5 flex-1 cursor-pointer accent-accent"
+                    />
+                    <span className="w-24 shrink-0 text-right tabular-nums text-ink">
+                      {`${s.speed.toFixed(2)}× · ${formatMediaDuration((s.trimEnd - s.trimStart) / s.speed)}`}
+                    </span>
+                  </label>
                 )}
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <div className="flex items-center gap-1">
-                    <span className="mr-1 text-ink-secondary">{uiText('프레임')}</span>
-                    {VIDEO_FPS_OPTIONS.map(fps => {
-                      const active = s.fps === fps
-                      return (
-                        <button
-                          key={fps}
-                          type="button"
-                          disabled={processing}
-                          aria-pressed={active}
-                          onClick={() => updateActiveSettings(item => {
-                            const prev = item.settings as VideoPrepSettings
-                            return { ...prev, preset: 'custom', fps, quality: prev.preset === 'original' ? 60 : prev.quality }
-                          })}
-                          className={`rounded border px-1.5 py-0.5 tabular-nums transition-colors ${active
-                            ? 'border-accent bg-accent text-ink-on-accent hover:bg-accent-strong'
-                            : 'border-edge-strong bg-surface-raised text-ink-secondary hover:bg-surface-hover hover:text-ink'}`}
-                        >
-                          {fps}
-                        </button>
-                      )
-                    })}
-                  </div>
+                  <label className="flex flex-1 items-center gap-2 text-[12px]">
+                    <span className="w-14 shrink-0 text-ink-secondary">{uiText('프레임')}</span>
+                    <input
+                      type="range"
+                      min={VIDEO_FPS_MIN}
+                      max={maxFps}
+                      step={1}
+                      disabled={processing}
+                      aria-label={uiText('프레임')}
+                      value={Math.min(maxFps, s.fps)}
+                      onChange={e => {
+                        const fps = Math.min(maxFps, Math.max(VIDEO_FPS_MIN, Math.round(Number(e.target.value))))
+                        updateActiveSettings(item => {
+                          const prev = item.settings as VideoPrepSettings
+                          return { ...prev, preset: 'custom', fps, quality: prev.preset === 'original' ? 60 : prev.quality }
+                        })
+                      }}
+                      className="h-1.5 flex-1 cursor-pointer accent-accent"
+                    />
+                    <span className="w-14 shrink-0 text-right tabular-nums text-ink">{`${Math.min(maxFps, s.fps)} fps`}</span>
+                  </label>
 
                   <button
                     type="button"

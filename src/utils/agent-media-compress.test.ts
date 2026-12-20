@@ -125,3 +125,12 @@ test('helpers format names, sizes, and durations cleanly', () => {
 test('media quality slider reaches 100 percent', () => {
   assert.equal(QUALITY_MAX, 100)
 })
+
+test('source fps detection caps the frame slider', async () => {
+  const { fpsFromMediaTimes, videoMaxFps } = await import('./agent-media-compress.ts')
+  assert.equal(fpsFromMediaTimes([0, 1 / 60, 3 / 60, 4 / 60]), 60)
+  assert.equal(fpsFromMediaTimes([0.5]), 0)
+  assert.equal(videoMaxFps(0), 30)
+  assert.equal(videoMaxFps(24), 24)
+  assert.equal(videoMaxFps(120), 60)
+})

@@ -39,6 +39,8 @@ export interface MediaProbeInfo {
   decodable: boolean
   animatedOrVector: boolean
   waveform: number[] | null
+  /** Source frame rate for video (0 when unknown). */
+  fps?: number
 }
 
 export interface ProcessedMediaResult {
@@ -54,7 +56,17 @@ export const IMAGE_SCALE_MIN = 10
 export const VIDEO_SCALE_MIN = 25
 export const QUALITY_MIN = 20
 export const QUALITY_MAX = 100
-export const VIDEO_FPS_OPTIONS = [10, 15, 24, 30] as const
+export const VIDEO_FPS_MIN = 5
+export const VIDEO_FPS_FALLBACK_MAX = 30
+export const VIDEO_FPS_CAP = 60
+export const VIDEO_SPEED_MIN = 0.25
+export const VIDEO_SPEED_MAX = 4
+
+/** Highest selectable output fps: the detected source rate, else 30. */
+export function videoMaxFps(sourceFps: number | undefined): number {
+  if (!sourceFps || !Number.isFinite(sourceFps) || sourceFps <= 0) return VIDEO_FPS_FALLBACK_MAX
+  return Math.max(VIDEO_FPS_MIN, Math.min(VIDEO_FPS_CAP, Math.round(sourceFps)))
+}
 export const MIN_TRIM_DURATION_SEC = 0.2
 
 const IMAGE_PRESET_EDGE: Record<'optimal' | 'compact' | 'high', number> = {
@@ -471,7 +483,9 @@ async function probeVideoFile(file: File): Promise<MediaProbeInfo> {
       video.src = url
     })
     if (meta && (meta.width > 0 || meta.duration > 0)) {
+      const fps = await measureVideoFps(url)
       return {
+        fps,
         kind: 'video',
         width: meta.width,
         height: meta.height,
@@ -485,6 +499,48 @@ async function probeVideoFile(file: File): Promise<MediaProbeInfo> {
     URL.revokeObjectURL(url)
   }
   return { kind: 'video', width: 0, height: 0, duration: 0, decodable: false, animatedOrVector: false, waveform: null }
+}
+
+/**
+ * Measure source fps from consecutive requestVideoFrameCallback mediaTime deltas.
+ * ponytail: samples the first ~12 frames; variable-rate video reports its early rate.
+ */
+async function measureVideoFps(url: string): Promise<number> {
+  const video = document.createElement('video') as HTMLVideoElement & {
+    requestVideoFrameCallback?: (cb: (now: number, meta: { mediaTime: number }) => void) => number
+  }
+  if (typeof video.requestVideoFrameCallback !== 'function') return 0
+  video.muted = true
+  video.playsInline = true
+  video.src = url
+  return new Promise<number>(resolve => {
+    const times: number[] = []
+    const done = (fps: number) => {
+      clearTimeout(timer)
+      video.pause()
+      video.removeAttribute('src')
+      video.load()
+      resolve(fps)
+    }
+    const timer = setTimeout(() => done(fpsFromMediaTimes(times)), 1500)
+    const onFrame = (_now: number, meta: { mediaTime: number }) => {
+      times.push(meta.mediaTime)
+      if (times.length >= 12) return done(fpsFromMediaTimes(times))
+      video.requestVideoFrameCallback!(onFrame)
+    }
+    video.requestVideoFrameCallback(onFrame)
+    video.play().catch(() => done(0))
+  })
+}
+
+/** Smallest positive frame interval wins (dropped frames only lengthen intervals). */
+export function fpsFromMediaTimes(times: number[]): number {
+  let minDelta = Infinity
+  for (let i = 1; i < times.length; i++) {
+    const d = times[i] - times[i - 1]
+    if (d > 0.001 && d < minDelta) minDelta = d
+  }
+  return Number.isFinite(minDelta) ? Math.round(1 / minDelta) : 0
 }
 
 async function decodeAudioBufferFromFile(file: File): Promise<AudioBuffer | null> {
@@ -897,7 +953,7 @@ async function encodeVideoWithWebCodecs(
   if (dims.width < 2 || dims.height < 2) return null
   // Use real-time capture when the audio exceeds the offline decoding budget.
   if (settings.speed !== 1 && !settings.mute && file.size > MAX_WAVEFORM_DECODE_BYTES) return null
-  const fps = Math.max(1, Math.min(30, Math.round(settings.fps)))
+  const fps = Math.max(1, Math.min(VIDEO_FPS_CAP, Math.round(settings.fps)))
   const effectiveQuality = settings.preset === 'original' ? 90 : settings.quality
   const bitrate = videoBitrateForSettings(dims.width, dims.height, fps, effectiveQuality)
   const codec = await selectWebCodecsVideoCodec(dims.width, dims.height, bitrate, fps)
@@ -1030,7 +1086,7 @@ async function encodeVideoWithMediaRecorder(
   if (typeof MediaRecorder !== 'function' || typeof document === 'undefined') return null
   const dims = scaledDimensions(probe.width, probe.height, clampPercent(settings.scalePercent, VIDEO_SCALE_MIN, 100), true)
   if (dims.width < 2 || dims.height < 2) return null
-  const fps = Math.max(1, Math.min(30, Math.round(settings.fps)))
+  const fps = Math.max(1, Math.min(VIDEO_FPS_CAP, Math.round(settings.fps)))
   const effectiveQuality = settings.preset === 'original' ? 90 : settings.quality
   const bitrate = videoBitrateForSettings(dims.width, dims.height, fps, effectiveQuality)
   const mimeCandidates = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
