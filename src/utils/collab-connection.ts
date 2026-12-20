@@ -3,8 +3,11 @@ import type { WorkspaceScope } from '../../shared/workspace-scope.ts'
 import * as Y from 'yjs'
 import * as encoding from 'lib0/encoding'
 import * as decoding from 'lib0/decoding'
-import { messageYjsSyncStep1, readSyncMessage, writeSyncStep1, writeUpdate } from 'y-protocols/sync'
+import { messageYjsSyncStep1, messageYjsSyncStep2, messageYjsUpdate, readSyncMessage, writeSyncStep1, writeUpdate } from 'y-protocols/sync'
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
+import { isMemoProject } from '../../shared/shared-memo.ts'
+import { loadYrs, type Yrs } from '../runtime/yrs.ts'
+import { YrsReplica } from './yrs-replica.ts'
 import { guestName, identityColor } from './collabColor'
 
 const MESSAGE_SYNC = 0
@@ -19,6 +22,7 @@ const SYNC_TIMEOUT_MS = 10_000
 export type Collab = CollaborationSession
 
 export interface CollabConnectionOptions {
+  source?: boolean
   project: string
   path: string
   authEmail: string | null
@@ -28,9 +32,10 @@ export interface CollabConnectionOptions {
 
 /** Own one document session independently of the currently selected React tab. */
 export function connectCollab(
-  { project, path, authEmail, scope, openSocket }: CollabConnectionOptions,
+  options: CollabConnectionOptions,
   onChange: (collab: Collab) => void,
 ): () => void {
+  const { project, path, authEmail, scope } = options
   const provider = getAppRuntime().collaboration
   if (provider) {
     let closed = false
@@ -40,6 +45,29 @@ export function connectCollab(
     return () => { closed = true; connection.close() }
   }
 
+  const engine = isMemoProject(project) ? undefined : loadYrs()
+  if (!engine) return openConnection(options, onChange)
+  let closed = false
+  let stop: (() => void) | undefined
+  let retry: ReturnType<typeof setTimeout> | undefined
+  function start(loading: Promise<Yrs>) {
+    void loading.then(api => {
+      if (!closed) stop = openConnection(options, onChange, api)
+    }, error => {
+      if (closed) return
+      console.error('Could not load Yrs', error)
+      retry = setTimeout(() => start(loadYrs()!), RETRY_MAX_MS)
+    })
+  }
+  start(engine)
+  return () => { closed = true; clearTimeout(retry); stop?.() }
+}
+
+function openConnection(
+  { project, path, authEmail, openSocket, source = false }: CollabConnectionOptions,
+  onChange: (collab: Collab) => void,
+  api?: Yrs,
+) {
   let cancelled = false
   let ws: WebSocket | null = null
   let retryTimer: ReturnType<typeof setTimeout> | null = null
@@ -91,14 +119,21 @@ export function connectCollab(
     sendSeedDone()
   }
 
-  const emit = () => onChange({ ydoc, awareness, synced, connected, markSeeded })
+  const emit = () => onChange({ ydoc, awareness, synced, connected, markSeeded, source: replica?.source, needsSeed: socketNeedsSeed })
 
-  const onDocumentUpdate = (update: Uint8Array, origin: unknown) => {
-    if (origin === remoteOrigin || !socketReady) return
+  function broadcast(update: Uint8Array) {
+    if (!socketReady) return
     const encoder = encoding.createEncoder()
     encoding.writeVarUint(encoder, MESSAGE_SYNC)
     writeUpdate(encoder, update)
     send(encoding.toUint8Array(encoder))
+  }
+
+  let replica = api && new YrsReplica(api, source, broadcast)
+  const onDocumentUpdate = (update: Uint8Array, origin: unknown) => {
+    if (origin === remoteOrigin || source) return
+    if (replica) replica.local(update)
+    else broadcast(update)
   }
 
   const onAwarenessUpdate = ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => {
@@ -122,6 +157,7 @@ export function connectCollab(
    * before processing the new room's sync frames.
    */
   function resetDocument(nextLineage: string) {
+    const oldReplica = replica
     const oldDoc = ydoc
     const oldAwareness = awareness
     oldAwareness.setLocalState(null)
@@ -137,10 +173,12 @@ export function connectCollab(
       retiredCleanups.delete(destroyRetired)
       oldAwareness.destroy()
       oldDoc.destroy()
+      oldReplica?.destroy()
     }
     const timer = setTimeout(destroyRetired, 0)
     retiredCleanups.add(destroyRetired)
 
+    replica = api && new YrsReplica(api, source, broadcast)
     ydoc = new Y.Doc()
     awareness = new Awareness(ydoc)
     attachDoc(ydoc, awareness)
@@ -190,7 +228,7 @@ export function connectCollab(
     const query = knownLineage !== null
       ? `room=${encodeURIComponent(roomKey)}&lineage=${encodeURIComponent(knownLineage)}`
       : `room=${encodeURIComponent(roomKey)}`
-    const socket = openSocket(`${protocol}//${location.host}/api/collab?${query}`)
+    const socket = openSocket(`${protocol}//${location.host}/api/collab?${query}${source ? '&format=source-v1' : ''}`)
     ws = socket
     socket.binaryType = 'arraybuffer'
     // Bound both the WebSocket handshake and the first document response.
@@ -200,8 +238,13 @@ export function connectCollab(
       if (cancelled || ws !== socket) return
       const syncEncoder = encoding.createEncoder()
       encoding.writeVarUint(syncEncoder, MESSAGE_SYNC)
-      writeSyncStep1(syncEncoder, ydoc)
-      send(encoding.toUint8Array(syncEncoder))
+      // Source rooms receive the server's proactive step2. Do not request
+      // a duplicate full-file frame or send state before format confirmation.
+      if (replica) {
+        encoding.writeVarUint(syncEncoder, messageYjsSyncStep1)
+        encoding.writeVarUint8Array(syncEncoder, replica.vector())
+      } else writeSyncStep1(syncEncoder, ydoc)
+      if (!source) send(encoding.toUint8Array(syncEncoder))
 
       // 재연결 시 서버 쪽 방이 (마지막 클라이언트가 나가서) 새로 생겼을 수 있으니 내 상태를 다시 알린다
       announceLocalAwareness()
@@ -217,6 +260,10 @@ export function connectCollab(
           if (metaType === META_ROOM_EPOCH) {
             const serverLineage = decoding.readVarString(decoder)
             const needsSeed = decoding.hasContent(decoder) && decoding.readVarUint(decoder) !== 0
+            if (source && (!decoding.hasContent(decoder) || decoding.readVarUint(decoder) !== 1)) {
+              reconnect(socket)
+              return
+            }
             if (serverLineage) {
               serverSupportsMeta = true
               if (knownLineage !== null && knownLineage !== serverLineage) {
@@ -231,15 +278,27 @@ export function connectCollab(
           break
         }
         case MESSAGE_SYNC: {
+          if (source && !socketReady) return
           socketReady = true
           const encoder = encoding.createEncoder()
           encoding.writeVarUint(encoder, MESSAGE_SYNC)
-          const syncMessageType = readSyncMessage(decoder, encoder, ydoc, remoteOrigin)
+          let syncMessageType: number
+          if (replica) {
+            syncMessageType = decoding.readVarUint(decoder)
+            const bytes = decoding.readVarUint8Array(decoder)
+            if (syncMessageType === messageYjsSyncStep1) {
+              encoding.writeVarUint(encoder, messageYjsSyncStep2)
+              encoding.writeVarUint8Array(encoder, replica.diff(bytes))
+            } else if (syncMessageType === messageYjsSyncStep2 || syncMessageType === messageYjsUpdate) {
+              replica.receive(bytes)
+              if (!source) Y.applyUpdate(ydoc, bytes, remoteOrigin)
+            } else return
+          } else syncMessageType = readSyncMessage(decoder, encoder, ydoc, remoteOrigin)
           if (encoding.length(encoder) > 1) send(encoding.toUint8Array(encoder))
           // syncStep1은 상대의 상태 벡터 "요청"일 뿐 문서 내용을 담지 않는다 — 서버가 접속 즉시
           // 보내는 이 메시지를 sync 완료로 착각하면, 아직 비어 있는 로컬 ydoc을 "빈 문서"로 오판해
           // 실제 원격 내용(뒤이어 오는 syncStep2)과 로컬 콘텐츠를 이중으로 시딩해버린다.
-          if (syncMessageType !== messageYjsSyncStep1) {
+          if (syncMessageType !== messageYjsSyncStep1 && !connected) {
             clearSyncTimer()
             retryDelay = RETRY_MIN_MS
             synced = true
@@ -291,5 +350,6 @@ export function connectCollab(
     for (const destroyRetired of Array.from(retiredCleanups)) destroyRetired()
     awareness.destroy()
     ydoc.destroy()
+    replica?.destroy()
   }
 }

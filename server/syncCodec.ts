@@ -54,12 +54,13 @@ export function encodeAwarenessFrame(payload: Uint8Array): Uint8Array {
 }
 
 /** 현재 방의 CRDT 계보와 시딩 권한(needsSeed)을 알린다. 오래된 방의 Y.Doc이 새 방에 합쳐져 본문이 복제되는 걸 막는다. */
-export function encodeRoomMeta(lineage: string, needsSeed: boolean): Uint8Array {
+export function encodeRoomMeta(lineage: string, needsSeed: boolean, source = false): Uint8Array {
   const encoder = encoding.createEncoder()
   encoding.writeVarUint(encoder, MESSAGE_META)
   encoding.writeVarUint(encoder, META_ROOM_EPOCH)
   encoding.writeVarString(encoder, lineage)
   encoding.writeVarUint(encoder, needsSeed ? 1 : 0)
+  if (source) encoding.writeVarUint(encoder, 1)
   return encoding.toUint8Array(encoder)
 }
 

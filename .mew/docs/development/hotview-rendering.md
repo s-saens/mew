@@ -1,6 +1,6 @@
 ---
 title: "Hotview Input and Block Rendering Contract"
-description: "Covers Hotview page sizing and navigation, initial parse reuse, table widths and Hotview's per-block Markdown serialization and line number caches, Pretext height prediction and offscreen DOM placeholders, preservation guarantees for ordinary and IME composition input at file link boundaries, selection, collaboration, navigation, and font changes, and verification methods."
+description: "Covers Hotview page sizing, Yrs source collaboration and navigation, initial parse reuse, table widths and Hotview's per-block Markdown serialization and line number caches, Pretext height prediction and offscreen DOM placeholders, preservation guarantees for ordinary and IME composition input at file link boundaries, selection, collaboration, navigation, and font changes, and verification methods."
 created: 2026-10-19
 updated: 2026-12-20
 ---
@@ -9,7 +9,7 @@ updated: 2026-12-20
 
 Hotview indexes Markdown documents of at least 1,000,000 UTF-16 code units into pages. The toolbar arrows and slider switch pages. Each page except the last also has a Next page button after the editable content. Once a line starts at least 20,000 UTF-16 code units from the page start, the index looks for an unindented block after a blank line, an ATX heading or a bullet item. It skips standalone triple dashes and tracks fenced code, comments and initial metadata. Long tables can exceed the target. It is a line scanner, not a full Markdown parser. Complex nested constructs and cross-page references may render differently.
 
-Each page mounts a Tiptap editor. Edits splice the resulting Markdown into the full source and shift subsequent offsets. Separators remain outside the edited page. If the serialized prefix through the edited line matches the source, the editor preserves the untouched suffix verbatim. Otherwise the page can be normalized. Search, selection and undo are page-local. Changing pages resets undo. Paged documents do not join live collaboration rooms. Use [Plain](../features/document-code-media-editing/code-text-editing-and-document-search.md) for whole-document source operations. [ADR 0278](../decisions/0278-paged-hotview.md) records the tradeoffs.
+Each page mounts a Tiptap editor. Edits splice the resulting Markdown into the full source and shift subsequent offsets. Separators remain outside the edited page. If the serialized prefix through the edited line matches the source, the editor preserves the untouched suffix verbatim. Otherwise the page can be normalized. Search, selection and undo are page-local. Changing pages resets undo. Authorized paged editors join [Yrs source rooms](collaboration.md#paged-source-rooms). Local changes trim the matching prefix and suffix without splitting a surrogate pair. Each edit uses an absolute UTF-16 offset. Incoming edits update the affected page and shift later offsets. Edits spanning separators rebuild the page index. Each pane tracks its own synchronized source so a shared tab echo cannot apply an edit twice. Use [Plain](../features/document-code-media-editing/code-text-editing-and-document-search.md) for whole-document source operations. [ADR 0278](../decisions/0278-paged-hotview.md) records the tradeoffs.
 
 Hotview reuses the initial parse when the first synchronization effect sees the same source and editor. It skips the column width parser for cells without explicit widths in tables without a colgroup. HTML widths still use Tiptap's parser.
 
@@ -47,7 +47,7 @@ Scroll and resize handling is batched per frame. Actual heights are measured, an
 - The position undergoing IME composition is tracked through transaction mapping and retained until composition ends. Full composition behavior with an actual OS Korean keyboard requires hands-on verification.
 - Displayed blocks use the existing code, table, image, and media node views. Existing views are cleaned up when hidden and recreated when displayed again. Playback positions of paused video and audio and internal state of unfocused iframes are not preserved.
 - Source line navigation from the table of contents, search, or a return from Plain to Hotview does not depend on searching the entire DOM. It finds the model position, creates the target block with `materializeVirtualPosition`, and then queries its coordinates.
-- Undo, redo, and Yjs collaboration operate on the entire document. Transactions that change the display range are excluded from save and undo history.
+- In unpaged Hotview, undo, redo and Yjs editor bindings operate on the entire document. Transactions that change the display range are excluded from save and undo history.
 - Closing the editor cleans up RAF, scroll/resize, font, theme, composition, focus, and playback observers.
 
 Items and rows inside a huge list or table that forms a single top-level block are not virtualized separately. The browser's built-in Find in Page can see only mounted text, so use Mew's document search to search the entire document. Offscreen text also does not remain in the accessibility tree.

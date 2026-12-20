@@ -6,6 +6,7 @@ import * as Y from 'yjs'
 import * as encoding from 'lib0/encoding'
 import * as decoding from 'lib0/decoding'
 import { readSyncMessage } from 'y-protocols/sync'
+import { yrsBrowserPlugin } from './yrs-browser-plugin.ts'
 import { connectTestBrowser } from './test-browser.ts'
 
 test('Markdown stays visible while collaboration catches up with file loading', { timeout: 60_000 }, async t => {
@@ -15,6 +16,9 @@ test('Markdown stays visible while collaboration catches up with file loading', 
     'shared.md': 'Existing shared body remains visible\n',
   }
   const source = `
+import * as yrs from 'ywasm';
+import {registerYrs} from ${JSON.stringify(new URL('../src/runtime/yrs.ts', import.meta.url).pathname)};
+registerYrs(async () => yrs);
 import React from ${JSON.stringify(import.meta.resolve('react'))};
 import {createRoot} from ${JSON.stringify(import.meta.resolve('react-dom/client'))};
 import {I18nProvider} from ${JSON.stringify(new URL('../src/i18n.tsx', import.meta.url).pathname)};
@@ -38,7 +42,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
     onLog(level, log, handler) { if (log.code !== 'MODULE_LEVEL_DIRECTIVE') handler(level, log) },
     input: 'virtual:editor-collab-handoff.tsx', write: false, platform: 'browser', output: { format: 'esm', codeSplitting: false },
     transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } },
-    plugins: [{ name: 'editor-collab-handoff-fixture', resolveId(id) {
+    plugins: [yrsBrowserPlugin(), { name: 'editor-collab-handoff-fixture', resolveId(id) {
       if (id === 'virtual:editor-collab-handoff.tsx') return id
       if (id.endsWith('.css')) return 'virtual:style'
     }, async load(id) {

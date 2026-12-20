@@ -2,10 +2,12 @@
 title: "Page large Hotview documents and use Yrs for file rooms"
 description: "Replaces automatic Plain routing with paged Tiptap editing and replaces the JS file room fallback with Yrs WebAssembly."
 created: 2026-12-19
-status: accepted
+status: partially superseded
 ---
 
 # Page large Hotview documents and use Yrs for file rooms
+
+[ADR 0281](0281-browser-yrs.md) supersedes the exclusion of paged documents from live collaboration.
 
 ## Context
 

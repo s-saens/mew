@@ -1,3 +1,5 @@
+import type { SourceEdit } from './yrs-replica.ts'
+
 export type Page = { from: number; to: number; line: number; heading: number }
 
 // Split only between blocks. Keep separators outside the editable slice so
@@ -36,6 +38,19 @@ export function indexHotview(source: string, target = 20_000): Page[] {
   }
   pages.push({ ...page, to: end || source.length })
   return pages
+}
+
+export function applySourceEdit(buffer: { source: string; pages: Page[] }, edit: SourceEdit) {
+  const { source, pages } = buffer
+  const { from, to, insert } = edit
+  const index = pages.findIndex(p => p.from <= from && to <= p.to)
+  if (index < 0) {
+    // A cross-page change may have removed a separator or introduced a fence.
+    const next = source.slice(0, from) + insert + source.slice(to)
+    return { source: next, pages: indexHotview(next) }
+  }
+  const page = pages[index]
+  return replacePage(source, pages, index, source.slice(page.from, from) + insert + source.slice(to, page.to))
 }
 
 export function replacePage(source: string, pages: Page[], index: number, value: string) {

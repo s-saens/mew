@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import http from 'node:http'
 import { build } from 'rolldown'
 import { connectTestBrowser } from './test-browser.ts'
+import { yrsBrowserPlugin } from './yrs-browser-plugin.ts'
 import { attachCollabWebSocket } from './collab.ts'
 
 test('collab recovers stalled handshakes and sync without losing local edits', { timeout: 30_000 }, async () => {
@@ -123,6 +124,9 @@ root.render(<Fixture/>);`
 
 test('concurrent opens and stale reconnects after room eviction never duplicate document content', { timeout: 30_000 }, async () => {
   const source = `
+import * as yrs from 'ywasm';
+import {registerYrs} from ${JSON.stringify(new URL('../src/runtime/yrs.ts', import.meta.url).pathname)};
+registerYrs(async () => yrs);
 import {connectCollab} from ${JSON.stringify(new URL('../src/utils/collab-connection.ts', import.meta.url).pathname)};
 const sessions = {};
 window.sessions = sessions;
@@ -175,7 +179,7 @@ window.closeAllSessions = () => {
 };`
   const bundle = await build({
     input: 'virtual:collab-dedup.ts', write: false, platform: 'browser', output: { format: 'esm' },
-    plugins: [{ name: 'collab-dedup-fixture', resolveId(id) { if (id === 'virtual:collab-dedup.ts') return id }, load(id) { if (id === 'virtual:collab-dedup.ts') return source } }],
+    plugins: [yrsBrowserPlugin(), { name: 'collab-dedup-fixture', resolveId(id) { if (id === 'virtual:collab-dedup.ts') return id }, load(id) { if (id === 'virtual:collab-dedup.ts') return source } }],
   })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const server = http.createServer((req, res) => {

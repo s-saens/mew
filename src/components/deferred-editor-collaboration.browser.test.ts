@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { build } from 'rolldown'
 import { chromium, type Page } from 'playwright-core'
@@ -22,7 +23,11 @@ const tab={id:'active',path,openTrace:trace,viewMode:q.get('mode')??'hotview',co
 return <div style={{height:700,display:'flex',flexDirection:'column'}}><nav><button onClick={()=>setVisible(true)}>Open</button><button onClick={()=>setVisible(false)}>Close</button><button onClick={()=>setVerified(true)}>Verify</button><button onClick={()=>{setVerified(true);setDenied(true)}}>Deny</button><button onClick={()=>setVersion(value=>value+1)}>Permission change</button><button onClick={()=>setPath('other.md')}>Other file</button><button onClick={()=>setProject('other')}>Other project</button><button onClick={()=>setWorkspace('/other')}>Other workspace</button><button onClick={()=>setEmail('other@test')}>Other account</button><button onClick={()=>window.sessions.at(-1)?.sync()}>Synchronize</button></nav>
 <DeferredEditorPane {...callbacks} accessVersion={String(version)} visible={visible} onChangeContent={(path,content)=>window.writes.push({path,content})} pane={{id:'main',activePath:path,activeTabId:'active',tabs:[tab]}} authEmail={email} role={q.has('guest')?'guest':'owner'} isGuest={q.has('guest')} canCollaborate={!q.has('disabled')} workspace={{path:workspace}} project={project} tree={[]} presence={{}} focused showSidebarButton={false} tocOpen={false} dropZone={null}/></div>}
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
-  const bundle = await build({ input: 'virtual:early-collaboration.tsx', write: false, platform: 'browser', output: { format: 'esm' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('production') } }, onwarn(warning, warn) { if (warning.code !== 'MODULE_LEVEL_DIRECTIVE') warn(warning) }, plugins: [{ name: 'early-collaboration', resolveId(id) { if (id === 'virtual:early-collaboration.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' }, load(id) { if (id === 'virtual:early-collaboration.tsx') return source; if (id === 'virtual:style') return '' } }] })
+  const bundle = await build({ input: 'virtual:early-collaboration.tsx', write: false, platform: 'browser', output: { format: 'esm' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('production') } }, onwarn(warning, warn) { if (warning.code !== 'MODULE_LEVEL_DIRECTIVE') warn(warning) }, plugins: [{ name: 'early-collaboration', resolveId(id) { if (id === 'virtual:early-collaboration.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' }, async load(id) {
+    if (id === 'virtual:early-collaboration.tsx') return source
+    if (id === 'virtual:style') return ''
+    if (id.endsWith('.svg?raw')) return 'export default ' + JSON.stringify(await readFile(id.slice(0, -4), 'utf8'))
+  } }] })
   const chunks = bundle.output.filter(item => item.type === 'chunk')
   return { scripts: new Map(chunks.map(item => ['/' + item.fileName, item.code])), entry: '/' + chunks.find(item => item.isEntry)!.fileName, pane: '/' + chunks.find(item => pane in item.modules)!.fileName }
 }

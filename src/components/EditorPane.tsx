@@ -22,6 +22,7 @@ import { DocumentBacklinks, ParentDocumentButton } from '@mew/editor/document-ba
 import { deferredComponent } from './deferred-component'
 import type { DatabaseLink } from '../utils/database-links'
 import type { CodePaneHandle } from './CodePane'
+import { hasYrs } from '../runtime/yrs'
 import { largeMarkdown } from '../utils/large-markdown'
 import { HotviewPages } from './hotview-pages'
 import { useHotviewPages } from '../hooks/use-hotview-pages'
@@ -251,9 +252,14 @@ export function EditorPane({
   const onSetViewMode = (path: string, mode: Tab['viewMode']) => setViewMode(toTabPath(path), mode)
   const onChangeContent = (path: string, content: string) => changeContent(toTabPath(path), content, pane.id)
   const paged = activeTab?.viewMode === 'hotview' && largeMarkdown(activeTab.path, activeTab.content)
+  // Only join after validating the complete file. A page must never seed
+  // the rich editor's XML room or use an unverified preview as its source.
+  const sourcePath = paged && canCollaborate && !isGuest && hasYrs() && !loading && !diffTarget
+    ? primaryCollabPath(activeTab, role, project, false, true) : null
+  const sourceSession = useCollab(project, sourcePath, authEmail, true)
   const pages = useHotviewPages(pane.activePath ?? '', paged ? activeContent : undefined, text => {
     if (activePath) onChangeContent(activePath, text)
-  })
+  }, sourceSession?.synced ? sourceSession : null)
   const pendingHeading = useRef<number | null>(null)
   const pagesRef = useRef(pages)
   useLayoutEffect(() => { pagesRef.current = pages })
@@ -364,7 +370,7 @@ export function EditorPane({
     : preparedCollaboration.project === project && preparedCollaboration.path === preparedCollabPath && preparedCollaboration.authEmail === authEmail
       ? preparedCollaboration.session : null
   const collab = collabPath && collabSession?.synced ? collabSession : null
-  const collaborationPending = !!collabPath && !collab
+  const collaborationPending = sourcePath ? !sourceSession?.synced : !!collabPath && !collab
   const permanentlyReadOnly = isGuest || !activeTab || isArchivedPath(activeTab.path, project) || (!loading && !revalidating && !activeTab.editable)
   const editPending = !permanentlyReadOnly && (loading || revalidating || collaborationPending)
   const hotviewReadOnly = permanentlyReadOnly || editPending
@@ -1184,7 +1190,7 @@ export function EditorPane({
                       } : undefined}
                       onSelectionChars={setSelChars}
                       collab={collab}
-                      collaborationPending={!!collabPath && !collab?.synced}
+                      collaborationPending={collaborationPending}
                       commentThreads={threads}
                       onCommentClick={openThread}
                       onAnnotationOpen={openAnnotation}

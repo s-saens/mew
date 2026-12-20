@@ -1,7 +1,7 @@
 ---
 title: "Collaboration rooms and presence"
-description: "Defines checked agent text edits, database reads and cell updates, Antigravity approval, per-root rooms with native and WebAssembly Yrs backends, seeding, lineage and permission-checked recovery. Covers Markdown disk reconciliation, headless DOM restrictions, memo persistence, presence and subscriptions."
-updated: "2026-12-18"
+description: "Defines checked agent text edits, database reads and cell updates, Antigravity approval, browser Yrs replicas, paged Markdown source rooms and native or WebAssembly Yrs servers, seeding, lineage and permission-checked recovery. Covers Markdown disk reconciliation, headless DOM restrictions, memo persistence, presence and subscriptions."
+updated: "2026-12-20"
 상위파일:
   - "../_docs.md"
   - "MOC.md"
@@ -10,8 +10,10 @@ updated: "2026-12-18"
 
 ## Collaboration rooms (Yjs relay)
 
+The relay uses the Yjs wire protocol. Live file replicas use Rust Yrs.
+
 - `server/collab.ts` owns rooms, clients, awareness, and `/api/collab` WebSockets. Client room name = `프로젝트:상대경로`; server key = `루트 절대경로` + NUL + client room name. Rooms share edits within one root and separate identically named files across roots. Each connection retains its account root for path and permission checks; another account switching projects does not disconnect it ([per-account path contract](architecture.md#per-account-active-project)).
-- `server/syncCodec.ts` owns frame encoding/decoding. **Wire contract:** outer varUint channel (`0` sync · `1` awareness · `2` meta), sync varUint type (`0` step1 · `1` step2 · `2` update) followed by a varUint8Array body, and meta varUint type (`0` room-epoch: varString lineage + varUint needsSeed flag · `1` seed-done). `server/syncCodec.test.ts` checks byte-for-byte y-protocols compatibility for sync/awareness frames and round-trip/malformed validation for meta frames; mismatches silently break every open tab at deployment. Untrusted bytes return `null` without throwing.
+- `server/syncCodec.ts` owns frame encoding/decoding. **Wire contract:** outer varUint channel (`0` sync · `1` awareness · `2` meta), sync varUint type (`0` step1 · `1` step2 · `2` update) followed by a varUint8Array body, and meta varUint type (`0` room-epoch: varString lineage + varUint needsSeed flag and optional source format flag · `1` seed-done). `server/syncCodec.test.ts` checks byte-for-byte y-protocols compatibility for sync/awareness frames and round-trip/malformed validation for meta frames; mismatches silently break every open tab at deployment. Untrusted bytes return `null` without throwing.
 - Ephemeral file rooms guard against duplicate content seeding in two ways:
   - **Exclusive single-seeder admission:** When an empty file room opens, only the first real client receives initial sync (`room-epoch` with `needsSeed=1`, `step1`, `step2`). Concurrent peers wait until the room becomes populated, the seeder signals `META_SEED_DONE` (for empty files via `markSeeded()`), the seeder disconnects (promoting the next waiter), or a 2-second safety timeout expires. Waiting clients ignore incoming/outgoing sync frames until admitted with the seeded state.
   - **CRDT room lineage:** Each ephemeral file room assigns a UUID lineage and sends `room-epoch` before `step1`/`step2`. Reconnecting clients pass `?lineage=<knownLineage>`. If the room is empty and the reconnecting client is elected seeder, the room adopts that lineage so other peers from the same session remain compatible. If the room was evicted and freshly seeded by another client under a new lineage, `connectCollab` resets to a fresh `Y.Doc` and `Awareness` before applying `step1`/`step2` instead of merging disjoint CRDT histories, while same-lineage reconnects keep the active `Y.Doc`, offline edits, and undo stack. Durable shared/private memo rooms persist CRDT identity on disk and do not emit ephemeral lineages.
@@ -25,7 +27,13 @@ updated: "2026-12-18"
 
 Active file body retrieval and collaboration preparation run in parallel. The server checks collaboration and file-edit permissions independently at socket connection. The client attaches the prepared document only after the file response confirms content and editing permission; until then, it neither seeds cached content nor autosaves. Failure, denial, or tab switching closes the prepared connection without retaining an inactive room. See the [file retrieval contract](file-loading.md) and [ADR 0014](../decisions/0014-parallel-file-collaboration.md).
 
-File rooms use Rust Yrs through the native module when installed and through ywasm otherwise. Set `MEW_COLLAB_RUST=0` for WebAssembly or `1` to require native Yrs. Browser bindings, awareness, memos and the Markdown bridge still use Yjs. Paged Hotview edits stay outside live rooms because a page cannot seed a whole document. See [ADR 0278](../decisions/0278-paged-hotview.md).
+File rooms use Rust Yrs through the native module when installed and through ywasm otherwise. Set `MEW_COLLAB_RUST=0` for WebAssembly or `1` to require native Yrs. The live browser loads the installed ywasm binary and bindings as one deferred module on the first file session. Yrs computes state vectors, incremental updates and reconnect diffs. Ordinary Tiptap and CodeMirror bindings still need a local Y.Doc. Remote packets update the replica and the binding under separate origins to suppress echoes. Awareness, memos, demo providers and the rich Markdown disk bridge retain their existing bindings.
+
+### Paged source rooms
+
+[Large Hotview documents](hotview-rendering.md) use `format=source-v1` on the same authorized file socket. After file verification, the elected seeder inserts the complete Markdown including frontmatter into the Yrs text named `content`. The server confirms this format with a trailing varUint 1 in room-epoch. Source clients wait for confirmation and the proactive snapshot. They do not request a duplicate snapshot. A room accepts one representation at a time. A conflicting client retries after the other representation closes. A timed-out source seeder loses write admission before the next uploader starts.
+
+Source rooms have no headless XML bridge or rich remote caret. The agent text editor uses the existing checked text path. The tab still submits a complete buffer through normal compare-and-save. Reopening a room with a different lineage replaces the replica. See [ADR 0281](../decisions/0281-browser-yrs.md).
 
 ```bash
 npm run build:native        # native/collab (cargo, napi-rs) → native/collab/mew-collab.node

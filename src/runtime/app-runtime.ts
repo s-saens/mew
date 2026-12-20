@@ -12,6 +12,8 @@ export interface AppTransport {
 }
 
 export interface CollaborationSession {
+  source?: import('../utils/yrs-replica.ts').YrsSource
+  needsSeed?: boolean
   ydoc: Doc
   awareness: Awareness
   synced: boolean

@@ -14,10 +14,10 @@ export type PreparedEditorCollaboration = {
 }
 
 /** Prepare the main editing view's socket; attaching still requires file validation. */
-export function primaryCollabPath(tab: Tab | null, role: Role, project: string, prepare = false): string | null {
+export function primaryCollabPath(tab: Tab | null, role: Role, project: string, prepare = false, source = false): string | null {
   if (role === 'guest' || !tab || tab.deferredLoad || tab.anchorPreview || isExternalTabPath(tab.path) || !canOpenEditorFile(tab.path) || isArchivedPath(tab.path, project) || mediaKind(tab.path)) return null
   if (!(prepare && tab.revalidating) && (tab.revalidating || !tab.editable)) return null
-  if (largeMarkdown(tab.path, tab.content ?? '')) return null
+  if (largeMarkdown(tab.path, tab.content ?? '') !== source) return null
   const eligible = tab.path.endsWith('.md') ? tab.viewMode === 'hotview' : tab.viewMode === 'plain'
   return eligible ? tab.path : null
 }

@@ -44,6 +44,7 @@ interface Client {
 }
 
 interface Room {
+  source: boolean
   file: string | null
   doc: RoomDoc
   awareness: Awareness
@@ -148,7 +149,7 @@ function closeRoomIfEmpty(roomKey: string, room: Room) {
   room.pendingSync.clear()
   // 에이전트 에디터가 방에 매여 있으므로, 상태를 버리기 전에 먼저 떼어낸다
   try {
-    if (!isMemoRoom(roomKey)) lifecycle?.onClose(roomKey, publicRoom(room))
+    if (!room.source && !isMemoRoom(roomKey)) lifecycle?.onClose(roomKey, publicRoom(room))
   } catch (err) {
     console.error('[mew] collab onClose 실패:', err)
   }
@@ -161,7 +162,7 @@ function closeRoomIfEmpty(roomKey: string, room: Room) {
 
 function sendInitialSync(room: Room, client: Client) {
   if (!client.local && room.lineage !== null) {
-    client.send(encodeRoomMeta(room.lineage, !room.seeded && room.seeder === client))
+    client.send(encodeRoomMeta(room.lineage, !room.seeded && room.seeder === client, room.source))
   }
 
   // step1(내 상태 벡터)로 상대의 편집분을 요청하고,
@@ -213,6 +214,11 @@ function armSeedTimer(room: Room) {
   if (room.seedTimer || room.seeded || room.pendingSync.size === 0) return
   room.seedTimer = setTimeout(() => {
     room.seedTimer = null
+    if (room.source && room.seeder) {
+      // A timed-out uploader must not be able to append a second full seed.
+      room.pendingSync.add(room.seeder)
+      room.seeder.rejectUpdate?.()
+    }
     promoteNextSeeder(room, false)
   }, SEED_WAIT_MS)
 }
@@ -331,7 +337,7 @@ function roomFile(key: string): string | null {
   catch { return null }
 }
 
-function getRoom(roomKey: string): Room {
+function getRoom(roomKey: string, source: boolean): Room {
   const existing = rooms.get(roomKey)
   if (existing) return existing
 
@@ -342,6 +348,7 @@ function getRoom(roomKey: string): Room {
   const awareness = new Awareness(new Y.Doc())
   const durable = isMemoRoom(roomKey)
   const room: Room = {
+    source,
     file: roomFile(roomKey),
     doc,
     awareness,
@@ -372,7 +379,7 @@ function getRoom(roomKey: string): Room {
 
   // 방이 완전히 구성된 뒤에 브리지에 알린다
   try {
-    if (!durable) lifecycle?.onOpen(roomKey, publicRoom(room))
+    if (!source && !durable) lifecycle?.onOpen(roomKey, publicRoom(room))
   } catch (err) {
     console.error('[mew] collab onOpen 실패:', err)
   }
@@ -394,6 +401,7 @@ export function activeFileRoom(file: string) {
   const { key, room } = matches[0]
   return {
     key,
+    source: room.source,
     snapshot: () => room.doc.encodeStateAsUpdate(),
     publish(update: Uint8Array) {
       const accepted = room.doc.applyUpdate(update)
@@ -421,7 +429,17 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
     return
   }
   let room: Room
-  try { room = getRoom(roomKey) } catch (error) {
+  const source = url.searchParams.get('format') === 'source-v1'
+  if (source && (isMemoRoom(roomKey) || !wireRoom?.endsWith('.md'))) {
+    ws.close(1008, 'invalid source room')
+    return
+  }
+  const existing = rooms.get(roomKey)
+  if (existing && existing.source !== source) {
+    ws.close(1013, 'incompatible file representation')
+    return
+  }
+  try { room = getRoom(roomKey, source) } catch (error) {
     console.error('[mew] collab room load failed:', error)
     ws.close(1011, 'room unavailable')
     return

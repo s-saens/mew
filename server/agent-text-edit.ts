@@ -59,7 +59,7 @@ export function editAgentText(auth: RequestAuth, rel: string, expected: string, 
   if (Buffer.byteLength(next) > MAX_BYTES) throw new Error('Result exceeds 1 MiB')
   const room = activeFileRoom(file)
   let publish: (() => void) | undefined
-  if (room && file.endsWith('.md')) {
+  if (room && !room.source && file.endsWith('.md')) {
     publish = markdownRoomEdit(room.key, text, next)
   } else if (room) {
     const doc = new Y.Doc()

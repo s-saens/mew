@@ -12,6 +12,7 @@ import { startScrollbarGradientTracking } from './utils/scrollbar-gradient.ts'
 import { startScrollbarTouchDragging } from './utils/scrollbar-touch.ts'
 import { startWorkspacePinchZoom } from './utils/workspace-pinch-zoom.ts'
 import { StartupScreen } from './components/startup-screen.tsx'
+import { registerYrs } from './runtime/yrs.ts'
 import { getAppRuntime } from './runtime/app-runtime.ts'
 import { startAppInstallTracking } from './utils/app-install.ts'
 import { parsePublicSharePath } from './utils/public-share-route.ts'
@@ -20,6 +21,7 @@ import { appRoute } from '../shared/app-route.ts'
 import { AppErrorBoundary, WorkspaceErrorScreen } from './components/app-error-boundary.tsx'
 import { fetchAuthStatus, GUEST_AUTH } from './api/auth.ts'
 
+if (!getAppRuntime().collaboration) registerYrs(() => import('ywasm'))
 applyWorkspaceZoom(loadWorkspaceZoom())
 startAppInstallTracking()
 
