@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -33,7 +34,7 @@ function Fixture(){
  const handle=React.useRef();
  window.value=value;window.load=setValue;window.readOnly=setReadOnly;window.handle=handle;
  window.virtualState=()=>virtualBlockState(document.querySelector('.ProseMirror').editor.view);
- window.showDatabase=()=>{const ed=document.querySelector('.ProseMirror').editor;ed.commands.setTextSelection(1);let position;ed.state.doc.forEach((node,pos)=>{if(node.type.name==='database')position=pos});if(position!==undefined)scrollVirtualPositionIntoView(ed.view,position)};
+ window.showDatabase=()=>{const ed=document.querySelector('.ProseMirror').editor;ed.view.dom.blur();ed.commands.setTextSelection(1);let position;ed.state.doc.forEach((node,pos)=>{if(node.type.name==='database')position=pos});if(position!==undefined)scrollVirtualPositionIntoView(ed.view,position)};
  return <div style={{height:'100dvh'}}><Editor ref={handle} value={value} onChange={setValue} readOnly={readOnly} api={api} path="large.md" collab={collab}/></div>;
 }
 createRoot(document.getElementById('root')).render(<Fixture/>);`
@@ -44,7 +45,8 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
     plugins: [{
       name: 'windowed-editor-fixture',
       resolveId(id) { if (id === 'virtual:windowed-editor.tsx') return id },
-      async load(id) {
+      async load(id) { if (id.endsWith('.svg?raw')) return 'export default ' + JSON.stringify(readFileSync(id.slice(0, -4), 'utf8'))
+
         if (id === 'virtual:windowed-editor.tsx') return source
         if (id.endsWith('.css')) { styles.push(await fs.readFile(id, 'utf8')); return { code: '', moduleType: 'js' } }
       },

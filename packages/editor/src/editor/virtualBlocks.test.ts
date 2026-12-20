@@ -147,13 +147,15 @@ test('중첩 목록은 보이는 상태에서 기존 contentDOM과 checkbox node
   } finally { destroy(editor) }
 })
 
-test('detach 이후 실제 스크롤 조상으로 이동해도 새 화면 범위를 갱신한다', async () => {
+test('플러그인 뷰를 다시 연결하고 스크롤 조상이 바뀌어도 화면 범위를 갱신한다', async () => {
   const editor = createEditor()
   const scroller = document.createElement('div')
   scroller.style.overflowY = 'auto'
   document.body.append(scroller)
   scroller.append(editor.view.dom)
   try {
+    const { Plugin } = await import('@tiptap/pm/state')
+    editor.registerPlugin(new Plugin({}))
     editor.view.dom.getBoundingClientRect = () => ({ top: -7000, bottom: 3000, left: 0, right: 768, width: 768, height: 10000, x: 0, y: -7000, toJSON() {} })
     scroller.dispatchEvent(new win.Event('scroll'))
     await new Promise(resolve => win.requestAnimationFrame(() => win.requestAnimationFrame(resolve)))

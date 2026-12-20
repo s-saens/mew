@@ -500,6 +500,8 @@ class VirtualController {
   }
 
   attach(view: EditorView): void {
+    // ProseMirror can recreate plugin views while retaining the editor and controller.
+    this.destroyed = false
     this.view = view
     controllers.set(view, this)
     this.scroller = scrollParent(view.dom)
@@ -573,12 +575,11 @@ class VirtualController {
     this.raf = 0
     this.cleanup.splice(0).forEach(cleanup => cleanup())
     if (this.view) controllers.delete(this.view)
-    this.placeholders.clear()
+    // Node views outlive plugin reconfiguration and unregister their own DOM on destroy.
     this.forced.clear()
     this.composingPosition = undefined
     this.focusedPosition = undefined
     this.playing.clear()
-    this.rendered.clear()
   }
 }
 

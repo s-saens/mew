@@ -63,7 +63,7 @@ import { Footnotes, scanFootnotes } from './editor/footnoteSync'
 import { DeleteLine, isDeleteListLineShortcut } from './editor/deleteLine'
 import { LineFocus, lineFocusPositionAtLine, lineFocusSourceKey } from './editor/lineFocus'
 import { getIncrementalMarkdown, IncrementalMarkdown } from './editor/incrementalMarkdown'
-import { VirtualBlocks, materializeVirtualPosition } from './editor/virtualBlocks'
+import { VirtualBlocks, materializeVirtualPosition, virtualBlockState } from './editor/virtualBlocks'
 import { attachMarkdownPinchZoom } from './editor/pinchZoom'
 import { changedCaretPos } from './editor/undoCaret'
 import { SearchAndReplace } from './editor/searchExtension'
@@ -1905,7 +1905,8 @@ export const Editor = forwardRef<
         if (position === undefined) return
         materializeVirtualPosition(editor.view, position)
         const el = editor.view.nodeDOM(position) as HTMLElement | undefined
-        el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        // An animated jump can unmount the target before it reaches the viewport.
+        el?.scrollIntoView({ behavior: virtualBlockState(editor.view).active ? 'instant' : 'smooth', block: 'start' })
       },
       openSearch(seedQuery?: string) {
         openSearchBar(seedQuery)

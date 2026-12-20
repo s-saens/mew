@@ -332,6 +332,18 @@ const PreparedCodePane = forwardRef<CodePaneHandle, CodePaneProps & { language: 
     const contextSessions = contextSessionsRef.current
     const large = !collab && largeMarkdown(path, valueRef.current)
     sourceRef.current = large ? valueRef.current.replace(/\r\n?/g, '\n') : null
+    const ensureCaret = (view: EditorView) => view.requestMeasure({
+      key: container,
+      read: () => {
+        if (!view.hasFocus || view.scrollDOM.dataset.codePinching) return 0
+        const caret = view.coordsAtPos(view.state.selection.main.head)
+        if (!caret) return 0
+        const { top, bottom } = visibleEditorBounds(view.scrollDOM)
+        if (bottom <= top) return 0
+        return caret.bottom > bottom ? caret.bottom - bottom : caret.top < top ? caret.top - top : 0
+      },
+      write: delta => { if (delta) view.scrollDOM.scrollTop += delta },
+    })
     const state = EditorState.create({
       // collab 모드는 yCollab의 ySync가 마운트 즉시 Y.Text 내용을 반영하므로 빈 문서로 시작한다
       doc: collab ? '' : valueRef.current,
@@ -423,6 +435,7 @@ const PreparedCodePane = forwardRef<CodePaneHandle, CodePaneProps & { language: 
           },
         }),
         EditorView.updateListener.of((update) => {
+          if (update.selectionSet && update.view.hasFocus) ensureCaret(update.view)
           if (update.docChanged) for (const session of contextSessions) session.map(update.changes)
           if (!update.docChanged) return
           if (!collab && update.transactions.every((tr) => tr.annotation(externalSync))) return
@@ -435,18 +448,7 @@ const PreparedCodePane = forwardRef<CodePaneHandle, CodePaneProps & { language: 
     })
     const view = new EditorView({ state, parent: container })
     viewRef.current = view
-    const stopViewport = observeEditorViewport(container, () => view.requestMeasure({
-      key: container,
-      read: () => {
-        if (!view.hasFocus || view.scrollDOM.dataset.codePinching) return 0
-        const caret = view.coordsAtPos(view.state.selection.main.head)
-        if (!caret) return 0
-        const { top, bottom } = visibleEditorBounds(view.scrollDOM)
-        if (bottom <= top) return 0
-        return caret.bottom > bottom ? caret.bottom - bottom : caret.top < top ? caret.top - top : 0
-      },
-      write: delta => { if (delta) view.scrollDOM.scrollTop += delta },
-    }))
+    const stopViewport = observeEditorViewport(container, () => ensureCaret(view))
     const unsubscribeLocale = subscribeUiLocale(() => view.dispatch({ effects: refreshCodeSearchLanguage() }))
     // 방금 만든 뷰에 지금 스레드를 흘려 넣는다 — 필드 초기값은 빈 목록이다
     if (commentThreadsRef.current.length > 0) view.dispatch({ effects: setCommentThreads.of(commentThreadsRef.current) })

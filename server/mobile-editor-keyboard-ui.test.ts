@@ -37,6 +37,7 @@ function Fixture(){const [state,setState]=React.useState(defaults);const handle=
     transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } },
     plugins: [{ name: 'fixture', resolveId(id) { if (id === 'virtual:mobile-editor-keyboard.tsx') return id }, async load(id) {
       if (id === 'virtual:mobile-editor-keyboard.tsx') return source
+      if (id.endsWith('.svg?raw')) return 'export default ' + JSON.stringify(await fs.readFile(id.slice(0, -4), 'utf8'))
       if (id.endsWith('.tsx')) candidates.push(await fs.readFile(id, 'utf8'))
       if (id.endsWith('.css')) { styles.push(await fs.readFile(id, 'utf8')); return { code: '', moduleType: 'js' } }
     } }],
@@ -51,6 +52,7 @@ function Fixture(){const [state,setState]=React.useState(defaults);const handle=
   for (const [width, theme, nativeApi] of [[390, 'dark', true], [320, 'light', false], [1280, 'dark', true]] as const) {
     const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: width < 768 })
     page.setDefaultTimeout(5000)
+    const confirmMedia = () => page.getByRole('button', { name: /^첨부( \(\d+\))?$/ }).click()
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
     await page.addInitScript(`localStorage.setItem('mew:locale','ko');localStorage.setItem('mew:ui-locale','ko');
@@ -128,6 +130,7 @@ function Fixture(){const [state,setState]=React.useState(defaults);const handle=
         { name: 'second.txt', mimeType: 'text/plain', buffer: Buffer.from('second') },
         { name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from('third') },
       ])
+      await confirmMedia()
       await page.waitForFunction('document.querySelector("[data-fixture]").dataset.value.includes("photo.png")')
       assert.equal((await page.locator('[data-fixture]').getAttribute('data-value'))!.trimEnd(),
         'Alpha selected text omega.[notes.txt](../assets/notes.txt) [second.txt](../assets/second.txt)\n\n![photo](../assets/photo.png)')
@@ -149,6 +152,7 @@ function Fixture(){const [state,setState]=React.useState(defaults);const handle=
         const [picker] = await Promise.all([page.waitForEvent('filechooser'), pick()])
         assert.ok(picker.isMultiple(), 'editor file picker allows multiple selection')
         await picker.setFiles({ name: media.name, mimeType: media.mimeType, buffer: Buffer.from('attachment') })
+        await confirmMedia()
         const assetUrl = `../assets/${media.name}`
         const embed = content.locator(`${media.tag}[src="/api/raw?path=assets%2F${media.name}&project=.workspace"]`)
         await embed.waitFor()
@@ -179,6 +183,7 @@ function Fixture(){const [state,setState]=React.useState(defaults);const handle=
         { name: 'second.txt', mimeType: 'text/plain', buffer: Buffer.from('two') },
         { name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from('three') },
       ])
+      await confirmMedia()
       await page.waitForFunction('document.querySelector("[data-fixture]").dataset.value.includes("photo.png")')
       const multiMarkdown = (await page.locator('[data-fixture]').getAttribute('data-value'))!.trimEnd()
       assert.equal(multiMarkdown, 'Alpha selected text omega. [notes.txt](../assets/notes.txt) [second.txt](../assets/second.txt)\n\n![photo](../assets/photo.png)')
@@ -192,6 +197,7 @@ function Fixture(){const [state,setState]=React.useState(defaults);const handle=
         data.items.add(new File(['image2'], 'pasted-2.png', {type:'image/png'}));
         document.querySelector('.ProseMirror').dispatchEvent(new ClipboardEvent('paste', {clipboardData:data, bubbles:true, cancelable:true}));
       }`)
+      await confirmMedia()
       await content.locator('img[src="/api/raw?path=assets%2Fpasted.png&project=.workspace"]').waitFor()
       await content.locator('img[src="/api/raw?path=assets%2Fpasted-2.png&project=.workspace"]').waitFor()
       const pastedMd = (await page.locator('[data-fixture]').getAttribute('data-value'))!
@@ -215,6 +221,7 @@ function Fixture(){const [state,setState]=React.useState(defaults);const handle=
           cancelable: true,
         }));
       }`)
+      await confirmMedia()
       await content.locator('img[src="/api/raw?path=assets%2Fdropped-2.png&project=.workspace"]').waitFor()
       const droppedMd = (await page.locator('[data-fixture]').getAttribute('data-value'))!
       assert.match(droppedMd, /\[dropped-1\.txt\]\(\.\.\/assets\/dropped-1\.txt\)/)

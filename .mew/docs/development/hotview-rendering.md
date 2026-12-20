@@ -1,6 +1,6 @@
 ---
 title: "Hotview Input and Block Rendering Contract"
-description: "Covers Hotview page sizing, Yrs source collaboration and navigation, initial parse reuse, table widths and Hotview's per-block Markdown serialization and line number caches, Pretext height prediction and offscreen DOM placeholders, preservation guarantees for ordinary and IME composition input at file link boundaries, selection, collaboration, navigation, and font changes, and verification methods."
+description: "Covers Hotview page sizing, Yrs source collaboration and navigation, initial parse reuse, table widths and Hotview's per-block Markdown serialization and line number caches, Pretext height prediction, scroll tracking after plugin reattachment and offscreen DOM placeholders, preservation guarantees for ordinary and IME composition input at file link boundaries, selection, collaboration, navigation, and font changes, and verification methods."
 created: 2026-10-19
 updated: 2026-12-20
 ---
@@ -38,7 +38,7 @@ Offscreen blocks are height placeholders without `contentDOM`. The model is not 
 
 Uses `prepare`, `layout`, and the rich inline API from [Pretext 1.0.0](https://github.com/chenglou/pretext) to predict paragraph and heading heights. Preparation results are associated with nodes and font, letter spacing, and line wrapping settings, and are reused when width changes. Inline differences such as code and links are reflected, but initial heights for tables, media, and complex blocks are estimates. Actual heights and margins are measured after display to correct them.
 
-Scroll and resize handling is batched per frame. Actual heights are measured, and positions are corrected relative to the first visible block to reduce scroll jumps. Font loading, width changes, and theme changes update the height cache. Positions are not searched again from the document start for each node, and ProseMirror decorations for line numbers and file link cursors are also limited to the display range. Drag copies sharing the same node object also have separate DOM and retention ranges for each document position.
+Scroll and resize handling is batched per frame. ProseMirror can replace plugin views without replacing the editor. Each attachment reactivates frame scheduling on the retained controller. Each node view keeps its entry in the measurement or placeholder map until that node view is destroyed. Table of contents jumps in windowed documents scroll immediately so the destination stays mounted. [Viewport tracking](ui-editor-input.md) leaves the retained caret offscreen while the user reads. Actual heights are measured, and positions are corrected relative to the first visible block to reduce scroll jumps. Font loading, width changes, and theme changes update the height cache. Positions are not searched again from the document start for each node, and ProseMirror decorations for line numbers and file link cursors are also limited to the display range. Drag copies sharing the same node object also have separate DOM and retention ranges for each document position.
 
 ## Preserving Editing and Navigation
 

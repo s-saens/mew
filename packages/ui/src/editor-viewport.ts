@@ -33,6 +33,7 @@ export function observeEditorViewport(container: HTMLElement, onResize: () => vo
   }
   let measuredBar: HTMLElement | null = null, measuredStatus: HTMLElement | null = null
   let frame: number | null = null
+  let previous: { top: number; bottom: number; width: number; active: Element | null } | undefined
   const update = () => {
     frame = null
     if (!usesTouchKeyboard(win)) {
@@ -69,11 +70,17 @@ export function observeEditorViewport(container: HTMLElement, onResize: () => vo
     const height = Math.max(0, Math.min(bottom, availableBottom) - container.getBoundingClientRect().top)
     const maxHeight = `${height / cssZoom}px`
     if (container.style.maxHeight !== maxHeight) container.style.maxHeight = maxHeight
+    // Mounting virtual blocks while scrolling changes the subtree without moving
+    // the viewport. Re-centering the old caret here would undo the user's scroll.
+    const active = container.ownerDocument.activeElement
+    const bounds = visibleEditorBounds(container)
+    const width = container.clientWidth
+    if (previous && previous.top === bounds.top && previous.bottom === bounds.bottom
+      && previous.width === width && previous.active === active) return
+    previous = { ...bounds, width, active }
     onResize()
     // Property/search inputs also live in the editor, outside the rich-text selection.
-    const active = container.ownerDocument.activeElement
     if (active instanceof HTMLElement && container.contains(active) && active.matches('input, textarea') && active.getBoundingClientRect().height > 0) {
-      const bounds = visibleEditorBounds(container)
       const caret = active.getBoundingClientRect()
       if (bounds.bottom > bounds.top) {
         if (caret.bottom > bounds.bottom) container.scrollTop += caret.bottom - bounds.bottom
