@@ -42,6 +42,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       },
     }],
   })
+  for (const chunk of bundle.output) {
+    if (chunk.type !== 'chunk') continue
+    const legacy = chunk.moduleIds.filter(id => /node_modules\/(yjs|y-protocols|y-codemirror\.next|@tiptap\/y-tiptap)\//.test(id.replaceAll('\\', '/')))
+    assert.deepEqual(legacy, [], 'editor chunks must not include a second CRDT implementation')
+  }
   const scripts = new Map(bundle.output.flatMap(chunk => chunk.type === 'chunk' ? [['/' + chunk.fileName, chunk.code] as const] : []))
   const entry = bundle.output.find(chunk => chunk.type === 'chunk' && chunk.isEntry)!
   const server = http.createServer((req, res) => {

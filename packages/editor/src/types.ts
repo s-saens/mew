@@ -1,5 +1,4 @@
-import type { Doc } from 'yjs'
-import type { Awareness } from 'y-protocols/awareness'
+import type { YrsDocument, YrsPresence } from './yrs.ts'
 
 export interface EditorOpenLinkOptions {
   newTab?: boolean
@@ -32,8 +31,8 @@ export interface TreeNode {
 
 /** 호스트 앱의 useCollab이 넘기는 협업 세션 — 있으면 Y.XmlFragment가 본문의 진실 원천이 된다 */
 export interface EditorCollab {
-  ydoc: Doc
-  awareness: Awareness
+  ydoc: YrsDocument
+  awareness: YrsPresence
   /** 첫 sync 응답 전에는 방이 "비어 있는지" 신뢰할 수 없다 — 시딩은 이 값이 true가 된 뒤에만 */
   synced: boolean
   /** 초기 시딩 검사가 끝났음을 협업 계층에 알린다 — 빈 파일에서 동시 접속 대기를 즉시 해제한다 */

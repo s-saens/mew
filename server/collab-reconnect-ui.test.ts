@@ -11,8 +11,10 @@ test('collab recovers stalled handshakes and sync without losing local edits', {
 import React from ${JSON.stringify(import.meta.resolve('react'))};
 import {createRoot} from ${JSON.stringify(import.meta.resolve('react-dom/client'))};
 import {useCollab} from ${JSON.stringify(new URL('../src/hooks/useCollab.ts', import.meta.url).pathname)};
-import * as Y from ${JSON.stringify(import.meta.resolve('yjs'))};
-window.createUndo=()=>new Y.UndoManager(window.collab.ydoc.getText('draft'));
+import * as yrs from 'ywasm';
+import {registerYrs} from ${JSON.stringify(new URL('../src/runtime/yrs.ts', import.meta.url).pathname)};
+registerYrs(async () => yrs);
+window.createUndo=()=>window.collab.ydoc.history(window.collab.ydoc.getText('draft'));
 function Fixture(){
   const [path,setPath]=React.useState('file.md');
   window.changePath=setPath;
@@ -27,7 +29,7 @@ root.render(<Fixture/>);`
   const bundle = await build({
     input: 'virtual:collab.tsx', write: false, platform: 'browser', output: { format: 'esm' },
     transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } },
-    plugins: [{ name: 'collab-fixture', resolveId(id) { if (id === 'virtual:collab.tsx') return id }, load(id) { if (id === 'virtual:collab.tsx') return source } }],
+    plugins: [yrsBrowserPlugin(), { name: 'collab-fixture', resolveId(id) { if (id === 'virtual:collab.tsx') return id }, load(id) { if (id === 'virtual:collab.tsx') return source } }],
   })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const browser = await connectTestBrowser()
@@ -59,7 +61,8 @@ root.render(<Fixture/>);`
     await page.evaluate(`(() => {
       window.originalDoc=window.collab.ydoc;
       window.undo=window.createUndo();
-      window.collab.ydoc.getText('draft').insert(0,'unsent edit');
+      window.draft=window.collab.ydoc.getText('draft');
+      window.collab.ydoc.edit(null, txn=>window.draft.insert(0,'unsent edit',undefined,txn));
       window.lateMessage=window.sockets[0].onmessage;
     })()`)
     await page.clock.runFor(9999)
@@ -87,7 +90,7 @@ root.render(<Fixture/>);`
     await page.evaluate(`window.dispatchEvent(new Event('mew:remote-reconnected'))`)
     assert.equal(await page.evaluate('window.sockets.length'), 3, 'verified recovery cannot replace a socket that is already connecting')
     await page.evaluate(`window.sockets[2].disconnect();window.dispatchEvent(new Event('online'));
-      window.collab.ydoc.getText('draft').insert(11,' while disconnected')`)
+      window.collab.ydoc.edit(null, txn=>window.draft.insert(11,' while disconnected',undefined,txn))`)
     assert.equal(await page.evaluate('window.sockets.length'), 3, 'network availability does not bypass verified Mewlink readiness')
     for (const count of [4, 5, 6]) {
       await page.evaluate(`window.dispatchEvent(new Event('mew:remote-reconnected'));window.dispatchEvent(new Event('mew:remote-reconnected'))`)
@@ -101,10 +104,10 @@ root.render(<Fixture/>);`
     await page.getByText('connected', { exact: true }).waitFor()
     assert.equal(await page.evaluate('window.collab.ydoc === window.originalDoc'), true)
     assert.equal(await page.evaluate("window.collab.ydoc.getText('draft').toString()"), 'unsent edit while disconnected')
-    await page.evaluate(`window.dispatchEvent(new Event('mew:remote-reconnected'));window.undo.undo()`)
+    await page.evaluate(`window.dispatchEvent(new Event('mew:remote-reconnected'));window.collab.ydoc.replay(window.undo,'undo')`)
     assert.equal(await page.evaluate('window.sockets.length'), 6, 'verified recovery cannot replace an open synchronized socket')
     assert.equal(await page.evaluate("window.collab.ydoc.getText('draft').toString()"), 'unsent edit')
-    await page.evaluate('window.undo.redo()')
+    await page.evaluate('window.collab.ydoc.replay(window.undo,"redo")')
     assert.equal(await page.evaluate("window.collab.ydoc.getText('draft').toString()"), 'unsent edit while disconnected', 'the same undo history survives reconnection')
     await page.clock.runFor(30_000)
     assert.equal(await page.evaluate('window.sockets.length'), 6, 'successful sync cancels the deadline')
@@ -114,7 +117,7 @@ root.render(<Fixture/>);`
     await page.evaluate("window.changePath('other.md')")
     await page.waitForFunction('window.sockets.length === 8')
     assert.equal(await page.evaluate('window.staleDocExposed === true'), false, 'a new path must never receive the previous room document, including the render before effects')
-    assert.equal(await page.evaluate('window.originalDoc.isDestroyed'), true, 'path changes retire the previous document')
+    assert.equal(await page.evaluate('window.originalDoc.closed'), true, 'path changes retire the previous document')
     await page.evaluate(`window.sockets[7].disconnect();window.unmount();window.dispatchEvent(new Event('mew:remote-reconnected'))`)
     await page.clock.runFor(20_000)
     assert.equal(await page.evaluate('window.sockets.length'), 8, 'unmount cancels pending retries and removes the verified recovery listener')
@@ -155,8 +158,8 @@ window.openSession = (id, path, initialBody) => {
     state.collab = collab;
     if (collab.synced) {
       const ytext = collab.ydoc.getText('content');
-      if (ytext.length === 0 && initialBody) {
-        collab.ydoc.transact(() => ytext.insert(0, initialBody), 'seed');
+      if (ytext.length(undefined) === 0 && initialBody) {
+        collab.ydoc.edit(null, txn => ytext.insert(0, initialBody, undefined, txn), false);
       }
       collab.markSeeded?.();
     }
@@ -232,29 +235,29 @@ window.closeAllSessions = () => {
     await page.waitForFunction('window.sessions.desktop.collab?.synced && window.sessions.desktop.collab?.connected')
     assert.equal(await page.evaluate("window.sessions.desktop.collab.ydoc.getText('content').toString()"), body)
 
-    // Mobile wakes up and reconnects to Gen 2 -> must reset its stale Gen 1 Y.Doc instead of duplicating.
+    // Mobile wakes up and reconnects to Gen 2 -> must reset its stale Gen 1 Yrs document instead of duplicating.
     await page.evaluate("window.resumeSession('mobile')")
     await page.waitForFunction('window.sessions.mobile.collab?.synced && window.sessions.mobile.collab?.connected')
     await page.waitForTimeout(80)
 
-    assert.equal(await page.evaluate('window.sessions.mobile.collab.ydoc !== window.mobileGen1Doc'), true, 'stale client must replace its Y.Doc when joining a new room lineage')
-    assert.equal(await page.evaluate('window.mobileGen1Doc.isDestroyed'), true, 'retired stale Y.Doc must be destroyed')
+    assert.equal(await page.evaluate('window.sessions.mobile.collab.ydoc !== window.mobileGen1Doc'), true, 'stale client must replace its Yrs document when joining a new room lineage')
+    assert.equal(await page.evaluate('window.mobileGen1Doc.closed'), true, 'retired stale Yrs document must be destroyed')
     assert.equal(await page.evaluate("window.sessions.mobile.collab.ydoc.getText('content').toString()"), body, 'reconnected mobile client must not duplicate document body')
     assert.equal(await page.evaluate("window.sessions.desktop.collab.ydoc.getText('content').toString()"), body, 'desktop client must not receive duplicated content from stale reconnect')
 
     // Subsequent edits continue to sync normally across both sessions.
-    await page.evaluate("const t = window.sessions.mobile.collab.ydoc.getText('content'); t.insert(t.length, '\\n+ mobile edit')")
+    await page.evaluate("const t = window.sessions.mobile.collab.ydoc.getText('content'); window.sessions.mobile.collab.ydoc.edit(null,txn=>t.insert(t.length(txn), '\\n+ mobile edit',undefined,txn))")
     await page.waitForFunction("window.sessions.desktop.collab.ydoc.getText('content').toString().endsWith('+ mobile edit')")
 
-    // Scenario 3: Brief disconnect against the SAME live room preserves Y.Doc identity and offline edits.
+    // Scenario 3: Brief disconnect against the SAME live room preserves Yrs document identity and offline edits.
     await page.evaluate('window.mobileGen2Doc = window.sessions.mobile.collab.ydoc')
     await page.evaluate("window.pauseSession('mobile')")
     await page.waitForFunction('window.sessions.mobile.collab?.connected === false')
-    await page.evaluate("const t = window.sessions.mobile.collab.ydoc.getText('content'); t.insert(t.length, '\\n+ offline edit')")
+    await page.evaluate("const t = window.sessions.mobile.collab.ydoc.getText('content'); window.sessions.mobile.collab.ydoc.edit(null,txn=>t.insert(t.length(txn), '\\n+ offline edit',undefined,txn))")
     await page.evaluate("window.resumeSession('mobile')")
     await page.waitForFunction('window.sessions.mobile.collab?.connected === true')
     await page.waitForFunction("window.sessions.desktop.collab.ydoc.getText('content').toString().endsWith('+ offline edit')")
-    assert.equal(await page.evaluate('window.sessions.mobile.collab.ydoc === window.mobileGen2Doc'), true, 'same-lineage reconnect keeps the active Y.Doc and undo history')
+    assert.equal(await page.evaluate('window.sessions.mobile.collab.ydoc === window.mobileGen2Doc'), true, 'same-lineage reconnect keeps the active Yrs document and undo history')
     assert.equal(
       await page.evaluate("window.sessions.desktop.collab.ydoc.getText('content').toString()"),
       `${body}\n+ mobile edit\n+ offline edit`,

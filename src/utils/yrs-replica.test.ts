@@ -55,30 +55,31 @@ test('offline page edits converge through state vectors, including emoji and del
 })
 
 test('the Yrs file replica retains binding XML and concurrent local updates across reconnect', () => {
-  const projection = new Y.Doc()
   const peer = new Y.Doc()
   const packets: Uint8Array[] = []
   const replica = new YrsReplica(Yrs, false, update => packets.push(update))
   try {
-    projection.on('update', (update, origin) => { if (origin !== 'remote') replica.local(update) })
-    const root = projection.getXmlFragment('default')
-    const node = new Y.XmlElement('paragraph')
-    node.insert(0, [new Y.XmlText('한글')])
-    root.insert(0, [node])
+    const root = replica.getXmlFragment('default')
+    const node = new Yrs.YXmlElement('paragraph', {}, [])
+    replica.edit(null, txn => {
+      root.insert(0, node, txn)
+      node.push(new Yrs.YXmlText('한글', {}), txn)
+    })
     Y.applyUpdate(peer, packets[0])
     const peerRoot = peer.getXmlFragment('default')
-    assert.equal(peerRoot.toString(), root.toString())
-    node.setAttribute('align', 'right')
+    assert.equal(peerRoot.toString(), root.toString(undefined))
+    replica.edit(null, txn => node.setAttribute('align', 'right', txn))
     peerRoot.insert(1, [new Y.XmlElement('horizontalRule')])
     const incoming = Y.encodeStateAsUpdate(peer, replica.vector())
     replica.receive(incoming)
-    Y.applyUpdate(projection, incoming, 'remote')
     Y.applyUpdate(peer, replica.diff(Y.encodeStateVector(peer)))
-    assert.equal(peerRoot.toString(), root.toString())
+    // XML stringifiers differ in tag case. Compare the actual node name and attributes.
+    assert.equal(root.length(undefined), peerRoot.length)
+    assert.equal(root.firstChild(undefined).nextSibling(undefined).name(undefined), (peerRoot.get(1) as Y.XmlElement).nodeName)
+    assert.equal((peerRoot.get(0) as Y.XmlElement).getAttribute('align'), node.getAttribute('align', undefined))
     assert.equal(packets.length, 2)
   } finally {
     replica.destroy()
-    projection.destroy()
     peer.destroy()
   }
 })

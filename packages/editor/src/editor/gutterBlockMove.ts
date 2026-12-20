@@ -3,7 +3,7 @@ import { Fragment, type Node as PMNode, type ResolvedPos } from '@tiptap/pm/mode
 import { NodeSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { canSplit } from '@tiptap/pm/transform'
 import type { EditorView } from '@tiptap/pm/view'
-import { yUndoPluginKey } from '@tiptap/y-tiptap'
+import { yrsHistoryKey } from '../yrs-editor.ts'
 
 function isList(node: PMNode) {
   return ['bulletList', 'orderedList', 'taskList'].includes(node.type.name)
@@ -76,7 +76,7 @@ export function gutterBlockMove(
 }
 
 export function dispatchGutterBlockMove(view: EditorView, move: Transaction): void {
-  const undoManager = yUndoPluginKey.getState(view.state)?.undoManager
+  const undoManager = yrsHistoryKey.getState(view.state)?.undoManager
   undoManager?.stopCapturing()
   view.dispatch(move)
   view.dispatch(closeHistory(view.state.tr))

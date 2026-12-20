@@ -1,6 +1,6 @@
 ---
 title: "Hotview Input and Block Rendering Contract"
-description: "Covers Hotview page sizing, Yrs source collaboration and navigation, initial parse reuse, table widths and Hotview's per-block Markdown serialization and line number caches, Pretext height prediction, scroll tracking after plugin reattachment and offscreen DOM placeholders, preservation guarantees for ordinary and IME composition input at file link boundaries, selection, collaboration, navigation, and font changes, and verification methods."
+description: "Covers Hotview page sizing, Yrs XML bindings, paged source collaboration and navigation, initial parse reuse, table widths and Hotview's per-block Markdown serialization and line number caches, Pretext height prediction, scroll tracking after plugin reattachment and offscreen DOM placeholders, preservation guarantees for ordinary and IME composition input at file link boundaries, selection, collaboration, navigation, and font changes, and verification methods."
 created: 2026-10-19
 updated: 2026-12-20
 ---
@@ -34,7 +34,7 @@ Hotview separates computation for changed blocks from the DOM displayed onscreen
 
 [VirtualBlocks](../../../packages/editor/src/editor/virtualBlocks.ts) uses the screen height plus an overscan of 700px above and below when there are at least 120 top-level blocks. Editing DOM for offscreen blocks is omitted starting with initial EditorView creation.
 
-Offscreen blocks are height placeholders without `contentDOM`. The model is not truncated, and nodes are not removed from the Yjs document. One placeholder remains for each top-level block, so the total DOM count is not completely independent of document length.
+Offscreen blocks are height placeholders without `contentDOM`. The model is not truncated, and nodes are not removed from the Yrs document. One placeholder remains for each top-level block, so the total DOM count is not completely independent of document length.
 
 Uses `prepare`, `layout`, and the rich inline API from [Pretext 1.0.0](https://github.com/chenglou/pretext) to predict paragraph and heading heights. Preparation results are associated with nodes and font, letter spacing, and line wrapping settings, and are reused when width changes. Inline differences such as code and links are reflected, but initial heights for tables, media, and complex blocks are estimates. Actual heights and margins are measured after display to correct them.
 
@@ -47,7 +47,7 @@ Scroll and resize handling is batched per frame. ProseMirror can replace plugin 
 - The position undergoing IME composition is tracked through transaction mapping and retained until composition ends. Full composition behavior with an actual OS Korean keyboard requires hands-on verification.
 - Displayed blocks use the existing code, table, image, and media node views. Existing views are cleaned up when hidden and recreated when displayed again. Playback positions of paused video and audio and internal state of unfocused iframes are not preserved.
 - Source line navigation from the table of contents, search, or a return from Plain to Hotview does not depend on searching the entire DOM. It finds the model position, creates the target block with `materializeVirtualPosition`, and then queries its coordinates.
-- In unpaged Hotview, undo, redo and Yjs editor bindings operate on the entire document. Transactions that change the display range are excluded from save and undo history.
+- In unpaged Hotview, undo, redo and [Yrs editor bindings](collaboration.md#direct-editor-bindings) operate on the entire document. Transactions that change the display range are excluded from save and undo history.
 - Closing the editor cleans up RAF, scroll/resize, font, theme, composition, focus, and playback observers.
 
 Items and rows inside a huge list or table that forms a single top-level block are not virtualized separately. The browser's built-in Find in Page can see only mounted text, so use Mew's document search to search the entire document. Offscreen text also does not remain in the accessibility tree.
@@ -64,4 +64,4 @@ MEW_BENCH_SAMPLES=20 node server/editor-performance-benchmark.mjs
 
 `server/editor-ime-ui.test.ts` sends trusted Chromium composition updates and commits through CDP. It checks Hotview, Plain, and code before and after selection-menu actions and keyboard reopening, file-link boundaries on mobile and desktop, adjacent links, surrounding bold formatting, cancellation and reentry, and Hotview code blocks. The [IME input work record](../work/editor-ime-input.md) records debugger evidence, verification, and physical-device limits.
 
-Unit tests verify exact matches with the existing native serializer, changed-block recomputation, line number preservation, display ranges, selection, IME, focus, playback positions, cleanup, and position distinctions between copies of the same node object. UI tests verify input, undo, copying, table of contents, search, source line navigation, restoration of table and image node views for hidden blocks, and preservation of DB title drafts while scrolling and saving on blur, across desktop and mobile and local and Yjs editing. Performance figures are based on ASCII input in synthetic Markdown and do not guarantee field INP or performance on actual mobile devices.
+Unit tests verify exact matches with the existing native serializer, changed-block recomputation, line number preservation, display ranges, selection, IME, focus, playback positions, cleanup, and position distinctions between copies of the same node object. UI tests verify input, undo, copying, table of contents, search, source line navigation, restoration of table and image node views for hidden blocks, and preservation of DB title drafts while scrolling and saving on blur, across desktop and mobile and local and Yrs editing. Performance figures are based on ASCII input in synthetic Markdown and do not guarantee field INP or performance on actual mobile devices.

@@ -1,8 +1,8 @@
 // 서버 headless 협업 에디터(server/collabAgent.ts)가 쓰는 확장 목록. Editor.tsx의 클라이언트
 // 목록과 "스키마·마크다운이 정확히 같아야" 협업 병합 시 문서가 재포맷되지 않는다 — React 노드뷰만
 // 빠진 형태로 같은 스키마 모듈(imageNode/databaseNode/MediaNodes)과 같은 표준 tiptap 확장을 쓴다.
-// Placeholder(장식 플러그인)와 Collaboration/CollaborationCaret은 스키마와 무관하거나 방마다
-// 붙여야 해서 여기 넣지 않는다 — 호출부(collabAgent)가 방별로 Collaboration을 덧붙인다.
+// Placeholder(장식 플러그인)와 Yrs 바인딩은 스키마와 무관하거나 방마다
+// 붙여야 해서 여기 넣지 않는다 — 호출부(collabAgent)가 방별로 yrsEditor를 덧붙인다.
 import type { Extensions } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import Document from '@tiptap/extension-document'
@@ -57,7 +57,7 @@ export function serverEditorExtensions(): Extensions {
       blockquote: false,
       horizontalRule: false,
       link: false,
-      // 서버는 항상 Collaboration을 붙이므로 기본 undo/redo 히스토리는 끈다 (Yjs와 충돌)
+      // 서버는 Yrs로 이력을 관리한다.
       undoRedo: false,
     }),
     Bold,

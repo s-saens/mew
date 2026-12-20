@@ -11,9 +11,9 @@ for (const key of ['window', 'document', 'DOMParser', 'Node', 'Element', 'HTMLEl
 }
 const { Editor } = await import('@tiptap/core')
 const { history, undo, redo } = await import('@tiptap/pm/history')
-const { Collaboration } = await import('@tiptap/extension-collaboration')
-const { yUndoPluginKey } = await import('@tiptap/y-tiptap')
-const Y = await import('yjs')
+const { YrsDocument } = await import('../yrs.ts')
+const { yrsHistoryKey, yrsEditor } = await import('../yrs-editor.ts')
+const Y = await import('ywasm')
 const { serverEditorExtensions } = await import('../serverExtensions.ts')
 const { convertTableToDatabase, convertDatabaseToTable, tableDatabaseData, databaseTableNode } = await import('./tableConversion.ts')
 
@@ -44,13 +44,13 @@ test('table import keeps original strings and adds a text primary column only wh
   assert.deepEqual(input.rows[0], ['', '3', 'x\ny', 'false'])
 })
 
-for (const collaborative of [false, true]) test(`conversions are isolated undo/redo steps with ${collaborative ? 'Yjs' : 'ProseMirror'} history`, async () => {
-  const ydoc = new Y.Doc()
-  const editor = new Editor({ element: win.document.createElement('div') as never, extensions: [...serverEditorExtensions(), ...(collaborative ? [Collaboration.configure({ document: ydoc })] : [])], content: markdown })
+for (const collaborative of [false, true]) test(`conversions are isolated undo/redo steps with ${collaborative ? 'Yrs' : 'ProseMirror'} history`, async () => {
+  const ydoc = new YrsDocument(Y)
+  const editor = new Editor({ element: win.document.createElement('div') as never, extensions: [...serverEditorExtensions(), ...(collaborative ? [yrsEditor(ydoc)] : [])], content: markdown })
   try {
     if (collaborative) {
       editor.commands.setContent(markdown)
-      yUndoPluginKey.getState(editor.state).undoManager.clear()
+      yrsHistoryKey.getState(editor.state)!.undoManager.clear()
     } else editor.registerPlugin(history())
     const step = (action: 'undo' | 'redo') => collaborative ? editor.commands[action]() : (action === 'undo' ? undo : redo)(editor.state, editor.view.dispatch)
     editor.view.dispatch(editor.state.tr.insertText('!', 2))

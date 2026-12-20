@@ -1,5 +1,6 @@
-import * as Y from 'yjs'
-import { Awareness } from 'y-protocols/awareness'
+import * as Y from 'ywasm'
+import { YrsDocument, type YrsPresence } from '@mew/editor/yrs'
+import { sourceEdit } from '../utils/yrs-replica.ts'
 import type { Editor } from '@tiptap/core'
 import { splitFrontmatter } from '@mew/editor/frontmatter'
 import { isMemoProject, isMemoRoom } from '../../shared/shared-memo.ts'
@@ -8,8 +9,8 @@ import { identityColor } from '../utils/collabColor.ts'
 import type { DemoWorkspaceStore } from './workspace-store.ts'
 
 type Room = {
-  ydoc: Y.Doc
-  awareness: Awareness
+  ydoc: YrsDocument
+  awareness: YrsPresence
   path: string
   content: string
   ready: boolean
@@ -18,17 +19,6 @@ type Room = {
   listeners: Set<(session: CollaborationSession) => void>
 }
 
-function replaceText(text: Y.Text, value: string): void {
-  const current = text.toString()
-  let start = 0, end = 0
-  while (start < current.length && start < value.length && current[start] === value[start]) start++
-  while (end < current.length - start && end < value.length - start && current[current.length - end - 1] === value[value.length - end - 1]) end++
-  const deleted = current.length - start - end, inserted = value.slice(start, value.length - end)
-  if (deleted) text.delete(start, deleted)
-  if (inserted) text.insert(start, inserted)
-}
-
-/** Local CRDT sessions use the production editor schema without a pretend Yjs server. */
 export function createDemoCollaboration(store: DemoWorkspaceStore): CollaborationProvider {
   const rooms = new Map<string, Room>()
   let closed = false
@@ -41,7 +31,13 @@ export function createDemoCollaboration(store: DemoWorkspaceStore): Collaboratio
     try { content = store.readFile(`${store.workspacePath}/${room.path}`).content } catch { return }
     if (content === room.content) return
     room.content = content
-    room.ydoc.transact(() => replaceText(room.ydoc.getText('content'), content), 'demo-store')
+    const text = room.ydoc.getText('content')
+    const { from, to, insert } = sourceEdit(text.toString(undefined), content)
+    room.ydoc.edit(room, txn => {
+      if (to > from) text.delete(from, to - from, txn)
+      if (insert) text.insert(from, insert, undefined, txn)
+    }, false)
+    text.free()
     if (room.editor) {
       const body = splitFrontmatter(content).body
       const storage = room.editor.storage as unknown as { markdown: { getMarkdown(): string } }
@@ -53,13 +49,13 @@ export function createDemoCollaboration(store: DemoWorkspaceStore): Collaboratio
     const isMemo = isMemoRoom(room.path)
     if (!isMemo && !store.isFileLoaded(`${store.workspacePath}/${room.path}`)) await store.loadFile(`${store.workspacePath}/${room.path}`)
     if (room.path.endsWith('.md')) {
-      const [{ Editor: TiptapEditor }, { Collaboration }, { serverEditorExtensions }] = await Promise.all([
-        import('@tiptap/core'), import('@tiptap/extension-collaboration'), import('@mew/editor/server'),
+      const [{ Editor: TiptapEditor }, { yrsEditor }, { serverEditorExtensions }] = await Promise.all([
+        import('@tiptap/core'), import('@mew/editor/yrs-editor'), import('@mew/editor/server'),
       ])
       if (closed || room.closed) return
       room.editor = new TiptapEditor({
         element: document.createElement('div'),
-        extensions: [...serverEditorExtensions(), Collaboration.configure({ document: room.ydoc, field: 'default' })],
+        extensions: [...serverEditorExtensions(), yrsEditor(room.ydoc)],
         content: '',
       })
     }
@@ -82,8 +78,8 @@ export function createDemoCollaboration(store: DemoWorkspaceStore): Collaboratio
       const key = isMemoProject(identity.project) ? `${identity.project}:${identity.path}` : store.canonicalFilePath(identity.path, identity.project, identity.workspacePath)
       let room = rooms.get(key)
       if (!room) {
-        const ydoc = new Y.Doc()
-        room = { ydoc, awareness: new Awareness(ydoc), path: key, content: '', ready: false, closed: false, listeners: new Set() }
+        const ydoc = new YrsDocument(Y)
+        room = { ydoc, awareness: ydoc.awareness, path: key, content: '', ready: false, closed: false, listeners: new Set() }
         rooms.set(key, room)
         const pendingRoom = room
         void prepare(pendingRoom).catch(error => {
@@ -105,7 +101,6 @@ export function createDemoCollaboration(store: DemoWorkspaceStore): Collaboratio
       for (const room of rooms.values()) {
         room.closed = true
         room.editor?.destroy()
-        room.awareness.destroy()
         room.ydoc.destroy()
         room.listeners.clear()
       }

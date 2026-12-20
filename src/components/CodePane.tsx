@@ -20,7 +20,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { SearchQuery, openSearchPanel, setSearchQuery } from '@codemirror/search'
 import { HighlightStyle, bracketMatching, syntaxHighlighting } from '@codemirror/language'
 import { linter, lintGutter } from '@codemirror/lint'
-import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next'
+import { yrsCode } from '../utils/yrs-code'
 import { HoverTipLayer, pathFromDrag, observeEditorViewport, visibleEditorBounds } from '@mew/ui'
 import { tags } from '@lezer/highlight'
 import type { Collab } from '../hooks/useCollab'
@@ -39,7 +39,6 @@ import { PanelLoading } from './startup-screen'
 // value prop 동기화로 들어온 트랜잭션 표시 — 이걸 다시 onChange로 올리면 열기만 한
 // 미리보기 탭이 "편집됨"으로 승격되고 무의미한 자동저장이 잡힌다
 const externalSync = Annotation.define<boolean>()
-const SEED_ORIGIN = Symbol('code-pane-seed')
 
 // collab 방의 Y.Text 공유 키 — 방마다 이 이름 하나만 쓰므로 컴포넌트 내부 상수면 충분하다
 const COLLAB_TEXT_KEY = 'content'
@@ -200,7 +199,7 @@ const theme = EditorView.theme({
   '.cm-searchMatch.cm-searchMatch-selected': {
     backgroundColor: 'color-mix(in srgb, var(--color-accent) 55%, transparent)',
   },
-  // yCollab 원격 캐럿 — 기본 테마는 이름표(.cm-ySelectionInfo)를 hover에만 보여준다. Tiptap 쪽
+  // Yrs 원격 캐럿 — 기본 테마는 이름표(.cm-ySelectionInfo)를 hover에만 보여준다. Tiptap 쪽
   // 말풍선 오버레이(editor.css의 .collaboration-carets__label)와 동일하게 항상 떠 있는 반투명
   // 말풍선으로 바꾼다. absolute 포지션이라 원래도 줄 높이엔 영향 없음 — 여기서는 표시 방식만 조정.
   '.cm-ySelectionCaretDot': { display: 'none' },
@@ -344,9 +343,11 @@ const PreparedCodePane = forwardRef<CodePaneHandle, CodePaneProps & { language: 
       },
       write: delta => { if (delta) view.scrollDOM.scrollTop += delta },
     })
+    const shared = collab?.ydoc.getText(COLLAB_TEXT_KEY)
+    const initial = shared?.toString(undefined) ?? valueRef.current
+    shared?.free()
     const state = EditorState.create({
-      // collab 모드는 yCollab의 ySync가 마운트 즉시 Y.Text 내용을 반영하므로 빈 문서로 시작한다
-      doc: collab ? '' : valueRef.current,
+      doc: initial,
       extensions: [
         ...(path.endsWith('.md') ? [keymap.of([{ key: "Ctrl-'", run: startAnnotation }, { key: "Cmd-'", run: startAnnotation }])] : []),
         lineNumbers({ formatNumber: (line) => String(line + lineOffset) }),
@@ -354,10 +355,8 @@ const PreparedCodePane = forwardRef<CodePaneHandle, CodePaneProps & { language: 
         highlightActiveLine(),
         drawSelection(),
         bracketMatching(),
-        // collab 모드에서는 CodeMirror 기본 history() 대신 Yjs 인지 undo(yUndoManagerKeymap)를 쓴다 —
-        // 그래야 되돌리기가 다른 사람이 원격으로 넣은 변경까지 지워버리지 않는다
         ...(collab
-          ? [keymap.of([...defaultKeymap, ...yUndoManagerKeymap, indentWithTab]), yCollab(collab.ydoc.getText(COLLAB_TEXT_KEY), collab.awareness)]
+          ? [yrsCode(collab.ydoc), keymap.of([...defaultKeymap, indentWithTab])]
           : [history(), keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab])]),
         codeSearchExtensions, // Ctrl+F 문서 내 찾기·바꾸기
         EditorState.allowMultipleSelections.of(true),
@@ -448,6 +447,7 @@ const PreparedCodePane = forwardRef<CodePaneHandle, CodePaneProps & { language: 
     })
     const view = new EditorView({ state, parent: container })
     viewRef.current = view
+    if (collab && initial && initial !== valueRef.current) onChangeRef.current(initial)
     const stopViewport = observeEditorViewport(container, () => ensureCaret(view))
     const unsubscribeLocale = subscribeUiLocale(() => view.dispatch({ effects: refreshCodeSearchLanguage() }))
     // 방금 만든 뷰에 지금 스레드를 흘려 넣는다 — 필드 초기값은 빈 목록이다
@@ -468,15 +468,16 @@ const PreparedCodePane = forwardRef<CodePaneHandle, CodePaneProps & { language: 
   useEffect(() => {
     if (!collab || !collab.synced) return
     const ytext = collab.ydoc.getText(COLLAB_TEXT_KEY)
-    if (ytext.length === 0 && valueRef.current) {
-      collab.ydoc.transact(() => ytext.insert(0, valueRef.current), SEED_ORIGIN)
+    if (ytext.length(undefined) === 0 && valueRef.current) {
+      collab.ydoc.edit(null, txn => ytext.insert(0, valueRef.current, undefined, txn), false)
     }
+    ytext.free()
     collab.markSeeded?.()
   }, [collab?.synced, collab?.ydoc])
 
   // 외부 갱신(파일 fetch 완료, 다른 세션의 변경 반영 등)을 에디터에 흘려넣는다.
   // 사용자가 입력한 변경은 updateListener → onChange → value로 돌아와 여기서 no-op이 된다.
-  // collab 모드에서는 yCollab의 ySync가 이 역할을 대신하므로 건드리지 않는다.
+  // collab 모드에서는 Yrs 바인딩이 이 역할을 대신하므로 건드리지 않는다.
   useEffect(() => {
     if (collab) return
     const view = viewRef.current

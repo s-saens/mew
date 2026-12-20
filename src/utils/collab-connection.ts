@@ -1,11 +1,8 @@
 import { getAppRuntime, type CollaborationSession } from '../runtime/app-runtime.ts'
 import type { WorkspaceScope } from '../../shared/workspace-scope.ts'
-import * as Y from 'yjs'
 import * as encoding from 'lib0/encoding'
 import * as decoding from 'lib0/decoding'
-import { messageYjsSyncStep1, messageYjsSyncStep2, messageYjsUpdate, readSyncMessage, writeSyncStep1, writeUpdate } from 'y-protocols/sync'
-import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
-import { isMemoProject } from '../../shared/shared-memo.ts'
+import { SYNC_STEP1, SYNC_STEP2, SYNC_UPDATE } from '../../server/syncCodec.ts'
 import { loadYrs, type Yrs } from '../runtime/yrs.ts'
 import { YrsReplica } from './yrs-replica.ts'
 import { guestName, identityColor } from './collabColor'
@@ -45,8 +42,8 @@ export function connectCollab(
     return () => { closed = true; connection.close() }
   }
 
-  const engine = isMemoProject(project) ? undefined : loadYrs()
-  if (!engine) return openConnection(options, onChange)
+  const engine = loadYrs()
+  if (!engine) throw new Error('Yrs loader is not registered')
   let closed = false
   let stop: (() => void) | undefined
   let retry: ReturnType<typeof setTimeout> | undefined
@@ -66,7 +63,7 @@ export function connectCollab(
 function openConnection(
   { project, path, authEmail, openSocket, source = false }: CollabConnectionOptions,
   onChange: (collab: Collab) => void,
-  api?: Yrs,
+  api: Yrs,
 ) {
   let cancelled = false
   let ws: WebSocket | null = null
@@ -80,8 +77,8 @@ function openConnection(
   const remoteOrigin = {}
   const user = { name: authEmail ? authEmail.split('@')[0] : guestName(), color: identityColor(authEmail) }
 
-  let ydoc = new Y.Doc()
-  let awareness = new Awareness(ydoc)
+  let ydoc = new YrsReplica(api, source, broadcast)
+  let awareness = ydoc.awareness
   let synced = false
   let connected = false
   let knownLineage: string | null = null
@@ -108,10 +105,8 @@ function openConnection(
   function announceLocalAwareness() {
     const localState = awareness.getLocalState()
     if (localState === null) return
-    const awarenessEncoder = encoding.createEncoder()
-    encoding.writeVarUint(awarenessEncoder, MESSAGE_AWARENESS)
-    encoding.writeVarUint8Array(awarenessEncoder, encodeAwarenessUpdate(awareness, [awareness.clientID]))
-    send(encoding.toUint8Array(awarenessEncoder))
+    // Rejoining after a peer removal requires a newer presence clock.
+    awareness.setLocalState(localState)
   }
 
   const markSeeded = () => {
@@ -119,69 +114,57 @@ function openConnection(
     sendSeedDone()
   }
 
-  const emit = () => onChange({ ydoc, awareness, synced, connected, markSeeded, source: replica?.source, needsSeed: socketNeedsSeed })
+  const emit = () => onChange({ ydoc, awareness, synced, connected, markSeeded, source: ydoc.source, needsSeed: socketNeedsSeed })
 
   function broadcast(update: Uint8Array) {
     if (!socketReady) return
     const encoder = encoding.createEncoder()
     encoding.writeVarUint(encoder, MESSAGE_SYNC)
-    writeUpdate(encoder, update)
+    encoding.writeVarUint(encoder, SYNC_UPDATE)
+    encoding.writeVarUint8Array(encoder, update)
     send(encoding.toUint8Array(encoder))
-  }
-
-  let replica = api && new YrsReplica(api, source, broadcast)
-  const onDocumentUpdate = (update: Uint8Array, origin: unknown) => {
-    if (origin === remoteOrigin || source) return
-    if (replica) replica.local(update)
-    else broadcast(update)
   }
 
   const onAwarenessUpdate = ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => {
-    if (origin === remoteOrigin) return
+    if (origin === remoteOrigin || !added.concat(updated, removed).includes(awareness.clientID)) return
     const changed = added.concat(updated, removed)
     const encoder = encoding.createEncoder()
     encoding.writeVarUint(encoder, MESSAGE_AWARENESS)
-    encoding.writeVarUint8Array(encoder, encodeAwarenessUpdate(awareness, changed))
+    encoding.writeVarUint8Array(encoder, awareness.encode(changed))
     send(encoding.toUint8Array(encoder))
   }
 
-  function attachDoc(nextDoc: Y.Doc, nextAwareness: Awareness) {
-    nextAwareness.setLocalStateField('user', user)
-    nextDoc.on('update', onDocumentUpdate)
-    nextAwareness.on('update', onAwarenessUpdate)
+  function attachDoc() {
+    awareness.setLocalState({ user })
+    awareness.on('update', onAwarenessUpdate)
   }
 
   /**
    * Reconnecting to a freshly recreated room whose CRDT lineage differs from ours would merge
-   * two independent sets of CRDT IDs and duplicate the document body. Swap to a fresh Y.Doc
+   * two independent sets of CRDT IDs and duplicate the document body. Swap to a fresh Yrs document
    * before processing the new room's sync frames.
    */
   function resetDocument(nextLineage: string) {
-    const oldReplica = replica
     const oldDoc = ydoc
     const oldAwareness = awareness
     oldAwareness.setLocalState(null)
-    oldDoc.off('update', onDocumentUpdate)
     oldAwareness.off('update', onAwarenessUpdate)
 
-    // Defer destruction until after React/Tiptap/CodeMirror rebind to the replacement Y.Doc.
+    // Defer destruction until after React/Tiptap/CodeMirror rebind to the replacement Yrs document.
     let done = false
     const destroyRetired = () => {
       if (done) return
       done = true
       clearTimeout(timer)
       retiredCleanups.delete(destroyRetired)
-      oldAwareness.destroy()
       oldDoc.destroy()
-      oldReplica?.destroy()
     }
     const timer = setTimeout(destroyRetired, 0)
     retiredCleanups.add(destroyRetired)
 
-    replica = api && new YrsReplica(api, source, broadcast)
-    ydoc = new Y.Doc()
-    awareness = new Awareness(ydoc)
-    attachDoc(ydoc, awareness)
+    ydoc = new YrsReplica(api, source, broadcast)
+    awareness = ydoc.awareness
+    attachDoc()
     knownLineage = nextLineage
     seedCompleted = false
     synced = false
@@ -189,7 +172,7 @@ function openConnection(
     needsAwarenessAnnounce = true
   }
 
-  attachDoc(ydoc, awareness)
+  attachDoc()
   emit()
 
   function clearSyncTimer() {
@@ -213,7 +196,7 @@ function openConnection(
     socketReady = false
     socketNeedsSeed = false
     emit()
-    removeAwarenessStates(awareness, [...awareness.getStates().keys()].filter(id => id !== awareness.clientID), remoteOrigin)
+    awareness.remove([...awareness.getStates().keys()].filter(id => id !== awareness.clientID), remoteOrigin)
     retryTimer = setTimeout(connect, retryDelay)
     retryDelay = Math.min(retryDelay * 2, RETRY_MAX_MS)
   }
@@ -240,10 +223,8 @@ function openConnection(
       encoding.writeVarUint(syncEncoder, MESSAGE_SYNC)
       // Source rooms receive the server's proactive step2. Do not request
       // a duplicate full-file frame or send state before format confirmation.
-      if (replica) {
-        encoding.writeVarUint(syncEncoder, messageYjsSyncStep1)
-        encoding.writeVarUint8Array(syncEncoder, replica.vector())
-      } else writeSyncStep1(syncEncoder, ydoc)
+      encoding.writeVarUint(syncEncoder, SYNC_STEP1)
+      encoding.writeVarUint8Array(syncEncoder, ydoc.vector())
       if (!source) send(encoding.toUint8Array(syncEncoder))
 
       // 재연결 시 서버 쪽 방이 (마지막 클라이언트가 나가서) 새로 생겼을 수 있으니 내 상태를 다시 알린다
@@ -282,23 +263,19 @@ function openConnection(
           socketReady = true
           const encoder = encoding.createEncoder()
           encoding.writeVarUint(encoder, MESSAGE_SYNC)
-          let syncMessageType: number
-          if (replica) {
-            syncMessageType = decoding.readVarUint(decoder)
-            const bytes = decoding.readVarUint8Array(decoder)
-            if (syncMessageType === messageYjsSyncStep1) {
-              encoding.writeVarUint(encoder, messageYjsSyncStep2)
-              encoding.writeVarUint8Array(encoder, replica.diff(bytes))
-            } else if (syncMessageType === messageYjsSyncStep2 || syncMessageType === messageYjsUpdate) {
-              replica.receive(bytes)
-              if (!source) Y.applyUpdate(ydoc, bytes, remoteOrigin)
-            } else return
-          } else syncMessageType = readSyncMessage(decoder, encoder, ydoc, remoteOrigin)
+          const syncMessageType = decoding.readVarUint(decoder)
+          const bytes = decoding.readVarUint8Array(decoder)
+          if (syncMessageType === SYNC_STEP1) {
+            encoding.writeVarUint(encoder, SYNC_STEP2)
+            encoding.writeVarUint8Array(encoder, ydoc.diff(bytes))
+          } else if (syncMessageType === SYNC_STEP2 || syncMessageType === SYNC_UPDATE) {
+            ydoc.receive(bytes)
+          } else return
           if (encoding.length(encoder) > 1) send(encoding.toUint8Array(encoder))
           // syncStep1은 상대의 상태 벡터 "요청"일 뿐 문서 내용을 담지 않는다 — 서버가 접속 즉시
           // 보내는 이 메시지를 sync 완료로 착각하면, 아직 비어 있는 로컬 ydoc을 "빈 문서"로 오판해
           // 실제 원격 내용(뒤이어 오는 syncStep2)과 로컬 콘텐츠를 이중으로 시딩해버린다.
-          if (syncMessageType !== messageYjsSyncStep1 && !connected) {
+          if (syncMessageType !== SYNC_STEP1 && !connected) {
             clearSyncTimer()
             retryDelay = RETRY_MIN_MS
             synced = true
@@ -313,7 +290,7 @@ function openConnection(
           break
         }
         case MESSAGE_AWARENESS: {
-          applyAwarenessUpdate(awareness, decoding.readVarUint8Array(decoder), remoteOrigin)
+          awareness.receive(decoding.readVarUint8Array(decoder), remoteOrigin)
           break
         }
       }
@@ -345,11 +322,8 @@ function openConnection(
       ws.onopen = ws.onmessage = ws.onclose = null
       ws.close()
     }
-    ydoc.off('update', onDocumentUpdate)
     awareness.off('update', onAwarenessUpdate)
     for (const destroyRetired of Array.from(retiredCleanups)) destroyRetired()
-    awareness.destroy()
     ydoc.destroy()
-    replica?.destroy()
   }
 }

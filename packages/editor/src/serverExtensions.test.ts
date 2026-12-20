@@ -18,15 +18,16 @@ for (const k of ['window', 'document', 'DOMParser', 'Node', 'Element', 'HTMLElem
 }
 
 const { Editor } = await import('@tiptap/core')
-const { Collaboration } = await import('@tiptap/extension-collaboration')
+const { yrsEditor } = await import('@mew/editor/yrs-editor')
 const { serverEditorExtensions } = await import('./serverExtensions.ts')
-const Y = await import('yjs')
+const { YrsDocument } = await import('@mew/editor/yrs')
+const Y = await import('ywasm')
 
 function buildEditor() {
-  const ydoc = new Y.Doc()
+  const ydoc = new YrsDocument(Y)
   const editor = new Editor({
     element: document.createElement('div'),
-    extensions: [...serverEditorExtensions(), Collaboration.configure({ document: ydoc, field: 'default' })],
+    extensions: [...serverEditorExtensions(), yrsEditor(ydoc)],
     content: '',
   })
   return { editor, ydoc }

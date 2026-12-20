@@ -5,7 +5,7 @@
 // 봉투는 워낙 단순하고(타입 varUint + 본문 varUint8Array) 언어 중립이라 여기서 직접 다룬다.
 //
 // **와이어 포맷은 바뀌지 않는다** — 이 파일의 출력은 y-protocols의 출력과 바이트 단위로 같아야 하고,
-// syncCodec.test.ts가 그걸 대조한다. 클라이언트(src/hooks/useCollab.ts)는 y-protocols를 계속 쓴다.
+// syncCodec.test.ts가 그걸 대조한다. 브라우저와 서버가 같은 메시지 상수를 쓴다.
 import * as encoding from 'lib0/encoding'
 import * as decoding from 'lib0/decoding'
 
@@ -53,7 +53,7 @@ export function encodeAwarenessFrame(payload: Uint8Array): Uint8Array {
   return encoding.toUint8Array(encoder)
 }
 
-/** 현재 방의 CRDT 계보와 시딩 권한(needsSeed)을 알린다. 오래된 방의 Y.Doc이 새 방에 합쳐져 본문이 복제되는 걸 막는다. */
+/** 현재 방의 CRDT 계보와 시딩 권한(needsSeed)을 알린다. 오래된 방의 Yrs 문서이 새 방에 합쳐져 본문이 복제되는 걸 막는다. */
 export function encodeRoomMeta(lineage: string, needsSeed: boolean, source = false): Uint8Array {
   const encoder = encoding.createEncoder()
   encoding.writeVarUint(encoder, MESSAGE_META)

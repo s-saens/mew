@@ -1,5 +1,4 @@
-import type { Doc } from 'yjs'
-import type { Awareness } from 'y-protocols/awareness'
+import type { YrsDocument, YrsPresence } from '@mew/editor/yrs'
 import type { AuthStatus } from '../api/auth.ts'
 import type { WorkspaceScope } from '../../shared/workspace-scope.ts'
 
@@ -14,8 +13,8 @@ export interface AppTransport {
 export interface CollaborationSession {
   source?: import('../utils/yrs-replica.ts').YrsSource
   needsSeed?: boolean
-  ydoc: Doc
-  awareness: Awareness
+  ydoc: YrsDocument
+  awareness: YrsPresence
   synced: boolean
   connected: boolean
   markSeeded?: () => void

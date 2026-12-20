@@ -1,6 +1,4 @@
-// undo/redo 전후 문서를 diff해 실제 바뀐 자리를 찾는다. y-tiptap이 복원하는 커서는 상대 위치가
-// 이미 지워진 Y 아이템을 가리키면 엉뚱한 곳(문서 끝)으로 매핑되므로 믿지 않는다 — Editor.tsx의
-// runUndoRedoKeepingView가 이 위치로 커서·스크롤을 옮긴다.
+// 되돌리기 전후 문서를 비교해 실제로 바뀐 곳으로 커서와 스크롤을 옮긴다.
 import type { Node as PMNode } from '@tiptap/pm/model'
 
 /** 바뀐 구간의 끝 위치(입력을 이어가던 느낌의 자리). 문서가 안 바뀌었으면 null */

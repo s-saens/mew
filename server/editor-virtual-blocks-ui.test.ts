@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { yrsBrowserPlugin } from './yrs-browser-plugin.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -19,14 +20,13 @@ test('Hotview windows block descendants and preserves edits, navigation, selecti
   const source = `
 import React from 'react';
 import {createRoot} from 'react-dom/client';
-import * as Y from 'yjs';
-import {Awareness} from 'y-protocols/awareness';
+import * as Y from 'ywasm';import {YrsDocument} from '@mew/editor/yrs';
 import {Editor} from ${JSON.stringify(path.join(root, 'packages/editor/src/Editor.tsx'))};
 import {applyFontPreferences,DEFAULT_FONT_PREFERENCES} from ${JSON.stringify(path.join(root, 'src/utils/fontPreferences.ts'))};
 import {virtualBlockState,scrollVirtualPositionIntoView} from ${JSON.stringify(path.join(root, 'packages/editor/src/editor/virtualBlocks.ts'))};
 applyFontPreferences(DEFAULT_FONT_PREFERENCES);
 const api={db:{getView:async()=>({id:'windowed-db',title:'블록 DB',kind:'managed',editable:true,columns:[],rows:[]}),subscribe:()=>()=>{},rename:async(_,title)=>{window.savedDbTitle=title}},fetchFile:async()=>({content:''}),fetchLinkPreview:async()=>({title:null,description:null})};
-const ydoc=new Y.Doc();const awareness=new Awareness(ydoc);awareness.setLocalStateField('user',{name:'test',color:'#5588aa'});
+const ydoc=new YrsDocument(Y);const awareness=ydoc.awareness;awareness.setLocalStateField('user',{name:'test',color:'#5588aa'});
 const collab=new URLSearchParams(location.search).has('collab')?{ydoc,awareness,synced:true}:undefined;
 function Fixture(){
  const [value,setValue]=React.useState(${JSON.stringify(content)});
@@ -42,7 +42,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
   const bundle = await build({
     input: 'virtual:windowed-editor.tsx', write: false, platform: 'browser', output: { format: 'esm', codeSplitting: false },
     transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('production') } },
-    plugins: [{
+    plugins: [yrsBrowserPlugin(), {
       name: 'windowed-editor-fixture',
       resolveId(id) { if (id === 'virtual:windowed-editor.tsx') return id },
       async load(id) { if (id.endsWith('.svg?raw')) return 'export default ' + JSON.stringify(readFileSync(id.slice(0, -4), 'utf8'))

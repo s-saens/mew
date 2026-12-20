@@ -11,10 +11,11 @@ for (const key of ['window', 'document', 'DOMParser', 'Node', 'Element', 'HTMLEl
 }
 
 const { Editor } = await import('@tiptap/core')
-const { Collaboration } = await import('@tiptap/extension-collaboration')
+const { yrsEditor } = await import('@mew/editor/yrs-editor')
 const { serverEditorExtensions } = await import('../serverExtensions.ts')
 const { InlineVoice, inlineVoiceKey } = await import('./inlineVoice.ts')
-const Y = await import('yjs')
+const { YrsDocument } = await import('@mew/editor/yrs')
+const Y = await import('ywasm')
 const React = await import('react')
 const { createRoot } = await import('react-dom/client')
 const { flushSync } = await import('react-dom')
@@ -23,10 +24,10 @@ type Ed = InstanceType<typeof Editor>
 const source = (editor: Ed) => (editor.storage as { markdown: { getMarkdown(): string } }).markdown.getMarkdown()
 const position = (editor: Ed) => inlineVoiceKey.getState(editor.state)?.find()[0]?.from
 
-function createEditor(content = 'Before\n\nAfter', document?: InstanceType<typeof Y.Doc>, editable = true) {
+function createEditor(content = 'Before\n\nAfter', document?: InstanceType<typeof YrsDocument>, editable = true) {
   return new Editor({
     element: win.document.createElement('div'),
-    extensions: [...serverEditorExtensions(), InlineVoice, ...(document ? [Collaboration.configure({ document, field: 'default' })] : [])],
+    extensions: [...serverEditorExtensions(), InlineVoice, ...(document ? [yrsEditor(document)] : [])],
     content,
     editable,
   })
@@ -60,14 +61,14 @@ test('the inline recording widget changes neither document JSON nor Markdown', (
 })
 
 test('recording controls remain local while the saved AudioNode reaches collaborators', () => {
-  const document = new Y.Doc()
+  const document = new YrsDocument(Y)
   const local = createEditor('', document)
   const remote = createEditor('', document)
   try {
     local.commands.setContent('Before\n\nAfter')
-    const original = Y.encodeStateAsUpdate(document)
+    const original = document.diff()
     openWidget(local)
-    assert.deepEqual(Y.encodeStateAsUpdate(document), original, 'a local decoration does not write a Yjs update')
+    assert.deepEqual(document.diff(), original, 'a local decoration does not write a Yrs update')
     assert.equal(remote.view.dom.querySelector('.mew-voice-mount'), null)
     assert.deepEqual(remote.getJSON(), local.getJSON())
     const pos = position(local)!

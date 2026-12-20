@@ -1,5 +1,6 @@
 import type { Yrs } from '../runtime/yrs.ts'
-import type { YDoc, YText, YTextEvent } from 'ywasm'
+import { YrsDocument } from '@mew/editor/yrs'
+import type { YText, YTextEvent } from 'ywasm'
 
 type Change = { retain?: number; insert?: string; delete?: number }
 export type SourceEdit = { from: number; to: number; insert: string }
@@ -24,9 +25,9 @@ export class YrsSource {
   private text: YText
   private changes: Change[] = []
   private listener?: (edits: SourceEdit[]) => void
-  private doc: YDoc
+  private doc: YrsDocument
 
-  constructor(doc: YDoc) {
+  constructor(doc: YrsDocument) {
     this.doc = doc
     this.text = doc.getText('content')
     this.text.observe((event: YTextEvent) => {
@@ -71,14 +72,11 @@ export class YrsSource {
 
   edit({ from, to, insert }: SourceEdit) {
     if (from === to && !insert) return
-    const txn = this.doc.beginTransaction('editor')
-    try {
+    this.doc.edit(this, txn => {
       if (to > from) this.text.delete(from, to - from, txn)
       if (insert) this.text.insert(from, insert, undefined, txn)
-    } finally {
-      txn.free()
-      this.changes = []
-    }
+    })
+    this.changes = []
   }
 
   destroy() {
@@ -87,34 +85,21 @@ export class YrsSource {
   }
 }
 
-// File sync vectors, reconnect diffs and incoming updates all use the same
-// Yrs store. Only bindings requiring Y.Doc receive a local projection.
-export class YrsReplica {
-  private api: Yrs
-  private doc: YDoc
+export class YrsReplica extends YrsDocument {
   readonly source?: YrsSource
-  private receiving = false
 
   constructor(api: Yrs, source: boolean, send: (update: Uint8Array) => void) {
-    this.api = api
-    this.doc = new api.YDoc(undefined)
-    if (source) this.source = new YrsSource(this.doc)
-    this.doc.on('update', (bytes: Uint8Array) => {
-      if (!this.receiving) send(bytes)
-    })
+    super(api, send)
+    if (source) this.source = new YrsSource(this)
   }
 
-  vector() { return this.api.encodeStateVector(this.doc) }
-  diff(vector: Uint8Array) { return this.api.encodeStateAsUpdate(this.doc, vector) }
-  local(update: Uint8Array) { this.api.applyUpdate(this.doc, update, 'binding') }
   receive(update: Uint8Array) {
-    this.receiving = true
-    try { this.api.applyUpdate(this.doc, update, 'remote') }
-    finally { this.receiving = false }
+    this.apply(update)
     this.source?.flushRemote()
   }
-  destroy() {
-    this.source?.destroy()
-    this.doc.free()
+
+  override destroy() {
+    if (!this.closed) this.source?.destroy()
+    super.destroy()
   }
 }

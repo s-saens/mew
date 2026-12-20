@@ -12,8 +12,8 @@ import { WebSocketServer, WebSocket } from 'ws'
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
 import type { HttpServer } from 'vite'
-import * as Y from 'yjs'
-import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
+import * as Y from 'ywasm'
+import { YrsPresence } from '@mew/editor/yrs'
 import { createRoomDoc, type RoomDoc } from './roomDoc.ts'
 import {
   META_SEED_DONE,
@@ -47,7 +47,7 @@ interface Room {
   source: boolean
   file: string | null
   doc: RoomDoc
-  awareness: Awareness
+  awareness: YrsPresence
   // 상대별로 자신이 소유한 awareness clientID들을 추적 — 연결이 끊기면 30초 타임아웃을 기다리지 않고
   // 즉시 커서를 지워주기 위함 (y-websocket 서버 구현의 doc.conns 패턴과 동일)
   clients: Map<Client, Set<number>>
@@ -75,7 +75,7 @@ export interface RoomConnection {
 // 협업 방의 공개 표면 — collabAgent(디스크→방 브리지)가 쓰는 것만 노출한다.
 // **doc은 노출하지 않는다**: 방 상태는 Rust(yrs)일 수 있고, 붙들면 백엔드를 갈 수 없다.
 export interface CollabRoom {
-  awareness: Awareness
+  awareness: YrsPresence
   /**
    * 방에 인프로세스 클라이언트로 붙는다. 프레임 형식은 WebSocket 경로와 완전히 같다.
    * 붙는 즉시 step1 + 전체 상태 step2 + 현재 awareness를 받는다(ws 클라이언트와 동일).
@@ -97,7 +97,7 @@ export function setRoomLifecycle(next: RoomLifecycle | null): void {
 
 // File rooms use in-memory state; shared and account-private memos use persistent RoomDoc adapters.
 // 파일 영속화는 클라이언트가 하는
-// updateTabContent → autosave → PUT /api/file 경로가 전담하며, 원격 Yjs 병합도 로컬 편집과
+// updateTabContent → autosave → PUT /api/file 경로가 전담하며, 원격 Yrs 병합도 로컬 편집과
 // 동일하게 에디터의 onChange를 태우므로 이 서버는 그저 바이트를 중계할 뿐이다.
 const rooms = new Map<string, Room>()
 // 인증된 사용자만 접속 가능하지만(authorize), 계정당 무제한으로 room을 열 수 있으면 메모리 소모형
@@ -169,13 +169,13 @@ function sendInitialSync(room: Room, client: Client) {
   client.send(encodeSyncStep1(room.doc.stateVector()))
   // 요청받기 전에 step2(방의 전체 상태)도 같은 묶음으로 보낸다. 상대의 step1을 기다리지 않으므로
   // 접속 직후에 synced가 되고, 본문 렌더가 왕복 한 번을 덜 기다린다(3 RTT -> 2 RTT).
-  // 상태 벡터 없는 step2 = 전체 상태이고, Yjs 업데이트 적용은 멱등이라 뒤이어 올 step1 응답과
+  // 상태 벡터 없는 step2 = 전체 상태이고, Yrs 업데이트 적용은 멱등이라 뒤이어 올 step1 응답과
   // 겹쳐도 결과가 같다. 위 step1은 그대로 남겨 상대가 자기 편집분을 올려보내게 한다.
   client.send(encodeSyncStep2(room.doc.encodeStateAsUpdate()))
 
   const states = room.awareness.getStates()
   if (states.size > 0) {
-    client.send(encodeAwarenessFrame(encodeAwarenessUpdate(room.awareness, Array.from(states.keys()))))
+    client.send(encodeAwarenessFrame(room.awareness.encode(Array.from(states.keys()))))
   }
 }
 
@@ -267,7 +267,7 @@ function handleFrame(room: Room, client: Client, bytes: Uint8Array) {
   }
 
   if (message.channel === 'awareness') {
-    applyAwarenessUpdate(room.awareness, message.payload, client)
+    room.awareness.receive(message.payload, client)
     return
   }
 
@@ -319,7 +319,7 @@ function publicRoom(room: Room): CollabRoom {
           const owned = room.clients.get(client)
           room.clients.delete(client)
           if (owned && owned.size > 0 && !room.destroyed) {
-            removeAwarenessStates(room.awareness, Array.from(owned), null)
+            room.awareness.remove(Array.from(owned), null)
           }
           // 방의 수명은 실제 접속자만 결정한다 — 여기서 closeRoomIfEmpty를 부르면
           // onClose 처리 중에 다시 들어온다(재진입).
@@ -341,11 +341,9 @@ function getRoom(roomKey: string, source: boolean): Room {
   const existing = rooms.get(roomKey)
   if (existing) return existing
 
-  // awareness는 CRDT가 아니라 clock+JSON 맵이라 백엔드와 무관하게 JS에 남는다. Awareness가
-  // clientID를 doc에서 얻으므로 그 용도로만 쓰는 빈 Y.Doc을 붙인다 — 방의 내용은 여기 없다.
   const doc = roomKey === SHARED_MEMO_ROOM ? createSharedMemoDoc()
     : privateMemoOwner(roomKey) ? createPrivateMemoDoc(roomKey) : createRoomDoc()
-  const awareness = new Awareness(new Y.Doc())
+  const awareness = new YrsPresence(Y)
   const durable = isMemoRoom(roomKey)
   const room: Room = {
     source,
@@ -372,7 +370,7 @@ function getRoom(roomKey: string, source: boolean): Room {
         for (const id of removed) owned.delete(id)
       }
       const changed = added.concat(updated, removed)
-      const frame = encodeAwarenessFrame(encodeAwarenessUpdate(awareness, changed))
+      const frame = encodeAwarenessFrame(awareness.encode(changed))
       broadcast(room, frame, owned ? client : null)
     },
   )
@@ -466,7 +464,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
     const owned = room.clients.get(client)
     room.clients.delete(client)
     room.pendingSync.delete(client)
-    if (owned && owned.size > 0) removeAwarenessStates(room.awareness, Array.from(owned), null)
+    if (owned && owned.size > 0) room.awareness.remove(Array.from(owned), null)
     if (client === room.seeder && !room.seeded) {
       promoteNextSeeder(room, true)
     } else if (room.pendingSync.size === 0) {

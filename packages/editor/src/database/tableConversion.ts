@@ -3,7 +3,7 @@ import type { Node as PMNode, Schema } from '@tiptap/pm/model'
 import { closeHistory } from '@tiptap/pm/history'
 import { NodeSelection, type Transaction } from '@tiptap/pm/state'
 import { TableMap } from '@tiptap/pm/tables'
-import { yUndoPluginKey } from '@tiptap/y-tiptap'
+import { yrsHistoryKey } from '../yrs-editor.ts'
 import { uiText } from '@mew/ui/i18n-core'
 import type { DatabaseOptions } from './databaseSchema'
 import type { DatabaseTableData, DbView, EditorDbApi } from '../types'
@@ -66,7 +66,7 @@ function trackNode(editor: Editor, pos: number, node: PMNode) {
 }
 
 function replaceNode(editor: Editor, pos: number, source: PMNode, replacement: PMNode) {
-  const undoManager = yUndoPluginKey.getState(editor.state)?.undoManager
+  const undoManager = yrsHistoryKey.getState(editor.state)?.undoManager
   undoManager?.stopCapturing()
   const tr = closeHistory(editor.state.tr.replaceWith(pos, pos + source.nodeSize, replacement))
   tr.setSelection(NodeSelection.create(tr.doc, pos))

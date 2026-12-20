@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { yrsBrowserPlugin } from './yrs-browser-plugin.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -29,6 +31,9 @@ test('memo tabs isolate accounts, retain switched documents, confirm deletion an
   })
   const root = path.resolve(import.meta.dirname, '..')
   const source = `
+import * as yrs from 'ywasm';
+import {registerYrs} from ${JSON.stringify(new URL('../src/runtime/yrs.ts', import.meta.url).pathname)};
+registerYrs(async () => yrs);
 import React,{useState} from 'react';import {createRoot} from 'react-dom/client';
 import {SharedMemo} from '${root}/src/components/shared-memo.tsx';
 import {useSharedMemo} from '${root}/src/hooks/use-shared-memo.ts';
@@ -43,9 +48,10 @@ function Fixture(){
  </main>
 }
 createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvider><Fixture/></I18nProvider></React.StrictMode>);`
-  const bundle = await build({ onwarn(warning, next) { if (warning.code !== 'MODULE_LEVEL_DIRECTIVE') next(warning) }, input: 'virtual:private-memo.tsx', write: false, platform: 'browser', output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
+  const bundle = await build({ onwarn(warning, next) { if (warning.code !== 'MODULE_LEVEL_DIRECTIVE') next(warning) }, input: 'virtual:private-memo.tsx', write: false, platform: 'browser', output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [yrsBrowserPlugin(), {
     name: 'private-memo-fixture', resolveId(id) { if (id === 'virtual:private-memo.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' },
-    load(id) { if (id === 'virtual:private-memo.tsx') return source; if (id === 'virtual:style') return '' },
+    load(id) { if (id.endsWith('.svg?raw')) return 'export default ' + JSON.stringify(readFileSync(id.slice(0, -4), 'utf8'))
+ if (id === 'virtual:private-memo.tsx') return source; if (id === 'virtual:style') return '' },
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const candidates = (await Promise.all([

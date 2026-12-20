@@ -1,5 +1,5 @@
 import path from 'node:path'
-import * as Y from 'yjs'
+import * as Y from 'ywasm'
 import { DATA_DIR, readJsonFile, writeFileAtomic } from './dataDir.ts'
 import { createRoomDoc, type RoomDoc } from './roomDoc.ts'
 
@@ -12,10 +12,11 @@ export function createSharedMemoDoc(file = path.join(DATA_DIR, 'shared-memo.json
       if (saved.version !== 1 || typeof saved.update !== 'string' || !saved.update) throw new Error('Invalid shared memo')
       doc.applyUpdate(Buffer.from(saved.update, 'base64'))
     } else {
-      const seed = new Y.Doc()
-      seed.getXmlFragment('default').insert(0, [new Y.XmlElement('paragraph')])
-      doc.applyUpdate(Y.encodeStateAsUpdate(seed))
-      seed.destroy()
+      const seed = new Y.YDoc(undefined)
+      try {
+        seed.getXmlFragment('default').push(new Y.YXmlElement('paragraph', {}, []), undefined)
+        doc.applyUpdate(Y.encodeStateAsUpdate(seed))
+      } finally { seed.free() }
       writeFileAtomic(file, JSON.stringify({ version: 1, update: Buffer.from(doc.encodeStateAsUpdate()).toString('base64') }))
     }
   } catch (error) { doc.destroy(); throw error }

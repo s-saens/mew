@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { yrsBrowserPlugin } from './yrs-browser-plugin.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -10,10 +12,10 @@ const root = path.resolve(import.meta.dirname, '..')
 test('table and database context menus convert whole blocks with native and collaborative undo/redo', { timeout: 120_000 }, async t => {
   const originalId = '123e4567-e89b-12d3-a456-426614174000'
   const markdown = `Before\n\n| Name | Note |\n| --- | --- |\n| **Same** | first<br>second |\n| Same | [link](./note.md) |\n\nAfter\n\n<div data-mew-db="${originalId}" data-mew-db-readonly="true"></div>`
-  const source = `import React from 'react';import {createRoot} from 'react-dom/client';import * as Y from 'yjs';import {Awareness} from 'y-protocols/awareness';
+  const source = `import React from 'react';import {createRoot} from 'react-dom/client';import * as Y from 'ywasm';import {YrsDocument} from '@mew/editor/yrs';
 import {Editor} from '${root}/packages/editor/src/Editor.tsx';import {prepareDatabaseTable} from '${root}/shared/database-table.ts';
 import {setUiLocale} from '${root}/packages/ui/src/i18n-core.ts';setUiLocale('ko');
-const ydoc=new Y.Doc(),collab=location.search.includes('collab')?{ydoc,awareness:new Awareness(ydoc),synced:true}:undefined;
+const ydoc=new YrsDocument(Y),collab=location.search.includes('collab')?{ydoc,awareness:ydoc.awareness,synced:true}:undefined;
 const views=new Map([['${originalId}',{id:'${originalId}',title:'Source DB',kind:'external',editable:false,columns:[{id:'name',name:'제목',type:'text'},{id:'count',name:'수',type:'number'},{id:'done',name:'체크',type:'checkbox'}],rows:[{id:'a',pos:0,cells:{name:'One',count:42,done:true}},{id:'b',pos:1,cells:{name:'Two',count:3,done:false}}]}]]);
 window.calls=[];const db={subscribe(){return()=>{}},list:async()=>[...views.values()],
 async create(title,table){window.calls.push({kind:'create',table});if(window.failCreate)throw Error('생성 실패');const data=prepareDatabaseTable(table),id='223e4567-e89b-42d3-a456-'+String(window.calls.filter(call=>call.kind==='create').length).padStart(12,'0'),columns=data.columns.map((name,index)=>({id:'c'+index,name,type:'text',primary:index===0}));const view={id,title,kind:'managed',editable:true,columns,rows:data.rows.map((row,pos)=>({id:'r'+pos,pos,cells:Object.fromEntries(columns.map((c,i)=>[c.id,row[i]]))}))};views.set(id,view);window.created=id;return structuredClone(view)},
@@ -22,7 +24,8 @@ async remove(id){window.calls.push({kind:'remove',id});views.delete(id)},async r
 function Fixture(){const [value,setValue]=React.useState(${JSON.stringify(markdown)}),[readOnly,setReadOnly]=React.useState(false);window.saved=value;return <><button onClick={()=>setReadOnly(v=>!v)}>Readonly</button><div style={{height:740}}><Editor value={value} onChange={setValue} api={{db,fetchFile:async()=>({content:''})}} path="conversion.md" readOnly={readOnly} collab={collab} showMobileKeyBar={false}/></div></>};
 createRoot(document.getElementById('root')).render(<Fixture/>);`
   const candidates = [source], styles: string[] = []
-  const bundle = await build({ input: 'virtual:conversion.tsx', write: false, platform: 'browser', output: { format: 'esm' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{ name: 'conversion-fixture', resolveId(id) { if (id === 'virtual:conversion.tsx') return id }, async load(id) {
+  const bundle = await build({ input: 'virtual:conversion.tsx', write: false, platform: 'browser', output: { format: 'esm' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [yrsBrowserPlugin(), { name: 'conversion-fixture', resolveId(id) { if (id === 'virtual:conversion.tsx') return id }, async load(id) { if (id.endsWith('.svg?raw')) return 'export default ' + JSON.stringify(readFileSync(id.slice(0, -4), 'utf8'))
+
     if (id === 'virtual:conversion.tsx') return source
     if (id.endsWith('.tsx')) candidates.push(await fs.readFile(id, 'utf8'))
     if (id.endsWith('.css')) { styles.push(await fs.readFile(id, 'utf8')); return { code: '', moduleType: 'js' } }

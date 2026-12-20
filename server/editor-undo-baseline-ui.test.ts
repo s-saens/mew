@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { yrsBrowserPlugin } from './yrs-browser-plugin.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'rolldown'
@@ -9,13 +11,12 @@ test('Undo preserves loaded files and external refreshes while reverting local e
   const source = `
 import React from 'react';
 import {createRoot} from 'react-dom/client';
-import * as Y from 'yjs';
-import {Awareness} from 'y-protocols/awareness';
+import * as Y from 'ywasm';import {YrsDocument} from '@mew/editor/yrs';
 import {EditorView} from '@codemirror/view';
 import {CodePane} from ${JSON.stringify(new URL('../src/components/CodePane.tsx', import.meta.url).pathname)};
 import {Editor} from ${JSON.stringify(new URL('../packages/editor/src/Editor.tsx', import.meta.url).pathname)};
 const params=new URLSearchParams(location.search);
-const ydoc=new Y.Doc(),awareness=new Awareness(ydoc);
+const ydoc=new YrsDocument(Y),awareness=ydoc.awareness;
 const api={db:{},fetchTableLayout:async()=>[]};
 const collab=params.has('collab')?{ydoc,awareness,synced:true,connected:true}:null;
 function Fixture(){
@@ -30,10 +31,11 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
     input: 'virtual:undo-baseline.tsx', write: false, platform: 'browser', output: { format: 'esm', codeSplitting: false },
     onLog(level, log, handler) { if (log.code !== 'MODULE_LEVEL_DIRECTIVE') handler(level, log) },
     transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } },
-    plugins: [{
+    plugins: [yrsBrowserPlugin(), {
       name: 'undo-baseline-fixture',
       resolveId(id) { if (id === 'virtual:undo-baseline.tsx') return id },
-      load(id) {
+      load(id) { if (id.endsWith('.svg?raw')) return 'export default ' + JSON.stringify(readFileSync(id.slice(0, -4), 'utf8'))
+
         if (id === 'virtual:undo-baseline.tsx') return source
         if (id.endsWith('.css')) return { code: '', moduleType: 'js' }
       },

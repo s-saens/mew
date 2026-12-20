@@ -1,12 +1,12 @@
 // 디스크→방 브리지: AI(또는 다른 외부 도구)가 터미널에서 파일을 직접 고치면, 그 변경을 열려 있는
-// 협업 방(Yjs)에 "agent"라는 또 한 명의 협업자가 실시간으로 편집하는 것처럼 주입한다. 사용자에겐
+// 협업 방(Yrs)에 "agent"라는 또 한 명의 협업자가 실시간으로 편집하는 것처럼 주입한다. 사용자에겐
 // 화면에 agent 커서가 뜨고 내용이 즉시 반영된다 — 사용자의 한 자씩 자동저장이 AI의 디스크 편집을
 // 덮어써 무의미해지던 문제를 해결한다.
 //
 // 방식: 방마다 헤드리스 tiptap 에디터(클라이언트와 "정확히 같은 스키마" = @mew/editor/server)를
-// **브리지 자신의 Y.Doc**(field 'default')에 매어 두고, 그 doc을 sync 프로토콜로 방과 동기화한다.
-// ySyncPlugin이 doc↔에디터를 계속 동기화하므로, 파일이 외부에서 바뀌면 그 본문을 이 에디터에
-// setContent → updateYFragment의 최소 diff가 doc에 반영 → 프로토콜로 방에 올라가 모든 클라이언트로
+// **브리지 자신의 YrsDocument**(field 'default')에 매어 두고, 그 doc을 sync 프로토콜로 방과 동기화한다.
+// Yrs 바인딩이 doc↔에디터를 계속 동기화하므로, 파일이 외부에서 바뀌면 그 본문을 이 에디터에
+// setContent → XML의 최소 diff가 doc에 반영 → 프로토콜로 방에 올라가 모든 클라이언트로
 // 브로드캐스트된다. 에이전트의 커서도 브리지 자신의 awareness에 실려 같은 경로로 방에 전달된다.
 //
 // **브리지는 방의 doc을 붙들지 않는다** (ADR 0035) — 방 상태가 Rust(yrs)일 수 있어서다. 브라우저
@@ -17,9 +17,9 @@
 // 외부(AI) 변경만 주입한다 — 정상 타이핑이 에이전트와 서로 덮어쓰지 않게 하는 핵심.
 import fs from 'node:fs'
 import path from 'node:path'
-import * as Y from 'yjs'
+import * as Y from 'ywasm'
 import type { Editor } from '@tiptap/core'
-import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness'
+import { YrsDocument, type YrsPresence } from '@mew/editor/yrs'
 import type { CollabRoom, RoomConnection } from './collab.ts'
 import { setRoomLifecycle } from './collab.ts'
 import { SYNC_STEP1, decodeMessage, encodeAwarenessFrame, encodeSyncStep2, encodeSyncUpdate } from './syncCodec.ts'
@@ -36,8 +36,8 @@ const DEBOUNCE_MS = 150
 interface AgentState {
   editor: Editor
   deps: Awaited<ReturnType<typeof loadEditorDeps>>
-  ydoc: Y.Doc
-  awareness: Awareness
+  ydoc: YrsDocument
+  awareness: YrsPresence
   connection: RoomConnection
   absPath: string
   diskBody: string | undefined
@@ -87,8 +87,7 @@ const domGlobal = globalThis as unknown as { document: { createElement(tag: stri
 let depsPromise: Promise<{
   Editor: typeof import('@tiptap/core').Editor
   createDocument: typeof import('@tiptap/core').createDocument
-  Collaboration: typeof import('@tiptap/extension-collaboration').Collaboration
-  CollaborationCaret: typeof import('@tiptap/extension-collaboration-caret').CollaborationCaret
+  yrsEditor: typeof import('@mew/editor/yrs-editor').yrsEditor
   serverEditorExtensions: typeof import('@mew/editor/server').serverEditorExtensions
 }> | null = null
 function loadEditorDeps() {
@@ -96,17 +95,15 @@ function loadEditorDeps() {
     depsPromise = (async () => {
       // happy-dom 셧을 깐 뒤에 로드해야 tiptap 초기화가 전역 DOM을 본다
       await ensureDom()
-      const [core, collaboration, caret, editorPkg] = await Promise.all([
+      const [core, collaboration, editorPkg] = await Promise.all([
         import('@tiptap/core'),
-        import('@tiptap/extension-collaboration'),
-        import('@tiptap/extension-collaboration-caret'),
+        import('@mew/editor/yrs-editor'),
         import('@mew/editor/server'),
       ])
       return {
         Editor: core.Editor,
         createDocument: core.createDocument,
-        Collaboration: collaboration.Collaboration,
-        CollaborationCaret: caret.CollaborationCaret,
+        yrsEditor: collaboration.yrsEditor,
         serverEditorExtensions: editorPkg.serverEditorExtensions,
       }
     })().catch((err) => {
@@ -118,20 +115,17 @@ function loadEditorDeps() {
   return depsPromise
 }
 
-function createEditor(ydoc: Y.Doc, awareness: Awareness, deps: Awaited<ReturnType<typeof loadEditorDeps>>): Editor {
-  const { Editor, Collaboration, CollaborationCaret, serverEditorExtensions } = deps
+function createEditor(ydoc: YrsDocument, awareness: YrsPresence, deps: Awaited<ReturnType<typeof loadEditorDeps>>): Editor {
+  const { Editor, yrsEditor, serverEditorExtensions } = deps
 
+  awareness.setLocalState({ user: { name: 'agent', color: AGENT_COLOR } })
   return new Editor({
     element: domGlobal.document.createElement('div') as never,
     extensions: [
       ...serverEditorExtensions(),
-      Collaboration.configure({ document: ydoc, field: 'default' }),
-      CollaborationCaret.configure({
-        provider: { awareness },
-        user: { name: 'agent', color: AGENT_COLOR },
-      }),
+      yrsEditor(ydoc, true),
     ],
-    // 이 doc이 진실 원천 — ySyncPlugin이 마운트 즉시 doc 내용으로 채운다. doc은 이 시점에 이미
+    // 이 doc이 진실 원천 — Yrs 바인딩이 마운트 즉시 doc 내용으로 채운다. doc은 이 시점에 이미
     // 방과 동기화돼 있다(connect가 붙는 즉시 전체 상태를 받는다). content는 방이 빈 초기에만
     // 유효하지만 어차피 곧 sync로 덮이므로 빈 문자열로 둔다.
     content: '',
@@ -144,7 +138,7 @@ function createEditor(ydoc: Y.Doc, awareness: Awareness, deps: Awaited<ReturnTyp
 const REMOTE_ORIGIN = Symbol('collab-agent-remote')
 
 /** 브리지의 doc·awareness를 방에 붙인다. 방이 이미 닫혔으면 null. */
-function joinRoom(room: CollabRoom, ydoc: Y.Doc, awareness: Awareness): RoomConnection | null {
+function joinRoom(room: CollabRoom, ydoc: YrsDocument, awareness: YrsPresence): RoomConnection | null {
   // 방은 connect() 안에서 곧바로 step1을 보낸다 — 그 시점엔 아직 connection 손잡이가 없으므로
   // 답장을 모아 두고 붙은 뒤에 흘려보낸다.
   let conn: RoomConnection | null = null
@@ -158,32 +152,26 @@ function joinRoom(room: CollabRoom, ydoc: Y.Doc, awareness: Awareness): RoomConn
     const message = decodeMessage(frame)
     if (!message) return
     if (message.channel === 'awareness') {
-      applyAwarenessUpdate(awareness, message.payload, REMOTE_ORIGIN)
+      awareness.receive(message.payload, REMOTE_ORIGIN)
       return
     }
     if (message.channel !== 'sync') return
     if (message.syncType === SYNC_STEP1) {
-      send(encodeSyncStep2(Y.encodeStateAsUpdate(ydoc, message.payload)))
+      send(encodeSyncStep2(ydoc.diff(message.payload)))
       return
     }
-    Y.applyUpdate(ydoc, message.payload, REMOTE_ORIGIN)
+    ydoc.apply(message.payload)
   })
   if (!connection) return null
   conn = connection
   for (const frame of outbox) connection.send(frame)
 
-  // 내 편집분을 방으로 — 방에서 받아 적용한 것(REMOTE_ORIGIN)은 되돌려 보내지 않는다
-  ydoc.on('update', (update: Uint8Array, origin: unknown) => {
-    if (origin === REMOTE_ORIGIN) return
-    connection.send(encodeSyncUpdate(update))
-  })
-
   awareness.on(
     'update',
     ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => {
-      if (origin === REMOTE_ORIGIN) return
+      if (origin === REMOTE_ORIGIN || !added.concat(updated, removed).includes(awareness.clientID)) return
       const changed = added.concat(updated, removed)
-      connection.send(encodeAwarenessFrame(encodeAwarenessUpdate(awareness, changed)))
+      connection.send(encodeAwarenessFrame(awareness.encode(changed)))
     },
   )
 
@@ -253,12 +241,12 @@ function reconcile(roomKey: string): void {
   const current = markdown.getMarkdown()
   if (body === current || body === current + '\n') return
 
-  // setContent(문자열)은 tiptap-markdown이 마크다운으로 파싱한다. emitUpdate:false여도 ySyncPlugin이
+  // setContent(문자열)은 tiptap-markdown이 마크다운으로 파싱한다. emitUpdate:false여도 Yrs 바인딩이
   // 트랜잭션을 가로채 room.doc에 반영하므로(클라이언트의 되돌리기 경로와 동일) 모든 클라이언트에 퍼진다.
   if (!appendDiskBlocks(state, markdown, current, previousDiskBody, body)) {
     state.editor.commands.setContent(body, { emitUpdate: false })
   }
-  // agent 커서가 화면에 보이도록 문서 끝에 둔다 (CollaborationCaret이 awareness로 퍼뜨림)
+  // agent 커서가 화면에 보이도록 문서 끝에 둔다 (Yrs 바인딩이 awareness로 퍼뜨림)
   state.editor.commands.setTextSelection(state.editor.state.doc.content.size)
 }
 
@@ -273,22 +261,21 @@ export function markdownRoomEdit(key: string, before: string, next: string): () 
   const edited = splitFrontmatter(next).body
   if (body === edited) return () => { state.diskBody = edited }
   // Prepare the actual update before touching disk; failed persistence cannot leak a room edit.
-  const draft = new Y.Doc()
-  const awareness = new Awareness(draft)
+  const draft = new YrsDocument(Y)
+  const awareness = draft.awareness
   let editor: Editor | undefined
   try {
-    Y.applyUpdate(draft, Y.encodeStateAsUpdate(state.ydoc))
-    const baseline = Y.encodeStateVector(draft)
+    draft.apply(state.ydoc.diff())
+    const baseline = draft.vector()
     editor = createEditor(draft, awareness, state.deps)
     if (!editor.commands.setContent(edited, { emitUpdate: false })) throw new Error('Invalid Markdown')
-    const update = Y.encodeStateAsUpdate(draft, baseline)
+    const update = draft.diff(baseline)
     return () => {
-      Y.applyUpdate(state.ydoc, update)
+      state.ydoc.apply(update, true)
       state.diskBody = edited
     }
   } finally {
     editor?.destroy()
-    awareness.destroy()
     draft.destroy()
   }
 }
@@ -307,18 +294,16 @@ async function onOpen(roomKey: string, room: CollabRoom): Promise<void> {
   }
 
   // 에디터보다 doc·awareness를 먼저 방에 붙인다 — 아래 에디터 로드를 기다리는 동안 도착한
-  // 프레임이 doc에 쌓이고, ySyncPlugin이 마운트 시점에 그 상태를 그대로 집어간다.
-  const ydoc = new Y.Doc()
-  const awareness = new Awareness(ydoc)
+  // 프레임이 doc에 쌓이고, Yrs 바인딩이 마운트 시점에 그 상태를 그대로 집어간다.
+  const ydoc = new YrsDocument(Y, update => connection?.send(encodeSyncUpdate(update)))
+  const awareness = ydoc.awareness
   const connection = joinRoom(room, ydoc, awareness)
   if (!connection) {
-    awareness.destroy()
     ydoc.destroy()
     return
   }
   const abandon = () => {
     connection.close()
-    awareness.destroy()
     ydoc.destroy()
   }
 
@@ -372,7 +357,6 @@ function onClose(roomKey: string): void {
   // 트랜잭션이 방에 전달되지 않고, 에이전트 커서도 남는다.
   state.editor.destroy()
   state.connection.close()
-  state.awareness.destroy()
   state.ydoc.destroy()
 }
 

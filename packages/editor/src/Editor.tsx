@@ -24,8 +24,7 @@ import { EditorTaskItem as TaskItem } from './editor/taskItem'
 import { pageSource } from './editor/page-source'
 import { MarkdownTable, markdownTableParts } from './editor/tableMarkdown'
 import { attachBlockGutter } from './editor/blockGutter'
-import { Collaboration } from '@tiptap/extension-collaboration'
-import { CollaborationCaret } from '@tiptap/extension-collaboration-caret'
+import { yrsEditor } from './yrs-editor.ts'
 import { NodeSelection, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { Fragment, type Node as PMNode } from '@tiptap/pm/model'
 import { findTable, selectionCell, TableMap } from '@tiptap/pm/tables'
@@ -110,7 +109,7 @@ export interface EditorHandle {
   restoreViewAnchor: (anchor: EditorViewAnchor) => boolean
   scrollToHeading: (index: number) => void
   /** frontmatter+본문 전체를 통째로 교체 — collab 방이 있으면 그 Y.XmlFragment도 정상적인 로컬
-   * 트랜잭션으로 갱신되어(ySyncPlugin이 가로챔) 다른 세션에도 그대로 반영된다. 되돌리기(revert)용. */
+   * 트랜잭션으로 갱신되어(Yrs 바인딩이 가로챔) 다른 세션에도 그대로 반영된다. 되돌리기(revert)용. */
   setRawContent: (content: string) => void
   /** 현재 선택된 텍스트 — 선택이 없으면 null (터미널/에이전트로 선택 텍스트를 보내는 단축키용) */
   getSelectedText: () => string | null
@@ -124,14 +123,6 @@ export interface EditorHandle {
   revealCommentAnchor: (anchor: CommentAnchor) => { x: number; y: number } | null
 }
 
-// Collaboration.configure()의 field 기본값과 맞춰야 시딩 시 같은 Y.XmlFragment를 본다
-const COLLAB_FIELD = 'default'
-// y-tiptap의 yUndoPlugin은 로컬 PM 편집을 전부 origin=ySyncPluginKey인 Y 트랜잭션으로 감싸서
-// undo 스택에 올린다 (trackedOrigins 기본값이 ySyncPluginKey만 포함). Yjs는 이미 진행 중인
-// 트랜잭션 안에서 transact()가 다시 호출되면 새 origin을 무시하고 기존 트랜잭션을 그대로 쓰므로,
-// 초기 시딩(setContent)을 이 origin으로 감싸면 undo 스택에 올라가지 않는 "무시된" 편집이 된다 —
-// 그렇지 않으면 시딩된 본문 전체가 사용자의 첫 undo 몇 번 만에 통째로 사라질 수 있다
-const SEED_ORIGIN = Symbol('editor-seed')
 
 function isPasteableMedia(mimetype: string): boolean {
   return mimetype.startsWith('image/') || mimetype.startsWith('audio/') || mimetype.startsWith('video/')
@@ -556,7 +547,7 @@ export const Editor = forwardRef<
         blockquote: false,
         horizontalRule: false,
         link: false,
-        // collab 모드에서는 Collaboration 확장의 Yjs 인지 undo/redo를 쓴다 — 기본 history()와
+        // collab 모드에서는 Collaboration 확장의 Yrs 인지 undo/redo를 쓴다 — 기본 history()와
         // 같이 두면 서로의 undo 스택이 충돌한다 (tiptap 자체 경고 대상)
         ...(collab ? { undoRedo: false } : {}),
       }),
@@ -648,17 +639,9 @@ export const Editor = forwardRef<
       VirtualBlocks,
       // 방을 처음 만든 클라이언트가 이미 로드해 둔 탭 내용으로 fragment를 시딩하는 건 아래
       // layout effect가 담당한다 — 여기 content는 collab이 없을 때만 유효한 초기값
-      ...(collab
-        ? [
-            Collaboration.configure({ document: collab.ydoc, field: COLLAB_FIELD }),
-            CollaborationCaret.configure({
-              provider: { awareness: collab.awareness },
-              user: collab.awareness.getLocalState()?.user ?? { name: '?', color: '#94a3b8' },
-            }),
-          ]
-        : []),
+      ...(collab ? [yrsEditor(collab.ydoc)] : []),
     ],
-    // collab 모드에서는 ySyncPlugin이 마운트 즉시 문서를 fragment 내용으로 강제 교체한다
+    // collab 모드에서는 Yrs 바인딩이 마운트 즉시 문서를 fragment 내용으로 강제 교체한다
     // (fragment가 비어 있으면 빈 문서로). body를 그대로 넘기면 그 교체가 "진짜 편집"으로
     // onUpdate에 잡혀 방금 불러온 실제 내용을 onChange('')로 덮어써 버린다 — CodePane과
     // 동일하게 collab일 때는 빈 값으로 시작하고, 실제 시딩은 아래 별도 effect가 담당한다
@@ -1255,11 +1238,7 @@ export const Editor = forwardRef<
     editor?.commands.blur()
   }
 
-  // Ctrl+Z/Ctrl+Y — y-tiptap은 undo/redo 때마다 문서 전체를 replace한 뒤 복원한 커서로
-  // scrollIntoView를 부른다. 커서 복원이 어긋나면(상대 위치가 이미 지워진 Y 아이템을 가리키면 그
-  // 전체 replace를 통과하며 문서 끝으로 매핑된다) 화면이 엉뚱한 곳으로 튄다. 복원된 커서는 믿지 않고,
-  // 되돌리기 전후 문서를 diff해 **실제 바뀐 자리**에 커서를 놓는다 — 그 자리가 화면 밖이면 따라간다.
-  // (제거된 "문서별 스크롤 위치 저장·복원"(ADR 0029)과 무관하다 — 저장하지도, 전환 때 되돌리지도 않는다.)
+  // 실행 취소와 다시 실행 뒤 실제로 바뀐 위치에 커서를 두고 화면 밖이면 따라간다.
   function runUndoRedoKeepingView(action: 'undo' | 'redo') {
     const editor = editorRef.current
     if (!editor) return
@@ -1659,7 +1638,7 @@ export const Editor = forwardRef<
   }, [uploadError])
 
   useEffect(() => {
-    // collab 모드에서는 Y.XmlFragment가 본문의 진실 원천 — ySyncPlugin이 마운트 때 이미
+    // collab 모드에서는 Y.XmlFragment가 본문의 진실 원천 — Yrs 바인딩이 마운트 때 이미
     // 로드해 두므로 여기서 건드리면 원격 내용을 덮어써버린다. 시딩은 아래 별도 effect가 담당.
     if (collab) return
     if (editor && !editor.isDestroyed && body !== undefined) {
@@ -1700,18 +1679,17 @@ export const Editor = forwardRef<
 
   // 방을 처음 만든 클라이언트가 이미 로드해 둔 탭 내용(body)으로 Y.XmlFragment를 시딩한다
   // (디스크 재조회 아님) — 이미 누군가 협업 중이던 방이면 fragment가 비어 있지 않으므로
-  // _forceRerender가 이미 그 내용을 로드해 둔 상태고, 여기서는 아무 일도 하지 않는다
+  // 바인딩가 이미 그 내용을 로드해 둔 상태고, 여기서는 아무 일도 하지 않는다
   useLayoutEffect(() => {
     if (!editor || editor.isDestroyed || !collab || !collab.synced) return
     // useEditor replaces its instance in a passive effect; never seed the previous view.
     const document = editor.extensionManager.extensions.find(extension => extension.name === 'collaboration')?.options.document
     if (document !== collab.ydoc) return
-    const fragment = collab.ydoc.getXmlFragment(COLLAB_FIELD)
-    if (fragment.length === 0 && body) {
-      // SEED_ORIGIN으로 감싸 이 시딩이 undo 스택에 올라가지 않게 한다 (위 SEED_ORIGIN 선언부 주석 참고)
-      collab.ydoc.transact(() => {
-        editor.commands.setContent(body, { emitUpdate: false })
-      }, SEED_ORIGIN)
+    const fragment = collab.ydoc.getXmlFragment('default')
+    const empty = !fragment.length(undefined)
+    fragment.free()
+    if (empty && body) {
+      collab.ydoc.seed(() => editor.commands.setContent(body, { emitUpdate: false }))
     }
     collab.markSeeded?.()
   }, [editor, collab?.synced, collab?.ydoc, body])
@@ -1781,9 +1759,9 @@ export const Editor = forwardRef<
     if (collab && !collab.synced) return
     if (!docHasTable(editor.state.doc)) return
     const apply = () => applyTableWidths(editor, tableWidths)
-    // collab에서는 시딩과 같은 이유로 SEED_ORIGIN으로 감싼다 — 복원이 사용자의 undo 스택에 올라가면
+    // collab에서는 시딩과 같은 이유로 seed()으로 감싼다 — 복원이 사용자의 undo 스택에 올라가면
     // Ctrl+Z 한 번에 표 너비가 통째로 되돌아간다
-    if (collab) collab.ydoc.transact(apply, SEED_ORIGIN)
+    if (collab) collab.ydoc.seed(apply)
     else apply()
     sync.restored = true
   }, [editor, tableWidths, path, body, collab, collab?.synced])
@@ -1917,7 +1895,7 @@ export const Editor = forwardRef<
         bodyRef.current = newBody
         // emitUpdate: false — 우리가 onChange(content)를 직접, 정확한 전체 문자열로 호출하므로
         // onUpdate의 bumpUpdated·현재(구) frontmatter 기반 재조합을 거치지 않게 한다. collab
-        // 방이 있어도 Y.XmlFragment는 이 트랜잭션을 정상적으로 반영한다(ySyncPlugin이 가로챔).
+        // 방이 있어도 Y.XmlFragment는 이 트랜잭션을 정상적으로 반영한다(Yrs 바인딩이 가로챔).
         editor.commands.setContent(newBody, { emitUpdate: false })
         localMarkdownRef.current = null
         editor.view.dispatch(editor.state.tr.setMeta(lineFocusSourceKey, { source: newBody }))

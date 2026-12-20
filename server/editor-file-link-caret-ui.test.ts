@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { yrsBrowserPlugin } from './yrs-browser-plugin.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -169,12 +171,11 @@ test('file link keyboard navigation keeps the visible caret and insertion point 
   const content = '[문서홈](./home.md)\n\n앞 [문서홈](./home.md) 뒤\n\n[첫 문서](./one.md)[둘째 문서](./two.md)'
   const source = `
 import React from ${JSON.stringify(import.meta.resolve('react'))};
-import * as Y from 'yjs';
-import {Awareness} from 'y-protocols/awareness';
+import * as Y from 'ywasm';import {YrsDocument} from '@mew/editor/yrs';
 import {createRoot} from ${JSON.stringify(import.meta.resolve('react-dom/client'))};
 import {Editor} from ${JSON.stringify(new URL('../packages/editor/src/Editor.tsx', import.meta.url).pathname)};
-const ydoc = new Y.Doc();
-const collab = location.search.includes('collab') ? {ydoc,awareness:new Awareness(ydoc),synced:true} : undefined;
+const ydoc = new YrsDocument(Y);
+const collab = location.search.includes('collab') ? {ydoc,awareness:ydoc.awareness,synced:true} : undefined;
 const api={db:{},fetchFile:async()=>({content:''}),fetchLinkPreview:async()=>({title:null,description:null})};
 const fileLinkContext={path:'/docs/Life/_Life.md',docsRoot:'/docs',watchChildTitle(path,show){
   if (path.endsWith('/생활.md')) show('생활패턴');
@@ -194,10 +195,11 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
   const bundle = await build({
     input: 'virtual:caret.tsx', write: false, platform: 'browser', output: { format: 'esm' },
     transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } },
-    plugins: [{
+    plugins: [yrsBrowserPlugin(), {
       name: 'caret-fixture',
       resolveId(id) { if (id === 'virtual:caret.tsx') return id },
-      async load(id) {
+      async load(id) { if (id.endsWith('.svg?raw')) return 'export default ' + JSON.stringify(readFileSync(id.slice(0, -4), 'utf8'))
+
         if (id === 'virtual:caret.tsx') return source
         if (id.endsWith('.css')) { styles.push(await fs.readFile(id, 'utf8')); return { code: '', moduleType: 'js' } }
       },

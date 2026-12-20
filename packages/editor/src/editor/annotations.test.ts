@@ -223,19 +223,20 @@ test('a superscript is keyboard accessible, and modified or composing quote keys
   } finally { editor.destroy() }
 })
 
-test('collaboration undo and redo keep the marker and its section in the same Yjs change', async () => {
-  const { Collaboration } = await import('@tiptap/extension-collaboration')
-  const { yUndoPluginKey } = await import('@tiptap/y-tiptap')
-  const Y = await import('yjs')
-  const ydoc = new Y.Doc()
+test('collaboration undo and redo keep the marker and its section in the same Yrs change', async () => {
+  const { yrsEditor } = await import('@mew/editor/yrs-editor')
+  const { yrsHistoryKey } = await import('@mew/editor/yrs-editor')
+  const { YrsDocument } = await import('@mew/editor/yrs')
+  const Y = await import('ywasm')
+  const ydoc = new YrsDocument(Y)
   const editor = new Editor({
     element: document.createElement('div'),
-    extensions: [...serverEditorExtensions(), Collaboration.configure({ document: ydoc }), Annotations],
+    extensions: [...serverEditorExtensions(), yrsEditor(ydoc), Annotations],
     content: '협업 본문',
   })
   try {
     const before = editor.state.doc.toJSON()
-    yUndoPluginKey.getState(editor.state).undoManager.clear()
+    yrsHistoryKey.getState(editor.state)!.undoManager.clear()
     editor.commands.setTextSelection(4)
     assert.equal(insertAnnotation(editor), 1)
     assert.equal(scan(editor).entries.length, 1)
@@ -247,21 +248,20 @@ test('collaboration undo and redo keep the marker and its section in the same Yj
   } finally { editor.destroy(); ydoc.destroy() }
 })
 
-test('offline concurrent insertions retain both identities and notes after repeated Yjs exchanges', async () => {
-  const { Collaboration } = await import('@tiptap/extension-collaboration')
-  const { prosemirrorToYDoc } = await import('@tiptap/y-tiptap')
-  const Y = await import('yjs')
-  const initial = makeEditor('ABCDEF')
-  const docA = prosemirrorToYDoc(initial.state.doc, 'default')
-  initial.destroy()
-  const docB = new Y.Doc()
-  Y.applyUpdate(docB, Y.encodeStateAsUpdate(docA))
-  const create = (document: InstanceType<typeof Y.Doc>) => new Editor({
+test('offline concurrent insertions retain both identities and notes after repeated Yrs exchanges', async () => {
+  const { yrsEditor } = await import('@mew/editor/yrs-editor')
+  const { YrsDocument } = await import('@mew/editor/yrs')
+  const Y = await import('ywasm')
+  const docA = new YrsDocument(Y)
+  const docB = new YrsDocument(Y)
+  const create = (document: InstanceType<typeof YrsDocument>) => new Editor({
     element: window.document.createElement('div') as unknown as HTMLElement,
-    extensions: [...serverEditorExtensions(), Collaboration.configure({ document }), Annotations],
+    extensions: [...serverEditorExtensions(), yrsEditor(document), Annotations],
     content: '',
   })
   const a = create(docA)
+  a.commands.setContent('ABCDEF')
+  docB.apply(docA.diff())
   const b = create(docB)
   try {
     assert.equal(a.state.doc.firstChild?.textContent, 'ABCDEF')
@@ -276,10 +276,10 @@ test('offline concurrent insertions retain both identities and notes after repea
     const idB = scan(b).markers[0].id
     assert.ok(idA && idB && idA !== idB)
     for (let round = 0; round < 5; round++) {
-      const updateA = Y.encodeStateAsUpdate(docA, Y.encodeStateVector(docB))
-      const updateB = Y.encodeStateAsUpdate(docB, Y.encodeStateVector(docA))
-      Y.applyUpdate(docA, updateB)
-      Y.applyUpdate(docB, updateA)
+      const updateA = docA.diff(docB.vector())
+      const updateB = docB.diff(docA.vector())
+      docA.apply(updateB)
+      docB.apply(updateA)
     }
     assert.deepEqual(a.getJSON(), b.getJSON())
     for (const editor of [a, b]) {

@@ -275,7 +275,7 @@ function normalizeAnnotations(tr: Transaction, previousDoc: PMNode): void {
     items.push(itemWithIdentity(item, id))
   }
 
-  // Give existing items identities with attribute steps, preserving their shared Yjs text.
+  // Give existing items identities with attribute steps, preserving their shared Yrs text.
   for (const entry of scan.entries) {
     const item = tr.doc.nodeAt(entry.pos)
     const id = entryIdentity(entry)

@@ -86,9 +86,9 @@ test('ignore invalid positions, own descendants and drops that keep the same ord
 
 test('separate a move from immediate typing on either side in standalone and collaborative editors', async () => {
   const { Window } = await import('happy-dom')
-  const { Collaboration } = await import('@tiptap/extension-collaboration')
-  const { yUndoPluginKey } = await import('@tiptap/y-tiptap')
-  const Y = await import('yjs')
+  const { YrsDocument } = await import('../yrs.ts')
+  const { yrsHistoryKey, yrsEditor } = await import('../yrs-editor.ts')
+  const Y = await import('ywasm')
   const win = new Window()
   const globals = win as unknown as Record<string, unknown>
   for (const key of ['window', 'document', 'Node', 'Element', 'HTMLElement', 'Text', 'DocumentFragment', 'getComputedStyle', 'MutationObserver']) {
@@ -96,15 +96,15 @@ test('separate a move from immediate typing on either side in standalone and col
   }
   const original = doc(p('one'), p('two'))
   for (const collaborative of [false, true]) {
-    const ydoc = new Y.Doc()
+    const ydoc = new YrsDocument(Y)
     const extensions = collaborative
-      ? [StarterKit.configure({ undoRedo: false }), Collaboration.configure({ document: ydoc })]
+      ? [StarterKit.configure({ undoRedo: false }), yrsEditor(ydoc)]
       : [StarterKit]
     const editor = new Editor({ element: document.createElement('div'), extensions, content: original.toJSON() })
     try {
       if (collaborative) {
         editor.commands.setContent(original.toJSON())
-        yUndoPluginKey.getState(editor.state).undoManager.clear()
+        yrsHistoryKey.getState(editor.state)!.undoManager.clear()
       }
       const seeded = editor.state.doc
       editor.view.dispatch(editor.state.tr.insertText('A', 1))

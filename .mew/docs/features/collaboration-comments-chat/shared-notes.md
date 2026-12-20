@@ -4,10 +4,10 @@ parent: "mew-collaboration"
 title: "Shared and private memo tabs"
 status: "changed"
 created: "2026-09-26"
-updated: "2026-12-18"
+updated: "2026-12-20"
 files: ["src/components/shared-memo.tsx", "src/hooks/use-shared-memo.ts", "src/hooks/use-memo-tabs.ts", "src/hooks/use-memo-documents.ts", "src/components/deferred-shared-memo.tsx", "src/utils/idle-startup.ts", "src/utils/collab-connection.ts", "src/components/DockWorkspace.tsx", "src/App.tsx", "server/shared-memo.ts", "server/private-memos.ts", "server/memo-tab-routes.ts", "server/collab.ts"]
 commits: []
-description: "Defines the permanent shared memo tab and account-private tabs with add/delete controls, persistent collaborative editing, and Hotview/Plain views across projects. Covers warm-up before first open, shared panel styling, popup and dock behavior, focus, participants, and preservation of inactive edits and undo history."
+description: "Defines the permanent shared memo tab and account-private tabs with add/delete controls, persistent Yrs collaboration, and Hotview/Plain views across projects. Covers warm-up before first open, shared panel styling, popup and dock behavior, focus, participants, and preservation of inactive edits and undo history."
 상위파일:
   - "MOC.md"
   - "_collaboration-comments-chat.md"
@@ -43,7 +43,7 @@ description: "Defines the permanent shared memo tab and account-private tabs wit
 
 - Memo opening and dock focus signals focus the non-editable panel root. Connection completion and Hotview/Plain switching do not request editor focus. Explicit keyboard shortcuts that navigate to an already open memo retain body focus.
 
-- Retain Hotview, Yjs, PresenceDots, the existing shared room and file. Store private tab metadata and CRDT updates separately per account. Login and collaboration permissions are required; private room authorization additionally checks ownership and tab existence. [ADR 0157](../../decisions/0157-private-memo-tabs.md) records this extension.
+- Use Hotview with [direct Yrs bindings](../../development/collaboration.md#direct-editor-bindings) and PresenceDots. Preserve the shared room and file format so existing notes open without migration. Store private tab metadata and CRDT updates separately per account. Login and collaboration permissions are required; private room authorization additionally checks ownership and tab existence. [ADR 0157](../../decisions/0157-private-memo-tabs.md) records this extension.
 - App-owned `useSharedMemo` maintains the collaboration session, focus, and shortcuts outside the per-project DockWorkspace, while SharedMemo renders the docking header and body.
 - First open must show content immediately. For a logged-in account with collaboration permission, about one second after the workspace's first paint (`afterIdleStartup`), `useSharedMemo` connects the shared memo room and `DeferredSharedMemo` downloads the memo code, before the panel is ever opened. The idle connection publishes no presence until the panel opens. Opening earlier than the warm-up still starts both immediately. Private tab metadata is fetched only while the panel is open.
 - On 2026-10-01, at the user's request, the task panel and API were removed and the memo popup was replaced with a panel. Existing task storage files are preserved, and the feature must not be reintroduced without a separate request. [Removed task history](../../history/project-tasks.md).

@@ -1,3 +1,4 @@
+import { yrsBrowserPlugin } from './yrs-browser-plugin.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'rolldown'
@@ -7,6 +8,9 @@ import { connectTestBrowser } from './test-browser.ts'
 test('two workspace hooks isolate same-named files, delayed saves, database events and collaboration', { timeout: 30_000 }, async t => {
   const modulePath = (path: string) => JSON.stringify(new URL(path, import.meta.url).pathname)
   const source = `
+import * as yrs from 'ywasm';
+import {registerYrs} from ${JSON.stringify(new URL('../src/runtime/yrs.ts', import.meta.url).pathname)};
+registerYrs(async () => yrs);
 import React from ${JSON.stringify(import.meta.resolve('react'))};
 import {createRoot} from ${JSON.stringify(import.meta.resolve('react-dom/client'))};
 import {useTabs} from ${modulePath('../src/hooks/useTabs.ts')};
@@ -51,7 +55,7 @@ app.render(<><WorkspaceApiProvider client={clients.a}><Panel id="a"/><Memo/></Wo
 window.unmount=()=>app.unmount();`
   const bundle = await build({ input: 'virtual:workspace-hook-scope.tsx', write: false, platform: 'browser', output: { format: 'iife', codeSplitting: false },
     transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } },
-    plugins: [{ name: 'workspace-hooks', resolveId: id => id === 'virtual:workspace-hook-scope.tsx' ? id : undefined,
+    plugins: [yrsBrowserPlugin(), { name: 'workspace-hooks', resolveId: id => id === 'virtual:workspace-hook-scope.tsx' ? id : undefined,
       load: id => id === 'virtual:workspace-hook-scope.tsx' ? source : undefined }],
   })
   const code = bundle.output.find(item => item.type === 'chunk')!.code

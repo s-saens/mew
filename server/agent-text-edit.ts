@@ -7,7 +7,7 @@ import type { RequestAuth } from './reqAuth.ts'
 import { resolveProjectPath, WORKSPACE_PROJECT, workspacePaths } from './paths.ts'
 import { activeFileRoom } from './collab.ts'
 import { markdownRoomEdit } from './collabAgent.ts'
-import * as Y from 'yjs'
+import * as Y from 'ywasm'
 
 const MAX_BYTES = 1024 * 1024
 const MAX_PASSAGE = 32768
@@ -62,19 +62,20 @@ export function editAgentText(auth: RequestAuth, rel: string, expected: string, 
   if (room && !room.source && file.endsWith('.md')) {
     publish = markdownRoomEdit(room.key, text, next)
   } else if (room) {
-    const doc = new Y.Doc()
+    const doc = new Y.YDoc(undefined)
     try {
-      Y.applyUpdate(doc, room.snapshot())
+      Y.applyUpdate(doc, room.snapshot(), 'remote')
       const shared = doc.getText('content')
-      if (shared.toString() !== text) throw new Error('CONFLICT: editor and disk differ; retry after saving')
+      if (shared.toString(undefined) !== text) throw new Error('CONFLICT: editor and disk differ; retry after saving')
       const baseline = Y.encodeStateVector(doc)
-      doc.transact(() => {
-        shared.delete(offset, expected.length)
-        shared.insert(offset, replacement)
-      })
+      const txn = doc.beginTransaction('agent')
+      try {
+        shared.delete(offset, expected.length, txn)
+        if (replacement) shared.insert(offset, replacement, undefined, txn)
+      } finally { txn.free(); shared.free() }
       const update = Y.encodeStateAsUpdate(doc, baseline)
       publish = () => room.publish(update)
-    } finally { doc.destroy() }
+    } finally { doc.free() }
   }
   if (next !== text) {
     replaceOnDisk(file, before, next, stat.mode)
