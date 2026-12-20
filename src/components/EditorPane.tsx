@@ -1154,6 +1154,7 @@ export function EditorPane({
                       key={JSON.stringify([activeTab.documentId ?? pane.activePath, paged, pages.index])}
                       ref={editorRef}
                       paged={paged}
+                      onNextPage={pages.index + 1 < pages.count ? () => pages.go(pages.index + 1) : undefined}
                       value={pages.value ?? activeTab.content}
                       api={editorApi}
                       allowVoiceRecording={!isExternalTabPath(activeTab.path)}

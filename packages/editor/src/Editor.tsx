@@ -263,6 +263,7 @@ export const Editor = forwardRef<
   {
     value: string
     paged?: boolean
+    onNextPage?: () => void
     onChange: (value: string) => void
     /** 호스트 앱의 서버 연동 — 렌더 간 identity가 안정적인 객체를 넘길 것 */
     api: EditorApi
@@ -293,7 +294,7 @@ export const Editor = forwardRef<
     showMobileKeyBar?: boolean
   }
 >(function Editor(
-  { value, paged, onChange, api, readOnly, editPending, allowVoiceRecording = true, path = '', fileLinkContext, tree = [], onOpenLink, onCreateChildPage, prepareMedia, renderDrawingEditor, onSelectionChars, collab, collaborationPending, commentThreads, onCommentClick, onInlineAgent, onAnnotationOpen, onStartComment, showMobileKeyBar = true },
+  { value, paged, onNextPage, onChange, api, readOnly, editPending, allowVoiceRecording = true, path = '', fileLinkContext, tree = [], onOpenLink, onCreateChildPage, prepareMedia, renderDrawingEditor, onSelectionChars, collab, collaborationPending, commentThreads, onCommentClick, onInlineAgent, onAnnotationOpen, onStartComment, showMobileKeyBar = true },
   ref,
 ) {
   useUiLocale()
@@ -2136,6 +2137,16 @@ export const Editor = forwardRef<
         </EditorReadOnlyContext.Provider>
       </ImageEditingContext.Provider>
       </ImageSourceContext.Provider>
+      {onNextPage && (
+        <button
+          type="button"
+          data-hotview-next
+          className="mx-auto my-4 shrink-0 rounded-md bg-accent px-4 py-2 text-sm font-medium text-ink-on-accent hover:brightness-110 focus-visible:outline-2 focus-visible:outline-accent"
+          onClick={onNextPage}
+        >
+          {uiText('다음페이지로')}
+        </button>
+      )}
       {pageName && createPortal(<InlinePageNameInput onSubmit={submitPageName} onCancel={() => closePageName()} />, pageName.mount)}
       {voice.portal}
       {drawing && canDraw && renderDrawingEditor?.({ onClose: () => closeDrawing(drawing), onSave: file => saveDrawingImage(drawing, file) })}
