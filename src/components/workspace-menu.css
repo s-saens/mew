@@ -1,8 +1,10 @@
 .mew-action-menu[data-workspace-menu] {
   --mew-action-menu-min-width: 292px;
   width: 292px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   container-type: inline-size;
-  scroll-padding-top: 44px;
   font-size: 13px;
   border-radius: 12px;
   box-shadow: 0 8px 28px #0002;
@@ -79,12 +81,16 @@
 }
 
 .mew-workspace-menu-section[data-workspace-zoom-section] {
-  position: sticky;
-  top: -4px;
-  z-index: 1;
-  margin: -4px;
-  padding: 4px;
-  background: var(--color-surface-solid, var(--color-surface));
+  flex-shrink: 0;
+}
+.mew-workspace-menu-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--color-edge);
 }
 .mew-workspace-menu-zoom { display: flex; align-items: center; padding-left: 8px; gap: 4px; }
 .mew-workspace-menu-zoom > span:first-child { flex: 1; white-space: nowrap; }
@@ -93,10 +99,6 @@
   justify-content: center;
   padding: 4px;
   margin-left: 4px;
-  background: var(--color-surface-raised);
-}
-.mew-action-menu[data-workspace-menu] [data-workspace-row="close"]:is(:hover, :focus-visible) {
-  background: var(--color-surface-hover);
 }
 @container (max-width: 240px) {
   .mew-workspace-menu-zoom { padding-left: 0; gap: 0; }

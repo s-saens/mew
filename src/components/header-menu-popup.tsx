@@ -87,24 +87,26 @@ function WorkspaceMenuSections({ items, account, notices, onViewNotifications }:
   const { t } = useI18n()
   return <>
       <div className="mew-workspace-menu-section" data-workspace-zoom-section><WorkspaceZoom /></div>
-      {(account || items.some(item => item.group === 'account')) && <div className="mew-workspace-menu-section" role="group" aria-label={t('menu.userAccount')}>
-        <div className="mew-workspace-menu-heading">{t('menu.userAccount')}</div>
-        {account && <AccountCard account={account} />}
-        {items.filter(item => item.group === 'account').map(renderItem)}
-      </div>}
-      {notices !== undefined && <div className="mew-workspace-menu-section" role="group" aria-label={t('menu.notifications')}>
-        <div className="mew-workspace-menu-heading"><span>{t('menu.notifications')}{notices.length > 0 && ` · ${notices.length}`}</span>
-          <ActionMenuItem data-workspace-row="view-all" onClick={onViewNotifications}>{t('menu.viewAll')}</ActionMenuItem>
-        </div>
-        {notices.length ? orderMenuNotices(notices).slice(0, 4).map(notice => <MenuNotice key={notice.id} notice={notice} />)
-          : <p className="mew-workspace-menu-empty">{t('menu.noNotifications')}</p>}
-      </div>}
-      {(['tools', 'mew'] as const).map(group => {
-        const actions = items.filter(item => (item.group ?? 'tools') === group)
-        return actions.length > 0 && <div className="mew-workspace-menu-section" key={group} role="group" aria-label={group === 'mew' ? 'Mew' : t('menu.tools')}>
-          <div className="mew-workspace-menu-heading">{group === 'mew' ? 'Mew' : t('menu.tools')}</div>{actions.map(renderItem)}
-        </div>
-      })}
+      <div className="mew-workspace-menu-body">
+        {(account || items.some(item => item.group === 'account')) && <div className="mew-workspace-menu-section" role="group" aria-label={t('menu.userAccount')}>
+          <div className="mew-workspace-menu-heading">{t('menu.userAccount')}</div>
+          {account && <AccountCard account={account} />}
+          {items.filter(item => item.group === 'account').map(renderItem)}
+        </div>}
+        {notices !== undefined && <div className="mew-workspace-menu-section" role="group" aria-label={t('menu.notifications')}>
+          <div className="mew-workspace-menu-heading"><span>{t('menu.notifications')}{notices.length > 0 && ` · ${notices.length}`}</span>
+            <ActionMenuItem data-workspace-row="view-all" onClick={onViewNotifications}>{t('menu.viewAll')}</ActionMenuItem>
+          </div>
+          {notices.length ? orderMenuNotices(notices).slice(0, 4).map(notice => <MenuNotice key={notice.id} notice={notice} />)
+            : <p className="mew-workspace-menu-empty">{t('menu.noNotifications')}</p>}
+        </div>}
+        {(['tools', 'mew'] as const).map(group => {
+          const actions = items.filter(item => (item.group ?? 'tools') === group)
+          return actions.length > 0 && <div className="mew-workspace-menu-section" key={group} role="group" aria-label={group === 'mew' ? 'Mew' : t('menu.tools')}>
+            <div className="mew-workspace-menu-heading">{group === 'mew' ? 'Mew' : t('menu.tools')}</div>{actions.map(renderItem)}
+          </div>
+        })}
+      </div>
     </>
 }
 

@@ -49,7 +49,17 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await menu.evaluate(el => el.getAnimations().forEach((animation: { finish(): void }) => animation.finish()))
     assert.deepEqual(await menu.getByRole('group').evaluateAll(elements => elements.map(el => el.getAttribute('aria-label'))), ['사용자 및 계정', '알림', '도구', 'Mew'])
     assert.equal(await menu.locator('[data-menu-notice]').count(), 4)
-    assert.equal(await menu.locator('[data-workspace-zoom-section]').evaluate(el => el === el.parentElement?.firstElementChild && el.nextElementSibling?.getAttribute('aria-label') === '사용자 및 계정' && el.ownerDocument.defaultView!.getComputedStyle(el.nextElementSibling).borderTopStyle !== 'none'), true)
+    assert.equal(await menu.locator('[data-workspace-zoom-section]').evaluate(el => {
+      const style = el.ownerDocument.defaultView!.getComputedStyle(el)
+      const body = el.nextElementSibling
+      const close = el.querySelector('[data-workspace-row="close"]')
+      return el === el.parentElement?.firstElementChild
+        && body?.classList.contains('mew-workspace-menu-body')
+        && body.firstElementChild?.getAttribute('aria-label') === '사용자 및 계정'
+        && el.ownerDocument.defaultView!.getComputedStyle(body).borderTopStyle !== 'none'
+        && style.backgroundColor === 'rgba(0, 0, 0, 0)'
+        && !!close && el.ownerDocument.defaultView!.getComputedStyle(close).backgroundColor === 'rgba(0, 0, 0, 0)'
+    }), true)
     assert.equal(await menu.locator('[data-menu-notice]').first().innerText(), '에이전트에서 오류가 발생했어요\nAgent 1', 'urgent notices stay first')
     assert.equal(await menu.locator('img').count(), 0, 'broken profile images recover to initials')
     assert.equal(await menu.locator('.mew-workspace-menu-avatar').innerText(), 'AL')
@@ -62,13 +72,14 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     if (width < 768) {
       const row = menu.locator('[data-workspace-zoom-section]')
       const close = row.getByRole('menuitem', { name: '닫기', exact: true })
+      const body = menu.locator('.mew-workspace-menu-body')
       for (let step = 0; step < 5; step++) await row.locator('[data-workspace-row="zoom"]').last().tap()
       assert.equal(await row.locator('[data-workspace-row="zoom-value"]').innerText(), '200%')
       assert.ok((await row.boundingBox())!.height <= 88)
       assert.ok(await row.evaluate(el => el.scrollWidth <= el.clientWidth))
       const before = (await close.boundingBox())!
-      await menu.evaluate(el => { el.scrollTop = el.scrollHeight })
-      assert.ok(await menu.evaluate(el => el.scrollTop > 0))
+      await body.evaluate(el => { el.scrollTop = el.scrollHeight })
+      assert.ok(await body.evaluate(el => el.scrollTop > 0))
       assert.ok(Math.abs((await close.boundingBox())!.y - before.y) < 2)
       await page.touchscreen.tap(before.x + before.width / 2, before.y + before.height / 2)
       await menu.waitFor({ state: 'detached' })
