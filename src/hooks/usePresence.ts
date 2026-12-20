@@ -105,6 +105,10 @@ export function usePresence(
             window.dispatchEvent(new Event('mew:theme-changed'))
           } else if (msg.type === 'antigravity-instructions') {
             window.dispatchEvent(new Event('mew:antigravity-instructions-changed'))
+          } else if (msg.type === 'layout-presets') {
+            window.dispatchEvent(new Event('mew:layout-presets-changed'))
+          } else if (msg.type === 'desktop-layout') {
+            window.dispatchEvent(new Event('mew:desktop-layout-changed'))
           } else if (msg.type === 'projects-deleted') {
             window.dispatchEvent(new Event('mew:projects-deleted'))
           } else if (msg.type === 'editor-tabs' || msg.type === 'agent-tabs') {

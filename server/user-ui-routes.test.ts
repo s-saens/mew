@@ -14,7 +14,7 @@ import { attachAuthContext, resolveAuth } from './reqAuth.ts'
 import { attachPresenceWebSocket } from './presence.ts'
 import { setFeature } from './access-policy.ts'
 import { WORKSPACE_ROOT, setWorkspaceRoot } from './paths.ts'
-import { readFullscreenGuideHidden, readAccountAntigravityInstructions, readRootProjects, writeRootProjects, readEditorTabs, readAccountTheme, readWorkspaceUi, writeWorkspaceUi, writeAgentTabs, writeActiveWorkspace, type StoredEditorTabsSnapshot } from './userUiState.ts'
+import { readFullscreenGuideHidden, readAccountAntigravityInstructions, readAccountDesktopLayout, readAccountLayoutPresets, readRootProjects, writeRootProjects, readEditorTabs, readAccountTheme, readWorkspaceUi, writeWorkspaceUi, writeAgentTabs, writeActiveWorkspace, type StoredEditorTabsSnapshot } from './userUiState.ts'
 import { THEME_PRESETS } from '../shared/theme.ts'
 
 test('account UI routes preserve request identity, per-route permissions and API responses', { timeout: 15_000 }, async t => {
@@ -44,6 +44,22 @@ test('account UI routes preserve request identity, per-route permissions and API
   const theme = { palette: THEME_PRESETS[0].palette, custom: [] }
   const themeBody = { state: theme }
   const antigravityBody = { state: { disableMewInstructions: true } }
+  const layoutPreset = {
+    id: 'initial-0', number: 0, name: '기본값',
+    layout: {
+      version: 1,
+      dock: { version: 1, groups: [{ id: 'editor:main', kind: 'editor' }], tree: { id: 'editor:main' }, tabs: {}, active: {} },
+      open: { sidebar: true, editor: true, agent: false, terminal: false, git: false, memo: false, tasks: false },
+      sidebarWidth: 256, tools: { memo: 'tab', tasks: 'tab' }, popups: {},
+    },
+  }
+  const layoutPresetsBody = { state: [layoutPreset] }
+  const desktopLayoutBody = {
+    state: {
+      dock: { version: 1, groups: [{ id: 'editor:main', kind: 'editor' }], tree: { id: 'editor:main' }, tabs: { 'editor:a.md': 'editor:main' }, active: { 'editor:main': 'a.md' } },
+      chrome: { sidebarOpen: true, agentOpen: true, terminalOpen: false, gitOpen: false },
+    },
+  }
   const projectsBody = { paths: [root], icons: {} }
   const tabsBody = { workspacePath: root, tabs: [], activeId: null }
   const editorTabsBody = { workspacePath: root, project: 'docs', state: { panes: [] } }
@@ -78,7 +94,8 @@ test('account UI routes preserve request identity, per-route permissions and API
 
   await t.test('all account UI endpoints reject guests before reading or writing account data', async () => {
     for (const [route, body] of [
-      ['/fullscreen-guide', { hidden: true }], ['/theme', themeBody], ['/antigravity-instructions', antigravityBody], ['/root-projects', projectsBody],
+      ['/fullscreen-guide', { hidden: true }], ['/theme', themeBody], ['/antigravity-instructions', antigravityBody],
+      ['/layout-presets', layoutPresetsBody], ['/desktop-layout', desktopLayoutBody], ['/root-projects', projectsBody],
       ['/agent-tabs' + workspaceQuery, tabsBody], ['/workspace' + workspaceQuery, workspaceBody],
       ['/editor-tabs' + workspaceQuery, editorTabsBody],
     ] as const) {
@@ -87,6 +104,8 @@ test('account UI routes preserve request identity, per-route permissions and API
     }
     assert.deepEqual(await json('/theme', cookies[0]), { state: null })
     assert.deepEqual(await json('/antigravity-instructions', cookies[0]), { state: null })
+    assert.deepEqual(await json('/layout-presets', cookies[0]), { state: null })
+    assert.deepEqual(await json('/desktop-layout', cookies[0]), { state: null })
     assert.deepEqual(await json('/workspace' + workspaceQuery, cookies[0]), { state: null })
     assert.deepEqual(await json('/editor-tabs' + workspaceQuery, cookies[0]), { state: null, revision: 0 })
   })
@@ -100,7 +119,8 @@ test('account UI routes preserve request identity, per-route permissions and API
       assert.equal((await request('/antigravity-instructions', cookies[0])).status, 403)
       assert.equal((await request('/antigravity-instructions', cookies[0], antigravityBody)).status, 403)
       for (const [route, body] of [
-        ['/theme', themeBody], ['/root-projects', projectsBody], ['/workspace' + workspaceQuery, workspaceBody], ['/editor-tabs' + workspaceQuery, editorTabsBody],
+        ['/theme', themeBody], ['/layout-presets', layoutPresetsBody], ['/desktop-layout', desktopLayoutBody],
+        ['/root-projects', projectsBody], ['/workspace' + workspaceQuery, workspaceBody], ['/editor-tabs' + workspaceQuery, editorTabsBody],
       ] as const) {
         assert.equal((await request(route, cookies[0])).status, 200)
         assert.equal((await request(route, cookies[0], body)).status, 200)
@@ -126,6 +146,24 @@ test('account UI routes preserve request identity, per-route permissions and API
     assert.deepEqual(await json('/antigravity-instructions', cookies[0], { state: { disableMewInstructions: false }, initialize: true }), antigravityBody)
     assert.equal((await request('/antigravity-instructions', cookies[1])).status, 403)
     assert.equal(readAccountAntigravityInstructions(bob), null)
+
+    await json('/layout-presets', cookies[0], { ...layoutPresetsBody, email: bob })
+    assert.deepEqual(await json('/layout-presets?email=' + bob, cookies[0]), layoutPresetsBody)
+    assert.deepEqual(await json('/layout-presets', cookies[0], { state: [], initialize: true }), layoutPresetsBody, 'initialize does not overwrite saved presets')
+    assert.equal(readAccountLayoutPresets(bob), null)
+    assert.deepEqual(await json('/layout-presets', cookies[0], { state: [] }), { state: [] })
+    assert.deepEqual(await json('/layout-presets', cookies[0], { ...layoutPresetsBody, initialize: true }), { state: [] }, 'initialize preserves intentionally empty presets')
+
+    const expectedDesktop = {
+      state: {
+        dock: { version: 1, groups: [{ id: 'editor:main', kind: 'editor' }], tree: { id: 'editor:main' }, tabs: {}, active: {} },
+        chrome: { sidebarOpen: true, agentOpen: true, terminalOpen: false, gitOpen: false },
+      },
+    }
+    assert.deepEqual(await json('/desktop-layout', cookies[0], { ...desktopLayoutBody, email: bob }), expectedDesktop)
+    assert.deepEqual(await json('/desktop-layout?email=' + bob, cookies[0]), expectedDesktop)
+    assert.deepEqual(await json('/desktop-layout', cookies[0], { state: { dock: null, chrome: { sidebarOpen: false } }, initialize: true }), expectedDesktop)
+    assert.equal(readAccountDesktopLayout(bob), null)
 
     await json('/root-projects', cookies[0], { ...projectsBody, icons: { [root]: 'i:stale' }, email: bob })
     writeRootProjects(bob, { paths: [otherRoot], icons: {} })
@@ -162,6 +200,12 @@ test('account UI routes preserve request identity, per-route permissions and API
     const invalidAntigravity = await request('/antigravity-instructions', cookies[0], { state: { disableMewInstructions: 'yes' } })
     assert.equal(invalidAntigravity.status, 400)
     assert.deepEqual(await invalidAntigravity.json(), { error: 'Invalid Antigravity instructions setting' })
+    const invalidPresets = await request('/layout-presets', cookies[0], { state: {} })
+    assert.equal(invalidPresets.status, 400)
+    assert.deepEqual(await invalidPresets.json(), { error: 'Invalid layout presets' })
+    const invalidDesktop = await request('/desktop-layout', cookies[0], { state: [] })
+    assert.equal(invalidDesktop.status, 400)
+    assert.deepEqual(await invalidDesktop.json(), { error: 'Invalid desktop layout' })
     const invalidWorkspace = await request('/workspace', cookies[0], { workspacePath: root, state: [] })
     assert.equal(invalidWorkspace.status, 500)
     assert.deepEqual(await invalidWorkspace.json(), { error: 'Internal error' })
@@ -190,7 +234,7 @@ test('account UI routes preserve request identity, per-route permissions and API
       const signals: unknown[] = []
       ws.on('message', raw => {
         const message = JSON.parse(raw.toString())
-        if (message.type === 'editor-tabs' || message.type === 'agent-tabs' || message.type === 'antigravity-instructions') signals.push(message)
+        if (['editor-tabs', 'agent-tabs', 'antigravity-instructions', 'layout-presets', 'desktop-layout'].includes(message.type)) signals.push(message)
       })
       await once(ws, 'open')
       return signals
@@ -242,6 +286,23 @@ test('account UI routes preserve request identity, per-route permissions and API
     await json('/antigravity-instructions', cookies[0], antigravityBody)
     await flushSignals()
     expected.push({ type: 'antigravity-instructions' })
+    assert.deepEqual(aliceOne, expected)
+    assert.deepEqual(aliceTwo, expected)
+
+    assert.equal((await request('/layout-presets', cookies[0], { state: 'bad' })).status, 400)
+    assert.equal((await request('/desktop-layout', cookies[0], { state: 'bad' })).status, 400)
+    await flushSignals()
+    assert.deepEqual(aliceOne, expected)
+
+    await json('/layout-presets', cookies[0], layoutPresetsBody)
+    await flushSignals()
+    expected.push({ type: 'layout-presets' })
+    assert.deepEqual(aliceOne, expected)
+    assert.deepEqual(aliceTwo, expected)
+
+    await json('/desktop-layout', cookies[0], desktopLayoutBody)
+    await flushSignals()
+    expected.push({ type: 'desktop-layout' })
     assert.deepEqual(aliceOne, expected)
     assert.deepEqual(aliceTwo, expected)
   })

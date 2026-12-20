@@ -13,6 +13,7 @@ import { LayoutPresets } from './components/layout-presets'
 import { factoryLayout, editorIds, layoutPresetsKey, legacyLayoutPresetsKey, normalizeLayoutSnapshot, type LayoutSnapshot } from './utils/layout-presets'
 import { loadFloatingRect, restoreFloatingRect } from './hooks/use-floating-panel'
 import { useDeviceLayout } from './hooks/use-device-layout'
+import type { DesktopLayoutState } from '../shared/layout-presets'
 import { useToolPresentation, setToolPresentation } from './hooks/use-tool-presentation'
 import { Clock, Download, Folder, Link, Refresh, Settings } from 'iconoir-react'
 
@@ -257,8 +258,13 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   const rootProjectPathRef = useRef(rootProjectPath)
   rootProjectPathRef.current = rootProjectPath
   const toolPresentation = useToolPresentation()
+  const applyRemoteDesktopLayoutRef = useRef<(remote: DesktopLayoutState) => void>(() => {})
+  const handleRemoteDesktopLayout = useCallback((remote: DesktopLayoutState) => applyRemoteDesktopLayoutRef.current(remote), [])
   const { session: deviceLayout, scopeKey: deviceLayoutScope, restored: deviceLayoutRestored,
-    restore: restoreWorkspaceLayout, save: saveWorkspaceLayout } = useDeviceLayout(authEmail ?? 'guest', projectUiPath, compact, desktopMode)
+    restore: restoreWorkspaceLayout, save: saveWorkspaceLayout } = useDeviceLayout(authEmail ?? 'guest', projectUiPath, compact, desktopMode, {
+      sync: !isGuest && !!authEmail,
+      onRemoteApply: handleRemoteDesktopLayout,
+    })
   const [workspaceUi, setWorkspaceUi] = useState<WorkspaceUiState>({})
   const [workspaceUiLoaded, setWorkspaceUiLoaded] = useState(false)
   const [workspaceUiRevision, setWorkspaceUiRevision] = useState(0)
@@ -1193,6 +1199,44 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     }
     apply()
   }
+  applyRemoteDesktopLayoutRef.current = (remote: DesktopLayoutState) => {
+    if (!desktopMode || compact || !projectUiPath || isGuest) return
+    dockRef.current?.restore()
+    if (remote.dock) {
+      const ids = editorIds(normalizeLayoutSnapshot({ version: 1, dock: remote.dock }))
+      if (ids.length) restoreEditorPanes(ids)
+      const currentDock = dockRef.current?.snapshot()
+      const groups = remote.dock.groups
+      const destination = (id: string) => {
+        const kind = currentDock?.groups.find(group => group.id === id)?.kind
+        return groups.some(group => group.id === id) ? id : groups.find(group => group.kind === kind)?.id ?? id
+      }
+      const remappedDock: DockState = {
+        ...remote.dock,
+        tabs: Object.fromEntries(Object.entries(currentDock?.tabs ?? {}).map(([tab, group]) => [tab, destination(group)])),
+        active: Object.fromEntries(Object.entries(currentDock?.active ?? {}).map(([group, tab]) => [destination(group), tab])),
+      }
+      setWorkspaceUi(previous => ({
+        ...previous,
+        dock: remappedDock,
+        ...(remote.chrome ? { chrome: remote.chrome } : {}),
+      }))
+    } else if (remote.chrome) {
+      setWorkspaceUi(previous => ({ ...previous, chrome: remote.chrome }))
+    }
+    if (remote.chrome) {
+      const chrome = remote.chrome
+      chromeStateRestorePendingRef.current = deviceLayoutScope
+      if (typeof chrome.tocOpen === 'boolean') setTocOpen(chrome.tocOpen)
+      if (typeof chrome.sidebarOpen === 'boolean') setSidebarOpen(chrome.sidebarOpen)
+      setSidebarView(chrome.sidebarView === 'content-search' ? 'content-search' : 'files')
+      if (typeof chrome.agentOpen === 'boolean') workspacePanelSetters.agent(caps.agent && chrome.agentOpen)
+      if (typeof chrome.terminalOpen === 'boolean') workspacePanelSetters.terminal(caps.terminal && chrome.terminalOpen)
+      if (typeof chrome.gitOpen === 'boolean') workspacePanelSetters.git(caps.git && chrome.gitOpen)
+      workspacePanelSetters.memo(!!auth.email && caps.collaboration && chrome.memoOpen === true)
+      workspacePanelSetters.tasks(false)
+    }
+  }
 
   // App 소유 패널은 모바일 뒤로가기 스택에 함께 등록한다.
   // Esc는 패널을 유지하며, 위에 열린 모달·드롭다운이나 콘텐츠 취소에만 사용한다.
@@ -1972,7 +2016,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
           <div className="ml-auto flex shrink-0 items-center gap-1 pl-1.5 text-sm">
             {caps.system && <HeaderResources key={`header-resources:${authEmail ?? 'guest'}`} onOpen={() => setSysStatsOpen(true)} />}
             <RuntimeControls />
-            {showLayoutPresets && layoutProjectPath && <LayoutPresets key={`layout-presets:${authEmail ?? 'guest'}`} storageKey={layoutPresetsKey(authEmail ?? 'guest')} legacyStorageKey={legacyLayoutPresetsKey(authEmail ?? 'guest', layoutProjectPath)} mode={host?.mode} onModeChange={host?.onModeChange} factory={layoutFactory} capture={captureLayout} onApply={applyLayoutPreset} />}
+            {showLayoutPresets && layoutProjectPath && <LayoutPresets key={`layout-presets:${authEmail ?? 'guest'}`} storageKey={layoutPresetsKey(authEmail ?? 'guest')} legacyStorageKey={legacyLayoutPresetsKey(authEmail ?? 'guest', layoutProjectPath)} mode={host?.mode} onModeChange={host?.onModeChange} factory={layoutFactory} capture={captureLayout} onApply={applyLayoutPreset} sync={!isGuest && !!authEmail} />}
             {(!isGuest || canEditActiveTab) && <HoverTipLayer className="contents" placement="bottom">
               <button type="button" aria-label={uiText("전체화면")} data-tip={uiText("전체화면")} onClick={toggleFullscreen}
                 className={headerIconControlClassName}>

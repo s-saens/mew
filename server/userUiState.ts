@@ -13,6 +13,14 @@ import {
   parseAntigravityInstructionsState,
   type AntigravityInstructionsState,
 } from '../shared/antigravity-instructions.ts'
+import {
+  normalizeDesktopLayout,
+  parseDesktopLayoutState,
+  parseLayoutPresets,
+  parseLayoutPresetsState,
+  type DesktopLayoutState,
+  type LayoutPreset,
+} from '../shared/layout-presets.ts'
 
 // 계정별 작업 맥락과 공유 테마를 저장한다. 화면 크기·초안처럼
 // 기기 성격인 값까지 넣지 않는다(ADR 0093).
@@ -33,6 +41,8 @@ type UserUiState = {
   fullscreenGuideHidden?: boolean
   theme?: ThemeSettings
   antigravityInstructions?: AntigravityInstructionsState
+  layoutPresets?: LayoutPreset[]
+  desktopLayout?: DesktopLayoutState
   activeWorkspace?: string
   activeProjectPath?: string
   fileFavorites?: FileFavoritePreferences
@@ -82,6 +92,42 @@ export function writeAccountAntigravityInstructions(email: string, input: unknow
     try { return parseAntigravityInstructionsState(previous.antigravityInstructions) } catch { /* Replace malformed entry. */ }
   }
   all[key] = { ...previous, antigravityInstructions: value }
+  writeAll(all)
+  return value
+}
+
+export function readAccountLayoutPresets(email: string): LayoutPreset[] | null {
+  const saved = userState(readAll(), email).layoutPresets
+  return saved === undefined ? null : parseLayoutPresets(saved)
+}
+
+/** Initial browser migration must never overwrite layout presets saved by another device (including an intentionally empty list). */
+export function writeAccountLayoutPresets(email: string, input: unknown, initialize = false): LayoutPreset[] {
+  const value = parseLayoutPresetsState(input)
+  const all = readAll(), key = normalizeEmail(email), previous = userState(all, key)
+  if (initialize && previous.layoutPresets !== undefined) {
+    const existing = parseLayoutPresets(previous.layoutPresets)
+    if (existing !== null) return existing
+  }
+  all[key] = { ...previous, layoutPresets: value }
+  writeAll(all)
+  return value
+}
+
+export function readAccountDesktopLayout(email: string): DesktopLayoutState | null {
+  const saved = userState(readAll(), email).desktopLayout
+  return saved === undefined ? null : normalizeDesktopLayout(saved)
+}
+
+/** Initial browser migration must never overwrite a desktop layout saved by another device. */
+export function writeAccountDesktopLayout(email: string, input: unknown, initialize = false): DesktopLayoutState {
+  const value = parseDesktopLayoutState(input)
+  const all = readAll(), key = normalizeEmail(email), previous = userState(all, key)
+  if (initialize && previous.desktopLayout !== undefined) {
+    const existing = normalizeDesktopLayout(previous.desktopLayout)
+    if (existing !== null) return existing
+  }
+  all[key] = { ...previous, desktopLayout: value }
   writeAll(all)
   return value
 }

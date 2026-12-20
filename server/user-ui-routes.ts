@@ -1,7 +1,27 @@
 import express from 'express'
 import { authOf, requireAuthenticated, requireAnyFeature, requireFeature, resolveAuth } from './reqAuth.ts'
-import { readFullscreenGuideHidden, writeFullscreenGuideHidden, readAccountAntigravityInstructions, readAccountTheme, writeAccountAntigravityInstructions, writeAccountTheme, readAgentSessionClaims, readAgentTabs, readEditorTabs, readRootProjects, readWorkspaceUi, writeEditorTabs, writeRootProjects, writeWorkspaceUi } from './userUiState.ts'
+import {
+  readFullscreenGuideHidden,
+  writeFullscreenGuideHidden,
+  readAccountAntigravityInstructions,
+  readAccountDesktopLayout,
+  readAccountLayoutPresets,
+  readAccountTheme,
+  writeAccountAntigravityInstructions,
+  writeAccountDesktopLayout,
+  writeAccountLayoutPresets,
+  writeAccountTheme,
+  readAgentSessionClaims,
+  readAgentTabs,
+  readEditorTabs,
+  readRootProjects,
+  readWorkspaceUi,
+  writeEditorTabs,
+  writeRootProjects,
+  writeWorkspaceUi,
+} from './userUiState.ts'
 import { AntigravityInstructionsError } from '../shared/antigravity-instructions.ts'
+import { DesktopLayoutError, LayoutPresetsError } from '../shared/layout-presets.ts'
 import { readRootProjectIcons } from './projectIcons.ts'
 import { broadcastAccount } from './presence.ts'
 import { saveAgentTabs } from './agent-tab-state.ts'
@@ -62,6 +82,40 @@ export function createUserUiRouter(handleError: (res: express.Response, error: u
       res.json({ state })
     } catch (err) {
       if (err instanceof AntigravityInstructionsError) { res.status(err.status).json({ error: err.message }); return }
+      handleError(res, err)
+    }
+  })
+
+  router.get('/layout-presets', requireAuthenticated, (req, res) => {
+    try { res.json({ state: readAccountLayoutPresets(authOf(req).email!) }) }
+    catch (err) { handleError(res, err) }
+  })
+
+  router.put('/layout-presets', requireAuthenticated, (req, res) => {
+    try {
+      const email = authOf(req).email!
+      const state = writeAccountLayoutPresets(email, req.body?.state, req.body?.initialize === true)
+      broadcastAccount(email, { type: 'layout-presets' })
+      res.json({ state })
+    } catch (err) {
+      if (err instanceof LayoutPresetsError) { res.status(err.status).json({ error: err.message }); return }
+      handleError(res, err)
+    }
+  })
+
+  router.get('/desktop-layout', requireAuthenticated, (req, res) => {
+    try { res.json({ state: readAccountDesktopLayout(authOf(req).email!) }) }
+    catch (err) { handleError(res, err) }
+  })
+
+  router.put('/desktop-layout', requireAuthenticated, (req, res) => {
+    try {
+      const email = authOf(req).email!
+      const state = writeAccountDesktopLayout(email, req.body?.state, req.body?.initialize === true)
+      broadcastAccount(email, { type: 'desktop-layout' })
+      res.json({ state })
+    } catch (err) {
+      if (err instanceof DesktopLayoutError) { res.status(err.status).json({ error: err.message }); return }
       handleError(res, err)
     }
   })

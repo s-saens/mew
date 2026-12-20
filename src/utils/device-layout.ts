@@ -1,4 +1,5 @@
 import { scopedBrowserStorage } from '@mew/ui/browser-storage-scope'
+import { normalizeDesktopLayout, type DesktopLayoutState } from '../../shared/layout-presets.ts'
 
 const legacyKey = (account: string, workspace: string) => `mew:device-layout:${encodeURIComponent(account)}:${encodeURIComponent(workspace)}`
 const desktopKey = (account: string) => `mew:device-layout:${encodeURIComponent(account)}:desktop`
@@ -18,6 +19,11 @@ export function restoreDeviceLayout(account: string, workspace: string, fallback
 }
 export function saveDeviceLayout(account: string, workspace: string, state: Record<string, unknown>, desktop = true): void {
   try { scopedBrowserStorage().setItem(desktop ? desktopKey(account) : legacyKey(account, workspace), JSON.stringify(geometry(state))) } catch { /* restricted storage */ }
+}
+
+/** Read only the persisted desktop layout without synthesizing defaults for server migration. */
+export function readStoredDesktopLayout(account: string): DesktopLayoutState | null {
+  return normalizeDesktopLayout(read(desktopKey(account)))
 }
 
 /** Retain accepted presentation geometry across prefetched snapshots and blocked storage. */
@@ -40,6 +46,10 @@ export function createDeviceLayoutSession(account: string, presentation?: 'proje
       desktopState ??= { dock: null, chrome: null, ...geometry(restoreDeviceLayout(account, workspace, state)) }
       saveDeviceLayout(account, workspace, desktopState)
       return { ...state, ...desktopState }
+    },
+    applyRemoteDesktop(remote: DesktopLayoutState): void {
+      desktopState = { dock: remote.dock, chrome: remote.chrome }
+      try { scopedBrowserStorage().setItem(desktopKey(account), JSON.stringify(desktopState)) } catch { /* Keep in-memory geometry when storage is blocked. */ }
     },
     save(workspace: string, state: Record<string, unknown>, desktop: boolean): void {
       if (presentation || !desktop) projectStates.set(workspace, { dock: null, chrome: null, ...geometry(state) })

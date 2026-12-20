@@ -2,8 +2,10 @@
 title: "0134 — Keep one desktop layout per account and browser device"
 description: "Shares desktop panel geometry, popup coordinates, last-panel focus, and preferred editor slot across projects within one account and browser device. Supersedes historical ADR 0197's desktop account/root geometry scope while preserving ADR 0133's account-and-project tab ownership and mobile restoration."
 created: "2026-11-04"
-updated: "2026-11-04"
+updated: "2026-12-21"
 status: accepted
+partiallySupersededBy:
+  - 0284-server-synced-desktop-layout-and-presets.md
 partiallySupersedes:
   - ../history/decisions/0197-mew-device-local-workspace-layout.md
 preserves:
@@ -37,4 +39,5 @@ The [layout contract](../development/ui-workspace-layout.md#workspace-panel-layo
 ## Decision notes
 
 - Partially supersedes: [Historical ADR 0197](../history/decisions/0197-mew-device-local-workspace-layout.md), desktop account/root geometry scope only.
+- Partially superseded by: [ADR 0284](0284-server-synced-desktop-layout-and-presets.md), which synchronizes signed-in accounts' desktop layout geometry and layout presets via the server while keeping mobile and multi-project panel layouts local.
 - Preserves: [ADR 0133](0133-realtime-account-tabs.md), account-and-logical-project ownership of shared tabs and selection.

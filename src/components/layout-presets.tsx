@@ -6,7 +6,19 @@ import { ActionMenu, ActionMenuItem, HoverTipLayer, useOverlayDismiss } from '@m
 import { useI18n } from '../i18n'
 import { uiText } from '@mew/ui/i18n-core'
 import { headerIconControlClassName } from './header-control'
-import { changeLayoutPreset, layoutFingerprint, layoutIconRects, readLayoutPresets, type LayoutPreset, type LayoutSnapshot } from '../utils/layout-presets'
+import { changeLayoutPreset, layoutFingerprint, layoutIconRects, readLayoutPresets, readStoredLayoutPresets, type LayoutPreset, type LayoutSnapshot } from '../utils/layout-presets'
+import { fetchAccountLayoutPresets, saveAccountLayoutPresets } from '../api/layout-sync'
+import { createAccountStateSync } from '../utils/layout-sync'
+import { layoutPresetsFingerprint } from '../../shared/layout-presets'
+
+export type LayoutPresetsTransport = {
+  read: () => Promise<LayoutPreset[] | null>
+  write: (state: LayoutPreset[], initialize: boolean) => Promise<LayoutPreset[]>
+}
+const defaultPresetsTransport: LayoutPresetsTransport = {
+  read: () => fetchAccountLayoutPresets(),
+  write: (state, initialize) => saveAccountLayoutPresets(state, initialize),
+}
 
 export function LayoutIcon({ layout, width = 32 }: { layout: LayoutSnapshot; width?: number }) {
   return <svg width={width} height={width * .75} viewBox="0 0 64 48" fill="currentColor" stroke="none" aria-hidden="true">
@@ -22,12 +34,16 @@ function menuKeys(event: KeyboardEvent<HTMLElement>) {
   if (next >= 0) { event.preventDefault(); buttons[next]?.focus() }
 }
 
-export function LayoutPresets({ storageKey, legacyStorageKey, factory, capture, onApply, mode = 'single', onModeChange }: {
+export function LayoutPresets({ storageKey, legacyStorageKey, factory, capture, onApply, mode = 'single', onModeChange, sync = false, transport = defaultPresetsTransport }: {
   storageKey: string; legacyStorageKey?: string; factory: LayoutSnapshot; capture: () => LayoutSnapshot; onApply: (layout: LayoutSnapshot) => void
   mode?: 'single' | 'multi'; onModeChange?: (mode: 'single' | 'multi') => void
+  sync?: boolean; transport?: LayoutPresetsTransport
 }) {
   const { t } = useI18n()
   const [presets, setPresets] = useState(() => readLayoutPresets(storageKey, factory, legacyStorageKey))
+  const syncRef = useRef<ReturnType<typeof createAccountStateSync<LayoutPreset[]>> | null>(null)
+  const transportRef = useRef(transport)
+  transportRef.current = transport
   const [current, setCurrent] = useState(capture)
   useEffect(() => {
     const next = capture()
@@ -79,18 +95,56 @@ export function LayoutPresets({ storageKey, legacyStorageKey, factory, capture, 
     return () => document.removeEventListener('pointerdown', outside, true)
   }, [open, context, close, closeContext])
   useEffect(() => {
-    const sync = (event: StorageEvent) => {
+    const syncStorage = (event: StorageEvent) => {
       if (event.storageArea !== localStorage || event.key !== remoteStorageName(storageKey) && event.key !== null) return
       setPresets(readLayoutPresets(storageKey, factory, legacyStorageKey))
       setContext(null); setRenaming(null)
     }
-    window.addEventListener('storage', sync)
-    return () => window.removeEventListener('storage', sync)
+    window.addEventListener('storage', syncStorage)
+    return () => window.removeEventListener('storage', syncStorage)
   }, [storageKey, factory, legacyStorageKey])
+  useEffect(() => {
+    if (!sync) {
+      syncRef.current = null
+      return
+    }
+    const stored = readStoredLayoutPresets(storageKey, legacyStorageKey)
+    const controller = createAccountStateSync<LayoutPreset[]>(stored ?? undefined, {
+      read: () => transportRef.current.read(),
+      write: (state, initialize) => transportRef.current.write(state, initialize),
+      equals: (a, b) => layoutPresetsFingerprint(a ?? null) === layoutPresetsFingerprint(b),
+      apply: remote => {
+        try { scopedBrowserStorage().setItem(storageKey, JSON.stringify(remote)) } catch { /* Keep in-memory presets when storage is blocked. */ }
+        setPresets(remote)
+        setContext(null); setRenaming(null)
+      },
+      onError: () => { /* Preserve local presets and retry on the next edit, focus, or reconnect. */ },
+    })
+    syncRef.current = controller
+    const refresh = () => controller.refresh()
+    const onVisible = () => { if (document.visibilityState !== 'hidden') refresh() }
+    const onPageShow = (event: PageTransitionEvent) => { if (event.persisted) refresh() }
+    refresh()
+    window.addEventListener('mew:layout-presets-changed', refresh)
+    window.addEventListener('mew:permissions-changed', refresh)
+    window.addEventListener('online', refresh)
+    window.addEventListener('pageshow', onPageShow)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      if (syncRef.current === controller) syncRef.current = null
+      controller.dispose()
+      window.removeEventListener('mew:layout-presets-changed', refresh)
+      window.removeEventListener('mew:permissions-changed', refresh)
+      window.removeEventListener('online', refresh)
+      window.removeEventListener('pageshow', onPageShow)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [sync, storageKey, legacyStorageKey])
   const label = (preset: LayoutPreset) => preset.name || (preset.number === 0 ? t('layout.default') : t('layout.preset', { number: preset.number }))
   const save = (next: LayoutPreset[]) => {
     setPresets(next)
     try { scopedBrowserStorage().setItem(storageKey, JSON.stringify(next)); setNotice('') } catch { setNotice(t('layout.storageFailed')) }
+    syncRef.current?.save(next)
   }
   const update = (layout: LayoutSnapshot, id?: string) => {
     const result = changeLayoutPreset(presets, layout, id)

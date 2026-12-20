@@ -52,6 +52,43 @@ test('demo antigravity instructions migrate once, notify presence and validate i
   } finally { factory.close(); store.close(); other.close() }
 })
 
+test('demo layout presets and desktop layout migrate once, notify presence and validate input', async () => {
+  const store = new DemoWorkspaceStore(), other = new DemoWorkspaceStore(), factory = createDemoSocketFactory(store)
+  const socket = factory('ws://demo.test/api/presence'), messages: { type: string }[] = []
+  socket.onmessage = event => messages.push(JSON.parse(String(event.data)))
+  try {
+    await new Promise(resolve => setTimeout(resolve, 0))
+    const preset = {
+      id: 'initial-0', number: 0,
+      layout: {
+        version: 1,
+        dock: { version: 1, groups: [{ id: 'editor:main', kind: 'editor' }], tree: { id: 'editor:main' }, tabs: {}, active: {} },
+        open: { sidebar: true, editor: true, agent: false, terminal: false, git: false, memo: false, tasks: false },
+        sidebarWidth: 256, tools: { memo: 'tab', tasks: 'tab' }, popups: {},
+      },
+    }
+    assert.deepEqual(await data(store, '/api/user-ui/layout-presets'), { state: null })
+    assert.deepEqual(await data(store, '/api/user-ui/layout-presets', write('PUT', { state: [preset], initialize: true })), { state: [preset] })
+    assert.deepEqual(await data(store, '/api/user-ui/layout-presets', write('PUT', { state: [], initialize: true })), { state: [preset] })
+    assert.deepEqual(await data(other, '/api/user-ui/layout-presets'), { state: null })
+    assert.equal((await demoFetch(store, '/api/user-ui/layout-presets', write('PUT', { state: {} }))).status, 400)
+
+    const desktop = { dock: null, chrome: { sidebarOpen: true } }
+    assert.deepEqual(await data(store, '/api/user-ui/desktop-layout'), { state: null })
+    assert.deepEqual(await data(store, '/api/user-ui/desktop-layout', write('PUT', { state: desktop, initialize: true })), { state: desktop })
+    assert.deepEqual(await data(store, '/api/user-ui/desktop-layout', write('PUT', { state: { dock: null, chrome: { sidebarOpen: false } }, initialize: true })), { state: desktop })
+    assert.deepEqual(await data(other, '/api/user-ui/desktop-layout'), { state: null })
+    assert.equal((await demoFetch(store, '/api/user-ui/desktop-layout', write('PUT', { state: [] }))).status, 400)
+
+    await new Promise(resolve => setTimeout(resolve, 0))
+    assert.equal(messages.filter(message => message.type === 'layout-presets').length, 1)
+    assert.equal(messages.filter(message => message.type === 'desktop-layout').length, 1)
+    store.reset()
+    assert.deepEqual(await data(store, '/api/user-ui/layout-presets'), { state: null })
+    assert.deepEqual(await data(store, '/api/user-ui/desktop-layout'), { state: null })
+  } finally { factory.close(); store.close(); other.close() }
+})
+
 test('file saves, version revalidation, search and Git agree through HTTP', async () => {
   const store = new DemoWorkspaceStore()
   const initial = await data(store, '/api/file?project=docs&path=welcome.md')

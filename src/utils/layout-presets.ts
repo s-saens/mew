@@ -1,62 +1,25 @@
 import { scopedBrowserStorage } from '@mew/ui/browser-storage-scope'
-import { defaultDockTree, dockIds, normalizeDock, pruneDock, type DockKind, type DockNode, type DockState } from './dock-layout.ts'
+import { defaultDockTree, dockIds, pruneDock, type DockKind, type DockNode } from './dock-layout.ts'
+import {
+  layoutFingerprint,
+  layoutPanels,
+  normalizeLayoutSnapshot,
+  parseLayoutPresets,
+  type LayoutPanel,
+  type LayoutPreset,
+  type LayoutSnapshot,
+  type PopupRect,
+} from '../../shared/layout-presets.ts'
 
-export const layoutPanels = ['sidebar', 'editor', 'agent', 'terminal', 'git', 'memo', 'tasks'] as const
-export type LayoutPanel = typeof layoutPanels[number]
-export type PopupRect = { x: number; y: number; width: number; height: number }
-export type LayoutSnapshot = {
-  version: 1
-  dock: DockState
-  open: Record<LayoutPanel, boolean>
-  sidebarWidth: number
-  tools: { memo: 'tab' | 'popup'; tasks: 'tab' | 'popup' }
-  popups: Partial<Record<'memo' | 'tasks', PopupRect>>
-}
-export type LayoutPreset = { id: string; number: number; name?: string; layout: LayoutSnapshot }
-const number = (value: unknown, fallback: number, min: number, max: number) => typeof value === 'number' && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback
-export function normalizeLayoutSnapshot(value: unknown): LayoutSnapshot {
-  const raw = (value && typeof value === 'object' ? value : {}) as Partial<LayoutSnapshot>
-  const popups: LayoutSnapshot['popups'] = {}
-  for (const tool of ['memo', 'tasks'] as const) {
-    const rect = raw.popups?.[tool]
-    if (rect && ['x', 'y', 'width', 'height'].every(key => typeof rect[key as keyof PopupRect] === 'number' && Number.isFinite(rect[key as keyof PopupRect]))) {
-      popups[tool] = { x: number(rect.x, 0, 0, 10000), y: number(rect.y, 0, 0, 10000), width: number(rect.width, 420, 240, 10000), height: number(rect.height, 480, 160, 10000) }
-    }
-  }
-  return {
-    version: 1, dock: { ...normalizeDock(raw.dock), tabs: {}, active: {} },
-    open: Object.fromEntries(layoutPanels.map(id => [id, id !== 'tasks' && raw.open?.[id] === true])) as LayoutSnapshot['open'],
-    sidebarWidth: number(raw.sidebarWidth, 256, 180, 480),
-    tools: { memo: raw.tools?.memo === 'popup' ? 'popup' : 'tab', tasks: raw.tools?.tasks === 'popup' ? 'popup' : 'tab' }, popups,
-  }
-}
-
-/** Compare geometry and panel kinds, never generated group IDs, sessions or active tabs. */
-export function layoutFingerprint(value: LayoutSnapshot): string {
-  const layout = normalizeLayoutSnapshot(value)
-  const visible = new Set(layout.dock.groups.filter(group => layout.open[group.kind] && !(group.kind in layout.tools && layout.tools[group.kind as 'memo' | 'tasks'] === 'popup')).map(group => group.id))
-  const geometry: (string | number)[][] = []
-  const walk = (node: DockNode | null, x = 0, y = 0, width = 1, height = 1) => {
-    if (!node) return
-    if ('id' in node) {
-      geometry.push([layout.dock.groups.find(group => group.id === node.id)!.kind, ...[x, y, width, height].map(value => Math.round(value * 1000))])
-      return
-    }
-    if (node.axis === 'row') {
-      walk(node.first, x, y, width * node.ratio, height)
-      walk(node.second, x + width * node.ratio, y, width * (1 - node.ratio), height)
-    } else {
-      walk(node.first, x, y, width, height * node.ratio)
-      walk(node.second, x, y + height * node.ratio, width, height * (1 - node.ratio))
-    }
-  }
-  walk(pruneDock(layout.dock.tree, visible))
-  geometry.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
-  return JSON.stringify({
-    geometry, open: layout.open,
-    sidebar: layout.open.sidebar ? Math.round(layout.sidebarWidth) : null,
-    popups: (['memo', 'tasks'] as const).filter(tool => layout.open[tool] && layout.tools[tool] === 'popup').map(tool => [tool, layout.popups[tool] ?? { x: 24, y: 24, width: 420, height: 480 }]),
-  })
+export {
+  layoutFingerprint,
+  layoutPanels,
+  normalizeLayoutSnapshot,
+  parseLayoutPresets,
+  type LayoutPanel,
+  type LayoutPreset,
+  type LayoutSnapshot,
+  type PopupRect,
 }
 
 export function factoryLayout(current: LayoutSnapshot): LayoutSnapshot {
@@ -90,22 +53,13 @@ export function changeLayoutPreset(presets: LayoutPreset[], layout: LayoutSnapsh
 }
 export const layoutPresetsKey = (account: string) => `mew:layout-presets:${encodeURIComponent(account)}`
 export const legacyLayoutPresetsKey = (account: string, workspace: string) => `${layoutPresetsKey(account)}:${encodeURIComponent(workspace)}`
-function parseLayoutPresets(raw: unknown): LayoutPreset[] | null {
-  if (!Array.isArray(raw)) return null
-  const result: LayoutPreset[] = []
-  for (const item of raw) {
-    if (!item || typeof item.id !== 'string' || item.id.length > 100 || !Number.isSafeInteger(item.number) || item.number < 0 || item.layout?.version !== 1 || result.some(preset => preset.id === item.id)) continue
-    const layout = normalizeLayoutSnapshot(item.layout)
-    const name = typeof item.name === 'string' ? item.name.trim().slice(0, 60) : undefined
-    if (!result.some(preset => layoutFingerprint(preset.layout) === layoutFingerprint(layout))) result.push({ id: item.id, number: item.number, ...(name ? { name } : {}), layout })
-  }
-  return result
-}
-export function readLayoutPresets(key: string, factory: LayoutSnapshot, legacyKey?: string): LayoutPreset[] {
+
+/** Read presets persisted in browser storage without synthesizing initial defaults. */
+export function readStoredLayoutPresets(key: string, legacyKey?: string): LayoutPreset[] | null {
   try {
     const stored = scopedBrowserStorage().getItem(key)
-    if (stored !== null) return parseLayoutPresets(JSON.parse(stored)) ?? initialLayoutPresets(factory)
-    if (!legacyKey) return initialLayoutPresets(factory)
+    if (stored !== null) return parseLayoutPresets(JSON.parse(stored))
+    if (!legacyKey) return null
     const keys = Array.from({ length: scopedBrowserStorage().length }, (_, index) => scopedBrowserStorage().key(index))
       .filter((candidate): candidate is string => !!candidate && candidate.startsWith(key + ':'))
       .sort((a, b) => a === legacyKey ? -1 : b === legacyKey ? 1 : a.localeCompare(b))
@@ -123,10 +77,14 @@ export function readLayoutPresets(key: string, factory: LayoutSnapshot, legacyKe
         merged.push({ ...preset, id, number })
       }
     }
-    if (!found) return initialLayoutPresets(factory)
+    if (!found) return null
     try { scopedBrowserStorage().setItem(key, JSON.stringify(merged)) } catch { /* Original project presets remain available for a later retry. */ }
     return merged
-  } catch { return initialLayoutPresets(factory) }
+  } catch { return null }
+}
+
+export function readLayoutPresets(key: string, factory: LayoutSnapshot, legacyKey?: string): LayoutPreset[] {
+  return readStoredLayoutPresets(key, legacyKey) ?? initialLayoutPresets(factory)
 }
 
 /** A deterministic miniature: header, dock, sidebar, nested splits and floating tools. */

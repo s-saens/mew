@@ -11,6 +11,14 @@ import {
   parseAntigravityInstructionsState,
   type AntigravityInstructionsState,
 } from '../../shared/antigravity-instructions.ts'
+import {
+  DesktopLayoutError,
+  LayoutPresetsError,
+  parseDesktopLayoutState,
+  parseLayoutPresetsState,
+  type DesktopLayoutState,
+  type LayoutPreset,
+} from '../../shared/layout-presets.ts'
 
 const runtimes: AgentRuntimeStatus[] = ['codex', 'claude', 'antigravity', 'hermes', 'kimi', 'openclaw', 'opencode', 'cursor', 'prime', 'tmux'].map(id => ({
   id, label: id === 'codex' ? 'Demo agent' : `${id} · Demo`, surface: id === 'tmux' ? 'terminal' : 'acp',
@@ -67,6 +75,26 @@ export const handleDemoSettings: DemoHttpHandler = ({ store, request, url, body,
       try { state = parseAntigravityInstructionsState(body.state) }
       catch (err) { throw new DemoError(err instanceof AntigravityInstructionsError ? err.message : 'Invalid Antigravity instructions setting', 400) }
       store.setState('antigravity-instructions', state)
+    }
+    return demoJson({ state })
+  }
+  if (route === '/api/user-ui/layout-presets') {
+    requireMethod(request, 'GET', 'PUT')
+    let state = store.getState<LayoutPreset[] | null>('layout-presets', null)
+    if (method === 'PUT' && (!body.initialize || state === null)) {
+      try { state = parseLayoutPresetsState(body.state) }
+      catch (err) { throw new DemoError(err instanceof LayoutPresetsError ? err.message : 'Invalid layout presets', 400) }
+      store.setState('layout-presets', state)
+    }
+    return demoJson({ state })
+  }
+  if (route === '/api/user-ui/desktop-layout') {
+    requireMethod(request, 'GET', 'PUT')
+    let state = store.getState<DesktopLayoutState | null>('desktop-layout', null)
+    if (method === 'PUT' && (!body.initialize || state === null)) {
+      try { state = parseDesktopLayoutState(body.state) }
+      catch (err) { throw new DemoError(err instanceof DesktopLayoutError ? err.message : 'Invalid desktop layout', 400) }
+      store.setState('desktop-layout', state)
     }
     return demoJson({ state })
   }
