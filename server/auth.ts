@@ -106,6 +106,8 @@ interface SessionRecord {
   expiresAt: number
   accountCreatedAt?: number
   passwordChangedAt?: number
+  /** A direct Mewlink sign-in stays valid only while this exact binding remains the owner's single binding. */
+  credentialId?: string
   trustedDevice?: {
     id: string
     label: string
@@ -492,7 +494,7 @@ function persistSessions() {
 }
 
 /** 로그인 성공 시 호출 — 원본 토큰은 이 반환값으로 한 번만 노출된다 */
-export function createSession(email: string, user = getUser(email)): string {
+export function createSession(email: string, user = getUser(email), credentialId?: string): string {
   ensureSessionsLoaded()
   const token = crypto.randomBytes(32).toString('base64url')
   const now = Date.now()
@@ -501,6 +503,7 @@ export function createSession(email: string, user = getUser(email)): string {
     accountCreatedAt: user?.createdAt ?? -1, passwordChangedAt: user?.passwordChangedAt ?? -1,
     createdAt: now,
     expiresAt: now + SESSION_TTL_MS,
+    ...(credentialId ? { credentialId } : {}),
   })
   persistSessions()
   return token
@@ -568,16 +571,17 @@ export function getSession(token: string | null, browserKey?: string): Authentic
     return null
   }
   const device = rec.trustedDevice
-  if (device?.authenticationMethod === 'mewlink') {
+  const credentialId = device ? device.authenticationMethod === 'mewlink' ? device.credentialId ?? '' : undefined : rec.credentialId
+  if (credentialId !== undefined) {
     const data = loadUsers()
-    const link = device.credentialId && Object.hasOwn(data.mewlinkIdentities, device.credentialId) ? data.mewlinkIdentities[device.credentialId] : null
+    const link = credentialId && Object.hasOwn(data.mewlinkIdentities, credentialId) ? data.mewlinkIdentities[credentialId] : null
     if (!link || link.accountId !== rec.email || ownerMewlinkLinks(data, rec.email).length !== 1) {
       sessions.delete(hash)
       persistSessions()
       return null
     }
-    renewTrustedSession(rec)
-    return { email: rec.email, user: { ...user, mustChangePassword: false }, authenticationMethod: 'mewlink', credentialId: device.credentialId, trustedDevice: { id: device.id, label: device.label } }
+    if (device) renewTrustedSession(rec)
+    return { email: rec.email, user: { ...user, mustChangePassword: false }, authenticationMethod: 'mewlink', credentialId, ...(device ? { trustedDevice: { id: device.id, label: device.label } } : {}) }
   }
   if (device) renewTrustedSession(rec)
   return { email: rec.email, user, authenticationMethod: 'password', ...(device ? { trustedDevice: { id: device.id, label: device.label } } : {}) }

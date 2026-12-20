@@ -11,6 +11,7 @@ import { remoteDispatcher } from './remote-access-dispatch.ts'
 import { remoteTicketInbox } from './remote-access-ticket-inbox.ts'
 import { getUser } from './auth.ts'
 import { createRemoteAuthentication } from './remote-authentication.ts'
+import { adoptRegisteredMewlinkIdentity } from './mewlink-identities.ts'
 import { parseMewlinkIdentity } from '../shared/mewlink-identity.ts'
 import { authOf, requireRole } from './reqAuth.ts'
 import { accessChanges, accessRevision } from './access-policy.ts'
@@ -192,6 +193,7 @@ export function createRemoteAgent(server: Server, options: { network?: ReturnTyp
     if (claims.identity !== undefined && !identity) throw new Error('invalid-identity')
     const browserId = await calculateJwkThumbprint(negotiation.browserKey)
     if (stopped || registration !== currentRegistration || negotiations.get(value.connection) !== negotiation || !connectionAlive(negotiation)) return
+    if (identity) try { adoptRegisteredMewlinkIdentity(identity, currentRegistration) } catch { /* Password login remains; a storage failure must not close central signaling. */ }
     negotiation.authentication = createRemoteAuthentication(identity, browserId)
     negotiation.ticket = value.ticket
     if (!negotiation.inbox?.authorize({ ticket: value.ticket, identity })) closeConnection(value.connection)

@@ -6,6 +6,8 @@ updated: 2026-10-22
 status: approved
 partiallySupersededBy:
   - 0041-mewlink-merged-account-removal.md
+extendedBy:
+  - 0283-mewlink-registration-owner-login.md
 ---
 
 # Immediate Mewlink Approval and Linking Your Own Account
@@ -30,4 +32,4 @@ This decision expands the administrator-centered linking UI and owner-only linki
 
 ## Decision notes
 
-The scope that preserved former accounts is superseded by [0041 — Deleting Merged Former Accounts](0041-mewlink-merged-account-removal.md).
+The scope that preserved former accounts is superseded by [0041 — Deleting Merged Former Accounts](0041-mewlink-merged-account-removal.md). [0283 — Mewlink sign-in for the registering account](0283-mewlink-registration-owner-login.md) adds the registering account as an automatic first binding and direct-browser sign-in.

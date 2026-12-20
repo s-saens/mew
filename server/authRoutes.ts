@@ -91,7 +91,7 @@ function setSessionCookie(req: express.Request, res: express.Response, token: st
   ]
   // 터널(https) 경유면 Secure — tailnet의 평문 http 직접 접속에서는 붙이면 쿠키가 저장되지 않는다
   if (isSecureRequest(req)) attrs.push('Secure')
-  res.setHeader('Set-Cookie', attrs.join('; '))
+  res.append('Set-Cookie', attrs.join('; '))
 }
 
 function clearSessionCookie(req: express.Request, res: express.Response) {
@@ -143,7 +143,15 @@ export function createAuthRouter({ prepareFirstOwnerWorkspace = async (email: st
   const router = express.Router()
   // 프로필 사진은 data URL로 계정 레코드에 저장한다. 512KiB 원본 + base64 여유만 허용한다.
   router.use(express.json({ limit: '750kb' }))
-  router.use('/mewlink', createMewlinkAuthRouter())
+  router.use('/mewlink', createMewlinkAuthRouter({
+    read: (req, name) => parseCookies(req.headers.cookie)[name],
+    write: (req, res, name, value, maxAge, path) => {
+      const attrs = [`${name}=${value}`, 'HttpOnly', 'SameSite=Lax', `Path=${path}`, `Max-Age=${maxAge}`]
+      if (isSecureRequest(req)) attrs.push('Secure')
+      res.append('Set-Cookie', attrs.join('; '))
+    },
+    setSession: setSessionCookie,
+  }))
 
   router.post('/setup', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store')

@@ -1,8 +1,8 @@
 ---
 title: "Mewlink device registration and locally authenticated P2P access contract"
-description: "Mewlink device registration, dashboard layout and empty-list guidance across screen sizes, owner-only remote authentication, browser trust, read-only public capabilities, UI bootstrap, signaling, per-request transport limits for large project uploads, and transport verification."
+description: "Mewlink device registration, dashboard layout and empty-list guidance across screen sizes, owner-only remote authentication, registering-account and direct-browser Mewlink sign-in, browser trust, read-only public capabilities, UI bootstrap, signaling, per-request transport limits for large project uploads, and transport verification."
 created: 2026-10-07
-updated: "2026-12-18"
+updated: "2026-12-20"
 ---
 
 [Work and release criteria](<../work/remote-access.md>) · Central service installation (private `mew-link/docs/operations/remote-central.md`) · [ADR 0195](../history/decisions/0195-mew-account-based-p2p-remote-access.md) · [Follow-up ADR 0203](../history/decisions/0203-mewlink-workers-p2p-ui.md) · [Local authentication ADR 0207](../history/decisions/0207-mewlink-device-access-local-auth.md) · [Permissions](access-control.md)
@@ -58,7 +58,7 @@ Central source lives in excluded `mewlink/` and applies separately from host com
 
 ## Connection information display
 
-Connection settings show the public URL, connected central `@username`, device name, direct readiness, and own-account/device management links. Registration identity remains distinct from local mew login. Online means central signaling, not proven external direct reachability. The same screen handles registration, pending state, lookup failure, setup, and deregistration confirmation.
+Connection settings show the public URL, connected central `@username`, device name, direct readiness, and own-account/device management links. The registering central account becomes the owner's Mewlink binding on its first verified sign-in; see [approved Mewlink login](#approved-mewlink-account-login). Online means central signaling, not proven external direct reachability. The same screen handles registration, pending state, lookup failure, setup, and deregistration confirmation.
 
 The host never derives public URLs from immutable account IDs. An unauthenticated `HEAD` to the public device path checks username redirects. Display/copy accepts only the same public origin/device with no query, fragment, or credentials. Old `mew.saens.kr` registrations resolve at `mew.run` without key/mapping changes. A confirmed username selects its management path; failed lookup shows error/refresh and uses the public root instead of exposing an internal ID.
 
@@ -192,9 +192,20 @@ Failure/cancel/duplicate start/departure/config mismatch cleans iframe, listener
 
 ## Approved Mewlink Account Login
 
-The host resolves an external identity only when the active owner has a single matching binding. Password login remains available when multiple historical bindings require review. The owner can inspect and revoke bindings in My account or use the [host recovery commands](../../../docs/configuration/accounts.md#upgrading-an-existing-installation). A passwordless owner must keep one working login.
+The host resolves an external identity only when the active owner has a single matching binding. Registration supplies the first binding: when a verified identity's issuer and subject match the saved registration origin and owner, the registration's `accounts` entry is still the active owner, and that owner has no binding, the host stores the identity as the owner's binding. It never replaces an existing binding. If the owner removes it, the next verified sign-in from the same account stores it again while the registration remains ([ADR 0283](../decisions/0283-mewlink-registration-owner-login.md)). Password login remains available when multiple historical bindings require review. The owner can inspect and revoke bindings in My account or use the [host recovery commands](../../../docs/configuration/accounts.md#upgrading-an-existing-installation). A passwordless owner must keep one working login.
 
 `GET /api/auth/mewlink` reports the transport identity. `POST /api/auth/mewlink/login` selects the bound owner. `POST /api/auth/mewlink/link` requires a verified identity and a completed password login on the same connection. Mewlink account requests, approvals and member creation are retired. The owner can list current links with `GET /api/admin/mewlink` and revoke one with `DELETE /api/admin/mewlink/links/:id`.
+
+### Direct browser sign-in
+
+On a direct, non-P2P origin, the login screen calls `GET /api/auth/mewlink/direct` and shows **Mewlink로 로그인** when a registration exists.
+
+1. `POST /api/auth/mewlink/direct` requires an `Origin` header that matches `Host`. It stores the hash of a random 32-byte state for 10 minutes and sets it in the `mew_mewlink_login` HttpOnly, SameSite=Lax cookie scoped to `/api/auth/mewlink/direct`. It returns `{registration origin}/login/{instance}?state&return&issuer`.
+2. The central dashboard moves the request into sessionStorage and removes it from the address, so provider and email sign-in can return to `/login/{instance}`. After sign-in, it shows the account and destination host. **계속** (Continue) calls `POST /central/device-login`.
+3. That endpoint requires the canonical origin, a central session, an existing instance, a bare HTTP(S) destination origin and a known issuer. It is limited to 30 requests per account per window. It signs a 60-second token with audience `mew-direct-login`, subject equal to the identity subject, and `instance`, `state`, `returnOrigin` and `identity` claims. It returns `{destination}/#mewlink-login={token}`.
+4. The login screen removes the fragment and posts the token to `POST /api/auth/mewlink/direct/complete`. The host consumes the state, even on failure, and clears the cookie. It requires the pinned central key, the registration origin as issuer, the same instance, state, request origin and identity subject. Registration adoption and binding resolution follow. The new `mew_session` records the binding ID, so removing the binding or changing the password ends the session.
+
+P2P requests cannot use these routes. `/login/` is excluded from public device paths and the launcher role router.
 
 Password sessions and trusted browsers reuse their existing revocation and expiration checks. External sessions recheck the binding ID and active owner. An identity belonging to an inactive account cannot open the workspace. [Owner access decision](../decisions/0228-single-owner-workspace.md).
 
@@ -204,7 +215,7 @@ First central login chooses a username; header account settings (`/account`) cha
 
 Current URL is `https://link.mew.run/<username>/<device-name>`. D1 `0002_usernames.sql` adds nullable `username` and separate name-ownership history. Atomic batch claim/change ensures one winner under concurrency. Old names remain owned permanently. Old-name, uppercase, and internal-ID URLs redirect 307 to current names; unnamed accounts retain existing URLs until set.
 
-Provider identities, admin sessions, and device ownership retain immutable central IDs; work permissions/storage use local account + instance. Username aliases transfer neither rights nor storage. Central IDs are management identities, not local login/device-use permission. Stored ID URLs redirect centrally, so renaming needs no re-registration.
+Provider identities, admin sessions, and device ownership retain immutable central IDs; work permissions/storage use local account + instance. Username aliases transfer neither rights nor storage. Central IDs are management identities. Only the registering account gains workspace access, through the [registration binding](#approved-mewlink-account-login). Stored ID URLs redirect centrally, so renaming needs no re-registration.
 
 `PUT /central/account` requires central origin/login: invalid names return 400, another owner's name 409. App origins remain blocked. Users deploy frontend/Worker/D1 migrations together with `npm --prefix mewlink run deploy`; username-only changes need no local build/restart.
 
@@ -230,7 +241,7 @@ The passkey requires WebAuthn user verification and is bound to the canonical HT
 
 Each pending login allows five verification attempts. Temporary per-account and per-IP counters also apply across requests. D1 transactions bind session creation to consumption of the pending login and the verified factor state. Settings changes require a management session issued within the previous ten minutes. Adding or deleting a factor or reissuing recovery codes revokes other central sessions and pending sign-ins. Removing the last registered factor turns off the second step and deletes its recovery codes.
 
-These settings protect the Mewlink account. Public device addresses still allow a connection to a host's local sign-in screen. Access to the host workspace follows its own local session and permissions. See the decision (private `mew-link/docs/decisions/0211-mewlink-two-factor-authentication.md`) and central service runbook (private `mew-link/docs/operations/remote-central.md`).
+These settings protect the Mewlink account, which also opens the workspace of devices it registered. Other accounts reaching a public device address get the host's local sign-in screen. Access to the host workspace follows its own local session and permissions. See the decision (private `mew-link/docs/decisions/0211-mewlink-two-factor-authentication.md`) and central service runbook (private `mew-link/docs/operations/remote-central.md`).
 
 ## Central login and device selection UI
 

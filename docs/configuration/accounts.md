@@ -2,7 +2,7 @@
 title: "Accounts, permissions, and Mewlink identity linking"
 description: "Set up and recover the installation owner, manage the owner profile and Mewlink login, and upgrade a server with existing accounts."
 created: 2026-10-22
-updated: "2026-12-01"
+updated: "2026-12-20"
 상위파일: "MOC.md"
 ---
 
@@ -20,7 +20,9 @@ Open the menu and click the profile card to change your display name, photo, or 
 
 ### Linking Mewlink to an Existing Email Account
 
-At your device address, verify your Mewlink identity and sign in with your local owner password on the same connection. Complete any required password change. Open **My account**, check the identity, and link it. Subsequent connections can sign in with that identity. You can disconnect a link in **My account**. Device registration and the local workspace login serve separate purposes. [Mewlink authentication](../../.mew/docs/development/remote-access.md#approved-mewlink-account-login).
+The Mewlink account that registered the device is linked automatically. Open `link.mew.run/<username>/<device>` while signed in to that account, and the workspace opens without the local login screen. When you open Mew directly, choose **Sign in with Mewlink** on the login screen. Sign in on the Mewlink page, check the destination address, and choose **Continue**. Mew opens signed in. If your owner account already has a different Mewlink link, that link stays, and the registering account cannot sign in until you remove it.
+
+To link a different Mewlink account instead, go to your device address, verify your Mewlink identity and sign in with your local owner password on the same connection. Complete any required password change. Open **My account**, check the identity, and link it. Subsequent connections can sign in with that identity. You can disconnect a link in **My account**. Device registration and the local workspace login serve separate purposes. [Mewlink authentication](../../.mew/docs/development/remote-access.md#approved-mewlink-account-login).
 
 ## Upgrading an existing installation
 

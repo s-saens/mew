@@ -8,6 +8,7 @@ import {
   type AuthenticatedSession,
 } from './auth.ts'
 import { accessChanges } from './access-policy.ts'
+import type { RemoteRegistration } from './remote-access-state.ts'
 
 export class MewlinkAccessError extends Error {
   status: number
@@ -57,6 +58,27 @@ export function linkMewlinkToAccount(value: MewlinkIdentity, accountId: string, 
   })
   accessChanges.emit('change')
   return link
+}
+
+/**
+ * Registering this device proved both the local owner and the central account, so that account becomes the
+ * owner's binding on its first verified sign-in. An existing binding is never replaced.
+ */
+export function adoptRegisteredMewlinkIdentity(value: MewlinkIdentity, registration: RemoteRegistration | null): void {
+  const identity = parseMewlinkIdentity(value)
+  if (!identity || !registration || identity.issuer !== registration.origin || identity.subject !== registration.owner) return
+  const owner = registration.accounts[registration.owner]
+  const current = readOwnerMewlinkState()
+  if (!owner || current.owner?.email !== owner || current.links.length) return
+  const adopted = mutateAccountDirectory(data => {
+    if (activeOwnerId(data) !== owner || ownerMewlinkLinks(data, owner).length) return false
+    const key = mewlinkIdentityKey(identity)
+    if (Object.values(data.mewlinkIdentities).some(entry => mewlinkIdentityKey(entry.identity) === key)) return false
+    const link = { id: randomBytes(16).toString('hex'), identity, accountId: owner, linkedAt: Date.now() }
+    data.mewlinkIdentities[link.id] = link
+    return true
+  })
+  if (adopted) accessChanges.emit('change')
 }
 
 export function unlinkMewlinkIdentity(id: string): void {

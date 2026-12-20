@@ -1,7 +1,7 @@
 import { canAutoFocusInput } from '@mew/ui/input-focus'
 import { HoverTipLayer } from '@mew/ui/hover-tip-layer'
 import { uiText } from '@mew/ui/i18n-core'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Xmark } from 'iconoir-react'
 import { useOverlayDismiss } from '@mew/ui/overlay-dismiss'
 import type { MewlinkAccessStatus } from '../../shared/mewlink-identity.ts'
@@ -70,6 +70,51 @@ function MewlinkLogin({ onSuccess }: Pick<LoginPageProps, 'onSuccess'>) {
       setError('')
       try { requestMewlinkLogin() } catch (error) { setError(error instanceof Error ? error.message : uiText('로그인 페이지를 열지 못했습니다')) }
     }} className="w-full rounded border border-edge-strong px-3 py-2 text-sm font-medium text-ink hover:bg-surface-raised disabled:opacity-40">{uiText('Mewlink로 로그인')}</button>}
+    {error && <p role="alert" className="mt-2 select-text text-sm text-danger">{error}</p>}
+  </section>
+}
+
+const DIRECT_LOGIN_HASH = 'mewlink-login='
+
+/** Direct browser access signs in through the central page, which returns a one-time assertion in the fragment. */
+function DirectMewlinkLogin({ onSuccess }: Pick<LoginPageProps, 'onSuccess'>) {
+  const [available, setAvailable] = useState(false)
+  const [busy, setBusy] = useState(() => location.hash.startsWith(`#${DIRECT_LOGIN_HASH}`))
+  const [error, setError] = useState('')
+  const finish = useEffectEvent((status: AuthStatus) => onSuccess(status))
+
+  async function post(path: string, body?: unknown) {
+    const response = await mewFetch(`/api/auth/mewlink/direct${path}`, { method: 'POST', ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) })
+    const result = await response.json().catch(() => ({}))
+    if (!response.ok) throw new Error(result.error || uiText('로그인하지 못했습니다. 다시 시도하세요.'))
+    return result
+  }
+
+  useEffect(() => {
+    let active = true
+    const token = location.hash.startsWith(`#${DIRECT_LOGIN_HASH}`) ? location.hash.slice(DIRECT_LOGIN_HASH.length + 1) : ''
+    if (token) {
+      history.replaceState(null, '', location.pathname + location.search)
+      void post('/complete', { token }).then(() => fetchAuthStatus()).then(status => { if (active) finish(status) }).catch(reason => {
+        if (active) { setError(reason instanceof Error ? reason.message : uiText('로그인하지 못했습니다. 다시 시도하세요.')); setBusy(false) }
+      })
+    }
+    void mewFetch('/api/auth/mewlink/direct').then(response => response.ok ? response.json() : null).then(result => {
+      if (active) setAvailable(result?.available === true)
+    }).catch(() => {})
+    return () => { active = false }
+  }, [])
+
+  if (!available && !error) return null
+  return <section className="mb-3 border-b border-edge pb-3" aria-label={uiText('Mewlink 계정')}>
+    {available && <button type="button" disabled={busy} onClick={() => {
+      setBusy(true)
+      setError('')
+      void post('').then(result => location.assign(result.url)).catch(reason => {
+        setError(reason instanceof Error ? reason.message : uiText('로그인 페이지를 열지 못했습니다'))
+        setBusy(false)
+      })
+    }} className="w-full rounded border border-edge-strong px-3 py-2 text-sm font-medium text-ink hover:bg-surface-raised disabled:opacity-40">{busy ? uiText('로그인 중…') : uiText('Mewlink로 로그인')}</button>}
     {error && <p role="alert" className="mt-2 select-text text-sm text-danger">{error}</p>}
   </section>
 }
@@ -144,7 +189,7 @@ export function LoginPage({ onClose, onSuccess, initialMustChangePassword = fals
       </div>
       {step === 'credentials' ? (
         <>
-          {!passwordOnly && isRemoteMode() && <MewlinkLogin onSuccess={onSuccess} />}
+          {!passwordOnly && (isRemoteMode() ? <MewlinkLogin onSuccess={onSuccess} /> : <DirectMewlinkLogin onSuccess={onSuccess} />)}
           <p className="mb-3 text-sm text-ink-muted">{t('auth.ownerSignIn')}</p>
           <form onSubmit={handleLogin} className="flex flex-col gap-3">
             <input
