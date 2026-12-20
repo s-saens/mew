@@ -2,7 +2,7 @@
 title: "Mew screenshot tour"
 description: "Tours the current Mew interface with English example screens: the default desktop workspace, eight projects with separate agents, split documents and code, Git review, and mobile documents and conversations. Includes capture settings and fixture boundaries."
 created: "2026-10-14"
-updated: "2026-12-01"
+updated: "2026-12-20"
 상위파일: "MOC.md"
 ---
 
@@ -14,7 +14,7 @@ Mew brings your files, documents, code, AI agents, and Git into a browser worksp
 
 ## Start with one project
 
-![Atlas Web in Mew's Midnight desktop workspace, with project files, a rendered project document, an agent conversation, and the capybara Mewpet](../assets/screenshots/desktop.png)
+![Atlas Web in Mew's Midnight desktop workspace, with project files, a rendered project document, and an agent conversation](../assets/screenshots/desktop.png)
 
 The default desktop layout keeps project navigation, the editor, and tools within reach. Select a file on the left, work in the center, and open an agent or another tool from the Dock. Here, Atlas Web's project notes and agent conversation share the screen.
 
@@ -36,15 +36,15 @@ Drag a document tab to an editor pane's edge to split the view. Keep a requireme
 
 ## Review changes before committing
 
-![Atlas Web's document alongside Mew's Git panel showing example changed files and commit history](../assets/screenshots/git.png)
+![Atlas Web's document alongside Mew's Git panel showing four changed files](../assets/screenshots/git.png)
 
-Open **Git** from the Dock to inspect changed files and commit history. Select a changed file to open its diff, check an agent's work, and choose the files to include in a commit. The history shown here is fictional example data. [Git review and selective commits](projects.md#git-operations-panel).
+Open **Git** from the Dock to inspect changed files and commit history. Select a changed file to open its diff, check an agent's work, and choose the files to include in a commit. Switch to **Commit history** to review earlier commits. [Git review and selective commits](projects.md#git-operations-panel).
 
 ## Continue from your phone
 
 <br/>
 
-<img src="../assets/screenshots/mobile.png" alt="Atlas Web's launch plan in Mew's mobile layout, with the bottom Dock and capybara Mewpet" width="360">
+<img src="../assets/screenshots/mobile.png" alt="Atlas Web's launch plan in Mew's mobile layout, with the bottom Dock" width="360">
 
 <br/>
 
@@ -60,7 +60,7 @@ Switch to **Agents** to review a conversation and send a follow-up from your pho
 
 Choose a runtime in **Agents** to start a conversation after installing and authenticating it. Open **Skills management → Mew** to inspect the included documentation and commit skills. [Runtime setup](../configuration/agent-runtimes.md) · [Skills and MCP](../configuration/agent-harness.md) · [Agent instructions](project-setup.md).
 
-These screens use **Midnight**, the default theme, and the built-in capybara **Mewpet**. Change fonts, theme, and Dock controls in settings. Click Mewpet for notifications, resource information, and its assistant controls. [Appearance](../configuration/appearance.md) · [Mewpet](../../.mew/docs/features/appearance-accounts-operations/mewpet-assistant-conversations-and-controls.md).
+These screens use **Midnight**, the default theme, with **Mewpet** turned off. Open **Settings** to change fonts, the theme, and Dock controls or to enable Mewpet. [Appearance](../configuration/appearance.md) · [Mewpet](../../.mew/docs/features/appearance-accounts-operations/mewpet-assistant-conversations-and-controls.md).
 
 ## Explore other workflows
 
@@ -80,7 +80,7 @@ These screens use **Midnight**, the default theme, and the built-in capybara **M
 
 ## Capture details
 
-Captured on **2026-11-17** with Playwright Chromium in isolated browser contexts. The current shared Mew application UI was rendered offline with in-memory example projects, files, Git history, agent responses, and session data. All visible example content is in English. The conversations illustrate the interface; no live model requests or operating-system commands were run for them. No private accounts, files, conversations, or secrets are included.
+Captured on **2026-12-20** with Playwright Chromium in isolated browser contexts. The Mew demo ran offline with in-memory example projects, files, Git history, agent responses, and session data. All visible example content is in English. The conversations illustrate the interface; no live model requests or operating-system commands were run for them. No private accounts, files, conversations, or secrets are included.
 
 | Screens | Browser viewport | Device scale factor |
 | --- | --- | --- |

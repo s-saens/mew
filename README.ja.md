@@ -8,7 +8,7 @@
 
 [はじめに](#get-started) · [Why Mew?](docs/why-mew.md) · [画面ツアー](docs/guides/overview.md) · [ユーザーガイド](docs/guides/MOC.md) · [ドキュメント](docs/README.md)
 
-![Midnight テーマの Mew 画面: Atlas Web プロジェクトエクスプローラー、ローンチ計画、AI エージェント会話、カピバラの Mewpet](docs/assets/screenshots/desktop.png)
+![Midnight テーマの Mew 画面: Atlas Web プロジェクトエクスプローラー、ローンチ計画、AI エージェント会話](docs/assets/screenshots/desktop.png)
 
 ## なぜ Mew なのか
 

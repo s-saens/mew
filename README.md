@@ -8,7 +8,7 @@ Self-hosted development workspace for code, Markdown, and AI agents. Start a tas
 
 [Get started](#get-started) · [Why Mew?](docs/why-mew.md) · [Screenshot tour](docs/guides/overview.md) · [User guides](docs/guides/MOC.md) · [Documentation](docs/README.md)
 
-![Mew in Midnight: the Atlas Web project explorer, launch plan, and an AI agent conversation, with the capybara Mewpet](docs/assets/screenshots/desktop.png)
+![Mew in Midnight: the Atlas Web project explorer, launch plan, and an AI agent conversation](docs/assets/screenshots/desktop.png)
 
 ## Why Mew?
 

@@ -8,7 +8,7 @@ Mew 是一款面向代码、Markdown 文档与 AI 智能体的自托管开发工
 
 [快速开始](#get-started) · [Why Mew?](docs/why-mew.md) · [界面导览](docs/guides/overview.md) · [用户指南](docs/guides/MOC.md) · [完整文档](docs/README.md)
 
-![Midnight 主题下的 Mew 界面：Atlas Web 项目浏览器、发布计划、AI 智能体对话与水豚 Mewpet](docs/assets/screenshots/desktop.png)
+![Midnight 主题下的 Mew 界面：Atlas Web 项目浏览器、发布计划、AI 智能体对话](docs/assets/screenshots/desktop.png)
 
 ## 为什么选择 Mew？
 
