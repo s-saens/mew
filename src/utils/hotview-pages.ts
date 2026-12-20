@@ -2,7 +2,7 @@ export type Page = { from: number; to: number; line: number; heading: number }
 
 // Split only between blocks. Keep separators outside the editable slice so
 // Markdown serialization cannot join the last paragraph to the next page.
-export function indexHotview(source: string, target = 19_700): Page[] {
+export function indexHotview(source: string, target = 20_000): Page[] {
   const pages: Page[] = []
   let page = { from: 0, to: 0, line: 0, heading: 0 }
   let line = 0, heading = 0, end = 0
