@@ -7,7 +7,9 @@ const objectGrid: DrawingGrid = { size: 20, visible: true, snap: false, objectSn
 const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 1e-7, `${actual} should be near ${expected}`)
 
 test('grid nearest rounding works at negative coordinates and independently of visibility and object snapping', () => {
-  const grid = { ...createDocument().grid, visible: false }
+  const defaults = createDocument().grid
+  assert.equal(defaults.snap, false)
+  const grid = { ...defaults, visible: false, snap: true }
   assert.deepEqual(snapDrawingPoint({ x: -31, y: 39 }, grid), { point: { x: -40, y: 40 }, guides: [] })
   const targets = buildSnapTargets([createObject('rect', { x: -33, y: 37, width: 40, height: 40 })])
   assert.deepEqual(snapDrawingPoint({ x: -31, y: 39 }, grid, 1, targets).point, { x: -40, y: 40 })
