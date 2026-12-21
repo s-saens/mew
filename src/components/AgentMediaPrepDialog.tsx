@@ -399,8 +399,8 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
           if (entry.kind === 'image') {
             nextSettings = createImagePresetSettings(probe.animatedOrVector ? 'original' : 'optimal', probe.width, probe.height)
           } else if (entry.kind === 'video') {
-            nextSettings = createVideoPresetSettings('optimal', probe.width, probe.height, probe.duration)
-            nextSettings = { ...nextSettings, fps: Math.min(nextSettings.fps, videoMaxFps(probe.fps)) }
+            const video: VideoPrepSettings = createVideoPresetSettings('optimal', probe.width, probe.height, probe.duration)
+            nextSettings = { ...video, fps: Math.min(video.fps, videoMaxFps(probe.fps)) }
           } else {
             nextSettings = createAudioPresetSettings('optimal', probe.duration)
           }
