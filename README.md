@@ -8,38 +8,6 @@ Self-hosted development workspace for code, Markdown, and AI agents. Start a tas
 
 [Get started](#get-started) · [Why Mew?](docs/why-mew.md) · [Screenshot tour](docs/guides/overview.md) · [User guides](docs/guides/MOC.md) · [Documentation](docs/README.md)
 
-![Mew in Midnight: the Atlas Web project explorer, launch plan, and an AI agent conversation](docs/assets/screenshots/desktop.png)
-
-## Why Mew?
-
-- **Work where you write** — Type `/ai` and press Space in any note or source file to edit under your cursor, then review the change in Git.
-- **Keep several projects in sight** — Open API, web app, and docs side by side, each with its own files and agent conversation.
-- **Continue while you're away** — Agents stay running on the host after you close the browser. When a usage limit reports a reset time, Mew can schedule an automatic follow-up.
-- **Choose your host** — Run on a home PC, server, or Android phone (Termux), and [connect from any browser](#open-it-from-another-device) without installing a desktop client.
-- **No plugin stack** — Editor, terminal, Git tools, and agent panels come built in; connect your preferred [agent runtime](docs/configuration/agent-runtimes.md) directly.
-
-[Explore what makes Mew different](docs/why-mew.md)
-
-## What you can do
-
-- **Documents & code** — Edit Markdown rendered or as raw source (checklists, tables, links, document properties) alongside code in split view; autosaves straight to local files. ([Editor](docs/guides/editor.md) · [Projects & search](docs/guides/projects.md))
-- **Terminals, agents & skills** — Open project terminals and saved AI conversations from the dock with file attachments, MCP tools, and built-in documentation skills (`ko`, `en`, `ja`, `zh-CN`) plus a shared commit skill (**Manage skills → Mew**). ([Terminals & agents](docs/guides/terminal-agents.md) · [Runtime setup](docs/configuration/agent-runtimes.md) · [Skills & MCP](docs/configuration/agent-harness.md))
-- **Git review** — View changed files, diffs, and commit history in-workspace. Autosave and Git commits stay separate, so you decide when to record a change. ([Git workflow](docs/guides/projects.md#git-operations-panel))
-- **Multi-project mode** — Switch **Layout → Multi-project mode** to run up to eight independent project panels on one screen (own files, tools, working directory, and conversations). ([Multi-project controls](docs/guides/projects.md#desktop-workspace-modes))
-- **Phone access & sharing** — Single owner per server; continue from another signed-in device via the mobile bottom dock, keep document comments, or share read-only file/folder links. ([Collaboration & sharing](docs/guides/collaboration.md) · [Mobile controls](docs/guides/editor.md#mobile-and-fullscreen))
-- **Built-in extras** — [PDF annotation](docs/guides/editor.md#reading-and-annotating-pdfs), [project app tabs](docs/guides/browser.md), [Postgres tables](docs/guides/database.md) (local Postgres prepared by the prebuilt installer; configurable on source installs), and [command buttons & schedules](docs/guides/commands.md).
-
-![Eight projects arranged in four columns and two rows, each showing its own English agent conversation in Mew's multi-project mode](docs/assets/screenshots/multi-project.png)
-
-*Multi-project mode: Atlas Web, Orbit API, Studio UI, Beacon Docs, Pulse Analytics, Horizon Mobile, Nimbus Infra, and Meadow Notes, each with a separate agent conversation.*
-
-<p>
-  <img src="docs/assets/screenshots/mobile.png" alt="Mew on a phone showing the Atlas Web launch plan and bottom dock" width="280">
-  <img src="docs/assets/screenshots/mobile-agent.png" alt="Mew on a phone showing an English agent conversation about the Atlas Web launch checklist" width="280">
-</p>
-
-*Mobile viewport captures: switch between the launch plan and agent conversation from the bottom dock. ([Capture details](docs/guides/overview.md#capture-details))*
-
 ## Get started
 
 Runs on **Linux, macOS, Windows (WSL 2 or native x64), Android Termux, and Docker / Podman**. Prebuilt installers and container images ship from the same unified `v<version>` GitHub Release — no npm or Git required first ([Release status](.mew/docs/operations/cli-release.md)).
@@ -82,6 +50,38 @@ Installs dependencies, prompts for configuration, builds, and starts Mew. Create
 
 - **Windows native (no WSL):** The x64 PowerShell installer bundles Node.js, adds `mew` and `mew-ide` to User `Path`, runs as a background daemon with login autostart (`mew status`, `mew stop`, `mew disable-autostart`, `mew remove`, or `mew-ide ...`), and supports GUI one-click updates ([PowerShell guide](docs/guides/getting-started-en.md#install-with-powershell-windows-x64-preview)).
 - **Windows EXE wizard (pending):** A single-file x64 wizard exists in source; its first signed EXE and clean-Windows acceptance are pending ([Release status](.mew/docs/operations/cli-release.md#windows-installation-wizard)).
+
+![Mew in Midnight: the Atlas Web project explorer, launch plan, and an AI agent conversation](docs/assets/screenshots/desktop.png)
+
+## Why Mew?
+
+- **Work where you write** — Type `/ai` and press Space in any note or source file to edit under your cursor, then review the change in Git.
+- **Keep several projects in sight** — Open API, web app, and docs side by side, each with its own files and agent conversation.
+- **Continue while you're away** — Agents stay running on the host after you close the browser. When a usage limit reports a reset time, Mew can schedule an automatic follow-up.
+- **Choose your host** — Run on a home PC, server, or Android phone (Termux), and [connect from any browser](#open-it-from-another-device) without installing a desktop client.
+- **No plugin stack** — Editor, terminal, Git tools, and agent panels come built in; connect your preferred [agent runtime](docs/configuration/agent-runtimes.md) directly.
+
+[Explore what makes Mew different](docs/why-mew.md)
+
+## What you can do
+
+- **Documents & code** — Edit Markdown rendered or as raw source (checklists, tables, links, document properties) alongside code in split view; autosaves straight to local files. ([Editor](docs/guides/editor.md) · [Projects & search](docs/guides/projects.md))
+- **Terminals, agents & skills** — Open project terminals and saved AI conversations from the dock with file attachments, MCP tools, and built-in documentation skills (`ko`, `en`, `ja`, `zh-CN`) plus a shared commit skill (**Manage skills → Mew**). ([Terminals & agents](docs/guides/terminal-agents.md) · [Runtime setup](docs/configuration/agent-runtimes.md) · [Skills & MCP](docs/configuration/agent-harness.md))
+- **Git review** — View changed files, diffs, and commit history in-workspace. Autosave and Git commits stay separate, so you decide when to record a change. ([Git workflow](docs/guides/projects.md#git-operations-panel))
+- **Multi-project mode** — Switch **Layout → Multi-project mode** to run up to eight independent project panels on one screen (own files, tools, working directory, and conversations). ([Multi-project controls](docs/guides/projects.md#desktop-workspace-modes))
+- **Phone access & sharing** — Single owner per server; continue from another signed-in device via the mobile bottom dock, keep document comments, or share read-only file/folder links. ([Collaboration & sharing](docs/guides/collaboration.md) · [Mobile controls](docs/guides/editor.md#mobile-and-fullscreen))
+- **Built-in extras** — [PDF annotation](docs/guides/editor.md#reading-and-annotating-pdfs), [project app tabs](docs/guides/browser.md), [Postgres tables](docs/guides/database.md) (local Postgres prepared by the prebuilt installer; configurable on source installs), and [command buttons & schedules](docs/guides/commands.md).
+
+![Eight projects arranged in four columns and two rows, each showing its own English agent conversation in Mew's multi-project mode](docs/assets/screenshots/multi-project.png)
+
+*Multi-project mode: Atlas Web, Orbit API, Studio UI, Beacon Docs, Pulse Analytics, Horizon Mobile, Nimbus Infra, and Meadow Notes, each with a separate agent conversation.*
+
+<p>
+  <img src="docs/assets/screenshots/mobile.png" alt="Mew on a phone showing the Atlas Web launch plan and bottom dock" width="280">
+  <img src="docs/assets/screenshots/mobile-agent.png" alt="Mew on a phone showing an English agent conversation about the Atlas Web launch checklist" width="280">
+</p>
+
+*Mobile viewport captures: switch between the launch plan and agent conversation from the bottom dock. ([Capture details](docs/guides/overview.md#capture-details))*
 
 ## Open it from another device
 

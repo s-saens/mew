@@ -8,38 +8,6 @@
 
 [시작하기](#get-started) · [Why Mew?](docs/ko/why-mew.md) · [화면 둘러보기](docs/ko/guides/overview.md) · [사용자 가이드](docs/ko/guides/MOC.md) · [전체 문서](docs/ko/README.md)
 
-![Midnight 테마의 Mew 화면: Atlas Web 프로젝트 탐색기, 출시 계획 문서, AI 에이전트 대화, 카피바라 Mewpet](docs/assets/screenshots/desktop.png)
-
-## 왜 Mew인가요?
-
-- **쓰던 자리에서 바로 작업** — 노트나 소스 파일에서 `/ai` 입력 후 스페이스바를 누르면 커서 위치의 내용을 에이전트가 바로 편집합니다. 변경 사항은 Git에서 검토할 수 있습니다.
-- **여러 프로젝트를 한 화면에** — API, 웹 앱, 문서를 나란히 띄워 두고 프로젝트별 파일과 에이전트 대화를 함께 관리합니다.
-- **자리를 비워도 작업 지속** — 브라우저를 닫아도 호스트에서 에이전트가 계속 실행됩니다. 사용량 한도에 초기화 시각이 표시되면 Mew가 자동으로 후속 실행을 예약할 수 있습니다.
-- **원하는 호스트 선택** — 집 PC, 서버, 안드로이드 폰(Termux)에서 실행하고 데스크톱 클라이언트 설치 없이 [다른 기기의 브라우저에서 접속](#open-it-from-another-device)합니다.
-- **플러그인 조합 불필요** — 편집기, 터미널, Git 도구, 에이전트 패널이 기본 내장되어 있습니다. 원하는 [에이전트 런타임](docs/ko/configuration/agent-runtimes.md)만 연결하면 바로 쓸 수 있습니다.
-
-[Mew의 차별점 자세히 보기](docs/ko/why-mew.md)
-
-## 주요 기능
-
-- **문서와 코드 편집** — 렌더링된 Markdown과 원본 소스를 오가며 체크리스트, 표, 링크, 문서 속성을 편집합니다. 분할 화면으로 코드와 노트를 함께 보며, 변경 내용은 로컬 파일에 자동 저장됩니다. ([문서 편집](docs/ko/guides/editor.md) · [프로젝트와 파일 검색](docs/ko/guides/projects.md))
-- **터미널, 에이전트, 스킬** — 독에서 프로젝트 터미널과 저장된 AI 대화를 엽니다. 파일 첨부, MCP 도구, 한국어·영어·일본어·중국어(간체) 문서 스킬과 공용 커밋 스킬(**Skills 관리 → Mew**)을 지원합니다. ([터미널과 에이전트](docs/ko/guides/terminal-agents.md) · [런타임 설정](docs/ko/configuration/agent-runtimes.md) · [스킬과 MCP](docs/ko/configuration/agent-harness.md))
-- **Git 검토** — 워크스페이스 안에서 변경 파일, diff, 커밋 이력을 확인합니다. 자동 저장과 Git 커밋이 분리되어 있어 기록할 시점을 직접 결정합니다. ([Git 워크플로](docs/ko/guides/projects.md#git-operations-panel))
-- **멀티프로젝트모드** — **레이아웃 → 멀티프로젝트모드**에서 최대 8개의 독립된 프로젝트 패널(개별 파일, 도구, 작업 디렉터리, 대화)을 한 화면에 배치합니다. ([멀티프로젝트 조작](docs/ko/guides/projects.md#desktop-workspace-modes))
-- **모바일 접속과 공유** — 서버당 소유자 1명 구조입니다. 로그인한 다른 기기에서 하단 독으로 작업을 이어 가고, 문서 댓글을 남기거나 읽기 전용 파일·폴더 링크를 공유할 수 있습니다. ([협업과 공유](docs/ko/guides/collaboration.md) · [모바일 조작](docs/ko/guides/editor.md#mobile-and-fullscreen))
-- **기본 내장 부가 기능** — [PDF 주석](docs/ko/guides/editor.md#reading-and-annotating-pdfs), [프로젝트 앱 탭](docs/ko/guides/browser.md), [Postgres 테이블](docs/ko/guides/database.md)(사전 빌드 설치 스크립트는 로컬 Postgres를 자동 준비하며 소스 설치에서는 직접 연결 설정 가능), [명령 버튼과 예약 실행](docs/ko/guides/commands.md).
-
-![멀티프로젝트모드에서 4열 2행으로 배치된 8개 프로젝트와 각 프로젝트의 영어 에이전트 대화 화면](docs/assets/screenshots/multi-project.png)
-
-*멀티프로젝트모드: Atlas Web, Orbit API, Studio UI, Beacon Docs, Pulse Analytics, Horizon Mobile, Nimbus Infra, Meadow Notes가 각자의 에이전트 대화를 표시합니다.*
-
-<p>
-  <img src="docs/assets/screenshots/mobile.png" alt="Atlas Web 출시 계획과 하단 독이 표시된 모바일 Mew 화면" width="280">
-  <img src="docs/assets/screenshots/mobile-agent.png" alt="Atlas Web 출시 체크리스트를 다루는 모바일 에이전트 대화 화면" width="280">
-</p>
-
-*모바일 뷰포트 캡처: 하단 독에서 문서와 에이전트 대화를 바로 전환합니다. ([캡처 세부 정보](docs/ko/guides/overview.md#capture-details))*
-
 <a id="get-started"></a>
 
 ## 시작하기
@@ -84,6 +52,38 @@ cd mew
 
 - **Windows 네이티브(WSL 없음):** x64 PowerShell 설치 스크립트는 Node.js를 함께 설치하고 사용자 `Path`에 `mew`와 `mew-ide`를 추가합니다. 백그라운드 데몬과 로그인 자동 시작(`mew status`, `mew stop`, `mew disable-autostart`, `mew remove` 또는 `mew-ide ...`) 및 GUI 원클릭 업데이트를 지원합니다([PowerShell 설치 안내](docs/ko/guides/getting-started.md#install-with-powershell-windows-x64-preview)).
 - **Windows EXE 설치 마법사(대기 중):** 단일 파일 x64 마법사는 소스에 구현되어 있으나 최초 서명 EXE 배포와 클린 Windows 검증이 남아 있습니다([릴리스 현황](.mew/docs/operations/cli-release.md#windows-installation-wizard)).
+
+![Midnight 테마의 Mew 화면: Atlas Web 프로젝트 탐색기, 출시 계획 문서, AI 에이전트 대화, 카피바라 Mewpet](docs/assets/screenshots/desktop.png)
+
+## 왜 Mew인가요?
+
+- **쓰던 자리에서 바로 작업** — 노트나 소스 파일에서 `/ai` 입력 후 스페이스바를 누르면 커서 위치의 내용을 에이전트가 바로 편집합니다. 변경 사항은 Git에서 검토할 수 있습니다.
+- **여러 프로젝트를 한 화면에** — API, 웹 앱, 문서를 나란히 띄워 두고 프로젝트별 파일과 에이전트 대화를 함께 관리합니다.
+- **자리를 비워도 작업 지속** — 브라우저를 닫아도 호스트에서 에이전트가 계속 실행됩니다. 사용량 한도에 초기화 시각이 표시되면 Mew가 자동으로 후속 실행을 예약할 수 있습니다.
+- **원하는 호스트 선택** — 집 PC, 서버, 안드로이드 폰(Termux)에서 실행하고 데스크톱 클라이언트 설치 없이 [다른 기기의 브라우저에서 접속](#open-it-from-another-device)합니다.
+- **플러그인 조합 불필요** — 편집기, 터미널, Git 도구, 에이전트 패널이 기본 내장되어 있습니다. 원하는 [에이전트 런타임](docs/ko/configuration/agent-runtimes.md)만 연결하면 바로 쓸 수 있습니다.
+
+[Mew의 차별점 자세히 보기](docs/ko/why-mew.md)
+
+## 주요 기능
+
+- **문서와 코드 편집** — 렌더링된 Markdown과 원본 소스를 오가며 체크리스트, 표, 링크, 문서 속성을 편집합니다. 분할 화면으로 코드와 노트를 함께 보며, 변경 내용은 로컬 파일에 자동 저장됩니다. ([문서 편집](docs/ko/guides/editor.md) · [프로젝트와 파일 검색](docs/ko/guides/projects.md))
+- **터미널, 에이전트, 스킬** — 독에서 프로젝트 터미널과 저장된 AI 대화를 엽니다. 파일 첨부, MCP 도구, 한국어·영어·일본어·중국어(간체) 문서 스킬과 공용 커밋 스킬(**Skills 관리 → Mew**)을 지원합니다. ([터미널과 에이전트](docs/ko/guides/terminal-agents.md) · [런타임 설정](docs/ko/configuration/agent-runtimes.md) · [스킬과 MCP](docs/ko/configuration/agent-harness.md))
+- **Git 검토** — 워크스페이스 안에서 변경 파일, diff, 커밋 이력을 확인합니다. 자동 저장과 Git 커밋이 분리되어 있어 기록할 시점을 직접 결정합니다. ([Git 워크플로](docs/ko/guides/projects.md#git-operations-panel))
+- **멀티프로젝트모드** — **레이아웃 → 멀티프로젝트모드**에서 최대 8개의 독립된 프로젝트 패널(개별 파일, 도구, 작업 디렉터리, 대화)을 한 화면에 배치합니다. ([멀티프로젝트 조작](docs/ko/guides/projects.md#desktop-workspace-modes))
+- **모바일 접속과 공유** — 서버당 소유자 1명 구조입니다. 로그인한 다른 기기에서 하단 독으로 작업을 이어 가고, 문서 댓글을 남기거나 읽기 전용 파일·폴더 링크를 공유할 수 있습니다. ([협업과 공유](docs/ko/guides/collaboration.md) · [모바일 조작](docs/ko/guides/editor.md#mobile-and-fullscreen))
+- **기본 내장 부가 기능** — [PDF 주석](docs/ko/guides/editor.md#reading-and-annotating-pdfs), [프로젝트 앱 탭](docs/ko/guides/browser.md), [Postgres 테이블](docs/ko/guides/database.md)(사전 빌드 설치 스크립트는 로컬 Postgres를 자동 준비하며 소스 설치에서는 직접 연결 설정 가능), [명령 버튼과 예약 실행](docs/ko/guides/commands.md).
+
+![멀티프로젝트모드에서 4열 2행으로 배치된 8개 프로젝트와 각 프로젝트의 영어 에이전트 대화 화면](docs/assets/screenshots/multi-project.png)
+
+*멀티프로젝트모드: Atlas Web, Orbit API, Studio UI, Beacon Docs, Pulse Analytics, Horizon Mobile, Nimbus Infra, Meadow Notes가 각자의 에이전트 대화를 표시합니다.*
+
+<p>
+  <img src="docs/assets/screenshots/mobile.png" alt="Atlas Web 출시 계획과 하단 독이 표시된 모바일 Mew 화면" width="280">
+  <img src="docs/assets/screenshots/mobile-agent.png" alt="Atlas Web 출시 체크리스트를 다루는 모바일 에이전트 대화 화면" width="280">
+</p>
+
+*모바일 뷰포트 캡처: 하단 독에서 문서와 에이전트 대화를 바로 전환합니다. ([캡처 세부 정보](docs/ko/guides/overview.md#capture-details))*
 
 <a id="open-it-from-another-device"></a>
 

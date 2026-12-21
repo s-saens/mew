@@ -8,38 +8,6 @@
 
 [はじめに](#get-started) · [Why Mew?](docs/ja/why-mew.md) · [画面ツアー](docs/ja/guides/overview.md) · [ユーザーガイド](docs/ja/guides/MOC.md) · [ドキュメント](docs/ja/README.md)
 
-![Midnight テーマの Mew 画面: Atlas Web プロジェクトエクスプローラー、ローンチ計画、AI エージェント会話、カピバラの Mewpet](docs/assets/screenshots/desktop.png)
-
-## なぜ Mew なのか
-
-- **書いている場所でそのまま作業** — ノートやソースコード内で `/ai` と入力してスペースを押すと、カーソル位置の内容をエージェントが編集します。変更内容は Git で確認できます。
-- **複数プロジェクトを並べて把握** — API、Web アプリ、ドキュメントを並べて開き、それぞれのファイルとエージェント会話を管理できます。
-- **離席中も作業を継続** — ブラウザーを閉じてもホスト上でエージェントが動き続けます。利用上限のリセット時刻が通知された場合は、後続の実行を自動で予約できます。
-- **ホストを自由に選択** — 自宅 PC、サーバー、Android スマートフォン（Termux）で動かせます。デスクトップクライアントを入れずに[別デバイスのブラウザーから接続](#open-it-from-another-device)できます。
-- **プラグイン構成が不要** — エディター、ターミナル、Git ツール、エージェントパネルを標準搭載しています。使いたい[エージェントランタイム](docs/ja/configuration/agent-runtimes.md)を接続するだけで始められます。
-
-[Mew の特徴を詳しく見る](docs/ja/why-mew.md)
-
-## 主な機能
-
-- **ドキュメントとコード編集** — Markdown のプレビュー表示とソース表示を切り替えながら、チェックリスト、表、リンク、ドキュメントプロパティを編集できます。分割画面でコードとノートを並べて扱え、内容はローカルファイルに自動保存されます。（[エディター](docs/ja/guides/editor.md) · [プロジェクトとファイル検索](docs/ja/guides/projects.md)）
-- **ターミナル・エージェント・スキル** — ドックからプロジェクト用ターミナルや保存済みの AI 会話を開けます。ファイル添付、MCP ツール、韓国語・英語・日本語・簡体字中国語向けドキュメントスキルと共通コミットスキル（**スキル管理 → Mew**）を備えています。（[ターミナルとエージェント](docs/ja/guides/terminal-agents.md) · [ランタイム設定](docs/ja/configuration/agent-runtimes.md) · [スキルと MCP](docs/ja/configuration/agent-harness.md)）
-- **Git レビュー** — ワークスペース内で変更ファイル、差分、コミット履歴を確認できます。自動保存と Git コミットが分かれているため、記録するタイミングを自分で選べます。（[Git ワークフロー](docs/ja/guides/projects.md#git-operations-panel)）
-- **マルチプロジェクトモード** — **レイアウト → マルチプロジェクトモード**に切り替えると、独立した最大 8 つのプロジェクトパネル（それぞれのファイル、ツール、作業ディレクトリ、会話）を 1 画面に配置できます。（[マルチプロジェクト操作](docs/ja/guides/projects.md#desktop-workspace-modes)）
-- **モバイル利用と共有** — サーバーごとにオーナー 1 名の構成です。ログイン済みの別デバイスから下部ドックで作業を続けられるほか、ドキュメントへのコメントや読み取り専用のファイル・フォルダーリンクの共有ができます。（[コラボレーションと共有](docs/ja/guides/collaboration.md) · [モバイル操作](docs/ja/guides/editor.md#mobile-and-fullscreen)）
-- **標準搭載の拡張機能** — [PDF 注釈](docs/ja/guides/editor.md#reading-and-annotating-pdfs)、[プロジェクトアプリタブ](docs/ja/guides/browser.md)、[Postgres テーブル](docs/ja/guides/database.md)（ビルド済みインストーラーはローカル Postgres を自動準備、ソースインストール時は独自接続を設定可能）、[コマンドボタンとスケジュール実行](docs/ja/guides/commands.md)。
-
-![マルチプロジェクトモードで 4 列 2 行に配置された 8 つのプロジェクトと、それぞれの英語エージェント会話](docs/assets/screenshots/multi-project.png)
-
-*マルチプロジェクトモード: Atlas Web、Orbit API、Studio UI、Beacon Docs、Pulse Analytics、Horizon Mobile、Nimbus Infra、Meadow Notes がそれぞれ独立したエージェント会話を表示しています。*
-
-<p>
-  <img src="docs/assets/screenshots/mobile.png" alt="Atlas Web ローンチ計画と下部ドックを表示したモバイル版 Mew" width="280">
-  <img src="docs/assets/screenshots/mobile-agent.png" alt="Atlas Web ローンチチェックリストについてのエージェント会話を表示したモバイル版 Mew" width="280">
-</p>
-
-*モバイルビューポートでの画面キャプチャ: 下部ドックから計画ドキュメントとエージェント会話を切り替えられます。（[キャプチャ詳細](docs/ja/guides/overview.md#capture-details)）*
-
 <a id="get-started"></a>
 
 ## はじめに
@@ -84,6 +52,38 @@ cd mew
 
 - **Windows ネイティブ（WSL なし）:** x64 PowerShell インストーラーは Node.js を同梱し、ユーザー `Path` に `mew` と `mew-ide` を追加します。バックグラウンドデーモンとログイン自動起動（`mew status`、`mew stop`、`mew disable-autostart`、`mew remove`、または `mew-ide ...`）、GUI からのワンクリック更新に対応しています（[PowerShell ガイド](docs/ja/guides/getting-started.md#install-with-powershell-windows-x64-preview)）。
 - **Windows EXE ウィザード（未公開）:** 単一ファイルの x64 ウィザードはソースに実装済みですが、初回の署名済み EXE 公開とクリーンな Windows 環境での受け入れ確認が保留中です（[リリース状況](.mew/docs/operations/cli-release.md#windows-installation-wizard)）。
+
+![Midnight テーマの Mew 画面: Atlas Web プロジェクトエクスプローラー、ローンチ計画、AI エージェント会話、カピバラの Mewpet](docs/assets/screenshots/desktop.png)
+
+## なぜ Mew なのか
+
+- **書いている場所でそのまま作業** — ノートやソースコード内で `/ai` と入力してスペースを押すと、カーソル位置の内容をエージェントが編集します。変更内容は Git で確認できます。
+- **複数プロジェクトを並べて把握** — API、Web アプリ、ドキュメントを並べて開き、それぞれのファイルとエージェント会話を管理できます。
+- **離席中も作業を継続** — ブラウザーを閉じてもホスト上でエージェントが動き続けます。利用上限のリセット時刻が通知された場合は、後続の実行を自動で予約できます。
+- **ホストを自由に選択** — 自宅 PC、サーバー、Android スマートフォン（Termux）で動かせます。デスクトップクライアントを入れずに[別デバイスのブラウザーから接続](#open-it-from-another-device)できます。
+- **プラグイン構成が不要** — エディター、ターミナル、Git ツール、エージェントパネルを標準搭載しています。使いたい[エージェントランタイム](docs/ja/configuration/agent-runtimes.md)を接続するだけで始められます。
+
+[Mew の特徴を詳しく見る](docs/ja/why-mew.md)
+
+## 主な機能
+
+- **ドキュメントとコード編集** — Markdown のプレビュー表示とソース表示を切り替えながら、チェックリスト、表、リンク、ドキュメントプロパティを編集できます。分割画面でコードとノートを並べて扱え、内容はローカルファイルに自動保存されます。（[エディター](docs/ja/guides/editor.md) · [プロジェクトとファイル検索](docs/ja/guides/projects.md)）
+- **ターミナル・エージェント・スキル** — ドックからプロジェクト用ターミナルや保存済みの AI 会話を開けます。ファイル添付、MCP ツール、韓国語・英語・日本語・簡体字中国語向けドキュメントスキルと共通コミットスキル（**スキル管理 → Mew**）を備えています。（[ターミナルとエージェント](docs/ja/guides/terminal-agents.md) · [ランタイム設定](docs/ja/configuration/agent-runtimes.md) · [スキルと MCP](docs/ja/configuration/agent-harness.md)）
+- **Git レビュー** — ワークスペース内で変更ファイル、差分、コミット履歴を確認できます。自動保存と Git コミットが分かれているため、記録するタイミングを自分で選べます。（[Git ワークフロー](docs/ja/guides/projects.md#git-operations-panel)）
+- **マルチプロジェクトモード** — **レイアウト → マルチプロジェクトモード**に切り替えると、独立した最大 8 つのプロジェクトパネル（それぞれのファイル、ツール、作業ディレクトリ、会話）を 1 画面に配置できます。（[マルチプロジェクト操作](docs/ja/guides/projects.md#desktop-workspace-modes)）
+- **モバイル利用と共有** — サーバーごとにオーナー 1 名の構成です。ログイン済みの別デバイスから下部ドックで作業を続けられるほか、ドキュメントへのコメントや読み取り専用のファイル・フォルダーリンクの共有ができます。（[コラボレーションと共有](docs/ja/guides/collaboration.md) · [モバイル操作](docs/ja/guides/editor.md#mobile-and-fullscreen)）
+- **標準搭載の拡張機能** — [PDF 注釈](docs/ja/guides/editor.md#reading-and-annotating-pdfs)、[プロジェクトアプリタブ](docs/ja/guides/browser.md)、[Postgres テーブル](docs/ja/guides/database.md)（ビルド済みインストーラーはローカル Postgres を自動準備、ソースインストール時は独自接続を設定可能）、[コマンドボタンとスケジュール実行](docs/ja/guides/commands.md)。
+
+![マルチプロジェクトモードで 4 列 2 行に配置された 8 つのプロジェクトと、それぞれの英語エージェント会話](docs/assets/screenshots/multi-project.png)
+
+*マルチプロジェクトモード: Atlas Web、Orbit API、Studio UI、Beacon Docs、Pulse Analytics、Horizon Mobile、Nimbus Infra、Meadow Notes がそれぞれ独立したエージェント会話を表示しています。*
+
+<p>
+  <img src="docs/assets/screenshots/mobile.png" alt="Atlas Web ローンチ計画と下部ドックを表示したモバイル版 Mew" width="280">
+  <img src="docs/assets/screenshots/mobile-agent.png" alt="Atlas Web ローンチチェックリストについてのエージェント会話を表示したモバイル版 Mew" width="280">
+</p>
+
+*モバイルビューポートでの画面キャプチャ: 下部ドックから計画ドキュメントとエージェント会話を切り替えられます。（[キャプチャ詳細](docs/ja/guides/overview.md#capture-details)）*
 
 <a id="open-it-from-another-device"></a>
 

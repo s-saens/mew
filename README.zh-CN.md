@@ -8,38 +8,6 @@ Mew 是一款面向代码、Markdown 文档与 AI 智能体的自托管开发工
 
 [快速开始](#get-started) · [Why Mew?](docs/zh-CN/why-mew.md) · [界面导览](docs/zh-CN/guides/overview.md) · [用户指南](docs/zh-CN/guides/MOC.md) · [完整文档](docs/zh-CN/README.md)
 
-![Midnight 主题下的 Mew 界面：Atlas Web 项目浏览器、发布计划、AI 智能体对话与水豚 Mewpet](docs/assets/screenshots/desktop.png)
-
-## 为什么选择 Mew？
-
-- **所写即所改** — 在任意笔记或源码文件中输入 `/ai` 并按空格，即可让智能体直接编辑光标处内容，随后在 Git 中审阅变更。
-- **多项目同屏可见** — 将 API、Web 应用与文档并排打开，各项目保留独立的文件与智能体对话。
-- **离屏持续运行** — 关闭浏览器后，智能体仍会在宿主机上继续运行；当用量限制返回重置时间时，Mew 可自动安排后续执行。
-- **宿主机自由选择** — 支持家用电脑、服务器甚至 Android 手机（Termux），无需安装桌面客户端即可[从其他设备浏览器访问](#open-it-from-another-device)。
-- **无需拼装插件** — 编辑器、终端、Git 工具与智能体面板开箱即用，直接接入你常用的[智能体运行时](docs/zh-CN/configuration/agent-runtimes.md)。
-
-[了解 Mew 的差异化特性](docs/zh-CN/why-mew.md)
-
-## 核心功能
-
-- **文档与代码编辑** — 支持渲染视图与源码视图切换编辑 Markdown（清单、表格、链接、文档属性），可分屏对照代码与笔记，内容自动保存至本地文件。（[编辑器](docs/zh-CN/guides/editor.md) · [项目与搜索](docs/zh-CN/guides/projects.md)）
-- **终端、智能体与技能** — 从底栏打开项目终端与历史 AI 对话，支持文件附件、MCP 工具，以及内置的韩语、英语、日语、简体中文文档技能与共享提交技能（**管理技能 → Mew**）。（[终端与智能体](docs/zh-CN/guides/terminal-agents.md) · [运行时设置](docs/zh-CN/configuration/agent-runtimes.md) · [技能与 MCP](docs/zh-CN/configuration/agent-harness.md)）
-- **Git 审阅** — 在工作区内查看变更文件、差异与提交历史。自动保存与 Git 提交相互分离，提交时机完全由你掌控。（[Git 工作流](docs/zh-CN/guides/projects.md#git-operations-panel)）
-- **多项目模式** — 切换 **布局 → 多项目模式**，单屏最多并排运行 8 个独立项目面板（各自拥有独立的文件、工具、工作目录与对话）。（[多项目操作](docs/zh-CN/guides/projects.md#desktop-workspace-modes)）
-- **移动端访问与分享** — 每个服务器对应一名所有者；可通过移动端底栏在已登录设备上接续编辑、保留文档评论，或分享只读文件/文件夹链接。（[协作与分享](docs/zh-CN/guides/collaboration.md) · [移动端操作](docs/zh-CN/guides/editor.md#mobile-and-fullscreen)）
-- **内置扩展能力** — [PDF 批注](docs/zh-CN/guides/editor.md#reading-and-annotating-pdfs)、[项目应用标签页](docs/zh-CN/guides/browser.md)、[Postgres 数据表](docs/zh-CN/guides/database.md)（预构建安装器自动准备本地 Postgres；源码安装可自定义连接），以及[命令按钮与定时任务](docs/zh-CN/guides/commands.md)。
-
-![多项目模式下按四列两行排布的八个项目，各自展示独立的英文智能体对话](docs/assets/screenshots/multi-project.png)
-
-*多项目模式：Atlas Web、Orbit API、Studio UI、Beacon Docs、Pulse Analytics、Horizon Mobile、Nimbus Infra 与 Meadow Notes 各自独立运行智能体对话。*
-
-<p>
-  <img src="docs/assets/screenshots/mobile.png" alt="手机端 Mew 界面，展示 Atlas Web 发布计划与底部工具栏" width="280">
-  <img src="docs/assets/screenshots/mobile-agent.png" alt="手机端 Mew 界面，展示围绕 Atlas Web 发布清单的智能体对话" width="280">
-</p>
-
-*移动端视口截图：通过底栏在发布计划与智能体对话之间切换。（[截图详情](docs/zh-CN/guides/overview.md#capture-details)）*
-
 <a id="get-started"></a>
 
 ## 快速开始
@@ -84,6 +52,38 @@ cd mew
 
 - **Windows 原生（无需 WSL）：** x64 PowerShell 安装器内置 Node.js，将 `mew` 与 `mew-ide` 加入用户 `Path`，支持后台守护进程与登录自启（`mew status`、`mew stop`、`mew disable-autostart`、`mew remove` 或 `mew-ide ...`），以及界面一键更新（[PowerShell 指南](docs/zh-CN/guides/getting-started.md#install-with-powershell-windows-x64-preview)）。
 - **Windows EXE 安装向导（待发布）：** 单文件 x64 向导已在源码中实现，首个签名 EXE 与纯净 Windows 验收尚未完成（[发布状态](.mew/docs/operations/cli-release.md#windows-installation-wizard)）。
+
+![Midnight 主题下的 Mew 界面：Atlas Web 项目浏览器、发布计划、AI 智能体对话与水豚 Mewpet](docs/assets/screenshots/desktop.png)
+
+## 为什么选择 Mew？
+
+- **所写即所改** — 在任意笔记或源码文件中输入 `/ai` 并按空格，即可让智能体直接编辑光标处内容，随后在 Git 中审阅变更。
+- **多项目同屏可见** — 将 API、Web 应用与文档并排打开，各项目保留独立的文件与智能体对话。
+- **离屏持续运行** — 关闭浏览器后，智能体仍会在宿主机上继续运行；当用量限制返回重置时间时，Mew 可自动安排后续执行。
+- **宿主机自由选择** — 支持家用电脑、服务器甚至 Android 手机（Termux），无需安装桌面客户端即可[从其他设备浏览器访问](#open-it-from-another-device)。
+- **无需拼装插件** — 编辑器、终端、Git 工具与智能体面板开箱即用，直接接入你常用的[智能体运行时](docs/zh-CN/configuration/agent-runtimes.md)。
+
+[了解 Mew 的差异化特性](docs/zh-CN/why-mew.md)
+
+## 核心功能
+
+- **文档与代码编辑** — 支持渲染视图与源码视图切换编辑 Markdown（清单、表格、链接、文档属性），可分屏对照代码与笔记，内容自动保存至本地文件。（[编辑器](docs/zh-CN/guides/editor.md) · [项目与搜索](docs/zh-CN/guides/projects.md)）
+- **终端、智能体与技能** — 从底栏打开项目终端与历史 AI 对话，支持文件附件、MCP 工具，以及内置的韩语、英语、日语、简体中文文档技能与共享提交技能（**管理技能 → Mew**）。（[终端与智能体](docs/zh-CN/guides/terminal-agents.md) · [运行时设置](docs/zh-CN/configuration/agent-runtimes.md) · [技能与 MCP](docs/zh-CN/configuration/agent-harness.md)）
+- **Git 审阅** — 在工作区内查看变更文件、差异与提交历史。自动保存与 Git 提交相互分离，提交时机完全由你掌控。（[Git 工作流](docs/zh-CN/guides/projects.md#git-operations-panel)）
+- **多项目模式** — 切换 **布局 → 多项目模式**，单屏最多并排运行 8 个独立项目面板（各自拥有独立的文件、工具、工作目录与对话）。（[多项目操作](docs/zh-CN/guides/projects.md#desktop-workspace-modes)）
+- **移动端访问与分享** — 每个服务器对应一名所有者；可通过移动端底栏在已登录设备上接续编辑、保留文档评论，或分享只读文件/文件夹链接。（[协作与分享](docs/zh-CN/guides/collaboration.md) · [移动端操作](docs/zh-CN/guides/editor.md#mobile-and-fullscreen)）
+- **内置扩展能力** — [PDF 批注](docs/zh-CN/guides/editor.md#reading-and-annotating-pdfs)、[项目应用标签页](docs/zh-CN/guides/browser.md)、[Postgres 数据表](docs/zh-CN/guides/database.md)（预构建安装器自动准备本地 Postgres；源码安装可自定义连接），以及[命令按钮与定时任务](docs/zh-CN/guides/commands.md)。
+
+![多项目模式下按四列两行排布的八个项目，各自展示独立的英文智能体对话](docs/assets/screenshots/multi-project.png)
+
+*多项目模式：Atlas Web、Orbit API、Studio UI、Beacon Docs、Pulse Analytics、Horizon Mobile、Nimbus Infra 与 Meadow Notes 各自独立运行智能体对话。*
+
+<p>
+  <img src="docs/assets/screenshots/mobile.png" alt="手机端 Mew 界面，展示 Atlas Web 发布计划与底部工具栏" width="280">
+  <img src="docs/assets/screenshots/mobile-agent.png" alt="手机端 Mew 界面，展示围绕 Atlas Web 发布清单的智能体对话" width="280">
+</p>
+
+*移动端视口截图：通过底栏在发布计划与智能体对话之间切换。（[截图详情](docs/zh-CN/guides/overview.md#capture-details)）*
 
 <a id="open-it-from-another-device"></a>
 
