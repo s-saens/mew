@@ -50,7 +50,16 @@
 .drawing-selection [data-resize-handle="ne"], .drawing-selection [data-resize-handle="sw"] { cursor: nesw-resize; }
 .drawing-selection [data-resize-handle="n"], .drawing-selection [data-resize-handle="s"] { cursor: ns-resize; }
 .drawing-selection [data-resize-handle="e"], .drawing-selection [data-resize-handle="w"] { cursor: ew-resize; }
-.drawing-selection [data-rotate-handle] { cursor: grab; }
+.drawing-selection [data-rotate-handle] { cursor: grab; color: var(--color-ink-on-accent); }
+.drawing-rotate-disc {
+  fill: var(--color-accent);
+  stroke: var(--color-surface);
+  stroke-width: 1.5;
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / 35%));
+  transition: transform 120ms ease;
+}
+.drawing-selection [data-rotate-handle]:hover .drawing-rotate-disc { transform: scale(1.1); }
+.drawing-selection [data-rotate-handle]:active { cursor: grabbing; }
 .drawing-toolbar, .drawing-bottom-left, .drawing-bottom-right, .drawing-stroke-width { position: absolute; display: flex; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--color-edge-bright); border-radius: 10px; background: var(--color-surface); color: var(--color-ink); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.08); }
 .drawing-toolbar { top: 12px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 16px); }
 .drawing-tool-list { display: flex; align-items: center; min-width: 0; gap: 2px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--color-edge-bright) transparent; }
@@ -133,13 +142,23 @@
   width: auto;
   max-width: none;
   flex-wrap: wrap;
-  justify-content: space-evenly;
-  gap: 2px 12px;
+  justify-content: center;
+  gap: 4px 16px;
+  padding: 5px 6px;
+  background: var(--color-surface);
   border: 0;
   border-bottom: 1px solid var(--color-edge);
   border-radius: 0;
   box-shadow: none;
 }
+.drawing-embedded :is(.drawing-tool-list, .drawing-view-controls) {
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--color-surface-raised);
+}
+.drawing-embedded .drawing-view-controls > div { background: transparent; }
+.drawing-embedded .drawing-icon:hover:not(:disabled, [aria-pressed="true"]) { background: var(--color-surface-hover); }
+.drawing-embedded .drawing-icon[aria-pressed="true"] { box-shadow: 0 1px 4px rgb(0 0 0 / 18%); }
 .drawing-view-controls {
   display: flex;
   align-items: center;
@@ -174,7 +193,10 @@
   justify-content: center;
   z-index: 2;
 }
-.drawing-embedded .drawing-stage { container-type: size; }
+.drawing-embedded .drawing-stage {
+  container-type: size;
+  background: radial-gradient(ellipse at center, var(--color-surface-raised), var(--color-surface-deep) 85%);
+}
 .drawing-embedded .drawing-paint-popover {
   left: 50%;
   transform: translateX(-50%);

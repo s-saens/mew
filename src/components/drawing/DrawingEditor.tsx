@@ -90,7 +90,7 @@ export interface DrawingEditorHandle {
 }
 
 /** context="attachment" renders only the canvas and tools, inside the caller's dialog, and exports on every change. */
-export function DrawingEditor({ onClose, onSave, context: destination = 'agent', projectRoot: requestedRoot, initialImage, onHandle }: { onClose: () => void; onSave: (file: File) => Promise<void>; context?: 'agent' | 'document' | 'attachment'; projectRoot?: string; initialImage?: { src: string | File; name: string }; onHandle?: (handle: DrawingEditorHandle | null) => void }) {
+export function DrawingEditor({ onClose, onSave, context: destination = 'agent', projectRoot: requestedRoot, initialImage, compressedPreview, onHandle }: { onClose: () => void; onSave: (file: File) => Promise<void>; context?: 'agent' | 'document' | 'attachment'; projectRoot?: string; compressedPreview?: string | null; initialImage?: { src: string | File; name: string }; onHandle?: (handle: DrawingEditorHandle | null) => void }) {
   const embedded = destination === 'attachment'
   const { drawingStorage } = useWorkspaceApi()
   const { getDrawingScope, loadDrawing, saveDrawing } = drawingStorage
@@ -962,6 +962,10 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
   const activeStrokeWidth = single?.strokeWidth ?? defaults.strokeWidth
   const showStrokeWidth = tool === 'freehand' || tool === 'path' || tool === 'line' || tool === 'rect' || tool === 'ellipse' || selectedObjects.some(object => object.type !== 'text' && object.type !== 'image')
   const canvasRect = doc.canvas ? canvasBounds(doc.canvas) : null
+  const [loadedPreview, setLoadedPreview] = useState<string | null>(null)
+  // Keep the editable layers live until the matching raster has decoded.
+  const previewUrl = compressedPreview && sameDocument(doc, savedDocRef.current) ? compressedPreview : null
+  const previewReady = !!previewUrl && loadedPreview === previewUrl
   const canResizeCanvas = !!canvasRect && !panning && tool !== 'hand' && !textId && !pen
   const activeCanvasHandle = canvasResizing ?? (canResizeCanvas ? canvasHover : null)
   const edgeOuter = 8 / view.zoom, edgeInner = tool === 'select' ? 4 / view.zoom : 0, edgeThickness = edgeOuter + edgeInner
@@ -1067,7 +1071,12 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
             }}>
             {canvasRect && <defs><clipPath id={clipId}><rect x={canvasRect.x} y={canvasRect.y} width={canvasRect.width} height={canvasRect.height} /></clipPath></defs>}
             <g ref={objectsGroupRef} transform={worldTransform} clipPath={canvasRect ? `url(#${clipId})` : undefined}>
-              <DrawingObjectsLayer objects={doc.objects} />
+              <g opacity={previewReady ? 0 : 1}>
+                <DrawingObjectsLayer objects={doc.objects} />
+              </g>
+              {canvasRect && previewUrl && <image key={previewUrl} data-compressed-preview
+                {...canvasRect} href={previewUrl} preserveAspectRatio="none" pointerEvents="none"
+                opacity={previewReady ? 1 : 0} onLoad={() => setLoadedPreview(previewUrl)} />}
             </g>
             <g ref={liveStrokeGroupRef} transform={worldTransform} clipPath={canvasRect ? `url(#${clipId})` : undefined}>
               {liveStroke && <g data-drawing-object={liveStroke.id}><path ref={liveStrokePathRef} d={liveStroke.d} fill="none" stroke={liveStroke.stroke} strokeWidth={liveStroke.strokeWidth} strokeLinecap="round" strokeLinejoin="round" /></g>}
@@ -1124,7 +1133,11 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
               {box && !textId && <g transform={selectionTransform} className="drawing-selection">
                 <rect width={Math.max(1, box.width)} height={Math.max(1, box.height)} fill="none" stroke="var(--color-accent)" strokeWidth={1.25 / view.zoom} pointerEvents="none" />
                 <line x1={box.width / 2} x2={box.width / 2} y1={0} y2={-27 / view.zoom} stroke="var(--color-accent)" strokeWidth={1 / view.zoom} pointerEvents="none" />
-                <g data-rotate-handle transform={`translate(${box.width / 2} ${-33 / view.zoom}) scale(${1 / view.zoom})`} role="button" aria-label={uiText('회전')}><circle r={11} fill="var(--color-surface)" stroke="var(--color-accent)" strokeWidth={1.25} /><path d="M-4 2a5 5 0 1 1 7-5M3-6v4h4" fill="none" stroke="var(--color-accent)" strokeWidth={1.5} /></g>
+                <g data-rotate-handle transform={`translate(${box.width / 2} ${-33 / view.zoom}) scale(${1 / view.zoom})`} role="button" aria-label={uiText('회전')}>
+                  <circle r={17} fill="transparent" />
+                  <circle className="drawing-rotate-disc" r={12.5} />
+                  <path d="M5 -2a5.5 5.5 0 1 0 0 4.5M5 -6v4H1" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" />
+                </g>
                 {HANDLES.map((handle, index) => <rect key={handle} data-resize-handle={handle} x={box.width * HANDLE_POSITIONS[index].x - 4 / view.zoom} y={box.height * HANDLE_POSITIONS[index].y - 4 / view.zoom} width={8 / view.zoom} height={8 / view.zoom} rx={1.5 / view.zoom} fill="var(--color-surface)" stroke="var(--color-accent)" strokeWidth={1.25 / view.zoom} />)}
               </g>}
             </g>

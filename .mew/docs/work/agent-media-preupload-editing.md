@@ -1,11 +1,17 @@
 ---
 title: "Pre-upload media editing"
-description: "Records touch alignment under workspace zoom, image drawing, and video speed controls in the shared media preparation dialog, with browser checks and device limits."
+description: "Records compressed photo previews, original comparison, touch alignment under workspace zoom, image drawing, and video speed controls in the shared media preparation dialog, with browser checks and device limits."
 created: "2026-12-10"
-updated: "2026-12-18"
+updated: "2026-12-21"
 ---
 
 # Pre-upload media editing
+
+## Photo comparison (2026-12-21)
+
+The [media preparation dialog](../features/terminals-agents-automation/agent-input-mentions-skills-and-attachments.md#media-preparation) renders the compressed image inside the drawing canvas. The previous comparison overlay covered the toolbar and changed the image position. The editor now keeps selection handles above the preview and displays live edits while the next image encodes. Tool groups, a filled rotation handle and paired sliders distinguish drawing actions from compression settings.
+
+Local Chromium checks at 390px and 1100px covered switching views and matching canvas bounds. Screenshots were inspected at both widths. Physical touch devices and deployment were outside this check.
 
 ## Touch alignment in the image preview (2026-12-18)
 

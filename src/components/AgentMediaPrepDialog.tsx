@@ -352,7 +352,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
 
   const [activeId, setActiveId] = useState<string>(() => items[0]?.id ?? '')
   const [opusSupported, setOpusSupported] = useState(true)
-  const [showCompressed, setShowCompressed] = useState(false)
+  const [showOriginal, setShowOriginal] = useState(false)
   const [canvasIds, setCanvasIds] = useState<string[]>([])
   const editorsRef = useRef(new Map<string, DrawingEditorHandle>())
   const editedRef = useRef(new Map<string, File>())
@@ -439,7 +439,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
 
   // Reset playback state when switching items
   useEffect(() => {
-    setShowCompressed(false)
+    setShowOriginal(false)
     setPlaying(false)
     if (activeItem && (activeItem.kind === 'video' || activeItem.kind === 'audio')) {
       const s = activeItem.settings as VideoPrepSettings | AudioPrepSettings
@@ -515,6 +515,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
 
   const updateActiveSettings = useCallback((updater: (current: MediaPrepItemState) => MediaPrepSettings) => {
     if (!activeItem) return
+    setShowOriginal(false)
     const targetId = activeItem.id
     setItems(current => current.map(entry => entry.id === targetId ? { ...entry, settings: updater(entry) } : entry))
   }, [activeItem])
@@ -816,7 +817,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
         {/* Compact Header */}
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-edge px-3 py-2">
           <div className="flex min-w-0 items-center gap-1.5">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-surface-raised text-ink-secondary">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent">
               <MediaKindGlyph kind={activeItem.kind} size={14} />
             </span>
             <h2 id={titleId} className="truncate text-[13px] font-semibold text-ink-bright">
@@ -829,24 +830,17 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
             )}
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            {compressedUrl && (
+            {(compressedUrl || (activeDrawable && activeItem.imageComputing)) && (
               <button
                 type="button"
-                onPointerDown={() => setShowCompressed(true)}
-                onPointerUp={() => setShowCompressed(false)}
-                onPointerLeave={() => setShowCompressed(false)}
-                onPointerCancel={() => setShowCompressed(false)}
-                onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') setShowCompressed(true) }}
-                onKeyUp={() => setShowCompressed(false)}
-                onBlur={() => setShowCompressed(false)}
-                aria-label={uiText('압축 결과 보기')}
-                data-tip={uiText('압축 결과 보기')}
-                className={`flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors ${showCompressed
-                  ? 'border-accent bg-accent text-ink-on-accent'
-                  : 'border-edge-strong bg-surface-raised text-ink-secondary hover:bg-surface-hover hover:text-ink'}`}
+                disabled={!compressedUrl}
+                onClick={() => setShowOriginal(value => !value)}
+                className={`flex h-7 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors disabled:opacity-50 ${showOriginal
+                  ? 'border-accent/40 bg-accent/15 text-accent'
+                  : 'border-edge bg-surface-raised text-ink hover:border-accent/50 hover:bg-surface-hover'}`}
               >
-                <Eye width={13} height={13} aria-hidden="true" />
-                <span className="hidden sm:inline">{uiText('압축 결과 보기')}</span>
+                <Eye width={15} height={15} aria-hidden="true" />
+                {showOriginal ? uiText('압축 결과 보기') : uiText('원본 보기')}
               </button>
             )}
             <button
@@ -870,6 +864,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
               <div key={id} data-media-prep-canvas inert={processing} hidden={id !== activeItem.id} className="relative min-h-0 w-full flex-1">
                 <DeferredDrawingEditor
                   context="attachment"
+                  compressedPreview={id === activeItem.id && !showOriginal ? compressedUrl : null}
                   initialImage={{ src: item.originalFile, name: item.originalFile.name }}
                   onClose={handleCancelOrAbort}
                   onSave={file => applyDrawing(id, file)}
@@ -878,13 +873,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
               </div>
             )
           })}
-          {activeDrawable ? (
-            showCompressed && compressedUrl && (
-              <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-surface-deep p-3">
-                <img src={compressedUrl} alt={activeItem.file.name} className="max-h-full max-w-full object-contain" />
-              </div>
-            )
-          ) : activeItem.probing ? (
+          {activeDrawable ? null : activeItem.probing ? (
             <LoadingIndicator size={20} />
           ) : !activeProbe?.decodable ? (
             <div className="flex flex-col items-center gap-1.5 text-center text-ink-secondary">
@@ -894,7 +883,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
           ) : activeItem.kind === 'image' ? (
             <div className="relative flex max-h-[38dvh] w-full items-center justify-center">
               <img
-                src={showCompressed && compressedUrl ? compressedUrl : activeItem.sourceUrl}
+                src={!showOriginal && compressedUrl ? compressedUrl : activeItem.sourceUrl}
                 alt={activeItem.file.name}
                 className="max-h-[38dvh] max-w-full rounded-md object-contain shadow-sm"
               />
@@ -1003,8 +992,8 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
           {activeProbe?.decodable && activeItem.kind === 'image' && (() => {
             const s = activeItem.settings as ImagePrepSettings
             return (
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <label className="flex items-center gap-2 text-[12px]">
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 sm:gap-3">
+                <label className="flex items-center gap-3 rounded-lg border border-edge bg-surface-raised/60 px-3 py-1.5 text-xs focus-within:border-accent/60">
                   <span className="w-10 shrink-0 text-ink-secondary">{uiText('크기')}</span>
                   <input
                     type="range"
@@ -1025,12 +1014,12 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
                         }
                       })
                     }}
-                    className="h-1.5 flex-1 cursor-pointer accent-accent"
+                    className="h-1.5 min-w-0 flex-1 cursor-pointer accent-accent"
                   />
-                  <span className="w-10 shrink-0 text-right tabular-nums text-ink">{s.scalePercent}%</span>
+                  <span className="w-12 shrink-0 rounded-md bg-accent/10 py-0.5 text-center font-semibold tabular-nums text-accent">{s.scalePercent}%</span>
                 </label>
 
-                <label className="flex items-center gap-2 text-[12px]">
+                <label className="flex items-center gap-3 rounded-lg border border-edge bg-surface-raised/60 px-3 py-1.5 text-xs focus-within:border-accent/60">
                   <span className="w-10 shrink-0 text-ink-secondary">{uiText('품질')}</span>
                   <input
                     type="range"
@@ -1051,9 +1040,9 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
                         }
                       })
                     }}
-                    className="h-1.5 flex-1 cursor-pointer accent-accent"
+                    className="h-1.5 min-w-0 flex-1 cursor-pointer accent-accent"
                   />
-                  <span className="w-10 shrink-0 text-right tabular-nums text-ink">
+                  <span className="w-12 shrink-0 rounded-md bg-accent/10 py-0.5 text-center font-semibold tabular-nums text-accent">
                     {s.preset === 'original' ? '100%' : `${s.quality}%`}
                   </span>
                 </label>
@@ -1285,7 +1274,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
                 {uiText('압축 중… {p0}%', { p0: progressPercent })}
               </span>
             </div>
-          ) : (
+          ) : totalAttachCount === 1 && activeItem.kind === 'image' ? null : (
             <div className="min-w-0 truncate text-[11px] tabular-nums text-ink-secondary">
               {formatMediaBytes(totals.original)} →{' '}
               <span className="font-medium text-ink">
@@ -1295,7 +1284,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
             </div>
           )}
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={handleCancelOrAbort}

@@ -375,6 +375,7 @@ export const uiMessages = {
   "{p0} diff 열기": ["Open diff for {p0}", "打开 {p0} 的差异", "{p0} の差分を開く"],
   "diff 열기": ["Open diff", "打开差异", "差分を開く"],
   "변경 파일 작업": ["Changed file actions", "变更文件操作", "変更ファイルの操作"],
+  "원본 보기": ["Show original", "查看原图", "元の画像を表示"],
   "압축 결과 보기": ["Show compressed result", "查看压缩结果", "圧縮結果を表示"],
   "탐색기에서 보기": ["Show in explorer", "在资源管理器中显示", "エクスプローラーで表示"],
   "커밋 대상에 포함": ["Include in commit", "包含在提交中", "コミット対象に含める"],
