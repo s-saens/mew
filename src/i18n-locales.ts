@@ -8,7 +8,12 @@ export const LOCALE_NAMES: Record<Locale, string> = {
   ja: '日本語',
 }
 
-export function preferredLocale(languages: readonly string[]): Locale {
+export function browserLanguages(): readonly string[] {
+  if (typeof navigator === 'undefined') return []
+  return navigator.languages?.length ? navigator.languages : navigator.language ? [navigator.language] : []
+}
+
+export function preferredLocale(languages: readonly string[], fallback: Locale = 'ko'): Locale {
   for (const language of languages) {
     const normalized = language.toLowerCase()
     if (normalized === 'ko' || normalized.startsWith('ko-')) return 'ko'
@@ -16,5 +21,5 @@ export function preferredLocale(languages: readonly string[]): Locale {
     if (normalized === 'zh' || normalized.startsWith('zh-')) return 'zh-CN'
     if (normalized === 'en' || normalized.startsWith('en-')) return 'en'
   }
-  return 'ko'
+  return fallback
 }

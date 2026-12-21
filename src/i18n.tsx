@@ -3,9 +3,9 @@ import { mewcatAssistantMessages } from './components/mewcat-assistant-copy'
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { setUiLocale } from '@mew/ui/i18n-core'
 import { mewcatNotificationMessages } from './components/mewcat-notification-copy'
-import { LOCALES, preferredLocale, type Locale } from './i18n-locales'
+import { browserLanguages, LOCALES, preferredLocale, type Locale } from './i18n-locales'
 
-export { LOCALES, LOCALE_NAMES, preferredLocale, type Locale } from './i18n-locales'
+export { browserLanguages, LOCALES, LOCALE_NAMES, preferredLocale, type Locale } from './i18n-locales'
 
 const LOCALE_KEY = 'mew:locale'
 
@@ -2243,9 +2243,14 @@ function isLocale(value: string | null): value is Locale {
   return value !== null && (LOCALES as readonly string[]).includes(value)
 }
 
-function initialLocale(): Locale {
+function deviceLocale(): Locale {
+  return preferredLocale(browserLanguages(), 'en')
+}
+
+function initialLocale(followDeviceLanguage: boolean): Locale {
+  if (followDeviceLanguage) return deviceLocale()
   const saved = scopedBrowserStorage().getItem(LOCALE_KEY)
-  return isLocale(saved) ? saved : preferredLocale(navigator.languages)
+  return isLocale(saved) ? saved : preferredLocale(browserLanguages())
 }
 
 interface I18nContextValue {
@@ -2257,17 +2262,28 @@ interface I18nContextValue {
 
 const I18nContext = createContext<I18nContextValue | null>(null)
 
-export function I18nProvider({ children }: { children: ReactNode }) {
+export function I18nProvider({ children, followDeviceLanguage = false }: { children: ReactNode; followDeviceLanguage?: boolean }) {
   const [locale, setLocaleState] = useState<Locale>(() => {
-    const initial = initialLocale()
+    const initial = initialLocale(followDeviceLanguage)
     setUiLocale(initial)
     return initial
   })
 
   useEffect(() => {
-    scopedBrowserStorage().setItem(LOCALE_KEY, locale)
+    if (!followDeviceLanguage) scopedBrowserStorage().setItem(LOCALE_KEY, locale)
     document.documentElement.lang = locale
-  }, [locale])
+  }, [followDeviceLanguage, locale])
+
+  useEffect(() => {
+    if (!followDeviceLanguage) return
+    const sync = () => {
+      const next = deviceLocale()
+      setUiLocale(next)
+      setLocaleState(next)
+    }
+    window.addEventListener('languagechange', sync)
+    return () => window.removeEventListener('languagechange', sync)
+  }, [followDeviceLanguage])
 
   const value = useMemo<I18nContextValue>(
     () => ({

@@ -34,7 +34,8 @@ test('path-addressed public pages open without workspace chrome, save editable d
   const styles = [compiler.build([...new Set(content.match(/[A-Za-z0-9_@:/.[\]()%,-]+/g))]), await fs.readFile(`${root}packages/editor/src/editor/editor.css`, 'utf8'), await fs.readFile(`${root}src/components/public-page.css`, 'utf8')].join('\n')
   const browser = await chromium.launch({ executablePath: domBrowserExecutable(), chromiumSandbox: true })
   try {
-    const page = await browser.newPage({ viewport: { width: 1000, height: 760 } })
+    const context = await browser.newContext({ viewport: { width: 1000, height: 760 }, locale: 'en-US' })
+    const page = await context.newPage()
     page.setDefaultTimeout(6000)
     const errors: string[] = [], requests: string[] = []
     const saves: { path: string; content: string; baseVersion: string }[] = []
@@ -100,9 +101,11 @@ test('path-addressed public pages open without workspace chrome, save editable d
       await route.fulfill(script !== undefined ? { contentType: 'text/javascript', body: script }
         : { contentType: 'text/html', body: `<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${styles}</style><div id="root"></div><script type="module" src="/${entry.fileName}"></script></html>` })
     })
-    await page.addInitScript("localStorage.setItem('mew:locale','en')")
+    await page.addInitScript("localStorage.setItem('mew:locale','ko')")
     await page.goto('http://public-page.test/baas')
     await page.locator('.tiptap h1', { hasText: 'BAAS' }).waitFor()
+    assert.equal(await page.evaluate(() => document.documentElement.lang), 'en')
+    assert.equal(await page.evaluate(() => localStorage.getItem('mew:locale')), 'ko', 'public pages must not overwrite saved workspace locale')
     assert.equal(await page.locator('.tiptap').getAttribute('contenteditable'), 'false')
     await page.goto('http://public-page.test/aZ3kP9qx/Tasks.md')
     await page.locator('.tiptap h1').waitFor()
@@ -161,6 +164,33 @@ test('path-addressed public pages open without workspace chrome, save editable d
     await page.goto('http://public-page.test/aZ3kP9qx/Private.md')
     await page.getByText('404').waitFor()
     assert.equal(await page.locator('.tiptap').count(), 0)
+    await page.getByRole('heading', { name: 'This page has wandered off.' }).waitFor()
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'languages', { configurable: true, value: ['ja-JP', 'en-US'] })
+      window.dispatchEvent(new Event('languagechange'))
+    })
+    await page.getByRole('heading', { name: 'このページは迷子になったようです。' }).waitFor()
+    assert.equal(await page.evaluate(() => document.documentElement.lang), 'ja')
+    assert.equal(await page.evaluate(() => localStorage.getItem('mew:locale')), 'ko')
+
+    const fallbackContext = await browser.newContext({ viewport: { width: 1000, height: 760 }, locale: 'fr-FR' })
+    const fallbackPage = await fallbackContext.newPage()
+    fallbackPage.setDefaultTimeout(6000)
+    fallbackPage.on('pageerror', error => errors.push(error.message))
+    await fallbackPage.route('http://public-page.test/**', async route => {
+      const url = new URL(route.request().url())
+      if (url.pathname.startsWith('/api/public-shares/pages/aZ3kP9qx')) { await route.fulfill({ status: 404, json: { error: 'missing' } }); return }
+      if (url.pathname.startsWith('/api/')) { await route.fulfill({ status: 403, json: { error: 'Workspace access is unavailable' } }); return }
+      const script = scripts.get(url.pathname)
+      await route.fulfill(script !== undefined ? { contentType: 'text/javascript', body: script }
+        : { contentType: 'text/html', body: `<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${styles}</style><div id="root"></div><script type="module" src="/${entry.fileName}"></script></html>` })
+    })
+    await fallbackPage.addInitScript("localStorage.setItem('mew:locale','ko')")
+    await fallbackPage.goto('http://public-page.test/aZ3kP9qx/Private.md')
+    await fallbackPage.getByRole('heading', { name: 'This page has wandered off.' }).waitFor()
+    assert.equal(await fallbackPage.evaluate(() => document.documentElement.lang), 'en')
+    assert.equal(await fallbackPage.evaluate(() => localStorage.getItem('mew:locale')), 'ko')
+    await fallbackContext.close()
     assert.deepEqual(errors, [])
   } finally { await browser.close() }
 })

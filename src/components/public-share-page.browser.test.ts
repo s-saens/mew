@@ -38,7 +38,8 @@ test('anonymous public routes render read-only documents, browse only shared fol
   styles.push(await fs.readFile(`${root}packages/ui/src/loading-indicator.css`, 'utf8'))
   const browser = await chromium.launch({ executablePath: domBrowserExecutable(), chromiumSandbox: true })
   try {
-    const page = await browser.newPage({ viewport: { width: 1100, height: 800 } })
+    const context = await browser.newContext({ viewport: { width: 1100, height: 800 }, locale: 'en-US' })
+    const page = await context.newPage()
     page.setDefaultTimeout(6000)
     const errors: string[] = [], requests: string[] = [], writes: string[] = []
     page.on('pageerror', error => errors.push(error.message))
@@ -71,9 +72,11 @@ test('anonymous public routes render read-only documents, browse only shared fol
       await route.fulfill(script !== undefined ? { contentType: 'text/javascript', body: script }
         : { contentType: 'text/html', body: `<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${styles.join('\n')}</style><div id="root"></div><script type="module" src="/${entry.fileName}"></script></html>` })
     })
-    await page.addInitScript("localStorage.setItem('mew:locale','en')")
+    await page.addInitScript("localStorage.setItem('mew:locale','ko')")
     await page.goto(`http://public-document.test/share/f/${id}`)
     await page.locator('.tiptap h1').waitFor()
+    assert.equal(await page.evaluate(() => document.documentElement.lang), 'en')
+    assert.equal(await page.evaluate(() => localStorage.getItem('mew:locale')), 'ko', 'public shares must not overwrite saved workspace locale')
     assert.equal(await page.locator('.tiptap h1').textContent(), 'Published document')
     assert.equal(await page.locator('.tiptap').getAttribute('contenteditable'), 'false')
     assert.equal(await page.locator('aside').count(), 0)

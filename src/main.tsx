@@ -76,8 +76,10 @@ async function startApp() {
     const sharePath = remoteApp ? new URLSearchParams(location.search).get('sharePath') : location.pathname
     const share = sharePath ? parsePublicSharePath(sharePath) : null
     const publicPage = !share && sharePath && (remoteApp || initialRoute === 'page') ? parsePublicPagePath(sharePath) : null
+    const notFound = initialRoute === 'not-found' || remoteApp && sharePath && !share && !publicPage
+    const followDeviceLanguage = Boolean(notFound || share || publicPage)
     let page: ReactNode
-    if (initialRoute === 'not-found' || remoteApp && sharePath && !share && !publicPage) {
+    if (notFound) {
       const { NotFoundPage } = await import('./components/not-found-page.tsx')
       page = <NotFoundPage homeHref={remoteApp ? location.pathname : getAppRuntime().basePath ?? '/'} />
     } else if (share) {
@@ -98,7 +100,7 @@ async function startApp() {
     root.render(
       <StrictMode>
         <AppErrorBoundary>
-          <I18nProvider>
+          <I18nProvider followDeviceLanguage={followDeviceLanguage}>
             {page}
           </I18nProvider>
         </AppErrorBoundary>
