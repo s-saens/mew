@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useState } from 'react'
-import { splitModelVariant, hasModelEffort, modelVariantId, MODEL_EFFORT_CONFIG_ID } from '../../shared/codex-models'
+import { splitModelVariant, usesCompositeEffort, modelVariantId, MODEL_EFFORT_CONFIG_ID } from '../../shared/codex-models'
 import type { ModelState, ModeState, ThinkingState } from '../utils/agentFold'
 
 type Pending = { modelId?: string; thinkingId?: string; modeId?: string }
 
-function resolveModel(runtime: string, models: ModelState, modelId: string, effort?: string) {
-  if (!hasModelEffort(runtime) || models.availableModels.some(model => model.modelId === modelId)) return modelId
+function resolveModel(runtime: string, composite: boolean, models: ModelState, modelId: string, effort?: string) {
+  if (!composite || models.availableModels.some(model => model.modelId === modelId)) return modelId
   const variants = models.availableModels.filter(model => splitModelVariant(runtime, model.modelId, models?.availableModels).model === modelId)
   return (variants.find(model => splitModelVariant(runtime, model.modelId, models?.availableModels).effort === effort)
     ?? variants.find(model => splitModelVariant(runtime, model.modelId, models?.availableModels).effort === 'medium')
@@ -15,12 +15,13 @@ function resolveModel(runtime: string, models: ModelState, modelId: string, effo
 /** Keep selection feedback independent of ACP latency; server events still own confirmed state. */
 export function useAgentControlSelection(runtime: string, confirmedModels: ModelState | null, confirmedModes: ModeState | null, confirmedThinking: ThinkingState | null) {
   const [pending, setPending] = useState<Pending>({})
+  const composite = usesCompositeEffort(runtime, confirmedThinking)
   const models = useMemo(() => confirmedModels && pending.modelId !== undefined
     ? { ...confirmedModels, currentModelId: pending.modelId } : confirmedModels, [confirmedModels, pending.modelId])
   const modes = useMemo(() => confirmedModes && pending.modeId !== undefined
     ? { ...confirmedModes, currentModeId: pending.modeId } : confirmedModes, [confirmedModes, pending.modeId])
   const thinking = useMemo(() => {
-    if (runtime === 'antigravity' && models) {
+    if (runtime === 'antigravity' && models && composite) {
       const selected = splitModelVariant(runtime, models.currentModelId, models.availableModels)
       if (!selected.effort) return null
       const efforts = [...new Set(models.availableModels.flatMap(item => {
@@ -32,7 +33,7 @@ export function useAgentControlSelection(runtime: string, confirmedModels: Model
     }
     if (!confirmedThinking || (pending.thinkingId === undefined && pending.modelId === undefined)) return confirmedThinking
     let options = confirmedThinking.options
-    if (hasModelEffort(runtime) && models) {
+    if (composite && models) {
       const selectedModel = splitModelVariant(runtime, models.currentModelId, models?.availableModels).model
       const efforts = [...new Set(models.availableModels.flatMap(item => {
         const { model, effort } = splitModelVariant(runtime, item.modelId, models?.availableModels)
@@ -41,16 +42,16 @@ export function useAgentControlSelection(runtime: string, confirmedModels: Model
       if (efforts.length) options = efforts.map(id => confirmedThinking.options.find(option => option.id === id) ?? { id, name: id.charAt(0).toUpperCase() + id.slice(1) })
     }
     return { ...confirmedThinking, currentValue: pending.thinkingId ?? confirmedThinking.currentValue, options }
-  }, [confirmedThinking, models, pending.modelId, pending.thinkingId, runtime])
+  }, [composite, confirmedThinking, models, pending.modelId, pending.thinkingId, runtime])
   const selectModel = (modelId: string) => {
     if (!models) return modelId
-    const exact = resolveModel(runtime, models, modelId, thinking?.currentValue)
-    const effort = hasModelEffort(runtime) ? splitModelVariant(runtime, exact, models?.availableModels).effort : null
+    const exact = resolveModel(runtime, composite, models, modelId, thinking?.currentValue)
+    const effort = composite ? splitModelVariant(runtime, exact, models?.availableModels).effort : null
     setPending(current => ({ ...current, modelId: exact, ...(effort ? { thinkingId: effort } : {}) }))
     return exact
   }
   const selectThinking = (value: string) => {
-    const modelId = models && hasModelEffort(runtime) ? modelVariantId(runtime, models.availableModels, splitModelVariant(runtime, models.currentModelId, models.availableModels).model, value) : undefined
+    const modelId = models && composite ? modelVariantId(runtime, models.availableModels, splitModelVariant(runtime, models.currentModelId, models.availableModels).model, value) : undefined
     setPending(current => ({ ...current, thinkingId: value,
       ...(modelId && models?.availableModels.some(model => model.modelId === modelId) ? { modelId } : {}) }))
   }

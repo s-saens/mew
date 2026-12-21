@@ -48,7 +48,7 @@ import type { HistoryPreview } from '../../shared/agent-history'
 import { MAX_HISTORY_QUERY_LENGTH } from '../../shared/agent-session-search'
 import { PanelTitle } from './panel-title'
 import { AGENT_IMAGE_MIME_TYPES, MAX_AGENT_IMAGE_BYTES, normalizeAttachmentMimeType, type AgentAttachmentInput } from '../../shared/agent-attachment'
-import { panelModelState, splitModelVariant, hasModelEffort, modelVariantId, MODEL_EFFORT_CONFIG_ID } from '../../shared/codex-models'
+import { panelModelState, splitModelVariant, usesCompositeEffort, modelVariantId, MODEL_EFFORT_CONFIG_ID } from '../../shared/codex-models'
 import { WORKSPACE_PROJECT } from '../utils/active-project'
 import { uuid } from '../utils/uuid'
 import { uiText, getUiLocale } from '@mew/ui/i18n-core'
@@ -4254,33 +4254,35 @@ function AgentSessionView({
     stickRef.current = true
   }, [initialPrompt, startupReady, connected, meta, auth, loadingSession, historyPreview, items, skills, messageSettings, send, beginPrompt, markPromptSent])
   const editingSettings = editingQueued?.settings
+  const compositeEffort = usesCompositeEffort(runtime, thinking)
+  const legacyAntigravityComposer = runtime === 'antigravity' && compositeEffort
   const composerModelId = editingSettings?.modelId
-    ? hasModelEffort(runtime) ? splitModelVariant(runtime, editingSettings.modelId, models?.availableModels).model : editingSettings.modelId
+    ? compositeEffort ? splitModelVariant(runtime, editingSettings.modelId, models?.availableModels).model : editingSettings.modelId
     : selectableModels?.currentModelId ?? ''
   const displayedModelId = pendingChoice ? pendingCatalog.selected.model : composerModelId
   const displayedModels = pendingChoice
     ? [{ id: '', label: uiText("기본") }, ...pendingCatalog.displayModels.map(model => ({ id: model.modelId, label: model.name }))]
     : modelOptions
-  const composerThinkingId = editingSettings && runtime === 'antigravity' ? editingSettings.thinkingId ?? '' : editingSettings?.thinkingId ?? thinking?.currentValue ?? ''
+  const composerThinkingId = editingSettings && legacyAntigravityComposer ? editingSettings.thinkingId ?? '' : editingSettings?.thinkingId ?? thinking?.currentValue ?? ''
   const composerModeId = editingSettings?.modeId ?? modes?.currentModeId ?? ''
-  const queueEfforts = editingQueued && hasModelEffort(runtime) ? [...new Set(models?.availableModels.flatMap(item => {
+  const queueEfforts = editingQueued && compositeEffort ? [...new Set(models?.availableModels.flatMap(item => {
     const { model, effort } = splitModelVariant(runtime, item.modelId, models?.availableModels)
     return model === composerModelId && effort ? [effort] : []
   }) ?? [])] : []
-  const composerThinkingOptions = queueEfforts.length ? queueEfforts.map(id => ({ id, label: thinkingOptions.find(option => option.id === id)?.label ?? id })) : editingQueued && runtime === 'antigravity' ? [] : thinkingOptions
+  const composerThinkingOptions = queueEfforts.length ? queueEfforts.map(id => ({ id, label: thinkingOptions.find(option => option.id === id)?.label ?? id })) : editingQueued && legacyAntigravityComposer ? [] : thinkingOptions
   const editQueueModel = (modelId: string) => {
     setEditingQueued(current => {
       if (!current) return current
       let thinkingId = current.settings.thinkingId
-      if (hasModelEffort(runtime)) {
+      if (compositeEffort) {
         const variants = models?.availableModels.filter(item => splitModelVariant(runtime, item.modelId, models?.availableModels).model === modelId) ?? []
         const selected = variants.find(item => splitModelVariant(runtime, item.modelId, models?.availableModels).effort === thinkingId)
           ?? variants.find(item => splitModelVariant(runtime, item.modelId, models?.availableModels).effort === 'medium') ?? variants[0]
         if (selected) { modelId = selected.modelId; thinkingId = splitModelVariant(runtime, modelId, models?.availableModels).effort ?? (runtime === 'antigravity' ? undefined : thinkingId) }
       }
       return { ...current, settings: { ...current.settings, modelId, thinkingId,
-        ...(runtime === 'antigravity' ? { thinkingConfigId: thinkingId ? MODEL_EFFORT_CONFIG_ID : undefined } : {}),
-        model: modelOptions.find(option => option.id === (hasModelEffort(runtime) ? splitModelVariant(runtime, modelId, models?.availableModels).model : modelId))?.label ?? modelId,
+        ...(runtime === 'antigravity' ? { thinkingConfigId: thinkingId ? (compositeEffort ? MODEL_EFFORT_CONFIG_ID : thinking?.configId) : undefined } : {}),
+        model: modelOptions.find(option => option.id === (compositeEffort ? splitModelVariant(runtime, modelId, models?.availableModels).model : modelId))?.label ?? modelId,
         thinking: thinkingOptions.find(option => option.id === thinkingId)?.label ?? thinkingId ?? '—' } }
     })
   }
@@ -5016,7 +5018,7 @@ function AgentSessionView({
               <HeaderSelect title={uiText("권한")} disabled value="" options={[{ id: '', label: uiText("기본") }]} onPick={() => undefined} />
             </> : <>
             <HeaderSelect value={composerThinkingId} options={composerThinkingOptions} onReturnToInput={focusComposerInput} onSubmit={submit} onPick={(value) => {
-              if (editingQueued) setEditingQueued(current => current ? { ...current, settings: { ...current.settings, thinkingId: value, thinking: composerThinkingOptions.find(option => option.id === value)?.label ?? value, ...(hasModelEffort(runtime) ? { modelId: modelVariantId(runtime, models?.availableModels ?? [], composerModelId, value) } : {}) } } : current)
+              if (editingQueued) setEditingQueued(current => current ? { ...current, settings: { ...current.settings, thinkingId: value, ...(runtime === 'antigravity' && !compositeEffort ? { thinkingConfigId: thinking?.configId } : {}), thinking: composerThinkingOptions.find(option => option.id === value)?.label ?? value, ...(compositeEffort ? { modelId: modelVariantId(runtime, models?.availableModels ?? [], composerModelId, value) } : {}) } } : current)
               else if (thinking) { selectThinking(value); send({ type: 'set_thinking', configId: thinking.configId, value }); rememberDefault({ thinkingId: value }) }
             }} title={uiText("사고")} disabled={!thinking || composerThinkingOptions.length < 2} />
             <HeaderSelect value={composerModeId} options={modeOptions} onReturnToInput={focusComposerInput} onSubmit={submit} onPick={(modeId) => {

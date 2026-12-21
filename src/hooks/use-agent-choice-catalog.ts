@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useWorkspaceApi } from '../api/workspace-api-context'
 import type { AgentModelOption, AgentThinkingOption } from '../api/client'
 import type { AgentChoice } from '../../shared/agent-choice'
-import { panelModelState, splitModelVariant, hasModelEffort } from '../../shared/codex-models'
+import { panelModelState, splitModelVariant, usesCompositeEffort } from '../../shared/codex-models'
 
 /**
  * 연결하지 않은 런타임의 모델·노력도 후보 — 서버의 모델 조회 캐시를 쓴다.
@@ -26,7 +26,7 @@ export function useAgentChoiceCatalog(choice: AgentChoice | null) {
   const current = catalog?.runtime === runtime ? catalog : null
   const models = current?.models ?? []
   const modelId = choice?.modelId ?? ''
-  const composite = hasModelEffort(runtime)
+  const composite = usesCompositeEffort(runtime, current?.thinking)
   const selected = composite ? splitModelVariant(runtime, modelId, models) : { model: modelId, effort: null }
   // Claude's own 'default' entry duplicates the blank "기본" option.
   const displayModels = runtime ? panelModelState(runtime, { currentModelId: modelId, availableModels: models })!.availableModels.filter(model => !(runtime === 'claude' && model.modelId === 'default' && modelId !== 'default')) : []

@@ -265,3 +265,111 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
     }
   } finally { await browser.close() }
 })
+
+test('antigravity native thought_level keeps thinking enabled without effort-suffixed model names', { timeout: 40_000 }, async () => {
+  const source = `import React from '${root}/node_modules/react/index.js';
+import {createRoot} from '${root}/node_modules/react-dom/client.js';
+import {AgentPanel} from '${root}/src/components/AgentPanel.tsx';
+import {I18nProvider} from '${root}/src/i18n.tsx';
+localStorage.setItem('mew:locale','ko');window.messages=[];
+const models={currentModelId:'gemini-helium',availableModels:[
+ {modelId:'gemini-helium',name:'Gemini Helium'},
+ {modelId:'gemini-4-neon',name:'Gemini Neon'}
+]};
+const thinking={configId:'thought_level',currentValue:'high',options:[
+ {id:'low',name:'Low'},{id:'medium',name:'Medium'},{id:'high',name:'High'},{id:'xhigh',name:'Extra'}
+]};
+const modes={currentModeId:'default',availableModes:[{id:'default',name:'Default'},{id:'mew-full-access',name:'Full access'}]};
+class Socket {
+ static OPEN=1;readyState=1;
+ constructor(){window.socket=this;setTimeout(()=>{
+  this.onopen?.();
+  this.emit({type:'replay',events:[]});
+  this.emit({type:'models',models});
+  this.emit({type:'thinking',thinking});
+  this.emit({type:'modes',modes});
+  this.emit({type:'meta',meta:{sessionId:'agy-native',startedAt:new Date().toISOString(),turns:0,busy:false,queued:[],usage:null,canLoad:false,canList:false}});
+ },20)}
+ emit(value){this.onmessage?.({data:JSON.stringify(value)})}
+ send(raw){window.messages.push(JSON.parse(raw))}
+ close(){}
+}
+window.WebSocket=Socket;
+createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel project="test" workspacePath="/workspace" tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onClose={()=>{}} /></I18nProvider>);`
+  const bundle = await build({ input: 'virtual:agy-native.tsx', write: false, platform: 'browser', output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
+    name: 'fixture',
+    async resolveId(id, importer) {
+      if (id === 'virtual:agy-native.tsx') return id
+      if (id === '@mew/tmux-term') return 'virtual:terminal'
+      if (id.endsWith('.css')) return 'virtual:style'
+      if (id.endsWith('?raw')) { const resolved = await this.resolve(id.slice(0, -4), importer, { skipSelf: true }); if (resolved) return `${resolved.id}?raw` }
+    },
+    async load(id) {
+      if (id === 'virtual:agy-native.tsx') return source
+      if (id === 'virtual:terminal') return 'export const isHiddenTmuxSession=()=>false;export function TmuxTerminal(){return null}'
+      if (id === 'virtual:style') return ''
+      if (id.endsWith('?raw')) return `export default ${JSON.stringify(await fs.readFile(id.slice(0, -4), 'utf8'))}`
+    },
+  }] })
+  const chunk = bundle.output.find(item => item.type === 'chunk')!
+  const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
+  const content = (await Promise.all(['src/components/AgentPanel.tsx', 'src/components/agent-header-select.tsx', 'src/components/MentionTextarea.tsx', 'src/components/DockWorkspace.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
+  const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
+  const browser = await connectTestBrowser()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1100, height: 844 } })
+    page.setDefaultTimeout(4000)
+    const errors: string[] = []
+    page.on('pageerror', error => errors.push(error.message))
+    await page.route('http://mew-models.test/**', route => {
+      const pathname = new URL(route.request().url()).pathname
+      if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
+      if (pathname === '/api/user-ui/agent-tabs') return route.fulfill({ json: { state: { tabs: [{ id: 'agy', label: 'antigravity', runtime: 'antigravity', cwd: '/workspace' }], activeId: 'agy' }, claims: [] } })
+      if (pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
+      if (pathname === '/api/projects') return route.fulfill({ json: [] })
+      if (pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, skills: [], jobs: [], commands: [], runtimes: [] } })
+      return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html class="dark" lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}html,body,#root{height:100%;margin:0}</style><div id="root"></div><script src="/app.js"></script></html>` })
+    })
+    await page.goto('http://mew-models.test/')
+    const model = page.getByTitle('모델', { exact: true })
+    const effort = page.getByTitle('사고', { exact: true })
+    await model.filter({ hasText: 'Gemini Helium' }).waitFor()
+    assert.equal(await effort.isDisabled(), false)
+    assert.equal((await effort.innerText()).trim(), 'High')
+
+    await effort.click()
+    await page.getByRole('listbox', { name: '사고', exact: true }).waitFor()
+    assert.deepEqual(await page.getByRole('option').allTextContents(), ['Low', 'Medium', 'High', 'Extra'])
+    const [savedThinking] = await Promise.all([
+      page.waitForRequest(request => request.method() === 'PUT' && request.url().includes('/agent-defaults/antigravity')),
+      page.getByRole('option', { name: 'Low', exact: true }).click(),
+    ])
+    assert.deepEqual(await page.evaluate('window.messages.at(-1)'), { type: 'set_thinking', configId: 'thought_level', value: 'low' })
+    assert.deepEqual(savedThinking.postDataJSON(), { modelId: 'gemini-helium', thinkingId: 'low', modeId: 'default' })
+
+    const queuedSettings = {
+      model: 'Gemini Neon', thinking: 'Medium', permission: '전체 허용',
+      modelId: 'gemini-4-neon', thinkingId: 'medium', thinkingConfigId: 'thought_level', modeId: 'mew-full-access',
+    }
+    await page.evaluate(settings => {
+      (globalThis as any).socket.emit({ type: 'meta', meta: { sessionId: 'agy-native', busy: true, queued: ['대기 작업'], queuedKinds: ['prompt'], queuedSettings: [settings] } })
+    }, queuedSettings)
+    await page.locator('[data-queue-row="0"]').getByRole('button', { name: '편집', exact: true }).click()
+    await model.filter({ hasText: 'Gemini Neon' }).waitFor()
+    assert.equal(await effort.isDisabled(), false)
+    assert.equal((await effort.innerText()).trim(), 'Medium')
+    await page.evaluate('window.messages=[]')
+    await effort.click()
+    await page.getByRole('option', { name: 'Extra', exact: true }).click()
+    await page.getByRole('button', { name: '저장', exact: true }).click()
+    const edit = await page.evaluate<any>('window.messages.find(message => message.type === "edit_queued")')
+    assert.equal(edit.settings.modelId, 'gemini-4-neon')
+    assert.equal(edit.settings.thinkingId, 'xhigh')
+    assert.equal(edit.settings.thinkingConfigId, 'thought_level')
+    assert.equal(edit.settings.thinking, 'Extra')
+    assert.equal((await model.innerText()).trim(), 'Gemini Helium')
+    assert.equal((await effort.innerText()).trim(), 'Low')
+    assert.deepEqual(errors, [])
+    await page.close()
+  } finally { await browser.close() }
+})

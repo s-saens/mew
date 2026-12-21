@@ -11,6 +11,12 @@ export function hasModelEffort(runtime: string) {
   return runtime === 'codex' || runtime === 'antigravity'
 }
 
+/** Antigravity uses synthetic composite effort only when no native ACP thinking option is advertised. */
+export function usesCompositeEffort(runtime: string, thinking?: { configId?: string | null } | null) {
+  if (!hasModelEffort(runtime)) return false
+  return !(runtime === 'antigravity' && Boolean(thinking?.configId && thinking.configId !== MODEL_EFFORT_CONFIG_ID))
+}
+
 /** Antigravity IDs are opaque; only advertised effort labels define groups. */
 export function splitModelVariant(runtime: string, modelId: string, models: ModelOption[] = []): { model: string; effort: string | null } {
   if (typeof modelId !== 'string') return { model: '', effort: null }

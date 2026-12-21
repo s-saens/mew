@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { panelModelState, splitModelVariant, modelVariantId, claudeModelName } from '../../shared/codex-models.ts'
+import { panelModelState, splitModelVariant, modelVariantId, claudeModelName, usesCompositeEffort, MODEL_EFFORT_CONFIG_ID } from '../../shared/codex-models.ts'
 
 test('Codex panel groups efforts without removing meaningful model name qualifiers', () => {
   const models = { currentModelId: 'astra[high]', availableModels: [
@@ -38,6 +38,15 @@ test('Antigravity groups advertised effort labels while preserving opaque execut
   assert.deepEqual(splitModelVariant('antigravity', 'missing', availableModels), { model: 'missing', effort: null })
   assert.equal(modelVariantId('antigravity', availableModels, 'Gemini Pro', 'low'), 'oauth-unrelated-id')
   assert.equal(modelVariantId('antigravity', availableModels, 'Gemini Pro', 'medium'), undefined)
+})
+
+test('usesCompositeEffort disables composite fallback when Antigravity advertises native thinking', () => {
+  assert.equal(usesCompositeEffort('codex', null), true)
+  assert.equal(usesCompositeEffort('codex', { configId: 'reasoning_effort' }), true)
+  assert.equal(usesCompositeEffort('antigravity', null), true)
+  assert.equal(usesCompositeEffort('antigravity', { configId: MODEL_EFFORT_CONFIG_ID }), true)
+  assert.equal(usesCompositeEffort('antigravity', { configId: 'thought_level' }), false)
+  assert.equal(usesCompositeEffort('claude', { configId: 'effort' }), false)
 })
 
 test('Claude alias labels gain the version advertised in the description', () => {

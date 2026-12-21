@@ -72,3 +72,70 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
     }
   } finally { await browser.close() }
 })
+
+test('Agent choice uses native thought_level options for Antigravity models without effort suffixes', { timeout: 60_000 }, async () => {
+  const source = `
+import React from '${root}/node_modules/react/index.js';
+import {createRoot} from '${root}/node_modules/react-dom/client.js';
+import {I18nProvider} from '${root}/src/i18n.tsx';
+import {AgentChoiceFields} from '${root}/src/components/AgentChoiceFields.tsx';
+localStorage.setItem('mew:locale','ko');
+Object.defineProperty(crypto,'randomUUID',{value:undefined});
+function Fixture(){const [value,setValue]=React.useState(null);window.choice=value;return <AgentChoiceFields label="도우미" value={value} onChange={setValue}/>}
+createRoot(document.getElementById('root')).render(<I18nProvider><div style={{height:'100dvh'}}><Fixture/></div></I18nProvider>);`
+  const bundle = await build({ input: 'virtual:agy-choice.tsx', write: false, platform: 'browser', output: { format: 'iife', codeSplitting: false }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
+    name: 'fixture', resolveId(id) { if (id === 'virtual:agy-choice.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' },
+    async load(id) { if (id === 'virtual:agy-choice.tsx') return source; if (id === 'virtual:style') return ''; if (id.endsWith('?raw')) return `export default ${JSON.stringify(await fs.readFile(id.slice(0, -4), 'utf8'))}` },
+  }] })
+  const chunk = bundle.output.find(item => item.type === 'chunk')!
+  const files = ['src/components/AgentChoiceFields.tsx', 'packages/ui/src/select-field.tsx']
+  const content = (await Promise.all(files.map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
+  const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
+  const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
+  const browser = await connectTestBrowser()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1100, height: 844 } })
+    page.setDefaultTimeout(6500)
+    const errors: string[] = []
+    page.on('pageerror', error => errors.push(error.message))
+    await page.route('http://localhost:48978/**', route => {
+      const p = new URL(route.request().url()).pathname
+      if (p === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
+      if (p.endsWith('/models')) return route.fulfill({ json: {
+        models: [
+          { modelId: 'gemini-helium', name: 'Gemini Helium' },
+          { modelId: 'gemini-4-neon', name: 'Gemini Neon' },
+        ],
+        thinking: {
+          configId: 'thought_level',
+          options: [
+            { id: 'low', name: 'Low' },
+            { id: 'medium', name: 'Medium' },
+            { id: 'high', name: 'High' },
+            { id: 'xhigh', name: 'Extra' },
+          ],
+        },
+      } })
+      return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html class="dark" lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><div id="root"></div><script src="/app.js"></script></html>` })
+    })
+    await page.goto('http://localhost:48978/')
+    const runtime = page.getByRole('combobox', { name: '도우미 에이전트', exact: true })
+    const model = page.getByRole('combobox', { name: '도우미 모델 (선택)', exact: true })
+    const effort = page.getByRole('combobox', { name: '도우미 노력도 (선택)', exact: true })
+    await runtime.click()
+    await page.getByRole('option', { name: 'Antigravity', exact: true }).click()
+    await model.fill('Gemini Helium')
+    await page.getByRole('option', { name: 'Gemini Helium · gemini-helium', exact: true }).click()
+    await effort.click()
+    assert.deepEqual(await page.getByRole('option').allTextContents(), ['런타임 기본 노력도', 'Low', 'Medium', 'High', 'Extra'])
+    await page.getByRole('option', { name: 'Extra', exact: true }).click()
+    assert.deepEqual(await page.evaluate('window.choice'), {
+      runtime: 'antigravity',
+      modelId: 'gemini-helium',
+      thinkingId: 'xhigh',
+      thinkingConfigId: 'thought_level',
+    })
+    assert.deepEqual(errors, [])
+    await page.close()
+  } finally { await browser.close() }
+})
