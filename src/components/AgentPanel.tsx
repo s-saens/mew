@@ -4994,6 +4994,10 @@ function AgentSessionView({
           </div>
           <div ref={composerActionsRef} data-agent-composer-actions className="mx-1 mb-1 flex shrink-0 flex-wrap items-end justify-end gap-1">
           <div data-composer-settings className="pointer-events-auto flex min-h-8 min-w-0 flex-1 basis-36 items-center gap-1">
+            <AgentComposerAddMenu disabled={composerCliMode || composerAttaching} onDraw={openDrawing} onAttach={() => {
+              attachmentPickerContext.current = { target: editingQueued ? 'queue' : 'composer', version: queuedEditVersionRef.current, projectRoot: fileWorkspace }
+              attachmentInputRef.current?.click()
+            }} />
             <ComposerRuntimeButton runtime={pendingChoice?.runtime ?? runtime} connectedRuntime={runtime}
               disabled={!!editingQueued || composerCliMode}
               onSelect={chooseRuntime} onReturnToInput={focusComposerInput} onSubmit={submit} />
@@ -5042,12 +5046,6 @@ function AgentSessionView({
               void attachFiles(files, context.target)
             }}
           />
-            <div className="pointer-events-auto self-end">
-            <AgentComposerAddMenu disabled={composerCliMode || composerAttaching} onDraw={openDrawing} onAttach={() => {
-              attachmentPickerContext.current = { target: editingQueued ? 'queue' : 'composer', version: queuedEditVersionRef.current, projectRoot: fileWorkspace }
-              attachmentInputRef.current?.click()
-            }} />
-            </div>
             <div data-composer-send-col className="pointer-events-auto flex shrink-0 items-end gap-1">
             {(rescheduling || !editingQueued) && <div data-composer-schedule-slot className="relative flex w-8 shrink-0 justify-end">
               <HoverTipLayer className="flex items-stretch">
