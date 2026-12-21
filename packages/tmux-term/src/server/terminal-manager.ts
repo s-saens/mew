@@ -5,7 +5,8 @@ import { createTmuxManager, isValidSessionName, TmuxError, type TmuxManager } fr
 
 const SESSION_LABEL = 'mew-session'
 const OWNER_LABEL = 'mew-terminal'
-const ADDRESS = /^t[1-9]\d*$/
+// herdr-core addresses are base-36 ids such as t7, t1h and t2p.
+export const HERDR_ADDRESS = /^t[1-9a-z][0-9a-z]*$/
 
 interface HerdrRecord {
   address: string
@@ -35,7 +36,7 @@ function commandArgs(command?: string): string[] {
 async function listHerdr(executable: string, session?: string): Promise<HerdrRecord[]> {
   const labels = { [OWNER_LABEL]: '1', ...(session ? { [SESSION_LABEL]: session } : {}) }
   const { terminals } = await herdrRequest<{ terminals: HerdrRecord[] }>(executable, 'terminal.list', { labels }, managedHerdrEnv())
-  return terminals.filter(row => row.state === 'live' && ADDRESS.test(row.address) && isValidSessionName(row.labels?.[SESSION_LABEL] ?? ''))
+  return terminals.filter(row => row.state === 'live' && HERDR_ADDRESS.test(row.address) && isValidSessionName(row.labels?.[SESSION_LABEL] ?? ''))
 }
 
 async function herdrTarget(session: string) {
