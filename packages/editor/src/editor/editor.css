@@ -355,6 +355,18 @@
   background: var(--color-surface-hover);
 }
 .tiptap p { margin: 0.4em 0; }
+.tiptap .image-carousel {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  padding: 2px;
+}
+.tiptap .image-carousel > div {
+  flex: none;
+  max-width: none;
+  scroll-snap-align: start;
+}
 .tiptap img {
   max-width: 100%;
   border-radius: 6px;

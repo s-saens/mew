@@ -2,7 +2,8 @@ import { MediaPreviewDialog } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
 import { Maximize } from 'iconoir-react'
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { imageNode } from './imageSchema'
 import { ImageEditingContext, ImageSourceContext } from './editor/image-source-context'
 
@@ -66,9 +67,43 @@ function ImageView({ node, updateAttributes, selected, editor, getPos }: NodeVie
   const handleClass =
     'absolute top-1/2 h-12 max-h-[50%] w-1.5 -translate-y-1/2 cursor-col-resize rounded-full bg-surface-inverse/70 opacity-0 transition-opacity group-hover:opacity-100'
 
-  return (
-    <NodeViewWrapper className="group relative my-2 w-fit max-w-full" data-drag-handle>
+  // Keep ProseMirror's block DOM in place. Only the image controls share a scrollport.
+  const wrapper = useRef<HTMLDivElement>(null)
+  const [slide, setSlide] = useState<{ host: Element; order: number } | null>(null)
+  useLayoutEffect(() => {
+    const block = wrapper.current!.parentElement!
+    const parent = block.parentElement!
+    function regroup() {
+      let first = block
+      let order = 0
+      while (first.previousElementSibling?.classList.contains('node-image')) {
+        first = first.previousElementSibling as HTMLElement
+        order++
+      }
+      const grouped = order > 0 || block.nextElementSibling?.classList.contains('node-image')
+      const host = grouped ? first.querySelector('[data-image-track]') : null
+      setSlide(old => {
+        if (!host) return null
+        return old?.host === host && old.order === order ? old : { host, order }
+      })
+    }
+    // Wait for sibling views to mount, including a newly inserted first image.
+    queueMicrotask(() => { if (wrapper.current) regroup() })
+    const observer = new MutationObserver(regroup)
+    observer.observe(parent, { childList: true })
+    return () => observer.disconnect()
+  }, [])
+
+  const item = (
+    <div className="group relative w-fit max-w-full" style={{ order: slide?.order }}>
       <img
+        onMouseDown={slide ? event => {
+          const pos = getPos()
+          if (event.button !== 0 || pos === undefined) return
+          event.preventDefault()
+          event.stopPropagation()
+          editor.chain().focus(undefined, { scrollIntoView: false }).setNodeSelection(pos).run()
+        } : undefined}
         ref={imgRef}
         src={src}
         alt={node.attrs.alt ?? ''}
@@ -81,19 +116,25 @@ function ImageView({ node, updateAttributes, selected, editor, getPos }: NodeVie
             image.style.setProperty('--auto-width', `clamp(50vw, ${naturalWidth}px, ${heightLimitedWidth}vh)`)
           }
         }}
-        style={{ width: width ?? 'var(--auto-width, auto)', height: 'auto' }}
-        onDoubleClick={() => editor.isEditable && updateAttributes({ width: null })}
+        style={slide ? { height: 'min(40vh, 320px)', width: 'auto', maxWidth: 'none' } : { width: width ?? 'var(--auto-width, auto)', height: 'auto' }}
+        onDoubleClick={() => !slide && editor.isEditable && updateAttributes({ width: null })}
         draggable={false}
       />
       <button type="button" contentEditable={false} className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full bg-black/65 text-white hover:bg-black/85" aria-label={uiText('사진 확대')} data-tip={uiText('사진 확대')} onMouseDown={event => { event.preventDefault(); event.stopPropagation() }} onClick={event => { event.stopPropagation(); setPreview(true) }}><Maximize width={18} height={18} aria-hidden="true" /></button>
       {preview && !drawing && <MediaPreviewDialog src={src} name={name} kind="image" onClose={() => setPreview(false)} onEdit={canEdit ? () => setDrawing(true) : undefined} />}
       {drawing && editing?.renderDrawingEditor?.({ initialImage: { src, name }, onClose: () => setDrawing(false), onSave: saveImage })}
-      {editor.isEditable && (
+      {!slide && editor.isEditable && (
         <>
           <div className={`${handleClass} left-1`} onMouseDown={(e) => startResize(e, -1)} />
           <div className={`${handleClass} right-1`} onMouseDown={(e) => startResize(e, 1)} />
         </>
       )}
+    </div>
+  )
+  return (
+    <NodeViewWrapper ref={wrapper} data-drag-handle={!slide || undefined} className={slide?.order ? 'hidden' : 'my-2 max-w-full'}>
+      <div data-image-track className={slide?.order === 0 ? 'image-carousel' : 'hidden'} />
+      {slide ? createPortal(item, slide.host) : item}
     </NodeViewWrapper>
   )
 }
