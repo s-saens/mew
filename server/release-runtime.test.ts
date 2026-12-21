@@ -278,3 +278,11 @@ for (const line of lines) {
   await write(fakeRelease, files[0], 'corrupted bytes')
   await assert.rejects(run('corrupt'), /Command failed/)
 }))
+
+test('sync codec packages are production dependencies', async () => {
+  const pkg = JSON.parse(await fs.readFile(path.join(repository, 'package.json'), 'utf8'))
+  const source = await fs.readFile(path.join(repository, 'server/syncCodec.ts'), 'utf8')
+  const packages = [...source.matchAll(/from '([^.'][^']*)'/g)].map(match => match[1].split('/')[0]).filter(name => !name.startsWith('node:'))
+  assert.ok(packages.includes('lib0'))
+  for (const name of packages) assert.ok(pkg.dependencies[name], `${name} must be a production dependency`)
+})

@@ -80,6 +80,7 @@
     "json5": "2.2.3",
     "jsonc-parser": "3.3.1",
     "koffi": "3.2.1",
+    "lib0": "^0.2.121",
     "markdown-it": "^14.3.3",
     "multer": "^2.4.0",
     "oxlint": "^1.71.0",
@@ -99,11 +100,9 @@
     "ywasm": "0.28.2"
   },
   "devDependencies": {
+    "@rrweb/record": "2.2.0",
     "@tiptap/extension-collaboration": "^3.32.0",
     "@tiptap/y-tiptap": "^3.0.7",
-    "y-protocols": "^1.0.7",
-    "yjs": "^13.6.31",
-    "@rrweb/record": "2.2.0",
     "@types/cross-spawn": "^6.0.6",
     "@types/express": "^5.0.6",
     "@types/markdown-it": "^13.0.9",
@@ -118,7 +117,9 @@
     "playwright-core": "1.63.0",
     "rolldown": "~1.2.14",
     "typescript": "~6.0.2",
-    "vite": "^8.1.1"
+    "vite": "^8.1.1",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.31"
   },
   "optionalDependencies": {
     "node-datachannel": "0.33.4"
