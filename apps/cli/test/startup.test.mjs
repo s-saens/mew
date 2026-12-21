@@ -37,7 +37,7 @@ test('persistent staging keeps launcher dependencies runnable after the original
 
 test('login registration uses fixed version paths, private settings, safe quoting, and never starts the app', async t => {
   const root = await temporary(t), commands = []
-  const config = { entry: path.join(root, 'fixed', 'mew.mjs'), nodePath: '/node path/node', options: { workspace: '/projects/50% "review"', dataDir: path.join(root, 'data'), cacheDir: path.join(root, 'runtimes'), port: 5000, settingsFile: '/private/settings.env' } }
+  const config = { entry: '/opt/mew/fixed/mew.mjs', nodePath: '/node path/node', options: { workspace: '/projects/50% "review"', dataDir: path.join(root, 'data'), cacheDir: path.join(root, 'runtimes'), port: 5000, settingsFile: '/private/settings.env' } }
   const linux = await registerAutoStart(config, { platform: 'linux', kernel: '6.8.0', env: { XDG_CONFIG_HOME: root }, run: async (...args) => commands.push(args) })
   const body = await fs.readFile(linux.path, 'utf8')
   assert.ok(body.includes('--service') && body.includes('/private/settings.env'))
