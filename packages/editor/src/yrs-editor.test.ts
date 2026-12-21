@@ -82,3 +82,29 @@ test('presence reports the sending connection outside the WASM lock and removes 
     second.destroy()
   }
 })
+
+test('agent editor announces no cursor until it changes the selection', () => {
+  const doc = new YrsDocument(Yrs), peer = new YrsDocument(Yrs)
+  const user = open(peer)
+  peer.seed(() => user.commands.setContent('one'))
+  doc.apply(peer.diff())
+  doc.awareness.setLocalState({ user: { name: 'agent', color: '#8b5cf6' } })
+  const editor = new Editor({
+    element: win.document.createElement('div') as never,
+    extensions: [...serverEditorExtensions(), yrsEditor(doc, true)],
+    content: '',
+  })
+  try {
+    assert.equal(editor.state.doc.textContent, 'one')
+    peer.seed(() => user.commands.setContent('two'))
+    doc.apply(peer.diff(doc.vector()))
+    assert.equal(doc.awareness.getLocalState()?.cursor ?? null, null)
+    editor.commands.setTextSelection(1)
+    assert.ok(doc.awareness.getLocalState()?.cursor)
+  } finally {
+    editor.destroy()
+    user.destroy()
+    doc.destroy()
+    peer.destroy()
+  }
+})

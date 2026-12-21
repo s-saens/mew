@@ -115,7 +115,6 @@ export function yrsEditor(doc: YrsDocument, agent = false) {
           else if (!view.state.doc.eq(view.state.schema.topNodeType.createAndFill()!)) {
             doc.seed(() => binding.write(view.state.doc))
           }
-          if (agent) announce(view)
           return {
             update(view, previous) {
               if (applying || doc.closed) return
