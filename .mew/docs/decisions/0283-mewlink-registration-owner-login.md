@@ -3,7 +3,7 @@ title: "Mewlink sign-in for the registering account"
 description: "Lets the central account that registered a device sign in as its local owner, both at the public device address and from direct browser access through a confirmed central page. Keeps existing bindings, password login and revocation, and records the trust and deployment boundaries."
 created: 2026-12-20
 status: accepted
-applicationStatus: "Implemented and tested locally in mew-ide and mew-link. Requires a Mew build and a central Mewlink deployment; neither was performed."
+applicationStatus: "Central Mewlink deployed on 2026-12-21 (Worker version 54d9fed0). Mew built locally the same day; the running Mew server must be restarted to load the host changes."
 extends:
   - 0007-mewlink-self-service-linking.md
 related:
