@@ -17,7 +17,7 @@
 | 설치 경로 | 환경 | 명령 / 안내 |
 | --- | --- | --- |
 | 1. curl | Linux, macOS 또는 WSL 2 Ubuntu | 아래 `install.sh` 한 줄 명령 |
-| 2. PowerShell | Windows 10 1809+ / 11 (64비트 네이티브 x64) | [PowerShell 한 줄 설치](docs/ko/guides/getting-started.md#install-with-powershell-windows-x64-preview) |
+| 2. PowerShell | Windows 10 1809+ / 11 (64비트 네이티브 x64, Windows PowerShell 5.1 또는 PowerShell 7) | [PowerShell 한 줄 설치](docs/ko/guides/getting-started.md#install-with-powershell-windows-x64-preview) |
 | 3. Termux | Android Termux | `curl -fsSL https://github.com/s-saens/mew/releases/latest/download/install-termux.sh \| bash` |
 | 4. 컨테이너 | Docker Engine, Compose 또는 루트리스 Podman (`amd64`·`arm64`) | [컨테이너 배포](docs/ko/deployment/container.md) (`ghcr.io/s-saens/mew:latest` / `compose.yaml`) |
 | 5. 소스 설치 | [플랫폼 사전 요구 사항](docs/ko/guides/getting-started.md#install-from-source)을 갖춘 호스트 | 저장소 복제 후 `./mew setup` |

@@ -15,7 +15,7 @@ Runs on **Linux, macOS, Windows (WSL 2 or native x64), Android Termux, and Docke
 | Route | Environment | Command / Entry |
 | --- | --- | --- |
 | 1. curl | Linux, macOS, or WSL 2 Ubuntu | `install.sh` one-liner below |
-| 2. PowerShell | Windows 10 1809+ / 11 (64-bit native x64) | [PowerShell one-liner](docs/guides/getting-started-en.md#install-with-powershell-windows-x64-preview) |
+| 2. PowerShell | Windows 10 1809+ / 11 (64-bit native x64, Windows PowerShell 5.1 or PowerShell 7) | [PowerShell one-liner](docs/guides/getting-started-en.md#install-with-powershell-windows-x64-preview) |
 | 3. Termux | Android Termux | `curl -fsSL https://github.com/s-saens/mew/releases/latest/download/install-termux.sh \| bash` |
 | 4. Container | Docker Engine, Compose, or rootless Podman (`amd64`·`arm64`) | [Container deployment](docs/deployment/container.md) (`ghcr.io/s-saens/mew:latest` / `compose.yaml`) |
 | 5. Source | Host with [platform prerequisites](docs/guides/getting-started-en.md#install-from-source) | Clone + `./mew setup` |

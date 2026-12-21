@@ -260,7 +260,7 @@ if ($MyInvocation.InvocationName -ne '.') {
         $skipPath = $NoModifyPath -or ($env:MEW_NO_MODIFY_PATH -and $env:MEW_NO_MODIFY_PATH -notin @('0', 'false'))
         $pathUpdated = $false
         if (!$skipPath) {
-            $pathUpdated = Register-MewUserPath (Split-Path -LiteralPath $installation.Wrapper -Parent)
+            $pathUpdated = Register-MewUserPath ([IO.Path]::GetDirectoryName($installation.Wrapper))
         }
         $launchers = if ($installation.AliasWrapper) { "$($installation.AliasWrapper), $($installation.Wrapper)" } else { $installation.Wrapper }
         Write-Host ("Mew launchers: $launchers")

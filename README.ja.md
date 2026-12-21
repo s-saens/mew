@@ -17,7 +17,7 @@
 | 導入経路 | 環境 | コマンド / 案内 |
 | --- | --- | --- |
 | 1. curl | Linux、macOS、または WSL 2 Ubuntu | 下記の `install.sh` ワンライナー |
-| 2. PowerShell | Windows 10 1809+ / 11（64 ビットネイティブ x64） | [PowerShell ワンライナー](docs/ja/guides/getting-started.md#install-with-powershell-windows-x64-preview) |
+| 2. PowerShell | Windows 10 1809+ / 11（64 ビットネイティブ x64、Windows PowerShell 5.1 または PowerShell 7） | [PowerShell ワンライナー](docs/ja/guides/getting-started.md#install-with-powershell-windows-x64-preview) |
 | 3. Termux | Android Termux | `curl -fsSL https://github.com/s-saens/mew/releases/latest/download/install-termux.sh \| bash` |
 | 4. コンテナー | Docker Engine、Compose、またはルートレス Podman（`amd64`・`arm64`） | [コンテナーデプロイ](docs/ja/deployment/container.md)（`ghcr.io/s-saens/mew:latest` / `compose.yaml`） |
 | 5. ソース | [プラットフォーム前提条件](docs/ja/guides/getting-started.md#install-from-source)を満たすホスト | クローン後に `./mew setup` |

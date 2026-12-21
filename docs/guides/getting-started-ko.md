@@ -61,6 +61,8 @@ Windows 10 버전 1809 이상 또는 Windows 11의 프로젝트 폴더에서 64�
 & ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing 'https://github.com/s-saens/mew/releases/latest/download/install.ps1')))
 ```
 
+설치 스크립트는 Windows 기본 PowerShell 5.1과 PowerShell 7에서 모두 동작합니다. v0.1.13 이하 설치 스크립트는 Windows PowerShell 5.1에서 설치 후 `Split-Path` `AmbiguousParameterSet` 오류로 멈췄습니다. 위 명령을 다시 실행하면 설정이 마무리됩니다.
+
 스크립트는 필요한 Windows 에셋이 포함된 최신 안정 `v<version>` 릴리스를 선택해 `%LOCALAPPDATA%\mew-bootstrap`에 설치합니다. 이어서 `mew.cmd`와 `mew-ide.cmd`를 생성하고(기존에 무관한 `mew.cmd`가 있으면 보존), `%LOCALAPPDATA%\mew-bootstrap`을 Windows 사용자 `Path`와 현재 PowerShell 세션에 추가한 뒤(`-NoModifyPath` 또는 `MEW_NO_MODIFY_PATH=1`로 생략 가능), Mew를 백그라운드로 시작하고 사용자별 Windows 로그인 작업을 등록한 다음 브라우저에서 Mew를 엽니다. 계정과 대화 데이터는 기본적으로 `%LOCALAPPDATA%\mew\data`에 저장됩니다.
 
 백그라운드 인스턴스는 PowerShell 또는 명령 프롬프트에서 `mew`(또는 `mew-ide`)로 관리합니다.

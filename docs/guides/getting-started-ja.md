@@ -61,6 +61,8 @@ Windows 10 バージョン 1809 以降または Windows 11 で、プロジェク
 & ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing 'https://github.com/s-saens/mew/releases/latest/download/install.ps1')))
 ```
 
+インストーラーは Windows 標準の PowerShell 5.1 と PowerShell 7 の両方で動作します。v0.1.13 以前のインストーラーは Windows PowerShell 5.1 でインストール後に `Split-Path` の `AmbiguousParameterSet` エラーで停止していました。上記のコマンドを再実行するとセットアップが完了します。
+
 スクリプトは必要な Windows アセットを含む最新の安定版 `v<version>` リリースを選び、`%LOCALAPPDATA%\mew-bootstrap` にインストールします。あわせて `mew.cmd` と `mew-ide.cmd` を作成し（無関係な既存の `mew.cmd` がある場合は上書きせず保持します）、`%LOCALAPPDATA%\mew-bootstrap` を Windows のユーザー `Path` と現在の PowerShell セッションに追加します（追加しない場合は `-NoModifyPath` または `MEW_NO_MODIFY_PATH=1` を指定）。その後、Mew をバックグラウンドで起動し、ユーザーごとの Windows ログインタスクを登録して、ブラウザーで Mew を開きます。アカウントと会話データの既定の保存先は `%LOCALAPPDATA%\mew\data` です。
 
 バックグラウンド実行中のインスタンスは、PowerShell またはコマンドプロンプトから `mew`（または `mew-ide`）で操作します。

@@ -17,7 +17,7 @@ Mew 是一款面向代码、Markdown 文档与 AI 智能体的自托管开发工
 | 安装方式 | 适用环境 | 命令 / 入口 |
 | --- | --- | --- |
 | 1. curl | Linux、macOS 或 WSL 2 Ubuntu | 下方 `install.sh` 一键命令 |
-| 2. PowerShell | Windows 10 1809+ / 11（64 位原生 x64） | [PowerShell 一键安装](docs/zh-CN/guides/getting-started.md#install-with-powershell-windows-x64-preview) |
+| 2. PowerShell | Windows 10 1809+ / 11（64 位原生 x64，Windows PowerShell 5.1 或 PowerShell 7） | [PowerShell 一键安装](docs/zh-CN/guides/getting-started.md#install-with-powershell-windows-x64-preview) |
 | 3. Termux | Android Termux | `curl -fsSL https://github.com/s-saens/mew/releases/latest/download/install-termux.sh \| bash` |
 | 4. 容器 | Docker Engine、Compose 或无根 Podman（`amd64`·`arm64`） | [容器部署](docs/zh-CN/deployment/container.md)（`ghcr.io/s-saens/mew:latest` / `compose.yaml`） |
 | 5. 源码安装 | 具备[平台前置条件](docs/zh-CN/guides/getting-started.md#install-from-source)的宿主机 | 克隆仓库后运行 `./mew setup` |

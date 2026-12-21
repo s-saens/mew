@@ -27,6 +27,8 @@ function Invoke-RestMethod {
     )
 }
 Assert-Equal (Get-MewReleaseVersion) '0.1.6'
+# Windows PowerShell 5.1 rejects Split-Path -LiteralPath combined with -Parent/-Leaf.
+Assert-Equal ([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../../../install.ps1')) -match 'Split-Path\s+-LiteralPath') $false
 
 $previousAppData = $env:LOCALAPPDATA
 $temp = Join-Path ([IO.Path]::GetTempPath()) ('mew-ps-test-' + [guid]::NewGuid().ToString('N'))

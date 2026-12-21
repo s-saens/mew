@@ -56,6 +56,8 @@ Open 64-bit PowerShell in your project folder on Windows 10 version 1809 or late
 & ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing 'https://github.com/s-saens/mew/releases/latest/download/install.ps1')))
 ```
 
+The installer runs in both the built-in Windows PowerShell 5.1 and PowerShell 7. Installers from v0.1.13 and earlier stopped on Windows PowerShell 5.1 with a `Split-Path` `AmbiguousParameterSet` error after installing; rerun the command above to finish setup.
+
 The script selects the newest stable `v<version>` release containing the required Windows assets, installs into `%LOCALAPPDATA%\mew-bootstrap`, creates `mew.cmd` and `mew-ide.cmd` (preserving any unrelated existing `mew.cmd`), adds `%LOCALAPPDATA%\mew-bootstrap` to your Windows User `Path` and current PowerShell session (skip with `-NoModifyPath` or `MEW_NO_MODIFY_PATH=1`), starts Mew in the background, registers a per-user Windows login task, and opens Mew in the browser. Accounts and conversations default to `%LOCALAPPDATA%\mew\data`.
 
 Manage the background instance with `mew` (or `mew-ide`) from PowerShell or Command Prompt:

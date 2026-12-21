@@ -61,6 +61,8 @@ docker logs mew
 & ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing 'https://github.com/s-saens/mew/releases/latest/download/install.ps1')))
 ```
 
+安装器可在 Windows 自带的 PowerShell 5.1 和 PowerShell 7 中运行。v0.1.13 及更早的安装器在 Windows PowerShell 5.1 中完成安装后会因 `Split-Path` `AmbiguousParameterSet` 错误而停止；重新运行上面的命令即可完成设置。
+
 脚本会自动选择包含所需 Windows 资产的最新稳定版 `v<version>`，安装至 `%LOCALAPPDATA%\mew-bootstrap`，生成 `mew.cmd` 与 `mew-ide.cmd`（不会覆盖不相关的既有 `mew.cmd`），并将 `%LOCALAPPDATA%\mew-bootstrap` 添加到 Windows 用户 `Path` 及当前 PowerShell 会话（如需跳过，可加 `-NoModifyPath` 或设置 `MEW_NO_MODIFY_PATH=1`），随后在后台启动 Mew、注册当前用户的 Windows 登录自启任务，并在浏览器中打开 Mew。账户与对话数据默认保存在 `%LOCALAPPDATA%\mew\data`。
 
 可在 PowerShell 或命令提示符中通过 `mew`（或 `mew-ide`）管理后台实例：
