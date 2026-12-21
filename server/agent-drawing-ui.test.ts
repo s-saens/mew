@@ -134,6 +134,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.ok(bounds && bounds.x >= -1 && bounds.x + bounds.width <= width + 1)
       await canvas.focus()
       await canvas.press('r')
+      await canvas.press('Shift+Quote')
       await drag(page, canvas, { x: 80, y: 100 }, { x: 180, y: 180 })
       const objects = canvas.locator('[data-drawing-object]')
       await objects.first().waitFor()

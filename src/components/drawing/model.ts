@@ -50,7 +50,7 @@ export function createObject(type: DrawingObjectType, overrides: Partial<Drawing
 }
 
 export function createDocument(): DrawingDocument {
-  return { version: 1, objects: [], grid: { size: 20, visible: true, snap: true } }
+  return { version: 1, objects: [], grid: { size: 20, visible: true, snap: false } }
 }
 
 export function canvasBounds(canvas: DrawingCanvas): Bounds {
@@ -144,7 +144,7 @@ export function normalizeDocument(value: unknown): DrawingDocument | null {
     height: number(canvas.height, 384, 1, 1_000_000),
   } : undefined
   return { version: 1, objects, ...(normalizedCanvas ? { canvas: normalizedCanvas } : {}), grid: {
-    size: number(grid.size, 20, 2, 1000), visible: grid.visible !== false, snap: grid.snap !== false,
+    size: number(grid.size, 20, 2, 1000), visible: grid.visible !== false, snap: grid.snap === true,
     ...(typeof grid.objectSnap === 'boolean' ? { objectSnap: grid.objectSnap } : {}),
     ...(grid.snapTolerance !== undefined ? { snapTolerance: number(grid.snapTolerance, 6, 1, 24) } : {}),
   } }
