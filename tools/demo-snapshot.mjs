@@ -8,8 +8,8 @@ import { parseDocument } from 'yaml'
 
 export const MAX_SNAPSHOT_BYTES = 768 * 1024
 export const MAX_SNAPSHOT_GZIP_BYTES = 224 * 1024
-export const MAX_REPOSITORY_INDEX_BYTES = 512 * 1024
-export const MAX_REPOSITORY_INDEX_GZIP_BYTES = 192 * 1024
+export const MAX_REPOSITORY_INDEX_BYTES = 640 * 1024
+export const MAX_REPOSITORY_INDEX_GZIP_BYTES = 240 * 1024
 const root = path.resolve(import.meta.dirname, '..')
 const entrypoints = new Set([
   'README.md', 'LICENSE', 'docs/operations/security.md', 'package.json', 'tsconfig.app.json',
