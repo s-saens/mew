@@ -12,9 +12,9 @@ import {setBrowserStorageScope} from ${JSON.stringify(new URL('../../packages/ui
 setBrowserStorageScope(undefined,undefined,{storage:window.fixture.storage});
 const app=createRoot(document.getElementById('root'));
 function Fixture(){
-  const layout=useDeviceLayout('account',window.fixture.workspace,window.fixture.compact,window.fixture.desktop);
+  const layout=useDeviceLayout('account',window.fixture.workspace,window.fixture.compact,window.fixture.desktop,window.fixture.options);
   const[state,setState]=React.useState({dock:{stale:true},chrome:{stale:true}});
-  window.fixture.edit=setState;
+  window.fixture.edit=state=>flushSync(()=>setState(state));
   React.useLayoutEffect(()=>{window.fixture.attempts.push({scope:layout.scopeKey,accepted:layout.save(state),state})},[layout.save,state]);
   React.useEffect(()=>setState(layout.restore({trees:{shared:true}})),[layout.restore]);
   window.fixture.current={scope:layout.scopeKey,restored:layout.restored,state};
@@ -92,4 +92,37 @@ test('retained workspaces restore presentation geometry before layout effects ca
   assert.deepEqual(JSON.parse(rows.get(desktopKey)!).dock, { ratio: .4 })
   assert.deepEqual(JSON.parse(rows.get(panelKey)!).dock, { ratio: .7 })
   assert.deepEqual(JSON.parse(rows.get(mobileKey)!).dock, { ratio: .9 })
+})
+
+test('a late account read cannot reset a desktop edit during a project switch', async t => {
+  const win = new Window({ console, url: 'https://device-layout.test', settings: { enableJavaScriptEvaluation: true, suppressInsecureJavaScriptEnvironmentWarning: true } })
+  win.document.body.innerHTML = '<div id="root"></div>'
+  const read = Promise.withResolvers<unknown>()
+  const saved = Promise.withResolvers<unknown>()
+  let server: unknown
+  const fixture = {
+    workspace: '/first', compact: false, desktop: true, storage: win.localStorage, attempts: [],
+    options: {
+      sync: true, debounceMs: 400,
+      onRemoteApply: (state: Record<string, unknown>) => fixture.edit(state),
+      transport: {
+        read: () => server ?? read.promise,
+        write: (state: unknown) => { server = state; saved.resolve(state); return state },
+      },
+    },
+    render() {}, close() {}, edit(_state: Record<string, unknown>) {},
+  }
+  Object.assign(win, { fixture })
+  win.eval(code)
+  t.after(() => { fixture.close(); return win.happyDOM.abort() })
+  await win.happyDOM.waitUntilComplete()
+  const edited = { dock: null, chrome: { sidebarOpen: false } }
+  fixture.edit(edited)
+  fixture.workspace = '/second'
+  fixture.render()
+  read.resolve({ dock: null, chrome: { sidebarOpen: true } })
+  await read.promise
+  await win.happyDOM.waitUntilComplete()
+  assert.equal(JSON.parse(win.document.querySelector('output')!.textContent!).chrome.sidebarOpen, false)
+  assert.deepEqual(JSON.parse(JSON.stringify(await saved.promise)), edited)
 })

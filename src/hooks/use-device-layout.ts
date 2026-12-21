@@ -67,8 +67,8 @@ export function useDeviceLayout(
       equals: (a, b) => desktopLayoutFingerprint(a ?? null) === desktopLayoutFingerprint(b),
       apply: remote => {
         const normalized = normalizeDesktopLayout(remote)
-        if (!normalized) return
-        clearPending()
+        // A read can finish before the debounced edit reaches the sync controller.
+        if (!normalized || pendingStateRef.current) return
         lastFingerprintRef.current = desktopLayoutFingerprint(normalized)
         sessions.single.applyRemoteDesktop(normalized)
         onRemoteApplyRef.current?.(normalized)
