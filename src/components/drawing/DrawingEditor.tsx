@@ -33,6 +33,17 @@ let textMeasureCtx: CanvasRenderingContext2D | null = null
 const HANDLES: ResizeHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 const HANDLE_POSITIONS: Point[] = [{ x: 0, y: 0 }, { x: .5, y: 0 }, { x: 1, y: 0 }, { x: 1, y: .5 }, { x: 1, y: 1 }, { x: .5, y: 1 }, { x: 0, y: 1 }, { x: 0, y: .5 }]
 const STROKE_PRESETS = [2, 4, 8, 16] as const
+const shortcutCodes: Record<string, string> = {
+  BracketLeft: '[', BracketRight: ']', Quote: "'", Equal: '=', Minus: '-', Space: ' ',
+}
+
+function shortcutKey({ code, key, shiftKey }: ReactKeyboardEvent): string {
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3).toLowerCase()
+  if (/^Digit[0-9]$/.test(code)) return code.slice(5)
+  if (code === 'Slash') return shiftKey ? '?' : '/'
+  return shortcutCodes[code] ?? key.toLowerCase()
+}
+
 const TOOL_KEYS: Record<string, Tool> = { v: 'select', h: 'hand', r: 'rect', o: 'ellipse', l: 'line', p: 'path', b: 'freehand', t: 'text' }
 const editable = (target: EventTarget | null) => target instanceof Element && !!target.closest('input, textarea, [contenteditable="true"]')
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
@@ -901,11 +912,13 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
     catch (err) { setError(err instanceof Error ? err.message : uiText('글꼴을 불러오지 못했습니다.')) }
   }
   function keyboard(event: ReactKeyboardEvent) {
-    if (event.nativeEvent.isComposing || busy) return
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); void save(); return }
-    if (editable(event.target) || (event.target as Element).closest('[role="menu"],[role="listbox"]')) return
+    if (busy) return
+    const editing = editable(event.target)
+    if (event.nativeEvent.isComposing && editing) return
     const mod = event.ctrlKey || event.metaKey
-    const key = mod && event.code === 'BracketLeft' ? '[' : mod && event.code === 'BracketRight' ? ']' : event.code === 'Quote' ? "'" : event.key.toLowerCase()
+    const key = shortcutKey(event)
+    if (mod && key === 's') { event.preventDefault(); void save(); return }
+    if (editing || (event.target as Element).closest('[role="menu"],[role="listbox"]')) return
     if (mod) {
       if (key === 'v') return
       if (!['a', 'c', 'x', 'd', 'z', 'y', 'g', '[', ']', 's', '0'].includes(key)) return
@@ -916,7 +929,6 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
       if (key === 'z' || key === 'y') undo(key === 'y' || event.shiftKey)
       if (key === 'g') group(event.shiftKey)
       if (key === '[' || key === ']') layer(key === '[' ? event.shiftKey ? 'back' : 'backward' : event.shiftKey ? 'front' : 'forward')
-      if (key === 's') void save()
       if (key === '0') commitView({ zoom: 1, x: size.width / 2, y: size.height / 2 })
       return
     }
@@ -1124,7 +1136,7 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
             onChange={event => {
               const text = event.target.value
               preview({ ...docRef.current, objects: docRef.current.objects.map(object => object.id === textId ? measureText({ ...object, text }) : object) })
-            }} onBlur={finishText} onKeyDown={event => { event.stopPropagation(); if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); void save() } else if (event.key === 'Escape' || (event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); finishText() } }} /></div>}
+            }} onBlur={finishText} onKeyDown={event => { event.stopPropagation(); if ((event.ctrlKey || event.metaKey) && shortcutKey(event) === 's') { event.preventDefault(); void save() } else if (event.key === 'Escape' || (event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); finishText() } }} /></div>}
           {!embedded && toolbar}
           {(embedded ? panel === 'tool' : showStrokeWidth) && <div className="drawing-stroke-width">
             {embedded && paintControls}

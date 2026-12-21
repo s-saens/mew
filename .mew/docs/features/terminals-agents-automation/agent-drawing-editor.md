@@ -5,7 +5,7 @@ title: "Agent Drawing Board"
 status: "implemented"
 created: "2026-10-16"
 updated: "2026-12-18"
-description: "Defines the drawing board for new drawings, the handoff to media preparation for attached images, transparent previews and PNG exports, touch coordinates at different workspace zoom levels, freehand and Bézier pens with point-level draft undo, opt-in grid and object snapping, transformations, fonts, and shortcuts. Covers agent SVG history, document image insertion without agent permissions, storage and access boundaries, isolated loading and render-error recovery, geometry caching, and verification criteria."
+description: "Defines the drawing board for new drawings, the handoff to media preparation for attached images, transparent previews and PNG exports, touch coordinates at different workspace zoom levels, freehand and Bézier pens with point-level draft undo, opt-in grid and object snapping, transformations, fonts, and layout-independent shortcuts. Covers agent SVG history, document image insertion without agent permissions, storage and access boundaries, isolated loading and render-error recovery, geometry caching, and verification criteria."
 files: ["src/components/drawing/DrawingEditor.tsx", "src/components/drawing/model.ts", "src/components/drawing/geometry.ts", "src/components/drawing/svg.ts", "server/agent-drawings.ts", "src/components/AgentPanel.tsx"]
 상위파일: "_terminals-agents-automation.md"
 ---
@@ -70,6 +70,8 @@ Property and color changes for multiple objects apply to the entire selection. W
 Choose a font from the shared `SelectField` options or enter a Google Fonts font name directly. System fonts are used locally. For Google fonts, the name, weight, and characters used are included in the Google Fonts request to download only the required glyphs. Downloaded fonts are embedded as data URLs in the `@font-face` of the preview and saved SVG, so displaying the finished SVG or PNG requires no external requests. Downloads are required when selecting a new Google font, adding characters, or saving again in a new browser session. If a font cannot be downloaded, an error is displayed and saving does not complete.
 
 ## Keyboard Shortcuts
+
+Canvas shortcuts use physical US keyboard positions when the browser reports them. For example, the R key selects the rectangle tool even with Korean input active (ㄱ). Text fields keep normal typing behavior.
 
 The keys below apply when the drawing editor has focus and no text or numeric field is being edited. When the color palette is open, number keys prioritize color selection.
 
