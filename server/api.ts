@@ -120,7 +120,9 @@ import { AgentChoiceError } from './agentChoice.ts'
 import { readTaskBindings, writeTaskBindings } from './agent-task-bindings.ts'
 import { GitAiCommitStore } from './git-ai-commit.ts'
 import { createGitAiCommitRouter } from './git-ai-commit-routes.ts'
-import { acpRuntimeList, acpSurfaceRuntimeList, probeModels, thinkingByRuntime } from './agentAcp.ts'
+import { searchLocalSessionHistory } from './agent-session-search-service.ts'
+import { MAX_HISTORY_QUERY_LENGTH } from '../shared/agent-session-search.ts'
+import { DEFAULT_RUNTIME, acpRuntimeList, acpSurfaceRuntimeList, probeModels, thinkingByRuntime } from './agentAcp.ts'
 import { createAgentAuthRouter } from './agent-auth-routes.ts'
 import { resolveWorkspaceLink } from './workspaceLinks.ts'
 import { installRuntime, logoutRuntime, previewRuntimeRemoval, runtimeInstallResult, runtimeStatusesAsync, RuntimeInstallError, uninstallRuntime } from './agentRuntimeInstall.ts'
@@ -2542,6 +2544,16 @@ export function createApiApp() {
       const body = req.body as Record<string, unknown>
       const cwd = resolveAgentCwd(typeof body.cwd === 'string' ? body.cwd : '', workspacePaths.root)
       res.json({ job: scheduleAgentPrompt({ ...body, cwd }) })
+    } catch (err) {
+      handleError(res, err)
+    }
+  })
+
+  app.post('/agent/history/search', requireFeature('agent'), async (req, res) => {
+    try {
+      const cwd = resolveAgentCwd(String(req.body?.cwd ?? ''), workspacePaths.root)
+      const query = String(req.body?.query ?? '').trim().slice(0, MAX_HISTORY_QUERY_LENGTH)
+      res.json(await searchLocalSessionHistory(DEFAULT_RUNTIME, cwd, query))
     } catch (err) {
       handleError(res, err)
     }

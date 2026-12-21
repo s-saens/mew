@@ -89,6 +89,9 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
         if (pathname === '/api/agent-runtimes') return route.fulfill({ json: { runtimes: [{ id: 'codex', installed: true }, { id: 'tmux', installed: true }] } })
         if (/^\/api\/agent-runtimes\/(tmux|shell|screen|hc)\/terminal\//.test(pathname)) return route.fulfill({ json: { ok: true, session: 'fixture-shell' } })
         if (pathname === '/api/updates/status') return route.fulfill({ json: { items: [], job: { running: false, items: [] } } })
+        if (pathname === '/api/agent/history/search') return route.fulfill({ json: {
+          sessions: [{ sessionId: 'past', runtime: 'codex', title: 'Past conversation' }],
+        } })
         if (pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
         if (pathname === '/api/projects') return route.fulfill({ json: [] })
         if (pathname === '/api/agent/commands') return route.fulfill({ json: { commands: [] } })
@@ -170,7 +173,10 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
       await page.locator('[data-runtime-id=codex]:visible').waitFor()
       const toolbar = page.locator('[data-agent-new-toolbar]:visible')
       await toolbar.waitFor()
-      assert.equal(await toolbar.getByRole('button', { name: '히스토리' }).isDisabled(), true)
+      const historyButton = toolbar.getByRole('button', { name: '히스토리' })
+      await historyButton.click()
+      await toolbar.getByRole('button', { name: /Past conversation/ }).waitFor()
+      await historyButton.click()
       assert.equal(await toolbar.getByRole('button', { name: '세션 정보 · 계정 · 사용량' }).isDisabled(), true)
       assert.equal(await toolbar.getByRole('button', { name: '대화 비우기' }).count(), 0)
       for (const name of ['Skills 관리', 'MCP 관리', '에이전트 기본 지침']) assert.equal(await toolbar.getByRole('button', { name }).isEnabled(), true)

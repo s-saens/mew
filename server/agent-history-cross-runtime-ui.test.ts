@@ -57,6 +57,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
         if (request.method() === 'PUT') { state = request.postDataJSON(); savedTabs.push(...(request.postDataJSON()?.tabs ?? [])) }
         return route.fulfill({ json: { state, claims: [] } })
       }
+      if (pathname === '/api/agent/history/search') return route.fulfill({ json: {
+        sessions: [{ sessionId: 'past', runtime: 'codex', title: 'Saved Codex' }],
+      } })
+      if (pathname === '/api/updates/status') return route.fulfill({ json: { items: [], job: { running: false, items: [] } } })
       if (pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
       if (pathname === '/api/projects') return route.fulfill({ json: [] })
       if (pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, skills: [], jobs: [], commands: [], runtimes: [] } })
@@ -80,6 +84,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
     for (let i = 0; i < 50 && !savedTabs.some(tab => tab.runtime === 'claude'); i++) await new Promise(resolve => setTimeout(resolve, 100))
     const saved = savedTabs.findLast(tab => tab.runtime === 'claude')
     assert.equal(saved?.sessionIds?.[JSON.stringify(['claude', '/workspace'])], 'claude-old')
+    await page.getByRole('button', { name: '새 탭', exact: true }).click()
+    const toolbar = page.locator('[data-agent-new-toolbar]')
+    await toolbar.getByRole('button', { name: '히스토리' }).click()
+    await toolbar.getByRole('button', { name: /Saved Codex/ }).click()
+    await page.getByText('past question', { exact: true }).waitFor()
+    assert.equal(await page.getByRole('tab').count(), 2)
     assert.deepEqual(errors, [])
   } finally { await browser.close() }
 })

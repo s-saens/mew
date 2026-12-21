@@ -1385,11 +1385,54 @@ void AgentPathBar
  * 좁은 패널로 그린 것. 고르면 이 탭의 세션이 그 런타임으로 갈아탄다(ADR 0074 — 0062의
  * "탭 안에서 런타임 갈아타기 금지"를 다시 연다). 목록은 열 때 서버에서 한 번 읽는다.
  */
-function NewAgentToolbar({ cwd, workspacePath, onOpenGuidanceFile }: { cwd: string | null; workspacePath: string | null; onOpenGuidanceFile?: (path: string) => void }) {
+function NewAgentToolbar({ cwd, workspacePath, onOpenGuidanceFile, takenIds, refreshClaims, onResume }: {
+  cwd: string | null
+  workspacePath: string | null
+  onOpenGuidanceFile?: (path: string) => void
+  takenIds: string[]
+  refreshClaims: () => Promise<void>
+  onResume: (session: SessionInfo) => void
+}) {
+  const api = useWorkspaceApi()
+  const [open, setOpen] = useState(false)
+  const [sessions, setSessions] = useState<SessionInfo[] | null>(null)
+  const [searchError, setSearchError] = useState<string | null>(null)
+  const [loadingClaims, setLoadingClaims] = useState(false)
+  const request = useRef(0)
+  const search = async (query: string) => {
+    const id = ++request.current
+    setSessions(null)
+    setSearchError(null)
+    try {
+      const response = await api.fetch('/api/agent/history/search', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cwd, query }),
+      })
+      if (!response.ok) throw new Error(response.statusText)
+      const result = await response.json()
+      if (id === request.current) {
+        setSessions(result.sessions)
+        setSearchError(result.error ?? null)
+      }
+    } catch {
+      if (id === request.current) {
+        setSessions([])
+        setSearchError('failed')
+      }
+    }
+  }
   useUiLocale()
   return <div data-agent-new-toolbar data-agent-toolbar className="relative z-20 h-8 shrink-0 border-b border-edge bg-surface">
     <div data-agent-toolbar-row className="flex h-full w-full items-center justify-between px-3">
-      <button type="button" disabled data-agent-toolbar-history aria-label={uiText("히스토리")} title={uiText("히스토리")} className="flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 text-xs text-ink-secondary disabled:opacity-40"><HistoryGlyph /><span data-agent-toolbar-history-label>{uiText("히스토리")}</span></button>
+      <SessionPicker open={open} onOpenChange={setOpen} sessions={sessions} searching={sessions === null}
+        searchError={searchError} takenIds={takenIds} currentSessionId={null} loadingSession={null}
+        loadingClaims={loadingClaims} hasConversation={false} onSearch={search} onPick={onResume}
+        onPrepare={() => {}} onNewConversation={() => {}}
+        onOpen={async query => {
+          setLoadingClaims(true)
+          void search(query)
+          try { await refreshClaims() } finally { setLoadingClaims(false) }
+        }} />
       <div data-agent-toolbar-right className="flex items-center gap-1">
         <button type="button" disabled aria-label={uiText("세션 정보 · 계정 · 사용량")} title={uiText("세션 정보 · 계정 · 사용량")} className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-secondary disabled:opacity-40"><InfoGlyph /></button>
         {cwd && <AgentHarnessButtons cwd={cwd} />}
@@ -1844,7 +1887,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   }
   const addTab = () => showNewTabPicker(focusedGroup)
 
-  const addRuntimeTab = (runtime: string, preset?: AgentTab['preset'], destination = isTerminalRuntime(runtime) ? 'terminal' : pickerGroup) => {
+  const addRuntimeTab = (runtime: string, preset?: AgentTab['preset'], destination = isTerminalRuntime(runtime) ? 'terminal' : pickerGroup, resume?: SessionInfo) => {
     if (openingRuntime) return
     setOpenRuntimeError(null)
     const request = runtimeOf(runtime).surface === 'acp' && destination === 'agent' && pendingRequestedTab.current?.cwd === workspacePath
@@ -1856,11 +1899,13 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     const open = ({ cwd }: { cwd: string }) => {
       if (currentWorkspace.current !== requestedWorkspace || request && pendingRequestedTab.current !== request) return
       const { initialDraft, ...requested } = request ?? {}
-      const tab = { ...newTab(runtime, runtimeOf(runtime).label, cwd, preset), ...requested, runtime, cwd, preset }
+      const tab = { ...newTab(runtime, resume?.title || runtimeOf(runtime).label, cwd, preset), ...requested, runtime, cwd, preset }
       if (initialDraft) writeAgentInputDraft(tab.id, initialDraft, inputScope)
       if (request) pendingRequestedTab.current = null
       setDefaultCwd(cwd)
-      setTabs((prev) => [...prev, tab])
+      setTabs(prev => resume
+        ? withSessionId([...prev, tab], tab.id, runtime, cwd, resume.sessionId)
+        : [...prev, tab])
       setAutoFocusTabId(tab.id)
       setActiveId(tab.id)
       latestDock.current?.assign(destination, tab.id)
@@ -2202,6 +2247,10 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     setTabs((prev) => withSessionId(prev, id, runtime, cwd, null))
   }, [])
 
+  const newToolbar = (group: string) => <NewAgentToolbar key={workingPath} cwd={workingPath} workspacePath={workspacePath}
+    onOpenGuidanceFile={onOpenGuidanceFile} refreshClaims={refreshSessionClaims}
+    takenIds={[...sessionIdsExcept(tabs, ''), ...sessionClaims.map(claim => claim.sessionId)]}
+    onResume={session => addRuntimeTab(session.runtime ?? DEFAULT_RUNTIME_ID, undefined, group, session)} />
   const renderSession = (tab: AgentTab, isActive: boolean, visible = isActive) => {
     if (isTerminalRuntime(tab.runtime) ? !allowTerminal : !allowAgent) return null
     if (tab.runtime && runtimeOf(tab.runtime).surface === 'terminal' && !allowTerminal) return <p className="p-3 text-sm text-ink-secondary">{t('access.terminalRequired')}</p>
@@ -2277,7 +2326,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
         })()}
         {tabsSynced && picking && terminal && terminalOpen && <TerminalLauncher onSelect={(runtime) => addRuntimeTab(runtime, undefined, group)} />}
         {picking && !terminal && <div className="relative flex min-h-0 flex-1 flex-col">
-          <NewAgentToolbar cwd={workingPath} workspacePath={workspacePath} onOpenGuidanceFile={onOpenGuidanceFile} />
+          {newToolbar(group)}
           {openRuntimeError && <PanelNotice>{openRuntimeError}</PanelNotice>}
           {openingRuntime || autoOpening || autoOpenPending ? <AgentRestoringView />
             : <RuntimePicker canViewSessions={allowTerminal} onSelect={(runtime) => addRuntimeTab(runtime, undefined, group)} />}
@@ -2338,7 +2387,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
         })}
       {pickerOpen && (
         <div className="relative flex min-h-0 flex-1 flex-col">
-          {allowAgent && agentOpen && <NewAgentToolbar cwd={workingPath} workspacePath={workspacePath} onOpenGuidanceFile={onOpenGuidanceFile} />}
+          {allowAgent && agentOpen && newToolbar(pickerGroup)}
           {openRuntimeError && <PanelNotice>{openRuntimeError}</PanelNotice>}
           {openingRuntime || autoOpening || autoOpenPending ? <AgentRestoringView />
             : <RuntimePicker canViewSessions={allowTerminal} onSelect={addRuntimeTab} />}
