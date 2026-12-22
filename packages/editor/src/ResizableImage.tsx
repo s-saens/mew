@@ -72,8 +72,11 @@ function ImageView({ node, updateAttributes, selected, editor, getPos }: NodeVie
   const [slide, setSlide] = useState<{ host: Element; order: number } | null>(null)
   useLayoutEffect(() => {
     const block = wrapper.current!.parentElement!
-    const parent = block.parentElement!
+    const observer = new MutationObserver(regroup)
     function regroup() {
+      observer.disconnect()
+      if (!block.parentElement) return
+      observer.observe(block.parentElement, { childList: true })
       let first = block
       let order = 0
       while (first.previousElementSibling?.classList.contains('node-image')) {
@@ -82,16 +85,20 @@ function ImageView({ node, updateAttributes, selected, editor, getPos }: NodeVie
       }
       const grouped = order > 0 || block.nextElementSibling?.classList.contains('node-image')
       const host = grouped ? first.querySelector('[data-image-track]') : null
+      // React can mount the first track after ProseMirror has inserted all sibling blocks.
+      if (grouped && !host) observer.observe(first, { childList: true, subtree: true })
       setSlide(old => {
         if (!host) return null
         return old?.host === host && old.order === order ? old : { host, order }
       })
     }
-    // Wait for sibling views to mount, including a newly inserted first image.
-    queueMicrotask(() => { if (wrapper.current) regroup() })
-    const observer = new MutationObserver(regroup)
-    observer.observe(parent, { childList: true })
-    return () => observer.disconnect()
+    // The node view can mount before ProseMirror attaches its block.
+    let active = true
+    queueMicrotask(() => { if (active) regroup() })
+    return () => {
+      active = false
+      observer.disconnect()
+    }
   }, [])
 
   const item = (

@@ -21,7 +21,7 @@ import {editorImageUrl} from ${JSON.stringify(path.join(repo, 'src/utils/editor-
 const workspace={path:'/projects/mew',docsPath:'/projects/mew/docs'};
 function Fixture(){
  const [doc,setDoc]=useState({path:'README.md',project:'.workspace',content:${JSON.stringify(readme)}});window.setDoc=next=>{window.saved=null;setDoc(next)};
- const api=useMemo(()=>({db:{},fetchFile:async()=>({content:''}),resolveImageUrl:(src,from)=>editorImageUrl(src,from,doc.project,workspace)}),[doc.project]);
+ const api=useMemo(()=>({db:{},uploadAsset:async file=>({url:'./photo.png',name:file.name,mimetype:file.type}),fetchFile:async()=>({content:''}),resolveImageUrl:(src,from)=>editorImageUrl(src,from,doc.project,workspace)}),[doc.project]);
  return <Editor value={doc.content} path={doc.path} api={api} onChange={value=>{window.saved=value}}/>;
 }
 createRoot(document.getElementById('root')).render(<Fixture/>);`
@@ -145,6 +145,34 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
     await loaded(2)
     assert.equal(await track.count(), 0)
     assert.equal(await page.locator('.ProseMirror img[alt="Tall"]').count(), 1)
+    await setDoc({ path: 'a/paste.md', project: 'docs', content: 'Paste here' })
+    const paragraph = page.locator('.ProseMirror p').first()
+    await paragraph.click()
+    await page.keyboard.press('End')
+    // Let ProseMirror insert the first block before React mounts its carousel track.
+    await page.locator('.ProseMirror').evaluate(el => {
+      const content = (el as any).editor.contentComponent
+      const render = content.setRenderer.bind(content)
+      content.setRenderer = (id: string, renderer: any) => {
+        if (renderer.props.node.attrs.alt !== 'first') return render(id, renderer)
+        content.mountFirst = () => {
+          content.setRenderer = render
+          render(id, renderer)
+        }
+      }
+      const win = el.ownerDocument.defaultView!
+      const clipboardData = new win.DataTransfer()
+      for (const name of ['first.png', 'second.png']) {
+        clipboardData.items.add(new win.File(['image'], name, { type: 'image/png' }))
+      }
+      el.dispatchEvent(new win.ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+    })
+    await page.locator('img[alt="second"]').waitFor()
+    await loaded(1)
+    await page.locator('.ProseMirror').evaluate(el => (el as any).editor.contentComponent.mountFirst())
+    await loaded(2)
+    assert.deepEqual(errors, [])
+    assert.deepEqual(await slides.evaluateAll(images => images.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map(img => img.getAttribute('alt'))), ['first', 'second'])
     for (const image of readmeImages) assert.ok(requests.some(item => item.project === '.workspace' && item.path === image), `README image loaded: ${image}`)
     for (const image of overviewImages) {
       const relative = path.posix.normalize(path.posix.join('guides', image))

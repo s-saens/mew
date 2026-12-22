@@ -1,8 +1,8 @@
 ---
 title: "Hotview Input and Block Rendering Contract"
-description: "Covers Hotview page sizing, Yrs XML bindings, paged source collaboration and navigation, initial parse reuse, image carousels, table widths and Hotview's per-block Markdown serialization and line number caches, Pretext height prediction, scroll tracking after plugin reattachment and offscreen DOM placeholders, preservation guarantees for ordinary and IME composition input at file link boundaries, selection, collaboration, navigation, and font changes, and verification methods."
+description: "Covers Hotview page sizing, Yrs XML bindings, paged source collaboration and navigation, initial parse reuse, image carousel grouping on paste, table widths and Hotview's per-block Markdown serialization and line number caches, Pretext height prediction, scroll tracking after plugin reattachment and offscreen DOM placeholders, preservation guarantees for ordinary and IME composition input at file link boundaries, selection, collaboration, navigation, and font changes, and verification methods."
 created: 2026-10-19
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Hotview Input and Block Rendering Contract
@@ -46,7 +46,7 @@ Scroll and resize handling is batched per frame. ProseMirror can replace plugin 
 - When a separate input such as a DB cell or title has focus, its block is also retained to preserve the unsaved draft. Playing HTML audio and video are also retained, and the display range is recalculated when focus or playback ends.
 - The position undergoing IME composition is tracked through transaction mapping and retained until composition ends. Full composition behavior with an actual OS Korean keyboard requires hands-on verification.
 - Displayed blocks use the existing code, table, image, and media node views. Existing views are cleaned up when hidden and recreated when displayed again. Playback positions of paused video and audio and internal state of unfocused iframes are not preserved.
-- Hotview groups consecutive rendered image blocks into a horizontal scroll carousel. Images keep their aspect ratios and share a height of 40% of the viewport, capped at 320 px. A separate block ends the group. Single images retain their resize handles and saved widths. Grouping leaves Markdown and collaboration nodes unchanged.
+- Hotview groups consecutive rendered image blocks into a horizontal scroll carousel. If the first image’s carousel track mounts after the other pasted images, they join it as soon as it appears. Images keep their aspect ratios and share a height of 40% of the viewport, capped at 320 px. A separate block ends the group. Single images retain their resize handles and saved widths. Grouping leaves Markdown and collaboration nodes unchanged.
 - Source line navigation from the table of contents, search, or a return from Plain to Hotview does not depend on searching the entire DOM. It finds the model position, creates the target block with `materializeVirtualPosition`, and then queries its coordinates.
 - In unpaged Hotview, undo, redo and [Yrs editor bindings](collaboration.md#direct-editor-bindings) operate on the entire document. Transactions that change the display range are excluded from save and undo history.
 - Closing the editor cleans up RAF, scroll/resize, font, theme, composition, focus, and playback observers.
