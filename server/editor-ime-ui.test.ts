@@ -13,7 +13,6 @@ const code = 'const selected = "value";\nconst next = "target";\n'
 const composed = '한글'
 
 function surface(page: Page) { return page.locator('.ProseMirror, .cm-content') }
-function keyboard(page: Page) { return page.getByRole('button', { name: '키보드 열기', exact: true }) }
 async function value(page: Page) { return (await page.locator('[data-ime-fixture]').getAttribute('data-value'))! }
 
 async function selectText(page: Page, text: string, collapsed = false) {
@@ -69,6 +68,7 @@ function Fixture(){const [state,setState]=React.useState({...defaults,generation
     transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } },
     plugins: [{ name: 'editor-ime-fixture', resolveId(id) { if (id === 'virtual:editor-ime.tsx') return id }, async load(id) {
       if (id === 'virtual:editor-ime.tsx') return source
+      if (id.endsWith('?raw')) return 'export default ' + JSON.stringify(await fs.readFile(id.slice(0, -4), 'utf8'))
       if (id.endsWith('.tsx')) candidates.push(await fs.readFile(id, 'utf8'))
       if (id.endsWith('.css')) { styles.push(await fs.readFile(id, 'utf8')); return { code: '', moduleType: 'js' } }
     } }],
@@ -100,7 +100,7 @@ function Fixture(){const [state,setState]=React.useState({...defaults,generation
     await page.evaluate(`window.resetFixture(${JSON.stringify(values)})`)
     await page.waitForFunction(({ el, generation }) => el.getAttribute('data-generation') !== generation, { el: await page.locator('[data-ime-fixture]').elementHandle(), generation })
     await surface(page).waitFor()
-    if (viewportWidth < 768) await keyboard(page).waitFor()
+    if (viewportWidth < 768) await page.locator('[data-mobile-key-bar]').waitFor()
   }
   async function assertCommitted(expected: string, label: string) {
     await compose(client)
@@ -110,8 +110,7 @@ function Fixture(){const [state,setState]=React.useState({...defaults,generation
   }
   async function selectLinkBoundary(index: number, side: 'before' | 'after') {
     const link = page.locator('.ProseMirror a[data-file-link]').nth(index)
-    if (viewportWidth < 768) await keyboard(page).tap()
-    else await surface(page).focus()
+    await surface(page).focus()
     await link.evaluate((el, side) => {
       const root = el.closest('.ProseMirror') as typeof el & { editor: TiptapEditor }
       const pos = root.editor.view.posAtDOM(el, 0) + (side === 'before' ? el.textContent!.length : 0)
@@ -130,7 +129,7 @@ function Fixture(){const [state,setState]=React.useState({...defaults,generation
     await t.test(`${mode.name}: initial composition`, async () => {
       await reset(mode)
       await selectText(page, mode.caret, true)
-      await keyboard(page).tap()
+      await surface(page).focus()
       assert.equal(await surface(page).getAttribute('inputmode'), null)
       await assertCommitted(mode.content.replace(mode.caret, mode.caret + composed), mode.name)
     })
@@ -147,18 +146,18 @@ function Fixture(){const [state,setState]=React.useState({...defaults,generation
       })
       await page.getByRole('menu', { name: '에디터 메뉴', exact: true }).getByRole('menuitem', { name: '복사', exact: true }).click()
       assert.equal(await page.evaluate('window.copied'), mode.selected)
-      await keyboard(page).tap()
+      await surface(page).focus()
       assert.equal(await page.evaluate('window.fixtureSelection()'), mode.selected)
       await assertCommitted(mode.content.replace(mode.selected, composed), mode.name)
     })
     await t.test(`${mode.name}: composition after body tap and keyboard reopening`, async () => {
       await reset(mode)
       await selectText(page, mode.caret, true)
-      await keyboard(page).tap()
-      await surface(page).tap({ position: { x: 20, y: 10 } })
-      assert.equal(await surface(page).getAttribute('inputmode'), 'none')
+      await page.getByRole('button', { name: 'Esc', exact: true }).tap()
+      await surface(page).tap({ position: { x: 100, y: 10 } })
+      assert.equal(await surface(page).getAttribute('inputmode'), null)
       await selectText(page, mode.caret, true)
-      await keyboard(page).tap()
+      await surface(page).focus()
       await assertCommitted(mode.content.replace(mode.caret, mode.caret + composed), mode.name)
     })
   }
@@ -194,7 +193,7 @@ function Fixture(){const [state,setState]=React.useState({...defaults,generation
     await page.setViewportSize({ width: viewportWidth, height: 844 })
     await reset()
     await selectText(page, 'const value = 1', true)
-    await keyboard(page).tap()
+    await surface(page).focus()
     await assertCommitted(markdown.replace('const value = 1', 'const value = 1' + composed), 'Hotview code block')
   })
   assert.deepEqual(errors, [])
