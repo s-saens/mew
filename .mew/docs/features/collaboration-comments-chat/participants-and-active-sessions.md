@@ -4,7 +4,7 @@ parent: "mew-collaboration"
 title: "View participants and active sessions"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-22"
+updated: "2026-12-23"
 status_hash: "64bc964f2ebbcdcec2bc83390c7f91ba8bb519df4201a59f54d46848f619d368"
 files: ["src/components/active-sessions-panel.tsx", "src/components/SystemStatsModal.tsx", "src/components/PresenceDots.tsx", "server/presence.ts", "server/presence-history.ts", "src/components/session-history.tsx"]
 commits: []
@@ -36,7 +36,7 @@ description: "A feature contract covering the active session section in the syst
 <!-- mew:implementation:start -->
 ## Implementation details
 
-- `ActiveSessionsPanel` renders inside `SystemStatsModal`, below network usage. The section title shows `presence.sessions.length`; while the roster is connecting it shows the connecting status and no count, and 0 when the list is actually empty. Multiple devices and tabs for the same account, as well as guests, are counted individually. The live list scrolls inside the section. Guests receive no section. Because the popup requires the `system` capability, accounts without it cannot see active sessions. The scope of aggregation and session details follows the [presence contract](../../development/collaboration.md#active-mew-sessions-presence).
+- `ActiveSessionsPanel` renders inside `SystemStatsModal`, below network usage. The section title shows `presence.sessions.length`; while the roster is connecting it shows the connecting status and no count, and 0 when the list is actually empty. Multiple devices and tabs for the same account, as well as guests, are counted individually. The live list scrolls with the popup. Each person has a card with an avatar in their collaboration color, their name and email, and one row per session. A row shows the device, a foreground or background dot, connection time, workspace, and file; the file name stays visible while its folder truncates. The running agent count appears only above zero, so idle and unreported sessions look the same here. Guests receive no section. Because the popup requires the `system` capability, accounts without it cannot see active sessions. The scope of aggregation and session details follows the [presence contract](../../development/collaboration.md#active-mew-sessions-presence).
 
 - Persist connections and observed-state intervals in SQLite, and on restart close unfinished intervals at their last observed timestamp.
 - The section's **History** button opens connection history in a wider dialog stacked above the popup. Query by local date, person, and time, and download an actual `.xlsx` using the same permissions and filters.

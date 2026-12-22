@@ -36,7 +36,7 @@ The session total counts sessions per browser tab or window. If one person opens
 
 The list updates automatically as sessions connect and disconnect. If no list is available yet or the connection is lost, the header shows 1 and the open dialog shows a connecting status. If the list received from the server is empty, it shows 0. This button and list are not exposed to guests.
 
-**N Agents Working** below each session is the number of working agent tabs connected in that browser's current project. Idle tabs and regular terminals are excluded; CLI commands running in agent tabs count as work. The count updates immediately when work status changes and is reported again every 30 seconds. Values from older clients or values not updated for more than 90 seconds appear as `—` on the next list update.
+**Running agents: N** on a session is the number of working agent tabs connected in that browser's current project. Idle tabs and regular terminals are excluded; CLI commands running in agent tabs count as work. The count updates immediately when work status changes and is reported again every 30 seconds. The label is hidden when the count is zero, comes from an older client, or has not been updated for more than 90 seconds.
 
 If the same agent is viewed in multiple browsers, it may appear in each session, so do not add the counts together. This is not the total number of tasks that continue running on the server independently of browser connections. The previous JS memory display, measurement, and transmission were removed in response to the request to show work status. Do not reintroduce them unless the user requests it.
 
