@@ -1,7 +1,7 @@
 ---
 title: "Table Databases (/db)"
-description: "Explains Postgres setup, document references, table editing, conversion and undo, calendar and Gantt views, search, grouping, sorting, and keyboard navigation. Covers primary columns, linked-page body and property edits, filename changes, sharing, multi-project snapshots, read-only references, and backups."
-updated: "2026-11-28"
+description: "Explains SQLite storage, repository snapshots, cloning, Postgres references, document references, table editing, conversion and undo, calendar and Gantt views, search, grouping, sorting, and keyboard navigation. Covers primary columns, linked-page body and property edits, filename changes, sharing, multi-project snapshots, read-only references, and backups."
+updated: "2026-12-22"
 상위파일:
   - "MOC.md"
 ---
@@ -9,9 +9,7 @@ Use this to embed editable data tables in documents or display existing Postgres
 
 ## Creating and Editing Tables
 
-The prebuilt `mew-ide` installer prepares local Postgres automatically; no connection-string setup is needed. Source installations configure `DATABASE_URL` explicitly. An existing explicit URL keeps its external database. The first prebuilt publication remains pending; see the [installation status](getting-started-en.md#run-with-one-command-after-the-first-release).
-
-The logged-in account needs the database feature and access to all project files; making changes also requires permission to modify files. If connection settings are missing or the connection fails, only DB features become unavailable; other editing features continue to work. Managed CLI startup requires its database to become ready before the application starts. [Database storage and preservation](../../.mew/docs/development/managed-postgres.md).
+Managed databases use built-in SQLite. External read-only PostgreSQL tables require a configured connection. Your account needs the database feature and access to all project files. Changes also require permission to modify files.
 
 1. Open a Markdown document in the project in **Hotview**.
 2. Type `/db` at the insertion point and select **Database**.
@@ -32,19 +30,19 @@ Tables created before Mew recorded their workspace can be viewed this way only b
 
 ## Converting Between Databases and Regular Tables
 
-In an editable Hotview document, right-click a DB and select **Convert to Table** to transfer all columns and rows to a regular table. This includes rows hidden by search. Edits to the regular table do not change a DB still used elsewhere. When the converted document is saved, removing the last recorded DB reference deletes the DB data; linked row-page bodies remain.
+In an editable Hotview document, right-click a DB and select **Convert to Table** to transfer all columns and rows to a regular table. This includes rows hidden by search. Edits to the regular table do not change a DB still used elsewhere. When the converted document is saved, removing the last recorded DB reference moves the DB to trash; linked row-page bodies remain.
 
 Right-click a regular table and select **Convert to Database** to import all columns as text fields. If the first column has empty or duplicate values, the original cells are preserved and a separate primary column is added at the beginning. No example rows are added to a table that has only headers.
 
-Conversions in either direction can be undone in one step with **Ctrl/Cmd+Z** and redone with **Ctrl/Cmd+Shift+Z** or **Ctrl+Y**. Undo restores the original table formatting or DB reference settings. The editor reuses the UUID on undo/redo, but saving removal of its last recorded reference deletes the DB. Undo cannot restore deleted Postgres data. Converting the table to a DB anew later creates a new DB and does not restore the previous field types.
+Conversions in either direction can be undone in one step with **Ctrl/Cmd+Z** and redone with **Ctrl/Cmd+Shift+Z** or **Ctrl+Y**. Undo restores the original table formatting or DB reference settings. The editor reuses the UUID on undo/redo, but saving removal of its last recorded reference moves the DB to trash. Converting the table to a DB anew later creates a new DB and does not restore the previous field types.
 
 ## Finding Where a Database Is Used
 
 Select a database in the full list to see its recorded reference count and **project / file : line** locations. Multiple blocks in the same document appear separately. Line numbers refer to the saved Markdown source and update when edits move a block. Copies add references; moves update their paths.
 
-Locations are recorded when documents are saved or changed; opening the list does not search files. Older documents may initially show no locations. Removing a block or deleting its document removes that reference. Missing old metadata is ignored. When a removal leaves no recorded references, Mew deletes the DB itself. For an external table, only Mew's attachment is removed; the source table remains untouched. Linked row-page bodies remain.
+Locations are recorded when documents are saved or changed; opening the list does not search files. Older documents may initially show no locations. Removing a block or deleting its document removes that reference. Missing old metadata is ignored. When a removal leaves no recorded references, Mew moves the DB to trash. For an external table, only Mew's attachment is removed; the source table remains untouched. Linked row-page bodies remain.
 
-Keep Postgres backups: document undo and Git history cannot restore deleted DB data. If Postgres is unavailable during a file edit, locations can remain stale until that file changes again. An unrecorded legacy reference cannot prevent cleanup of the last recorded reference.
+Keep independent backups. Unrecorded references cannot protect a database from cleanup.
 
 ## Switching Views
 
@@ -123,9 +121,13 @@ In Hotview, select `/` → **Database Reference** (you can also search with `/db
 
 ## Storage Locations and Sharing Scope
 
-The document body containing the DB stores its reference ID and document-specific display settings (the default table uses `<div data-mew-db="uuid">`), while the actual table data is stored in Postgres. Linked field values are synchronized to row subpages as frontmatter, but this does not replace backups of the DB definition, row IDs, or complete data. **Copying Markdown files or committing them to Git alone does not copy or back up table data.** In production, preserve project files, including subpages, and Postgres data separately.
+Markdown stores the database UUID and view settings. Mew edits managed tables in SQLite and saves new tables to `.mew/databases/<UUID>.jsonl` in the workspace root. **Anyone who can read the repository can read every exported field, including hidden columns and trashed data.** Review files before committing. Set `MEW_DB_REPOSITORY=0` on the server to disable repository synchronization.
 
-Physical tables are stored in the per-project schema `mew_{프로젝트}`, and metadata (titles and columns) in the catalog schema `mew`. DB IDs from other projects cannot be queried. External tables are also linked to the current project for use; opening a Markdown document through guest sharing does not transmit DB row data.
+To share a database, commit its JSONL file, Markdown document and linked row pages together. Open the clone as a workspace on another Mew server with its own SQLite store. Opening the database or catalog imports the snapshots automatically. External PostgreSQL tables still need their original connection.
+
+To export existing active managed databases, set `MEW_DB_EXPORT_EXISTING` to the workspace's absolute real path on the server and open the database catalog. Remove the setting after export. Databases without a workspace binding stay local.
+
+After pulling changes, reopen the database before editing. If Mew reports a conflict, preserve your local SQLite data and the repository file, then review the changes. A missing tracked file blocks synchronization until restored. See [repository storage and recovery](../../.mew/docs/development/repository-databases.md).
 
 ## Running Only Postgres with Docker Compose (Optional)
 

@@ -1,6 +1,7 @@
 // SQLite 카탈로그/데이터 스키마 부트스트랩 + 컬럼 타입 매핑.
 // 모든 DDL은 멱등(IF NOT EXISTS)이며, 프로세스당 1회만 실행하고 closePool() 시 초기화된다.
-import { exec, execRawSqlite, onPoolClose } from './pool.ts'
+import { installRepositorySync, prepareRepositoryWrites, reconcileRepository } from './repositorySync.ts'
+import { exec, execRawSqlite, getSqlite, onPoolClose, setTransactionPublisher, withTransaction } from './pool.ts'
 import { migrateFromPostgresIfNeeded } from './migrateFromPostgres.ts'
 
 export const COLUMN_TYPES = ['text', 'page', 'number', 'checkbox', 'date', 'select', 'multi_select'] as const
@@ -28,16 +29,20 @@ let ready: Promise<void> | null = null
 
 onPoolClose(() => {
   ready = null
+  setTransactionPublisher(undefined)
 })
 
-export function ensureCatalog(): Promise<void> {
+export async function ensureCatalog(target?: string, writing = false): Promise<void> {
   if (!ready) {
     ready = bootstrap().catch((err) => {
       ready = null
       throw err
     })
   }
-  return ready
+  await ready
+  if (process.env.MEW_DB_REPOSITORY !== '0') {
+    await withTransaction(async () => reconcileRepository(getSqlite(), target, writing))
+  }
 }
 
 const SQLITE_SCHEMA_DDL = `
@@ -116,4 +121,8 @@ async function bootstrap(): Promise<void> {
     execRawSqlite('ALTER TABLE mew_databases ADD COLUMN trashed_at TEXT')
   }
   await migrateFromPostgresIfNeeded()
+  installRepositorySync(getSqlite())
+  if (process.env.MEW_DB_REPOSITORY !== '0') {
+    setTransactionPublisher(prepareRepositoryWrites)
+  }
 }

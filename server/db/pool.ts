@@ -207,6 +207,11 @@ export function execRawSqlite(sql: string): void {
   getSqlite().exec(sql)
 }
 
+let prepareWrites: ((db: DatabaseSync) => () => void) | undefined
+export function setTransactionPublisher(prepare: typeof prepareWrites) {
+  prepareWrites = prepare
+}
+
 /** BEGIN IMMEDIATE / COMMIT / ROLLBACK transaction serialized across async callbacks. */
 export async function withTransaction<T>(fn: (tx: Exec) => Promise<T>): Promise<T> {
   const release = await acquireWriteMutex()
@@ -217,7 +222,11 @@ export async function withTransaction<T>(fn: (tx: Exec) => Promise<T>): Promise<
   try {
     db.exec('BEGIN IMMEDIATE')
     const result = await fn(txExec)
+    const publish = prepareWrites?.(db)
     db.exec('COMMIT')
+    // A failed publication is retried from durable SQLite state. Do not report
+    // a rollback to page editors after the underlying transaction committed.
+    try { publish?.() } catch (error) { console.error('[mew] database snapshot pending', error) }
     return result
   } catch (err) {
     try { db.exec('ROLLBACK') } catch { /* ignore if not in transaction */ }

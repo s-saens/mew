@@ -17,6 +17,7 @@ type ReferenceAdapter = {
   resolve(project: string, relative: string): string
   scopeKey?(project: string): string
 }
+const excluded = (segment: string) => segment.toLowerCase() === '.git' || isTreeExcludedSegment(segment)
 const hasMarker = (content: string) => /data-mew-db\s*=/i.test(content)
 
 /** Serialize disk mutations and watcher reconciliation so a move cannot delete its last reference midway. */
@@ -40,7 +41,7 @@ export function createDocumentReferenceIntegration(adapter: ReferenceAdapter) {
   function read(project: string, relatives: readonly string[]): Map<string, string> {
     const documents = new Map<string, string>()
     const visit = (relative: string) => {
-      if (relative.split('/').some(isTreeExcludedSegment)) return
+      if (relative.split('/').some(excluded)) return
       const absolute = adapter.resolve(project, relative)
       let stat: fs.Stats
       try { stat = fs.lstatSync(absolute) } catch (error) {
@@ -53,14 +54,14 @@ export function createDocumentReferenceIntegration(adapter: ReferenceAdapter) {
       } else if (stat.isFile() && /\.md$/i.test(relative)) documents.set(relative, fs.readFileSync(absolute, 'utf8'))
     }
     for (const relative of new Set(relatives)) {
-      if (relative.split('/').some(isTreeExcludedSegment)) continue
+      if (relative.split('/').some(excluded)) continue
       visit(normalized(project, relative))
     }
     return documents
   }
   async function refresh(project: string, paths: readonly string[], previous = new Map<string, string>()) {
     if (!adapter.configured() || !paths.length) return
-    paths = paths.filter((relative) => !relative.split('/').some(isTreeExcludedSegment)).map((relative) => normalized(project, relative))
+    paths = paths.filter((relative) => !relative.split('/').some(excluded)).map((relative) => normalized(project, relative))
     if (!paths.length) return
     const documents = read(project, paths)
     const registered = await adapter.registeredPaths(project, paths)

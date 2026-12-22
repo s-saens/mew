@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { isDbConfigured, exec, onPoolClose, sqliteFileExists } from './pool.ts'
+import { ensureCatalog } from './schema.ts'
+import { isDbConfigured, exec, withTransaction, onPoolClose, sqliteFileExists } from './pool.ts'
 import { currentWorkspaceRoot } from './catalog.ts'
 import { getView, invalidateDatabaseViewCache } from './databaseService.ts'
 import { DEFAULT_PROJECT, projectRoot, resolveProjectPath, WORKSPACE_PROJECT } from '../paths.ts'
@@ -146,34 +147,37 @@ export async function remapDatabaseRowPages(project: string, moves: DocumentPage
   if (!containsPage) return
   try {
     if (!(await hasRowPagesTable())) return
-    const root = currentWorkspaceRoot()
-    const allowFlag = allowUnboundLegacy ? 1 : 0
-    const { rows } = await exec<{ database_id: string; row_id: string; path: string }>(
-      `SELECT p.database_id, p.row_id, p.path FROM mew_row_pages p
-         JOIN mew_databases d ON d.id = p.database_id
-        WHERE d.project = ? AND (d.workspace_root = ? OR (? = 1 AND d.workspace_root IS NULL))`,
-      [project, root, allowFlag],
-    )
-    for (const record of rows) {
-      const updated = remapPagePath(record.path, moves)
-      if (updated !== record.path) {
-        await exec('UPDATE mew_row_pages SET path = ? WHERE database_id = ? AND row_id = ?', [updated, record.database_id, record.row_id])
-        invalidateDatabaseViewCache(record.database_id)
+    await ensureCatalog()
+    await withTransaction(async tx => {
+      const root = currentWorkspaceRoot()
+      const allowFlag = allowUnboundLegacy ? 1 : 0
+      const { rows } = await tx<{ database_id: string; row_id: string; path: string }>(
+        `SELECT p.database_id, p.row_id, p.path FROM mew_row_pages p
+           JOIN mew_databases d ON d.id = p.database_id
+          WHERE d.project = ? AND (d.workspace_root = ? OR (? = 1 AND d.workspace_root IS NULL))`,
+        [project, root, allowFlag],
+      )
+      for (const record of rows) {
+        const updated = remapPagePath(record.path, moves)
+        if (updated !== record.path) {
+          await tx('UPDATE mew_row_pages SET path = ? WHERE database_id = ? AND row_id = ?', [updated, record.database_id, record.row_id])
+          invalidateDatabaseViewCache(record.database_id)
+        }
       }
-    }
-    const owners = await exec<{ id: string; owner_path: string | null }>(
-      `SELECT id, owner_path FROM mew_databases
-        WHERE project = ? AND owner_path IS NOT NULL
-          AND (workspace_root = ? OR (? = 1 AND workspace_root IS NULL))`,
-      [project, root, allowFlag],
-    )
-    for (const db of owners.rows) {
-      if (!db.owner_path) continue
-      const updated = remapPagePath(db.owner_path, moves)
-      if (updated !== db.owner_path) {
-        await exec('UPDATE mew_databases SET owner_path = ? WHERE id = ?', [updated, db.id])
-        invalidateDatabaseViewCache(db.id)
+      const owners = await tx<{ id: string; owner_path: string | null }>(
+        `SELECT id, owner_path FROM mew_databases
+          WHERE project = ? AND owner_path IS NOT NULL
+            AND (workspace_root = ? OR (? = 1 AND workspace_root IS NULL))`,
+        [project, root, allowFlag],
+      )
+      for (const db of owners.rows) {
+        if (!db.owner_path) continue
+        const updated = remapPagePath(db.owner_path, moves)
+        if (updated !== db.owner_path) {
+          await tx('UPDATE mew_databases SET owner_path = ? WHERE id = ?', [updated, db.id])
+          invalidateDatabaseViewCache(db.id)
+        }
       }
-    }
+    })
   } catch (error) { console.error('[mew] database page remap:', (error as Error).message) }
 }

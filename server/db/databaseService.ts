@@ -10,6 +10,7 @@ import {
   withTransaction,
   type Exec,
 } from './pool.ts'
+import { DbValidationError } from './repositorySync.ts'
 import { ensureCatalog, mapPgType, isColumnType, type ColumnType } from './schema.ts'
 import { quoteVerifiedIdent, projectSchema, newTableName, newColumnName } from './identifiers.ts'
 import * as catalog from './catalog.ts'
@@ -87,7 +88,7 @@ catalog.onDatabaseCacheInvalidate((id) => {
 
 export class DbObjectNotFoundError extends Error {}
 export class DbReadOnlyError extends Error {}
-export class DbValidationError extends Error {}
+export { DbValidationError }
 
 export interface ColumnDef {
   id: string
@@ -316,7 +317,7 @@ export async function getView(
   allRows = false,
   options: DatabaseAccessOptions = {},
 ): Promise<DatabaseView> {
-  await ensureCatalog()
+  await ensureCatalog(id)
   const allowUnboundLegacy = options.allowUnboundLegacy ?? true
 
   // Fast-path cache check before touching SQLite or disk.
@@ -506,7 +507,7 @@ async function insertManagedRow(
 
 export async function insertRow(project: string, id: string, options: InsertRowOptions = {}): Promise<RowData> {
   const allowUnboundLegacy = options.allowUnboundLegacy ?? true
-  await ensureCatalog()
+  await ensureCatalog(id, true)
   const meta = await catalog.getDatabaseMeta(exec, project, id, allowUnboundLegacy)
   if (!meta) throw new DbObjectNotFoundError('데이터베이스를 찾을 수 없습니다')
   if (meta.db.kind !== 'managed') throw new DbReadOnlyError('참조(external) 데이터베이스는 편집할 수 없습니다')
@@ -540,7 +541,7 @@ export async function updateCell(
 ): Promise<unknown> {
   assertRowId(rowId)
   const allowUnboundLegacy = options.allowUnboundLegacy ?? true
-  await ensureCatalog()
+  await ensureCatalog(id, true)
   const meta = await catalog.getDatabaseMeta(exec, project, id, allowUnboundLegacy)
   if (!meta) throw new DbObjectNotFoundError('데이터베이스를 찾을 수 없습니다')
   if (meta.db.kind !== 'managed') throw new DbReadOnlyError('참조(external) 데이터베이스는 편집할 수 없습니다')
@@ -596,7 +597,7 @@ export async function updateDocumentCells(
 export async function deleteRow(project: string, id: string, rowId: string, options: DatabaseAccessOptions = {}): Promise<{ pageBody?: string }> {
   assertRowId(rowId)
   const allowUnboundLegacy = options.allowUnboundLegacy ?? true
-  await ensureCatalog()
+  await ensureCatalog(id, true)
   const meta = await catalog.getDatabaseMeta(exec, project, id, allowUnboundLegacy)
   if (!meta) throw new DbObjectNotFoundError('데이터베이스를 찾을 수 없습니다')
   if (meta.db.kind !== 'managed') throw new DbReadOnlyError('참조(external) 데이터베이스는 편집할 수 없습니다')
@@ -666,7 +667,7 @@ export async function moveRow(
   assertRowId(rowId)
   if (beforeRowId !== null) assertRowId(beforeRowId)
   const allowUnboundLegacy = options.allowUnboundLegacy ?? true
-  await ensureCatalog()
+  await ensureCatalog(id, true)
   const meta = await catalog.getDatabaseMeta(exec, project, id, allowUnboundLegacy)
   if (!meta) throw new DbObjectNotFoundError('데이터베이스를 찾을 수 없습니다')
   if (meta.db.kind !== 'managed') throw new DbReadOnlyError('참조(external) 데이터베이스는 편집할 수 없습니다')
@@ -914,7 +915,7 @@ export async function deleteColumn(project: string, id: string, columnId: string
 }
 
 export async function renameDatabase(project: string, id: string, title: string, options: DatabaseAccessOptions = {}): Promise<DatabaseSummary> {
-  await ensureCatalog()
+  await ensureCatalog(id, true)
   const allowUnboundLegacy = options.allowUnboundLegacy ?? true
   const db = await getDatabaseOrThrow(exec, project, id, allowUnboundLegacy)
   const clean = cleanTitle(title)
@@ -925,7 +926,7 @@ export async function renameDatabase(project: string, id: string, title: string,
 }
 
 export async function deleteDatabase(project: string, id: string, options: DatabaseAccessOptions = {}): Promise<void> {
-  await ensureCatalog()
+  await ensureCatalog(id, true)
   const allowUnboundLegacy = options.allowUnboundLegacy ?? true
   await getDatabaseOrThrow(exec, project, id, allowUnboundLegacy)
   await withTransaction((tx) => catalog.deleteDatabaseRow(tx, project, id, allowUnboundLegacy))
@@ -955,7 +956,7 @@ async function withManagedChange<T>(
   restoredBodies?: ReadonlyMap<string, string>,
   verifyDocument?: () => Promise<ScopedDatabaseDocument>,
 ): Promise<{ value: T; view: DatabaseView; deletedPageBody?: string }> {
-  await ensureCatalog()
+  await ensureCatalog(id, true)
   const events: DbEvent[] = []
   let value!: T
   let synced!: DatabaseView
