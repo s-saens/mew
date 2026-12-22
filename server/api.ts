@@ -70,7 +70,7 @@ import { noteAppWrite } from './appWrites.ts'
 import { updateLinkLabelsFor } from './links.ts'
 import { ASSET_DIR, DOCUMENT_ASSET_DIR, documentAssetProject, isLocalAssetPath, isTemporaryAssetPath, moveAssetIntoProject, moveDocumentAsset, replaceImageAsset } from './localAssets.ts'
 import { DATA_DIR } from './dataDir.ts'
-import { createTerminalManager, createTmuxRouter } from '@mew/tmux-term/server'
+import { createTerminalManager, createTmuxRouter, TmuxError } from '@mew/tmux-term/server'
 import { CmdButtonError, commandSessionName, normalizeCmdButtons, readCmdButtons, writeCmdButtons } from './cmdButtons.ts'
 import { CommandButtonResultStore, CommandButtonRunningError } from './command-button-results.ts'
 import { addCommandPreviewUrls } from './command-preview-urls.ts'
@@ -2752,6 +2752,11 @@ export function createApiApp() {
       res.json({ ok: true, session })
     } catch (err) {
       if (err instanceof CommandButtonRunningError) { res.status(409).json({ error: err.message }); return }
+      if (err instanceof TmuxError) {
+        const conflict = /already exists/i.test(err.message)
+        res.status(conflict ? 409 : 400).json({ error: conflict ? '명령이 이미 실행 중입니다' : err.message })
+        return
+      }
       handleError(res, err)
     }
   })

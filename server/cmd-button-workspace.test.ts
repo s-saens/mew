@@ -7,6 +7,7 @@ import path from 'node:path'
 import http from 'node:http'
 import { gzipSync } from 'node:zlib'
 import express from 'express'
+import { TmuxError } from '@mew/tmux-term/server'
 import { createApiApp, tmuxManager } from './api.ts'
 import { DATA_DIR } from './dataDir.ts'
 import { setFeature } from './access-policy.ts'
@@ -54,7 +55,7 @@ test('project command scopes read, save and run their own root without changing 
   const list = t.mock.method(tmuxManager, 'list', async () => [] as Array<{ name: string; windows: number; attached: boolean; createdAt: number }>)
   const capture = t.mock.method(tmuxManager, 'capture', async (session: string) => session.endsWith('unknown') ? '' : 'Local: http://localhost:5173/')
   const runs: Array<{ session: string; command: string; cwd: string | undefined }> = []
-  t.mock.method(tmuxManager, 'startCommand', async (session: string, command: string, cwd?: string) => { runs.push({ session, command, cwd }) })
+  const startMock = t.mock.method(tmuxManager, 'startCommand', async (session: string, command: string, cwd?: string) => { runs.push({ session, command, cwd }) })
   const [active, other] = await Promise.all([read(), read(roots[1])])
   assert.equal(active[0].command, commands[0][0].command)
   assert.equal(other[0].command, commands[1][0].command)
@@ -108,6 +109,15 @@ test('project command scopes read, save and run their own root without changing 
   fs.writeFileSync(path.join(resultDir, 'record.json'), JSON.stringify(stored))
   fs.writeFileSync(path.join(resultDir, 'preview.txt'), 'failure in project b')
   fs.writeFileSync(path.join(resultDir, 'output.gz'), gzipSync('full output in project b'))
+  startMock.mock.mockImplementation(async () => { throw new TmuxError('Terminal session already exists') })
+  const conflict = await request(roots[1], 'POST', { name: 'Run' })
+  assert.equal(conflict.status, 409)
+  assert.deepEqual(await conflict.json(), { error: '명령이 이미 실행 중입니다' })
+  startMock.mock.mockImplementation(async () => { throw new TmuxError('herdr-core (hc) is required') })
+  const unavailable = await request(roots[1], 'POST', { name: 'Run' })
+  assert.equal(unavailable.status, 400)
+  assert.deepEqual(await unavailable.json(), { error: 'herdr-core (hc) is required' })
+  startMock.mock.mockImplementation(async (session: string, command: string, cwd?: string) => { runs.push({ session, command, cwd }) })
   const resultUrl = (root: string, suffix = 'result', name = 'Run') => `${base}/${suffix}?project=${WORKSPACE_PROJECT}&workspacePath=${encodeURIComponent(root)}&name=${encodeURIComponent(name)}`
   assert.equal((await (await fetch(resultUrl(roots[1]))).json() as { result: { text: string } }).result.text, 'failure in project b')
   assert.equal((await (await fetch(resultUrl(roots[0]))).json() as { result: null }).result, null)

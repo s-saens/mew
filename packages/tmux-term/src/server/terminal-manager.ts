@@ -27,16 +27,41 @@ function managedName(session: string): string {
   return `mew-${createHash('sha256').update(session).digest('hex').slice(0, 28)}`
 }
 
+export function pickHerdrTerminalName(
+  session: string,
+  liveNames: Iterable<string>,
+  randomName: () => string = () => `mew-${randomBytes(14).toString('hex')}`,
+): string {
+  const used = new Set(liveNames)
+  const requested = managedName(session)
+  return used.has(requested) ? randomName() : requested
+}
+
+export function isHerdrNameConflict(error: unknown): boolean {
+  return error instanceof Error && /a live terminal is already named\b/i.test(error.message)
+}
+
 function commandArgs(command?: string): string[] {
   return command === undefined ? [] : process.platform === 'win32'
     ? [windowsShell(), ...encodedCommand(command)]
     : ['/bin/sh', '-c', command]
 }
 
+async function listHerdrTerminals(executable: string, labels?: Record<string, string>): Promise<HerdrRecord[]> {
+  const { terminals } = await herdrRequest<{ terminals: HerdrRecord[] }>(
+    executable, 'terminal.list', labels ? { labels } : {}, managedHerdrEnv(),
+  )
+  return terminals.filter(row => row.state === 'live')
+}
+
 async function listHerdr(executable: string, session?: string): Promise<HerdrRecord[]> {
   const labels = { [OWNER_LABEL]: '1', ...(session ? { [SESSION_LABEL]: session } : {}) }
-  const { terminals } = await herdrRequest<{ terminals: HerdrRecord[] }>(executable, 'terminal.list', { labels }, managedHerdrEnv())
-  return terminals.filter(row => row.state === 'live' && HERDR_ADDRESS.test(row.address) && isValidSessionName(row.labels?.[SESSION_LABEL] ?? ''))
+  const terminals = await listHerdrTerminals(executable, labels)
+  return terminals.filter(row => HERDR_ADDRESS.test(row.address) && isValidSessionName(row.labels?.[SESSION_LABEL] ?? ''))
+}
+
+function hasManagedSession(rows: HerdrRecord[], session: string): boolean {
+  return rows.some(row => row.labels?.[OWNER_LABEL] === '1' && row.labels?.[SESSION_LABEL] === session)
 }
 
 async function herdrTarget(session: string) {
@@ -76,11 +101,19 @@ export function createTerminalManager({ cwd }: { cwd: string }): TmuxManager {
     if (!executable) throw new TmuxError('herdr-core (hc) is required. Install it from the Terminal picker.')
     starting.add(session)
     try {
-      const live = await listHerdr(executable)
-      if (live.some(row => row.labels[SESSION_LABEL] === session)) throw new TmuxError('Terminal session already exists')
-      const requested = managedName(session)
-      const name = live.some(row => row.name === requested) ? `mew-${randomBytes(14).toString('hex')}` : requested
-      await launchHerdrTerminal(executable, name, directory, commandArgs(command), managedHerdrEnv(), { [OWNER_LABEL]: '1', [SESSION_LABEL]: session })
+      const allLive = await listHerdrTerminals(executable)
+      if (hasManagedSession(allLive, session)) throw new TmuxError('Terminal session already exists')
+      const name = pickHerdrTerminalName(session, allLive.flatMap(row => row.name ? [row.name] : []))
+      const env = managedHerdrEnv()
+      const labels = { [OWNER_LABEL]: '1', [SESSION_LABEL]: session }
+      try {
+        await launchHerdrTerminal(executable, name, directory, commandArgs(command), env, labels)
+      } catch (error) {
+        if (!isHerdrNameConflict(error)) throw error
+        const latest = await listHerdrTerminals(executable)
+        if (hasManagedSession(latest, session)) throw new TmuxError('Terminal session already exists')
+        await launchHerdrTerminal(executable, `mew-${randomBytes(14).toString('hex')}`, directory, commandArgs(command), env, labels)
+      }
     } finally {
       starting.delete(session)
     }
