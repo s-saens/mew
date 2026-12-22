@@ -13,28 +13,23 @@ export function NetworkUsagePanel() {
   const titleId = useId()
   const received = usage.other.received, sent = usage.other.sent
   const rate = { received: usage.rate.other.received, sent: usage.rate.other.sent }
-  const sections = [
-    { name: uiText('누적 사용량'), values: { total: { received, sent } }, speed: false },
-    { name: uiText('네트워크 속도'), values: { ...usage.rate, total: rate }, speed: true },
+  const rows = [
+    { name: uiText('네트워크 속도'), values: rate, unit: '/s' },
+    { name: uiText('누적 사용량'), values: { received, sent }, unit: '' },
   ]
   return <section aria-labelledby={titleId} className="mt-4 border-t border-edge pt-3">
-    <h3 id={titleId} className="mb-2 text-sm font-medium text-ink">{uiText('네트워크 사용량')}</h3>
-    {sections.map(section => {
-      const format = (bytes: number) => `${formatBytes(bytes)}${section.speed ? '/s' : ''}`
-      return <table key={section.name} className="mb-2 w-full text-xs tabular-nums">
-        <caption className="py-1 text-left font-medium text-ink">{section.name}</caption>
-        <thead><tr className="border-b border-edge text-ink-secondary">
-          <th scope="col" className="py-2 text-left font-normal">{uiText('구분')}</th>
-          <th scope="col" className="py-2 pl-2 text-right font-normal"><span className="inline-flex items-center gap-1"><ArrowUp width={12} height={12} aria-hidden="true" />{uiText('업로드')}</span></th>
-          <th scope="col" className="py-2 pl-2 text-right font-normal"><span className="inline-flex items-center gap-1"><ArrowDown width={12} height={12} aria-hidden="true" />{uiText('다운로드')}</span></th>
-        </tr></thead>
-        <tbody>{([['total', uiText('전체')]] as const).map(([key, name]) => <tr key={key} className={key === 'total' ? 'border-t border-edge font-medium text-ink' : 'text-ink-secondary'}>
-          <th scope="row" className="py-2 text-left font-normal">{name}</th>
-          <td className="whitespace-nowrap py-2 pl-2 text-right">{format(section.values[key].sent)}</td>
-          <td className="whitespace-nowrap py-2 pl-2 text-right">{format(section.values[key].received)}</td>
-        </tr>)}</tbody>
-      </table>
-    })}
-    <p className="mt-2 text-[11px] leading-5 text-ink-secondary">{uiText('현재 탭을 연 이후의 추정치입니다. 새로고침하면 초기화됩니다.')}</p>
+    <table aria-labelledby={titleId} className="w-full text-xs tabular-nums">
+      <thead><tr className="text-ink-secondary">
+        <th scope="col" className="pb-1.5 text-left"><h3 id={titleId} className="text-sm font-semibold text-ink">{uiText('네트워크 사용량')}</h3></th>
+        <th scope="col" className="pb-1.5 pl-2 text-right font-normal"><span className="inline-flex items-center gap-1"><ArrowUp width={12} height={12} aria-hidden="true" />{uiText('업로드')}</span></th>
+        <th scope="col" className="pb-1.5 pl-2 text-right font-normal"><span className="inline-flex items-center gap-1"><ArrowDown width={12} height={12} aria-hidden="true" />{uiText('다운로드')}</span></th>
+      </tr></thead>
+      <tbody>{rows.map(row => <tr key={row.name} className="border-t border-edge">
+        <th scope="row" className="py-1.5 text-left font-normal text-ink-secondary">{row.name}</th>
+        <td className="whitespace-nowrap py-1.5 pl-2 text-right text-ink">{formatBytes(row.values.sent)}{row.unit}</td>
+        <td className="whitespace-nowrap py-1.5 pl-2 text-right text-ink">{formatBytes(row.values.received)}{row.unit}</td>
+      </tr>)}</tbody>
+    </table>
+    <p className="mt-1 text-[11px] leading-5 text-ink-secondary">{uiText('현재 탭을 연 이후의 추정치입니다. 새로고침하면 초기화됩니다.')}</p>
   </section>
 }

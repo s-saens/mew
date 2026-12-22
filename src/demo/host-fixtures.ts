@@ -9,8 +9,8 @@ export function demoSystemStats(now = Date.now()): SystemStats {
     memory: { total, used, available: total - used },
     gpus: [{ name: 'Demo GPU', utilization: 18 + wave * 4, memoryUsedMb: 1280, memoryTotalMb: 8192, temperature: 44 }],
     processes: [
-      { pid: 1200, name: 'mew', cmd: 'node server/index.ts (demo)', cpu: 12 + wave, memMb: 384, gpuMemMb: 0 },
-      { pid: 1201, name: 'agent', cmd: 'demo-agent · simulated', cpu: 8, memMb: 256, gpuMemMb: 0 },
+      { pid: 1200, name: 'mew', cmd: 'node server/index.ts (demo)', cpu: 12 + wave, memMb: 384, gpuMemMb: 0, mew: { id: 'server', kind: 'server' } },
+      { pid: 1201, name: 'agent', cmd: 'demo-agent · simulated', cpu: 8, memMb: 256, gpuMemMb: 0, mew: { id: 'agent:codex:demo', kind: 'agent', runtime: 'codex', workspace: '/demo' } },
     ],
   }
 }

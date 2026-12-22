@@ -2,7 +2,7 @@
 title: "Browser Network Usage Aggregation"
 description: "Defines the aggregation lifetime, deduplication, estimation scope, and verification contract for displaying the current Mew tab's cumulative HTTP, WebSocket, usage and per-second rates in the system resources popup, separated into upload/download."
 created: "2026-10-07"
-updated: "2026-10-14"
+updated: "2026-12-22"
 ---
 
 [Feature contract](../features/appearance-accounts-operations/network-usage.md)
@@ -20,7 +20,7 @@ Excludes HTTP, WebSocket/TLS/IP headers, ICE connectivity checks, traffic perfor
 
 ## Display and Updates
 
-`NetworkUsagePanel` displays cumulative usage and network speed tables below CPU, memory, and GPU and above the process list in the system resources popup. The top bar's network button and separate network popup have been removed. Each table provides a Total row and Upload and Download columns, using Iconoir arrow icons and B, KB, MB, GB, and TB values with one decimal place. Speeds use the same format with `/s` appended. Network figures estimate the current tab's usage rather than server resources, with an explanation below the tables. Network tables remain available while server resources are loading or fail to load. Close, outside click, Esc, and Back follow the system resources popup's behavior, and closing restores focus to the button that opened it. Cumulative usage tracking continues when the popup is closed.
+`NetworkUsagePanel` displays one network usage table below the process list and above active sessions in the system resources popup. The top bar's network button and separate network popup have been removed. It has Network speed and Cumulative usage rows and Upload and Download columns, using Iconoir arrow icons and B, KB, MB, GB, and TB values with one decimal place. Speeds use the same format with `/s` appended. Network figures estimate the current tab's usage rather than server resources, with an explanation below the table. The table remains available while server resources are loading or fail to load. Close, outside click, Esc, and Back follow the system resources popup's behavior, and closing restores focus to the button that opened it. Cumulative usage tracking continues when the popup is closed.
 
 The store updates cumulative counters for each message and samples rates by direction approximately every 1 second while the system resources popup is open and has subscribers. Rates are B/s, calculated by dividing the byte increase since the previous sample by actual elapsed seconds from `performance.now()`; delayed timers do not assume 1 second has elapsed. When traffic stops, only the rate returns to 0 at the next sample, while totals remain. Unsubscribing the last subscriber cleans up the timer; resubscribing excludes prior traffic from rates and displays current rates starting with the first new sample. Subscribers are notified only of changed totals or rates, with notifications batched to once per second. React does not rerender for every high-frequency terminal, collaboration, or browser message. Korean, English, Simplified Chinese, and Japanese share PC and mobile layouts.
 

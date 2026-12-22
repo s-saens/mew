@@ -1,5 +1,6 @@
 import type { AgentRuntimeStatus, RuntimeRemovalPreview } from '../../shared/agent-runtime-status'
 export type { AgentRuntimeStatus } from '../../shared/agent-runtime-status'
+import type { MewProcess } from '../../shared/mew-process'
 import { pageParentCandidates, type DocumentPageMutation } from '../../shared/document-pages'
 import { orderRows } from '../../shared/database-row-order.ts'
 import type { AgentReplyReference } from '../../shared/agent-reply'
@@ -442,6 +443,8 @@ export interface ProcStat {
   cpu: number
   memMb: number
   gpuMemMb: number
+  /** mew에 속한 프로세스의 묶음 — 이전 버전 서버는 보내지 않는다 */
+  mew?: MewProcess
 }
 
 export interface SystemStats {

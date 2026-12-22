@@ -27,7 +27,7 @@ export function ActiveSessionsPanel({ presence }: { presence: ActiveMewSessions 
   const count = presence?.sessions.length
   return <section data-active-sessions aria-labelledby={titleId} className="space-y-1.5">
     <div className="flex items-center justify-between gap-2">
-      <h3 id={titleId} className="text-xs text-ink-secondary">{t('sessions.title')}{count !== undefined && <span data-active-sessions-count className="ml-1.5 tabular-nums text-ink-faint">{count}</span>}</h3>
+      <h3 id={titleId} className="text-sm font-semibold text-ink">{t('sessions.title')}{count !== undefined && <span data-active-sessions-count className="ml-1.5 font-normal tabular-nums text-ink-secondary">{count}</span>}</h3>
       <button type="button" onClick={() => setHistoryOpen(true)} aria-haspopup="dialog"
         className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">{t('sessions.history.history')}</button>
     </div>

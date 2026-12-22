@@ -154,12 +154,14 @@ Mew 会自动从受支持的项目脚本、Flutter Android 项目和 Android 配
 
 通过顶部菜单 → **系统资源** 打开。弹窗每隔 2 秒刷新一次服务器主机的 CPU、内存、GPU 使用率与温度，以及**按进程统计的资源占用**。即使终端处于打开状态也可正常查看。
 
+**Mew 合计**显示 Mew 占用了主机多少 CPU 和内存，并与其他占用和空闲容量一并对照。下方列表将这一合计拆分为 Mew 服务器、各个智能体对话和终端。展开分组可查看其中的进程，选择进程可查看其趋势。与 Mew 无关的进程折叠在**其他进程**下。
+
 点击标题栏右上角的 **X** 按钮可关闭弹窗。加载中或出错后均可关闭，也支持按 Esc、返回或点击弹窗外部关闭。
 
 - 服务端：`server/sysStats.ts` + `GET /api/system-stats`（owner/manager，与 shell 处于同一安全边界）。客户端：`src/components/SystemStatsModal.tsx`。
 - CPU 使用率根据 `os.cpus()` 累计时间**自上次调用以来的增量**计算。由于单一模块保存采样值，打开多个窗口只会缩短各窗口的采样间隔，数值依然有效。
 - 内存反映的是服务器主机而非 Mew 进程本身。Linux 优先使用 `MemAvailable`；macOS 根据 `vm_stat` 估算用量并排除可回收文件缓存，该估算值可能与「活动监视器」不同，也不代表内存压力。如果平台专属读取失败，回退方案可能会将缓存计为已用。详见[采集约定](../../../.mew/docs/features/appearance-accounts-operations/system-resources-and-processes.md#collection-and-api)。
 - GPU 数据来自单次 `nvidia-smi --query-gpu=...` 调用。若不可用，返回空数组并在弹窗中显示「无 GPU 信息」。
-- CPU 温度读取自 `/sys/class/thermal/thermal_zone*/temp`。**在 WSL 或容器中不会暴露该路径，因此值为 `null`**，此时弹窗会用一行文字说明原因（GPU 温度另行通过 `nvidia-smi` 获取，因此在 WSL 中也能显示）。
-- `processes[]` 直接读取 `/proc/<pid>/stat`——`ps %cpu` 反映的是**进程整个生命周期的平均值**，无法体现「当前谁在占用资源」。CPU 使用率按距上次采样的 `utime+stime` 时钟滴答增量、以单核为基准计算，因此可能超过 100%。RSS、CPU 和 GPU 均为 0 的条目（内核线程）会从响应中省略。按进程统计的 GPU 数据**仅包含显存（MB）**，来源于 `nvidia-smi --query-compute-apps`——该查询不包含单进程 GPU 利用率。在没有 `/proc` 的环境（非 Linux）中返回空数组。
+- CPU 温度读取自 `/sys/class/thermal/thermal_zone*/temp`。**在 WSL 或容器中不会暴露该路径，因此值为 `null`**，此时弹窗不显示该项（GPU 温度另行通过 `nvidia-smi` 获取，因此在 WSL 中也能显示）。
+- `processes[]` 直接读取 `/proc/<pid>/stat`——`ps %cpu` 反映的是**进程整个生命周期的平均值**，无法体现「当前谁在占用资源」。CPU 使用率按距上次采样的 `utime+stime` 时钟滴答增量、以单核为基准计算，因此可能超过 100%；弹窗会将该值除以核心数，显示为占整机的比例。RSS、CPU 和 GPU 均为 0 的条目（内核线程）会从响应中省略。按进程统计的 GPU 数据**仅包含显存（MB）**，来源于 `nvidia-smi --query-compute-apps`——该查询不包含单进程 GPU 利用率。在没有 `/proc` 的环境（非 Linux）中返回空数组。
 - **趋势图数据由客户端自行收集**，服务端不维护环形缓冲区。弹窗打开期间最多保留最近 60 个采样点（2 分钟），关闭后即丢弃；单个进程的趋势图也按 pid 从该历史记录中提取。

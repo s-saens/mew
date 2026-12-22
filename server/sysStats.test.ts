@@ -67,8 +67,8 @@ test('slow process scans stay shared while lightweight requests can finish indep
 test('parsePsProcesses: macOS ps 출력을 프로세스 목록으로 바꾼다', () => {
   const stats = parsePsProcesses(
     [
-      '  101   0.0   512 /sbin/launchd /sbin/launchd',
-      '  202 123.4 20480 /Applications/Foo.app/Contents/MacOS/Foo /Applications/Foo.app/Contents/MacOS/Foo --flag',
+      '  101     1   0.0   512 /sbin/launchd /sbin/launchd',
+      '  202   101 123.4 20480 /Applications/Foo.app/Contents/MacOS/Foo /Applications/Foo.app/Contents/MacOS/Foo --flag',
       '',
     ].join('\n'),
     new Map([[202, 64]]),
@@ -76,12 +76,14 @@ test('parsePsProcesses: macOS ps 출력을 프로세스 목록으로 바꾼다',
   )
 
   assert.equal(stats.length, 2)
-  assert.equal(stats[0].pid, 202)
-  assert.equal(stats[0].name, 'Foo')
-  assert.equal(stats[0].cpu, 123.4)
-  assert.equal(stats[0].memMb, 20)
-  assert.equal(stats[0].gpuMemMb, 64)
-  assert.ok(!stats[0].cmd.includes('\0'))
+  const foo = stats[1]
+  assert.equal(foo.pid, 202)
+  assert.equal(foo.ppid, 101)
+  assert.equal(foo.name, 'Foo')
+  assert.equal(foo.cpu, 123.4)
+  assert.equal(foo.memMb, 20)
+  assert.equal(foo.gpuMemMb, 64)
+  assert.ok(!foo.cmd.includes('\0'))
 })
 
 test('collectSystemStats: 범위가 성립한다', async () => {
@@ -107,6 +109,7 @@ test('collectSystemStats: 범위가 성립한다', async () => {
     const self = s.processes.find((p) => p.pid === process.pid)
     assert.ok(self, '자기 프로세스가 목록에 없다')
     assert.ok(self.memMb > 0, `memMb=${self.memMb}`)
+    assert.equal(self.mew?.kind, 'server')
     // sort(cpu 내림차순)와 필드 범위
     for (let i = 1; i < s.processes.length; i++) {
       assert.ok(s.processes[i - 1].cpu >= s.processes[i].cpu, '정렬이 깨졌다')

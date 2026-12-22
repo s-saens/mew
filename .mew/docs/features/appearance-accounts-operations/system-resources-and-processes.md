@@ -4,11 +4,11 @@ parent: "mew-settings"
 title: "System resources and process view"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-10"
+updated: "2026-12-22"
 status_hash: "20544b07271a698d27b55dfdbbdbc97abb3472a36115cbbbcdffed7759ae2d9f"
-files: ["src/App.tsx", "src/components/header-resources.tsx", "src/components/SystemStatsModal.tsx", "server/sysStats.ts", "server/gpu-stats.ts", "server/resource-sample-cache.ts", "src/components/network-usage-panel.tsx", "src/components/active-sessions-panel.tsx"]
+files: ["src/App.tsx", "src/components/header-resources.tsx", "src/components/SystemStatsModal.tsx", "src/components/system-processes.tsx", "src/utils/process-groups.ts", "server/sysStats.ts", "server/mew-processes.ts", "shared/mew-process.ts", "server/gpu-stats.ts", "server/resource-sample-cache.ts", "src/components/network-usage-panel.tsx", "src/components/active-sessions-panel.tsx"]
 commits: []
-description: "Defines server resource snapshots, platform memory estimates, shared collection intervals, and asynchronous cached Windows-only NVIDIA discovery under WSL. Covers header gauges, the resource popup, overload notifications, unsupported measurements, the current tab's network totals and speeds, and the embedded active session section."
+description: "Defines server resource snapshots, platform memory estimates, shared collection intervals, and asynchronous cached Windows-only NVIDIA discovery under WSL. Covers header gauges, the resource popup, Mew's total allocation and process groups, overload notifications, unsupported measurements, the current tab's network totals and speeds, and the embedded active session section."
 상위파일:
   - "MOC.md"
   - "_appearance-accounts-operations.md"
@@ -17,6 +17,7 @@ description: "Defines server resource snapshots, platform memory estimates, shar
 ## Requirements
 
 - View the server's current resource usage and processes.
+- See how much of the machine Mew uses as a whole, and how much each agent conversation, the terminals, and the server use.
 
 ### Scope
 
@@ -39,9 +40,34 @@ description: "Defines server resource snapshots, platform memory estimates, shar
 <!-- mew:implementation:start -->
 ## Implementation details
 
-- Display CPU, memory, GPU, temperatures, processes, and recent trends while the popup is open.
-- Integrate the totals and speed tables from [Network usage](network-usage.md) below CPU, memory, and GPU, followed by the [active sessions](../collaboration-comments-chat/participants-and-active-sessions.md) section for logged-in users, then the process list. Display network totals for the current tab even while server resources are loading or their retrieval has failed.
+- Show one tile each for CPU, memory, and every GPU with its current usage, recent trend, and temperature when available. Usage at 90% or above uses the danger color.
+- Below the tiles, show [Mew's allocation and the process groups](#mew-allocation-and-process-groups), then the [network usage](network-usage.md) table, then the [active sessions](../collaboration-comments-chat/participants-and-active-sessions.md) section for logged-in users. Display network usage even while server resources are loading or their retrieval has failed.
+- When a refresh fails after data has loaded, show the error and keep the last measurements.
 - Close the popup with the X button on the right side of the title row. Display it even in loading and error states, and provide a translated accessible name and a keyboard focus indicator.
+
+### Mew allocation and process groups
+
+The allocation card shows Mew's total CPU and memory. Each bar divides the machine's capacity into Mew, other usage, and free. Other usage is the machine total minus Mew, so it includes the kernel.
+
+Below the card, Mew's processes form one row per group. Each row shows its CPU, memory, and share of Mew's total for the selected sort column. Expanding a row lists its processes; selecting a process opens its trend. Unrelated processes stay in one folded section. Search covers both parts and opens the matching sections. Memory is the default sort because CPU changes would reorder rows at every sample. The GPU column appears only when a process reports GPU memory.
+
+`server/mew-processes.ts` assigns each process to the outermost Mew root above it:
+
+| Group | Root |
+| --- | --- |
+| Agent conversation | A supervisor started as `agentHost --host <runtime> <tab> <folder>`, including one that outlived its server or runs from an older release folder |
+| Terminals | The herdr-core holder of this installation's terminal session, its daemon on Linux, and attach clients below the server |
+| Mew server | The server process and its remaining descendants |
+
+The walk up the process tree stops at the server, so the shell that launched Mew is never counted. Another herdr-core session belongs to the user. Each process carries its group in the optional `mew` field of `GET /api/system-stats`. If a server sends no groups, the popup shows the plain process list, already open.
+
+Limits:
+
+- A process that detaches and is adopted by the init process leaves its group.
+- Terminals in a shared tmux server cannot be told apart from the user's own and stay with the other processes.
+- Windows can reuse a dead parent's PID, which can misplace a process.
+
+Process CPU is a share of the whole machine in the popup, so rows add up to the totals. The API still reports the share of one core. On Linux, Mew's processes report proportional memory (PSS) because Node and provider CLI processes share pages: on 2026-12-22, 29 processes summed to 2,382 MB of RSS but 1,660 MB of PSS. Other processes, other platforms, and unreadable processes use resident memory, which can overstate a sum.
 
 ### Header identity
 
@@ -81,6 +107,7 @@ Skip the compute-process GPU query under WSL. Windows compute PIDs belong to a d
 - The following items are user verification criteria, not a record of completed checks:
   - Verify measurements and unsupported indicators for each supported environment, and that trends reset after the popup is closed.
   - Verify that the upper-right X button is visible on desktop and mobile and can close the popup by click, touch, and keyboard.
+- `server/mew-processes.test.ts` checks grouping, surviving supervisors, unrelated terminals, nested commands, and parent cycles. `src/utils/process-groups.test.ts` checks totals, order, and process names. `server/system-resources-ui.test.ts` checks the popup's totals, groups, sorting, folding, search, process detail, older servers, 320/390/1100px in both themes, and four languages.
 - Regression checks must cover WSL detection, executable discovery with custom mounts and spaces, absence of synchronous executable probes, event-loop progress during held discovery, successful path reuse and rediscovery after failure, absence of Linux fallback, PID namespace separation, summary requests skipping process work, concurrent collection sharing, cache expiry, and failure retry delays.
 - Header reconciliation regression checks must cover distinct sibling keys, repeated account changes, layout visibility changes, resource permission removal, and cleanup without orphan resource buttons.
 - Local measurements, completed checks, and runtime application status belong to the [WSL GPU monitoring work record](../../work/wsl-gpu-monitoring.md).

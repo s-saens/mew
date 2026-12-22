@@ -25,9 +25,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
 window.socketRoundTrip=url=>new Promise((resolve,reject)=>{const socket=new WebSocket(url);socket.binaryType='arraybuffer';socket.onopen=()=>socket.send('한글');socket.onmessage=()=>{socket.close();resolve()};socket.onerror=reject});
 window.streamRoundTrip=async()=>{const abort=new AbortController();const response=await fetch('/api/stream',{signal:abort.signal});window.streamURL=response.url;const reader=response.body.getReader();await reader.read();await reader.read();abort.abort();try{await reader.read()}catch(error){window.aborted=error.name==='AbortError'}};
 window.cloneRoundTrip=async()=>{const response=await fetch('/api/stream-finite');const clone=response.clone();window.cloneURL=clone.url;return Promise.all([response.text(),clone.text()])};`
-  const bundle = await build({ input: 'virtual:network.tsx', write: false, platform: 'browser', output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{ name: 'fixture', resolveId(id) { if (id === 'virtual:network.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' }, load(id) { if (id === 'virtual:network.tsx') return source; if (id === 'virtual:style') return '' } }] })
+  const bundle = await build({ input: 'virtual:network.tsx', write: false, platform: 'browser', output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{ name: 'fixture', async resolveId(id, importer) { if (id === 'virtual:network.tsx') return id; if (id.endsWith('.css')) return 'virtual:style'; if (id.endsWith('?raw')) { const resolved = await this.resolve(id.slice(0, -4), importer, { skipSelf: true }); if (resolved) return `${resolved.id}?raw` } }, async load(id) { if (id === 'virtual:network.tsx') return source; if (id === 'virtual:style') return ''; if (id.endsWith('?raw')) return `export default ${JSON.stringify(await fs.readFile(id.slice(0, -4), 'utf8'))}` } }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
-  const content = (await Promise.all(['src/components/network-usage-panel.tsx', 'src/components/header-resources.tsx', 'src/components/SystemStatsModal.tsx', 'src/components/active-sessions-panel.tsx', 'packages/ui/src/dialog-frame.tsx', 'packages/ui/src/HoverTipLayer.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
+  const content = (await Promise.all(['src/components/network-usage-panel.tsx', 'src/components/header-resources.tsx', 'src/components/SystemStatsModal.tsx', 'src/components/system-processes.tsx', 'src/components/active-sessions-panel.tsx', 'packages/ui/src/dialog-frame.tsx', 'packages/ui/src/HoverTipLayer.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@:/.[\]()%,-]+/g))])
   const server = http.createServer((request, response) => {
@@ -76,13 +76,12 @@ window.cloneRoundTrip=async()=>{const response=await fetch('/api/stream-finite')
     await usageButton.click()
     const dialog = page.getByRole('dialog', { name: '시스템 자원', exact: true })
     await dialog.waitFor()
-    const row = dialog.getByRole('table', { name: '누적 사용량', exact: true }).getByRole('row', { name: /전체/ })
-    assert.equal(await row.getByRole('cell').count(), 2)
+    const table = dialog.getByRole('table', { name: '네트워크 사용량', exact: true })
+    for (const name of [/^누적 사용량/, /^네트워크 속도/]) assert.equal(await table.getByRole('row', { name }).getByRole('cell').count(), 2)
     assert.equal(await dialog.getByRole('rowheader', { name: '원격 데스크톱', exact: true }).count(), 0)
     assert.equal(await page.locator('header').getByRole('button', { name: /^네트워크/ }).count(), 0)
-    assert.equal(await dialog.getByRole('columnheader', { name: '업로드', exact: true }).count(), 2)
-    assert.equal(await dialog.getByRole('columnheader', { name: '다운로드', exact: true }).count(), 2)
-    await dialog.getByRole('table', { name: '네트워크 속도', exact: true }).waitFor()
+    assert.equal(await dialog.getByRole('columnheader', { name: '업로드', exact: true }).count(), 1)
+    assert.equal(await dialog.getByRole('columnheader', { name: '다운로드', exact: true }).count(), 1)
 
     await dialog.getByRole('button', { name: '닫기' }).focus()
     await page.keyboard.press('Escape')
@@ -98,10 +97,10 @@ window.cloneRoundTrip=async()=>{const response=await fetch('/api/stream-finite')
       await page.keyboard.press('Escape')
     }
     await usageButton.click()
-    for (const [locale, title, category] of [['en', 'System resources', 'All'], ['zh-CN', '系统资源', '全部'], ['ja', 'システムリソース', '全体']] as const) {
+    for (const [locale, title, category] of [['en', 'System resources', 'Network speed'], ['zh-CN', '系统资源', '网络速度'], ['ja', 'システムリソース', '通信速度']] as const) {
       await page.evaluate(`window.locale(${JSON.stringify(locale)})`)
       const localized = page.getByRole('dialog', { name: title, exact: true })
-      await localized.waitFor(); assert.equal(await localized.getByRole('rowheader', { name: category, exact: true }).count(), 2)
+      await localized.waitFor(); assert.equal(await localized.getByRole('rowheader', { name: category, exact: true }).count(), 1)
     }
     await page.keyboard.press('Escape')
     const stopped = await page.evaluate('window.stopTracking();window.usage().other.sent')

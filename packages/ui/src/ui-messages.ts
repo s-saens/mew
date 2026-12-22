@@ -770,7 +770,6 @@ export const uiMessages = {
   "네트워크 사용량": ["Network usage","网络用量","通信量"],
   "네트워크 사용량 {total}": ["Network usage {total}","网络用量 {total}","通信量 {total}"],
   "그 외": ["Other","其他","その他"],
-  "구분": ["Category","类别","区分"],
   "송신": ["Sent","发送","送信"],
   "합계": ["Total","合计","合計"],
   "현재 탭을 연 이후의 추정치입니다. 새로고침하면 초기화됩니다.": ["Estimated usage since this tab was opened. Reloading resets the total.","自打开此标签页以来的估算用量。刷新后将重置。","このタブを開いてからの推定通信量です。再読み込みするとリセットされます。"],

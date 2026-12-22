@@ -6,6 +6,9 @@ import { macProcesses } from './platform/macos/metrics.ts'
 import { createGpuCollector, type GpuStat } from './gpu-stats.ts'
 import { resourceSampleCache } from './resource-sample-cache.ts'
 import { readSystemMemory } from './system-memory.ts'
+import { mewProcesses } from './mew-processes.ts'
+import type { MewProcess } from '../shared/mew-process.ts'
+import { managedHerdrEnv } from '@mew/tmux-term/server'
 export { parsePsProcesses } from './platform/macos/metrics.ts'
 export type { GpuStat } from './gpu-stats.ts'
 
@@ -17,11 +20,16 @@ export interface ProcStat {
   cmd: string
   /** % — 코어 하나 기준(top과 같다). 멀티스레드 프로세스는 100을 넘는다 */
   cpu: number
-  /** MB — RSS */
+  /** MB — RSS. Linux의 mew 프로세스는 PSS(공유 페이지를 나눠 센 값)라 더해도 부풀지 않는다 */
   memMb: number
   /** MB — nvidia-smi가 보고하는 이 pid의 GPU 메모리. GPU를 안 쓰면 0 */
   gpuMemMb: number
+  /** mew에 속한 프로세스의 묶음. 무관한 프로세스에는 없다 */
+  mew?: MewProcess
 }
+
+/** 플랫폼 수집기의 원본 행 — cmd를 자르지 않고 부모 pid를 함께 준다 */
+export type ProcSample = Omit<ProcStat, 'mew'> & { ppid: number }
 
 export interface SystemStats {
   cpu: {
@@ -91,7 +99,7 @@ const PAGE_SIZE = 4096
 /** 프로세스별 CPU는 누적 tick의 차분이라 직전 표본이 필요하다 — 전역 표본 하나를 공유한다 */
 let prevProcTicks = new Map<number, { ticks: number; at: number }>()
 
-function linuxProcesses(gpuMem: Map<number, number>, cores: number): ProcStat[] {
+function linuxProcesses(gpuMem: Map<number, number>, cores: number): ProcSample[] {
   let entries: string[]
   try {
     entries = fs.readdirSync('/proc')
@@ -101,7 +109,7 @@ function linuxProcesses(gpuMem: Map<number, number>, cores: number): ProcStat[] 
 
   const now = Date.now()
   const next = new Map<number, { ticks: number; at: number }>()
-  const out: ProcStat[] = []
+  const out: ProcSample[] = []
 
   for (const entry of entries) {
     const pid = Number(entry)
@@ -115,7 +123,7 @@ function linuxProcesses(gpuMem: Map<number, number>, cores: number): ProcStat[] 
     }
 
     // comm은 괄호에 싸여 있고 공백·괄호를 품을 수 있다 — 마지막 ')' 뒤부터 필드를 센다.
-    // 그 뒤 배열의 index N은 stat(5)의 field N+3 이다: utime=14, stime=15, rss=24.
+    // 그 뒤 배열의 index N은 stat(5)의 field N+3 이다: ppid=4, utime=14, stime=15, rss=24.
     const open = stat.indexOf('(')
     const close = stat.lastIndexOf(')')
     if (open < 0 || close < open) continue
@@ -134,8 +142,6 @@ function linuxProcesses(gpuMem: Map<number, number>, cores: number): ProcStat[] 
 
     const memMb = (rssPages * PAGE_SIZE) / 1024 ** 2
     const gpuMemMb = gpuMem.get(pid) ?? 0
-    // RSS도 CPU도 GPU도 0이면 커널 스레드다 — 목록에서 뺀다
-    if (memMb === 0 && cpu === 0 && gpuMemMb === 0) continue
 
     let cmd = ''
     try {
@@ -144,13 +150,13 @@ function linuxProcesses(gpuMem: Map<number, number>, cores: number): ProcStat[] 
         .readFileSync(`/proc/${entry}/cmdline`, 'utf8')
         .replace(/[\p{Cc}\s]+/gu, ' ')
         .trim()
-        .slice(0, 200)
     } catch {
       // 종료됨 — 이름만으로 간다
     }
 
     out.push({
       pid,
+      ppid: Number(fields[1]),
       name: stat.slice(open + 1, close),
       cmd,
       cpu: Math.min(cores * 100, cpu),
@@ -160,14 +166,45 @@ function linuxProcesses(gpuMem: Map<number, number>, cores: number): ProcStat[] 
   }
 
   prevProcTicks = next
-  return out.sort((a, b) => b.cpu - a.cpu)
+  return out
 }
 
+/** `herdr-core serve`는 세션 이름을 인자로 받지 않는다 */
+function ownsTerminalSession(pid: number, session: string): boolean {
+  if (process.platform !== 'linux') return false
+  try {
+    return fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').includes(`HC_SESSION=${session}`)
+  } catch {
+    return false
+  }
+}
+
+/** RSS 합은 node·CLI가 공유하는 페이지를 여러 번 센다 — 커널이 나눠 준 몫(PSS)으로 바꾼다 */
+async function applyProportionalMemory(rows: ProcStat[]): Promise<void> {
+  await Promise.all(rows.map(async (row) => {
+    try {
+      const match = /^Pss:\s+(\d+) kB/m.exec(await fs.promises.readFile(`/proc/${row.pid}/smaps_rollup`, 'utf8'))
+      if (match) row.memMb = Number(match[1]) / 1024
+    } catch {
+      // 종료됐거나 권한 없음 — RSS를 그대로 쓴다
+    }
+  }))
+}
 
 async function processes(gpuMem: Map<number, number>, cores: number): Promise<ProcStat[]> {
-  if (process.platform === 'win32') return windowsProcesses(gpuMem)
-  if (process.platform === 'darwin') return macProcesses(gpuMem, cores)
-  return linuxProcesses(gpuMem, cores)
+  const samples = await (process.platform === 'win32' ? windowsProcesses(gpuMem)
+    : process.platform === 'darwin' ? macProcesses(gpuMem, cores)
+      : linuxProcesses(gpuMem, cores))
+  const terminalSession = managedHerdrEnv().HC_SESSION!
+  const mew = mewProcesses(samples, {
+    serverPid: process.pid, terminalSession, isTerminalDaemon: pid => ownsTerminalSession(pid, terminalSession),
+  })
+  const rows = samples
+    // RSS도 CPU도 GPU도 0이면 커널 스레드다. 스왑된 부모가 끊기지 않도록 소속을 정한 뒤에 뺀다
+    .filter(row => row.memMb > 0 || row.cpu > 0 || row.gpuMemMb > 0)
+    .map(({ ppid: _ppid, ...row }): ProcStat => ({ ...row, cmd: row.cmd.slice(0, 200), mew: mew.get(row.pid) }))
+  if (process.platform === 'linux') await applyProportionalMemory(rows.filter(row => row.mew))
+  return rows.sort((a, b) => b.cpu - a.cpu)
 }
 
 type ResourceSummary = Omit<SystemStats, 'gpus' | 'processes'>
