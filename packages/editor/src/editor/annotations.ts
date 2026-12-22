@@ -2,11 +2,10 @@ import { Extension, Mark, mergeAttributes, type Editor } from '@tiptap/core'
 import { Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import type MarkdownIt from 'markdown-it'
+import { setupAnnotations } from './markdownRules.ts'
 import { uiText } from '@mew/ui/i18n-core'
 
 export const ANNOTATIONS_HEADING = '$Annotations$'
-const configuredParsers = new WeakSet<MarkdownIt>()
 
 /** The same inline schema and Markdown syntax are used by the browser and headless editor. */
 export const AnnotationMarker = Mark.create({
@@ -78,22 +77,7 @@ export const AnnotationMarker = Mark.create({
               }
             }
           },
-          setup(markdown: MarkdownIt) {
-            if (configuredParsers.has(markdown)) return
-            configuredParsers.add(markdown)
-            // An inline rule leaves escaped markers, code spans, and fenced code untouched.
-            markdown.inline.ruler.before('emphasis', 'mew_annotation', (state, silent) => {
-              if (state.src.charCodeAt(state.pos) !== 94) return false
-              const match = /^\^\[([1-9]\d*)\]/.exec(state.src.slice(state.pos))
-              if (!match || !Number.isSafeInteger(Number(match[1]))) return false
-              if (!silent) {
-                const token = state.push('html_inline', '', 0)
-                token.content = `<sup data-annotation-number="${match[1]}">${match[1]}</sup>`
-              }
-              state.pos += match[0].length
-              return true
-            })
-          },
+          setup: setupAnnotations,
         },
       },
     }

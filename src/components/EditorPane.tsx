@@ -335,13 +335,17 @@ export function EditorPane({
   }, [revalidating, databaseId, databaseRowId, editorApi.db, file.path, project, fetchFile, api.scope?.workspacePath, workspace?.path, api])
   const unsupportedFile = !!activeTab && !canOpenEditorFile(activeTab.path)
   const editorRef = useRef<EditorHandle>(null)
-  useEffect(() => {
+  const attachEditor = useCallback((handle: EditorHandle | null) => {
+    editorRef.current = handle
     const heading = pendingHeading.current
-    if (heading === null) return
-    pendingHeading.current = null
-    const frame = requestAnimationFrame(() => editorRef.current?.scrollToHeading(heading))
-    return () => cancelAnimationFrame(frame)
-  }, [pages.index])
+    if (handle && heading !== null) {
+      requestAnimationFrame(() => {
+        if (editorRef.current !== handle || pendingHeading.current !== heading) return
+        pendingHeading.current = null
+        handle.scrollToHeading(heading)
+      })
+    }
+  }, [])
   const codePaneRef = useRef<CodePaneHandle>(null)
   const [databasePopup, setDatabasePopup] = useState<(DatabaseLink & { api: EditorDbApi; project: string; onOpenPage: EditorOpenLink }) | null>(null)
   useEffect(() => setDatabasePopup(null), [project, activePath])
@@ -1158,8 +1162,9 @@ export function EditorPane({
                     <DeferredHotviewEditor
                       onInlineAgent={openInlineAgent}
                       key={JSON.stringify([activeTab.documentId ?? pane.activePath, paged, pages.index])}
-                      ref={editorRef}
+                      ref={attachEditor}
                       paged={paged}
+                      nextPageSource={paged ? pages.nextPageSource : undefined}
                       onNextPage={pages.index + 1 < pages.count ? () => pages.go(pages.index + 1) : undefined}
                       value={pages.value ?? activeTab.content}
                       api={editorApi}

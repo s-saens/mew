@@ -61,6 +61,7 @@ import { HeadingShortcut } from './editor/headingShortcut'
 import { Footnotes, scanFootnotes } from './editor/footnoteSync'
 import { DeleteLine, isDeleteListLineShortcut } from './editor/deleteLine'
 import { LineFocus, lineFocusPositionAtLine, lineFocusSourceKey } from './editor/lineFocus'
+import { needsPreparation, prepareMarkdown, PreparedMarkdown } from './editor/preparedMarkdown'
 import { getIncrementalMarkdown, IncrementalMarkdown } from './editor/incrementalMarkdown'
 import { VirtualBlocks, materializeVirtualPosition, virtualBlockState } from './editor/virtualBlocks'
 import { attachMarkdownPinchZoom } from './editor/pinchZoom'
@@ -249,42 +250,67 @@ function toShortcutLetter(data: string): string | null {
   return KO_JAMO_TO_QWERTY[data] ?? null
 }
 
-export const Editor = forwardRef<
-  EditorHandle,
-  {
-    value: string
-    paged?: boolean
-    onNextPage?: () => void
-    onChange: (value: string) => void
-    /** 호스트 앱의 서버 연동 — 렌더 간 identity가 안정적인 객체를 넘길 것 */
-    api: EditorApi
-    readOnly?: boolean
-    /** True while editing is temporarily locked (e.g. revalidating or syncing collaboration), not permanently read-only. */
-    editPending?: boolean
-    allowVoiceRecording?: boolean
-    path?: string
-    fileLinkContext?: FileLinkContext
-    tree?: TreeNode[]
-    onOpenLink?: EditorOpenLink
-    onCreateChildPage?: (name: string, insert: (link: { href: string; label: string }) => void) => Promise<void>
-    prepareMedia?: (files: File[]) => Promise<File[]>
-    renderDrawingEditor?: (options: EditorDrawingOptions) => ReactNode
-    /** 선택 글자 수를 호스트 상태줄에 넘긴다 — 상태줄은 파일 종류를 가리지 않으므로 에디터 밖(EditorPane)에 있다 */
-    onSelectionChars?: (count: number) => void
-    /** 있으면 이 방의 Y.XmlFragment가 본문의 진실 원천이 된다 — value/onChange는 그 결과를 반영만 한다 */
-    collab?: EditorCollab | null
-    collaborationPending?: boolean
-    /** 파일 댓글 스레드 — 본문 위 장식(하이라이트)으로만 그린다. 저장·해석은 호스트 몫 */
-    commentThreads?: CommentThreadInput[]
-    onCommentClick?: (id: string, x: number, y: number) => void
-    onInlineAgent?: OpenInlineAgent
-    onAnnotationOpen?: (num: number, x: number, y: number) => void
-    /** 주면 모바일 보조키에 댓글 아이콘이 뜬다 — 폰에는 Alt+Shift+C가 없다. 호스트가 앵커를 만든다 */
-    onStartComment?: () => void
-    /** Hosts may restrict the key bar; by default it remains visible at mobile widths regardless of focus. */
-    showMobileKeyBar?: boolean
-  }
->(function Editor(
+type EditorProps = {
+  value: string
+  paged?: boolean
+  nextPageSource?: () => string | undefined
+  onNextPage?: () => void
+  onChange: (value: string) => void
+  /** 호스트 앱의 서버 연동 — 렌더 간 identity가 안정적인 객체를 넘길 것 */
+  api: EditorApi
+  readOnly?: boolean
+  /** True while editing is temporarily locked (e.g. revalidating or syncing collaboration), not permanently read-only. */
+  editPending?: boolean
+  allowVoiceRecording?: boolean
+  path?: string
+  fileLinkContext?: FileLinkContext
+  tree?: TreeNode[]
+  onOpenLink?: EditorOpenLink
+  onCreateChildPage?: (name: string, insert: (link: { href: string; label: string }) => void) => Promise<void>
+  prepareMedia?: (files: File[]) => Promise<File[]>
+  renderDrawingEditor?: (options: EditorDrawingOptions) => ReactNode
+  /** 선택 글자 수를 호스트 상태줄에 넘긴다 — 상태줄은 파일 종류를 가리지 않으므로 에디터 밖(EditorPane)에 있다 */
+  onSelectionChars?: (count: number) => void
+  /** 있으면 이 방의 Y.XmlFragment가 본문의 진실 원천이 된다 — value/onChange는 그 결과를 반영만 한다 */
+  collab?: EditorCollab | null
+  collaborationPending?: boolean
+  /** 파일 댓글 스레드 — 본문 위 장식(하이라이트)으로만 그린다. 저장·해석은 호스트 몫 */
+  commentThreads?: CommentThreadInput[]
+  onCommentClick?: (id: string, x: number, y: number) => void
+  onInlineAgent?: OpenInlineAgent
+  onAnnotationOpen?: (num: number, x: number, y: number) => void
+  /** 주면 모바일 보조키에 댓글 아이콘이 뜬다 — 폰에는 Alt+Shift+C가 없다. 호스트가 앵커를 만든다 */
+  onStartComment?: () => void
+  /** Hosts may restrict the key bar; by default it remains visible at mobile widths regardless of focus. */
+  showMobileKeyBar?: boolean
+}
+
+export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(props, ref) {
+  // Start ordinary pages immediately. While the reader is on this page,
+  // prepare the following one without touching its editor or Yrs state.
+  const [ready, setReady] = useState(() => props.value.length < 128_000 || !needsPreparation(props.value))
+  const nextPage = useRef(props.nextPageSource)
+  useEffect(() => { nextPage.current = props.nextPageSource })
+  useEffect(() => {
+    if (!ready || !nextPage.current) return
+    const timer = setTimeout(() => {
+      const source = nextPage.current?.()
+      if (source) void prepareMarkdown(splitFrontmatter(source).body)
+    }, 100)
+    return () => clearTimeout(timer)
+  }, [ready])
+  useEffect(() => {
+    if (ready) return
+    let active = true
+    void prepareMarkdown(splitFrontmatter(props.value).body).then(() => {
+      if (active) setReady(true)
+    })
+    return () => { active = false }
+  }, [ready, props.value])
+  return ready ? <MountedEditor {...props} ref={ref} /> : <div aria-busy="true" />
+})
+
+const MountedEditor = forwardRef<EditorHandle, EditorProps>(function MountedEditor(
   { value, paged, onNextPage, onChange, api, readOnly, editPending, allowVoiceRecording = true, path = '', fileLinkContext, tree = [], onOpenLink, onCreateChildPage, prepareMedia, renderDrawingEditor, onSelectionChars, collab, collaborationPending, commentThreads, onCommentClick, onInlineAgent, onAnnotationOpen, onStartComment, showMobileKeyBar = true },
   ref,
 ) {
@@ -635,6 +661,7 @@ export const Editor = forwardRef<
         transformCopiedText: false,
         transformPastedText: true,
       }),
+      PreparedMarkdown,
       IncrementalMarkdown,
       VirtualBlocks,
       // 방을 처음 만든 클라이언트가 이미 로드해 둔 탭 내용으로 fragment를 시딩하는 건 아래

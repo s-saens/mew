@@ -40,8 +40,10 @@ test('첫 EditorView 구성부터 화면 밖 문단의 인라인 DOM을 만들�
   const editor = createEditor()
   try {
     assert.equal(editor.state.doc.childCount, 300)
-    assert.equal(editor.view.dom.children.length, 300)
-    assert.ok(editor.view.dom.querySelectorAll('[data-mew-virtual-hidden]').length > 270)
+    assert.ok(editor.view.dom.children.length < 30)
+    const gaps = editor.view.dom.querySelectorAll('[data-mew-virtual-hidden]')
+    assert.equal(gaps.length, 1)
+    assert.ok(Number(gaps[0].getAttribute('data-mew-block-count')) > 270)
     assert.ok(editor.view.dom.querySelectorAll('strong').length < 30)
     assert.ok(editor.view.dom.querySelector('[data-mew-virtual-hidden]')?.childNodes.length === 0)
     assert.deepEqual(virtualBlockState(editor.view), { active: true, total: 300, rendered: virtualBlockState(editor.view).rendered })
@@ -61,7 +63,7 @@ test('화면 밖 선택을 즉시 마운트하고 편집·undo가 전체 모델�
   const editor = createEditor()
   try {
     const pos = position(editor, 250)
-    assert.equal((editor.view.nodeDOM(pos) as HTMLElement).dataset.mewVirtualHidden, 'true')
+    assert.equal(editor.view.nodeDOM(pos), null)
     editor.commands.setTextSelection(pos + 1)
     assert.equal((editor.view.nodeDOM(pos) as HTMLElement).tagName, 'P')
     editor.view.dispatch(editor.state.tr.insertText('추가 '))
@@ -105,7 +107,7 @@ test('스크롤은 새 범위만 마운트하고 이전 범위를 해제하며 �
     const mounted = Array.from(editor.view.dom.children).filter(child => !child.hasAttribute('data-mew-virtual-hidden'))
     assert.ok(mounted.some(child => child.textContent?.includes('문단 220')))
     assert.equal(editor.view.dom.firstElementChild, first)
-    assert.equal((editor.view.nodeDOM(position(editor, 15)) as HTMLElement).dataset.mewVirtualHidden, 'true')
+    assert.equal(editor.view.nodeDOM(position(editor, 15)), null)
     assert.ok(mounted.length < 50)
   } finally { destroy(editor) }
 })
@@ -191,7 +193,7 @@ test('IME 입력으로 노드 identity가 바뀌고 선택이 이동해도 compo
     assert.ok(editor.state.doc.child(250).textContent.startsWith('한글'))
     editor.view.dom.dispatchEvent(new win.CompositionEvent('compositionend'))
     await new Promise(resolve => win.requestAnimationFrame(() => win.requestAnimationFrame(resolve)))
-    assert.equal((editor.view.nodeDOM(composingPos) as HTMLElement).dataset.mewVirtualHidden, 'true')
+    assert.equal(editor.view.nodeDOM(composingPos), null)
   } finally { destroy(editor) }
 })
 
@@ -201,7 +203,7 @@ test('작은 문서는 native nodeViews를 쓰고 임계값을 넘거나 다시 
     assert.equal(editor.view.props.nodeViews?.paragraph, undefined)
     editor.commands.setContent('<p>긴 문서</p>'.repeat(130))
     assert.equal(typeof editor.view.props.nodeViews?.paragraph, 'function')
-    assert.ok(editor.view.dom.querySelectorAll('[data-mew-virtual-hidden]').length > 90)
+    assert.ok(Number(editor.view.dom.querySelector('[data-mew-virtual-hidden]')?.getAttribute('data-mew-block-count')) > 90)
     editor.commands.setContent('<p>작은 문서</p>'.repeat(20))
     assert.equal(editor.view.props.nodeViews?.paragraph, undefined)
     assert.equal(editor.view.dom.querySelectorAll('[data-mew-virtual-hidden]').length, 0)
@@ -277,7 +279,7 @@ test('PM 선택과 별개인 nodeView input의 포커스와 로컬 초안을 화
     assert.equal(input.isConnected, true)
     assert.equal(document.activeElement, input)
     assert.equal(input.value, '수정한 로컬 초안')
-    assert.equal((editor.view.nodeDOM(position(editor, 290)) as HTMLElement).dataset.mewVirtualHidden, 'true', 'duplicate node identity does not pin another input')
+    assert.equal(editor.view.nodeDOM(position(editor, 290)), null, 'duplicate node identity does not pin another input')
     // An edit before the focused block must map the pin rather than pinning its old offset.
     editor.view.dispatch(editor.state.tr.insertText('이전 입력', 1))
     assert.equal(input.isConnected, true)
@@ -333,8 +335,8 @@ test('같은 PMNode를 공유한 복사본도 요청한 위치만 마운트하�
     const firstPos = position(editor, 180)
     const secondPos = position(editor, 250)
     const selection = editor.state.selection
-    assert.equal((editor.view.nodeDOM(firstPos) as HTMLElement).dataset.mewVirtualHidden, 'true')
-    assert.equal((editor.view.nodeDOM(secondPos) as HTMLElement).dataset.mewVirtualHidden, 'true')
+    assert.equal(editor.view.nodeDOM(firstPos), null)
+    assert.equal(editor.view.nodeDOM(secondPos), null)
 
     materializeVirtualPosition(editor.view, firstPos)
     const firstSnapshot = virtualBlocksKey.getState(editor.state)!
@@ -346,7 +348,7 @@ test('같은 PMNode를 공유한 복사본도 요청한 위치만 마운트하�
     const firstDom = editor.view.nodeDOM(firstPos) as HTMLElement
     assert.equal(firstDom.tagName, 'P')
     assert.equal(editor.view.posAtDOM(firstDom, 0), firstPos + 1)
-    assert.equal((editor.view.nodeDOM(secondPos) as HTMLElement).dataset.mewVirtualHidden, 'true')
+    assert.equal(editor.view.nodeDOM(secondPos), null)
     assert.ok(editor.state.selection.eq(selection))
 
     materializeVirtualPosition(editor.view, firstPos)

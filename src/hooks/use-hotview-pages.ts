@@ -51,6 +51,10 @@ export function useHotviewPages(key: string, source: string | undefined, publish
   }
   return {
     index, page, change,
+    nextPageSource() {
+      const next = current.current?.pages[index + 1]
+      return next && current.current?.source.slice(next.from, next.to)
+    },
     publish(text: string) {
       if (current.current && share) {
         share.edit(sourceEdit(current.current.source, text))

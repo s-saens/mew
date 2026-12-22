@@ -22,8 +22,8 @@ test('page boundaries preserve metadata, CRLF, fenced code, comments and tables'
 test('bound the first page of a long list and preserve untouched source on a heading edit', () => {
   const text = '- item\n'.repeat(300000)
   const pages = indexHotview(text)
-  assert.equal(pages[1].from, 20_006)
-  assert.equal(pages.length, 105)
+  assert.equal(pages[1].from, 100_002)
+  assert.equal(pages.length, 21)
   const raw = '# A\n\n| a |\n|---|\n| b |'
   const rendered = '# A\n\n| a |\n| --- |\n| b |'
   assert.equal(pageSource(raw, rendered, '# x' + rendered.slice(2)), raw.replace('A', 'xA'))

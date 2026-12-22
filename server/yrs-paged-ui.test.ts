@@ -15,6 +15,13 @@ import {registerYrs} from '${new URL('../src/runtime/yrs.ts', import.meta.url).p
 import {EditorPane} from '${new URL('../src/components/EditorPane.tsx', import.meta.url).pathname}'
 import {I18nProvider} from '${new URL('../src/i18n.tsx', import.meta.url).pathname}'
 registerYrs(() => import('ywasm'))
+window.renders = 0
+window.Worker = class extends Worker {
+  constructor(...args) {
+    super(...args)
+    this.addEventListener('message', ({data}) => { if (data.html?.includes('<h1>Section')) window.renders++ })
+  }
+}
 const noop=()=>{}
 const callbacks=Object.fromEntries(['registerHandle','registerElement','registerTabBar','onFocus','onActivate','onPin','onCloseTab','onReorder','onOpenLink','onOpenHistory','onSetTocOpen','onOpenSidebar','onTabDragMove','onTabDrop'].map(k=>[k,noop]))
 window.initial = Array.from({length: 1200}, (_, i) => '# Section ' + i + '\\n\\n' + '가나다😊'.repeat(200) + '\\n\\n').join('')
@@ -48,6 +55,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.deepEqual(legacy, [], 'editor chunks must not include a second CRDT implementation')
   }
   const scripts = new Map(bundle.output.flatMap(chunk => chunk.type === 'chunk' ? [['/' + chunk.fileName, chunk.code] as const] : []))
+  const worker = await build({
+    input: new URL('../packages/editor/src/editor/markdown.worker.ts', import.meta.url).pathname,
+    write: false, platform: 'browser', output: { format: 'esm', codeSplitting: false },
+  })
+  scripts.set('/markdown.worker.ts', worker.output[0].code)
   const entry = bundle.output.find(chunk => chunk.type === 'chunk' && chunk.isEntry)!
   const server = http.createServer((req, res) => {
     const js = scripts.get(req.url?.split('?')[0] ?? '')
@@ -73,8 +85,15 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.ok(await page.evaluate('window.value === window.initial'))
     }))
     const [a, b] = pages
+    await b.waitForFunction('window.renders === 1')
     await b.locator('[data-hotview-next]').click()
-    await b.waitForFunction('document.querySelector(".ProseMirror h1")?.textContent === "Section 20"')
+    await b.waitForFunction('document.querySelector(".ProseMirror h1")?.textContent === "Section 99"')
+    await b.waitForFunction('window.renders === 2')
+    await b.locator('[data-hotview-pages] button').first().click()
+    await b.waitForFunction('document.querySelector(".ProseMirror h1")?.textContent === "Section 0"')
+    await b.locator('[data-hotview-next]').click()
+    await b.waitForFunction('document.querySelector(".ProseMirror h1")?.textContent === "Section 99"')
+    assert.equal(await b.evaluate('window.renders'), 2)
     await Promise.all(pages.map(async (page, i) => {
       await page.locator('.ProseMirror h1').first().evaluate(el => {
         (el.closest('.ProseMirror') as typeof el).focus()
@@ -83,16 +102,16 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.keyboard.insertText(i ? 'B🌏' : 'A')
     }))
     for (const page of pages) {
-      await page.waitForFunction("window.value === window.initial.replace('# Section 0', '# ASection 0').replace('# Section 20', '# B🌏Section 20')")
+      await page.waitForFunction("window.value === window.initial.replace('# Section 0', '# ASection 0').replace('# Section 99', '# B🌏Section 99')")
     }
     await a.locator('[data-hotview-next]').click()
-    await a.waitForFunction('document.querySelector(".ProseMirror h1")?.textContent === "B🌏Section 20"')
+    await a.waitForFunction('document.querySelector(".ProseMirror h1")?.textContent === "B🌏Section 99"')
     await a.locator('.ProseMirror h1').first().evaluate(el => {
       (el.closest('.ProseMirror') as typeof el).focus()
       el.ownerDocument.getSelection()!.collapse(el.firstChild, 0)
     })
     await a.keyboard.insertText('live ')
-    await b.waitForFunction('document.querySelector(".ProseMirror h1")?.textContent === "live B🌏Section 20"')
+    await b.waitForFunction('document.querySelector(".ProseMirror h1")?.textContent === "live B🌏Section 99"')
     assert.equal(await a.evaluate(`new Promise(resolve => {
       const socket = new WebSocket('ws://' + location.host + '/api/collab?room=test${process.pid}:large.md')
       socket.onclose = event => resolve(event.code)

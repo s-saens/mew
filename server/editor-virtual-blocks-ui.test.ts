@@ -74,7 +74,8 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       const editor = page.locator('.ProseMirror')
       await editor.locator('p').filter({ hasText: '문단 1:' }).waitFor()
       await page.waitForFunction('window.virtualState().active && window.virtualState().rendered < 100')
-      assert.ok(await editor.locator('.mew-virtual-block').count() > 450)
+      assert.ok(await editor.locator('.mew-virtual-block').evaluateAll(gaps =>
+        gaps.length <= 4 && gaps.reduce((total, gap) => total + Number(gap.getAttribute('data-mew-block-count')), 0) > 450))
       assert.ok(await editor.locator('p').count() < 100, 'only visible and selected descendants are mounted')
       assert.equal(await page.evaluate('window.value'), content, 'windowing does not normalize the stored source')
 
@@ -173,7 +174,8 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
         scroller.dispatchEvent(new (el.ownerDocument.defaultView!.Event)('scroll'))
       })
       await editor.locator('p').filter({ hasText: '문단 600:' }).waitFor()
-      assert.ok(await editor.locator('.mew-virtual-block').count() > 450)
+      assert.ok(await editor.locator('.mew-virtual-block').evaluateAll(gaps =>
+        gaps.length <= 4 && gaps.reduce((total, gap) => total + Number(gap.getAttribute('data-mew-block-count')), 0) > 450))
       assert.ok(await page.locator('.editor-root').evaluate(el => el.scrollTop > el.clientHeight * 3))
 
       // Resize and font invalidation refresh estimates while the retained model remains whole.

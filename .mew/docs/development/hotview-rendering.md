@@ -1,15 +1,19 @@
 ---
 title: "Hotview Input and Block Rendering Contract"
-description: "Covers Hotview page sizing, Yrs XML bindings, paged source collaboration and navigation, initial parse reuse, image carousel grouping on paste, table widths and Hotview's per-block Markdown serialization and line number caches, Pretext height prediction, scroll tracking after plugin reattachment and offscreen DOM placeholders, preservation guarantees for ordinary and IME composition input at file link boundaries, selection, collaboration, navigation, and font changes, and verification methods."
+description: "Covers Hotview page sizing, Yrs XML bindings, paged source collaboration and navigation, Worker prefetch and exact-source render caching, image carousel grouping on paste, table widths and Hotview's per-block Markdown serialization and line number caches, Pretext height prediction, scroll tracking after plugin reattachment and offscreen block ranges, preservation guarantees for ordinary and IME composition input at file link boundaries, selection, collaboration, navigation, and font changes, and verification methods."
 created: 2026-10-19
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Hotview Input and Block Rendering Contract
 
-Hotview indexes Markdown documents of at least 1,000,000 UTF-16 code units into pages. The toolbar arrows and slider switch pages. Each page except the last also has a Next page button after the editable content. Once a line starts at least 20,000 UTF-16 code units from the page start, the index looks for an unindented block after a blank line, an ATX heading or a bullet item. It skips standalone triple dashes and tracks fenced code, comments and initial metadata. Long tables can exceed the target. It is a line scanner, not a full Markdown parser. Complex nested constructs and cross-page references may render differently.
+Hotview indexes Markdown documents of at least 1,000,000 UTF-16 code units into pages. The toolbar arrows and slider switch pages. Each page except the last also has a Next page button after the editable content. Once a line starts at least 100,000 UTF-16 code units from the page start, the index looks for an unindented block after a blank line, an ATX heading or a bullet item. It skips standalone triple dashes and tracks fenced code, comments and initial metadata. Long tables can exceed the target. It is a line scanner, not a full Markdown parser. Complex nested constructs and cross-page references may render differently.
 
 Each page mounts a Tiptap editor. Edits splice the resulting Markdown into the full source and shift subsequent offsets. Separators remain outside the edited page. If the serialized prefix through the edited line matches the source, the editor preserves the untouched suffix verbatim. Otherwise the page can be normalized. Search, selection and undo are page-local. Changing pages resets undo. Authorized paged editors join [Yrs source rooms](collaboration.md#paged-source-rooms). Local changes trim the matching prefix and suffix without splitting a surrogate pair. Each edit uses an absolute UTF-16 offset. Incoming edits update the affected page and shift later offsets. Edits spanning separators rebuild the page index. Each pane tracks its own synchronized source so a shared tab echo cannot apply an edit twice. Use [Plain](../features/document-code-media-editing/code-text-editing-and-document-search.md) for whole-document source operations. [ADR 0278](../decisions/0278-paged-hotview.md) records the tradeoffs.
+
+[ADR 0290](../decisions/0290-hotview-page-rendering.md) describes the page size and rendering tradeoffs. On mount, ordinary pages render immediately. After 100 ms, the editor requests the next page from the latest buffer and prepares its Markdown body in a module Worker. Mounts with at least 128,000 and fewer than 2,000,000 UTF-16 code units can wait for the Worker. A missing Worker, load error or five-second timeout falls back to local rendering. The Worker only converts Markdown to HTML. The editor runs DOM normalization, extension hooks and schema parsing.
+
+[PreparedMarkdown](../../../packages/editor/src/editor/preparedMarkdown.ts) shares up to three HTML results across editor instances in the same browser context. Keys are exact body strings of at least 16,384 UTF-16 code units. Keys and values together occupy at most 2,000,000 code units. Edits cannot reuse HTML for a different body. When changing Markdown syntax, update the shared rules and compare the Worker output against the Tiptap parser.
 
 Hotview reuses the initial parse when the first synchronization effect sees the same source and editor. It skips the column width parser for cells without explicit widths in tables without a colgroup. HTML widths still use Tiptap's parser.
 
@@ -34,7 +38,7 @@ Hotview separates computation for changed blocks from the DOM displayed onscreen
 
 [VirtualBlocks](../../../packages/editor/src/editor/virtualBlocks.ts) uses the screen height plus an overscan of 700px above and below when there are at least 120 top-level blocks. Editing DOM for offscreen blocks is omitted starting with initial EditorView creation.
 
-Offscreen blocks are height placeholders without `contentDOM`. The model is not truncated, and nodes are not removed from the Yrs document. One placeholder remains for each top-level block, so the total DOM count is not completely independent of document length.
+[BlockRanges](../../../packages/editor/src/editor/blockRanges.ts) represents each contiguous hidden run with one spacer. Its height includes collapsed internal margins and its position span equals the sum of the hidden node sizes. The full page stays in ProseMirror. The projection applies only during root view reconciliation for registered editors. If the installed ProseMirror version lacks the required descriptor method, each hidden block keeps its own placeholder. Materialize hidden positions before looking up their DOM nodes. A large visible list or table still renders all its children.
 
 Uses `prepare`, `layout`, and the rich inline API from [Pretext 1.0.0](https://github.com/chenglou/pretext) to predict paragraph and heading heights. Preparation results are associated with nodes and font, letter spacing, and line wrapping settings, and are reused when width changes. Inline differences such as code and links are reflected, but initial heights for tables, media, and complex blocks are estimates. Actual heights and margins are measured after display to correct them.
 
@@ -59,7 +63,7 @@ Verification runs in isolated fixtures without building the app or starting a se
 
 ```bash
 node --test packages/editor/src/editor/incrementalMarkdown.test.ts packages/editor/src/editor/lineFocus.test.ts packages/editor/src/editor/virtualBlocks.test.ts
-node --test server/editor-virtual-blocks-ui.test.ts
+node --test server/editor-virtual-blocks-ui.test.ts server/yrs-paged-ui.test.ts src/utils/hotview-pages.test.ts
 MEW_BENCH_SAMPLES=20 node server/editor-performance-benchmark.mjs
 ```
 

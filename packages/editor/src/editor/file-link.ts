@@ -1,4 +1,4 @@
-import type MarkdownIt from 'markdown-it'
+import { setupFileLinks } from './markdownRules.ts'
 import Link from '@tiptap/extension-link'
 import type { LinkOptions } from '@tiptap/extension-link'
 import { getMarkRange, Mark } from '@tiptap/core'
@@ -150,7 +150,6 @@ export function fileLinkKind(href: string, context?: FileLinkContext): 'document
 }
 
 // Derive presentation from href without adding persisted mark attributes or changing Markdown.
-const localFileParsers = new WeakSet<MarkdownIt>()
 
 export const EditorLink = Link.extend<LinkOptions & { getFileLinkContext: () => FileLinkContext | undefined }>({
   addKeyboardShortcuts() {
@@ -173,12 +172,7 @@ export const EditorLink = Link.extend<LinkOptions & { getFileLinkContext: () => 
       ...this.parent?.(),
       markdown: {
         parse: {
-          setup(md: MarkdownIt) {
-            if (localFileParsers.has(md)) return
-            const validate = md.validateLink.bind(md)
-            md.validateLink = href => /^file:\/\/(?:localhost)?\//i.test(href) || validate(href)
-            localFileParsers.add(md)
-          },
+          setup: setupFileLinks,
         },
       },
     }

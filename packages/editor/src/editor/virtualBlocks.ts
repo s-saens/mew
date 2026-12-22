@@ -1,3 +1,4 @@
+import { BlockRanges } from './blockRanges.ts'
 import { Extension, type Editor } from '@tiptap/core'
 import { DOMSerializer, type Node as PMNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
@@ -13,7 +14,7 @@ export type VirtualBlocksOptions = {
 }
 
 type BlockSize = { height: number; before: number; after: number }
-type Block = BlockSize & { node: PMNode; pos: number; top: number }
+type Block = BlockSize & { index: number; node: PMNode; pos: number; top: number }
 type Typography = {
   width: number
   font: string
@@ -251,7 +252,7 @@ class VirtualController {
   index(doc: PMNode): void {
     if (this.document === doc && !this.dirtyHeights) return
     this.blocks = []
-    doc.forEach((node, pos) => this.blocks.push({ node, pos, top: 0, ...this.estimate(node) }))
+    doc.forEach((node, pos, index) => this.blocks.push({ index, node, pos, top: 0, ...this.estimate(node) }))
     placeBlocks(this.blocks)
     this.byNode = new WeakMap(this.blocks.map(block => [block.node, block]))
     this.byPosition = new Map(this.blocks.map(block => [block.pos, block]))
@@ -331,8 +332,14 @@ class VirtualController {
     if (dom.style.marginBlockEnd !== after) dom.style.marginBlockEnd = after
   }
 
+  private ranges = new BlockRanges()
+
   wrap(original: Record<string, NodeViewConstructor>, editor: Editor): Record<string, NodeViewConstructor> {
     const views = { ...original }
+    this.ranges.register(views, view => {
+      const state = virtualBlocksKey.getState(view.state) ?? (this.document === view.state.doc ? this.snapshot : undefined) ?? this.state(view.state)
+      return state.active ? { ...state, byPosition: this.byPosition } : undefined
+    })
     for (const type of Object.values(editor.schema.nodes)) {
       if (!type.isBlock || type.name === 'doc') continue
       const incumbent = original[type.name]
@@ -469,6 +476,7 @@ class VirtualController {
     view.dispatch(view.state.tr.setMeta(virtualBlocksKey, { window } satisfies Refresh).setMeta('addToHistory', false))
     if (this.placeholdersDirty) {
       for (const [dom, node] of this.placeholders) this.placeholderSize(dom, node)
+      this.ranges.resize(this.blocks)
       this.placeholdersDirty = false
     }
     let changed = false

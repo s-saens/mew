@@ -273,3 +273,42 @@ test('prefix line lookup matches native Fragment serialization at every position
     } finally { editor.destroy() }
   }
 })
+
+test('worker HTML matches the editor and only identical Markdown reuses it', async t => {
+  const { createMarkdownRenderer } = await import('./renderMarkdown.ts')
+  const { prepareMarkdown, PreparedMarkdown } = await import('./preparedMarkdown.ts')
+  const render = createMarkdownRenderer()
+  const source = [
+    '# Heading ^[2]', '- [x] done\n- [ ] pending', '[path](file:///tmp/test.md)',
+    '| a | b |\n|---|---|\n| **a** | b |', 'one  \ntwo\nthree', '<div>HTML</div>',
+    '~~~js\nconst a = 1\n~~~', '    code', 'paragraph '.repeat(1700),
+  ].join('\n\n')
+  const native = makeEditor(source)
+  t.after(() => native.destroy())
+  assert.equal(render(source), (native.storage as any).markdown.parser.md.render(source))
+  let requests = 0
+  class Parser {
+    onmessage!: (e: unknown) => void
+    postMessage({ id, source }: { id: number; source: string }) {
+      requests++
+      queueMicrotask(() => this.onmessage({ data: { id, html: render(source) } }))
+    }
+  }
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'Worker')
+  Object.defineProperty(globalThis, 'Worker', { value: Parser, configurable: true })
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'Worker', original)
+    else Reflect.deleteProperty(globalThis, 'Worker')
+  })
+  await Promise.all([prepareMarkdown(source), prepareMarkdown(source)])
+  assert.equal(requests, 1)
+  const editor = new Editor({
+    element: document.createElement('div'), extensions: [...serverEditorExtensions(), PreparedMarkdown], content: source,
+  })
+  t.after(() => editor.destroy())
+  assert.deepEqual(editor.getJSON(), native.getJSON())
+  const md = (editor.storage as any).markdown.parser.md
+  md.parse = () => { throw new Error('cache miss') }
+  assert.equal(md.render(source), render(source))
+  assert.throws(() => md.render(source + '!'), /cache miss/)
+})
