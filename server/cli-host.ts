@@ -3,6 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Server } from 'node:http'
 import type { UserRecord } from './auth.ts'
+import { parseMewUpdateProgress } from './mewUpdate.ts'
 import type { RemoteStatus } from '../shared/remote-access.ts'
 import { prepareFirstOwnerSetup } from './first-owner-setup.ts'
 import { setSupervisedUpdateBridge, type SupervisedUpdateResult } from './supervisedUpdate.ts'
@@ -214,7 +215,7 @@ async function main(): Promise<void> {
   }
   if (process.env.MEW_SUPERVISED_UPDATE === '1') {
     setSupervisedUpdateBridge({
-      requestUpdate: (version, startedAt) => new Promise<SupervisedUpdateResult>((resolve) => {
+      requestUpdate: (version, startedAt, onProgress) => new Promise<SupervisedUpdateResult>((resolve) => {
         let settled = false
         let remove = () => {}
         const finish = (result: SupervisedUpdateResult) => {
@@ -228,7 +229,12 @@ async function main(): Promise<void> {
         timer.unref()
         remove = channel.onMessage(message => {
           if (!message || typeof message !== 'object') return
-          const payload = message as { type?: unknown; ok?: unknown; version?: unknown; switching?: unknown; error?: unknown }
+          const payload = message as { type?: unknown; ok?: unknown; version?: unknown; switching?: unknown; error?: unknown; progress?: unknown }
+          if (payload.type === 'mew-update-progress') {
+            const parsed = parseMewUpdateProgress(payload.progress)
+            if (parsed && onProgress) onProgress(parsed)
+            return
+          }
           if (payload.type !== 'mew-update-result') return
           finish({
             ok: Boolean(payload.ok),

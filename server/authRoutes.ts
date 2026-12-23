@@ -1,8 +1,20 @@
 import { remoteContext, remoteSession } from './remote-access-context.ts'
 import { capabilitiesFor, accessRevision } from './access-policy.ts'
 import { createMewlinkAuthRouter } from './mewlink-auth-routes.ts'
-import { createFirstOwner, firstOwnerSetupRequired, FirstOwnerSetupError } from './first-owner-setup.ts'
+import { createFirstOwner, firstOwnerSetupRequired, FirstOwnerSetupError, verifyFirstOwnerSetupToken } from './first-owner-setup.ts'
 import { AccountStorageBusyError } from './account-storage.ts'
+import {
+  consumeMfaLoginChallenge,
+  createMfaLoginChallenge,
+  disableTotp,
+  finishTotpEnrollment,
+  getMfaStatus,
+  isTotpEnabled,
+  regenerateRecoveryCodes,
+  startTotpEnrollment,
+  verifyTotpOrRecovery,
+} from './mfa.ts'
+import { MEWLINK_PUBLIC_ORIGIN } from './remote-access-address.ts'
 import express from 'express'
 import type { IncomingMessage } from 'node:http'
 import {
@@ -13,9 +25,12 @@ import {
   getUser,
   hashPassword,
   isLoginBlocked,
-  isValidEmail,
+  isValidLoginId,
+  listAccountSessions,
   normalizeEmail,
   registerLoginFailure,
+  revokeOtherSessions,
+  revokeSessionById,
   SESSION_TTL_MS,
   updateOwner,
   userProfile,
@@ -52,7 +67,7 @@ export function sessionTokenFromRequest(req: IncomingMessage): string | null {
 /** HTTP 라우트·WS 업그레이드 공용 — 쿠키의 세션 토큰을 검증한다 */
 export function sessionFromRequest(req: IncomingMessage): AuthenticatedSession | null {
   const remote = remoteSession(req)
-  return remote === undefined ? getSession(sessionTokenFromRequest(req)) : remote
+  return remote === undefined ? getSession(sessionTokenFromRequest(req), undefined, { touch: true }) : remote
 }
 
 const LOOPBACK_ADDRS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
@@ -151,7 +166,27 @@ export function createAuthRouter({ prepareFirstOwnerWorkspace = async (email: st
       res.append('Set-Cookie', attrs.join('; '))
     },
     setSession: setSessionCookie,
+    authStatus: (req, session) => authStatus(req, session),
+    prepareFirstOwnerWorkspace,
   }))
+
+  router.post('/setup/verify', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
+    if (remoteContext(req)) { res.status(403).json({ error: 'Open the local installer setup page to create the administrator.' }); return }
+    const ip = clientIp(req), key = 'first-owner:verify'
+    if (isLoginBlocked(ip, key)) { res.status(429).json({ error: 'Too many setup attempts. Try again in 15 minutes.' }); return }
+    try {
+      verifyFirstOwnerSetupToken(req.body?.token)
+      clearLoginFailures(ip, key)
+      res.json({ ok: true })
+    } catch (error) {
+      if (error instanceof FirstOwnerSetupError) {
+        if (error.status === 403) registerLoginFailure(ip, key)
+        res.status(error.status).json({ error: error.message }); return
+      }
+      throw error
+    }
+  })
 
   router.post('/setup', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
@@ -161,7 +196,10 @@ export function createAuthRouter({ prepareFirstOwnerWorkspace = async (email: st
     try {
       const { email, workspace } = createFirstOwner(req.body ?? {})
       clearLoginFailures(ip, key)
-      const token = createSession(email)
+      const token = createSession(email, getUser(email), undefined, {
+        userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined,
+        authenticationMethod: 'password',
+      })
       setSessionCookie(req, res, token)
       if (workspace) {
         try { await prepareFirstOwnerWorkspace(email, workspace) }
@@ -181,8 +219,8 @@ export function createAuthRouter({ prepareFirstOwnerWorkspace = async (email: st
   router.post('/login', (req, res) => {
     const { email: rawEmail, password } = (req.body ?? {}) as { email?: unknown; password?: unknown }
     const email = normalizeEmail(rawEmail)
-    if (!isValidEmail(email) || typeof password !== 'string' || !password || password.length > 1024) {
-      res.status(400).json({ error: '이메일과 비밀번호를 입력하세요' })
+    if (!isValidLoginId(email) || typeof password !== 'string' || !password || password.length > 1024) {
+      res.status(400).json({ error: '아이디(또는 이메일)와 비밀번호를 입력하세요' })
       return
     }
     const ip = clientIp(req)
@@ -194,18 +232,60 @@ export function createAuthRouter({ prepareFirstOwnerWorkspace = async (email: st
     if (!user || !user.hash) {
       verifyAgainstDummy(password)
       registerLoginFailure(ip, email)
-      res.status(401).json({ error: '이메일 또는 비밀번호가 올바르지 않습니다' })
+      res.status(401).json({ error: '아이디 또는 비밀번호가 올바르지 않습니다' })
       return
     }
     if (!verifyPassword(password, user.hash)) {
       registerLoginFailure(ip, email)
-      res.status(401).json({ error: '이메일 또는 비밀번호가 올바르지 않습니다' })
+      res.status(401).json({ error: '아이디 또는 비밀번호가 올바르지 않습니다' })
       return
     }
     clearLoginFailures(ip, email)
-    const token = createSession(email, user)
+    if (isTotpEnabled(email)) {
+      res.setHeader('Cache-Control', 'no-store')
+      res.json({ ok: true, mfaRequired: true, mfaToken: createMfaLoginChallenge(email) })
+      return
+    }
+    const token = createSession(email, user, undefined, {
+      userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined,
+      authenticationMethod: 'password',
+    })
     setSessionCookie(req, res, token)
     res.json({ ok: true, email, role: user.role, mustChangePassword: user.mustChangePassword })
+  })
+
+  router.post('/login/mfa', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
+    const { mfaToken, code } = (req.body ?? {}) as { mfaToken?: unknown; code?: unknown }
+    const ip = clientIp(req), key = 'mfa:login'
+    if (isLoginBlocked(ip, key)) {
+      res.status(429).json({ error: '인증 시도가 너무 많습니다 — 15분 후 다시 시도하세요' })
+      return
+    }
+    const verified = consumeMfaLoginChallenge(mfaToken, code)
+    if (!verified) {
+      registerLoginFailure(ip, key)
+      res.status(401).json({ error: '인증 코드가 올바르지 않거나 만료되었습니다' })
+      return
+    }
+    const user = getUser(verified.accountId)
+    if (!user) {
+      res.status(401).json({ error: '계정을 찾을 수 없습니다' })
+      return
+    }
+    clearLoginFailures(ip, key)
+    const token = createSession(verified.accountId, user, undefined, {
+      userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined,
+      authenticationMethod: 'password',
+    })
+    setSessionCookie(req, res, token)
+    res.json({
+      ok: true,
+      email: verified.accountId,
+      role: user.role,
+      mustChangePassword: user.mustChangePassword,
+      usedRecoveryCode: verified.usedRecoveryCode,
+    })
   })
 
   router.post('/logout', (req, res) => {
@@ -254,6 +334,7 @@ export function createAuthRouter({ prepareFirstOwnerWorkspace = async (email: st
       displayName: profile?.displayName ?? null,
       avatarDataUrl: profile?.avatarDataUrl ?? null,
       hasPassword: !!session?.user.hash,
+      mfaEnabled: session?.user.hash ? isTotpEnabled(session.email) : false,
       authenticationMethod: session ? session.authenticationMethod ?? 'password' : null,
       trustedDevice: !!session?.trustedDevice,
       ...(session?.trustedDevice ? { deviceId: session.trustedDevice.id } : {}),
@@ -330,9 +411,121 @@ export function createAuthRouter({ prepareFirstOwnerWorkspace = async (email: st
       res.status(409).json({ error: '계정이 변경되었습니다. 다시 로그인하세요.' }); return
     }
     destroySession(sessionTokenFromRequest(req))
-    const token = createSession(session.email, next)
+    const token = createSession(session.email, next, undefined, {
+      userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined,
+      authenticationMethod: 'password',
+    })
     setSessionCookie(req, res, token)
     res.json({ ok: true })
+  })
+
+  // ---------- 2단계 인증 (TOTP + 복구 코드) ----------
+
+  function verifyOwnerProof(session: AuthenticatedSession, password: unknown, code: unknown): boolean {
+    if (typeof password === 'string' && password && session.user.hash) {
+      return verifyPassword(password, session.user.hash)
+    }
+    if (code !== undefined) return verifyTotpOrRecovery(session.email, code) !== null
+    return false
+  }
+
+  router.get('/mfa', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
+    const session = sessionFromRequest(req)
+    if (!session) { res.status(401).json({ error: '로그인이 필요합니다' }); return }
+    if (!session.user.hash) {
+      res.json({
+        managedBy: 'mewlink',
+        settingsUrl: `${MEWLINK_PUBLIC_ORIGIN}/account#two-factor`,
+        enabled: false,
+        hasRecoveryCodes: false,
+        recoveryCodeCount: 0,
+      })
+      return
+    }
+    res.json({ managedBy: 'local', ...getMfaStatus(session.email) })
+  })
+
+  router.post('/mfa/totp/start', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
+    const session = sessionFromRequest(req)
+    if (!session) { res.status(401).json({ error: '로그인이 필요합니다' }); return }
+    if (!session.user.hash) { res.status(400).json({ error: 'Mewlink 계정은 Mewlink에서 2단계 인증을 설정하세요' }); return }
+    if (session.user.mustChangePassword) { res.status(403).json({ error: '임시 비밀번호를 먼저 변경해야 합니다', code: 'must-change-password' }); return }
+    if (isTotpEnabled(session.email)) { res.status(409).json({ error: '2단계 인증이 이미 등록되어 있습니다' }); return }
+    const setup = await startTotpEnrollment(session.email, session.user.displayName?.trim() || session.email)
+    res.json(setup)
+  })
+
+  router.post('/mfa/totp/finish', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
+    const session = sessionFromRequest(req)
+    if (!session) { res.status(401).json({ error: '로그인이 필요합니다' }); return }
+    if (!session.user.hash) { res.status(400).json({ error: 'Mewlink 계정은 Mewlink에서 2단계 인증을 설정하세요' }); return }
+    const { challengeId, code } = (req.body ?? {}) as { challengeId?: unknown; code?: unknown }
+    if (typeof challengeId !== 'string' || !challengeId) { res.status(400).json({ error: '등록 요청을 다시 시작하세요' }); return }
+    const result = finishTotpEnrollment(session.email, challengeId, code)
+    if (!result) { res.status(400).json({ error: '6자리 인증 코드가 올바르지 않거나 만료되었습니다' }); return }
+    res.json({ ok: true, recoveryCodes: result.recoveryCodes })
+  })
+
+  router.post('/mfa/recovery/regenerate', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
+    const session = sessionFromRequest(req)
+    if (!session) { res.status(401).json({ error: '로그인이 필요합니다' }); return }
+    if (!session.user.hash) { res.status(400).json({ error: 'Mewlink 계정은 Mewlink에서 2단계 인증을 설정하세요' }); return }
+    if (!isTotpEnabled(session.email)) { res.status(409).json({ error: '2단계 인증이 등록되어 있지 않습니다' }); return }
+    const { password, code } = (req.body ?? {}) as { password?: unknown; code?: unknown }
+    if (!verifyOwnerProof(session, password, code)) {
+      res.status(403).json({ error: '비밀번호 또는 인증 코드가 올바르지 않습니다' }); return
+    }
+    const recoveryCodes = regenerateRecoveryCodes(session.email)
+    if (!recoveryCodes) { res.status(409).json({ error: '2단계 인증이 등록되어 있지 않습니다' }); return }
+    res.json({ ok: true, recoveryCodes })
+  })
+
+  router.delete('/mfa/totp', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
+    const session = sessionFromRequest(req)
+    if (!session) { res.status(401).json({ error: '로그인이 필요합니다' }); return }
+    if (!session.user.hash) { res.status(400).json({ error: 'Mewlink 계정은 Mewlink에서 2단계 인증을 설정하세요' }); return }
+    if (!isTotpEnabled(session.email)) { res.status(404).json({ error: '2단계 인증이 등록되어 있지 않습니다' }); return }
+    const { password, code } = (req.body ?? {}) as { password?: unknown; code?: unknown }
+    if (!verifyOwnerProof(session, password, code)) {
+      res.status(403).json({ error: '비밀번호 또는 인증 코드가 올바르지 않습니다' }); return
+    }
+    disableTotp(session.email)
+    res.json({ ok: true })
+  })
+
+  // ---------- 로그인된 기기 (세션 목록 및 해제) ----------
+
+  router.get('/sessions', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
+    const session = sessionFromRequest(req)
+    if (!session) { res.status(401).json({ error: '로그인이 필요합니다' }); return }
+    const sessions = listAccountSessions(session.email, sessionTokenFromRequest(req))
+    res.json({ sessions })
+  })
+
+  router.post('/sessions/revoke-others', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
+    const session = sessionFromRequest(req)
+    if (!session) { res.status(401).json({ error: '로그인이 필요합니다' }); return }
+    const revoked = revokeOtherSessions(session.email, sessionTokenFromRequest(req))
+    res.json({ ok: true, revoked })
+  })
+
+  router.delete('/sessions/:id', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
+    const session = sessionFromRequest(req)
+    if (!session) { res.status(401).json({ error: '로그인이 필요합니다' }); return }
+    const id = String(req.params.id ?? '')
+    if (!/^[a-f0-9]{32}$/.test(id)) { res.status(400).json({ error: '올바르지 않은 세션 ID입니다' }); return }
+    const result = revokeSessionById(session.email, id, sessionTokenFromRequest(req))
+    if (!result.revoked) { res.status(404).json({ error: '세션을 찾을 수 없습니다' }); return }
+    if (result.current) clearSessionCookie(req, res)
+    res.json({ ok: true, loggedOutCurrent: result.current })
   })
 
   return router

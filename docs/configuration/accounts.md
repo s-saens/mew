@@ -10,13 +10,18 @@ updated: "2026-12-20"
 
 ## First administrator
 
-Open the private setup link on the host, enter your email, and choose a password of at least 10 characters. Mew signs you in. Use the same owner account to open the workspace on another device. A fresh installation needs no Mewlink or GitHub account.
+When installing Mew fresh, the terminal displays a one-time **security token** (valid for 60 minutes). Open `http://localhost:5000` (or the direct setup link), enter the security token, and create your owner account using either:
 
-If the setup link expires, reopen the installer or run `npm run users -- setup --json` locally while setup is pending. Keep the token private. [Setup and recovery](../../.mew/docs/development/first-owner-setup.md).
+- a **login ID or email** and password (at least 10 characters), or
+- **Sign in with Mewlink** (no local password required).
+
+After creating the account, Mew offers optional **two-factor authentication** (TOTP authenticator app with single-use recovery codes for local accounts, or Mewlink 2FA settings for Mewlink accounts). You can skip it and enable it anytime later in **My account**. A fresh installation needs no Mewlink or GitHub account unless you choose Mewlink sign-in.
+
+If the security token is lost or expired while setup is pending, run `mew token` (`./mew token` for source installs, `docker exec <container> node /app/server/usersCli.js token` for containers, or `npm run users -- token` from source). Keep the token private. [Setup and recovery](../../.mew/docs/development/first-owner-setup.md).
 
 ## My account and account management
 
-Open the menu and click the profile card to change your display name, photo, or password, manage your Mewlink login, or sign out. Changing the password invalidates existing password sessions on other devices. To let a visitor read your work, [publish a file or folder](../guides/collaboration.md#public-file-and-folder-links).
+Open the menu and click the profile card to change your display name, photo, or password, manage **two-factor authentication**, review and sign out **signed-in devices**, manage your Mewlink login, or sign out. Changing the password invalidates existing password sessions on other devices. To let a visitor read your work, [publish a file or folder](../guides/collaboration.md#public-file-and-folder-links).
 
 ### Linking Mewlink to an Existing Email Account
 

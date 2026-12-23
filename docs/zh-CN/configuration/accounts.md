@@ -11,14 +11,19 @@ updated: "2026-12-01"
 <a id="first-administrator"></a>
 ## 首位管理员
 
-在宿主机上打开私密初始化链接，输入电子邮箱并设置至少 10 个字符的密码，Mew 会自动完成登录。在其他设备上打开工作区时，使用同一所有者账户即可。全新安装不需要 Mewlink 或 GitHub 账户。
+全新安装 Mew 后，终端会显示一次性**安全令牌**（60 分钟有效）。打开 `http://localhost:5000`（或直接初始化链接）并输入安全令牌，然后任选以下方式创建所有者账户：
 
-如果初始化链接已过期，且仍处于待初始化状态，可重新打开安装程序，或在宿主机本地运行 `npm run users -- setup --json`。请妥善保管令牌，勿对外泄露。详见[初始化与恢复](../../../.mew/docs/development/first-owner-setup.md)。
+- **登录账号或电子邮箱**与至少 10 个字符的密码
+- **使用 Mewlink 登录**（无需本地密码）
+
+创建账户后，可按需启用**两步验证**（本地账户支持 TOTP 验证器应用与一次性恢复代码，Mewlink 账户跳转至 Mewlink 设置）。跳过后也可随时在**我的账户**中配置。除非选择 Mewlink 登录，全新安装不需要 Mewlink 或 GitHub 账户。
+
+若初始化完成前令牌丢失或过期，可运行 `mew token`（源码安装为 `./mew token`，容器为 `docker exec <container> node /app/server/usersCli.js token`，或 `npm run users -- token`）重新生成。请妥善保管令牌，勿对外泄露。详见[初始化与恢复](../../../.mew/docs/development/first-owner-setup.md)。
 
 <a id="my-account-and-account-management"></a>
 ## 我的账户与账户管理
 
-打开菜单并点击个人资料卡片，可修改显示名称、头像或密码，管理 Mewlink 登录，或退出登录。修改密码会使其他设备上的既有密码会话失效。如需让访客查阅你的内容，可[公开文件或文件夹链接](../guides/collaboration.md#public-file-and-folder-links)。
+打开菜单并点击个人资料卡片，可修改显示名称、头像或密码，管理**两步验证**、查看并退出**已登录设备**、管理 Mewlink 登录，或退出登录。修改密码会使其他设备上的既有密码会话失效。如需让访客查阅你的内容，可[公开文件或文件夹链接](../guides/collaboration.md#public-file-and-folder-links)。
 
 <a id="linking-mewlink-to-an-existing-email-account"></a>
 ### 将 Mewlink 关联到现有邮箱账户

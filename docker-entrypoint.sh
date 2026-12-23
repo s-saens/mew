@@ -25,8 +25,11 @@ if [ "${1:-}" = "node" ] && [ "${2:-}" = "/app/server/serve.js" ] && [ -f "/app/
     if [ -n "$SETUP_TOKEN" ]; then
       BASE_URL="${MEW_PUBLIC_URL:-http://127.0.0.1:${MEW_TEAM_PORT:-5000}}"
       echo "[mew] First-time administrator setup required."
-      echo "[mew] Open this private setup link in your browser (valid for 60 minutes):"
+      echo "[mew] Security token (valid for 60 minutes):"
+      echo "[mew]   ${SETUP_TOKEN}"
+      echo "[mew] Open ${BASE_URL%/} and enter the security token, or use the direct link:"
       echo "[mew]   ${BASE_URL%/}#setup=${SETUP_TOKEN}"
+      echo "[mew] To issue a new token later: docker exec <container> node /app/server/usersCli.js token"
     fi
   fi
 fi

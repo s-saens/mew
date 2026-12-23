@@ -1,12 +1,18 @@
 ---
 title: "First administrator setup"
-description: "Defines locally armed first-owner setup, fresh-install detection, durable closure, account locking, and installer IPC. Covers legacy multi-owner login lockout and selection without a restart, account recovery, and the agent setup and remote-access welcome popups."
-updated: "2026-12-01"
+description: "Defines locally armed first-owner setup, security token display and mew token rotation, token-first browser onboarding, non-email login IDs, Mewlink first-owner sign-in, optional post-signup TOTP 2FA, signed-in device sessions, durable closure, account locking, and installer IPC."
+updated: "2026-12-22"
 ---
 
 # First administrator setup
 
-A new installation creates its first `owner` in the browser. The user chooses an email and password and enters the workspace already signed in. On an existing installation, only its selected owner can sign in. The server preserves the owner’s account ID, password, and personal settings across the upgrade. See [owner sign-in and recovery](../../../docs/configuration/accounts.md).
+A new installation creates its first `owner` in the browser in three steps:
+
+1. **Security token verification.** Installers and launchers print a one-time 43-character base64url security token (valid for 60 minutes) to the terminal. Opening the base URL directly prompts the user to enter that token (opening `#setup=<token>` verifies it automatically and removes the fragment). Run `mew token` (CLI), `./mew token` (source), `docker exec <container> node /app/server/usersCli.js token` (container), or `npm run users -- token` to rotate and reprint the token while setup remains pending.
+2. **Account creation.** The user creates a local account with a **login ID or email** (`isValidLoginId`: email or 3–64 character `[a-z0-9][a-z0-9._-]{2,63}`) and password (10+ characters), **or** signs in directly with **Mewlink** (`POST /api/auth/mewlink/setup` → `https://link.mew.run/login/local` → `POST /api/auth/mewlink/setup/complete`, creating a passwordless owner bound to that verified identity).
+3. **Optional two-factor authentication.** After account creation, the onboarding screen offers optional TOTP enrollment (with 10 single-use recovery codes) for local password accounts, or links to Mewlink's two-factor settings for Mewlink accounts. Skipping enters the workspace immediately; 2FA remains available in **Account settings**.
+
+On an existing installation, only its selected owner can sign in. The server preserves the owner’s account ID, password, and personal settings across the upgrade. See [owner sign-in and recovery](../../../docs/configuration/accounts.md).
 
 ## Fresh installation and local authority
 
@@ -41,8 +47,15 @@ In the source checkout, pass the operation below to `npm run users --`. A packag
 
 | Request | Contract |
 | --- | --- |
-| `GET /api/auth/me` | Returns optional `setupRequired` along with the existing authentication status. Never returns a token or enables setup. |
-| `POST /api/auth/setup` | Accepts `{ token, email, password, displayName? }`. A successful claim returns status 201, the existing authenticated status shape, and the normal session cookie. |
+| `GET /api/auth/me` | Returns optional `setupRequired`, `mfaEnabled`, and authentication status. Never returns a token or enables setup. |
+| `POST /api/auth/setup/verify` | Accepts `{ token }`. Validates the pending SHA-256 token hash and expiration (rate limited via the login throttle policy). Returns `{ ok: true }`, 403, 409, or 429. |
+| `POST /api/auth/setup` | Accepts `{ token, email, password, displayName? }` where `email` accepts an email address or valid login ID. Returns status 201, the authenticated status shape, and the normal session cookie. |
+| `POST /api/auth/mewlink/setup` | Accepts `{ token }`. Verifies the pending setup token and returns a single-use Mewlink `/login/local?purpose=setup` redirect URL with an HttpOnly `state` cookie. |
+| `POST /api/auth/mewlink/setup/complete` | Accepts `{ token }` (signed `mew-owner-login` assertion from `MEWLINK_ORIGIN`). Atomically creates the passwordless owner, binds the Mewlink identity, seals setup, sets the session cookie, and returns status 201 with `authStatus`. |
+| `POST /api/auth/login` | Accepts `{ email, password }` where `email` accepts an email address or login ID. If local TOTP 2FA is enabled, returns `{ ok: true, mfaRequired: true, mfaToken }` without setting a session cookie. |
+| `POST /api/auth/login/mfa` | Accepts `{ mfaToken, code }`. Verifies a 6-digit TOTP code (replay-protected via `lastStep`) or consumes a single-use recovery code, then sets the session cookie. |
+| `GET /api/auth/mfa`, `POST /api/auth/mfa/totp/start`, `POST /api/auth/mfa/totp/finish`, `POST /api/auth/mfa/recovery/regenerate`, `DELETE /api/auth/mfa/totp` | Local TOTP enrollment (AES-256-GCM encrypted in `DATA_DIR/owner-mfa.json` using `DATA_DIR/mfa.key`) and recovery-code management. Mewlink-only accounts receive `{ managedBy: 'mewlink', settingsUrl }`. |
+| `GET /api/auth/sessions`, `POST /api/auth/sessions/revoke-others`, `DELETE /api/auth/sessions/:id` | Lists valid owner sessions with parsed browser/OS labels, auth method, trusted-device badge, current marker, and last-active timestamp (never exposing token hashes), and revokes individual or other sessions. |
 | Invalid fields | 400; no account is created. |
 | Invalid or expired capability | 403; no account is created. |
 | Closed setup, competing claim, or busy account transaction | 409; the client refreshes authentication state. |

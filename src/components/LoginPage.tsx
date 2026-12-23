@@ -5,7 +5,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Xmark } from 'iconoir-react'
 import { useOverlayDismiss } from '@mew/ui/overlay-dismiss'
 import type { MewlinkAccessStatus } from '../../shared/mewlink-identity.ts'
-import { changePassword, fetchAuthStatus, login, type AuthStatus } from '../api/auth'
+import { changePassword, fetchAuthStatus, login, verifyLoginMfa, type AuthStatus } from '../api/auth'
 import { useI18n } from '../i18n'
 import { requestMewlinkLogin } from '../utils/remote-app.ts'
 import { isRemoteMode, mewFetch } from '../utils/remote-transport.ts'
@@ -121,9 +121,12 @@ function DirectMewlinkLogin({ onSuccess }: Pick<LoginPageProps, 'onSuccess'>) {
 
 export function LoginPage({ onClose, onSuccess, initialMustChangePassword = false, passwordOnly = false }: LoginPageProps) {
   const { t } = useI18n()
-  const [step, setStep] = useState<'credentials' | 'change'>(initialMustChangePassword ? 'change' : 'credentials')
+  const [step, setStep] = useState<'credentials' | 'mfa' | 'change'>(initialMustChangePassword ? 'change' : 'credentials')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [mfaToken, setMfaToken] = useState('')
+  const [mfaCode, setMfaCode] = useState('')
+  const [useRecovery, setUseRecovery] = useState(false)
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -137,13 +140,36 @@ export function LoginPage({ onClose, onSuccess, initialMustChangePassword = fals
     setBusy(true)
     try {
       const result = await login(email, password)
-      if (result.mustChangePassword) {
+      if (result.mfaRequired) {
+        setMfaToken(result.mfaToken)
+        setMfaCode('')
+        setUseRecovery(false)
+        setStep('mfa')
+      } else if (result.mustChangePassword) {
         setStep('change')
       } else {
         onSuccess(await fetchAuthStatus())
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : t('auth.loginFailed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleMfa(e: React.FormEvent) {
+    e.preventDefault()
+    setError(null)
+    setBusy(true)
+    try {
+      const result = await verifyLoginMfa(mfaToken, mfaCode.trim())
+      if (!result.mfaRequired && result.mustChangePassword) {
+        setStep('change')
+      } else {
+        onSuccess(await fetchAuthStatus())
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('auth.mfaInvalidCode'))
     } finally {
       setBusy(false)
     }
@@ -193,11 +219,13 @@ export function LoginPage({ onClose, onSuccess, initialMustChangePassword = fals
           <p className="mb-3 text-sm text-ink-muted">{t('auth.ownerSignIn')}</p>
           <form onSubmit={handleLogin} className="flex flex-col gap-3">
             <input
-              type="email"
+              type="text"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder={t('auth.email')}
+              placeholder={t('auth.loginId')}
               autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
               autoFocus={canAutoFocusInput()}
               required
               className={inputClass}
@@ -219,6 +247,42 @@ export function LoginPage({ onClose, onSuccess, initialMustChangePassword = fals
             >
               {busy ? t('auth.checking') : t('common.login')}
             </button>
+          </form>
+        </>
+      ) : step === 'mfa' ? (
+        <>
+          <h2 className="mb-1 text-base font-semibold text-ink-bright">{t('auth.mfaTitle')}</h2>
+          <p className="mb-3 text-sm text-ink-muted">
+            {useRecovery ? t('auth.mfaRecoveryPrompt') : t('auth.mfaLoginPrompt')}
+          </p>
+          <form onSubmit={handleMfa} className="flex flex-col gap-3">
+            <input
+              type="text"
+              value={mfaCode}
+              onChange={(e) => setMfaCode(useRecovery ? e.target.value : e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder={useRecovery ? t('auth.mfaRecoveryPlaceholder') : t('auth.mfaCodePlaceholder')}
+              inputMode={useRecovery ? 'text' : 'numeric'}
+              autoComplete={useRecovery ? 'off' : 'one-time-code'}
+              autoFocus={canAutoFocusInput()}
+              required
+              className={`${inputClass} ${useRecovery ? '' : 'text-center font-mono tracking-widest'}`}
+            />
+            {error && <div role="alert" className="select-text text-sm text-danger">{error}</div>}
+            <button
+              type="submit"
+              disabled={busy || (useRecovery ? !mfaCode.trim() : mfaCode.length !== 6)}
+              className="mt-1 rounded bg-accent py-2 text-sm font-medium text-ink-on-accent hover:bg-accent-strong disabled:opacity-40"
+            >
+              {busy ? t('auth.checking') : t('common.login')}
+            </button>
+            <div className="flex items-center justify-between text-xs text-ink-secondary">
+              <button type="button" onClick={() => { setUseRecovery(value => !value); setMfaCode(''); setError(null) }} className="hover:text-ink">
+                {useRecovery ? t('auth.mfaUseTotp') : t('auth.mfaUseRecovery')}
+              </button>
+              <button type="button" onClick={() => { setStep('credentials'); setMfaToken(''); setMfaCode(''); setError(null) }} className="hover:text-ink">
+                {t('settings.back')}
+              </button>
+            </div>
           </form>
         </>
       ) : (

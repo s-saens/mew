@@ -12,15 +12,20 @@ updated: "2026-12-01"
 
 ## 첫 번째 관리자
 
-호스트에서 비공개 초기 설정 링크를 열고 이메일과 10자 이상의 비밀번호를 입력하면 Mew에 로그인됩니다. 다른 기기에서 워크스페이스를 열 때도 같은 소유자 계정을 사용합니다. 새로 설치할 때는 Mewlink나 GitHub 계정이 필요하지 않습니다.
+Mew를 새로 설치하면 터미널에 일회성 **보안 토큰**(60분 유효)이 표시됩니다. 브라우저에서 `http://localhost:5000`(또는 직접 설정 링크)을 열어 토큰을 입력한 뒤 다음 중 하나를 선택해 소유자 계정을 만듭니다.
 
-초기 설정 링크가 만료되었고 설정이 아직 완료되지 않은 상태라면, 설치 프로그램을 다시 열거나 호스트에서 `npm run users -- setup --json`을 실행합니다. 발급된 토큰은 외부에 노출되지 않도록 보관합니다. 자세한 내용은 [초기 설정 및 복구](../../../.mew/docs/development/first-owner-setup.md)를 참고합니다.
+- **아이디 또는 이메일**과 10자 이상 비밀번호
+- **Mewlink로 로그인**(로컬 비밀번호 불필요)
+
+계정 생성 후에는 선택 사항으로 **2단계 인증**(로컬 계정은 TOTP 인증 앱과 일회용 복구 코드, Mewlink 계정은 Mewlink 2단계 인증 설정)을 등록할 수 있으며, 건너뛴 경우 언제든 **내 계정**에서 등록할 수 있습니다. Mewlink 로그인을 선택하지 않는 한 Mewlink나 GitHub 계정이 필요하지 않습니다.
+
+설정이 끝나기 전에 토큰이 없거나 만료되었다면 `mew token`(소스 설치는 `./mew token`, 컨테이너는 `docker exec <container> node /app/server/usersCli.js token`, 소스 npm 스크립트는 `npm run users -- token`)으로 새 토큰을 발급합니다. 발급된 토큰은 외부에 노출되지 않도록 보관합니다. 자세한 내용은 [초기 설정 및 복구](../../../.mew/docs/development/first-owner-setup.md)를 참고합니다.
 
 <a id="my-account-and-account-management"></a>
 
 ## 내 계정 및 계정 관리
 
-**메뉴**를 열고 프로필 카드를 클릭하면 표시 이름, 프로필 사진, 비밀번호를 변경하거나 Mewlink 로그인을 관리하고 로그아웃할 수 있습니다. 비밀번호를 변경하면 다른 기기의 기존 비밀번호 세션이 모두 만료됩니다. 방문자가 작업물을 읽을 수 있도록 공유하려면 [파일 또는 폴더 게시](../guides/collaboration.md#public-file-and-folder-links)를 사용합니다.
+**메뉴**를 열고 프로필 카드를 클릭하면 표시 이름, 프로필 사진, 비밀번호, **2단계 인증**, **로그인된 기기 목록 및 로그아웃**, Mewlink 로그인을 관리하고 로그아웃할 수 있습니다. 비밀번호를 변경하면 다른 기기의 기존 비밀번호 세션이 모두 만료됩니다. 방문자가 작업물을 읽을 수 있도록 공유하려면 [파일 또는 폴더 게시](../guides/collaboration.md#public-file-and-folder-links)를 사용합니다.
 
 <a id="linking-mewlink-to-an-existing-email-account"></a>
 

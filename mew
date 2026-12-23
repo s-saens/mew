@@ -271,6 +271,7 @@ stop_server() {
 
 create_first_owner() {
   FIRST_OWNER_SETUP_URL=''
+  FIRST_OWNER_SETUP_TOKEN=''
   local setup token
   setup=$(node server/usersCli.ts setup --json) || die "could not prepare administrator setup; check the account data before retrying"
   token=$(printf '%s' "$setup" | node -e '
@@ -285,18 +286,40 @@ create_first_owner() {
       } catch { process.exit(1); }
     });
   ') || die "invalid administrator setup response"
-  if [ -n "$token" ]; then FIRST_OWNER_SETUP_URL="$(url)/#setup=$token"; fi
+  if [ -n "$token" ]; then
+    FIRST_OWNER_SETUP_TOKEN="$token"
+    FIRST_OWNER_SETUP_URL="$(url)/#setup=$token"
+  fi
 }
 
 print_first_owner_link() {
-  if [ -n "${FIRST_OWNER_SETUP_URL:-}" ]; then
-    say "Create your administrator account in your browser using this private setup link:"
-    say "$FIRST_OWNER_SETUP_URL"
+  if [ -n "${FIRST_OWNER_SETUP_TOKEN:-}" ]; then
+    say "Security token (valid for 60 minutes):"
+    say "  $FIRST_OWNER_SETUP_TOKEN"
+    say ""
+    say "Open $(url) and enter this token, or open the direct link:"
+    say "  $FIRST_OWNER_SETUP_URL"
+    say "To issue a new token later, run: ./mew token"
     if is_termux && command -v termux-open-url >/dev/null 2>&1; then
       termux-open-url "$FIRST_OWNER_SETUP_URL" || true
     fi
   else
     say "Next: open $(url) and sign in with your existing account."
+  fi
+}
+
+cmd_token() {
+  load_config
+  use_configured_node
+  create_first_owner
+  if [ -n "${FIRST_OWNER_SETUP_TOKEN:-}" ]; then
+    say "Security token (valid for 60 minutes):"
+    say "  $FIRST_OWNER_SETUP_TOKEN"
+    say ""
+    say "Setup page: $(url)"
+    say "Direct link: $FIRST_OWNER_SETUP_URL"
+  else
+    say "Owner setup is already complete. No setup token is needed."
   fi
 }
 
@@ -385,6 +408,11 @@ cmd_setup() {
 cmd_update() {
   load_config
   use_configured_node
+  if [ -f "$APP/.mew-termux-source" ]; then
+    "${MEW_NODE:-node}" server/runMewUpdate.ts || die "Termux update failed"
+    say "updated. $(url)"
+    return 0
+  fi
   git pull --ff-only origin main || die "git pull failed — commit or stash your local changes first"
   say "installing dependencies..."
   install_dependencies || die "dependency installation failed — update failed"
@@ -596,6 +624,7 @@ usage() {
 mew — a browser workspace for a folder on your machine
 
   ./mew setup           install, configure and start (safe to re-run)
+  ./mew token           issue a new first-owner setup security token
   ./mew setup-link      reopen first-owner setup on a running Termux instance
   ./mew remote-access [account|cloudflare|tailscale|none]   show owner registration or existing network setup instructions
   ./mew start | stop    start / stop the server
@@ -610,6 +639,7 @@ EOF
 
 case "${1-help}" in
   setup) cmd_setup "${2:-}" ;;
+  token) cmd_token ;;
   setup-link) cmd_setup_link ;;
   remote-access) load_config; remote_access_guide "${2:-account}" ;;
   update) cmd_update ;;

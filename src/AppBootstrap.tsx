@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { scopedBrowserStorage } from '@mew/ui/browser-storage-scope'
 import { useUiLocale } from '@mew/ui/i18n'
 import { uiText } from '@mew/ui/i18n-core'
-import { fetchAuthStatus, GUEST_AUTH, type AuthStatus } from './api/auth'
+import { completeMewlinkSetup, fetchAuthStatus, GUEST_AUTH, type AuthStatus } from './api/auth'
 import { LoginPage } from './components/LoginPage'
 import { useRefreshTasks } from './hooks/use-refresh-tasks'
 import { clearFileContentCache, setContentIdentity } from './utils/contentCache'
@@ -18,18 +18,24 @@ const RemoteAppPreview = lazy(() => import('./components/RemoteAppPreview.tsx'))
 const startupScreen = <StartupScreen />
 const FirstRunAgentSetup = deferredDialog(async () => ({ default: (await import('./components/AgentSetupModal')).AgentSetupModal }), { title: () => uiText('에이전트 설정'), className: 'flex max-h-[90dvh] max-w-2xl flex-col' })
 const FirstRunRemoteAccess = deferredDialog(async () => ({ default: (await import('./components/remote-access-settings')).RemoteAccessModal }), { title: () => 'Mewlink', className: 'flex max-h-[90dvh] max-w-2xl flex-col' })
-/** Consume launcher credentials before any workspace or account UI can use the URL. */
-function consumeFirstOwnerSetupToken(): string | null {
+function consumeHashParam(name: string): string | null {
   const fragment = new URLSearchParams(window.location.hash.slice(1))
-  const token = fragment.get('setup')
-  if (token === null) return null
-  fragment.delete('setup')
+  const value = fragment.get(name)
+  if (value === null) return null
+  fragment.delete(name)
   const remaining = fragment.toString()
   window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}${remaining ? `#${remaining}` : ''}`)
-  return /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null
+  return value
+}
+
+/** Consume launcher credentials before any workspace or account UI can use the URL. */
+function consumeFirstOwnerSetupToken(): string | null {
+  const token = consumeHashParam('setup')
+  return token && /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null
 }
 
 let capturedSetupToken = consumeFirstOwnerSetupToken()
+let capturedMewlinkSetupToken = consumeHashParam('mewlink-setup')
 
 /** Load workspace modules only after the account is ready. */
 export default function AppBootstrap({ initialAuth }: { initialAuth?: AuthStatus }) {
@@ -37,6 +43,9 @@ export default function AppBootstrap({ initialAuth }: { initialAuth?: AuthStatus
   const { pending: refreshing, track: trackRefresh } = useRefreshTasks()
   const [auth, setAuth] = useState<AuthStatus | null>(null)
   const [setupToken, setSetupToken] = useState(capturedSetupToken)
+  const [mewlinkSetupPending, setMewlinkSetupPending] = useState(Boolean(capturedMewlinkSetupToken))
+  const [mewlinkMfaAuth, setMewlinkMfaAuth] = useState<AuthStatus | null>(null)
+  const [mewlinkSetupError, setMewlinkSetupError] = useState('')
   const [agentWelcomeOpen, setAgentWelcomeOpen] = useState(false)
   const [remoteWelcomeOpen, setRemoteWelcomeOpen] = useState(false)
   const [Workspace, setWorkspace] = useState<WorkspaceComponent | null>(null)
@@ -56,6 +65,23 @@ export default function AppBootstrap({ initialAuth }: { initialAuth?: AuthStatus
       scopedBrowserStorage().setItem('mew:access-version', permissionVersion)
     } catch { clearFileContentCache() }
     setAuth(status)
+  }, [])
+
+  useEffect(() => {
+    const assertion = capturedMewlinkSetupToken
+    if (!assertion) return
+    capturedMewlinkSetupToken = null
+    let active = true
+    void completeMewlinkSetup(assertion).then(status => {
+      if (!active) return
+      setMewlinkMfaAuth(status)
+      setMewlinkSetupPending(false)
+    }).catch(cause => {
+      if (!active) return
+      setMewlinkSetupError(cause instanceof Error ? cause.message : uiText('로그인하지 못했습니다. 다시 시도하세요.'))
+      setMewlinkSetupPending(false)
+    })
+    return () => { active = false }
   }, [])
 
   useEffect(() => {
@@ -90,8 +116,9 @@ export default function AppBootstrap({ initialAuth }: { initialAuth?: AuthStatus
     return () => { active = false }
   }, [workspaceAllowed, preview, workspaceIdentity, Workspace])
 
-  if (!auth) return startupScreen
-  if (auth.setupRequired) return <FirstOwnerSetup token={setupToken} onSuccess={status => { setAgentWelcomeOpen(status.authenticated && status.role === 'owner'); applyAuth(status) }} onInitialized={applyAuth} />
+  if (!auth || mewlinkSetupPending) return startupScreen
+  if (mewlinkMfaAuth) return <FirstOwnerSetup token={null} initialMfaAuth={mewlinkMfaAuth} onSuccess={status => { setMewlinkMfaAuth(null); setAgentWelcomeOpen(status.authenticated && status.role === 'owner'); applyAuth(status) }} onInitialized={applyAuth} />
+  if (auth.setupRequired) return <FirstOwnerSetup token={setupToken} initialError={mewlinkSetupError} onSuccess={status => { setMewlinkSetupError(''); setAgentWelcomeOpen(status.authenticated && status.role === 'owner'); applyAuth(status) }} onInitialized={applyAuth} />
   if (!workspaceAllowed) return <LoginPage key={auth.mustChangePassword ? 'change-password' : 'login'} initialMustChangePassword={auth.role === 'owner' && auth.mustChangePassword} onSuccess={applyAuth} />
   if (preview) return <Suspense fallback={startupScreen}><RemoteAppPreview key={preview.url} preview={preview} /></Suspense>
   if (!Workspace) return workspaceFailure === workspaceIdentity ? <WorkspaceErrorScreen /> : startupScreen

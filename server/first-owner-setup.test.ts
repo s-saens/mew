@@ -38,7 +38,7 @@ test('first administrator setup preserves the local claim and account-store boun
   await t.test('validation and bad claims leave pending setup usable; successful claim closes permanently', () => {
     reset()
     const { token } = setup.prepareFirstOwnerSetup('/fixture/workspace')
-    for (const input of [{ email: 'bad', password }, { email: 'owner@example.test', password: 'short' }, { email: 'owner@example.test', password: 'owner@example.test' }, { email: 'owner@example.test', password, displayName: '\n' }]) {
+    for (const input of [{ email: 'bad user', password }, { email: 'ab', password }, { email: 'owner@example.test', password: 'short' }, { email: 'owner@example.test', password: 'owner@example.test' }, { email: 'owner@example.test', password, displayName: '\n' }]) {
       assert.throws(() => setup.createFirstOwner({ ...input, token }), { status: 400 })
     }
     assert.throws(() => setup.createFirstOwner({ email: 'owner@example.test', password, token: 'wrong' }), { status: 403 })

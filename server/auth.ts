@@ -100,10 +100,17 @@ export interface AccountDirectory {
   mewlinkRequests: Record<string, StoredMewlinkRequest>
 }
 
+const SESSION_LAST_ACTIVE_UPDATE_MS = 5 * 60 * 1000
+
 interface SessionRecord {
+  /** Safe public ID for session listing and targeted revocation (never the token hash). */
+  id?: string
   email: string
   createdAt: number
+  lastActiveAt?: number
   expiresAt: number
+  userAgent?: string
+  authenticationMethod?: 'password' | 'mewlink'
   accountCreatedAt?: number
   passwordChangedAt?: number
   /** A direct Mewlink sign-in stays valid only while this exact binding remains the owner's single binding. */
@@ -115,6 +122,19 @@ interface SessionRecord {
     passwordChangedAt: number
     credentialId?: string
   }
+}
+
+export interface SessionDeviceSummary {
+  id: string
+  current: boolean
+  deviceLabel: string
+  browser: string
+  os: string
+  authenticationMethod: 'password' | 'mewlink'
+  trustedDevice: boolean
+  createdAt: number
+  lastActiveAt: number
+  expiresAt: number
 }
 
 // ---------- 파일 유틸 ----------
@@ -167,7 +187,7 @@ export function validateNewPassword(password: string, email: string): string | n
     return `비밀번호는 ${PASSWORD_MAX_LENGTH}자 이하여야 합니다`
   }
   if (password.toLowerCase() === email.toLowerCase()) {
-    return '이메일과 같은 비밀번호는 쓸 수 없습니다'
+    return '아이디 또는 이메일과 같은 비밀번호는 쓸 수 없습니다'
   }
   return null
 }
@@ -186,6 +206,11 @@ export function normalizeEmail(email: unknown): string {
 
 export function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254
+}
+
+/** Accepts either an email address or a simple login ID (3-64 chars: a-z, 0-9, ., _, -). */
+export function isValidLoginId(value: string): boolean {
+  return isValidEmail(value) || /^[a-z0-9][a-z0-9._-]{2,63}$/.test(value)
 }
 
 // ---------- 사용자 저장소 ----------
@@ -477,12 +502,18 @@ function tokenHash(token: string): string {
 function ensureSessionsLoaded() {
   if (sessionsLoaded) return
   sessionsLoaded = true
+  let migrated = false
   try {
     const parsed = JSON.parse(fs.readFileSync(SESSIONS_FILE, 'utf-8')) as Record<string, SessionRecord>
     const now = Date.now()
     for (const [hash, rec] of Object.entries(parsed)) {
-      if (rec.expiresAt > now) sessions.set(hash, rec)
+      if (rec.expiresAt > now) {
+        if (!rec.id) { rec.id = crypto.randomBytes(16).toString('hex'); migrated = true }
+        if (!rec.lastActiveAt) { rec.lastActiveAt = rec.createdAt; migrated = true }
+        sessions.set(hash, rec)
+      }
     }
+    if (migrated) persistSessions()
   } catch {
     // 파일이 없거나 깨졌으면 빈 상태에서 시작 — 로그인만 다시 하면 된다
   }
@@ -493,16 +524,55 @@ function persistSessions() {
   writeFileAtomic(SESSIONS_FILE, JSON.stringify(Object.fromEntries(sessions), null, 2) + '\n')
 }
 
+function sanitizeUserAgent(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim().slice(0, 300)
+  return trimmed || undefined
+}
+
+export function parseSessionDevice(userAgent?: string, trustedLabel?: string): { deviceLabel: string; browser: string; os: string } {
+  if (trustedLabel) return { deviceLabel: trustedLabel, browser: 'Mewlink', os: 'Remote' }
+  const ua = userAgent ?? ''
+  if (!ua) return { deviceLabel: 'Unknown device', browser: 'Browser', os: '' }
+  const browser = /Edg\//.test(ua) ? 'Edge'
+    : /OPR\/|Opera/.test(ua) ? 'Opera'
+    : /CriOS\/|Chrome\//.test(ua) ? 'Chrome'
+    : /FxiOS\/|Firefox\//.test(ua) ? 'Firefox'
+    : /Safari\//.test(ua) && !/Chrome\//.test(ua) ? 'Safari'
+    : /curl\//i.test(ua) ? 'curl'
+    : 'Browser'
+  const os = /iPhone/.test(ua) ? 'iPhone'
+    : /iPad/.test(ua) ? 'iPad'
+    : /Android/.test(ua) ? 'Android'
+    : /Mac OS X|Macintosh/.test(ua) ? 'macOS'
+    : /Windows/.test(ua) ? 'Windows'
+    : /CrOS/.test(ua) ? 'ChromeOS'
+    : /Linux/.test(ua) ? 'Linux'
+    : ''
+  return { deviceLabel: os ? `${browser} · ${os}` : browser, browser, os }
+}
+
+export interface SessionMeta {
+  userAgent?: string
+  authenticationMethod?: 'password' | 'mewlink'
+}
+
 /** 로그인 성공 시 호출 — 원본 토큰은 이 반환값으로 한 번만 노출된다 */
-export function createSession(email: string, user = getUser(email), credentialId?: string): string {
+export function createSession(email: string, user = getUser(email), credentialId?: string, meta?: SessionMeta): string {
   ensureSessionsLoaded()
   const token = crypto.randomBytes(32).toString('base64url')
   const now = Date.now()
+  const userAgent = sanitizeUserAgent(meta?.userAgent)
+  const authenticationMethod = meta?.authenticationMethod ?? (credentialId ? 'mewlink' : 'password')
   sessions.set(tokenHash(token), {
+    id: crypto.randomBytes(16).toString('hex'),
     email: normalizeEmail(email),
     accountCreatedAt: user?.createdAt ?? -1, passwordChangedAt: user?.passwordChangedAt ?? -1,
     createdAt: now,
+    lastActiveAt: now,
     expiresAt: now + SESSION_TTL_MS,
+    authenticationMethod,
+    ...(userAgent ? { userAgent } : {}),
     ...(credentialId ? { credentialId } : {}),
   })
   persistSessions()
@@ -535,8 +605,10 @@ export function createTrustedDeviceSession(session: AuthenticatedSession, browse
   ensureSessionsLoaded()
   const token = crypto.randomBytes(32).toString('base64url'), now = Date.now()
   sessions.set(tokenHash(token), {
-    email: session.email, createdAt: now, expiresAt: now + TRUSTED_DEVICE_TTL_MS,
+    id: crypto.randomBytes(16).toString('hex'),
+    email: session.email, createdAt: now, lastActiveAt: now, expiresAt: now + TRUSTED_DEVICE_TTL_MS,
     accountCreatedAt: session.user.createdAt, passwordChangedAt: session.user.passwordChangedAt,
+    authenticationMethod: session.authenticationMethod ?? 'password',
     trustedDevice: {
       id: browserKey, label: validateRemoteDeviceLabel(label)!,
       authenticationMethod: session.authenticationMethod ?? 'password',
@@ -550,14 +622,15 @@ export function createTrustedDeviceSession(session: AuthenticatedSession, browse
 }
 
 /** 토큰 검증 — 만료·사용자 삭제·비밀번호 변경(passwordChangedAt) 시 모두 무효 처리 */
-export function getSession(token: string | null, browserKey?: string): AuthenticatedSession | null {
+export function getSession(token: string | null, browserKey?: string, options?: { touch?: boolean }): AuthenticatedSession | null {
   if (!token) return null
   ensureSessionsLoaded()
   const hash = tokenHash(token)
   const rec = sessions.get(hash)
   if (!rec) return null
   if (rec.trustedDevice && rec.trustedDevice.id !== browserKey) return null
-  if (rec.expiresAt <= Date.now()) {
+  const now = Date.now()
+  if (rec.expiresAt <= now) {
     sessions.delete(hash)
     persistSessions()
     return null
@@ -570,6 +643,7 @@ export function getSession(token: string | null, browserKey?: string): Authentic
     persistSessions()
     return null
   }
+  const touchNeeded = options?.touch && now - (rec.lastActiveAt ?? 0) >= SESSION_LAST_ACTIVE_UPDATE_MS
   const device = rec.trustedDevice
   const credentialId = device ? device.authenticationMethod === 'mewlink' ? device.credentialId ?? '' : undefined : rec.credentialId
   if (credentialId !== undefined) {
@@ -580,11 +654,95 @@ export function getSession(token: string | null, browserKey?: string): Authentic
       persistSessions()
       return null
     }
+    if (touchNeeded) rec.lastActiveAt = now
     if (device) renewTrustedSession(rec)
+    else if (touchNeeded) persistSessions()
     return { email: rec.email, user: { ...user, mustChangePassword: false }, authenticationMethod: 'mewlink', credentialId, ...(device ? { trustedDevice: { id: device.id, label: device.label } } : {}) }
   }
+  if (touchNeeded) rec.lastActiveAt = now
   if (device) renewTrustedSession(rec)
+  else if (touchNeeded) persistSessions()
   return { email: rec.email, user, authenticationMethod: 'password', ...(device ? { trustedDevice: { id: device.id, label: device.label } } : {}) }
+}
+
+function isValidSessionRecord(rec: SessionRecord, user: UserRecord, data: AccountDirectory, now: number): boolean {
+  if (rec.expiresAt <= now) return false
+  if ((rec.accountCreatedAt !== undefined && rec.accountCreatedAt !== user.createdAt)
+    || (rec.passwordChangedAt !== undefined ? rec.passwordChangedAt !== user.passwordChangedAt : rec.createdAt < user.passwordChangedAt)
+    || (rec.trustedDevice && rec.trustedDevice.passwordChangedAt !== user.passwordChangedAt)) return false
+  const credentialId = rec.trustedDevice
+    ? rec.trustedDevice.authenticationMethod === 'mewlink' ? rec.trustedDevice.credentialId ?? '' : undefined
+    : rec.credentialId
+  if (credentialId !== undefined) {
+    const link = credentialId && Object.hasOwn(data.mewlinkIdentities, credentialId) ? data.mewlinkIdentities[credentialId] : null
+    if (!link || link.accountId !== rec.email || ownerMewlinkLinks(data, rec.email).length !== 1) return false
+  }
+  return true
+}
+
+export function listAccountSessions(accountId: string, currentToken: string | null): SessionDeviceSummary[] {
+  ensureSessionsLoaded()
+  const key = normalizeEmail(accountId)
+  const currentHash = currentToken ? tokenHash(currentToken) : null
+  const user = getUser(key)
+  if (!user) return []
+  const data = loadUsers()
+  const now = Date.now()
+  let changed = false
+  const list: SessionDeviceSummary[] = []
+  for (const [hash, rec] of sessions) {
+    if (rec.email !== key) continue
+    if (!isValidSessionRecord(rec, user, data, now)) {
+      sessions.delete(hash)
+      changed = true
+      continue
+    }
+    if (!rec.id) { rec.id = crypto.randomBytes(16).toString('hex'); changed = true }
+    const device = parseSessionDevice(rec.userAgent, rec.trustedDevice?.label)
+    const authenticationMethod = rec.trustedDevice?.authenticationMethod ?? rec.authenticationMethod ?? (rec.credentialId ? 'mewlink' : 'password')
+    list.push({
+      id: rec.id,
+      current: currentHash !== null && hash === currentHash,
+      ...device,
+      authenticationMethod,
+      trustedDevice: Boolean(rec.trustedDevice),
+      createdAt: rec.createdAt,
+      lastActiveAt: rec.lastActiveAt ?? rec.createdAt,
+      expiresAt: rec.expiresAt,
+    })
+  }
+  if (changed) persistSessions()
+  list.sort((a, b) => Number(b.current) - Number(a.current) || b.lastActiveAt - a.lastActiveAt)
+  return list
+}
+
+export function revokeSessionById(accountId: string, sessionId: string, currentToken: string | null): { revoked: boolean; current: boolean } {
+  ensureSessionsLoaded()
+  const key = normalizeEmail(accountId)
+  const currentHash = currentToken ? tokenHash(currentToken) : null
+  for (const [hash, rec] of sessions) {
+    if (rec.email === key && rec.id === sessionId) {
+      sessions.delete(hash)
+      persistSessions()
+      return { revoked: true, current: currentHash !== null && hash === currentHash }
+    }
+  }
+  return { revoked: false, current: false }
+}
+
+export function revokeOtherSessions(accountId: string, currentToken: string | null): number {
+  ensureSessionsLoaded()
+  const key = normalizeEmail(accountId)
+  const currentHash = currentToken ? tokenHash(currentToken) : null
+  let revoked = 0
+  for (const [hash, rec] of sessions) {
+    if (rec.email === key && hash !== currentHash) {
+      sessions.delete(hash)
+      revoked++
+    }
+  }
+  if (revoked > 0) persistSessions()
+  return revoked
 }
 
 function renewTrustedSession(record: SessionRecord) {

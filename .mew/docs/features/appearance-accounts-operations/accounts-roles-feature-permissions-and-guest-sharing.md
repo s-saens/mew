@@ -4,11 +4,11 @@ parent: "mew-settings"
 title: "Owner access and public sharing"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-19"
+updated: "2026-12-22"
 status_hash: "65b2a28fe6a84c2ae5140eff868f32aefcd8cd25f5aabc3ea17d470b8cd0ec3d"
-files: ["server/auth.ts", "server/authRoutes.ts", "server/public-shares.ts", "server/public-pages.ts", "server/public-page-ids.ts", "src/components/public-page.tsx", "src/components/public-share-controls.tsx", "server/reqAuth.ts", "server/usersCli.ts", "src/components/FirstOwnerSetup.tsx", "src/components/AccountSettingsModal.tsx", "src/components/LoginPage.tsx"]
+files: ["server/auth.ts", "server/authRoutes.ts", "server/mfa.ts", "server/mewlink-owner-login.ts", "server/public-shares.ts", "server/public-pages.ts", "server/public-page-ids.ts", "src/components/public-page.tsx", "src/components/public-share-controls.tsx", "server/reqAuth.ts", "server/usersCli.ts", "src/components/FirstOwnerSetup.tsx", "src/components/AccountSettingsModal.tsx", "src/components/LoginPage.tsx", "src/components/two-factor-settings.tsx", "src/components/signed-in-devices.tsx"]
 commits: []
-description: "Defines owner-only workspace access, owner profile and recovery, cross-device sessions, and publishing from the explorer and editor toolbar at short `/{code}` or custom-name addresses, including legacy link migration, direct file links, live document updates and read-only embedded databases."
+description: "Defines owner-only workspace access, token-gated onboarding with non-email IDs and Mewlink login, optional TOTP 2FA, signed-in device management, owner profile and recovery, and public publishing at short `/{code}` or custom-name addresses."
 상위파일:
   - "MOC.md"
   - "_appearance-accounts-operations.md"
@@ -16,7 +16,7 @@ description: "Defines owner-only workspace access, owner profile and recovery, c
 
 ## Requirements
 
-One owner opens the workspace from any number of authenticated browsers. The owner can edit their profile, change their password, link a verified Mewlink identity and revoke sessions. Account creation through the local first-owner setup is available only on a fresh installation. [First-owner setup](../../development/first-owner-setup.md).
+One owner opens the workspace from any number of authenticated browsers. The owner can sign in with a local login ID (or email) and password or with a linked Mewlink identity, manage optional TOTP two-factor authentication (with recovery codes) for local accounts, view and revoke individual signed-in devices, edit their profile, change their password, and link or unlink a verified Mewlink identity. Account creation through the token-gated first-owner setup (supporting `mew token` rotation) is available only on a fresh installation. [First-owner setup](../../development/first-owner-setup.md).
 
 Old manager and member records remain inactive. If multiple owners exist, the host operator selects one. The selected ID continues to own its private records and connections. The upgrade preserves the other accounts' data and excludes it from the owner's profile. [Upgrade and recovery](../../../../docs/configuration/accounts.md#upgrading-an-existing-installation).
 

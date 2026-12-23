@@ -9,7 +9,7 @@ import { connectTestBrowser } from './test-browser.ts'
 const root = path.resolve(import.meta.dirname, '..')
 const token = 'a'.repeat(43)
 const guest = { authenticated: false, email: null, role: 'guest', mustChangePassword: false, displayName: null, avatarDataUrl: null }
-const owner = { ...guest, authenticated: true, email: 'owner@example.test', role: 'owner' }
+const owner = { ...guest, authenticated: true, email: 'owner@example.test', role: 'owner', hasPassword: true }
 
 test('first owner setup handles trusted launch, validation, account creation and existing installations', { timeout: 90_000 }, async t => {
   const source = `import React from '${root}/node_modules/react/index.js';
@@ -61,6 +61,8 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
         requests.push({ url: request.url(), body: request.postDataJSON() })
         if (url.pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: code })
         if (url.pathname === '/api/auth/me') return route.fulfill({ json: created ? owner : { ...guest, setupRequired: true } })
+        if (url.pathname === '/api/auth/setup/verify') return route.fulfill({ json: { ok: true } })
+        if (url.pathname === '/api/auth/mfa') return route.fulfill({ json: { managedBy: 'local', enabled: false, hasRecoveryCodes: false, recoveryCodeCount: 0 } })
         if (url.pathname === '/api/remote-access') return route.fulfill({ json: { enabled: false, state: 'disabled' } })
         if (url.pathname === '/api/auth/setup') {
           assert.deepEqual(request.postDataJSON(), { token, email: 'owner@example.test', password: 'a long password' })
@@ -79,7 +81,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
       await page.screenshot({ path: `/tmp/mew-first-owner-${width}.png` })
       const bounds = await page.locator('section').boundingBox()
       assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width && bounds.y >= 0 && bounds.y + bounds.height <= 844)
-      const email = page.getByRole('textbox', { name: 'Email', exact: true })
+      const email = page.getByRole('textbox', { name: 'ID or email', exact: true })
       const password = page.getByLabel('Password', { exact: true })
       const confirmation = page.getByLabel('Confirm password', { exact: true })
       const submit = page.getByRole('button', { name: 'Create account and start' })
@@ -95,11 +97,13 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
       await password.fill('owner@example.test')
       await confirmation.fill('owner@example.test')
       await submit.click()
-      await page.getByRole('alert').filter({ hasText: 'Use a password different from your email' }).waitFor()
+      await page.getByRole('alert').filter({ hasText: 'Use a password different from your login ID' }).waitFor()
       assert.equal(requests.filter(request => request.url.endsWith('/api/auth/setup')).length, 0)
       await password.fill('a long password')
       await confirmation.fill('a long password')
       await confirmation.press('Enter')
+      await page.getByRole('heading', { name: 'Two-factor authentication' }).waitFor()
+      await page.getByRole('button', { name: 'Skip' }).click()
       await page.locator('[data-test-workspace]').filter({ hasText: owner.email }).waitFor()
       await page.getByRole('button', { name: 'Finish agent setup' }).click()
       const remoteWelcome = page.getByRole('dialog', { name: 'Connect from another device', exact: true })
@@ -128,6 +132,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
         const url = new URL(route.request().url())
         if (url.pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: code })
         if (url.pathname === '/api/auth/me') return route.fulfill({ json: initialized ? guest : { ...guest, setupRequired: true } })
+        if (url.pathname === '/api/auth/setup/verify') return route.fulfill({ json: { ok: true } })
         if (url.pathname === '/api/auth/setup') {
           requests++
           if (scenario === 'connection-error') return route.abort('failed')
@@ -149,21 +154,22 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
         assert.equal(await page.getByRole('dialog', { name: 'Connect from another device', exact: true }).count(), 0)
         assert.equal(await page.getByRole('heading', { name: 'Create your administrator account' }).count(), 0)
       } else if (scenario === 'missing-token' || scenario === 'invalid-token') {
-        await page.getByRole('status').filter({ hasText: 'Reopen Mew on the PC where you installed it.' }).waitFor()
-        assert.equal(await page.locator('form').count(), 0)
+        await page.getByRole('heading', { name: 'Enter security token' }).waitFor()
+        await page.getByRole('textbox', { name: 'Security token' }).waitFor()
+        assert.equal(await page.getByText('mew token').count() > 0, true)
       } else {
-        await page.getByRole('textbox', { name: 'Email', exact: true }).fill('owner@example.test')
+        await page.getByRole('textbox', { name: 'ID or email', exact: true }).fill('owner@example.test')
         await page.getByLabel('Password', { exact: true }).fill('a long password')
         await page.getByLabel('Confirm password', { exact: true }).fill('a long password')
         await page.getByRole('button', { name: 'Create account and start' }).click()
         if (scenario === 'rejected-token') {
-          await page.getByRole('status').filter({ hasText: 'Reopen Mew on the PC where you installed it.' }).waitFor()
-          assert.equal(await page.locator('form').count(), 0)
+          await page.getByRole('heading', { name: 'Enter security token' }).waitFor()
+          await page.getByRole('alert').filter({ hasText: 'invalid or expired' }).waitFor()
         } else if (scenario === 'already-initialized') {
           await page.getByRole('main', { name: 'Log in' }).waitFor()
           assert.equal(await page.locator('[data-test-workspace]').count(), 0)
         } else {
-          await page.getByRole('alert').filter({ hasText: scenario === 'rate-limited' ? 'Too many attempts' : scenario === 'invalid-fields' ? 'Check the email and password' : 'Could not create the account' }).waitFor()
+          await page.getByRole('alert').filter({ hasText: scenario === 'rate-limited' ? 'Too many attempts' : scenario === 'invalid-fields' ? 'Check the login ID (or email) and password' : 'Could not create the account' }).waitFor()
           assert.equal(await page.getByRole('button', { name: 'Create account and start' }).isEnabled(), true)
         }
         assert.equal(requests, 1)

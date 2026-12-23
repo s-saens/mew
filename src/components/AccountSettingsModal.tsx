@@ -10,6 +10,8 @@ import { requestMewlinkLogout } from '../utils/remote-app'
 import { AccountProfileForm } from './account-profile-form'
 import { MewlinkAccountConnection } from './mewlink-account-connection'
 import { MewlinkAccessSettings } from './mewlink-access-settings'
+import { TwoFactorSettings } from './two-factor-settings'
+import { SignedInDevices } from './signed-in-devices'
 
 const PASSWORD_MIN_LENGTH = 10
 
@@ -55,6 +57,8 @@ export function AccountSettingsModal({ email, displayName, avatarDataUrl, hasPas
         <AccountProfileForm email={email} displayName={displayName} avatarDataUrl={avatarDataUrl} hasPassword={hasPassword} onProfileChanged={onProfileChanged} />
         <MewlinkAccountConnection email={email} authenticationMethod={authenticationMethod} revision={linkRevision} onLinked={linksChanged} />
         <MewlinkAccessSettings email={email} revision={linkRevision} onUnlinked={linksChanged} />
+        <TwoFactorSettings mode="settings" hasPassword={hasPassword} />
+        <SignedInDevices onLoggedOut={onLoggedOut} />
         {hasPassword && <PasswordForm />}
       </div>
       <footer className="flex shrink-0 justify-end border-t border-edge px-3 py-2">
