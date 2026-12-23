@@ -1,7 +1,7 @@
 ---
 title: "Unified GitHub Releases and Standalone Installers"
 description: "Release procedure for unified vX.Y.Z GitHub Releases, standalone CLI launcher, curl, PowerShell, and Termux installers, platform archives, and the Windows setup wizard. Covers immutable assets, native Windows x64 and ARM64 checks, and clean-host acceptance."
-updated: "2026-12-02"
+updated: "2026-12-23"
 상위파일:
   - "../../../docs/deployment/native.md"
   - "../development/cli-distribution.md"
@@ -63,7 +63,7 @@ Before publishing, verify that the full texts of the root `LICENSE` and `apps/cl
 1. Match the version in `apps/cli/package.json` to the `v<version>` tag and emit `tag`, `version`, `minor`, and `prerelease` outputs.
 2. Build four Node.js 24 runtimes on Ubuntu 22.04 and macOS 15, each on x64 and ARM64. The release also calls the Windows workflow for the x64 runtime. Jobs install locked dependencies, run their checks, and package archives and checksums. A separate job tests and packages the standalone CLI, all three installers (`install.sh`, `install.ps1`, `install-termux.sh`), and the clean `mew-source.tar.gz` Termux source archive.
 3. After all runtime and installer jobs succeed, a tag run publishes through the protected `cli-release` environment with `--latest`. The release contains five runtime archives (including `mew-runtime-win32-x64.tar.gz`), `mew-cli-standalone.tar.gz`, `install.sh`, `install.ps1`, `mew-source.tar.gz`, `install-termux.sh`, and the `SHA256SUMS` manifest covering all ten files. Repeated runs verify existing files against the manifest.
-4. The `container` job downloads and checksum-verifies `mew-runtime-linux-x64.tar.gz` and `mew-runtime-linux-arm64.tar.gz`, builds `Dockerfile --target release` for `linux/amd64`, smoke-tests non-root execution (`uid 1000`, `MEW_INSTALL_CHANNEL=container`, bundled `tmux`, live HTTP startup, and first-owner `#setup=` output), and on `v<version>` tags builds and pushes the multi-arch (`linux/amd64,linux/arm64`) OCI image to `ghcr.io/<owner>/mew:<version>` (plus `:<major>.<minor>` and `:latest` for stable releases).
+4. The `container-smoke` job runs in parallel with Windows and macOS packaging as soon as `runtime` finishes: it downloads and checksum-verifies `mew-runtime-linux-x64.tar.gz`, builds `Dockerfile --target release` for `linux/amd64` (caching layers in GitHub Actions cache `scope=container-amd64`), and smoke-tests non-root execution (`uid 1000`, `MEW_INSTALL_CHANNEL=container`, bundled `tmux`, live HTTP startup, and first-owner `#setup=` output). The `container` job waits for `container-smoke` (and `release` on `v<version>` tags), verifies both Linux runtime archives, reuses the cached `linux/amd64` layers, and on tags builds and pushes the multi-arch (`linux/amd64,linux/arm64`) OCI image to `ghcr.io/<owner>/mew:<version>` (plus `:<major>.<minor>` and `:latest` for stable releases).
 
 Manually dispatch `.github/workflows/windows-native-check.yml` to verify x64 and experimental ARM64. Both runners build with MSVC, package the runtime, run `release-windows-verify.ts`, and upload successful builds as Actions artifacts. The x64 job also tests installer staging in Windows PowerShell and exercises the CLI from a verified archive cache, checking local owner setup, UI responses, and shutdown. It uses browser executable overrides. ARM64 checks the packaged host and remains a maintainer artifact. [Windows native contract](../development/windows-native.md) · [ADR 0219](../decisions/0219-windows-native-cli-preview.md).
 

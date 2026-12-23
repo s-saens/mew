@@ -61,7 +61,7 @@ async function dependencyNotices(notices: string): Promise<void> {
   await fs.mkdir(directory, { recursive: true })
   const index: { name: string; version: string; checksum: string; url: string; license: string; selectedLicense: string; archive: string }[] = []
   let next = 0
-  const workers = await Promise.allSettled(Array.from({ length: 6 }, async () => {
+  const workers = await Promise.allSettled(Array.from({ length: 12 }, async () => {
     while (next < crates.length) {
       const crate = crates[next++], archive = `${crate.name}-${crate.version}.crate`, file = path.join(directory, archive)
       // Preserve the complete checksum-verified source archive, including every notice.
@@ -102,11 +102,11 @@ export async function installReleasePsmux(directory: string, temporary: string, 
   const notices = path.join(directory, 'notices', 'psmux')
   await fs.mkdir(notices, { recursive: true })
   const source = `https://raw.githubusercontent.com/psmux/psmux/v${PSMUX_VERSION}`
-  for (const [file, checksum] of Object.entries(sourceDigests)) {
+  await Promise.all(Object.entries(sourceDigests).map(async ([file, checksum]) => {
     const destination = path.join(notices, file)
     await fs.mkdir(path.dirname(destination), { recursive: true })
     await fs.writeFile(destination, await download(`${source}/${file}`, checksum))
-  }
+  }))
   await dependencyNotices(notices)
   await fs.writeFile(path.join(notices, 'provenance.json'), JSON.stringify({ version: PSMUX_VERSION, url, sha256: digests[arch], source: `https://github.com/psmux/psmux/tree/v${PSMUX_VERSION}` }, null, 2) + '\n')
 }

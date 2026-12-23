@@ -1,9 +1,11 @@
 import fs from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFile, fork, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
+import { Readable } from 'node:stream'
 import { promisify } from 'node:util'
 import { pathToFileURL } from 'node:url'
 
@@ -56,7 +58,7 @@ try {
   const version = JSON.parse(await fs.readFile(path.join(source, 'apps/cli/package.json'), 'utf8')).version
   const artifact = path.resolve(process.argv[2], `mew-runtime-win32-${process.arch}.tar.gz`)
   const cache = path.join(temporary, 'cache')
-  const runtime = await cli.prepareRuntime({ version, target: cli.runtimeTarget(), cacheDir: cache, fetchImpl: async (url: string) => new Response(await fs.readFile(url.endsWith('SHA256SUMS') ? artifact + '.sha256' : artifact)) })
+  const runtime = await cli.prepareRuntime({ version, target: cli.runtimeTarget(), cacheDir: cache, fetchImpl: async (url: string) => new Response(Readable.toWeb(createReadStream(url.endsWith('SHA256SUMS') ? artifact + '.sha256' : artifact)) as ReadableStream) })
   const workspace = path.join(temporary, 'workspace'), data = path.join(temporary, 'data')
   await fs.mkdir(workspace)
   const env = { ...process.env, LOCALAPPDATA: path.join(temporary, 'local'), DATABASE_URL: '', MEW_DATA_DIR: data, MEW_WORKSPACE: workspace, MEW_TEAM_PORT: '0', MEW_BIND: '127.0.0.1', MEW_DISTRIBUTION: 'release', MEW_MULTIPLEXER: path.join(runtime, 'bin/psmux.exe'), MEW_WINDOWS_PROCESS_HOST: path.join(runtime, 'native/windows/process-host.exe') }

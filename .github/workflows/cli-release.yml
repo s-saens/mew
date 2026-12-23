@@ -157,31 +157,23 @@ jobs:
             gh release create "$RELEASE_TAG" --repo "$REPOSITORY" --verify-tag --latest --title "Mew ${RELEASE_TAG#v}" --generate-notes "${assets[@]}" SHA256SUMS
           fi
 
-  container:
-    if: always() && needs.metadata.result == 'success' && needs.runtime.result == 'success' && (github.ref_type != 'tag' || needs.release.result == 'success')
-    needs: [metadata, runtime, release]
+  container-smoke:
+    needs: [metadata, runtime]
     runs-on: ubuntu-22.04
     permissions:
       contents: read
-      packages: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: mew-runtime-linux-x64
           path: release-runtime
-      - uses: actions/download-artifact@v4
-        with:
-          name: mew-runtime-linux-arm64
-          path: release-runtime
-      - name: Verify Linux runtime archives
+      - name: Verify Linux x64 runtime archive
         run: |
           (
             cd release-runtime
             sha256sum --check --strict mew-runtime-linux-x64.tar.gz.sha256
-            sha256sum --check --strict mew-runtime-linux-arm64.tar.gz.sha256
           )
-      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - name: Build and smoke-test linux/amd64 image
         uses: docker/build-push-action@v6
@@ -191,6 +183,8 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: mew-smoke:test
+          cache-from: type=gha,scope=container-amd64
+          cache-to: type=gha,mode=max,scope=container-amd64
           build-args: |
             MEW_VERSION=${{ needs.metadata.outputs.version }}
             OCI_REVISION=${{ github.sha }}
@@ -249,6 +243,33 @@ jobs:
             mew-smoke:test
           wait_for_live mew-smoke-bind 15001
           docker logs mew-smoke-bind | grep -F '#setup=' || { echo "Missing setup link in mew-smoke-bind logs:" >&2; docker logs mew-smoke-bind >&2; exit 1; }
+
+  container:
+    if: always() && needs.metadata.result == 'success' && needs.runtime.result == 'success' && needs.container-smoke.result == 'success' && (github.ref_type != 'tag' || needs.release.result == 'success')
+    needs: [metadata, runtime, container-smoke, release]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: mew-runtime-linux-x64
+          path: release-runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: mew-runtime-linux-arm64
+          path: release-runtime
+      - name: Verify Linux runtime archives
+        run: |
+          (
+            cd release-runtime
+            sha256sum --check --strict mew-runtime-linux-x64.tar.gz.sha256
+            sha256sum --check --strict mew-runtime-linux-arm64.tar.gz.sha256
+          )
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
       - name: Resolve GHCR image tags
         id: tags
         env:
@@ -282,6 +303,10 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: ${{ github.ref_type == 'tag' }}
           tags: ${{ steps.tags.outputs.tags }}
+          cache-from: |
+            type=gha,scope=container-amd64
+            type=gha,scope=container-multiarch
+          cache-to: type=gha,mode=max,scope=container-multiarch
           build-args: |
             MEW_VERSION=${{ needs.metadata.outputs.version }}
             OCI_REVISION=${{ github.sha }}

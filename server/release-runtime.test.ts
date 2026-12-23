@@ -214,6 +214,11 @@ test('unified release workflow publishes all ten assets without npm publishing a
   assert.ok(workflow.jobs.release.needs.includes('runtime'))
   assert.ok(workflow.jobs.release.needs.includes('windows-native'))
   assert.ok(workflow.jobs.release.needs.includes('standalone'))
+  assert.deepEqual(workflow.jobs['container-smoke'].needs, ['metadata', 'runtime'])
+  assert.ok(workflow.jobs.container.needs.includes('container-smoke'))
+  assert.ok(workflow.jobs.container.needs.includes('release'))
+  assert.match(workflow.jobs.container.if, /needs\.container-smoke\.result == 'success'/)
+  assert.match(workflow.jobs.container.if, /needs\.release\.result == 'success'/)
   assert.ok(workflow.jobs.standalone.steps.some((step: { run?: string }) => step.run?.includes('mew-source.tar.gz')))
   const releaseStep = workflow.jobs.release.steps.find((step: { run?: string }) => step.run)
   const files = [

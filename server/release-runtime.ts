@@ -219,20 +219,27 @@ export async function packageRuntime(root: string, output: string) {
   const directory = path.join(temporary, 'runtime')
   try {
     await stageRuntimeSources(root, directory, { version, platform: process.platform, arch: process.arch, nodeMajor: 24, entrypoint: 'server/cli-host.js', herdrCoreVersion: HERDR_CORE_VERSION, ...(process.platform === 'win32' ? { psmuxVersion: PSMUX_VERSION } : { tmuxVersion: TMUX_VERSION }) })
-    if (process.platform === 'win32') await compileWindowsProcessHost(root, directory)
     // The isolated installation preserves npm's workspace and executable links.
     const install = process.platform === 'win32' ? execHostFile : exec
-    await install(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['ci', '--omit=dev', '--include=optional', '--no-audit', '--no-fund'], { cwd: directory, env: { ...process.env, MEW_WINDOWS_PROCESS_HOST: path.join(directory, 'native/windows/process-host.exe'), MEW_AGENT_MEMORY_SCOPE: 'off' }, timeout: 10 * 60_000, maxBuffer: 16 * 1024 * 1024 })
-    await fs.rm(path.join(directory, 'node_modules', '.cache'), { recursive: true, force: true })
-    const packageFile = path.join(directory, 'package.json')
-    const runtimePackage = JSON.parse(await fs.readFile(packageFile, 'utf8'))
-    delete runtimePackage.devDependencies
-    runtimePackage.scripts = { serve: 'node server/cli-host.js' }
-    await fs.writeFile(packageFile, JSON.stringify(runtimePackage, null, 2) + '\n')
-    await verifyNativeDependencies(directory)
-    if (process.platform === 'win32') await installReleasePsmux(directory, temporary, process.arch)
-    else await installReleaseTmux(directory, temporary, process.platform, process.arch)
-    await installReleaseHerdr(directory, temporary)
+    const installDependencies = async () => {
+      if (process.platform === 'win32') await compileWindowsProcessHost(root, directory)
+      await install(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['ci', '--omit=dev', '--include=optional', '--no-audit', '--no-fund', '--prefer-offline'], { cwd: directory, env: { ...process.env, MEW_WINDOWS_PROCESS_HOST: path.join(directory, 'native/windows/process-host.exe'), MEW_AGENT_MEMORY_SCOPE: 'off' }, timeout: 10 * 60_000, maxBuffer: 16 * 1024 * 1024 })
+      await fs.rm(path.join(directory, 'node_modules', '.cache'), { recursive: true, force: true })
+      const packageFile = path.join(directory, 'package.json')
+      const runtimePackage = JSON.parse(await fs.readFile(packageFile, 'utf8'))
+      delete runtimePackage.devDependencies
+      runtimePackage.scripts = { serve: 'node server/cli-host.js' }
+      await fs.writeFile(packageFile, JSON.stringify(runtimePackage, null, 2) + '\n')
+      await verifyNativeDependencies(directory)
+    }
+    const installMultiplexer = () => process.platform === 'win32'
+      ? installReleasePsmux(directory, temporary, process.arch)
+      : installReleaseTmux(directory, temporary, process.platform, process.arch)
+    await Promise.all([
+      installDependencies(),
+      installMultiplexer(),
+      installReleaseHerdr(directory, temporary),
+    ])
     await validateCompiledImports(directory)
     await validateRuntimeLinks(directory)
     if (process.platform === 'win32') await encodeWindowsRuntimeLinks(directory)
