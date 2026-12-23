@@ -101,6 +101,8 @@ const AUDIO_PRESET_QUALITY: Record<'optimal' | 'compact' | 'high', number> = {
 
 const MAX_WAVEFORM_DECODE_BYTES = 80 * 1024 * 1024
 const PROBE_TIMEOUT_MS = 6000
+/** One delta frame matches the complete encode's quality; each extra lead frame costs a slow source seek. */
+const PREVIEW_LEAD_FRAMES = 1
 
 export function prepMediaKind(file: Pick<File, 'type' | 'name'>): PrepMediaKind | null {
   const kind = attachmentKind(file.type || guessAttachmentMimeType(file.name), file.name)
@@ -942,6 +944,127 @@ function seekVideoElement(video: HTMLVideoElement, timeSec: number): Promise<voi
   })
 }
 
+/** Output size, rate and codec shared by the complete encode and its single-frame preview. */
+async function planVideoEncode(probe: MediaProbeInfo, settings: VideoPrepSettings) {
+  const dims = scaledDimensions(probe.width, probe.height, clampPercent(settings.scalePercent, VIDEO_SCALE_MIN, 100), true)
+  if (dims.width < 2 || dims.height < 2) return null
+  const fps = Math.max(1, Math.min(VIDEO_FPS_CAP, Math.round(settings.fps)))
+  const effectiveQuality = settings.preset === 'original' ? 90 : settings.quality
+  const bitrate = videoBitrateForSettings(dims.width, dims.height, fps, effectiveQuality)
+  const codec = await selectWebCodecsVideoCodec(dims.width, dims.height, bitrate, fps)
+  if (!codec) return null
+  const { trimStart, trimEnd } = clampTrimRange(settings.trimStart, settings.trimEnd, probe.duration)
+  const span = (trimEnd - trimStart) / settings.speed
+  return {
+    dims, fps, effectiveQuality, codec, trimStart, trimEnd, span,
+    totalFrames: Math.max(1, Math.floor(span * fps)),
+    keyInterval: Math.max(1, fps * 2),
+    config: { codec: codec.webCodec, width: dims.width, height: dims.height, bitrate, framerate: fps },
+  }
+}
+
+function loadVideoSource(video: HTMLVideoElement, url: string): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Video load timeout')), PROBE_TIMEOUT_MS)
+    video.onloadeddata = () => { clearTimeout(timer); resolve() }
+    video.onerror = () => { clearTimeout(timer); reject(new Error('Video load failed')) }
+    video.src = url
+  })
+}
+
+/**
+ * Output frames to encode for a still at `timeSec`: the frame itself plus a short lead-in,
+ * starting no earlier than the key frame the complete encode would use.
+ */
+export function previewFrameRange(
+  timeSec: number,
+  plan: { trimStart: number; fps: number; totalFrames: number; keyInterval: number },
+  speed: number,
+): { first: number; last: number } {
+  // A player shows the latest frame at or before the playhead; the margin absorbs float and ms rounding.
+  const index = Math.floor(((timeSec - plan.trimStart) / speed) * plan.fps + 0.05)
+  const last = Math.max(0, Math.min(plan.totalFrames - 1, Number.isFinite(index) ? index : 0))
+  const keyFrame = last - (last % plan.keyInterval)
+  return { first: Math.max(keyFrame, last - PREVIEW_LEAD_FRAMES), last }
+}
+
+/**
+ * Compresses and decodes the frame at `timeSec` with the real codec and settings.
+ * Returns null when WebCodecs is unavailable. The caller closes the frame.
+ * ponytail: rate control sees only the lead-in, so quality approximates the complete encode.
+ */
+export async function renderCompressedVideoFrame(
+  file: File,
+  probe: MediaProbeInfo,
+  settings: VideoPrepSettings,
+  timeSec: number,
+  signal?: AbortSignal,
+): Promise<VideoFrame | null> {
+  if (typeof VideoDecoder !== 'function') return null
+  const plan = await planVideoEncode(probe, settings)
+  if (!plan) return null
+  const { first, last } = previewFrameRange(timeSec, plan, settings.speed)
+  const url = URL.createObjectURL(file)
+  const video = document.createElement('video')
+  video.muted = true
+  video.playsInline = true
+  video.preload = 'auto'
+  let latest: VideoFrame | null = null
+  let failure: unknown = null
+  const onError = (err: unknown) => { failure = err }
+  const decoder = new VideoDecoder({
+    output: frame => { latest?.close(); latest = frame },
+    error: onError,
+  })
+  const encoder = new VideoEncoder({
+    output: chunk => {
+      if (failure) return
+      try { decoder.decode(chunk as EncodedVideoChunk) } catch (err) { onError(err) }
+    },
+    error: onError,
+  })
+  let done = false
+  try {
+    await loadVideoSource(video, url)
+    signal?.throwIfAborted()
+    decoder.configure({ codec: plan.config.codec, codedWidth: plan.dims.width, codedHeight: plan.dims.height })
+    encoder.configure(plan.config)
+    const canvas = document.createElement('canvas')
+    canvas.width = plan.dims.width
+    canvas.height = plan.dims.height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return null
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    const maxSeekTime = Math.max(0, probe.duration - 0.002)
+    for (let i = first; i <= last; i++) {
+      await seekVideoElement(video, Math.min(maxSeekTime, plan.trimStart + (i / plan.fps) * settings.speed))
+      signal?.throwIfAborted()
+      if (failure) throw failure
+      ctx.drawImage(video, 0, 0, plan.dims.width, plan.dims.height)
+      const frame = new VideoFrame(canvas, {
+        timestamp: Math.round(((i - first) / plan.fps) * 1_000_000),
+        duration: Math.round(1_000_000 / plan.fps),
+      })
+      encoder.encode(frame, { keyFrame: i === first })
+      frame.close()
+    }
+    await encoder.flush()
+    if (failure) throw failure
+    await decoder.flush()
+    if (failure) throw failure
+    signal?.throwIfAborted()
+    done = true
+    return latest
+  } finally {
+    if (!done) (latest as VideoFrame | null)?.close()
+    try { encoder.close() } catch { /* ignore */ }
+    try { decoder.close() } catch { /* ignore */ }
+    video.src = ''
+    URL.revokeObjectURL(url)
+  }
+}
+
 async function encodeVideoWithWebCodecs(
   file: File,
   probe: MediaProbeInfo,
@@ -949,20 +1072,12 @@ async function encodeVideoWithWebCodecs(
   onProgress?: (ratio: number) => void,
   signal?: AbortSignal,
 ): Promise<File | null> {
-  const dims = scaledDimensions(probe.width, probe.height, clampPercent(settings.scalePercent, VIDEO_SCALE_MIN, 100), true)
-  if (dims.width < 2 || dims.height < 2) return null
   // Use real-time capture when the audio exceeds the offline decoding budget.
   if (settings.speed !== 1 && !settings.mute && file.size > MAX_WAVEFORM_DECODE_BYTES) return null
-  const fps = Math.max(1, Math.min(VIDEO_FPS_CAP, Math.round(settings.fps)))
-  const effectiveQuality = settings.preset === 'original' ? 90 : settings.quality
-  const bitrate = videoBitrateForSettings(dims.width, dims.height, fps, effectiveQuality)
-  const codec = await selectWebCodecsVideoCodec(dims.width, dims.height, bitrate, fps)
-  if (!codec) return null
-
-  const { trimStart, trimEnd } = clampTrimRange(settings.trimStart, settings.trimEnd, probe.duration)
-  const span = (trimEnd - trimStart) / settings.speed
+  const plan = await planVideoEncode(probe, settings)
+  if (!plan) return null
+  const { dims, fps, effectiveQuality, codec, trimStart, trimEnd, span, totalFrames, keyInterval } = plan
   const frameStep = 1 / fps
-  const totalFrames = Math.max(1, Math.floor(span * fps))
 
   const url = URL.createObjectURL(file)
   const video = document.createElement('video')
@@ -987,21 +1102,10 @@ async function encodeVideoWithWebCodecs(
   })
 
   try {
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('Video load timeout')), PROBE_TIMEOUT_MS)
-      video.onloadeddata = () => { clearTimeout(timer); resolve() }
-      video.onerror = () => { clearTimeout(timer); reject(new Error('Video load failed')) }
-      video.src = url
-    })
+    await loadVideoSource(video, url)
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
 
-    encoder.configure({
-      codec: codec.webCodec,
-      width: dims.width,
-      height: dims.height,
-      bitrate,
-      framerate: fps,
-    })
+    encoder.configure(plan.config)
 
     const canvas = document.createElement('canvas')
     canvas.width = dims.width
@@ -1029,7 +1133,7 @@ async function encodeVideoWithWebCodecs(
         }
         await new Promise(resolve => setTimeout(resolve, 4))
       }
-      encoder.encode(frame, { keyFrame: i % Math.max(1, fps * 2) === 0 })
+      encoder.encode(frame, { keyFrame: i % keyInterval === 0 })
       frame.close()
       onProgress?.(Math.min(0.85, ((i + 1) / totalFrames) * 0.85))
     }
@@ -1117,12 +1221,7 @@ async function encodeVideoWithMediaRecorder(
 
   let audioCtx: AudioContext | null = null
   try {
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('Video load timeout')), PROBE_TIMEOUT_MS)
-      video.onloadeddata = () => { clearTimeout(timer); resolve() }
-      video.onerror = () => { clearTimeout(timer); reject(new Error('Video load failed')) }
-      video.src = url
-    })
+    await loadVideoSource(video, url)
     await seekVideoElement(video, trimStart)
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
 

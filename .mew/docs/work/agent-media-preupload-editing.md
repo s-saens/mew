@@ -1,11 +1,19 @@
 ---
 title: "Pre-upload media editing"
-description: "Records compressed photo previews, original comparison, touch alignment under workspace zoom, image drawing, and video speed controls in the shared media preparation dialog, with browser checks and device limits."
+description: "Records compressed photo and video previews, original comparison, touch alignment under workspace zoom, image drawing, and video speed controls in the shared media preparation dialog, with browser checks and device limits."
 created: "2026-12-10"
-updated: "2026-12-21"
+updated: "2026-12-24"
 ---
 
 # Pre-upload media editing
+
+## Compressed video preview (2026-12-24)
+
+The [media preparation dialog](../features/terminals-agents-automation/agent-input-mentions-skills-and-attachments.md#media-preparation) now shows video at the selected compression. It previously played the source file, so quality changes were visible only after attaching. A settings change pauses playback, shows the frame under the playhead through the real encoder and decoder, and encodes the complete video in the background. Attach reuses that encode.
+
+The frame preview encodes one preceding frame before the requested one. On a generated 720p clip at 40% quality, this took 0.3–0.6 seconds and its similarity to the source was within about 2 dB PSNR of the complete encode. Six preceding frames took 0.8–2.0 seconds without a consistent improvement. Encoding the frame alone was faster but looked better than the final file at one of two positions. The complete four-second clip took about 11 seconds in headless Chromium with software encoding.
+
+A Chromium regression covers the pause and playhead, the held picture during a change, similarity to the final frame, original comparison, speed mapping, trimming and attaching mid-encode. The real-time fallback without WebCodecs and physical devices were not checked. No project build or deployment ran.
 
 ## Photo comparison (2026-12-21)
 

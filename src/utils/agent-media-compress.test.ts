@@ -134,3 +134,14 @@ test('source fps detection caps the frame slider', async () => {
   assert.equal(videoMaxFps(24), 24)
   assert.equal(videoMaxFps(120), 60)
 })
+
+test('preview frames follow the displayed output frame and stay inside its key-frame group', async () => {
+  const { previewFrameRange } = await import('./agent-media-compress.ts')
+  const plan = { trimStart: 2, fps: 10, totalFrames: 50, keyInterval: 20 }
+  assert.deepEqual(previewFrameRange(2, plan, 1), { first: 0, last: 0 })
+  assert.deepEqual(previewFrameRange(3.59, plan, 1), { first: 14, last: 15 })
+  assert.deepEqual(previewFrameRange(4, plan, 1), { first: 20, last: 20 })
+  assert.deepEqual(previewFrameRange(4, plan, 2), { first: 9, last: 10 })
+  assert.deepEqual(previewFrameRange(99, plan, 1), { first: 48, last: 49 })
+  assert.deepEqual(previewFrameRange(0, plan, 1), { first: 0, last: 0 })
+})

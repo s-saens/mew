@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, SyntheticEvent } from 'react'
 import {
   Check,
   Eye,
@@ -18,6 +18,7 @@ import { uiText } from '@mew/ui/i18n-core'
 import { DeferredDrawingEditor } from './drawing/deferred-drawing-editor'
 import type { DrawingEditorHandle } from './drawing/DrawingEditor'
 import { useUiLocale } from '@mew/ui/i18n'
+import { useVideoCompressionPreview, type VideoCompressionResult } from './use-video-compression-preview'
 import {
   IMAGE_SCALE_MIN,
   QUALITY_MAX,
@@ -86,6 +87,12 @@ interface MediaPrepItemState {
   settings: MediaPrepSettings
   imagePreview: (ProcessedMediaResult & { url: string | null }) | null
   imageComputing: boolean
+  videoPreview: VideoCompressionResult | null
+}
+
+/** The finished encode for the item's current settings; every settings change replaces the object. */
+function currentVideoResult(item: MediaPrepItemState): VideoCompressionResult | null {
+  return item.videoPreview?.settings === item.settings ? item.videoPreview : null
 }
 
 
@@ -347,6 +354,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
       settings: initialSettingsForKind(entry.kind),
       imagePreview: null,
       imageComputing: false,
+      videoPreview: null,
     }))
     .map(item => ({ ...item, sourceUrl: item.originalUrl })))
 
@@ -363,7 +371,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
   const [playing, setPlaying] = useState(false)
   const [currentTime, setCurrentTime] = useState(0)
 
-  const mediaElRef = useRef<HTMLVideoElement | HTMLAudioElement | null>(null)
+  const audioRef = useRef<HTMLAudioElement | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const itemsRef = useRef(items)
   itemsRef.current = items
@@ -379,6 +387,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
           URL.revokeObjectURL(item.sourceUrl)
           URL.revokeObjectURL(item.originalUrl)
           if (item.imagePreview?.url) URL.revokeObjectURL(item.imagePreview.url)
+          if (item.videoPreview?.url) URL.revokeObjectURL(item.videoPreview.url)
         }
       }, 0)
     }
@@ -428,14 +437,39 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
     if (activeDrawable) setCanvasIds(ids => ids.includes(activeItem.id) ? ids : [...ids, activeItem.id])
   }, [activeDrawable, activeItem?.id])
 
+  const storeVideoResult = useCallback((id: string, next: VideoCompressionResult) => {
+    setItems(current => current.map(entry => {
+      if (entry.id !== id) return entry
+      if (entry.videoPreview?.url) URL.revokeObjectURL(entry.videoPreview.url)
+      return { ...entry, videoPreview: next }
+    }))
+  }, [])
+  const videoPreview = useVideoCompressionPreview({
+    target: activeItem?.kind === 'video' && activeItem.probe?.decodable
+      ? {
+          id: activeItem.id,
+          file: activeItem.file,
+          probe: activeItem.probe,
+          settings: activeItem.settings as VideoPrepSettings,
+          ready: currentVideoResult(activeItem),
+        }
+      : null,
+    showOriginal,
+    playing,
+    setPlaying,
+    currentTime,
+    setCurrentTime,
+    onResult: storeVideoResult,
+  })
+
   const videoSpeed = activeItem?.kind === 'video' ? (activeItem.settings as VideoPrepSettings).speed : 1
   useEffect(() => {
-    const video = mediaElRef.current
-    if (video instanceof HTMLVideoElement) {
+    const video = videoPreview.sourceRef.current
+    if (video) {
       video.preservesPitch = false
       video.playbackRate = videoSpeed
     }
-  }, [activeItem?.id, videoSpeed])
+  }, [activeItem?.id, activeItem?.probing, videoSpeed])
 
   // Reset playback state when switching items
   useEffect(() => {
@@ -513,12 +547,13 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
     return () => { cancelled = true }
   }, [pendingBackgroundImageIds])
 
-  const updateActiveSettings = useCallback((updater: (current: MediaPrepItemState) => MediaPrepSettings) => {
+  const updateActiveSettings = (updater: (current: MediaPrepItemState) => MediaPrepSettings) => {
     if (!activeItem) return
+    if (activeItem.kind === 'video') videoPreview.holdForChange()
     setShowOriginal(false)
     const targetId = activeItem.id
     setItems(current => current.map(entry => entry.id === targetId ? { ...entry, settings: updater(entry) } : entry))
-  }, [activeItem])
+  }
 
   const applyToAllSameKind = () => {
     if (!activeItem) return
@@ -565,6 +600,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
       URL.revokeObjectURL(target.originalUrl)
       editedRef.current.delete(id)
       if (target.imagePreview?.url) URL.revokeObjectURL(target.imagePreview.url)
+      if (target.videoPreview?.url) URL.revokeObjectURL(target.videoPreview.url)
     }
     const next = items.filter(item => item.id !== id)
     if (next.length === 0) {
@@ -576,14 +612,20 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
     if (activeId === id) setActiveId(next[0].id)
   }
 
-  const seekActiveMedia = useCallback((timeSec: number) => {
-    const el = mediaElRef.current
-    if (el) el.currentTime = timeSec
+  const seekActiveMedia = (timeSec: number) => {
+    if (activeItem?.kind === 'video') {
+      videoPreview.seek(timeSec)
+      return
+    }
+    if (audioRef.current) audioRef.current.currentTime = timeSec
     setCurrentTime(timeSec)
-  }, [])
+  }
 
-  const togglePlayback = useCallback(() => {
-    const el = mediaElRef.current
+  const activePlayer = () => activeItem?.kind === 'video' ? videoPreview.activeElement() : audioRef.current
+  const activePlayerTime = () => activeItem?.kind === 'video' ? videoPreview.activeTime() : audioRef.current?.currentTime ?? 0
+
+  const togglePlayback = () => {
+    const el = activePlayer()
     if (!el || !activeItem || (activeItem.kind !== 'video' && activeItem.kind !== 'audio')) return
     const settings = activeItem.settings as VideoPrepSettings | AudioPrepSettings
     if (!el.paused) {
@@ -591,24 +633,28 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
       setPlaying(false)
       return
     }
-    if (el.currentTime < settings.trimStart || el.currentTime >= settings.trimEnd - 0.05) {
-      el.currentTime = settings.trimStart
-      setCurrentTime(settings.trimStart)
-    }
+    const time = activePlayerTime()
+    if (time < settings.trimStart || time >= settings.trimEnd - 0.05) seekActiveMedia(settings.trimStart)
     void el.play().then(() => setPlaying(true)).catch(() => setPlaying(false))
-  }, [activeItem])
+  }
 
-  const handleMediaTimeUpdate = () => {
-    const el = mediaElRef.current
-    if (!el || !activeItem || (activeItem.kind !== 'video' && activeItem.kind !== 'audio')) return
+  const handleMediaTimeUpdate = (event: SyntheticEvent<HTMLMediaElement>) => {
+    const el = activePlayer()
+    // The hidden original or compressed counterpart also reports its seeks.
+    if (!el || el !== event.currentTarget || !activeItem) return
     const settings = activeItem.settings as VideoPrepSettings | AudioPrepSettings
-    setCurrentTime(el.currentTime)
-    if (!el.paused && settings.trimEnd > 0 && el.currentTime >= settings.trimEnd) {
+    const time = activePlayerTime()
+    setCurrentTime(time)
+    if (!el.paused && settings.trimEnd > 0 && time >= settings.trimEnd) {
       el.pause()
-      el.currentTime = settings.trimStart
-      setCurrentTime(settings.trimStart)
+      seekActiveMedia(settings.trimStart)
       setPlaying(false)
     }
+  }
+
+  const toggleOriginal = () => {
+    if (activeItem?.kind === 'video') videoPreview.syncOriginalToggle()
+    setShowOriginal(value => !value)
   }
 
   const applyDrawing = async (id: string, file: File) => {
@@ -660,10 +706,15 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
         } else if (item.kind === 'video') {
           const probe = item.probe ?? await probeMediaFile(item.file)
           const settings = item.settings as VideoPrepSettings
-          const processed = await processAgentVideo(item.file, probe, settings, {
-            onProgress: report,
-            signal: controller.signal,
-          })
+          let processed = currentVideoResult(item)?.result
+            ?? await videoPreview.finish(settings, report, controller.signal)
+          // Retry a failed background encode; an original kept for its size is a valid result.
+          if (!processed || (processed.keptOriginal && !processed.originalWasSmaller)) {
+            processed = await processAgentVideo(item.file, probe, settings, {
+              onProgress: report,
+              signal: controller.signal,
+            })
+          }
           if (settings.speed !== 1 && processed.keptOriginal) {
             throw new Error(uiText('동영상 속도를 변경할 수 없습니다. 1×로 다시 시도하세요.'))
           }
@@ -724,6 +775,8 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
     if (item.kind === 'video') {
       const probe = item.probe ?? { width: 0, height: 0, duration: 0, decodable: false }
       const s = item.settings as VideoPrepSettings
+      const ready = currentVideoResult(item)
+      if (ready) return { bytes: ready.result.file.size, exact: true }
       const exact = s.preset === 'original' && !isTrimModified(s.trimStart, s.trimEnd, probe.duration) && !s.mute && s.speed === 1
       return { bytes: estimateVideoOutputBytes(item.file.size, probe, s), exact }
     }
@@ -774,6 +827,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
       const origDims = activeProbe?.decodable && activeProbe.width > 0 ? `${activeProbe.width}×${activeProbe.height} · ` : ''
       const outDims = activeProbe?.decodable && activeProbe.width > 0
         ? (() => {
+            if (currentVideoResult(activeItem)?.result.keptOriginal) return `${activeProbe.width}×${activeProbe.height} · `
             const d = scaledDimensions(activeProbe.width, activeProbe.height, s.scalePercent, true)
             return `${d.width}×${d.height} · `
           })()
@@ -792,7 +846,10 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
   })()
 
   const compressedUrl = activeItem.kind === 'image' ? activeItem.imagePreview?.url : null
-
+  const canCompare = activeItem.kind === 'video' ? videoPreview.canCompare : !!compressedUrl
+  const originalKeptForSize = activeItem.kind === 'video'
+    ? currentVideoResult(activeItem)?.result.originalWasSmaller
+    : activeItem.imagePreview?.originalWasSmaller
 
   return (
     <DialogFrame
@@ -830,11 +887,11 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
             )}
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            {(compressedUrl || (activeDrawable && activeItem.imageComputing)) && (
+            {(canCompare || (activeDrawable && activeItem.imageComputing)) && (
               <button
                 type="button"
-                disabled={!compressedUrl}
-                onClick={() => setShowOriginal(value => !value)}
+                disabled={!canCompare}
+                onClick={toggleOriginal}
                 className={`flex h-7 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors disabled:opacity-50 ${showOriginal
                   ? 'border-accent/40 bg-accent/15 text-accent'
                   : 'border-edge bg-surface-raised text-ink hover:border-accent/50 hover:bg-surface-hover'}`}
@@ -889,11 +946,22 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
               />
             </div>
           ) : activeItem.kind === 'video' ? (
-            <div className="relative flex max-h-[36dvh] w-full items-center justify-center">
+            <div
+              data-media-prep-video
+              data-preview={videoPreview.frameVisible ? 'frame' : videoPreview.resultVisible ? 'compressed' : 'original'}
+              className="relative overflow-hidden rounded-md bg-black shadow-sm"
+              // Sized from the source so a smaller output shows its lost detail, not a smaller picture.
+              style={activeProbe.width > 0 && activeProbe.height > 0
+                ? {
+                    aspectRatio: `${activeProbe.width} / ${activeProbe.height}`,
+                    width: `min(100%, ${activeProbe.width}px, calc(36dvh * ${activeProbe.width / activeProbe.height}))`,
+                  }
+                : { aspectRatio: '16 / 9', width: '100%', maxHeight: '36dvh' }}
+            >
               {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
               <video
                 key={activeItem.id}
-                ref={el => { mediaElRef.current = el }}
+                ref={videoPreview.sourceRef}
                 src={activeItem.sourceUrl}
                 muted={(activeItem.settings as VideoPrepSettings).mute}
                 playsInline
@@ -902,7 +970,32 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
                 onPause={() => setPlaying(false)}
                 onEnded={() => setPlaying(false)}
                 onClick={togglePlayback}
-                className="max-h-[36dvh] max-w-full cursor-pointer rounded-md bg-black object-contain shadow-sm"
+                className="absolute inset-0 h-full w-full cursor-pointer object-contain"
+              />
+              {currentVideoResult(activeItem)?.url && (
+                // eslint-disable-next-line jsx-a11y/media-has-caption
+                <video
+                  key={currentVideoResult(activeItem)!.url}
+                  ref={videoPreview.resultRef}
+                  src={currentVideoResult(activeItem)!.url!}
+                  preload="auto"
+                  playsInline
+                  onLoadedData={videoPreview.handleResultLoaded}
+                  onSeeked={videoPreview.handleResultSeeked}
+                  onTimeUpdate={handleMediaTimeUpdate}
+                  onPlay={() => setPlaying(true)}
+                  onPause={() => setPlaying(false)}
+                  onEnded={() => {
+                    setPlaying(false)
+                    seekActiveMedia((activeItem.settings as VideoPrepSettings).trimStart)
+                  }}
+                  onClick={togglePlayback}
+                  className={`absolute inset-0 h-full w-full cursor-pointer object-contain ${videoPreview.resultVisible ? '' : 'invisible'}`}
+                />
+              )}
+              <canvas
+                ref={videoPreview.canvasRef}
+                className={`pointer-events-none absolute inset-0 h-full w-full object-contain ${videoPreview.frameVisible ? '' : 'invisible'}`}
               />
             </div>
           ) : (
@@ -913,7 +1006,7 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
               {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
               <audio
                 key={activeItem.id}
-                ref={el => { mediaElRef.current = el }}
+                ref={audioRef}
                 src={activeItem.sourceUrl}
                 onTimeUpdate={handleMediaTimeUpdate}
                 onPlay={() => setPlaying(true)}
@@ -935,7 +1028,12 @@ export function AgentMediaPrepDialog({ files, onConfirm, onCancel, editing, pres
             >
               {activeSummaryText}
             </span>
-            {activeItem.kind === 'image' && activeItem.imagePreview?.originalWasSmaller && (
+            {videoPreview.progress !== null && !processing && (
+              <span data-media-prep-encoding className="rounded-full bg-surface-raised px-2 py-0.5 tabular-nums text-ink-secondary">
+                {uiText('압축 중… {p0}%', { p0: videoPreview.progress })}
+              </span>
+            )}
+            {originalKeptForSize && (
               <span className="rounded-full bg-surface-raised px-2 py-0.5 text-ink-secondary">
                 {uiText('원본이 더 작아 원본 유지')}
               </span>
