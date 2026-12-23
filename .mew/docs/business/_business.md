@@ -1,7 +1,7 @@
 ---
 title: "Business"
 created: "2026-11-04"
-updated: "2026-12-09"
+updated: "2026-12-19"
 description: "Index of Mew business materials: startup support application drafts and public-site search/AI citation operations. Distinct from product contracts and public user guides."
 상위파일: "../_docs.md"
 ---

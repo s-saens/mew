@@ -26,7 +26,7 @@ Runs on **Linux, macOS, Windows (WSL 2 or native x64), Android Termux, and Docke
 curl -fsSL https://github.com/s-saens/mew/releases/latest/download/install.sh | bash
 ```
 
-Installs a private Node runtime and launcher, prepares local Postgres (POSIX/WSL), starts Mew in the background, registers login autostart (systemd, launchd, WSL Task Scheduler, or Windows Task Scheduler for native Windows), and opens admin setup (usually `http://localhost:5000`). Update in-browser via **Menu → Updates → Update** with automatic rollback on failure ([Details](docs/guides/getting-started-en.md#install-with-curl-after-the-first-release)).
+Installs a private Node runtime and launcher, prepares local Postgres (POSIX/WSL), starts Mew in the background, registers login autostart (systemd, launchd, WSL Task Scheduler, or Windows Task Scheduler for native Windows), and prints a one-time **security token** (valid for 60 minutes). Open `http://localhost:5000`, enter the token, create an owner account with a login ID (or email) or sign in with **Mewlink**, then optionally enable two-factor authentication ([Details](docs/guides/getting-started-en.md#install-with-curl-after-the-first-release)). Run `mew token` to issue a new token anytime before setup completes. Update in-browser via **Menu → Updates → Update** with automatic rollback on failure.
 
 ### Docker / Podman
 
@@ -34,7 +34,7 @@ Installs a private Node runtime and launcher, prepares local Postgres (POSIX/WSL
 docker run -d --name mew -p 127.0.0.1:5000:5000 -v mew_data:/data -v "$PWD:/workspace" ghcr.io/s-saens/mew:latest
 ```
 
-Check `docker logs mew` on a fresh `/data` volume for the one-time admin setup link. See [Container deployment](docs/deployment/container.md) for Compose + PostgreSQL 16, Podman, non-root UID/GID mapping, and image updates.
+Check `docker logs mew` on a fresh `/data` volume for the one-time **security token** and setup link. Run `docker exec mew node /app/server/usersCli.js token` to issue a new token if it expires. See [Container deployment](docs/deployment/container.md) for Compose + PostgreSQL 16, Podman, non-root UID/GID mapping, and image updates.
 
 ### Source install
 
@@ -46,7 +46,7 @@ cd mew
 ./mew setup
 ```
 
-Installs dependencies, prompts for configuration, builds, and starts Mew. Create the admin account via the setup link (or sign in), then open **Add project** in the header selector ([First steps](docs/guides/first-steps.md)).
+Installs dependencies, prompts for configuration, builds, starts Mew, and prints a one-time **security token** (run `./mew token` to issue a new one). Open `http://localhost:5000`, enter the token, create your owner account (login ID/email or **Mewlink**), optionally enable two-factor authentication, then open **Add project** in the header selector ([First steps](docs/guides/first-steps.md)).
 
 - **Windows native (no WSL):** The x64 PowerShell installer bundles Node.js, adds `mew` and `mew-ide` to User `Path`, runs as a background daemon with login autostart (`mew status`, `mew stop`, `mew disable-autostart`, `mew remove`, or `mew-ide ...`), and supports GUI one-click updates ([PowerShell guide](docs/guides/getting-started-en.md#install-with-powershell-windows-x64-preview)).
 - **Windows EXE wizard (pending):** A single-file x64 wizard exists in source; its first signed EXE and clean-Windows acceptance are pending ([Release status](.mew/docs/operations/cli-release.md#windows-installation-wizard)).

@@ -55,7 +55,7 @@ test('setup rejects outside paths, symlinks, stale previews and corrupt settings
   for (const docsDir of ['../outside', outside, 'linked/notes', '.mew', '.git/docs', 'docs/../../outside']) {
     assert.throws(() => planProjectSetup({ projectRoot: root, settings: defaultAgentSettings(docsDir), initDocs: true }))
   }
-  const input = { projectRoot: root, settings: defaultAgentSettings(), initDocs: true }
+  const input = { projectRoot: root, settings: defaultAgentSettings('docs'), initDocs: true }
   const preview = planProjectSetup(input)
   fs.writeFileSync(path.join(root, 'docs/AGENT.md'), 'created by another editor')
   assert.throws(() => applyProjectSetup(input, preview.revision), /미리보기/)
@@ -89,7 +89,7 @@ test('CLI creates a new project only with apply and uses the same setup plan', t
 test('missing saved entrypoints remain reportable without preventing project opening', t => {
   const root = fixture(t)
   fs.mkdirSync(path.join(root, 'docs'))
-  const settings = { ...defaultAgentSettings(), entrypoints: ['missing.md'] }
+  const settings = { ...defaultAgentSettings('docs'), entrypoints: ['missing.md'] }
   writeProjectAgentSettings(root, settings)
   assert.equal(projectDocsDir(root), 'docs')
   assert.throws(() => planProjectSetup({ projectRoot: root, settings }), /파일을 찾을 수 없습니다/)

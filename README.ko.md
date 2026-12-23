@@ -28,7 +28,7 @@
 curl -fsSL https://github.com/s-saens/mew/releases/latest/download/install.sh | bash
 ```
 
-전용 Node 런타임과 런처를 설치하고 로컬 Postgres(POSIX/WSL)를 준비한 뒤 Mew를 백그라운드로 실행합니다. 로그인 자동 시작(systemd, launchd, WSL 작업 스케줄러 또는 네이티브 Windows 작업 스케줄러)을 등록하고 관리자 계정 생성 화면(기본 `http://localhost:5000`)을 엽니다. 실행 후에는 브라우저에서 **메뉴 → 업데이트 → 업데이트**로 갱신할 수 있으며 실패 시 자동 롤백됩니다([설치 세부 안내](docs/ko/guides/getting-started.md#install-with-curl-after-the-first-release)).
+전용 Node 런타임과 런처를 설치하고 로컬 Postgres(POSIX/WSL)를 준비한 뒤 Mew를 백그라운드로 실행합니다. 로그인 자동 시작(systemd, launchd, WSL 작업 스케줄러 또는 네이티브 Windows 작업 스케줄러)을 등록하고 터미널에 일회성 **보안 토큰**(60분 유효)을 출력합니다. `http://localhost:5000`에 접속해 토큰을 입력한 뒤 아이디(또는 이메일)와 비밀번호로 계정을 만들거나 **Mewlink**로 바로 로그인하고, 이어서 2단계 인증을 등록하거나 건너뛸 수 있습니다([설치 세부 안내](docs/ko/guides/getting-started.md#install-with-curl-after-the-first-release)). 설정 전이라면 `mew token` 명령으로 토큰을 새로 발급할 수 있습니다. 실행 후에는 브라우저에서 **메뉴 → 업데이트 → 업데이트**로 갱신할 수 있으며 실패 시 자동 롤백됩니다.
 
 ### Docker / Podman
 
@@ -36,7 +36,7 @@ curl -fsSL https://github.com/s-saens/mew/releases/latest/download/install.sh | 
 docker run -d --name mew -p 127.0.0.1:5000:5000 -v mew_data:/data -v "$PWD:/workspace" ghcr.io/s-saens/mew:latest
 ```
 
-새 `/data` 볼륨에서는 `docker logs mew`에서 일회성 관리자 설정 링크를 확인하세요. Compose + PostgreSQL 16 구성, Podman, 비루트 UID/GID 매핑, 이미지 업데이트는 [컨테이너 배포](docs/ko/deployment/container.md)를 참고하세요.
+새 `/data` 볼륨에서는 `docker logs mew`에서 일회성 **보안 토큰**과 설정 링크를 확인하세요. 토큰이 만료되면 `docker exec mew node /app/server/usersCli.js token`으로 새로 발급할 수 있습니다. Compose + PostgreSQL 16 구성, Podman, 비루트 UID/GID 매핑, 이미지 업데이트는 [컨테이너 배포](docs/ko/deployment/container.md)를 참고하세요.
 
 ### 소스 설치
 
@@ -48,7 +48,7 @@ cd mew
 ./mew setup
 ```
 
-의존성 설치와 설정 입력을 거쳐 Mew를 빌드하고 시작합니다. 설정 링크로 관리자 계정을 만들거나 기존 계정으로 로그인한 뒤 헤더의 프로젝트 선택기에서 **프로젝트 추가**를 열어 작업 폴더를 지정하세요([첫 사용 안내](docs/ko/guides/first-steps.md)).
+의존성 설치와 설정 입력을 거쳐 Mew를 빌드·시작하고 일회성 **보안 토큰**을 출력합니다(`./mew token`으로 재발급 가능). `http://localhost:5000`에서 토큰을 입력해 관리자 계정(아이디/이메일 또는 **Mewlink**)을 만들고 필요 시 2단계 인증을 등록한 뒤 헤더의 프로젝트 선택기에서 **프로젝트 추가**를 열어 작업 폴더를 지정하세요([첫 사용 안내](docs/ko/guides/first-steps.md)).
 
 - **Windows 네이티브(WSL 없음):** x64 PowerShell 설치 스크립트는 Node.js를 함께 설치하고 사용자 `Path`에 `mew`와 `mew-ide`를 추가합니다. 백그라운드 데몬과 로그인 자동 시작(`mew status`, `mew stop`, `mew disable-autostart`, `mew remove` 또는 `mew-ide ...`) 및 GUI 원클릭 업데이트를 지원합니다([PowerShell 설치 안내](docs/ko/guides/getting-started.md#install-with-powershell-windows-x64-preview)).
 - **Windows EXE 설치 마법사(대기 중):** 단일 파일 x64 마법사는 소스에 구현되어 있으나 최초 서명 EXE 배포와 클린 Windows 검증이 남아 있습니다([릴리스 현황](.mew/docs/operations/cli-release.md#windows-installation-wizard)).

@@ -3,7 +3,9 @@ title: "Use wiki for new managed project documentation"
 description: "Records the choice of .mew/wiki for newly created managed projects and preservation of existing configured and legacy document paths."
 created: "2026-11-15"
 updated: "2026-11-15"
-status: accepted
+status: superseded
+supersededBy:
+  - "[ADR 0286](0286-new-project-docs-folder.md)"
 ---
 
 ## Context
@@ -21,3 +23,5 @@ Keeping `.mew/docs/` makes the two roles harder to distinguish; `.mew/project-do
 ## Decision notes
 
 Accepted for new managed projects. Migration of the Mew source repository and existing projects is separate and not yet applied.
+
+Superseded on 2026-12-21 by [ADR 0286](0286-new-project-docs-folder.md): new managed projects now use `.mew/docs/`.

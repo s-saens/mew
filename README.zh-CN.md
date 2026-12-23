@@ -28,7 +28,7 @@ Mew 是一款面向代码、Markdown 文档与 AI 智能体的自托管开发工
 curl -fsSL https://github.com/s-saens/mew/releases/latest/download/install.sh | bash
 ```
 
-安装独立 Node 运行时与启动器，准备本地 Postgres（POSIX/WSL），在后台启动 Mew 并注册登录自启（systemd、launchd、WSL 任务计划程序或原生 Windows 任务计划程序），随后打开管理员初始化页面（通常为 `http://localhost:5000`）。运行后可在浏览器中通过 **菜单 → 更新 → 更新** 直接升级，失败时自动回滚（[详情](docs/zh-CN/guides/getting-started.md#install-with-curl-after-the-first-release)）。
+安装独立 Node 运行时与启动器，准备本地 Postgres（POSIX/WSL），在后台启动 Mew 并注册登录自启（systemd、launchd、WSL 任务计划程序或原生 Windows 任务计划程序），并在终端打印一次性**安全令牌**（60 分钟有效）。打开 `http://localhost:5000` 输入令牌，使用账号（或邮箱）与密码创建管理员账户或直接通过 **Mewlink** 登录，随后可选择启用两步验证（[详情](docs/zh-CN/guides/getting-started.md#install-with-curl-after-the-first-release)）。初始化前可随时运行 `mew token` 重新生成令牌。运行后可在浏览器中通过 **菜单 → 更新 → 更新** 直接升级，失败时自动回滚。
 
 ### Docker / Podman
 
@@ -36,7 +36,7 @@ curl -fsSL https://github.com/s-saens/mew/releases/latest/download/install.sh | 
 docker run -d --name mew -p 127.0.0.1:5000:5000 -v mew_data:/data -v "$PWD:/workspace" ghcr.io/s-saens/mew:latest
 ```
 
-全新 `/data` 卷首次启动后，请通过 `docker logs mew` 获取一次性管理员初始化链接。Compose + PostgreSQL 16、Podman、非 root UID/GID 映射及镜像更新请参阅[容器部署](docs/zh-CN/deployment/container.md)。
+全新 `/data` 卷首次启动后，请通过 `docker logs mew` 获取一次性**安全令牌**与初始化链接。令牌过期时可运行 `docker exec mew node /app/server/usersCli.js token` 重新生成。Compose + PostgreSQL 16、Podman、非 root UID/GID 映射及镜像更新请参阅[容器部署](docs/zh-CN/deployment/container.md)。
 
 ### 源码安装
 
@@ -48,7 +48,7 @@ cd mew
 ./mew setup
 ```
 
-安装依赖、交互配置、构建并启动 Mew。通过初始化链接创建管理员账号（或登录已有账号）后，在顶部项目选择器中点击 **添加项目** 选择工作目录（[入门指引](docs/zh-CN/guides/first-steps.md)）。
+安装依赖、交互配置、构建并启动 Mew，同时打印一次性**安全令牌**（可运行 `./mew token` 重新生成）。打开 `http://localhost:5000` 输入令牌创建管理员账户（账号/邮箱或 **Mewlink**）并按需配置两步验证后，在顶部项目选择器中点击 **添加项目** 选择工作目录（[入门指引](docs/zh-CN/guides/first-steps.md)）。
 
 - **Windows 原生（无需 WSL）：** x64 PowerShell 安装器内置 Node.js，将 `mew` 与 `mew-ide` 加入用户 `Path`，支持后台守护进程与登录自启（`mew status`、`mew stop`、`mew disable-autostart`、`mew remove` 或 `mew-ide ...`），以及界面一键更新（[PowerShell 指南](docs/zh-CN/guides/getting-started.md#install-with-powershell-windows-x64-preview)）。
 - **Windows EXE 安装向导（待发布）：** 单文件 x64 向导已在源码中实现，首个签名 EXE 与纯净 Windows 验收尚未完成（[发布状态](.mew/docs/operations/cli-release.md#windows-installation-wizard)）。

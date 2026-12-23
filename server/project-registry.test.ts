@@ -102,8 +102,8 @@ test('creation uses only the name and initializes Git on main even when Git defa
   assert.equal(created.path, path.join(store.managedRoot, '새 프로젝트'))
   assert.deepEqual(fs.readdirSync(created.path).sort(), ['.git', '.gitignore', '.mew'])
   assert.equal(execFileSync('git', ['symbolic-ref', '--short', 'HEAD'], { cwd: created.path, encoding: 'utf8' }).trim(), 'main')
-  assert.equal(pathsForWorkspace(created.path, 'a@example.test').docsDir, '.mew/wiki')
-  assert.ok(fs.existsSync(path.join(created.path, '.mew/wiki')))
+  assert.equal(pathsForWorkspace(created.path, 'a@example.test').docsDir, '.mew/docs')
+  assert.ok(fs.existsSync(path.join(created.path, '.mew/docs')))
   workspaceContext.run(pathsForWorkspace(created.path, 'a@example.test'), () => ensureDocsRoot())
   assert.deepEqual(fs.readdirSync(created.path).sort(), ['.git', '.gitignore', '.mew'], 'opening Documents keeps the empty project root unchanged')
   assert.equal(fs.readFileSync(path.join(created.path, '.gitignore'), 'utf8'), '.mew/temp/\n')
@@ -487,7 +487,7 @@ test('unregister preserves external files, excludes discovery, prevents stale sa
 test('managed projects cannot be unregistered without explicitly deleting their files', async () => {
   const store = fixture(), account = 'managed-delete-owner@example.test'
   const created = await store.create(account, 'managed-delete', false)
-  const linked = fs.realpathSync(path.join(created.path, '.mew', 'wiki'))
+  const linked = fs.realpathSync(path.join(created.path, '.mew', 'docs'))
   const ancestor = fs.realpathSync(path.dirname(store.managedRoot))
   store.link(account, linked)
   store.link(account, ancestor)

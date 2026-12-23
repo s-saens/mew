@@ -46,7 +46,7 @@ test('setup API enforces owner and project binding, previews without writes, rej
     assert.equal((await post({ ...input, action: 'apply', revision: 'stale' })).status, 400)
     const applied = await post({ ...input, action: 'apply', revision: plan.revision })
     assert.equal(applied.status, 200, await applied.text())
-    assert.ok(fs.existsSync(path.join(root, 'docs/AGENT.md')))
+    assert.ok(fs.existsSync(path.join(root, '.mew/docs/AGENT.md')))
     assert.equal((await post({ ...input, settings: { ...input.settings, docsDir: '../escape' }, action: 'preview' })).status, 400)
   } finally {
     await new Promise<void>(resolve => server.close(() => resolve()))

@@ -248,7 +248,7 @@ Setup installs npm dependencies, builds the app, and starts the server. Use an i
 
 Source setup saves the selected Node executable as `MEW_NODE` in `~/.config/mew/config.env`. It uses the configured Node if present, then a compatible Node in the active nvm environment, then a compatible Node on `PATH`. The source launcher puts that executable's directory first on `PATH` for its npm commands and uses the saved executable for the server. Update `MEW_NODE` before removing its Node version. Existing source installations can set an absolute Node path in the same file.
 
-On a fresh installation, open the **private setup link** printed by setup, enter your email, choose a password, and confirm it. Mew creates the administrator and signs you in. Existing installations use the local owner. Use **+** in the header to open a project folder, then select a file in the File explorer. [Account setup and recovery](../configuration/accounts.md#first-administrator).
+On a fresh installation, the terminal prints a one-time **security token** (valid for 60 minutes). Open `http://localhost:5000` (or the direct setup link), enter the security token, and create your owner account using a login ID (or email) and password—or choose **Sign in with Mewlink**. Next, optionally enable two-factor authentication (TOTP) or skip it and set it up later in **My account**. If the token is missing or expired, run `mew token` (`./mew token` for source installs) to issue a new one. Existing installations use the local owner. Use **+** in the header to open a project folder, then select a file in the File explorer. [Account setup and recovery](../configuration/accounts.md#first-administrator).
 
 For this source installation, after a reboot open Ubuntu or Terminal and start Mew from its installation folder:
 
@@ -317,7 +317,7 @@ Keep the owner login private. Terminals and agents run with the host OS user’s
 
 ## Using mew
 
-Create the first administrator through the private setup link, or sign in with your existing account. Change an temporary recovery password if required.
+Create the first administrator by entering the security token from the installation terminal (or run `mew token` for a new one), or sign in with your existing account. Change a temporary recovery password if required.
 
 1. Open a working folder with the header **+**.
 2. Select a Markdown or code file from the file list.

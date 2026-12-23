@@ -6,7 +6,7 @@ import type { ProjectAgentSettings } from '../shared/project-agent-context.ts'
 export const SETTINGS_PATH = '.mew/agent-context.json'
 export class ProjectSetupError extends Error {}
 
-export function defaultAgentSettings(docsDir = 'docs'): ProjectAgentSettings {
+export function defaultAgentSettings(docsDir = '.mew/docs'): ProjectAgentSettings {
   return { version: 1, enabled: true, docsDir, entrypoints: [], instructions: '' }
 }
 
@@ -76,5 +76,5 @@ export function projectDocsDir(root: string, fallback?: string): string {
   }
   if (fs.existsSync(path.join(root, 'docs'))) return 'docs'
   if (fs.existsSync(path.join(root, '.mew/docs'))) return '.mew/docs'
-  return fs.existsSync(path.join(root, '.mew/wiki')) ? '.mew/wiki' : 'docs'
+  return fs.existsSync(path.join(root, '.mew/wiki')) ? '.mew/wiki' : '.mew/docs'
 }
