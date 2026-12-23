@@ -37,7 +37,7 @@ export function parseOptions(args, { env = process.env, cwd = process.cwd(), pla
   let actionSet = false
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
-    if (!actionSet && ['start', 'stop', 'status', 'disable-autostart', 'remove', 'uninstall'].includes(arg)) {
+    if (!actionSet && ['start', 'stop', 'status', 'token', 'update', 'disable-autostart', 'remove', 'uninstall'].includes(arg)) {
       options.action = arg === 'uninstall' ? 'remove' : arg
       actionSet = true
     }

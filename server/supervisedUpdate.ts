@@ -1,3 +1,5 @@
+import type { MewUpdateProgress } from './mewUpdate.ts'
+
 export type SupervisedUpdateResult = {
   ok: boolean
   version?: string
@@ -6,7 +8,7 @@ export type SupervisedUpdateResult = {
 }
 
 export type SupervisedUpdateBridge = {
-  requestUpdate(version: string, startedAt: number): Promise<SupervisedUpdateResult>
+  requestUpdate(version: string, startedAt: number, onProgress?: (progress: MewUpdateProgress) => void): Promise<SupervisedUpdateResult>
 }
 
 let bridge: SupervisedUpdateBridge | null = null
@@ -25,7 +27,11 @@ export function isSupervisedUpdateRunning(): boolean {
   return active
 }
 
-export async function requestSupervisedUpdate(version: string, startedAt: number): Promise<SupervisedUpdateResult> {
+export async function requestSupervisedUpdate(
+  version: string,
+  startedAt: number,
+  onProgress?: (progress: MewUpdateProgress) => void,
+): Promise<SupervisedUpdateResult> {
   if (!bridge) {
     return { ok: false, error: '이 설치 환경에서는 런처 자동 업데이트를 사용할 수 없습니다.' }
   }
@@ -34,7 +40,7 @@ export async function requestSupervisedUpdate(version: string, startedAt: number
   }
   active = true
   try {
-    return await bridge.requestUpdate(version, startedAt)
+    return await bridge.requestUpdate(version, startedAt, onProgress)
   } finally {
     active = false
   }

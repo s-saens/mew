@@ -26,12 +26,46 @@ export function isPackagedMew(): boolean {
   return packagedMewInstall(MEW_APP_ROOT) !== null
 }
 
+export type MewUpdatePhase = 'checking' | 'downloading' | 'verifying' | 'extracting' | 'installing' | 'building' | 'switching' | 'restarting'
+
+export type MewUpdateProgress = {
+  phase: MewUpdatePhase
+  percent: number | null
+  downloadedBytes?: number | null
+  totalBytes?: number | null
+}
+
 export type MewUpdateJob = {
   state: 'queued' | 'running' | 'succeeded' | 'failed'
   startedAt: number
   finishedAt: number | null
   message: string | null
   workerPid?: number | null
+  progress?: MewUpdateProgress | null
+}
+
+const VALID_PHASES = new Set<string>(['checking', 'downloading', 'verifying', 'extracting', 'installing', 'building', 'switching', 'restarting'])
+
+export function parseMewUpdateProgress(value: unknown): MewUpdateProgress | null {
+  if (!value || typeof value !== 'object') return null
+  const candidate = value as Record<string, unknown>
+  if (typeof candidate.phase !== 'string' || !VALID_PHASES.has(candidate.phase)) return null
+  const rawPercent = candidate.percent
+  const percent = typeof rawPercent === 'number' && Number.isFinite(rawPercent)
+    ? Math.max(0, Math.min(100, Math.round(rawPercent)))
+    : null
+  const downloadedBytes = typeof candidate.downloadedBytes === 'number' && Number.isFinite(candidate.downloadedBytes) && candidate.downloadedBytes >= 0
+    ? Math.floor(candidate.downloadedBytes)
+    : null
+  const totalBytes = typeof candidate.totalBytes === 'number' && Number.isFinite(candidate.totalBytes) && candidate.totalBytes > 0
+    ? Math.floor(candidate.totalBytes)
+    : null
+  return {
+    phase: candidate.phase as MewUpdatePhase,
+    percent,
+    ...(downloadedBytes !== null ? { downloadedBytes } : {}),
+    ...(totalBytes !== null ? { totalBytes } : {}),
+  }
 }
 
 export type MewUpdateStatus = {
@@ -90,6 +124,7 @@ export function readMewUpdateJob(): MewUpdateJob | null {
       finishedAt: typeof value.finishedAt === 'number' ? value.finishedAt : null,
       message: typeof value.message === 'string' ? value.message : null,
       workerPid: typeof value.workerPid === 'number' ? value.workerPid : null,
+      progress: parseMewUpdateProgress(value.progress),
     }
   } catch {
     return null

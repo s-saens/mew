@@ -201,7 +201,7 @@ test('launcher passes current workspace and persistent data separately from cach
 })
 
 for (const installer of [false, true]) {
-  test(`browser bootstrap stays out of ordinary output: installer=${installer}`, async () => {
+  test(`browser bootstrap token output: installer=${installer}`, async () => {
     const child = new EventEmitter(), logs = [], opened = [], output = []
     child.connected = true
     child.kill = () => queueMicrotask(() => child.emit('exit', 1, null))
@@ -217,7 +217,8 @@ for (const installer of [false, true]) {
       return child
     } })
     assert.equal(result, 0)
-    assert.equal(logs.some(value => value.includes(token)), false)
+    assert.equal(logs.some(value => value.includes(token)), !installer)
+    if (!installer) assert.equal(logs.some(value => value.includes('mew token')), true)
     assert.deepEqual(opened, installer ? [] : [setupUrl])
     assert.deepEqual(output, installer ? [`MEW_INSTALLER_READY ${JSON.stringify({ url: setupUrl })}\n`] : [])
   })

@@ -4,9 +4,10 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { controlPath } from '../src/daemon.mjs'
+import { controlPath, daemonControl, requestDaemonStream } from '../src/daemon.mjs'
 import { launch, runHost } from '../src/launcher.mjs'
-import { compareSemver, readCurrentRuntimePointer, resolveLaunchVersion, writeCurrentRuntimePointer } from '../src/runtime.mjs'
+import { parseOptions } from '../src/options.mjs'
+import { compareSemver, latestPublishedVersion, readCurrentRuntimePointer, resolveLaunchVersion, writeCurrentRuntimePointer } from '../src/runtime.mjs'
 import { startupDefinition } from '../src/startup.mjs'
 
 async function makeFixture(t) {
@@ -202,4 +203,47 @@ test('Windows daemon uses named pipes and Task Scheduler login startup preserves
   assert.match(script, /--native-windows/)
   assert.match(script, /--install-channel/)
   assert.match(script, /powershell/)
+})
+
+test('mew update CLI parses action, selects latest matching release, and streams progress from daemon', async t => {
+  const { workspace, dataDir, cacheDir, stateDir } = await makeFixture(t)
+  const options = parseOptions(['update', '--workspace', workspace, '--data-dir', dataDir, '--cache-dir', cacheDir], { env: {} })
+  assert.equal(options.action, 'update')
+
+  const latest = await latestPublishedVersion({
+    target: { platform: 'linux', arch: 'x64', nodeMajor: 24 },
+    fetchImpl: async () => new Response(JSON.stringify([
+      { tag_name: 'v0.2.0', draft: true, assets: [] },
+      { tag_name: 'mew-cli-v0.1.17', assets: [
+        { name: 'SHA256SUMS', state: 'uploaded' },
+        { name: 'mew-cli-standalone.tar.gz', state: 'uploaded' },
+        { name: 'mew-runtime-linux-x64.tar.gz', state: 'uploaded' },
+      ] },
+      { tag_name: 'v0.1.17', assets: [
+        { name: 'SHA256SUMS', state: 'uploaded' },
+        { name: 'mew-cli-standalone.tar.gz', state: 'uploaded' },
+        { name: 'mew-runtime-linux-x64.tar.gz', state: 'uploaded' },
+      ] },
+      { tag_name: 'v0.1.18', assets: [{ name: 'SHA256SUMS', state: 'uploaded' }] },
+    ]), { status: 200 }),
+  })
+  assert.deepEqual(latest, { version: '0.1.17', tag: 'v0.1.17' })
+
+  const control = daemonControl({ dataDir, stateDir }, { notify: () => {} })
+  control.host({ reopen: async () => 'http://127.0.0.1:5000' })
+  control.setUpdate(async (version, onProgress) => {
+    onProgress({ phase: 'downloading', percent: 50 })
+    onProgress({ phase: 'switching', percent: 100 })
+    return { ok: true, version, switching: true }
+  })
+  await control.start()
+  t.after(() => control.close())
+
+  const events = []
+  const result = await requestDaemonStream({ dataDir, stateDir }, { action: 'update', version: '0.1.17' }, event => events.push(event.progress))
+  assert.deepEqual(result, { ok: true, version: '0.1.17', switching: true })
+  assert.deepEqual(events, [
+    { phase: 'downloading', percent: 50 },
+    { phase: 'switching', percent: 100 },
+  ])
 })

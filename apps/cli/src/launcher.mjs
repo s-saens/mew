@@ -127,7 +127,13 @@ export async function runHost(runtime, options, { log = options.installer ? cons
         return
       }
       updateInProgress = true
-      const result = await onUpdateRequest({ version: message.version, startedAt: message.startedAt })
+      const result = await onUpdateRequest({
+        version: message.version,
+        startedAt: message.startedAt,
+        onProgress(progress) {
+          send({ type: 'mew-update-progress', version: message.version, startedAt: message.startedAt, progress })
+        },
+      })
       if (result?.ok) {
         send({ type: 'mew-update-result', ok: true, version: result.version, switching: true })
         switchTimer = setTimeout(() => stop('SIGTERM'), 120)
@@ -169,7 +175,13 @@ export async function runHost(runtime, options, { log = options.installer ? cons
       clearTimeout(timeout)
       if (!reopening) {
         log(`워크스페이스: ${options.workspace}\nmew: ${message.url}\n외부 접속: 메뉴 → Mewlink → 기기 등록\n종료: Ctrl+C`)
-        if (message.setupUrl) log('Create the administrator account in the browser opened by Mew. Relaunch Mew if the private setup page was closed.')
+        if (message.setupUrl && !options.installer) {
+          const setupToken = new URLSearchParams(new URL(message.setupUrl).hash.slice(1)).get('setup')
+          if (setupToken) {
+            log(`\n보안 토큰 (1시간 유효): ${setupToken}`)
+            log('브라우저에서 위 주소를 열고 보안 토큰을 입력하세요. 다시 발급: mew token')
+          }
+        }
       }
       if (options.installer) output.write(`MEW_INSTALLER_READY ${JSON.stringify({ url: browserUrl })}\n`)
       else if (options.open) browser(browserUrl)
@@ -249,6 +261,18 @@ export async function launch({ prepare, options, version, target, prepareDatabas
         onControl(value) {
           control?.host(value)
           if (value?.stop) control?.setShutdown?.(() => value.stop('SIGTERM'))
+          if (value?.stop && control?.setUpdate) {
+            control.setUpdate(async (nextVersion, onProgress) => {
+              if (inFlightUpdate) return { ok: false, error: 'An update is already running.' }
+              const result = await hooks.onUpdateRequest({ version: nextVersion, startedAt: Date.now(), onProgress })
+              if (result?.ok) {
+                const timer = setTimeout(() => value.stop('SIGTERM'), 120)
+                timer.unref?.()
+                return { ok: true, version: result.version, switching: true }
+              }
+              return { ok: false, error: result?.error || 'Update failed.' }
+            })
+          }
         },
         async onReady(url) {
           hostReady = true
@@ -260,15 +284,43 @@ export async function launch({ prepare, options, version, target, prepareDatabas
               startedAt: done.startedAt,
               finishedAt: Date.now(),
               message: null,
+              progress: { phase: 'restarting', percent: 100 },
             }).catch(() => {})
           }
           control?.ready(url)
         },
-        async onUpdateRequest({ version: nextVersion, startedAt }) {
+        async onUpdateRequest({ version: nextVersion, startedAt, onProgress }) {
           if (!nextVersion || typeof nextVersion !== 'string') return { ok: false, error: 'Invalid target version.' }
           if (nextVersion === activeVersion) return { ok: false, error: `Already running Mew ${activeVersion}.` }
           try {
-            const nextRuntime = await prepare({ cacheDir: options.cacheDir, version: nextVersion, target, log })
+            let lastPersist = 0
+            const nextRuntime = await prepare({
+              cacheDir: options.cacheDir,
+              version: nextVersion,
+              target,
+              log,
+              onProgress(progress) {
+                onProgress?.(progress)
+                const now = Date.now()
+                if (now - lastPersist >= 200 || progress.percent === 100 || progress.phase !== 'downloading') {
+                  lastPersist = now
+                  void writeUpdateJob(options.stateDir, {
+                    state: 'running',
+                    startedAt: typeof startedAt === 'number' ? startedAt : now,
+                    finishedAt: null,
+                    message: null,
+                    progress,
+                  }).catch(() => {})
+                }
+              },
+            })
+            void writeUpdateJob(options.stateDir, {
+              state: 'running',
+              startedAt: typeof startedAt === 'number' ? startedAt : Date.now(),
+              finishedAt: null,
+              message: null,
+              progress: { phase: 'switching', percent: 100 },
+            }).catch(() => {})
             pendingUpdate = {
               version: nextVersion,
               previousVersion: activeVersion,

@@ -4,11 +4,11 @@ parent: "mew-settings"
 title: "App updates and operations access"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-16"
+updated: "2026-12-22"
 status_hash: "24b9ec9b4721cf44a384c60d727d8f59e62a1ffb0c0e48aad1304d2d19c99816"
-files: ["server/mewUpdate.ts", "server/mewReleaseUpdate.ts", "server/runMewUpdate.ts", "server/updates.ts", "server/updateSessions.ts", "server/runUpdates.ts", "server/updateProcess.ts", "src/components/updates-modal.tsx", "src/components/runtime-issue-tip.tsx", "shared/updates.ts"]
+files: ["server/mewUpdate.ts", "server/mewReleaseUpdate.ts", "server/runMewUpdate.ts", "server/supervisedUpdate.ts", "server/cli-host.ts", "apps/cli/src/runtime.mjs", "apps/cli/src/launcher.mjs", "server/updates.ts", "server/updateSessions.ts", "server/runUpdates.ts", "server/updateProcess.ts", "src/components/updates-modal.tsx", "src/components/mew-update-popup.tsx", "src/components/runtime-issue-tip.tsx", "shared/updates.ts"]
 commits: []
-description: "Defines update checks and actions for Mew, CLIs, independent ACP adapters, and tools, including process review, live hc sessions, automatic terminal cleanup, and persisted status or failure details."
+description: "Defines update checks and actions for Mew, CLIs, independent ACP adapters, and tools, including the non-blocking bottom-right Mew update popup with live in-place download progress across platforms and explicit Refresh, process review, live hc sessions, automatic terminal cleanup, and persisted status or failure details."
 상위파일:
   - "MOC.md"
   - "_appearance-accounts-operations.md"
@@ -17,6 +17,7 @@ description: "Defines update checks and actions for Mew, CLIs, independent ACP a
 ## Requirements
 
 - On each connection, check for updates to installed Mew-related dependencies and agent runtimes, and notify the user through Mewcat.
+- When a Mew release update is available, display a compact non-blocking bottom-right popup (`MewUpdatePopup`) respecting safe areas. Clicking **Update** replaces that button in place with a live progress gauge (`role="progressbar"`) while leaving the workspace fully usable. When the update completes (including after a server restart), the gauge turns into an explicit **Refresh** button with no automatic reload. Dismissing the popup remembers only the current version and reappears for newer versions or active jobs.
 - Provide current and latest versions, per-item execution and session viewing, and batch updates under **Updates** in the hamburger menu.
 - Users with `system` permission can also open the same screen with **Ctrl/Cmd+U**. The shortcut works even when an editor, input field, or terminal has focus, and does not reopen the screen on key repeat or during IME composition. Screens with dedicated keyboard input enabled give that input priority.
 
@@ -30,6 +31,7 @@ description: "Defines update checks and actions for Mew, CLIs, independent ACP a
 - Run the Mew update last, after all dependency tasks succeed.
 
 - Source Mew, agent, and tool updates use dedicated hc terminals and continue after the update screen closes. Packaged Mew updates use the launcher supervisor.
+- From a terminal on any supported host, `mew update` (or `./mew update` for source and Termux installs) runs the same channel-appropriate update: packaged CLI installs stream download/verify/extract/switch progress over the running daemon's private control socket (or stage directly into `current-runtime.json` when stopped), Termux installs delegate to `server/runMewUpdate.ts`, and Git source installs pull, install dependencies, build, and restart.
 - Git-based Mew updates run pull, dependency installation, build, and restart in order. On build failure, keep the running server and provide failure status, logs, and a retry option.
 - Even if an update fails after pull, retries are not blocked merely because the Git commit is up to date. Reopening the page restores the job state and access to the session.
 
@@ -76,7 +78,14 @@ This flow applies to individual agent updates. System tool batches run through t
 - Closing the popup leaves the worker running. Its terminal is removed at process exit. Update popups provide no force-stop action.
 - The next update records its own job state. Batch tool jobs save a status and bounded error per item.
 - When Mew restarts, the browser's terminal connection may disconnect. Update jobs and sessions continue outside the server process, and the same session can be opened after reconnecting to Mew.
-- Once a Mew update is confirmed successful, a **Refresh** icon is provided in the update screen header and Mew terminal popup. The user clicks it to reload the browser; there is no automatic refresh. This button does not start another update job or server restart.
+| Platform / channel | Progress source | Popup action |
+| --- | --- | --- |
+| curl (Linux, macOS, WSL), native PowerShell (Windows x64), supervised Windows wizard | Byte/percent download stream + `verifying`/`extracting`/`switching`/`restarting` from `apps/cli/src/runtime.mjs` → launcher IPC (`mew-update-progress`) → `update-job.json` | **Update** → live progress gauge → **Refresh** |
+| Termux (`termux`) | Streaming download (`content-length` + SHA-256) + `extracting`/`installing`/`building`/`restarting` written directly to `update-job.json` | **Update** → live progress gauge → **Refresh** |
+| Source Git (`git`) | Parsed `./mew update` stages (`checking`, `installing`, `building`, `restarting`) written to `update-job.json` | **Update** → live progress gauge → **Refresh** |
+| Container (`container`) / unsupervised packaged installs | Not self-replaceable inside the app | **View guide** button opening the Updates modal with pull/reinstall instructions |
+
+- Once a Mew update is confirmed successful, a **Refresh** icon/button is provided in the bottom-right popup, update screen header, and Mew terminal popup. The user clicks it to reload the browser; there is no automatic refresh. This button does not start another update job or server restart.
 
 <!-- mew:implementation:start -->
 ## Implementation details

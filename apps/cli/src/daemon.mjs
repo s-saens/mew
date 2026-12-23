@@ -67,9 +67,59 @@ export async function requestDaemon(options, action = 'open', { timeout = 10_000
   })
 }
 
+export async function requestDaemonStream(options, payload, onEvent, { timeout = 12 * 60_000, platform = process.platform, env = process.env } = {}) {
+  const filename = controlPath(options, { platform, env })
+  if (!isWindowsPipe(filename)) {
+    const directory = path.dirname(filename)
+    if (directory !== path.join(options.stateDir, 'control')) {
+      try { await checkShortControlDirectory(directory) } catch (error) {
+        if (error.code === 'ENOENT') return null
+        throw error
+      }
+    }
+  }
+  return new Promise((resolve, reject) => {
+    const socket = createConnection(filename)
+    let buffer = '', settled = false, finalMessage = null
+    const finish = (error, value) => {
+      if (settled) return
+      settled = true; socket.destroy()
+      if (error) reject(error)
+      else resolve(value)
+    }
+    socket.setTimeout(timeout, () => finish(new Error('Mew update timed out. Check its local log before retrying.')))
+    socket.once('connect', () => socket.write(JSON.stringify(payload) + '\n'))
+    socket.on('data', data => {
+      buffer += data.toString()
+      let newline
+      while ((newline = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, newline).trim()
+        buffer = buffer.slice(newline + 1)
+        if (!line) continue
+        try {
+          const message = JSON.parse(line)
+          if (message.progress) { onEvent?.(message); continue }
+          finalMessage = message
+          if (message.error) finish(new Error(message.error))
+          else finish(null, message)
+          return
+        } catch (error) { finish(error); return }
+      }
+      if (buffer.length > 64_536) finish(new Error('Invalid Mew control response.'))
+    })
+    socket.once('error', error => ['ENOENT', 'ECONNREFUSED'].includes(error.code) ? finish(null, null) : finish(error))
+    socket.once('end', () => {
+      if (settled) return
+      if (finalMessage) finish(finalMessage.error ? new Error(finalMessage.error) : null, finalMessage)
+      else finish(new Error('Mew closed its control connection.'))
+    })
+  })
+}
+
 /** The directory and socket are private to the OS account; setup URLs never reach disk. */
 export function daemonControl(options, { notify = message => { if (process.connected) process.send(message) }, shutdown, platform = process.platform, env = process.env } = {}) {
   let server, host, currentUrl, stopped = false, stopRequested = false
+  let updateHandler = null
   let shutdownHandler = shutdown || (() => {
     if (platform === 'win32') process.emit('SIGTERM')
     else process.kill(process.pid, 'SIGTERM')
@@ -82,6 +132,7 @@ export function daemonControl(options, { notify = message => { if (process.conne
   return {
     get stopRequested() { return stopRequested },
     setShutdown(handler) { if (typeof handler === 'function') shutdownHandler = handler },
+    setUpdate(handler) { if (typeof handler === 'function') updateHandler = handler },
     async start() {
       if (!pipe) {
         const directory = path.dirname(filename)
@@ -103,7 +154,8 @@ export function daemonControl(options, { notify = message => { if (process.conne
           if (handled || !body.includes('\n')) return
           handled = true
           void (async () => {
-            const { action } = JSON.parse(body.split('\n')[0])
+            const message = JSON.parse(body.split('\n')[0])
+            const { action } = message
             if (action === 'status') return socket.end(JSON.stringify({ running: true, ready: !!currentUrl }) + '\n')
             if (action === 'stop') {
               stopRequested = true
@@ -111,12 +163,23 @@ export function daemonControl(options, { notify = message => { if (process.conne
               socket.once('finish', () => shutdownHandler())
               return
             }
-            if (action !== 'open') throw new Error('Unknown Mew control action.')
+            if (action === 'update') {
+              await connected
+              if (stopped) throw new Error('Mew is shutting down.')
+              if (!updateHandler) { socket.end(JSON.stringify({ error: 'Updates are not supported for this daemon.' }) + '\n'); return }
+              socket.setTimeout(12 * 60_000)
+              const result = await updateHandler(message.version, progress => {
+                if (!socket.destroyed) socket.write(JSON.stringify({ progress }) + '\n')
+              })
+              if (!socket.destroyed) socket.end(JSON.stringify(result) + '\n')
+              return
+            }
+            if (action !== 'open' && action !== 'token') throw new Error('Unknown Mew control action.')
             await connected
             if (stopped) throw new Error('Mew is shutting down.')
             const url = await host.reopen()
             socket.end(JSON.stringify({ url }) + '\n')
-          })().catch(() => { if (!socket.destroyed) socket.end(JSON.stringify({ error: 'Could not open Mew. Check its local log.' }) + '\n') })
+          })().catch(error => { if (!socket.destroyed) socket.end(JSON.stringify({ error: error?.message || 'Could not open Mew. Check its local log.' }) + '\n') })
         })
       })
       await new Promise((resolve, reject) => { server.once('error', reject); server.listen(filename, resolve) })

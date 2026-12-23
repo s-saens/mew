@@ -9,8 +9,40 @@ import { createWriteStream, constants } from 'node:fs'
 import * as tar from 'tar'
 
 const repository = 'https://github.com/s-saens/mew/releases/download'
+const releasesApi = 'https://api.github.com/repos/s-saens/mew/releases'
 const archiveLimit = 1024 * 1024 * 1024
 const semverPattern = /^(\d+)\.(\d+)\.(\d+)(?:-([a-zA-Z0-9.-]+))?$/
+const stablePattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
+
+export async function latestPublishedVersion({ target, fetchImpl = fetch, apiUrl = releasesApi } = {}) {
+  const required = ['SHA256SUMS', 'mew-cli-standalone.tar.gz', `mew-runtime-${target.platform}-${target.arch}.tar.gz`]
+  let best = null
+  for (let page = 1; ; page++) {
+    const response = await fetchImpl(`${apiUrl}?per_page=100&page=${page}`, {
+      signal: AbortSignal.timeout(15_000),
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'mew-cli-update' },
+    })
+    if (!response.ok) throw new Error(`Could not check latest Mew release (HTTP ${response.status}).`)
+    const releases = await response.json()
+    if (!Array.isArray(releases)) break
+    for (const release of releases) {
+      if (release?.draft || release?.prerelease || typeof release?.tag_name !== 'string') continue
+      let version = null
+      let preferred = false
+      if (release.tag_name.startsWith('v')) { version = release.tag_name.slice(1); preferred = true }
+      else if (release.tag_name.startsWith('mew-cli-v')) { version = release.tag_name.slice('mew-cli-v'.length) }
+      if (!version || !stablePattern.test(version)) continue
+      const uploaded = new Set((release.assets ?? []).filter(asset => asset?.state === 'uploaded').map(asset => asset.name))
+      if (!required.every(name => uploaded.has(name))) continue
+      if (!best || compareSemver(version, best.version) > 0 || (version === best.version && preferred && !best.preferred)) {
+        best = { version, tag: release.tag_name, preferred }
+      }
+    }
+    if (!response.headers?.get?.('link')?.includes('rel="next"')) break
+  }
+  if (!best) throw new Error(`No published Mew release found for ${target.platform}/${target.arch}.`)
+  return { version: best.version, tag: best.tag }
+}
 
 export function compareSemver(a, b) {
   const ma = semverPattern.exec(String(a ?? '').trim())
@@ -104,7 +136,7 @@ export async function validateRuntime(directory, version, target) {
   return directory
 }
 
-export async function prepareRuntime({ cacheDir, version, target, fetchImpl = fetch, log = () => {}, releaseBase = repository }) {
+export async function prepareRuntime({ cacheDir, version, target, fetchImpl = fetch, log = () => {}, onProgress, releaseBase = repository }) {
   if (!/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(version)) throw new Error('잘못된 CLI 버전입니다.')
   const destination = path.join(cacheDir, `${version}-${target.platform}-${target.arch}-node${target.nodeMajor}`)
   let exists = true
@@ -113,7 +145,11 @@ export async function prepareRuntime({ cacheDir, version, target, fetchImpl = fe
     exists = false
   }
   if (exists) {
-    try { return await validateRuntime(destination, version, target) } catch (error) {
+    try {
+      const validated = await validateRuntime(destination, version, target)
+      onProgress?.({ phase: 'verifying', percent: 100 })
+      return validated
+    } catch (error) {
       throw new Error(`캐시된 실행 패키지가 손상됐습니다. 이 폴더만 삭제하고 다시 실행하세요: ${destination}`, { cause: error })
     }
   }
@@ -125,6 +161,7 @@ export async function prepareRuntime({ cacheDir, version, target, fetchImpl = fe
   const extracted = path.join(temporary, 'runtime')
   try {
     log(`mew ${version} 실행 패키지를 받는 중…`)
+    onProgress?.({ phase: 'checking', percent: 0 })
     const checksums = await fetchImpl(`${base}/SHA256SUMS`, { signal: AbortSignal.timeout(30_000) })
     if (!checksums.ok) throw new Error(`릴리스 ${version}을 받지 못했습니다 (HTTP ${checksums.status}). 아직 게시되지 않았거나 네트워크 연결이 끊겼습니다.`)
     const checksumText = await checksums.text()
@@ -132,15 +169,33 @@ export async function prepareRuntime({ cacheDir, version, target, fetchImpl = fe
     const expected = checksumFor(checksumText, filename)
     const response = await fetchImpl(`${base}/${filename}`, { signal: AbortSignal.timeout(10 * 60_000) })
     if (!response.ok || !response.body) throw new Error(`실행 패키지를 받지 못했습니다 (HTTP ${response.status}).`)
+    const rawLength = response.headers?.get?.('content-length')
+    const totalBytes = rawLength && /^\d+$/.test(rawLength) && Number(rawLength) > 0 ? Number(rawLength) : null
+    onProgress?.({ phase: 'downloading', percent: totalBytes ? 0 : null, downloadedBytes: 0, totalBytes })
     const hash = createHash('sha256')
     let bytes = 0
+    let lastEmit = Date.now()
+    let lastPercent = -1
+    const emitDownload = (force = false) => {
+      if (!onProgress) return
+      const now = Date.now()
+      const percent = totalBytes ? Math.min(100, Math.round((bytes / totalBytes) * 100)) : null
+      if (!force && now - lastEmit < 150 && (percent === null || percent === lastPercent)) return
+      lastEmit = now
+      if (percent !== null) lastPercent = percent
+      onProgress({ phase: 'downloading', percent, downloadedBytes: bytes, totalBytes })
+    }
     await pipeline(Readable.fromWeb(response.body), new Transform({ transform(chunk, _encoding, callback) {
       bytes += chunk.length
       if (bytes > archiveLimit) return callback(new Error('실행 패키지가 너무 큽니다.'))
       hash.update(chunk)
+      emitDownload(false)
       callback(null, chunk)
     } }), createWriteStream(archive, { mode: 0o600 }))
+    emitDownload(true)
+    onProgress?.({ phase: 'verifying', percent: 100, downloadedBytes: bytes, totalBytes: totalBytes ?? bytes })
     if (hash.digest('hex') !== expected) throw new Error('실행 패키지의 SHA-256 체크섬이 맞지 않습니다. 다시 실행하세요.')
+    onProgress?.({ phase: 'extracting', percent: null, downloadedBytes: bytes, totalBytes: totalBytes ?? bytes })
     await fs.mkdir(extracted, { mode: 0o700 })
     let unpacked = 0, validationError
     await tar.x({ file: archive, cwd: extracted, strict: true, preservePaths: false, chmod: true, filter(name, entry) {

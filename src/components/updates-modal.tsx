@@ -130,7 +130,7 @@ export function UpdatesModal({ open, mew, mewUpdating, onMewUpdate, onRefreshMew
             <td className="py-1.5 pr-2">
               <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                 <span className="font-medium text-ink">Mew</span>
-                {mew?.job && <UpdateProgress state={mew.job.state} />}
+                {mew?.job && <UpdateProgress state={mew.job.state} percent={mew.job.progress?.phase === 'downloading' ? mew.job.progress.percent : null} />}
               </div>
             </td>
             <td className={`py-1.5 pr-2 break-all tabular-nums ${currentVersion ? 'text-ink-secondary' : 'text-ink-muted'}`}>{currentVersion ?? '—'}</td>
@@ -181,8 +181,9 @@ function CategoryRows({ category, status, busy, button, update, showSession }: {
   </>
 }
 
-function UpdateProgress({ state }: { state: UpdateState }) {
-  return <span className={`text-[11px] ${state === 'failed' ? 'text-danger' : 'text-ink-secondary'}`} role="status">{updateStateLabel(state)}</span>
+function UpdateProgress({ state, percent }: { state: UpdateState; percent?: number | null }) {
+  const label = state === 'running' && typeof percent === 'number' ? `${updateStateLabel(state)} ${percent}%` : updateStateLabel(state)
+  return <span className={`text-[11px] tabular-nums ${state === 'failed' ? 'text-danger' : 'text-ink-secondary'}`} role="status">{label}</span>
 }
 
 function SessionButton({ label, session, onOpen }: { label: string; session?: string | null; onOpen: (session: string) => void }) {

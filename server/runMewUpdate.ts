@@ -5,13 +5,13 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { latestMewReleaseInfo, packagedMewInstall } from './mewReleaseUpdate.ts'
-import { MEW_APP_ROOT, readMewUpdateJob, writeMewUpdateJob } from './mewUpdate.ts'
+import { MEW_APP_ROOT, readMewUpdateJob, writeMewUpdateJob, type MewUpdateProgress } from './mewUpdate.ts'
 
 const REPOSITORY = 's-saens/mew'
 
 type CommandResult = { code: number; message: string | null }
 
-function runCommand(command: string, args: string[], cwd: string): Promise<CommandResult> {
+function runCommand(command: string, args: string[], cwd: string, onLine?: (line: string) => void): Promise<CommandResult> {
   const child = spawn(command, args, {
     cwd,
     env: { ...process.env, MEW_NODE: process.execPath, PATH: `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH ?? ''}` },
@@ -22,6 +22,9 @@ function runCommand(command: string, args: string[], cwd: string): Promise<Comma
     const text = chunk.toString()
     process.stdout.write(text)
     outputTail = `${outputTail}${text}`.slice(-8_000)
+    if (onLine) {
+      for (const line of text.split(/\r?\n/)) if (line.trim()) onLine(line.trim())
+    }
   }
   child.stdout.on('data', remember)
   child.stderr.on('data', remember)
@@ -36,12 +39,40 @@ function runCommand(command: string, args: string[], cwd: string): Promise<Comma
   })
 }
 
-async function downloadFile(url: string, destination: string): Promise<string> {
+async function downloadFile(url: string, destination: string, onProgress?: (progress: MewUpdateProgress) => void): Promise<string> {
   const response = await fetch(url, { headers: { 'User-Agent': 'mew-termux-update' }, signal: AbortSignal.timeout(5 * 60_000) })
-  if (!response.ok) throw new Error(`다운로드 실패 (${response.status}): ${url}`)
-  const buffer = Buffer.from(await response.arrayBuffer())
-  fs.writeFileSync(destination, buffer, { mode: 0o600 })
-  return crypto.createHash('sha256').update(buffer).digest('hex')
+  if (!response.ok || !response.body) throw new Error(`다운로드 실패 (${response.status}): ${url}`)
+  const rawLength = response.headers.get('content-length')
+  const totalBytes = rawLength && /^\d+$/.test(rawLength) && Number(rawLength) > 0 ? Number(rawLength) : null
+  onProgress?.({ phase: 'downloading', percent: totalBytes ? 0 : null, downloadedBytes: 0, totalBytes })
+  const reader = response.body.getReader()
+  const hash = crypto.createHash('sha256')
+  const fd = fs.openSync(destination, 'w', 0o600)
+  let bytes = 0
+  let lastEmit = Date.now()
+  let lastPercent = -1
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (value) {
+        fs.writeSync(fd, value)
+        hash.update(value)
+        bytes += value.byteLength
+        const now = Date.now()
+        const percent = totalBytes ? Math.min(100, Math.round((bytes / totalBytes) * 100)) : null
+        if (onProgress && (now - lastEmit >= 150 || (percent !== null && percent !== lastPercent))) {
+          lastEmit = now
+          if (percent !== null) lastPercent = percent
+          onProgress({ phase: 'downloading', percent, downloadedBytes: bytes, totalBytes })
+        }
+      }
+    }
+  } finally {
+    fs.closeSync(fd)
+  }
+  onProgress?.({ phase: 'verifying', percent: 100, downloadedBytes: bytes, totalBytes: totalBytes ?? bytes })
+  return hash.digest('hex')
 }
 
 function parseChecksum(sums: string, filename: string): string {
@@ -59,7 +90,8 @@ function writeLauncher(launcherPath: string, targetDir: string): void {
   fs.renameSync(temp, launcherPath)
 }
 
-async function runTermuxReleaseUpdate(): Promise<CommandResult> {
+async function runTermuxReleaseUpdate(reportProgress: (progress: MewUpdateProgress) => void): Promise<CommandResult> {
+  reportProgress({ phase: 'checking', percent: 0 })
   const { version, tag } = await latestMewReleaseInfo('termux')
   const home = process.env.HOME || os.homedir()
   const prefix = process.env.PREFIX || '/data/data/com.termux/files/usr'
@@ -84,10 +116,11 @@ async function runTermuxReleaseUpdate(): Promise<CommandResult> {
       const stage = path.join(work, 'stage')
       fs.mkdirSync(stage, { mode: 0o700 })
       process.stdout.write(`[mew] Downloading Mew ${version} source archive (${tag})...\n`)
-      const actualChecksum = await downloadFile(`${baseUrl}/mew-source.tar.gz`, archive)
+      const actualChecksum = await downloadFile(`${baseUrl}/mew-source.tar.gz`, archive, reportProgress)
       if (actualChecksum !== expectedChecksum) {
         throw new Error(`mew-source.tar.gz 체크섬이 일치하지 않습니다 (${actualChecksum} != ${expectedChecksum})`)
       }
+      reportProgress({ phase: 'extracting', percent: null })
       const extract = await runCommand('tar', ['-xzf', archive, '-C', stage, '--strip-components=1'], work)
       if (extract.code !== 0) return extract
       fs.writeFileSync(path.join(stage, '.mew-termux-source'), `${expectedChecksum}\n`, 'utf8')
@@ -100,13 +133,16 @@ async function runTermuxReleaseUpdate(): Promise<CommandResult> {
   }
 
   process.stdout.write(`[mew] Installing dependencies and building Mew ${version}...\n`)
+  reportProgress({ phase: 'installing', percent: null })
   const install = await runCommand('npm', ['ci', '--no-audit', '--no-fund'], targetDir)
   if (install.code !== 0) return install
+  reportProgress({ phase: 'building', percent: null })
   const build = await runCommand('npm', ['run', 'build'], targetDir)
   if (build.code !== 0) return build
 
   const previousLauncher = fs.existsSync(launcherPath) ? fs.readFileSync(launcherPath, 'utf8') : null
   process.stdout.write(`[mew] Switching Termux installation to Mew ${version}...\n`)
+  reportProgress({ phase: 'restarting', percent: 100 })
   await runCommand('bash', [path.join(MEW_APP_ROOT, 'mew'), 'stop'], MEW_APP_ROOT)
   try {
     writeLauncher(launcherPath, targetDir)
@@ -127,13 +163,21 @@ async function runTermuxReleaseUpdate(): Promise<CommandResult> {
 }
 
 const startedAt = readMewUpdateJob()?.startedAt ?? Date.now()
-writeMewUpdateJob({ state: 'running', startedAt, finishedAt: null, message: null, workerPid: process.pid })
+const reportProgress = (progress: MewUpdateProgress) => {
+  writeMewUpdateJob({ state: 'running', startedAt, finishedAt: null, message: null, workerPid: process.pid, progress })
+}
+reportProgress({ phase: 'checking', percent: 0 })
 
 let result: CommandResult
 try {
   result = packagedMewInstall(MEW_APP_ROOT)?.channel === 'termux'
-    ? await runTermuxReleaseUpdate()
-    : await runCommand('bash', [path.join(MEW_APP_ROOT, 'mew'), 'update'], MEW_APP_ROOT)
+    ? await runTermuxReleaseUpdate(reportProgress)
+    : await runCommand('bash', [path.join(MEW_APP_ROOT, 'mew'), 'update'], MEW_APP_ROOT, (line) => {
+      const lower = line.toLowerCase()
+      if (lower.includes('installing dependencies')) reportProgress({ phase: 'installing', percent: 35 })
+      else if (lower.includes('building...')) reportProgress({ phase: 'building', percent: 70 })
+      else if (lower.includes('restarting...')) reportProgress({ phase: 'restarting', percent: 95 })
+    })
 } catch (error) {
   result = { code: 1, message: error instanceof Error ? error.message : String(error) }
 }
@@ -144,6 +188,7 @@ writeMewUpdateJob({
   finishedAt: Date.now(),
   message: result.message,
   workerPid: process.pid,
+  progress: result.code === 0 ? { phase: 'restarting', percent: 100 } : null,
 })
 process.stdout.write(`\n[mew] 업데이트 ${result.code === 0 ? '완료' : '실패 — 위 출력을 확인해 주세요.'}\n`)
 process.exitCode = result.code
