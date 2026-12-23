@@ -4,7 +4,16 @@ import { HoverTipLayer, MenuReorderHandle, useDragReorder, useOverlayDismiss } f
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 
-export type TabOverviewItem = { id: string; label: string; icon?: ReactNode; active?: boolean }
+export type TabOverviewItem = {
+  id: string
+  label: string
+  icon?: ReactNode
+  active?: boolean
+  /** Status dot rendered immediately after the tab title. */
+  statusDot?: ReactNode
+  /** Answer/preview text placed after the status dot on wide panels, or on the next line when narrow. */
+  inlineDetail?: ReactNode
+}
 
 /**
  * Tab-bar button for the left edge outside the scrolling strip. Opening it covers the enclosing
@@ -74,33 +83,31 @@ export function TabOverview({ items, detail, onSelect, onReorder }: {
         </button>
         <span className="min-w-0 truncate px-2.5 text-xs font-medium tabular-nums text-ink-secondary">{uiText('탭 {count}개', { count: items.length })}</span>
       </HoverTipLayer>
-      <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
-        <div className="mx-auto flex max-w-xl flex-col gap-1.5">
+      <div className="@container min-h-0 flex-1 overflow-y-auto py-1">
+        <div className="flex flex-col">
           {items.map((item, index) => {
             const { ref, ...handleProps } = drag.getItemProps(index)
             const extra = detail?.(item.id)
             const hasDetail = extra !== null && extra !== undefined && extra !== false
+            const hasInlineDetail = item.inlineDetail !== null && item.inlineDetail !== undefined && item.inlineDetail !== false
             return <div key={item.id} ref={ref} data-tab-overview-item={item.id} aria-current={item.active || undefined}
-              className={`group relative isolate flex min-h-9 gap-1.5 rounded-lg border pl-1.5 pr-2.5 transition-colors ${hasDetail ? 'items-start py-2' : 'items-center py-1'} ${
-                item.active ? 'border-accent/75 bg-surface-raised' : 'border-edge bg-surface hover:border-edge-strong'
+              className={`group relative isolate flex min-h-7 items-center gap-1.5 px-2 py-1 text-xs transition-colors ${
+                item.active ? 'bg-surface-raised/60 text-ink-bright' : 'text-ink hover:bg-surface-raised/40'
               } ${drag.dragIndex === index ? 'opacity-70 ring-1 ring-inset ring-accent' : ''}`}>
               <button type="button" data-tab-overview-select aria-label={item.label} onClick={() => select(item.id)}
-                className={`absolute inset-0 rounded-lg transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${
-                  item.active ? '' : 'hover:bg-surface-raised/80'
-                }`} />
-              {onReorder && <span className={`relative shrink-0 opacity-75 transition-opacity group-hover:opacity-100 ${hasDetail ? '-mt-1.5' : ''}`}>
+                className="absolute inset-0 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent" />
+              {onReorder && <span className="relative shrink-0 opacity-0 transition-opacity group-hover:opacity-75 group-focus-within:opacity-75">
                 <MenuReorderHandle {...handleProps} onMove={direction => reorder(index, index + direction)}
                   onClick={() => { drag.consumeClick() }} aria-label={`${item.label} · ${uiText('드래그해서 순서 변경')}`} />
               </span>}
-              {item.icon && <span className={`pointer-events-none relative flex h-5 w-5 shrink-0 items-center justify-center ${item.active ? 'text-ink' : 'text-ink-secondary'}`}>{item.icon}</span>}
-              <div className="pointer-events-none relative min-w-0 flex-1 text-xs">
-                <div className="flex min-w-0 items-center gap-2">
-                  <div className={`min-w-0 flex-1 truncate text-sm font-medium leading-5 ${item.active ? 'text-ink-bright' : 'text-ink'}`}>{item.label}</div>
-                  <kbd aria-hidden="true" className={`inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded border px-1 font-mono text-[11px] leading-none tabular-nums ${
-                    item.active ? 'border-accent/40 bg-surface/70 text-ink-secondary' : 'border-edge bg-surface-deep/60 text-ink-muted'
-                  }`}>{index + 1}</kbd>
+              <div className="pointer-events-none relative flex min-w-0 flex-1 flex-col gap-0.5 @lg:flex-row @lg:items-center @lg:gap-2">
+                <div className="flex min-w-0 shrink-0 items-center gap-1.5">
+                  <span aria-hidden="true" data-tab-overview-index className="inline-flex min-w-4 shrink-0 justify-end font-mono text-[11px] leading-none tabular-nums text-ink-muted">{index + 1}</span>
+                  <span className={`min-w-0 truncate leading-5 ${item.active ? 'font-medium text-ink-bright' : 'text-ink'}`}>{item.label}</span>
+                  {item.statusDot}
                 </div>
-                {hasDetail && <div className="mt-1 flex min-w-0 flex-col gap-0.5">{extra}</div>}
+                {hasInlineDetail && <div className="min-w-0 flex-1 pl-5 text-ink-muted @lg:pl-0">{item.inlineDetail}</div>}
+                {!hasInlineDetail && hasDetail && <div className="min-w-0 flex-1 pl-5 @lg:pl-0">{extra}</div>}
               </div>
             </div>
           })}

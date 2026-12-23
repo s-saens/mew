@@ -294,17 +294,16 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       await timedTurn.getByRole('button', { name: '이 답변 복사', exact: true }).click()
       assert.equal(await page.evaluate('window.copied'), 'Answer 40 ' + 'long readable answer '.repeat(100), 'copy retains the full answer')
       assert.equal(await timedTurn.locator('[data-agent-turn-footer]').count(), 1, 'copy leaves the answer expanded')
-      await timedTurn.locator('[data-agent-turn-footer] button').press('Space')
+      await timedTurn.locator('[data-agent-turn-footer] button[aria-expanded]').press('Space')
       assert.equal(await timedHeader.locator('button[aria-expanded]').getAttribute('aria-expanded'), 'false')
       const foldedActions = await collapsedActions(timedTurn, 2)
       assert.equal(await foldedActions.getByRole('button', { name: '이 답변 복사', exact: true }).isVisible(), true)
-      const assertHeaderAlignment = async (header: typeof timedHeader) => {
+      const assertHeaderAlignment = async (header: typeof timedHeader, footer: typeof timedTurn) => {
         const positions = await header.evaluate(el => {
           const rect = el.getBoundingClientRect()
           const dot = el.querySelector('[aria-label]:not(button)')!.getBoundingClientRect()
           const time = el.querySelector('[data-agent-duration]')!.getBoundingClientRect()
           const timestamp = el.querySelector('[data-agent-timestamp]')?.getBoundingClientRect()
-          const actions = el.querySelector('[data-agent-turn-actions]')!.getBoundingClientRect()
           return {
             left: rect.left,
             right: rect.right,
@@ -314,16 +313,21 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
             timeRight: time.right,
             timestampLeft: timestamp?.left ?? null,
             timestampRight: timestamp?.right ?? null,
-            actionsLeft: actions.left,
-            actionsRight: actions.right,
           }
         })
         assert.ok(positions.dot >= positions.left && positions.dotRight <= positions.time, 'status dot precedes elapsed time on the left')
         if (positions.timestampLeft != null && positions.timestampRight != null) {
           assert.ok(positions.timeRight <= positions.timestampLeft, 'timestamp stays to the right of elapsed duration')
-          assert.ok(positions.timestampRight <= positions.actionsLeft, 'timestamp fits to the left of header actions')
+          assert.ok(positions.timestampRight <= positions.right, 'timestamp fits inside the header')
         }
-        assert.ok(positions.actionsRight <= positions.right, 'actions fit inside the header')
+        const footerPositions = await footer.evaluate(el => {
+          const rect = el.getBoundingClientRect()
+          const collapse = el.querySelector('button[aria-expanded]')!.getBoundingClientRect()
+          const actions = el.querySelector('[data-agent-turn-actions]')!.getBoundingClientRect()
+          return { right: rect.right, collapseRight: collapse.right, actionsLeft: actions.left, actionsRight: actions.right }
+        })
+        assert.ok(footerPositions.collapseRight <= footerPositions.actionsLeft, 'footer actions sit to the right of the collapse button')
+        assert.ok(footerPositions.actionsRight <= footerPositions.right, 'footer actions fit inside the footer')
       }
       const shortHeader = page.locator('[data-agent-turn-header]').filter({ has: page.locator('[data-agent-summary]').filter({ hasText: 'Saved final answer' }) })
       assert.equal(await shortHeader.locator('..').locator('[data-agent-duration]').count(), 0, 'short collapsed answers hide duration')
@@ -364,8 +368,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       assert.ok(Math.abs(fullWidth.bubble - fullWidth.available) <= 1, 'expanded answer uses the full available width')
       assert.equal(await expandedHeader.locator('[data-agent-duration]').textContent(), '2분 5초')
       assert.equal(await expandedHeader.locator('[data-agent-timestamp]').textContent(), '2026.04.18 14:30:05')
-      await assertHeaderAlignment(expandedHeader)
-      await assertActionButtons(expandedHeader.locator('[data-agent-turn-actions] button'), 2, 32)
+      await assertHeaderAlignment(expandedHeader, footer)
+      await assertActionButtons(footer.locator('[data-agent-turn-actions] button'), 2, 32)
       const headerBounds = await expandedHeader.evaluate(el => {
         const scroller = el.closest('[data-agent-conversation]')!.firstElementChild!
         return { top: el.getBoundingClientRect().top, viewport: scroller.getBoundingClientRect().top + scroller.clientTop }
@@ -384,7 +388,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       assert.equal(await footer.count(), 0, 'collapsed answers remove the footer')
       assert.equal(await answer42.locator('[data-agent-turn-header] button[aria-expanded]').getAttribute('aria-expanded'), 'false')
       await answer42.locator('[data-agent-turn-header] button[aria-expanded]').press('Enter')
-      await footer.locator('button').press('Space')
+      await footer.locator('button[aria-expanded]').press('Space')
       assert.equal(await footer.count(), 0, 'keyboard activation collapses the answer')
       await answer42.locator('[data-agent-turn-header] button[aria-expanded]').press('Enter')
       await answer42.locator('[data-agent-turn-header] button[aria-expanded]').click({ position: { x: 80, y: 10 } })
@@ -565,9 +569,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       const runningFooter = runningTurn.locator('[data-agent-turn-footer]')
       assert.equal(await runningHeader.locator('[data-agent-duration]').isVisible(), true, 'running duration appears in the sticky header')
       assert.match(await runningHeader.locator('[data-agent-timestamp]').textContent() ?? '', /^\d{4}\.\d{2}\.\d{2} \d{2}:\d{2}:\d{2}$/, 'running timestamp appears in the sticky header')
-      await assertHeaderAlignment(runningHeader)
+      await assertHeaderAlignment(runningHeader, runningFooter)
       await scroll.screenshot({ path: `/tmp/mew-running-answer-${width}-${dark ? 'dark' : 'light'}.png` })
-      await runningHeader.getByRole('button', { name: '중단', exact: true }).click()
+      await runningFooter.getByRole('button', { name: '중단', exact: true }).click()
       assert.equal(await page.evaluate('window.requests.at(-1).type'), 'cancel', 'header stop cancels the active turn')
       assert.equal(await runningFooter.count(), 1, 'stop does not fold the answer')
       await scroll.focus()

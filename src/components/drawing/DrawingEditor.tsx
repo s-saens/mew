@@ -694,7 +694,6 @@ export function DrawingEditor({ onClose, onSave, context: destination = 'agent',
           const width = 120, height = object.type === 'line' ? 0 : 80
           next = { ...next, objects: next.objects.map(item => item.id === object.id ? { ...item, width, height, ...(item.type === 'line' ? { points: [{ x: 0, y: 0 }, { x: width, y: height }] } : {}) } : item) }
         }
-        setTool('select')
       }
       commit(next)
     }

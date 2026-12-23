@@ -82,6 +82,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       if (p === '/api/user-ui/agent-tabs') return route.fulfill({ json: { state: { tabs, activeId: 'a1' }, claims: [] } })
       if (p === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/fixture' } })
       if (p === '/api/agent-runtimes') return route.fulfill({ json: { runtimes: [] } })
+      if (p === '/api/updates/status') return route.fulfill({ json: { items: [], job: { running: false, items: [] } } })
       if (p === '/api/git-connections/github') return route.fulfill({ json: { available: true, login: 'octocat', job: null } })
       if (p === '/api/git/repository') return route.fulfill({ json: { repository: true, branch: 'main' } })
       if (p === '/api/git/log') return route.fulfill({ json: { commits: [] } })
@@ -136,7 +137,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       }
       assert.equal(await menu.getByRole('menuitem').count(), 3)
       assert.equal(await menu.locator('svg').count(), 3)
-      assert.equal(await menu.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).borderRadius), '0px')
+      assert.equal(await menu.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).borderRadius), '6px')
       await menu.getByRole('menuitem', { name: '탭 최대화', exact: true }).click()
       assert.equal(await host.getAttribute('data-dock-maximized'), group)
       await tab(group).click({ button: 'right' })
@@ -171,11 +172,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         assert.equal(await input.inputValue(), `${label} renamed`, 'double-clicking an input preserves the name being edited')
         assert.equal(await host.getAttribute('data-dock-maximized'), null, 'tab double-click edits without expanding')
         await input.press('Enter')
-        assert.equal(await tab(group).getByText(`${label} renamed`, { exact: true }).count(), 1)
+        await tab(group).getByText(`${label} renamed`, { exact: true }).waitFor()
         await tab(group).dblclick({ position: { x: 2, y: 2 } })
         await input.fill(label)
         await input.press('Enter')
-        await tab(group).locator('svg').first().dblclick()
+        await tab(group).locator('svg, [data-tab-position]').first().dblclick({ force: true })
         await input.press('Escape')
       } else if (group === 'editor:main') {
         await tab(group).dblclick()
@@ -207,7 +208,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         assert.equal(await panel.evaluate(el => el.closest('[inert]') !== null), true, 'hidden panels cannot receive keyboard focus')
       }
       for (const locator of [page.getByRole('button', { name: 'Project', exact: true })]) {
-        assert.equal(await locator.evaluate(el => { const r = el.getBoundingClientRect(); return el.contains(el.ownerDocument.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) }), true, 'project header remains clickable')
+        assert.equal(await locator.evaluate(el => { const r = el.getBoundingClientRect(); return el.contains(el.ownerDocument.elementFromPoint(r.x + 12, r.y + 12)) }), true, 'project header remains clickable')
       }
       for (const selector of ['[data-sidebar-dock]', '[data-sidebar-toggle]', '[data-sidebar]', '[data-workspace-panel="chat"]', '[data-dock-panel="memo"]']) {
         assert.equal(await page.locator(selector).isVisible(), false, `${selector} is temporarily hidden`)

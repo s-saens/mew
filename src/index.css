@@ -247,6 +247,27 @@ body {
   to { transform: rotate(360deg); }
 }
 
+@keyframes agent-turn-collapse-highlight {
+  0% {
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-accent) 35%, transparent);
+  }
+  100% {
+    border-color: var(--color-edge);
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+[data-agent-turn-collapsed-highlight] {
+  animation: agent-turn-collapse-highlight 1.4s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-agent-turn-collapsed-highlight] {
+    animation: none;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .agent-tab-working {
     animation: agent-tab-working 1s ease-in-out infinite, agent-tab-rotate 2s linear infinite;
@@ -1219,5 +1240,26 @@ strong {
     --editor-toolbar-gap: 1px;
     --editor-toolbar-btn: 18px;
     --editor-toolbar-icon: 11px;
+  }
+}
+
+/* A desktop dock frame shares its rectangle with portaled DockBody siblings; only its children take pointer input. */
+[data-dock-passthrough] { pointer-events: none; }
+[data-dock-passthrough] > * { pointer-events: auto; }
+
+@keyframes mew-update-progress-slide {
+  0% { transform: translateX(-100%); width: 45%; }
+  50% { transform: translateX(70%); width: 55%; }
+  100% { transform: translateX(240%); width: 45%; }
+}
+.mew-update-progress-indeterminate {
+  width: 45%;
+  animation: mew-update-progress-slide 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mew-update-progress-indeterminate {
+    width: 100%;
+    opacity: 0.45;
+    animation: none;
   }
 }

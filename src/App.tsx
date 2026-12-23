@@ -52,6 +52,7 @@ import { useMobileKeyboard } from './hooks/use-mobile-keyboard'
 import { adjacentDockPanel, type MobileDockPanel } from './utils/mobile-dock'
 import { OPEN_NOTICE_EVENT, publishMewcatNotice, type MewcatNotice } from './utils/mewcat-notifications'
 import { mewUpdateNoticeVersion } from './utils/mewcat-notification-rules'
+import { MewUpdatePopup } from './components/mew-update-popup'
 import { SidebarCreateButtons } from './components/sidebar-create-buttons'
 import { ScopeToggle } from './components/scope-toggle'
 import { ExplorerDatabaseButton } from './components/explorer-database-button'
@@ -344,15 +345,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   // 터미널·에이전트의 기능 권한과 열림 상태는 독립이다.
   const dockRef = useRef<DockHandle>(null)
   const desktopDockReadyRef = useRef(false)
-  const [projectSidebarHost, setProjectSidebarHost] = useState<HTMLDivElement | null>(null)
-  const [projectSidebarOpen, setProjectSidebarOpen] = useState(() => scopedBrowserStorage().getItem('mew:project-sidebar-open') === '1')
-  const showProjectSidebar = projectView === 'workspace' && desktopMode && canOpenProjects && projectSidebarOpen
-  const changeProjectSidebarOpen = useCallback((open: boolean) => {
-    if (open) dockRef.current?.restore()
-    setProjectSidebarOpen(open)
-    try { scopedBrowserStorage().setItem('mew:project-sidebar-open', open ? '1' : '0') } catch { /* session setting */ }
-  }, [])
-  useEffect(() => { setProjectSidebarOpen(scopedBrowserStorage().getItem('mew:project-sidebar-open') === '1') }, [authEmail, api])
   const [terminalOpen, setTerminalOpen] = useState(() => canUseTerminal && (scopedBrowserStorage().getItem(viewStorageKey(TERMINAL_OPEN_KEY)) !== null ? scopedBrowserStorage().getItem(viewStorageKey(TERMINAL_OPEN_KEY)) === '1' : scopedBrowserStorage().getItem(viewStorageKey(LEGACY_TMUX_OPEN_KEY)) === '1' || scopedBrowserStorage().getItem(viewStorageKey(AGENT_OPEN_KEY)) === '1'))
   const [agentOpen, setAgentOpen] = useState(() => caps.agent && scopedBrowserStorage().getItem(viewStorageKey(AGENT_OPEN_KEY)) === '1')
   const gitMounted = useRef(false)
@@ -410,6 +402,11 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   const [scheduleOpen, setScheduleOpen] = useState(false)
   const [mewUpdate, setMewUpdate] = useState<MewUpdateStatus | null>(null)
   const [mewUpdating, setMewUpdating] = useState(false)
+  const [mewUpdateAwaitingReload, setMewUpdateAwaitingReload] = useState(false)
+  const [mewUpdateReconnecting, setMewUpdateReconnecting] = useState(false)
+  const [dismissedMewUpdateVersion, setDismissedMewUpdateVersion] = useState<string | null>(() => {
+    try { return scopedBrowserStorage().getItem('mew:update-popup-dismissed') } catch { return null }
+  })
   const [updatesOpen, setUpdatesOpen] = useState(false)
 
   const workspacePanelOpen = useMemo(() => ({
@@ -431,7 +428,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
 
   const mobileForegroundPanel = mobilePanelStack.at(-1) ?? null
   const openDockPanels = (['editor', 'projects', ...WORKSPACE_PANEL_IDS] as const).filter(panel =>
-    panel === 'projects' ? showProjectSidebar : panel === 'editor' ? editorOpen : panel === 'memo' ? memoOpen : workspacePanelOpen[panel])
+    panel === 'projects' ? false : panel === 'editor' ? editorOpen : panel === 'memo' ? memoOpen : workspacePanelOpen[panel])
   const focusedDockPanel = focusedWorkspacePanel && openDockPanels.some(panel => panel === focusedWorkspacePanel) ? focusedWorkspacePanel : null
   useEffect(() => {
     if (!workspaceUiLoaded || !deviceLayoutRestored || chromeStateLoadedScopeRef.current !== deviceLayoutScope) return
@@ -588,11 +585,12 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
       showToast(mewUpdate.error ?? mewUpdate.updateInstruction ?? uiText("터미널에서 업데이트해 주세요."))
       return
     }
+    setMewUpdateAwaitingReload(false)
+    setMewUpdateReconnecting(false)
     setMewUpdating(true)
     try {
       const result = await runMewAction('update')
-      setMewUpdate(current => current && ({ ...current, running: true, session: result.session, job: { state: 'queued', startedAt: Date.now(), finishedAt: null, message: null } }))
-      showToast(uiText("업데이트 중…"))
+      setMewUpdate(current => current && ({ ...current, running: true, session: result.session, job: { state: 'queued', startedAt: Date.now(), finishedAt: null, message: null, progress: { phase: 'checking', percent: 0 } } }))
     } catch (err) {
       setMewUpdating(false)
       showToast(err instanceof Error ? err.message : String(err))
@@ -606,10 +604,12 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
       try {
         const status = await fetchMewUpdateStatus(false)
         if (!alive) return
+        setMewUpdateReconnecting(false)
         setMewUpdate(status)
         if (status.running || status.job?.state === 'queued' || status.job?.state === 'running') return
         if (status.job?.state === 'succeeded') {
           setMewUpdating(false)
+          setMewUpdateAwaitingReload(true)
           return
         }
         if (status.job?.state === 'failed') {
@@ -618,10 +618,11 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
         }
       } catch {
         // 업데이트 중에는 서버가 한 번 재시작된다. 새 서버가 뜰 때까지 계속 확인한다.
+        if (alive) setMewUpdateReconnecting(true)
       }
     }
     void poll()
-    const timer = window.setInterval(poll, 1_000)
+    const timer = window.setInterval(poll, 500)
     return () => {
       alive = false
       window.clearInterval(timer)
@@ -1162,9 +1163,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
     min: 180,
     max: 480,
     initial: 256,
-  })
-  const { width: projectSidebarWidth, restoreWidth: restoreProjectSidebarWidth, startResize: startProjectSidebarResize } = usePanelWidth('mew:project-sidebar-width', {
-    min: 200, max: 360, initial: 240,
   })
 
   const popupKey = (tool: 'memo' | 'tasks') => `mew:popup:${authEmail}:${tool}`
@@ -1970,9 +1968,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
         <header inert={!active} aria-busy={!active || undefined} className="flex h-9 items-stretch border-b border-edge pr-2">
           {(projectView === 'workspace' || compact) && <div className={compact ? 'hidden' : 'contents'}><WorkspaceApiProvider client={workspaceClient}><ProjectSwitcher
             selectionSignal={host?.selectionSignal}
-            sidebarHost={projectSidebarHost} sidebarEnabled={desktopMode} sidebarOpen={showProjectSidebar} onSidebarOpenChange={changeProjectSidebarOpen}
-            sidebarWidth={projectSidebarWidth} onSidebarResize={startProjectSidebarResize} onSidebarWidthChange={restoreProjectSidebarWidth}
-            canUseCommands={canUseTerminal && !isGuest && hasProject === true} activeWorkingPath={rootProjectPath}
             paths={projectPaths}
             activePath={projectUiPath}
             pendingPath={pendingRootProjectPath}
@@ -2003,7 +1998,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
             }}
             onOpen={() => setOpenProjectDialog(true)}
           /></WorkspaceApiProvider></div>}
-          {projectView === 'workspace' && !compact && canUseTerminal && !isGuest && !showProjectSidebar && <div className="flex shrink-0 items-center">
+          {projectView === 'workspace' && !compact && canUseTerminal && !isGuest && <div className="flex shrink-0 items-center">
             <CommandButtonMenu
               key={rootProjectPath}
               project={WORKSPACE_PROJECT}
@@ -2047,7 +2042,6 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
 
       {projectView === 'setup' && <main data-project-empty data-workspace-panel="projects" className="mew-panel-surface bg-surface-deep"><DeferredProjectCatalogPanel selection paths={projectPaths} onFavoritesChange={setOpenProjectPaths} onOpen={openRootProject} />{projectAdd}</main>}
       {projectView === 'workspace' && <div className="workspace-dock-layout" data-dock-position={dockPosition}>
-        <div ref={setProjectSidebarHost} className="mew-project-sidebar-host" data-project-sidebar-host />
         <div ref={setSidebarDockHost} className="desktop-dock-rail" data-sidebar-dock />
       <div
         ref={mobileSwipeRoot}
@@ -2330,6 +2324,30 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
       )}
 
       {toast}
+      {caps.system && globalOwner && mewUpdate && (() => {
+        const appVersion = mewUpdateNoticeVersion(mewUpdate)
+        const active = mewUpdating || mewUpdate.running || mewUpdate.job?.state === 'queued' || mewUpdate.job?.state === 'running'
+        const failed = !active && mewUpdate.job?.state === 'failed' && mewUpdate.available
+        const showPopup = active || mewUpdateAwaitingReload || ((mewUpdate.available || failed) && (!appVersion || dismissedMewUpdateVersion !== appVersion))
+        if (!showPopup || updatesOpen) return null
+        return (
+          <MewUpdatePopup
+            mew={mewUpdate}
+            updating={mewUpdating}
+            awaitingReload={mewUpdateAwaitingReload}
+            reconnecting={mewUpdateReconnecting}
+            onUpdate={() => void startMewUpdate()}
+            onOpenDetails={() => setUpdatesOpen(true)}
+            onDismiss={() => {
+              if (mewUpdateAwaitingReload) { setMewUpdateAwaitingReload(false); return }
+              if (appVersion) {
+                setDismissedMewUpdateVersion(appVersion)
+                try { scopedBrowserStorage().setItem('mew:update-popup-dismissed', appVersion) } catch { /* Ignore storage failures. */ }
+              }
+            }}
+          />
+        )
+      })()}
       {(switchingRootProject || refreshing || refreshingWorkspace || refreshingTabs) && <ProjectLoadingOverlay />}
     </div>
     </IconPackProvider>

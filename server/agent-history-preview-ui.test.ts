@@ -206,7 +206,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       assert.equal(await page.evaluate('window.copied'), 'Saved selected answer')
       await savedTurn.locator('[data-agent-turn-header] button[aria-expanded="false"]').press('Enter')
       assert.equal(await page.getByRole('button', { name: 'Allow saved approval', exact: true }).isDisabled(), true)
-      assert.equal(await savedTurn.locator('[data-agent-turn-header]').getByRole('button', { name: '이 답변 복사', exact: true }).isVisible(), true)
+      assert.equal(await savedTurn.locator('[data-agent-turn-footer]').getByRole('button', { name: '이 답변 복사', exact: true }).isVisible(), true)
       await page.screenshot({ path: `/tmp/mew-history-preview-${width}-${dark ? 'dark' : 'light'}.png` })
       const adopted = page.waitForRequest(request => request.url().includes('/api/user-ui/agent-tabs') && request.method() === 'PUT'
         && request.postDataJSON().tabs.some((tab: { sessionIds: Record<string, string> }) => Object.values(tab.sessionIds).includes('selected')))

@@ -43,7 +43,7 @@ import {
   saveAntigravityInstructions as writeAntigravityInstructions,
 } from './antigravity-instructions.ts'
 
-export type { TreeNode } from '@mew/editor'
+export type { TreeDatabase, TreeNode } from '@mew/editor'
 export type { TmuxSession } from '@mew/tmux-term'
 import type { TreeNode } from '@mew/editor'
 
@@ -211,6 +211,15 @@ export interface WorkspaceInfo {
 }
 
 
+export type MewUpdatePhase = 'checking' | 'downloading' | 'verifying' | 'extracting' | 'installing' | 'building' | 'switching' | 'restarting'
+
+export interface MewUpdateProgress {
+  phase: MewUpdatePhase
+  percent: number | null
+  downloadedBytes?: number | null
+  totalBytes?: number | null
+}
+
 /** 햄버거 메뉴의 서버 등록 mew 작업 — id 외의 셸 문자열은 절대 보내지 않는다. */
 export interface MewUpdateStatus {
   supported: boolean
@@ -218,7 +227,7 @@ export interface MewUpdateStatus {
   branch: string | null
   localHash: string | null
   remoteHash: string | null
-  installChannel?: 'git' | 'curl' | 'npm' | 'powershell' | 'windows' | 'termux' | 'unknown'
+  installChannel?: 'git' | 'curl' | 'npm' | 'powershell' | 'windows' | 'termux' | 'container' | 'unknown'
   currentVersion?: string | null
   latestVersion?: string | null
   updateInstruction?: string | null
@@ -231,7 +240,7 @@ export interface MewUpdateStatus {
   managedByMew: boolean
   session?: string | null
   error: string | null
-  job: { state: 'queued' | 'running' | 'succeeded' | 'failed'; startedAt: number; finishedAt: number | null; message: string | null } | null
+  job: { state: 'queued' | 'running' | 'succeeded' | 'failed'; startedAt: number; finishedAt: number | null; message: string | null; progress?: MewUpdateProgress | null } | null
 }
 
 export interface SkillSummary {

@@ -295,6 +295,7 @@ export function DockPanel({ id, floating = false, storageKey = `mew:popup:${id}`
     onDragStartCapture={event => { if (floats) { event.preventDefault(); event.stopPropagation() } }}
     data-floating-panel={floats || undefined}
     className={`flex min-h-0 min-w-0 flex-col overflow-hidden bg-surface-deep ${floats ? 'rounded-lg shadow-lg' : ''}`}
+    data-dock-passthrough={(!floats && dock.desktop) || undefined}
     style={floats ? { ...popup.style, display: visible ? 'flex' : 'none', ...(covered ? { visibility: 'hidden' } : {}) } : dock.desktop ? { ...rectStyle(expanded ? dock.expandedRect : dock.rects[id]), ...(covered ? { visibility: 'hidden' } : {}) } : { position: 'absolute', inset: 0, display: mobileVisible ? 'flex' : 'none', zIndex: kind === 'editor' ? 0 : 10 }}>
     {children}
     {floats && popupResizeHandles.map(({ edge, className }) => <div key={edge} data-popup-resize={edge} aria-hidden="true" className={`absolute z-10 touch-none ${className}`} {...popup.controls(edge)} />)}

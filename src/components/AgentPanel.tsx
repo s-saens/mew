@@ -635,21 +635,23 @@ function agentTabOverviewSummary(items: Item[], info?: TabInfo) {
   const { question, answer, turn } = lastExchange(items)
   const state: BubbleState | null = info?.awaitingApproval ? 'awaitingApproval' : info?.busy ? 'running' : turn ? turnState(turn, false) : null
   const tail = trailingWords(answer)
-  return { question: question ? leadingWords(question) : '', tail, state }
+  return { question: question ? leadingWords(question, 3) : '', tail, state }
 }
 
-/** Overview lines for one agent tab: question start, answer end (or state label), and status dot. */
-function AgentTabOverviewDetail({ question, tail, state }: { question: string; tail: string; state: BubbleState | null }) {
-  return <>
-    {question && <div data-tab-overview-question className="truncate leading-[18px] text-ink-secondary">{question}</div>}
-    {(tail || state) && <div data-tab-overview-answer className="flex min-h-[18px] min-w-0 items-center gap-1.5 leading-[18px] text-ink-muted">
-      {state && <span data-tab-overview-state={state} className={`size-1.5 shrink-0 rounded-full ${state === 'running' ? 'animate-pulse ' : ''}${BUBBLE_DOT[state]}`} title={BUBBLE_LABEL[state]} aria-label={BUBBLE_LABEL[state]} />}
-      {tail
-        /* RTL clipping keeps the answer's end visible when even the shortened tail overflows. */
-        ? <span dir="rtl" className="min-w-0 flex-1 overflow-hidden whitespace-nowrap text-left"><span dir="ltr">{tail}</span></span>
-        : state && <span className="truncate">{BUBBLE_LABEL[state]}</span>}
-    </div>}
-  </>
+function AgentTabOverviewStatusDot({ state }: { state: BubbleState | null }) {
+  if (!state) return null
+  return <span data-tab-overview-state={state} className={`size-1.5 shrink-0 rounded-full ${state === 'running' ? 'animate-pulse ' : ''}${BUBBLE_DOT[state]}`} title={BUBBLE_LABEL[state]} aria-label={BUBBLE_LABEL[state]} />
+}
+
+/** Current answer bubble text shown inline after the status dot (or below on narrow panels). */
+function AgentTabOverviewAnswer({ tail, state }: { tail: string; state: BubbleState | null }) {
+  if (!tail && !state) return null
+  return <div data-tab-overview-answer className="flex min-h-[18px] min-w-0 items-center leading-[18px] text-ink-muted">
+    {tail
+      /* RTL clipping keeps the answer's end visible when even the shortened tail overflows. */
+      ? <span dir="rtl" className="min-w-0 flex-1 overflow-hidden whitespace-nowrap text-left"><span dir="ltr">{tail}</span></span>
+      : state === 'running' ? <span className="truncate">…</span> : state && <span className="truncate">{BUBBLE_LABEL[state]}</span>}
+  </div>
 }
 
 /** Saved previews of tabs not yet opened in this view, folded once per preview. */
@@ -828,7 +830,44 @@ function SessionPicker({
     return () => clearTimeout(timeout)
   }, [open, query, composing, requestedQuery])
   const ref = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const [panelSize, setPanelSize] = useState<{ width?: number; height?: number } | null>(null)
   const close = useCallback(() => setOpen(false), [setOpen])
+  const startResize = useCallback((edge: 'right' | 'bottom' | 'corner', event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || !panelRef.current) return
+    event.preventDefault()
+    event.stopPropagation()
+    const rect = panelRef.current.getBoundingClientRect()
+    const startX = event.clientX
+    const startY = event.clientY
+    const startWidth = rect.width
+    const startHeight = rect.height
+    const maxWidth = Math.max(240, window.innerWidth - rect.left - 8)
+    const maxHeight = Math.max(160, window.innerHeight - rect.top - 8)
+    const target = event.currentTarget
+    target.setPointerCapture(event.pointerId)
+    const onMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== event.pointerId) return
+      setPanelSize(previous => ({
+        width: edge === 'bottom'
+          ? previous?.width
+          : Math.round(Math.min(maxWidth, Math.max(240, startWidth + moveEvent.clientX - startX))),
+        height: edge === 'right'
+          ? previous?.height
+          : Math.round(Math.min(maxHeight, Math.max(160, startHeight + moveEvent.clientY - startY))),
+      }))
+    }
+    const onEnd = (endEvent: PointerEvent) => {
+      if (endEvent.pointerId !== event.pointerId) return
+      target.removeEventListener('pointermove', onMove)
+      target.removeEventListener('pointerup', onEnd)
+      target.removeEventListener('pointercancel', onEnd)
+      if (target.hasPointerCapture(endEvent.pointerId)) target.releasePointerCapture(endEvent.pointerId)
+    }
+    target.addEventListener('pointermove', onMove)
+    target.addEventListener('pointerup', onEnd)
+    target.addEventListener('pointercancel', onEnd)
+  }, [])
   // Esc·모바일 뒤로가기가 패널 대신 이 드롭다운을 닫게 한다
   useOverlayDismiss(open && close)
 
@@ -869,9 +908,11 @@ function SessionPicker({
       </button>
       {open && (
         <div
+          ref={panelRef}
           id={pickerId}
           role="region"
           aria-label={uiText("지난 세션")}
+          style={{ width: panelSize?.width, height: panelSize?.height }}
           className="absolute left-0 top-full z-40 mt-1 flex h-[50cqh] w-[80cqw] flex-col overflow-hidden rounded-lg border border-edge-bright bg-surface-raised py-1 shadow-xl"
         >
           <form
@@ -981,6 +1022,24 @@ function SessionPicker({
               )
             })}
           </div>
+          <div
+            data-agent-history-resize="right"
+            aria-hidden="true"
+            onPointerDown={(event) => startResize('right', event)}
+            className="absolute bottom-2 right-0 top-0 z-10 w-1.5 cursor-ew-resize touch-none"
+          />
+          <div
+            data-agent-history-resize="bottom"
+            aria-hidden="true"
+            onPointerDown={(event) => startResize('bottom', event)}
+            className="absolute bottom-0 left-0 right-2 z-10 h-1.5 cursor-ns-resize touch-none"
+          />
+          <div
+            data-agent-history-resize="corner"
+            aria-hidden="true"
+            onPointerDown={(event) => startResize('corner', event)}
+            className="absolute bottom-0 right-0 z-20 h-3 w-3 cursor-nwse-resize touch-none"
+          />
         </div>
       )}
     </div>
@@ -1000,11 +1059,11 @@ function AgentTabBar({
   onCloseTab,
   onReopenTab,
   onClosePanel,
-  overviewDetail,
+  overviewSummary,
   group,
 }: {
   group?: string
-  overviewDetail?: (id: string) => ReactNode
+  overviewSummary?: (id: string) => { question: string; tail: string; state: BubbleState | null } | null
   tabs: AgentTab[]
   activeId: string | null
   /** 선택기는 아직 저장되는 탭이 아니지만, 탭 줄에서는 `+`가 현재 탭처럼 선다. */
@@ -1033,10 +1092,20 @@ function AgentTabBar({
   return (
     <div data-dock-tab-bar data-agent-tab-bar={group ?? ''} tabIndex={-1} ref={scopeRef} className="flex h-9 shrink-0 items-center border-b border-edge bg-surface-deep">
       {group && <DockGrip group={group} />}
-      {tabs.length > 0 && <TabOverview detail={overviewDetail} onSelect={onActivate} onReorder={onReorder}
+      {tabs.length > 0 && <TabOverview onSelect={onActivate} onReorder={onReorder}
         items={tabs.map(tab => {
           const runtime = runtimeOf(infos[tab.id]?.pendingRuntime ?? tab.runtime ?? DEFAULT_RUNTIME_ID)
-          return { id: tab.id, label: tab.label, active: !pickerOpen && tab.id === activeId, icon: <runtime.Glyph /> }
+          const summary = overviewSummary?.(tab.id) ?? null
+          const isDefaultLabel = RUNTIMES.some(item => item.label === tab.label)
+          const label = isDefaultLabel && summary?.question ? summary.question : tab.label
+          return {
+            id: tab.id,
+            label,
+            active: !pickerOpen && tab.id === activeId,
+            icon: <runtime.Glyph />,
+            statusDot: summary ? <AgentTabOverviewStatusDot state={summary.state} /> : undefined,
+            inlineDetail: summary ? <AgentTabOverviewAnswer tail={summary.tail} state={summary.state} /> : undefined,
+          }
         })} />}
       <TabScrollArea className="h-full min-w-0 flex-1" viewportClassName="flex h-full items-center">
         {tabs.length === 0 && <PanelTitle kind={group?.startsWith('terminal') ? 'terminal' : 'agent'} />}
@@ -1655,7 +1724,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     if (items) tabItemsRef.current.set(id, items)
     else tabItemsRef.current.delete(id)
   }, [])
-  const overviewDetail = (id: string) => {
+  const overviewSummary = (id: string) => {
     const tab = tabs.find(candidate => candidate.id === id)
     if (!tab?.runtime || !tab.cwd || isTerminalRuntime(tab.runtime)) return null
     const sessionId = sessionIdOf(tab, tab.runtime, tab.cwd)
@@ -1663,7 +1732,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     const items = tabItemsRef.current.get(id) ?? (preview ? previewItems(preview) : null)
     if (!items && !infos[id]) return null
     const summary = agentTabOverviewSummary(items ?? [], infos[id])
-    return summary.question || summary.tail || summary.state ? <AgentTabOverviewDetail {...summary} /> : null
+    return summary.question || summary.tail || summary.state ? summary : null
   }
   useEffect(() => {
     const running = tabs.filter(tab => allowAgent && tabsSynced && tab.runtime && !isTerminalRuntime(tab.runtime) && opened.has(tab.id) && infos[tab.id]?.busy).length
@@ -2338,7 +2407,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
         <AgentTabBar group={group} tabs={list} activeId={selected} pickerOpen={picking} infos={infos} onActivate={activate}
           onAdd={() => { focusGroup(group); showNewTabPicker(group) }}
           onRename={renameTab} onReorder={(from, to) => { const a = tabs.findIndex((tab) => tab.id === list[from]?.id), b = tabs.findIndex((tab) => tab.id === list[to]?.id); if (a >= 0 && b >= 0) reorderTabs(a, b) }}
-          onCloseTab={closeTab} onReopenTab={() => reopenTab(group)} overviewDetail={overviewDetail} onClosePanel={() => { if (!dock.desktop || !dock.closeGroup(group)) (terminal ? onCloseTerminal ?? onClose : onClose)() }} />
+          onCloseTab={closeTab} onReopenTab={() => reopenTab(group)} overviewSummary={overviewSummary} onClosePanel={() => { if (!dock.desktop || !dock.closeGroup(group)) (terminal ? onCloseTerminal ?? onClose : onClose)() }} />
         {(!tabsSynced || picking || terminal && (!list.length || openRuntimeError)) && <DockInlineBody group={group} className="relative flex min-h-0 flex-1 flex-col bg-surface-deep">
         <AgentDockContent onReopen={() => reopenTab(group)} onAdd={() => { focusGroup(group); showNewTabPicker(group) }}>
         {!tabsSynced && (() => {
@@ -2386,7 +2455,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
         onCloseTab={closeTab}
         onReopenTab={() => reopenTab()}
         onClosePanel={onClose}
-        overviewDetail={overviewDetail}
+        overviewSummary={overviewSummary}
       />
       {!tabsSynced && !pickerOpen && (() => {
         const tab = tabs.find((candidate) => candidate.id === activeId)
@@ -5285,6 +5354,13 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
   const { t } = useI18n()
   const [preview, setPreview] = useState<AgentAttachment | null>(null)
   const open = expanded.has(item.key)
+  const prevOpenRef = useRef(open)
+  const [collapseHighlight, setCollapseHighlight] = useState(false)
+  useEffect(() => {
+    if (item.kind === 'turn' && prevOpenRef.current && !open) setCollapseHighlight(true)
+    else if (open) setCollapseHighlight(false)
+    prevOpenRef.current = open
+  }, [item.kind, open])
   const questionText = item.kind === 'user' ? withoutAttachmentTokens(item.text).trim() : ''
   const turnParts = useMemo(() => item.kind === 'turn' ? splitTurnChildren(item.children) : null, [item])
   const answerText = useMemo(() => turnParts?.answers.map(child => child.text).join('\n\n') ?? '', [turnParts])
@@ -5430,7 +5506,12 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
       />
     )
     const bubble = (
-      <div data-agent-turn className="min-w-0 rounded-lg rounded-tl-none border border-edge bg-surface">
+      <div
+        data-agent-turn
+        data-agent-turn-collapsed-highlight={collapseHighlight && !open ? '' : undefined}
+        onAnimationEnd={() => setCollapseHighlight(false)}
+        className="min-w-0 rounded-lg rounded-tl-none border border-edge bg-surface"
+      >
         {open && <div data-agent-turn-header className="sticky -top-3 z-20 flex h-8 items-center rounded-tr-lg border-b border-edge bg-surface">
           <button type="button" aria-expanded={true} aria-label={uiText("접기")} onClick={() => { if (!hasSelection()) toggle(item.key) }}
             className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-2.5 text-left text-ink-secondary focus-visible:outline-2 focus-visible:outline-ink">
@@ -5439,7 +5520,6 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
             {waitingForReply && <AgentReplyPending label={t('common.loading')} active={loadingActive} />}
             {timestamp != null && <span data-agent-timestamp className="ml-auto min-w-0 truncate text-[11px] leading-4 tabular-nums text-ink-muted">{formatTurnTimestamp(timestamp)}</span>}
           </button>
-          {actions}
         </div>}
         {!open && <div data-agent-turn-header className="min-h-9">
           <button type="button" aria-expanded={false} onClick={() => { if (!hasSelection()) toggle(item.key) }}
@@ -5497,11 +5577,12 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
           </div>
         )}
         {open && (
-          <div data-agent-turn-footer className="sticky -bottom-3 z-10 h-6.5 rounded-b-lg border-t border-edge bg-surface">
+          <div data-agent-turn-footer className="sticky -bottom-3 z-10 flex h-8 items-center rounded-b-lg border-t border-edge bg-surface">
             <button type="button" aria-expanded={true} aria-label={uiText("접기")} onClick={() => { if (!hasSelection()) toggle(item.key) }}
-              className="flex h-full w-full items-center justify-center rounded-b-lg text-ink-secondary focus-visible:outline-2 focus-visible:outline-ink">
+              className="flex h-full min-w-0 flex-1 items-center justify-center rounded-bl-lg text-ink-secondary focus-visible:outline-2 focus-visible:outline-ink">
               <NavArrowUp width={16} height={16} aria-hidden="true" />
             </button>
+            {actions}
           </div>
         )}
       </div>
