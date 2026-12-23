@@ -1,15 +1,129 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawn, type ChildProcess } from 'node:child_process'
+import readline from 'node:readline'
+import { fileURLToPath } from 'node:url'
 import { mergeSessionSearchResults, type SessionSearchResult } from '../shared/agent-session-search.ts'
 import { Worker } from 'node:worker_threads'
 import { workload, type HistorySample } from './workload-profile.ts'
-import { agentSettingsAccount } from './agent-account-settings.ts'
+import { agentSettingsAccount, runWithAgentAccount } from './agent-account-settings.ts'
+import { resolvedSpec } from './agentRuntimes.ts'
+import { DATA_DIR } from './dataDir.ts'
 
 type SearchResult = { sessions: SessionSearchResult[]; error?: string }
+
+const NATIVE_HISTORY_BIN = fileURLToPath(
+  new URL(
+    process.platform === 'win32'
+      ? '../native/history-search/mew-history-search.exe'
+      : '../native/history-search/mew-history-search',
+    import.meta.url,
+  ),
+)
+
+export function historySearchBackend(): 'rust' | 'worker' {
+  return process.env.MEW_HISTORY_SEARCH_RUST === '1' && fs.existsSync(NATIVE_HISTORY_BIN) ? 'rust' : 'worker'
+}
+
+interface RustHelperInstance {
+  proc: ChildProcess
+  ready: Promise<void>
+  pending: Map<number, { resolve: (result: SearchResult) => void; reject: (error: Error) => void }>
+  closed: boolean
+}
+
 let worker: Worker | null = null
+let rustHelper: RustHelperInstance | null = null
 let sequence = 0
 let idleTimer: NodeJS.Timeout | undefined
 /** The worker holds its own module graph (about 66 MB on Node 24); searches come in bursts. */
 const IDLE_MS = 60_000
 const pending = new Map<number, { resolve: (result: SearchResult) => void; reject: (error: Error) => void }>()
+
+function resolveRuntimeHome(runtime: string): string | undefined {
+  if (runtime !== 'codex' && runtime !== 'claude') return undefined
+  const key = runtime === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR'
+  return runWithAgentAccount(agentSettingsAccount(), () =>
+    path.resolve(resolvedSpec(runtime)?.env?.[key] || process.env[key] || path.join(os.homedir(), runtime === 'codex' ? '.codex' : '.claude')),
+  )
+}
+
+function scheduleRustIdle(inst: RustHelperInstance): void {
+  inst.proc.unref()
+  clearTimeout(idleTimer)
+  idleTimer = setTimeout(() => {
+    if (rustHelper !== inst || inst.pending.size) return
+    rustHelper = null
+    inst.closed = true
+    try { inst.proc.stdin?.end() } catch { /* ignore */ }
+    try { inst.proc.kill() } catch { /* ignore */ }
+  }, IDLE_MS)
+  idleTimer.unref()
+}
+
+function ensureRustHelper(): Promise<RustHelperInstance> {
+  if (rustHelper && !rustHelper.closed) {
+    clearTimeout(idleTimer)
+    rustHelper.proc.ref()
+    return rustHelper.ready.then(() => rustHelper!)
+  }
+  const proc = spawn(NATIVE_HISTORY_BIN, [], { stdio: ['pipe', 'pipe', 'ignore'] })
+  const rl = readline.createInterface({ input: proc.stdout! })
+  let resolveReady!: () => void
+  let rejectReady!: (err: Error) => void
+  const ready = new Promise<void>((res, rej) => {
+    resolveReady = res
+    rejectReady = rej
+  })
+  const inst: RustHelperInstance = { proc, ready, pending: new Map(), closed: false }
+  rustHelper = inst
+  let isReady = false
+
+  rl.on('line', (line) => {
+    let msg: { type?: string; version?: string; id?: number; result?: SearchResult; sample?: { workMs?: number; added?: number; changed?: number; removed?: number } }
+    try {
+      msg = JSON.parse(line)
+    } catch {
+      return
+    }
+    if (!isReady) {
+      if (msg.type === 'ready' && msg.version === 'mew-history-search-v1') {
+        isReady = true
+        resolveReady()
+      } else {
+        rejectReady(new Error('Unexpected history-search handshake'))
+      }
+      return
+    }
+    if (typeof msg.id !== 'number' || !msg.result) return
+    const req = inst.pending.get(msg.id)
+    if (!req) return
+    if (workload && msg.sample) {
+      const history = workload.history
+      history.requests++
+      history.workMs += msg.sample.workMs ?? 0
+      history.added += msg.sample.added ?? 0
+      history.changed += msg.sample.changed ?? 0
+      history.removed += msg.sample.removed ?? 0
+    }
+    inst.pending.delete(msg.id)
+    req.resolve(msg.result)
+    if (rustHelper === inst && !inst.pending.size) scheduleRustIdle(inst)
+  })
+
+  const failed = (error: Error) => {
+    inst.closed = true
+    rl.close()
+    if (rustHelper === inst) rustHelper = null
+    if (!isReady) rejectReady(error)
+    for (const req of inst.pending.values()) req.reject(error)
+    inst.pending.clear()
+  }
+  proc.once('error', failed)
+  proc.once('exit', () => failed(new Error('대화 검색 작업이 종료되었습니다')))
+  return ready.then(() => inst)
+}
 
 function searchWorker(): Worker {
   if (worker) return worker
@@ -57,9 +171,28 @@ function idle(current: Worker): void {
   idleTimer.unref()
 }
 
-export const sessionSearchWorkerRunning = (): boolean => worker !== null
+export const sessionSearchWorkerRunning = (): boolean => worker !== null || rustHelper !== null
+
+async function searchIndexRust(runtime: string, cwd: string, query: string, localOnly = false): Promise<SearchResult> {
+  const inst = await ensureRustHelper()
+  const id = ++sequence
+  const runtimeHome = resolveRuntimeHome(runtime)
+  return new Promise((resolve, reject) => {
+    inst.pending.set(id, { resolve, reject })
+    try {
+      inst.proc.stdin!.write(`${JSON.stringify({ id, dataDir: DATA_DIR, runtime, runtimeHome, cwd, query, localOnly })}\n`)
+    } catch (error) {
+      inst.pending.delete(id)
+      if (rustHelper === inst && !inst.pending.size) scheduleRustIdle(inst)
+      reject(error as Error)
+    }
+  })
+}
 
 function searchIndex(runtime: string, cwd: string, query: string, localOnly = false): Promise<SearchResult> {
+  if (historySearchBackend() === 'rust') {
+    return searchIndexRust(runtime, cwd, query, localOnly)
+  }
   const current = searchWorker(), id = ++sequence
   clearTimeout(idleTimer)
   current.ref()
@@ -77,9 +210,18 @@ function searchIndex(runtime: string, cwd: string, query: string, localOnly = fa
 export async function closeSessionSearchWorker(): Promise<void> {
   const current = worker
   worker = null
+  const inst = rustHelper
+  rustHelper = null
   clearTimeout(idleTimer)
   for (const request of pending.values()) request.reject(new Error('대화 검색 작업이 종료되었습니다'))
   pending.clear()
+  if (inst) {
+    inst.closed = true
+    for (const req of inst.pending.values()) req.reject(new Error('대화 검색 작업이 종료되었습니다'))
+    inst.pending.clear()
+    try { inst.proc.stdin?.end() } catch { /* ignore */ }
+    try { inst.proc.kill() } catch { /* ignore */ }
+  }
   await current?.terminate()
 }
 

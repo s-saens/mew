@@ -73,7 +73,7 @@ export function remoteDispatcher(server: Server, wire: RemoteWire, current: () =
       if (value.flowControl?.separateStreams) separateStreams = true
       const sameKind = [...operations.values()].filter(operation => operation.socket === (value.type === 'socket')).length
       if (operations.has(value.id) || operations.size >= REMOTE_LIMITS.streams * (separateStreams ? 2 : 1) || (separateStreams && sameKind >= REMOTE_LIMITS.streams)) throw new Error('stream-limit')
-      const bootstrap = value.type === 'request' && (remoteUiRequest(value.method, value.path) || publicShareRequest(value.method, value.path) || (value.method === 'GET' && ['/api/auth/me', '/api/auth/mewlink'].includes(value.path.split('?')[0])) || (value.method === 'POST' && ['/api/auth/login', '/api/auth/logout', '/api/auth/change-password', '/api/auth/mewlink/login'].includes(value.path.split('?')[0])))
+      const bootstrap = value.type === 'request' && (remoteUiRequest(value.method, value.path) || publicShareRequest(value.method, value.path) || (value.method === 'GET' && ['/api/auth/me', '/api/auth/mewlink'].includes(value.path.split('?')[0])) || (value.method === 'POST' && ['/api/auth/login', '/api/auth/login/mfa', '/api/auth/logout', '/api/auth/change-password', '/api/auth/mewlink/login'].includes(value.path.split('?')[0])))
       const session = current()
       let required = local && !(value.type === 'request' && remoteUiRequest(value.method, value.path)) ? authority() : undefined
       if (local && !bootstrap && (!session || session.user.mustChangePassword)) {
@@ -154,7 +154,7 @@ export function remoteDispatcher(server: Server, wire: RemoteWire, current: () =
         try {
           const responseHeaders: Record<string, string> = {}
           for (const [key, val] of Object.entries(res.headers)) if ((value.capability === 'port-preview' ? previewHeaderAllowed(key) : RESPONSE_HEADERS.has(key) || (key === 'content-encoding' && remoteUiRequest(value.method, value.path))) && typeof val === 'string') responseHeaders[key] = val
-          const authSessionResponse = (value.method === 'POST' && ['/api/auth/login', '/api/auth/logout', '/api/auth/change-password', '/api/auth/mewlink/login', '/api/auth/remote-device'].includes(value.path.split('?')[0])) || (value.method === 'GET' && value.path.split('?')[0] === '/api/auth/me')
+          const authSessionResponse = (value.method === 'POST' && ['/api/auth/login', '/api/auth/login/mfa', '/api/auth/logout', '/api/auth/change-password', '/api/auth/mewlink/login', '/api/auth/remote-device'].includes(value.path.split('?')[0])) || (value.method === 'GET' && value.path.split('?')[0] === '/api/auth/me')
           if (local && authSessionResponse && typeof res.headers['x-mew-session'] === 'string') responseHeaders['x-mew-session'] = res.headers['x-mew-session']
           await send({ type: 'response', id: value.id, status: res.statusCode ?? 500, headers: responseHeaders, ...(value.responseWindow ? { responseWindow: value.responseWindow } : {}), ...(value.flowControl ? { flowControl: value.flowControl } : {}) }, required)
           for await (const chunk of res) {

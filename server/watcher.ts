@@ -1,5 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { spawn, type ChildProcess } from 'node:child_process'
+import readline from 'node:readline'
+import { fileURLToPath } from 'node:url'
 import { DEFAULT_PROJECT, pathsForWorkspace, projectRoot, UnknownProjectError, workspaceContext, workspacePaths } from './paths.ts'
 import { readIgnoreSet } from './ignoreList.ts'
 import { isTreeExcludedSegment } from './tree.ts'
@@ -260,7 +263,112 @@ class TreeWatcher {
   }
 }
 
-const watchers = new Map<string, TreeWatcher>()
+const NATIVE_WATCHER_BIN = fileURLToPath(
+  new URL(process.platform === 'win32' ? '../native/fs-watcher/mew-fs-watcher.exe' : '../native/fs-watcher/mew-fs-watcher', import.meta.url),
+)
+
+export function treeWatcherBackend(): 'rust' | 'node' {
+  return process.env.MEW_WATCHER_RUST === '1' && fs.existsSync(NATIVE_WATCHER_BIN) ? 'rust' : 'node'
+}
+
+interface TreeWatcherHandle {
+  readonly workspace: string
+  start(): Promise<void>
+  close(): void
+}
+
+/** Opt-in native Rust watcher (`native/fs-watcher`) offloading inotify handles and burst debouncing off Node. */
+class NativeTreeWatcher implements TreeWatcherHandle {
+  readonly workspace = workspacePaths.root
+  private readonly scope = workspaceContext.getStore() ?? pathsForWorkspace(workspacePaths.root, null)
+  private readonly key: string
+  private readonly project: string
+  private readonly root: string
+  private child: ChildProcess | null = null
+  private closed = false
+  private queue: Promise<void> = Promise.resolve()
+
+  constructor(project: string, root: string, key: string) {
+    this.project = project
+    this.root = root
+    this.key = key
+  }
+
+  start() {
+    return workspaceContext.run(this.scope, async () => {
+      warmFileCatalog(this.project)
+      await readyFileCatalog(this.project)
+      if (this.closed) return
+      const ignoreCsv = [...noDescend(readIgnoreSet())].join(',')
+      const args = ['watch', '--root', this.root, '--debounce-ms', '300']
+      if (ignoreCsv) args.push('--ignore', ignoreCsv)
+      const child = spawn(NATIVE_WATCHER_BIN, args, { stdio: ['pipe', 'pipe', 'ignore'] })
+      this.child = child
+      child.unref()
+      const rl = readline.createInterface({ input: child.stdout! })
+      rl.on('line', (line) => {
+        if (this.closed) return
+        let msg: { type?: string; parents?: string[]; content?: string[]; fullSync?: boolean }
+        try {
+          msg = JSON.parse(line)
+        } catch {
+          return
+        }
+        if (msg.type !== 'batch') return
+        const parents = Array.isArray(msg.parents) ? msg.parents : []
+        const content = Array.isArray(msg.content) ? msg.content : []
+        const fullSync = msg.fullSync === true
+        this.queue = this.queue.then(() => this.applyBatch(parents, content, fullSync)).catch((error) => {
+          if (error instanceof UnknownProjectError) this.close()
+          else console.error('[mew] native tree watcher refresh failed:', error)
+        })
+      })
+      child.once('exit', () => {
+        rl.close()
+        if (this.child === child) this.child = null
+      })
+    })
+  }
+
+  private async applyBatch(parents: string[], content: string[], fullSync: boolean) {
+    if (this.closed) return
+    await workspaceContext.run(this.scope, async () => {
+      if (this.closed) return
+      if (!fs.existsSync(this.workspace)) {
+        this.close()
+        return
+      }
+      await refreshDocumentDatabaseReferences(this.project, content)
+      await refreshDatabaseRowPages(this.project, content)
+      for (const relPath of content) noteFileContentChanged(this.project, relPath)
+      const changedParents = this.project === DEFAULT_PROJECT ? wikiLabelParents(content) : new Set<string>()
+      if (fullSync) {
+        if (await reconcileFileCatalog(this.project) || this.project === DEFAULT_PROJECT) changedParents.add('')
+      } else {
+        for (const parent of parents) {
+          if (await refreshFileCatalogParent(this.project, parent)) changedParents.add(parent)
+        }
+      }
+      if (changedParents.size) {
+        const status = fileCatalogStatus(this.project)
+        broadcastTree({ type: 'tree', project: this.project, version: status.version, parents: [...changedParents] })
+      }
+    })
+  }
+
+  close() {
+    this.closed = true
+    const child = this.child
+    this.child = null
+    if (child) {
+      try { child.stdin?.write('{"op":"stop"}\n'); child.stdin?.end() } catch { /* already closed */ }
+      try { child.kill() } catch { /* already exited */ }
+    }
+    if (watchers.get(this.key) === this) watchers.delete(this.key)
+  }
+}
+
+const watchers = new Map<string, TreeWatcherHandle>()
 
 /** 프로젝트 트리를 감시해 구조가 바뀌면(파일·폴더 생성·삭제·이동) 모든 세션에 tree 신호를 보낸다.
  *  여러 번 불러도 안전(멱등)하고, 존재하지 않는 프로젝트면 아무것도 하지 않는다. */
@@ -274,7 +382,9 @@ export function watchProjectTree(project: string) {
   }
   const key = JSON.stringify([workspacePaths.root, project, root])
   if (watchers.has(key)) return
-  const watcher = new TreeWatcher(project, root, key)
+  const watcher: TreeWatcherHandle = treeWatcherBackend() === 'rust'
+    ? new NativeTreeWatcher(project, root, key)
+    : new TreeWatcher(project, root, key)
   watchers.set(key, watcher)
   void watcher.start().catch(() => {
     // 권한 변경·삭제·네트워크 드라이브 단절은 트리 응답 자체를 실패시키지 않는다.

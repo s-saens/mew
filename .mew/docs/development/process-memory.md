@@ -1,8 +1,8 @@
 ---
 title: "Process memory"
-description: "Resident-memory contract for Mew's server, agent supervisors, ACP adapters, and stdio MCP relays: which process runs which code form, idle and hidden-tab release, lazy optional packages, supervisor imports, rejected V8 flags, Linux role counts, the bundled Linux x64 Rust default for local shared commands, isolated tab and Claude ACP handshake measurements, and links to the decisions that reduced each cost."
+description: "Resident-memory contract for Mew's server, agent supervisors, ACP adapters, stdio MCP relays, and opt-in Rust helpers: code forms, idle and hidden-tab release, lazy packages, supervisor imports, rejected V8 flags, Linux role counts, and links to consolidated empirical benchmarks."
 created: "2026-12-16"
-updated: "2026-12-17"
+updated: "2026-12-22"
 ---
 
 Mew's memory use grows with agent tabs, because each tab runs several processes. This page owns the per-process inventory and how to measure it. Kernel limits for agent children follow [Memory Protection](agent-sessions.md#memory-protection).
@@ -49,7 +49,7 @@ A supervisor keeps the current conversation's events in memory, in display form 
 
 ## Worker threads
 
-A Worker loads its own copy of every module it imports, TypeScript stripping included. The history-search Worker measured 66 MB on top of the server, so it stops after 60 seconds idle ([History Search](agent-sessions.md#history-search)). Give any new long-lived Worker an idle stop or a reason to stay.
+A Worker loads its own copy of every module it imports, TypeScript stripping included. The history-search Worker measured 66 MB on top of the server, so it stops after 60 seconds idle ([History Search](agent-sessions.md#history-search)). Setting `MEW_HISTORY_SEARCH_RUST=1` replaces the entire Worker with `native/history-search/mew-history-search` (~0.75 MiB idle PSS) under [ADR 0289](../decisions/0289-rust-backend-core-subsystems.md). Other opt-in Rust helpers (`MEW_COLLAB_BRIDGE_RUST=1`, `MEW_WATCHER_RUST=1`, `MEW_SEARCH_INDEX_RUST=1`) and consolidated empirical measurements are tracked in [Rust migration empirical benchmarks](../work/rust-migration-benchmarks.md). Give any new long-lived Worker an idle stop or a reason to stay.
 
 ## Measuring
 

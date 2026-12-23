@@ -68,7 +68,7 @@ export function writeAgentTranscript(runtime: string, cwd: string, sessionId: st
     store.exec('BEGIN IMMEDIATE')
     let count = 0, revision = crypto.randomUUID() as string
     try {
-      const current = prepare(store, 'SELECT count, revision FROM sessions WHERE key=?').get(key)
+      const current = prepare(store, 'SELECT count, revision, updated_at FROM sessions WHERE key=?').get(key)
       if (onlyIfMissing && current) { store.exec('COMMIT'); return true }
       if (previous?.key === key && current && (current.revision !== previous.revision || current.count !== previous.count)) {
         throw new Error('다른 writer가 변경한 전사를 오래된 버퍼로 덮어쓸 수 없습니다')
@@ -83,12 +83,15 @@ export function writeAgentTranscript(runtime: string, cwd: string, sessionId: st
       }
       const insert = prepare(store, 'INSERT INTO events(session_key,seq,payload) VALUES(?,?,?)')
       for (let i = count; i < events.length; i++) insert.run(key, i, JSON.stringify(events[i]))
+      const updatedAt = !current || (count > 0 && hasChatMessage(events, count))
+        ? Date.now()
+        : Number(current.updated_at)
       prepare(store, `INSERT INTO sessions VALUES(?,?,?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET
         revision=excluded.revision, count=excluded.count, updated_at=excluded.updated_at`)
-        .run(key, runtime, cwd, sessionId, revision, events.length, Date.now())
+        .run(key, runtime, cwd, sessionId, revision, events.length, updatedAt)
       const indexed = readAgentSessionSearchState(store, key)
       const searchStart = indexed?.revision === revision && indexed.count <= events.length ? indexed.count : 0
-      updateAgentSessionSearch(store, { key, runtime, cwd, sessionId, revision, count: events.length, updatedAt: Date.now() },
+      updateAgentSessionSearch(store, { key, runtime, cwd, sessionId, revision, count: events.length, updatedAt },
         searchText(events, searchStart), searchStart)
       store.exec('COMMIT')
       written.set(events, { key, count: events.length, revision })
@@ -98,6 +101,16 @@ export function writeAgentTranscript(runtime: string, cwd: string, sessionId: st
     console.error('[mew:agent] 전사 저장 실패:', error)
     return false
   }
+}
+
+function hasChatMessage(events: AgentEvent[], start: number): boolean {
+  for (let i = start; i < events.length; i++) {
+    const event = events[i]
+    if (event.type === 'update' && (event.update.sessionUpdate === 'user_message_chunk' || event.update.sessionUpdate === 'agent_message_chunk')) {
+      return true
+    }
+  }
+  return false
 }
 
 function* searchText(events: AgentEvent[], start: number): Iterable<SessionSearchText> {

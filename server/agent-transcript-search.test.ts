@@ -198,3 +198,32 @@ test('recent history hides sessions that never received a user message', () => {
   writeAgentTranscript('claude', cwd, 'used', [message('user', '실제 대화')])
   assert.deepEqual(ids(cwd, ''), ['used'])
 })
+
+test('recent history keeps updated_at on reopen or non-chat updates and bumps on new chat messages', () => {
+  const cwd = '/search/recency'
+  const oldEvents: AgentEvent[] = [message('user', '오래된 대화')]
+  writeAgentTranscript('codex', cwd, 'older', oldEvents)
+  const store = openStore()
+  try {
+    store.prepare('UPDATE sessions SET updated_at=? WHERE key=?').run(1_000, transcriptKey('codex', cwd, 'older'))
+    store.prepare('UPDATE history_search_sessions SET updated_at=? WHERE key=?').run(1_000, transcriptKey('codex', cwd, 'older'))
+  } finally { store.close() }
+
+  writeAgentTranscript('codex', cwd, 'newer', [message('user', '최신 대화')])
+  assert.deepEqual(ids(cwd, ''), ['newer', 'older'])
+
+  // Reopening replaces the in-memory array with a restored copy.
+  const reopened: AgentEvent[] = [message('user', '오래된 대화'), { type: 'modes' } as unknown as AgentEvent]
+  assert.equal(writeAgentTranscript('codex', cwd, 'older', reopened), true)
+  assert.deepEqual(ids(cwd, ''), ['newer', 'older'])
+
+  // Appending a non-chat event also keeps the session in place.
+  reopened.push({ type: 'turn_end' } as unknown as AgentEvent)
+  assert.equal(writeAgentTranscript('codex', cwd, 'older', reopened), true)
+  assert.deepEqual(ids(cwd, ''), ['newer', 'older'])
+
+  // Appending a new chat message moves the session to the top.
+  reopened.push(message('user', '새 질문'))
+  assert.equal(writeAgentTranscript('codex', cwd, 'older', reopened), true)
+  assert.deepEqual(ids(cwd, ''), ['older', 'newer'])
+})

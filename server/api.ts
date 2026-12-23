@@ -43,7 +43,7 @@ import { projectRegistry, ProjectRegistryError } from './project-registry.ts'
 import { prepareDeletedProjectWorkspaces } from './userUiState.ts'
 import { projectGit } from './project-git.ts'
 import { buildTree, buildTreeAsync, createPathVisibility, isPathVisible } from './tree.ts'
-import { addRowPageTitles } from './tree-row-page-titles.ts'
+import { addRowPageTitles, listOwnerDatabases } from './tree-row-page-titles.ts'
 import { flattenTextFiles, replaceInFile, searchInProject, searchInProjectProgressively, searchReadAhead } from './search.ts'
 import { requiredSearchLiteral } from './search-pattern.ts'
 import {
@@ -666,15 +666,27 @@ export function createApiApp() {
         }
         const startedAt = Date.now()
         const targetVersion = status.latestVersion
-        writeMewUpdateJob({ state: 'running', startedAt, finishedAt: null, message: null, workerPid: process.pid })
-        void requestSupervisedUpdate(targetVersion, startedAt).then((result) => {
-          if (!result.ok) {
+        writeMewUpdateJob({ state: 'running', startedAt, finishedAt: null, message: null, workerPid: process.pid, progress: { phase: 'checking', percent: 0 } })
+        void requestSupervisedUpdate(targetVersion, startedAt, (progress) => {
+          writeMewUpdateJob({ state: 'running', startedAt, finishedAt: null, message: null, workerPid: process.pid, progress })
+        }).then((result) => {
+          if (result.ok) {
+            writeMewUpdateJob({
+              state: 'running',
+              startedAt,
+              finishedAt: null,
+              message: null,
+              workerPid: process.pid,
+              progress: { phase: 'switching', percent: 100 },
+            })
+          } else {
             writeMewUpdateJob({
               state: 'failed',
               startedAt,
               finishedAt: Date.now(),
               message: result.error ?? '업데이트에 실패했습니다.',
               workerPid: process.pid,
+              progress: null,
             })
           }
         }).catch((err) => {
@@ -684,6 +696,7 @@ export function createApiApp() {
             finishedAt: Date.now(),
             message: err instanceof Error ? err.message : String(err),
             workerPid: process.pid,
+            progress: null,
           })
         })
         res.json({ ok: true, session: null })
@@ -1438,7 +1451,13 @@ export function createApiApp() {
       const entries = requestedPath !== null && !unrestrictedFiles(authOf(req), project) ? childrenAt(filtered, requestedPath) : filtered
       if (project === DEFAULT_PROJECT && requestedPath !== null) {
         const visible = createPathVisibility(project, { showAll: seesEveryFile(role) })
-        await addRowPageTitles(root, entries, file => visible(file, 'file') && fileAccess(authOf(req), project, file).view)
+        const canView = (file: string) => visible(file, 'file') && fileAccess(authOf(req), project, file).view
+        const ownerDatabases = await listOwnerDatabases(
+          project,
+          !workspaceContext.getStore()?.explicit || canReadUnboundDatabase(authOf(req), false),
+          canView,
+        )
+        await addRowPageTitles(root, entries, canView, ownerDatabases, requestedPath)
         // Restricted listings use descendants for access filtering. The v1 directory response is shallow.
         if (req.query.v === '1') for (const entry of entries) delete entry.children
       }

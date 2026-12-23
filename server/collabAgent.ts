@@ -17,9 +17,9 @@
 // 외부(AI) 변경만 주입한다 — 정상 타이핑이 에이전트와 서로 덮어쓰지 않게 하는 핵심.
 import fs from 'node:fs'
 import path from 'node:path'
-import * as Y from 'ywasm'
+import { createRequire } from 'node:module'
 import type { Editor } from '@tiptap/core'
-import { YrsDocument, type YrsPresence } from '@mew/editor/yrs'
+import type { YrsDocument, YrsPresence } from '@mew/editor/yrs'
 import type { CollabRoom, RoomConnection } from './collab.ts'
 import { setRoomLifecycle } from './collab.ts'
 import { SYNC_STEP1, decodeMessage, encodeAwarenessFrame, encodeSyncStep2, encodeSyncUpdate } from './syncCodec.ts'
@@ -33,7 +33,43 @@ const AGENT_COLOR = '#a855f7'
 // 마지막 이벤트 뒤 잠깐 기다렸다 처리한다
 const DEBOUNCE_MS = 150
 
-interface AgentState {
+interface NativeBridgeDoc {
+  clientId(): number
+  stateVector(): Buffer
+  encodeStateAsUpdate(stateVector?: Buffer): Buffer
+  applyUpdate(update: Buffer): Buffer | null
+  getMarkdown(): string | null
+  reconcileMarkdown(body: string, previousDiskBody?: string): { changed: boolean; supported: boolean; update?: Buffer }
+  prepareEdit(beforeBody: string, nextBody: string): { ok: boolean; conflict: boolean; supported: boolean; update?: Buffer }
+}
+
+interface NativeBridgeModule {
+  MarkdownBridgeDoc: new () => NativeBridgeDoc
+  encodeAgentAwareness(clientId: number, clock: number, stateJson: string): Buffer
+}
+
+let nativeBridgeMod: NativeBridgeModule | null = null
+let nativeBridgeAttempted = false
+
+export function collabBridgeBackend(): 'rust' | 'tiptap' {
+  if (process.env.MEW_COLLAB_BRIDGE_RUST !== '1') return 'tiptap'
+  return loadNativeBridge() ? 'rust' : 'tiptap'
+}
+
+function loadNativeBridge(): NativeBridgeModule | null {
+  if (nativeBridgeAttempted) return nativeBridgeMod
+  nativeBridgeAttempted = true
+  try {
+    const req = createRequire(import.meta.url)
+    nativeBridgeMod = req('../native/collab-bridge/mew-collab-bridge.node') as NativeBridgeModule
+  } catch {
+    nativeBridgeMod = null
+  }
+  return nativeBridgeMod
+}
+
+interface TiptapAgentState {
+  kind: 'tiptap'
   editor: Editor
   deps: Awaited<ReturnType<typeof loadEditorDeps>>
   ydoc: YrsDocument
@@ -44,6 +80,21 @@ interface AgentState {
   watcher: fs.FSWatcher
   timer: NodeJS.Timeout | null
 }
+
+interface NativeAgentState {
+  kind: 'rust'
+  mod: NativeBridgeModule
+  doc: NativeBridgeDoc
+  awarenessClock: number
+  connection: RoomConnection
+  room: CollabRoom
+  absPath: string
+  diskBody: string | undefined
+  watcher: fs.FSWatcher
+  timer: NodeJS.Timeout | null
+}
+
+type AgentState = TiptapAgentState | NativeAgentState
 
 const agents = new Map<string, AgentState>()
 
@@ -85,6 +136,8 @@ const domGlobal = globalThis as unknown as { document: { createElement(tag: stri
 // DOM 셧 + tiptap 모듈 그래프를 한 번만 로드해 재사용한다. 이 로드가 ~170ms라서 서버가 뜬 뒤 첫 .md 방을
 // 여는 사람이 그만큼을 혼자 물었다 — attachCollabAgents가 부팅 때 미리 부른다(warmEditorDeps).
 let depsPromise: Promise<{
+  Y: typeof import('ywasm')
+  YrsDocument: typeof import('@mew/editor/yrs').YrsDocument
   Editor: typeof import('@tiptap/core').Editor
   createDocument: typeof import('@tiptap/core').createDocument
   yrsEditor: typeof import('@mew/editor/yrs-editor').yrsEditor
@@ -95,12 +148,16 @@ function loadEditorDeps() {
     depsPromise = (async () => {
       // happy-dom 셧을 깐 뒤에 로드해야 tiptap 초기화가 전역 DOM을 본다
       await ensureDom()
-      const [core, collaboration, editorPkg] = await Promise.all([
+      const [Y, yrs, core, collaboration, editorPkg] = await Promise.all([
+        import('ywasm'),
+        import('@mew/editor/yrs'),
         import('@tiptap/core'),
         import('@mew/editor/yrs-editor'),
         import('@mew/editor/server'),
       ])
       return {
+        Y,
+        YrsDocument: yrs.YrsDocument,
         Editor: core.Editor,
         createDocument: core.createDocument,
         yrsEditor: collaboration.yrsEditor,
@@ -193,8 +250,37 @@ type MarkdownStorage = {
   parser: { parse(markdown: string): string }
 }
 
+function joinRoomNative(room: CollabRoom, doc: NativeBridgeDoc): RoomConnection | null {
+  let conn: RoomConnection | null = null
+  const outbox: Uint8Array[] = []
+  const send = (frame: Uint8Array) => {
+    if (conn) conn.send(frame)
+    else outbox.push(frame)
+  }
+  const connection = room.connect((frame) => {
+    const message = decodeMessage(frame)
+    if (!message || message.channel !== 'sync') return
+    if (message.syncType === SYNC_STEP1) {
+      send(encodeSyncStep2(new Uint8Array(doc.encodeStateAsUpdate(Buffer.from(message.payload)))))
+      return
+    }
+    doc.applyUpdate(Buffer.from(message.payload))
+  })
+  if (!connection) return null
+  conn = connection
+  for (const frame of outbox) connection.send(frame)
+  return connection
+}
+
+function publishNativeAwareness(state: NativeAgentState, active: boolean): void {
+  state.awarenessClock += 1
+  const payload = active ? JSON.stringify({ user: { name: 'agent', color: AGENT_COLOR } }) : 'null'
+  const bytes = state.mod.encodeAgentAwareness(state.doc.clientId(), state.awarenessClock, payload)
+  state.connection.send(encodeAwarenessFrame(new Uint8Array(bytes)))
+}
+
 function appendDiskBlocks(
-  state: AgentState, markdown: MarkdownStorage, current: string, previousDiskBody: string | undefined, after: string,
+  state: TiptapAgentState, markdown: MarkdownStorage, current: string, previousDiskBody: string | undefined, after: string,
 ): boolean {
   if (!current) return false
   // A coalesced watcher event may include an app save newer than the last read.
@@ -237,6 +323,22 @@ function reconcile(roomKey: string): void {
   // Advance the disk baseline even when this event acknowledges an app save.
   if (consumeAppWrite(state.absPath, content) || body === previousDiskBody) return
 
+  if (state.kind === 'rust') {
+    const res = state.doc.reconcileMarkdown(body, previousDiskBody)
+    if (!res.supported) {
+      // Custom HTML / Mew extension node encountered: fall back lazily to the full Tiptap editor.
+      void upgradeToTiptap(roomKey, state, body, previousDiskBody).catch((err) => {
+        console.error('[mew] collabAgent Tiptap fallback failed:', err)
+      })
+      return
+    }
+    if (res.changed && res.update) {
+      state.connection.send(encodeSyncUpdate(new Uint8Array(res.update)))
+      publishNativeAwareness(state, true)
+    }
+    return
+  }
+
   const { markdown } = state.editor.storage as unknown as { markdown: MarkdownStorage }
   const current = markdown.getMarkdown()
   if (body === current || body === current + '\n') return
@@ -250,18 +352,68 @@ function reconcile(roomKey: string): void {
   state.editor.commands.setTextSelection(state.editor.state.doc.content.size)
 }
 
+async function upgradeToTiptap(roomKey: string, nativeState: NativeAgentState, pendingBody: string, previousDiskBody: string | undefined): Promise<void> {
+  if (agents.get(roomKey) !== nativeState) return
+  const deps = await loadEditorDeps()
+  if (agents.get(roomKey) !== nativeState) return
+  const ydoc = new deps.YrsDocument(deps.Y, (update) => connection?.send(encodeSyncUpdate(update)))
+  const awareness = ydoc.awareness
+  const connection = joinRoom(nativeState.room, ydoc, awareness)
+  if (!connection) {
+    ydoc.destroy()
+    return
+  }
+  const editor = createEditor(ydoc, awareness, deps)
+  publishNativeAwareness(nativeState, false)
+  nativeState.connection.close()
+  const upgraded: TiptapAgentState = {
+    kind: 'tiptap',
+    deps,
+    editor,
+    ydoc,
+    awareness,
+    connection,
+    absPath: nativeState.absPath,
+    diskBody: pendingBody,
+    watcher: nativeState.watcher,
+    timer: nativeState.timer,
+  }
+  agents.set(roomKey, upgraded)
+  const { markdown } = editor.storage as unknown as { markdown: MarkdownStorage }
+  const current = markdown.getMarkdown()
+  if (pendingBody !== current && pendingBody !== current + '\n') {
+    if (!appendDiskBlocks(upgraded, markdown, current, previousDiskBody, pendingBody)) {
+      editor.commands.setContent(pendingBody, { emitUpdate: false })
+    }
+    editor.commands.setTextSelection(editor.state.doc.content.size)
+  }
+}
+
 export function markdownRoomEdit(key: string, before: string, next: string): () => void {
   const state = agents.get(key)
   if (!state) throw new Error('CONFLICT: Markdown editor is synchronizing')
   const body = splitFrontmatter(before).body
+  const edited = splitFrontmatter(next).body
+  if (state.kind === 'rust') {
+    const prepared = state.doc.prepareEdit(body, edited)
+    if (prepared.conflict) throw new Error('CONFLICT: Markdown editor and disk differ; retry after saving')
+    if (!prepared.supported || !prepared.ok) throw new Error('CONFLICT: Markdown editor is synchronizing')
+    return () => {
+      if (prepared.update) {
+        state.doc.applyUpdate(prepared.update)
+        state.connection.send(encodeSyncUpdate(new Uint8Array(prepared.update)))
+        publishNativeAwareness(state, true)
+      }
+      state.diskBody = edited
+    }
+  }
   const storage = state.editor.storage as unknown as { markdown: { getMarkdown(): string } }
   // Serialization may omit the final file newline. Never discard pending editor changes.
   const current = storage.markdown.getMarkdown()
   if (body !== current && body !== current + '\n') throw new Error('CONFLICT: Markdown editor and disk differ; retry after saving')
-  const edited = splitFrontmatter(next).body
   if (body === edited) return () => { state.diskBody = edited }
   // Prepare the actual update before touching disk; failed persistence cannot leak a room edit.
-  const draft = new YrsDocument(Y)
+  const draft = new state.deps.YrsDocument(state.deps.Y)
   const awareness = draft.awareness
   let editor: Editor | undefined
   try {
@@ -293,9 +445,49 @@ async function onOpen(roomKey: string, room: CollabRoom): Promise<void> {
     return // 알 수 없는 프로젝트·경로 탈출 등 — 브리지를 붙이지 않는다
   }
 
+  if (collabBridgeBackend() === 'rust') {
+    const mod = loadNativeBridge()!
+    const doc = new mod.MarkdownBridgeDoc()
+    const connection = joinRoomNative(room, doc)
+    if (!connection) return
+    const dir = path.dirname(absPath)
+    const base = path.basename(absPath)
+    let watcher: fs.FSWatcher
+    try {
+      watcher = fs.watch(dir, (_event, filename) => {
+        if (filename === null || filename === base) scheduleReconcile(roomKey)
+      })
+    } catch {
+      connection.close()
+      return
+    }
+    let diskBody: string | undefined
+    try {
+      diskBody = splitFrontmatter(fs.readFileSync(absPath, 'utf-8')).body
+    } catch {
+      // A missing or unreadable file can become available on the next watcher event.
+    }
+    const nativeState: NativeAgentState = {
+      kind: 'rust',
+      mod,
+      doc,
+      awarenessClock: 0,
+      connection,
+      room,
+      absPath,
+      diskBody,
+      watcher,
+      timer: null,
+    }
+    agents.set(roomKey, nativeState)
+    publishNativeAwareness(nativeState, true)
+    return
+  }
+
+  const deps = await loadEditorDeps()
   // 에디터보다 doc·awareness를 먼저 방에 붙인다 — 아래 에디터 로드를 기다리는 동안 도착한
   // 프레임이 doc에 쌓이고, Yrs 바인딩이 마운트 시점에 그 상태를 그대로 집어간다.
-  const ydoc = new YrsDocument(Y, update => connection?.send(encodeSyncUpdate(update)))
+  const ydoc = new deps.YrsDocument(deps.Y, update => connection?.send(encodeSyncUpdate(update)))
   const awareness = ydoc.awareness
   const connection = joinRoom(room, ydoc, awareness)
   if (!connection) {
@@ -308,9 +500,7 @@ async function onOpen(roomKey: string, room: CollabRoom): Promise<void> {
   }
 
   let editor: Editor
-  let deps: AgentState['deps']
   try {
-    deps = await loadEditorDeps()
     editor = createEditor(ydoc, awareness, deps)
   } catch (err) {
     abandon()
@@ -344,7 +534,7 @@ async function onOpen(roomKey: string, room: CollabRoom): Promise<void> {
   } catch {
     // A missing or unreadable file can become available on the next watcher event.
   }
-  agents.set(roomKey, { deps, editor, ydoc, awareness, connection, absPath, diskBody, watcher, timer: null })
+  agents.set(roomKey, { kind: 'tiptap', deps, editor, ydoc, awareness, connection, absPath, diskBody, watcher, timer: null })
 }
 
 function onClose(roomKey: string): void {
@@ -353,6 +543,11 @@ function onClose(roomKey: string): void {
   agents.delete(roomKey)
   if (state.timer) clearTimeout(state.timer)
   state.watcher.close()
+  if (state.kind === 'rust') {
+    publishNativeAwareness(state, false)
+    state.connection.close()
+    return
+  }
   // 에디터 → 방 연결 → 자체 상태 순으로 내린다. 연결을 먼저 끊으면 에디터 파괴 중에 나오는
   // 트랜잭션이 방에 전달되지 않고, 에이전트 커서도 남는다.
   state.editor.destroy()
@@ -371,9 +566,11 @@ let bridge: CollabAgentBridge | null = null
 export function attachCollabAgents(): CollabAgentBridge {
   if (bridge) return bridge
   bridge = { onOpen, onClose }
-  // 부팅 때 미리 로드해 사용자의 첫 문서 열기에서 이 ~170ms를 뺀다. 실패해도 무해하다 —
-  // 캐시를 비우므로 첫 onOpen이 다시 시도한다.
-  void loadEditorDeps().catch((err) => console.error('[mew] collabAgent 에디터 예열 실패:', err))
+  // 부팅 때 미리 로드해 사용자의 첫 문서 열기에서 이 ~170ms를 뺀다. Rust 네이티브 브리지 선택 시엔
+  // happy-dom/Tiptap을 로드하지 않는다.
+  if (collabBridgeBackend() !== 'rust') {
+    void loadEditorDeps().catch((err) => console.error('[mew] collabAgent 에디터 예열 실패:', err))
+  }
   setRoomLifecycle({
     onOpen: (roomKey, room) => {
       void onOpen(roomKey, room).catch((err) => console.error('[mew] collabAgent onOpen 실패:', err))

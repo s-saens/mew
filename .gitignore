@@ -70,3 +70,13 @@ Oreo Cat - Aichan_owo.zip
 /native/history-parser/target/
 /native/history-parser/mew-history-parser*
 /native/supervisor-trial/target/
+/native/agent-daemon/target/
+/native/agent-daemon/mew-agent-daemon*
+/native/collab-bridge/target/
+/native/collab-bridge/*.node
+/native/fs-watcher/target/
+/native/fs-watcher/mew-fs-watcher*
+/native/search-indexer/target/
+/native/search-indexer/mew-search-indexer*
+/native/history-search/target/
+/native/history-search/mew-history-search*

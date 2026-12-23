@@ -150,6 +150,13 @@ test('the disk bridge relays external body edits and preserves newer room text o
     fs.writeFileSync(absPath, withFm('A new external body\n'), 'utf-8')
     await waitFor('a new external body reaches the room', () => fragText(client.doc).includes('A new external body'))
 
+    if (!('document' in globalThis)) {
+      const { createCollabDom } = await import('./collab-dom.ts')
+      const win = createCollabDom() as unknown as Record<string, unknown>
+      for (const k of ['window', 'self', 'document', 'DOMParser', 'Node', 'Element', 'HTMLElement', 'Text', 'DocumentFragment', 'getComputedStyle', 'MutationObserver'] as const) {
+        if (!(k in globalThis)) Object.defineProperty(globalThis, k, { value: win[k], configurable: true })
+      }
+    }
     const { Editor } = await import('@tiptap/core')
     const { Collaboration } = await import('@tiptap/extension-collaboration')
     const { serverEditorExtensions } = await import('@mew/editor/server')

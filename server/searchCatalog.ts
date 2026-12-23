@@ -3,11 +3,18 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import { DATA_DIR } from './dataDir.ts'
-import { projectRoot, resolveProjectPath, workspacePaths } from './paths.ts'
+import { createProjectPathResolver, projectRoot, resolveProjectPath, workspacePaths } from './paths.ts'
 import { createPathVisibility, DOWNLOAD_EXTENSIONS, isPathVisible, MEDIA_EXTENSIONS } from './tree.ts'
 import { subscribeFileCatalog, type CatalogUpdate } from './fileCatalog.ts'
 import { measure, measureSync } from './perfMarks.ts'
 import { workload } from './workload-profile.ts'
+import {
+  closeRustSearchIndexer,
+  rustIndexFiles,
+  rustRemovePrefix,
+  rustSearchIndexerAvailable,
+  type RustIndexStats,
+} from './search-indexer-rust.ts'
 
 const profile = workload?.index
 
@@ -242,12 +249,78 @@ function applyIndexChanges(db: DatabaseSync, project: string, changes: PreparedI
 
 const FILE_METADATA = 'SELECT mtime_ms, size FROM search_files WHERE project=? AND path=?'
 
+function recordRustStats(stats?: RustIndexStats) {
+  if (!profile || !stats) return
+  profile.reads += stats.reads
+  profile.added += stats.added
+  profile.changed += stats.changed
+  profile.removed += stats.removed
+  profile.statMs += stats.statMs
+  profile.readMs += stats.readMs
+  profile.writeMs += stats.writeMs
+}
+
+async function splitAuthorizedPathsAsync(
+  project: string,
+  paths: string[],
+  indexGeneration: number,
+): Promise<{ allowed: string[]; removed: string[] } | null> {
+  const allowed: string[] = []
+  const removed: string[] = []
+  const chunkSize = 32
+  for (let offset = 0; offset < paths.length; offset += chunkSize) {
+    if (indexGeneration !== generation) return null
+    const visible = createPathVisibility(project)
+    const resolvePath = createProjectPathResolver(project)
+    const end = Math.min(paths.length, offset + chunkSize)
+    for (let i = offset; i < end; i++) {
+      const relPath = paths[i]
+      if (!visible(relPath, 'file')) {
+        removed.push(relPath)
+        continue
+      }
+      const ext = path.extname(relPath).toLowerCase()
+      if (MEDIA_EXTENSIONS.has(ext) || DOWNLOAD_EXTENSIONS.has(ext)) {
+        removed.push(relPath)
+        continue
+      }
+      try {
+        resolvePath(relPath)
+        allowed.push(relPath)
+      } catch {
+        removed.push(relPath)
+      }
+    }
+    if (end < paths.length) await new Promise<void>((resolve) => setImmediate(resolve))
+  }
+  return { allowed, removed }
+}
+
 async function indexPaths(
   project: string,
   paths: string[],
   indexGeneration: number,
   onProcessed?: (relPath: string) => void,
+  removeMissing = false,
 ): Promise<void> {
+  if (rustSearchIndexerAvailable()) {
+    const split = await splitAuthorizedPathsAsync(project, paths, indexGeneration)
+    if (!split || indexGeneration !== generation) return
+    const { allowed, removed } = split
+    const stats = await rustIndexFiles({
+      dbPath: dbPath(),
+      project,
+      scope: projectScope(project),
+      projectRoot: fs.realpathSync.native(projectRoot(project)),
+      paths: allowed,
+      removeMissing,
+      removedPaths: removed,
+    })
+    if (indexGeneration !== generation) return
+    recordRustStats(stats)
+    if (onProcessed) for (const relPath of paths) onProcessed(relPath)
+    return
+  }
   const batchSize = 128
   const parallel = process.env.MEW_SEARCH_PARALLEL_INDEX === '1'
   for (let offset = 0; offset < paths.length; offset += batchSize) {
@@ -285,6 +358,10 @@ async function rebuild(project: string, paths: string[], buildGeneration: number
   try {
     await measure('search-index.rebuild', { files: paths.length }, async () => {
       if (buildGeneration !== generation) return
+      if (rustSearchIndexerAvailable()) {
+        await indexPaths(project, paths, buildGeneration, undefined, true)
+        return
+      }
       const db = openDatabase()
       const visible = createPathVisibility(project)
       const wanted = new Set(paths.filter(file => visible(file, 'file')))
@@ -357,8 +434,13 @@ function onCatalogUpdate(update: CatalogUpdate) {
   }
   if (update.removedPaths.length) {
     const queueGeneration = generation
-    enqueue(state, () => {
+    enqueue(state, async () => {
       if (queueGeneration !== generation) return
+      if (rustSearchIndexerAvailable()) {
+        const stats = await rustRemovePrefix(dbPath(), update.project, update.removedPaths)
+        recordRustStats(stats)
+        return
+      }
       const db = openDatabase()
       for (const removed of update.removedPaths) removePrefix(db, update.project, removed)
     })
@@ -426,4 +508,5 @@ export function resetSearchIndex(): void {
   states.clear()
   for (const database of databases.values()) database.close()
   databases.clear()
+  closeRustSearchIndexer()
 }

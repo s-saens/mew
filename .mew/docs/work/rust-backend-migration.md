@@ -1,11 +1,13 @@
 ---
 title: "Rust backend migration plan"
-description: "Reports independent search trials, the bundled Linux x64 shared MCP rollout, History and the isolated Claude ACP supervisor handshake. Includes local latency and memory measurements, conditional savings, parity tests, rollout and rollback."
+description: "Reports independent search trials, the bundled Linux x64 shared MCP rollout, History and the isolated Claude ACP supervisor handshake, and links the consolidated 2026-12-22 empirical Rust benchmark report and opt-in core subsystem plans (ADR 0288, ADR 0289)."
 created: "2026-12-17"
-updated: "2026-12-17"
+updated: "2026-12-22"
 ---
 
 # Rust backend migration plan
+
+**2026-12-22 update:** For consolidated empirical before-and-after measurements across MCP relays, Yjs -> Yrs, the shared Rust agent daemon ([ADR 0288](../decisions/0288-shared-rust-agent-daemon.md)), and the four opt-in core subsystems (`collab-bridge`, `fs-watcher`, `search-indexer`, `history-search`; [ADR 0289](../decisions/0289-rust-backend-core-subsystems.md)), see [Rust migration empirical benchmarks](rust-migration-benchmarks.md) and [Rust backend core subsystems plan](rust-backend-core-subsystems.md).
 
 **2026-12-17.** Bundled Linux x64 now prefers Rust for eligible local shared MCP commands. Other phases remain experimental. [ADR 0259](../decisions/0259-incremental-rust-backend.md) describes the boundary. Start with search if full scans are frequent. If idle RAM is the priority, count live local shared MCP relays first and move phase 2 ahead of phase 1 when several run together. Skip phases that lack a measurable workload.
 
