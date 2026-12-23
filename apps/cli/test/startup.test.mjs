@@ -76,6 +76,37 @@ test('staging rejects escaping release identities before creating files', async 
   await assert.rejects(stagePersistentCli({ packageRoot: root, dataDir: path.join(root, 'data'), version: '../other' }), /Invalid/)
 })
 
+test('native Windows startup registration and unregistration translate NTAccount task owners to SIDs', () => {
+  const def = startupDefinition({
+    nodePath: 'C:\\Users\\alice\\AppData\\Local\\mew-bootstrap\\node.exe',
+    entry: 'C:\\Users\\alice\\AppData\\Local\\mew\\data.installation\\cli\\0.1.6\\bin\\mew.mjs',
+    options: {
+      workspace: 'C:\\Users\\alice\\proj',
+      dataDir: 'C:\\Users\\alice\\AppData\\Local\\mew\\data',
+      cacheDir: 'C:\\Users\\alice\\AppData\\Local\\mew\\data.runtimes',
+      port: 5000,
+    },
+  }, { platform: 'win32', env: { SystemRoot: 'C:\\Windows' } })
+  assert.equal(def.kind, 'windows-task')
+  const decode = ([, args]) => Buffer.from(args[args.indexOf('-EncodedCommand') + 1], 'base64').toString('utf16le')
+  const register = decode(def.registration[0])
+  const unregister = decode(def.unregistration[0])
+  for (const [script, expectedError] of [
+    [register, 'Refusing to modify an unrelated scheduled task.'],
+    [unregister, 'Refusing to remove an unrelated scheduled task.'],
+  ]) {
+    assert.match(script, /\$ProgressPreference = 'SilentlyContinue'/)
+    assert.match(script, /\$owner = \$existing\.Principal\.UserId/)
+    assert.match(script, /if \(\$owner -and \$owner -notmatch '\^S-1-'\)/)
+    assert.match(script, /\[System\.Security\.Principal\.NTAccount\]::new\(\$owner\)\)\.Translate\(\[System\.Security\.Principal\.SecurityIdentifier\]\)\.Value/)
+    assert.match(script, /catch \{ \$owner = \$null \}/)
+    assert.ok(script.includes(`if ($existing.Description -ne $marker -or $owner -ne $sid) { throw '${expectedError}' }`))
+    assert.doesNotMatch(script, /\$existing\.Principal\.UserId -ne \$sid/)
+  }
+  assert.match(register, /Register-ScheduledTask/)
+  assert.match(unregister, /Unregister-ScheduledTask -TaskName \$name -Confirm:\$false/)
+})
+
 test('the real CLI dependency closure can load after staging outside npm storage', async t => {
   const root = await temporary(t), packageRoot = path.resolve(import.meta.dirname, '..')
   const metadata = JSON.parse(await fs.readFile(path.join(packageRoot, 'package.json'), 'utf8'))

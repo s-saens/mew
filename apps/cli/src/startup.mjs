@@ -115,13 +115,23 @@ function windowsTaskStartupDefinition(config, env) {
   const powershell = path.win32.join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
   const encoded = script => ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')]
   const argumentLine = args.map(winArgQuote).join(' ')
+  const ownershipCheck = errorMessage => [
+    'if ($existing) {',
+    '  $owner = $existing.Principal.UserId',
+    "  if ($owner -and $owner -notmatch '^S-1-') {",
+    '    try { $owner = ([System.Security.Principal.NTAccount]::new($owner)).Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { $owner = $null }',
+    '  }',
+    `  if ($existing.Description -ne $marker -or $owner -ne $sid) { throw ${psLiteral(errorMessage)} }`,
+    '}',
+  ]
   const registerScript = [
     "$ErrorActionPreference = 'Stop'",
+    "$ProgressPreference = 'SilentlyContinue'",
     '$sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
     `$name = ${psLiteral(baseName)} + '-' + $sid`,
     `$marker = ${psLiteral(marker)}`,
     '$existing = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue',
-    "if ($existing -and ($existing.Description -ne $marker -or $existing.Principal.UserId -ne $sid)) { throw 'Refusing to modify an unrelated scheduled task.' }",
+    ...ownershipCheck('Refusing to modify an unrelated scheduled task.'),
     `$action = New-ScheduledTaskAction -Execute ${psLiteral(config.nodePath)} -Argument ${psLiteral(argumentLine)} -WorkingDirectory ${psLiteral(config.options.workspace)}`,
     '$trigger = New-ScheduledTaskTrigger -AtLogOn -User $sid',
     '$principal = New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Limited',
@@ -130,12 +140,13 @@ function windowsTaskStartupDefinition(config, env) {
   ].join('\n')
   const unregisterScript = [
     "$ErrorActionPreference = 'Stop'",
+    "$ProgressPreference = 'SilentlyContinue'",
     '$sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
     `$name = ${psLiteral(baseName)} + '-' + $sid`,
     `$marker = ${psLiteral(marker)}`,
     '$existing = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue',
+    ...ownershipCheck('Refusing to remove an unrelated scheduled task.'),
     'if ($existing) {',
-    "  if ($existing.Description -ne $marker -or $existing.Principal.UserId -ne $sid) { throw 'Refusing to remove an unrelated scheduled task.' }",
     '  Unregister-ScheduledTask -TaskName $name -Confirm:$false',
     '}',
   ].join('\n')
