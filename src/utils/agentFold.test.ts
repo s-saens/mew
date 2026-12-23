@@ -58,6 +58,25 @@ test('an image-only question retains its attachment and boundary; ordinary links
   assert.equal(last.text, authored)
 })
 
+test('harness interruption notices are hidden without merging into the next question or dropping quoted text', () => {
+  const events: AgentEvent[] = [
+    user('첫 질문'),
+    { type: 'turn_start' },
+    { type: 'turn_end', stopReason: 'cancelled' },
+    { ...user('[Request interrupted by user]'), bubbleId: 'interrupted-1' },
+    user('ㅇㅇ'),
+    { type: 'turn_start' },
+    agent('완료'),
+    { type: 'turn_end', stopReason: 'end_turn' },
+    user('[Request interrupted by user for tool use]'),
+    user('[Request interrupted by user] 왜 나와?'),
+  ]
+  const folded = appendEventFold(createEventFold('ko'), events)
+  assert.equal(folded.length, events.length, 'ignored notices retain sequence positions')
+  const questions = folded.items.filter(item => item.kind === 'user').map(item => item.text)
+  assert.deepEqual(questions, ['첫 질문', 'ㅇㅇ', '[Request interrupted by user] 왜 나와?'])
+})
+
 test('한 턴은 질문 하나와 답변 묶음 하나로 접힌다', () => {
   const items = foldEvents([user('안녕'), { type: 'turn_start' }, agent('반가워'), { type: 'turn_end', stopReason: 'end_turn' }])
   assert.deepEqual(items.map((i) => i.kind), ['user', 'turn'])

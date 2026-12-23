@@ -74,8 +74,8 @@ test('cwd와 인코딩된 세션 폴더의 대소문자가 달라도 같은 히�
   assert.equal(session?.cwd, actualCwd)
 })
 
-test('caveat 같은 메타뿐인 발화는 건너뛰고 진짜 프롬프트가 제목이 된다', async () => {
-  await write('fff.jsonl', userLine(CAVEAT) + userLine('진짜 첫 질문'), new Date('2026-08-07T00:00:00Z'))
+test('caveat·중단 표시 같은 메타뿐인 발화는 건너뛰고 진짜 프롬프트가 제목이 된다', async () => {
+  await write('fff.jsonl', userLine(CAVEAT) + userLine('[Request interrupted by user]') + userLine('[Request interrupted by user for tool use]') + userLine('진짜 첫 질문'), new Date('2026-08-07T00:00:00Z'))
   assert.equal((await listSessionsFromDisk(cwd)).find((s) => s.sessionId === 'fff')?.title, '진짜 첫 질문')
 })
 
@@ -105,11 +105,18 @@ test.after(async () => {
   await fsp.rm(config, { recursive: true, force: true })
 })
 
-test('압축 요약과 작업 알림은 사용자 발화가 아니고, 인용한 문장은 남긴다', () => {
+test('압축 요약·작업 알림·사용자 중단 표시는 사용자 발화가 아니고, 인용한 문장은 남긴다', () => {
   const summary = 'This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion.\n\nSummary: ...'
   assert.equal(stripLocalCommandMeta(summary), '')
   assert.equal(stripLocalCommandMeta('<task-notification>\n<task-id>a</task-id>\n</task-notification>'), '')
-  for (const asked of [`왜 "${summary}" 가 보여?`, '<task-notification>x</task-notification> 이게 뭐야?']) {
+  assert.equal(stripLocalCommandMeta('[Request interrupted by user]'), '')
+  assert.equal(stripLocalCommandMeta('  [Request interrupted by user for tool use]\n'), '')
+  for (const asked of [
+    `왜 "${summary}" 가 보여?`,
+    '<task-notification>x</task-notification> 이게 뭐야?',
+    '왜 [Request interrupted by user] 가 나와?',
+    '[Request interrupted by user] 라는 부분 안나오게 해',
+  ]) {
     assert.equal(stripLocalCommandMeta(asked), asked)
   }
 })

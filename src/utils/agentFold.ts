@@ -4,7 +4,7 @@ import type { AgentBackgroundTask } from '../../shared/agent-background-task.ts'
 import { agentReplyExcerpt, type AgentReplyReference } from '../../shared/agent-reply.ts'
 import type { AgentConnectionReady, AgentConnectionPong } from '../../shared/agent-connection.ts'
 import { extractToolDisplay, isMcpStartupEvent, normalizeToolTitle, type ToolDisplayMeta } from '../../shared/agent-display.ts'
-import { restoreUserPrompt } from '../../shared/agent-user-message.ts'
+import { isHarnessNotice, restoreUserPrompt } from '../../shared/agent-user-message.ts'
 import { uiText, getUiLocale } from '@mew/ui/i18n-core'
 // 에이전트 창이 받은 이벤트 흐름을 화면 항목으로 접는다. 그리는 쪽은 components/AgentPanel.tsx.
 // 서버는 상태를 보내지 않고 이벤트만 보낸다 — 재접속하면 지나간 이벤트를 그대로 되받으므로
@@ -380,6 +380,7 @@ export function appendEventFold(previous: EventFold, events: AgentEvent[]): Even
     }
     if (update.sessionUpdate === 'user_message_chunk') {
       const rawText = update.content?.type === 'text' ? (update.content.text ?? '') : `[${update.content?.type}]`
+      if (update.content?.type === 'text' && isHarnessNotice(rawText)) continue
       const restored = restoreUserPrompt(rawText)
       const text = restored?.text ?? ''
       const last = items.at(-1)

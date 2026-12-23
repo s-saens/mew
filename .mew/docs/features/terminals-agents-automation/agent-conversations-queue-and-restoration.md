@@ -4,7 +4,7 @@ parent: "mew-agents"
 title: "Agent Conversations, Queues, and Restoration"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-17"
+updated: "2026-12-23"
 status_hash: "b325d279cf16e291b2bcddda7cc0d70268647e336403acba780cb1081da44668"
 files: ["src/components/AgentPanel.tsx", "src/utils/agentMarkdown.ts", "src/utils/agent-markdown-media.ts", "src/components/agent-background-tasks.tsx", "src/components/agent-auth-panel.tsx", "src/components/agent-startup-queue.tsx", "src/utils/agent-startup-queue.ts", "src/hooks/use-agent-clear-feedback.ts", "src/hooks/use-agent-event-state.ts", "src/hooks/use-agent-work-history.ts", "src/utils/agent-work-loader.ts", "src/hooks/use-agent-tab-previews.ts", "src/hooks/use-agent-session-previews.ts", "src/utils/agent-tab-previews.ts", "src/utils/agentFold.ts", "src/hooks/useGridDrag.ts", "server/agentHost.ts", "server/agentWs.ts", "server/agentTranscript.ts", "server/agent-history-preview.ts", "server/agent-tab-preview.ts", "server/user-ui-routes.ts", "server/agent-session-search-service.ts", "server/agent-transcript-search.ts", "server/agent-runtime-history-search.ts", "server/agent-background-tasks.ts", "server/claude-acp-background-tasks.mjs"]
 commits: []
@@ -433,7 +433,7 @@ Completed tasks preserve the full transcript at termination. Thus, even after th
 - When New Conversation in history is clicked while idle, the UI clears first, while server termination, reconnection, and preparation proceed in the background. Connection loading does not cover the empty screen; the input draft is preserved, and new messages are accepted into the initialization waiting queue ([session contract](../../development/agent-sessions.md#messages-reconnection-and-queues)).
 
 - Server transcripts are saved incrementally to SQLite, and recent conversations are stored asynchronously in per-account IndexedDB. The latest 20 questions, earlier segments, and changes since reconnection are synchronized by sequence number. Existing JSON is migrated nondestructively, while legacy supervisor replay and protection against automatic restoration failures are retained ([conversation storage contract](../../development/conversation-storage.md)).
-- Restored history shows only what the user asked. CLI-injected user-role text (local command markers, Claude Code compaction summaries, background task notifications) is removed when history replays and when saved transcripts are read; the same filter applies to session titles and history search. Text that merely quotes these markers is kept.
+- Restored history shows only what the user asked. CLI-injected user-role text (local command markers, Claude Code compaction summaries, background task notifications, and `[Request interrupted by user…]` interruption markers) is removed on ACP replay, when reading saved transcripts, and when folding cached or previewed events for display. The same filter applies to session titles, reply context, and history search. Text that merely quotes these markers stays intact.
 - A runtime may replay only the tail of a compacted conversation, starting mid-answer. When a tool call before the first replayed question exists in the saved transcript, the saved history through that turn is kept and the later replay follows it. A tail without such a tool call replaces the saved transcript.
 - Loading earlier segments preserves scrolling, bubble keys, and the full question order for CLI. After checking the ledger, matching device records and prefetched saved tab history can display before ACP readiness; only authoritative synchronization establishes the live history cursor.
 
@@ -464,6 +464,8 @@ Completed tasks preserve the full transcript at termination. Thus, even after th
 
 <!-- mew:validation:start -->
 ## Verification
+
+- 2026-12-23: Filtered `[Request interrupted by user]` and `[Request interrupted by user for tool use]` notices across ACP replay, saved transcript reads, browser folding, reply context, session titles, and history search while keeping quoted user text. Passed 127 tests (`server/agentSessionList.test.ts`, `server/agentTranscript.test.ts`, `server/agentAcp.test.ts`, `server/agent-runtime-history-search.test.ts`, `server/agent-transcript-search.test.ts`, `server/agent-reply-context.test.ts`, `src/utils/agentFold.test.ts`), App/Node type checks, targeted `oxlint` (0 warnings, 0 errors), and `npm run check:docs`. No build or server restart.
 
 2026-12-17: Fixed broken local media in agent answers. The two-workspace Chromium regression reproduced the unconverted GIF path and WebM image tag before the fix and passed afterward. An isolated 390 px browser check served local GIF, WAV, and WebM fixtures through intercepted requests. GIF frames changed and both playback clocks advanced. No deployment or live server verification.
 

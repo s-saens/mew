@@ -416,8 +416,11 @@ class HistoryAgent {
   async cancel() {}
   async prompt({ sessionId }) {
     await this.conn.sessionUpdate({ sessionId, update: userChunk('<local-command-caveat>Caveat: local commands.</local-command-caveat>') })
+    await this.conn.sessionUpdate({ sessionId, update: userChunk('[Request interrupted by user]') })
+    await this.conn.sessionUpdate({ sessionId, update: userChunk('[Request interrupted by user for tool use]') })
     await this.conn.sessionUpdate({ sessionId, update: userChunk('<command-name>/model</command-name>\\n<command-args>opus</command-args>') })
     await this.conn.sessionUpdate({ sessionId, update: userChunk('이 <local-command-caveat>x</local-command-caveat> 왜 붙어?') })
+    await this.conn.sessionUpdate({ sessionId, update: userChunk('[Request interrupted by user] 왜 나와?') })
     const marker = '[@image](data:image/png;base64,ZmFrZQ==)'
     await this.conn.sessionUpdate({ sessionId, update: userChunk(marker) })
     const ref = encodeURIComponent(JSON.stringify({ targetId: 'm0', kind: 'user', excerpt: 'Prior question' }))
@@ -1043,6 +1046,7 @@ test('되재생된 사용자 발화의 CLI 메타와 이미지 표기를 정리�
     typed, // #run이 넣은 라이브 발화 — 태그를 쳐도 손대지 않는다
     '/model opus', // 되재생된 슬래시 커맨드는 입력한 모양으로
     '이 <local-command-caveat>x</local-command-caveat> 왜 붙어?', // 문장 안의 태그는 그대로
+    '[Request interrupted by user] 왜 나와?', // 사용자가 직접 인용한 중단 문구는 그대로
     '', // An image-only question keeps its user frame and turn boundary.
     'Next question', // The reply wrapper's length was measured before its quoted link was removed.
   ])

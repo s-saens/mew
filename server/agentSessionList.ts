@@ -9,7 +9,10 @@
 import fsp from 'node:fs/promises'
 import path from 'node:path'
 import type { SessionInfo } from '@agentclientprotocol/sdk'
+import { isHarnessNotice } from '../shared/agent-user-message.ts'
 import { sessionDirPath } from './agentUsage.ts'
+
+export { isHarnessNotice }
 
 /** 제목·cwd를 찾으려고 읽는 머리 크기. 첫 사용자 발화는 파일 맨 앞에 있다 */
 const HEAD_BYTES = 64 * 1024
@@ -20,14 +23,6 @@ const MAX_SESSIONS = 50
 /** 메시지 맨 앞에 붙는 CLI 메타 블록 하나 — caveat 안내문·로컬 실행 출력·슬래시 커맨드 머리 */
 const HEAD_META =
   /^\s*(?:<local-command-(caveat|stdout|stderr)>[\s\S]*?<\/local-command-\1>|<command-(name|message|args)>([\s\S]*?)<\/command-\2>)/
-
-/** 압축 요약·백그라운드 작업 알림은 CLI가 사용자 자리에 넣는 글이다. 메시지 전체가 그것일 때만 해당한다. */
-const HARNESS_NOTICE =
-  /^\s*(?:This session is being continued from a previous conversation that ran out of context\. The summary below covers|<task-notification>[\s\S]*<\/task-notification>\s*$)/
-
-export function isHarnessNotice(text: string): boolean {
-  return HARNESS_NOTICE.test(text)
-}
 
 /**
  * Claude Code가 세션 기록에 끼워 넣는 로컬 커맨드 메타를 걷어낸다 — 사용자가 친 말이 아니라 CLI 안내문이다.

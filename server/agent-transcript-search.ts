@@ -9,6 +9,7 @@ import {
   normalizeHistorySearch,
   type SessionSearchResult,
 } from '../shared/agent-session-search.ts'
+import { isHarnessNotice } from '../shared/agent-user-message.ts'
 
 const SEGMENT_CHARS = 16 * 1024
 const OVERLAP_CHARS = 1024
@@ -115,6 +116,7 @@ export function updateAgentSessionSearch(store: DatabaseSync, source: SessionSea
       continue
     }
     if (!record.text) continue
+    if (record.role === 'user' && isHarnessNotice(record.text)) continue
     const messageId = record.messageId ?? null
     if (tailRole !== record.role || messageId !== null && tailMessageId !== null && messageId !== tailMessageId) {
       flush()

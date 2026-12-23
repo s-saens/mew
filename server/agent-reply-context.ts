@@ -1,6 +1,6 @@
 import { withoutAttachmentTokens } from '../shared/agent-attachment.ts'
 import { AGENT_REPLY_CONTEXT_LIMIT, agentReplyExcerpt, type AgentReplyReference } from '../shared/agent-reply.ts'
-import { restoreUserPrompt } from '../shared/agent-user-message.ts'
+import { isHarnessNotice, restoreUserPrompt } from '../shared/agent-user-message.ts'
 import type { AgentEvent } from './agentAcp.ts'
 
 export function agentReplySource(
@@ -30,6 +30,7 @@ export function agentReplySource(
       }
       const { content, messageId } = update as typeof update & { messageId?: string }
       if (index !== source.index && (messageId && messageId !== previousMessage || bubbleId && bubbleId !== source.bubbleId)) break
+      if (content.type === 'text' && isHarnessNotice(content.text)) continue
       const body = content.type === 'text' ? restoreUserPrompt(content.text)?.text ?? '' : `[${content.type}]`
       const authored = withoutAttachmentTokens(body)
       if (authored.trim()) text += (text ? '\n' : '') + authored.slice(0, AGENT_REPLY_CONTEXT_LIMIT - text.length)

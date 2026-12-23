@@ -100,6 +100,8 @@ test('Claude 첫 질문 뒤의 답변·한 글자·메시지 사이의 검색어
   const f = await fixture('claude-content')
   await write(path.join(f.claudeDir, 'claude-id.jsonl'), jsonl(
     claudeMessage('user', '<local-command-caveat>CLI generated</local-command-caveat>', f.cwd),
+    claudeMessage('user', '[Request interrupted by user]', f.cwd),
+    claudeMessage('user', '[Request interrupted by user for tool use]', f.cwd),
     claudeMessage('user', '처음 질문 파일탐색기', f.cwd),
     claudeMessage('assistant', '에이전트 패널과 답변을 연결하고 큐도 개선했습니다.', f.cwd),
     claudeMessage('user', 'sidechainneedle', f.cwd, { isSidechain: true }),
@@ -112,7 +114,7 @@ test('Claude 첫 질문 뒤의 답변·한 글자·메시지 사이의 검색어
   assert.equal(result.title, '처음 질문 파일탐색기')
   assert.equal((await searchRuntimeHistory('claude', f.cwd, '큐'))[0]?.sessionId, 'claude-id')
   assert.equal((await searchRuntimeHistory('claude', f.cwd, '파일탐색기 개선'))[0]?.sessionId, 'claude-id')
-  for (const query of ['CLI generated', 'sidechainneedle', 'metaneedle', 'toolneedle', 'thinkingneedle']) {
+  for (const query of ['CLI generated', 'Request interrupted by user', 'sidechainneedle', 'metaneedle', 'toolneedle', 'thinkingneedle']) {
     assert.deepEqual(await searchRuntimeHistory('claude', f.cwd, query), [], query)
   }
   assert.deepEqual(await searchRuntimeHistory('codex', f.cwd, '에이전트패널'), [])

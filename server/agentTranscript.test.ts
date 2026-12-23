@@ -85,11 +85,18 @@ test('reconciliation unwraps old reply and skill lengths before cleaning image l
   assert.deepEqual(reconcileAgentTranscript(raw, [message('user', 'Look again'), saved[1]]), expected)
 })
 
-test('stored compaction summaries and task notifications are not restored as questions', () => {
+test('stored compaction summaries, task notifications, and user interruption markers are not restored as questions', () => {
   const summary = 'This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion.'
-  const saved = [message('user', summary), message('user', '<task-notification></task-notification>'), message('user', 'Real question'), message('agent', 'Answer')]
+  const saved = [
+    message('user', summary),
+    message('user', '<task-notification></task-notification>'),
+    message('user', '[Request interrupted by user]'),
+    message('user', '[Request interrupted by user for tool use]'),
+    message('user', 'Real question'),
+    message('agent', 'Answer'),
+  ]
   assert.equal(writeAgentTranscript('claude', '/work', 'harness-notices', saved), true)
-  assert.deepEqual(readAgentTranscript('claude', '/work', 'harness-notices'), saved.slice(2))
+  assert.deepEqual(readAgentTranscript('claude', '/work', 'harness-notices'), saved.slice(4))
 })
 
 test('a compacted replay keeps the questions saved before it', () => {
