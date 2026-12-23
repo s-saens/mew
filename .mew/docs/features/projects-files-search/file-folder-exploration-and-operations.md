@@ -4,11 +4,11 @@ parent: "mew-projects"
 title: "File and Folder Navigation and Operations"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-18"
+updated: "2026-12-24"
 status_hash: "67a95247d8f805106459a6f3cc3fd61abca57f6504dbe508c57550c824406a0a"
 files: ["src/components/file-action-menu.tsx", "src/hooks/use-external-file-actions.tsx", "src/components/file-browser-favorites.tsx", "server/file-favorites.ts", "src/components/file-browser.tsx", "src/components/FileTree.tsx", "src/App.tsx", "src/components/virtual-tree-rows.tsx", "src/utils/tree-geometry.ts", "src/utils/treePersistence.ts", "server/fsBrowse.ts", "src/components/ServerFileExplorer.tsx", "server/api.ts", "server/fileCatalog.ts", "src/components/file-type-icon.tsx", "src/components/file-type-icon-image.tsx", "src/utils/file-icons.ts", "src/utils/file-icon-manifest.json", "src/utils/file-icon-artwork.json", "src/utils/file-icon-default-artwork.json", "tools/generate-file-icons.mjs", "shared/icon-packs.ts", "src/components/icon-pack-context.tsx", "src/components/file-icon-artwork.tsx", "src/components/catppuccin-file-icon-image.tsx", "src/utils/catppuccin-icon-manifest.json", "src/utils/catppuccin-icon-artwork.json", "src/utils/catppuccin-icon-default-artwork.json", "src/utils/catppuccin-icon-source.json", "tools/generate-catppuccin-file-icons.mjs", "public/licenses/material-icon-theme-notices.txt", "public/licenses/catppuccin-icons.txt"]
 commits: []
-description: "Defines the server file explorer starting directory, file explorer scopes, single-click opening into italic preview tabs, double-click pinning, single-click folder expansion, Ctrl/Cmd+click tabs, modifier and keyboard multiselection, selection-bound context menus and bulk operations, relative link updates on moves and renames, large-file uploads, search, zoom-aware row virtualization, scroll restoration, caching, and revealing Documents items in Files. Covers shared browser visibility and permissions, account-selected icons with deferred matching manifests and bounded artwork, fixed outline Documents page icons, source and license preservation, and offline generator verification."
+description: "Defines the server file explorer starting directory, file explorer scopes, single-click opening into italic preview tabs, double-click pinning, animated folder toggles and scroll positioning on collapse, Ctrl/Cmd+click tabs, modifier and keyboard multiselection, selection-bound context menus and bulk operations, relative link updates on moves and renames, large-file uploads, search, zoom-aware row virtualization, scroll restoration, caching, and revealing Documents items in Files. Covers shared browser visibility and permissions, account-selected icons with deferred matching manifests and bounded artwork, fixed outline Documents page icons, source and license preservation, and offline generator verification."
 상위파일:
   - "MOC.md"
   - "_projects-files-search.md"
@@ -24,6 +24,7 @@ File Explorer is the panel name encompassing hierarchical navigation in Document
 ### Scope
 
 - Expanded folder and parent document rows stack by level at the top of the scrolling list and are pushed out at the end of each child list. Leave no gaps between sticky rows and continue displaying vertical ancestor hierarchy lines.
+- In Files and Documents, opening a folder reveals its children gradually. Closing it folds them away. If the header is pinned, the list scrolls up as it folds so the closed row stays visible below its ancestors. Reduced motion skips the animation while preserving the final position. Restoring a tree or revealing a tab does not trigger the animation.
 
 - Show vertical guide lines in the child lists of expanded folders and parent documents. Continue one line for each nested ancestor, so an item three levels down shows three lines; collapsing removes the corresponding line.
 
@@ -185,6 +186,8 @@ After regenerating either pack, run `node tools/generate-file-icon-chunks.mjs` t
 
 - 2026-10-04: `sidebar-move-ui.test.ts` confirmed intermediate positions and 180ms motion for moved items and surrounding rows after a delayed tree update, switching to reduced motion during animation, and moves with reduced motion enabled.
 ## Verification
+
+- 2026-12-24: Chromium checks in `server/sidebar-sticky-ui.test.ts` verified animated collapse, the closed row's position, and progressive expansion in Files and Documents at desktop and mobile widths. A 300-file case covered touch collapse after scrolling past 240 rows and immediate keyboard collapse with reduced motion. Selection and tab reveal tests passed. The virtual file selection and subproject menu assertions in `explorer-performance-ui.test.ts` and `subprojects-ui.test.ts` also failed with the previous FileTree and tests. No build or deployment ran.
 
 - 2026-10-26: The `compact rows` scenario in `server/project-dialog-ui.test.ts` confirmed the first parent-path row in both popups, removal of the address-bar arrow, navigation with filters and in empty folders, and disabling at the root. Mouse row heights of 28px and touch row heights of 36px were checked at 1200px in dark theme and 390px in light theme. The existing full scenario failed at the Favorites popup boundary check, which was also reproduced with the pre-change code. No build or server application was performed.
 

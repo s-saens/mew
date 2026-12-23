@@ -7,6 +7,7 @@ import { documentAbsolutePath, subscribeTitlePreviews, useTitlePreviews } from '
 import { uiText } from '@mew/ui/i18n-core'
 import { canAutoFocusInput } from '@mew/ui'
 import { useUiLocale } from '@mew/ui/i18n'
+import { useTreeFolderMotion } from '../hooks/use-tree-folder-motion'
 import { useTreeMoveAnimation } from '../hooks/use-tree-move-animation'
 import { useTreeTouchGesture } from '../hooks/use-tree-touch-gesture'
 import type { SidebarCreateRequest } from '../hooks/use-sidebar-create'
@@ -1751,6 +1752,7 @@ export function FileTree({
   const [collapsedSearchDirs, setCollapsedSearchDirs] = useState<Set<string>>(new Set())
   useEffect(() => { setCollapsedSearchDirs(new Set()) }, [search?.query])
   const displayedOpenDirs = useMemo(() => searchTree ? new Set([...searchTree.openDirs].filter(path => !collapsedSearchDirs.has(path))) : openDirs, [searchTree, collapsedSearchDirs, openDirs])
+  const animateFolder = useTreeFolderMotion(listRef, loadingDirs)
   const searchScroll = useRef<number | null>(null)
   useLayoutEffect(() => {
     const list = listRef.current
@@ -1877,7 +1879,15 @@ export function FileTree({
     loadingDirs,
     dropDir,
     onSelect: (path, opts) => { pageOpenSequence.current++; focusNode(path, 'file'); const match = search?.matches.get(path)?.[0]; if (match) search!.onOpenMatch(path, match, opts?.forceNewTab); else onSelect(path, opts) },
-    toggleDir: search ? path => setCollapsedSearchDirs(previous => { const next = new Set(previous); if (next.has(path)) next.delete(path); else next.add(path); return next }) : toggleDir,
+    toggleDir: path => animateFolder(path, displayedOpenDirs.has(path), () => {
+      if (!search) return toggleDir(path)
+      setCollapsedSearchDirs(previous => {
+        const next = new Set(previous)
+        if (next.has(path)) next.delete(path)
+        else next.add(path)
+        return next
+      })
+    }),
     focusNode,
     startRename,
     startCreate,

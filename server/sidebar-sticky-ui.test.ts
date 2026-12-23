@@ -16,7 +16,7 @@ import {I18nProvider} from '${root}/src/i18n.tsx';
 localStorage.setItem('mew:locale','ko');
 const noop=()=>{}; const file=path=>({path,name:path.split('/').pop(),type:'file'});
 const files=(path,count)=>Array.from({length:count},(_,i)=>file(path+'/note-'+i+'.md'));
-const branch=(path,level)=>({path,name:path.split('/').pop(),type:'dir',children:level<3?[...files(path+'/before',12),branch(path+'/child',level+1),...files(path+'/after',12)]:files(path,40)});
+const branch=(path,level)=>({path,name:path.split('/').pop(),type:'dir',children:level<3?[...files(path+'/before',12),branch(path+'/child',level+1),...files(path+'/after',12)]:files(path,location.search.includes('large')?300:40)});
 const tree=[...files('prefix',12),branch('parent',1),...files('outside',20)];
 window.selected=[];
 function Fixture(){
@@ -129,10 +129,49 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         const revealed=await page.locator('[data-path="parent/child/child/note-0.md"]').boundingBox();assert.ok(revealed);
         assert.ok(revealed.y>=stackTop+84-1,JSON.stringify({mobile,docs,revealed,stackTop}));
         assert.ok(revealed.y+revealed.height<=listBox.y+listBox.height);
-        if(docs) await page.locator('[data-document-page="parent/child"] > [data-tree-sticky-depth] button[aria-expanded]').click();
-        else await page.locator('[data-path="parent/child"]').dblclick();
+        await scrollTo('parent/child/child/note-20.md', 100)
+        const folder = page.locator('[data-path="parent/child"]')
+        const toggle = docs ? page.locator('[data-document-page="parent/child"] > div:first-child button[aria-expanded]') : folder
+        const note = page.locator('[data-path="parent/child/child/note-20.md"]')
+        const before = await list.evaluate(el => el.scrollTop)
+        await toggle.click()
+        const during = await list.evaluate(async el => {
+          const view = el.ownerDocument.defaultView!
+          await new Promise(resolve => view.requestAnimationFrame(() => view.requestAnimationFrame(resolve)))
+          return el.scrollTop
+        })
+        await note.waitFor({ state: 'detached' })
+        const after = await list.evaluate(el => el.scrollTop)
+        assert.ok(during < before && during > after, 'collapse scrolls upward over multiple frames')
+        assert.ok(Math.abs((await folder.boundingBox())!.y - stackTop - 28) < 1, 'collapsed folder stays below its parent')
         assert.equal(await page.locator('[data-tree-sticky-depth]').count(),1,'closing a pinned ancestor removes descendant headers');
+        await toggle.click()
+        await note.waitFor({ state: 'attached' })
+        const group = header(1).locator('..').locator(':scope > div:nth-child(2)')
+        assert.ok(await group.evaluate(el => el.clientHeight < el.scrollHeight), 'opening reveals children progressively')
+        await group.and(page.locator('[style*="height:"]')).waitFor({ state: 'detached' })
+        assert.equal(await group.evaluate(el => el.clientHeight), await group.evaluate(el => el.scrollHeight))
       }
+    }
+    const virtual = page.locator('[data-tree-virtual]')
+    const deepest = page.locator('[data-path="parent/child/child"]')
+    for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+      await page.evaluate(() => localStorage.clear())
+      await page.emulateMedia({ reducedMotion })
+      await page.goto('http://mew-sticky.test/?large')
+      await virtual.waitFor()
+      await list.dispatchEvent('wheel', { deltaY: 1 })
+      await virtual.evaluate(el => {
+        const list = el.closest('[data-tree-key]')!.querySelector(':scope > div[tabindex]')!
+        list.scrollTop += el.getBoundingClientRect().top - list.getBoundingClientRect().top + 240 * 28
+      })
+      await page.locator('[data-path="parent/child/child/note-245.md"]').waitFor()
+      if (reducedMotion === 'reduce') {
+        await deepest.press('Enter')
+        assert.equal(await virtual.count(), 0)
+      } else await deepest.tap()
+      await virtual.waitFor({ state: 'detached' })
+      assert.ok(Math.abs((await deepest.boundingBox())!.y - (await list.boundingBox())!.y - 56) < 1)
     }
     assert.deepEqual(errors,[]);
   } finally {await browser.close()}
