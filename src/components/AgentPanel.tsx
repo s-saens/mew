@@ -84,6 +84,7 @@ import { AgentWorkProgress, AgentWorkDetails } from './agent-work-details.tsx'
 import { AgentCommandBubble, AgentCommandPopup } from './agent-command-bubble'
 import { AgentLoadingBubbles, AgentReplyPending } from './agent-loading-bubbles'
 import { useAgentCommands } from '../hooks/use-agent-commands'
+import { useAgentBubbleMotion } from '../hooks/use-agent-bubble-motion'
 import { useAgentClearFeedback } from '../hooks/use-agent-clear-feedback'
 import { useAgentEventState } from '../hooks/use-agent-event-state'
 import { useAgentTabPreviews } from '../hooks/use-agent-tab-previews'
@@ -5354,6 +5355,12 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
   const { t } = useI18n()
   const [preview, setPreview] = useState<AgentAttachment | null>(null)
   const open = expanded.has(item.key)
+  const { question, answer, prepareToggle } = useAgentBubbleMotion(open)
+  function toggleBubble() {
+    if (hasSelection()) return
+    prepareToggle()
+    toggle(item.key)
+  }
   const prevOpenRef = useRef(open)
   const [collapseHighlight, setCollapseHighlight] = useState(false)
   useEffect(() => {
@@ -5385,9 +5392,6 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
     const hasQuestionActions = !!copyQuestionText || !!replyButton
     const hasReferences = files.length > 0 || documentReferenceTokens(item.text).length > 0
     // 내가 쓴 말이라 이미 아는 내용이다 — 턴 버블과 같게 접어 두고, 눌러야 다 보인다
-    const toggleQuestion = () => {
-      if (!hasSelection()) toggle(item.key)
-    }
     return (
       <div key={item.key} data-agent-question={item.key} className="space-y-2">
         {item.settings && showSettings && (
@@ -5413,15 +5417,15 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
               data-agent-question-bubble
               onClick={event => {
                 if ((event.target as Element).closest('button, a')) return
-                toggleQuestion()
+                toggleBubble()
               }}
               className="relative col-start-2 min-w-0 rounded-lg rounded-tr-none bg-surface-raised px-3 py-2 text-left text-ink"
             >
               <button type="button" aria-expanded={open}
                 aria-label={questionText || uiText("첨부 파일 {p0}개", { p0: files.length })}
-                onClick={toggleQuestion}
+                onClick={toggleBubble}
                 className="absolute inset-0 rounded-lg rounded-tr-none focus-visible:outline-2 focus-visible:outline-accent" />
-              <span data-agent-attachments
+              <span ref={question} data-agent-attachments
                 onFocus={event => {
                   if (!open && event.currentTarget.scrollHeight > event.currentTarget.clientHeight) toggle(item.key)
                 }}
@@ -5438,9 +5442,9 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
                   <span>{agentMessageContent(item.text.trim(), files, setPreview, onOpenFile)}</span></>
                   : agentMessageContent(item.text.trim(), files, setPreview, onOpenFile)}
               </span>
-            </div> : <button type="button" aria-expanded={open} onClick={toggleQuestion}
+            </div> : <button type="button" aria-expanded={open} onClick={toggleBubble}
               className="col-start-2 flex min-w-0 items-start gap-2 rounded-lg rounded-tr-none bg-surface-raised px-3 py-2 text-left text-ink">
-              <span className={`min-w-0 flex-1 break-words [overflow-wrap:anywhere] select-text ${open ? 'whitespace-pre-wrap' : 'line-clamp-2'}`}>{questionText}</span>
+              <span ref={question} className={`min-w-0 flex-1 break-words [overflow-wrap:anywhere] select-text ${open ? 'whitespace-pre-wrap' : 'line-clamp-2'}`}>{questionText}</span>
             </button>)}
           </div>
         )}
@@ -5522,7 +5526,7 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
           </button>
         </div>}
         {!open && <div data-agent-turn-header className="min-h-9">
-          <button type="button" aria-expanded={false} onClick={() => { if (!hasSelection()) toggle(item.key) }}
+          <button type="button" aria-expanded={false} onClick={toggleBubble}
             className="flex w-full min-w-0 items-start gap-2 px-3 py-2 text-left text-xs text-ink-secondary hover:text-ink">
               <span className="min-w-0 flex-1 line-clamp-2 break-words [overflow-wrap:anywhere] text-ink">
                 <span className={`mr-2 inline-block h-1.5 w-1.5 rounded-full align-middle ${BUBBLE_DOT[state]}`} title={BUBBLE_LABEL[state]} aria-label={BUBBLE_LABEL[state]} />
@@ -5533,7 +5537,7 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
           </button>
         </div>}
         {open && (
-          <div className="space-y-2 px-3 py-2 empty:hidden">
+          <div ref={answer} className="space-y-2 px-3 py-2 empty:hidden">
             {details.length === 0 && item.plan && item.plan.length > 0 && workDetailsNode}
             {item.children.map((child) => {
               if (details.includes(child)) return child === details[0] ? workDetailsNode : null

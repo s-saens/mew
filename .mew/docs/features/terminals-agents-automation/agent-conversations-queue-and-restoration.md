@@ -4,11 +4,11 @@ parent: "mew-agents"
 title: "Agent Conversations, Queues, and Restoration"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-23"
+updated: "2026-12-24"
 status_hash: "b325d279cf16e291b2bcddda7cc0d70268647e336403acba780cb1081da44668"
 files: ["src/components/AgentPanel.tsx", "src/utils/agentMarkdown.ts", "src/utils/agent-markdown-media.ts", "src/components/agent-background-tasks.tsx", "src/components/agent-auth-panel.tsx", "src/components/agent-startup-queue.tsx", "src/utils/agent-startup-queue.ts", "src/hooks/use-agent-clear-feedback.ts", "src/hooks/use-agent-event-state.ts", "src/hooks/use-agent-work-history.ts", "src/utils/agent-work-loader.ts", "src/hooks/use-agent-tab-previews.ts", "src/hooks/use-agent-session-previews.ts", "src/utils/agent-tab-previews.ts", "src/utils/agentFold.ts", "src/hooks/useGridDrag.ts", "server/agentHost.ts", "server/agentWs.ts", "server/agentTranscript.ts", "server/agent-history-preview.ts", "server/agent-tab-preview.ts", "server/user-ui-routes.ts", "server/agent-session-search-service.ts", "server/agent-transcript-search.ts", "server/agent-runtime-history-search.ts", "server/agent-background-tasks.ts", "server/claude-acp-background-tasks.mjs"]
 commits: []
-description: "Agent conversations, collapsed answer done/total progress counts, expanded work details, image attachments in restored questions, image loading indicators, inline images and audio and video playback in Markdown answers, centered message actions and touch target sizes, linked replies, reply waiting indicators, composer feedback, immediate clearing of idle conversations, context tokens in the session toolbar, and quota display, queued image edits, live background task progress and runtime follow-up turns, drafts, history search, and session restoration. Covers the Antigravity default-instruction prompt and its linked reply excerpts, Claude startup authentication, Codex device-code priority, user-browser agent sign-in, code entry, cancellation on older hosts, retry, navigation to reply sources and file links, keyboard behavior, session conflicts, recovery indicators, and relay liveness."
+description: "Agent conversations, question and answer bubble animations, collapsed answer done/total progress counts, expanded work details, image attachments in restored questions, image loading indicators, inline images and audio and video playback in Markdown answers, centered message actions and touch target sizes, linked replies, reply waiting indicators, composer feedback, immediate clearing of idle conversations, context tokens in the session toolbar, and quota display, queued image edits, live background task progress and runtime follow-up turns, drafts, history search, and session restoration. Covers the Antigravity default-instruction prompt and its linked reply excerpts, Claude startup authentication, Codex device-code priority, user-browser agent sign-in, code entry, cancellation on older hosts, retry, navigation to reply sources and file links, keyboard behavior, session conflicts, recovery indicators, and relay liveness."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -28,6 +28,7 @@ description: "Agent conversations, collapsed answer done/total progress counts, 
 - Use ↑/↓ in the conversation area to move between questions. From the middle of a long answer, ↑ first returns to that answer's question.
 - Clicking a bubble or answer body focuses the conversation area for question navigation without displaying a border around the entire area. Keep the focus border during keyboard navigation, and hide it when the area is clicked with a pointer, even if it already has focus. Preserve the individual focus indicators of child buttons and links. In `server/agent-history-ui.test.ts`, check clicking an answer after using the input field, clicking again after keyboard navigation, and restoring focus after leaving the area.
 - Click collapsed bubbles to expand their content. Group question Copy and Reply outside the bubble on the left. Place Copy, Reply, and the in-progress Stop control below collapsed answers and hide the time. Expanded answers use the full bubble width. Their top bar shows status and duration on the left and copy, reply, and the in-progress stop control on the right. Clicking either bar collapses the answer; action buttons work independently.
+- Questions animate between the two-line preview and full content, including attachments and reply links. Expanding an answer reveals its body over the same 220 ms interval. These animations run on explicit toggles only and respect reduced motion.
 - Keep both expanded answer bars within their own bubble as they stick to the conversation viewport. Do not display the top `질문으로` button.
 
 ### Scope
@@ -464,6 +465,8 @@ Completed tasks preserve the full transcript at termination. Thus, even after th
 
 <!-- mew:validation:start -->
 ## Verification
+
+- 2026-12-24: All four Chromium scenarios in `server/agent-history-ui.test.ts` passed, including intermediate heights for plain and attachment questions, answer expansion, reduced motion, and keyboard navigation after expansion. TypeScript passed. Targeted lint reported existing AgentPanel warnings. No build or deployment ran.
 
 - 2026-12-23: Filtered `[Request interrupted by user]` and `[Request interrupted by user for tool use]` notices across ACP replay, saved transcript reads, browser folding, reply context, session titles, and history search while keeping quoted user text. Passed 127 tests (`server/agentSessionList.test.ts`, `server/agentTranscript.test.ts`, `server/agentAcp.test.ts`, `server/agent-runtime-history-search.test.ts`, `server/agent-transcript-search.test.ts`, `server/agent-reply-context.test.ts`, `src/utils/agentFold.test.ts`), App/Node type checks, targeted `oxlint` (0 warnings, 0 errors), and `npm run check:docs`. No build or server restart.
 

@@ -12,7 +12,9 @@ test('distant reply jumps request one bounded page and return to retained latest
 test('paged conversations keep scroll position and restore account-scoped IndexedDB on desktop/mobile', { timeout: 120_000 }, () => runHistoryUiTest('pagedHistory'))
 test('restored image questions show one preview and copy the authored text on desktop/mobile', { timeout: 60_000 }, () => runHistoryUiTest('restoredImage'))
 
-async function runHistoryUiTest(scenario: 'distantReply' | 'pagedHistory' | 'restoredImage') {
+test('question bubbles animate both ways and answers expand on desktop and mobile', { timeout: 60_000 }, () => runHistoryUiTest('motion'))
+
+async function runHistoryUiTest(scenario: 'distantReply' | 'pagedHistory' | 'restoredImage' | 'motion') {
   const verifyDistantReply = scenario === 'distantReply'
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
@@ -80,6 +82,43 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
         if (pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, skills: [], jobs: [], commands: [], runtimes: [] } })
         return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html class="${dark ? 'dark' : ''}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}html,body,#root{height:100%;margin:0}</style><div id="root"></div><script src="/app.js"></script></html>` })
       })
+      if (scenario === 'motion') {
+        const events = ['Plain', 'Attached'].flatMap(label => [
+          { type: 'update', update: { sessionUpdate: 'user_message_chunk', content: { type: 'text',
+            text: label + ' question text '.repeat(60) + (label === 'Attached' ? ' [[.workspace:notes.md]]' : '') } } },
+          { type: 'turn_start' },
+          { type: 'update', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: label + ' answer '.repeat(80) } } },
+          { type: 'turn_end', stopReason: 'end_turn' },
+        ])
+        await page.addInitScript(saved => sessionStorage.setItem('fixture-events', JSON.stringify(saved)), events)
+        await page.goto('http://mew-history.test/')
+        const questions = page.locator('[data-agent-question]')
+        await questions.nth(1).waitFor()
+        assert.equal(await questions.locator('[data-agent-attachments]').count(), 1)
+        for (const bubble of [...await questions.all(), page.locator('[data-agent-turn]').first()]) {
+          const button = bubble.locator('button[aria-expanded]').first()
+          const collapsed = (await bubble.boundingBox())!.height
+          const isQuestion = await bubble.getAttribute('data-agent-question') !== null
+          for (const opening of isQuestion ? [true, false] : [true]) {
+            await button.press('Enter')
+            const [middle, end] = await bubble.evaluate(async el => {
+              const [motion] = el.getAnimations({ subtree: true })
+              motion.currentTime = 60
+              const middle = el.getBoundingClientRect().height
+              motion.finish()
+              await new Promise(resolve => el.ownerDocument.defaultView!.requestAnimationFrame(resolve))
+              return [middle, el.getBoundingClientRect().height]
+            })
+            assert.ok(middle > collapsed && (opening ? middle < end : end === collapsed), JSON.stringify({ opening, collapsed, middle, end }))
+          }
+        }
+        await page.emulateMedia({ reducedMotion: 'reduce' })
+        await questions.first().locator('button[aria-expanded]').press('Enter')
+        assert.equal(await questions.first().evaluate(el => el.getAnimations({ subtree: true }).length), 0)
+        assert.deepEqual(errors, [])
+        await page.close()
+        continue
+      }
       if (scenario === 'restoredImage') {
         const file = { project: '.workspace', path: '.mew/temp/assets/screenshot.png', mimeType: 'image/png' }
         const questionText = 'Inspect the screenshot.'
@@ -348,8 +387,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       }
       const answer42Header = page.locator('[data-agent-turn-header]').filter({ has: page.getByText(/^Answer 42 /) })
       const answer42 = page.locator('[data-agent-turn]').filter({ hasText: 'Answer 42' })
+      const waitForExpansion = () => answer42.evaluate(async el => {
+        for (const animation of el.getAnimations({ subtree: true })) await animation.finished
+      })
       assert.equal(await answer42.locator('[data-agent-timestamp]').count(), 0, 'collapsed answers hide timestamp')
       await answer42Header.locator('button[aria-expanded]').click()
+      await waitForExpansion()
       const middle = await questionTop(42) + 500
       await scroll.evaluate((el, top) => { el.scrollTop = top; el.dispatchEvent(new Event('scroll')) }, middle)
       const footer = answer42.locator('[data-agent-turn-footer]')
@@ -394,6 +437,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       await answer42.locator('[data-agent-turn-header] button[aria-expanded]').click({ position: { x: 80, y: 10 } })
       assert.equal(await footer.count(), 0, 'clicking the top bar collapses the answer')
       await answer42.locator('[data-agent-turn-header] button[aria-expanded]').press('Enter')
+      await waitForExpansion()
       await scroll.evaluate((el, top) => { el.scrollTop = top; el.dispatchEvent(new Event('scroll')) }, middle)
       await scroll.focus()
       await scroll.press('ArrowUp')
