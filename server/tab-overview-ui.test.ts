@@ -67,8 +67,10 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/><
     const buttonBox = (await button.boundingBox())!, stripBox = (await strip.boundingBox())!
     assert.ok(buttonBox.x + buttonBox.width <= stripBox.x + 0.5, 'the button sits left of the scrolling strip')
     assert.equal(await strip.locator('[data-tab-overview-button]').count(), 0, 'the button does not scroll with tabs')
-    assert.equal(await button.locator('svg rect').getAttribute('rx'), '1.5', 'the icon uses a subtle corner radius')
-    assert.match((await button.locator('svg path').getAttribute('d')) ?? '', /a1\.5 1\.5/, 'the back square matches the subtle corner radius')
+    const count = button.locator('[data-tab-count]')
+    assert.equal(await count.innerText(), '12', 'the button shows the number of tabs')
+    const countBox = (await count.boundingBox())!
+    assert.deepEqual([countBox.width, countBox.height], [18, 18], 'a two-digit count keeps the icon square')
 
     await button.click()
     const overview = page.locator('[data-tab-overview]')

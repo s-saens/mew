@@ -2,7 +2,7 @@
 title: "Tab overview implementation"
 description: "Records the 2026-12-10 shared tab overview for editor, agent, terminal, and memo tab bars, its agent question, answer, and status excerpts, browser and unit verification, pre-existing unrelated test failures, and remaining limits."
 created: "2026-12-10"
-updated: "2026-12-17"
+updated: "2026-12-23"
 ---
 
 Every panel tab bar now has a button left of its scrolling strip that covers the panel with all of its tabs. Rows show a reorder handle, icon, name, and position; agent rows add the start of the latest question, the end of the following answer, and the answer bubble's status dot. The [tab overview contract](../development/ui-workspace-layout.md#tab-overview) owns current behavior, and [ADR 0237](../decisions/0237-tab-overview.md) records the design choices.
@@ -14,6 +14,11 @@ Changed: `src/components/tab-overview.tsx`, `src/utils/agent-tab-summary.ts`, th
 - Refined `TabOverview` header divider, card padding/spacing, single-line vs. multi-line vertical alignment, title/detail typography hierarchy, active/hover/drag borders, and shortcut keycap badges in `src/components/tab-overview.tsx`.
 - Updated `AgentTabOverviewDetail` in `src/components/AgentPanel.tsx` so empty agent tabs stay single-line and pending/answerless states show the status label (`작업 중`, `승인 대기`, etc.) beside the status dot instead of an empty line.
 - Verification (local, no project build or deployment): `node --test server/tab-overview-ui.test.ts src/utils/agent-tab-summary.test.ts` (8/8 passed in isolated Chromium, including pending running/awaiting-approval label checks), `npx tsc -p tsconfig.app.json --noEmit` (passed), `npx oxlint src/components/tab-overview.tsx src/components/AgentPanel.tsx server/tab-overview-ui.test.ts` (0 errors), and dark-theme screenshot inspection.
+
+### 2026-12-23 tab-count icon
+
+- Replaced the two stacked squares with one 18px outlined square showing the tab count, on both the opening button and the close toggle.
+- Verification (local, no project build or deployment): `server/tab-overview-ui.test.ts` passed in isolated Chromium, including the count and two-digit square size; app type check and lint passed; desktop dark and mobile light screenshots were inspected.
 
 Verification:
 

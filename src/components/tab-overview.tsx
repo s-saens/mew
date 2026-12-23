@@ -54,7 +54,7 @@ export function TabOverview({ items, detail, onSelect, onReorder }: {
       <button ref={button} type="button" data-tab-overview-button aria-label={label} data-tip={label}
         aria-expanded={open} onClick={event => setHost(event.currentTarget.closest('[data-dock-panel], [data-tab-overview-host]'))}
         className="flex h-full w-8 items-center justify-center text-ink-secondary hover:bg-surface-raised hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
-        <StackedSquaresIcon />
+        <TabCountIcon count={items.length} />
       </button>
     </HoverTipLayer>
     {host && createPortal(<div ref={overlay} data-tab-overview role="dialog" aria-label={uiText('전체 탭')} tabIndex={-1}
@@ -70,7 +70,7 @@ export function TabOverview({ items, detail, onSelect, onReorder }: {
       <HoverTipLayer className="flex h-9 shrink-0 items-center border-b border-edge">
         <button type="button" aria-label={label} data-tip={label} aria-expanded onClick={close} style={{ marginLeft: inset }}
           className="flex h-full w-8 shrink-0 items-center justify-center border-r border-edge bg-surface-raised text-ink transition-colors hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
-          <StackedSquaresIcon />
+          <TabCountIcon count={items.length} />
         </button>
         <span className="min-w-0 truncate px-2.5 text-xs font-medium tabular-nums text-ink-secondary">{uiText('탭 {count}개', { count: items.length })}</span>
       </HoverTipLayer>
@@ -110,12 +110,8 @@ export function TabOverview({ items, detail, onSelect, onReorder }: {
   </>
 }
 
-/** 겹친 네모 두 개 — 전체 탭 버튼 아이콘 */
-function StackedSquaresIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-      <path d="M8 8V4.5a1.5 1.5 0 0 1 1.5-1.5h10a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5H16" />
-      <rect x="3" y="8" width="13" height="13" rx="1.5" />
-    </svg>
-  )
+/** 탭 개수를 담은 네모 — 전체 탭 버튼 아이콘. 세 자리부터는 가로로 늘어난다. */
+function TabCountIcon({ count }: { count: number }) {
+  return <span aria-hidden="true" data-tab-count
+    className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[3px] border-[1.5px] border-current px-px text-[10px] font-semibold leading-none tabular-nums">{count}</span>
 }

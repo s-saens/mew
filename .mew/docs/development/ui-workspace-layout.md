@@ -44,7 +44,7 @@ Validation on 2026-10-26: `server/tab-auto-scroll-ui.test.ts` confirmed new tabs
 
 ## Tab overview
 
-Editor, agent, terminal, and memo tab bars show a shared `TabOverview` button (`src/components/tab-overview.tsx`) at their left edge, outside `TabScrollArea` and right of the desktop panel handle (`DockGrip`). The button appears only while the bar has tabs and does not scroll with them.
+Editor, agent, terminal, and memo tab bars show a shared `TabOverview` button (`src/components/tab-overview.tsx`) at their left edge, outside `TabScrollArea` and right of the desktop panel handle (`DockGrip`). Its icon is a single 18px outlined square containing the number of tabs, widening for three or more digits; the close toggle uses the same icon. The button appears only while the bar has tabs and does not scroll with them.
 
 Pressing it covers the whole panel, tab bar included, until a tab is chosen or the overview closes:
 
