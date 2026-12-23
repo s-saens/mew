@@ -1,4 +1,4 @@
-export type DatabaseIcon = 'table' | 'cards' | 'board' | 'calendar' | 'gantt' | 'search' | 'close' | 'left' | 'right' | 'plus' | 'minus' | 'page' | 'trash' | 'fields'
+export type DatabaseIcon = 'table' | 'cards' | 'board' | 'calendar' | 'gantt' | 'search' | 'close' | 'left' | 'right' | 'plus' | 'minus' | 'page' | 'trash' | 'fields' | 'sort'
 const paths: Record<DatabaseIcon, string> = {
   table: 'M4 4h16v16H4zM4 9h16M9 4v16M4 14h16',
   cards: 'M4 4h6v7H4zM14 4h6v7h-6zM4 15h6v5H4zM14 15h6v5h-6z',
@@ -11,6 +11,7 @@ const paths: Record<DatabaseIcon, string> = {
   plus: 'M12 5v14M5 12h14', page: 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6ZM14 3v6h6M8 13h8M8 17h5',
   trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7',
   fields: 'M4 6h16M4 12h16M4 18h16M8 4v4M16 10v4M10 16v4',
+  sort: 'M8 20V4m-4 4 4-4 4 4M16 4v16m-4-4 4 4 4-4',
 }
 export function DatabaseLayoutIcon({ kind, size = 16 }: { kind: DatabaseIcon; size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0"><path d={paths[kind]} /></svg>

@@ -11,7 +11,7 @@ export function isDbId(value: unknown): value is string {
 /** 노드 → 마크다운(=HTML 블록). dbId는 uuid만 허용하므로 속성 인젝션 여지가 없다.
  * readonly면 data-mew-db-readonly="true"를 덧붙인다(기존 DB를 뷰 전용으로 참조하는 노드). */
 export function databaseMarkdown(dbId: string, readonly = false, layout?: DatabaseLayout): string {
-  return `<div data-mew-db="${dbId}"${readonly ? ' data-mew-db-readonly="true"' : ''}${layout && (layout.mode !== 'table' || layout.groupColumn || layout.dateColumn || layout.startDateColumn || layout.visibleFields) ? ` data-mew-db-layout="${serializeDatabaseLayout(layout)}"` : ''}></div>`
+  return `<div data-mew-db="${dbId}"${readonly ? ' data-mew-db-readonly="true"' : ''}${layout && (layout.mode !== 'table' || layout.groupColumn || layout.dateColumn || layout.startDateColumn || layout.visibleFields || layout.hideHeader) ? ` data-mew-db-layout="${serializeDatabaseLayout(layout)}"` : ''}></div>`
 }
 
 /** data-mew-db 속성값 → 검증된 dbId (아니면 null) */

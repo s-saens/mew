@@ -14,10 +14,17 @@ import { readProjectIcon } from './projectIcons.ts'
 import { hasProjectMarker } from './subprojects.ts'
 import { readIgnoreSet } from './ignoreList.ts'
 
+export interface TreeDatabase {
+  id: string
+  title: string
+  kind?: 'managed' | 'external'
+}
+
 export interface TreeNode {
   publicShare?: import('../shared/public-share.ts').PublicShareMode
   editable?: boolean
-  rowPage?: { path: string; title: string }
+  rowPage?: { path: string; title: string; databaseId?: string; rowId?: string }
+  databases?: TreeDatabase[]
   name: string
   path: string
   type: 'file' | 'dir'

@@ -1,8 +1,8 @@
 ---
 title: "Documents Parent and Child Document Contract"
 created: 2026-10-03
-updated: "2026-12-19"
-description: "Documents parent/child storage, full-row and graph button keyboard focus, selection, single-click preview-tab opening, double-click pinning, Ctrl/Cmd+click opening, title entry inside the child-page link for /page, new pages without generated descriptions, representative files, and relative attachment link repair in the project file explorer and link preservation on page rename, including default child-page labels. Defines title previews, structural mutation ordering, draft and tab lifetimes, and compatibility discovery; links the separate database row-page contract."
+updated: "2026-12-20"
+description: "Documents parent/child storage, full-row and graph button keyboard focus, selection, single-click preview-tab opening, double-click pinning, Ctrl/Cmd+click opening, title entry inside the child-page link for /page, new pages without generated descriptions, representative files, and relative attachment link repair in the project file explorer and link preservation on page rename, including default child-page labels. Defines title previews, structural mutation ordering, draft and tab lifetimes, virtual database grouping, and compatibility discovery; links the separate database row-page contract."
 상위파일: "MOC.md"
 ---
 
@@ -76,7 +76,7 @@ Links with natural-language paths URL-encode spaces, Korean characters, parenthe
 
 ## Database Row Subpages
 
-The [database row-page contract](database-row-pages.md#database-row-subpages) owns name-based paths, title previews, migrations, shared-field synchronization, permissions, and live updates. It uses the same parent/child structural engine described above.
+The [database row-page contract](database-row-pages.md#database-row-subpages) owns name-based paths, [virtual DB grouping in the Documents browser](database-row-pages.md#document-browser-grouping), title previews, migrations, shared-field synchronization, permissions, and live updates. It uses the same parent/child structural engine described above.
 
 ## Verification
 

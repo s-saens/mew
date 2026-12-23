@@ -10,6 +10,21 @@ import type { ColumnType } from './schema.ts'
 import * as svc from './databaseService.ts'
 import { capturePageMutations } from './page-mutations.ts'
 import { RowPageError } from './rowPages.ts'
+import { documentPageTarget } from '../../shared/document-pages.ts'
+import { catalogParentOf, fileCatalogStatus } from '../fileCatalog.ts'
+import { broadcastTree } from '../presence.ts'
+import { getDatabaseRow } from './catalog.ts'
+import { exec } from './pool.ts'
+
+function notifyDatabaseOwnerTree(project: string, ownerPath: string | null | undefined): void {
+  if (project !== DEFAULT_PROJECT || !ownerPath) return
+  try {
+    const target = documentPageTarget(ownerPath)
+    const parents = [...new Set([catalogParentOf(target), ...(target && target !== ownerPath ? [target] : [])])]
+    const version = fileCatalogStatus(project).version
+    broadcastTree({ type: 'tree', project, version, parents })
+  } catch { /* Tree notification must never fail a committed DB change. */ }
+}
 
 // 프로젝트명은 클라이언트 detectProject와 동일 규칙 — 네임스페이스를 이 형태로 한정한다.
 const PROJECT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
@@ -101,6 +116,7 @@ export function createDbRouter(): express.Router {
     try {
       const view = await svc.createDatabase(projectOf(req), typeof title === 'string' ? title : '', authOf(req).email,
         typeof ownerPath === 'string' ? ownerPath : undefined, table, fileProjectOf(req))
+      notifyDatabaseOwnerTree(projectOf(req), view.ownerPath)
       res.json(view)
     } catch (err) {
       handleDbError(res, err)
@@ -148,7 +164,14 @@ export function createDbRouter(): express.Router {
         res.status(400).json({ error: 'title이 필요합니다' })
         return
       }
-      res.json(await svc.renameDatabase(projectOf(req), req.params.id, title, accessOf(req, true)))
+      const project = projectOf(req)
+      const access = accessOf(req, true)
+      const renamed = await svc.renameDatabase(project, req.params.id, title, access)
+      const ownerRow = project === DEFAULT_PROJECT
+        ? await getDatabaseRow(exec, project, req.params.id, access.allowUnboundLegacy ?? true).catch(() => null)
+        : null
+      notifyDatabaseOwnerTree(project, ownerRow?.owner_path)
+      res.json(renamed)
     } catch (err) {
       handleDbError(res, err)
     }
@@ -168,7 +191,13 @@ export function createDbRouter(): express.Router {
   r.delete('/:id', async (req, res) => {
     if (!requireUuid(res, req.params.id)) return
     try {
-      await svc.deleteDatabase(projectOf(req), req.params.id, accessOf(req, true))
+      const project = projectOf(req)
+      const access = accessOf(req, true)
+      const existing = project === DEFAULT_PROJECT
+        ? await getDatabaseRow(exec, project, req.params.id, access.allowUnboundLegacy ?? true).catch(() => null)
+        : null
+      await svc.deleteDatabase(project, req.params.id, access)
+      notifyDatabaseOwnerTree(project, existing?.owner_path)
       res.json({ ok: true })
     } catch (err) {
       handleDbError(res, err)

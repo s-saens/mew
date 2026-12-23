@@ -35,6 +35,13 @@ import { PublicShareBadge, PublishingMenuItem } from './public-share-controls'
 import { publicShareCopy } from './public-share-copy'
 import { publicShareUrl } from '../utils/public-share-url'
 import {
+  dbGroupPathForChild,
+  isDatabaseGroupNode,
+  isDbGroupPath,
+  partitionDocumentChildren,
+  resolveOwnerDatabases,
+} from '../utils/document-database-tree'
+import {
   childrenForOpenDirs,
   visibleOpenDirectories,
   readTreeCenter,
@@ -420,16 +427,58 @@ function Node({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: NodeCt
     )
   }
 
+  if (isDatabaseGroupNode(node)) {
+    const db = node.databaseGroup
+    const rows = node.children ?? []
+    const hasChildren = rows.length > 0
+    const open = hasChildren && ctx.openDirs.has(node.path)
+    const label = db.title || uiText('제목 없음')
+    const active = node.path === ctx.selectedPath
+    return <div className="group/db isolate" data-database-group={db.id}>
+      <TreeHeader depth={depth} open={open}>
+        <div className={`flex min-w-0 items-center rounded outline-accent -outline-offset-2 has-[[data-path]:focus-visible]:outline-2 ${selected ? 'bg-accent/20 hover:bg-accent/25' : `hover:bg-surface-raised ${active ? 'bg-surface-raised' : ''}`}`} style={{ paddingLeft: depth * 14 + 4 }}>
+          {hasChildren ? <button type="button" aria-label={uiText('{p0} 하위 문서', { p0: label })} aria-expanded={open}
+            onClick={() => { ctx.toggleDir(node.path); ctx.focusNode(node.path, 'dir') }} className="flex h-7 w-5 shrink-0 items-center justify-center rounded text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d={open ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6'} /></svg>
+          </button> : <span aria-hidden="true" data-document-leaf className="flex h-7 w-5 shrink-0 items-center justify-center text-ink-muted">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><circle cx="6" cy="6" r="2" /></svg>
+          </span>}
+          <button type="button" data-path={node.path} data-database-node={db.id} style={{ scrollMarginTop: treeRowOffset(depth) }}
+            onClick={event => {
+              if (event.detail > 1) return
+              if (opensNewTab(event)) { ctx.onSelect(db.ownerPath, { preview: false, forceNewTab: true }); return }
+              ctx.selectNode(node.path, 'dir', clickSelection(event))
+              if (shouldOpenItem(event)) ctx.onSelect(db.ownerPath, { preview: true })
+            }}
+            onDoubleClick={event => {
+              if (!shouldOpenItem(event)) return
+              ctx.onSelect(db.ownerPath, { preview: false })
+            }}
+            aria-pressed={selected}
+            className="flex min-w-0 flex-1 items-center gap-1.5 rounded py-1 pr-1 text-left text-sm text-ink select-none [-webkit-touch-callout:none] focus-visible:outline-none">
+            <span data-open-icon className="flex shrink-0 cursor-pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="shrink-0 text-ink-muted" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5" /><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3" /></svg></span>
+            <span className="min-w-0 flex-1 truncate">{label}</span>
+          </button>
+        </div>
+      </TreeHeader>
+      {open && <TreeChildren depth={depth} documentPages>
+        <NodeList nodes={rows} depth={depth + 1} ctx={ctx} />
+      </TreeChildren>}
+    </div>
+  }
+
   if (isPage) {
     const folder = node.type === 'dir'
     const loadedChildren = node.children ?? ctx.directoryChildren[node.path]
     const all = loadedChildren ?? []
     const representative = folder ? pageRepresentative(node.path, all) : undefined
-    const children = all.filter(child => child !== representative && !isMocNode(child))
-    const hasChildren = folder && (loadedChildren === undefined || children.length > 0)
-    const open = hasChildren && ctx.openDirs.has(node.path)
+    const rawChildren = folder ? all.filter(child => child !== representative && !isMocNode(child)) : []
+    const ownerDbs = resolveOwnerDatabases(representative?.databases, node.databases)
     const pageFile = representative?.path ?? node.rowPage?.path ?? (folder && ctx.selectedPath && documentPageTarget(ctx.selectedPath) === node.path ? ctx.selectedPath : undefined)
       ?? (folder ? Array.from(ctx.openPaths ?? []).find(path => documentPageTarget(path) === node.path) : undefined)
+    const { dbNodes, children } = partitionDocumentChildren(node.path, pageFile ?? node.path, rawChildren, ownerDbs)
+    const hasChildren = (folder && (loadedChildren === undefined || children.length > 0)) || dbNodes.length > 0
+    const open = hasChildren && ctx.openDirs.has(node.path)
     const preview = ctx.documentTitles[pageFile ?? node.path] ?? ctx.documentTitles[node.path]
     const title = preview ?? ctx.confirmedRowTitles.get(node) ?? node.rowPage?.title ?? representative?.rowPage?.title
     const label = title !== undefined ? title || uiText('제목 없음') : documentPageLabel(folder ? node.path : node.name) || (folder ? node.name : node.name.replace(/\.md$/i, ''))
@@ -611,6 +660,19 @@ function Node({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: NodeCt
       )}
     </div>
   )
+}
+
+function findTreeNode(nodes: readonly TreeNode[], targetPath: string, cache: DirectoryChildren): TreeNode | undefined {
+  for (const node of nodes) {
+    if (node.path === targetPath) return node
+    if (node.type !== 'dir') continue
+    const children = node.children ?? cache[node.path]
+    if (children) {
+      const found = findTreeNode(children, targetPath, cache)
+      if (found) return found
+    }
+  }
+  return undefined
 }
 
 function NodeList({ nodes, depth, ctx }: { nodes: TreeNode[]; depth: number; ctx: NodeCtx }) {
@@ -1035,7 +1097,21 @@ export function FileTree({
     if (!list) return
     // Documents의 바깥 트리도 초기 중앙 위치 보정을 끝내야 한다.
     list.dispatchEvent(new Event('mew:tree-reveal', { bubbles: true }))
-    ensureOpenChain(parentOf(documentPages ? documentPageTarget(path) : path))
+    const targetParent = parentOf(documentPages ? documentPageTarget(path) : path)
+    ensureOpenChain(targetParent)
+    const expandDbGroupForPath = () => {
+      if (!documentPages) return
+      const target = documentPageTarget(path)
+      const parentEntries = targetParent ? directoryChildrenRef.current[targetParent] : tree
+      if (!parentEntries) return
+      const ownerNode = targetParent ? findTreeNode(tree, targetParent, directoryChildrenRef.current) : undefined
+      const rep = targetParent ? pageRepresentative(targetParent, parentEntries) : undefined
+      const ownerDbs = resolveOwnerDatabases(rep?.databases, ownerNode?.databases ?? (targetParent === '' ? rootMoc?.databases : undefined))
+      const child = parentEntries.find(entry => entry.path === target)
+      const group = dbGroupPathForChild(targetParent, child, ownerDbs)
+      if (group) setOpenDirs(prev => prev.has(group) ? prev : new Set([...prev, group]))
+    }
+    expandDbGroupForPath()
     // 지연 로딩된 자식이 실제로 나타날 때까지 기다린다. 캐시 갱신마다 재스크롤하지 않는다.
     let raf = 0
     const stop = () => {
@@ -1045,6 +1121,7 @@ export function FileTree({
       onRevealHandledRef.current?.()
     }
     const reveal = () => {
+      expandDbGroupForPath()
       const row = list.querySelector<HTMLElement>(`[data-path="${CSS.escape(path)}"], [data-page-file="${CSS.escape(path)}"]`)
       if (!row) {
         materializeTreePath(list, { tree: persistedProject, path })
@@ -1083,7 +1160,7 @@ export function FileTree({
   }, [selectedPath, treeReady, revealSignal, searchActive])
 
   const requestDir = useCallback((path: string, refresh = false): Promise<TreeNode[] | undefined> => {
-    if (!loadChildren) return Promise.resolve(undefined)
+    if (!loadChildren || isDbGroupPath(path)) return Promise.resolve(undefined)
     const existing = pendingDirsRef.current.get(path)
     if (existing) {
       if (refresh) existing.dirty = true
@@ -1213,7 +1290,7 @@ export function FileTree({
       else next.add(path)
       return next
     })
-    if (opening) loadDir(path)
+    if (opening && !isDbGroupPath(path) && visibleNodes.get(path)?.type !== 'file') loadDir(path)
   }
 
   function ensureOpenChain(dirPath: string) {
@@ -1592,11 +1669,13 @@ export function FileTree({
       handled()
       if (!selection.paths.has(item.path)) selectNode(item.path, item.type)
       const node = visibleNodes.get(item.path)!
+      if (isDatabaseGroupNode(node)) { ctx.onSelect(node.databaseGroup.ownerPath, { preview: false, ...(e.ctrlKey || e.metaKey ? { forceNewTab: true } : { replaceActive: true }) }); return }
       if (documentPages && !node.project && (item.type === 'dir' || /\.md$/i.test(item.path))) ctx.openPage(node, { preview: false, ...(e.ctrlKey || e.metaKey ? { forceNewTab: true } : { replaceActive: true }) })
       else if (item.type === 'file') ctx.onSelect(item.path, { preview: false, ...(e.ctrlKey || e.metaKey ? { forceNewTab: true } : {}) })
       else ctx.toggleDir(item.path)
       return
     }
+    if (item && isDbGroupPath(item.path) && (e.key === 'ContextMenu' || e.key === 'F10' && e.shiftKey)) return
     if (item && (e.key === 'ContextMenu' || e.key === 'F10' && e.shiftKey)) {
       handled()
       const rect = row!.getBoundingClientRect()
@@ -1615,7 +1694,7 @@ export function FileTree({
       }
       return
     }
-    if (readOnly) return
+    if (readOnly || (focused && isDbGroupPath(focused.path))) return
     const targetParent = focused ? documentPages || focused.type === 'dir' ? focused.path : parentOf(focused.path) : rootPath
     const destinationWritable = !focused || visibleNodes.get(focused.path)?.editable !== false
 
@@ -1681,16 +1760,32 @@ export function FileTree({
   }, [searchActive])
   const displayedTree = searchTree?.tree ?? tree
   const rootMoc = useMemo(() => displayedTree.find(isMocNode) ?? null, [displayedTree])
-  const rootNodes = useMemo(() => displayedTree.filter(node => !rootMoc || !isMocNode(node)), [displayedTree, rootMoc])
+  const rawRootNodes = useMemo(() => displayedTree.filter(node => !rootMoc || !isMocNode(node)), [displayedTree, rootMoc])
+  const rootNodes = useMemo(() => {
+    if (!documentPages || !rootMoc?.databases?.length) return rawRootNodes
+    return partitionDocumentChildren('', rootMoc.path, rawRootNodes, rootMoc.databases).children
+  }, [documentPages, rawRootNodes, rootMoc])
   const visibleNodes = useMemo(() => {
     const result = new Map<string, TreeNode>()
     const visit = (nodes: TreeNode[]) => nodes.forEach(node => {
       result.set(node.path, node)
+      if (isDatabaseGroupNode(node)) {
+        if (displayedOpenDirs.has(node.path)) visit(node.children ?? [])
+        return
+      }
+      if (documentPages && !node.project && node.type === 'file' && node.databases?.length) {
+        if (displayedOpenDirs.has(node.path)) {
+          visit(partitionDocumentChildren(node.path, node.path, [], node.databases).dbNodes)
+        }
+        return
+      }
       if (node.type !== 'dir' || !displayedOpenDirs.has(node.path)) return
       const children = node.children ?? directoryChildren[node.path] ?? []
       if (documentPages && !node.project) {
         const representative = pageRepresentative(node.path, children)
-        visit(children.filter(child => child !== representative && !isMocNode(child)))
+        const rawChildren = children.filter(child => child !== representative && !isMocNode(child))
+        const ownerDbs = resolveOwnerDatabases(representative?.databases, node.databases)
+        visit(partitionDocumentChildren(node.path, representative?.path ?? node.path, rawChildren, ownerDbs).children)
       } else {
         const rawDocuments = documentsFolder && (node.path === documentsFolder.path || node.path.startsWith(documentsFolder.path + '/'))
         const moc = rawDocuments ? undefined : children.find(isMocNode)
@@ -1716,7 +1811,7 @@ export function FileTree({
   }, [documentPages, titleRoot, visibleNodes, confirmedRowTitles])
   const visibleItems = useMemo(() => [...visibleNodes.values()].map(({ path, type, editable }) => ({ path, type, editable })), [visibleNodes])
   const selectedItems = visibleItems.filter(item => selection.paths.has(item.path))
-  const selectionWritable = !readOnly && selectedItems.length > 0 && selectedItems.every(item => item.editable !== false)
+  const selectionWritable = !readOnly && selectedItems.length > 0 && selectedItems.every(item => item.editable !== false && !isDbGroupPath(item.path))
   const multipleSelected = selectedItems.length > 1
   const rootMenu = popover?.path === rootPath
 

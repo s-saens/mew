@@ -2,7 +2,7 @@ import type { DbColumn, DbRow } from '../types.ts'
 
 export const DATABASE_LAYOUTS = ['table', 'cards', 'board', 'calendar', 'gantt'] as const
 export type DatabaseLayoutMode = typeof DATABASE_LAYOUTS[number]
-export type DatabaseLayout = { mode: DatabaseLayoutMode; groupColumn?: string; dateColumn?: string; startDateColumn?: string; visibleFields?: string[] }
+export type DatabaseLayout = { mode: DatabaseLayoutMode; groupColumn?: string; dateColumn?: string; startDateColumn?: string; visibleFields?: string[]; hideHeader?: boolean }
 export const DEFAULT_DATABASE_LAYOUT: DatabaseLayout = { mode: 'table' }
 
 export function normalizeDatabaseLayout(value: unknown): DatabaseLayout {
@@ -11,6 +11,7 @@ export function normalizeDatabaseLayout(value: unknown): DatabaseLayout {
   const result: DatabaseLayout = { mode: DATABASE_LAYOUTS.includes(input.mode as DatabaseLayoutMode) ? input.mode as DatabaseLayoutMode : 'table' }
   for (const key of ['groupColumn', 'dateColumn', 'startDateColumn'] as const) if (typeof input[key] === 'string' && input[key].length <= 100) result[key] = input[key]
   if (Array.isArray(input.visibleFields)) result.visibleFields = [...new Set(input.visibleFields.filter((item): item is string => typeof item === 'string' && item.length <= 100))].slice(0, 24)
+  if (input.hideHeader === true) result.hideHeader = true
   return result
 }
 export function parseDatabaseLayout(value: string | null | undefined): DatabaseLayout {

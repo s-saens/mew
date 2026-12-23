@@ -35,7 +35,7 @@ export const databaseNode = Node.create<DatabaseOptions>({
       layout: {
         default: DEFAULT_DATABASE_LAYOUT,
         parseHTML: el => parseDatabaseLayout(el.getAttribute('data-mew-db-layout')),
-        renderHTML: attrs => attrs.layout && (attrs.layout.mode !== 'table' || attrs.layout.groupColumn || attrs.layout.dateColumn || attrs.layout.startDateColumn || attrs.layout.visibleFields)
+        renderHTML: attrs => attrs.layout && (attrs.layout.mode !== 'table' || attrs.layout.groupColumn || attrs.layout.dateColumn || attrs.layout.startDateColumn || attrs.layout.visibleFields || attrs.layout.hideHeader)
           ? { 'data-mew-db-layout': serializeDatabaseLayout(attrs.layout) } : {},
       },
       // 기존 데이터베이스를 뷰 전용으로 참조하는 노드 — true면 편집 UI를 감춘다(원본은 별개 노드에서 편집).

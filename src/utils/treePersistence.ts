@@ -1,6 +1,7 @@
 import { scopedBrowserStorage } from '@mew/ui/browser-storage-scope'
 import { writeBrowserStorage } from '@mew/ui/browser-storage'
-import type { TreeNode } from '../api/client'
+import { isDbGroupPath } from './document-database-tree.ts'
+import type { TreeDatabase, TreeNode } from '../api/client'
 import { scrollTreeBy } from './tree-geometry.ts'
 
 export type DirectoryChildren = Record<string, TreeNode[]>
@@ -27,7 +28,24 @@ function normalizeTreeNode(value: unknown): TreeNode | null {
   const normalized: TreeNode = { name: node.name, path: node.path, type: node.type }
   const rowPage = node.rowPage
   if (rowPage && typeof rowPage === 'object' && 'path' in rowPage && typeof rowPage.path === 'string'
-      && 'title' in rowPage && typeof rowPage.title === 'string') normalized.rowPage = { path: rowPage.path, title: rowPage.title }
+      && 'title' in rowPage && typeof rowPage.title === 'string') {
+    const normalizedRow: NonNullable<TreeNode['rowPage']> = { path: rowPage.path, title: rowPage.title }
+    if ('databaseId' in rowPage && typeof rowPage.databaseId === 'string' && rowPage.databaseId) normalizedRow.databaseId = rowPage.databaseId
+    if ('rowId' in rowPage && typeof rowPage.rowId === 'string' && rowPage.rowId) normalizedRow.rowId = rowPage.rowId
+    normalized.rowPage = normalizedRow
+  }
+  if (Array.isArray(node.databases)) {
+    const databases: TreeDatabase[] = []
+    for (const entry of node.databases) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue
+      const db = entry as Record<string, unknown>
+      if (typeof db.id !== 'string' || !db.id || typeof db.title !== 'string') continue
+      const item: TreeDatabase = { id: db.id, title: db.title }
+      if (db.kind === 'managed' || db.kind === 'external') item.kind = db.kind
+      databases.push(item)
+    }
+    if (databases.length) normalized.databases = databases
+  }
   if (node.project === true) normalized.project = true
   if (node.git === true) normalized.git = true
   if (node.guestAccess && typeof node.guestAccess === 'object' && !Array.isArray(node.guestAccess)) {
@@ -89,7 +107,7 @@ export function visibleOpenDirectories(tree: TreeNode[], open: Set<string>, cach
   const result: string[] = []
   const visit = (nodes: TreeNode[]) => {
     for (const node of nodes) {
-      if (node.type !== 'dir' || !open.has(node.path)) continue
+      if (node.type !== 'dir' || isDbGroupPath(node.path) || !open.has(node.path)) continue
       result.push(node.path)
       visit(node.children ?? cache[node.path] ?? [])
     }

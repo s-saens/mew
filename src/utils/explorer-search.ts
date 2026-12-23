@@ -1,5 +1,6 @@
 import type { SearchMatch, TreeNode } from '../api/client'
 import { documentPageTarget, pageRepresentative } from '../../shared/document-pages.ts'
+import { dbGroupPath, resolveOwnerDatabases } from './document-database-tree.ts'
 import type { DirectoryChildren } from './treePersistence'
 
 export interface ExplorerSearch {
@@ -47,8 +48,17 @@ export function explorerSearchTree(tree: TreeNode[], cached: DirectoryChildren, 
     if (node.type !== 'dir') continue
     openDirs.add(node.path)
     if (documentPages) {
-      const representative = pageRepresentative(node.path, known.get(node.path)?.children ?? cached[node.path] ?? [])
+      const sourceChildren = known.get(node.path)?.children ?? cached[node.path] ?? []
+      const representative = pageRepresentative(node.path, sourceChildren)
       if (representative && !nodes.has(representative.path)) node.children!.push(representative)
+      const ownerDbs = resolveOwnerDatabases(representative?.databases, known.get(node.path)?.databases)
+      if (ownerDbs.length) {
+        const ownerIds = new Set(ownerDbs.map(db => db.id))
+        for (const child of node.children!) {
+          const dbId = child.rowPage?.databaseId
+          if (dbId && ownerIds.has(dbId)) openDirs.add(dbGroupPath(node.path, dbId))
+        }
+      }
     }
     node.children!.sort(compare)
   }

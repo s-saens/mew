@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { SelectField, TabScrollArea } from '@mew/ui'
+import { ActionMenu, ActionMenuItem, ActionMenuSeparator, SelectField } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 import { scopedBrowserStorage } from '@mew/ui/browser-storage-scope'
@@ -7,7 +7,9 @@ import { writeBrowserStorage } from '@mew/ui/browser-storage'
 import type { EditorOpenLink, DbColumn, DbRow } from '../types'
 import type { DatabaseController } from './useDatabaseView'
 import { DATABASE_LAYOUTS, DEFAULT_DATABASE_LAYOUT, normalizeDatabaseLayout, searchDatabaseRows, type DatabaseLayout, type DatabaseLayoutMode } from './databaseLayout'
-import { DatabaseTable } from './DatabaseTable'
+import { DatabaseTable, TypeIcon } from './DatabaseTable'
+import { sortDatabaseRows, type DbSort } from './databaseSort'
+import { Check } from '../editor/FrontmatterFieldMenu'
 import { DatabaseRowCard } from './DatabaseRowCard'
 import { DatabaseBoard } from './DatabaseBoard'
 import { DatabaseGantt } from './DatabaseGantt'
@@ -35,8 +37,12 @@ export function DatabaseCollection({ ctrl, initialLayout, onLayoutChange, onOpen
   const [addingStartDate, setAddingStartDate] = useState(false)
   const serialized = initialLayout ? JSON.stringify(initialLayout) : undefined
   useEffect(() => { setLayout(serialized ? normalizeDatabaseLayout(JSON.parse(serialized)) : readLayout(view?.id)) }, [serialized, view?.id])
-  const rows = useMemo(() => searchDatabaseRows(view?.rows ?? [], query, locale), [view?.rows, query, locale])
+  const [sortState, setSort] = useState<DbSort | null>(null), [sortMenu, setSortMenu] = useState<{ x: number; y: number; trigger: HTMLElement } | null>(null)
   const columns = view?.columns ?? EMPTY_COLUMNS, primary = columns[0]?.id
+  const sortColumn = columns.find(column => column.id === sortState?.columnId)
+  const sort = sortColumn ? sortState : null
+  const searched = useMemo(() => searchDatabaseRows(view?.rows ?? [], query, locale), [view?.rows, query, locale])
+  const rows = useMemo(() => sortDatabaseRows(searched, sortColumn, sort, locale), [searched, sortColumn, sort, locale])
   const properties = useMemo(() => columns.filter(column => column.id !== primary), [columns, primary])
   const fields = useMemo(() => layout.visibleFields ? properties.filter(column => layout.visibleFields!.includes(column.id)) : properties.slice(0, 4), [properties, layout.visibleFields])
   const groupColumns = useMemo(() => columns.filter(column => column.type === 'select' || column.type === 'checkbox'), [columns])
@@ -86,20 +92,17 @@ export function DatabaseCollection({ ctrl, initialLayout, onLayoutChange, onOpen
   const configuring = layout.mode === 'board' || dated || layout.mode === 'cards'
   const toolbar = <div className="[contain:inline-size]">
     <div className="flex min-w-0 items-center gap-1 px-1.5">
-      <TabScrollArea role="tablist" aria-label={uiText('데이터베이스 뷰')} className="min-w-0 flex-1" viewportClassName="flex gap-0.5" onKeyDown={event => {
-        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
-        event.preventDefault()
-        const index = DATABASE_LAYOUTS.indexOf(layout.mode)
-        const next = event.key === 'Home' ? 0 : event.key === 'End' ? DATABASE_LAYOUTS.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : DATABASE_LAYOUTS.length - 1)) % DATABASE_LAYOUTS.length
-        updateLayout({ mode: DATABASE_LAYOUTS[next] })
-        event.currentTarget.querySelectorAll<HTMLButtonElement>('button')[next]?.focus({ preventScroll: true })
-      }}>
-        {DATABASE_LAYOUTS.map(mode => <button type="button" role="tab" key={mode} aria-label={layoutLabel(mode)} aria-selected={layout.mode === mode} tabIndex={layout.mode === mode ? 0 : -1} data-tip={layoutLabel(mode)} onClick={() => updateLayout({ mode })}
-          className={`relative flex min-h-7 shrink-0 items-center gap-1.5 px-2 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:min-h-10 ${layout.mode === mode ? 'text-ink after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-accent' : 'text-ink-muted hover:text-ink'}`}>
-          <DatabaseLayoutIcon kind={mode} size={14} /><span className="hidden @min-[480px]/db:inline">{layoutLabel(mode)}</span>
-        </button>)}
-      </TabScrollArea>
+      <SelectField compact label={uiText('데이터베이스 뷰')} value={layout.mode} className="min-w-0" popupWidth={136}
+        options={DATABASE_LAYOUTS.map(mode => ({ value: mode, label: layoutLabel(mode), leading: <DatabaseLayoutIcon kind={mode} size={14} /> }))}
+        onChange={mode => updateLayout({ mode: mode as DatabaseLayoutMode })}
+        triggerContent={<><DatabaseLayoutIcon kind={layout.mode} size={14} /><span className="truncate">{layoutLabel(layout.mode)}</span></>}
+        triggerClassName="flex min-h-7 min-w-0 items-center gap-1.5 rounded px-2 text-xs text-ink hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:min-h-10" />
+      <span className="flex-1" />
       {query && <span role="status" className="text-[10px] tabular-nums text-ink-muted">{rows.length}/{view?.rows.length ?? 0}</span>}
+      <button type="button" aria-label={uiText('정렬')} aria-haspopup="menu" aria-expanded={!!sortMenu} data-tip={uiText('정렬')} disabled={!columns.length} onClick={event => {
+        const rect = event.currentTarget.getBoundingClientRect()
+        setSortMenu({ x: rect.left, y: rect.bottom + 4, trigger: event.currentTarget })
+      }} className={`flex h-7 w-7 shrink-0 items-center justify-center rounded hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50 pointer-coarse:h-8 pointer-coarse:w-8 ${sort ? 'text-accent' : 'text-ink-muted'}`}><DatabaseLayoutIcon kind="sort" size={14} /></button>
       <button type="button" aria-label={uiText('검색')} aria-expanded={searchOpen} data-tip={uiText('검색')} onClick={() => { setSearchOpen(!searchOpen); if (searchOpen) setQuery('') }} className={`flex h-7 w-7 shrink-0 items-center justify-center rounded hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:h-8 pointer-coarse:w-8 ${searchOpen ? 'text-accent' : 'text-ink-muted'}`}><DatabaseLayoutIcon kind="search" size={14} /></button>
     </div>
     {(searchOpen || configuring) && <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1">
@@ -128,7 +131,18 @@ export function DatabaseCollection({ ctrl, initialLayout, onLayoutChange, onOpen
   if (view && layout.mode === 'gantt') content = dateColumn ? <DatabaseGantt view={view} rows={rows} column={dateColumn} startColumn={startDateColumn} editable={editable} onOpen={openRow} onMove={move} /> : empty(uiText('날짜 열을 추가하면 항목을 간트에 표시할 수 있습니다.'), editable ? () => ctrl.addColumn('date') : undefined, uiText('날짜 열 추가'))
   const selected = selectedRow ? view?.rows.find(row => row.id === selectedRow) : undefined
   return <>
-    <DatabaseTable ctrl={ctrl} onOpenPage={openPage} toolbar={toolbar} content={content} wide={layout.mode !== 'table'} visibleRows={rows} onAddRow={layout.mode === 'table' ? undefined : handleCreate} onConvertToTable={onConvertToTable} />
+    {sortMenu && <ActionMenu {...sortMenu} label={uiText('정렬')} onClose={() => setSortMenu(null)}>
+      {columns.map(column => <ActionMenuItem key={column.id} closeOnSelect={false} checked={sort?.columnId === column.id} icon={<TypeIcon type={column.type} />} hint={<Check checked={sort?.columnId === column.id} />}
+        onClick={() => setSort({ columnId: column.id, direction: sort?.direction ?? 'ascending' })}>{column.name}</ActionMenuItem>)}
+      {sort && <>
+        <ActionMenuSeparator />
+        {(['ascending', 'descending'] as const).map(direction => <ActionMenuItem key={direction} closeOnSelect={false} checked={sort.direction === direction} hint={<Check checked={sort.direction === direction} />}
+          onClick={() => setSort({ ...sort, direction })}>{direction === 'ascending' ? uiText('오름차순') : uiText('내림차순')}</ActionMenuItem>)}
+        <ActionMenuSeparator />
+        <ActionMenuItem onClick={() => setSort(null)}>{uiText('정렬 해제')}</ActionMenuItem>
+      </>}
+    </ActionMenu>}
+    <DatabaseTable ctrl={ctrl} onOpenPage={openPage} toolbar={toolbar} content={content} wide={layout.mode !== 'table'} visibleRows={rows} sort={sort} hideHeader={!!layout.hideHeader} onToggleHeader={ctrl.editable ? () => updateLayout({ hideHeader: !latestLayout.current.hideHeader || undefined }) : undefined} onAddRow={layout.mode === 'table' ? undefined : handleCreate} onConvertToTable={onConvertToTable} />
     {selected && <DatabaseRowDialog key={selected.id} ctrl={ctrl} row={selected} onClose={() => setSelectedRow(null)} onOpenPage={openPage} dateColumns={dated && dateColumn ? { start: startDateColumn, end: dateColumn } : undefined} />}
   </>
 }

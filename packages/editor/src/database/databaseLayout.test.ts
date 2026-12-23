@@ -19,6 +19,8 @@ test('database layout metadata round-trips safely without changing legacy Markdo
   assert.equal(databaseMarkdown('11111111-1111-4111-8111-111111111111', false, { mode: 'table' }), '<div data-mew-db="11111111-1111-4111-8111-111111111111"></div>')
   assert.deepEqual(parseDatabaseLayout('%bad'), { mode: 'table' })
   assert.deepEqual(normalizeDatabaseLayout({ mode: 'unknown', groupColumn: 12, visibleFields: ['a', 'a', null] }), { mode: 'table', visibleFields: ['a'] })
+  assert.deepEqual(normalizeDatabaseLayout({ hideHeader: true }), { mode: 'table', hideHeader: true })
+  assert.deepEqual(normalizeDatabaseLayout({ hideHeader: 'yes' }), { mode: 'table' })
   assert.deepEqual(normalizeDatabaseLayout({ mode: 'calendar', startDateColumn: 12 }), { mode: 'calendar' })
   const tableWithDates = { mode: 'table' as const, startDateColumn: 'start' }
   assert.match(databaseMarkdown('11111111-1111-4111-8111-111111111111', false, tableWithDates), /data-mew-db-layout=/)

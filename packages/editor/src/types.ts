@@ -12,10 +12,18 @@ export interface EditorDrawingOptions {
   onSave: (file: File, overwrite?: () => Promise<void>) => Promise<void>
 }
 
+export interface TreeDatabase {
+  id: string
+  title: string
+  kind?: 'managed' | 'external'
+}
+
 /** 문서 트리 노드 — 호스트 앱이 서버에서 받아 Editor·FileTree 등에 넘긴다 */
 export interface TreeNode {
   editable?: boolean
-  rowPage?: { path: string; title: string }
+  rowPage?: { path: string; title: string; databaseId?: string; rowId?: string }
+  /** Databases owned by this document (Documents tree only). */
+  databases?: TreeDatabase[]
   name: string
   path: string
   type: 'file' | 'dir'

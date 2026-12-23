@@ -1,15 +1,15 @@
 import { ActionMenu, ActionMenuItem, ActionMenuSeparator, canAutoFocusInput, MenuReorderHandle, useDragReorder, type DragItemProps } from '@mew/ui'
-import { Table2Columns, TableRows } from 'iconoir-react'
+import { Eye, EyeClosed, Table2Columns, TableRows } from 'iconoir-react'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 // /db 표의 프레젠테이션 — 서버 연동은 useDatabaseView(controller)가 넘겨주고, 여기선 렌더만 한다.
 // TipTap을 모르므로 노드뷰(DatabaseView)와 독립 팝업(DatabasePanel)이 그대로 재사용한다.
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { memo, useCallback, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import type { EditorOpenLink, DbColumn, DbColumnType, DbRow } from '../types'
 import { FrontmatterSelect } from '../editor/FrontmatterSelect'
 import { Check } from '../editor/FrontmatterFieldMenu'
 import { ADD_TYPES, TYPE_LABELS, type DatabaseController } from './useDatabaseView'
-import { sortDatabaseRows, type DbSort } from './databaseSort'
+import type { DbSort } from './databaseSort'
 import { DatabaseLayoutIcon } from './DatabaseLayoutIcon'
 import { navigateDatabaseTable } from './databaseNavigation'
 import { useDatabaseRowDelete } from './useDatabaseRowDelete'
@@ -101,7 +101,7 @@ const DatabaseTableRow = memo(function DatabaseTableRow({
   )
 })
 
-export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false, visibleRows, onAddRow, onConvertToTable }: { ctrl: DatabaseController; onOpenPage?: EditorOpenLink; toolbar?: ReactNode; content?: ReactNode; wide?: boolean; visibleRows?: DbRow[]; onAddRow?: () => void; onConvertToTable?: () => void }) {
+export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false, visibleRows, sort, hideHeader = false, onToggleHeader, onAddRow, onConvertToTable }: { ctrl: DatabaseController; onOpenPage?: EditorOpenLink; toolbar?: ReactNode; content?: ReactNode; wide?: boolean; visibleRows?: DbRow[]; /** visibleRows에 이미 적용된 정렬 — aria-sort 표시와 행 순서 핸들 숨김에만 쓴다 */ sort?: DbSort | null; hideHeader?: boolean; onToggleHeader?: () => void; onAddRow?: () => void; onConvertToTable?: () => void }) {
   const locale = useUiLocale()
   const { view, loading, error, editable } = ctrl
   const [addMenu, setAddMenu] = useState<MenuAnchor | null>(null)
@@ -109,27 +109,16 @@ export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false
   const [surfaceMenu, setSurfaceMenu] = useState<SurfaceMenu | null>(null)
   const rowDelete = useDatabaseRowDelete(ctrl)
   const { ref: undoSurface, activate: activateUndo } = useUndoTarget(ctrl)
-  const [sort, setSort] = useState<(DbSort & { databaseId: string }) | null>(null)
   const navigationColumn = useRef(0)
-  const viewId = view?.id ?? ''
-  const activeSort = sort?.databaseId === viewId ? sort : null
-  const sortColumn = view?.columns.find(column => column.id === activeSort?.columnId)
-  const rows = useMemo(() => sortDatabaseRows(visibleRows ?? view?.rows ?? [], sortColumn, activeSort, locale), [visibleRows, view?.rows, sortColumn, activeSort, locale])
+  const rows = visibleRows ?? view?.rows ?? []
   const menuColumn = view?.columns.find(col => col.id === columnMenu?.columnId)
   const columnDrag = useColumnReorder(view?.columns ?? [], editable && !ctrl.changingColumn && view?.kind === 'managed' ? ctrl.moveColumn : undefined)
   const primaryColumn = view?.kind === 'managed' ? view.columns[0]?.id : undefined
   const menuCell = surfaceMenu?.cell
   const cellEditable = editable && !ctrl.changingColumn
-  const { surface: reorderSurface, rows: tableRows, rowRef: reorderRowRef, track: trackReorder, leave: leaveReorder, handle: reorderHandle } = useRowReorder(rows, primaryColumn, cellEditable && !activeSort && !content ? ctrl.moveRow : undefined)
+  const { surface: reorderSurface, rows: tableRows, rowRef: reorderRowRef, track: trackReorder, leave: leaveReorder, handle: reorderHandle } = useRowReorder(rows, primaryColumn, cellEditable && !sort && !content ? ctrl.moveRow : undefined)
   const showCellActions = cellEditable && menuCell && rows.some(row => row.id === menuCell.rowId)
     && view?.columns.some(column => column.id === menuCell.columnId)
-  const handleSortColumn = useCallback((columnId: string) => {
-    setSort(prev => {
-      const current = prev?.databaseId === viewId ? prev : null
-      if (current?.columnId !== columnId) return { databaseId: viewId, columnId, direction: 'ascending' }
-      return current.direction === 'ascending' ? { ...current, direction: 'descending' } : null
-    })
-  }, [viewId])
   const handleColumnMenu = useCallback((columnId: string, trigger: HTMLElement, source: ColumnMenuSource, position?: { x: number; y: number }) => {
     const rect = trigger.getBoundingClientRect()
     setSurfaceMenu(null); setAddMenu(null)
@@ -142,7 +131,7 @@ export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false
     const rowId = td?.closest('tr')?.dataset.dbRowId
     const columnId = td?.dataset.dbColumnId
     const cell = cellEditable && rowId && columnId ? { rowId, columnId } : undefined
-    if (!cell && !onConvertToTable) return
+    if (!cell && !onConvertToTable && !(hideHeader && onToggleHeader)) return
     event.preventDefault()
     event.stopPropagation()
     const trigger = target.closest<HTMLElement>('input, button, [tabindex]') ?? event.currentTarget
@@ -206,7 +195,7 @@ export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false
         {reorderHandle}
         <div ref={trackScrollEdges} data-db-grid className="col-start-1 row-start-1 min-w-0 overflow-x-auto rounded-md border border-edge-strong bg-surface-deep data-[scroll-before]:rounded-l-none data-[scroll-after]:rounded-r-none">
           <table className="mew-database-table w-max max-w-none border-collapse whitespace-nowrap text-[13px] leading-[18px]">
-            <thead className="bg-surface-raised/20">
+            {!hideHeader && <thead className="bg-surface-raised/20">
               <tr className="border-b border-edge-strong">
                 {columnDrag.columns.map((col, index) => (
                   <ColumnHeader
@@ -216,14 +205,13 @@ export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false
                     consumeDragClick={columnDrag.consumeClick}
                     editable={cellEditable}
                     locale={locale}
-                    sortDirection={activeSort?.columnId === col.id ? activeSort.direction : undefined}
-                    onSort={handleSortColumn}
+                    sortDirection={sort?.columnId === col.id ? sort.direction : undefined}
                     onColumnMenu={handleColumnMenu}
                     onRename={ctrl.renameColumn}
                   />
                 ))}
               </tr>
-            </thead>
+            </thead>}
             <tbody onPointerOver={trackReorder} onFocus={trackReorder}>
               {tableRows.map((row, index) => (
                 <DatabaseTableRow
@@ -276,17 +264,19 @@ export function DatabaseTable({ ctrl, onOpenPage, toolbar, content, wide = false
           icon={<TypeIcon type={type} />} hint={<Check checked={menuColumn.type === type} />}
           onClick={() => { if (type !== menuColumn.type) ctrl.changeColumnType(menuColumn.id, type) }}>{TYPE_LABELS[type]}</ActionMenuItem>)}
         {onConvertToTable && <><ActionMenuSeparator /><ActionMenuItem icon={<DatabaseLayoutIcon kind="table" />} disabled={!!ctrl.changingColumn} onClick={onConvertToTable}>{uiText('표로 전환')}</ActionMenuItem></>}
+        {columnMenu.source === 'context' && onToggleHeader && <><ActionMenuSeparator /><ActionMenuItem icon={<EyeClosed />} onClick={onToggleHeader}>{uiText('열 제목 숨기기')}</ActionMenuItem></>}
         {columnMenu.source === 'context' && menuColumn.id !== primaryColumn && <>
           <ActionMenuSeparator />
           <ActionMenuItem icon={<Table2Columns />} danger disabled={!!ctrl.changingColumn}
             onClick={() => ctrl.deleteColumn(menuColumn.id)}>{uiText('열 삭제')}</ActionMenuItem>
         </>}
       </ActionMenu>}
-      {surfaceMenu && (showCellActions || onConvertToTable) && <ActionMenu {...surfaceMenu}
+      {surfaceMenu && (showCellActions || onConvertToTable || hideHeader && onToggleHeader) && <ActionMenu {...surfaceMenu}
         label={menuCell ? uiText('셀 메뉴') : undefined} onClose={() => setSurfaceMenu(null)}>
         {onConvertToTable && <ActionMenuItem icon={<DatabaseLayoutIcon kind="table" />} disabled={!!ctrl.changingColumn} onClick={onConvertToTable}>{uiText('표로 전환')}</ActionMenuItem>}
+        {hideHeader && onToggleHeader && <ActionMenuItem icon={<Eye />} onClick={onToggleHeader}>{uiText('열 제목 표시')}</ActionMenuItem>}
         {showCellActions && <>
-          {onConvertToTable && <ActionMenuSeparator />}
+          {(onConvertToTable || hideHeader && onToggleHeader) && <ActionMenuSeparator />}
           <ActionMenuItem icon={<TableRows />} danger onClick={() => rowDelete.request(menuCell.rowId)}>{uiText('행 삭제')}</ActionMenuItem>
           {menuCell.columnId !== primaryColumn && <ActionMenuItem icon={<Table2Columns />} danger onClick={() => ctrl.deleteColumn(menuCell.columnId)}>{uiText('열 삭제')}</ActionMenuItem>}
         </>}
@@ -303,7 +293,6 @@ const ColumnHeader = memo(function ColumnHeader({
   onRename,
   onColumnMenu,
   sortDirection,
-  onSort,
   drag,
   consumeDragClick,
 }: {
@@ -313,15 +302,12 @@ const ColumnHeader = memo(function ColumnHeader({
   onRename: (columnId: string, name: string) => void
   onColumnMenu: (columnId: string, trigger: HTMLElement, source: ColumnMenuSource, position?: { x: number; y: number }) => void
   sortDirection?: DbSort['direction']
-  onSort: (columnId: string) => void
   drag?: DragItemProps
   consumeDragClick?: () => boolean
 }) {
   const [renaming, setRenaming] = useState<'pointer' | 'keyboard' | null>(null)
   const [draft, setDraft] = useState(col.name)
 
-  const sortLabel = sortDirection === 'ascending' ? uiText('{p0} 내림차순 정렬', { p0: col.name })
-    : sortDirection === 'descending' ? uiText('{p0} 정렬 해제', { p0: col.name }) : uiText('{p0} 오름차순 정렬', { p0: col.name })
   const columnMenuHandlers = {
     onContextMenu: (event: MouseEvent<HTMLTableCellElement>) => {
       if (!editable) return
@@ -380,12 +366,6 @@ const ColumnHeader = memo(function ColumnHeader({
             className="absolute inset-0 h-full w-full min-w-0 rounded bg-surface-hover text-xs font-medium text-ink outline-none"
           />}
         </div>
-        <button type="button" aria-label={sortLabel} data-tip={sortLabel} onClick={() => onSort(col.id)}
-          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:h-8 pointer-coarse:w-8 ${sortDirection ? 'text-accent' : 'text-ink-muted'}`}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d={sortDirection === 'ascending' ? 'M12 20V4m-5 5 5-5 5 5' : sortDirection === 'descending' ? 'M12 4v16m-5-5 5 5 5-5' : 'M8 20V4m-4 4 4-4 4 4M16 4v16m-4-4 4 4 4-4'} />
-          </svg>
-        </button>
       </div>
     </th>
   )
@@ -496,10 +476,10 @@ export const DatabaseCell = memo(function DatabaseCell({
     )
   }
 
-  const inputType = col.type === 'number' ? 'number' : 'text'
   return (
     <ContentSizedInput
-      type={inputType}
+      // 숫자도 text 입력: type=number는 selectionStart가 없어 캐럿 끝에서 옆 셀로 이동할 수 없다
+      inputMode={col.type === 'number' ? 'decimal' : undefined}
       aria-label={col.name}
       required={primary}
       value={text}
@@ -513,12 +493,12 @@ export const DatabaseCell = memo(function DatabaseCell({
   )
 })
 
-function ContentSizedInput({ value, type = 'text', className, fill = true, ...props }: InputHTMLAttributes<HTMLInputElement> & { fill?: boolean }) {
+function ContentSizedInput({ value, className, fill = true, ...props }: InputHTMLAttributes<HTMLInputElement> & { fill?: boolean }) {
   return <span className={`relative block w-max ${fill ? 'min-w-full' : 'shrink-0'}`}>
     <span aria-hidden="true" className={`invisible block whitespace-pre ${className ?? ''}`}>
-      <span className={type === 'number' ? 'pr-5' : undefined}>{String(value ?? '') || '\u00a0'}</span>
+      <span>{String(value ?? '') || '\u00a0'}</span>
     </span>
-    <input {...props} type={type} value={value} className={`absolute inset-0 h-full w-full min-w-0 ${className ?? ''}`} />
+    <input {...props} value={value} className={`absolute inset-0 h-full w-full min-w-0 ${className ?? ''}`} />
   </span>
 }
 

@@ -175,28 +175,6 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
         else { await addRow.focus(); await addRow.press('Enter') }
       }
       assert.equal(await page.evaluate('window.addedRows'), 2, 'both icon-only row controls retain their action')
-      const sortedTable = page.locator('.tiptap .mew-database-table')
-      const names = async () => Promise.all((await sortedTable.locator('tbody tr td:first-child input').all()).map(input => input.inputValue()))
-      const sortClick = async (label: string) => {
-        const button = sortedTable.getByRole('button', { name: label, exact: true })
-        if (width < 500) await button.tap()
-        else await button.click()
-      }
-      await sortClick('Name 오름차순 정렬')
-      assert.deepEqual(await names(), ['Hi', 'Review'])
-      assert.equal(await sortedTable.locator('th').first().getAttribute('aria-sort'), 'ascending')
-      assert.equal(await page.locator('#panel .mew-database-table th').first().getAttribute('aria-sort'), 'none', 'each displayed table owns its sorting')
-      await sortClick('Name 내림차순 정렬')
-      assert.deepEqual(await names(), ['Review', 'Hi'])
-      await sortClick('Name 정렬 해제')
-      assert.equal(await sortedTable.locator('th').first().getAttribute('aria-sort'), 'none')
-      await sortClick('Age 오름차순 정렬')
-      await sortedTable.getByRole('button', { name: 'Age 내림차순 정렬', exact: true }).focus()
-      await page.keyboard.press('Enter')
-      assert.deepEqual(await names(), ['Hi', 'Review'])
-      await sortClick('Age 정렬 해제')
-      assert.deepEqual(await names(), ['Review', 'Hi'])
-      await page.screenshot({ path: `/tmp/mew-db-sort-${width}-${theme}.png` })
       await page.locator('.tiptap').getByRole('textbox').first().fill('A database title much longer than its table '.repeat(8))
       const longTitle = await measure('.tiptap .mew-database-table')
       assert.equal(longTitle.fillsContainer, true, 'a long title does not stretch the database beyond the table')
@@ -228,8 +206,74 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       assert.equal(await page.getByRole('button', { name: '행 추가', exact: true }).count(), 0)
       assert.equal(await page.getByRole('button', { name: '열 추가', exact: true }).count(), 0)
       await assertScroll()
-      await sortClick('Name 오름차순 정렬')
-      assert.equal(await sortedTable.locator('th').first().getAttribute('aria-sort'), 'ascending', 'read-only tables also allow local sorting')
+      await page.close()
+    }
+  } finally { await browser.close() }
+})
+
+test('database sort menu left of search sorts rows in every view and keeps headers free of sort buttons', { timeout: 30_000 }, async () => {
+  const source = `import React from ${JSON.stringify(import.meta.resolve('react'))};
+import {createRoot} from ${JSON.stringify(import.meta.resolve('react-dom/client'))};
+import {DatabaseCollection} from ${JSON.stringify(path.join(root, 'packages/editor/src/database/DatabaseCollection.tsx'))};
+function Fixture(){const [editable,setEditable]=React.useState(true);
+const ctrl={view:{id:'sort',title:'Tasks',kind:'managed',columns:[{id:'name',name:'Name',type:'text'},{id:'age',name:'Age',type:'number'}],rows:[{id:'a',cells:{name:'Review',age:7}},{id:'b',cells:{name:'Hi',age:8}}]},editable,loading:false,error:null,addRow(){},setTitleDraft(){},renameTitle(){},localCell(){},commitCell(){}};
+return <><button onClick={()=>setEditable(false)}>Read only</button><div id="one"><DatabaseCollection ctrl={ctrl}/></div><div id="two"><DatabaseCollection ctrl={ctrl}/></div></>}
+createRoot(document.getElementById('root')).render(<Fixture/>);`
+  const { code, css } = await databaseFixture(source)
+  const browser = await connectTestBrowser()
+  try {
+    for (const width of [390, 1100]) {
+      const touch = width < 500
+      const page = await browser.newPage({ viewport: { width, height: 800 }, isMobile: touch, hasTouch: touch })
+      page.setDefaultTimeout(4000)
+      await page.route('http://mew-db.test/**', route => route.fulfill(route.request().url().endsWith('/app.js')
+        ? { contentType: 'text/javascript', body: code }
+        : { contentType: 'text/html', body: `<!doctype html><html class="dark" lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><div id="root"></div><script type="module" src="/app.js"></script></html>` }))
+      await page.goto('http://mew-db.test/')
+      const one = page.locator('#one'), menu = page.getByRole('menu', { name: '정렬', exact: true })
+      const press = async (locator: ReturnType<typeof page.locator>) => { if (touch) await locator.tap(); else await locator.click() }
+      const names = () => one.locator('tbody tr td:first-child input').evaluateAll(inputs => inputs.map(input => (input as unknown as { value: string }).value))
+      const sortButton = one.getByRole('button', { name: '정렬', exact: true })
+      assert.equal(await one.locator('thead th button[aria-label*="정렬"]').count(), 0, 'column headers no longer carry sort buttons')
+      const [sortBox, searchBox] = [await sortButton.boundingBox(), await one.getByRole('button', { name: '검색', exact: true }).boundingBox()]
+      assert.ok(sortBox!.x + sortBox!.width <= searchBox!.x + 1 && Math.abs(sortBox!.y - searchBox!.y) < 1, 'the sort button sits directly left of search')
+      await press(sortButton)
+      assert.deepEqual(await menu.getByRole('menuitemcheckbox').allTextContents(), ['Name', 'Age'], 'only columns are offered until a sort is chosen')
+      await press(menu.getByRole('menuitemcheckbox', { name: 'Name', exact: true }))
+      assert.deepEqual(await names(), ['Hi', 'Review'])
+      assert.equal(await one.locator('th').first().getAttribute('aria-sort'), 'ascending')
+      assert.equal(await page.locator('#two th').first().getAttribute('aria-sort'), 'none', 'each displayed database owns its sorting')
+      await press(menu.getByRole('menuitemcheckbox', { name: '내림차순', exact: true }))
+      assert.deepEqual(await names(), ['Review', 'Hi'])
+      assert.equal(await one.locator('th').first().getAttribute('aria-sort'), 'descending')
+      await press(menu.getByRole('menuitemcheckbox', { name: 'Age', exact: true }))
+      assert.deepEqual(await names(), ['Hi', 'Review'], 'switching columns keeps the chosen direction')
+      assert.equal(await one.locator('th').nth(1).getAttribute('aria-sort'), 'descending')
+      await page.screenshot({ path: path.join(os.tmpdir(), `mew-db-sort-menu-${width}.png`) })
+      await press(menu.getByRole('menuitem', { name: '정렬 해제', exact: true }))
+      assert.equal(await menu.count(), 0, 'clearing closes the menu')
+      assert.deepEqual(await names(), ['Review', 'Hi'], 'clearing restores server order')
+      await sortButton.focus()
+      await page.keyboard.press('Enter')
+      await menu.getByRole('menuitemcheckbox', { name: 'Name', exact: true }).focus()
+      await page.keyboard.press('Enter')
+      await page.keyboard.press('Escape')
+      assert.deepEqual(await names(), ['Hi', 'Review'], 'keyboard selection sorts too')
+      await press(one.getByRole('combobox', { name: '데이터베이스 뷰', exact: true })); await press(page.getByRole('option', { name: '카드', exact: true }))
+      assert.deepEqual(await one.locator('[data-db-card]').evaluateAll(cards => cards.map(card => card.getAttribute('data-db-card'))), ['b', 'a'], 'cards follow the same sort')
+      await press(one.getByRole('combobox', { name: '데이터베이스 뷰', exact: true })); await press(page.getByRole('option', { name: '표', exact: true }))
+      await one.locator('thead th').first().click({ button: 'right' })
+      await page.getByRole('menuitem', { name: '열 제목 숨기기', exact: true }).click()
+      assert.equal(await one.locator('thead').count(), 0, 'the header row can be hidden from the column menu')
+      assert.equal(await page.locator('#two thead').count(), 1)
+      await one.locator('tbody td').first().click({ button: 'right' })
+      await page.getByRole('menuitem', { name: '열 제목 표시', exact: true }).click()
+      assert.equal(await one.locator('thead').count(), 1, 'the cell menu restores hidden titles')
+      await page.getByRole('button', { name: 'Read only', exact: true }).click()
+      await press(sortButton)
+      await press(menu.getByRole('menuitemcheckbox', { name: '내림차순', exact: true }))
+      assert.equal(await one.locator('th').first().getAttribute('aria-sort'), 'descending', 'read-only databases also allow local sorting')
+      assert.deepEqual(await one.locator('tbody tr').evaluateAll(rows => rows.map(row => row.getAttribute('data-db-row-id'))), ['a', 'b'])
       await page.close()
     }
   } finally { await browser.close() }
@@ -241,10 +285,10 @@ import {createRoot} from ${JSON.stringify(import.meta.resolve('react-dom/client'
 import {DatabaseTable} from ${JSON.stringify(path.join(root, 'packages/editor/src/database/DatabaseTable.tsx'))};
 import {moveId, orderRows} from ${JSON.stringify(path.join(root, 'shared/database-row-order.ts'))};
 window.moves=[];
-function Fixture(){const [rows,setRows]=React.useState(['Alpha','Beta','Gamma'].map((name,pos)=>({id:name.toLowerCase(),pos,cells:{name}})));
+function Fixture(){const [rows,setRows]=React.useState(['Alpha','Beta','Gamma'].map((name,pos)=>({id:name.toLowerCase(),pos,cells:{name}})));const [sort,setSort]=React.useState(null);
 const ctrl={view:{id:'db',title:'Tasks',kind:'managed',columns:[{id:'name',name:'Name',type:'text'}],rows},editable:true,loading:false,error:null,addRow(){},setTitleDraft(){},renameTitle(){},localCell(){},commitCell(){},
 moveRow(rowId,before){window.moves.push([rowId,before]);setRows(prev=>orderRows(prev,moveId(prev.map(row=>row.id),rowId,before)))}};
-return <div style={{padding:'24px 48px'}}><DatabaseTable ctrl={ctrl}/></div>}
+return <div style={{padding:'24px 48px'}}><button onClick={()=>setSort({columnId:'name',direction:'ascending'})}>sort</button><DatabaseTable ctrl={ctrl} sort={sort}/></div>}
 createRoot(document.getElementById('root')).render(<Fixture/>);`
   const { code, css } = await databaseFixture(source)
   const browser = await connectTestBrowser()
@@ -293,7 +337,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       await handle.focus()
       await page.keyboard.press('ArrowUp')
       assert.deepEqual(await names(), ['Gamma', 'Beta', 'Alpha'], 'the handle moves its row with arrow keys')
-      const sort = page.getByRole('button', { name: 'Name 오름차순 정렬', exact: true })
+      const sort = page.getByRole('button', { name: 'sort', exact: true })
       if (touch) await sort.tap(); else await sort.click()
       if (touch) await row('Beta').locator('td').tap(); else await row('Beta').hover()
       assert.equal(await handle.count(), 0, 'sorted tables hide the handle because stored order is not shown')
@@ -694,9 +738,8 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
         }
         await header.click({ button: 'right' })
         assert.equal(await menu.count(), 0, `${mode}: no type menu on right-click`)
-        const sortButton = header.getByRole('button', { name: 'Title 오름차순 정렬', exact: true })
-        await sortButton.focus()
-        await sortButton.press('Shift+F10')
+        await header.focus()
+        await header.press('Shift+F10')
         assert.equal(await menu.count(), 0, `${mode}: no keyboard type menu`)
       }
       await page.getByRole('button', { name: 'editable', exact: true }).click()
@@ -773,12 +816,11 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       const headerInput = noteHeader.getByRole('textbox')
       const headerControls = [
         noteHeader.getByRole('button', { name: 'Note 열 타입 변경', exact: true }),
-        noteHeader.getByRole('button', { name: 'Note 오름차순 정렬', exact: true }),
       ]
       const headerLayout = async (nameSlot: typeof nameButton) => {
         const header = (await noteHeader.boundingBox())!
         const slots = await Promise.all([nameSlot, ...headerControls].map(async control => {
-          assert.ok(await control.isVisible(), 'the name, type and sort controls stay in the header')
+          assert.ok(await control.isVisible(), 'the name and type controls stay in the header')
           const box = (await control.boundingBox())!
           return { left: box.x - header.x, width: box.width }
         }))
@@ -834,8 +876,17 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       await note.evaluate(el => el.setSelectionRange(el.value.length, el.value.length))
       await arrow('ArrowRight', cell(0, 2))
       assert.ok((await page.evaluate('window.commits') as { value?: string }[]).some(commit => commit.value === 'Edited note'), 'navigation blurs and saves the edited cell')
-      const number = cell(0, 2).getByRole('spinbutton')
+      const number = cell(0, 2).getByRole('textbox')
       await focused(number)
+      assert.equal(await number.getAttribute('inputmode'), 'decimal')
+      await number.evaluate(el => el.setSelectionRange(0, 0))
+      await arrow('ArrowLeft', cell(0, 1))
+      await page.keyboard.press('End')
+      await arrow('ArrowRight', cell(0, 2))
+      await number.evaluate(el => el.setSelectionRange(el.value.length, el.value.length))
+      await arrow('ArrowRight', cell(0, 3))
+      await arrow('ArrowLeft', cell(0, 2))
+      await number.focus()
       await arrow('ArrowDown', cell(1, 2))
       assert.equal(await number.inputValue(), '7', 'up/down navigation does not increment numbers')
       await cell(0, 0).focus()
@@ -889,7 +940,9 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       await page.keyboard.press('Control+ArrowDown')
       await focused(cell(0, 1))
 
-      await first.getByRole('button', { name: 'Name 오름차순 정렬', exact: true }).click()
+      await first.getByRole('button', { name: '정렬', exact: true }).click()
+      await page.getByRole('menu', { name: '정렬', exact: true }).getByRole('menuitemcheckbox', { name: 'Name', exact: true }).click()
+      await page.keyboard.press('Escape')
       assert.equal(await cell(0, 0).getByRole('textbox').inputValue(), 'Alpha')
       await headers.nth(0).focus()
       await arrow('ArrowDown', cell(0, 0))

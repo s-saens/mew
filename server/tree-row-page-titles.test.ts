@@ -59,7 +59,7 @@ test('Documents lists saved DB titles at their existing paths and respects repre
   assert.ok(address && typeof address !== 'string')
   const list = async (owner = true, project = 'docs', dir = 'Diary') => {
     const response = await fetch(`http://127.0.0.1:${address.port}/api/tree?project=${project}&path=${dir}&v=1`, { headers: { 'x-test-owner': owner ? 'yes' : 'no' } })
-    assert.equal(response.status, 200)
+    assert.equal(response.status, 200, await response.clone().text())
     const result = await response.json() as { entries: TreeNode[] }
     return new Map(result.entries.map(node => [node.name, node]))
   }
@@ -67,7 +67,7 @@ test('Documents lists saved DB titles at their existing paths and respects repre
   assert.equal(nodes.get('2026-11-24.md')?.rowPage?.title, title)
   assert.equal(nodes.get('Older')?.rowPage?.title, 'Promoted row')
   assert.equal(nodes.get('Older')?.children, undefined)
-  assert.deepEqual(nodes.get('Legacy')?.rowPage, { path: 'Diary/Legacy/_MOC.md', title: 'Legacy representative' })
+  assert.deepEqual(nodes.get('Legacy')?.rowPage, { path: 'Diary/Legacy/_MOC.md', title: 'Legacy representative', databaseId: 'database', rowId: 'row' })
   assert.equal(nodes.get('Private')?.rowPage?.title, 'Restricted title')
   for (const name of ['Preferred', 'Linked', 'ordinary.md', 'broken.md', 'detached.md']) {
     assert.ok(nodes.has(name))
@@ -92,4 +92,65 @@ test('Documents lists saved DB titles at their existing paths and respects repre
     assert.equal((await list()).get('2026-11-24.md')?.rowPage?.title, 'Edited in place')
   } finally { socket.terminate() }
   assert.equal((await list(true, '.workspace', 'docs/Diary')).get('2026-11-24.md')?.rowPage?.title, undefined)
+})
+
+test('Documents directory listings attach owned databases to folder, single-file, and representative nodes', async t => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-tree-owner-dbs-'))
+  t.after(() => fs.rm(temp, { recursive: true, force: true }))
+  process.env.MEW_DATA_DIR = path.join(temp, 'data')
+  process.env.MEW_WORKSPACE = path.join(temp, 'workspace')
+  process.env.DATABASE_URL = ''
+  const root = path.join(process.env.MEW_WORKSPACE, 'docs')
+  await fs.mkdir(path.join(root, 'Diary'), { recursive: true })
+  await fs.mkdir(path.join(root, 'Private'), { recursive: true })
+  await fs.mkdir(process.env.MEW_DATA_DIR, { recursive: true })
+  await fs.writeFile(path.join(root, 'Diary/_Diary.md'), '# Diary\n')
+  await fs.writeFile(path.join(root, 'Notes.md'), '# Notes\n')
+  await fs.writeFile(path.join(root, 'Orphan.md'), '# Orphan\n')
+  await fs.writeFile(path.join(root, 'Private/_Private.md'), '# Private\n')
+
+  const { closePool, exec } = await import('./db/pool.ts')
+  const { ensureCatalog } = await import('./db/schema.ts')
+  const { currentWorkspaceRoot } = await import('./db/catalog.ts')
+  const { listOwnerDatabases, addRowPageTitles } = await import('./tree-row-page-titles.ts')
+  await closePool()
+  await ensureCatalog()
+  t.after(async () => { await closePool() })
+
+  const wsRoot = currentWorkspaceRoot()
+  const insertDb = (id: string, title: string, ownerPath: string | null, trashedAt: string | null = null) =>
+    exec(
+      `INSERT INTO mew_databases (id, project, title, kind, phys_schema, phys_table, owner_path, workspace_root, trashed_at)
+       VALUES (?, 'docs', ?, 'managed', 'mew_docs', ?, ?, ?, ?)`,
+      [id, title, `tbl_${id.replace(/-/g, '')}`, ownerPath, wsRoot, trashedAt],
+    )
+  await insertDb('11111111-1111-4111-8111-111111111111', 'Diary DB', 'Diary/_Diary.md')
+  await insertDb('22222222-2222-4222-8222-222222222222', 'Empty Notes DB', 'Notes.md')
+  await insertDb('33333333-3333-4333-8333-333333333333', 'Trashed DB', 'Diary/_Diary.md', '2026-12-01T00:00:00.000Z')
+  await insertDb('44444444-4444-4444-8444-444444444444', 'Private DB', 'Private/_Private.md')
+  await insertDb('55555555-5555-4555-8555-555555555555', 'Orphan DB', null)
+  await exec(
+    `INSERT INTO mew_database_references (database_id, project, path, line, occurrence, workspace_root)
+     VALUES ('55555555-5555-4555-8555-555555555555', 'docs', 'Orphan.md', 1, 0, ?)`,
+    [wsRoot],
+  )
+
+  const canList = (file: string) => !file.startsWith('Private/')
+  const ownerDbs = await listOwnerDatabases('docs', true, canList)
+  assert.deepEqual(ownerDbs.get('Diary'), [{ id: '11111111-1111-4111-8111-111111111111', title: 'Diary DB', kind: 'managed' }])
+  assert.deepEqual(ownerDbs.get('Notes.md'), [{ id: '22222222-2222-4222-8222-222222222222', title: 'Empty Notes DB', kind: 'managed' }])
+  assert.deepEqual(ownerDbs.get('Orphan.md'), [{ id: '55555555-5555-4555-8555-555555555555', title: 'Orphan DB', kind: 'managed' }])
+  assert.equal(ownerDbs.get('Private'), undefined)
+
+  const rootEntries: TreeNode[] = [
+    { name: 'Diary', path: 'Diary', type: 'dir' },
+    { name: 'Notes.md', path: 'Notes.md', type: 'file' },
+  ]
+  await addRowPageTitles(root, rootEntries, canList, ownerDbs, '')
+  assert.deepEqual(rootEntries[0].databases, [{ id: '11111111-1111-4111-8111-111111111111', title: 'Diary DB', kind: 'managed' }])
+  assert.deepEqual(rootEntries[1].databases, [{ id: '22222222-2222-4222-8222-222222222222', title: 'Empty Notes DB', kind: 'managed' }])
+
+  const diaryEntries: TreeNode[] = [{ name: '_Diary.md', path: 'Diary/_Diary.md', type: 'file' }]
+  await addRowPageTitles(root, diaryEntries, canList, ownerDbs, 'Diary')
+  assert.deepEqual(diaryEntries[0].databases, [{ id: '11111111-1111-4111-8111-111111111111', title: 'Diary DB', kind: 'managed' }])
 })

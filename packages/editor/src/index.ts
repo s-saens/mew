@@ -3,6 +3,7 @@ export type { EditorContextTarget } from './editor/contextTarget'
 export { DatabasePanel } from './database/DatabasePanel'
 export { DbGlyph } from './database/DatabaseTable'
 export type {
+  TreeDatabase,
   TreeNode,
   EditorApi,
   EditorOpenLink,

@@ -107,6 +107,26 @@ test('restored loading includes expanded direct and nested project folders', asy
     plain: [{ name: 'nested', path: 'plain/nested', type: 'dir' as const, project: true }],
     'plain/nested': [{ name: 'src', path: 'plain/nested/src', type: 'dir' as const }],
   }
-  const open = new Set(['direct', 'direct/src', 'plain', 'plain/nested', 'plain/nested/src'])
-  assert.deepEqual(visibleOpenDirectories(tree, open, children), [...open])
+  const open = new Set(['direct', 'direct/src', 'plain', 'plain/nested', 'plain/nested/src', 'mew-db:db-1@direct'])
+  assert.deepEqual(visibleOpenDirectories(tree, open, children), ['direct', 'direct/src', 'plain', 'plain/nested', 'plain/nested/src'])
+})
+
+test('preserves rowPage database IDs and owner databases when persisting tree snapshots', () => {
+  const snapshot = {
+    Diary: [
+      {
+        name: 'MY LIFE.md',
+        path: 'Diary/MY LIFE.md',
+        type: 'file' as const,
+        rowPage: { path: 'Diary/MY LIFE.md', title: 'MY LIFE', databaseId: 'db-diary', rowId: 'row-1' },
+      },
+      {
+        name: '_Diary.md',
+        path: 'Diary/_Diary.md',
+        type: 'file' as const,
+        databases: [{ id: 'db-diary', title: 'Diary', kind: 'managed' as const }],
+      },
+    ],
+  }
+  assert.deepEqual(normalizeDirectoryChildren(snapshot), snapshot)
 })

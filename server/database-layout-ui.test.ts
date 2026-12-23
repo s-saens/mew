@@ -51,7 +51,11 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
     page.on('pageerror', error => errors.push(error.message))
     await page.route('http://mew-layout.test/**', route => route.fulfill(route.request().url().endsWith('/app.js') ? { contentType: 'text/javascript', body: code } : { contentType: 'text/html', body: `<!doctype html><html class="${theme}" lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}body{font-family:system-ui,sans-serif}</style><div id="root"></div><script type="module" src="/app.js"></script></html>` }))
     await page.goto('http://mew-layout.test/')
-    const tab = (name: string) => page.getByRole('tab', { name, exact: true })
+    const currentView = () => page.getByRole('combobox', { name: '데이터베이스 뷰', exact: true }).innerText()
+    const tab = (name: string) => ({ click: async () => {
+      await page.getByRole('combobox', { name: '데이터베이스 뷰', exact: true }).click()
+      await page.getByRole('option', { name, exact: true }).click()
+    } })
     await page.locator('.mew-database-table').waitFor()
     const checkDensity = async (mode: string) => {
       const measurements = []
@@ -70,7 +74,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
           return {
             font: style(surface).fontSize, line: style(surface).lineHeight,
             titleFont: style(surface.querySelector('[data-db-title-cell] input, [data-db-title-cell] > span')!).fontSize,
-            tabHeight: surface.querySelector('[role="tab"]')!.getBoundingClientRect().height,
+            tabHeight: surface.querySelector('[role="combobox"]')!.getBoundingClientRect().height,
             headings: [...surface.querySelectorAll('h3,h4')].map(heading => ({ font: style(heading).fontSize, margin: style(heading).marginTop })),
             inputFonts: [...surface.querySelectorAll('tbody input')].map(input => style(input).fontSize),
             cardPadding: card ? style(card).padding : null, cardGap: card ? style(card).gap : null,
@@ -104,7 +108,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
     await checkDensity('table')
     const borders = await page.locator('[data-db-surface]').evaluate(element => {
       const win = element.ownerDocument.defaultView!
-      return [element, element.firstElementChild!, element.querySelector('[role="tablist"]')!.parentElement!.parentElement!].map(node => win.getComputedStyle(node).borderWidth)
+      return [element, element.firstElementChild!, element.querySelector('[role="combobox"]')!.parentElement!.parentElement!.parentElement!].map(node => win.getComputedStyle(node).borderWidth)
     })
     assert.deepEqual(borders, ['0px', '0px', '0px'], 'the collection, title and view controls have no borders')
     await page.screenshot({ path: `/tmp/mew-db-layout-${width}-${theme}-table.png`, fullPage: true })
@@ -173,7 +177,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       await tab('표').click()
       await page.evaluate('window.finishAdd()')
       await page.waitForFunction("window.calls.some(call=>call.kind==='column'&&call.name==='시작일')")
-      assert.equal(await tab('표').getAttribute('aria-selected'), 'true', 'a delayed column creation preserves newer view choices')
+      assert.equal(await currentView(), '표', 'a delayed column creation preserves newer view choices')
       await tab('캘린더').click()
     }
     await page.waitForFunction("window.calls.some(call=>call.kind==='column'&&call.name==='시작일')")
@@ -243,7 +247,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
     await page.screenshot({ path: `/tmp/mew-db-layout-${width}-${theme}-gantt.png`, fullPage: true })
     await gantt.getByRole('button', { name: '오늘', exact: true }).click()
     await page.reload()
-    await page.getByRole('tab', { name: '간트', exact: true, selected: true }).waitFor()
+    await page.getByRole('combobox', { name: '데이터베이스 뷰', exact: true }).filter({ hasText: '간트' }).waitFor()
     await page.getByRole('button', { name: '읽기 전용 전환', exact: true }).click()
     const ganttCalls = await page.evaluate('window.calls.length')
     await bar.focus()
@@ -282,8 +286,8 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
     await page.getByRole('button', { name: '다음 달', exact: true }).click()
     await page.getByRole('button', { name: '이전 달', exact: true }).click()
     await page.reload()
-    await tab('캘린더').waitFor()
-    assert.equal(await tab('캘린더').getAttribute('aria-selected'), 'true', 'popup layout survives reload')
+    await page.locator('.mew-database-table, [data-db-day]').first().waitFor()
+    assert.equal(await currentView(), '캘린더', 'popup layout survives reload')
     assert.match(await startField.innerText(), /시작일/, 'the selected start-date column survives reload')
     await page.getByRole('button', { name: '읽기 전용 전환', exact: true }).click()
     assert.equal(await page.getByRole('button', { name: '행 추가', exact: true }).count(), 0)
@@ -316,21 +320,26 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
   await narrow.getByRole('button', { name: '읽기 전용 전환', exact: true }).click()
   await narrow.getByRole('button', { name: '검색', exact: true }).click()
   await narrow.getByRole('textbox', { name: '데이터베이스 검색', exact: true }).fill('A')
-  for (const name of ['카드', '표', '보드', '표', '캘린더', '간트', '표']) await narrow.getByRole('tab', { name, exact: true }).tap()
+  const narrowView = narrow.getByRole('combobox', { name: '데이터베이스 뷰', exact: true })
+  const pick = async (name: string) => { await narrowView.tap(); await narrow.getByRole('option', { name, exact: true }).tap() }
+  for (const name of ['카드', '표', '보드', '표', '캘린더', '간트', '표']) await pick(name)
   const bounds = await narrow.locator('[data-db-surface]').evaluate(element => ({ left: element.getBoundingClientRect().left, right: element.getBoundingClientRect().right }))
-  for (const button of await narrow.getByRole('tab').all()) {
+  for (const button of [narrowView, narrow.getByRole('button', { name: '정렬', exact: true }), narrow.getByRole('button', { name: '검색', exact: true })]) {
     const rect = await button.boundingBox()
-    assert.ok(rect && rect.x >= bounds.left && rect.x + rect.width <= bounds.right, 'all view tabs fit a one-column read-only table')
+    assert.ok(rect && rect.x >= bounds.left && rect.x + rect.width <= bounds.right, 'view, sort and search controls fit a one-column read-only table')
   }
   await narrow.screenshot({ path: '/tmp/mew-db-layout-320-narrow.png', fullPage: true })
-  await narrow.getByRole('tab', { name: '표', exact: true }).focus()
-  await narrow.keyboard.press('ArrowRight')
-  assert.equal(await narrow.getByRole('tab', { name: '카드', exact: true }).getAttribute('aria-selected'), 'true')
+  await narrowView.tap()
+  await narrow.screenshot({ path: '/tmp/mew-db-view-menu-320.png' })
+  assert.deepEqual(await narrow.getByRole('option').allTextContents(), ['표', '카드', '보드', '캘린더', '간트'], 'the dropdown lists every view with its name')
+  assert.ok((await narrow.getByRole('option').evaluateAll(options => options.map(option => option.querySelectorAll('svg').length))).every(count => count >= 1), 'each view option shows its icon')
+  await narrow.getByRole('option', { name: '카드', exact: true }).tap()
+  assert.match(await narrowView.textContent() ?? '', /카드/, 'the trigger shows only the selected view')
   await narrow.getByRole('button', { name: '읽기 전용 전환', exact: true }).click()
-  await narrow.getByRole('tab', { name: '보드', exact: true }).click()
+  await pick('보드')
   await narrow.getByRole('button', { name: '선택 열 추가', exact: true }).click()
   await narrow.getByRole('combobox', { name: '그룹 기준', exact: true }).waitFor()
-  await narrow.getByRole('tab', { name: '캘린더', exact: true }).click()
+  await pick('캘린더')
   await narrow.getByRole('button', { name: '날짜 열 추가', exact: true }).click()
   assert.equal(await narrow.locator('[data-db-day]').count(), 42)
   await narrow.close()

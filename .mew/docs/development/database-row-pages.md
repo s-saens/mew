@@ -1,8 +1,8 @@
 ---
 title: "Database row pages and field synchronization"
-description: "Defines row-page paths, navigation to the owning document, saved Wiki labels, title renames, UUID migration, shared fields, and save permissions. Covers multi-project body saves, structural mutations, linked page deletion, recovery, and live updates."
+description: "Defines row-page paths, virtual database grouping in the Documents browser, navigation to the owning document, saved Wiki labels, title renames, UUID migration, shared fields, and save permissions. Covers multi-project body saves, structural mutations, linked page deletion, recovery, and live updates."
 created: "2026-11-03"
-updated: "2026-12-02"
+updated: "2026-12-20"
 상위파일: "document-pages.md"
 ---
 
@@ -18,7 +18,18 @@ Filenames retain Korean characters and spaces, while path separators and OS-rese
 
 Primary page title input publishes the same immediate explorer and open-tab previews as Task titles. Until confirmation, opening a page uses its existing path. `EditorDbApi.previewPageTitle` is an optional synchronous host hook; the Mew host resolves scoped absolute paths and publishes the preview. Completion follows the preview through confirmed path remapping and removes only the matching draft. A failed save restores the confirmed title while retaining newer input. After a primary title save or row event, the table refreshes linked page paths without replacing newer local title drafts.
 
-Wiki directory listings read the saved frontmatter title of each readable DB row page, including a folder's representative. A row with a manually chosen, older, or collision-adjusted filename therefore shows the same title after reopening the Wiki. Content changes invalidate the containing directory. When a representative changes, its folder label in the parent directory also refreshes. The Files explorer continues to list filenames.
+Wiki directory listings read the saved frontmatter title, `_mew_database`, and `_mew_row` of each readable DB row page, including a folder's representative. A row with a manually chosen, older, or collision-adjusted filename therefore shows the same title after reopening the Wiki. Content changes invalidate the containing directory. When a representative changes, its folder label in the parent directory also refreshes. The Files explorer continues to list filenames.
+
+### Document browser grouping
+
+While disk paths remain directly beneath the owning document ([ADR 0026](../decisions/0026-database-row-page-paths.md)), the Documents tree (`FileTree.documentPages`) groups owned databases under virtual DB items inside the owning document:
+
+- `GET /api/tree?project=docs&path=...&v=1` attaches active (non-trashed) databases to their owning document target (`node.databases`) and, inside a directory listing, to the directory's representative file. Ownership uses `mew_databases.owner_path`, falling back to `mew_database_references` only when `owner_path` is null and a single document target references the database. Access-restricted owner documents are omitted.
+- Empty databases (0 rows) and non-page databases also appear under their owning document, including single-file owner documents that have not been promoted to a folder.
+- Only row pages whose `_mew_database` is owned by the current document are nested under that DB item. Manually moved row pages in another folder remain regular child pages there.
+- Virtual DB items sit before regular child pages, use a non-path key (`mew-db:<databaseId>@<ownerTarget>`), expand/collapse their row pages (or render a leaf bullet when empty), open the owning document on click/Enter, and stay excluded from filesystem rename, delete, move, copy, and child-creation actions.
+- Database creation, rename, and deletion broadcast tree invalidation for the owning document's parent and target so open document browsers refresh without a reload.
+- Search trees automatically expand matching DB groups, and reveal requests expand both the owning document and the containing DB group. The Files explorer is unaffected.
 
 ### Legacy paths and structural mutations
 
