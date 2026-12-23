@@ -19,8 +19,10 @@ export type ComposerAttachment = {
 export const refreshComposerAttachments = StateEffect.define<null>()
 export const composerAttachmentPattern = COMPOSER_ATTACHMENT_TOKEN
 
+// CodeMirror can mount the same widget again before destroying its previous DOM.
+const attachmentRoots = new WeakMap<HTMLElement, Root>()
+
 class AttachmentWidget extends WidgetType {
-  root?: Root
   readonly token: string
   readonly file: ComposerAttachment
   readonly resolve: (token: string) => ComposerAttachment | undefined
@@ -46,7 +48,8 @@ class AttachmentWidget extends WidgetType {
     dom.dataset.attachmentToken = this.token
     dom.contentEditable = 'false'
     dom.title = this.file.name
-    this.root = createRoot(dom)
+    const root = createRoot(dom)
+    attachmentRoots.set(dom, root)
     const remove = () => {
       const from = view.posAtDOM(dom)
       view.dispatch({ changes: { from, to: from + this.token.length }, selection: { anchor: from }, userEvent: 'delete', annotations: isolateHistory.of('full') })
@@ -63,7 +66,7 @@ class AttachmentWidget extends WidgetType {
       : kind === 'audio'
         ? uiText('음성 미리보기')
         : uiText('사진 미리보기')
-    this.root.render(<>
+    root.render(<>
       {this.file.pending ? <PercentIndicator percent={this.file.progress ?? 0} label={uiText('첨부 중…')} />
         : this.file.href ? <a href={this.file.href} target="_blank" rel="noreferrer" aria-label={this.file.name}>
           <AgentAttachmentIcon mimeType={this.file.mimeType} path={this.file.name} />
@@ -81,8 +84,9 @@ class AttachmentWidget extends WidgetType {
     </>)
     return dom
   }
-  destroy() {
-    const root = this.root
+  destroy(dom: HTMLElement) {
+    const root = attachmentRoots.get(dom)
+    attachmentRoots.delete(dom)
     queueMicrotask(() => root?.unmount())
   }
   ignoreEvent() { return true }

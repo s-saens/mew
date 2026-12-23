@@ -4,11 +4,11 @@ parent: "mew-agents"
 title: "Agent Input, Mentions, Skills, and Attachments"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-21"
+updated: "2026-12-23"
 status_hash: "a10e27bcc06cebe98975858548ff907b5953bfbcf197fe2ef971d9294144858f"
 files: ["src/components/AgentPanel.tsx", "src/components/agent-execution-toggles.tsx", "src/hooks/use-agent-execution-options.ts", "shared/agent-execution-options.ts", "src/components/agent-document-tag.tsx", "src/utils/agent-attachments.ts", "src/components/agent-composer-add-menu.tsx", "src/components/MentionTextarea.tsx", "src/components/agent-composer-input.tsx", "src/components/agent-composer-documents.tsx", "src/components/agent-composer-attachments.tsx", "src/components/agent-media-preview-dialog.tsx", "src/utils/agent-composer-document.ts", "src/components/drawing/DrawingEditor.tsx", "src/utils/clipboard-files.ts", "src/utils/agentInputMentions.ts", "src/index.css", "server/skills.ts"]
 commits: []
-description: "Agent input mentions, document reference tags, skills, attachments, shared media preparation, compressed photo previews and original comparison, video playback speed and frame-rate sliders, in-place image replacement, image compression sliders and the docked annotation toolbar, and drawing. Covers per-message Build/Deploy authorization, upload progress, temporary attachment storage and duplicate filenames, drafts and queues, keyboard submission, a shared composer background and scrolling text fade, runtime and model selector spacing, schedule fields above the clock, narrow-width compact control scaling, context usage in the session toolbar, and quota battery placement, a two-line minimum, automatic height, and fixed-height resizing at different workspace zoom levels."
+description: "Agent input mentions, document reference tags, skills, inline attachment controls during redraws, shared media preparation, compressed photo previews and original comparison, video playback speed and frame-rate sliders, in-place image replacement, image compression sliders and the docked annotation toolbar, and drawing. Covers per-message Build/Deploy authorization, upload progress, temporary attachment storage and duplicate filenames, drafts and queues, keyboard submission, a shared composer background and scrolling text fade, runtime and model selector spacing, schedule fields above the clock, narrow-width compact control scaling, context usage in the session toolbar, and quota battery placement, a two-line minimum, automatic height, and fixed-height resizing at different workspace zoom levels."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -150,6 +150,8 @@ Store new attachments in `.mew/temp/assets/`. Continue recognizing historical `.
 <!-- mew:implementation:start -->
 ## Implementation details
 
+- Keep a separate React root for each inline attachment DOM element. When CodeMirror replaces a tag, unmount only the retired element’s root so the new preview and remove buttons remain usable.
+
 - Position the cursor according to the navigation direction after browsing input history ([input specification](agent-input-mentions-skills-and-attachments.md)).
 
 - Calculate the input area's minimum height from the minimum editor height, the controls row, and computed composer padding and borders. Automatically reflect row size changes; if the minimum exceeds the saved height, increase only the displayed height while the editor viewport ends above the controls row ([input specification](agent-input-mentions-skills-and-attachments.md)).
@@ -174,6 +176,8 @@ Store new attachments in `.mew/temp/assets/`. Continue recognizing historical `.
 
 <!-- mew:validation:start -->
 ## Verification
+
+- 2026-12-23: All 54 checks in `server/agent-composer-attachments-ui.test.ts` passed in isolated Chromium at 1100px and 390px in light and dark themes. End moved the caret from the start to the end of a line with a photo. Preview and removal worked. A simulated redraw reproduced the missing icons before the fix and preserved both afterward.
 
 - 2026-12-17: Added CSS container-query compact tiers on `[data-agent-composer]` (`<= 340px` and `<= 245px`) to scale down composer control icons, font sizes, button widths/heights, inline padding, and gaps while keeping outer insets and tooltip alignment intact. Isolated Chromium tests passed for `server/agent-model-controls-ui.test.ts` (including 1100/390/330/280/230px widths), `server/agent-scheduled-cache-ui.test.ts`, and `server/agent-quota-ui.test.ts`; `server/agent-command-ui.test.ts` passed all composer layout/280px checks and failed only on an unrelated CodeMirror `fill('')` step at line 758. App type check (`tsc --noEmit -p tsconfig.app.json`) and targeted `oxlint` passed with 0 errors. Project build and server restart were skipped per request defaults.
 - 2026-12-10: Moved model, effort, permission, and Save defaults into the Send row, removed the CLI mode button, and let the input grow with its content. Isolated Chromium checks at 1100/390px passed for the composer, drawing, model control, connection, schedule, fullscreen keyboard, and attachment tests. The CLI composer test passes only with the media preparation dialog bypassed, because it does not yet handle that dialog. No build or deployment was run.

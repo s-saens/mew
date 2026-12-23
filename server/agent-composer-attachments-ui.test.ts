@@ -73,6 +73,19 @@ function Fixture(){
   window.composerFixture={
     tab,
     raw:()=>input.current.value,
+    async redrawPhoto(){
+      const editor=view();
+      const ranges=editor.state.facet(EditorView.atomicRanges).map(get=>get(editor));
+      const widget=ranges.find(set=>set.size).iter().value.spec.widget;
+      // CodeMirror may mount a replacement before releasing the previous host.
+      const previous=widget.toDOM(editor);
+      const current=widget.toDOM(editor);
+      widget.destroy(previous);
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const controls=current.querySelectorAll('button svg').length;
+      widget.destroy(current);
+      return controls;
+    },
     selected:()=>({from:input.current.selectionStart,to:input.current.selectionEnd}),
     select:(from,to=from)=>{input.current.focus();input.current.setSelectionRange(from,to)},
     insert:text=>input.current.insertText(text),
@@ -136,6 +149,24 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       await page.goto('http://mew-inline-attachments.test/')
       const input = page.getByRole('textbox', { name: '첨부 테스트 입력', exact: true })
       await input.waitFor()
+
+      await matrix.test('End keeps the inline photo controls usable after a redraw', async () => {
+        const draft = `앞 ${photoToken} 뒤`
+        await reset(page, draft)
+        await select(page, 0)
+        const tag = input.locator('[data-attachment-token]')
+        await input.press('End')
+        await settlePointer(page)
+        assert.equal(await rawDocument(page), draft)
+        assert.deepEqual(await page.evaluate('window.composerFixture.selected()'), { from: draft.length, to: draft.length })
+        assert.equal(await tag.locator('button svg').count(), 2)
+        assert.equal(await page.evaluate('window.composerFixture.redrawPhoto()'), 2)
+        const previous = await page.evaluate<number>('window.previewed.length')
+        await tag.getByRole('button', { name: 'photo copy.png 사진 미리보기' }).click()
+        assert.equal(await page.evaluate<number>('window.previewed.length'), previous + 1)
+        await tag.locator('[data-attachment-remove]').click()
+        assert.equal(await rawDocument(page), '앞  뒤')
+      })
 
       await matrix.test('inline insertion, cursor movement, atomic deletion and undo', async () => {
         await reset(page, 'alpha omega')
