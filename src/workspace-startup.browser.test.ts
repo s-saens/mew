@@ -136,7 +136,7 @@ test('workspace chrome remains usable while editor and unopened tools download o
       const sidebar = page.locator('[data-sidebar]')
       await sidebar.waitFor()
       const scopes = sidebar.locator('[data-explorer-toggle]')
-      const scope = scopes.getByRole('button', { name: '위키', exact: true })
+      const scope = scopes.getByRole('button', { name: '문서', exact: true })
       assert.equal(await scopes.getByRole('combobox').count(), 0, 'scope uses the existing document/file toggle')
       await scope.click()
       assert.equal(await scope.getAttribute('aria-pressed'), 'true')

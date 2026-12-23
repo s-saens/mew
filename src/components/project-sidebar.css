@@ -86,6 +86,28 @@
 .mew-project-sidebar-content { min-height: 0; flex: 1; overflow-y: auto; }
 .mew-project-sidebar-content > .mew-project-sidebar-list { flex: none; overflow: visible; padding-bottom: 0; }
 .mew-project-sidebar-list[data-project-list-scope="all"] .mew-project-catalog-list { max-height: none; overflow: visible; }
+.mew-action-menu[data-project-menu] {
+  --mew-action-menu-min-width: 0px;
+  display: flex;
+  width: min(308px, 90vw);
+  max-width: 90vw;
+  flex-direction: column;
+  overflow: hidden;
+}
+.mew-project-menu-content {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+.mew-project-menu-content > .mew-project-catalog,
+.mew-project-menu-content > .mew-project-catalog > .mew-project-catalog-content,
+.mew-project-menu-content .mew-project-catalog-list {
+  min-height: 0;
+  flex: 1 1 auto;
+}
+.mew-action-menu[data-project-menu] .mew-project-catalog-row { border-radius: 4px; }
+.mew-project-menu-add { flex-shrink: 0; }
 .mew-project-inline-add { padding: 0 6px 6px; }
 .mew-project-add { min-width: 0; }
 .mew-project-add-trigger { transition: background-color 120ms, color 120ms; }

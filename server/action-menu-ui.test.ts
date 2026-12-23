@@ -145,7 +145,11 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
       assert.equal(reference.backdrop, gradient || !dark ? 'blur(6px)' : 'none')
       await page.keyboard.press('Escape')
       await page.locator('[data-project-switcher]').click(); await menu.waitFor()
-      if (width >= 768) assert.deepEqual(await metrics('[data-action-menu]'), reference, 'desktop project dropdown matches hamburger dimensions and typography')
+      if (width >= 768) {
+        const projectMetrics = await metrics('[data-action-menu]')
+        assert.equal(projectMetrics.width, Math.min(308, width * 0.9), 'desktop project dropdown matches command menu width')
+        assert.deepEqual({ ...projectMetrics, width: reference.width }, reference, 'desktop project dropdown matches hamburger dimensions and typography')
+      }
       else {
         const panel = page.getByRole('dialog', { name: '프로젝트 선택패널', exact: true })
         assert.deepEqual(await panel.boundingBox(), { x: 0, y: 0, width, height: 800 }, 'mobile projects cover the header, workspace, and dock')

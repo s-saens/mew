@@ -1,13 +1,14 @@
 ---
 title: "0082 — Desktop project sidebar"
-description: "The decision to move desktop project selection into an independent panel to the left of the file explorer and provide command buttons for each project. Originally retained the mobile dropdown, replaced by full-screen selection in subsequent decision 0102. Retains existing list sorting, and defines project binding for command requests, root session isolation, and migration limitations for previously running sessions."
+description: "The decision to move desktop project selection into an independent panel to the left of the file explorer and provide command buttons for each project. Originally retained the mobile dropdown, replaced by full-screen selection in subsequent decision 0102; desktop workspace sidebar usage is subsequently replaced by a header dropdown in decision 0285. Retains existing list sorting, and defines project binding for command requests, root session isolation, and migration limitations for previously running sessions."
 created: "2026-10-28"
-updated: "2026-10-31"
-status: adopted
+updated: "2026-12-21"
+status: partially-superseded
 partiallySupersedes:
   - 0019-project-selector.md
 partiallySupersededBy:
   - 0102-mobile-project-panel.md
+  - 0285-desktop-project-dropdown.md
 ---
 
 ## Background
@@ -39,6 +40,6 @@ Current behavior follows [Project features](../features/projects-files-search/op
 
 ## Decision notes
 
-Adopted; the retained mobile dropdown is superseded by [0102](0102-mobile-project-panel.md).
+Partially superseded: the retained mobile dropdown is superseded by [0102](0102-mobile-project-panel.md), and desktop workspace sidebar usage is superseded by the header dropdown in [0285](0285-desktop-project-dropdown.md).
 
 - Partially replaces the desktop dropdown in [0019 — Header project selector](0019-project-selector.md). Retains the mobile dropdown, project path list, and per-account switching and restoration.

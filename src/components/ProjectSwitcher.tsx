@@ -71,6 +71,7 @@ export function ProjectSwitcher({ paths, activePath, pendingPath, fallbackLabel,
   const sidebarList = useRef<HTMLDivElement>(null)
   const contextMenuElement = useRef<HTMLDivElement>(null)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const [menuNode, setMenuNode] = useState<HTMLDivElement | null>(null)
   const lastSelectionSignal = useRef(0)
   const [contextMenu, setContextMenu] = useState<{ path: string; x: number; y: number; trigger: HTMLElement | null; container: HTMLElement | null } | null>(null)
   const [editingPath, setEditingPath] = useState<string | null>(null)
@@ -127,6 +128,7 @@ export function ProjectSwitcher({ paths, activePath, pendingPath, fallbackLabel,
   }
   function focusList(list: HTMLElement | null) {
     const first = list?.querySelector<HTMLButtonElement>('[data-project-option], .mew-project-catalog-open')
+      ?? list?.querySelector<HTMLButtonElement>('.mew-project-add-trigger:not(:disabled), [data-action-menu-item]:not(:disabled)')
       ?? list?.closest('[data-project-sidebar], [data-mobile-project-panel]')?.querySelector<HTMLButtonElement>('[data-project-scope] button[aria-pressed="true"]')
     first?.focus({ preventScroll: true })
   }
@@ -167,10 +169,9 @@ export function ProjectSwitcher({ paths, activePath, pendingPath, fallbackLabel,
           return
         }
         const box = trigger.current?.getBoundingClientRect()
-        if (mobile && !menuElement.current) trigger.current?.focus({ preventScroll: true })
+        if (!menuElement.current) trigger.current?.focus({ preventScroll: true })
         if (box) setMenu({ x: box.left, y: box.bottom + 4 })
-        if (mobile) focusList(menuElement.current)
-        else menuElement.current?.querySelector<HTMLButtonElement>('[data-action-menu-item]:not(:disabled)')?.focus({ preventScroll: true })
+        focusList(menuElement.current)
         return
       }
       if (index === null) return
@@ -186,8 +187,26 @@ export function ProjectSwitcher({ paths, activePath, pendingPath, fallbackLabel,
   }, [showingSidebar, sidebarHost, active])
 
   useEffect(() => {
-    if (active && mobile && menu) focusList(menuElement.current)
-  }, [mobile, menu, active])
+    if (!active || !menu || !menuNode || openRequested) return
+    if (menuNode.querySelector('[data-project-add-inline] [aria-expanded="true"]')) return
+    const firstRow = () => menuNode.querySelector<HTMLButtonElement>('[data-project-option], .mew-project-catalog-open')
+    const initial = firstRow()
+    if (initial) { initial.focus({ preventScroll: true }); return }
+    focusList(menuNode)
+    const observer = new MutationObserver(() => {
+      if (menuNode.querySelector('[data-project-add-inline] [aria-expanded="true"]')) { observer.disconnect(); return }
+      const row = firstRow()
+      if (!row) return
+      const focused = document.activeElement
+      if (!focused || focused === document.body || focused === trigger.current || focused === menuNode
+        || focused.classList.contains('mew-project-add-trigger') || focused.hasAttribute('data-action-menu-item')) {
+        row.focus({ preventScroll: true })
+      }
+      observer.disconnect()
+    })
+    observer.observe(menuNode, { childList: true, subtree: true })
+    return () => observer.disconnect()
+  }, [menu, menuNode, active, openRequested])
 
   const openSelectedMenu = useEffectEvent(() => openMenu(true))
   useEffect(() => {
@@ -236,7 +255,7 @@ export function ProjectSwitcher({ paths, activePath, pendingPath, fallbackLabel,
       onOpen={async path => {
         try {
           const result = await (onOpenCatalogProject ? onOpenCatalogProject(path) : onActivate(path))
-          if (result !== false && mobile) {
+          if (result !== false && !showingSidebar) {
             setContextMenu(null)
             setMenu(null)
             trigger.current?.focus({ preventScroll: true })
@@ -291,6 +310,31 @@ export function ProjectSwitcher({ paths, activePath, pendingPath, fallbackLabel,
         </div>
         </div>
       </div>
+  function handleMenuKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    const target = event.target as HTMLElement
+    if (target instanceof HTMLInputElement) {
+      if (event.key === 'ArrowDown' && !event.nativeEvent.isComposing) {
+        const first = event.currentTarget.querySelector<HTMLButtonElement>('.mew-project-catalog-open:not(:disabled), [data-project-option]:not(:disabled), .mew-project-add-trigger:not(:disabled), [data-action-menu-item]:not(:disabled)')
+        if (first) { event.preventDefault(); event.stopPropagation(); first.focus({ preventScroll: true }) }
+      } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'Home' || event.key === 'End' || event.key === ' ' || event.key === 'Enter' || event.key === 'ArrowUp') {
+        event.stopPropagation()
+      }
+      return
+    }
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.stopPropagation(); return }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return
+    const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('.mew-project-catalog-open:not(:disabled), [data-project-option]:not(:disabled), .mew-project-add-trigger:not(:disabled), [data-action-menu-item]:not(:disabled)'))
+    if (!items.length) return
+    const index = items.indexOf(document.activeElement as HTMLButtonElement)
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+      : event.key === 'ArrowDown' ? (index + 1) % items.length
+      : (index <= 0 ? items.length - 1 : index - 1)
+    event.preventDefault()
+    event.stopPropagation()
+    items[next]?.focus({ preventScroll: true })
+  }
+
   const compactHost = view?.compact ? view.root.current?.closest<HTMLElement>('[data-project-panel]') : null
 
   return <>
@@ -368,12 +412,14 @@ export function ProjectSwitcher({ paths, activePath, pendingPath, fallbackLabel,
     </aside>, sidebarHost)}
     {canOpen && !sidebarEnabled && menu && (mobile ? compactHost
       ? <ProjectSelectionFrame host={compactHost} labelledBy={mobileTitleId} onClose={closeMenu} restoreFocus={view?.restoreFocus} busy={catalogBusy}>{mobileContents}</ProjectSelectionFrame>
-      : <DialogFrame labelledBy={mobileTitleId} onClose={closeMenu} busy={catalogBusy} size="settings" overlayClassName="mew-project-selection-overlay" className="mew-mobile-project-panel">{mobileContents}</DialogFrame> : <ActionMenu ref={menuElement} variant="header" x={menu.x} y={menu.y} label={t('project.choose')} trigger={trigger.current}
+      : <DialogFrame labelledBy={mobileTitleId} onClose={closeMenu} busy={catalogBusy} size="settings" overlayClassName="mew-project-selection-overlay" className="mew-mobile-project-panel">{mobileContents}</DialogFrame> : <ActionMenu ref={element => { menuElement.current = element; setMenuNode(element); if (element) element.dataset.projectMenu = '' }} variant="header" autoFocus={false} x={menu.x} y={menu.y} label={t('project.choose')} trigger={trigger.current}
       outsideIgnore={() => deletingPath ? document.body : contextMenuElement.current ?? (menuElement.current?.querySelector('[data-project-add-inline] [aria-expanded="true"]') ? document.body : null)}
       onClose={() => { setContextMenu(null); setMenu(null) }}>
-      {catalog()}
-      {paths.length > 0 && <ActionMenuSeparator />}
-      {projectAdd ?? <ActionMenuItem icon={<Plus />} onClick={onOpen}>{t('project.add')}</ActionMenuItem>}
+      <div className="mew-project-menu-content" onKeyDown={handleMenuKeyDown}>
+        {catalog()}
+        <ActionMenuSeparator />
+        <div className="mew-project-menu-add">{projectAdd ?? <ActionMenuItem icon={<Plus />} onClick={onOpen}>{t('project.add')}</ActionMenuItem>}</div>
+      </div>
     </ActionMenu>)}
     {contextMenu && canChangeIcon && <ActionMenu key="project-actions" x={contextMenu.x} y={contextMenu.y} label={labelOf(contextMenu.path)} ref={contextMenuElement} trigger={contextMenu.trigger}
       portalContainer={contextMenu.container} onClose={() => setContextMenu(null)}>

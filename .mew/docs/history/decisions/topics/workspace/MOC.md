@@ -1,7 +1,7 @@
 ---
 title: "Mew ADR — Projects, Documents, and Git"
-created: 2026-09-11
-updated: 2026-10-07
+created: "2026-09-11"
+updated: "2026-12-17"
 description: "A historical map preserving the topic-based classification of Mew ADRs before independence. Current contracts follow Mew's own documentation and subsequent decisions."
 ---
 
@@ -38,30 +38,49 @@ Parent: [Mew ADR Map](../MOC.md). Even if the status is `채택`, also check the
 - [0165 — Shared agent guidance file](../../0165-mew-common-agent-guidance-file.md)
 
 - [0166 — Dedicated tmux and ACP draft generation for Git AI Commit](../../0166-mew-git-ai-commit-drafts.md)
+
 - [0174 — Mew commit skill and automatic commits per task](../../0174-mew-commit-skill-and-automatic-commits.md) — Changes AI draft boundaries in 0166 and 0170
+
 - [0175 — Git history, changes, and input order](../../0175-mew-git-history-changes-composer-order.md) — Changes the default vertical layout in 0170
 
 - [0160 — Open only the current project in the Git panel](../../0160-mew-git-current-project-only.md)
+
 - [0158 — Open subprojects as project tabs](../../0158-mew-subprojects-open-root-tabs.md)
+
 - [0155 — Automatic project context forwarding and documentation initialization](../../0155-mew-project-agent-context.md)
 
 - [0151 — Nested subprojects](../../0151-mew-nested-subprojects.md) — Detect .mew at every depth and create via right-click
 
 - [0135 — Git repository tabs and a shared work panel](../../0135-mew-git-workspace-panel.md)
+
 - [0134 — Separate work panels and shared docking](../../0134-mew-dockable-workspace-panels.md)
+
 - [0133 — Shared browser cache budget and automatic cleanup](../../0133-mew-browser-cache-budget-and-retention.md)
 
 - [0115 — Open Git by selecting a repository from the header menu](../../0115-mew-git-menu-and-repository-picker.md)
+
 - [0114 — Open the Git workbench as a sidebar popup](../../0114-mew-git-workbench-popup.md) — Graph, details, and diff hierarchy; panel lifecycle is covered by 0135
+
 - [0113 — The project browser and Git workbench share the file tab model](../../0113-mew-project-browser-and-git-workbench-tab.md) — Project navigation and Git API boundaries; file tabs are removed in 0114
+
 - [0094 — Workspace UI state belongs to the account](../../0094-mew-account-synced-workspace-ui-state.md) — Account UI ledger; unified panels and tree anchors are covered by 0119 and 0125
+
 - [0086 — Switching root projects replaces the cache within the SPA](../../0086-mew-root-project-spa-handoff-and-cache.md)
+
 - [0085 — The explorer displays root contents and subprojects separately](../../0085-mew-explorer-root-and-subproject-sections.md)
+
 - [0083 — Explorer Documents and .mew subprojects](../../0083-mew-explorer-documents-and-mew-subprojects.md) — .mew marker; tree placement is in 0085, nesting detection in 0151
+
 - [0081 — Root project tabs and Git subprojects](../../0081-mew-root-project-tabs-and-git-subprojects.md) — Root project boundaries; subsequent decisions apply to the tree, switching, and tab persistence
+
 - [0080 — The server file explorer is a tool with shell permissions, separate from projects](../../0080-mew-server-file-explorer.md)
+
 - [0068 — Open mobile project tabs in one action](../../0068-mew-mobile-project-tabs-open-directly.md)
+
 - [0053 — Select the docs folder at the workspace root](../../0053-mew-docs-folder-chosen-in-workspace-root.md)
+
 - [0042 — Home tab and runtime workspace switching](../../0042-mew-home-tab-and-workspace-switch.md) — Home widget foundation; subsequent decisions apply to the to-do ledger and pinned Home tab
+
 - [0041 — docs is a special repository in the workspace](../../0041-mew-docs-as-workspace-special-repo.md) — Special docs identifier; subsequent decisions apply to location and header layout
+
 - [0018 — Switch projects with tabs instead of URLs](../../0018-mew-project-tabs-replace-routes.md)
