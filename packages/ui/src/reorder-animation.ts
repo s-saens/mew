@@ -5,6 +5,22 @@ export const REORDER_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)'
 
 const animations = new WeakMap<HTMLElement, Animation>()
 
+/** Share destination geometry between tab insertion/removal, drag targeting and auto-scroll. */
+export function animateLayoutShift(element: HTMLElement, dx: number, dy: number) {
+  animations.get(element)?.cancel()
+  const animation = element.animate([
+    { transform: `translate(${dx}px, ${dy}px)` },
+    { transform: 'translate(0, 0)' },
+  ], { duration: REORDER_DURATION, easing: REORDER_EASING })
+  animations.set(element, animation)
+  const release = () => {
+    if (animations.get(element) === animation) animations.delete(element)
+  }
+  animation.addEventListener('finish', release)
+  animation.addEventListener('cancel', release)
+  return animation
+}
+
 /** Hit testing uses the destination layout, independent of an in-flight visual shift. */
 export function reorderLayoutRect(element: HTMLElement): DOMRect {
   const rect = element.getBoundingClientRect()
@@ -33,20 +49,14 @@ export function useReorderAnimation(elements: () => Iterable<HTMLElement>): () =
       const previous = owned.current.get(element)
       previous?.cancel()
       owned.current.delete(element)
-      animations.delete(element)
       if (!old || reduced || !element.animate) continue
       const dx = old.x - rect.x, dy = old.y - rect.y
       if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue
-      const animation = element.animate([
-        { transform: `translate(${dx}px, ${dy}px)` },
-        { transform: 'translate(0, 0)' },
-      ], { duration: REORDER_DURATION, easing: REORDER_EASING })
+      const animation = animateLayoutShift(element, dx, dy)
       owned.current.set(element, animation)
-      animations.set(element, animation)
       animation.onfinish = animation.oncancel = () => {
         if (owned.current.get(element) !== animation) return
         owned.current.delete(element)
-        animations.delete(element)
       }
     }
   })
@@ -55,7 +65,7 @@ export function useReorderAnimation(elements: () => Iterable<HTMLElement>): () =
     const running = owned.current
     const media = window.matchMedia('(prefers-reduced-motion: reduce)')
     const cancel = () => {
-      for (const [element, animation] of running) { animation.cancel(); animations.delete(element) }
+      for (const animation of running.values()) animation.cancel()
       running.clear()
     }
     const change = () => { if (media.matches) cancel() }

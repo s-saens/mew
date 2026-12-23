@@ -4,6 +4,7 @@ import { HoverTipLayer } from './HoverTipLayer'
 import { useUiLocale } from './i18n'
 import { uiText } from './i18n-core'
 import { useTabAutoScroll } from './use-tab-auto-scroll'
+import { createTabMotion } from './tab-motion'
 import './tab-scroll-area.css'
 
 type TabScrollAreaProps = ComponentPropsWithoutRef<'div'> & { viewportClassName?: string }
@@ -46,7 +47,8 @@ export function TabScrollArea({ children, className = '', viewportClassName = ''
     win.addEventListener('pointerup', stop)
     win.addEventListener('pointercancel', stop)
     element.ownerDocument.addEventListener('visibilitychange', stop)
-    const sizes = new ResizeObserver(update)
+    const motion = createTabMotion(element, update)
+    const sizes = new ResizeObserver(() => { motion.refresh(); update() })
     const observed = new Set<Element>()
     const observeChildren = () => {
       const children = new Set(element.children)
@@ -58,7 +60,10 @@ export function TabScrollArea({ children, className = '', viewportClassName = ''
       }
       update()
     }
-    const mutations = new MutationObserver(observeChildren)
+    const mutations = new MutationObserver(records => {
+      if (records.some(record => record.target === element)) motion.refresh()
+      observeChildren()
+    })
     mutations.observe(element, { childList: true, subtree: true, characterData: true })
     sizes.observe(element)
     observeChildren()
@@ -72,6 +77,7 @@ export function TabScrollArea({ children, className = '', viewportClassName = ''
       element.ownerDocument.removeEventListener('visibilitychange', stop)
       sizes.disconnect()
       mutations.disconnect()
+      motion.dispose()
       element.removeEventListener('scroll', update)
       stopAutoScroll?.()
       viewport.current = null

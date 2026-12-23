@@ -1,13 +1,18 @@
-/** A visual-only copy keeps the original tab in layout as a stable drop slot. */
-export function createTabDragPreview(source: HTMLElement, startX: number, startY: number) {
-  const box = source.getBoundingClientRect()
+export function copyTabPreview(source: HTMLElement) {
   const preview = source.cloneNode(true) as HTMLElement
-  const style = getComputedStyle(source)
   for (const element of [preview, ...preview.querySelectorAll('*')]) {
     for (const attribute of ['id', 'title', 'data-tip', 'role', 'tabindex', 'aria-selected', 'aria-current']) element.removeAttribute(attribute)
   }
   preview.setAttribute('aria-hidden', 'true')
   preview.inert = true
+  return preview
+}
+
+/** A visual-only copy keeps the original tab in layout as a stable drop slot. */
+export function createTabDragPreview(source: HTMLElement, startX: number, startY: number) {
+  const box = source.getBoundingClientRect()
+  const preview = copyTabPreview(source)
+  const style = getComputedStyle(source)
   preview.dataset.tabDragPreview = ''
   Object.assign(preview.style, {
     position: 'fixed', left: '0', top: '0', width: `${box.width}px`, height: `${box.height}px`,

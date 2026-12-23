@@ -1,8 +1,8 @@
 ---
 title: "UI workspace panels, Dock, and gestures"
-description: "Workspace geometry, responsive multi-project panel presentation, safe areas, Dock layout, mobile project panel appearance, panel borders, debugger gutter markers, tab motion, the panel-covering tab overview with agent question, answer, and status previews, and mobile tab swipes over agent messages. Covers the Git commit form in Current changes, desktop layout restoration and pending edits across project switches, retired tools in saved layouts, and project app tabs on the viewing device."
+description: "Workspace geometry, responsive multi-project panel presentation, safe areas, Dock layout, mobile project panel appearance, panel borders, debugger gutter markers, tab opening, closing and reordering animations, the panel-covering tab overview with agent question, answer, and status previews, and mobile tab swipes over agent messages. Covers the Git commit form in Current changes, desktop layout restoration and pending edits across project switches, retired tools in saved layouts, and project app tabs on the viewing device."
 created: "2026-11-03"
-updated: "2026-12-21"
+updated: "2026-12-24"
 상위파일: "ui-contracts.md"
 ---
 
@@ -19,6 +19,8 @@ Body portals do not inherit workspace padding. `DialogFrame` and `SettingsModal`
 `server/workspace-safe-area-ui.test.ts` checks the viewport setting, exact header offsets and compact heights, all four Dock positions without duplicate insets, full-height and ordinary dialogs, the actual settings panel, click dismissal, and overflow across portrait, landscape, narrow landscape, a keyboard-sized viewport and desktop. The isolated Chromium fixture substitutes safe-area CSS environment values; it does not verify Safari's device-provided values or an installed iPhone session. See the [implementation record](../work/workspace-safe-area.md).
 
 ## Active tab auto-scrolling
+
+`TabScrollArea` reveals new tabs horizontally with a fade. On close, the live tab leaves selection and keyboard navigation immediately. An inert copy outside the scroll viewport fades and shrinks along the horizontal axis while neighboring tabs slide into place. The initial render, changes to selection alone, and drag reordering do not trigger these effects. Reduced motion skips them.
 
 All horizontal tab bars use `TabScrollArea` from `@mew/ui`, and `useTabAutoScroll` inside the component handles bringing active/focused tabs into view. Apply the same rules to editor, agent, terminal, existing project, sheet, DB view, task view, account management, and active session window tabs. When the active tab changes through opening a new tab, Ctrl+number, or similar actions, or DOM focus moves into a tab, smoothly scroll only the minimum horizontal distance needed to bring that tab into view. Do not scroll tabs that are already visible.
 
@@ -39,6 +41,8 @@ Validation of the initial arrow implementation on 2026-10-26 (when it used 50% m
 Default Tab navigation also follows `scroll-behavior` in the shared CSS. Keyboard tab switching first moves focus with `focus({ preventScroll: true })`, and the shared hook handles horizontal movement. Panning and edge movement in `useDragReorder` specify `behavior: 'instant'` to follow the fingertip and pointer immediately.
 
 Record the rationale and boundaries for shared adoption in [ADR 0066](../decisions/0066-active-tab-auto-scroll.md), and the directional arrows and shared component extension in [ADR 0067](../decisions/0067-tab-scroll-arrows.md).
+
+On 2026-12-24, Chromium verified insertion, closing, interrupted movement and reduced motion at 960px and 390px in `server/tab-auto-scroll-ui.test.ts`. Tab reordering, scroll arrows and agent tab creation passed. Both tab overview tests also failed with the previous shared components because the fixture could not find the expected number and question elements. TypeScript passed. Targeted lint reported an existing React ref warning. No build or deployment ran.
 
 Validation on 2026-10-26: `server/tab-auto-scroll-ui.test.ts` confirmed new tabs, return with Ctrl+1, reselection of the same tab, rapid consecutive switching, DOM focus, virtual `+`, resizing, restoration from hidden state, reduced motion, yielding to dragging, and preservation of outer scrolling and input focus on 960px·390px screens. Existing tab-dragging Chromium checks, 13 tab/focus unit checks, TypeScript, lint, and documentation checks also passed. Lint has existing warnings; the app was not built, and changes were not applied to the server.
 

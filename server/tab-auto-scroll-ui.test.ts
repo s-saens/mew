@@ -11,6 +11,7 @@ test('tab strips smoothly reveal new, selected and focused tabs without moving t
   const source = `
 import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
+import {flushSync} from '${root}/node_modules/react-dom/index.js';
 import {TabBar} from '${root}/src/components/TabBar.tsx';
 import {useTabAutoScroll} from '${root}/packages/ui/src/use-tab-auto-scroll.ts';
 import {activateNumberedPanelTab} from '${root}/src/utils/numbered-panel-tabs.ts';
@@ -19,6 +20,7 @@ function Fixture(){
   const [tabs,setTabs]=React.useState(initial),[active,setActive]=React.useState('1');
   const [selected,setSelected]=React.useState(1),[picker,setPicker]=React.useState(false);
   const ref=useTabAutoScroll();
+  window.insertTab=()=>flushSync(()=>setTabs(t=>[t[0],{id:'new',path:'new.md',preview:false},...t.slice(1)]));
   window.addTab=()=>{setTabs(t=>[...t,{id:'6',path:'document-6.md',preview:false}]);setActive('6')};
   window.selectTab=id=>setActive(id);
   window.selectOther=id=>{setPicker(false);setSelected(id)};
@@ -70,6 +72,52 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/><
         assert.fail('tab scroll did not reach its expected position')
       }
       await strip.waitFor()
+      const second = page.locator('[data-editor-tab-id="2"]')
+      const original = (await second.boundingBox())!.x
+      assert.equal(await second.evaluate(el => el.getAnimations().length), 0, 'mount does not animate restored tabs')
+      await page.evaluate('window.insertTab()')
+      const inserted = page.locator('[data-editor-tab-id="new"]')
+      const opening = await inserted.evaluate(el => {
+        const style = el.ownerDocument.defaultView!.getComputedStyle(el)
+        return { opacity: Number(style.opacity), clip: style.clipPath }
+      })
+      assert.ok(opening.opacity < 1 && opening.clip !== 'none', 'the new tab fades and slides into view')
+      await until(() => second.evaluate(el => el.getAnimations().length === 0))
+      const shifted = (await second.boundingBox())!.x
+      assert.ok(shifted > original)
+      await inserted.locator('button').click()
+      assert.equal(await inserted.count(), 0, 'closed tabs leave the interactive strip immediately')
+      const exit = page.locator('[data-tab-exit]')
+      const closing = await exit.evaluate(el => {
+        const copy = el.firstElementChild!
+        const motion = copy.getAnimations()[0]
+        motion.pause()
+        motion.currentTime = 60
+        const style = el.ownerDocument.defaultView!.getComputedStyle(copy)
+        const result = { opacity: Number(style.opacity), width: copy.getBoundingClientRect().width,
+          interactive: el.querySelector('[role=tab]') !== null || !copy.hasAttribute('inert') }
+        motion.play()
+        return result
+      })
+      assert.equal(closing.interactive, false)
+      assert.ok(closing.opacity > 0 && closing.opacity < 1 && closing.width > 0 && closing.width < shifted - original)
+      const moving = (await second.boundingBox())!.x
+      assert.ok(moving > original && moving <= shifted, 'following tabs slide into the space')
+      await exit.waitFor({ state: 'detached' })
+      await until(() => second.evaluate(el => el.getAnimations().length === 0))
+      assert.equal((await second.boundingBox())!.x, original)
+      await page.evaluate('window.insertTab()')
+      const [before, after] = await second.evaluate(async el => {
+        const [shift] = el.getAnimations()
+        shift.pause()
+        shift.currentTime = 30
+        const before = el.getBoundingClientRect().x
+        el.previousElementSibling!.querySelector('button')!.click()
+        await new Promise(resolve => el.ownerDocument.defaultView!.requestAnimationFrame(resolve))
+        return [before, el.getBoundingClientRect().x]
+      })
+      assert.ok(Math.abs(after - before) < 1, 'closing mid-insertion continues from the visible position')
+      await exit.waitFor({ state: 'detached' })
       await page.locator('#input').focus()
       await page.evaluate('window.scrollTo(0, 100); window.addTab()')
       await until(() => page.locator('[data-editor-tab-id="6"]').evaluate(tab => {
@@ -107,6 +155,10 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/><
       assert.equal(await visible('#other > :last-child'), true, 'the virtual new-tab picker is revealed')
 
       await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.evaluate('window.insertTab()')
+      assert.equal(await inserted.evaluate(el => el.getAnimations().length), 0)
+      await inserted.locator('button').click()
+      assert.equal(await exit.count(), 0, 'reduced motion skips the closing preview')
       await page.evaluate('window.selectOther(1)')
       await until(() => visible('#other > :first-child'))
       await page.evaluate('window.selectOther(8)')
