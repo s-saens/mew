@@ -8,6 +8,7 @@ import {
   documentReference,
   documentReferenceTokens,
   findComposerAttachmentRange,
+  questionCopyText,
   replaceComposerAttachmentToken,
   uploadedAttachmentTokens,
   withoutAttachmentTokens,
@@ -135,4 +136,20 @@ test('composer attachment helpers match temp/assets tokens and replace specific 
     `앞 ${pending} 중간 ${other} 뒤 ${edited} 끝`,
   )
   assert.equal(replaceComposerAttachmentToken(text, '[[.workspace:.mew/temp/assets/missing.png]]', edited, 0, canonicalize), null)
+})
+
+test('questionCopyText preserves inline photo/video tokens, appends unreferenced metadata, and avoids duplicating titled refs', () => {
+  const photo = { project: '.workspace', path: '.mew/temp/assets/photo.webp', mimeType: 'image/webp' }
+  const video = { project: '.workspace', path: '.mew/temp/assets/clip.mp4', mimeType: 'video/mp4' }
+  assert.equal(
+    questionCopyText(`앞 [[${photo.project}:${photo.path}]] 중간 [[${video.project}:${video.path}]] 뒤`, [photo, video]),
+    `앞 [[${photo.project}:${photo.path}]] 중간 [[${video.project}:${video.path}]] 뒤`,
+  )
+  assert.equal(
+    questionCopyText('메타데이터만 있는 질문', [photo, video]),
+    `메타데이터만 있는 질문\n[[${photo.project}:${photo.path}]]\n[[${video.project}:${video.path}]]`,
+  )
+  assert.equal(questionCopyText('', [video]), `[[${video.project}:${video.path}]]`)
+  const titled = documentReference(photo.project, photo.path, 'Photo title')
+  assert.equal(questionCopyText(titled, [photo]), titled)
 })

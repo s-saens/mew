@@ -6,10 +6,11 @@ import { documentReferenceTokens } from '../utils/agent-attachments'
 
 export type OpenAgentDocument = (project: string, path: string, line: number | null) => void
 
-export function AgentDocumentTag({ project, path, title, onOpenFile, onRemove }: {
+export function AgentDocumentTag({ project, path, title, copyToken, onOpenFile, onRemove }: {
   project: string
   path: string
   title?: string
+  copyToken?: string
   onOpenFile?: OpenAgentDocument
   onRemove?: () => void
 }) {
@@ -21,7 +22,7 @@ export function AgentDocumentTag({ project, path, title, onOpenFile, onRemove }:
     {visibleTitle && <span className="min-w-0 truncate">{visibleTitle}</span>}</>
   const bodyClass = visibleTitle ? 'flex h-6 min-w-0 max-w-64 items-center gap-1 px-1' : 'flex size-6 items-center justify-center'
 
-  return <span data-agent-document title={visibleTitle ? undefined : name} data-tip={visibleTitle || undefined} className="mx-0.5 inline-flex h-6 max-w-full items-center rounded-md bg-surface align-middle text-xs text-ink-secondary">
+  return <span data-agent-document data-agent-copy-token={copyToken} title={visibleTitle ? undefined : name} data-tip={visibleTitle || undefined} className="mx-0.5 inline-flex h-6 max-w-full items-center rounded-md bg-surface align-middle text-xs text-ink-secondary">
     {onOpenFile ? <button type="button" aria-label={label} aria-haspopup="menu" aria-expanded={!!position}
       className={`${bodyClass} rounded-md hover:text-ink focus-visible:outline-2 focus-visible:outline-accent`}
       onClick={event => {

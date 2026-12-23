@@ -20,7 +20,7 @@ import { RuntimeUpdateAction, useRuntimeUpdates } from './runtime-update-actions
 import { AgentAttachmentIcon } from './agent-attachment-icon'
 import { historyDisplayText } from '../utils/agent-history-display'
 import { AgentDocumentReferences, AgentDocumentTag } from './agent-document-tag'
-import { attachmentKind, conversationAttachments, documentReferenceTokens, replaceComposerAttachmentToken, uploadedAttachmentTokens, withoutAttachmentTokens } from '../utils/agent-attachments'
+import { attachmentKind, conversationAttachments, documentReferenceTokens, questionCopyText, replaceComposerAttachmentToken, uploadedAttachmentTokens, withoutAttachmentTokens } from '../utils/agent-attachments'
 import { AgentMediaPreviewDialog } from './agent-media-preview-dialog'
 import { AgentMediaPrepDialog } from './AgentMediaPrepDialog'
 import { prepMediaKind } from '../utils/agent-media-compress'
@@ -436,7 +436,7 @@ function AgentAttachmentTag({ attachment, onPreview }: {
       ? uiText('음성 미리보기')
       : uiText('사진 미리보기')
   return (
-    <span data-agent-attachment title={name} className="mx-0.5 inline-flex h-6 items-center rounded-md bg-surface p-1 align-middle text-xs text-ink-secondary">
+    <span data-agent-attachment data-agent-copy-token={`[[${attachment.project}:${attachment.relPath}]]`} title={name} className="mx-0.5 inline-flex h-6 items-center rounded-md bg-surface p-1 align-middle text-xs text-ink-secondary">
       {mediaKind ? <button type="button" onClick={() => onPreview(attachment)}
         className="flex h-4 items-center justify-center rounded hover:text-ink focus-visible:outline-2 focus-visible:outline-accent" aria-label={previewLabel} title={previewTitle}>
         <AgentAttachmentIcon mimeType={attachment.mimeType} path={attachment.relPath} />
@@ -458,7 +458,7 @@ function agentMessageContent(text: string, files: AgentAttachment[], onPreview: 
     if (file) referenced.add(file)
     if (file && token.title === undefined) {
       content.push(<AgentAttachmentTag key={token.from} attachment={file} onPreview={onPreview} />)
-    } else content.push(<AgentDocumentTag key={token.from} project={token.project} path={token.path} title={token.title} onOpenFile={onOpenFile} />)
+    } else content.push(<AgentDocumentTag key={token.from} project={token.project} path={token.path} title={token.title} copyToken={token.token} onOpenFile={onOpenFile} />)
     from = token.to
   }
   content.push(withoutAttachmentTokens(text.slice(from)))
@@ -466,6 +466,26 @@ function agentMessageContent(text: string, files: AgentAttachment[], onPreview: 
     if (!referenced.has(file)) content.push(<AgentAttachmentTag key={JSON.stringify([file.project, file.relPath])} attachment={file} onPreview={onPreview} />)
   }
   return content
+}
+
+function selectedAttachmentCopyText(range: Range): string | null {
+  const findToken = (node: Node): HTMLElement | null => {
+    const element = node.nodeType === 1 ? node as HTMLElement : node.parentElement
+    return element?.closest<HTMLElement>('[data-agent-copy-token]') ?? null
+  }
+  const expanded = range.cloneRange()
+  const startToken = findToken(expanded.startContainer)
+  if (startToken) expanded.setStartBefore(startToken)
+  const endToken = findToken(expanded.endContainer)
+  if (endToken) expanded.setEndAfter(endToken)
+  const fragment = expanded.cloneContents()
+  const tokens = fragment.querySelectorAll<HTMLElement>('[data-agent-copy-token]')
+  if (tokens.length === 0) return null
+  const doc = range.startContainer.ownerDocument ?? document
+  for (const element of tokens) {
+    element.replaceWith(doc.createTextNode(element.dataset.agentCopyToken ?? ''))
+  }
+  return fragment.textContent ?? ''
 }
 
 const ATTACHMENT_EXTENSION_BY_MIME: Record<string, string> = {
@@ -5280,10 +5300,13 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
     </button>
   </HoverTipLayer>
   if (item.kind === 'user') {
-    const files = conversationAttachments(item.text, item.attachments, item.images, project).map(file => ({
+    const rawFiles = conversationAttachments(item.text, item.attachments, item.images, project)
+    const files = rawFiles.map(file => ({
       project: file.project, relPath: file.path, mimeType: file.mimeType,
       extension: attachmentExtension(file.path), isImage: attachmentKind(file.mimeType, file.path) === 'image',
     }))
+    const copyQuestionText = questionCopyText(item.text, rawFiles)
+    const hasQuestionActions = !!copyQuestionText || !!replyButton
     const hasReferences = files.length > 0 || documentReferenceTokens(item.text).length > 0
     // 내가 쓴 말이라 이미 아는 내용이다 — 턴 버블과 같게 접어 두고, 눌러야 다 보인다
     const toggleQuestion = () => {
@@ -5305,9 +5328,9 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
         <div className="ml-3 space-y-2">
         {preview && <AgentMediaPreviewDialog kind={previewableMediaKind(preview) ?? 'video'} src={rawUrl(preview.relPath, preview.project)} name={preview.relPath.split('/').pop() ?? preview.relPath} onClose={() => setPreview(null)} />}
         {(questionText || files.length > 0) && (
-          <div className={`grid grid-cols-[auto_minmax(0,1fr)] items-start gap-y-2 ${questionText ? 'gap-x-0.5' : ''}`}>
-            {questionText && <div className="col-start-1 flex h-9 items-center">
-              <CopyButton text={questionText} label={uiText("이 질문 복사")} className={actionSize} />
+          <div className={`grid grid-cols-[auto_minmax(0,1fr)] items-start gap-y-2 ${hasQuestionActions ? 'gap-x-0.5' : ''}`}>
+            {hasQuestionActions && <div className="col-start-1 flex h-9 items-center">
+              {copyQuestionText && <CopyButton text={copyQuestionText} label={uiText("이 질문 복사")} className={actionSize} />}
               {replyButton}
             </div>}
             {(questionText || files.length > 0) && (hasReferences || item.reply ? <div
@@ -5325,6 +5348,14 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
               <span data-agent-attachments
                 onFocus={event => {
                   if (!open && event.currentTarget.scrollHeight > event.currentTarget.clientHeight) toggle(item.key)
+                }}
+                onCopy={event => {
+                  const selection = event.currentTarget.ownerDocument.defaultView?.getSelection()
+                  if (!selection || selection.isCollapsed || selection.rangeCount === 0) return
+                  const copied = selectedAttachmentCopyText(selection.getRangeAt(0))
+                  if (copied === null || !event.clipboardData) return
+                  event.preventDefault()
+                  event.clipboardData.setData('text/plain', copied)
                 }}
                 className={`relative min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] select-text ${open ? 'block' : 'line-clamp-2'}`}>
                 {item.reply ? <><AgentReplyLink reply={item.reply} onJump={onJumpToReply} />{' '}

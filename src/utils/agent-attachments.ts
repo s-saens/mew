@@ -1,5 +1,5 @@
-import { UPLOADED_ATTACHMENT_TOKEN, type AgentAttachmentRef } from '../../shared/agent-attachment.ts'
-export { withoutAttachmentTokens } from '../../shared/agent-attachment.ts'
+import { UPLOADED_ATTACHMENT_TOKEN, attachmentPrompt, type AgentAttachmentRef } from '../../shared/agent-attachment.ts'
+export { attachmentPrompt, withoutAttachmentTokens } from '../../shared/agent-attachment.ts'
 
 type FileReference = { from: number; to: number; token: string; project: string; path: string; title?: string }
 const escapeReference = (value: string) => value.replace(/[\\|[\]\r\n]/g, char => `\\${char === '\n' ? 'n' : char === '\r' ? 'r' : char}`)
@@ -105,4 +105,14 @@ export function conversationAttachments(text: string, attachments: AgentAttachme
     if (!files.has(key)) files.set(key, { project: file.project, path: file.path, mimeType: '' })
   }
   return [...files.values()]
+}
+
+/** Prompt text for copying a sent question, preserving inline tokens and appending unreferenced metadata attachments. */
+export function questionCopyText(text: string, files: AgentAttachmentRef[]): string {
+  const referenced = new Set(
+    [...uploadedAttachmentTokens(text), ...documentReferenceTokens(text)]
+      .map(token => JSON.stringify([token.project, token.path])),
+  )
+  const unreferenced = files.filter(file => !referenced.has(JSON.stringify([file.project, file.path])))
+  return attachmentPrompt(text, unreferenced)
 }

@@ -107,7 +107,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
         assert.equal(imageUrl.searchParams.get('path'), file.path)
         await preview.press('Escape')
         await page.getByRole('button', { name: '이 질문 복사', exact: true }).click()
-        assert.equal(await page.evaluate('window.copied'), questionText)
+        assert.equal(await page.evaluate('window.copied'), `${questionText} [[${file.project}:${file.path}]]`)
         assert.deepEqual(errors, [])
         await page.close()
         continue
@@ -724,7 +724,31 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       await content.click({ position: { x: 2, y: 5 } })
       assert.equal(await inlineDisclosure.getAttribute('aria-expanded'), 'true', 'clicking text still toggles the question')
       await inline.locator('..').getByRole('button', { name: '이 질문 복사', exact: true }).click()
-      assert.equal(await page.evaluate('window.copied'), '앞중간뒤 [[docs:guide.md]]', 'question copy keeps mentions and hides upload paths')
+      assert.equal(await page.evaluate('window.copied'), inlineText, 'question copy keeps inline attachment and document tokens')
+      const selectedCopy = await content.evaluate(el => {
+        const doc = el.ownerDocument
+        const win = doc.defaultView!
+        const selection = win.getSelection()!
+        const all = doc.createRange()
+        all.selectNodeContents(el)
+        selection.removeAllRanges()
+        selection.addRange(all)
+        const fullData = new win.DataTransfer()
+        const fullEvent = new win.ClipboardEvent('copy', { clipboardData: fullData, bubbles: true, cancelable: true })
+        el.dispatchEvent(fullEvent)
+        const plain = doc.createRange()
+        plain.selectNodeContents(el.firstChild!)
+        selection.removeAllRanges()
+        selection.addRange(plain)
+        const plainData = new win.DataTransfer()
+        const plainEvent = new win.ClipboardEvent('copy', { clipboardData: plainData, bubbles: true, cancelable: true })
+        el.dispatchEvent(plainEvent)
+        selection.removeAllRanges()
+        return { full: fullData.getData('text/plain'), fullPrevented: fullEvent.defaultPrevented, plainPrevented: plainEvent.defaultPrevented }
+      })
+      assert.equal(selectedCopy.fullPrevented, true)
+      assert.equal(selectedCopy.full, inlineText, 'selecting across inline media and document tags copies their tokens')
+      assert.equal(selectedCopy.plainPrevented, false, 'selecting plain text leaves native copy untouched')
       const guide = inline.locator('[data-agent-document]').getByRole('button', { name: 'guide.md', exact: true })
       const guideMenu = page.getByRole('menu', { name: 'guide.md', exact: true })
       if (width === 390) await guide.tap()
@@ -753,6 +777,21 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       await photoOnly.getByRole('button', { name: '사진 #1%.png 사진 미리보기', exact: true }).waitFor()
       assert.equal(await photoOnly.innerText(), '')
       assert.equal(await photoOnly.locator('[data-agent-attachment]').count(), 1, 'photo-only messages render their own bubble')
+      await photoOnly.locator('..').getByRole('button', { name: '이 질문 복사', exact: true }).click()
+      assert.equal(await page.evaluate('window.copied'), photoRef, 'attachment-only questions can be copied with their tag')
+      assert.equal(await photoOnly.locator('..').locator('[data-agent-reply-button]').count(), 0, 'attachment-only questions stay unreplyable')
+      const videoRef = '[[.workspace:.mew/temp/assets/clip.webm]]'
+      await page.evaluate(({ text, video }) => {
+        const socket = (globalThis as any).socket
+        socket.emit({ type: 'turn_start' })
+        socket.emit({ type: 'turn_end', stopReason: 'end_turn' })
+        socket.emit({ type: 'update', update: { sessionUpdate: 'user_message_chunk', content: { type: 'text', text } } })
+        socket.emit({ type: 'user_attachments', attachments: [video] })
+      }, { text: `영상 확인 ${videoRef}`, video: { project: '.workspace', path: '.mew/temp/assets/clip.webm', mimeType: 'video/webm' } })
+      const videoBubble = page.locator('[data-agent-question-bubble]').filter({ has: page.getByRole('button', { name: '영상 확인', exact: true }) })
+      await videoBubble.getByRole('button', { name: 'clip.webm 동영상 미리보기', exact: true }).waitFor()
+      await videoBubble.locator('..').getByRole('button', { name: '이 질문 복사', exact: true }).click()
+      assert.equal(await page.evaluate('window.copied'), `영상 확인 ${videoRef}`, 'video attachment tags are preserved on question copy')
       await page.evaluate(text => {
         const socket = (globalThis as any).socket
         socket.emit({ type: 'turn_start' })
