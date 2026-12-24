@@ -149,7 +149,7 @@ function SessionCard({ index, info, open, highlighted, dragging, dropTarget, sty
   return <li ref={node => { element.current = node; cellRef(node) }} data-agent-session-card={tab.id} data-highlighted={highlighted || undefined} style={style}
     onContextMenu={event => event.preventDefault()}
     className={`group relative isolate flex min-w-0 flex-col gap-1.5 overflow-hidden rounded-lg border bg-surface p-2 text-xs select-none [-webkit-touch-callout:none] ${
-      highlighted ? 'border-accent ring-1 ring-accent' : dropTarget ? 'border-dashed border-accent' : 'border-edge hover:border-edge-bright'} ${dragging ? 'z-10 opacity-80 shadow-lg' : ''}`}>
+      highlighted ? 'border-edge shadow-[0_0_8px_1px] shadow-accent/45' : dropTarget ? 'border-dashed border-accent' : 'border-edge hover:border-edge-bright'} ${dragging ? 'z-10 opacity-80 shadow-lg' : ''}`}>
     <button type="button" {...dragProps} data-agent-session-open data-numbered-tab aria-current={open || undefined} onClick={onOpen} aria-label={uiText("{p0} 대화 열기", { p0: title })}
       className="absolute inset-0 rounded-lg hover:bg-surface-raised/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent" />
     <div className="pointer-events-none relative flex h-6 shrink-0 items-center gap-1.5">

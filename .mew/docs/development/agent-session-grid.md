@@ -1,6 +1,6 @@
 ---
 title: "Agent session grid"
-description: "Agent panel layout without tabs: numbered session cards with runtime icon, editable title, top-bar usage summary, Skills, MCP, and instruction tools, last question and answer bubbles, close, clock and message buttons, the queued and scheduled message popup, the conversation popup, card visibility above the floating composer and mobile keyboard, new-session popup, agent-written session titles, dismissal order, and shortcuts."
+description: "Agent panel layout without tabs: numbered session cards with runtime icon, editable title, top-bar usage summary, Skills, MCP, and instruction tools, last question and answer bubbles, close, clock and message buttons, the queued and scheduled message popup, the conversation popup, the selected card’s accent glow and visibility above the floating composer and mobile keyboard, new-session popup, agent-written session titles, dismissal order, and shortcuts."
 created: "2026-12-24"
 updated: "2026-12-24"
 상위파일: "ui-contracts.md"
@@ -47,7 +47,7 @@ Render `AgentPopupLayer` before its popup. It registers the popup in the shared 
 
 ## Composer mode
 
-The message button highlights the card and floats only the composer over the lower edge of the panel, without a border or backdrop. The grid stays usable. When the composer opens or the keyboard changes the available space, the grid adjusts its bottom padding and scrolls just enough to show the selected card above the composer. If the card cannot fit, its title stays in view. Pressing the button again, Esc in the composer, or Back closes it. Drafts are shared with the conversation popup because both show the same mounted composer. A session that needs sign-in opens its conversation popup instead.
+The message button adds a soft glow in the theme’s accent color around the card, keeps its normal border, and floats only the composer over the lower edge of the panel, without a border or backdrop. The grid stays usable. When the composer opens or the keyboard changes the available space, the grid adjusts its bottom padding and scrolls just enough to show the selected card above the composer. If the card cannot fit, its title stays in view. Pressing the button again, Esc in the composer, or Back closes it. Drafts are shared with the conversation popup because both show the same mounted composer. A session that needs sign-in opens its conversation popup instead.
 
 ## New-session popup
 

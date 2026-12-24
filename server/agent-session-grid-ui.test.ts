@@ -291,6 +291,15 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await composer.waitFor()
       assert.equal(await composer.locator('[data-composer-quota-pill]').count(), 0)
       assert.equal(await card('one').getAttribute('data-highlighted'), 'true')
+      const cardStyle = (id: string) => card(id).evaluate(element => {
+        const style = element.ownerDocument.defaultView!.getComputedStyle(element)
+        return { border: style.borderColor, shadow: style.boxShadow }
+      })
+      const highlighted = await cardStyle('one')
+      const normal = await cardStyle('two')
+      assert.equal(highlighted.border, normal.border)
+      assert.match(highlighted.shadow, /0px 0px 8px 1px/)
+      assert.notEqual(highlighted.shadow, normal.shadow)
       assert.equal(await page.locator('[data-highlighted]').count(), 1)
       assert.equal(await page.locator('[data-agent-conversation]:visible').count(), 0, 'the conversation stays hidden')
       assert.equal(await page.getByRole('button', { name: '대화창 닫기' }).count(), 0)
