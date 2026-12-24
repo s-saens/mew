@@ -22,7 +22,7 @@ From left to right, the bar holds the new-session button (`+`), the desktop pane
 | Title | Pressing it opens an inline text field. Enter or leaving the field saves; Esc cancels. |
 | Number | The 1-based position in the grid, left of the close button. It is derived while rendering and never saved. |
 | Close button | Follows the [close confirmation contract](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#confirmation-when-closing-a-working-tab). |
-| Last question | One line in a bubble on the right. Attachment-only questions show a file label. |
+| Last question | One line in a bubble on the right. Document and file references show as [tags](#reference-tags). |
 | Last answer | Up to two lines in a bubble on the left. A state label replaces missing text, and **Awaiting approval** always takes precedence. |
 | Clock button | Left of the message button. Opens the [waiting-messages popup](#waiting-messages-popup). |
 | Message button | Toggles the [composer mode](#composer-mode) for this session. |
@@ -65,6 +65,12 @@ The displayed title is the first available of these:
 Clearing a typed name returns naming to the agent. Starting a different conversation in the same session drops the agent's title.
 
 The agent sets its title with the `set_session_title` tool of the `mew-edit` MCP server, once per reply before the final answer. The server trims it to 60 characters, writes it to the ledger entry bound to that connection, and notifies the account's other screens. The tool needs agent access only, so it is available to members who cannot use the file tools. Mew approves its permission request automatically and hides the call from work details. The [guidance contract](agent-guidance.md) adds the instruction only to sessions that receive `mew-edit`, which are interactive sessions started in the workspace root. Other sessions keep the automatic name.
+
+### Reference tags
+
+`AgentMessageTags` replaces document and uploaded-file references in titles, last questions, and the waiting-messages popup with small passive tags. Documents show an icon and title. Images, video, audio, and other files show only their type icon, with the file name as the tooltip. The title field and accessible names use words only: document titles stay and uploaded files are left out.
+
+A name taken from the first question uses its first line with words, up to 24 characters, so a line that holds only an image does not become the name. References stay whole within the ledger's 200-character limit. Names that older versions saved with a cut reference are derived again from the conversation; until it is available, a file icon replaces the cut part.
 
 ## Shortcuts and gestures
 

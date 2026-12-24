@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { historyDisplayText } from './agent-history-display.ts'
+import { historyDisplayText, isCutName, messageName, messageWords } from './agent-history-display.ts'
 
 const labels = { image: '(사진)', video: '(비디오)', audio: '(음성)', file: '(파일)', document: '(문서)' }
 
@@ -24,4 +24,22 @@ test('history attachment labels are localized', async () => {
     const translated = { image: translateUi(locale, '(사진)'), video: translateUi(locale, '(비디오)'), audio: translateUi(locale, '(음성)'), file: translateUi(locale, '(파일)'), document: translateUi(locale, '(문서)') }
     assert.equal(historyDisplayText('[[p:.mew/assets/a.jpg]] [[p:.mew/assets/b.mp4]] [[p:.mew/assets/c.wav]] [[p:.mew/files/d.pdf]] [[docs:guide.md]]', translated), expected)
   }
+})
+
+test('a session name keeps references whole and skips lines that hold only files', () => {
+  const image = '[[.workspace:.mew/temp/assets/Screenshot_20261224_221409_Brave.webp]]'
+  assert.equal(messageName(`${image}그래서 사진첨부한 질문`), `${image}그래서 사진첨부한 질문`)
+  assert.equal(messageName(`${image}\n\n사진 봐줘\n자세한 설명`), `${image} 사진 봐줘`)
+  assert.equal(messageName(`${'가'.repeat(30)} ${image}`), `${'가'.repeat(24)}…`)
+  assert.equal(messageName('첫 줄\n둘째 줄'), '첫 줄')
+  assert.equal(messageName('[[mew-document:docs:guide.md|안내서]] 요약'), '[[mew-document:docs:guide.md|안내서]] 요약')
+  assert.ok(messageName(`${image.repeat(9)} 사진 여러 장`).length <= 200, 'the ledger accepts the name')
+  assert.equal(messageName(''), '')
+})
+
+test('names read as words and recognize references cut by older versions', () => {
+  assert.equal(messageWords('[[p:.mew/assets/a.jpg]]사진 [[mew-document:docs:guide.md|안내서]] [[docs:sub/other.md]]'), '사진 안내서 other.md')
+  assert.equal(messageWords('[[p:.mew/assets/a.jpg]]'), '')
+  for (const cut of ['[[.workspace:.mew/temp/a…', '보기 [[mew-doc…', '제목 [[docs:.mew/temp/assets/long']) assert.equal(isCutName(cut), true)
+  for (const whole of ['[[.workspace:.mew/temp/assets/a.jpg]]그래서…', '배열 [[1, 2]]…', '일반 텍스트…']) assert.equal(isCutName(whole), false)
 })

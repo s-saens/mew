@@ -7,9 +7,9 @@ import { useWorkspaceApi } from '../api/workspace-api-context'
 import type { AgentScheduledPrompt } from '../api/client'
 import { useAnchoredPopup } from '../hooks/use-anchored-popup'
 import { useI18n } from '../i18n'
-import { withoutAttachmentTokens } from '../utils/agent-attachments'
 import type { SessionStore } from '../utils/agent-session-items'
 import { formatTime } from '../utils/agent-time'
+import { AgentMessageTags } from './agent-message-tags'
 import { waitingMessages, withSchedules, type WaitingMessage } from '../utils/agent-waiting-messages'
 import type { AgentTab } from '../utils/agentTabs'
 
@@ -71,7 +71,7 @@ export function AgentSessionWaiting({ tab: { id, runtime, cwd }, workspacePath, 
             <button type="button" aria-expanded={open} onClick={() => setExpanded(open ? null : key)}
               className={`min-w-0 flex-1 rounded text-left focus-visible:outline-2 focus-visible:outline-accent ${item.kind === 'cli' ? 'font-mono' : ''}`}>
               <span className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${open ? 'block select-text' : 'line-clamp-2'}`}>
-                {item.kind === 'cli' ? `$ ${item.text}` : withoutAttachmentTokens(item.text).trim() || uiText("(파일)")}
+                {item.kind === 'cli' ? `$ ${item.text}` : item.text.trim() ? <AgentMessageTags text={item.text.trim()} /> : uiText("(파일)")}
               </span>
             </button>
             <span className="shrink-0 tabular-nums text-ink-secondary">{item.at ? <time dateTime={item.at}>{formatTime(item.at)}</time> : uiText("대기 중")}</span>

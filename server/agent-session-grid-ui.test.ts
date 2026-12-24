@@ -50,7 +50,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
-  const files = ['src/components/AgentPanel.tsx', 'src/components/AgentUsageBar.tsx', 'src/components/AgentQuotaBattery.tsx', 'src/components/agent-session-grid.tsx', 'src/components/agent-session-waiting.tsx', 'src/components/agent-bubble-state.ts', 'src/components/panel-title.tsx', 'src/components/MentionTextarea.tsx', 'src/components/DockWorkspace.tsx', 'packages/ui/src/HoverTipLayer.tsx', 'packages/ui/src/ConfirmDialog.tsx', 'packages/ui/src/dialog-frame.tsx']
+  const files = ['src/components/AgentPanel.tsx', 'src/components/AgentUsageBar.tsx', 'src/components/AgentQuotaBattery.tsx', 'src/components/agent-session-grid.tsx', 'src/components/agent-session-waiting.tsx', 'src/components/agent-message-tags.tsx', 'src/components/agent-bubble-state.ts', 'src/components/panel-title.tsx', 'src/components/MentionTextarea.tsx', 'src/components/DockWorkspace.tsx', 'packages/ui/src/HoverTipLayer.tsx', 'packages/ui/src/ConfirmDialog.tsx', 'packages/ui/src/dialog-frame.tsx']
   const content = (await Promise.all(files.map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,+-]+/g))])
   const browser = await connectTestBrowser()
@@ -337,6 +337,29 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await title('one').click()
       await rename.fill('')
       await rename.press('Enter')
+      await title('one').getByText('Fresh agent title').waitFor()
+
+      // References in names and questions show as small tags, never as raw tokens.
+      const image = '[[.workspace:.mew/temp/assets/Screenshot_20261224_221409_Brave.webp]]'
+      const retitle = async (value: string) => {
+        ledger = { ...ledger, tabs: ledger.tabs.map(tab => tab.id === 'one' ? { ...tab, title: value } : tab) }
+        await page.evaluate(`window.dispatchEvent(new CustomEvent('mew:agent-tabs-changed',{detail:{workspacePath:'/workspace'}}))`)
+      }
+      const tags = (area: typeof cards) => area.locator('[data-agent-message-tag]').evaluateAll(items => items.map(item => `${item.getAttribute('data-agent-message-tag')}:${item.getAttribute('aria-label')}`))
+      await retitle(`${image}제목 [[mew-document:docs:guide.md|안내서]]`)
+      await title('one').locator('[data-agent-message-tag]').nth(1).waitFor()
+      assert.deepEqual(await tags(title('one')), ['image:Screenshot_20261224_221409_Brave.webp', 'document:안내서'])
+      assert.equal(await title('one').textContent(), '제목 안내서')
+      await page.evaluate(`window.sockets.one.emit({type:'update',update:{sessionUpdate:'user_message_chunk',content:{type:'text',text:${JSON.stringify(`${image} 이 사진 봐줘`)}}}})`)
+      const question = card('one').locator('[data-agent-session-bubble="user"]')
+      await question.getByText('이 사진 봐줘').waitFor()
+      assert.deepEqual(await tags(question), ['image:Screenshot_20261224_221409_Brave.webp'])
+      assert.ok((await question.boundingBox())!.height < 30, 'a tag keeps the question on one line')
+      await shoot('tags')
+      await title('one').click()
+      assert.equal(await rename.inputValue(), '제목 안내서', 'editing starts from words')
+      await rename.press('Escape')
+      await retitle('Fresh agent title')
       await title('one').getByText('Fresh agent title').waitFor()
 
       // The new session button reuses the runtime picker in a popup, with saved conversations.

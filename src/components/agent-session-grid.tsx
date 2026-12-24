@@ -9,8 +9,10 @@ import type { Item } from '../utils/agentFold'
 import type { AgentTab } from '../utils/agentTabs'
 import type { SessionItems, SessionStore } from '../utils/agent-session-items'
 import type { WaitingMessage } from '../utils/agent-waiting-messages'
-import { lastExchange } from '../utils/agent-tab-summary'
+import { lastExchange, questionText } from '../utils/agent-tab-summary'
+import { isCutName, messageName, messageWords } from '../utils/agent-history-display'
 import { BUBBLE_LABEL, turnState, type BubbleState } from './agent-bubble-state'
+import { AgentMessageTags } from './agent-message-tags'
 import { AgentSessionWaiting } from './agent-session-waiting'
 import { DEFAULT_RUNTIME_ID, RUNTIMES, runtimeOf } from './agentRuntimes'
 
@@ -25,23 +27,26 @@ const NO_ITEMS: Item[] = []
 const MAX_TITLE = 60
 /** 칸에는 몇 줄만 보인다 — 긴 답변 전체를 매 프레임 다듬지 않는다. */
 const PREVIEW_CHARS = 200
-const plainText = (text: string) => text.slice(0, PREVIEW_CHARS).replace(/[`*#>|]+/g, ' ').replace(/\s+/g, ' ').trim()
+const cleanText = (text: string) => text.slice(0, PREVIEW_CHARS).replace(/[`*#>|]+/g, ' ').replace(/\s+/g, ' ')
+const plainText = (text: string) => cleanText(text).trim()
 
 /** 대화에서 뽑은 이름 — 첫 질문 한 줄 */
 // eslint-disable-next-line react-refresh/only-export-components
 export function labelOf(items: readonly Item[]): string {
   const first = items.find((item) => item.kind === 'user')
-  if (!first || first.kind !== 'user') return ''
-  const line = first.text.trim().split('\n')[0]
-  if (!line) return ''
-  return line.length > 24 ? `${line.slice(0, 24)}…` : line
+  return first?.kind === 'user' ? messageName(questionText(first)) : ''
 }
 
 /** Manual name, then the agent's title, then the first question, then the runtime. */
+function taggedTitle(tab: AgentTab, items: readonly Item[]): string {
+  const own = RUNTIMES.some(runtime => runtime.label === tab.label) ? '' : tab.label
+  return (tab.renamed && own) || tab.title || (isCutName(own) ? labelOf(items) : '') || own || labelOf(items) || runtimeOf(tab.runtime ?? DEFAULT_RUNTIME_ID).label
+}
+
+/** Session title as plain text. */
 // eslint-disable-next-line react-refresh/only-export-components
 export function sessionTitle(tab: AgentTab, items: readonly Item[] = NO_ITEMS): string {
-  const own = RUNTIMES.some(runtime => runtime.label === tab.label) ? '' : tab.label
-  return (tab.renamed && own) || tab.title || own || labelOf(items) || runtimeOf(tab.runtime ?? DEFAULT_RUNTIME_ID).label
+  return messageWords(taggedTitle(tab, items)) || uiText("(파일)")
 }
 
 /** Live conversation once the session was opened here, otherwise its saved preview. */
@@ -59,7 +64,8 @@ type SessionSource = {
 
 /** Session name that turns into a text field when pressed. An empty name returns naming to the agent. */
 function AgentSessionTitle({ tab, store, saved, onRename, className = '' }: SessionSource & { className?: string }) {
-  const title = sessionTitle(tab, useSessionItems(tab.id, store, saved))
+  const items = useSessionItems(tab.id, store, saved)
+  const title = sessionTitle(tab, items)
   const [draft, setDraft] = useState<string | null>(null)
   const finish = (save: boolean) => {
     if (draft === null) return
@@ -67,7 +73,7 @@ function AgentSessionTitle({ tab, store, saved, onRename, className = '' }: Sess
     if (save && draft.trim() !== title) onRename(tab.id, draft)
   }
   if (draft === null) return <button type="button" data-agent-session-title data-tip={uiText("눌러서 제목 수정")} onClick={() => setDraft(title)}
-    className={`min-w-0 truncate rounded text-left hover:underline focus-visible:outline-2 focus-visible:outline-accent ${className}`}>{title}</button>
+    className={`min-w-0 truncate rounded text-left hover:underline focus-visible:outline-2 focus-visible:outline-accent ${className}`}><AgentMessageTags text={taggedTitle(tab, items)} /></button>
   return <input autoFocus data-agent-session-title-input value={draft} maxLength={MAX_TITLE} aria-label={uiText("세션 제목")}
     onFocus={event => event.currentTarget.select()}
     onChange={event => setDraft(event.target.value)}
@@ -158,7 +164,7 @@ function SessionCard({ index, info, open, highlighted, dragging, dropTarget, sty
       </button>
     </div>
     <div className="pointer-events-none relative flex min-h-0 flex-1 flex-col gap-1.5 px-1.5">
-      {asked && <Bubble speaker="user">{plainText(question) || uiText("(파일)")}</Bubble>}
+      {asked && <Bubble speaker="user">{question ? <AgentMessageTags text={question.slice(0, 5 * PREVIEW_CHARS)} clean={cleanText} /> : uiText("(파일)")}</Bubble>}
       {(reply || state) && <div className="pr-12"><Bubble speaker="agent">
         {state === 'awaitingApproval' ? BUBBLE_LABEL.awaitingApproval : reply || (state === 'running' ? '…' : BUBBLE_LABEL[state ?? 'done'])}
       </Bubble></div>}
