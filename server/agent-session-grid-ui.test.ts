@@ -50,7 +50,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
-  const files = ['src/components/AgentPanel.tsx', 'src/components/agent-session-grid.tsx', 'src/components/agent-bubble-state.ts', 'src/components/panel-title.tsx', 'src/components/MentionTextarea.tsx', 'src/components/DockWorkspace.tsx', 'packages/ui/src/HoverTipLayer.tsx', 'packages/ui/src/ConfirmDialog.tsx', 'packages/ui/src/dialog-frame.tsx']
+  const files = ['src/components/AgentPanel.tsx', 'src/components/AgentUsageBar.tsx', 'src/components/AgentQuotaBattery.tsx', 'src/components/agent-session-grid.tsx', 'src/components/agent-bubble-state.ts', 'src/components/panel-title.tsx', 'src/components/MentionTextarea.tsx', 'src/components/DockWorkspace.tsx', 'packages/ui/src/HoverTipLayer.tsx', 'packages/ui/src/ConfirmDialog.tsx', 'packages/ui/src/dialog-frame.tsx']
   const content = (await Promise.all(files.map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,+-]+/g))])
   const browser = await connectTestBrowser()
@@ -81,7 +81,13 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
           const text = (role: string, value: string) => ({ type: 'update', update: { sessionUpdate: `${role}_message_chunk`, content: { type: 'text', text: value } } })
           return route.fulfill({ json: { preview: { sessionId: `${tab}-session`, start: 0, events: [text('user', `Saved question of ${tab}, long enough to need a second line inside a narrow card and then some more`), { type: 'turn_start' }, text('agent', `Saved **answer** of ${tab}. ${'It keeps going for several lines so the card has to clamp it. '.repeat(4)}`), { type: 'turn_end', stopReason: 'end_turn' }] } } })
         }
-        if (url.pathname === '/api/agent-runtimes') return route.fulfill({ json: { runtimes: [{ id: 'codex', installed: true }, { id: 'claude', installed: true }] } })
+        if (url.pathname === '/api/agent-runtimes') return route.fulfill({ json: { runtimes: ['codex', 'claude', 'kimi', 'cursor', 'antigravity'].map(id => ({ id, installed: true })) } })
+        if (url.pathname.endsWith('/account')) {
+          const runtime = url.pathname.split('/')[3]
+          const api = runtime === 'claude'
+          return route.fulfill({ json: { account: { runtime, authentication: api ? 'api_key' : 'connected', subscription: 'paid',
+            quota: api ? [] : [{ remainingPercent: 62, windowMinutes: 300, resetsAt: null }] } } })
+        }
         if (url.pathname === '/api/agent/history/search') return route.fulfill({ json: { sessions: [{ sessionId: 'past', runtime: 'codex', title: 'Past conversation' }, { sessionId: 'two-session', runtime: 'codex', title: 'Taken conversation' }] } })
         if (url.pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
         if (url.pathname === '/api/updates/status') return route.fulfill({ json: { items: [], job: { running: false, items: [] } } })
@@ -90,6 +96,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html class="${phone ? 'dark' : ''}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}html,body,#root{height:100%;margin:0}</style></head><body><div id="root"></div><script src="/app.js"></script></body></html>` })
       })
       const shoot = async (name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}-${width}.png` }) }
+      await page.addInitScript("localStorage.setItem('mew:agent-usage-recent:local', JSON.stringify(['kimi','codex']))")
       await page.goto('http://mew-grid.test/')
       const cards = page.locator('[data-agent-session-card]')
       await cards.nth(2).waitFor().catch(error => { throw new Error(`${error.message} ${JSON.stringify(errors)}`) })
@@ -125,7 +132,29 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await title('three').textContent(), 'Pinned name', 'a name set by the user wins over the agent')
       assert.equal(await page.getByRole('tab').count(), 0, 'the agent panel has no tabs')
       assert.equal(await page.locator('[data-agent-tab-bar] > *').first().getAttribute('aria-label'), '새 세션', 'the bar starts with the new session button')
-      assert.equal(await page.locator('[data-agent-tab-bar="agent"]').innerText(), '', 'the bar shows no panel name')
+      const usage = page.locator('[data-agent-tab-bar="agent"] [data-agent-usage]')
+      await usage.getByRole('meter').nth(2).waitFor()
+      const shown = () => usage.locator('[data-usage-runtime]').evaluateAll(items => items.map(item => item.getAttribute('data-usage-runtime')))
+      assert.deepEqual(await shown(), ['kimi', 'codex', 'cursor'])
+      await page.evaluate("window.sockets.one.meta({usage:{input:100,output:20,cacheRead:12,cacheWrite:0,cost:0.32,context:20}})")
+      assert.ok(await usage.evaluate(button => button.scrollWidth <= button.clientWidth), 'three batteries fit in the bar')
+      await usage.click()
+      const overview = page.getByRole('dialog', { name: '구독 잔여량 및 API 사용량' })
+      await overview.getByText('132', { exact: true }).waitFor()
+      await overview.getByText('$0.3200', { exact: true }).waitFor()
+      assert.equal(await overview.locator('section').count(), 5)
+      const toggle = (id: string) => overview.locator(`[data-usage-detail="${id}"]`).getByRole('checkbox')
+      assert.equal(await toggle('claude').isDisabled(), true)
+      await toggle('kimi').uncheck()
+      await toggle('cursor').uncheck()
+      assert.deepEqual(await shown(), ['codex'])
+      await toggle('claude').check()
+      assert.deepEqual(await shown(), ['codex', 'claude'])
+      assert.equal(await page.evaluate("localStorage.getItem('mew:agent-usage-selection:local')"), '["codex","claude"]')
+      await overview.getByRole('button', { name: '최근 연결 순' }).click()
+      await page.keyboard.press('Escape')
+      await overview.waitFor({ state: 'hidden' })
+      assert.deepEqual(await shown(), ['kimi', 'codex', 'cursor'])
       // Skills, MCP and instructions do not depend on a runtime, so they stay in the bar whatever is open below it.
       const bar = page.locator('[data-agent-tab-bar="agent"]')
       const barTools = async (state: string) => {
@@ -216,6 +245,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       // The chat button highlights the card and floats only the composer.
       await card('one').locator('[data-agent-session-compose]').click()
       await composer.waitFor()
+      assert.equal(await composer.locator('[data-composer-quota-pill]').count(), 0)
       assert.equal(await card('one').getAttribute('data-highlighted'), 'true')
       assert.equal(await page.locator('[data-highlighted]').count(), 1)
       assert.equal(await page.locator('[data-agent-conversation]:visible').count(), 0, 'the conversation stays hidden')

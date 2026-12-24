@@ -1,6 +1,6 @@
 ---
 title: "Agent session grid"
-description: "Agent panel layout without tabs: numbered session cards with runtime icon, editable title, top-bar Skills, MCP, and instruction tools, last question and answer bubbles, close and message buttons, the conversation popup, card visibility above the floating composer and mobile keyboard, new-session popup, agent-written session titles, dismissal order, and shortcuts."
+description: "Agent panel layout without tabs: numbered session cards with runtime icon, editable title, top-bar usage summary, Skills, MCP, and instruction tools, last question and answer bubbles, close and message buttons, the conversation popup, card visibility above the floating composer and mobile keyboard, new-session popup, agent-written session titles, dismissal order, and shortcuts."
 created: "2026-12-24"
 updated: "2026-12-24"
 상위파일: "ui-contracts.md"
@@ -12,7 +12,7 @@ The docked agent panel shows every session of the project as a card in a grid. I
 
 ## Top bar
 
-From left to right, the bar holds the new-session button (`+`), the desktop panel handle, the Skills, MCP, and agent instructions buttons, and the panel close button. Those three tools do not depend on a runtime, so they stay in the bar whichever popup is open and the popups do not repeat them. While a conversation is open, it supplies the Skills and MCP buttons with its own working directory and loaded servers, which keeps **Apply to current conversation** available. The bar shows no panel name or icon. The bar keeps the `data-agent-tab-bar="agent"` attribute that shortcuts and focus handling use.
+From left to right, the bar holds the new-session button (`+`), the desktop panel handle, the [runtime usage summary](../features/terminals-agents-automation/linked-accounts-subscriptions-and-usage.md), the Skills, MCP, and agent instructions buttons, and the panel close button. Those three tools do not depend on a runtime, so they stay in the bar whichever popup is open and the popups do not repeat them. While a conversation is open, it supplies the Skills and MCP buttons with its own working directory and loaded servers, which keeps **Apply to current conversation** available. The bar shows no panel name or icon. The bar keeps the `data-agent-tab-bar="agent"` attribute that shortcuts and focus handling use.
 
 ## Session cards
 

@@ -121,6 +121,7 @@ import { SessionTerminalPopup } from './SessionTerminalPopup'
 import { RuntimeSettingsButton } from './RuntimeSettingsModal'
 import { AgentAccountCard } from './AgentAccountCard'
 import { AgentQuotaBattery } from './AgentQuotaBattery'
+import { AgentUsageBar } from './AgentUsageBar'
 import { AgentHarnessButtons } from './agent-harness-modal'
 import { AgentGuidanceButton } from './agent-guidance-settings'
 import { SUBSCRIPTION_URLS } from '../../shared/agent-access'
@@ -2194,7 +2195,8 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
 
   const setTabInfo = useCallback((id: string, runtime: string, cwd: string, info: TabInfo) => {
     setInfos((prev) =>
-      prev[id]?.busy === info.busy && prev[id]?.awaitingApproval === info.awaitingApproval && prev[id]?.sessionId === info.sessionId && prev[id]?.backgroundTasks === info.backgroundTasks && prev[id]?.pendingRuntime === info.pendingRuntime ? prev : { ...prev, [id]: info },
+      prev[id]?.busy === info.busy && prev[id]?.awaitingApproval === info.awaitingApproval && prev[id]?.sessionId === info.sessionId && prev[id]?.backgroundTasks === info.backgroundTasks && prev[id]?.pendingRuntime === info.pendingRuntime
+      && prev[id]?.usage === info.usage && prev[id]?.model === info.model && prev[id]?.connected === info.connected ? prev : { ...prev, [id]: info },
     )
     if (info.sessionId) { setTabs((prev) => withSessionId(prev, id, runtime, cwd, info.sessionId, runtimeOf(runtime).label)); onRuntimeReady?.(runtime) }
   }, [onRuntimeReady])
@@ -2280,6 +2282,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
       <AgentSessionBar adding={pickingAgent} onAdd={addSession} onCloseSession={closeFocusedSession} onReopen={() => reopenTab('agent')}
         onClosePanel={() => { if (!dock.desktop || !dock.closeGroup('agent')) onClose() }}>
         {/* An open conversation fills this slot itself, so the MCP manager can also show and apply its loaded servers. */}
+        <AgentUsageBar key={cacheAccount} account={cacheAccount} enabled={onScreen} tabs={agentTabs} infos={infos} />
         <span ref={setHarnessSlot} className="flex items-center gap-1">
           {shown?.mode !== 'chat' && workingPath && <AgentHarnessButtons cwd={workingPath} />}
         </span>
@@ -2414,7 +2417,7 @@ function AgentSessionBar({ adding, onAdd, onCloseSession, onReopen, onClosePanel
     </button>
     <DockGrip group="agent" />
     <span className="flex-1" />
-    <div data-agent-bar-tools className="mr-1 flex shrink-0 items-center gap-1">{children}</div>
+    <div data-agent-bar-tools className="mr-1 flex min-w-0 items-center gap-1">{children}</div>
     <PanelCloseButton onClick={onClosePanel} aria-label={uiText("에이전트 닫기")} />
   </div>
 }
@@ -3727,8 +3730,9 @@ function AgentSessionView({
   const pendingRuntime = pendingChoice?.runtime
   useEffect(() => {
     if (restoreFailureRef.current) return
-    onInfo(tabId, runtime, cwd, { busy: promptWaiting || startupPrompts.length > 0 || connected && ((meta?.busy ?? false) || cli.records.some(command => command.state === 'running')), awaitingApproval: connected && pending, sessionId: meta?.sessionId ?? '', backgroundTasks: connected ? meta?.backgroundTasks?.length ?? 0 : 0, pendingRuntime })
-  }, [connected, cwd, meta?.busy, meta?.sessionId, meta?.backgroundTasks?.length, cli.records, pending, onInfo, runtime, tabId, startupPrompts.length, promptWaiting, pendingRuntime])
+    const model = models?.availableModels.find(option => option.modelId === models.currentModelId)?.name
+    onInfo(tabId, runtime, cwd, { connected: connected && !auth, model, usage, busy: promptWaiting || startupPrompts.length > 0 || connected && ((meta?.busy ?? false) || cli.records.some(command => command.state === 'running')), awaitingApproval: connected && pending, sessionId: meta?.sessionId ?? '', backgroundTasks: connected ? meta?.backgroundTasks?.length ?? 0 : 0, pendingRuntime })
+  }, [connected, auth, models, usage, cwd, meta?.busy, meta?.sessionId, meta?.backgroundTasks?.length, cli.records, pending, onInfo, runtime, tabId, startupPrompts.length, promptWaiting, pendingRuntime])
   const rememberDefault = (patch: { modelId?: string; thinkingId?: string; modeId?: string }) => {
     if (editingQueued || composerCliMode) return
     void api.saveAgentDefault(runtime, { modelId: models?.currentModelId, thinkingId: thinking?.currentValue, modeId: modes?.currentModeId, ...patch })
@@ -4982,9 +4986,9 @@ function AgentSessionView({
                 send({ type: 'set_model', modelId: next })
                 rememberDefault({ modelId: next })
               }} />
-            <AgentQuotaBattery runtime={pendingChoice?.runtime ?? runtime} account={cacheAccount}
+            {harnessSlot === undefined && <AgentQuotaBattery runtime={pendingChoice?.runtime ?? runtime} account={cacheAccount}
               model={displayedModels.find(option => option.id === displayedModelId)?.label}
-              enabled={visible && connected && !auth} />
+              enabled={visible && connected && !auth} />}
             {pendingChoice ? <>
               <HeaderSelect title={uiText("사고")} disabled={pendingCatalog.efforts.length === 0}
                 value={pendingCatalog.composite ? pendingCatalog.selected.effort ?? '' : pendingChoice.thinkingId ?? ''}

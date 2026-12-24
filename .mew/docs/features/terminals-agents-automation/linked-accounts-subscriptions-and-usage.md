@@ -6,9 +6,9 @@ status: "implemented"
 created: "2026-09-18"
 updated: "2026-12-16"
 status_hash: "1e4c050b97fab4559073b246c0c69f70ffdffecde6ba5a18e4cd996fd21bd2e0"
-files: ["src/components/AgentAccountCard.tsx", "src/components/AgentQuotaBattery.tsx", "shared/agent-quota.ts", "server/agentAccount.ts", "server/agentUsage.ts"]
+files: ["src/components/AgentAccountCard.tsx", "src/components/AgentQuotaBattery.tsx", "src/components/AgentUsageBar.tsx", "src/utils/agent-usage.ts", "shared/agent-quota.ts", "server/agentAccount.ts", "server/agentUsage.ts"]
 commits: []
-description: "A feature contract covering the display of agent-connected accounts, plans, limits, session tokens, and API-equivalent costs. Describes context token counts in the session toolbar and the quota battery in the composer, opt-in Antigravity CLI quota, content-hugging popups by period, differentiation between expired authentication and exhausted limits, and differences from subscription charges."
+description: "A feature contract covering the display of agent-connected accounts, plans, limits, session tokens, and API-equivalent costs. Describes context token counts in the session toolbar and the selectable runtime batteries in the agent panel bar and usage across open sessions, opt-in Antigravity CLI quota, content-hugging popups by period, differentiation between expired authentication and exhausted limits, and differences from subscription charges."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -22,9 +22,9 @@ description: "A feature contract covering the display of agent-connected account
 
 - Display accounts, plans, limits, session tokens, and API-equivalent costs for supported runtimes, and open official subscription pages.
 
-- For Codex, Claude, Kimi Code, and Antigravity, the battery in the composer shows the percentage remaining for the shortest quota period. Antigravity checks start only after the user turns them on from the battery.
-
-- Click the battery to see all periods, model limits, and reset times. The popup opens above the button when the composer is near the bottom of the screen.
+- The agent panel bar shows an icon and battery for each of the three most recently connected subscriptions, or fewer if fewer are available. The browser remembers successful session connections per Mew account. Providers without a recorded connection follow in runtime list order. Installation alone does not establish a subscription.
+- Open the summary to see connected runtimes, all reported periods, model limits, reset times, and available token totals and API-equivalent costs across distinct connected sessions in this panel. These figures exclude other sessions and do not represent a provider invoice. Antigravity quota checks require explicit opt-in.
+- Check up to three runtimes to replace the automatic selection. The browser saves this choice per Mew account. Choose **Most recent** to restore automatic selection. A usage icon keeps the popup accessible when no runtime is selected, including API-only connections.
 - Display each limit in the popup on one line in the order `기간 — 게이지 — 잔여율`.
 
 ### Boundaries and limitations

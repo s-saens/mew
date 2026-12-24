@@ -13,7 +13,11 @@ import { BUBBLE_LABEL, turnState, type BubbleState } from './agent-bubble-state'
 import { DEFAULT_RUNTIME_ID, RUNTIMES, runtimeOf } from './agentRuntimes'
 
 /** 세션 칸이 그리는 살아 있는 값 — 대화가 아니라 상태라 localStorage에 남기지 않는다 */
-export type AgentTabInfo = { busy: boolean; awaitingApproval: boolean; sessionId: string; backgroundTasks: number; pendingRuntime?: string }
+export type AgentTabInfo = { busy: boolean; awaitingApproval: boolean; sessionId: string; backgroundTasks: number; pendingRuntime?: string
+  connected?: boolean
+  model?: string
+  usage?: import('../utils/agentFold').Usage | null
+}
 
 const NO_ITEMS: Item[] = []
 const MAX_TITLE = 60
