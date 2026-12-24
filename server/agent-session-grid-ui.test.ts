@@ -52,7 +52,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
   const files = ['src/components/AgentPanel.tsx', 'src/components/agent-session-grid.tsx', 'src/components/agent-bubble-state.ts', 'src/components/panel-title.tsx', 'src/components/MentionTextarea.tsx', 'src/components/DockWorkspace.tsx', 'packages/ui/src/HoverTipLayer.tsx', 'packages/ui/src/ConfirmDialog.tsx', 'packages/ui/src/dialog-frame.tsx']
   const content = (await Promise.all(files.map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
-  const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
+  const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,+-]+/g))])
   const browser = await connectTestBrowser()
   try {
     for (const width of [1100, 390]) {
@@ -152,6 +152,19 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await chat.evaluate(element => element.ownerDocument.defaultView!.getComputedStyle(element).scale), 'none', 'the popup settles at full size')
       assert.equal(await chat.getByRole('button', { name: '히스토리' }).count(), 0)
       await barTools('conversation')
+      // The input's corner is concentric with the send button's, at every composer size.
+      for (const composerWidth of ['', '320px', '240px']) {
+        const corner = await chat.locator('[data-agent-composer]').evaluate((element, value) => {
+          element.style.width = value
+          const input = element.querySelector('[data-agent-input]')!, send = element.querySelector('[data-composer-send]')!
+          const radius = (node: typeof input) => parseFloat(node.ownerDocument.defaultView!.getComputedStyle(node).borderBottomRightRadius)
+          const outer = input.getBoundingClientRect(), inner = send.getBoundingClientRect()
+          const result = { input: radius(input), send: radius(send), right: outer.right - inner.right, bottom: outer.bottom - inner.bottom }
+          element.style.width = ''
+          return result
+        }, composerWidth)
+        assert.ok(corner.send > 0 && Math.abs(corner.input - corner.send - corner.right) < 0.5 && Math.abs(corner.right - corner.bottom) < 0.5, JSON.stringify({ composerWidth, ...corner }))
+      }
       await page.evaluate(`window.sockets.two.meta({mcpServers:['search']})`)
       await bar.locator('button[title*="search"]').waitFor()
       assert.equal(await page.locator('[data-agent-session-grid]').evaluate(grid => !!grid.closest('[inert]')), true, 'the covered grid takes no input')

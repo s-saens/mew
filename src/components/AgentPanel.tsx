@@ -4899,7 +4899,8 @@ function AgentSessionView({
           <span className="pointer-events-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-transparent group-hover:bg-accent group-focus-visible:bg-accent" />
         </div>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1">
-          <div data-agent-input data-cli-mode={composerCliMode} className={`relative flex min-h-0 flex-1 flex-col rounded ${view === 'chat' ? 'bg-surface' : 'mew-overlay-surface bg-surface-raised shadow-xl'} ${composerCliMode ? 'ring-1 ring-inset ring-accent/40' : ''}`}>
+          {/* Concentric with the send button: its radius plus the 4px (mx-1 mb-1) gap to this edge. */}
+          <div data-agent-input data-cli-mode={composerCliMode} className={`relative flex min-h-0 flex-1 flex-col rounded-[calc(var(--composer-send-radius,var(--radius-xl))+var(--spacing))] ${view === 'chat' ? 'bg-surface' : 'mew-overlay-surface bg-surface-raised shadow-xl'} ${composerCliMode ? 'ring-1 ring-inset ring-accent/40' : ''}`}>
           <AgentReplyPreview ref={composerReplyRef} target={showReplyPreview ? replyTarget : null}
             onJump={(...target) => { if (view === 'composer') onShowChat(); jumpToMessage(...target) }}
             onDismiss={() => {
