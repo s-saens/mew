@@ -81,7 +81,7 @@ Supervisors started before the restoration code update may survive a server rest
 
 ## Creating and Arranging Tabs
 
-The Agents panel shows each session as a card with its runtime icon, title, latest question and answer, and number. Click a card to open its conversation in a popup. Use the speech-bubble button on a card to show only the message input at the bottom of the panel. The agent updates the title with each reply; click the title to set your own, or clear it to hand naming back to the agent. Drag cards to reorder them, and use a card's `×` to end its session. All agent sessions share one panel.
+The Agents panel shows each session as a card with its runtime icon, title, latest question and answer, and number. Click a card to open its conversation in a popup. Use the speech-bubble button on a card to show only the message input at the bottom of the panel. The clock button next to it lists the session's queued and scheduled messages. The agent updates the title with each reply; click the title to set your own, or clear it to hand naming back to the agent. Drag cards to reorder them, and use a card's `×` to end its session. All agent sessions share one panel.
 
 The gray number before each terminal tab's `×` shows its position in that tab row; split terminal panels each count from 1. Use `Ctrl/Cmd+1…9` to open the session or tab with that number in the focused panel.
 

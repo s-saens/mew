@@ -4,6 +4,7 @@ import type { MewProcess } from '../../shared/mew-process'
 import { pageParentCandidates, type DocumentPageMutation } from '../../shared/document-pages'
 import { orderRows } from '../../shared/database-row-order.ts'
 import type { AgentReplyReference } from '../../shared/agent-reply'
+import type { SessionMeta } from '../utils/agentFold'
 import type { AgentTaskBindings } from '../../shared/agent-task-bindings'
 import type { AgentChoice } from '../../shared/agent-choice'
 import type { ProjectAction, ProjectActionArtifact, ProjectActionRun, ProjectActionsState } from '../../shared/project-actions'
@@ -636,6 +637,10 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
 
   function fetchAgentTabs(workspacePath: string, signal?: AbortSignal): Promise<{ state: AgentTabsState | null; claims: AgentSessionClaim[] }> {
     return mewFetch(`/api/user-ui/agent-tabs?workspace=${encodeURIComponent(workspacePath)}`, { signal }).then(json<{ state: AgentTabsState | null; claims: AgentSessionClaim[] }>)
+  }
+
+  function fetchAgentTabQueue(workspacePath: string, tab: string): Promise<{ queue: Pick<SessionMeta, 'queued' | 'queuedKinds' | 'queuedScheduled'> | null }> {
+    return mewFetch(`/api/user-ui/agent-tabs/queue?${new URLSearchParams({ workspace: workspacePath, tab })}`).then(json<{ queue: Pick<SessionMeta, 'queued' | 'queuedKinds' | 'queuedScheduled'> | null }>)
   }
 
   function saveAgentTabs(workspacePath: string, state: AgentTabsState): Promise<{ state: AgentTabsState }> {
@@ -2341,6 +2346,7 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     fetchAgentCwdSuggestions,
     scheduleAgentPrompt,
     fetchAgentScheduledPrompts,
+    fetchAgentTabQueue,
     cancelAgentScheduledPrompt,
     countAgentTabScheduledPrompts,
     cancelAgentTabScheduledPrompts,
@@ -2543,6 +2549,7 @@ export const {
   fetchAgentCwdSuggestions,
   scheduleAgentPrompt,
   fetchAgentScheduledPrompts,
+  fetchAgentTabQueue,
   cancelAgentScheduledPrompt,
   countAgentTabScheduledPrompts,
   cancelAgentTabScheduledPrompts,

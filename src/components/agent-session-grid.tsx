@@ -7,9 +7,11 @@ import { useI18n } from '../i18n'
 import { useGridDrag } from '../hooks/useGridDrag'
 import type { Item } from '../utils/agentFold'
 import type { AgentTab } from '../utils/agentTabs'
-import type { SessionItems } from '../utils/agent-session-items'
+import type { SessionItems, SessionStore } from '../utils/agent-session-items'
+import type { WaitingMessage } from '../utils/agent-waiting-messages'
 import { lastExchange } from '../utils/agent-tab-summary'
 import { BUBBLE_LABEL, turnState, type BubbleState } from './agent-bubble-state'
+import { AgentSessionWaiting } from './agent-session-waiting'
 import { DEFAULT_RUNTIME_ID, RUNTIMES, runtimeOf } from './agentRuntimes'
 
 /** 세션 칸이 그리는 살아 있는 값 — 대화가 아니라 상태라 localStorage에 남기지 않는다 */
@@ -111,7 +113,9 @@ function Bubble({ speaker, children }: { speaker: 'user' | 'agent'; children: Re
   </p>
 }
 
-function SessionCard({ index, info, open, highlighted, dragging, dropTarget, style, cellRef, dragProps, onOpen, onCompose, onClose, ...source }: SessionSource & {
+function SessionCard({ index, info, open, highlighted, dragging, dropTarget, style, cellRef, dragProps, onOpen, onCompose, onClose, workspacePath, queues, ...source }: SessionSource & {
+  workspacePath: string | null
+  queues: SessionStore<WaitingMessage[] | null>
   index: number
   info?: AgentTabInfo
   open: boolean
@@ -155,21 +159,26 @@ function SessionCard({ index, info, open, highlighted, dragging, dropTarget, sty
     </div>
     <div className="pointer-events-none relative flex min-h-0 flex-1 flex-col gap-1.5 px-1.5">
       {asked && <Bubble speaker="user">{plainText(question) || uiText("(파일)")}</Bubble>}
-      {(reply || state) && <div className="pr-7"><Bubble speaker="agent">
+      {(reply || state) && <div className="pr-12"><Bubble speaker="agent">
         {state === 'awaitingApproval' ? BUBBLE_LABEL.awaitingApproval : reply || (state === 'running' ? '…' : BUBBLE_LABEL[state ?? 'done'])}
       </Bubble></div>}
       {!asked && !reply && !state && <p className="m-auto text-ink-muted">{t('agent.emptyConversation')}</p>}
     </div>
+    <div className="absolute bottom-1.5 right-1.5 flex">
+    <AgentSessionWaiting tab={tab} workspacePath={workspacePath} store={queues} />
     <button type="button" onClick={onCompose} aria-pressed={highlighted} aria-label={uiText("메시지 입력")} data-tip={uiText("메시지 입력")} data-agent-session-compose
-      className={`absolute bottom-1.5 right-1.5 flex h-7 w-7 items-center justify-center rounded focus-visible:outline-2 focus-visible:outline-accent ${highlighted ? 'bg-accent text-ink-on-accent' : 'text-ink-secondary hover:bg-surface-hover hover:text-ink'}`}>
+      className={`flex h-7 w-7 items-center justify-center rounded focus-visible:outline-2 focus-visible:outline-accent ${highlighted ? 'bg-accent text-ink-on-accent' : 'text-ink-secondary hover:bg-surface-hover hover:text-ink'}`}>
       <ChatBubbleEmpty width={16} height={16} aria-hidden="true" />
     </button>
+    </div>
   </li>
 }
 
 /** Every session of the project as one numbered card. Main view of the agent panel. */
-export function AgentSessionGrid({ tabs, infos, store, savedItems, openId, composingId, onOpen, onCompose, onClose, onRename, onReorder, onAdd }: {
+export function AgentSessionGrid({ tabs, workspacePath, queues, infos, store, savedItems, openId, composingId, onOpen, onCompose, onClose, onRename, onReorder, onAdd }: {
   tabs: AgentTab[]
+  workspacePath: string | null
+  queues: SessionStore<WaitingMessage[] | null>
   infos: Record<string, AgentTabInfo>
   store: SessionItems
   savedItems: (tab: AgentTab) => Item[] | null
@@ -220,6 +229,8 @@ export function AgentSessionGrid({ tabs, infos, store, savedItems, openId, compo
   }, [composingId])
 
   const openByNumber = (event: ReactKeyboardEvent<HTMLElement>) => {
+    // Keys pressed in a card's popup bubble here through React although it lives outside the grid.
+    if (!event.currentTarget.contains(event.target as Node)) return
     if (event.defaultPrevented || event.repeat || event.nativeEvent.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || !/^[1-9]$/.test(event.key)) return
     const tab = tabs[Number(event.key) - 1]
     if (!tab) return
@@ -233,7 +244,7 @@ export function AgentSessionGrid({ tabs, infos, store, savedItems, openId, compo
   return <HoverTipLayer className="flex min-h-0 flex-1 flex-col">
     <div ref={gridRef} data-agent-session-grid tabIndex={-1} onKeyDown={openByNumber} className="@container min-h-0 flex-1 overflow-y-auto p-2 outline-none">
       <ul className="grid auto-rows-[7.75rem] grid-cols-[repeat(auto-fill,minmax(min(100%,10.5rem),1fr))] gap-2 max-md:@max-md:grid-cols-2 @2xl:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]">
-        {tabs.map((tab, index) => <SessionCard key={tab.id} tab={tab} index={index} info={infos[tab.id]} store={store} saved={savedItems(tab)}
+        {tabs.map((tab, index) => <SessionCard key={tab.id} tab={tab} index={index} info={infos[tab.id]} workspacePath={workspacePath} queues={queues} store={store} saved={savedItems(tab)}
           open={tab.id === openId} highlighted={tab.id === composingId}
           dragging={drag?.slot === index} dropTarget={!!drag && drag.target === index && drag.slot !== index}
           style={drag?.slot === index ? { transform: `translate(${drag.dx}px, ${drag.dy}px)` } : undefined}

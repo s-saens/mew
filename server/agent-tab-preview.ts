@@ -28,6 +28,18 @@ function target(email: string, workspace: string, id: string) {
   return sessionId ? { runtime: tab.runtime, cwd, sessionId } : null
 }
 
+/** The signed-in account's own tab, resolved from its ledger. A tab without a session has no target. */
+export function savedAgentTab(auth: RequestAuth, workspace: unknown, tab: unknown) {
+  const email = account(auth)
+  if (typeof workspace !== 'string' || !path.isAbsolute(workspace) || workspace.length > 4096
+    || typeof tab !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(tab)) {
+    throw new AgentTabPreviewError(400, 'Invalid agent tab request')
+  }
+  try { resolveAgentCwd(workspace, workspace) }
+  catch { throw new AgentTabPreviewError(400, 'Invalid workspace directory') }
+  return { email, target: target(email, workspace, tab) }
+}
+
 /** Saved display history is account-tab scoped and never starts or connects an agent. */
 export async function readAgentTabPreview(
   currentAuth: () => RequestAuth,
@@ -35,18 +47,11 @@ export async function readAgentTabPreview(
   tab: unknown,
   readPreview: typeof readAgentHistoryPreview = readAgentHistoryPreview,
 ): Promise<HistoryPreview<AgentEvent> | null> {
-  const email = account(currentAuth())
-  if (typeof workspace !== 'string' || !path.isAbsolute(workspace) || workspace.length > 4096
-    || typeof tab !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(tab)) {
-    throw new AgentTabPreviewError(400, 'Invalid agent tab request')
-  }
-  try { resolveAgentCwd(workspace, workspace) }
-  catch { throw new AgentTabPreviewError(400, 'Invalid workspace directory') }
-  const before = target(email, workspace, tab)
+  const { email, target: before } = savedAgentTab(currentAuth(), workspace, tab)
   if (!before) return null
   const preview = await readPreview(before.runtime, before.cwd, before.sessionId, { deferWork: true, turns: 3 })
   if (account(currentAuth()) !== email) throw new AgentTabPreviewError(403, 'Agent account changed')
-  const after = target(email, workspace, tab)
+  const after = target(email, workspace as string, tab as string)
   if (!after || after.runtime !== before.runtime || after.cwd !== before.cwd || after.sessionId !== before.sessionId) return null
   return preview
 }

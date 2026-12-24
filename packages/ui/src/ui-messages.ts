@@ -1651,6 +1651,8 @@ export const uiMessages = {
   "대화창 닫기": ["Close conversation window", "关闭对话窗口", "会話ウィンドウを閉じる"],
   "세션 닫기": ["Close session", "关闭会话", "セッションを閉じる"],
   "세션 제목": ["Session title", "会话标题", "セッションのタイトル"],
+  "예약·대기 메시지": ["Scheduled and queued messages", "预约和排队消息", "予約・待機中のメッセージ"],
+  "예약되거나 대기 중인 메시지가 없습니다": ["No scheduled or queued messages", "没有预约或排队的消息", "予約または待機中のメッセージはありません"],
   "눌러서 제목 수정": ["Click to rename", "点击修改标题", "クリックしてタイトルを変更"],
   "메시지 입력": ["Write a message", "输入消息", "メッセージを入力"],
   "백그라운드 작업 {p0}개가 실행 중입니다. 새 대화를 시작할까요?": ["{p0} background tasks are running. Start a new conversation?", "{p0} 个后台任务正在运行。要开始新对话吗？", "{p0} 件のバックグラウンド作業が実行中です。新しい会話を始めますか？"],

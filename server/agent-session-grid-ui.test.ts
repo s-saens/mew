@@ -50,7 +50,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
-  const files = ['src/components/AgentPanel.tsx', 'src/components/AgentUsageBar.tsx', 'src/components/AgentQuotaBattery.tsx', 'src/components/agent-session-grid.tsx', 'src/components/agent-bubble-state.ts', 'src/components/panel-title.tsx', 'src/components/MentionTextarea.tsx', 'src/components/DockWorkspace.tsx', 'packages/ui/src/HoverTipLayer.tsx', 'packages/ui/src/ConfirmDialog.tsx', 'packages/ui/src/dialog-frame.tsx']
+  const files = ['src/components/AgentPanel.tsx', 'src/components/AgentUsageBar.tsx', 'src/components/AgentQuotaBattery.tsx', 'src/components/agent-session-grid.tsx', 'src/components/agent-session-waiting.tsx', 'src/components/agent-bubble-state.ts', 'src/components/panel-title.tsx', 'src/components/MentionTextarea.tsx', 'src/components/DockWorkspace.tsx', 'packages/ui/src/HoverTipLayer.tsx', 'packages/ui/src/ConfirmDialog.tsx', 'packages/ui/src/dialog-frame.tsx']
   const content = (await Promise.all(files.map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,+-]+/g))])
   const browser = await connectTestBrowser()
@@ -63,6 +63,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       page.on('pageerror', error => errors.push(error.message))
       page.on('console', message => { if (message.type() === 'error') errors.push(message.text().slice(0, 600)) })
       const sessionIds = (id: string, runtime: string) => ({ [JSON.stringify([runtime, '/workspace'])]: `${id}-session` })
+      const queueReads: string[] = []
       type Tab = { id: string; label: string; runtime: string; cwd: string; title?: string; renamed?: boolean; sessionIds?: Record<string, string> }
       let ledger: { tabs: Tab[]; activeId: string | null } = { activeId: 'one', tabs: [
         { id: 'one', label: 'Claude', runtime: 'claude', cwd: '/workspace', title: 'Agent-written title', sessionIds: sessionIds('one', 'claude') },
@@ -80,6 +81,16 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
           const tab = url.searchParams.get('tab')!
           const text = (role: string, value: string) => ({ type: 'update', update: { sessionUpdate: `${role}_message_chunk`, content: { type: 'text', text: value } } })
           return route.fulfill({ json: { preview: { sessionId: `${tab}-session`, start: 0, events: [text('user', `Saved question of ${tab}, long enough to need a second line inside a narrow card and then some more`), { type: 'turn_start' }, text('agent', `Saved **answer** of ${tab}. ${'It keeps going for several lines so the card has to clamp it. '.repeat(4)}`), { type: 'turn_end', stopReason: 'end_turn' }] } } })
+        }
+        if (url.pathname === '/api/user-ui/agent-tabs/queue') {
+          const tab = url.searchParams.get('tab')!
+          queueReads.push(tab)
+          if (tab === 'three') return route.fulfill({ status: 503, json: { error: 'busy' } })
+          return route.fulfill({ json: { queue: { queued: ['Queued by another device', 'Slot text', 'npm test'], queuedKinds: ['prompt', 'scheduled', 'cli'], queuedScheduled: [null, { id: 'slot', at: '2030-01-02T03:04:00Z' }, null] } } })
+        }
+        if (url.pathname === '/api/agent/scheduled-prompts') {
+          const job = (id: string, text: string) => ({ id, text, runtime: 'codex', tab: 'two', cwd: '/workspace', at: '2030-01-02T03:04:00Z', createdAt: '2029-01-01T00:00:00Z' })
+          return route.fulfill({ json: { jobs: url.searchParams.get('tab') === 'two' ? [job('slot', 'Slot text'), job('later', 'Later message')] : [] } })
         }
         if (url.pathname === '/api/agent-runtimes') return route.fulfill({ json: { runtimes: ['codex', 'claude', 'kimi', 'cursor', 'antigravity'].map(id => ({ id, installed: true })) } })
         if (url.pathname.endsWith('/account')) {
@@ -166,11 +177,44 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await barTools('grid')
       const bounds = await card('two').evaluate(element => {
         const rect = (selector: string) => element.querySelector(selector)!.getBoundingClientRect(), own = element.getBoundingClientRect()
-        const user = rect('[data-agent-session-bubble="user"]'), agent = rect('[data-agent-session-bubble="agent"]'), compose = rect('[data-agent-session-compose]')
-        return { order: user.bottom <= agent.top, right: own.right - user.right < 20, left: agent.left - own.left < 20, inside: compose.bottom <= own.bottom && agent.bottom <= own.bottom, clear: agent.right <= compose.left }
+        const user = rect('[data-agent-session-bubble="user"]'), agent = rect('[data-agent-session-bubble="agent"]'), compose = rect('[data-agent-session-compose]'), waiting = rect('[data-agent-session-waiting]')
+        return { order: user.bottom <= agent.top, right: own.right - user.right < 20, left: agent.left - own.left < 20, inside: compose.bottom <= own.bottom && agent.bottom <= own.bottom, clear: agent.right <= waiting.left && waiting.right <= compose.left }
       })
       assert.deepEqual(bounds, { order: true, right: true, left: true, inside: true, clear: true })
       await shoot('grid')
+
+      // The clock lists queued and scheduled messages without opening the session.
+      const waiting = page.locator('[data-agent-session-waiting-list]')
+      const rows = () => waiting.locator('[data-waiting]').evaluateAll(items => items.map(item => `${item.getAttribute('data-waiting')}:${item.querySelector('button')!.textContent}`))
+      const clock = (id: string) => card(id).locator('[data-agent-session-waiting]')
+      await clock('two').click()
+      await waiting.getByText('Later message').waitFor()
+      assert.deepEqual(await rows(), ['prompt:Queued by another device', 'scheduled:Slot text', 'cli:$ npm test', 'scheduled:Later message'], 'a schedule that holds a queue slot appears once')
+      assert.equal(await waiting.locator('time').count(), 2)
+      const popup = (await waiting.boundingBox())!
+      assert.ok(popup.x >= 0 && popup.x + popup.width <= width && popup.y >= 0 && popup.y + popup.height <= 844, 'the popup stays on screen')
+      await shoot('waiting')
+      await page.keyboard.press('1')
+      assert.equal(await chat.count(), 0, 'number keys in the popup do not open a session')
+      await page.keyboard.press('Escape')
+      await waiting.waitFor({ state: 'detached' })
+      assert.equal(await clock('two').evaluate(element => element === element.ownerDocument.activeElement), true, 'focus returns to the clock')
+      await clock('three').click()
+      await waiting.getByRole('alert').waitFor()
+      assert.equal(await waiting.getByText('예약되거나 대기 중인 메시지가 없습니다').count(), 0, 'a failed read is not reported as empty')
+      assert.match(errors.splice(0).join(), /503/)
+      await page.keyboard.press('Escape')
+      // A connected session shows its live queue and follows it while the popup is open.
+      await clock('one').click()
+      await waiting.getByText('예약되거나 대기 중인 메시지가 없습니다').waitFor()
+      await page.evaluate(`window.sockets.one.meta({queued:['Live queued'],queuedKinds:['prompt']})`)
+      await waiting.getByText('Live queued').waitFor()
+      await page.evaluate(`window.sockets.one.meta()`)
+      await waiting.getByText('Live queued').waitFor({ state: 'detached' })
+      await clock('one').click()
+      await waiting.waitFor({ state: 'detached' })
+      assert.deepEqual(queueReads, ['two', 'three'], 'only sessions not connected here ask the server')
+      assert.deepEqual(await page.evaluate('Object.keys(window.sockets)'), ['one'], 'looking at a queue connects no session')
 
       // Pressing a card opens its conversation as a popup without the history button.
       await page.evaluate(`window.scaled=[];document.addEventListener('transitionrun',event=>{if(event.propertyName==='scale')window.scaled.push(event.target.dataset.agentSessionHost)})`)

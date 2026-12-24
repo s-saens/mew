@@ -1,7 +1,8 @@
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { getFixedPopupLayout, useOverlayDismiss } from '@mew/ui'
+import { useOverlayDismiss } from '@mew/ui'
 import { copy, interval, quotaPeriod, readRuntimeStatus, storedOptIn, storeOptIn } from '../utils/agent-usage'
+import { useAnchoredPopup } from '../hooks/use-anchored-popup'
 import { useI18n } from '../i18n'
 import { shortestQuota, type QuotaWindow } from '../../shared/agent-quota'
 
@@ -69,47 +70,7 @@ export function useQuotaPopup(open: boolean, setOpen: (value: boolean) => void) 
   const popupId = useId()
   const close = useCallback(() => { setOpen(false); buttonRef.current?.focus({ preventScroll: true }) }, [setOpen])
   useOverlayDismiss(open && close, { outside: () => popupRef.current, outsideIgnore: () => buttonRef.current })
-  const [position, setPosition] = useState<CSSProperties>()
-  useLayoutEffect(() => {
-    if (!open) return
-    const place = () => {
-      const button = buttonRef.current?.getBoundingClientRect()
-      const popup = popupRef.current
-      if (!button || !popup) return
-      const { bounds, toStyle } = getFixedPopupLayout(document.body)
-      const maxWidth = Math.max(0, bounds.width - 16)
-      const above = button.top - bounds.top - 12
-      const below = bounds.bottom - button.bottom - 12
-      const maxHeight = Math.max(0, above, below)
-      // Constrain max bounds before measuring so content-hugging popups stay inside the viewport.
-      const limits = toStyle({ maxWidth, maxHeight })
-      popup.style.maxWidth = `${limits.maxWidth}px`
-      popup.style.maxHeight = `${limits.maxHeight}px`
-      const width = Math.min(popup.getBoundingClientRect().width, maxWidth)
-      const next = toStyle({
-        left: Math.max(bounds.left + 8, Math.min(button.right - width, bounds.right - width - 8)),
-        maxWidth, maxHeight,
-        ...(above >= below ? { bottom: window.innerHeight - button.top + 4 } : { top: button.bottom + 4 }),
-      })
-      setPosition(previous => previous && Object.keys(next).length === Object.keys(previous).length && Object.keys(next).every(key => previous[key as keyof CSSProperties] === next[key as keyof CSSProperties]) ? previous : next)
-    }
-    place()
-    popupRef.current?.focus({ preventScroll: true })
-    const observer = new ResizeObserver(place)
-    if (buttonRef.current) observer.observe(buttonRef.current)
-    if (popupRef.current) observer.observe(popupRef.current)
-    window.addEventListener('resize', place)
-    window.addEventListener('scroll', place, true)
-    window.visualViewport?.addEventListener('resize', place)
-    window.visualViewport?.addEventListener('scroll', place)
-    return () => {
-      observer.disconnect()
-      window.removeEventListener('resize', place)
-      window.removeEventListener('scroll', place, true)
-      window.visualViewport?.removeEventListener('resize', place)
-      window.visualViewport?.removeEventListener('scroll', place)
-    }
-  }, [open])
+  const position = useAnchoredPopup(open, buttonRef, popupRef)
   return { buttonRef, popupRef, popupId, position, close }
 }
 

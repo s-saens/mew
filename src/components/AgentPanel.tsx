@@ -157,7 +157,9 @@ import {
 import { AttachmentMediaEditor } from './AttachmentMediaEditor'
 import { TabOverview } from './tab-overview'
 import type { AgentTabPreview } from '../utils/agent-tab-previews'
-import { createSessionItems } from '../utils/agent-session-items'
+import { createSessionStore } from '../utils/agent-session-items'
+import { formatTime } from '../utils/agent-time'
+import { waitingMessages, type WaitingMessage } from '../utils/agent-waiting-messages'
 import { AgentSessionGrid, AgentSessionHeading, labelOf, sessionTitle, type AgentTabInfo as TabInfo } from './agent-session-grid'
 import { BUBBLE_DOT, BUBBLE_LABEL, turnState } from './agent-bubble-state'
 import type { AgentChoice } from '../../shared/agent-choice'
@@ -608,13 +610,6 @@ function previewItems(preview: AgentTabPreview): Item[] {
 const nf = { format: (value: number) => new Intl.NumberFormat(getUiLocale()).format(value) }
 /** 토큰 수는 자릿수가 길어 줄을 밀어낸다 — 1.2K·3.4M으로 줄인다(ko-KR은 '천·만'이 되므로 en-US) */
 const tf = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
-
-function formatTime(iso: string | null): string {
-  if (!iso) return '—'
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return '—'
-  return date.toLocaleString(getUiLocale(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-}
 
 /** 몇 센트짜리 세션도 0으로 보이면 안 된다 — 1달러 밑은 세 자리까지 */
 function formatUsd(cost: number): string {
@@ -1589,8 +1584,13 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   const savedPreviews = useAgentTabPreviews(cacheAccount, workspacePath, tabs, activeId, allowAgent && tabsSynced)
   // Opened sessions publish their conversation here without re-rendering the panel. It outlives the session view,
   // so a released session keeps its last exchange on its card.
-  const [sessionItems] = useState(createSessionItems)
-  useEffect(() => { sessionItems.keep(new Set(tabs.map(tab => tab.id))) }, [sessionItems, tabs])
+  const [sessionItems] = useState(createSessionStore<Item[]>)
+  const [sessionQueues] = useState(createSessionStore<WaitingMessage[] | null>)
+  useEffect(() => {
+    const ids = new Set(tabs.map(tab => tab.id))
+    sessionItems.keep(ids)
+    sessionQueues.keep(ids)
+  }, [sessionItems, sessionQueues, tabs])
   const savedItems = (tab: AgentTab) => {
     const sessionId = tab.runtime && tab.cwd ? sessionIdOf(tab, tab.runtime, tab.cwd) : null
     const preview = sessionId ? savedPreviews.get({ id: tab.id, runtime: tab.runtime!, cwd: tab.cwd!, sessionId }) : null
@@ -2254,6 +2254,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               onLabel={setTabLabel}
               onInfo={setTabInfo}
               onItems={sessionItems.set}
+              onQueue={sessionQueues.set}
               onForgetSession={forgetTabSession}
               onRegister={register}
               onOpenFile={onOpenFile}
@@ -2281,8 +2282,8 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     {allowAgent && <DockPanel id="agent" tabs={agentTabs.map(tab => tab.id)} kind="agent" visible={agentOpen} onFocus={() => focusGroup('agent')}>
       <AgentSessionBar adding={pickingAgent} onAdd={addSession} onCloseSession={closeFocusedSession} onReopen={() => reopenTab('agent')}
         onClosePanel={() => { if (!dock.desktop || !dock.closeGroup('agent')) onClose() }}>
-        {/* An open conversation fills this slot itself, so the MCP manager can also show and apply its loaded servers. */}
         <AgentUsageBar key={cacheAccount} account={cacheAccount} enabled={onScreen} tabs={agentTabs} infos={infos} />
+        {/* An open conversation fills this slot itself, so the MCP manager can also show and apply its loaded servers. */}
         <span ref={setHarnessSlot} className="flex items-center gap-1">
           {shown?.mode !== 'chat' && workingPath && <AgentHarnessButtons cwd={workingPath} />}
         </span>
@@ -2294,7 +2295,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
           {!tabsSynced ? <AgentRestoringView /> : <>
             {openRuntimeError && !pickingAgent && <PanelNotice>{openRuntimeError}</PanelNotice>}
             <div inert={pickingAgent || shown?.mode === 'chat'} className="flex min-h-0 flex-1 flex-col">
-              <AgentSessionGrid tabs={agentTabs} infos={infos} store={sessionItems} savedItems={savedItems}
+              <AgentSessionGrid tabs={agentTabs} workspacePath={workspacePath} queues={sessionQueues} infos={infos} store={sessionItems} savedItems={savedItems}
                 openId={shown?.id ?? null} composingId={shown?.mode === 'composer' ? shown.id : null}
                 onOpen={id => activate(id)} onClose={closeTab} onRename={renameSession} onReorder={reorderWithin(agentTabs)} onAdd={addSession}
                 onCompose={id => { if (surface?.id === id && surface.mode === 'composer') closeSurface(); else activate(id, 'composer') }} />
@@ -2520,6 +2521,7 @@ function AgentSessionView({
   onLabel,
   onInfo,
   onItems,
+  onQueue,
   onForgetSession,
   onRegister,
   onOpenFile,
@@ -2564,6 +2566,8 @@ function AgentSessionView({
   onLabel: (tabId: string, label: string) => void
   onInfo: (tabId: string, runtime: string, cwd: string, info: TabInfo) => void
   onItems: (tabId: string, items: Item[]) => void
+  /** Waiting messages while they are known here, otherwise null. */
+  onQueue: (tabId: string, queue: WaitingMessage[] | null) => void
   onForgetSession: (tabId: string, runtime: string, cwd: string) => void
   onRegister: (tabId: string, send: ((payload: Record<string, unknown>) => void) | null) => void
   onOpenFile: OpenWorkspaceFile
@@ -3684,6 +3688,13 @@ function AgentSessionView({
   }, [onRegister, send, tabId])
 
   const pending = items.some((item) => item.kind === 'turn' && item.children.some((c) => c.kind === 'permission' && !c.answered))
+
+  const waitingMeta = connected ? meta : null
+  useEffect(() => {
+    const startup = startupPrompts.map(({ payload }): WaitingMessage => ({ text: payload.text, kind: 'prompt' }))
+    onQueue(tabId, waitingMeta ? [...waitingMessages(waitingMeta), ...startup] : startup.length ? startup : null)
+  }, [onQueue, tabId, waitingMeta, startupPrompts])
+  useEffect(() => () => onQueue(tabId, null), [onQueue, tabId])
 
   // 탭 줄이 그리는 값(이름·진행 중)은 여기서 밀어 올린다 — 안 보고 있는 탭도 살아 있어야 한다
   useEffect(() => {

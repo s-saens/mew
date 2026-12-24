@@ -1,6 +1,6 @@
 ---
 title: "Agent session grid"
-description: "Agent panel layout without tabs: numbered session cards with runtime icon, editable title, top-bar usage summary, Skills, MCP, and instruction tools, last question and answer bubbles, close and message buttons, the conversation popup, card visibility above the floating composer and mobile keyboard, new-session popup, agent-written session titles, dismissal order, and shortcuts."
+description: "Agent panel layout without tabs: numbered session cards with runtime icon, editable title, top-bar usage summary, Skills, MCP, and instruction tools, last question and answer bubbles, close, clock and message buttons, the queued and scheduled message popup, the conversation popup, card visibility above the floating composer and mobile keyboard, new-session popup, agent-written session titles, dismissal order, and shortcuts."
 created: "2026-12-24"
 updated: "2026-12-24"
 상위파일: "ui-contracts.md"
@@ -24,11 +24,18 @@ From left to right, the bar holds the new-session button (`+`), the desktop pane
 | Close button | Follows the [close confirmation contract](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#confirmation-when-closing-a-working-tab). |
 | Last question | One line in a bubble on the right. Attachment-only questions show a file label. |
 | Last answer | Up to two lines in a bubble on the left. A state label replaces missing text, and **Awaiting approval** always takes precedence. |
+| Clock button | Left of the message button. Opens the [waiting-messages popup](#waiting-messages-popup). |
 | Message button | Toggles the [composer mode](#composer-mode) for this session. |
 
 Phones always show at least two cards per row. Wider panels add columns as space allows, and a narrow desktop panel can drop to one.
 
 Pressing the rest of the card opens its conversation. Dragging a card reorders the sessions through the same saved order as before. Cards of sessions that this view has not opened read the [saved preview](conversation-storage.md#saved-previews-for-unopened-tabs) and start no agent connection. An empty grid offers a new-session button; the panel does not create a session by itself.
+
+## Waiting-messages popup
+
+The clock button lists the session's queued and scheduled messages without opening the session or starting an agent. Queue items come first in execution order, followed by schedules that hold no queue slot. Each row shows the send time or **Queued**, and pressing its text expands it. The list is read-only; edit or cancel items in the conversation.
+
+A session connected in this view shows its live queue. For the others, `GET /api/user-ui/agent-tabs/queue?workspace=<root>&tab=<id>` returns `{queue}`. The server resolves the tab from the signed-in account's ledger, as for [saved previews](conversation-storage.md#saved-previews-for-unopened-tabs), and asks its running supervisor. It never starts one: `queue` is `null` when no supervisor runs, because the queue exists only in that process. A failed read shows an error instead of an empty list. Schedules come from the [scheduled message](../features/terminals-agents-automation/agent-scheduled-messages.md) list of the same tab.
 
 ## Conversation popup
 

@@ -26,6 +26,7 @@ import { readRootProjectIcons } from './projectIcons.ts'
 import { broadcastAccount } from './presence.ts'
 import { saveAgentTabs } from './agent-tab-state.ts'
 import { AgentTabPreviewError, readAgentTabPreview } from './agent-tab-preview.ts'
+import { readAgentTabQueue } from './agent-tab-queue.ts'
 import { workspaceContext } from './paths.ts'
 
 /** Account UI persistence uses the request identity and the API's existing error policy. */
@@ -33,7 +34,7 @@ export function createUserUiRouter(handleError: (res: express.Response, error: u
   const router = express.Router()
   router.use((req, res, next) => {
     const scope = workspaceContext.getStore()
-    if (scope?.explicit && ['/agent-tabs', '/agent-tabs/history', '/editor-tabs', '/workspace'].includes(req.path)) {
+    if (scope?.explicit && ['/agent-tabs', '/agent-tabs/history', '/agent-tabs/queue', '/editor-tabs', '/workspace'].includes(req.path)) {
       const expected = scope.projectPath ?? scope.root
       const requested = req.method === 'GET' ? req.query.workspace : req.body?.workspacePath
       if (requested !== expected) { res.status(409).json({ error: '요청의 프로젝트 범위가 일치하지 않습니다.' }); return }
@@ -147,6 +148,15 @@ export function createUserUiRouter(handleError: (res: express.Response, error: u
     try {
       const preview = await readAgentTabPreview(() => resolveAuth(req), req.query.workspace, req.query.tab)
       res.json({ preview })
+    } catch (err) {
+      if (err instanceof AgentTabPreviewError) { res.status(err.status).json({ error: err.message }); return }
+      handleError(res, err)
+    }
+  })
+
+  router.get('/agent-tabs/queue', requireFeature('agent'), async (req, res) => {
+    try {
+      res.json({ queue: await readAgentTabQueue(() => resolveAuth(req), req.query.workspace, req.query.tab) })
     } catch (err) {
       if (err instanceof AgentTabPreviewError) { res.status(err.status).json({ error: err.message }); return }
       handleError(res, err)
