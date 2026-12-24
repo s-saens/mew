@@ -233,7 +233,10 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
       await historyButton.click()
       assert.equal(await toolbar.getByRole('button', { name: '세션 정보 · 계정 · 사용량' }).isDisabled(), true)
       assert.equal(await toolbar.getByRole('button', { name: '대화 비우기' }).count(), 0)
-      for (const name of ['Skills 관리', 'MCP 관리', '에이전트 기본 지침']) assert.equal(await toolbar.getByRole('button', { name }).isEnabled(), true)
+      for (const name of ['Skills 관리', 'MCP 관리', '에이전트 기본 지침']) {
+        assert.equal(await toolbar.getByRole('button', { name }).count(), 0)
+        assert.equal(await page.locator('[data-agent-tab-bar="agent"]').getByRole('button', { name }).isEnabled(), true)
+      }
       const rows = picker.locator('[data-runtime-id]')
       const codexRow = picker.locator('[data-runtime-id="codex"]')
       const kimiRow = picker.locator('[data-runtime-id="kimi"]')

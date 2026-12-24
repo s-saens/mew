@@ -1,6 +1,6 @@
 ---
 title: "Agent session grid"
-description: "Agent panel layout without tabs: numbered session cards with runtime icon, editable title, last question and answer bubbles, close and message buttons, the conversation popup, card visibility above the floating composer and mobile keyboard, new-session popup, agent-written session titles, dismissal order, and shortcuts."
+description: "Agent panel layout without tabs: numbered session cards with runtime icon, editable title, top-bar Skills, MCP, and instruction tools, last question and answer bubbles, close and message buttons, the conversation popup, card visibility above the floating composer and mobile keyboard, new-session popup, agent-written session titles, dismissal order, and shortcuts."
 created: "2026-12-24"
 updated: "2026-12-24"
 상위파일: "ui-contracts.md"
@@ -12,7 +12,7 @@ The docked agent panel shows every session of the project as a card in a grid. I
 
 ## Top bar
 
-From left to right, the bar holds the new-session button (`+`), the desktop panel handle, and the panel close button. It shows no panel name or icon. The bar keeps the `data-agent-tab-bar="agent"` attribute that shortcuts and focus handling use.
+From left to right, the bar holds the new-session button (`+`), the desktop panel handle, the Skills, MCP, and agent instructions buttons, and the panel close button. Those three tools do not depend on a runtime, so they stay in the bar whichever popup is open and the popups do not repeat them. While a conversation is open, it supplies the Skills and MCP buttons with its own working directory and loaded servers, which keeps **Apply to current conversation** available. The bar shows no panel name or icon. The bar keeps the `data-agent-tab-bar="agent"` attribute that shortcuts and focus handling use.
 
 ## Session cards
 
@@ -32,7 +32,7 @@ Pressing the rest of the card opens its conversation. Dragging a card reorders t
 
 ## Conversation popup
 
-The popup covers the grid inside the panel and contains the full conversation view. It scales up from 90% and fades in over 200 ms, as does the new-session popup. Reduced motion skips this. Its toolbar shows the runtime icon and editable title in place of History, followed by the existing conversation tools and a close button. The close button, the backdrop, Esc while focus is inside, and mobile Back close it. Closing hides the conversation without disconnecting it, and focus returns to its card.
+The popup covers the grid inside the panel and contains the full conversation view. It scales up from 90% and fades in over 200 ms, as does the new-session popup. Reduced motion skips this. Its toolbar shows the runtime icon and editable title in place of History, followed by the context count, clear, session information, and a close button. The close button, the backdrop, Esc while focus is inside, and mobile Back close it. Closing hides the conversation without disconnecting it, and focus returns to its card.
 
 Which session is open is local to the device and starts closed after a reload. The ledger still shares the last active session, and only that session connects behind the grid on load.
 
@@ -44,7 +44,7 @@ The message button highlights the card and floats only the composer over the low
 
 ## New-session popup
 
-`+`, the empty grid's button, and new-tab shortcuts open the [runtime picker](../features/terminals-agents-automation/agent-sets-and-tab-creation.md) in a popup. Its toolbar keeps History, Skills, MCP, and agent instructions. History is available only here; choosing a past session opens it as a new card. The session appears in the grid after a runtime is selected and the working directory is validated.
+`+`, the empty grid's button, and new-tab shortcuts open the [runtime picker](../features/terminals-agents-automation/agent-sets-and-tab-creation.md) in a popup. Its toolbar holds History and the close button. History is available only here; choosing a past session opens it as a new card. The session appears in the grid after a runtime is selected and the working directory is validated.
 
 ## Titles
 

@@ -78,7 +78,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react'
-import { flushSync } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { NavArrowUp, RefreshDouble, Send as SendIcon, Undo } from 'iconoir-react'
 import { AgentWorkProgress, AgentWorkDetails } from './agent-work-details.tsx'
 import { AgentCommandBubble, AgentCommandPopup } from './agent-command-bubble'
@@ -1371,8 +1371,9 @@ function NewAgentToolbar({ cwd, workspacePath, onOpenGuidanceFile, takenIds, ref
         }} />
       <div data-agent-toolbar-right className="flex items-center gap-1">
         <button type="button" disabled aria-label={uiText("세션 정보 · 계정 · 사용량")} title={uiText("세션 정보 · 계정 · 사용량")} className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-secondary disabled:opacity-40"><InfoGlyph /></button>
-        {cwd && <AgentHarnessButtons cwd={cwd} />}
-        {onOpenGuidanceFile && <AgentGuidanceButton workspacePath={workspacePath} onOpenFile={onOpenGuidanceFile} />}
+        {/* The docked panel keeps these in its top bar. */}
+        {!onClose && cwd && <AgentHarnessButtons cwd={cwd} />}
+        {!onClose && onOpenGuidanceFile && <AgentGuidanceButton workspacePath={workspacePath} onOpenFile={onOpenGuidanceFile} />}
         {onClose && <HoverTipLayer className="-mr-2"><PanelCloseButton onClick={onClose} aria-label={uiText("닫기")} /></HoverTipLayer>}
       </div>
     </div>
@@ -2202,6 +2203,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     setTabs((prev) => withSessionId(prev, id, runtime, cwd, null, runtimeOf(runtime).label))
   }, [])
 
+  const [harnessSlot, setHarnessSlot] = useState<HTMLElement | null>(null)
   const newToolbar = (onClose?: () => void) => <NewAgentToolbar key={workingPath} cwd={workingPath} workspacePath={workspacePath}
     onOpenGuidanceFile={onOpenGuidanceFile} refreshClaims={refreshSessionClaims}
     takenIds={[...sessionIdsExcept(tabs, ''), ...sessionClaims.map(claim => claim.sessionId)]}
@@ -2232,6 +2234,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               view={dock && surface?.id === tab.id ? surface.mode : 'chat'}
               heading={dock ? <AgentSessionHeading tab={tab} info={infos[tab.id]} store={sessionItems} saved={savedItems(tab)} onRename={renameSession} /> : undefined}
               onDismiss={dock ? closeSurface : undefined}
+              harnessSlot={dock ? (visible && surface?.mode === 'chat' ? harnessSlot : null) : undefined}
               onShowChat={() => showSession(tab.id)}
               focusRequest={isActive && tab.id === inputFocus.id ? inputFocus.count : 0}
               takeInlinePrompt={takeInlinePrompt}
@@ -2275,7 +2278,13 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     {closeConfirmation}
     {allowAgent && <DockPanel id="agent" tabs={agentTabs.map(tab => tab.id)} kind="agent" visible={agentOpen} onFocus={() => focusGroup('agent')}>
       <AgentSessionBar adding={pickingAgent} onAdd={addSession} onCloseSession={closeFocusedSession} onReopen={() => reopenTab('agent')}
-        onClosePanel={() => { if (!dock.desktop || !dock.closeGroup('agent')) onClose() }} />
+        onClosePanel={() => { if (!dock.desktop || !dock.closeGroup('agent')) onClose() }}>
+        {/* An open conversation fills this slot itself, so the MCP manager can also show and apply its loaded servers. */}
+        <span ref={setHarnessSlot} className="flex items-center gap-1">
+          {shown?.mode !== 'chat' && workingPath && <AgentHarnessButtons cwd={workingPath} />}
+        </span>
+        {onOpenGuidanceFile && <AgentGuidanceButton workspacePath={workspacePath} onOpenFile={onOpenGuidanceFile} />}
+      </AgentSessionBar>
       {/* The popups dim the grid with a spread shadow, so their translucent surfaces keep the theme's own tint. */}
       <DockInlineBody group="agent" className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-deep">
         <AgentDockContent onClose={closeFocusedSession} onReopen={() => reopenTab('agent')} onAdd={addSession}>
@@ -2389,8 +2398,8 @@ function AgentPopupLayer({ onScreen, onClose, backdrop }: { onScreen: boolean; o
   return backdrop ? <div data-agent-popup-backdrop aria-hidden="true" onClick={onClose} className="absolute inset-0" /> : null
 }
 
-/** 에이전트 패널의 상단바 — 새 세션과 패널 닫기만 둔다. 세션은 아래 그리드가 보여 준다. */
-function AgentSessionBar({ adding, onAdd, onCloseSession, onReopen, onClosePanel }: { adding: boolean; onAdd: () => void; onCloseSession: () => void; onReopen: () => boolean; onClosePanel: () => void }) {
+/** Top bar of the agent panel: new session, the runtime-independent tools passed as children, and close. */
+function AgentSessionBar({ adding, onAdd, onCloseSession, onReopen, onClosePanel, children }: { children: ReactNode; adding: boolean; onAdd: () => void; onCloseSession: () => void; onReopen: () => boolean; onClosePanel: () => void }) {
   useUiLocale()
   const ref = useRef<HTMLDivElement>(null)
   useFocusedShortcutScope(ref, {
@@ -2405,6 +2414,7 @@ function AgentSessionBar({ adding, onAdd, onCloseSession, onReopen, onClosePanel
     </button>
     <DockGrip group="agent" />
     <span className="flex-1" />
+    <div data-agent-bar-tools className="mr-1 flex shrink-0 items-center gap-1">{children}</div>
     <PanelCloseButton onClick={onClosePanel} aria-label={uiText("에이전트 닫기")} />
   </div>
 }
@@ -2490,6 +2500,7 @@ function AgentSessionView({
   view,
   heading,
   onDismiss,
+  harnessSlot,
   onShowChat,
   focusRequest,
   initialPrompt,
@@ -2528,6 +2539,8 @@ function AgentSessionView({
   /** Session name shown at the start of the toolbar. */
   heading?: ReactNode
   onDismiss?: () => void
+  /** Where Skills and MCP go while this conversation is open. Undefined keeps them in the toolbar; null hides them. */
+  harnessSlot?: HTMLElement | null
   onShowChat: () => void
   /** Moves focus into this session whenever the number changes to a new non-zero value. */
   focusRequest: number
@@ -4381,8 +4394,26 @@ function AgentSessionView({
     [slashTriggers],
   )
 
+  const harnessButtons = <AgentHarnessButtons
+    cwd={cwd}
+    sessionMcpServers={meta?.mcpServers}
+    canReloadSession={meta?.canLoad === true && !!meta?.sessionId}
+    canApplyMcpChanges={connected && !busy && (meta?.queued.length ?? 0) === 0}
+    onApplyMcpChanges={() => {
+      if (meta?.canLoad && meta.sessionId) {
+        previewTargetRef.current = meta.sessionId
+        setHistoryPreview(null)
+        setLoadingSession(meta.sessionId)
+        send({ type: 'load_session', sessionId: meta.sessionId })
+      } else {
+        requestNewConversation()
+      }
+    }}
+  />
+
   return (
     <div ref={sessionRef} data-agent-session data-agent-view={view} tabIndex={-1} className={`relative flex h-full min-h-0 w-full flex-col overflow-hidden outline-none [container-type:size] ${view === 'chat' ? 'bg-surface-deep' : ''}`}>
+      {harnessSlot && createPortal(harnessButtons, harnessSlot)}
       {/* The hidden conversation keeps its layout, so the composer measures the same room in both views. */}
       <div className={`relative flex min-h-0 flex-1 flex-col ${view === 'chat' ? '' : 'invisible'}`}>
       <div className="flex min-h-0 flex-1 flex-col">
@@ -4427,23 +4458,8 @@ function AgentSessionView({
           >
             <InfoGlyph />
           </button>
-          <AgentHarnessButtons
-            cwd={cwd}
-            sessionMcpServers={meta?.mcpServers}
-            canReloadSession={meta?.canLoad === true && !!meta?.sessionId}
-            canApplyMcpChanges={connected && !busy && (meta?.queued.length ?? 0) === 0}
-            onApplyMcpChanges={() => {
-              if (meta?.canLoad && meta.sessionId) {
-                previewTargetRef.current = meta.sessionId
-                setHistoryPreview(null)
-                setLoadingSession(meta.sessionId)
-                send({ type: 'load_session', sessionId: meta.sessionId })
-              } else {
-                requestNewConversation()
-              }
-            }}
-          />
-          {onOpenGuidanceFile && <AgentGuidanceButton workspacePath={notificationWorkspace} onOpenFile={onOpenGuidanceFile} />}
+          {harnessSlot === undefined && harnessButtons}
+          {harnessSlot === undefined && onOpenGuidanceFile && <AgentGuidanceButton workspacePath={notificationWorkspace} onOpenFile={onOpenGuidanceFile} />}
         </div>
         {onDismiss && <PanelCloseButton onClick={onDismiss} aria-label={uiText("대화창 닫기")} className="ml-1 -mr-2" />}
         </div>

@@ -126,6 +126,15 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await page.getByRole('tab').count(), 0, 'the agent panel has no tabs')
       assert.equal(await page.locator('[data-agent-tab-bar] > *').first().getAttribute('aria-label'), '새 세션', 'the bar starts with the new session button')
       assert.equal(await page.locator('[data-agent-tab-bar="agent"]').innerText(), '', 'the bar shows no panel name')
+      // Skills, MCP and instructions do not depend on a runtime, so they stay in the bar whatever is open below it.
+      const bar = page.locator('[data-agent-tab-bar="agent"]')
+      const barTools = async (state: string) => {
+        for (const name of [/^Skills 관리/, /^MCP 관리/, /^에이전트 기본 지침/]) {
+          await bar.getByRole('button', { name }).waitFor()
+          assert.equal(await page.getByRole('button', { name }).count(), 1, `${name} appears only in the bar: ${state}`)
+        }
+      }
+      await barTools('grid')
       const bounds = await card('two').evaluate(element => {
         const rect = (selector: string) => element.querySelector(selector)!.getBoundingClientRect(), own = element.getBoundingClientRect()
         const user = rect('[data-agent-session-bubble="user"]'), agent = rect('[data-agent-session-bubble="agent"]'), compose = rect('[data-agent-session-compose]')
@@ -142,6 +151,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await chat.evaluate(element => Promise.all(element.getAnimations().map((animation: { finished: Promise<unknown> }) => animation.finished)))
       assert.equal(await chat.evaluate(element => element.ownerDocument.defaultView!.getComputedStyle(element).scale), 'none', 'the popup settles at full size')
       assert.equal(await chat.getByRole('button', { name: '히스토리' }).count(), 0)
+      await barTools('conversation')
+      await page.evaluate(`window.sockets.two.meta({mcpServers:['search']})`)
+      await bar.locator('button[title*="search"]').waitFor()
       assert.equal(await page.locator('[data-agent-session-grid]').evaluate(grid => !!grid.closest('[inert]')), true, 'the covered grid takes no input')
       await shoot('chat')
       await page.getByRole('button', { name: '대화창 닫기' }).click()
@@ -198,6 +210,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await composer.locator('[data-agent-input]').evaluate(element => element.ownerDocument.defaultView!.getComputedStyle(element).borderTopWidth), '0px')
       assert.equal(await page.locator('[data-agent-session-grid]').evaluate(grid => !!grid.closest('[inert]')), false, 'the grid stays usable under the composer')
       await shoot('composer')
+      await barTools('composer')
       await page.waitForFunction(`!!document.activeElement?.closest('[data-agent-composer]')`)
       await page.keyboard.type('Sent from the grid')
       await composer.getByRole('button', { name: '전송', exact: true }).click()
@@ -244,6 +257,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await add.click()
       await picker.locator('[data-runtime-id="codex"]').waitFor()
       await shoot('new')
+      await barTools('new session')
       assert.equal(await cards.count(), 3, 'no session exists before a runtime is chosen')
       await picker.getByRole('button', { name: '닫기', exact: true }).click()
       await picker.waitFor({ state: 'detached' })
