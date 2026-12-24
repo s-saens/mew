@@ -88,8 +88,6 @@ import { useAgentBubbleMotion } from '../hooks/use-agent-bubble-motion'
 import { useAgentClearFeedback } from '../hooks/use-agent-clear-feedback'
 import { useAgentEventState } from '../hooks/use-agent-event-state'
 import { useAgentTabPreviews } from '../hooks/use-agent-tab-previews'
-import { useAgentSessionPreviews } from '../hooks/use-agent-session-previews'
-import { mergeSessionSearchResults } from '../../shared/agent-session-search'
 import { useScheduledPrompts } from '../hooks/use-scheduled-prompts'
 import { commandTimeline } from '../utils/agent-command-timeline'
 import { copyText, keepFocusOnPress, TabScrollArea, useDragReorder, useOverlayDismiss } from '@mew/ui'
@@ -157,8 +155,10 @@ import {
 
 import { AttachmentMediaEditor } from './AttachmentMediaEditor'
 import { TabOverview } from './tab-overview'
-import { lastExchange, leadingWords, trailingWords } from '../utils/agent-tab-summary'
 import type { AgentTabPreview } from '../utils/agent-tab-previews'
+import { createSessionItems } from '../utils/agent-session-items'
+import { AgentSessionGrid, AgentSessionHeading, labelOf, sessionTitle, type AgentTabInfo as TabInfo } from './agent-session-grid'
+import { BUBBLE_DOT, BUBBLE_LABEL, turnState } from './agent-bubble-state'
 import type { AgentChoice } from '../../shared/agent-choice'
 import { useAgentChoiceCatalog } from '../hooks/use-agent-choice-catalog'
 
@@ -189,9 +189,6 @@ const ACTIVE_TAB_KEY = 'mew:agent-active-tab'
 /** 0062 시절의 미선택 탭을 복원할 때만 쓰는 이전 이름. 새 UI에서는 만들지 않는다. */
 const LEGACY_PENDING_TAB_LABEL = '새 대화'
 
-/** 탭 줄이 그리는 살아 있는 값 — 대화가 아니라 상태라 localStorage에 남기지 않는다 */
-type TabInfo = { busy: boolean; awaitingApproval: boolean; sessionId: string; backgroundTasks: number; pendingRuntime?: string }
-
 // 새 탭은 반드시 서버에서 확인한 cwd가 있어야 한다. 복원 데이터 호환 때문에 AgentTab.cwd 자체는
 // null을 허용하지만, 새 탭 생성 경로까지 허용하면 렌더 필터에서 빠져 빈 화면만 남는다.
 const newTab = (runtime: string, label: string, cwd: string, preset?: AgentTab['preset']): AgentTab => ({
@@ -199,10 +196,11 @@ const newTab = (runtime: string, label: string, cwd: string, preset?: AgentTab['
   label,
   runtime,
   cwd,
-  // 선택한 런타임/셋 이름이 탭의 이름이다. 첫 프롬프트가 이를 덮지 않는다.
-  renamed: true,
   ...(preset ? { preset } : {}),
 })
+
+/** One session over the grid: its whole conversation, or only its composer. */
+type AgentSurface = { id: string; mode: 'chat' | 'composer' }
 
 const isDesktop = () => window.matchMedia('(min-width: 768px)').matches
 
@@ -598,63 +596,6 @@ function loadActiveTabId(tabs: AgentTab[], workspacePath: string | null): string
   return activeId && tabs.some((tab) => tab.id === activeId) ? activeId : (tabs[0]?.id ?? null)
 }
 
-/** 탭 이름 — 대화에서 첫 질문 한 줄을 뽑는다. 선택 이름을 고정한 새 탭에는 적용되지 않는다. */
-function labelOf(items: Item[]): string {
-  const first = items.find((item) => item.kind === 'user')
-  if (!first || first.kind !== 'user') return ''
-  const line = first.text.trim().split('\n')[0]
-  if (!line) return ''
-  return line.length > 24 ? `${line.slice(0, 24)}…` : line
-}
-
-/** 버블 상태 — 색은 한 곳에서만 정한다(턴 버블·작업 묶음·작업 한 줄이 같은 뜻이면 같은 색이어야 한다) */
-type BubbleState = 'awaitingApproval' | 'running' | 'failed' | 'cancelled' | 'done'
-const BUBBLE_DOT: Record<BubbleState, string> = {
-  awaitingApproval: 'bg-orange-500',
-  running: 'bg-blue-500',
-  failed: 'bg-danger',
-  cancelled: 'bg-ink-muted',
-  done: 'bg-success',
-}
-const BUBBLE_LABEL: Record<BubbleState, string> = {
-  get awaitingApproval() { return uiText("승인 대기") },
-  get running() { return uiText("작업 중") },
-  get failed() { return uiText("에러") },
-  get cancelled() { return uiText("중단됨") },
-  get done() { return uiText("완료") },
-}
-
-function turnState(item: Extract<Item, { kind: 'turn' }>, busy: boolean | null): BubbleState {
-  if (!isTurnComplete(item, busy)) return item.children.some(child => child.kind === 'permission' && !child.answered) ? 'awaitingApproval' : 'running'
-  if (item.stopReason === 'error' || item.children.some((c) => c.kind === 'error')) return 'failed'
-  if (item.stopReason === 'cancelled') return 'cancelled'
-  return 'done'
-}
-
-/** Overview summary for one agent tab: question start, answer end, and answer bubble state. */
-function agentTabOverviewSummary(items: Item[], info?: TabInfo) {
-  const { question, answer, turn } = lastExchange(items)
-  const state: BubbleState | null = info?.awaitingApproval ? 'awaitingApproval' : info?.busy ? 'running' : turn ? turnState(turn, false) : null
-  const tail = trailingWords(answer)
-  return { question: question ? leadingWords(question, 3) : '', tail, state }
-}
-
-function AgentTabOverviewStatusDot({ state }: { state: BubbleState | null }) {
-  if (!state) return null
-  return <span data-tab-overview-state={state} className={`size-1.5 shrink-0 rounded-full ${state === 'running' ? 'animate-pulse ' : ''}${BUBBLE_DOT[state]}`} title={BUBBLE_LABEL[state]} aria-label={BUBBLE_LABEL[state]} />
-}
-
-/** Current answer bubble text shown inline after the status dot (or below on narrow panels). */
-function AgentTabOverviewAnswer({ tail, state }: { tail: string; state: BubbleState | null }) {
-  if (!tail && !state) return null
-  return <div data-tab-overview-answer className="flex min-h-[18px] min-w-0 items-center leading-[18px] text-ink-muted">
-    {tail
-      /* RTL clipping keeps the answer's end visible when even the shortened tail overflows. */
-      ? <span dir="rtl" className="min-w-0 flex-1 overflow-hidden whitespace-nowrap text-left"><span dir="ltr">{tail}</span></span>
-      : state === 'running' ? <span className="truncate">…</span> : state && <span className="truncate">{BUBBLE_LABEL[state]}</span>}
-  </div>
-}
-
 /** Saved previews of tabs not yet opened in this view, folded once per preview. */
 const overviewPreviewItems = new WeakMap<AgentTabPreview, Item[]>()
 function previewItems(preview: AgentTabPreview): Item[] {
@@ -764,51 +705,32 @@ function writeAgentControlCache(runtime: string, tabId: string, cwd: string, pat
 
 
 /**
- * 히스토리 버튼 — **누를 때 비로소** 목록을 물어본다(onOpen): 붙을 때마다 미리 훑으면 세션 파일 훑기가
- * 탭 수만큼 곱해져 창이 굳는다. 현재 대화에 기록이 있으면 목록 맨 위에서 즉시 새 대화로 바꿀 수도 있다.
+ * 새 세션 창의 히스토리 버튼 — **누를 때 비로소** 목록을 물어본다(onOpen). 고르면 새 세션 칸으로 이어 연다.
  */
 function SessionPicker({
   sessions,
   searching,
   searchError,
   takenIds,
-  currentSessionId,
-  loadingSession,
   loadingClaims,
-  hasConversation,
-  disabled = false,
   onOpen,
   open,
   onOpenChange: setOpen,
   onSearch,
   onPick,
-  onPrepare,
-  onNewConversation,
-  onRefresh,
-  refreshDisabled = false,
-  loadDisabledReason,
 }: {
   sessions: SessionInfo[] | null
   searching: boolean
   searchError: string | null
   /** 다른 탭이 이미 열어 둔 세션 — 같은 세션을 두 프로세스가 붙들면 전사가 엉킨다 */
   takenIds: string[]
-  currentSessionId: string | null
-  loadingSession: string | null
   loadingClaims: boolean
-  hasConversation: boolean
-  disabled?: boolean
   /** 드롭다운을 열었다 — 여기서 목록을 받아 온다 */
   onOpen: (query: string) => void | Promise<void>
   open: boolean
   onOpenChange: (open: boolean) => void
   onSearch: (query: string) => void
   onPick: (session: SessionInfo) => void
-  onPrepare: (sessionId: string) => void
-  onNewConversation: () => void
-  onRefresh?: () => void
-  refreshDisabled?: boolean
-  loadDisabledReason?: string
 }) {
   useUiLocale()
   const { t } = useI18n()
@@ -819,8 +741,6 @@ function SessionPicker({
   useLayoutEffect(() => { searchCallback.current = onSearch }, [onSearch])
   const pickerId = useId()
   const query = searchInput.trim()
-  const inputHint = loadDisabledReason
-  const loadDisabled = disabled || loadingClaims || loadingSession !== null || !!loadDisabledReason
   const queryChanged = query !== requestedQuery
   useEffect(() => {
     if (!open || composing || query === requestedQuery) return
@@ -887,7 +807,6 @@ function SessionPicker({
     <div ref={ref} className="relative text-xs">
       <button
         type="button"
-        disabled={disabled}
         onClick={() => {
           if (!open) {
             setRequestedQuery(query)
@@ -900,7 +819,7 @@ function SessionPicker({
         aria-label={uiText("히스토리")}
         title={uiText("히스토리")}
         data-agent-toolbar-history
-        className={`flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 hover:bg-surface-hover disabled:opacity-40 ${
+        className={`flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 hover:bg-surface-hover ${
           open ? 'bg-surface-hover text-ink' : 'text-ink-secondary hover:text-ink'
         }`}
       >
@@ -920,7 +839,7 @@ function SessionPicker({
             className="shrink-0 border-b border-edge px-2.5 pb-2 pt-1"
             onSubmit={(event) => {
               event.preventDefault()
-              if (disabled || composing) return
+              if (composing) return
               setRequestedQuery(query)
               onSearch(query)
             }}
@@ -942,47 +861,17 @@ function SessionPicker({
                 autoCapitalize="none"
                 spellCheck={false}
                 enterKeyHint="search"
-                disabled={disabled}
-                aria-describedby={inputHint ? `${pickerId}-hint` : undefined}
-                className="h-9 min-w-0 flex-1 rounded border border-edge-bright bg-surface px-2 text-ink placeholder:text-ink-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40"
+                className="h-9 min-w-0 flex-1 rounded border border-edge-bright bg-surface px-2 text-ink placeholder:text-ink-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
               />
               <button
                 type="submit"
-                disabled={disabled}
                 className="h-9 shrink-0 rounded bg-surface-hover px-2.5 text-ink hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40"
               >
                 {t('agent.history.searchAction')}
               </button>
             </div>
-            {inputHint && <p id={`${pickerId}-hint`} role="status" className="mt-1 text-ink-secondary">{inputHint}</p>}
           </form>
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {onRefresh && currentSessionId && (
-              <button
-                type="button"
-                disabled={refreshDisabled || loadingClaims || loadingSession !== null}
-                onClick={() => { onRefresh(); setOpen(false) }}
-                title={uiText("외부에서 이어 쓴 대화를 다시 불러옵니다. 진행 중인 작업이 없어야 합니다.")}
-                className="flex w-full items-center gap-2 border-b border-edge px-2.5 py-2 text-left text-ink hover:bg-surface-hover disabled:opacity-40"
-              >
-                <HistoryGlyph />
-                <span>{uiText("현재 대화 새로고침")}</span>
-              </button>
-            )}
-            {hasConversation && (
-              <button
-                type="button"
-                onClick={() => {
-                  onNewConversation()
-                  setOpen(false)
-                }}
-                disabled={loadingSession !== null}
-                className="flex w-full items-center gap-2 border-b border-edge px-2.5 py-2 text-left text-ink hover:bg-surface-hover disabled:opacity-40"
-              >
-                <PlusGlyph />
-                <span>{uiText("새 대화")}</span>
-              </button>
-            )}
             {searchError && <div role="alert" className="px-2.5 py-1.5 text-danger">{t('agent.history.searchFailed')}</div>}
             {(searching || sessions === null || queryChanged) && <AgentLoadingBubbles label={t('common.loading')} compact />}
             {!searching && !queryChanged && !searchError && sessions?.length === 0 && (
@@ -990,7 +879,6 @@ function SessionPicker({
             )}
             {sessions?.map((session) => {
               const taken = takenIds.includes(session.sessionId)
-              const current = session.sessionId === currentSessionId
               const attachmentLabels = { image: uiText("(사진)"), video: uiText("(비디오)"), audio: uiText("(음성)"), file: uiText("(파일)"), document: uiText("(문서)") }
               return (
                 <button
@@ -1000,9 +888,7 @@ function SessionPicker({
                     onPick(session)
                     setOpen(false)
                   }}
-                  disabled={current || taken || loadDisabled || queryChanged}
-                  onPointerEnter={() => onPrepare(session.sessionId)}
-                  onFocus={() => onPrepare(session.sessionId)}
+                  disabled={taken || loadingClaims || queryChanged}
                   className="flex w-full flex-col items-start gap-0.5 px-2.5 py-1.5 text-left hover:bg-surface-hover disabled:opacity-40"
                 >
                   <span className="flex w-full min-w-0 items-center gap-1.5">
@@ -1011,13 +897,7 @@ function SessionPicker({
                   </span>
                   {session.snippet && <span className="line-clamp-2 w-full break-words text-ink-secondary">{historyDisplayText(session.snippet, attachmentLabels)}</span>}
                   <span className="text-ink-muted">
-                    {session.sessionId === loadingSession
-                      ? uiText("불러오는 중…")
-                      : current
-                        ? uiText("현재 탭에서 열림")
-                        : taken
-                          ? uiText("다른 탭에서 열림")
-                        : formatTime(session.updatedAt ?? null)}
+                    {taken ? uiText("이미 열려 있음") : formatTime(session.updatedAt ?? null)}
                   </span>
                 </button>
               )
@@ -1047,12 +927,11 @@ function SessionPicker({
   )
 }
 
-/** 탭 줄 — `+`는 탭을 만들기 전에 런타임 선택기를 연다. */
-function AgentTabBar({
+/** 터미널 탭 줄. 에이전트 세션은 탭 대신 AgentSessionGrid의 칸으로 보인다. */
+function TerminalTabBar({
   tabs,
   activeId,
   pickerOpen,
-  infos,
   onActivate,
   onAdd,
   onRename,
@@ -1060,16 +939,13 @@ function AgentTabBar({
   onCloseTab,
   onReopenTab,
   onClosePanel,
-  overviewSummary,
   group,
 }: {
-  group?: string
-  overviewSummary?: (id: string) => { question: string; tail: string; state: BubbleState | null } | null
+  group: string
   tabs: AgentTab[]
   activeId: string | null
   /** 선택기는 아직 저장되는 탭이 아니지만, 탭 줄에서는 `+`가 현재 탭처럼 선다. */
   pickerOpen: boolean
-  infos: Record<string, TabInfo>
   onActivate: (id: string) => void
   onAdd: () => void
   onRename: (id: string, label: string) => void
@@ -1089,40 +965,28 @@ function AgentTabBar({
     reopenTab: onReopenTab,
   })
   const dock = useDock()
-  const drag = useDragReorder({ onReorder, onDragStart: () => setTabMenu(null), immediateMouseDrag: true, onDragMove: (index, x, y) => { if (group && tabs[index]) dock?.preview(group, tabs[index].id, x, y) }, onDrop: (index, x, y) => { if (group && tabs[index]) dock?.drop(group, tabs[index].id, x, y) } })
+  const drag = useDragReorder({ onReorder, onDragStart: () => setTabMenu(null), immediateMouseDrag: true, onDragMove: (index, x, y) => { if (tabs[index]) dock?.preview(group, tabs[index].id, x, y) }, onDrop: (index, x, y) => { if (tabs[index]) dock?.drop(group, tabs[index].id, x, y) } })
   return (
-    <div data-dock-tab-bar data-agent-tab-bar={group ?? ''} tabIndex={-1} ref={scopeRef} className="flex h-9 shrink-0 items-center border-b border-edge bg-surface-deep">
-      {group && <DockGrip group={group} />}
+    <div data-dock-tab-bar data-agent-tab-bar={group} tabIndex={-1} ref={scopeRef} className="flex h-9 shrink-0 items-center border-b border-edge bg-surface-deep">
+      <DockGrip group={group} />
       {tabs.length > 0 && <TabOverview onSelect={onActivate} onReorder={onReorder}
         items={tabs.map(tab => {
-          const runtime = runtimeOf(infos[tab.id]?.pendingRuntime ?? tab.runtime ?? DEFAULT_RUNTIME_ID)
-          const summary = overviewSummary?.(tab.id) ?? null
-          const isDefaultLabel = RUNTIMES.some(item => item.label === tab.label)
-          const label = isDefaultLabel && summary?.question ? summary.question : tab.label
-          return {
-            id: tab.id,
-            label,
-            active: !pickerOpen && tab.id === activeId,
-            icon: <runtime.Glyph />,
-            statusDot: summary ? <AgentTabOverviewStatusDot state={summary.state} /> : undefined,
-            inlineDetail: summary ? <AgentTabOverviewAnswer tail={summary.tail} state={summary.state} /> : undefined,
-          }
+          const runtime = runtimeOf(tab.runtime ?? DEFAULT_RUNTIME_ID)
+          return { id: tab.id, label: tab.label, active: !pickerOpen && tab.id === activeId, icon: <runtime.Glyph /> }
         })} />}
       <TabScrollArea className="h-full min-w-0 flex-1" viewportClassName="flex h-full items-center">
-        {tabs.length === 0 && <PanelTitle kind={group?.startsWith('terminal') ? 'terminal' : 'agent'} />}
+        {tabs.length === 0 && <PanelTitle kind="terminal" />}
         {tabs.map((tab, i) => {
           // 새 탭 선택기가 열려 있으면 `+`가 가상 활성 탭이다. 직전 대화 탭을 함께 활성으로 보이지 않는다.
           const isActive = !pickerOpen && tab.id === activeId
-          const runtime = runtimeOf(infos[tab.id]?.pendingRuntime ?? tab.runtime ?? DEFAULT_RUNTIME_ID)
-          // 탭은 번호만 보인다. 런타임·셋에서 온 기본 이름은 숨기고 직접 붙인 이름만 그린다.
+          const runtime = runtimeOf(tab.runtime ?? DEFAULT_RUNTIME_ID)
+          // 탭은 번호만 보인다. 기본 이름과 모두 같은 아이콘은 숨기고 직접 붙인 이름만 그린다.
           const name = RUNTIMES.some(item => item.label === tab.label) ? '' : tab.label
-          // 터미널 탭은 모두 같은 아이콘이라 번호와 닫기만 남긴다.
-          const terminalTab = isTerminalRuntime(runtime.id)
           return (
             <div
               key={tab.id}
               {...drag.getItemProps(i)}
-              role="tab" tabIndex={0} aria-selected={isActive} aria-keyshortcuts="Shift+Enter F2" aria-label={terminalTab ? `${name || runtime.label} ${i + 1}` : undefined}
+              role="tab" tabIndex={0} aria-selected={isActive} aria-keyshortcuts="Shift+Enter F2" aria-label={`${name || runtime.label} ${i + 1}`}
               onKeyDown={(event) => {
                 if (event.target !== event.currentTarget) return
                 if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
@@ -1151,23 +1015,6 @@ function AgentTabBar({
                 isActive ? 'bg-surface-raised text-ink' : 'text-ink-secondary hover:bg-surface-raised'
               } ${drag.dragIndex === i ? 'opacity-70 ring-1 ring-inset ring-accent' : ''}`}
             >
-              {/* 안 보고 있는 탭이 돌고 있는지 — 아이콘이 깜빡이고, 승인 대기만 점으로 보인다 */}
-              {infos[tab.id]?.awaitingApproval && <span
-                className={`h-1.5 w-1.5 shrink-0 rounded-full ${BUBBLE_DOT.awaitingApproval}`}
-                title={BUBBLE_LABEL.awaitingApproval}
-                aria-label={BUBBLE_LABEL.awaitingApproval}
-              />}
-              {!infos[tab.id]?.awaitingApproval && !infos[tab.id]?.busy && (infos[tab.id]?.backgroundTasks ?? 0) > 0 && <span
-                className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-accent motion-reduce:animate-none"
-                title={uiText('백그라운드 작업 {p0}개 실행 중', { p0: infos[tab.id]!.backgroundTasks })}
-                aria-label={uiText('백그라운드 작업 {p0}개 실행 중', { p0: infos[tab.id]!.backgroundTasks })}
-              />}
-              {!terminalTab && (() => {
-                const working = !infos[tab.id]?.awaitingApproval && infos[tab.id]?.busy
-                return <span className={`flex h-4 w-4 shrink-0 items-center justify-center ${working ? 'agent-tab-working text-accent' : 'text-ink-muted'}`} data-agent-tab-runtime={runtime.id} title={working ? BUBBLE_LABEL.running : runtime.label} aria-label={working ? BUBBLE_LABEL.running : runtime.label}>
-                <runtime.Glyph />
-                </span>
-              })()}
               {editing?.id === tab.id ? (
                 <input
                   autoFocus={canAutoFocusInput()}
@@ -1236,10 +1083,10 @@ function AgentTabBar({
           if (tab) setEditing({ id: tab.id, text: tab.label })
         }}
         onCloseTab={() => onCloseTab(tabMenu.id)}
-        onMaximize={dock?.desktop && group ? () => { onActivate(tabMenu.id); dock.toggleMaximize(group) } : undefined}
+        onMaximize={dock?.desktop ? () => { onActivate(tabMenu.id); dock.toggleMaximize(group) } : undefined}
         maximized={dock?.maximized === group}
       />}
-      <PanelCloseButton onClick={onClosePanel} aria-label={group?.startsWith('terminal') ? uiText("터미널 닫기") : uiText("에이전트 닫기")} />
+      <PanelCloseButton onClick={onClosePanel} aria-label={uiText("터미널 닫기")} />
     </div>
   )
 }
@@ -1475,13 +1322,14 @@ void AgentPathBar
  * 좁은 패널로 그린 것. 고르면 이 탭의 세션이 그 런타임으로 갈아탄다(ADR 0074 — 0062의
  * "탭 안에서 런타임 갈아타기 금지"를 다시 연다). 목록은 열 때 서버에서 한 번 읽는다.
  */
-function NewAgentToolbar({ cwd, workspacePath, onOpenGuidanceFile, takenIds, refreshClaims, onResume }: {
+function NewAgentToolbar({ cwd, workspacePath, onOpenGuidanceFile, takenIds, refreshClaims, onResume, onClose }: {
   cwd: string | null
   workspacePath: string | null
   onOpenGuidanceFile?: (path: string) => void
   takenIds: string[]
   refreshClaims: () => Promise<void>
   onResume: (session: SessionInfo) => void
+  onClose?: () => void
 }) {
   const api = useWorkspaceApi()
   const [open, setOpen] = useState(false)
@@ -1515,9 +1363,7 @@ function NewAgentToolbar({ cwd, workspacePath, onOpenGuidanceFile, takenIds, ref
   return <div data-agent-new-toolbar data-agent-toolbar className="relative z-20 h-8 shrink-0 border-b border-edge bg-surface">
     <div data-agent-toolbar-row className="flex h-full w-full items-center justify-between px-3">
       <SessionPicker open={open} onOpenChange={setOpen} sessions={sessions} searching={sessions === null}
-        searchError={searchError} takenIds={takenIds} currentSessionId={null} loadingSession={null}
-        loadingClaims={loadingClaims} hasConversation={false} onSearch={search} onPick={onResume}
-        onPrepare={() => {}} onNewConversation={() => {}}
+        searchError={searchError} takenIds={takenIds} loadingClaims={loadingClaims} onSearch={search} onPick={onResume}
         onOpen={async query => {
           setLoadingClaims(true)
           void search(query)
@@ -1527,6 +1373,7 @@ function NewAgentToolbar({ cwd, workspacePath, onOpenGuidanceFile, takenIds, ref
         <button type="button" disabled aria-label={uiText("세션 정보 · 계정 · 사용량")} title={uiText("세션 정보 · 계정 · 사용량")} className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-secondary disabled:opacity-40"><InfoGlyph /></button>
         {cwd && <AgentHarnessButtons cwd={cwd} />}
         {onOpenGuidanceFile && <AgentGuidanceButton workspacePath={workspacePath} onOpenFile={onOpenGuidanceFile} />}
+        {onClose && <HoverTipLayer className="-mr-2"><PanelCloseButton onClick={onClose} aria-label={uiText("닫기")} /></HoverTipLayer>}
       </div>
     </div>
   </div>
@@ -1680,8 +1527,27 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   const handledRequestedTab = useRef<string | null>(null)
   const currentWorkspace = useRef(workspacePath)
   currentWorkspace.current = workspacePath
-  const closedTabs = useRef<{ tab: AgentTab; group: string; index: number }[]>([])
-  const [autoFocusTabId, setAutoFocusTabId] = useState<string | null>(null)
+  const closedTabs = useRef<{ tab: AgentTab; group: string; index: number; mode?: AgentSurface['mode'] }[]>([])
+  /** Opening a session asks its composer for focus; the count repeats the request for a mounted session. */
+  const [inputFocus, setInputFocus] = useState<{ id: string; count: number }>({ id: '', count: 0 })
+  // What covers the session grid. Local to this view: another device's selection never opens or closes it.
+  const [requestedSurface, setSurface] = useState<AgentSurface | null>(null)
+  const surface = requestedSurface && tabs.some(tab => tab.id === requestedSurface.id) ? requestedSurface : null
+  const showSession = (id: string, mode: AgentSurface['mode'] = 'chat') => {
+    setSurface({ id, mode })
+    setInputFocus(previous => ({ id, count: previous.count + 1 }))
+  }
+  const returnFocus = useRef<string | null>(null)
+  const closeSurface = () => {
+    if (document.activeElement?.closest('[data-agent-session-host]')) returnFocus.current = requestedSurface?.id ?? null
+    setSurface(null)
+  }
+  useEffect(() => {
+    const id = returnFocus.current
+    if (surface || !id) return
+    returnFocus.current = null
+    document.querySelector<HTMLElement>(`[data-agent-session-card="${CSS.escape(id)}"] [data-agent-session-open]`)?.focus({ preventScroll: true })
+  }, [surface])
   useEffect(() => { closedTabs.current = [] }, [workspacePath, cacheAccount])
   useEffect(() => {
     const group = closingFocusGroup.current
@@ -1719,21 +1585,14 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   const [closeTarget, setCloseTarget] = useState<string | null>(null)
   const [closeScheduled, setCloseScheduled] = useState(0)
   const savedPreviews = useAgentTabPreviews(cacheAccount, workspacePath, tabs, activeId, allowAgent && tabsSynced)
-  // Opened sessions publish their current conversation here without re-rendering the panel.
-  const tabItemsRef = useRef(new Map<string, Item[]>())
-  const reportTabItems = useCallback((id: string, items: Item[] | null) => {
-    if (items) tabItemsRef.current.set(id, items)
-    else tabItemsRef.current.delete(id)
-  }, [])
-  const overviewSummary = (id: string) => {
-    const tab = tabs.find(candidate => candidate.id === id)
-    if (!tab?.runtime || !tab.cwd || isTerminalRuntime(tab.runtime)) return null
-    const sessionId = sessionIdOf(tab, tab.runtime, tab.cwd)
-    const preview = sessionId ? savedPreviews.get({ id, runtime: tab.runtime, cwd: tab.cwd, sessionId }) : null
-    const items = tabItemsRef.current.get(id) ?? (preview ? previewItems(preview) : null)
-    if (!items && !infos[id]) return null
-    const summary = agentTabOverviewSummary(items ?? [], infos[id])
-    return summary.question || summary.tail || summary.state ? summary : null
+  // Opened sessions publish their conversation here without re-rendering the panel. It outlives the session view,
+  // so a released session keeps its last exchange on its card.
+  const [sessionItems] = useState(createSessionItems)
+  useEffect(() => { sessionItems.keep(new Set(tabs.map(tab => tab.id))) }, [sessionItems, tabs])
+  const savedItems = (tab: AgentTab) => {
+    const sessionId = tab.runtime && tab.cwd ? sessionIdOf(tab, tab.runtime, tab.cwd) : null
+    const preview = sessionId ? savedPreviews.get({ id: tab.id, runtime: tab.runtime!, cwd: tab.cwd!, sessionId }) : null
+    return preview ? previewItems(preview) : null
   }
   useEffect(() => {
     const running = tabs.filter(tab => allowAgent && tabsSynced && tab.runtime && !isTerminalRuntime(tab.runtime) && opened.has(tab.id) && infos[tab.id]?.busy).length
@@ -1842,11 +1701,11 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
           if (!docked && state.activeId) next.add(state.activeId)
           return next
         })
-        if (initial || activeChanged) {
+        const tab = state.tabs.find(candidate => candidate.id === state.activeId)
+        const currentDock = latestDock.current
+        if ((initial || activeChanged) && (!currentDock || tab && isTerminalRuntime(tab.runtime))) {
           setPickerOpen(false)
-          const tab = state.tabs.find(candidate => candidate.id === state.activeId)
-          const currentDock = latestDock.current
-          if (tab && currentDock) currentDock.select(currentDock.groupFor(isTerminalRuntime(tab.runtime) ? 'terminal' : 'agent', tab.id), tab.id)
+          if (tab && currentDock) currentDock.select(currentDock.groupFor('terminal', tab.id), tab.id)
         }
       },
       ready: () => { if (alive) setTabsSynced(true) },
@@ -1906,10 +1765,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     setActiveId(requestedTab.id)
     setOpened(previous => new Set(previous).add(requestedTab.id))
     setPickerOpen(false)
-    const currentDock = latestDock.current
-    const group = currentDock?.groupFor('agent', requestedTab.id) ?? 'agent'
-    currentDock?.assign(group, requestedTab.id)
-    currentDock?.select(group, requestedTab.id)
+    showSession(requestedTab.id)
     onRequestedTabHandled?.()
   // openDefaultTab reads the latest runtime state; the request itself drives this effect.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1931,12 +1787,13 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     return pending
   }, [workspacePath, fetchAgentTabs])
 
-  const activate = (id: string) => {
+  const activate = (id: string, mode?: AgentSurface['mode']) => {
     pendingRequestedTab.current = null
     setPickerOpen(false)
     setActiveId(id)
     const tab = tabs.find((tab) => tab.id === id)
-    if (dock && tab) dock.select(dock.groupFor(isTerminalRuntime(tab.runtime) ? 'terminal' : 'agent', id), id)
+    if (tab && isTerminalRuntime(tab.runtime)) dock?.select(dock.groupFor('terminal', id), id)
+    else showSession(id, mode)
     setOpened((prev) => (prev.has(id) ? prev : new Set(prev).add(id)))
   }
 
@@ -1953,7 +1810,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
 
   useEffect(() => { if (requestedPicker) { setPickerGroup('agent'); setPickerOpen(true) } }, [requestedPicker])
 
-  // 빈 패널과 런타임이 지정되지 않은 외부 요청은 기본 런타임으로 연다.
+  // 런타임이 지정되지 않은 외부 요청과 빈 단독 패널은 기본 런타임으로 연다.
   const [autoOpening, setAutoOpening] = useState(false)
   const openDefaultTab = (destination: string) => {
     if (openingRuntime || autoOpening) return
@@ -1975,9 +1832,9 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     setOpenRuntimeError(null)
     setPickerOpen(true)
   }
-  const addTab = () => showNewTabPicker(focusedGroup)
+  const addTab = () => showNewTabPicker(dock ? focusedGroup : 'agent')
 
-  const addRuntimeTab = (runtime: string, preset?: AgentTab['preset'], destination = isTerminalRuntime(runtime) ? 'terminal' : pickerGroup, resume?: SessionInfo) => {
+  const addRuntimeTab = (runtime: string, preset?: AgentTab['preset'], destination = isTerminalRuntime(runtime) ? 'terminal' : 'agent', resume?: SessionInfo) => {
     if (openingRuntime) return
     setOpenRuntimeError(null)
     const request = runtimeOf(runtime).surface === 'acp' && destination === 'agent' && pendingRequestedTab.current?.cwd === workspacePath
@@ -1989,16 +1846,16 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     const open = ({ cwd }: { cwd: string }) => {
       if (currentWorkspace.current !== requestedWorkspace || request && pendingRequestedTab.current !== request) return
       const { initialDraft, ...requested } = request ?? {}
-      const tab = { ...newTab(runtime, resume?.title || runtimeOf(runtime).label, cwd, preset), ...requested, runtime, cwd, preset }
+      const tab = { ...newTab(runtime, runtimeOf(runtime).label, cwd, preset), ...(resume?.title ? { title: resume.title.slice(0, 200) } : {}), ...requested, runtime, cwd, preset }
       if (initialDraft) writeAgentInputDraft(tab.id, initialDraft, inputScope)
       if (request) pendingRequestedTab.current = null
       setDefaultCwd(cwd)
       setTabs(prev => resume
         ? withSessionId([...prev, tab], tab.id, runtime, cwd, resume.sessionId)
         : [...prev, tab])
-      setAutoFocusTabId(tab.id)
       setActiveId(tab.id)
-      latestDock.current?.assign(destination, tab.id)
+      if (isTerminalRuntime(runtime)) latestDock.current?.assign(destination, tab.id)
+      else showSession(tab.id)
       setOpened((prev) => new Set(prev).add(tab.id))
       setPickerOpen(false)
       if (!isTerminalRuntime(runtime)) {
@@ -2040,29 +1897,15 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
       ...candidate, runtime, preset: undefined, ...(continueFrom ? { continueFrom } : {}),
       label: candidate.renamed ? candidate.label : runtimeOf(runtime).label,
     }))
-    setAutoFocusTabId(id)
-  }
-
-  /** Opens a saved session from another runtime: the tab reconnects to that runtime and resumes the session. */
-  const openTabSession = (id: string, runtime: string, sessionId: string) => {
-    const tab = tabs.find(candidate => candidate.id === id)
-    if (!tab?.cwd || isTerminalRuntime(runtime) || tab.runtime === runtime) return
-    sendersRef.current.get(id)?.({ type: 'close_session' })
-    try { writeBrowserStorage(RUNTIME_KEY, runtime) } catch { /* 최근 런타임 기억은 전환을 막지 않는다 */ }
-    setInfos(({ [id]: _previous, ...keep }) => keep)
-    setTabs(previous => withSessionId(previous, id, runtime, tab.cwd!, sessionId).map(candidate => {
-      if (candidate.id !== id) return candidate
-      const { continueFrom: _continueFrom, ...rest } = candidate
-      return { ...rest, runtime, preset: undefined }
-    }))
+    setInputFocus(previous => ({ id, count: previous.count + 1 }))
   }
 
   const finishCloseTab = (id: string) => {
     inlinePrompts.current.delete(id)
     const closing = tabs.find((tab) => tab.id === id)
     if (!closing) return
-    closingFocusGroup.current = dock?.groupFor(isTerminalRuntime(closing.runtime) ? 'terminal' : 'agent', id) ?? ''
-    closedTabs.current = [...closedTabs.current.slice(-49), { tab: closing, group: closingFocusGroup.current, index: tabs.indexOf(closing) }]
+    closingFocusGroup.current = dock ? groupOf(closing) : ''
+    closedTabs.current = [...closedTabs.current.slice(-49), { tab: closing, group: closingFocusGroup.current, index: tabs.indexOf(closing), mode: surface?.id === id ? surface.mode : undefined }]
     if (closing.runtime && runtimeOf(closing.runtime).surface === 'terminal') {
       void stopAgentTerminal(closing.runtime, closing.id).catch(console.error)
     } else {
@@ -2084,7 +1927,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     setOpened((prev) => {
       const set = new Set(prev)
       set.delete(id)
-      if (activeId === id && nextActiveId) set.add(nextActiveId)
+      if (activeId === id && nextActiveId && (!dock || isTerminalRuntime(closing.runtime))) set.add(nextActiveId)
       return set
     })
     setInfos((prev) => {
@@ -2097,7 +1940,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
       next.delete(id)
       return next
     })
-    const lastAgentTab = !isTerminalRuntime(closing.runtime) && !rest.some(tab => !isTerminalRuntime(tab.runtime))
+    const lastAgentTab = !dock && !isTerminalRuntime(closing.runtime) && !rest.some(tab => !isTerminalRuntime(tab.runtime))
     if (lastAgentTab) showNewTabPicker(closingFocusGroup.current || 'agent')
     if (activeId === id) {
       setActiveId(nextActiveId)
@@ -2123,27 +1966,33 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   const closingTab = tabs.find(tab => tab.id === closeTarget)
   const closingBackgroundTasks = closingTab ? infos[closingTab.id]?.backgroundTasks ?? 0 : 0
   const closingWorking = !!closingTab && (infos[closingTab.id]?.busy || closingBackgroundTasks > 0)
+  const closingTitle = closingTab ? sessionTitle(closingTab, sessionItems.get(closingTab.id)) : ''
   const closeConfirmation = closingTab && <ConfirmDialog
     message={closingWorking
-      ? uiText("{p0} 에이전트가 작업 중입니다. 탭을 닫을까요?", { p0: closingTab.label })
-      : uiText("{p0} 탭에 예약 메시지 {p1}개가 남아 있습니다. 탭을 닫을까요?", { p0: closingTab.label, p1: closeScheduled })}
+      ? uiText("{p0} 세션이 작업 중입니다. 세션을 닫을까요?", { p0: closingTitle })
+      : uiText("{p0} 세션에 예약 메시지 {p1}개가 남아 있습니다. 세션을 닫을까요?", { p0: closingTitle, p1: closeScheduled })}
     detail={[
       closingWorking && (closingBackgroundTasks > 0
-        ? uiText("탭을 닫으면 진행 중인 작업과 백그라운드 작업 {p0}개가 종료됩니다.", { p0: closingBackgroundTasks })
-        : uiText("탭을 닫으면 진행 중인 작업이 종료됩니다.")),
-      closeScheduled > 0 && uiText("탭을 닫으면 예약 메시지 {p0}개가 취소됩니다.", { p0: closeScheduled }),
+        ? uiText("세션을 닫으면 진행 중인 작업과 백그라운드 작업 {p0}개가 종료됩니다.", { p0: closingBackgroundTasks })
+        : uiText("세션을 닫으면 진행 중인 작업이 종료됩니다.")),
+      closeScheduled > 0 && uiText("세션을 닫으면 예약 메시지 {p0}개가 취소됩니다.", { p0: closeScheduled }),
     ].filter(Boolean).join(' ')}
     confirmLabel={uiText("닫기")} danger
     onCancel={() => setCloseTarget(null)}
     onConfirm={() => { setCloseTarget(null); finishCloseTab(closingTab.id) }}
   />
 
-  const panelGroups = dock ? [...new Set(['agent', 'terminal', ...tabs.map((tab) => dock.groupFor(isTerminalRuntime(tab.runtime) ? 'terminal' : 'agent', tab.id))])] : []
-  const groupTabs = (group: string) => tabs.filter((tab) => dock?.groupFor(isTerminalRuntime(tab.runtime) ? 'terminal' : 'agent', tab.id) === group)
+  // Every agent session lives in one grid; only terminals split into further dock groups.
+  const groupOf = (tab: AgentTab) => isTerminalRuntime(tab.runtime) ? dock?.groupFor('terminal', tab.id) ?? 'terminal' : 'agent'
+  const agentTabs = tabs.filter(tab => !isTerminalRuntime(tab.runtime))
+  const terminalGroups = dock ? [...new Set(['terminal', ...tabs.filter(tab => isTerminalRuntime(tab.runtime)).map(groupOf)])] : []
+  const groupTabs = (group: string) => tabs.filter((tab) => groupOf(tab) === group)
+  const surfaceId = surface?.id ?? null
   const groupActive = useCallback((group: string) => {
-    const list = tabs.filter(tab => dock?.groupFor(isTerminalRuntime(tab.runtime) ? 'terminal' : 'agent', tab.id) === group)
+    if (group === 'agent') return surfaceId
+    const list = tabs.filter(tab => isTerminalRuntime(tab.runtime) && dock?.groupFor('terminal', tab.id) === group)
     return list.find(tab => tab.id === dock?.state.active[group])?.id ?? list.find(tab => tab.id === activeId)?.id ?? list[0]?.id ?? null
-  }, [tabs, dock, activeId])
+  }, [tabs, dock, activeId, surfaceId])
   const focusedActiveId = dock ? groupActive(focusedGroup) : activeId
   const focusGroup = (group: string) => { setFocusedGroup(group); onPanelFocus?.(group.startsWith('terminal') ? 'terminal' : 'agent') }
   const reopenTab = (group = focusedGroup) => {
@@ -2156,33 +2005,41 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     closedTabs.current.splice(index, 1)
     // A fresh host ID keeps delayed session shutdown and cache cleanup on the closed tab.
     const tab = { ...closed.tab, id: Math.random().toString(36).slice(2, 10) }
-    const destination = dock?.state.groups.some(candidate => candidate.id === closed.group) ? closed.group : group
+    const destination = !terminal ? 'agent' : dock?.state.groups.some(candidate => candidate.id === closed.group) ? closed.group : group
     setTabs(previous => {
       const next = [...previous]
       next.splice(Math.min(closed.index, next.length), 0, tab)
       return next
     })
     setActiveId(tab.id)
-    setOpened(previous => new Set(previous).add(tab.id))
+    if (!dock || terminal || closed.mode) setOpened(previous => new Set(previous).add(tab.id))
     setPickerOpen(false)
-    dock?.assign(destination, tab.id)
+    if (terminal) dock?.assign(destination, tab.id)
+    else if (closed.mode) showSession(tab.id, closed.mode)
     focusGroup(destination)
-    closingFocusGroup.current = dock ? destination : ''
+    if (terminal || !closed.mode) closingFocusGroup.current = dock ? destination : ''
     return true
   }
   const noAgentTabs = tabsSynced && allowAgent && agentOpen && !tabs.some(tab => !isTerminalRuntime(tab.runtime))
-  const autoOpenPending = noAgentTabs && !pickerRequested && !openRuntimeError
+  // The dock shows an empty grid instead of starting a session nobody asked for.
+  const autoOpenPending = !dock && noAgentTabs && !pickerRequested && !openRuntimeError
   useEffect(() => {
     // A requested tab can already be opening before it appears in tabs.
     const requested = requestedTab && requestedTab.cwd === workspacePath
     if (!autoOpenPending || openingRuntime || requested || pendingRequestedTab.current) return
-    // 마지막 탭을 닫은 그룹이 남아 있으면 그 자리에서 새 대화를 연다.
-    const closedGroup = closingFocusGroup.current
-    openDefaultTab(closedGroup && !closedGroup.startsWith('terminal') && dock?.state.groups.some(group => group.id === closedGroup) ? closedGroup : 'agent')
-  // openDefaultTab reads the current workspace and dock; rerun only when the panel becomes empty.
+    openDefaultTab('agent')
+  // openDefaultTab reads the current workspace; rerun only when the panel becomes empty.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoOpenPending])
-  const visibleTabIds = dock ? panelGroups.filter((group) => group.startsWith('terminal') ? terminalOpen : agentOpen).map(groupActive).filter(Boolean).join('\0') : ''
+  const visibleTabIds = dock ? [agentOpen && surfaceId, ...terminalGroups.map(group => terminalOpen && groupActive(group))].filter(Boolean).join('\0') : ''
+  // The last used session connects behind the grid, so its state, replies and notices stay live after a reload.
+  const lastSessionConnected = useRef(false)
+  useEffect(() => {
+    if (!docked || !tabsSynced || !agentOpen || lastSessionConnected.current) return
+    lastSessionConnected.current = true
+    const last = tabStateRef.current.tabs.find(tab => tab.id === tabStateRef.current.activeId)
+    if (last && !isTerminalRuntime(last.runtime)) setOpened(previous => new Set(previous).add(last.id))
+  }, [docked, tabsSynced, agentOpen])
   useEffect(() => {
     if (!tabsSynced || !visibleTabIds) return
     const ids = visibleTabIds.split('\0')
@@ -2226,7 +2083,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     const list = dock ? groupTabs(focusedGroup) : tabs
     const idx = list.findIndex((tab) => tab.id === focusedActiveId)
     if (idx < 0) return
-    activate(list[(idx + (dir === 'left' ? 1 : -1) + list.length) % list.length].id)
+    activate(list[(idx + (dir === 'left' ? 1 : -1) + list.length) % list.length].id, surface?.mode)
   }
   const seenNextTabSignal = useRef(nextTabSignal)
   useEffect(() => {
@@ -2317,30 +2174,38 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   const renameTab = useCallback((id: string, label: string) => {
     setTabs((prev) => withRename(prev, id, label))
   }, [])
+  // Clearing a session's name hands naming back to its agent.
+  const renameSession = useCallback((id: string, title: string) => {
+    setTabs((prev) => withRename(prev, id, title, runtimeOf(prev.find(tab => tab.id === id)?.runtime ?? DEFAULT_RUNTIME_ID).label))
+  }, [])
 
-  const reorderTabs = useCallback((from: number, to: number) => {
+  /** Positions count only the tabs of one group; the ledger keeps every kind in one list. */
+  const reorderWithin = (list: AgentTab[]) => (from: number, to: number) => {
+    const source = list[from]?.id, target = list[to]?.id
+    if (!source || !target) return
     setTabs((prev) => {
-      const next = [...prev]
-      next.splice(to, 0, ...next.splice(from, 1))
+      const next = [...prev], a = next.findIndex(tab => tab.id === source), b = next.findIndex(tab => tab.id === target)
+      if (a < 0 || b < 0) return prev
+      next.splice(b, 0, ...next.splice(a, 1))
       return next
     })
-  }, [])
+  }
 
   const setTabInfo = useCallback((id: string, runtime: string, cwd: string, info: TabInfo) => {
     setInfos((prev) =>
       prev[id]?.busy === info.busy && prev[id]?.awaitingApproval === info.awaitingApproval && prev[id]?.sessionId === info.sessionId && prev[id]?.backgroundTasks === info.backgroundTasks && prev[id]?.pendingRuntime === info.pendingRuntime ? prev : { ...prev, [id]: info },
     )
-    if (info.sessionId) { setTabs((prev) => withSessionId(prev, id, runtime, cwd, info.sessionId)); onRuntimeReady?.(runtime) }
+    if (info.sessionId) { setTabs((prev) => withSessionId(prev, id, runtime, cwd, info.sessionId, runtimeOf(runtime).label)); onRuntimeReady?.(runtime) }
   }, [onRuntimeReady])
 
   const forgetTabSession = useCallback((id: string, runtime: string, cwd: string) => {
-    setTabs((prev) => withSessionId(prev, id, runtime, cwd, null))
+    setTabs((prev) => withSessionId(prev, id, runtime, cwd, null, runtimeOf(runtime).label))
   }, [])
 
-  const newToolbar = (group: string) => <NewAgentToolbar key={workingPath} cwd={workingPath} workspacePath={workspacePath}
+  const newToolbar = (onClose?: () => void) => <NewAgentToolbar key={workingPath} cwd={workingPath} workspacePath={workspacePath}
     onOpenGuidanceFile={onOpenGuidanceFile} refreshClaims={refreshSessionClaims}
     takenIds={[...sessionIdsExcept(tabs, ''), ...sessionClaims.map(claim => claim.sessionId)]}
-    onResume={session => addRuntimeTab(session.runtime ?? DEFAULT_RUNTIME_ID, undefined, group, session)} />
+    onResume={session => addRuntimeTab(session.runtime ?? DEFAULT_RUNTIME_ID, undefined, 'agent', session)} onClose={onClose} />
   const renderSession = (tab: AgentTab, isActive: boolean, visible = isActive) => {
     if (isTerminalRuntime(tab.runtime) ? !allowTerminal : !allowAgent) return null
     if (tab.runtime && runtimeOf(tab.runtime).surface === 'terminal' && !allowTerminal) return <p className="p-3 text-sm text-ink-secondary">{t('access.terminalRequired')}</p>
@@ -2364,7 +2229,11 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               allowTerminal={allowTerminal}
               tabId={tab.id}
               active={isActive}
-              autoFocus={isActive && tab.id === autoFocusTabId}
+              view={dock && surface?.id === tab.id ? surface.mode : 'chat'}
+              heading={dock ? <AgentSessionHeading tab={tab} info={infos[tab.id]} store={sessionItems} saved={savedItems(tab)} onRename={renameSession} /> : undefined}
+              onDismiss={dock ? closeSurface : undefined}
+              onShowChat={() => showSession(tab.id)}
+              focusRequest={isActive && tab.id === inputFocus.id ? inputFocus.count : 0}
               takeInlinePrompt={takeInlinePrompt}
               initialPrompt={startupPrompt?.tabId === tab.id ? startupPrompt : undefined}
               visible={visible}
@@ -2377,94 +2246,111 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               project={project}
               tree={tree}
               focusedFilePath={focusedFilePath}
-              infos={infos}
-              takenSessionIds={[
-                ...sessionClaims
-                  .filter((claim) => claim.workspacePath !== workspacePath || claim.tabId !== tab.id)
-                  .map((claim) => claim.sessionId),
-                ...sessionIdsExcept(tabs, tab.id),
-              ]}
-              onRefreshSessionClaims={refreshSessionClaims}
               onLabel={setTabLabel}
               onInfo={setTabInfo}
-              onItems={reportTabItems}
+              onItems={sessionItems.set}
               onForgetSession={forgetTabSession}
               onRegister={register}
               onOpenFile={onOpenFile}
               onOpenGuidanceFile={onOpenGuidanceFile}
-              onBackToPicker={() => { if (dock) setPickerGroup(dock.groupFor('agent', tab.id)); setPickerOpen(true) }}
+              onBackToPicker={() => showNewTabPicker('agent')}
               onRuntimeChange={(runtime) => switchTabRuntime(tab.id, runtime)}
-              onOpenSession={(runtime, sessionId) => openTabSession(tab.id, runtime, sessionId)}
               showInfo={isActive && infoTabs.has(tab.id)}
               onToggleInfo={() => toggleInfo(tab.id)}
             />)
   }
+  const pickingAgent = pickerOpen && pickerGroup === 'agent'
+  const shown = pickingAgent ? null : surface
+  const closePicker = () => setPickerOpen(false)
+  // Only what is on screen may take Esc and Back; a hidden panel leaves them to the foreground.
+  const onScreen = !!dock && agentOpen && allowAgent && tabsSynced && (dock.desktop || dock.foreground === 'agent') && workspaceView?.active !== false
+  const addSession = () => { focusGroup('agent'); showNewTabPicker('agent') }
+  // Closing acts on what the user sees: the new-session popup, the open session, or the focused card.
+  const closeFocusedSession = () => {
+    const id = surfaceId ?? document.activeElement?.closest<HTMLElement>('[data-agent-session-card]')?.dataset.agentSessionCard
+    if (pickingAgent) closePicker()
+    else if (id) closeTab(id)
+  }
   if (dock) return <>
     {closeConfirmation}
-    {panelGroups.filter(group => group.startsWith('terminal') ? allowTerminal : allowAgent).map((group) => {
-      const terminal = group.startsWith('terminal'), list = groupTabs(group), selected = groupActive(group)
-      const picking = (terminal ? terminalOpen : agentOpen) && ((pickerOpen && pickerGroup === group) || (tabsSynced && !tabs.some(tab => isTerminalRuntime(tab.runtime) === terminal)))
-      return <DockPanel key={group} id={group} tabs={list.map((tab) => tab.id)} kind={terminal ? 'terminal' : 'agent'} visible={(terminal ? terminalOpen : agentOpen) && (picking || list.length > 0 || !tabs.some((tab) => (isTerminalRuntime(tab.runtime)) === terminal))} onFocus={() => focusGroup(group)}>
-        <AgentTabBar group={group} tabs={list} activeId={selected} pickerOpen={picking} infos={infos} onActivate={activate}
+    {allowAgent && <DockPanel id="agent" tabs={agentTabs.map(tab => tab.id)} kind="agent" visible={agentOpen} onFocus={() => focusGroup('agent')}>
+      <AgentSessionBar adding={pickingAgent} onAdd={addSession} onCloseSession={closeFocusedSession} onReopen={() => reopenTab('agent')}
+        onClosePanel={() => { if (!dock.desktop || !dock.closeGroup('agent')) onClose() }} />
+      {/* The popups dim the grid with a spread shadow, so their translucent surfaces keep the theme's own tint. */}
+      <DockInlineBody group="agent" className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-deep">
+        <AgentDockContent onClose={closeFocusedSession} onReopen={() => reopenTab('agent')} onAdd={addSession}>
+          {!tabsSynced ? <AgentRestoringView /> : <>
+            {openRuntimeError && !pickingAgent && <PanelNotice>{openRuntimeError}</PanelNotice>}
+            <div inert={pickingAgent || shown?.mode === 'chat'} className="flex min-h-0 flex-1 flex-col">
+              <AgentSessionGrid tabs={agentTabs} infos={infos} store={sessionItems} savedItems={savedItems}
+                openId={shown?.id ?? null} composingId={shown?.mode === 'composer' ? shown.id : null}
+                onOpen={id => activate(id)} onClose={closeTab} onRename={renameSession} onReorder={reorderWithin(agentTabs)} onAdd={addSession}
+                onCompose={id => { if (surface?.id === id && surface.mode === 'composer') closeSurface(); else activate(id, 'composer') }} />
+            </div>
+            {shown && <AgentPopupLayer onScreen={onScreen} onClose={closeSurface} backdrop={shown.mode === 'chat'} />}
+            {/* 안 보이는 세션도 붙어 있는 채로 둔다 — 돌고 있는 대화가 창을 닫았다고 멎으면 안 된다 */}
+            {agentTabs.filter(tab => tab.runtime && tab.cwd && opened.has(tab.id)).map(tab => {
+              const mode = shown?.id === tab.id ? shown.mode : null
+              return <div key={`${tab.id}:${tab.cwd}`} data-agent-session-host={mode ?? 'hidden'} role="region" aria-label={sessionTitle(tab)}
+                className={mode === 'chat' ? 'absolute inset-1.5 overflow-hidden rounded-lg border border-edge-bright bg-surface-deep shadow-[0_0_0_100vmax_rgb(0_0_0/40%)] md:inset-2'
+                  : mode === 'composer' ? 'pointer-events-none absolute inset-0' : 'hidden'}>
+                {renderSession(tab, agentOpen && !!mode && focusedGroup === 'agent', agentOpen && !!mode)}
+              </div>
+            })}
+            {pickingAgent && <>
+              <AgentPopupLayer onScreen={onScreen} onClose={closePicker} backdrop />
+              <div data-agent-new-session role="region" aria-label={uiText("새 세션")} className="absolute inset-x-2 top-2 mx-auto flex max-h-[calc(100%-1rem)] max-w-xl flex-col rounded-lg border border-edge-bright bg-surface-deep shadow-[0_0_0_100vmax_rgb(0_0_0/40%)]">
+                {newToolbar(closePicker)}
+                {openRuntimeError && <PanelNotice>{openRuntimeError}</PanelNotice>}
+                {openingRuntime || autoOpening ? <AgentRestoringView />
+                  : <RuntimePicker canViewSessions={allowTerminal} onSelect={(runtime) => addRuntimeTab(runtime)} />}
+              </div>
+            </>}
+          </>}
+        </AgentDockContent>
+      </DockInlineBody>
+    </DockPanel>}
+    {allowTerminal && terminalGroups.map((group) => {
+      const list = groupTabs(group), selected = groupActive(group), anyTerminal = tabs.length > agentTabs.length
+      const picking = terminalOpen && ((pickerOpen && pickerGroup === group) || (tabsSynced && !anyTerminal))
+      return <DockPanel key={group} id={group} tabs={list.map((tab) => tab.id)} kind="terminal" visible={terminalOpen && (picking || list.length > 0 || !anyTerminal)} onFocus={() => focusGroup(group)}>
+        <TerminalTabBar group={group} tabs={list} activeId={selected} pickerOpen={picking} onActivate={activate}
           onAdd={() => { focusGroup(group); showNewTabPicker(group) }}
-          onRename={renameTab} onReorder={(from, to) => { const a = tabs.findIndex((tab) => tab.id === list[from]?.id), b = tabs.findIndex((tab) => tab.id === list[to]?.id); if (a >= 0 && b >= 0) reorderTabs(a, b) }}
-          onCloseTab={closeTab} onReopenTab={() => reopenTab(group)} overviewSummary={overviewSummary} onClosePanel={() => { if (!dock.desktop || !dock.closeGroup(group)) (terminal ? onCloseTerminal ?? onClose : onClose)() }} />
-        {(!tabsSynced || picking || terminal && (!list.length || openRuntimeError)) && <DockInlineBody group={group} className="relative flex min-h-0 flex-1 flex-col bg-surface-deep">
+          onRename={renameTab} onReorder={reorderWithin(list)}
+          onCloseTab={closeTab} onReopenTab={() => reopenTab(group)} onClosePanel={() => { if (!dock.desktop || !dock.closeGroup(group)) (onCloseTerminal ?? onClose)() }} />
+        {(!tabsSynced || picking || !list.length || openRuntimeError) && <DockInlineBody group={group} className="relative flex min-h-0 flex-1 flex-col bg-surface-deep">
         <AgentDockContent onReopen={() => reopenTab(group)} onAdd={() => { focusGroup(group); showNewTabPicker(group) }}>
-        {!tabsSynced && (() => {
-          return !terminal ? <AgentRestoringView /> : <div className="px-4 py-3 text-xs text-ink-muted" aria-busy="true">{uiText("불러오는 중…")}</div>
-        })()}
-        {tabsSynced && picking && terminal && terminalOpen && <TerminalLauncher onSelect={(runtime) => addRuntimeTab(runtime, undefined, group)} />}
-        {picking && !terminal && <div className="relative flex min-h-0 flex-1 flex-col">
-          {newToolbar(group)}
-          {openRuntimeError && <PanelNotice>{openRuntimeError}</PanelNotice>}
-          {openingRuntime || autoOpening || autoOpenPending ? <AgentRestoringView />
-            : <RuntimePicker canViewSessions={allowTerminal} onSelect={(runtime) => addRuntimeTab(runtime, undefined, group)} />}
-        </div>}
-        {terminal && openRuntimeError && <PanelNotice>{openRuntimeError}</PanelNotice>}
+        {!tabsSynced && <div className="px-4 py-3 text-xs text-ink-muted" aria-busy="true">{uiText("불러오는 중…")}</div>}
+        {tabsSynced && picking && <TerminalLauncher onSelect={(runtime) => addRuntimeTab(runtime, undefined, group)} />}
+        {openRuntimeError && <PanelNotice>{openRuntimeError}</PanelNotice>}
         </AgentDockContent>
         </DockInlineBody>}
       </DockPanel>
     })}
-    {tabsSynced && tabs.filter((tab) => (isTerminalRuntime(tab.runtime) ? allowTerminal : allowAgent) && tab.runtime && tab.cwd && opened.has(tab.id)).map((tab) => {
-      const group = dock.groupFor(isTerminalRuntime(tab.runtime) ? 'terminal' : 'agent', tab.id)
-      const active = (isTerminalRuntime(tab.runtime) ? terminalOpen : agentOpen) && groupActive(group) === tab.id && !(pickerOpen && pickerGroup === group)
+    {tabsSynced && allowTerminal && tabs.filter((tab) => isTerminalRuntime(tab.runtime) && tab.cwd && opened.has(tab.id)).map((tab) => {
+      const group = groupOf(tab)
+      const active = terminalOpen && groupActive(group) === tab.id && !(pickerOpen && pickerGroup === group)
       return <DockBody key={`${tab.id}:${tab.cwd}`} group={group} active={active} onFocus={() => focusGroup(group)}>
         <AgentDockContent onReopen={() => reopenTab(group)} onClose={() => closeTab(tab.id)} onAdd={() => { focusGroup(group); showNewTabPicker(group) }}>{renderSession(tab, active && focusedGroup === group, active)}</AgentDockContent>
       </DockBody>
     })}
   </>
 
+  // Without a dock the panel is one conversation: no grid, tab bar, or window controls of its own.
   return (
     <div
       ref={shortcutScopeRef}
-      data-tab-overview-host
       className="relative flex h-full w-full flex-col bg-surface-deep"
       onMouseDown={dropOutsideFocus}
       onClick={dropInputFocusAfterPress}
     >
       {closeConfirmation}
-      <AgentTabBar
-        tabs={tabs}
-        activeId={activeId}
-        pickerOpen={pickerOpen}
-        infos={infos}
-        onActivate={activate}
-        onAdd={addTab}
-        onRename={renameTab}
-        onReorder={reorderTabs}
-        onCloseTab={closeTab}
-        onReopenTab={() => reopenTab()}
-        onClosePanel={onClose}
-        overviewSummary={overviewSummary}
-      />
       {!tabsSynced && !pickerOpen && (() => {
         const tab = tabs.find((candidate) => candidate.id === activeId)
         return !tab?.runtime || runtimeOf(tab.runtime).surface !== 'terminal'
-          ? <AgentRestoringView />
+          ? <AgentRestoringView toolbar />
           : <div className="px-4 py-3 text-xs text-ink-muted" aria-busy="true">{uiText("대화 불러오는 중…")}</div>
       })()}
-      {/* 안 보이는 탭도 붙어 있는 채로 둔다 — 돌고 있는 대화가 탭을 바꿨다고 멎으면 안 된다 */}
       {/* 서버 탭 상태를 확인하기 전에는 localStorage의 낡은 thread로 연결하지 않는다. */}
       {tabsSynced && tabs
         .filter((tab) => tab.runtime && tab.cwd && opened.has(tab.id))
@@ -2477,7 +2363,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
         })}
       {pickerOpen && (
         <div className="relative flex min-h-0 flex-1 flex-col">
-          {allowAgent && agentOpen && newToolbar(pickerGroup)}
+          {allowAgent && agentOpen && newToolbar()}
           {openRuntimeError && <PanelNotice>{openRuntimeError}</PanelNotice>}
           {openingRuntime || autoOpening || autoOpenPending ? <AgentRestoringView />
             : <RuntimePicker canViewSessions={allowTerminal} onSelect={addRuntimeTab} />}
@@ -2485,6 +2371,40 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
       )}
     </div>
   )
+}
+
+/**
+ * Backdrop and Esc/Back handling of a popup in the agent panel. Render it before the popup: when a hidden panel
+ * returns, it then registers first and dialogs inside the popup stay above it.
+ */
+function AgentPopupLayer({ onScreen, onClose, backdrop }: { onScreen: boolean; onClose: () => void; backdrop: boolean }) {
+  useOverlayDismiss(onScreen && onClose, {
+    escapePhase: 'bubble',
+    closeOnEscape: event => !event.defaultPrevented && !event.isComposing
+      && event.target instanceof Element && !!event.target.closest('[data-agent-session-host], [data-agent-new-session]'),
+  })
+  return backdrop ? <div data-agent-popup-backdrop aria-hidden="true" onClick={onClose} className="absolute inset-0" /> : null
+}
+
+/** 에이전트 패널의 상단바 — 새 세션과 패널 닫기만 둔다. 세션은 아래 그리드가 보여 준다. */
+function AgentSessionBar({ adding, onAdd, onCloseSession, onReopen, onClosePanel }: { adding: boolean; onAdd: () => void; onCloseSession: () => void; onReopen: () => boolean; onClosePanel: () => void }) {
+  useUiLocale()
+  const ref = useRef<HTMLDivElement>(null)
+  useFocusedShortcutScope(ref, {
+    closeTab: () => { onCloseSession(); return true },
+    newTab: () => { onAdd(); return true },
+    reopenTab: onReopen,
+  })
+  return <div data-dock-tab-bar data-agent-tab-bar="agent" tabIndex={-1} ref={ref} className="flex h-9 shrink-0 items-center border-b border-edge bg-surface-deep">
+    <button type="button" onClick={onAdd} aria-pressed={adding} aria-label={uiText("새 세션")} title={uiText("새 세션")}
+      className={`flex h-full w-9 shrink-0 items-center justify-center ${adding ? 'bg-surface-raised text-ink' : 'text-ink-secondary hover:bg-surface-raised hover:text-ink'}`}>
+      <PlusGlyph />
+    </button>
+    <DockGrip group="agent" />
+    <PanelTitle kind="agent" />
+    <span className="flex-1" />
+    <PanelCloseButton onClick={onClosePanel} aria-label={uiText("에이전트 닫기")} />
+  </div>
 }
 
 function AgentDockContent({ children, onClose, onAdd, onReopen }: { children: ReactNode; onClose?: () => void; onAdd?: () => void; onReopen: () => boolean }) {
@@ -2547,10 +2467,10 @@ function AgentTerminalView({
 }
 
 /** 서버 원장 확인 전부터 같은 로딩 화면을 사용한다. 캐시 전사는 세션 준비 뒤에만 표시한다. */
-function AgentRestoringView() {
+function AgentRestoringView({ toolbar = false }: { toolbar?: boolean }) {
   const { t } = useI18n()
   return <div data-agent-restoring className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-busy="true">
-    <div aria-hidden="true" className="h-8 shrink-0 border-b border-edge bg-surface" />
+    {toolbar && <div aria-hidden="true" className="h-8 shrink-0 border-b border-edge bg-surface" />}
     <AgentLoadingBubbles label={t('common.loading')} />
   </div>
 }
@@ -2565,7 +2485,11 @@ function AgentSessionView({
   allowTerminal,
   tabId,
   active,
-  autoFocus,
+  view,
+  heading,
+  onDismiss,
+  onShowChat,
+  focusRequest,
   initialPrompt,
   takeInlinePrompt,
   runtime,
@@ -2577,9 +2501,6 @@ function AgentSessionView({
   project,
   tree,
   focusedFilePath,
-  infos,
-  takenSessionIds,
-  onRefreshSessionClaims,
   onLabel,
   onInfo,
   onItems,
@@ -2589,7 +2510,6 @@ function AgentSessionView({
   onOpenGuidanceFile,
   onBackToPicker,
   onRuntimeChange,
-  onOpenSession,
   showInfo,
   onToggleInfo,
 }: {
@@ -2601,7 +2521,14 @@ function AgentSessionView({
   tabId: string
   /** 입력·단축키 포커스 대상 */
   active: boolean
-  autoFocus: boolean
+  /** `composer` leaves only the input on screen; the conversation stays mounted behind it. */
+  view: AgentSurface['mode']
+  /** Session name shown at the start of the toolbar. */
+  heading?: ReactNode
+  onDismiss?: () => void
+  onShowChat: () => void
+  /** Moves focus into this session whenever the number changes to a new non-zero value. */
+  focusRequest: number
   initialPrompt?: { text: string; displayText?: string }
   takeInlinePrompt: (tabId: string) => string | undefined
   /** 다른 패널에 포커스가 있어도 현재 표시 중인 탭은 로딩을 재생한다. */
@@ -2616,21 +2543,15 @@ function AgentSessionView({
   project: string
   tree: TreeNode[]
   focusedFilePath: string | null
-  infos: Record<string, TabInfo>
-  /** mount 여부와 관계없이 다른 저장 탭이 기억하는 세션 */
-  takenSessionIds: string[]
-  onRefreshSessionClaims: () => Promise<void>
   onLabel: (tabId: string, label: string) => void
   onInfo: (tabId: string, runtime: string, cwd: string, info: TabInfo) => void
-  onItems: (tabId: string, items: Item[] | null) => void
+  onItems: (tabId: string, items: Item[]) => void
   onForgetSession: (tabId: string, runtime: string, cwd: string) => void
   onRegister: (tabId: string, send: ((payload: Record<string, unknown>) => void) | null) => void
   onOpenFile: OpenWorkspaceFile
   onOpenGuidanceFile?: (path: string) => void
   onBackToPicker: () => void
   onRuntimeChange: (runtime: string) => void
-  /** Open a History session owned by another runtime in this tab. */
-  onOpenSession: (runtime: string, sessionId: string) => void
   showInfo: boolean
   onToggleInfo: () => void
 }) {
@@ -2677,7 +2598,6 @@ function AgentSessionView({
     disconnect: disconnectPromptFeedback, clear: clearPromptFeedback } = useAgentPromptFeedback(items)
   const [connected, setConnected] = useState(false)
   const [connectionFailed, setConnectionFailed] = useState(false)
-  const [historyPickerOpen, setHistoryPickerOpen] = useState(false)
   const [startupQueue] = useState(() => new AgentStartupQueue<StartupPrompt>())
   const [startupPrompts, setStartupPrompts] = useState(startupQueue.snapshot())
   const [startupReady, setStartupReady] = useState(false)
@@ -2727,13 +2647,6 @@ function AgentSessionView({
   const cli = useAgentCommands({ runtime, cwd, sessionId: meta?.sessionId ?? resumeSessionId ?? '' }, allowTerminal)
   const commandPopup = cli.records.find(command => command.id === commandPopupId)
   useEffect(() => { if (!allowTerminal) setCliMode(false) }, [allowTerminal])
-  const [sessions, setSessions] = useState<SessionInfo[] | null>(null)
-  const [searchingSessions, setSearchingSessions] = useState(false)
-  const [sessionSearchError, setSessionSearchError] = useState<string | null>(null)
-  const [sessionPreviewsSupported, setSessionPreviewsSupported] = useState(false)
-  const sessionSearchRequestRef = useRef<{ requestId: string; query: string } | null>(null)
-  const [loadingSessionClaims, setLoadingSessionClaims] = useState(false)
-  const sessionClaimsRequestRef = useRef(0)
   const [auth, setAuth] = useState<AgentAuthState | null>(null)
   const [authUrl, setAuthUrl] = useState<AgentAuthUrl | null>(null)
   const [authTerminal, setAuthTerminal] = useState<{
@@ -3064,7 +2977,6 @@ function AgentSessionView({
   const liveDisplayItems = useMemo(() => historyPreview ? foldEvents(historyPreview.events, uiLocale, historyPreview.start) : promptItems,
     [historyPreview, promptItems, uiLocale])
   useEffect(() => { onItems(tabId, liveDisplayItems) }, [liveDisplayItems, onItems, tabId])
-  useEffect(() => () => onItems(tabId, null), [onItems, tabId])
   const expandMessage = useCallback((key: string) => {
     setExpanded(previous => previous.has(key) ? previous : new Set(previous).add(key))
   }, [])
@@ -3084,16 +2996,6 @@ function AgentSessionView({
     enabled: visible && connected && !historyPreview && !loadingSession,
     publish: publishWorkHistory,
   })
-  const { revision: sessionPreviewRevision, get: getSessionPreview, prepare: prepareSessionPreview,
-    accept: acceptSessionPreview, reset: resetSessionPreviews } = useAgentSessionPreviews(
-    cacheKey, runtime, cwd, wsRef, sessions, connected && sessionPreviewsSupported, visible && historyPickerOpen)
-  useEffect(() => {
-    if (!loadingSession || previewTargetRef.current !== loadingSession) return
-    const preview = getSessionPreview(loadingSession)
-    if (preview) setHistoryPreview(current => current?.sessionId === loadingSession ? current
-      : { ...preview, events: expandHistoryWork(preview.events) })
-  }, [sessionPreviewRevision, loadingSession, getSessionPreview])
-
   useEffect(() => () => {
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
   }, [])
@@ -3139,14 +3041,6 @@ function AgentSessionView({
     setHistoryPreview(current => current && current.sessionId === previewTargetRef.current && !historyRef.current ? current
       : saved?.sessionId === previewTargetRef.current && !historyRef.current
         ? { ...saved, events: expandHistoryWork(saved.events) } : null)
-    setSessions(null)
-    setSessionPreviewsSupported(false)
-    resetSessionPreviews()
-    setSearchingSessions(false)
-    setSessionSearchError(null)
-    sessionSearchRequestRef.current = null
-    setLoadingSessionClaims(false)
-    sessionClaimsRequestRef.current++
     const clearPreview = () => {
       previewTargetRef.current = null
       setHistoryPreview(null)
@@ -3185,8 +3079,6 @@ function AgentSessionView({
       setStartupReady(false)
       resetWorkDetails()
       resetMessageJump()
-      resetSessionPreviews()
-      setSessionPreviewsSupported(false)
       cancelClear()
       historyPendingRef.current = false
       previewTargetRef.current = resumeSessionIdRef.current
@@ -3326,19 +3218,8 @@ function AgentSessionView({
         if (event.type === 'permission_done') resolveMewcatNotice(`${cwd}:${tabId}:permission:${event.id}`)
         const notice = trackNotice(event, notificationFocusedRef.current && document.visibilityState === 'visible' && document.hasFocus())
         if (notice) publishMewcatNotice(notice)
-        if (event.type === 'session_preview') { acceptSessionPreview(event); return }
-        if (event.type === 'ready') {
-          if (event.sessionHistoryPreviews) {
-            setSessionPreviewsSupported(true)
-            if (!sessionSearchRequestRef.current) {
-              const request = { query: '', requestId: uuid() }
-              sessionSearchRequestRef.current = request
-              setSearchingSessions(true)
-              current.send(JSON.stringify({ type: 'list_sessions', localOnly: true, ...request }))
-            }
-          }
-          return
-        }
+        // Saved sessions are listed by the new-session popup, not by a running conversation.
+        if (event.type === 'session_preview' || event.type === 'sessions' || event.type === 'ready') return
         if (event.type === 'models') return adoptModels(event.models)
         if (event.type === 'modes') return adoptModes(event.modes)
         if (event.type === 'thinking') return adoptThinking(event.thinking)
@@ -3398,14 +3279,6 @@ function AgentSessionView({
           setAuthUrl(null)
           setAuthTerminalOpen(false)
           return setAuthTerminal(null)
-        }
-        if (event.type === 'sessions') {
-          const requested = sessionSearchRequestRef.current
-          if (!requested || (event.requestId ? event.requestId !== requested.requestId : requested.query !== '')) return
-          setSessions(previous => event.pending ? mergeSessionSearchResults([...(previous ?? []), ...event.sessions], requested.query) : event.sessions)
-          setSearchingSessions(event.pending === true)
-          setSessionSearchError(event.error ?? null)
-          return
         }
         // 재접속 되감기 — 지나간 대화가 한 덩어리로 온다. 그린 것을 통째로 갈아끼우므로 중간에 비지 않는다
         if (event.type === 'replay') {
@@ -3540,7 +3413,7 @@ function AgentSessionView({
     }
     // 런타임을 바꾸면 저쪽 세션으로 갈아탄다 — 이쪽 세션은 서버에 그대로 남아 돌아오면 이어진다
     // (queueEvent는 값이 바뀌지 않는 useCallback이라 여기 있어도 재접속을 부르지 않는다)
-  }, [cacheKey, runtime, tabId, cwd, notificationWorkspace, preset?.modelId, preset?.thinkingId, preset?.thinkingConfigId, queueEvent, setEvents, adoptModels, adoptModes, adoptThinking, observeClearQueue, completeClear, cancelClear, acceptWorkDetails, resetWorkDetails, acceptMessageJump, resetMessageJump, acceptSessionPreview, resetSessionPreviews, clearStartupPrompts, resetSelection, acknowledgePromptQueue, replacePromptFeedback, disconnectPromptFeedback, takePendingEvents, openSocket])
+  }, [cacheKey, runtime, tabId, cwd, notificationWorkspace, preset?.modelId, preset?.thinkingId, preset?.thinkingConfigId, queueEvent, setEvents, adoptModels, adoptModes, adoptThinking, observeClearQueue, completeClear, cancelClear, acceptWorkDetails, resetWorkDetails, acceptMessageJump, resetMessageJump, clearStartupPrompts, resetSelection, acknowledgePromptQueue, replacePromptFeedback, disconnectPromptFeedback, takePendingEvents, openSocket])
 
   // 경과 시간만 흐르게 한다 — 나머지 값은 서버 meta가 밀어 준다
   useEffect(() => {
@@ -3702,15 +3575,6 @@ function AgentSessionView({
     } catch { return false }
   }, [requestClear, idleForClear, clearStartupPrompts, resetMessageJump])
 
-  const searchSessions = useCallback((query: string) => {
-    const request = { query, requestId: uuid() }
-    if (sessionSearchRequestRef.current?.query !== query) setSessions(null)
-    sessionSearchRequestRef.current = request
-    setSearchingSessions(true)
-    setSessionSearchError(null)
-    send({ type: 'list_sessions', ...request })
-  }, [send])
-
   const authJobSession = authTerminal?.session
   const authJobMethod = authTerminal?.methodId
   const authJobSurface = authTerminal?.surface
@@ -3807,18 +3671,6 @@ function AgentSessionView({
   useEffect(() => {
     onLabel(tabId, labelOf(items))
   }, [items, onLabel, tabId])
-
-  /** 다른 탭이 붙들고 있는 세션 — 이 탭에서 또 열지 못하게 막는다 */
-  const takenIds = useMemo(
-    () => [...new Set([
-      ...takenSessionIds,
-      ...Object.entries(infos)
-        .filter(([id]) => id !== tabId)
-        .map(([, info]) => info.sessionId)
-        .filter(Boolean),
-    ])],
-    [infos, tabId, takenSessionIds],
-  )
 
   const currentAccessIssue = meta ? meta.accessIssue : lastAccessError?.type === 'error' ? lastAccessError.accessIssue : null
   const busy = meta?.busy ?? false
@@ -4024,7 +3876,6 @@ function AgentSessionView({
       setEvents([])
       setMeta(null)
       setCachedQueue(null)
-      setSessions(null)
       stickRef.current = true
       onForgetSession(tabId, runtime, cwd)
     })
@@ -4138,6 +3989,17 @@ function AgentSessionView({
   }
 
   const focusComposerInput = () => agentInputRef.current?.focus()
+  useEffect(() => {
+    if (!focusRequest) return
+    // Opening only the composer is a request to type; a touch device shows its keyboard for it.
+    if (view === 'composer' || canAutoFocusInput()) focusComposerInput()
+    const session = sessionRef.current
+    if (onDismiss && !session?.contains(document.activeElement)) session?.focus({ preventScroll: true })
+  // Only a new request moves focus; later view or callback changes must not.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusRequest])
+  // Signing in happens in the conversation, and a lone composer has nothing to show before it.
+  useEffect(() => { if (auth && view === 'composer') onShowChat() }, [auth, view, onShowChat])
 
   const attachFiles = useCallback(async (files: File[], target: 'composer' | 'queue' = 'composer', scope?: { projectRoot: string; isCurrent: () => boolean; replace?: { token: string; occurrence: number } }): Promise<boolean> => {
     if ((target === 'queue' ? attachingQueued : attaching) || files.length === 0) return false
@@ -4518,70 +4380,20 @@ function AgentSessionView({
   )
 
   return (
-    <div ref={sessionRef} data-agent-session className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-surface-deep [container-type:size]">
-      <div className="relative flex min-h-0 flex-1 flex-col">
+    <div ref={sessionRef} data-agent-session data-agent-view={view} tabIndex={-1} className={`relative flex h-full min-h-0 w-full flex-col overflow-hidden outline-none [container-type:size] ${view === 'chat' ? 'bg-surface-deep' : ''}`}>
+      {/* The hidden conversation keeps its layout, so the composer measures the same room in both views. */}
+      <div className={`relative flex min-h-0 flex-1 flex-col ${view === 'chat' ? '' : 'invisible'}`}>
       <div className="flex min-h-0 flex-1 flex-col">
-      {/* 탭바 바로 아래의 세션 도구 바. 히스토리·정보 팝업만 이 바에서 펼친다. */}
+      {/* 대화창 맨 위의 세션 도구 바. 정보 팝업만 이 바에서 펼친다. */}
       <div ref={infoOverlayRef} data-agent-toolbar className="relative z-20 h-8 shrink-0 border-b border-edge bg-surface">
         <div data-agent-toolbar-row className="flex h-full w-full items-center justify-between px-3">
-        <div data-agent-toolbar-left className="flex items-center gap-1">
-        <div inert={!connected}><SessionPicker
-          sessions={sessions}
-          searching={searchingSessions}
-          searchError={sessionSearchError}
-          takenIds={takenIds}
-          currentSessionId={meta?.sessionId ?? null}
-          loadingSession={loadingSession}
-          loadingClaims={loadingSessionClaims}
-          hasConversation={items.length > 0}
-          disabled={!connected}
-          loadDisabledReason={!meta?.canLoad
-            ? t('agent.history.unsupported')
-            : busy || pending || (meta?.queued.length ?? 0) > 0
-              ? t('agent.history.wait')
-              : undefined}
-          onSearch={searchSessions}
-          open={historyPickerOpen}
-          onOpenChange={setHistoryPickerOpen}
-          onPrepare={prepareSessionPreview}
-          onOpen={async (query) => {
-            const request = ++sessionClaimsRequestRef.current
-            setLoadingSessionClaims(true)
-            const claims = onRefreshSessionClaims()
-            searchSessions(query)
-            try { await claims }
-            finally {
-              if (sessionClaimsRequestRef.current === request) setLoadingSessionClaims(false)
-            }
-          }}
-          onPick={(session) => {
-            clearStartupPrompts()
-            previewTargetRef.current = session.sessionId
-            prepareSessionPreview(session.sessionId)
-            const preview = getSessionPreview(session.sessionId)
-            setHistoryPreview(preview ? { ...preview, events: expandHistoryWork(preview.events) } : null)
-            setLoadingSession(session.sessionId)
-            onLabel(tabId, session.title || session.sessionId.slice(0, 8))
-            // Another runtime's session reconnects the tab to that runtime and resumes it there.
-            if (session.runtime && session.runtime !== runtime) onOpenSession(session.runtime, session.sessionId)
-            else send({ type: 'load_session', sessionId: session.sessionId })
-          }}
-          // 새 대화는 작업·큐 상태와 관계없이 현재 세션을 닫는다. 백그라운드 작업만 함께 끝나므로 확인한다.
-          onNewConversation={requestNewConversation}
-          refreshDisabled={busy || (meta?.queued.length ?? 0) > 0 || takenIds.includes(meta?.sessionId ?? '')}
-          onRefresh={runtime === 'codex' && meta?.canLoad ? () => {
-            if (!meta.sessionId) return
-            previewTargetRef.current = meta.sessionId
-            setHistoryPreview(null)
-            setLoadingSession(meta.sessionId)
-            send({ type: 'load_session', sessionId: meta.sessionId })
-          } : undefined}
-        /></div>
+        <div data-agent-toolbar-left className="flex min-w-0 flex-1 items-center gap-1">
+        {heading}
         {!conversationLoading && ((!connected && !connectionFailed && !!resumeSessionIdRef.current && !newConversationPending) || cli.recovering) && <div data-agent-recovering className="pointer-events-none flex items-center text-ink-secondary">
           <AgentReplyPending label={t('common.loading')} active={visible} />
         </div>}
         </div>
-        <div data-agent-toolbar-right inert={!connected} className="flex items-center gap-1">
+        <div data-agent-toolbar-right inert={!connected} className="flex shrink-0 items-center gap-1">
           <HoverTipLayer className="flex items-center">
             {!historyPreview && contextUsed != null && (
               <span data-agent-context-count className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-ink-secondary"
@@ -4631,6 +4443,7 @@ function AgentSessionView({
           />
           {onOpenGuidanceFile && <AgentGuidanceButton workspacePath={notificationWorkspace} onOpenFile={onOpenGuidanceFile} />}
         </div>
+        {onDismiss && <PanelCloseButton onClick={onDismiss} aria-label={uiText("대화창 닫기")} className="ml-1 -mr-2" />}
         </div>
 
         {showInfo && (
@@ -5023,7 +4836,7 @@ function AgentSessionView({
       {/* 키보드를 쥐어도 되는 유일한 자리 — 전송 버튼을 눌러도 이어 쓰도록 포커스를 뺏지 않는다 */}
       <div
         ref={composerRef}
-        className="relative flex shrink-0 flex-col gap-0.5 border-t border-edge p-2"
+        className={`relative flex shrink-0 flex-col gap-0.5 border-t p-2 ${view === 'chat' ? 'border-edge' : 'pointer-events-auto border-transparent'}`}
         style={{ minHeight: `${visibleInputHeight}px`, maxHeight: `${inputHeight ? visibleInputHeight : maxInputHeight}px`, marginBottom: `${viewportMetrics.bottomInset}px` }}
         data-agent-composer
         data-editing-queue={editingQueued ? '' : undefined}
@@ -5068,9 +4881,9 @@ function AgentSessionView({
           <span className="pointer-events-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-transparent group-hover:bg-accent group-focus-visible:bg-accent" />
         </div>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1">
-          <div data-agent-input data-cli-mode={composerCliMode} className={`relative flex min-h-0 flex-1 flex-col rounded bg-surface ${composerCliMode ? 'ring-1 ring-inset ring-accent/40' : ''}`}>
+          <div data-agent-input data-cli-mode={composerCliMode} className={`relative flex min-h-0 flex-1 flex-col rounded ${view === 'chat' ? 'bg-surface' : 'mew-overlay-surface bg-surface-raised shadow-xl'} ${composerCliMode ? 'ring-1 ring-inset ring-accent/40' : ''}`}>
           <AgentReplyPreview ref={composerReplyRef} target={showReplyPreview ? replyTarget : null}
-            onJump={jumpToMessage}
+            onJump={(...target) => { if (view === 'composer') onShowChat(); jumpToMessage(...target) }}
             onDismiss={() => {
               setReplyTarget(null)
               if (!usesTouchKeyboard()) focusComposerInput()
@@ -5079,7 +4892,7 @@ function AgentSessionView({
           <div ref={composerEditorRef} data-agent-composer-editor className="relative flex min-h-14 flex-1 [--agent-composer-bottom-inset:12px]">
           <MentionTextarea
             key={editingQueued ? `queue:${editingQueued.index}` : 'draft'}
-            autoFocus={autoFocus && !editingQueued}
+            autoFocus={focusRequest > 0 && !editingQueued}
             imageCapable
             onOpenFile={composerCliMode ? undefined : onOpenFile}
             value={composerDraft}

@@ -2,7 +2,7 @@
 title: "Appearance, notifications, Dock, and keyboard shortcut settings"
 description: "Explains themes, file icons, language, notifications, Dock settings, keyboard shortcuts, and mobile setup and navigation."
 created: 2026-10-22
-updated: "2026-11-05"
+updated: "2026-12-24"
 상위파일: "MOC.md"
 ---
 
@@ -54,7 +54,7 @@ For mobile OS notifications, open mew over HTTPS, choose **Allow browser notific
 
 Keep **Browser notifications when away** enabled. To test it, choose **Send test notification** and switch to another app or tab within three seconds. Notifications are sent when mew is hidden or unfocused and still receiving events. Browser suspension, closing the app, Do Not Disturb, and OS power policies can prevent delivery; this feature does not provide server push while the app is stopped. Mewlink also requires the updated central frontend for its top-level permission prompt; a host-only update does not apply that change.
 
-**Open agent tab on approval request** is enabled by default. A new approval request switches to that agent's tab even while you are working on something else. Turn this option off to keep working on the current screen. Disabling automatic switching preserves the orange pending indicator and notifications, and you can navigate directly using Mewpet's **View approval request**. The setting is saved in the browser; if it is missing from existing saved settings, it is treated as enabled.
+**Open agent session when approval is needed** is enabled by default. A new approval request opens that agent's conversation even while you are working on something else. Turn this option off to keep working on the current screen. Disabling automatic switching preserves the orange pending indicator and notifications, and you can navigate directly using Mewpet's **View approval request**. The setting is saved in the browser; if it is missing from existing saved settings, it is treated as enabled.
 
 Activating a Mewpet skin displays **Also show notifications through Mewpet** in the Notifications tab. This option controls only the cat's automatic speech bubbles and notification behavior. It defaults to enabled for existing users, and other notification channels remain active even if Mewpet is turned off or this option is cleared. This follows the [notification feature contract](../../.mew/docs/features/appearance-accounts-operations/mewpet-mascot-notifications-and-breaks.md#notification-settings-and-pc-desktop-notifications).
 

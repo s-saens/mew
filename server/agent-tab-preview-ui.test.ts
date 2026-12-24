@@ -8,10 +8,11 @@ import { connectTestBrowser } from './test-browser.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
 
-test('restored tabs prefetch saved text without starting ACP, and replace read-only previews after synchronization', { timeout: 40_000 }, async t => {
+test('restored sessions prefetch saved text without starting ACP, and replace read-only previews after synchronization', { timeout: 40_000 }, async t => {
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {AgentPanel} from '${root}/src/components/AgentPanel.tsx';
+import {DockWorkspace} from '${root}/src/components/DockWorkspace.tsx';
 import {I18nProvider} from '${root}/src/i18n.tsx';
 localStorage.setItem('mew:locale','ko');window.messages=[];window.sockets={};window.socketAttempts={};
 const message=(role,text)=>({type:'update',update:{sessionUpdate:role+'_message_chunk',content:{type:'text',text}}});
@@ -24,7 +25,7 @@ class Socket {
  close(){this.readyState=3;this.onclose?.()}
 }
 window.WebSocket=Socket;
-createRoot(document.getElementById('root')).render(<I18nProvider><div style={{height:'100vh',display:'flex'}}><AgentPanel cacheAccount="alice" project="test" workspacePath="/workspace" tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onClose={()=>{}} /></div></I18nProvider>);`
+createRoot(document.getElementById('root')).render(<I18nProvider><div style={{height:'100vh',display:'flex'}}><DockWorkspace value={null} onChange={()=>{}} foreground="agent" apiRef={null} onEditorDrop={()=>'main'}><AgentPanel cacheAccount="alice" project="test" workspacePath="/workspace" tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onClose={()=>{}} /></DockWorkspace></div></I18nProvider>);`
   const bundle = await build({ input: 'virtual:tab-preview.tsx', write: false, platform: 'browser', onwarn(warning, warn) { if (warning.code !== 'MODULE_LEVEL_DIRECTIVE') warn(warning) }, output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
     name: 'tab-preview-fixture',
     async resolveId(id, importer) {
@@ -42,7 +43,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
-  const content = await fs.readFile(`${root}/src/components/AgentPanel.tsx`, 'utf8')
+  const content = (await Promise.all(['AgentPanel', 'agent-session-grid', 'DockWorkspace'].map(name => fs.readFile(`${root}/src/components/${name}.tsx`, 'utf8')))).join('\n')
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
   const browser = await connectTestBrowser()
   t.after(() => browser.close())
@@ -87,6 +88,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, skills: [], jobs: [], commands: [], runtimes: [] } })
       return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html class="${width === 390 ? 'dark' : ''}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}html,body,#root{height:100%;margin:0}</style><div id="root"></div><script src="/app.js"></script></html>` })
     })
+    const cards = page.locator('[data-agent-session-grid]'), chat = page.locator('[data-agent-session-host="chat"]')
+    const show = async (id: string) => {
+      const close = page.getByRole('button', { name: '대화창 닫기', exact: true })
+      if (await close.count()) await close.click()
+      await page.locator(`[data-agent-session-card="${id}"] [data-agent-session-open]`).click()
+    }
     await page.goto('http://mew-tab-preview.test/')
     await page.waitForFunction('!!window.sockets.first')
     await firstReads
@@ -95,7 +102,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
     assert.deepEqual(await page.evaluate('Object.keys(window.sockets)'), ['first'], 'unopened tabs do not initialize ACP just to prefetch text')
     // Finish ACP before its HTTP read to verify a late saved preview cannot replace synchronized text.
     await page.evaluate('window.sockets.first.finish()')
-    await page.getByText('Authoritative first question', { exact: true }).waitFor()
+    await cards.getByText('Authoritative first question', { exact: true }).waitFor()
     releases.get('first')!()
     await thirdRead
     const secondResponse = page.waitForResponse(response => response.url().includes('/api/user-ui/agent-tabs/history') && new URL(response.url()).searchParams.get('tab') === 'second')
@@ -103,8 +110,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
     await secondResponse
     assert.equal(await page.getByText('Saved first question', { exact: true }).count(), 0)
     assert.deepEqual(await page.evaluate('Object.keys(window.sockets)'), ['first'])
-    const tabBar = page.locator('[data-agent-tab-bar]:visible')
-    await tabBar.getByRole('tab').filter({ hasText: 'second' }).click()
+    await cards.getByText('Saved second answer', { exact: true }).waitFor()
+    assert.deepEqual(await page.evaluate('Object.keys(window.sockets)'), ['first'], 'a card shows saved text without starting ACP')
+    await show('second')
     const session = page.locator('[data-agent-session]:visible')
     await session.getByText('Saved second question', { exact: true }).waitFor()
     await page.waitForFunction('!!window.sockets.second && window.sockets.second.readyState===1')
@@ -130,22 +138,22 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
     assert.equal(await session.locator('[data-agent-conversation]').getAttribute('aria-busy'), 'false')
     assert.equal(await composer.innerText(), 'Draft while second ACP restores')
     assert.equal(await send.isEnabled(), true)
-    await tabBar.getByRole('tab').filter({ hasText: 'first' }).click()
-    await page.getByText('Authoritative first question', { exact: true }).waitFor({ state: 'visible' })
-    await tabBar.getByRole('tab').filter({ hasText: 'second' }).click()
+    await show('first')
+    await chat.getByText('Authoritative first question', { exact: true }).waitFor({ state: 'visible' })
+    await show('second')
     await session.getByText('Authoritative second answer', { exact: true }).waitFor({ state: 'visible' })
     assert.deepEqual(await page.evaluate('window.socketAttempts'), { first: 1, second: 1 }, 'revisiting synchronized tabs keeps their existing connections')
     assert.equal(await composer.innerText(), 'Draft while second ACP restores')
-    await tabBar.getByRole('tab').filter({ hasText: 'third' }).click()
+    await show('third')
     await page.waitForFunction('!!window.sockets.third && window.sockets.third.readyState===1')
     await page.evaluate('window.sockets.third.finish()')
-    await page.getByText('Authoritative third question', { exact: true }).waitFor()
+    await chat.getByText('Authoritative third question', { exact: true }).waitFor()
     const thirdResponse = page.waitForResponse(response => response.url().includes('/api/user-ui/agent-tabs/history') && new URL(response.url()).searchParams.get('tab') === 'third')
     releases.get('third')!()
     await thirdResponse
     await page.waitForTimeout(50)
     assert.equal(await page.getByText('Saved third question', { exact: true }).count(), 0, 'late HTTP reads cannot resurrect previews after ACP synchronization')
-    assert.equal(await page.getByText('Authoritative third question', { exact: true }).isVisible(), true)
+    assert.equal(await chat.getByText('Authoritative third question', { exact: true }).isVisible(), true)
     assert.equal(maxInFlight, 2)
     assert.deepEqual([...requests].sort(), ['first', 'second', 'third'], 'terminal tabs do not request saved agent transcripts')
     assert.deepEqual(errors, [])

@@ -45,7 +45,7 @@ test('agent MCP reads document databases and commits checked cells through the w
     return JSON.parse(await relayLine(endpoint, line, directory)).result
   }
   assert.deepEqual((await request('tools/list')).tools.map((tool: { name: string }) => tool.name),
-    ['replace_text', 'read_database', 'update_database_cells'])
+    ['replace_text', 'read_database', 'update_database_cells', 'set_session_title'])
   const db = await run(() => createDatabase(DEFAULT_PROJECT, 'Projects', auth.email, 'Projects.md', {
     columns: ['Title', 'Description'], rows: Array.from({ length: 7 }, (_, i) => [`Project ${i}`, `설명 ${i}`]),
   }))

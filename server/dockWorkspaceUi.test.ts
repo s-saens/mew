@@ -10,7 +10,7 @@ import { chromium, type Locator } from 'playwright-core'
 import { domBrowserExecutable } from './browser-dom-executable.ts'
 // Only the session transports are stubbed; tab bars, drag gestures and layout use production components.
 test('tab drops and individual panel closes collapse layout without losing sessions', { skip: !domBrowserExecutable(), timeout: 45_000 }, async () => {
-const targets=['src/components/DockWorkspace.tsx','src/components/AgentPanel.tsx','src/components/TabBar.tsx']
+const targets=['src/components/DockWorkspace.tsx','src/components/AgentPanel.tsx','src/components/agent-session-grid.tsx','src/components/TabBar.tsx']
 const content=(await Promise.all(targets.map(p=>fs.readFile(`${root}/${p}`,'utf8')))).join('\n')
 const source=`import React,{useState,useRef,useEffect} from '${require.resolve('react')}';
 import {createRoot} from '${require.resolve('react-dom/client')}';
@@ -33,7 +33,7 @@ function Fixture(){
  </DockWorkspace></div>
 }
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
-const bundle=await build({input:'virtual:dock.tsx',write:false,platform:'browser',output:{format:'iife'},transform:{jsx:'react-jsx',define:{'process.env.NODE_ENV':JSON.stringify('test')}},plugins:[{name:'fixture',resolveId(id){if(id==='virtual:dock.tsx')return id;if(id.endsWith('.css'))return 'virtual:style'},async load(id){if(id.endsWith('?raw'))return 'export default '+JSON.stringify(await fs.readFile(id.slice(0,-4),'utf8'));if(id==='virtual:dock.tsx')return source;if(id==='virtual:style')return ''},transform(code,id){if(id.endsWith('/AgentPanel.tsx')){const start=code.indexOf('  const renderSession = (tab:'),end=code.indexOf('  if (dock) return',start);assert.ok(start>=0 && end>start);return code.slice(0,start)+`  const renderSession = (tab) => <SessionProbe id={tab.id}/>;\n`+code.slice(end)+`\nfunction SessionProbe({id}){useEffect(()=>{window.mounts[id]=(window.mounts[id]||0)+1;return()=>{window.unmounts[id]=(window.unmounts[id]||0)+1}},[]);return <textarea data-session={id} className="h-full w-full bg-surface-deep p-3 text-ink" defaultValue={id.startsWith('t')?'$ pwd\\n/fixture':'대화 중인 에이전트'}/>}`}}}]})
+const bundle=await build({input:'virtual:dock.tsx',write:false,platform:'browser',output:{format:'iife'},transform:{jsx:'react-jsx',define:{'process.env.NODE_ENV':JSON.stringify('test')}},plugins:[{name:'fixture',resolveId(id){if(id==='virtual:dock.tsx')return id;if(id.endsWith('.css'))return 'virtual:style'},async load(id){if(id.endsWith('?raw'))return 'export default '+JSON.stringify(await fs.readFile(id.slice(0,-4),'utf8'));if(id==='virtual:dock.tsx')return source;if(id==='virtual:style')return ''},transform(code,id){if(id.endsWith('/AgentPanel.tsx')){const start=code.indexOf('  const renderSession = (tab:'),end=code.indexOf('  const pickingAgent =',start);assert.ok(start>=0 && end>start);return code.slice(0,start)+`  const renderSession = (tab) => <SessionProbe id={tab.id}/>;\n`+code.slice(end)+`\nfunction SessionProbe({id}){useEffect(()=>{window.mounts[id]=(window.mounts[id]||0)+1;return()=>{window.unmounts[id]=(window.unmounts[id]||0)+1}},[]);return <textarea data-session={id} className="h-full w-full bg-surface-deep p-3 text-ink" defaultValue={id.startsWith('t')?'$ pwd\\n/fixture':'대화 중인 에이전트'}/>}`}}}]})
 const chunk=bundle.output.find(x=>x.type==='chunk')
 assert.ok(chunk && chunk.type === 'chunk')
 const js=chunk.code
@@ -53,7 +53,9 @@ try{
  })
  await page.addInitScript("localStorage.setItem('mew:locale','ko')")
  await page.goto('http://localhost:48973/')
- await page.locator('[data-session="a1"]').waitFor();await page.locator('[data-session="t1"]').waitFor()
+ // The grid is the agent panel's main view; the draft lives in a conversation opened above it.
+ await page.locator('[data-agent-session-card="a1"] [data-agent-session-open]').click()
+ await page.locator('[data-session="a1"]:visible').waitFor();await page.locator('[data-session="t1"]').waitFor()
  const bounds=async (id: string)=>{const panel=page.locator(`[data-dock-panel="${id}"]`);await panel.waitFor();const bounds=await panel.boundingBox();assert.ok(bounds);return bounds}
  const editorBounds = await bounds('editor:main'), terminalBounds = await bounds('terminal'), agentBounds = await bounds('agent')
  assert.equal(editorBounds.x, terminalBounds.x)
@@ -79,7 +81,6 @@ try{
   await dragTab(locator,target,(r.width-38)/r.width,18/r.height)
  }
  const groups = [
-  {kind:'agent', first:'a1', second:'a2', firstLabel:'코드 작업', secondLabel:'문서 작업'},
   {kind:'terminal', first:'t1', second:'t2', firstLabel:'터미널 1', secondLabel:'터미널 2'},
  ]
  await page.locator('[data-session="a1"]').fill('KEEP AGENT DRAFT')
@@ -133,15 +134,15 @@ try{
  assert.equal(await page.locator('[data-session="t1"]').inputValue(),'KEEP TERMINAL DRAFT')
  assert.deepEqual(await page.evaluate('window.unmounts'),{})
  // A detached source also disappears after its last tab moves into an existing group.
- const sourceGroup=await page.evaluate<string>("window.fixture.state.tabs['agent:a1']")
- await dragTab(page.locator(`[data-dock-panel="${sourceGroup}"]`).getByText('코드 작업',{exact:true}),sourceGroup,.95,.5)
- const targetGroup=await page.evaluate<string>("window.fixture.state.tabs['agent:a1']")
- await mergeAtEmptyBar(page.locator(`[data-dock-panel="${sourceGroup}"]`).getByText('문서 작업',{exact:true}),targetGroup)
+ const sourceGroup=await page.evaluate<string>("window.fixture.state.tabs['terminal:t1']")
+ await dragTab(page.locator(`[data-dock-panel="${sourceGroup}"]`).getByText('터미널 1',{exact:true}),sourceGroup,.95,.5)
+ const targetGroup=await page.evaluate<string>("window.fixture.state.tabs['terminal:t1']")
+ await mergeAtEmptyBar(page.locator(`[data-dock-panel="${sourceGroup}"]`).getByText('터미널 2',{exact:true}),targetGroup)
  await page.locator(`[data-dock-panel="${sourceGroup}"]`).waitFor({state:'detached'})
  assert.deepEqual(await page.evaluate('window.unmounts'),{})
 
  // Closing the default and detached panels is symmetric. Other panels expand, and reopening
- // the kind restores one group rather than the removed split. Run it for every auxiliary kind.
+ // the kind restores one group rather than the removed split. Only terminals split into several panels.
  for (const group of groups) {
   const current = await page.evaluate<string>(`window.fixture.state.tabs[${JSON.stringify(`${group.kind}:${group.first}`)}]`)
   // Put both tabs in the default group so its close button is exercised as well.
@@ -153,16 +154,15 @@ try{
   await dragTab(page.locator(`[data-dock-panel="${group.kind}"]`).getByText(group.secondLabel, { exact: true }), group.kind, .95, .5)
   const split = await page.evaluate<string>(`window.fixture.state.tabs[${JSON.stringify(`${group.kind}:${group.second}`)}]`)
   const before = await bounds(group.kind), siblingBefore = await bounds(split)
-  await page.locator(`[data-dock-panel="${group.kind}"]`).getByRole('button', { name: group.kind === 'agent' ? '에이전트 닫기' : '터미널 닫기', exact: true }).click()
+  await page.locator(`[data-dock-panel="${group.kind}"]`).getByRole('button', { name: '터미널 닫기', exact: true }).click()
   await page.locator(`[data-dock-panel="${group.kind}"]`).waitFor({ state: 'hidden' })
   const expanded = await bounds(split)
   assert.ok(Math.abs(expanded.width - before.width - siblingBefore.width - 4) < 1, `${group.kind}: sibling fills closed panel`)
   await page.locator(`[data-dock-panel="${split}"]`).getByText(group.firstLabel, { exact: true }).waitFor()
   assert.deepEqual(await page.evaluate('window.unmounts'), {})
-  await page.locator(`[data-dock-panel="${split}"]`).getByRole('button', { name: group.kind === 'agent' ? '에이전트 닫기' : '터미널 닫기', exact: true }).click()
+  await page.locator(`[data-dock-panel="${split}"]`).getByRole('button', { name: '터미널 닫기', exact: true }).click()
   await page.locator(`[data-dock-panel="${split}"]`).waitFor({ state: 'detached' })
-  const setter = group.kind === 'agent' ? 'setAgent' : 'setTerminal'
-  await page.evaluate(`window.fixture.${setter}(true)`)
+  await page.evaluate('window.fixture.setTerminal(true)')
   await bounds(group.kind)
   const visibleGroups = await page.locator(`[data-dock-panel^="${group.kind}"]:visible`).count()
   assert.equal(visibleGroups, 1, `${group.kind}: closed split must not return`)

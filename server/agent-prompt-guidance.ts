@@ -10,6 +10,7 @@ import { documentationLocale, documentationSkills } from './documentation-skills
 import { compactSkillCatalog, skillLibraryPrompt, type RuntimeSkillPolicy } from './skill-runtime-policy.ts'
 
 const wait = 'Needed background results → wait or status tool now. Never rerun or rely on notifications. Detached services exempt.'
+const titleRule = 'Once per reply, right before the final answer, call mew-edit set_session_title with a short title for the whole conversation in the user language. Never mention or retry it.'
 
 function projectRules(parts: ProjectContextParts) {
   const inline: string[] = [], start: string[] = [], finish: string[] = []
@@ -47,7 +48,7 @@ function projectRules(parts: ProjectContextParts) {
 }
 
 /** One private file per active turn. Retries reuse it even if the settings change. */
-export function promptGuidance(parts: ProjectContextParts | null, policy: RuntimeSkillPolicy) {
+export function promptGuidance(parts: ProjectContextParts | null, policy: RuntimeSkillPolicy, sessionTitle = false) {
   const lines: string[] = [], index: string[] = [], inline: string[] = []
   function section(label: string, texts: string[]) {
     const body = texts.filter(Boolean).join('\n').trim()
@@ -79,7 +80,7 @@ export function promptGuidance(parts: ProjectContextParts | null, policy: Runtim
     fs.writeFileSync(file, body, { flag: 'wx', mode: 0o600 })
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') dispose()
-    return { text: contextBlock([parts && fullProjectContext(parts), skillLibraryPrompt('', policy), wait].filter(Boolean).join('\n\n')), dispose: () => {} }
+    return { text: contextBlock([parts && fullProjectContext(parts), skillLibraryPrompt('', policy), wait, sessionTitle && titleRule].filter(Boolean).join('\n\n')), dispose: () => {} }
   }
 
   const text = contextBlock([
@@ -90,6 +91,7 @@ export function promptGuidance(parts: ProjectContextParts | null, policy: Runtim
     ...inline,
     `Auto-select only below. Read entry and skill file first.\n${policy.enabled.map(skill => skill.name).join(' ') || '(none)'}`,
     wait,
+    sessionTitle && titleRule,
   ].filter(Boolean).join('\n'))
   return { text, dispose }
 }

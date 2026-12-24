@@ -148,6 +148,13 @@ test('expanded preview and scoped rules preserve the project file and report mis
   assert.equal(fs.readFileSync(settings, 'utf8'), raw)
 })
 
+test('only sessions that can store a title are asked for one', t => {
+  const plain = promptGuidance(project(), policy), titled = promptGuidance(project(), policy, true)
+  t.after(() => { plain.dispose(); titled.dispose() })
+  assert.doesNotMatch(plain.text, /set_session_title/)
+  assert.match(titled.text, /Once per reply.*set_session_title/)
+})
+
 test('an unavailable reference directory falls back to complete inline guidance', t => {
   const directory = path.join(DATA_DIR, 'prompt-guidance')
   if (fs.existsSync(directory)) fs.rmdirSync(directory)

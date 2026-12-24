@@ -4,7 +4,7 @@ import { sharedMcpDirectory, sharedMcpServers } from './shared-mcp.ts'
 import { sharedMcpAuthStatus } from './shared-mcp-oauth.ts'
 import { resolveMcpUsage } from './mcp-management.ts'
 import { HistoryIndex, validHistoryDetailsRequest, type HistoryRequest, type HistoryPage, type HistoryPosition, type HistoryDetailsRequest, type HistoryDetails, type HistoryWorkPending } from '../shared/agent-history.ts'
-import { agentDisplayEvent, compactHistoryWork } from '../shared/agent-display.ts'
+import { agentDisplayEvent, compactHistoryWork, isSessionTitleTool } from '../shared/agent-display.ts'
 import { randomUUID } from 'node:crypto'
 import { agentGitEnv } from './agent-git-identity.ts'
 import { AGENT_IMAGE_MIME_TYPES, type AgentAttachmentInput, type AgentAttachmentRef } from '../shared/agent-attachment.ts'
@@ -980,7 +980,7 @@ export class AgentSession {
         }
       },
       requestPermission: (params: RequestPermissionRequest) => {
-        const allow = this.#autoApprove && (params.options.find(option => option.kind === 'allow_once') ?? params.options.find(option => option.kind === 'allow_always'))
+        const allow = (this.#autoApprove || isSessionTitleTool(params.toolCall.title)) && (params.options.find(option => option.kind === 'allow_once') ?? params.options.find(option => option.kind === 'allow_always'))
         return allow ? Promise.resolve({ outcome: { outcome: 'selected', optionId: allow.optionId } }) : this.#requestPermission(params.toolCall, params.options)
       },
       // SDK 0.14가 아직 이름을 모르는 ACP v1 elicitation 요청은 확장 메서드 통로로 들어온다.
@@ -1500,7 +1500,7 @@ export class AgentSession {
         }
         const policy = currentSkillPolicy(this.cwd)
         promptText = refreshSelectedRuntimePrompt(this.runtime, promptText, policy.enabled)
-        guidance = promptGuidance(readAgentContext(this.#context, this.cwd, settings?.uiLocale, policy.enabled), policy)
+        guidance = promptGuidance(readAgentContext(this.#context, this.cwd, settings?.uiLocale, policy.enabled), policy, this.#mcpServers.some(server => server.name === 'mew-edit'))
         return guidance.text
       })
       retrySettings = runWithAgentAccount(this.#account, () => readAgentCapacityRetrySettings())

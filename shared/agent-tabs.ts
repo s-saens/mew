@@ -4,6 +4,8 @@ export type AgentTabState = {
   runtime?: string | null
   cwd?: string | null
   renamed?: boolean
+  /** Title the agent chose for its conversation; a manual name (`renamed`) wins over it. */
+  title?: string
   sessionIds?: Record<string, string>
   continueFrom?: string
   preset?: { modelId: string; thinkingId?: string; thinkingConfigId?: string }

@@ -26,7 +26,8 @@ new AgentSideConnection(conn => ({
   setSessionMode: async () => ({}),
   prompt: async ({ sessionId, prompt }) => {
     if (prompt.some(block => block.text?.includes('ask-permission'))) {
-      const { outcome } = await conn.requestPermission({ sessionId, toolCall: { toolCallId: 'run', title: 'run' }, options: [
+      const title = prompt.some(block => block.text?.includes('ask-permission-title')) ? 'mcp__mew-edit__set_session_title' : 'run'
+      const { outcome } = await conn.requestPermission({ sessionId, toolCall: { toolCallId: 'run', title }, options: [
         { optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Deny', kind: 'reject_once' },
       ] })
       await conn.sessionUpdate({ sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'answer:' + (outcome.optionId ?? outcome.outcome) } } })
@@ -159,6 +160,10 @@ test('Mew full access answers approvals for a runtime without its own', { timeou
   session.prompt('ask-permission')
   session.answerPermission((await once(events, 'approval'))[0], 'no')
   assert.equal(await answer, 'answer:no')
+  answer = reply()
+  session.prompt('ask-permission-title')
+  assert.equal(await answer, 'answer:yes', 'naming the session never asks')
+  assert.equal(approvals, 1)
 })
 
 test('runtimes with a native full-access mode get no Mew mode', () => {

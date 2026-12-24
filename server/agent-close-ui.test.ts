@@ -8,7 +8,7 @@ import { connectTestBrowser } from './test-browser.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
 
-test('busy or scheduled agent tabs require confirmation for Alt+W and close buttons, idle tabs close immediately', { timeout: 40_000 }, async () => {
+test('busy or scheduled agent sessions require confirmation for Alt+W and close buttons, idle sessions close immediately', { timeout: 40_000 }, async () => {
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {AgentPanel} from '${root}/src/components/AgentPanel.tsx';
@@ -34,9 +34,9 @@ class Socket {
 window.WebSocket=Socket;window.editorCloses=0;
 window.addEventListener('keydown',event=>{if(event.altKey&&event.code==='KeyW')closeFocusedTab(event,()=>window.editorCloses++)},true);
 function Fixture(){
- const [layout,setLayout]=React.useState({version:1,groups:[{id:'agent:restored',kind:'agent'}],tabs:{'agent:first':'agent:restored','agent:second':'agent:restored'},active:{'agent:restored':'first'},tree:{id:'agent:restored'}});
+ const [layout,setLayout]=React.useState({version:1,groups:[{id:'agent',kind:'agent'}],tabs:{},active:{},tree:{id:'agent'}});
  const panel=<AgentPanel project="test" workspacePath="/workspace" tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onClose={()=>{}} />;
- return <><button id="outside" onClick={()=>window.outsideClicks++}>Outside panel</button><div style={{height:'calc(100% - 40px)',position:'relative',display:'flex'}}>{matchMedia('(min-width:768px)').matches?<DockWorkspace value={layout} onChange={setLayout} foreground="agent" apiRef={null} onEditorDrop={()=>'main'}>{panel}</DockWorkspace>:panel}</div></>;
+ return <><button id="outside" onClick={()=>window.outsideClicks++}>Outside panel</button><div style={{height:'calc(100% - 40px)',position:'relative',display:'flex'}}><DockWorkspace value={layout} onChange={setLayout} foreground="agent" apiRef={null} onEditorDrop={()=>'main'}>{panel}</DockWorkspace></div></>;
 }
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
   const bundle = await build({ input: 'virtual:connection.tsx', write: false, platform: 'browser', output: { format: 'iife', codeSplitting: false }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
@@ -56,7 +56,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
-  const content = (await Promise.all(['src/components/AgentPanel.tsx', 'src/components/MentionTextarea.tsx', 'src/components/DockWorkspace.tsx', 'packages/ui/src/ConfirmDialog.tsx', 'packages/ui/src/dialog-frame.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
+  const content = (await Promise.all(['src/components/AgentPanel.tsx', 'src/components/agent-session-grid.tsx', 'src/components/MentionTextarea.tsx', 'src/components/DockWorkspace.tsx', 'packages/ui/src/ConfirmDialog.tsx', 'packages/ui/src/dialog-frame.tsx'].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
   const browser = await connectTestBrowser()
   try {
@@ -92,12 +92,21 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.goto('http://mew-close.test/')
       await page.waitForFunction('!!window.sockets?.first').catch(error => { throw new Error(`${error.message} ${JSON.stringify(errors)}`) })
       await page.evaluate('window.sockets.first.open()')
+      const first = page.locator('[data-agent-session-card="first"]')
+      const second = page.locator('[data-agent-session-card="second"]')
+      const open = (card: typeof first) => card.locator('[data-agent-session-open]')
+      const barFocused = () => page.locator('[data-agent-tab-bar="agent"]').evaluate(bar => bar === bar.ownerDocument.activeElement)
+      await open(first).click()
       await page.locator('[data-agent-composer] [contenteditable="true"]').focus()
       await page.keyboard.press('Alt+w')
-      await page.getByRole('tab', { name: /first/ }).waitFor({ state: 'detached' })
+      await first.waitFor({ state: 'detached' })
+      assert.equal(await barFocused(), true)
       await page.keyboard.press('Alt+w')
-      await page.getByRole('tab', { name: /second/ }).waitFor({ state: 'detached' })
-      assert.equal(await page.getByRole('tab').count(), 0, 'without an installed runtime, closing the last tab leaves the runtime picker')
+      assert.equal(await second.count(), 1, 'closing needs an open or focused session')
+      await open(second).focus()
+      await page.keyboard.press('Alt+w')
+      await second.waitFor({ state: 'detached' })
+      await page.getByText('열린 세션이 없습니다', { exact: true }).waitFor()
       assert.equal(await page.evaluate('window.editorCloses'), 0)
       stopped.length = 0
       cancelled.length = 0
@@ -110,14 +119,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.reload()
       await page.waitForFunction('!!window.sockets?.first')
       await page.evaluate("window.sockets.first.open();window.sockets.first.emit({type:'meta',meta:{sessionId:'first',busy:true,queued:[]}})")
-      const first = page.getByRole('tab', { name: /first/ })
-      const second = page.getByRole('tab', { name: /second/ })
-      await first.locator('.animate-pulse').waitFor()
-      await first.focus()
+      await first.locator('[data-agent-session-state="running"]').waitFor()
+      await open(first).focus()
       await page.keyboard.press('Alt+w')
       const dialog = page.getByRole('dialog')
       await dialog.waitFor()
-      assert.match(await dialog.innerText(), /first 에이전트가 작업 중/)
+      assert.match(await dialog.innerText(), /first 세션이 작업 중/)
       assert.equal(await dialog.getByRole('button', { name: '취소', exact: true }).evaluate(el => el === el.ownerDocument.activeElement), true)
       await page.keyboard.press('Alt+w')
       assert.equal(await page.evaluate('window.editorCloses'), 0)
@@ -125,29 +132,31 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.deepEqual(stopped, [])
       await dialog.getByRole('button', { name: '취소', exact: true }).click()
       assert.equal(await first.count(), 1)
-      await first.focus(); await page.keyboard.press('Alt+w')
+      await open(first).focus(); await page.keyboard.press('Alt+w')
       await dialog.waitFor(); await page.keyboard.press('Escape')
       await dialog.waitFor({ state: 'hidden' })
       assert.equal(await first.count(), 1)
-      await second.click()
+      await open(second).click()
       await page.waitForFunction('!!window.sockets?.second')
       await page.evaluate('window.sockets.second.open()')
-      await first.getByRole('button').click()
+      await page.getByRole('button', { name: '대화창 닫기', exact: true }).click()
+      await first.getByRole('button', { name: '세션 닫기', exact: true }).click()
       await dialog.waitFor()
-      assert.match(await dialog.innerText(), /first 에이전트가 작업 중/)
+      assert.match(await dialog.innerText(), /first 세션이 작업 중/)
       await dialog.getByRole('button', { name: '닫기', exact: true }).click()
       await first.waitFor({ state: 'detached' })
       assert.deepEqual(await page.evaluate("window.messages.filter(m=>m.type==='close_session').map(m=>m.tab)"), ['first'])
       assert.equal(await second.count(), 1)
-      assert.equal(await page.locator('[data-agent-tab-bar]').evaluateAll(bars => bars.some(bar => bar === bar.ownerDocument.activeElement)), true)
+      assert.equal(await barFocused(), true)
       scheduled.second = 2
+      await open(second).focus()
       await page.keyboard.press('Alt+w')
       await dialog.waitFor()
-      assert.match(await dialog.innerText(), /second 탭에 예약 메시지 2개가 남아 있습니다[\s\S]*예약 메시지 2개가 취소됩니다/)
+      assert.match(await dialog.innerText(), /second 세션에 예약 메시지 2개가 남아 있습니다[\s\S]*예약 메시지 2개가 취소됩니다/)
       assert.deepEqual(cancelled, ['first'])
       await dialog.getByRole('button', { name: '닫기', exact: true }).click()
       await second.waitFor({ state: 'detached' })
-      assert.equal(await page.locator('[data-agent-tab-bar]').evaluateAll(bars => bars.some(bar => bar === bar.ownerDocument.activeElement)), true)
+      assert.equal(await barFocused(), true)
       await page.keyboard.press('Alt+w')
       assert.equal(await page.evaluate('window.editorCloses'), 0)
       assert.equal(await dialog.count(), 0)

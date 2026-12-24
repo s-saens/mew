@@ -1,0 +1,263 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { build } from 'rolldown'
+import { compile } from '@tailwindcss/node'
+import { connectTestBrowser } from './test-browser.ts'
+
+const root = path.resolve(import.meta.dirname, '..')
+const shots = process.env.MEW_TEST_SCREENSHOTS
+
+test('the agent panel shows sessions as numbered cards that open a chat popup or a floating composer', { timeout: 90_000 }, async () => {
+  const source = `import React from '${root}/node_modules/react/index.js';
+import {createRoot} from '${root}/node_modules/react-dom/client.js';
+import {AgentPanel} from '${root}/src/components/AgentPanel.tsx';
+import {DockWorkspace} from '${root}/src/components/DockWorkspace.tsx';
+import {I18nProvider} from '${root}/src/i18n.tsx';
+localStorage.setItem('mew:locale','ko');window.messages=[];window.sockets={};window.panelCloses=0;
+class Socket {
+ static OPEN=1;readyState=0;
+ constructor(url){this.url=url;this.tab=new URL(url).searchParams.get('tab');window.sockets[this.tab]=this;setTimeout(()=>this.open(),0)}
+ emit(value){this.onmessage?.({data:JSON.stringify(value)})}
+ open(){this.readyState=1;this.onopen?.();const text=(role,text)=>({type:'update',update:{sessionUpdate:role+'_message_chunk',content:{type:'text',text}}});
+  if(['one','two','three'].includes(this.tab))this.emit({type:'replay',restored:true,events:[text('user','Live question of '+this.tab),{type:'turn_start'},text('agent','Live answer of '+this.tab),{type:'turn_end',stopReason:'end_turn'}]});
+  this.meta()}
+ meta(extra={}){this.emit({type:'meta',meta:{sessionId:new URL(this.url).searchParams.get('resume')||this.tab+'-session',startedAt:new Date().toISOString(),turns:1,busy:false,queued:[],usage:null,canLoad:true,canList:true,...extra}})}
+ send(raw){window.messages.push({tab:this.tab,...JSON.parse(raw)})}
+ close(){this.readyState=3;this.onclose?.()}
+}
+window.WebSocket=Socket;
+function Fixture(){
+ const [layout,setLayout]=React.useState({version:1,groups:[{id:'agent',kind:'agent'}],tabs:{},active:{},tree:{id:'agent'}});
+ return <div style={{height:'100%',position:'relative',display:'flex'}}><DockWorkspace value={layout} onChange={setLayout} foreground="agent" apiRef={null} onEditorDrop={()=>'main'}><AgentPanel agentOpen project="test" workspacePath="/workspace" tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onOpenGuidanceFile={()=>{}} onClose={()=>{window.panelCloses++}} /></DockWorkspace></div>;
+}
+createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
+  const bundle = await build({ input: 'virtual:grid.tsx', write: false, platform: 'browser', onwarn(warning, warn) { if (warning.code !== 'MODULE_LEVEL_DIRECTIVE') warn(warning) }, output: { format: 'iife', codeSplitting: false }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
+    name: 'fixture',
+    async resolveId(id, importer) {
+      if (id === 'virtual:grid.tsx') return id
+      if (id === '@mew/tmux-term') return 'virtual:terminal'
+      if (id.endsWith('.css')) return 'virtual:style'
+      if (id.endsWith('?raw')) { const resolved = await this.resolve(id.slice(0, -4), importer, { skipSelf: true }); if (resolved) return `${resolved.id}?raw` }
+    },
+    async load(id) {
+      if (id === 'virtual:grid.tsx') return source
+      if (id === 'virtual:terminal') return 'export const isHiddenTmuxSession=()=>false;export function TmuxTerminal(){return null}'
+      if (id === 'virtual:style') return ''
+      if (id.endsWith('?raw')) return `export default ${JSON.stringify(await fs.readFile(id.slice(0, -4), 'utf8'))}`
+    },
+  }] })
+  const chunk = bundle.output.find(item => item.type === 'chunk')!
+  const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
+  const files = ['src/components/AgentPanel.tsx', 'src/components/agent-session-grid.tsx', 'src/components/agent-bubble-state.ts', 'src/components/panel-title.tsx', 'src/components/MentionTextarea.tsx', 'src/components/DockWorkspace.tsx', 'packages/ui/src/HoverTipLayer.tsx', 'packages/ui/src/ConfirmDialog.tsx', 'packages/ui/src/dialog-frame.tsx']
+  const content = (await Promise.all(files.map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
+  const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
+  const browser = await connectTestBrowser()
+  try {
+    for (const width of [1100, 390]) {
+      const phone = width < 768
+      const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: phone, isMobile: phone })
+      page.setDefaultTimeout(5000)
+      const errors: string[] = []
+      page.on('pageerror', error => errors.push(error.message))
+      page.on('console', message => { if (message.type() === 'error') errors.push(message.text().slice(0, 600)) })
+      const sessionIds = (id: string, runtime: string) => ({ [JSON.stringify([runtime, '/workspace'])]: `${id}-session` })
+      type Tab = { id: string; label: string; runtime: string; cwd: string; title?: string; renamed?: boolean; sessionIds?: Record<string, string> }
+      let ledger: { tabs: Tab[]; activeId: string | null } = { activeId: 'one', tabs: [
+        { id: 'one', label: 'Claude', runtime: 'claude', cwd: '/workspace', title: 'Agent-written title', sessionIds: sessionIds('one', 'claude') },
+        { id: 'two', label: 'Codex', runtime: 'codex', cwd: '/workspace', sessionIds: sessionIds('two', 'codex') },
+        { id: 'three', label: 'Pinned name', renamed: true, runtime: 'codex', cwd: '/workspace', title: 'Ignored title', sessionIds: sessionIds('three', 'codex') },
+      ] }
+      await page.route('http://mew-grid.test/**', async route => {
+        const url = new URL(route.request().url())
+        if (url.pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
+        if (url.pathname === '/api/user-ui/agent-tabs') {
+          if (route.request().method() === 'PUT') { const { tabs, activeId } = route.request().postDataJSON(); ledger = { tabs, activeId } }
+          return route.fulfill({ json: { state: ledger, claims: [] } })
+        }
+        if (url.pathname === '/api/user-ui/agent-tabs/history') {
+          const tab = url.searchParams.get('tab')!
+          const text = (role: string, value: string) => ({ type: 'update', update: { sessionUpdate: `${role}_message_chunk`, content: { type: 'text', text: value } } })
+          return route.fulfill({ json: { preview: { sessionId: `${tab}-session`, start: 0, events: [text('user', `Saved question of ${tab}, long enough to need a second line inside a narrow card and then some more`), { type: 'turn_start' }, text('agent', `Saved **answer** of ${tab}. ${'It keeps going for several lines so the card has to clamp it. '.repeat(4)}`), { type: 'turn_end', stopReason: 'end_turn' }] } } })
+        }
+        if (url.pathname === '/api/agent-runtimes') return route.fulfill({ json: { runtimes: [{ id: 'codex', installed: true }, { id: 'claude', installed: true }] } })
+        if (url.pathname === '/api/agent/history/search') return route.fulfill({ json: { sessions: [{ sessionId: 'past', runtime: 'codex', title: 'Past conversation' }, { sessionId: 'two-session', runtime: 'codex', title: 'Taken conversation' }] } })
+        if (url.pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
+        if (url.pathname === '/api/updates/status') return route.fulfill({ json: { items: [], job: { running: false, items: [] } } })
+        if (url.pathname === '/api/projects') return route.fulfill({ json: [] })
+        if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, skills: [], jobs: [], commands: [], runtimes: [], count: 0 } })
+        return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html class="${phone ? 'dark' : ''}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}html,body,#root{height:100%;margin:0}</style></head><body><div id="root"></div><script src="/app.js"></script></body></html>` })
+      })
+      const shoot = async (name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}-${width}.png` }) }
+      await page.goto('http://mew-grid.test/')
+      const cards = page.locator('[data-agent-session-card]')
+      await cards.nth(2).waitFor().catch(error => { throw new Error(`${error.message} ${JSON.stringify(errors)}`) })
+      const card = (id: string) => page.locator(`[data-agent-session-card="${id}"]`)
+      const title = (id: string) => card(id).locator('[data-agent-session-title]')
+      const chat = page.locator('[data-agent-session-host="chat"]')
+      const composer = page.locator('[data-agent-session-host="composer"]')
+      const input = page.locator('[data-agent-composer] [contenteditable="true"]:visible')
+      const order = () => cards.evaluateAll(items => items.map(item => `${item.getAttribute('data-agent-session-card')}:${item.querySelector('[data-agent-session-number]')!.textContent}`))
+      const add = page.getByRole('button', { name: '새 세션', exact: true })
+      const saved = (check: () => boolean, message: string) => assert.doesNotReject(async () => {
+        for (let attempt = 0; !check(); attempt++) { if (attempt > 100) throw new Error(JSON.stringify(ledger)); await page.waitForTimeout(20) }
+      }, message)
+
+      // Cards: number, name, last question and last answer. Saved text needs no agent process.
+      await card('two').locator('[data-agent-session-bubble="user"]').getByText(/Saved question of two/).waitFor()
+      await card('two').locator('[data-agent-session-bubble="agent"]').getByText(/^Saved answer of two/).waitFor()
+      await card('one').locator('[data-agent-session-bubble="agent"]').getByText('Live answer of one').waitFor()
+      assert.deepEqual(await order(), ['one:1', 'two:2', 'three:3'])
+      assert.deepEqual(await page.evaluate('Object.keys(window.sockets)'), ['one'], 'only the last used session connects behind the grid')
+      assert.equal(await title('one').textContent(), 'Agent-written title')
+      assert.match((await title('two').textContent())!, /^Saved question of two/, 'an unnamed session uses its first question')
+      assert.equal(await title('three').textContent(), 'Pinned name', 'a name set by the user wins over the agent')
+      assert.equal(await page.getByRole('tab').count(), 0, 'the agent panel has no tabs')
+      assert.equal(await page.locator('[data-agent-tab-bar] > *').first().getAttribute('aria-label'), '새 세션', 'the bar starts with the new session button')
+      const bounds = await card('two').evaluate(element => {
+        const rect = (selector: string) => element.querySelector(selector)!.getBoundingClientRect(), own = element.getBoundingClientRect()
+        const user = rect('[data-agent-session-bubble="user"]'), agent = rect('[data-agent-session-bubble="agent"]'), compose = rect('[data-agent-session-compose]')
+        return { order: user.bottom <= agent.top, right: own.right - user.right < 20, left: agent.left - own.left < 20, inside: compose.bottom <= own.bottom && agent.bottom <= own.bottom, clear: agent.right <= compose.left }
+      })
+      assert.deepEqual(bounds, { order: true, right: true, left: true, inside: true, clear: true })
+      await shoot('grid')
+
+      // Pressing a card opens its conversation as a popup without the history button.
+      await card('two').locator('[data-agent-session-open]').click()
+      await chat.getByText('Live answer of two').waitFor()
+      assert.equal(await chat.getByRole('button', { name: '히스토리' }).count(), 0)
+      assert.equal(await page.locator('[data-agent-session-grid]').evaluate(grid => !!grid.closest('[inert]')), true, 'the covered grid takes no input')
+      await shoot('chat')
+      await page.getByRole('button', { name: '대화창 닫기' }).click()
+      await chat.waitFor({ state: 'detached' })
+      await page.waitForFunction(`document.activeElement?.closest('[data-agent-session-card]')?.dataset.agentSessionCard === 'two'`)
+      await page.keyboard.press('2')
+      await chat.getByText('Live answer of two').waitFor()
+      await input.focus()
+      await page.keyboard.press('Escape')
+      await chat.waitFor({ state: 'detached' })
+      await card('one').locator('[data-agent-session-open]').click()
+      await chat.getByText('Live answer of one').waitFor()
+      await page.locator('[data-agent-popup-backdrop]').click({ position: { x: 2, y: 2 } })
+      await chat.waitFor({ state: 'detached' })
+      await card('one').locator('[data-agent-session-open]').click()
+      await chat.waitFor()
+      await page.evaluate('history.back()')
+      await chat.waitFor({ state: 'detached' })
+
+      // The chat button highlights the card and floats only the composer.
+      await card('one').locator('[data-agent-session-compose]').click()
+      await composer.waitFor()
+      assert.equal(await card('one').getAttribute('data-highlighted'), 'true')
+      assert.equal(await page.locator('[data-highlighted]').count(), 1)
+      assert.equal(await page.locator('[data-agent-conversation]:visible').count(), 0, 'the conversation stays hidden')
+      assert.equal(await page.getByRole('button', { name: '대화창 닫기' }).count(), 0)
+      assert.equal(await composer.locator('[data-agent-input]').evaluate(element => element.ownerDocument.defaultView!.getComputedStyle(element).borderTopWidth), '0px')
+      assert.equal(await page.locator('[data-agent-session-grid]').evaluate(grid => !!grid.closest('[inert]')), false, 'the grid stays usable under the composer')
+      await shoot('composer')
+      await page.waitForFunction(`!!document.activeElement?.closest('[data-agent-composer]')`)
+      await page.keyboard.type('Sent from the grid')
+      await composer.getByRole('button', { name: '전송', exact: true }).click()
+      await page.waitForFunction(`window.messages.some(message => message.tab === 'one' && message.type === 'prompt' && JSON.stringify(message).includes('Sent from the grid'))`)
+      await composer.waitFor()
+      await page.evaluate(`window.sockets.one.emit({type:'update',update:{sessionUpdate:'user_message_chunk',content:{type:'text',text:'Sent from the grid'}}});window.sockets.one.emit({type:'turn_start'});window.sockets.one.emit({type:'update',update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'Streaming reply'}}});window.sockets.one.meta({busy:true})`)
+      await card('one').locator('[data-agent-session-bubble="agent"]').getByText('Streaming reply').waitFor()
+      await card('one').locator('[data-agent-session-state="running"]').waitFor()
+      await input.focus()
+      await page.keyboard.type('Kept draft')
+      await card('two').locator('[data-agent-session-compose]').click()
+      await page.locator('[data-agent-session-card="two"][data-highlighted]').waitFor()
+      assert.equal(await page.locator('[data-highlighted]').count(), 1)
+      assert.notEqual(await input.textContent(), 'Kept draft', 'each session keeps its own draft')
+      await card('two').locator('[data-agent-session-compose]').click()
+      await composer.waitFor({ state: 'detached' })
+      await card('one').locator('[data-agent-session-open]').click()
+      await chat.getByText('Streaming reply').waitFor()
+      assert.equal(await input.textContent(), 'Kept draft', 'the composer and the chat share one draft')
+      await page.getByRole('button', { name: '대화창 닫기' }).click()
+
+      // Names: the agent's tool updates the ledger, a manual name pins it, and an empty name gives it back.
+      ledger = { ...ledger, tabs: ledger.tabs.map(tab => tab.id === 'one' ? { ...tab, title: 'Fresh agent title' } : tab) }
+      await page.evaluate(`window.dispatchEvent(new CustomEvent('mew:agent-tabs-changed',{detail:{workspacePath:'/workspace'}}))`)
+      await title('one').getByText('Fresh agent title').waitFor()
+      const rename = page.locator('[data-agent-session-title-input]')
+      await title('one').click()
+      assert.equal(await chat.count(), 0, 'pressing the title edits it instead of opening the conversation')
+      await rename.fill('My name')
+      await rename.press('Enter')
+      await title('one').getByText('My name').waitFor()
+      await saved(() => ledger.tabs.some(tab => tab.id === 'one' && tab.label === 'My name' && !!tab.renamed), 'a manual name is stored')
+      await title('one').click()
+      await rename.fill('Discarded')
+      await rename.press('Escape')
+      assert.equal(await title('one').textContent(), 'My name')
+      await title('one').click()
+      await rename.fill('')
+      await rename.press('Enter')
+      await title('one').getByText('Fresh agent title').waitFor()
+
+      // The new session button reuses the runtime picker in a popup, with saved conversations.
+      const picker = page.locator('[data-agent-new-session]')
+      await add.click()
+      await picker.locator('[data-runtime-id="codex"]').waitFor()
+      await shoot('new')
+      assert.equal(await cards.count(), 3, 'no session exists before a runtime is chosen')
+      await picker.getByRole('button', { name: '닫기', exact: true }).click()
+      await picker.waitFor({ state: 'detached' })
+      await add.click()
+      await picker.getByRole('button', { name: '히스토리' }).click()
+      assert.equal(await picker.getByRole('button', { name: /Taken conversation/ }).isDisabled(), true, 'an open session cannot open twice')
+      await picker.getByRole('button', { name: /Past conversation/ }).click()
+      await chat.waitFor()
+      assert.equal(await cards.count(), 4)
+      assert.equal(await cards.nth(3).locator('[data-agent-session-title]').textContent(), 'Past conversation')
+      await page.getByRole('button', { name: '대화창 닫기' }).click()
+      await add.click()
+      await picker.locator('[data-runtime-id="codex"]').getByRole('button', { name: 'Codex', exact: true }).click()
+      await chat.waitFor()
+      const typing = `!!document.activeElement?.closest('[data-agent-composer]')`
+      if (phone) assert.equal(await page.evaluate(typing), false, 'opening a conversation does not raise the touch keyboard')
+      else await page.waitForFunction(typing)
+      assert.equal(await cards.nth(4).locator('[data-agent-session-number]').textContent(), '5')
+      await page.getByRole('button', { name: '대화창 닫기' }).click()
+
+      // Dragging a card changes its number.
+      const from = (await card('one').boundingBox())!, to = (await card('two').boundingBox())!
+      const center = (box: typeof from) => ({ x: box.x + box.width / 2, y: box.y + box.height * .7 })
+      if (phone) {
+        const cdp = await page.context().newCDPSession(page)
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [center(from)] })
+        await page.waitForTimeout(700)
+        for (let step = 1; step <= 6; step++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: center(from).x + (center(to).x - center(from).x) * step / 6, y: center(from).y + (center(to).y - center(from).y) * step / 6 }] })
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        await cdp.detach()
+      } else {
+        await page.mouse.move(center(from).x, center(from).y)
+        await page.mouse.down()
+        await page.mouse.move(center(to).x, center(to).y, { steps: 6 })
+        await page.mouse.up()
+      }
+      await page.waitForFunction(`document.querySelector('[data-agent-session-card]').dataset.agentSessionCard === 'two'`)
+      assert.deepEqual((await order()).slice(0, 3), ['two:1', 'one:2', 'three:3'])
+      assert.equal(await chat.count(), 0, 'a drag does not open the conversation')
+
+      // Closing asks only while work is running; the last close leaves an empty grid.
+      await card('one').getByRole('button', { name: '세션 닫기' }).click()
+      await page.getByText('Fresh agent title 세션이 작업 중입니다. 세션을 닫을까요?').waitFor()
+      await page.getByRole('dialog').getByRole('button', { name: '닫기', exact: true }).click()
+      await card('one').waitFor({ state: 'detached' })
+      for (let count = await cards.count(); count > 0; count--) {
+        await cards.first().getByRole('button', { name: '세션 닫기' }).click()
+        await page.waitForFunction(`document.querySelectorAll('[data-agent-session-card]').length === ${count - 1}`)
+      }
+      await page.getByText('열린 세션이 없습니다').waitFor()
+      await page.waitForTimeout(100)
+      assert.equal(await cards.count(), 0, 'an empty grid does not start a session by itself')
+      await page.getByRole('button', { name: '에이전트 닫기' }).click()
+      assert.equal(await page.evaluate('window.panelCloses'), 1)
+      assert.deepEqual(errors, [])
+      await page.close()
+    }
+  } finally { await browser.close() }
+})

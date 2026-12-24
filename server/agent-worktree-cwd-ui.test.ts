@@ -12,6 +12,7 @@ test('worktree changes preserve existing agent sessions and create new agent and
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {AgentPanel} from '${root}/src/components/AgentPanel.tsx';
+import {DockWorkspace} from '${root}/src/components/DockWorkspace.tsx';
 import {I18nProvider} from '${root}/src/i18n.tsx';
 localStorage.setItem('mew:locale','ko');window.sockets=[];
 class Socket {
@@ -25,7 +26,8 @@ window.openRuntime=runtime=>window.dispatchEvent(new CustomEvent('mew:open-agent
 function Fixture(){
  const [workingPath,setWorkingPath]=React.useState('/alpha');
  window.moveWorking=()=>setWorkingPath('/alpha-worktree');
- return <AgentPanel project=".workspace" workspacePath="/alpha" workingPath={workingPath} tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onClose={()=>{}} />;
+ const [dock,setDock]=React.useState(null);
+ return <DockWorkspace value={dock} onChange={setDock} foreground="agent" apiRef={null} onEditorDrop={()=>'main'}><AgentPanel terminalOpen project=".workspace" workspacePath="/alpha" workingPath={workingPath} tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onClose={()=>{}} /></DockWorkspace>;
 }
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
   const bundle = await build({ input: 'virtual:worktree.tsx', write: false, platform: 'browser', output: { format: 'iife', codeSplitting: false }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
@@ -51,6 +53,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   const saved: Array<{ workspacePath: string; tabs: Array<{ id: string; runtime: string; cwd: string }> }> = []
   const terminals: Array<{ cwd: string }> = []
   let tabReads = 0
+  let ledger: object = { tabs: [{ id: 'existing', label: 'existing', renamed: true, runtime: 'codex', cwd: '/alpha' }], activeId: 'existing' }
   let pendingCwd: Route | undefined
   let holdNextCwd = true
   page.on('pageerror', error => errors.push(error.message))
@@ -62,10 +65,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         if (route.request().method() === 'PUT') {
           const body = route.request().postDataJSON()
           saved.push(body)
-          return route.fulfill({ json: { state: body } })
+          ledger = { tabs: body.tabs, activeId: body.activeId }
+          return route.fulfill({ json: { state: ledger } })
         }
         tabReads++
-        return route.fulfill({ json: { state: { tabs: [{ id: 'existing', label: 'existing', renamed: true, runtime: 'codex', cwd: '/alpha' }], activeId: 'existing' }, claims: [] } })
+        return route.fulfill({ json: { state: ledger, claims: [] } })
       }
       if (url.pathname === '/api/agent-cwd') {
         if (url.searchParams.get('path') === '/alpha-worktree' && holdNextCwd) { holdNextCwd = false; pendingCwd = route; return }
@@ -85,13 +89,14 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     const workingRequest = page.waitForRequest(request => new URL(request.url()).pathname === '/api/agent-cwd' && new URL(request.url()).searchParams.get('path') === '/alpha-worktree')
     await page.evaluate('window.moveWorking()')
     await workingRequest
+    assert.equal(tabReads, 1, 'changing the file root does not restore another project tab list')
     await page.evaluate('window.openRuntime("codex")')
     await page.waitForFunction('window.sockets.some(socket=>new URL(socket.url).searchParams.get("cwd")==="/alpha-worktree")')
     const savedThreeTabs = page.waitForResponse(response => response.url().endsWith('/api/user-ui/agent-tabs') && response.request().method() === 'PUT' && response.request().postDataJSON().tabs.length === 3)
     await page.evaluate('window.openRuntime("tmux")')
     await page.locator('[data-test-terminal]').waitFor()
     assert.deepEqual(terminals, [{ cwd: '/alpha-worktree' }])
-    await page.waitForFunction('document.querySelectorAll("[role=tab]").length===3')
+    await page.waitForFunction('document.querySelectorAll("[data-agent-session-card]").length===2 && document.querySelectorAll("[role=tab]").length===1')
     await pendingCwd?.fulfill({ json: { cwd: '/alpha-worktree' } })
     pendingCwd = undefined
     await savedThreeTabs
@@ -100,7 +105,6 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.equal(state.tabs.find(tab => tab.id === 'existing')?.cwd, '/alpha')
     assert.deepEqual(state.tabs.filter(tab => tab.id !== 'existing').map(tab => [tab.runtime, tab.cwd]), [['codex', '/alpha-worktree'], ['tmux', '/alpha-worktree']])
     assert.equal(await page.evaluate('window.sockets.filter(socket=>new URL(socket.url).searchParams.get("tab")==="existing").length'), 1, 'worktree selection does not recreate the existing connection')
-    assert.equal(tabReads, 1, 'changing the file root does not restore another project tab list')
     assert.deepEqual(errors, [])
   } finally {
     await pendingCwd?.abort().catch(() => {})

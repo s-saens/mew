@@ -3,10 +3,14 @@ title: "0169 — Read history-result previews when history opens"
 description: "Supersedes eager history-result body prefetch with preparation in open history for visible agent tabs. Preserves early recent metadata, saved-tab restoration previews, completed caches, and provider authority."
 created: "2026-11-11"
 updated: "2026-11-11"
-status: accepted
+status: partially-superseded
+partiallySupersededBy:
+  - 0291-agent-session-grid.md
 partiallySupersedes:
   - 0144-agent-history-previews.md
 ---
+
+[ADR 0291](0291-agent-session-grid.md) moves History out of the conversation and ends browser requests for history-result previews. The server protocol remains.
 
 ## Context
 

@@ -34,9 +34,9 @@ class Socket {
 window.WebSocket=Socket;window.editorCloses=0;
 window.addEventListener('keydown',event=>{if(event.altKey&&event.code==='KeyW')closeFocusedTab(event,()=>window.editorCloses++)},true);
 function Fixture(){
- const [layout,setLayout]=React.useState({version:1,groups:[{id:'agent:restored',kind:'agent'}],tabs:{'agent:first':'agent:restored','agent:second':'agent:restored'},active:{'agent:restored':'first'},tree:{id:'agent:restored'}});
+ const [layout,setLayout]=React.useState({version:1,groups:[{id:'agent',kind:'agent'}],tabs:{},active:{},tree:{id:'agent'}});
  const panel=<AgentPanel project="test" workspacePath="/workspace" tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onClose={()=>{}} />;
- return <><button id="outside" onClick={()=>window.outsideClicks++}>Outside panel</button><div style={{height:'calc(100% - 40px)',position:'relative',display:'flex'}}>{matchMedia('(min-width:768px)').matches?<DockWorkspace value={layout} onChange={setLayout} foreground="agent" apiRef={null} onEditorDrop={()=>'main'}>{panel}</DockWorkspace>:panel}</div></>;
+ return <><button id="outside" onClick={()=>window.outsideClicks++}>Outside panel</button><div style={{height:'calc(100% - 40px)',position:'relative',display:'flex'}}><DockWorkspace value={layout} onChange={setLayout} foreground="agent" apiRef={null} onEditorDrop={()=>'main'}>{panel}</DockWorkspace></div></>;
 }
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
   const bundle = await build({ input: 'virtual:connection.tsx', write: false, platform: 'browser', output: { format: 'iife', codeSplitting: false }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
@@ -86,6 +86,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.goto('http://mew-switch.test/')
       await page.waitForFunction('!!window.sockets?.first')
       await page.evaluate('window.sockets.first.open()')
+      await page.locator('[data-agent-session-card="first"] [data-agent-session-open]').click()
       const question = page.locator('[data-agent-question]')
       await question.getByText('Saved conversation').waitFor()
       const draft = page.locator('[data-agent-composer] [contenteditable="true"]:visible')
@@ -99,7 +100,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.locator('[data-agent-composer]').getByRole('meter', { name: '구독 한도 5시간 · 42% 남음' }).waitFor()
       const switched = "window.urls.some(url => new URL(url).searchParams.get('runtime') === 'claude')"
       assert.equal(await page.evaluate(switched), false, 'choosing a runtime does not reconnect yet')
-      assert.equal(await page.locator('[role="tab"] [data-agent-tab-runtime]').first().getAttribute('data-agent-tab-runtime'), 'claude', 'the tab icon follows the chosen runtime before sending')
+      assert.equal(await page.locator('[data-agent-session-card="first"] [data-agent-session-runtime]').getAttribute('data-agent-session-runtime'), 'claude', 'the card icon follows the chosen runtime before sending')
       await page.getByRole('button', { name: '전송', exact: true }).click()
       await page.waitForTimeout(100)
       const startupQueue = page.locator('[data-agent-startup-queue]')
@@ -144,7 +145,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.getByRole('combobox', { name: '에이전트: Claude Agent', exact: true }).click()
       await page.getByRole('option', { name: 'Codex', exact: true }).click()
       await page.waitForFunction(`${codexUrls} > ${before}`)
-      assert.equal(await page.evaluate("window.messages.filter(message => message.type === 'prompt').length"), 1, 'an idle tab switches at once without sending anything')
+      assert.equal(await page.evaluate("window.messages.filter(message => message.type === 'prompt').length"), 1, 'an idle session switches at once without sending anything')
       assert.deepEqual(errors, [])
       await page.close()
     }

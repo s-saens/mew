@@ -2,7 +2,7 @@
 title: "UI overlays, selection controls, and menus"
 description: "Shared popup positioning, selection, layering, workspace zoom, hamburger menu entrance and dismissal, toasts, agent errors, and action menus. Defines mobile Back history, panel parent screens, Git tab restoration, History guards in normal and fullscreen views, owner settings, deferred dialogs, and input and focus boundaries."
 created: "2026-11-03"
-updated: "2026-12-21"
+updated: "2026-12-24"
 상위파일: "ui-contracts.md"
 ---
 
@@ -93,7 +93,7 @@ Shared `Toast` messages portal to `document.body` at `var(--layer-notice, 1100)`
 
 The agent attachment image viewer is displayed through a `document.body` portal to escape panel transforms, local z-index values, and clipping areas. Its backdrop covers Dock and notifications, and Esc and mobile Back close only the topmost viewer through the shared `useOverlayDismiss`. Command editing modals also appear above Dock and regular notifications.
 
-Agent error details, including attachment failures, use the shared `DialogFrame` portal and modal layer so their backdrop and controls appear above Dock even inside project panels. Mount the dialog only while its agent tab, Dock body, and project view are visible; keep the error details available when that view is shown again. The shared frame owns focus containment, outside dismissal, Esc, and Back handling.
+Agent error details, including attachment failures, use the shared `DialogFrame` portal and modal layer so their backdrop and controls appear above Dock even inside project panels. Mount the dialog only while its agent conversation, Dock body, and project view are visible; keep the error details available when that view is shown again. The shared frame owns focus containment, outside dismissal, Esc, and Back handling. The [conversation popup](agent-session-grid.md#conversation-popup) registers below dialogs opened from inside it.
 
 When the Clipboard API is unavailable, the shared text-copy fallback places its temporary input in the focused dialog, if any. This keeps it inside the modal's focus boundary; remove it and restore the previous focus after copying.
 

@@ -1,8 +1,12 @@
 ---
 title: "Open agent tabs with the default runtime and switch runtimes from the composer"
 description: "Replaces the runtime/agent set picker shown before every new agent tab with an immediate conversation using the last-chosen installed runtime, and moves runtime and agent set choice to a vendor icon in the composer that switches the same tab."
-status: "accepted"
+status: "partially-superseded"
+partiallySupersededBy:
+  - 0291-agent-session-grid.md
 ---
+
+> [ADR 0291](0291-agent-session-grid.md) replaces the automatic conversation in an empty panel with an empty session grid.
 
 > [ADR 0245](0245-restore-new-agent-tab-runtime-picker.md) restores the runtime picker for manual tab creation.
 

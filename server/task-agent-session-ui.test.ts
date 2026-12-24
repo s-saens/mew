@@ -40,7 +40,7 @@ test('task requests open the default runtime and prepare an editable draft witho
       window.rerender=()=>setVersion(value=>value+1);
       const panel=<AgentPanel requestedTab={requested} onRequestedTabHandled={handled} project=".workspace" workspacePath={workspace}
         tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onClose={()=>{}}/>;
-      return <div data-version={version}>{docked?<DockWorkspace value={layout} onChange={setLayout} foreground="agent" apiRef={null} onEditorDrop={()=>"main"}>{panel}</DockWorkspace>:panel}</div>;
+      return <div data-version={version}><DockWorkspace value={layout} onChange={setLayout} foreground="agent" apiRef={null} onEditorDrop={()=>"main"}>{panel}</DockWorkspace></div>;
     }
     createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);
   `
@@ -63,7 +63,7 @@ test('task requests open the default runtime and prepare an editable draft witho
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const browser = await connectTestBrowser()
   t.after(() => browser.close())
-  for (const { width, docked } of [{ width: 1100, docked: false }, { width: 390, docked: false }, { width: 1100, docked: true }]) await t.test(`${width}px ${docked ? 'split dock' : width === 390 ? 'narrow' : 'wide'}`, async matrix => {
+  for (const { width, docked } of [{ width: 1100, docked: false }, { width: 390, docked: false }, { width: 1100, docked: true }]) await t.test(`${width}px ${docked ? 'saved split dock' : width === 390 ? 'narrow' : 'wide'}`, async matrix => {
     const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: width === 390 })
     matrix.after(() => page.close())
     page.setDefaultTimeout(5_000)
@@ -89,17 +89,17 @@ test('task requests open the default runtime and prepare an editable draft witho
     })
     const persistedResponse = page.waitForResponse(response => response.url().endsWith('/api/user-ui/agent-tabs') && response.request().method() === 'PUT' && response.request().postDataJSON().tabs.some((tab: { id: string }) => tab.id === 'task-tab'), { timeout: 20_000 })
     void persistedResponse.catch(() => {})
+    const opened = page.locator('[data-agent-session-host="chat"] [data-agent-session-title]').getByText('Task title', { exact: true })
     await page.goto(`http://mew-task-session.test/${docked ? '?dock' : ''}`)
     if (docked) {
-      const primary = page.locator('[data-dock-panel="agent"]')
-      await page.locator('[data-dock-panel="agent:other"]').getByRole('tab', { name: /Existing conversation/ }).waitFor()
+      await page.locator('[data-dock-panel="agent"] [data-agent-session-card="existing-tab"]').getByText('Existing conversation', { exact: true }).waitFor()
       await page.waitForFunction('window.sockets.length===1')
-      assert.equal(await primary.isVisible(), false, 'the empty primary group starts hidden when existing tabs belong to another group')
+      assert.equal(await page.locator('[data-dock-panel^="agent"]').count(), 1, 'a saved split of agent tabs opens as one panel')
       await page.evaluate('window.requestTask()')
       await page.waitForFunction('window.sockets.length===2')
-      await primary.getByRole('tab', { name: /Task title/, selected: true }).waitFor()
+      await opened.waitFor()
       assert.equal(await page.evaluate('window.readDraft()'), prompt)
-      const input = page.locator('[data-dock-body="agent"] [data-agent-composer] [contenteditable="true"]')
+      const input = page.locator('[data-dock-inline-body="agent"] [data-agent-composer] [contenteditable="true"]:visible')
       await input.waitFor()
       assert.ok((await input.innerText()).includes('Task title'))
       await page.evaluate(`const socket=window.sockets.find(socket=>new URL(socket.url).searchParams.get('tab')==='task-tab');socket.open();socket.emit({type:'models',models:{currentModelId:'task-model',availableModels:[{modelId:'task-model',name:'Task model'}]}});socket.emit({type:'meta',meta:{sessionId:'task-session',busy:false,queued:[],turns:0}});window.rerender()`)
@@ -116,7 +116,7 @@ test('task requests open the default runtime and prepare an editable draft witho
     await input.waitFor()
     assert.equal(await page.evaluate('window.readDraft()'), prompt, 'only the titled document reference becomes the composer draft')
     assert.ok((await input.innerText()).includes('Task title'), 'the document title is visible in the editable composer')
-    await page.getByRole('tab', { name: /Task title/, selected: true }).waitFor()
+    await opened.waitFor()
     const sentPrompts = () => page.evaluate<Array<Record<string, unknown>>>('window.messages.filter(message=>message.type==="prompt")')
     assert.deepEqual(await sentPrompts(), [], 'creating the tab cannot submit its draft')
     await page.evaluate('window.sockets[0].open()')
@@ -166,7 +166,7 @@ test('task requests open the default runtime and prepare an editable draft witho
     assert.deepEqual(await sentPrompts(), [], 'restoring a saved task tab never submits the task again')
     assert.equal(await page.evaluate('window.readDraft()'), '', 'submitted task drafts do not reappear on restoration')
     if (width === 1100) {
-      await page.getByRole('tab', { name: /Task title/ }).click()
+      await page.locator('[data-agent-session-card="task-tab"] [data-agent-session-open]').click()
       await input.fill('Keep this conversation draft')
       await page.evaluate("window.requestTask({id:'second-task'})")
       await page.waitForFunction('window.sockets.length===2')

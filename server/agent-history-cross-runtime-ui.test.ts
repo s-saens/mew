@@ -7,10 +7,11 @@ import { connectTestBrowser } from './test-browser.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
 
-test('History lists another runtime session and opening it reconnects the tab to that runtime', { timeout: 40_000 }, async () => {
+test('History lists sessions of every runtime and opens the chosen one as a new session', { timeout: 40_000 }, async () => {
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {AgentPanel} from '${root}/src/components/AgentPanel.tsx';
+import {DockWorkspace} from '${root}/src/components/DockWorkspace.tsx';
 import {I18nProvider} from '${root}/src/i18n.tsx';
 localStorage.setItem('mew:locale','ko');window.messages=[];window.urls=[];
 const message=(role,text)=>({type:'update',update:{sessionUpdate:role+'_message_chunk',content:{type:'text',text}}});
@@ -26,7 +27,7 @@ class Socket {
  close(){this.readyState=3;this.onclose?.()}
 }
 window.WebSocket=Socket;
-createRoot(document.getElementById('root')).render(<I18nProvider><div style={{height:'100vh',display:'flex'}}><AgentPanel cacheAccount="alice" project="test" workspacePath="/workspace" tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onClose={()=>{}} /></div></I18nProvider>);`
+createRoot(document.getElementById('root')).render(<I18nProvider><div style={{height:'100vh',display:'flex'}}><DockWorkspace value={null} onChange={()=>{}} foreground="agent" apiRef={null} onEditorDrop={()=>'main'}><AgentPanel cacheAccount="alice" project="test" workspacePath="/workspace" tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onClose={()=>{}} /></DockWorkspace></div></I18nProvider>);`
   const bundle = await build({ input: 'virtual:cross.tsx', write: false, platform: 'browser', output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
     name: 'history-cross-runtime-fixture',
     async resolveId(id, importer) {
@@ -58,7 +59,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
         return route.fulfill({ json: { state, claims: [] } })
       }
       if (pathname === '/api/agent/history/search') return route.fulfill({ json: {
-        sessions: [{ sessionId: 'past', runtime: 'codex', title: 'Saved Codex' }],
+        sessions: [{ sessionId: 'claude-old', runtime: 'claude', title: 'Claude conversation' }, { sessionId: 'codex-old', runtime: 'codex', title: 'Codex conversation' }],
       } })
       if (pathname === '/api/updates/status') return route.fulfill({ json: { items: [], job: { running: false, items: [] } } })
       if (pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
@@ -67,29 +68,25 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><meta charset="utf-8"><style>html,body,#root{height:100%;margin:0}</style><div id="root"></div><script src="/app.js"></script></html>' })
     })
     await page.goto('http://mew-history-cross.test/')
-    await page.getByText('current question', { exact: true }).waitFor()
-    await page.getByRole('button', { name: '히스토리', exact: true }).click()
-    const region = page.getByRole('region', { name: '지난 세션', exact: true })
-    const claudeRow = region.getByRole('button', { name: /Claude conversation/ })
-    await claudeRow.waitFor()
-    assert.equal(await region.getByRole('button', { name: /Codex conversation/ }).count(), 1, 'History keeps the current runtime sessions too')
-    await claudeRow.click()
-    await page.getByText('claude-old question', { exact: true }).waitFor()
+    const cards = page.locator('[data-agent-session-card]')
+    await cards.getByText('current question', { exact: true }).first().waitFor()
+    await page.getByRole('button', { name: '새 세션', exact: true }).click()
+    const toolbar = page.locator('[data-agent-new-toolbar]')
+    await toolbar.getByRole('button', { name: '히스토리' }).click()
+    await toolbar.getByRole('button', { name: /Codex conversation/ }).waitFor()
+    await toolbar.getByRole('button', { name: /Claude conversation/ }).click()
+    await page.locator('[data-agent-session-host="chat"]').getByText('claude-old question', { exact: true }).waitFor()
     const urls = await page.evaluate('window.urls') as string[]
     const last = new URL(urls.at(-1)!, 'http://mew-history-cross.test/').searchParams
     assert.equal(last.get('runtime'), 'claude')
     assert.equal(last.get('resume'), 'claude-old')
     const messages = await page.evaluate('window.messages') as { type: string }[]
-    assert.equal(messages.some(message => message.type === 'load_session'), false, 'another runtime session is resumed by reconnecting, not loaded into the codex session')
+    assert.equal(messages.some(message => message.type === 'load_session'), false, 'another runtime session resumes in its own session, not inside the codex session')
     for (let i = 0; i < 50 && !savedTabs.some(tab => tab.runtime === 'claude'); i++) await new Promise(resolve => setTimeout(resolve, 100))
     const saved = savedTabs.findLast(tab => tab.runtime === 'claude')
     assert.equal(saved?.sessionIds?.[JSON.stringify(['claude', '/workspace'])], 'claude-old')
-    await page.getByRole('button', { name: '새 탭', exact: true }).click()
-    const toolbar = page.locator('[data-agent-new-toolbar]')
-    await toolbar.getByRole('button', { name: '히스토리' }).click()
-    await toolbar.getByRole('button', { name: /Saved Codex/ }).click()
-    await page.getByText('past question', { exact: true }).waitFor()
-    assert.equal(await page.getByRole('tab').count(), 2)
+    assert.equal(await cards.count(), 2)
+    assert.equal(await cards.nth(1).locator('[data-agent-session-title]').textContent(), 'Claude conversation')
     assert.deepEqual(errors, [])
   } finally { await browser.close() }
 })

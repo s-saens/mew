@@ -2,6 +2,8 @@
 title: "Choose a runtime before creating an agent tab manually"
 description: "Restores the in-panel runtime picker for the agent plus button and new-tab shortcuts, superseding the manual creation part of ADR 0242."
 status: "accepted"
+extendedBy:
+  - 0291-agent-session-grid.md
 ---
 
 [ADR 0242](0242-agent-tabs-open-default-runtime.md) made manual tab creation open a conversation with the default runtime. Using a different runtime then required switching the newly opened conversation through the composer.

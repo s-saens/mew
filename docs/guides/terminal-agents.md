@@ -1,7 +1,7 @@
 ---
 title: "Terminal and Agent Tabs"
 description: "Covers shell and multiplexer selection, terminal sessions and browser requests, AI tabs, runtime setup, prompt drafts, linked replies, server file links, queues, history, and agent tools."
-updated: "2026-12-18"
+updated: "2026-12-24"
 상위파일:
   - "../../.mew/docs/AGENT.md"
   - "MOC.md"
@@ -28,7 +28,7 @@ Closing the panel or browser leaves the terminal running. Close the tab to end i
 
 ## Conversations and History
 
-Opening **Agents** (`Alt+L`) in the dock restores existing tabs, or opens a new conversation if there are none. `+` also opens a conversation immediately with the last runtime you chose (or the first installed one). To use another runtime, press the vendor icon left of the model selector in the input field and choose from the runtime list; the same tab switches runtimes and the conversation continues, with a line showing which runtime answered from that point. If no runtime is installed yet, the runtime list appears in the panel so you can install and log in. Claude Agent, Antigravity, Codex, and others are controlled through ACP chat. Open a regular shell from **Terminal** (`Ctrl+백틱`) in the dock.
+Opening **Agents** (`Alt+L`) in the dock shows your existing sessions as cards. Click `+` and choose a runtime to start a new one. To use another runtime, press the vendor icon left of the model selector in the input field and choose from the runtime list; the same session switches runtimes and the conversation continues, with a line showing which runtime answered from that point. If no runtime is installed yet, install and log in from the same list. Claude Agent, Antigravity, Codex, and others are controlled through ACP chat. Open a regular shell from **Terminal** (`Ctrl+백틱`) in the dock.
 
 In the runtime list, press `1`–`9` to choose the installed runtime at that number. The default order is Codex → Claude Agent → Kimi Code. Drag the handle on the left to reorder the list; the numbers change accordingly, and the order persists in the same browser. You can also focus the handle and use the up and down arrow keys to reorder it.
 
@@ -73,7 +73,7 @@ Click the terminal icon left of the model selector to enable **CLI Command Mode*
 
 ## Conversations Continued in External CLIs
 
-After using `resume` to continue the same session in Codex CLI and returning to mew, use **History → Refresh Current Conversation** to load the latest history. Use this after finishing ongoing work in the external CLI and exiting it. There must also be no active turn or queued messages in mew. The session ID stays the same, elapsed times and work records for the same existing turns are preserved, and conversation content added externally is incorporated. A normal browser refresh may redisplay the in-memory history of a running mew supervisor.
+After using `resume` to continue the same session in Codex CLI and returning to mew, close the session card with `×`, then click `+` and open the same conversation from **History** to load the latest history. Do this after finishing ongoing work in the external CLI and exiting it. There must also be no active turn or queued messages in mew. The session ID stays the same, elapsed times and work records for the same existing turns are preserved, and conversation content added externally is incorporated. A normal browser refresh may redisplay the in-memory history of a running mew supervisor.
 
 Claude conversations started in Mew appear in `claude --resume` run from the same project folder. For conversations created before this behavior, run `node server/claude-session-visibility.ts --apply` once from the Mew repository; originals are copied to the Mew data folder. Do not write to a conversation from both places at once; add `--fork-session` to continue a copy.
 
@@ -81,7 +81,9 @@ Supervisors started before the restoration code update may survive a server rest
 
 ## Creating and Arranging Tabs
 
-Agent tabs show no name by default, only the runtime icon and a number; a name appears only after you rename the tab. The gray number immediately before each tab’s `×` shows its current position in that agent or terminal tab row. Closing, restoring, or reordering tabs updates the numbers automatically; each split panel counts its own tabs from 1. Use `Ctrl/Cmd+1…9` to select the corresponding position in the focused panel.
+The Agents panel shows each session as a card with its runtime icon, title, latest question and answer, and number. Click a card to open its conversation in a popup. Use the speech-bubble button on a card to show only the message input at the bottom of the panel. The agent updates the title with each reply; click the title to set your own, or clear it to hand naming back to the agent. Drag cards to reorder them, and use a card's `×` to end its session. All agent sessions share one panel.
+
+The gray number before each terminal tab's `×` shows its position in that tab row; split terminal panels each count from 1. Use `Ctrl/Cmd+1…9` to open the session or tab with that number in the focused panel.
 
 Click the model input field to expand the runtime's candidates. Search by entering part of a model name or ID, then click an item or select it with the arrow keys and Enter. The selected model is saved with its exact ID; an empty value or **Runtime Default Model** uses the default settings. You can also enter a model ID that is not listed. Changing runtimes clears the previous model and effort selections and loads a new list. If lookup fails, enter an ID manually or select **Retry**. Model input and selection are also locked while saving.
 
@@ -97,7 +99,7 @@ Move an entire window with its top handle, or drag a tab into a separate area. D
 
 - For `/` skills, `@` project, folder, and file mentions, attachments, input history, and height adjustment in ACP chat input, see [Input Usage](../../.mew/docs/features/terminals-agents-automation/agent-input-mentions-skills-and-attachments.md). Find available skills in the Mew, global, and current project groups under **Manage Skills**. For Mew's default documentation skill and runtime-specific source locations and precedence, see [Skill Management](../configuration/agent-harness.md).
 - Above each question, the **model · reasoning level · permissions** at submission time are recorded with lines on both sides. They appear for the first question and appear again only when at least one of the three differs from the previous question. These values are saved in the ACP event transcript, so the settings used at the time remain visible after reconnection or session restoration.
-- Click `+` in the Agents panel, then select an installed runtime to open a chat tab. If there are no agent tabs, including after closing the last one, a new conversation opens after the server checks tab restoration. Choose another ACP runtime such as Antigravity or Claude, from the runtime icon in the input field ([ADR 0242](../../.mew/docs/decisions/0242-agent-tabs-open-default-runtime.md)). Use the Terminal panel’s picker to open an hc or system shell tab. Tab names can be changed manually.
+- Click `+` in the Agents panel, then select an installed runtime to start a session. **History** in the same popup searches past conversations and opens one as another session. To switch a conversation to another ACP runtime, such as Antigravity or Claude, use the runtime icon in the input field. Use the Terminal panel’s picker to open an hc or system shell tab. Terminal tab names can be changed manually.
 - Click an agent response file link to open it in the current Mew editor. Accounts with server file access can also open links outside the project, including files that must be opened through the server file browser. Add `:12` or `#L12` to jump to line 12. Markdown line links open in Plain. Files such as archives open with a download option. Web links open in a new browser tab.
 - A tab's **working directory (cwd)** is set to the current project root when opening a new tab and cannot be changed in the UI. To work in another folder, open that folder as a project and create a new tab. Switching projects preserves the paths of tabs already running.
 - The ACP channel is `/api/agent/ws?runtime=<id>&tab=<id>&cwd=<absolute-path>&resume=<session-id>`, while the terminal surface prepares its session through `POST /api/agent-runtimes/:id/terminal/:tab` and then attaches to the existing `/api/tmux/ws?session=<server-name>`. In either case, **one tab is one session**. Sessions remain when the panel or browser is closed; only the tab's `×` terminates the ACP supervisor or its terminal. Legacy tmux tabs use the same attachment route.

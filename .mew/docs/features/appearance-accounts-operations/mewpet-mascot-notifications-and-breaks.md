@@ -4,7 +4,7 @@ parent: "mew-settings"
 title: "Mewpet mascot, notifications, and breaks"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-15"
+updated: "2026-12-24"
 status_hash: "8b1758c7281118da18b267a2c001213bb7c463d4dbd018bb221e192d83f43ec3"
 files: ["server/mewpet-skins.ts", "server/mewpet-skin-routes.ts", "shared/mewpet-skins.ts", "src/components/header-notifications.tsx", "src/components/header-resources.tsx", "src/utils/mewcat-notifications.ts", "src/components/Mewcat.tsx", "src/components/mewcat-skin-settings.tsx", "src/components/mewcat-size-settings.tsx", "src/utils/mewcat-size-preferences.ts", "src/utils/mewcat-sprites.ts", "src/utils/mewcat-sprite-storage.ts", "src/components/mewcat-fullscreen-guide.tsx", "src/hooks/use-startup-guide.ts", "src/utils/app-install.ts", "src/components/mewcat-resources.tsx", "src/components/SettingsModal.tsx", "src/components/mewcat-notifications.tsx", "src/hooks/use-mewcat-notifications.ts", "src/utils/mewcat-notification-rules.ts", "src/components/mewcat-break.tsx", "src/hooks/use-mewcat-break.ts", "src/utils/mewcat-break-rules.ts"]
 commits: []
@@ -315,7 +315,7 @@ or deduplicated across multiple mew browser tabs.
 
 ### Notification Settings and PC Desktop Notifications
 
-**Settings → Notifications** has **Open agent tab on approval request** at the top, enabled by default. When a new live approval request arrives, it brings the corresponding project and agent tab to the foreground, even while you are doing other work. Automatic navigation is independent of the in-app and Mewpet notification display settings; disabling only this option keeps the current screen while allowing other notifications to continue. Duplicate events for the same request and replayed past conversations do not trigger repeated navigation. If existing saved preferences lack `autoOpenApproval`, it is read as enabled. Detailed navigation and bubble expansion follow the [Agent approval waiting contract](../terminals-agents-automation/agent-conversations-queue-and-restoration.md#awaiting-approval-status).
+**Settings → Notifications** has **Open agent session when approval is needed** at the top, enabled by default. When a new live approval request arrives, it opens that session's conversation in the corresponding project, even while you are doing other work. Automatic navigation is independent of the in-app and Mewpet notification display settings; disabling only this option keeps the current screen while allowing other notifications to continue. Duplicate events for the same request and replayed past conversations do not trigger repeated navigation. If existing saved preferences lack `autoOpenApproval`, it is read as enabled. Detailed navigation and bubble expansion follow the [Agent approval waiting contract](../terminals-agents-automation/agent-conversations-queue-and-restoration.md#awaiting-approval-status).
 
 In-app notifications, desktop notifications, sound, and server resource monitoring can each be toggled
 independently. In-app notifications and resource monitoring are on by default; desktop notifications and sound are off by default. When a Mewpet skin is active, **Toast notifications** is an additional setting and is on
@@ -350,7 +350,7 @@ previous projects disconnected by switching root projects, terminal-only agents,
 nor a persistent notification inbox for events that occur while the browser tab is closed, suspended, or disconnected from the
 network. This does not change the task survival contract of the server supervisor process; global server notifications may be added separately later.
 
-When a task completes, no completion notification is created if the browser document is visible, the window has focus, and the current work panel and selected agent tab are the tab that completed. In split view, this applies only to the selected tab in the focused agent group. If the panel is closed or you are viewing another tab, panel, or browser window, existing completion notifications are retained. Suppressed completions are not announced later when you leave the tab; error, approval request, and abnormal interruption notifications are still provided.
+When a task completes, no completion notification is created if the browser document is visible, the window has focus, and the completed session's conversation is open in the focused agent panel. If the panel or conversation is closed, or you are viewing another session, panel, or browser window, existing completion notifications are retained. Suppressed completions are not announced later when you leave the tab; error, approval request, and abnormal interruption notifications are still provided.
 
 #### Implementation and verification
 

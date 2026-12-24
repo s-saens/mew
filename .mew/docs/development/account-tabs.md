@@ -2,7 +2,7 @@
 title: "Real-time account tabs"
 description: "Defines authoritative account-and-project editor, agent, and terminal tabs across devices, single-use authoritative startup snapshots and fresh editor-tab preparation during project switching, live presence signals, empty editor initialization for managed projects and cross-device recovery of missing restored files, concurrent saves, draft protection, and recovery. Separates shared tab metadata from single-project desktop slots and optional scoped multi-project views, preserving logical project identity across worktrees."
 created: "2026-11-04"
-updated: "2026-12-02"
+updated: "2026-12-24"
 ---
 
 Open editor, agent, and terminal tabs and active selection belong to the authenticated account and logical project on one Mew instance. Changes propagate through the existing presence connection. Different accounts and projects keep independent lists. Dock positions, panel sizes, visibility, mobile foreground, and popup geometry retain their [device-local ownership](ui-workspace-layout.md#workspace-panel-layout). See [ADR 0133](../decisions/0133-realtime-account-tabs.md).
@@ -39,7 +39,7 @@ The client serializes saves and coalesces queued changes. Pending local edits ta
 
 ## Agent and terminal tabs
 
-The `/api/user-ui/agent-tabs` ledger shares tab type, name, order, runtime, session pointers, and active selection. hc is the default for new terminals. A saved tmux tab keeps its identity and reconnects to its live session when available. A save may include `base`, its last accepted account snapshot. The server applies only changes since that base by tab ID, including individual session-pointer slots. Concurrent additions and unrelated edits survive, and stale edits cannot resurrect a closed tab. Legacy clients without `base` retain full-snapshot behavior. [Terminal contract](../features/terminals-agents-automation/tmux-shell-terminals.md).
+The `/api/user-ui/agent-tabs` ledger shares tab type, name, agent-chosen title, order, runtime, session pointers, and active selection. The agent panel draws agent entries as [session cards](agent-session-grid.md) instead of tabs. hc is the default for new terminals. A saved tmux tab keeps its identity and reconnects to its live session when available. A save may include `base`, its last accepted account snapshot. The server applies only changes since that base by tab ID, including individual session-pointer slots. Concurrent additions and unrelated edits survive, and stale edits cannot resurrect a closed tab. Legacy clients without `base` retain full-snapshot behavior. The server writes `title` when the agent calls `set_session_title`; a name the user typed (`renamed`) still wins on screen. [Terminal contract](../features/terminals-agents-automation/tmux-shell-terminals.md).
 
 Clients serialize saves, rebase pending local changes over returned state, and suppress remote echo writes. Remote updates retain mounted sessions for surviving IDs and update selection in the device's existing dock group. Closing a shared tab retains the existing session termination contract; merely receiving state or hiding a panel does not terminate its retained sessions. Runtime and transcript ownership remains in [agent sessions](agent-sessions.md) and [conversation storage](conversation-storage.md).
 

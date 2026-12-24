@@ -1,7 +1,7 @@
 ---
 title: "Collaboration rooms and presence"
 description: "Defines checked agent text edits, database reads and cell updates, Antigravity approval, direct Yrs editor and presence bindings, paged Markdown source rooms, native or WebAssembly Yrs servers, and opt-in Rust Markdown disk bridging (MEW_COLLAB_BRIDGE_RUST=1). Covers seeding, lineage, recovery, headless DOM restrictions, memo persistence, presence, and subscriptions."
-updated: "2026-12-22"
+updated: "2026-12-24"
 상위파일:
   - "../_docs.md"
   - "MOC.md"
@@ -126,7 +126,7 @@ A checked replacement identifies a unique literal passage in an existing workspa
 
 The operation orders writers using the same Mew process. External shell writes can race the final disk check. See [ADR 0240](../decisions/0240-mediated-agent-text-edits.md).
 
-Interactive project-root sessions receive the `mew-edit` MCP server. Its `replace_text` tool handles checked text replacements. Native tools and shell commands bypass it. The owner must have agent, collaboration, and file edit access. The host requires an active prompt attempt and rejects edits during settings changes or temporary overrides.
+Interactive project-root sessions receive the `mew-edit` MCP server. Its `replace_text` tool handles checked text replacements. Its `set_session_title` tool only names the calling [agent session](agent-session-grid.md#titles) and needs agent access alone. Native tools and shell commands bypass it. The owner must have agent, collaboration, and file edit access. The host requires an active prompt attempt and rejects edits during settings changes or temporary overrides.
 
 Full-access sessions retain their existing behavior; these include Hermes `dont_ask` and Mew's `mew-full-access` ([ADR 0274](../decisions/0274-mew-full-access-mode.md)). [ADR 0271](../decisions/0271-antigravity-edit-approval.md) also permits Antigravity's advertised `accept-edits` and `auto` modes. In `default`, Mew shows the relative path and asks for one-time approval. Denial, cancellation, or 50 seconds without approval ends the request. The host checks the prompt and mode again after approval. Mew rechecks the connection, account, file, and current text before writing. Plan and unknown modes grant no edit access.
 

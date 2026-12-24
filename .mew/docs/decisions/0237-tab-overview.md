@@ -3,8 +3,12 @@ title: "Panel-Covering Tab Overview"
 description: "Adopts a shared tab-bar button that covers its panel with numbered, reorderable rows for every editor, agent, terminal, and memo tab, adding agent question and answer excerpts with answer-bubble status dots. Records the host, layering, and data-source choices."
 created: "2026-12-10"
 updated: "2026-12-10"
-status: adopted
+status: partially-superseded
+partiallySupersededBy:
+  - 0291-agent-session-grid.md
 ---
+
+[ADR 0291](0291-agent-session-grid.md) replaces agent tabs and their overview rows with a session grid. The overview remains for editor, terminal, and memo tabs.
 
 ## Background
 

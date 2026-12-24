@@ -8,7 +8,7 @@ import { connectTestBrowser } from './test-browser.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
 
-test('language changes reach agent history, editor controls and shared dialogs without losing drafts', { timeout: 60_000 }, async () => {
+test('language changes reach the agent session, editor controls and shared dialogs without losing drafts', { timeout: 60_000 }, async () => {
   const source = `import React, {useEffect,useRef,useState} from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {AgentPanel} from '${root}/src/components/AgentPanel.tsx';
@@ -77,19 +77,17 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.waitForFunction('!!window.sockets.first && !!window.codePane')
       await page.evaluate('window.sockets.first.open();window.codePane.openSearch()')
       await page.locator('#code .cm-search').getByPlaceholder('Find', { exact: true }).fill('user')
-      const draft = page.locator('[data-agent-session]:visible textarea').last()
+      const draft = page.locator('[data-agent-session]:visible [data-keep-keyboard] [contenteditable="true"]')
       await draft.fill('Keep this draft 한국어')
-      for (const [locale, history, refresh, find, copy, cancel, ok] of [
-        ['en', 'History', 'Refresh current conversation', 'Find', 'Copy code', 'Cancel', 'OK'],
-        ['zh-CN', '历史记录', '刷新当前对话', '查找', '复制代码', '取消', '确定'],
-        ['ja', '履歴', '現在の会話を再読み込み', '検索', 'コードをコピー', 'キャンセル', '確認'],
-        ['ko', '히스토리', '현재 대화 새로고침', '찾기', '코드 복사', '취소', '확인'],
+      for (const [locale, info, find, copy, cancel, ok] of [
+        ['en', 'Session · Account · Usage', 'Find', 'Copy code', 'Cancel', 'OK'],
+        ['zh-CN', '会话 · 账号 · 用量', '查找', '复制代码', '取消', '确定'],
+        ['ja', 'セッション情報・アカウント・使用量', '検索', 'コードをコピー', 'キャンセル', '確認'],
+        ['ko', '세션 정보 · 계정 · 사용량', '찾기', '코드 복사', '취소', '확인'],
       ]) {
         await page.evaluate(locale => (globalThis as any).changeLanguage(locale), locale)
-        await page.getByRole('button', { name: history, exact: true }).click()
-        assert.ok(await page.getByRole('button', { name: refresh, exact: true }).isVisible())
-        await page.getByRole('button', { name: history, exact: true }).click()
-        assert.equal(await draft.inputValue(), 'Keep this draft 한국어')
+        await page.locator('[data-agent-session]').getByRole('button', { name: info, exact: true }).waitFor()
+        assert.equal(await draft.innerText(), 'Keep this draft 한국어')
         assert.equal(await page.locator('#code .cm-search').getByPlaceholder(find, { exact: true }).inputValue(), 'user')
         assert.equal(await page.locator('.code-block-copy').getAttribute('aria-label'), copy)
         assert.equal(await page.locator('.tiptap').textContent(), 'user content: 한국어')

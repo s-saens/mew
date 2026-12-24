@@ -2,7 +2,7 @@
 title: "Process memory"
 description: "Resident-memory contract for Mew's server, agent supervisors, ACP adapters, stdio MCP relays, and opt-in Rust helpers: code forms, idle and hidden-tab release, lazy packages, supervisor imports, rejected V8 flags, Linux role counts, and links to consolidated empirical benchmarks."
 created: "2026-12-16"
-updated: "2026-12-22"
+updated: "2026-12-24"
 ---
 
 Mew's memory use grows with agent tabs, because each tab runs several processes. This page owns the per-process inventory and how to measure it. Kernel limits for agent children follow [Memory Protection](agent-sessions.md#memory-protection).
@@ -24,7 +24,7 @@ Node runs TypeScript files by stripping types, which costs about 27 MB per proce
 
 ## Idle tabs
 
-An attached but quiet agent tab stops its adapter, CLI, and relays after 20 minutes and keeps only the supervisor ([ADR 0252](../decisions/0252-idle-adapter-hibernation.md)).
+Sessions shown only as [cards](agent-session-grid.md) that this device has not opened start no process. An attached but quiet agent tab stops its adapter, CLI, and relays after 20 minutes and keeps only the supervisor ([ADR 0252](../decisions/0252-idle-adapter-hibernation.md)).
 
 ## Hidden tabs
 

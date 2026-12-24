@@ -8,10 +8,11 @@ import { connectTestBrowser } from './test-browser.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
 
-test('a hidden idle conversation closes its socket after 30 minutes and reconnects when selected; busy hidden tabs stay', { timeout: 40_000 }, async t => {
+test('a hidden idle conversation closes its socket after 30 minutes and reconnects when opened; busy hidden sessions stay', { timeout: 40_000 }, async t => {
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {AgentPanel} from '${root}/src/components/AgentPanel.tsx';
+import {DockWorkspace} from '${root}/src/components/DockWorkspace.tsx';
 import {I18nProvider} from '${root}/src/i18n.tsx';
 localStorage.setItem('mew:locale','ko');window.sockets={};window.socketAttempts={};
 const message=(role,text)=>({type:'update',update:{sessionUpdate:role+'_message_chunk',content:{type:'text',text}}});
@@ -24,7 +25,7 @@ class Socket {
  close(){this.readyState=3;this.onclose?.()}
 }
 window.WebSocket=Socket;
-createRoot(document.getElementById('root')).render(<I18nProvider><div style={{height:'100vh',display:'flex'}}><AgentPanel cacheAccount="alice" project="test" workspacePath="/workspace" tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onClose={()=>{}} /></div></I18nProvider>);`
+createRoot(document.getElementById('root')).render(<I18nProvider><div style={{height:'100vh',display:'flex'}}><DockWorkspace value={null} onChange={()=>{}} foreground="agent" apiRef={null} onEditorDrop={()=>'main'}><AgentPanel cacheAccount="alice" project="test" workspacePath="/workspace" tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onClose={()=>{}} /></DockWorkspace></div></I18nProvider>);`
   const bundle = await build({ input: 'virtual:hidden-release.tsx', write: false, platform: 'browser', onwarn(warning, warn) { if (warning.code !== 'MODULE_LEVEL_DIRECTIVE') warn(warning) }, output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
     name: 'hidden-release-fixture',
     async resolveId(id, importer) {
@@ -42,7 +43,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
-  const content = await fs.readFile(`${root}/src/components/AgentPanel.tsx`, 'utf8')
+  const content = (await Promise.all(['AgentPanel', 'agent-session-grid', 'DockWorkspace'].map(name => fs.readFile(`${root}/src/components/${name}.tsx`, 'utf8')))).join('\n')
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
   const browser = await connectTestBrowser()
   t.after(() => browser.close())
@@ -67,12 +68,17 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
   })
   await page.clock.install()
   await page.goto('http://mew-hidden-release.test/')
-  const tabBar = page.locator('[data-agent-tab-bar]:visible')
+  const show = async (id: string) => {
+    const close = page.getByRole('button', { name: '대화창 닫기', exact: true })
+    if (await close.count()) await close.click()
+    await page.locator(`[data-agent-session-card="${id}"] [data-agent-session-open]`).click()
+  }
+  const chat = page.locator('[data-agent-session-host="chat"]')
   const open = async (id: string, busy: boolean) => {
-    if (id !== 'idle') await tabBar.getByRole('tab').filter({ hasText: id }).click()
+    await show(id)
     await page.waitForFunction(`window.sockets.${id}?.readyState===1`)
     await page.evaluate(`window.sockets.${id}.finish(${busy})`)
-    await page.getByText(`${id} question`, { exact: true }).waitFor()
+    await chat.getByText(`${id} question`, { exact: true }).waitFor()
   }
   await open('idle', false)
   await open('busy', true)
@@ -85,9 +91,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
   await page.waitForFunction('window.sockets.idle.readyState===3')
   assert.equal(await page.evaluate('window.sockets.busy.readyState'), 1, 'a busy hidden conversation keeps its socket')
   assert.equal(await page.evaluate('window.sockets.shown.readyState'), 1, 'the visible conversation keeps its socket')
-  await tabBar.getByRole('tab').filter({ hasText: 'idle' }).click()
+  const card = page.locator('[data-agent-session-card="idle"]')
+  assert.equal(await card.getByText('idle question', { exact: true }).count(), 1, 'the released session keeps its last exchange on its card')
+  await show('idle')
   await page.waitForFunction('window.socketAttempts.idle===2 && window.sockets.idle.readyState===1')
   await page.evaluate('window.sockets.idle.finish(false)')
-  await page.getByText('idle question', { exact: true }).waitFor({ state: 'visible' })
+  await chat.getByText('idle question', { exact: true }).waitFor({ state: 'visible' })
   assert.deepEqual(errors, [])
 })

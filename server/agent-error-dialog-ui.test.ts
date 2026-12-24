@@ -55,7 +55,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     } }],
   })
   const chunk = bundle.output.find(item => item.type === 'chunk'); assert.ok(chunk)
-  const files = ['src/components/AgentPanel.tsx', 'src/components/DockWorkspace.tsx', 'src/components/MentionTextarea.tsx', 'packages/ui/src/dialog-frame.tsx']
+  const files = ['src/components/AgentPanel.tsx', 'src/components/agent-session-grid.tsx', 'src/components/DockWorkspace.tsx', 'src/components/MentionTextarea.tsx', 'packages/ui/src/dialog-frame.tsx']
   const content = (await Promise.all(files.map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!&:/.[\]()%,-]+/g))])
@@ -98,13 +98,19 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     })
     await page.goto('https://mew-attachment-error.test/')
     const input = page.locator('[contenteditable="true"][aria-placeholder="텍스트 입력"]:visible')
+    const show = async (id: string) => {
+      const close = page.getByRole('button', { name: '대화창 닫기', exact: true })
+      if (await close.count()) await close.click()
+      await page.locator(`[data-agent-session-card="${id}"] [data-agent-session-open]`).click()
+    }
+    await show('first')
     await input.waitFor()
     const upload = async () => {
       const request = page.waitForRequest(request => new URL(request.url()).pathname === '/api/upload-into')
       await input.evaluate(element => {
         const view = element.ownerDocument.defaultView!
         const transfer = new view.DataTransfer()
-        transfer.items.add(new view.File([new Uint8Array([137, 80, 78, 71])], 'screenshot.png', { type: 'image/png' }))
+        transfer.items.add(new view.File(['notes'], 'notes.txt', { type: 'text/plain' }))
         element.dispatchEvent(new view.DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }))
       })
       await request
@@ -119,19 +125,19 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       element.dispatchEvent(new view.DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }))
     }, files)
     const warning = page.getByRole('dialog', { name: '1 GB가 넘는 파일을 업로드할까요?' })
-    await dropBySize([{ name: 'skip.mp4', size: 1_000_000_001, type: 'video/mp4' },
-      { name: 'keep.mp4', size: 1_000_000_002, type: 'video/mp4' }])
-    await warning.getByText('skip.mp4').waitFor()
+    await dropBySize([{ name: 'skip.zip', size: 1_000_000_001, type: 'application/zip' },
+      { name: 'keep.zip', size: 1_000_000_002, type: 'application/zip' }])
+    await warning.getByText('skip.zip').waitFor()
     await warning.getByRole('button', { name: '취소' }).click()
-    await warning.getByText('keep.mp4').waitFor()
+    await warning.getByText('keep.zip').waitFor()
     assert.deepEqual(chunkRequests, [], 'warning and cancellation send no file bytes')
     await warning.getByRole('button', { name: '계속 업로드' }).click()
     await dialog.waitFor()
     assert.deepEqual(chunkRequests, ['1000000002'])
     await dialog.getByRole('button', { name: '닫기' }).click()
-    await dropBySize([{ name: 'boundary.png', size: 1_000_000_000, type: 'image/png' }])
+    await dropBySize([{ name: 'boundary.zip', size: 1_000_000_000, type: 'application/zip' }])
     await dialog.waitFor()
-    assert.deepEqual(chunkRequests, ['1000000002', '1000000000'], 'an image exactly at the threshold proceeds directly as a file')
+    assert.deepEqual(chunkRequests, ['1000000002', '1000000000'], 'a file exactly at the threshold uploads without a warning')
     await dialog.getByRole('button', { name: '닫기' }).click()
 
     await upload()
@@ -207,14 +213,13 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await upload()
     await held
     await page.locator('[aria-label="첨부 중…"]').waitFor({ state: 'attached' })
-    await page.getByRole('tab').filter({ hasText: 'Second' }).click()
-    await page.getByRole('tab', { selected: true }).filter({ hasText: 'Second' }).waitFor()
+    await show('second')
     response = page.waitForResponse(response => new URL(response.url()).pathname === '/api/upload-into')
     releaseUpload!()
     await response
     await page.locator('[aria-label="첨부 중…"]').waitFor({ state: 'detached' })
-    assert.equal(await dialog.count(), 0, 'an inactive agent tab cannot cover the current tab')
-    await page.getByRole('tab').filter({ hasText: 'First' }).click()
+    assert.equal(await dialog.count(), 0, 'an inactive session cannot cover the open one')
+    await show('first')
     await dialog.waitFor()
     await page.mouse.click(1, 1)
     await dialog.waitFor({ state: 'detached' })

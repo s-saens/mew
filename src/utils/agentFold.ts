@@ -3,7 +3,7 @@ import type { AgentAttachmentRef } from '../../shared/agent-attachment.ts'
 import type { AgentBackgroundTask } from '../../shared/agent-background-task.ts'
 import { agentReplyExcerpt, type AgentReplyReference } from '../../shared/agent-reply.ts'
 import type { AgentConnectionReady, AgentConnectionPong } from '../../shared/agent-connection.ts'
-import { extractToolDisplay, isMcpStartupEvent, normalizeToolTitle, type ToolDisplayMeta } from '../../shared/agent-display.ts'
+import { extractToolDisplay, isMcpStartupEvent, isSessionTitleEvent, normalizeToolTitle, type ToolDisplayMeta } from '../../shared/agent-display.ts'
 import { isHarnessNotice, restoreUserPrompt } from '../../shared/agent-user-message.ts'
 import { uiText, getUiLocale } from '@mew/ui/i18n-core'
 // 에이전트 창이 받은 이벤트 흐름을 화면 항목으로 접는다. 그리는 쪽은 components/AgentPanel.tsx.
@@ -283,7 +283,7 @@ export function appendEventFold(previous: EventFold, events: AgentEvent[]): Even
 
   for (const [offset, event] of events.entries()) {
     const i = baseIndex + previous.length + offset
-    if (isMcpStartupEvent(event)) continue
+    if (isMcpStartupEvent(event) || isSessionTitleEvent(event)) continue
     if (event.type === 'work_pending') {
       const turn = ensureTurn(i)
       const last = turn.children.at(-1)

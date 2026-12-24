@@ -11,7 +11,9 @@ function panelTabs(surface: HTMLElement): HTMLElement[] {
   if (!panel || panel.closest('[inert]') || !panel.checkVisibility({ visibilityProperty: true })) return []
   const bar = panel.querySelector<HTMLElement>('[data-dock-tab-bar]')
   const list = bar?.querySelector<HTMLElement>('[role="tablist"]') ?? bar
-  return Array.from((list ?? panel).querySelectorAll<HTMLElement>(list ? '[role="tab"]' : '[data-numbered-tab]'))
+  const tabs = Array.from(list?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])
+  // Agent sessions are numbered cards below their bar; a bar without tabs defers to the panel's numbered items.
+  return tabs.length ? tabs : Array.from(panel.querySelectorAll<HTMLElement>('[data-numbered-tab]'))
 }
 
 export function activateNumberedPanelTab(surface: HTMLElement, index: number): void {
@@ -23,7 +25,7 @@ export function activateNumberedPanelTab(surface: HTMLElement, index: number): v
 
 export function activateAdjacentPanelTab(surface: HTMLElement, direction: -1 | 1): void {
   const tabs = panelTabs(surface)
-  const index = tabs.findIndex(tab => tab.matches('[aria-selected="true"], [aria-pressed="true"]'))
+  const index = tabs.findIndex(tab => tab.matches('[aria-selected="true"], [aria-pressed="true"], [aria-current="true"]'))
   if (index < 0 || tabs.length < 2) return
   const next = (index + direction + tabs.length) % tabs.length
   if (!tabs[next].matches(':disabled, [aria-disabled="true"]')) {

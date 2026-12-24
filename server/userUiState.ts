@@ -215,6 +215,7 @@ export function normalizeAgentTabs(input: unknown): StoredAgentTabs {
       ...(tab.runtime === null || optionalText(tab.runtime, 100) ? { runtime: tab.runtime === null ? null : tab.runtime as string } : {}),
       ...(tab.cwd === null || validPath(tab.cwd) ? { cwd: tab.cwd as string | null } : {}),
       ...(tab.renamed === true ? { renamed: true } : {}),
+      ...(optionalText(tab.title, 200) ? { title: tab.title as string } : {}),
       ...(Object.keys(sessionIds).length > 0 ? { sessionIds } : {}),
       ...(optionalText(tab.continueFrom, 300) ? { continueFrom: tab.continueFrom as string } : {}),
       ...(tab.preset && typeof tab.preset === 'object' && !Array.isArray(tab.preset)
@@ -269,6 +270,18 @@ export function writeAgentTabs(email: string, workspacePath: string, input: unkn
   all[key] = { ...previous, agentTabs: { ...previous.agentTabs, [workspacePath]: value } }
   writeAll(all)
   return value
+}
+
+/** Save the title an agent chose for its own tab. Returns the changed workspace, or null when nothing changed. */
+export function writeAgentTabTitle(email: string, tabId: string, title: string): string | null {
+  for (const [workspacePath, state] of Object.entries(userState(readAll(), email).agentTabs ?? {})) {
+    const tab = state.tabs.find(item => item.id === tabId)
+    if (!tab) continue
+    if (tab.title === title) return null
+    writeAgentTabs(email, workspacePath, { ...state, tabs: state.tabs.map(item => item === tab ? { ...item, title } : item) })
+    return workspacePath
+  }
+  throw new Error('This session is no longer open')
 }
 
 function normalizeWorkspaceUi(input: unknown): StoredWorkspaceUi {

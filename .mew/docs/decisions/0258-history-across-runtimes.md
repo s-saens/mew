@@ -2,9 +2,13 @@
 title: "0258: List and open History sessions across runtimes"
 description: "History lists and searches Mew transcripts from every runtime in the project, marks each row with its runtime, previews it from that runtime, and opening another runtime's session reconnects the tab to that runtime and resumes it. Extends ADR 0243 and narrows ADR 0084's runtime scope."
 status: accepted
+extendedBy:
+  - 0291-agent-session-grid.md
 created: "2026-12-17"
 updated: "2026-12-17"
 ---
+
+[ADR 0291](0291-agent-session-grid.md) opens a selected History session as its own session card instead of switching the current tab.
 
 ## Context
 

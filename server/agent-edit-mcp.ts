@@ -9,6 +9,8 @@ import { lineRelayMcpServer } from './mcp-line-relay-config.ts'
 import { workspacePaths } from './paths.ts'
 import { editAgentText, validateAgentTextEdit } from './agent-text-edit.ts'
 import { agentDatabaseRequest, readDatabaseTool, updateCellsTool } from './agent-database.ts'
+import { broadcastAccount } from './presence.ts'
+import { writeAgentTabTitle } from './userUiState.ts'
 import { createPrivateIpcServer, ipcEndpoint, listenPrivateIpc, removeIpcEndpoint } from './platform/ipc.ts'
 
 const textTool = {
@@ -18,12 +20,22 @@ const textTool = {
   annotations: { readOnlyHint: false, destructiveHint: true },
 }
 
+const MAX_TITLE = 60
+const titleTool = {
+  name: 'set_session_title',
+  description: `Name this conversation in Mew's session grid. Call it once per reply, before the final answer, with a short title for the whole conversation in the user's language (up to ${MAX_TITLE} characters). Do not mention it in the reply.`,
+  inputSchema: { type: 'object', properties: { title: { type: 'string', maxLength: MAX_TITLE } }, required: ['title'], additionalProperties: false },
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+}
+
+type Session = { account: string; tab: string }
 type Check = (rel?: string) => Promise<RequestAuth | null>
 
 const instructions = [
   'Use replace_text for existing workspace text, including files the user is editing. Read with your normal tools. Replace only the intended passage.',
   'For data-mew-db blocks, use read_database and update_database_cells with the Markdown path and databaseId. Never edit SQLite directly.',
   'On conflict, wait for autosave and reread before retrying. Respect permission denials.',
+  'Once per reply, call set_session_title before the final answer. Never retry it.',
 ].join(' ')
 
 async function callTool(name: string, args: Record<string, unknown>, check: Check) {
@@ -38,25 +50,44 @@ async function callTool(name: string, args: Record<string, unknown>, check: Chec
   return editAgentText(await authorize(path), path, expected, replacement)
 }
 
+function setTitle(args: Record<string, unknown>, { account, tab }: Session) {
+  const title = typeof args.title === 'string' ? args.title.replace(/\s+/g, ' ').trim() : ''
+  if (!title) throw new Error('A title is required')
+  const workspacePath = writeAgentTabTitle(account, tab, [...title].slice(0, MAX_TITLE).join(''))
+  if (workspacePath) broadcastAccount(account, { type: 'agent-tabs', workspacePath })
+  return 'Saved'
+}
+
+function requireAgentAccess(auth: RequestAuth | null) {
+  if (!auth) throw new Error('No active authenticated agent connection')
+  if (auth.mustChangePassword || !canUse(auth, 'agent')) throw new Error('Agent access is required')
+  return auth
+}
+
+function canEdit(auth: RequestAuth) {
+  return auth.role === 'owner' && !auth.mustChangePassword && canUse(auth, 'agent') && canUse(auth, 'collaboration')
+}
+
 function requireEditAccess(auth: RequestAuth | null) {
   if (!auth) throw new Error('No active authenticated agent connection')
-  if (auth.role !== 'owner' || auth.mustChangePassword || !canUse(auth, 'agent') || !canUse(auth, 'collaboration')) {
+  if (!canEdit(auth)) {
     throw new Error('Editing requires owner access with agent and collaboration enabled')
   }
   return auth
 }
 
-async function request(line: string, check: Check) {
+async function request(line: string, check: Check, session: Session) {
   const req = JSON.parse(line)
   const response = { jsonrpc: '2.0', id: req.id }
   try {
     if (req.jsonrpc !== '2.0') throw new Error('Invalid JSON-RPC')
-    requireEditAccess(await check())
+    const auth = requireAgentAccess(await check())
     if (req.method === 'initialize') return { ...response, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'mew-edit', version: '1' }, instructions } }
     if (req.method === 'ping') return { ...response, result: {} }
-    if (req.method === 'tools/list') return { ...response, result: { tools: [textTool, readDatabaseTool, updateCellsTool] } }
+    if (req.method === 'tools/list') return { ...response, result: { tools: canEdit(auth) ? [textTool, readDatabaseTool, updateCellsTool, titleTool] : [titleTool] } }
     if (req.method !== 'tools/call') throw new Error('Unknown method')
-    const text = await callTool(req.params?.name, req.params?.arguments ?? {}, check)
+    const args = req.params?.arguments ?? {}
+    const text = req.params?.name === titleTool.name ? setTitle(args, session) : await callTool(req.params?.name, args, check)
     return { ...response, result: { content: [{ type: 'text', text }] } }
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Edit failed'
@@ -68,7 +99,7 @@ async function request(line: string, check: Check) {
 
 const directory = path.join(DATA_DIR, 'agent-edit')
 const bindings = new Map<string, ReturnType<typeof createBinding>>()
-function createBinding(id: string) {
+function createBinding(id: string, session: Session) {
   const inWorkspace = AsyncLocalStorage.snapshot()
   const checks = new Set<Check>()
   const sockets = new Set<Socket>()
@@ -97,7 +128,7 @@ function createBinding(id: string) {
             if (auth) return auth
           }
           return null
-        }).then(value => socket.end(JSON.stringify(value) + '\n')).catch(() => socket.destroy())
+        }, session).then(value => socket.end(JSON.stringify(value) + '\n')).catch(() => socket.destroy())
       } catch { socket.destroy() }
     })
   })
@@ -117,7 +148,7 @@ export async function bindAgentEdit(account: string, runtime: string, tab: strin
   let binding = bindings.get(id)
   if (!binding) {
     if (bindings.size >= 200) throw new Error('Agent edit connection limit')
-    binding = createBinding(id)
+    binding = createBinding(id, { account, tab })
     bindings.set(id, binding)
   }
   const run = AsyncLocalStorage.snapshot()

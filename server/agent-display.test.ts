@@ -164,6 +164,18 @@ test('MCP startup diagnostics keep their identity through deferred history witho
   assert.deepEqual(source, original, 'raw diagnostic records are preserved')
 })
 
+test('session naming calls are not shown as work', () => {
+  const naming = ['mcp__mew-edit__set_session_title', 'mcp.mew-edit.set_session_title', 'mew-edit: set_session_title'].flatMap((title, index) => [
+    { type: 'update', update: { sessionUpdate: 'tool_call', toolCallId: `t${index}`, kind: 'other', title, status: 'pending' } },
+    { type: 'update', update: { sessionUpdate: 'tool_call_update', toolCallId: `t${index}`, status: 'completed' } },
+  ]) as AgentEvent[]
+  const source = [...records(), ...naming] as AgentEvent[]
+  assert.deepEqual(foldEvents(source.map(agentDisplayEvent), 'en'), foldEvents(records() as AgentEvent[], 'en'))
+  assert.equal(expandHistoryWork(compactHistoryWork(source)).length, source.length)
+  const shell = [{ type: 'update', update: { sessionUpdate: 'tool_call', toolCallId: 'x', kind: 'execute', title: 'echo mew-edit: set_session_title', status: 'pending' } }] as AgentEvent[]
+  assert.equal(foldEvents(shell, 'en').length, 1)
+})
+
 test('paged, preview, replay, sequenced and legacy messages share the display contract and preserve all envelope fields', () => {
   const events = records() as AgentEvent[], index = new HistoryIndex<AgentEvent>('generation')
   events.forEach(event => index.push(event))

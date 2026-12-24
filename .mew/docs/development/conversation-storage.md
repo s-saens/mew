@@ -1,7 +1,7 @@
 ---
 title: "Conversation Storage and Range Synchronization"
 created: 2026-09-30
-updated: "2026-12-16"
+updated: "2026-12-24"
 description: "Conversation persistence and recovery in SQLite, attachment and reply metadata, runtime reply excerpts for Antigravity, message-targeted history, and range and work-detail synchronization. Covers provider image links in restored questions, provider authority, pre-restoration previews, the device cache, and incremental rendering of pending and confirmed replies."
 상위파일: "MOC.md"
 ---
@@ -146,25 +146,19 @@ After the authoritative account tab ledger is synchronized, `use-agent-tab-previ
 | Scope | Account, workspace root, tab, runtime, cwd, and session ID |
 | Target or scope changes | Cancel obsolete requests, discard their results, and release cached previews |
 
-On a tab's first visit, an available matching preview supplies temporary bubbles while its actual connection and ACP restoration proceed. A result that arrives after mounting can also supply temporary display before synchronization. Keep preview events separate from authoritative history: do not adopt their sequence positions as reconnection cursors, save them into the device transcript cache, change session pointers, or retrieve work details from them. The temporary-display interaction and replacement rules below also apply. Prefetch does not guarantee a ready preview before every click; missing records, budgets, failures, or an immediate visit use the existing fallback. Provider history remains authoritative for agent context.
+[Session cards](agent-session-grid.md#session-cards) draw their question and answer from these previews. On a tab's first visit, an available matching preview supplies temporary bubbles while its actual connection and ACP restoration proceed. A result that arrives after mounting can also supply temporary display before synchronization. Keep preview events separate from authoritative history: do not adopt their sequence positions as reconnection cursors, save them into the device transcript cache, change session pointers, or retrieve work details from them. The temporary-display interaction and replacement rules below also apply. Prefetch does not guarantee a ready preview before every click; missing records, budgets, failures, or an immediate visit use the existing fallback. Provider history remains authoritative for agent context.
 
 ### Saved Previews for History Results
 
 A connection advertising `ready.sessionHistoryPreviews: true` accepts `{type:'preview_session',sessionId,requestId}` before ACP readiness. The server reads the latest 3 saved turns from Mew's SQLite transcript using the connection's authenticated runtime and cwd, then replies `{type:'session_preview',requestId,preview}`. `preview` has the existing `{sessionId,start,events}` shape or is `null` when no usable saved preview is available. At most 2 preview reads run on one connection; excess requests return `null`. Reads use the same Worker, display projection, and early-display budgets below.
 
-This request does not call `session/load`, acquire a provider writer, change the current session pointer, or alter agent context. Its access scope matches history listing on the existing connection; it introduces no cross-runtime or arbitrary-cwd lookup. Provider-only sessions without a Mew transcript retain ordinary restoration. Older relays without the capability keep the existing list and load path.
+This request does not call `session/load`, acquire a provider writer, change the current session pointer, or alter agent context. Its access scope matches history listing on the existing connection; it introduces no arbitrary-cwd lookup.
 
-While history is open in a visible agent tab, `use-agent-session-previews.ts` prepares previews for the first 6 listed sessions. Keeping history closed during startup starts no history-result transcript reads. Closing history or hiding its agent tab cancels unfinished client requests and stops queued reads while retaining completed previews. An already accepted server read may finish, but its obsolete response is ignored.
-
-Preparation reuses the saved-tab preview scheduler with at most 2 concurrent requests, a 5-second request deadline, and an estimated 32MiB memory budget. Hovering or keyboard-focusing a result prioritizes that session among waiting reads. Completed previews survive query changes, with at most 128 retained entries; obsolete pending reads are cancelled. Returning to recent history can therefore reuse prepared content. Requests and cached entries are scoped to account, tab, runtime, cwd, and session ID. Closing or replacing the connection invalidates outstanding request IDs and scope, so late responses cannot populate a later connection's preview cache.
-
-Selecting a history result displays an available matching preview immediately while the existing `load_session` proceeds. Keep these events in temporary display state, separate from the authoritative transcript, device cache, reconnection cursors, session pointer, and work-detail requests. Drafts remain intact, and sending, approval, and earlier-range requests remain blocked until authoritative restoration completes. Final synchronization replaces the preview; errors and invalidation follow the temporary-display rules below. Selection remains subject to current-session, occupancy, busy, approval, and queue restrictions even when a preview is already available.
-
-The [session contract](agent-sessions.md#history-search) owns recent-list warming and partial results; [ADR 0144](../decisions/0144-agent-history-previews.md) records the protocol extension. [ADR 0169](../decisions/0169-on-demand-history-previews.md) narrows browser prefetch to open history. The [work record](../work/agent-history-loading.md) records verification and application limits.
+The current browser client does not send this request. History opens a past session as another card, which then uses the early display below ([ADR 0291](../decisions/0291-agent-session-grid.md)). The server keeps the message for older clients. [ADR 0144](../decisions/0144-agent-history-previews.md) records the protocol, and [ADR 0169](../decisions/0169-on-demand-history-previews.md) records the retired browser prefetch.
 
 ### Early Display of Server Transcripts During ACP Restoration
 
-During automatic restoration, history selection, or current-conversation refresh, the supervisor reads the stored SQLite transcript independently of ACP readiness and `session/load`.
+During automatic restoration or a `load_session` request, the supervisor reads the stored SQLite transcript independently of ACP readiness and `session/load`.
 
 A temporary `server/agent-history-preview.ts` Worker uses a read-only DB connection and read transaction. Starting at the latest sequence number, SQLite extracts event types/user message IDs to find a complete recent-question range. Read and parse only that range's originals into JavaScript. Question chunk IDs (present, absent, or changed) and neutral events use the existing forward index's boundaries. This reduces skipped early display caused by unnecessary older originals in the existing 256-row batch.
 

@@ -134,7 +134,7 @@ test('approval focus defaults on, can be disabled immediately and keeps the Mewp
   assert.deepEqual(opened, [target])
   assert.match(document.body.querySelector('[role="status"]')?.textContent ?? '', /needs your approval/)
   assert.equal(cat.element.querySelector('aside'), null)
-  const toggle = settings.element.querySelector('input[aria-label="Open agent tab when approval is needed"]') as HTMLInputElement
+  const toggle = settings.element.querySelector('input[aria-label="Open agent session when approval is needed"]') as HTMLInputElement
   assert.equal(toggle.checked, true)
   await act(async () => toggle.click())
   assert.equal(toggle.checked, false)

@@ -111,17 +111,15 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
         const context = page.locator('[data-tip="컨텍스트 15,600 / 1,000,000"]')
         await context.waitFor()
         const toolbar = page.locator('[data-agent-toolbar]')
-        const history = toolbar.getByRole('button', { name: '히스토리', exact: true })
-        const historyLabel = history.locator('[data-agent-toolbar-history-label]')
         const clear = toolbar.getByRole('button', { name: '대화 비우기', exact: true })
         const info = toolbar.getByRole('button', { name: '세션 정보 · 계정 · 사용량', exact: true })
         const send = actions.getByRole('button', { name: '전송', exact: true })
         const add = actions.getByRole('button', { name: '추가', exact: true })
         for (const [panelWidth, expected] of [
-          ['', { gap: 4, font: 12, send: 32, sendIcon: 17, addIcon: 18, quota: 40, historyLabel: true, toolbarBtn: 24, toolbarIcon: 14, toolbarFont: 11, toolbarGap: 4 }],
-          ['330px', { gap: 2, font: 11, send: 26, sendIcon: 14, addIcon: 15, quota: 30, historyLabel: false, toolbarBtn: 22, toolbarIcon: 12, toolbarFont: 10, toolbarGap: 2 }],
-          ['280px', { gap: 2, font: 11, send: 26, sendIcon: 14, addIcon: 15, quota: 30, historyLabel: false, toolbarBtn: 22, toolbarIcon: 12, toolbarFont: 10, toolbarGap: 2 }],
-          ['230px', { gap: 1, font: 10, send: 22, sendIcon: 12, addIcon: 13, quota: 24, historyLabel: false, toolbarBtn: 18, toolbarIcon: 11, toolbarFont: 9, toolbarGap: 1 }],
+          ['', { gap: 4, font: 12, send: 32, sendIcon: 17, addIcon: 18, quota: 40, toolbarBtn: 24, toolbarIcon: 14, toolbarFont: 11, toolbarGap: 4 }],
+          ['330px', { gap: 2, font: 11, send: 26, sendIcon: 14, addIcon: 15, quota: 30, toolbarBtn: 22, toolbarIcon: 12, toolbarFont: 10, toolbarGap: 2 }],
+          ['280px', { gap: 2, font: 11, send: 26, sendIcon: 14, addIcon: 15, quota: 30, toolbarBtn: 22, toolbarIcon: 12, toolbarFont: 10, toolbarGap: 2 }],
+          ['230px', { gap: 1, font: 10, send: 22, sendIcon: 12, addIcon: 13, quota: 24, toolbarBtn: 18, toolbarIcon: 11, toolbarFont: 9, toolbarGap: 1 }],
         ] as const) {
           await composer.evaluate((el, size) => { el.style.width = size }, panelWidth)
           await toolbar.evaluate((el, size) => { el.style.width = size }, panelWidth)
@@ -132,19 +130,14 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
           const effortBox = (await effort.boundingBox())!
           const sendBox = (await send.boundingBox())!
           const toolbarBox = (await toolbar.boundingBox())!
-          const historyBox = (await history.boundingBox())!
           const contextBox = (await context.boundingBox())!
           assert.equal(await context.innerText(), '15.6K / 1M')
           const clearBox = (await clear.boundingBox())!
           const infoBox = (await info.boundingBox())!
-          assert.equal(await historyLabel.isVisible(), expected.historyLabel)
-          if (!expected.historyLabel) assert.ok(Math.abs(historyBox.width - expected.toolbarBtn) < 1)
           assert.ok(Math.abs(clearBox.width - expected.toolbarBtn) < 1)
           assert.equal(await clear.locator('svg').evaluate(el => Math.round(el.getBoundingClientRect().width)), expected.toolbarIcon)
-          assert.equal(await history.locator('svg').evaluate(el => Math.round(el.getBoundingClientRect().width)), expected.toolbarIcon)
           assert.equal(await context.evaluate(el => parseFloat(el.ownerDocument.defaultView!.getComputedStyle(el).fontSize)), expected.toolbarFont)
           assert.ok(Math.abs(infoBox.x - clearBox.x - clearBox.width - expected.toolbarGap) < 1)
-          assert.ok(historyBox.x + historyBox.width <= contextBox.x)
           assert.ok(infoBox.x + infoBox.width <= toolbarBox.x + toolbarBox.width)
           assert.ok(contextBox.x + contextBox.width <= clearBox.x)
           assert.equal(contextBox.y + contextBox.height / 2, clearBox.y + clearBox.height / 2)

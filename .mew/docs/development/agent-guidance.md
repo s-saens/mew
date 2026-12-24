@@ -1,7 +1,7 @@
 ---
 title: "Agent guidance and context delivery"
 description: "Defines account and project guidance, preset migration, revision APIs, and compact ACP prompts with scoped default rules and preserved custom text. Covers Git, documentation, Build/Deploy, session pinning, scheduled execution and Antigravity opt-out."
-updated: "2026-12-18"
+updated: "2026-12-24"
 상위파일: "agent-sessions.md"
 ---
 
@@ -130,6 +130,7 @@ At execution, `AgentSession.#run` combines the pinned project and Documents path
 - **Before edits** — check Git status and the existing main checkout, then apply documentation and record requirements. Read the code or documentation range for the task.
 - **Before commit or edit completion** — commit preferences, change intent conditions and the recorder command. The [Skills range](skill-library.md#applying-the-current-inventory) supplies paths for enabled workflows.
 - Each turn gets a private file under `DATA_DIR/prompt-guidance/`. Retries share it. Mew removes it on completion, cancellation or failure. An abrupt process exit can leave a file behind. A write failure sends expanded instructions inline.
+- Sessions that receive the `mew-edit` server get one more line asking the agent to call `set_session_title` once per reply. The [session grid](agent-session-grid.md#titles) owns how that title is used.
 - Settings previews show the expanded project guidance. Previewing a project before its directory exists skips skill resolution. Previewing creates no turn file.
 
 Antigravity conversations can omit injected Mew guidance, project context and instructions, the enabled-skills catalog, and automatic Mew skill wrappers. Mew still sends user-selected attachments and uses the short [reply excerpt](conversation-storage.md#reply-references) for linked replies. This choice applies to the current conversation across browser reloads. If the user remembers the choice, Mew persists it per account on the server and syncs it across projects and devices on the same Mew instance so new Antigravity conversations reuse it without asking again. Existing conversations keep their own choice. The choice leaves the saved account and project guidance intact. See the [empty conversation controls](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#empty-conversation).

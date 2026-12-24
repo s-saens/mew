@@ -41,13 +41,26 @@ test('the agent stdio edit tool uses its bound workspace, rechecks access, and s
     await done
     return JSON.parse(output)
   }
-  assert.equal((await call('tools/list')).result.tools[0].name, 'replace_text')
+  const tools = async () => (await call('tools/list')).result.tools.map((tool: { name: string }) => tool.name)
+  assert.deepEqual(await tools(), ['replace_text', 'read_database', 'update_database_cells', 'set_session_title'])
+  const { readAgentTabs, writeAgentTabs } = await import('./userUiState.ts')
+  const setTitle = async (title: unknown) => (await call('tools/call', { name: 'set_session_title', arguments: { title } })).result.content[0].text
+  assert.match(await setTitle('Early'), /no longer open/)
+  writeAgentTabs('owner@test.local', root, { activeId: 'tab1', tabs: [{ id: 'other', label: 'Other' }, { id: 'tab1', label: 'Mine', renamed: true }] })
+  assert.equal(await setTitle('  Fix\n login  '), 'Saved')
+  assert.deepEqual(readAgentTabs('owner@test.local', root)?.tabs, [{ id: 'other', label: 'Other' }, { id: 'tab1', label: 'Mine', renamed: true, title: 'Fix login' }])
+  assert.equal(await setTitle('가'.repeat(80)), 'Saved')
+  assert.equal(readAgentTabs('owner@test.local', root)?.tabs[1].title, '가'.repeat(60))
+  assert.match(await setTitle(' '), /title is required/)
   const edit = (expected: string, replacement: string) => call('tools/call', { name: 'replace_text', arguments: { path: 'test.txt', expected, replacement } })
   assert.deepEqual((await edit('old', 'new')).result.content, [{ type: 'text', text: 'Applied' }])
   mode.current = 'read-only'
   assert.equal((await edit('new', 'forbidden')).result.content[0].text, 'Permission mode blocks edits')
   mode.current = 'agent-full-access'
+  auth = { role: 'owner', email: 'owner@test.local', mustChangePassword: true }
+  assert.match((await call('tools/list')).error.message, /Agent access/)
   auth = null
+  assert.match(await setTitle('Denied'), /authenticated/)
   assert.match((await edit('new', 'forbidden')).result.content[0].text, /authenticated/)
   assert.equal(fs.readFileSync(file, 'utf8'), 'new')
 })

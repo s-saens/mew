@@ -45,3 +45,19 @@ test('아직 열지 않은 탭의 세션도 다른 탭에서는 점유 중이다
   assert.deepEqual(sessionIdsExcept(tabs, 'visible').sort(), ['session-b', 'session-c'])
   assert.deepEqual(sessionIdsExcept(tabs, 'hidden'), ['session-a'])
 })
+
+test('빈 이름은 에이전트가 정한 제목으로 되돌리고, 세션이 바뀌면 옛 제목을 버린다', () => {
+  const tabs = [{ id: 'a', label: '배포 작업', renamed: true, title: '로그인 고치기' }]
+  const reset = withRename(tabs, 'a', ' ', 'Claude')
+  assert.equal(reset[0].label, 'Claude')
+  assert.equal(reset[0].renamed, undefined)
+  assert.equal(reset[0].title, '로그인 고치기')
+
+  const first = withSessionId(reset, 'a', 'claude', '/work', 'one', 'Claude')
+  assert.equal(first[0].title, '로그인 고치기', '첫 세션이 붙을 때는 제목을 유지한다')
+  const second = withSessionId([{ ...first[0], label: '첫 질문' }], 'a', 'claude', '/work', 'two', 'Claude')
+  assert.equal(second[0].title, undefined)
+  assert.equal(second[0].label, 'Claude')
+  const pinned = withSessionId(withRename(first, 'a', '직접 붙인 이름'), 'a', 'claude', '/work', 'two', 'Claude')
+  assert.equal(pinned[0].label, '직접 붙인 이름')
+})

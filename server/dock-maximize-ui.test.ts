@@ -50,7 +50,7 @@ function Fixture(){
  </div>
 }
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
-  const targets = ['DockWorkspace', 'TabBar', 'AgentPanel', 'git-panel', 'GitWorkbench', 'mobile-dock', 'github-account', 'tab-action-menu'].map(name => `src/components/${name}.tsx`)
+  const targets = ['DockWorkspace', 'TabBar', 'AgentPanel', 'agent-session-grid', 'git-panel', 'GitWorkbench', 'mobile-dock', 'github-account', 'tab-action-menu'].map(name => `src/components/${name}.tsx`)
   const content = (await Promise.all(targets.map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
   const bundle = await build({ input: 'virtual:maximize.tsx', write: false, platform: 'browser', output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
     name: 'fixture',
@@ -62,7 +62,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     },
     transform(code, id) {
       if (!id.endsWith('/AgentPanel.tsx')) return
-      const start = code.indexOf('  const renderSession = (tab:'), end = code.indexOf('  if (dock) return', start)
+      const start = code.indexOf('  const renderSession = (tab:'), end = code.indexOf('  const pickingAgent =', start)
       assert.ok(start >= 0 && end > start)
       return code.slice(0, start) + '  const renderSession = (tab) => <SessionProbe id={tab.id}/>;\n' + code.slice(end) + `\nfunction SessionProbe({id}){useEffect(()=>{window.mounts[id]=(window.mounts[id]||0)+1;return()=>{window.unmounts[id]=(window.unmounts[id]||0)+1}},[]);return <textarea data-session={id} defaultValue={'Draft '+id} className="h-full w-full bg-surface p-4 text-ink"/>}`
     },
@@ -96,14 +96,16 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     const tab = (group: string) => page.locator(`[data-dock-panel="${group}"] [role="tab"]`).first()
     const grip = (group: string) => page.locator(`[data-dock-panel="${group}"] [data-dock-grip]`)
     const box = async (locator: Locator) => { const result = await locator.boundingBox(); assert.ok(result); return result }
-    await page.locator('[data-session="a1"]').waitFor()
+    // Agent sessions have no tabs: their panel is one inline body with a conversation open above its grid.
+    await page.locator('[data-agent-session-card="a1"] [data-agent-session-open]').click()
+    await page.locator('[data-session="a1"]:visible').waitFor()
     await page.evaluate("window.dispatchEvent(new CustomEvent('mew:popup-layout', { detail: { key: 'mew:popup:memo', rect: { x: 800, y: 650, width: 240, height: 160 } } }))")
     await page.locator('[data-session="t1"]').fill('KEEP TERMINAL')
     await page.locator('[data-session="editor"]').fill('KEEP EDITOR')
     const headerFits = async (group: string) => {
       const panel = page.locator(`[data-dock-panel="${group}"]`)
       const bar = panel.locator('[data-dock-tab-bar]')
-      const body = page.locator(group === 'editor:main' ? '[data-dock-inline-body="editor:main"]' : `[data-dock-body="${group}"]`).filter({ visible: true })
+      const body = page.locator(group === 'editor:main' || group === 'agent' ? `[data-dock-inline-body="${group}"]` : `[data-dock-body="${group}"]`).filter({ visible: true })
       const headerBox = await box(bar), bodyBox = await box(body), panelBox = await box(panel)
       assert.ok(Math.abs(bodyBox.y - headerBox.y - headerBox.height) < .02, `${group} body starts at the header's bottom`)
       assert.ok(Math.abs(bodyBox.y + bodyBox.height - panelBox.y - panelBox.height) < .02, `${group} body ends at the panel's bottom`)
@@ -127,7 +129,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await page.locator('html').evaluate(el => { el.style.removeProperty('font-size') })
     if (!await page.getByLabel('커밋 제목', { exact: true }).count()) await page.getByRole('button', { name: '커밋', exact: true }).click()
     await page.getByLabel('커밋 제목', { exact: true }).fill('KEEP COMMIT')
-    for (const group of ['agent', 'terminal']) {
+    for (const group of ['terminal']) {
       await tab(group).click({ button: 'right' })
       const menu = page.getByRole('menu')
       await menu.waitFor()
@@ -153,7 +155,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await tab(group).click({ button: 'right' })
       await page.getByRole('menuitem', { name: '이름 변경', exact: true }).click()
       const input = tab(group).getByRole('textbox', { name: '탭 이름' })
-      await input.fill(group === 'agent' ? 'Agent' : 'Terminal')
+      await input.fill('Terminal')
       await input.press('Enter')
     }
     const groups = ['editor:main', 'agent', 'terminal', 'git']
@@ -163,8 +165,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     for (const dark of [true, false]) {
     await page.evaluate(`document.documentElement.classList.toggle('dark', ${dark})`)
     for (const group of groups) {
-      if (group === 'agent' || group === 'terminal') {
-        const label = group === 'agent' ? 'Agent' : 'Terminal'
+      if (group === 'terminal') {
+        const label = 'Terminal'
         await tab(group).getByText(label, { exact: true }).dblclick()
         const input = tab(group).getByRole('textbox', { name: '탭 이름' })
         await input.fill(`${label} renamed`)
@@ -184,12 +186,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       }
       await grip(group).dblclick()
       assert.equal(await host.getAttribute('data-dock-maximized'), group)
-      if (group === 'agent' || group === 'terminal') {
+      if (group === 'terminal') {
         await tab(group).dblclick()
         await tab(group).getByRole('textbox', { name: '탭 이름' }).press('Escape')
         assert.equal(await host.getAttribute('data-dock-maximized'), group, 'cancelling a rename preserves the expanded panel')
       }
-      const body = page.locator(group === 'editor:main' ? '[data-dock-inline-body="editor:main"]' : `[data-dock-body="${group}"]`).filter({ visible: true })
+      const body = page.locator(group === 'editor:main' || group === 'agent' ? `[data-dock-inline-body="${group}"]` : `[data-dock-body="${group}"]`).filter({ visible: true })
       const expanded = await box(body), area = await box(page.locator('.mew-workspace-content'))
       assert.equal(Math.round(expanded.x), Math.round(area.x))
       assert.equal(Math.round(expanded.y), Math.round(area.y + 36))
@@ -240,7 +242,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.equal(await page.evaluate('window.pins'), 2, 'editor preview pinning still runs')
     for (const group of groups) {
       await grip(group).dblclick()
-      const body = page.locator(group === 'editor:main' ? '[data-dock-inline-body="editor:main"]' : `[data-dock-body="${group}"]`).filter({ visible: true })
+      const body = page.locator(group === 'editor:main' || group === 'agent' ? `[data-dock-inline-body="${group}"]` : `[data-dock-body="${group}"]`).filter({ visible: true })
       await body.locator('textarea,input').first().focus()
       await page.keyboard.press('Escape')
       await page.waitForFunction("!document.querySelector('[data-dock-maximized]')")
@@ -255,25 +257,26 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.equal(await host.getAttribute('data-dock-maximized'), 'agent', 'a modal above the expanded panel dismisses first')
     await page.keyboard.press('Escape')
     await page.waitForFunction("!document.querySelector('[data-dock-maximized]')")
-    await tab('agent').focus(); await page.keyboard.press('F2')
-    await page.getByLabel('탭 이름', { exact: true }).waitFor()
-    await page.keyboard.press('Escape')
     await grip('agent').dblclick()
     assert.equal(await tab('terminal').isVisible(), false)
-    await tab('agent').focus(); await page.keyboard.press('Shift+Enter')
+    await page.locator('[data-agent-popup-backdrop]').click({ position: { x: 2, y: 2 } })
+    await page.locator('[data-dock-panel="agent"] [data-agent-session-title]').first().click()
+    await page.locator('[data-agent-session-title-input]').press('Escape')
+    assert.equal(await host.getAttribute('data-dock-maximized'), 'agent', 'cancelling a session rename preserves the expanded panel')
+    await grip('agent').dblclick()
     assert.equal(await host.getAttribute('data-dock-maximized'), null)
     await tab('terminal').focus(); await page.keyboard.press('Shift+Enter')
     assert.equal(await host.getAttribute('data-dock-maximized'), 'terminal')
     await page.locator('.mobile-dock [data-dock-item="editor"]').click()
     assert.equal(await host.getAttribute('data-dock-maximized'), null, 'dock navigation restores other destinations')
     await grip('agent').dblclick()
-    await page.locator('[data-dock-panel="agent"]').getByRole('button', { name: '새 탭', exact: true }).click()
+    await page.locator('[data-dock-panel="agent"]').getByRole('button', { name: '새 세션', exact: true }).click()
     const picker = page.locator('[data-dock-inline-body="agent"]')
     await picker.waitFor()
-    assert.equal(Math.round((await box(picker)).width), 1440, 'new-agent picker uses the expanded area')
-    const pickerButton = picker.getByRole('button').first()
-    await pickerButton.click({ trial: true })
-    await tab('agent').click()
+    assert.equal(Math.round((await box(picker)).width), 1440, 'the new session popup uses the expanded area')
+    const popup = picker.locator('[data-agent-new-session]')
+    await popup.getByRole('button', { name: '닫기', exact: true }).click()
+    await popup.waitFor({ state: 'detached' })
     await grip('agent').dblclick()
     await grip('terminal').dblclick()
     await page.setViewportSize({ width: 390, height: 844 })

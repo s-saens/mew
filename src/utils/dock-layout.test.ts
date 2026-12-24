@@ -73,37 +73,37 @@ test('splitting a tab into a new group retains the original group', () => {
   assert.ok(rects['agent:detached'].y > rects.agent.y)
 })
 
-function splitAgentState() {
+function splitTerminalState() {
   return {
     ...emptyDock(),
-    groups: [...groups, { id: 'agent:split', kind: 'agent' as const }],
-    tree: { axis: 'row' as const, ratio: .5, first: { id: 'agent' }, second: { id: 'agent:split' } },
-    tabs: { 'agent:a2': 'agent:split' },
-    active: { agent: 'a1', 'agent:split': 'a2' },
+    groups: [...groups, { id: 'terminal:split', kind: 'terminal' as const }],
+    tree: { axis: 'row' as const, ratio: .5, first: { id: 'terminal' }, second: { id: 'terminal:split' } },
+    tabs: { 'terminal:t2': 'terminal:split' },
+    active: { terminal: 't1', 'terminal:split': 't2' },
   }
 }
 test('closing the default panel keeps the sibling open and gives it the entire former split', () => {
-  const next = closeDockGroup(splitAgentState(), 'agent', ['a1'], 'agent:split')
-  assert.deepEqual(next.tree, { id: 'agent:split' })
-  assert.deepEqual(next.tabs, { 'agent:a1': 'agent:split', 'agent:a2': 'agent:split' })
-  assert.equal(next.active['agent:split'], 'a2')
-  assert.equal(dockRects(next.tree, { x: 0, y: 0, width: 900, height: 600 })['agent:split'].width, 900)
+  const next = closeDockGroup(splitTerminalState(), 'terminal', ['t1'], 'terminal:split')
+  assert.deepEqual(next.tree, { id: 'terminal:split' })
+  assert.deepEqual(next.tabs, { 'terminal:t1': 'terminal:split', 'terminal:t2': 'terminal:split' })
+  assert.equal(next.active['terminal:split'], 't2')
+  assert.equal(dockRects(next.tree, { x: 0, y: 0, width: 900, height: 600 })['terminal:split'].width, 900)
   assert.deepEqual(normalizeDock(next).tree, next.tree)
 })
 test('closing a detached panel removes its saved split and preserves the default panel tabs', () => {
-  const next = closeDockGroup(splitAgentState(), 'agent:split', ['a2'], 'agent')
-  assert.deepEqual(next.tree, { id: 'agent' })
-  assert.equal(next.tabs['agent:a2'], 'agent')
-  assert.equal(next.active.agent, 'a1')
-  assert.ok(!next.groups.some((group) => group.id === 'agent:split'))
+  const next = closeDockGroup(splitTerminalState(), 'terminal:split', ['t2'], 'terminal')
+  assert.deepEqual(next.tree, { id: 'terminal' })
+  assert.equal(next.tabs['terminal:t2'], 'terminal')
+  assert.equal(next.active.terminal, 't1')
+  assert.ok(!next.groups.some((group) => group.id === 'terminal:split'))
 })
 test('closing the last panel preserves tabs for reopening without preserving an empty split', () => {
-  const first = closeDockGroup(splitAgentState(), 'agent', ['a1'], 'agent:split')
-  const closed = closeDockGroup(first, 'agent:split', ['a1', 'a2'])
+  const first = closeDockGroup(splitTerminalState(), 'terminal', ['t1'], 'terminal:split')
+  const closed = closeDockGroup(first, 'terminal:split', ['t1', 't2'])
   assert.equal(closed.tree, null)
-  assert.deepEqual(closed.tabs, { 'agent:a1': 'agent', 'agent:a2': 'agent' })
-  assert.ok(closed.groups.some((group) => group.id === 'agent'))
-  assert.ok(!closed.groups.some((group) => group.id === 'agent:split'))
+  assert.deepEqual(closed.tabs, { 'terminal:t1': 'terminal', 'terminal:t2': 'terminal' })
+  assert.ok(closed.groups.some((group) => group.id === 'terminal'))
+  assert.ok(!closed.groups.some((group) => group.id === 'terminal:split'))
 })
 
 test('retired task layouts are removed without losing neighboring panels', () => {
@@ -127,4 +127,12 @@ test('retired debugger groups disappear without losing neighboring panels', () =
   assert.deepEqual(state.groups.map(g => g.id), ['agent', 'editor'])
   assert.deepEqual(dockIds(state.tree), ['editor', 'agent'])
   assert.deepEqual(state.active, { editor: 'main' })
+})
+
+test('a saved layout with split agent panels collapses into one panel at the first position', () => {
+  const state = normalizeDock({ version: 1, groups: [{ id: 'editor', kind: 'editor' }, { id: 'agent:left', kind: 'agent' }, { id: 'agent:right', kind: 'agent' }, { id: 'terminal', kind: 'terminal' }],
+    tree: { axis: 'row', ratio: .3, first: { id: 'agent:left' }, second: { axis: 'row', ratio: .6, first: { axis: 'col', ratio: .7, first: { id: 'editor' }, second: { id: 'terminal' } }, second: { id: 'agent:right' } } },
+    tabs: { 'agent:a1': 'agent:left' }, active: {} })
+  assert.deepEqual(state.tree, { axis: 'row', ratio: .3, first: { id: 'agent' }, second: { axis: 'col', ratio: .7, first: { id: 'editor' }, second: { id: 'terminal' } } })
+  assert.deepEqual(state.groups.map(group => group.id).sort(), ['agent', 'editor', 'terminal'])
 })

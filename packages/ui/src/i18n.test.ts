@@ -68,7 +68,7 @@ test('shared UI locale updates subscribers once, supports cleanup, and formats w
     assert.equal(uiText('히스토리'), 'History')
     assert.deepEqual(uiWeekdays(), ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'])
     setUiLocale('ja')
-    assert.equal(uiText('현재 대화 새로고침'), '現在の会話を再読み込み')
+    assert.equal(uiText('세션 닫기'), 'セッションを閉じる')
     assert.equal(uiWeekdays()[0], '日')
     unsubscribe()
     setUiLocale('ko')

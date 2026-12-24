@@ -252,10 +252,21 @@ export function isMcpStartupEvent(event: DisplayEvent): boolean {
   return typeof id === 'string' && id.startsWith('mcp_startup.')
 }
 
+/** ACP adapters title MCP calls differently; only an exact name of Mew's own tool matches. */
+export function isSessionTitleTool(title: unknown): boolean {
+  return typeof title === 'string' && /^(?:mcp__mew-edit__|mcp\.mew-edit\.|mew-edit(?:: |[./]))set_session_title$/.test(title)
+}
+
+/** Session naming runs on every reply and is shown as the session's title, not as work. */
+export function isSessionTitleEvent(event: DisplayEvent): boolean {
+  return event.type === 'update' && event.update?.sessionUpdate === 'tool_call'
+    && isSessionTitleTool((event.update as Record<string, unknown>).title)
+}
+
 export function isHistoryWorkEvent(event: DisplayEvent): boolean {
   return event.type === 'update' && !!event.update
     && ['agent_thought_chunk', 'tool_call', 'plan'].includes(event.update.sessionUpdate)
-    && !isMcpStartupEvent(event)
+    && !isMcpStartupEvent(event) && !isSessionTitleEvent(event)
 }
 
 /** Defer historical work only; visible replies, approvals and sequence positions remain intact. */

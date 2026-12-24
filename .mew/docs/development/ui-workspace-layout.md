@@ -1,6 +1,6 @@
 ---
 title: "UI workspace panels, Dock, and gestures"
-description: "Workspace geometry, responsive multi-project panel presentation, safe areas, Dock layout, mobile project panel appearance, panel borders, debugger gutter markers, tab opening, closing and reordering animations, the panel-covering tab overview with agent question, answer, and status previews, and mobile tab swipes over agent messages. Covers the Git commit form in Current changes, desktop layout restoration and pending edits across project switches, retired tools in saved layouts, and project app tabs on the viewing device."
+description: "Workspace geometry, responsive multi-project panel presentation, safe areas, Dock layout, mobile project panel appearance, panel borders, debugger gutter markers, tab opening, closing and reordering animations, the panel-covering tab overview for editor, terminal, and memo tabs, and mobile tab swipes over agent messages. Covers the Git commit form in Current changes, desktop layout restoration and pending edits across project switches, retired tools in saved layouts, and project app tabs on the viewing device."
 created: "2026-11-03"
 updated: "2026-12-24"
 상위파일: "ui-contracts.md"
@@ -22,7 +22,7 @@ Body portals do not inherit workspace padding. `DialogFrame` and `SettingsModal`
 
 `TabScrollArea` reveals new tabs horizontally with a fade. On close, the live tab leaves selection and keyboard navigation immediately. An inert copy outside the scroll viewport fades and shrinks along the horizontal axis while neighboring tabs slide into place. The initial render, changes to selection alone, and drag reordering do not trigger these effects. Reduced motion skips them.
 
-All horizontal tab bars use `TabScrollArea` from `@mew/ui`, and `useTabAutoScroll` inside the component handles bringing active/focused tabs into view. Apply the same rules to editor, agent, terminal, existing project, sheet, DB view, task view, account management, and active session window tabs. When the active tab changes through opening a new tab, Ctrl+number, or similar actions, or DOM focus moves into a tab, smoothly scroll only the minimum horizontal distance needed to bring that tab into view. Do not scroll tabs that are already visible.
+All horizontal tab bars use `TabScrollArea` from `@mew/ui`, and `useTabAutoScroll` inside the component handles bringing active/focused tabs into view. Apply the same rules to editor, terminal, existing project, sheet, DB view, task view, account management, and active session window tabs. When the active tab changes through opening a new tab, Ctrl+number, or similar actions, or DOM focus moves into a tab, smoothly scroll only the minimum horizontal distance needed to bring that tab into view. Do not scroll tabs that are already visible.
 
 Regular tabs indicate selection with `role="tab"` and `aria-selected`. For items that indicate an active state without an actual tab, such as `+` in the agent selector, mark the auto-scroll target with `data-tab-scroll-active`. Scrolling changes only the tab bar's horizontal position, without changing its vertical position, outer scrolling, or input focus. With `prefers-reduced-motion: reduce`, move immediately without animation.
 
@@ -48,18 +48,17 @@ Validation on 2026-10-26: `server/tab-auto-scroll-ui.test.ts` confirmed new tabs
 
 ## Tab overview
 
-Editor, agent, terminal, and memo tab bars show a shared `TabOverview` button (`src/components/tab-overview.tsx`) at their left edge, outside `TabScrollArea` and right of the desktop panel handle (`DockGrip`). Its icon is a single 18px outlined square containing the number of tabs, widening for three or more digits; the close toggle uses the same icon. The button appears only while the bar has tabs and does not scroll with them.
+Editor, terminal, and memo tab bars show a shared `TabOverview` button (`src/components/tab-overview.tsx`) at their left edge, outside `TabScrollArea` and right of the desktop panel handle (`DockGrip`). Its icon is a single 18px outlined square containing the number of tabs, widening for three or more digits; the close toggle uses the same icon. The button appears only while the bar has tabs and does not scroll with them.
 
 Pressing it covers the whole panel, tab bar included, until a tab is chosen or the overview closes:
 
 | Part | Behavior |
 | --- | --- |
-| Host | Portals into the nearest `[data-dock-panel]`, or a positioned `[data-tab-overview-host]` outside the Dock, so tab-bar opacity and floating-panel drag areas do not apply. An open overview raises its non-floating Dock panel to `z-index: 21` so the cover stays above portaled agent and terminal bodies on mobile and above maximized bodies on desktop. |
+| Host | Portals into the nearest `[data-dock-panel]`, or a positioned `[data-tab-overview-host]` outside the Dock, so tab-bar opacity and floating-panel drag areas do not apply. An open overview raises its non-floating Dock panel to `z-index: 21` so the cover stays above portaled terminal bodies on mobile and above maximized bodies on desktop. |
 | Header | The close toggle occupies the opening button's position, followed by the tab count. Esc inside the cover, mobile Back, and the toggle close it and return focus to the button. |
 | Rows | Each tab shows a reorder handle (when the bar supports reordering), its icon, name, and 1-based position badge, matching the agent runtime picker rows. The current tab is outlined and receives focus on open. Clicking a row or pressing `1`–`9` activates that tab and closes the cover. Handle drags and ArrowUp/ArrowDown on a handle reorder tabs through the bar's existing reorder callback. |
-| Agent rows | Add the first six words of the latest question (trailing `…`) and the last six words of the answer bubble that followed it (leading `…`). A dot before the answer uses the answer bubble's `BUBBLE_DOT` color and label: running, awaiting approval, done, failed, or cancelled. When no answer text exists yet for that state, the status label appears beside the dot instead of leaving an empty line. Opened tabs read their live conversation; tabs not yet opened in this view fold their saved history preview without starting an agent connection. A pending question shows no earlier answer. Terminal rows show only the basic fields. |
 
-The cover uses the shared light-theme overlay surface. Memo tabs have no reorder handle because memo order is fixed. Record the rationale in [ADR 0237](../decisions/0237-tab-overview.md) and verification in the [implementation record](../work/tab-overview.md).
+The agent panel has no tab bar; its [session grid](agent-session-grid.md) replaced the overview's agent rows. The cover uses the shared light-theme overlay surface. Memo tabs have no reorder handle because memo order is fixed. Record the rationale in [ADR 0237](../decisions/0237-tab-overview.md) and verification in the [implementation record](../work/tab-overview.md).
 
 ## Drag reordering motion
 

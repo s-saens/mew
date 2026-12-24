@@ -1,8 +1,7 @@
 /**
- * 에이전트 창 탭 이름 규칙 — 이름은 브라우저에만 남는다(서버는 탭 id만 안다).
- *
- * 이름이 붙는 길이 둘이라 여기 모아 둔다: 대화에서 뽑은 이름(첫 질문·불러온 세션 제목)과
- * 사람이 두 번 눌러 직접 붙인 이름. 사람이 붙인 쪽이 이긴다 — 안 그러면 다음 턴에 도로 덮인다.
+ * 세션 이름 규칙 — 이름이 붙는 길이 셋이라 여기 모아 둔다: 사람이 직접 붙인 이름(`renamed`),
+ * 에이전트가 답변마다 정하는 제목(`title`), 대화에서 뽑은 이름(첫 질문·불러온 세션 제목).
+ * 앞에 적은 쪽이 이긴다 — 안 그러면 사람이 붙인 이름을 다음 턴이 도로 덮는다.
  */
 /** runtime 없음(undefined)=ADR 0062 이전 저장값, null=새 탭의 명시적 미선택 */
 export type AgentTab = {
@@ -11,6 +10,8 @@ export type AgentTab = {
   runtime?: string | null
   cwd?: string | null
   renamed?: boolean
+  /** 에이전트가 정한 제목. 서버의 `set_session_title` 도구가 적는다. */
+  title?: string
   /** 같은 탭이 런타임·cwd를 갈아타도 각 대화로 돌아가기 위한 ACP 세션 포인터 */
   sessionIds?: Record<string, string>
   /** 런타임을 바꾼 직후, 새 세션이 이어받을 이전 대화 `<runtime>:<sessionId>` */
@@ -40,13 +41,17 @@ export function sessionIdsExcept(tabs: AgentTab[], tabId: string): string[] {
   return [...ids]
 }
 
-/** 탭을 닫지 않은 채 감독이 유휴 종료된 뒤에도 같은 ACP 세션을 resume한다. */
+/**
+ * 탭을 닫지 않은 채 감독이 유휴 종료된 뒤에도 같은 ACP 세션을 resume한다.
+ * 이미 있던 세션이 다른 세션으로 바뀌면 옛 대화의 제목은 버리고 `fallback` 이름으로 돌아간다.
+ */
 export function withSessionId(
   tabs: AgentTab[],
   id: string,
   runtime: string,
   cwd: string,
   sessionId: string | null,
+  fallback?: string,
 ): AgentTab[] {
   const tab = tabs.find((item) => item.id === id)
   if (!tab) return tabs
@@ -58,7 +63,11 @@ export function withSessionId(
     const sessionIds = { ...item.sessionIds }
     if (sessionId) sessionIds[slot] = sessionId
     else delete sessionIds[slot]
-    return { ...item, ...(Object.keys(sessionIds).length > 0 ? { sessionIds } : { sessionIds: undefined }) }
+    return {
+      ...item,
+      ...(Object.keys(sessionIds).length > 0 ? { sessionIds } : { sessionIds: undefined }),
+      ...(current && fallback ? { title: undefined, ...(item.renamed ? {} : { label: fallback }) } : {}),
+    }
   })
 }
 
@@ -69,9 +78,9 @@ export function withAutoLabel(tabs: AgentTab[], id: string, label: string): Agen
   return tabs.map((t) => (t.id === id ? { ...t, label } : t))
 }
 
-/** 사람이 붙인 이름. 빈 이름은 되돌리기가 아니라 취소다 — 대화에서 뽑은 이름은 다시 계산되지 않는다 */
-export function withRename(tabs: AgentTab[], id: string, label: string): AgentTab[] {
+/** 사람이 붙인 이름. 빈 이름은 `fallback`이 있으면 자동 이름으로 되돌리고, 없으면 취소다. */
+export function withRename(tabs: AgentTab[], id: string, label: string, fallback?: string): AgentTab[] {
   const next = label.trim()
-  if (!next) return tabs
+  if (!next) return fallback ? tabs.map((t) => (t.id === id ? { ...t, label: fallback, renamed: undefined } : t)) : tabs
   return tabs.map((t) => (t.id === id ? { ...t, label: next, renamed: true } : t))
 }

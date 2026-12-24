@@ -77,15 +77,21 @@ export function dockRects(tree: DockNode | null, rect: DockRect, result: Record<
 export function normalizeDock(value: unknown): DockState {
   if (!value || typeof value !== 'object' || (value as DockState).version !== 1) return emptyDock()
   const raw = value as DockState, seen = new Set<string>()
-  const groups = Array.isArray(raw.groups) ? raw.groups.filter((g) => g && typeof g.id === 'string' && g.id.length < 300 && ['editor', 'agent', 'terminal', 'git', 'memo'].includes(g.kind) && !seen.has(g.id) && !!seen.add(g.id)).slice(0, 64) : []
+  const saved = Array.isArray(raw.groups) ? raw.groups.filter((g) => g && typeof g.id === 'string' && g.id.length < 300 && ['editor', 'agent', 'terminal', 'git', 'memo'].includes(g.kind) && !seen.has(g.id) && !!seen.add(g.id)).slice(0, 64) : []
   const retired = new Set((Array.isArray(raw.groups) ? raw.groups : []).filter(group => group && typeof group.id === 'string' && ['features', 'tasks', 'browser', 'debugger'].includes(group.kind as string)).map(group => group.id))
   retired.add('features'); retired.add('tasks'); retired.add('browser'); retired.add('debugger')
+  // Agent sessions share one panel. A layout saved with split agent groups keeps the place of its first one.
+  const agents = new Set(saved.filter(group => group.kind === 'agent').map(group => group.id))
+  const [firstAgent] = agents
+  const groups = saved.flatMap((group): DockGroup[] => !agents.has(group.id) ? [group] : group.id === firstAgent ? [{ id: 'agent', kind: 'agent' }] : [])
   const used = new Set<string>()
   const walk = (node: DockNode | null, depth = 0): DockNode | null => {
     if (!node || typeof node !== 'object' || depth > 32) return null
     if ('id' in node) {
-      if (!seen.has(node.id) || used.has(node.id)) return null
-      used.add(node.id); return { id: node.id }
+      if (!seen.has(node.id)) return null
+      const id = agents.has(node.id) ? 'agent' : node.id
+      if (used.has(id)) return null
+      used.add(id); return { id }
     }
     if (node.axis !== 'row' && node.axis !== 'col') return null
     const first = walk(node.first, depth + 1), second = walk(node.second, depth + 1)
