@@ -1,6 +1,6 @@
 ---
 title: "Agent session grid"
-description: "Agent panel layout without tabs: numbered session cards with runtime icon, editable title, top-bar usage summary, Skills, MCP, and instruction tools, last question and answer bubbles, close, clock and message buttons, the queued and scheduled message popup, the conversation popup, the selected card’s accent glow and visibility above the floating composer and mobile keyboard, new-session popup, agent-written session titles, dismissal order, and shortcuts."
+description: "Agent panel layout without tabs: numbered session cards with runtime icon, editable title, top-bar usage summary, Skills, MCP, and instruction tools, last question and answer bubbles, close, clock and message buttons, the queued and scheduled message popup, the conversation popup with separate conversation and composer cards, the selected card’s accent glow and visibility above the floating composer and mobile keyboard, new-session popup, agent-written session titles, dismissal order, and shortcuts."
 created: "2026-12-24"
 updated: "2026-12-24"
 상위파일: "ui-contracts.md"
@@ -39,7 +39,7 @@ A session connected in this view shows its live queue. For the others, `GET /api
 
 ## Conversation popup
 
-The popup covers the grid inside the panel and contains the full conversation view. It scales up from 90% and fades in over 200 ms, as does the new-session popup. Reduced motion skips this. Its toolbar shows the runtime icon and editable title in place of History, followed by the context count, clear, session information, and a close button. The close button, the backdrop, Esc while focus is inside, and mobile Back close it. Closing hides the conversation without disconnecting it, and focus returns to its card.
+The popup covers the grid inside the panel and shows the full conversation view as two separate cards: the toolbar, messages, and queue above, and the composer below. The gap between them holds the composer's resize handle. The popup scales up from 90% and fades in over 200 ms, as does the new-session popup. Reduced motion skips this. Its toolbar shows the runtime icon and editable title in place of History, followed by the context count, clear, session information, and a close button. The close button, the backdrop, Esc while focus is inside, and mobile Back close it. Closing hides the conversation without disconnecting it, and focus returns to its card.
 
 Which session is open is local to the device and starts closed after a reload. The ledger still shares the last active session, and only that session connects behind the grid on load.
 

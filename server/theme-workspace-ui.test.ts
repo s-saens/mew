@@ -187,8 +187,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await card.locator('[data-agent-session-open]').click()
       await chat.getByText('Theme background question', { exact: true }).waitFor()
       const conversation = chat.locator('[data-agent-conversation] > div').first()
-      assert.ok(Math.abs(await backgroundAlpha(chat) - .75) < .005, 'the chat popup keeps a 75% background in every gradient theme')
-      for (const locator of [chat.locator('[data-agent-question] button[aria-expanded]'), chat.locator('[data-agent-composer] .bg-surface').first(), chat.locator('[data-agent-toolbar]'), chat.locator('[data-agent-composer] button.bg-accent')]) {
+      for (const locator of [chat.locator('[data-agent-chat-card]'), chat.locator('[data-agent-input]')]) {
+        assert.ok(Math.abs(await backgroundAlpha(locator) - .75) < .005, 'both cards of the chat popup keep a 75% background in every gradient theme')
+      }
+      for (const locator of [chat.locator('[data-agent-question] button[aria-expanded]'), chat.locator('[data-agent-toolbar]'), chat.locator('[data-agent-composer] button.bg-accent')]) {
         assert.equal(await backgroundAlpha(locator), 1, 'surfaces inside the translucent popup stay opaque')
       }
       await snapshot('chat')
@@ -216,7 +218,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.evaluate("window.setFixtureTheme('dark')")
       assert.equal(await page.locator('html').evaluate(el => el.classList.contains('theme-gradient')), false)
       assert.equal(await page.locator('body').evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el, '::before').backgroundImage), 'none')
-      assert.notEqual(await chat.locator('[data-agent-session]').evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', 'solid themes restore their opaque session surface')
+      assert.notEqual(await chat.locator('[data-agent-chat-card]').evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', 'solid themes restore their opaque session surface')
       assert.notEqual(await page.locator('[data-dock-workspace]').evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', 'solid themes restore the dock host edge surface')
       await page.locator('[data-agent-popup-backdrop]').click({ position: { x: 2, y: 2 } })
       for (const surface of surfaces) assert.equal(await backgroundAlpha(surface.locator), 1, `solid themes restore an opaque ${surface.name}`)

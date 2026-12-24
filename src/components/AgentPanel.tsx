@@ -2305,7 +2305,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
             {agentTabs.filter(tab => tab.runtime && tab.cwd && opened.has(tab.id)).map(tab => {
               const mode = shown?.id === tab.id ? shown.mode : null
               return <div key={`${tab.id}:${tab.cwd}`} data-agent-session-host={mode ?? 'hidden'} role="region" aria-label={sessionTitle(tab)}
-                className={mode === 'chat' ? `${POPUP_ENTER} absolute inset-1.5 overflow-hidden rounded-lg border border-edge-bright bg-surface-deep shadow-[0_0_0_100vmax_rgb(0_0_0/40%)] md:inset-2`
+                className={mode === 'chat' ? `${POPUP_ENTER} absolute inset-1.5 md:inset-2`
                   : mode === 'composer' ? 'pointer-events-none absolute inset-0' : 'hidden'}>
                 {renderSession(tab, agentOpen && !!mode && focusedGroup === 'agent', agentOpen && !!mode)}
               </div>
@@ -2388,6 +2388,15 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
 
 /** Popups in the agent panel scale up as they appear. */
 const POPUP_ENTER = 'transition-[scale,opacity] duration-200 ease-out starting:scale-90 starting:opacity-0 motion-reduce:transition-none'
+
+/**
+ * The conversation popup is two cards, 8px apart. Each draws its outline and its share of the dimming as spread shadows.
+ * The clips meet below the conversation's outline, so neither shadow darkens the other translucent card. They stay on
+ * pseudo-elements because a clipped ancestor would disable a card's backdrop blur.
+ */
+const POPUP_CARD_SHADOW = 'before:pointer-events-none before:absolute before:inset-0 before:rounded-[inherit] before:shadow-[0_0_0_1px_var(--color-edge-bright),0_0_0_100vmax_rgb(0_0_0/40%)]'
+const POPUP_CHAT_CLIP = 'before:[clip-path:inset(-100vmax_-100vmax_-1px)]'
+const POPUP_COMPOSER_CLIP = 'before:[clip-path:inset(-7px_-100vmax_-100vmax)]'
 
 /**
  * Backdrop and Esc/Back handling of a popup in the agent panel. Render it before the popup: when a hidden panel
@@ -4426,12 +4435,15 @@ function AgentSessionView({
     }}
   />
 
+  // In the docked panel the conversation and the composer are separate cards; an embedded panel keeps one surface.
+  const popup = view === 'chat' && harnessSlot !== undefined
+
   return (
-    <div ref={sessionRef} data-agent-session data-agent-view={view} tabIndex={-1} className={`relative flex h-full min-h-0 w-full flex-col overflow-hidden outline-none [container-type:size] ${view === 'chat' ? 'bg-surface-deep' : ''}`}>
+    <div ref={sessionRef} data-agent-session data-agent-view={view} tabIndex={-1} className={`relative flex h-full min-h-0 w-full flex-col outline-none [container-type:size] ${popup ? '' : 'overflow-hidden'} ${view === 'chat' && !popup ? 'bg-surface-deep' : ''}`}>
       {harnessSlot && createPortal(harnessButtons, harnessSlot)}
       {/* The hidden conversation keeps its layout, so the composer measures the same room in both views. */}
-      <div className={`relative flex min-h-0 flex-1 flex-col ${view === 'chat' ? '' : 'invisible'}`}>
-      <div className="flex min-h-0 flex-1 flex-col">
+      <div className={`relative flex min-h-0 flex-1 flex-col ${view === 'chat' ? '' : 'invisible'} ${popup ? `rounded-lg ${POPUP_CARD_SHADOW} ${auth ? '' : POPUP_CHAT_CLIP}` : ''}`}>
+      <div data-agent-chat-card={popup ? '' : undefined} className={`flex min-h-0 flex-1 flex-col ${popup ? 'mew-overlay-surface overflow-hidden rounded-lg bg-surface-deep' : ''}`}>
       {/* 대화창 맨 위의 세션 도구 바. 정보 팝업만 이 바에서 펼친다. */}
       <div ref={infoOverlayRef} data-agent-toolbar className="relative z-20 h-8 shrink-0 border-b border-edge bg-surface">
         <div data-agent-toolbar-row className="flex h-full w-full items-center justify-between px-3">
@@ -4869,7 +4881,7 @@ function AgentSessionView({
       {/* 키보드를 쥐어도 되는 유일한 자리 — 전송 버튼을 눌러도 이어 쓰도록 포커스를 뺏지 않는다 */}
       <div
         ref={composerRef}
-        className={`relative flex shrink-0 flex-col gap-0.5 border-t p-2 ${view === 'chat' ? 'border-edge' : 'pointer-events-auto border-transparent'}`}
+        className={`relative flex shrink-0 flex-col gap-0.5 ${popup ? 'pt-2' : `border-t p-2 ${view === 'chat' ? 'border-edge' : 'pointer-events-auto border-transparent'}`}`}
         style={{ minHeight: `${visibleInputHeight}px`, maxHeight: `${inputHeight ? visibleInputHeight : maxInputHeight}px`, marginBottom: `${viewportMetrics.bottomInset}px` }}
         data-agent-composer
         data-editing-queue={editingQueued ? '' : undefined}
@@ -4908,14 +4920,14 @@ function AgentSessionView({
           onPointerDown={startInputResize}
           onDoubleClick={() => setInputHeight(0)}
           onKeyDown={resizeInputWithKeyboard}
-          className="group absolute inset-x-0 -top-1.5 z-20 h-3 cursor-row-resize touch-none outline-none"
+          className={`group absolute inset-x-0 z-20 h-3 cursor-row-resize touch-none outline-none ${popup ? '-top-0.5' : '-top-1.5'}`}
           title={uiText("끌어서 입력창 높이 조절")}
         >
           <span className="pointer-events-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-transparent group-hover:bg-accent group-focus-visible:bg-accent" />
         </div>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1">
           {/* Concentric with the send button: its radius plus the 4px (mx-1 mb-1) gap to this edge. */}
-          <div data-agent-input data-cli-mode={composerCliMode} className={`relative flex min-h-0 flex-1 flex-col rounded-[calc(var(--composer-send-radius,var(--radius-xl))+var(--spacing))] ${view === 'chat' ? 'bg-surface' : 'mew-overlay-surface bg-surface-raised shadow-xl'} ${composerCliMode ? 'ring-1 ring-inset ring-accent/40' : ''}`}>
+          <div data-agent-input data-cli-mode={composerCliMode} className={`relative flex min-h-0 flex-1 flex-col rounded-[calc(var(--composer-send-radius,var(--radius-xl))+var(--spacing))] ${popup ? `mew-overlay-surface bg-surface ${POPUP_CARD_SHADOW} ${POPUP_COMPOSER_CLIP}` : view === 'chat' ? 'bg-surface' : 'mew-overlay-surface bg-surface-raised shadow-xl'} ${composerCliMode ? 'ring-1 ring-inset ring-accent/40' : ''}`}>
           <AgentReplyPreview ref={composerReplyRef} target={showReplyPreview ? replyTarget : null}
             onJump={(...target) => { if (view === 'composer') onShowChat(); jumpToMessage(...target) }}
             onDismiss={() => {

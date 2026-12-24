@@ -225,6 +225,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await chat.evaluate(element => element.ownerDocument.defaultView!.getComputedStyle(element).scale), 'none', 'the popup settles at full size')
       assert.equal(await chat.getByRole('button', { name: '히스토리' }).count(), 0)
       await barTools('conversation')
+      // The conversation and the composer are separate cards of the same width.
+      const layout = await chat.evaluate(element => {
+        const [talk, write] = ['[data-agent-chat-card]', '[data-agent-input]'].map(selector => element.querySelector(selector)!.getBoundingClientRect())
+        return { gap: write.top - talk.bottom, left: write.left - talk.left, right: write.right - talk.right, bottom: element.getBoundingClientRect().bottom - write.bottom }
+      })
+      assert.deepEqual(layout, { gap: 8, left: 0, right: 0, bottom: 0 })
       // The input's corner is concentric with the send button's, at every composer size.
       for (const composerWidth of ['', '320px', '240px']) {
         const corner = await chat.locator('[data-agent-composer]').evaluate((element, value) => {
