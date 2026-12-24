@@ -171,6 +171,23 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.evaluate('history.back()')
       await chat.waitFor({ state: 'detached' })
 
+      if (phone) {
+        // The keyboard can shrink the panel after the composer takes focus.
+        await card('three').locator('[data-agent-session-compose]').click()
+        await composer.waitFor()
+        await input.focus()
+        await page.setViewportSize({ width, height: 360 })
+        await page.waitForFunction(`(() => {
+          const grid = document.querySelector('[data-agent-session-grid]')
+          const card = grid.querySelector('[data-agent-session-card="three"][data-highlighted]').getBoundingClientRect()
+          const input = document.querySelector('[data-agent-session-host="composer"] [data-agent-composer]')
+          return grid.scrollTop > 0 && card.top >= grid.getBoundingClientRect().top && card.bottom <= input.getBoundingClientRect().top
+        })()`)
+        await page.keyboard.press('Escape')
+        await composer.waitFor({ state: 'detached' })
+        await page.setViewportSize({ width, height: 844 })
+      }
+
       // The chat button highlights the card and floats only the composer.
       await card('one').locator('[data-agent-session-compose]').click()
       await composer.waitFor()

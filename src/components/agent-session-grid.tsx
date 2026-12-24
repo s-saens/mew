@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { workspaceZoomRatio } from '../utils/workspace-zoom'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { ChatBubbleEmpty, Xmark } from 'iconoir-react'
 import { HoverTipLayer } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
@@ -179,6 +180,41 @@ export function AgentSessionGrid({ tabs, infos, store, savedItems, openId, compo
   onAdd: () => void
 }) {
   const { drag, registerCell, getTileProps, consumeClick } = useGridDrag({ enabled: tabs.length > 1, onMove: onReorder })
+  const gridRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const grid = gridRef.current
+    if (!grid || !composingId) return
+    const card = grid.querySelector<HTMLElement>('[data-agent-session-card][data-highlighted]')
+    const composer = grid.closest('[data-dock-inline-body]')?.querySelector<HTMLElement>('[data-agent-session-host="composer"] [data-agent-composer]')
+    if (!card || !composer) return
+
+    const reveal = () => {
+      const bounds = grid.getBoundingClientRect()
+      if (!bounds.height) return
+      const zoom = workspaceZoomRatio()
+      const bottom = composer.getBoundingClientRect().top
+      const gap = parseFloat(getComputedStyle(grid).paddingTop)
+      grid.style.paddingBottom = `${Math.ceil(Math.max(0, bounds.bottom - bottom) / zoom) + gap}px`
+      const rect = card.getBoundingClientRect()
+      const toTop = (rect.top - bounds.top) / zoom - gap
+      const toBottom = (rect.bottom - bottom) / zoom + gap
+      // Keep the title visible when the keyboard leaves less than one card of space.
+      grid.scrollTop += Math.min(toTop, Math.max(0, toBottom))
+    }
+    reveal()
+    const resize = new ResizeObserver(reveal)
+    resize.observe(grid, { box: 'border-box' })
+    resize.observe(composer, { box: 'border-box' })
+    // The keyboard can move the composer via marginBottom without resizing either box.
+    const inset = new MutationObserver(reveal)
+    inset.observe(composer, { attributes: true, attributeFilter: ['style'] })
+    return () => {
+      resize.disconnect()
+      inset.disconnect()
+      grid.style.removeProperty('padding-bottom')
+    }
+  }, [composingId])
+
   const openByNumber = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.defaultPrevented || event.repeat || event.nativeEvent.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || !/^[1-9]$/.test(event.key)) return
     const tab = tabs[Number(event.key) - 1]
@@ -191,8 +227,7 @@ export function AgentSessionGrid({ tabs, infos, store, savedItems, openId, compo
     <button type="button" onClick={onAdd} className="rounded bg-accent px-3 py-1.5 font-medium text-ink-on-accent hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">{uiText("새 세션")}</button>
   </div>
   return <HoverTipLayer className="flex min-h-0 flex-1 flex-col">
-    {/* The floating composer covers the lower edge; the extra padding keeps the last row reachable above it. */}
-    <div data-agent-session-grid tabIndex={-1} onKeyDown={openByNumber} className={`@container min-h-0 flex-1 overflow-y-auto p-2 outline-none ${composingId ? 'scroll-pb-36 pb-36' : ''}`}>
+    <div ref={gridRef} data-agent-session-grid tabIndex={-1} onKeyDown={openByNumber} className="@container min-h-0 flex-1 overflow-y-auto p-2 outline-none">
       <ul className="grid auto-rows-[7.75rem] grid-cols-[repeat(auto-fill,minmax(min(100%,10.5rem),1fr))] gap-2 max-md:@max-md:grid-cols-2 @2xl:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]">
         {tabs.map((tab, index) => <SessionCard key={tab.id} tab={tab} index={index} info={infos[tab.id]} store={store} saved={savedItems(tab)}
           open={tab.id === openId} highlighted={tab.id === composingId}
