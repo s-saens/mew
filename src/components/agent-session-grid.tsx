@@ -17,7 +17,7 @@ export type AgentTabInfo = { busy: boolean; awaitingApproval: boolean; sessionId
 const NO_ITEMS: Item[] = []
 const MAX_TITLE = 60
 /** 칸에는 몇 줄만 보인다 — 긴 답변 전체를 매 프레임 다듬지 않는다. */
-const PREVIEW_CHARS = 600
+const PREVIEW_CHARS = 200
 const plainText = (text: string) => text.slice(0, PREVIEW_CHARS).replace(/[`*#>|]+/g, ' ').replace(/\s+/g, ' ').trim()
 
 /** 대화에서 뽑은 이름 — 첫 질문 한 줄 */
@@ -102,7 +102,7 @@ function Bubble({ speaker, children }: { speaker: 'user' | 'agent'; children: Re
   return <p data-agent-session-bubble={speaker} className={`relative w-fit max-w-full rounded-lg px-2 py-1 leading-[18px] text-ink before:absolute before:top-0 before:size-2 before:bg-inherit ${speaker === 'user'
     ? 'ml-auto rounded-tr-none bg-surface-hover before:-right-1.5 before:[clip-path:polygon(0_0,100%_0,0_100%)]'
     : 'rounded-tl-none bg-surface-raised before:-left-1.5 before:[clip-path:polygon(0_0,100%_0,100%_100%)]'}`}>
-    <span className={`break-words [overflow-wrap:anywhere] ${speaker === 'user' ? 'line-clamp-2' : 'line-clamp-3'}`}>{children}</span>
+    <span className={speaker === 'user' ? 'block truncate' : 'line-clamp-2 break-words [overflow-wrap:anywhere]'}>{children}</span>
   </p>
 }
 
@@ -193,7 +193,7 @@ export function AgentSessionGrid({ tabs, infos, store, savedItems, openId, compo
   return <HoverTipLayer className="flex min-h-0 flex-1 flex-col">
     {/* The floating composer covers the lower edge; the extra padding keeps the last row reachable above it. */}
     <div data-agent-session-grid tabIndex={-1} onKeyDown={openByNumber} className={`@container min-h-0 flex-1 overflow-y-auto p-2 outline-none ${composingId ? 'scroll-pb-36 pb-36' : ''}`}>
-      <ul className="grid auto-rows-[11rem] grid-cols-[repeat(auto-fill,minmax(min(100%,10.5rem),1fr))] gap-2 @2xl:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]">
+      <ul className="grid auto-rows-[7.75rem] grid-cols-[repeat(auto-fill,minmax(min(100%,10.5rem),1fr))] gap-2 max-md:@max-md:grid-cols-2 @2xl:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]">
         {tabs.map((tab, index) => <SessionCard key={tab.id} tab={tab} index={index} info={infos[tab.id]} store={store} saved={savedItems(tab)}
           open={tab.id === openId} highlighted={tab.id === composingId}
           dragging={drag?.slot === index} dropTarget={!!drag && drag.target === index && drag.slot !== index}

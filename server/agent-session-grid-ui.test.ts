@@ -111,6 +111,16 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.deepEqual(await order(), ['one:1', 'two:2', 'three:3'])
       assert.deepEqual(await page.evaluate('Object.keys(window.sockets)'), ['one'], 'only the last used session connects behind the grid')
       assert.equal(await title('one').textContent(), 'Agent-written title')
+      // Bubbles stay short, and even the narrowest phone shows two cards per row.
+      const bubbleHeight = async (speaker: string) => (await card('two').locator(`[data-agent-session-bubble="${speaker}"]`).boundingBox())!.height
+      assert.ok(await bubbleHeight('user') < 30, 'the question takes one line')
+      assert.ok(await bubbleHeight('agent') < 50, 'the answer takes at most two lines')
+      if (phone) for (const size of [320, width]) {
+        await page.setViewportSize({ width: size, height: 844 })
+        const [first, second] = [(await card('one').boundingBox())!, (await card('two').boundingBox())!]
+        assert.ok(first.y === second.y && second.x > first.x && second.x + second.width <= size, `two cards share a row at ${size}px`)
+        if (size === 320) await shoot('grid-narrow')
+      }
       assert.match((await title('two').textContent())!, /^Saved question of two/, 'an unnamed session uses its first question')
       assert.equal(await title('three').textContent(), 'Pinned name', 'a name set by the user wins over the agent')
       assert.equal(await page.getByRole('tab').count(), 0, 'the agent panel has no tabs')

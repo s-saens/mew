@@ -22,9 +22,11 @@ From left to right, the bar holds the new-session button (`+`), the desktop pane
 | Title | Pressing it opens an inline text field. Enter or leaving the field saves; Esc cancels. |
 | Number | The 1-based position in the grid, left of the close button. It is derived while rendering and never saved. |
 | Close button | Follows the [close confirmation contract](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#confirmation-when-closing-a-working-tab). |
-| Last question | Up to two lines in a bubble on the right. Attachment-only questions show a file label. |
-| Last answer | Up to three lines in a bubble on the left. A state label replaces missing text, and **Awaiting approval** always takes precedence. |
+| Last question | One line in a bubble on the right. Attachment-only questions show a file label. |
+| Last answer | Up to two lines in a bubble on the left. A state label replaces missing text, and **Awaiting approval** always takes precedence. |
 | Message button | Toggles the [composer mode](#composer-mode) for this session. |
+
+Phones always show at least two cards per row. Wider panels add columns as space allows, and a narrow desktop panel can drop to one.
 
 Pressing the rest of the card opens its conversation. Dragging a card reorders the sessions through the same saved order as before. Cards of sessions that this view has not opened read the [saved preview](conversation-storage.md#saved-previews-for-unopened-tabs) and start no agent connection. An empty grid offers a new-session button; the panel does not create a session by itself.
 
