@@ -2292,14 +2292,14 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
             {agentTabs.filter(tab => tab.runtime && tab.cwd && opened.has(tab.id)).map(tab => {
               const mode = shown?.id === tab.id ? shown.mode : null
               return <div key={`${tab.id}:${tab.cwd}`} data-agent-session-host={mode ?? 'hidden'} role="region" aria-label={sessionTitle(tab)}
-                className={mode === 'chat' ? 'absolute inset-1.5 overflow-hidden rounded-lg border border-edge-bright bg-surface-deep shadow-[0_0_0_100vmax_rgb(0_0_0/40%)] md:inset-2'
+                className={mode === 'chat' ? `${POPUP_ENTER} absolute inset-1.5 overflow-hidden rounded-lg border border-edge-bright bg-surface-deep shadow-[0_0_0_100vmax_rgb(0_0_0/40%)] md:inset-2`
                   : mode === 'composer' ? 'pointer-events-none absolute inset-0' : 'hidden'}>
                 {renderSession(tab, agentOpen && !!mode && focusedGroup === 'agent', agentOpen && !!mode)}
               </div>
             })}
             {pickingAgent && <>
               <AgentPopupLayer onScreen={onScreen} onClose={closePicker} backdrop />
-              <div data-agent-new-session role="region" aria-label={uiText("새 세션")} className="absolute inset-x-2 top-2 mx-auto flex max-h-[calc(100%-1rem)] max-w-xl flex-col rounded-lg border border-edge-bright bg-surface-deep shadow-[0_0_0_100vmax_rgb(0_0_0/40%)]">
+              <div data-agent-new-session role="region" aria-label={uiText("새 세션")} className={`${POPUP_ENTER} absolute inset-x-2 top-2 mx-auto flex max-h-[calc(100%-1rem)] max-w-xl flex-col rounded-lg border border-edge-bright bg-surface-deep shadow-[0_0_0_100vmax_rgb(0_0_0/40%)]`}>
                 {newToolbar(closePicker)}
                 {openRuntimeError && <PanelNotice>{openRuntimeError}</PanelNotice>}
                 {openingRuntime || autoOpening ? <AgentRestoringView />
@@ -2372,6 +2372,9 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     </div>
   )
 }
+
+/** Popups in the agent panel scale up as they appear. */
+const POPUP_ENTER = 'transition-[scale,opacity] duration-200 ease-out starting:scale-90 starting:opacity-0 motion-reduce:transition-none'
 
 /**
  * Backdrop and Esc/Back handling of a popup in the agent panel. Render it before the popup: when a hidden panel

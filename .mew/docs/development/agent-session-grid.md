@@ -32,7 +32,7 @@ Pressing the rest of the card opens its conversation. Dragging a card reorders t
 
 ## Conversation popup
 
-The popup covers the grid inside the panel and contains the full conversation view. Its toolbar shows the runtime icon and editable title in place of History, followed by the existing conversation tools and a close button. The close button, the backdrop, Esc while focus is inside, and mobile Back close it. Closing hides the conversation without disconnecting it, and focus returns to its card.
+The popup covers the grid inside the panel and contains the full conversation view. It scales up from 90% and fades in over 200 ms, as does the new-session popup. Reduced motion skips this. Its toolbar shows the runtime icon and editable title in place of History, followed by the existing conversation tools and a close button. The close button, the backdrop, Esc while focus is inside, and mobile Back close it. Closing hides the conversation without disconnecting it, and focus returns to its card.
 
 Which session is open is local to the device and starts closed after a reload. The ledger still shares the last active session, and only that session connects behind the grid on load.
 

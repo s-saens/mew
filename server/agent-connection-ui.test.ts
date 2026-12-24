@@ -724,6 +724,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await overlay.waitFor()
       await clearFeedback.waitFor({ state: 'hidden' })
       const assertOverlayBounds = async () => {
+        await page.waitForFunction(`getComputedStyle(document.querySelector('[data-agent-session-host="chat"]')).scale === 'none'`)
         const shade = (await overlay.boundingBox())!
         const panel = (await session.boundingBox())!
         const composer = (await session.locator('[data-keep-keyboard]').boundingBox())!
