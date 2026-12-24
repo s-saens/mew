@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { prepareRuntimeUpdate, RuntimeUpdateReviewRequired } from './runtime-update-review.ts'
+import { prepareRuntimeUpdate, prepareRuntimeUpdates, RuntimeUpdateReviewRequired } from './runtime-update-review.ts'
 import type { RuntimeUpdateProcess } from './runtime-update-processes.ts'
 
 const target = { id: 'cli:codex', category: 'agent' as const, label: 'Codex CLI', current: '1', latest: '2' }
@@ -51,6 +51,30 @@ test('an agent that starts during shutdown requires a new review and an idle upd
   const unexpected = async (): Promise<never> => { throw new Error('Unexpected process operation') }
   await prepareRuntimeUpdate(target, 'owner', token, discover, unexpected)
   await prepareRuntimeUpdate({ ...target, category: 'system' }, 'owner', token, unexpected, unexpected)
+})
+
+test('multi-runtime review aggregates blocking processes across runtimes and stops them together', async () => {
+  const claudeTarget = { id: 'agent:claude', category: 'agent' as const, label: 'Claude ACP', current: '1', latest: '2' }
+  const codexTarget = { id: 'agent:codex', category: 'agent' as const, label: 'Codex ACP', current: '1', latest: '2' }
+  const liveByRuntime: Record<string, RuntimeUpdateProcess[]> = {
+    claude: [{ pid: 101, identity: 'c1', label: 'Claude ACP' }],
+    codex: [{ pid: 202, identity: 'x1', label: 'Codex ACP' }],
+  }
+  const stopped: string[] = []
+  const discover = async (runtime: string) => liveByRuntime[runtime] ?? []
+  const stop = async (runtime: string, procs: RuntimeUpdateProcess[]) => {
+    stopped.push(`${runtime}:${procs.map(p => p.pid).join(',')}`)
+    liveByRuntime[runtime] = []
+  }
+  let token = ''
+  await assert.rejects(prepareRuntimeUpdates([claudeTarget, codexTarget], 'owner', undefined, discover, stop), err => {
+    assert.ok(err instanceof RuntimeUpdateReviewRequired)
+    assert.deepEqual(err.details.processes.map(p => p.pid).toSorted((a, b) => a - b), [101, 202])
+    token = err.details.confirmation
+    return true
+  })
+  await prepareRuntimeUpdates([claudeTarget, codexTarget], 'owner', token, discover, stop)
+  assert.deepEqual(stopped.toSorted(), ['claude:101', 'codex:202'])
 })
 
 test('shutdown errors abort the update', async () => {

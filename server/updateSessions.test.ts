@@ -9,7 +9,7 @@ import test from 'node:test'
 import { createTerminalManager } from '@mew/tmux-term/server'
 import { isolateHerdr } from './terminal-herdr-fixture.ts'
 import { MEW_APP_ROOT, mewUpdateRunning } from './mewUpdate.ts'
-import { assertRuntimeCanStart, setPreparingRuntimeUpdate, readUpdateQueue, replaceUpdateSession, updateSessionName, updateWorkerCommand, writeUpdateQueue, type StoredUpdateQueue } from './updateSessions.ts'
+import { addPreparingRuntimeUpdates, assertRuntimeCanStart, mergeUpdateQueues, readAllUpdateQueues, readUpdateQueue, removePreparingRuntimeUpdates, replaceUpdateSession, setPreparingRuntimeUpdate, updateSessionName, updateWorkerCommand, writeUpdateQueue, type StoredUpdateQueue } from './updateSessions.ts'
 
 const exec = promisify(execFile)
 const pause = () => new Promise(resolve => setTimeout(resolve, 30))
@@ -37,6 +37,12 @@ test('agent reconnects wait for their own update during shutdown and worker exec
   setPreparingRuntimeUpdate('codex')
   assert.throws(() => assertRuntimeCanStart('codex'), /업데이트/)
   assert.doesNotThrow(() => assertRuntimeCanStart('claude'))
+  addPreparingRuntimeUpdates(['kimi', 'opencode'])
+  assert.throws(() => assertRuntimeCanStart('kimi'), /업데이트/)
+  assert.throws(() => assertRuntimeCanStart('opencode'), /업데이트/)
+  removePreparingRuntimeUpdates(['kimi'])
+  assert.doesNotThrow(() => assertRuntimeCanStart('kimi'))
+  assert.throws(() => assertRuntimeCanStart('opencode'), /업데이트/)
   const queue: StoredUpdateQueue = {
     startedAt: Date.now(), workerPid: process.pid, sessions: {}, job: { running: true, items: [] },
     selected: [{ id: 'cli:codex', category: 'agent', label: 'Codex CLI', command: { cmd: 'fixture', args: [] } }],
@@ -47,6 +53,50 @@ test('agent reconnects wait for their own update during shutdown and worker exec
   assert.doesNotThrow(() => assertRuntimeCanStart('claude'))
   writeUpdateQueue({ ...queue, job: { running: false, items: [] } })
   assert.doesNotThrow(() => assertRuntimeCanStart('codex'))
+})
+
+test('per-lane update queues isolate parallel runtime writes, merge status, and avoid system session collisions', async t => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'mew-update-lanes-'))
+  const stateHome = process.platform === 'win32' ? 'LOCALAPPDATA' : 'XDG_STATE_HOME'
+  const previous = process.env[stateHome]
+  process.env[stateHome] = directory
+  t.after(async () => {
+    if (previous === undefined) delete process.env[stateHome]
+    else process.env[stateHome] = previous
+    await fs.rm(directory, { recursive: true, force: true })
+  })
+  const claudeSession = updateSessionName(['agent:claude', 'cli:claude'], 'runtime:claude')
+  const codexSession = updateSessionName(['agent:codex'], 'runtime:codex')
+  assert.notEqual(claudeSession, 'mewcmd-updates-system')
+  assert.notEqual(claudeSession, codexSession)
+  const claudeQueue: StoredUpdateQueue = {
+    lane: 'runtime:claude', startedAt: 10, workerPid: process.pid,
+    sessions: { 'agent:claude': claudeSession, 'cli:claude': claudeSession },
+    selected: [
+      { id: 'agent:claude', category: 'agent', label: 'Claude ACP', command: { cmd: 'fixture', args: [] } },
+      { id: 'cli:claude', category: 'agent', label: 'Claude CLI', command: { cmd: 'fixture', args: [] } },
+    ],
+    job: { running: true, items: [
+      { id: 'agent:claude', state: 'running', error: null, session: claudeSession },
+      { id: 'cli:claude', state: 'queued', error: null, session: claudeSession },
+    ] },
+  }
+  const codexQueue: StoredUpdateQueue = {
+    lane: 'runtime:codex', startedAt: 20, workerPid: process.pid,
+    sessions: { 'agent:codex': codexSession },
+    selected: [{ id: 'agent:codex', category: 'agent', label: 'Codex ACP', command: { cmd: 'fixture', args: [] } }],
+    job: { running: false, items: [{ id: 'agent:codex', state: 'succeeded', error: null, session: codexSession }] },
+  }
+  writeUpdateQueue(claudeQueue, 'runtime:claude')
+  writeUpdateQueue(codexQueue, 'runtime:codex')
+  const merged = mergeUpdateQueues(readAllUpdateQueues())
+  assert.equal(merged.job.running, true)
+  assert.deepEqual(merged.job.items.map(item => [item.id, item.state]), [
+    ['agent:claude', 'running'], ['cli:claude', 'queued'], ['agent:codex', 'succeeded'],
+  ])
+  assert.throws(() => assertRuntimeCanStart('claude'), /업데이트/)
+  assert.doesNotThrow(() => assertRuntimeCanStart('codex'))
+  assert.match(updateWorkerCommand('/tmp/runUpdates.ts', 'runtime:claude'), /runtime:claude/)
 })
 
 test('reusing a retained session replaces the finished shell before launching the next worker', async () => {

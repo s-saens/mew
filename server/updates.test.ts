@@ -42,7 +42,7 @@ test('the runtime picker catalog offers the official standalone Codex update', {
   assert.equal(adapter?.canUpdate, true)
   const standaloneStatus = items.find(row => row.id === 'cli:codex')
   assert.deepEqual(standaloneStatus, {
-    id: 'cli:codex', label: 'Codex CLI', category: 'agent', current: '0.169.0',
+    id: 'cli:codex', label: 'Codex CLI', category: 'agent', lane: 'runtime:codex', current: '0.169.0',
     latest: '0.170.0', available: true, canUpdate: true, error: null, session: null,
   })
   assert.ok(fetch.mock.calls.some(call => call.arguments[0] === 'https://releases.openai.com/codex/channels/latest'))
@@ -95,9 +95,9 @@ test('release distribution keeps bundled tmux immutable while host agent updates
   }
 })
 
-test('batch policy excludes independent agents and app dependencies', async () => {
+test('batch policy includes updatable agents and system tools while excluding app dependencies', async () => {
   const { batchUpdateIds } = await import('../shared/updates.ts')
-  assert.deepEqual(batchUpdateIds([row('cli:codex'), { ...row('npm:root:react'), category: 'dependency' }, { ...row('system:uv'), category: 'system' }, { ...row('system:node'), category: 'system', canUpdate: false }]), ['system:uv'])
+  assert.deepEqual(batchUpdateIds([row('cli:codex'), { ...row('npm:root:react'), category: 'dependency' }, { ...row('system:uv'), category: 'system' }, { ...row('system:node'), category: 'system', canUpdate: false }]), ['cli:codex', 'system:uv'])
 })
 test('Prime release lookup follows the official installer channel and validates responses', async () => {
   const { primeReleaseUrl, primeReleaseVersion } = await import('./update-policy.ts')
@@ -119,9 +119,27 @@ test('running agent detection includes detached hosts, configured paths and scri
   assert.equal(agentProcessRunning('node server/updates.test.ts', 'prime', ['prime-agent']), false)
 })
 
-test('API selection rejects batched agents and installation status checks the real Prime executable', async () => {
+test('API selection allows parallel runtimes, groups same-runtime CLI/ACP and shared npm prefixes, and checks the real Prime executable', async () => {
   const { runtimeStatuses } = await import('./agentRuntimeInstall.ts')
-  assert.throws(() => selectUpdates([row('cli:codex'), { ...row('system:uv'), category: 'system' }], ['cli:codex', 'system:uv']))
+  const { groupUpdateLanes, assignUpdateLanes } = await import('./updates.ts')
+  assert.deepEqual(selectUpdates([row('cli:codex'), { ...row('system:uv'), category: 'system' }], ['cli:codex', 'system:uv']).map(item => item.id), ['cli:codex', 'system:uv'])
+  const sameRuntime = [row('agent:claude'), row('cli:claude'), row('agent:codex'), { ...row('system:uv'), category: 'system' as const }]
+  assignUpdateLanes(sameRuntime)
+  const lanes = groupUpdateLanes(sameRuntime)
+  assert.deepEqual(lanes.get('runtime:claude')?.map(item => item.id), ['agent:claude', 'cli:claude'])
+  assert.deepEqual(lanes.get('runtime:codex')?.map(item => item.id), ['agent:codex'])
+  assert.deepEqual(lanes.get('system')?.map(item => item.id), ['system:uv'])
+  const sharedGlobalPrefix = [
+    { ...row('agent:kimi'), installPrefix: '/tmp/shared-npm' },
+    { ...row('agent:opencode'), installPrefix: '/tmp/shared-npm' },
+    { ...row('agent:codex'), installPrefix: '/tmp/codex-npm' },
+  ]
+  assignUpdateLanes(sharedGlobalPrefix)
+  const prefixLanes = groupUpdateLanes(sharedGlobalPrefix)
+  assert.equal(sharedGlobalPrefix[0].lane, sharedGlobalPrefix[1].lane)
+  assert.match(sharedGlobalPrefix[0].lane!, /^prefix:/)
+  assert.equal(sharedGlobalPrefix[2].lane, 'runtime:codex')
+  assert.equal(prefixLanes.size, 2)
   const previous = process.env.MEW_PRIME_AGENT_EXECUTABLE
   try {
     process.env.MEW_PRIME_AGENT_EXECUTABLE = '/missing/mew-prime-executable'
@@ -134,12 +152,12 @@ test('API selection rejects batched agents and installation status checks the re
   }
 })
 
-test('independent ACP adapters (claude, codex, antigravity) are individually selectable and newer managed connectors win over bundled ones', async () => {
+test('independent ACP adapters (claude, codex, antigravity) are selectable together and individually, and newer managed connectors win over bundled ones', async () => {
   const { connectorStatusInfo, runtimeNpmBin, runtimeNpmPrefix, runtimeNpmPackageRoot, resolvedSpec } = await import('./agentRuntimes.ts')
   for (const id of ['agent:claude', 'agent:codex', 'agent:antigravity'] as const) {
     assert.deepEqual(selectUpdates([row(id)], [id]).map(item => item.id), [id])
   }
-  assert.throws(() => selectUpdates([row('agent:claude'), row('agent:codex')], ['agent:claude', 'agent:codex']))
+  assert.deepEqual(selectUpdates([row('agent:claude'), row('agent:codex')], ['agent:claude', 'agent:codex']).map(item => item.id), ['agent:claude', 'agent:codex'])
 
   for (const id of ['claude', 'codex'] as const) {
     const binDir = runtimeNpmBin(id)

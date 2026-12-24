@@ -378,3 +378,47 @@ test('runtime update action targets the ACP adapter when its CLI is already up t
   await codexBtn.click()
   assert.deepEqual(requests, [{ ids: ['agent:codex'] }])
 })
+
+test('runtime picker keeps another runtime update button enabled while one runtime is updating', { timeout: 60_000 }, async t => {
+  const fixture = await pickerFixture()
+  const browser = await connectTestBrowser()
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  page.setDefaultTimeout(5000)
+  const requests: string[][] = []
+  let status: UpdatesStatus = {
+    checkedAt: 1,
+    items: [
+      { ...updateItem('cli:codex', 'Codex CLI', true), lane: 'runtime:codex' },
+      { ...updateItem('agent:kimi', 'Kimi Code', true), lane: 'runtime:kimi' },
+    ],
+    job: { running: true, items: [{ id: 'cli:codex', state: 'running', error: null, session: 'mewcmd-update-codex' }] },
+  }
+  await page.route('http://mew.test/**', async route => {
+    const url = route.request().url()
+    if (url.includes('/api/updates/status')) return route.fulfill({ json: status })
+    if (url.includes('/api/updates/run')) {
+      const ids = route.request().postDataJSON().ids as string[]
+      requests.push(ids)
+      status = {
+        ...status,
+        job: {
+          running: true,
+          items: [
+            ...status.job.items,
+            { id: ids[0], state: 'running', error: null, session: 'mewcmd-update-kimi' },
+          ],
+        },
+      }
+      return route.fulfill({ json: status })
+    }
+    return route.fulfill({ contentType: 'text/html', body: fixture })
+  })
+  await page.goto('http://mew.test/')
+  await page.getByRole('button', { name: 'open picker' }).click()
+  const kimiBtn = page.locator('[data-id="kimi"] button')
+  await kimiBtn.waitFor()
+  assert.equal(await kimiBtn.isEnabled(), true)
+  await kimiBtn.click()
+  assert.deepEqual(requests, [['agent:kimi']])
+})

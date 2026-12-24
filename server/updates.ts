@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { execHostFile as exec } from './platform/process.ts'
@@ -15,21 +16,26 @@ import { hermesToolAction } from './hermesTool.ts'
 import { codexStandaloneRoot } from './standaloneCliUninstall.ts'
 import { runtimeRemovals } from './runtimeRemovalState.ts'
 import { runtimeStatusesAsync } from './agentRuntimeInstall.ts'
-import { prepareRuntimeUpdate } from './runtime-update-review.ts'
+import { prepareRuntimeUpdates } from './runtime-update-review.ts'
 import { discoverRuntimeUpdateProcesses } from './runtime-update-processes.ts'
 import { agentProcessRunning, newer, primeReleaseUrl, primeReleaseVersion } from './update-policy.ts'
 import type { UpdateItem, UpdateJob, UpdatesStatus } from '../shared/updates.ts'
 import { createTerminalManager, type TmuxManager } from '@mew/tmux-term/server'
-import { readUpdateQueue, replaceUpdateSession, setPreparingRuntimeUpdate, updateSessionName, updateWorkerCommand, writeUpdateQueue, type StoredUpdateQueue } from './updateSessions.ts'
+import {
+  addPreparingRuntimeUpdates, mergeUpdateQueues, readAllUpdateQueues, readUpdateQueue,
+  removePreparingRuntimeUpdates, replaceUpdateSession, updateSessionName, updateWorkerCommand,
+  writeUpdateQueue, type StoredUpdateQueue,
+} from './updateSessions.ts'
 export { newer } from './update-policy.ts'
 
-export type UpdateCandidate = UpdateItem & { command?: SpawnSpec; lookup?: () => Promise<string> }
+export type UpdateCandidate = UpdateItem & { command?: SpawnSpec; lookup?: () => Promise<string>; installPrefix?: string }
 let catalog: UpdateCandidate[] = []
 let checkedAt = 0
 let checking: Promise<UpdatesStatus> | null = null
 let checkedDuringUpdate = false
-let starting = false
-const queueRunning = () => readUpdateQueue()?.job.running ?? false
+const startingLanes = new Set<string>()
+const queueRunning = () => readAllUpdateQueues().some(queue => queue.job.running)
+const laneRunning = (lane: string) => startingLanes.has(lane) || Boolean(readUpdateQueue(lane)?.job.running)
 const updateTmux = createTerminalManager({ cwd: MEW_APP_ROOT })
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
 async function output(cmd: string, args: string[]) {
@@ -158,6 +164,7 @@ async function agents(): Promise<UpdateCandidate[]> {
         row.error = 'npm을 찾지 못해 ACP 연결 프로그램을 자동으로 업데이트할 수 없습니다'
       } else {
         row.command = connectorUpdateSpec(status.id)
+        row.installPrefix = runtimeNpmPrefix(status.id)
       }
       rows.push(row)
       continue
@@ -199,7 +206,7 @@ async function agents(): Promise<UpdateCandidate[]> {
     } else if (npmAgents[status.id]) {
       const pkg = npm?.pkg ?? npmAgents[status.id][0]
       row.lookup = () => npmLatest(pkg)
-      if (npm) row.command = npmAgentUpdateSpec(status.id, pkg, npm.prefix)
+      if (npm) { row.command = npmAgentUpdateSpec(status.id, pkg, npm.prefix); row.installPrefix = npm.prefix }
       else row.error = '설치 경로를 자동으로 업데이트할 수 없습니다'
     } else if (status.id === 'hermes') {
       row.lookup = async () => (await remoteJson('https://pypi.org/pypi/hermes-agent/json')).info.version
@@ -233,7 +240,7 @@ async function agents(): Promise<UpdateCandidate[]> {
     try { current ??= (await output(executable, [...cli.args, '--version'])).match(/\d+\.\d+\.\d+(?:-[\w.-]+)?/)?.[0] ?? null } catch { /* Unknown */ }
     const row = item(`cli:${id}`, id === 'claude' ? 'Claude Code CLI' : 'Codex CLI', 'agent', current)
     row.lookup = () => npmLatest(pkg)
-    if (npm) row.command = npmAgentUpdateSpec(id, pkg, npm.prefix)
+    if (npm) { row.command = npmAgentUpdateSpec(id, pkg, npm.prefix); row.installPrefix = npm.prefix }
     else if (id === 'claude' && cli.args.length === 0) row.command = { cmd: command, args: ['update'] }
     else if (id === 'codex' && codexStandaloneRoot(executable)) {
       row.lookup = codexStandaloneLatest
@@ -251,6 +258,7 @@ async function agents(): Promise<UpdateCandidate[]> {
     const row = item(`agent:${id}`, RUNTIMES[id]?.label ?? pkg, 'agent', globals[pkg].version!)
     row.lookup = () => npmLatest(pkg)
     row.command = npmAgentUpdateSpec(id, pkg, globalPrefix)
+    row.installPrefix = globalPrefix
     rows.push(row)
   }
   return rows
@@ -305,14 +313,60 @@ async function systems(): Promise<UpdateCandidate[]> {
   }
   return rows
 }
+export function updateLaneKey(row: Pick<UpdateCandidate, 'id' | 'category' | 'lane'>): string {
+  if (row.lane) return row.lane
+  return row.category === 'agent' ? `runtime:${row.id.split(':')[1]}` : 'system'
+}
+
+export function assignUpdateLanes(rows: UpdateCandidate[]): void {
+  const runtimesByPrefix = new Map<string, Set<string>>()
+  for (const row of rows) {
+    if (row.category !== 'agent' || !row.installPrefix) continue
+    const normalized = path.resolve(row.installPrefix)
+    let set = runtimesByPrefix.get(normalized)
+    if (!set) { set = new Set(); runtimesByPrefix.set(normalized, set) }
+    set.add(row.id.split(':')[1])
+  }
+  for (const row of rows) {
+    if (row.category !== 'agent') { row.lane = 'system'; continue }
+    const normalized = row.installPrefix ? path.resolve(row.installPrefix) : null
+    if (normalized && (runtimesByPrefix.get(normalized)?.size ?? 0) > 1) {
+      row.lane = `prefix:${crypto.createHash('sha256').update(normalized).digest('hex').slice(0, 16)}`
+    } else {
+      row.lane = `runtime:${row.id.split(':')[1]}`
+    }
+  }
+}
+
+export function groupUpdateLanes(rows: UpdateCandidate[]): Map<string, UpdateCandidate[]> {
+  assignUpdateLanes(rows.filter(row => !row.lane))
+  const lanes = new Map<string, UpdateCandidate[]>()
+  for (const row of rows) {
+    const key = updateLaneKey(row)
+    let group = lanes.get(key)
+    if (!group) { group = []; lanes.set(key, group) }
+    group.push(row)
+  }
+  return lanes
+}
+
 async function snapshot(): Promise<UpdatesStatus> {
-  const queue = readUpdateQueue()
-  const sessions = queue ? new Set((await updateTmux.list()).map(row => row.name)) : new Set<string>()
+  const queues = readAllUpdateQueues()
+  const { job, sessions: storedSessions } = mergeUpdateQueues(queues)
+  const sessions = queues.length ? new Set((await updateTmux.list()).map(row => row.name)) : new Set<string>()
   const removed = runtimeRemovals()
   return {
-    items: catalog.filter(row => row.category !== 'agent' || !removed[row.id.split(':')[1]]).map(({ command: _command, lookup: _lookup, ...row }) => ({ ...row, session: queue?.sessions[row.id] && sessions.has(queue.sessions[row.id]) ? queue.sessions[row.id] : null })),
+    items: catalog
+      .filter(row => row.category !== 'agent' || !removed[row.id.split(':')[1]])
+      .map(({ command: _command, lookup: _lookup, installPrefix: _prefix, ...row }) => ({
+        ...row,
+        session: storedSessions[row.id] && sessions.has(storedSessions[row.id]) ? storedSessions[row.id] : null,
+      })),
     checkedAt,
-    job: queue ? { ...queue.job, items: queue.job.items.map(entry => ({ ...entry, session: entry.session && sessions.has(entry.session) ? entry.session : null })) } : { running: false, items: [] },
+    job: {
+      ...job,
+      items: job.items.map(entry => ({ ...entry, session: entry.session && sessions.has(entry.session) ? entry.session : null })),
+    },
   }
 }
 export async function updatesStatus(refresh = false): Promise<UpdatesStatus> {
@@ -323,6 +377,7 @@ export async function updatesStatus(refresh = false): Promise<UpdatesStatus> {
   checking = (async () => {
     const [agentRows, systemRows] = await Promise.all([agents(), systems()])
     const rows = [...agentRows, ...systemRows]
+    assignUpdateLanes(rows)
     let next = 0
     await Promise.all(Array.from({ length: 8 }, async () => {
       while (next < rows.length) {
@@ -346,51 +401,68 @@ export async function updatesStatus(refresh = false): Promise<UpdatesStatus> {
   })().finally(() => { checking = null })
   return checking
 }
-export function updatesRunning(): boolean { return starting || queueRunning() }
+export function updatesRunning(): boolean { return startingLanes.size > 0 || queueRunning() }
 export async function startUpdates(ids: unknown, manager: TmuxManager = updateTmux, account = '', processConfirmation?: unknown): Promise<UpdatesStatus> {
-  if (updatesRunning()) throw new Error('이미 업데이트 중입니다')
-  starting = true
+  if (!Array.isArray(ids) || !ids.length || ids.some(id => typeof id !== 'string')) throw new Error('업데이트 항목이 필요합니다')
+  await updatesStatus(true)
+  const selected = selectUpdates(catalog, ids)
+  const lanes = groupUpdateLanes(selected)
+  for (const lane of lanes.keys()) {
+    if (laneRunning(lane)) throw new Error('이미 업데이트 중입니다')
+  }
+  const claimedLanes = [...lanes.keys()]
+  for (const lane of claimedLanes) startingLanes.add(lane)
+  const agentRows = selected.filter(row => row.category === 'agent')
+  const agentRuntimes = [...new Set(agentRows.map(row => row.id.split(':')[1]))]
   try {
-    if ((await runtimeStatusesAsync()).some(row => row.installing)) throw new Error('에이전트 설치 작업이 끝난 뒤 업데이트해 주세요')
-    if (!Array.isArray(ids) || !ids.length || ids.some(id => typeof id !== 'string')) throw new Error('업데이트 항목이 필요합니다')
-    await updatesStatus(true)
-    if (queueRunning()) throw new Error('이미 업데이트 중입니다')
-    const selected = selectUpdates(catalog, ids)
-    const agent = selected.find(row => row.category === 'agent')
-    if (agent) {
-      setPreparingRuntimeUpdate(agent.id.split(':')[1])
-      await prepareRuntimeUpdate(agent, account, processConfirmation)
+    if (agentRuntimes.length) {
+      const installing = (await runtimeStatusesAsync()).some(row => row.installing && agentRuntimes.includes(row.id))
+      if (installing) throw new Error('에이전트 설치 작업이 끝난 뒤 업데이트해 주세요')
+      addPreparingRuntimeUpdates(agentRuntimes)
+      await prepareRuntimeUpdates(agentRows, account, processConfirmation)
     }
-    if (queueRunning()) throw new Error('이미 업데이트 중입니다')
-    const session = updateSessionName(selected.map(row => row.id))
-    const sessions = { ...readUpdateQueue()?.sessions }
-    for (const id of Object.keys(sessions)) if (sessions[id] === session) delete sessions[id]
-    for (const row of selected) sessions[row.id] = session
-    const queue: StoredUpdateQueue = {
-      job: { running: true, items: selected.map(row => ({ id: row.id, state: 'queued' as const, error: null, session })) },
-      startedAt: Date.now(), workerPid: null,
-      selected: selected.map(row => ({ id: row.id, label: row.label, category: row.category, command: row.command! })),
-      sessions,
+    for (const lane of claimedLanes) {
+      if (readUpdateQueue(lane)?.job.running) throw new Error('이미 업데이트 중입니다')
     }
-    writeUpdateQueue(queue)
-    try {
-      await replaceUpdateSession(manager, session, updateWorkerCommand(path.join(MEW_APP_ROOT, 'server/runUpdates.ts')), MEW_APP_ROOT)
-    } catch (error) {
-      queue.job.running = false
-      queue.job.items = queue.job.items.map(entry => ({ ...entry, state: 'failed', error: message(error) }))
-      writeUpdateQueue(queue)
-      throw error
+    const prepared: { lane: string; session: string; queue: StoredUpdateQueue }[] = []
+    const now = Date.now()
+    for (const [lane, laneRows] of lanes) {
+      const session = updateSessionName(laneRows.map(row => row.id), lane)
+      const queue: StoredUpdateQueue = {
+        lane,
+        job: { running: true, items: laneRows.map(row => ({ id: row.id, state: 'queued' as const, error: null, session })) },
+        startedAt: now, workerPid: null,
+        selected: laneRows.map(row => ({ id: row.id, label: row.label, category: row.category, command: row.command! })),
+        sessions: Object.fromEntries(laneRows.map(row => [row.id, session])),
+      }
+      writeUpdateQueue(queue, lane)
+      prepared.push({ lane, session, queue })
     }
+    const workerScript = path.join(MEW_APP_ROOT, 'server/runUpdates.ts')
+    const results = await Promise.allSettled(prepared.map(async ({ lane, session, queue }) => {
+      try {
+        await replaceUpdateSession(manager, session, updateWorkerCommand(workerScript, lane), MEW_APP_ROOT)
+      } catch (error) {
+        queue.job.running = false
+        queue.job.items = queue.job.items.map(entry => ({ ...entry, state: 'failed', error: message(error) }))
+        writeUpdateQueue(queue, lane)
+        throw error
+      }
+    }))
+    const failures = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected')
+    if (failures.length === results.length) throw failures[0].reason
     checkedAt = 0
     return snapshot()
-  } finally { setPreparingRuntimeUpdate(null); starting = false }
+  } finally {
+    removePreparingRuntimeUpdates(agentRuntimes)
+    for (const lane of claimedLanes) startingLanes.delete(lane)
+  }
 }
 export function selectUpdates(catalog: UpdateCandidate[], ids: unknown): UpdateCandidate[] {
   if (!Array.isArray(ids) || !ids.length || ids.some(id => typeof id !== 'string')) throw new Error('업데이트 항목이 필요합니다')
   if (isReleaseDistribution() && ids.includes('system:tmux')) throw new Error(releaseUpdateMessage())
   const selected = [...new Set(ids as string[])].map(id => catalog.find(row => row.id === id))
   if (selected.some(row => !row?.canUpdate || !row.command || row.id.startsWith('npm:') || row.category === 'dependency')) throw new Error('업데이트할 수 없는 항목입니다. 버전을 다시 확인해 주세요')
-  if (selected.some(row => row?.category === 'agent') && selected.length !== 1) throw new Error('에이전트는 개별 업데이트만 가능합니다')
   return selected as UpdateCandidate[]
 }
 export async function runUpdateQueue(selected: Pick<UpdateCandidate, 'id' | 'command'>[], job: UpdateJob, run: (spec: SpawnSpec) => Promise<void>, changed: () => void = () => {}) {

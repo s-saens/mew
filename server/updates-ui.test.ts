@@ -35,6 +35,7 @@ function Fixture(){const [open,setOpen]=React.useState(true);const [mew,setMew]=
       ] }
       const requests: string[][] = []
       const confirmations: (string | undefined)[] = []
+      let agentStopped = false
       const errors: string[] = []
       let documentLoads = 0
       let sessionDeletes = 0
@@ -42,12 +43,13 @@ function Fixture(){const [open,setOpen]=React.useState(true);const [mew,setMew]=
       await page.route('http://mew.test/**', async route => {
         if (route.request().url().includes('/api/updates/run')) {
           const { ids, processConfirmation } = route.request().postDataJSON()
-          if (ids[0] === 'agent:a') {
+          if (ids.includes('agent:a') && !agentStopped) {
             confirmations.push(processConfirmation)
             if (processConfirmation !== 'fixture-confirmation') return route.fulfill({ status: 409, json: {
               code: 'runtime_processes_running', error: 'Runtime is in use', confirmation: 'fixture-confirmation',
               processes: [{ pid: 213, label: 'codex' }],
             } })
+            agentStopped = true
           }
           requests.push(ids)
           const session = ids[0] === 'agent:a' ? 'mewcmd-update-agent-a' : 'mewcmd-updates-system'
@@ -160,8 +162,11 @@ function Fixture(){const [open,setOpen]=React.useState(true);const [mew,setMew]=
       await confirmDialog.waitFor({ state: 'hidden' })
       assert.deepEqual(confirmations, [undefined, undefined, 'fixture-confirmation'])
       assert.deepEqual(requests[0], ['agent:a'])
+      const codexTerminal = page.getByRole('button', { name: 'Codex CLI 터미널 세션', exact: true })
+      await codexTerminal.and(page.locator(':enabled')).waitFor()
       assert.equal(await page.getByRole('row').filter({ hasText: 'Codex CLI' }).getByRole('button', { name: '업데이트', exact: true }).isDisabled(), true)
-      await page.getByRole('button', { name: 'Codex CLI 터미널 세션', exact: true }).click()
+      assert.equal(await page.getByRole('row').filter({ hasText: 'uv' }).getByRole('button', { name: '업데이트', exact: true }).isEnabled(), true)
+      await codexTerminal.click()
       assert.equal(await page.getByRole('dialog').count(), 1)
       assert.equal(await page.getByRole('textbox', { name: '업데이트 터미널' }).getAttribute('data-session'), 'mewcmd-update-agent-a')
       assert.equal(await page.getByRole('textbox', { name: '업데이트 터미널' }).inputValue(), 'fixture update output')
@@ -191,7 +196,7 @@ function Fixture(){const [open,setOpen]=React.useState(true);const [mew,setMew]=
       assert.equal(await page.getByRole('textbox', { name: '업데이트 터미널' }).getAttribute('data-session'), 'mewcmd-update-agent-a')
       await page.getByRole('button', { name: '닫기', exact: true }).click()
       await page.getByRole('button', { name: '일괄 업데이트', exact: true }).click()
-      assert.deepEqual(requests[1], ['system:uv'])
+      assert.deepEqual(requests[1], ['agent:a', 'system:uv'])
       status.job = { running: false, items: requests[1].map(id => ({ id, state: 'failed', error: '재시도 필요', session: 'mewcmd-updates-system' })) }
       await page.getByText('일부 업데이트가 실패해 Mew 업데이트를 보류했습니다. 실패 항목을 다시 시도하세요.', { exact: true }).waitFor()
       assert.equal(await page.evaluate(() => (globalThis as any).mewUpdates), 0)

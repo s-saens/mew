@@ -4,11 +4,11 @@ parent: "mew-settings"
 title: "App updates and operations access"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-22"
+updated: "2026-12-24"
 status_hash: "24b9ec9b4721cf44a384c60d727d8f59e62a1ffb0c0e48aad1304d2d19c99816"
 files: ["server/mewUpdate.ts", "server/mewReleaseUpdate.ts", "server/runMewUpdate.ts", "server/supervisedUpdate.ts", "server/cli-host.ts", "apps/cli/src/runtime.mjs", "apps/cli/src/launcher.mjs", "server/updates.ts", "server/updateSessions.ts", "server/runUpdates.ts", "server/updateProcess.ts", "src/components/updates-modal.tsx", "src/components/mew-update-popup.tsx", "src/components/runtime-issue-tip.tsx", "shared/updates.ts"]
 commits: []
-description: "Defines update checks and actions for Mew, CLIs, independent ACP adapters, and tools, including the non-blocking bottom-right Mew update popup with live in-place download progress across platforms and explicit Refresh, process review, live hc sessions, automatic terminal cleanup, and persisted status or failure details."
+description: "Defines update checks and actions for Mew, CLIs, independent ACP adapters, and tools, including parallel updates across distinct agent runtimes with sequential same-runtime CLI/ACP and shared npm prefix lanes, the non-blocking bottom-right Mew update popup with live in-place download progress across platforms and explicit Refresh, multi-runtime process review, live hc sessions, automatic terminal cleanup, and persisted per-lane status or failure details."
 상위파일:
   - "MOC.md"
   - "_appearance-accounts-operations.md"
@@ -24,7 +24,7 @@ description: "Defines update checks and actions for Mew, CLIs, independent ACP a
 ### Scope
 
 - Display Mew, installed standalone agent CLIs, independently managed ACP adapters (`Claude ACP`, `Codex ACP`, `Antigravity ACP`), and system tools in the unified update screen.
-- Update standalone agents and ACP adapters individually. If the selected installation is in use, let the operator review the processes before proceeding. Run system tool batch updates sequentially and show progress, failure reasons, and retry actions.
+- Update distinct agent runtimes in parallel while keeping CLI and ACP updates for the same runtime sequential, and keeping agents that share the same npm prefix sequential in one lane. Run system tool batch updates sequentially in their own lane. If any selected agent installation is in use, let the operator review all blocking processes across the selected runtimes before proceeding. Show progress, failure reasons, and retry actions per item.
 - For installation methods that cannot be updated automatically, display the reason and exclude them from batch updates.
 - For Codex CLI installed through the official standalone installer, resolve the launcher to the active release and verify that the CLI supports `update`. Compare against the OpenAI stable channel, with GitHub Releases as a fallback, and run `codex update` through the selected launcher. Identified npm installations continue to use their npm prefix and the npm registry.
 - For Claude ACP and Codex ACP, compare the active connector version (preferring a newer managed copy under `MEW_DATA_DIR/runtimes/npm/<id>` over the bundled fallback) against npm `@latest` and install updates into the private runtime prefix. For Antigravity ACP, query the official ACP Registry manifest and install versioned releases under `MEW_DATA_DIR/runtimes/antigravity-acp` with atomic pointer swaps. See [ADR 0256](../../decisions/0256-independent-acp-adapter-management.md).
@@ -64,19 +64,19 @@ If installation metadata is missing or a lookup fails, the screen shows that the
 
 ### Agent process review
 
-When a user with `system` permission requests an individual agent update, Mew checks for processes using the selected installation under the server's OS account. This includes Mew-managed sessions and external CLI sessions. A similarly named daemon from another installation does not qualify.
+When a user with `system` permission requests one or more agent updates, Mew checks for processes using the selected installations under the server's OS account. This includes Mew-managed sessions and external CLI sessions. A similarly named daemon from another installation does not qualify.
 
-If the installation is idle, the update can start immediately. Otherwise, both the runtime picker and the Updates screen list each blocking process by label and PID. Cancel dismisses the review. The red checkmark authorizes Mew to stop the reviewed processes and continue the requested update. Confirmation applies to that process list and update target. A new or replaced process requires another review. Mew starts the update only after a fresh check finds the installation idle. An inspection error or a surviving process prevents execution. While Mew stops the processes and runs the update, reconnecting tabs wait to start a new supervisor for that runtime.
+If all selected installations are idle, the updates can start immediately. Otherwise, both the runtime picker and the Updates screen list each blocking process across the selected runtimes by label and PID. Cancel dismisses the review. The red checkmark authorizes Mew to stop the reviewed processes and continue the requested updates. Confirmation applies to that exact target and process list. A new or replaced process requires another review. Mew starts the updates only after a fresh check finds all selected installations idle. An inspection error or a surviving process prevents execution. While Mew stops the processes and runs each runtime's update lane, reconnecting tabs wait to start a new supervisor only for runtimes currently preparing or updating.
 
-This flow applies to individual agent updates. System tool batches run through the existing queue. Agent removal keeps its separate idle-process check and [removal confirmation](../terminals-agents-automation/ai-runtime-installation-authentication-and-settings.md). [Process review decision](../../decisions/0227-agent-update-process-review.md)
+This flow applies to individual and batched agent updates. System tool batches run through the `system` lane. Agent removal keeps its separate idle-process check and [removal confirmation](../terminals-agents-automation/ai-runtime-installation-authentication-and-settings.md). [Process review decision](../../decisions/0227-agent-update-process-review.md)
 
 ### Execution and Session Viewing
 
 - The update screen and update execution follow the existing `system` permission. Viewing sessions also requires the `terminal` permission; the terminal icon is hidden without this permission.
 - The Update button starts a job. The terminal icon opens live output and is unavailable after the terminal exits. A successful agent update displays completion. A failed update exposes its saved error and offers a retry when available.
-- Individual updates use a separate session for each item. System tool batch updates run sequentially in a single session, and each row in that queue opens the same session.
+- Each update lane runs in its own hc session (`mewcmd-update-<hash>` for a single item or a multi-item agent/prefix lane, and `mewcmd-updates-system` for multi-item system tool batches). Different lanes run concurrently and save status independently.
 - Closing the popup leaves the worker running. Its terminal is removed at process exit. Update popups provide no force-stop action.
-- The next update records its own job state. Batch tool jobs save a status and bounded error per item.
+- Each lane records its own job state and bounded error per item. Distinct runtimes remain clickable while another runtime's lane is running.
 - When Mew restarts, the browser's terminal connection may disconnect. Update jobs and sessions continue outside the server process, and the same session can be opened after reconnecting to Mew.
 | Platform / channel | Progress source | Popup action |
 | --- | --- | --- |
@@ -95,8 +95,8 @@ This flow applies to individual agent updates. System tool batches run through t
 - For installation methods that cannot be updated automatically, check failures, manual release instructions, and per-item job failures, keep the table rows compact and reveal the reason, guidance, and any validated GitHub release download link on demand via a clickable warning or error `!` button (`RuntimeIssueTip`) matching the agent runtime picker. Unavailable version cells display `—`, and packaged manual updates display a disabled **Manual update** button and are excluded from batch updates.
 - Run the Mew update last, after all dependency tasks succeed.
 
-- Each update worker starts directly in hc. It saves status and bounded failure details before exit, and hc removes the terminal automatically. [ADR 0235](../../decisions/0235-herdr-core-and-command-history.md).
-- Agent and tool queues and per-item session associations are saved in `dependency-update-job.json` and executed by a separate worker. State is restored after the Mew server stops or restarts; if a previously running worker has disappeared, remaining queued and running items are marked as failed.
+- Each update lane worker starts directly in hc with its lane key passed as an argument (`server/runUpdates.ts <lane>`). It saves status and bounded failure details to its own `dependency-update-jobs/<hash>.json` file before exit (avoiding concurrent writes across parallel runtimes while still reading legacy `dependency-update-job.json`), and hc removes the terminal automatically. [ADR 0235](../../decisions/0235-herdr-core-and-command-history.md).
+- Distinct agent runtimes run in separate parallel lanes (`runtime:<id>`), while CLI and ACP pairs for the same runtime share one sequential lane and npm agents sharing the same `installPrefix` share a sequential `prefix:<hash>` lane. State is restored after the Mew server stops or restarts; if a previously running worker has disappeared, remaining queued and running items in that lane are marked as failed.
 - Startup failures and job interruptions are recorded as failures, and the screen provides error logs and retries. Jobs that fail after pull can also rerun the entire update.
 
 <!-- mew:implementation:end -->
@@ -125,6 +125,8 @@ This flow applies to individual agent updates. System tool batches run through t
 - 2026-11-23: The project build and lint passed. Thirty-five focused tests covered release selection, Git update behavior, API guards, runtime packaging, and desktop and mobile update views. The CLI suite passed 80 tests and skipped the optional live PostgreSQL test. Five portable Windows installer tests passed. The five PowerShell tests could not complete because WSL interop timed out. Live read-only queries found downloadable curl and Termux releases. The documentation checker reported no description errors and 39 existing link errors. No installers were published and no running Mew instance was restarted.
 
 - 2026-12-02: Passed 28 tests across isolated Chromium update UI suites (`server/updates-ui.test.ts`, `server/runtime-update-actions-ui.test.ts`), translation dictionary tests (`packages/ui/src/i18n.test.ts`), and theme contrast tests (`src/utils/theme-color.test.ts`), verifying at 1100px and 390px that long inline explanations stay out of the table, clicking warning/error `!` icons reveals reasons, manual instructions, and validated GitHub release download links (while hiding invalid URLs), and `Escape` dismisses the popover without closing the modal. `npm run build`, `npx tsc -b`, and targeted `oxlint` passed (0 errors; 1 pre-existing warning in `src/components/updates-modal.tsx`). `npm run check:docs` reported 0 description errors and 0 link errors in this document (37 pre-existing link errors in unrelated documents). No running Mew instance was started, stopped, or restarted.
+
+- 2026-12-24: Added parallel update lanes across distinct agent runtimes while keeping same-runtime CLI/ACP pairs and shared npm prefixes sequential, per-lane state files, multi-runtime process review, and per-lane UI busy states. Verification results are recorded in the task summary.
 
 <!-- mew:validation:end -->
 

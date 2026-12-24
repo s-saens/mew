@@ -4,17 +4,18 @@ import { readUpdateQueue, writeUpdateQueue } from './updateSessions.ts'
 import { assertAgentIdle, runUpdateQueue } from './updates.ts'
 import { runLoggedUpdate } from './updateProcess.ts'
 
-const queue = readUpdateQueue()
+const lane = process.argv[2] || undefined
+const queue = readUpdateQueue(lane)
 if (!queue?.job.running) throw new Error('실행할 업데이트 작업이 없습니다')
 queue.workerPid = process.pid
-writeUpdateQueue(queue)
+writeUpdateQueue(queue, lane ?? queue.lane)
 
 await runUpdateQueue(queue.selected, queue.job, async spec => {
   const row = queue.selected.find(row => row.command === spec)!
   await assertAgentIdle(row)
   process.stdout.write(`\n[mew] ${row.label} 업데이트\n\n`)
   await runLoggedUpdate(spec, MEW_APP_ROOT)
-}, () => writeUpdateQueue(queue))
+}, () => writeUpdateQueue(queue, lane ?? queue.lane))
 
 const failed = queue.job.items.some(row => row.state === 'failed')
 process.stdout.write(`\n[mew] 업데이트 ${failed ? '실패 — 위 출력을 확인해 주세요.' : '완료'}\n`)

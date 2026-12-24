@@ -3,7 +3,7 @@ import { Terminal } from 'iconoir-react'
 import { HoverTipLayer } from '@mew/ui'
 import { useWorkspaceApi } from '../api/workspace-api-context'
 import { uiText } from '@mew/ui/i18n-core'
-import type { UpdatesStatus } from '../../shared/updates'
+import { isUpdateItemBusy, type UpdatesStatus } from '../../shared/updates'
 import type { AgentRuntimeStatus } from '../api/client'
 import { canInstallRuntime, type useRuntimeInstall } from '../hooks/use-runtime-install'
 import { RuntimeInstallAction } from './RuntimeInstallProgress'
@@ -20,8 +20,8 @@ export function useRuntimeUpdates(active: boolean) {
   const { fetchUpdatesStatus } = useWorkspaceApi()
   const confirmedUpdate = useConfirmedUpdate(active)
   const [status, setStatus] = useState<UpdatesStatus | null>(null)
-  const [starting, setStarting] = useState<string | null>(null)
-  const [error, setError] = useState<{ id: string; message: string } | null>(null)
+  const [startingIds, setStartingIds] = useState<string[]>([])
+  const [errors, setErrors] = useState<Record<string, string>>({})
   const jobRunning = !!status?.job.running
   const needsVersionCheck = status?.checkedAt === 0 && !jobRunning
 
@@ -35,13 +35,13 @@ export function useRuntimeUpdates(active: boolean) {
   }, [active, fetchUpdatesStatus, jobRunning, needsVersionCheck])
 
   const start = (id: string) => {
-    setStarting(id)
-    setError(null)
+    setStartingIds(prev => prev.includes(id) ? prev : [...prev, id])
+    setErrors(prev => { if (!(id in prev)) return prev; const next = { ...prev }; delete next[id]; return next })
     void confirmedUpdate.start([id]).then(next => { if (next) setStatus(next) }).catch((err: unknown) => {
-      setError({ id, message: err instanceof Error ? err.message : String(err) })
-    }).finally(() => setStarting(null))
+      setErrors(prev => ({ ...prev, [id]: err instanceof Error ? err.message : String(err) }))
+    }).finally(() => setStartingIds(prev => prev.filter(item => item !== id)))
   }
-  return { status, starting, error, start, confirmation: confirmedUpdate.challenge, answer: confirmedUpdate.answer }
+  return { status, startingIds, errors, start, confirmation: confirmedUpdate.challenge, answer: confirmedUpdate.answer }
 }
 
 export function RuntimeUpdateAction({ runtimeId, runtimeLabel, installed, canViewSessions, updates, installation }: {
@@ -56,12 +56,12 @@ export function RuntimeUpdateAction({ runtimeId, runtimeLabel, installed, canVie
   const candidateIds = runtimeId === 'codex' || runtimeId === 'claude'
     ? [`cli:${runtimeId}`, `agent:${runtimeId}`]
     : [`agent:${runtimeId}`]
-  const id = candidateIds.find(cid => updates.starting === cid)
+  const id = candidateIds.find(cid => updates.startingIds.includes(cid))
     ?? candidateIds.find(cid => {
       const entry = updates.status?.job.items.find(row => row.id === cid)
       return !!updates.status?.job.running && (entry?.state === 'queued' || entry?.state === 'running')
     })
-    ?? candidateIds.find(cid => updates.error?.id === cid || updates.status?.job.items.find(row => row.id === cid)?.state === 'failed')
+    ?? candidateIds.find(cid => !!updates.errors[cid] || updates.status?.job.items.find(row => row.id === cid)?.state === 'failed')
     ?? candidateIds.find(cid => {
       const row = updates.status?.items.find(candidate => candidate.id === cid && candidate.category === 'agent')
       const entry = updates.status?.job.items.find(candidate => candidate.id === cid)
@@ -71,10 +71,12 @@ export function RuntimeUpdateAction({ runtimeId, runtimeLabel, installed, canVie
   const item = updates.status?.items.find(row => row.id === id && row.category === 'agent')
   const job = updates.status?.job.items.find(row => row.id === id)
   const session = (job ? job.session : item?.session) ?? null
-  const starting = updates.starting === id
-  const busy = !!updates.starting || !!updates.status?.job.running
+  const starting = updates.startingIds.includes(id)
+  const lane = item?.lane
+  const laneStarting = updates.startingIds.some(sid => sid === id || (lane && updates.status?.items.find(row => row.id === sid)?.lane === lane))
+  const busy = laneStarting || isUpdateItemBusy(updates.status, { id, lane })
   const running = starting || !!updates.status?.job.running && (job?.state === 'queued' || job?.state === 'running')
-  const error = running ? null : updates.error?.id === id ? updates.error.message : job?.state === 'failed' ? job.error : null
+  const error = running ? null : updates.errors[id] ?? (job?.state === 'failed' ? job.error : null)
   const installing = installation?.installing === runtimeId || !!installation?.status?.installing
   const canUpdate = installed && !installing && item?.available && item.canUpdate && (job?.state !== 'succeeded' || updates.status?.checkedAt !== 0)
   const completed = job?.state === 'succeeded' && !canUpdate

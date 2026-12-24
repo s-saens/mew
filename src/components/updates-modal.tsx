@@ -6,7 +6,7 @@ import { uiText } from '@mew/ui/i18n-core'
 import { RefreshDouble, Terminal, Xmark } from 'iconoir-react'
 import { type MewUpdateStatus } from '../api/client'
 import { resolveMewcatNotice } from '../utils/mewcat-notifications'
-import { batchUpdateIds } from '../../shared/updates'
+import { batchUpdateIds, isUpdateItemBusy } from '../../shared/updates'
 import type { UpdatesStatus } from '../../shared/updates'
 import { useConfirmedUpdate } from '../hooks/use-confirmed-update'
 import { UpdateProcessDialog } from './update-process-confirmation'
@@ -29,7 +29,9 @@ export function UpdatesModal({ open, mew, mewUpdating, onMewUpdate, onRefreshMew
   const [error, setError] = useState<string | null>(null)
   const [pendingMew, setPendingMew] = useState(false)
   const [popup, setPopup] = useState<{ id: string; label: string; session: string } | null>(null)
-  const busy = loading || !!status?.job.running || mewUpdating || !!mew?.running
+  const globalBusy = loading || mewUpdating || !!mew?.running
+  const anyJobRunning = !!status?.job.running
+  const busy = globalBusy || anyJobRunning
   const refresh = async () => {
     setLoading(true); setError(null)
     try { const [next] = await Promise.all([fetchUpdatesStatus(true), onRefreshMew()]); setStatus(next) }
@@ -70,7 +72,10 @@ export function UpdatesModal({ open, mew, mewUpdating, onMewUpdate, onRefreshMew
   useEffect(() => {
     if (status && !status.items.some(item => item.available) && !mew?.available) resolveMewcatNotice('updates:available')
   }, [status, mew?.available])
-  const available = batchUpdateIds(status?.items ?? [])
+  const available = batchUpdateIds(status?.items ?? []).filter(id => {
+    const item = status?.items.find(row => row.id === id)
+    return !item || !isUpdateItemBusy(status, item)
+  })
   const button = 'whitespace-nowrap rounded border border-edge px-2 py-1 text-xs font-medium text-ink enabled:hover:bg-surface-hover disabled:opacity-45'
   const primaryButton = 'whitespace-nowrap rounded border border-transparent bg-accent px-2.5 py-1 text-xs font-medium text-ink-on-accent enabled:hover:bg-accent-strong disabled:opacity-45'
   const mewFailed = mew?.job?.state === 'failed'
@@ -108,7 +113,7 @@ export function UpdatesModal({ open, mew, mewUpdating, onMewUpdate, onRefreshMew
     <header className="flex items-center gap-1.5 border-b border-edge px-3 py-2.5 sm:px-4">
       <h2 id="updates-title" className="flex-1 text-sm font-semibold">{uiText('업데이트')}</h2>
       <button type="button" className={button} disabled={busy} onClick={() => void refresh()}>{uiText('다시 확인')}</button>
-      <button type="button" className={primaryButton} disabled={busy || (!available.length && !mewReady)} onClick={() => void update(available, mewReady)}>{uiText('일괄 업데이트')}</button>
+      <button type="button" className={primaryButton} disabled={globalBusy || (!available.length && !mewReady)} onClick={() => void update(available, mewReady)}>{uiText('일괄 업데이트')}</button>
       {mew?.job?.state === 'succeeded' && <ReloadButton />}
       <button type="button" className="rounded p-1.5 hover:bg-surface-hover" aria-label={uiText('닫기')} data-tip={uiText('닫기')} onClick={onClose}><Xmark aria-hidden width={18} height={18} /></button>
     </header>
@@ -143,7 +148,7 @@ export function UpdatesModal({ open, mew, mewUpdating, onMewUpdate, onRefreshMew
               {canViewSessions && <SessionButton label="Mew" session={mew?.session} onOpen={session => showSession('mew', 'Mew', session)} />}
             </div></td>
           </tr>
-          {(['agent', 'system', 'dependency'] as const).map(category => <CategoryRows key={category} category={category} status={status} busy={busy} button={button} update={ids => void update(ids)} showSession={canViewSessions ? showSession : undefined} />)}
+          {(['agent', 'system', 'dependency'] as const).map(category => <CategoryRows key={category} category={category} status={status} busy={globalBusy} button={button} update={ids => void update(ids)} showSession={canViewSessions ? showSession : undefined} />)}
         </tbody>
       </table>
       {!status && <p role="status" className="py-3 text-xs text-ink-secondary">{uiText('버전을 확인하는 중…')}</p>}
@@ -162,6 +167,7 @@ function CategoryRows({ category, status, busy, button, update, showSession }: {
       const jobFailed = job?.state === 'failed'
       const finished = job?.state === 'succeeded' && (status?.checkedAt === 0 || !item.available)
       const issue = (jobFailed ? job.error : null) || item.error
+      const rowBusy = busy || isUpdateItemBusy(status, item)
       return <tr key={item.id} className="border-t border-edge align-middle">
         <td className="py-1.5 pr-2 break-words">
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
@@ -173,7 +179,7 @@ function CategoryRows({ category, status, busy, button, update, showSession }: {
         <td className={`py-1.5 pr-2 break-all tabular-nums ${item.latest ? (item.available ? 'font-medium text-ink' : 'text-ink-secondary') : 'text-ink-muted'}`}>{item.latest ?? '—'}</td>
         <td className="py-1.5"><div className="flex flex-wrap items-center justify-end gap-0.5">
           {issue && <RuntimeIssueTip tone={jobFailed ? 'danger' : 'warning'} message={issue} />}
-          <button type="button" className={button} disabled={busy || finished || !item.canUpdate} onClick={() => update([item.id])}>{uiText(jobFailed && item.canUpdate ? '다시 시도' : item.available && !finished ? '업데이트' : item.latest && item.current ? '최신' : '확인 불가')}</button>
+          <button type="button" className={button} disabled={rowBusy || finished || !item.canUpdate} onClick={() => update([item.id])}>{uiText(jobFailed && item.canUpdate ? '다시 시도' : item.available && !finished ? '업데이트' : item.latest && item.current ? '최신' : '확인 불가')}</button>
           {category !== 'dependency' && showSession && <SessionButton label={item.label} session={job?.state === 'succeeded' ? null : item.session ?? job?.session} onOpen={session => showSession(item.id, item.label, session)} />}
         </div></td>
       </tr>
