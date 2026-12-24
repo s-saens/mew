@@ -125,6 +125,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await title('three').textContent(), 'Pinned name', 'a name set by the user wins over the agent')
       assert.equal(await page.getByRole('tab').count(), 0, 'the agent panel has no tabs')
       assert.equal(await page.locator('[data-agent-tab-bar] > *').first().getAttribute('aria-label'), '새 세션', 'the bar starts with the new session button')
+      assert.equal(await page.locator('[data-agent-tab-bar="agent"]').innerText(), '', 'the bar shows no panel name')
       const bounds = await card('two').evaluate(element => {
         const rect = (selector: string) => element.querySelector(selector)!.getBoundingClientRect(), own = element.getBoundingClientRect()
         const user = rect('[data-agent-session-bubble="user"]'), agent = rect('[data-agent-session-bubble="agent"]'), compose = rect('[data-agent-session-compose]')

@@ -2401,7 +2401,6 @@ function AgentSessionBar({ adding, onAdd, onCloseSession, onReopen, onClosePanel
       <PlusGlyph />
     </button>
     <DockGrip group="agent" />
-    <PanelTitle kind="agent" />
     <span className="flex-1" />
     <PanelCloseButton onClick={onClosePanel} aria-label={uiText("에이전트 닫기")} />
   </div>

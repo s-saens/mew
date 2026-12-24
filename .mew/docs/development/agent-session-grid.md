@@ -12,7 +12,7 @@ The docked agent panel shows every session of the project as a card in a grid. I
 
 ## Top bar
 
-From left to right, the bar holds the new-session button (`+`), the desktop panel handle and name, and the panel close button. The bar keeps the `data-agent-tab-bar="agent"` attribute that shortcuts and focus handling use.
+From left to right, the bar holds the new-session button (`+`), the desktop panel handle, and the panel close button. It shows no panel name or icon. The bar keeps the `data-agent-tab-bar="agent"` attribute that shortcuts and focus handling use.
 
 ## Session cards
 
