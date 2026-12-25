@@ -13,6 +13,19 @@ export type AgentTabState = {
 
 export type AgentTabsState = { tabs: AgentTabState[]; activeId: string | null }
 
+/** Display only. A card cannot supply history, a resume cursor, or agent controls. */
+export type AgentCardSnapshot = {
+  sessionId: string
+  busy: boolean
+  awaitingApproval: boolean
+  backgroundTasks: number
+  question: string | null
+  answer: string
+  outcome: 'done' | 'failed' | 'cancelled' | null
+}
+
+export type AgentTabCard = AgentCardSnapshot & { id: string; runtime: string; cwd: string; legacy?: boolean }
+
 function same(left: unknown, right: unknown): boolean {
   return JSON.stringify(left) === JSON.stringify(right)
 }

@@ -5,7 +5,7 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import { HISTORY_PAGE_TURNS, validHistoryRequest, type HistoryPreview, type HistoryRequest } from '../shared/agent-history.ts'
 import { agentDisplayEvent, compactHistoryWork, isHistoryWorkEvent } from '../shared/agent-display.ts'
 import type { AgentEvent } from './agentAcp.ts'
-import { transcriptKey } from './agentTranscript.ts'
+import { transcriptKey } from './agent-transcript-key.ts'
 import { DATA_DIR } from './dataDir.ts'
 
 const MAX_BYTES = 4 * 1024 * 1024

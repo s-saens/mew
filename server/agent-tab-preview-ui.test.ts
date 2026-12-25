@@ -56,6 +56,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
     const firstReads = new Promise<void>(resolve => { resolveFirstReads = resolve })
     const thirdRead = new Promise<void>(resolve => { resolveThirdRead = resolve })
     let inFlight = 0, maxInFlight = 0
+    const batches: string[][] = []
+    let finished = false
     page.on('pageerror', error => errors.push(error.message))
     const tabs = ['first', 'second', 'third'].map(id => ({ id, label: id, renamed: true, runtime: 'codex', cwd: '/workspace', sessionIds: { [JSON.stringify(['codex', '/workspace'])]: `${id}-session` } }))
     let tabState = { tabs: [...tabs, { id: 'terminal', label: 'terminal', runtime: 'tmux', cwd: '/workspace' }], activeId: 'first' }
@@ -65,6 +67,16 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       if (url.pathname === '/api/user-ui/agent-tabs') {
         if (request.method() === 'PUT') tabState = request.postDataJSON()
         return route.fulfill({ json: { state: tabState, claims: [] } })
+      }
+      if (url.pathname === '/api/user-ui/agent-tabs/cards') {
+        assert.equal(url.searchParams.get('workspace'), '/workspace')
+        const ids = url.searchParams.get('tabs')!.split(',')
+        batches.push(ids)
+        return route.fulfill({ json: { cards: ids.map(id => ({
+          id, runtime: 'codex', cwd: '/workspace', sessionId: id === 'second' && finished ? 'replaced' : id + '-session',
+          question: 'Supervisor question ' + id, answer: finished ? 'Final answer ' + id : 'In progress ' + id,
+          busy: !finished, awaitingApproval: !finished && id === 'second', backgroundTasks: 0, outcome: finished ? 'done' : null,
+        })) } })
       }
       if (url.pathname === '/api/user-ui/agent-tabs/history') {
         assert.equal(url.searchParams.get('workspace'), '/workspace')
@@ -90,8 +102,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
     })
     const cards = page.locator('[data-agent-session-grid]'), chat = page.locator('[data-agent-session-host="chat"]')
     const show = async (id: string) => {
-      const close = page.getByRole('button', { name: '대화창 닫기', exact: true })
-      if (await close.count()) await close.click()
+      if (await chat.count()) await page.locator('[data-agent-popup-backdrop]').click({ position: { x: 1, y: 1 } })
       await page.locator(`[data-agent-session-card="${id}"] [data-agent-session-open]`).click()
     }
     await page.goto('http://mew-tab-preview.test/')
@@ -100,6 +111,19 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
     assert.equal(requests.length, 2, 'prefetch starts at most two concurrent saved transcript reads')
     assert.equal(inFlight, 2)
     assert.deepEqual(await page.evaluate('Object.keys(window.sockets)'), ['first'], 'unopened tabs do not initialize ACP just to prefetch text')
+    // Both transcript slots are blocked. Even the third card has its live exchange before any popup opens.
+    await cards.getByText('Supervisor question second', { exact: true }).waitFor()
+    await cards.getByText('In progress third', { exact: true }).waitFor()
+    assert.deepEqual(batches[0], ['first', 'second', 'third'])
+    assert.equal(await cards.locator('[data-agent-session-card="second"] [data-agent-session-state="awaitingApproval"]').count(), 1)
+    assert.equal(await cards.locator('[data-agent-session-card="third"] [data-agent-session-state="running"]').count(), 1)
+    assert.equal(await chat.count(), 0)
+    assert.deepEqual(await page.evaluate('Object.keys(window.sockets)'), ['first'])
+    finished = true
+    await cards.getByText('Final answer third', { exact: true }).waitFor()
+    assert.equal(await cards.locator('[data-agent-session-card="third"] [data-agent-session-state="done"]').count(), 1)
+    assert.equal(await cards.getByText('Final answer second', { exact: true }).count(), 0, 'a different session cannot supply a card')
+    assert.equal(requests.length, 2, 'live updates do not need the third transcript request')
     // Finish ACP before its HTTP read to verify a late saved preview cannot replace synchronized text.
     await page.evaluate('window.sockets.first.finish()')
     await cards.getByText('Authoritative first question', { exact: true }).waitFor()
@@ -109,6 +133,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
     releases.get('second')!()
     await secondResponse
     assert.equal(await page.getByText('Saved first question', { exact: true }).count(), 0)
+    assert.equal(await cards.getByText('Final answer first', { exact: true }).count(), 0, 'the mounted session takes over from the grid snapshot')
     assert.deepEqual(await page.evaluate('Object.keys(window.sockets)'), ['first'])
     await cards.getByText('Saved second answer', { exact: true }).waitFor()
     assert.deepEqual(await page.evaluate('Object.keys(window.sockets)'), ['first'], 'a card shows saved text without starting ACP')

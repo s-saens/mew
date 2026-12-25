@@ -1578,10 +1578,17 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   const [activeId, setActiveId] = useState(() => loadActiveTabId(tabs, workspacePath))
   // 한 번이라도 연 탭만 붙인다 — 탭 하나가 에이전트 프로세스 하나라, 복원된 탭까지 다 띄우면 우르르 뜬다
   const [opened, setOpened] = useState<Set<string>>(() => new Set(!docked && activeId ? [activeId] : []))
-  const [infos, setInfos] = useState<Record<string, TabInfo>>({})
+  const [liveInfos, setInfos] = useState<Record<string, TabInfo>>({})
   const [closeTarget, setCloseTarget] = useState<string | null>(null)
   const [closeScheduled, setCloseScheduled] = useState(0)
-  const savedPreviews = useAgentTabPreviews(cacheAccount, workspacePath, tabs, activeId, allowAgent && tabsSynced)
+  const gridVisible = !!dock && agentOpen && (dock.desktop || dock.foreground === 'agent') && workspaceView?.active !== false
+  const connectedTabs = new Set([...opened].filter(id => liveInfos[id]?.connected && liveInfos[id]?.sessionId))
+  const { previews: savedPreviews, cards } = useAgentTabPreviews(cacheAccount, workspacePath, tabs, activeId, allowAgent && tabsSynced, gridVisible, connectedTabs)
+  const infos = { ...liveInfos }
+  for (const card of cards) {
+    const { sessionId, busy, awaitingApproval, backgroundTasks } = card
+    infos[card.id] = { sessionId, busy, awaitingApproval, backgroundTasks, card }
+  }
   // Opened sessions publish their conversation here without re-rendering the panel. It outlives the session view,
   // so a released session keeps its last exchange on its card.
   const [sessionItems] = useState(createSessionStore<Item[]>)
@@ -1596,10 +1603,8 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     const preview = sessionId ? savedPreviews.get({ id: tab.id, runtime: tab.runtime!, cwd: tab.cwd!, sessionId }) : null
     return preview ? previewItems(preview) : null
   }
-  useEffect(() => {
-    const running = tabs.filter(tab => allowAgent && tabsSynced && tab.runtime && !isTerminalRuntime(tab.runtime) && opened.has(tab.id) && infos[tab.id]?.busy).length
-    onRunningAgentsChange?.(running)
-  }, [allowAgent, tabsSynced, tabs, opened, infos, onRunningAgentsChange])
+  const running = tabs.filter(tab => allowAgent && tabsSynced && tab.runtime && !isTerminalRuntime(tab.runtime) && infos[tab.id]?.busy).length
+  useEffect(() => { onRunningAgentsChange?.(running) }, [running, onRunningAgentsChange])
   useEffect(() => () => onRunningAgentsChange?.(0), [onRunningAgentsChange])
   const [infoTabs, setInfoTabs] = useState<Set<string>>(() => new Set())
   const tabsSyncRef = useRef<ReturnType<typeof createAgentTabsSync> | null>(null)
@@ -2269,7 +2274,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   const shown = pickingAgent ? null : surface
   const closePicker = () => setPickerOpen(false)
   // Only what is on screen may take Esc and Back; a hidden panel leaves them to the foreground.
-  const onScreen = !!dock && agentOpen && allowAgent && tabsSynced && (dock.desktop || dock.foreground === 'agent') && workspaceView?.active !== false
+  const onScreen = gridVisible && allowAgent && tabsSynced
   const addSession = () => { focusGroup('agent'); showNewTabPicker('agent') }
   // Closing acts on what the user sees: the new-session popup, the open session, or the focused card.
   const closeFocusedSession = () => {

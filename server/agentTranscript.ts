@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import { DATA_DIR, readJsonFile } from './dataDir.ts'
+import { transcriptKey } from './agent-transcript-key.ts'
 import type { AgentEvent } from './agentAcp.ts'
 import { isMcpStartupEvent } from '../shared/agent-display.ts'
 import { restoreUserPrompt } from '../shared/agent-user-message.ts'
@@ -20,9 +21,7 @@ let database: DatabaseSync | null = null
 const statements = new Map<string, StatementSync>()
 const written = new WeakMap<AgentEvent[], { key: string; count: number; revision: string }>()
 
-export function transcriptKey(runtime: string, cwd: string, sessionId: string): string {
-  return crypto.createHash('sha256').update(JSON.stringify([runtime, cwd, sessionId])).digest('hex')
-}
+export { transcriptKey }
 
 function db(): DatabaseSync {
   if (database) return database

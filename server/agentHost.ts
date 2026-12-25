@@ -2,6 +2,7 @@ import { agentSettingsEnv } from './agent-account-settings.ts'
 import type { McpServer } from '@agentclientprotocol/sdk'
 import { validHistoryRequest, type HistoryRequest, type HistoryPage, type HistoryPosition, type HistoryPreview, type HistoryDetailsRequest } from '../shared/agent-history.ts'
 import { agentDisplayMessage } from '../shared/agent-display.ts'
+import type { AgentCardSnapshot } from '../shared/agent-tabs.ts'
 import { readAgentHistoryPreview } from './agent-history-preview.ts'
 import type { AgentAttachmentInput } from '../shared/agent-attachment.ts'
 // 에이전트 탭의 독립 감독 프로세스와 mew 쪽 유닉스 소켓 클라이언트.
@@ -78,11 +79,12 @@ type AgentHostRequest =
   | { type: 'terminal_auth'; methodId: string }
 
 type HostInbound =
-  | { type: 'subscribe'; history?: HistoryRequest }
+  | { type: 'subscribe'; history?: HistoryRequest; card?: boolean }
   | { type: 'command'; command: AgentHostCommand }
   | { type: 'request'; id: string; request: AgentHostRequest }
 
 type HostOutbound =
+  | { type: 'card'; card: AgentCardSnapshot | null }
   | { type: 'hello'; runtime: string; tab: string; cwd: string; history?: boolean; workDetails?: boolean }
   | { type: 'replay'; events: AgentEvent[]; restored?: boolean; restoreFailure?: { sessionId: string; message: string } }
   | { type: 'history'; page: HistoryPage<AgentEvent>; restoreFailure?: { sessionId: string; message: string } }
@@ -274,6 +276,12 @@ async function runHost(runtime: string, tab: string, cwd: string, resumeSessionI
       const message = raw as HostInbound
       if (message.type === 'subscribe') {
         clearTimeout(legacyTimer)
+        // A grid read must not attach a listener, refresh usage or reset the session's idle timer.
+        if (message.card) {
+          const card = session && !preparing && !restoreFailure && !session.requiresAuthentication ? session.cardSnapshot() : null
+          sendLine(socket, { type: 'card', card })
+          return
+        }
         peer.subscribed = true
         peer.history = message.history ? validHistoryRequest(message.history) : undefined
         attachPeer(peer)
@@ -633,6 +641,7 @@ async function handleHostMessage(
 }
 
 export type AgentHostCallbacks = {
+  onCard?: (card: AgentCardSnapshot | null) => void
   history?: HistoryRequest
   onHistory?: (page: HistoryPage<AgentEvent>, restoreFailure: { sessionId: string; message: string } | null) => void
   onHistoryPreview?: (preview: HistoryPreview<AgentEvent>) => void
@@ -677,7 +686,8 @@ export class AgentHostClient {
   receive(raw: unknown) {
     if (!raw || typeof raw !== 'object') return
     const message = raw as HostOutbound
-    if (message.type === 'replay') this.#callbacks.onReplay?.(message.events, message.restored === true, message.restoreFailure ?? null)
+    if (message.type === 'card') this.#callbacks.onCard?.(message.card)
+    else if (message.type === 'replay') this.#callbacks.onReplay?.(message.events, message.restored === true, message.restoreFailure ?? null)
     else if (message.type === 'history') this.#callbacks.onHistory?.(message.page, message.restoreFailure ?? null)
     else if (message.type === 'history_preview') this.#callbacks.onHistoryPreview?.(message.preview)
     else if (message.type === 'event') this.#callbacks.onEvent?.(message.event, undefined, message.position)
@@ -762,7 +772,7 @@ async function openSocket(
       client = new AgentHostClient(runtime, tab, cwd, socket, callbacks, hello.workDetails === true)
       const history = callbacks.history && (hello.workDetails ? callbacks.history
         : { generation: callbacks.history.generation, after: callbacks.history.after, before: callbacks.history.before })
-      if (hello.history) socket.write(`${JSON.stringify({ type: 'subscribe', history } satisfies HostInbound)}\n`)
+      if (hello.history) socket.write(`${JSON.stringify({ type: 'subscribe', history, card: callbacks.onCard ? true : undefined } satisfies HostInbound)}\n`)
       resolve(client)
     }, () => socket.destroy())
     socket.once('error', (err) => {

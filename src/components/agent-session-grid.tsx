@@ -7,6 +7,7 @@ import { useI18n } from '../i18n'
 import { useGridDrag } from '../hooks/useGridDrag'
 import type { Item } from '../utils/agentFold'
 import type { AgentTab } from '../utils/agentTabs'
+import type { AgentCardSnapshot } from '../../shared/agent-tabs'
 import type { SessionItems, SessionStore } from '../utils/agent-session-items'
 import type { WaitingMessage } from '../utils/agent-waiting-messages'
 import { lastExchange, questionText } from '../utils/agent-tab-summary'
@@ -19,6 +20,7 @@ import { DEFAULT_RUNTIME_ID, RUNTIMES, runtimeOf } from './agentRuntimes'
 /** 세션 칸이 그리는 살아 있는 값 — 대화가 아니라 상태라 localStorage에 남기지 않는다 */
 export type AgentTabInfo = { busy: boolean; awaitingApproval: boolean; sessionId: string; backgroundTasks: number; pendingRuntime?: string
   connected?: boolean
+  card?: AgentCardSnapshot
   model?: string
   usage?: import('../utils/agentFold').Usage | null
 }
@@ -97,8 +99,11 @@ function AgentSessionIcon({ tab, info, state }: { tab: AgentTab; info?: AgentTab
 }
 
 function sessionState(items: readonly Item[], info?: AgentTabInfo): BubbleState | null {
+  if (info?.awaitingApproval) return 'awaitingApproval'
+  if (info?.busy) return 'running'
+  if (info?.card) return info.card.outcome
   const { turn } = lastExchange(items)
-  return info?.awaitingApproval ? 'awaitingApproval' : info?.busy ? 'running' : turn ? turnState(turn, false) : null
+  return turn ? turnState(turn, false) : null
 }
 
 /** Icon and name at the start of an open session's toolbar. */
@@ -139,11 +144,11 @@ function SessionCard({ index, info, open, highlighted, dragging, dropTarget, sty
   const { t } = useI18n()
   const { tab } = source
   const items = useSessionItems(tab.id, source.store, source.saved)
-  const { question, answer } = lastExchange(items)
+  const { question, answer } = info?.card ?? lastExchange(items)
   const state = sessionState(items, info)
   const title = sessionTitle(tab, items)
   const reply = plainText(answer)
-  const asked = items.some(item => item.kind === 'user')
+  const asked = info?.card ? question !== null : items.some(item => item.kind === 'user')
   const element = useRef<HTMLLIElement>(null)
   useEffect(() => { if (highlighted) element.current?.scrollIntoView({ block: 'nearest' }) }, [highlighted])
   return <li ref={node => { element.current = node; cellRef(node) }} data-agent-session-card={tab.id} data-highlighted={highlighted || undefined} style={style}

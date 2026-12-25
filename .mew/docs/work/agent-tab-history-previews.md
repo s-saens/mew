@@ -1,9 +1,17 @@
 ---
 title: "Saved history previews for agent tabs"
-description: "Records the November 5 separation of first-visit agent transcript display from ACP startup through bounded account-tab previews and late IndexedDB display. Tracks local verification separately from running-server application and real restart latency."
+description: "Records the November 5 separation of first-visit agent transcript display from ACP startup through bounded account-tab previews and late IndexedDB display. Covers the December 25 addition of live supervisor snapshots for unopened cards, local verification, and application limits."
 created: "2026-11-05"
-updated: "2026-11-05"
+updated: "2026-12-25"
 ---
+
+## December 25, 2026 — Live session cards
+
+After a reload, unopened cards could show an empty conversation until the user opened each popup. The [grid](../development/agent-session-grid.md#session-cards) now reads a batch of supervisor snapshots alongside [saved previews](../development/conversation-storage.md#saved-previews-for-unopened-tabs). The SQLite preview worker imports the transcript key separately so it can start without loading the writer's dependencies. [ADR 0292](../decisions/0292-agent-card-snapshots.md) records the choice.
+
+All 52 focused tests passed, including a supervisor with a stub ACP adapter and Chromium at 390px and 1100px. With both saved-history slots blocked, the third card showed its running question and answer, then completion. Only the last used conversation connected. Tests also covered permission revocation, target changes, slow and absent supervisors, and replacement by a live conversation. TypeScript and documentation checks passed. Lint passed with warnings.
+
+Two additional browser fixtures in the shared checkout expected a close button hidden by unrelated pending popup edits. The grid, hidden-tab release, and tab-preview fixtures all passed in an isolated copy of the base revision with only this change applied. No application build, deployment, or running server restart took place. The updated client and server route must be loaded together for live snapshots. Physical-device and provider latency remain unmeasured.
 
 ## Purpose and result
 

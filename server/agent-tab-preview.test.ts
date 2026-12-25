@@ -67,6 +67,19 @@ test('saved tab preview reads account-owned text without starting ACP and discar
     } finally { spawned.mock.restore(); syncBuiltinESMExports() }
   })
 
+  await t.test('the grid endpoint uses the current account and never starts a missing supervisor', async () => {
+    const cards = () => fetch(`${origin}/agent-tabs/cards?workspace=${encodeURIComponent(root)}&tabs=tab,other`, {
+      headers: { Cookie: `mew_session=${tokens[0]}` },
+    })
+    const response = await cards()
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+    assert.deepEqual(await response.json(), { cards: [] })
+    setFeature(alice, 'agent', false)
+    try { assert.equal((await cards()).status, 403) }
+    finally { setFeature(alice, 'agent', true) }
+  })
+
   await t.test('guests and terminal-only accounts cannot read agent transcripts', async () => {
     assert.equal((await request('', '')).status, 403)
     setFeature(alice, 'agent', false)

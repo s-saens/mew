@@ -1,8 +1,8 @@
 ---
 title: "Conversation Storage and Range Synchronization"
 created: 2026-09-30
-updated: "2026-12-24"
-description: "Conversation persistence and recovery in SQLite, attachment and reply metadata, runtime reply excerpts for Antigravity, message-targeted history, and range and work-detail synchronization. Covers provider image links in restored questions, provider authority, pre-restoration previews, the device cache, and incremental rendering of pending and confirmed replies."
+updated: "2026-12-25"
+description: "Conversation persistence and recovery in SQLite, attachment and reply metadata, runtime reply excerpts for Antigravity, message-targeted history, and range and work-detail synchronization. Covers provider image links in restored questions, provider authority, live session card snapshots, pre-restoration previews, the device cache, and incremental rendering of pending and confirmed replies."
 상위파일: "MOC.md"
 ---
 
@@ -134,6 +134,14 @@ Scrolling within 80px of the top requests the preceding range. Preserve position
 
 ### Saved Previews for Unopened Tabs
 
+The [session grid](agent-session-grid.md#session-cards) reads running supervisors independently of saved history. [ADR 0292](../decisions/0292-agent-card-snapshots.md) explains the two paths.
+
+`GET /api/user-ui/agent-tabs/cards?workspace=<root>&tabs=<comma-separated IDs>` returns `{cards}` with caching disabled. The server requires agent access and resolves the signed-in account's saved ACP targets before and after the batch. Only matching tab, runtime, working directory, and session IDs qualify. A missing directory, unavailable supervisor, or mismatched result leaves that card to its saved preview.
+
+The server probes existing supervisors in parallel with a 250 ms deadline per card. A `subscribe` request with `card: true` returns one snapshot without attaching a conversation listener or resetting the session's idle timer. It includes up to 1,000 characters of the question and 200 of the answer, the outcome, busy and approval flags, and a background task count. For older supervisors, the server requests one turn with work deferred, checks the history and metadata session IDs, and closes the connection after the read.
+
+`use-agent-tab-cards.ts` requests a batch when the grid becomes visible and on focus or network recovery. It checks active cards again after 750 ms and checks idle cards about every five seconds. Idle legacy supervisors wait for a fresh grid read because repeated subscriptions would prevent idle shutdown. Hidden views stop polling. The client discards obsolete results and excludes synchronized conversations. Snapshots have no authority over conversation history, controls, queues, or session pointers.
+
 After the authoritative account tab ledger is synchronized, `use-agent-tab-previews.ts` prepares the latest 3 saved turns for ACP tabs with a saved session pointer, including tabs the browser has not mounted yet. These requests read Mew's unified SQLite display transcript. They neither open agent WebSockets nor start ACP processes for unopened tabs. No provider-specific history parser or additional transcript store is introduced.
 
 `GET /api/user-ui/agent-tabs/history?workspace=<root>&tab=<id>` returns `{preview}` using the same read-only Worker and display projection as early WS previews. The server requires agent permission, validates the workspace, and resolves runtime, cwd, and session ID from the authenticated account's saved tab ledger. Recheck permission, account, and the saved target after the read; a removed or changed target cannot receive the old result. The client supplies no runtime session key. Missing, unsupported, or unavailable saved history returns no preview and leaves ordinary session restoration available.
@@ -146,7 +154,7 @@ After the authoritative account tab ledger is synchronized, `use-agent-tab-previ
 | Scope | Account, workspace root, tab, runtime, cwd, and session ID |
 | Target or scope changes | Cancel obsolete requests, discard their results, and release cached previews |
 
-[Session cards](agent-session-grid.md#session-cards) draw their question and answer from these previews. On a tab's first visit, an available matching preview supplies temporary bubbles while its actual connection and ACP restoration proceed. A result that arrives after mounting can also supply temporary display before synchronization. Keep preview events separate from authoritative history: do not adopt their sequence positions as reconnection cursors, save them into the device transcript cache, change session pointers, or retrieve work details from them. The temporary-display interaction and replacement rules below also apply. Prefetch does not guarantee a ready preview before every click; missing records, budgets, failures, or an immediate visit use the existing fallback. Provider history remains authoritative for agent context.
+Saved previews supply the card's question and answer when no live snapshot or conversation is available. On a tab's first visit, an available matching preview supplies temporary bubbles while its actual connection and ACP restoration proceed. A result that arrives after mounting can also supply temporary display before synchronization. Keep preview events separate from authoritative history: do not adopt their sequence positions as reconnection cursors, save them into the device transcript cache, change session pointers, or retrieve work details from them. The temporary-display interaction and replacement rules below also apply. Prefetch does not guarantee a ready preview before every click; missing records, budgets, failures, or an immediate visit use the existing fallback. Provider history remains authoritative for agent context.
 
 ### Saved Previews for History Results
 

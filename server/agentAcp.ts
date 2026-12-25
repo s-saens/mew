@@ -7,6 +7,7 @@ import { HistoryIndex, validHistoryDetailsRequest, type HistoryRequest, type His
 import { agentDisplayEvent, compactHistoryWork, isSessionTitleTool } from '../shared/agent-display.ts'
 import { randomUUID } from 'node:crypto'
 import { agentGitEnv } from './agent-git-identity.ts'
+import { agentCard } from './agent-card.ts'
 import { AGENT_IMAGE_MIME_TYPES, type AgentAttachmentInput, type AgentAttachmentRef } from '../shared/agent-attachment.ts'
 import { buildAgentPromptContentBlocks } from './agent-prompt-media.ts'
 import { agentReplyPrompt, validAgentReply, type AgentReplyReference } from '../shared/agent-reply.ts'
@@ -1034,6 +1035,12 @@ export class AgentSession {
 
   historyPosition(event: AgentEvent): HistoryPosition | undefined {
     return this.#events.at(-1) === event ? { generation: this.#history.generation, seq: this.#events.length - 1 } : undefined
+  }
+
+  cardSnapshot() {
+    const start = this.#history.boundaries.at(-1) ?? 0
+    const card = agentCard(this.#events.slice(start), this.#sessionId, this.busy, this.#sessionBackgroundTasks().length)
+    return { ...card, awaitingApproval: this.#pending.size > 0 }
   }
 
   historyPage(request: HistoryRequest = {}): HistoryPage<AgentEvent> {

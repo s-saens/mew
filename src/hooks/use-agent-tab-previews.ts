@@ -3,10 +3,12 @@ import { useWorkspaceApi } from '../api/workspace-api-context.tsx'
 import { useEffect, useMemo, useState } from 'react'
 import { json } from '../api/response.ts'
 
+import { useAgentTabCards } from './use-agent-tab-cards.ts'
 import { createAgentTabPreviews, type AgentTabPreview, type AgentTabPreviewTarget } from '../utils/agent-tab-previews.ts'
 import { sessionIdOf, type AgentTab } from '../utils/agentTabs.ts'
 
-export function useAgentTabPreviews(account: string, workspacePath: string | null, tabs: AgentTab[], activeId: string | null, enabled: boolean) {
+export function useAgentTabPreviews(account: string, workspacePath: string | null, tabs: AgentTab[], activeId: string | null, enabled: boolean,
+  gridVisible: boolean, connected: ReadonlySet<string>) {
   const { fetch: mewFetch } = useWorkspaceApi()
   const [, refresh] = useState(0)
   const scope = useMemo(() => ({ account, workspacePath }), [account, workspacePath])
@@ -25,5 +27,6 @@ export function useAgentTabPreviews(account: string, workspacePath: string | nul
     previews.update(enabled && workspacePath ? JSON.parse(signature) as AgentTabPreviewTarget[] : [], activeId)
   }, [previews, enabled, workspacePath, signature, activeId])
   useEffect(() => () => previews.dispose(), [previews])
-  return previews
+  const cards = useAgentTabCards(account, workspacePath, targets.filter(target => !connected.has(target.id)), enabled && gridVisible)
+  return { previews, cards }
 }

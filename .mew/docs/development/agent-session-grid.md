@@ -1,6 +1,6 @@
 ---
 title: "Agent session grid"
-description: "Agent panel layout without tabs: numbered session cards with runtime icon, editable title, top-bar usage summary, Skills, MCP, and instruction tools, last question and answer bubbles, close, clock and message buttons, the queued and scheduled message popup, the conversation popup with separate conversation and composer cards, the selected card’s accent glow and visibility above the floating composer and mobile keyboard, new-session popup, agent-written session titles, dismissal order, and shortcuts."
+description: "Agent panel layout without tabs: numbered session cards with runtime icon, editable title, top-bar usage summary, Skills, MCP, and instruction tools, live supervisor state and recent exchanges before opening a popup, close, clock and message buttons, the queued and scheduled message popup, the conversation popup with separate conversation and composer cards, the selected card’s accent glow and visibility above the floating composer and mobile keyboard, new-session popup, agent-written session titles, dismissal order, and shortcuts."
 created: "2026-12-24"
 updated: "2026-12-24"
 상위파일: "ui-contracts.md"
@@ -29,7 +29,9 @@ From left to right, the bar holds the new-session button (`+`), the desktop pane
 
 Phones always show at least two cards per row. Wider panels add columns as space allows, and a narrow desktop panel can drop to one.
 
-Pressing the rest of the card opens its conversation. Dragging a card reorders the sessions through the same saved order as before. Cards of sessions that this view has not opened read the [saved preview](conversation-storage.md#saved-previews-for-unopened-tabs) and start no agent connection. An empty grid offers a new-session button; the panel does not create a session by itself.
+Pressing the rest of the card opens its conversation. Dragging a card reorders the sessions through the same saved order as before. An empty grid offers a new-session button; the panel does not create a session by itself.
+
+As soon as the account confirms the session list, the visible grid requests [supervisor snapshots and saved previews](conversation-storage.md#saved-previews-for-unopened-tabs) in parallel. Cards show the latest question, answer, and activity without opening the conversation or starting a runtime. A running supervisor takes priority over saved text. Its status also counts toward running sessions and close confirmation. Once a conversation synchronizes, its own stream takes over.
 
 ## Waiting-messages popup
 
@@ -88,6 +90,7 @@ All sessions share one dock group. Saved layouts with several agent groups merge
 ## Verification
 
 - `server/agent-session-grid-ui.test.ts` covers cards, popups, dismissal, composer mode, drafts, titles, history, dragging, closing, and the empty grid at 1100px and 390px.
+- `server/agent-tab-preview-ui.test.ts` checks that unopened cards update while saved reads wait. `server/agent-tab-cards.test.ts` and `server/agentHost.test.ts` cover account isolation, older supervisors, and one-shot reads.
 - `server/agent-history-preview-ui.test.ts` covers history search, claims, and read-only restoration.
 - `server/theme-workspace-ui.test.ts` covers gradient themes.
 - `server/agent-edit-mcp.test.ts` and `server/agent-edit-permission.test.ts` cover the title tool.

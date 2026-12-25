@@ -26,6 +26,7 @@ import { readRootProjectIcons } from './projectIcons.ts'
 import { broadcastAccount } from './presence.ts'
 import { saveAgentTabs } from './agent-tab-state.ts'
 import { AgentTabPreviewError, readAgentTabPreview } from './agent-tab-preview.ts'
+import { readAgentTabCards } from './agent-tab-cards.ts'
 import { readAgentTabQueue } from './agent-tab-queue.ts'
 import { workspaceContext } from './paths.ts'
 
@@ -34,7 +35,7 @@ export function createUserUiRouter(handleError: (res: express.Response, error: u
   const router = express.Router()
   router.use((req, res, next) => {
     const scope = workspaceContext.getStore()
-    if (scope?.explicit && ['/agent-tabs', '/agent-tabs/history', '/agent-tabs/queue', '/editor-tabs', '/workspace'].includes(req.path)) {
+    if (scope?.explicit && ['/agent-tabs', '/agent-tabs/history', '/agent-tabs/cards', '/agent-tabs/queue', '/editor-tabs', '/workspace'].includes(req.path)) {
       const expected = scope.projectPath ?? scope.root
       const requested = req.method === 'GET' ? req.query.workspace : req.body?.workspacePath
       if (requested !== expected) { res.status(409).json({ error: '요청의 프로젝트 범위가 일치하지 않습니다.' }); return }
@@ -148,6 +149,16 @@ export function createUserUiRouter(handleError: (res: express.Response, error: u
     try {
       const preview = await readAgentTabPreview(() => resolveAuth(req), req.query.workspace, req.query.tab)
       res.json({ preview })
+    } catch (err) {
+      if (err instanceof AgentTabPreviewError) { res.status(err.status).json({ error: err.message }); return }
+      handleError(res, err)
+    }
+  })
+
+  router.get('/agent-tabs/cards', requireFeature('agent'), async (req, res) => {
+    try {
+      const cards = await readAgentTabCards(() => resolveAuth(req), req.query.workspace, req.query.tabs)
+      res.set('Cache-Control', 'no-store').json({ cards })
     } catch (err) {
       if (err instanceof AgentTabPreviewError) { res.status(err.status).json({ error: err.message }); return }
       handleError(res, err)

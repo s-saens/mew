@@ -104,7 +104,7 @@ process.env.MEW_AGENT_CLAUDE_CLI_CMD = path.join(stubDir, 'unavailable-claude-st
 process.env.MEW_AGENT_CODEX_CMD = process.execPath
 process.env.MEW_AGENT_CODEX_ARGS = `${stubPath} ${finishedFile} ${writerLockFile}`
 
-const { connectAgentHost, describeError, shutdownAgentHostsForWorkspace } = await import('./agentHost.ts')
+const { connectAgentHost, connectExistingAgentHost, describeError, shutdownAgentHostsForWorkspace } = await import('./agentHost.ts')
 const { saveAgentTabs } = await import('./agent-tab-state.ts')
 const { writeAgentTabs, readAgentTabs } = await import('./userUiState.ts')
 type AgentEvent = import('./agentAcp.ts').AgentEvent
@@ -407,6 +407,20 @@ test('mew 연결이 사라져도 독립 감독이 작업을 끝내고 재접속�
   await replayReady
   assert.ok(replayed.some((event) => event.type === 'turn_end'), '완료 이벤트까지 감독 메모리에서 복원된다')
   assert.match(JSON.stringify(replayed), /독립 완료/)
+
+  type Snapshot = import('../shared/agent-tabs.ts').AgentCardSnapshot | null
+  let resolveCard!: (card: Snapshot) => void
+  const snapshot = new Promise<Snapshot>(resolve => { resolveCard = resolve })
+  const unexpected = () => resolveCard(null)
+  const observer = await connectExistingAgentHost('claude', 'survive-tab', workspace, {
+    onCard: resolveCard, onReplay: unexpected, onHistory: unexpected, onEvent: unexpected, onClose: unexpected,
+  })
+  try {
+    assert.deepEqual(await snapshot, {
+      sessionId: 'host-session', question: '계속해', answer: '독립 완료', outcome: 'done',
+      busy: false, awaitingApproval: false, backgroundTasks: 0,
+    })
+  } finally { observer.close() }
 
   let restoredEvents: AgentEvent[] = []
   let restoredReplay = false
