@@ -1,8 +1,8 @@
 ---
 title: "Per-account Git connections and execution"
 created: 2026-09-29
-updated: "2026-12-02"
-description: "Owner-scoped GitHub authorization and OAuth workflow scope, encrypted storage, and Git command boundaries across the Git panel, terminals, and agents. Covers credentials, author identity, incidental commits, document asset uploads, managed cloning, and local-ref attribution."
+updated: "2026-12-25"
+description: "Owner-scoped GitHub authorization and OAuth workflow scope, encrypted storage, and Git command boundaries across the Git panel, terminals, and agents. Covers credentials, pull request API calls, author identity, incidental commits, document asset uploads, managed cloning, and local-ref attribution."
 상위파일: "MOC.md"
 ---
 
@@ -50,6 +50,15 @@ The active owner keeps the same local ID, credential store, and commit identity 
 - Run Git with `--progress` and `LC_ALL=C`; extract only phase, percentage, and object counters from stderr, never raw logs, URLs, or credentials. Send `complete` only on successful exit: 100% transfer is not remote success. Client disconnects neither rerun nor forcibly stop Git. Preserve regular JSON responses.
 - Recognize GitHub's OAuth workflow-scope rejection and instruct the user to reconnect; other Git errors retain the generic failure message. Never return raw Git stderr.
 - Pass credentials only through a temporary Unix socket/helper accepting the exact HTTPS host/repository path. Exclude OS helpers, global/system configuration, extra authentication headers, cookies, interactive prompts, and HTTP redirects. Remove the socket on exit. This route supports Linux, macOS, and WSL.
+### Pull requests
+
+`server/git-pull-requests.ts` serves `GET/POST /api/git/pulls` (list, create) and `GET/POST /api/git/pull` (detail; merge, close, reopen). The routes require the Git feature and access to all project files; writes also check the workspace.
+
+- Resolve the repository on the server from the `origin` fetch URL, or the only remote, through `providerRemote`. Clients never supply a repository or URL.
+- Send the requesting Mew account's token only to `https://api.github.com/repos/`, with redirects rejected. The existing `repo` scope covers these calls. OS `gh` authentication is never used.
+- Merge requires the reviewed head SHA and an explicit method. Validate all input before contacting GitHub.
+- Missing or revoked connections return 428. Explicit actions use the shared login continuation; plain reads only report the state. GitHub's rejection message is returned for 403, 405, 409, and 422. A write whose response is lost is never retried; the user is told to refresh.
+
 ### Managed project cloning and repository listing
 
 `server/project-git.ts` supports project creation before a workspace is open. Its authenticated catalog APIs are available to signed-in members as well as managers and owners; guests are denied. They use the caller’s Mew identity, not an OS Git account. [The architecture contract](architecture.md#shared-project-registry-and-my-projects) owns API payloads and registry effects.

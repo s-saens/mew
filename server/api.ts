@@ -60,6 +60,7 @@ import { readStableTextFile, textFileVersion } from './text-file.ts'
 import { ensureSearchIndex, exactSearchCandidates, type SearchIndexState } from './searchCatalog.ts'
 import { commitFile, fileHistory, showAtCommit, showHeadContent } from './git.ts'
 import { cloneExternalRepository, commitDetail, commitFileDiff, commitWorkingTree, discardWorkingTree, GitWorkbenchError, initializeExternalRepository, initializeRepository, listRepositories, repositoryInfo, repositoryLog, repositoryBranches, runBranchAction, runCommitAction, runRemoteAction, workingTreeDetail, workingTreeFileDiff } from './gitWorkbench.ts'
+import { gitPullRequests } from './git-pull-requests.ts'
 import { createGitHubAuthRouter } from './github-auth-routes.ts'
 import { evaluateRules, isArchived } from './rules.ts'
 import { registerPdfRoutes } from './pdf.ts'
@@ -1196,6 +1197,27 @@ export function createApiApp() {
       return
     }
     try { res.json(await runBranchAction(projectOf(req), String(req.body?.path ?? ''), req.body?.action, req.body?.ref, req.body?.name)) } catch (err) { handleError(res, err) }
+  })
+
+  app.use(['/git/pulls', '/git/pull'], requireFeature('git'), (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store')
+    if (req.method !== 'GET' && req.body?.workspace !== workspacePaths.root) {
+      res.status(409).json({ error: '프로젝트가 변경되었습니다. Git 패널을 다시 여세요.' })
+      return
+    }
+    next()
+  })
+  app.get('/git/pulls', async (req, res) => {
+    try { res.json(await gitPullRequests.list(projectOf(req), String(req.query.path ?? ''), req.query.state, req.query.page)) } catch (err) { handleError(res, err) }
+  })
+  app.get('/git/pull', async (req, res) => {
+    try { res.json(await gitPullRequests.detail(projectOf(req), String(req.query.path ?? ''), req.query.number)) } catch (err) { handleError(res, err) }
+  })
+  app.post('/git/pulls', async (req, res) => {
+    try { res.json(await gitPullRequests.create(projectOf(req), String(req.body.path ?? ''), req.body)) } catch (err) { handleError(res, err) }
+  })
+  app.post('/git/pull', async (req, res) => {
+    try { await gitPullRequests.act(projectOf(req), String(req.body.path ?? ''), req.body); res.json({ ok: true }) } catch (err) { handleError(res, err) }
   })
 
   app.post('/git/action', requireFeature('git'), async (req, res) => {

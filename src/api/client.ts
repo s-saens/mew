@@ -22,6 +22,7 @@ import type { GitRemoteProgress, GitRemoteEvent } from '../../shared/git-remote-
 import { gitFetch as sharedGitFetch } from './git-auth-request'
 import { getUiLocale, uiText } from '@mew/ui/i18n-core'
 import type { ProjectTabGroup } from '../../shared/project-tab-groups'
+import type { PullRequestAction, PullRequestDetail, PullRequestDraft, PullRequestFilter, PullRequestList, PullRequestMergeMethod } from '../../shared/git-pull-requests'
 import type { GitAiCommitJob } from '../../shared/git-ai-commit'
 import type { GitHubAuthStatus, GitHubLoginJob } from '../../shared/github-auth'
 import type { FileFavorite } from '../../shared/file-favorites'
@@ -994,6 +995,28 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ path, action, ref, name, workspace }),
     }, project).then(json<GitRepositoryInfo & { worktreePath?: string }>)
+  }
+
+  /** `login` opens the shared GitHub login first; opening the tab alone never prompts. */
+  function fetchGitPulls(path: string, project: string, state: PullRequestFilter, page = 1, login = false): Promise<PullRequestList> {
+    const url = `/api/git/pulls?path=${encodeURIComponent(path)}&state=${state}&page=${page}&${projectQs(project)}`
+    return (login ? gitFetch(url, {}, project) : mewFetch(url)).then(json<PullRequestList>)
+  }
+
+  function fetchGitPull(path: string, number: number, project: string): Promise<PullRequestDetail> {
+    return mewFetch(`/api/git/pull?path=${encodeURIComponent(path)}&number=${number}&${projectQs(project)}`).then(json<PullRequestDetail>)
+  }
+
+  function createGitPull(path: string, project: string, workspace: string, draft: PullRequestDraft): Promise<{ number: number }> {
+    return gitFetch(`/api/git/pulls?${projectQs(project)}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path, workspace, ...draft }),
+    }, project).then(json<{ number: number }>)
+  }
+
+  function runGitPullAction(path: string, project: string, workspace: string, input: { number: number; action: PullRequestAction; method?: PullRequestMergeMethod; sha?: string }): Promise<{ ok: true }> {
+    return gitFetch(`/api/git/pull?${projectQs(project)}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path, workspace, ...input }),
+    }, project).then(json<{ ok: true }>)
   }
 
   async function runGitRemoteAction(path: string, action: 'pull' | 'push', project: string, workspace: string, onProgress?: (progress: GitRemoteProgress) => void, force = false): Promise<{ ok: true }> {
@@ -2392,6 +2415,10 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     fetchGitBranches,
     runGitBranchAction,
     runGitRemoteAction,
+    fetchGitPulls,
+    fetchGitPull,
+    createGitPull,
+    runGitPullAction,
     externalRawUrl,
     externalDownloadUrl,
     openExternalProject,
@@ -2595,6 +2622,10 @@ export const {
   fetchGitBranches,
   runGitBranchAction,
   runGitRemoteAction,
+  fetchGitPulls,
+  fetchGitPull,
+  createGitPull,
+  runGitPullAction,
   externalRawUrl,
   externalDownloadUrl,
   openExternalProject,

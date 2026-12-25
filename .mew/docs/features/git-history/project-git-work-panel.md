@@ -4,11 +4,11 @@ parent: "mew-git"
 title: "Current project Git operations panel"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-18"
+updated: "2026-12-25"
 status_hash: "ad2d450aae96362a9d082f3989ccd04643632b17559700c16044ef32ca54d690"
-files: ["src/components/GitWorkbench.tsx", "src/components/git-workbench-tabs.tsx", "src/components/git-commit-composer.tsx", "src/utils/git-graph.ts", "src/utils/git-graph-branches.ts", "src/components/git-diff-editor.tsx", "src/components/git-changes-menu.tsx", "src/utils/git-diff-tabs.ts", "src/components/git-branch-picker.tsx", "src/components/git-panel.tsx", "src/components/github-account.tsx", "server/github-auth.ts", "server/github-auth-routes.ts", "src/components/git-ai-commit-dialog.tsx", "server/gitWorkbench.ts", "server/git-ai-commit.ts", "server/git-commit-analysis.ts", "server/git-commit-packets.ts", "server/git-diff-codec.ts", "server/git-change-intent.ts", "server/git-change-intent-cli.ts", "server/git-ai-commit-runner.ts", "server/git-ai-commit-routes.ts"]
+files: ["src/components/GitWorkbench.tsx", "src/components/git-workbench-tabs.tsx", "src/components/git-pull-requests.tsx", "server/git-pull-requests.ts", "shared/git-pull-requests.ts", "src/components/git-commit-composer.tsx", "src/utils/git-graph.ts", "src/utils/git-graph-branches.ts", "src/components/git-diff-editor.tsx", "src/components/git-changes-menu.tsx", "src/utils/git-diff-tabs.ts", "src/components/git-branch-picker.tsx", "src/components/git-panel.tsx", "src/components/github-account.tsx", "server/github-auth.ts", "server/github-auth-routes.ts", "src/components/git-ai-commit-dialog.tsx", "server/gitWorkbench.ts", "server/git-ai-commit.ts", "server/git-commit-analysis.ts", "server/git-commit-packets.ts", "server/git-diff-codec.ts", "server/git-change-intent.ts", "server/git-change-intent-cli.ts", "server/git-ai-commit-runner.ts", "server/git-ai-commit-routes.ts"]
 commits: []
-description: "The current project's Commit history and Current changes tabs, search layout, commit controls, compact file rows in commit details, diff, and explorer navigation, branch and worktree operations, and Pull/Push. Covers the selection-dependent Discard button, selected-file commits, and direct /commit AI auto-commit with composer-style runtime/model selectors and live progress."
+description: "The current project's Commit history, Current changes, and PR tabs, GitHub pull request management, search layout, commit controls, compact file rows in commit details, diff, and explorer navigation, branch and worktree operations, and Pull/Push. Covers the selection-dependent Discard button, selected-file commits, and direct /commit AI auto-commit with composer-style runtime/model selectors and live progress."
 상위파일:
   - "MOC.md"
   - "_git-history.md"
@@ -32,7 +32,7 @@ description: "The current project's Commit history and Current changes tabs, sea
 - Hovering over graph lines or dots shows the associated actual branch names in the shared tooltip; clicking or pressing Enter/Space switches branches. If multiple branches overlap, a menu opens to select by name. Selecting the current branch performs no additional Git operations; tags, deleted branches, and lines without an associated ref have no switch action. Click a commit title to see its details. Changed files use 6 px of vertical padding and 8 px of horizontal padding around the status and path, with the same text size as **Current changes**.
 - The log retains its current HEAD scope and passes the full ref, name, type, and hash of local and remote branches pointing to the same hash for each commit through `branches`. `repositoryBranches` also includes ref hashes. The graph associates names along first-parent paths and uses the corresponding parent paths for merge lines, preventing column reuse or search from incorrectly associating another branch. Switching uses the existing branch API; for a branch in another worktree, it switches only the working root of the same project. On failure, the error, current branch, and uncommitted changes are preserved.
 
-The two tabs split the available panel width equally. In Commit history, the search field fills the space left by any repository status indicators.
+**Commit history** and **Current changes** split the width left by the compact **PR** tab equally. In Commit history, the search field fills the space left by any repository status indicators.
 
 #### Search and selection
 
@@ -74,6 +74,15 @@ The two tabs split the available panel width equally. In Commit history, the sea
 - Provide GitHub OAuth connection, account display, authorization codes, external and internal authorization, cancellation, and disconnection for each Mew account.
 - Include a default OAuth app so installers can connect without registering an app, and also support a custom Client ID.
 - When disconnected, commit, AI commit, and Pull/Push open the login dialog and execute only the original request once after login succeeds. Preserve the draft if login is canceled.
+
+#### Pull requests
+
+- The **PR** tab lists pull requests of the GitHub `origin` repository, or of the only remote when there is no `origin`. Filter by open or closed; the closed list includes merged PRs. Load 50 at a time with **Show more**.
+- GitHub is contacted only after the tab opens. Reload on Refresh, a filter change, a PR action, or a GitHub connection change; there is no background polling. A disconnected account sees a login button, and opening the tab never opens the login dialog by itself.
+- PR details show the state, branches, author, plain-text description, and the first 100 changed files with line counts. A link opens the PR on GitHub for reviews, comments, checks, and marking a draft ready.
+- Offer only the merge methods the repository allows, and only to accounts with push access. Enable Merge once GitHub reports the PR as mergeable; explain conflicts, drafts, pending requirements, and failing checks. Merge and Close require confirmation. Merge pins the displayed head commit, so GitHub rejects it if the branch has moved.
+- **Create PR** uses the current branch as the head and lets the user choose the base from the default branch and fetched remote branches. Warn about unpushed commits; never push automatically. Header Pull, Push, and branch switching keep the draft, while leaving the form discards it. Failures keep it.
+- Back in PR details or the form returns to the PR list, including on mobile.
 
 ### Boundaries and limitations
 
@@ -138,7 +147,7 @@ Clamp to mobile viewport bounds and ellipsize long names. Share hamburger backgr
 - Display Pull and Push icon buttons, in that order, to the left of the GitHub account. Prevent duplicate requests during execution, refresh the list after completion, and preserve the commit draft and file selection. Display failures in the panel's existing error area.
 - Show actual stages such as `Push 중…`, `압축 42%`, and `전송 68%` on one line in the active remote button. At 100% transfer, show `확인 중…` until Git exits successfully; then show a check and `완료` for 3 seconds before restoring the icon.
 - Add no global toast/log panel. Preserve branch-control space in narrow panels, ellipsizing account/branch names to avoid progress overlap. Never mark failures/disconnects complete, rerun automatically, or apply stale events after project switching/unmount.
-- `git-workbench-tabs.tsx` renders the two tabs below the panel header. Left/Right and Home/End move focus and switch tabs. Keep the inactive view mounted so search, scroll, and the composer size survive tab switches. Each list scrolls independently within its tab.
+- `git-workbench-tabs.tsx` renders the three tabs below the panel header. Left/Right wrap around; Home/End select the first and last tab. Keep inactive views mounted so search, scroll, and the composer size survive tab switches. Each list scrolls independently within its tab.
 - `git-commit-composer.tsx` keeps the manual form anchored below the scrolling list of changed files. Start at a compact height and let the user resize the form by dragging its top border with a mouse or touch. When the border has focus, Up/Down adjust the height and Home/End select its minimum or maximum.
 
 | Manual-commit action/state | Behavior |
@@ -283,6 +292,8 @@ The form uses the `surface-deep` background, `surface` fields, and two 32px icon
 - 2026-10-04: Chromium verified downward/upward automatic scrolling while holding a touch drag at the edge, selection of newly revealed rows, and scrolling stopping on release or cancellation.
 
 - 2026-12-02: Chromium verified that the tabs divide the row equally and the Commit history search stretches to the row padding at 1440px and 390px viewport widths. The commit search unit tests and local build passed. Targeted lint reported seven existing warnings. Documentation metadata passed, and the repository link check reported 37 existing missing targets. Verification used local fixtures and a local build.
+
+- 2026-12-25: `server/git-pull-requests.test.ts` verified PR requests, input validation, permissions, and error mapping against a fake GitHub API. `server/git-pull-requests-ui.test.ts` verified login, listing, creation, merging, closing, reopening, and narrow layouts in Chromium with controlled responses. No request was sent to GitHub itself. `server/git-panel-ui.test.ts` still stops at its post-reload Commit history check, which fails the same way without this change, so its later steps did not run.
 
 <!-- mew:validation:end -->
 

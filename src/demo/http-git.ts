@@ -48,5 +48,6 @@ export const handleDemoGit: DemoHttpHandler = async ({ store, request, url, body
     requireMethod(request, 'GET', 'DELETE')
     return demoJson(request.method === 'DELETE' ? { ok: true } : { available: false, login: null, environmentToken: false, busy: false, job: null })
   }
+  if (route === '/api/git/pulls') { requireMethod(request, 'GET'); return demoJson({ repository: '', defaultBranch: 'main', mergeMethods: [], pulls: [], more: false }) }
   if (route === '/api/git/ai-commit') { requireMethod(request, 'GET'); return demoJson({ job: null }) }
 }

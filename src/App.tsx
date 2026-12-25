@@ -2210,8 +2210,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
           navigation={{
             view: gitView,
             onChange: changeGitView,
-            back: () => {
-              const list: GitWorkbenchView = DEFAULT_GIT_WORKBENCH_VIEW
+            back: (list: GitWorkbenchView = DEFAULT_GIT_WORKBENCH_VIEW) => {
               return navigateWorkspaceBack({
                 panel: 'git',
                 screen: { key: gitWorkbenchScreenKey(list), restore: () => changeGitView(list) },

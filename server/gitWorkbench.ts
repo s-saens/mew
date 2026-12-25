@@ -163,7 +163,7 @@ function scopedDirectory(project: string, relPath: string): string {
   return abs
 }
 
-function repository(project: string, relPath: string): { abs: string; git: SimpleGit } {
+export function repository(project: string, relPath: string): { abs: string; git: SimpleGit } {
   const abs = scopedDirectory(project, relPath)
   if (!isRepositoryRoot(abs)) throw new GitWorkbenchError(`Git 저장소가 아닙니다: ${relPath || '.'}`)
   return { abs, git: simpleGit({ baseDir: abs, config: ['core.quotepath=false'], allowEnvironment: gitWriteEnvironment }) }

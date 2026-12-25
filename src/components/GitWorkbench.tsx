@@ -15,6 +15,7 @@ import { filterGitHistory } from '../utils/git-history-filter'
 import { DEFAULT_GIT_WORKBENCH_VIEW, type GitWorkbenchNavigation, type GitWorkbenchTab, type GitWorkbenchView } from '../utils/git-workbench-navigation'
 import type { GitDiffTarget } from '../utils/git-diff-tabs'
 import { GitCommitComposer } from './git-commit-composer'
+import { GitPullRequests } from './git-pull-requests'
 import { GitWorkbenchTabs } from './git-workbench-tabs'
 import { GitChangesMenu } from './git-changes-menu'
 import { GitBranchPicker } from './git-branch-picker'
@@ -243,7 +244,9 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
   const [localView, setLocalView] = useState<GitWorkbenchView>(DEFAULT_GIT_WORKBENCH_VIEW)
   const view = navigation?.view ?? localView
   const setView = navigation?.onChange ?? setLocalView
-  const isListView = view.kind === 'graph' || view.kind === 'changes'
+  const isPullView = view.kind === 'pulls' || view.kind === 'pull' || view.kind === 'pull-create'
+  // Pull request screens stay inside their tab, so header Git actions keep an unfinished PR form.
+  const isListView = view.kind === 'graph' || view.kind === 'changes' || isPullView
   const [detail, setDetail] = useState<GitCommitDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [detailLoading, setDetailLoading] = useState(false)
@@ -678,7 +681,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
             <button type="button" onClick={() => void refresh()} disabled={loading} className="mt-3 rounded border border-edge-strong px-3 py-2 hover:bg-surface-hover disabled:opacity-40">{uiText("새로고침")}</button>
           </div>
         ) : (
-          <GitWorkbenchTabs key={`${project}:${repositoryPath}`} active={view.kind === 'changes' ? 'changes' : 'graph'}
+          <GitWorkbenchTabs key={`${project}:${repositoryPath}`} active={isPullView ? 'pulls' : view.kind === 'changes' ? 'changes' : 'graph'}
             onChange={switchTab} changesCount={workingTree.files.length} loading={loading} disabled={aiCommitActive}
             history={<>
               <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-edge px-2 text-[11px] @min-[400px]:px-3">
@@ -776,7 +779,9 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
                   busy={busy} committing={committing} onTitleChange={setCommitTitle} onDescriptionChange={setCommitDescription}
                   onSubmit={() => { void commit() }} onOpenAiCommit={() => setAiOpen(true)} />
               </div>
-            </>} />
+            </>}
+            pulls={<GitPullRequests project={project} repositoryPath={repositoryPath} info={info} view={view} visible={visible} disabled={busy}
+              onView={setView} onNotice={onNotice} onBack={() => { if (!navigation?.back({ kind: 'pulls' })) setView({ kind: 'pulls' }) }} />} />
         )}
         {aiCommitActive && (
           <div role="status" aria-live="polite" data-git-ai-overlay

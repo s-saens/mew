@@ -1,7 +1,7 @@
 ---
 title: "Projects and file navigation"
 description: "Explains project selection, managed and external project paths, single- and multi-project modes, files, Git operations, and per-account GitHub connections. Covers setup, shortcuts, project deletion, and linked-page editing in multi-project mode."
-updated: "2026-12-02"
+updated: "2026-12-25"
 상위파일:
   - "MOC.md"
 ---
@@ -256,6 +256,7 @@ Open state and layout are saved in the account's per-project work state. Previou
 
 - Switch between **Commit history** and **Current changes** with the tabs below the panel header. When a tab has focus, use Left or Right to switch tabs. Each list keeps its search and scroll position. The panel keeps your checked files and commit draft as you switch.
 - Drag the top edge of the commit form to resize the description area. With the edge focused, use Up or Down to adjust the height by 12px, or Home or End to jump to the minimum or maximum.
+- Open the **PR** tab to manage pull requests of the GitHub `origin` repository through your [GitHub login](#github-login). Filter by open or closed, and select a PR to read its description and changed files. From there you can merge it with a method the repository allows, close it, or reopen it. **+** creates a PR from the current branch to the base branch you choose; Push the branch first. Merging requires write access and a GitHub result showing no conflicts, and stops if new commits arrive after you opened the PR. Reviews, comments, and marking a draft ready take place on GitHub. The list refreshes when you choose **Refresh**.
 - Commit history shows up to 300 recent commits reachable from the current checkout's `HEAD` in topo-order. Unmerged commits found only on other branches are not shown; switching branches displays that branch's history. Each 28px row shows thin graph lanes, the title, relative time, a 7-character hash, and the author. Times use only the largest applicable unit among minutes, hours, and days, such as `0분 전`, `59분 전`, `1시간 전`, and `2일 전`, and update every minute. Wide panels also show refs, and long titles and author names are truncated with ellipses. The author field does not reserve unnecessary fixed width for short names, and the right row padding is 8px. Full information is available in the row tooltip and details.
 - Hover over a graph line or point to see the branch name. Click to switch to that branch; if there are multiple names, choose from a selection menu. With the keyboard, focus an interactive point on the graph and press Enter or Space. For a branch in use in another worktree, navigate to that project. Clicking a commit title opens commit details as before.
 - Even in a narrow Git panel, the branch selector stays on the left and action buttons on the right, with long branch names truncated with ellipses.
@@ -286,6 +287,7 @@ Open state and layout are saved in the account's per-project work state. Previou
 | `POST /api/git/discard` | Git and file write features + access to all project files | Validates the current workspace, then discards changes to selected files and deletes new files. Discarding folders or submodules is not supported |
 | `GET /api/git/branches` · `POST /api/git/branches` | Git feature + access to all project files | Lists branches and tags, creates with a specified base, and switches branches. Validates the workspace for write requests |
 | `POST /api/git/remote` | Git feature + access to all project files | Validates the current workspace, then runs `pull` or `push` |
+| `GET·POST /api/git/pulls` · `GET·POST /api/git/pull` | Git feature + access to all project files | Lists, reads, creates, merges, closes, and reopens GitHub PRs. Validates the workspace for write requests |
 | `POST /api/git/init` | manager·owner | Initializes Git in a folder within the project |
 | `POST /api/fs/folder` · `POST /api/fs/git/init` · `POST /api/fs/git/clone` | owner | Creates, initializes, and clones at arbitrary OS paths in the project browser |
 

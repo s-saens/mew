@@ -1,10 +1,10 @@
 import { useId, type ReactNode } from 'react'
-import { GitCommit, PageEdit } from 'iconoir-react'
+import { GitCommit, GitPullRequest, PageEdit } from 'iconoir-react'
 import { useUiLocale } from '@mew/ui/i18n'
 import { uiText } from '@mew/ui/i18n-core'
 import type { GitWorkbenchTab } from '../utils/git-workbench-navigation'
 
-export function GitWorkbenchTabs({ active, onChange, changesCount, loading, disabled = false, history, changes }: {
+export function GitWorkbenchTabs({ active, onChange, changesCount, loading, disabled = false, history, changes, pulls }: {
   active: GitWorkbenchTab
   onChange: (tab: GitWorkbenchTab) => void
   changesCount: number
@@ -12,25 +12,28 @@ export function GitWorkbenchTabs({ active, onChange, changesCount, loading, disa
   disabled?: boolean
   history: ReactNode
   changes: ReactNode
+  pulls: ReactNode
 }) {
   useUiLocale()
   const id = useId()
   const tabs = [
     { key: 'graph', label: uiText('커밋 기록'), Icon: GitCommit, content: history },
     { key: 'changes', label: uiText('현재 변경사항'), Icon: PageEdit, content: changes },
+    { key: 'pulls', label: 'PR', Icon: GitPullRequest, content: pulls },
   ] as const
 
   return <>
     <div className={`flex shrink-0 items-center border-b border-edge px-2 py-1.5 @min-[400px]:px-3 ${disabled ? 'pointer-events-none select-none opacity-45' : ''}`}>
-      <div role="tablist" aria-label="Git" aria-disabled={disabled || undefined} className="grid w-full grid-cols-2 gap-0.5 rounded-lg border border-edge bg-surface-deep/60 p-0.5">
+      <div role="tablist" aria-label="Git" aria-disabled={disabled || undefined} className="grid w-full grid-cols-[1fr_1fr_auto] gap-0.5 rounded-lg border border-edge bg-surface-deep/60 p-0.5">
         {tabs.map(({ key, label, Icon }, index) => (
           <button key={key} type="button" role="tab" disabled={disabled}
             id={`${id}-${key}-tab`} aria-controls={`${id}-${key}`} aria-selected={active === key} tabIndex={!disabled && active === key ? 0 : -1}
             onClick={() => { if (!disabled) onChange(key) }}
             onKeyDown={event => {
               if (disabled) return
-              const next = event.key === 'Home' ? 0 : event.key === 'End' ? 1
-                : event.key === 'ArrowLeft' || event.key === 'ArrowRight' ? 1 - index : null
+              const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+                : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length
+                  : event.key === 'ArrowRight' ? (index + 1) % tabs.length : null
               if (next === null) return
               event.preventDefault()
               event.stopPropagation()
