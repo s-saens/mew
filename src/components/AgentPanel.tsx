@@ -4939,8 +4939,8 @@ function AgentSessionView({
               setReplyTarget(null)
               if (!usesTouchKeyboard()) focusComposerInput()
             }} />
-          {/* Reserve two lines plus the scroll mask inset above the controls. */}
-          <div ref={composerEditorRef} data-agent-composer-editor className="relative flex min-h-14 flex-1 [--agent-composer-bottom-inset:12px]">
+          {/* Reserve the top padding, two lines, and the scroll mask inset above the controls. */}
+          <div ref={composerEditorRef} data-agent-composer-editor className="relative flex min-h-[62px] flex-1 [--agent-composer-bottom-inset:12px]">
           <MentionTextarea
             key={editingQueued ? `queue:${editingQueued.index}` : 'draft'}
             autoFocus={focusRequest > 0 && !editingQueued}
@@ -4985,7 +4985,7 @@ function AgentSessionView({
             onSubmit={submit}
             rows={2}
             placeholder={t('common.textInput')}
-            className={`block min-h-0 w-full flex-1 resize-none rounded bg-transparent pt-1 pr-1 pl-2 text-sm text-ink outline-none placeholder:text-ink-muted ${composerCliMode ? 'font-mono' : ''}`}
+            className={`block min-h-0 w-full flex-1 resize-none rounded bg-transparent pt-2.5 pr-3 pl-3.5 text-sm text-ink outline-none placeholder:text-ink-muted ${composerCliMode ? 'font-mono' : ''}`}
             style={{ height: '100%' }}
             submitHint={editingQueued ? uiText("대기 메시지 수정칸") : composerCliMode ? uiText("Ctrl+Enter로 명령 실행") : uiText("Ctrl+Enter로 전송")}
             submitShortcut="mod-enter"

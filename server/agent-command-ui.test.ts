@@ -116,7 +116,7 @@ test('the minimum composer shows two complete lines above the actions with the k
     const input = composer.locator('[data-agent-input]')
     const separator = composer.getByRole('separator')
     const minimum = Number(await separator.getAttribute('aria-valuemin'))
-    assert.equal((await input.boundingBox())!.height, 92, 'empty input includes two lines, the bottom fade, and the action row')
+    assert.equal((await input.boundingBox())!.height, 98, 'empty input includes the top padding, two lines, the bottom fade, and the action row')
     await draft.focus()
     await page.setViewportSize({ width: 390, height: 470 })
     await page.locator('[data-mobile-keyboard]').waitFor()
