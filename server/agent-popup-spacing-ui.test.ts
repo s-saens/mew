@@ -9,7 +9,7 @@ import { connectTestBrowser } from './test-browser.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
 
-test('a popup answer bar rests clear of the centered bottom button while the context pill sits at the left of the usage bar', { timeout: 60_000 }, async () => {
+test('a popup answer bar rests clear of the centered bottom button while the context controls sit at the left of the usage bar', { timeout: 60_000 }, async () => {
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {AgentPanel} from '${root}/src/components/AgentPanel.tsx';
@@ -66,25 +66,28 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.locator('[data-agent-session-open]').click()
       const chat = page.locator('[data-agent-session-host="chat"]')
       const topBar = page.locator('[data-agent-tab-bar="agent"]')
-      const pill = topBar.locator('[data-agent-context-pill]')
-      await pill.waitFor()
+      const controls = topBar.locator('[data-agent-context-controls]')
+      await controls.waitFor()
       const tabBar = page.locator('[data-agent-popup-tabs-bar]')
       assert.equal(await tabBar.getByRole('tab', { selected: true }).count(), 1)
       assert.equal(await tabBar.getByRole('button').count(), 0)
-      assert.equal(await chat.locator('[data-agent-context-pill]').count(), 0)
-      assert.equal(await pill.locator('[data-agent-context-count]').count(), 0)
-      assert.equal(await pill.evaluate(element => {
+      assert.equal(await chat.locator('[data-agent-context-controls]').count(), 0)
+      assert.equal(await controls.locator('[data-agent-context-count]').count(), 0)
+      assert.equal(await controls.evaluate(element => {
         const box = element.getBoundingClientRect()
         const button = element.querySelector('button')!.getBoundingClientRect()
         return button.left + button.right - box.left - box.right
       }), 0)
       await page.evaluate("window.dispatchEvent(new Event('context-update'))")
-      await pill.getByText('15.6K / 1M').waitFor()
-      const pillBox = (await pill.boundingBox())!
+      await controls.getByText('15.6K / 1M').waitFor()
+      const controlsBox = (await controls.boundingBox())!
       const topBox = (await topBar.boundingBox())!
-      assert.equal(pillBox.x - topBox.x, 4)
-      assert.ok(pillBox.x + pillBox.width <= (await topBar.locator('[data-agent-usage]').boundingBox())!.x)
-      assert.ok(await pill.evaluate(el => parseFloat(el.ownerDocument.defaultView!.getComputedStyle(el).borderTopLeftRadius) > 0))
+      assert.equal(controlsBox.x - topBox.x, 4)
+      assert.ok(controlsBox.x + controlsBox.width <= (await topBar.locator('[data-agent-usage]').boundingBox())!.x)
+      assert.deepEqual(await controls.evaluate(el => {
+        const style = el.ownerDocument.defaultView!.getComputedStyle(el)
+        return [style.backgroundColor, style.borderWidth, style.borderRadius, style.boxShadow, style.padding]
+      }), ['rgba(0, 0, 0, 0)', '0px', '0px', 'none', '0px'])
       const footer = chat.locator('[data-agent-turn-footer]')
       if (!await footer.count()) await chat.locator('[data-agent-turn-header] button[aria-expanded="false"]').click()
       await footer.waitFor()
@@ -136,11 +139,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await tabBar.getByRole('tab', { selected: true }).press('Escape')
       await chat.waitFor({ state: 'detached' })
       await page.locator('[data-agent-session-open]:focus').waitFor()
-      assert.equal(await pill.count(), 0)
+      assert.equal(await controls.count(), 0)
       await page.locator('[data-agent-session-open]').click()
-      await pill.getByRole('button', { name: '대화 비우기' }).click()
+      await controls.getByRole('button', { name: '대화 비우기' }).click()
       await footer.waitFor({ state: 'detached' })
-      assert.equal(await pill.count(), 0)
+      assert.equal(await controls.count(), 0)
       await page.close()
     }
   } finally { await browser.close() }

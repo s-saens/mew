@@ -5130,13 +5130,13 @@ function AgentSessionView({
 
   // In the docked panel the conversation and the composer are separate cards; an embedded panel keeps one surface.
   const popup = view === 'chat' && harnessSlot !== undefined
-  const showContextPill = popup && connected && timeline.length > 0 && !conversationLoading && !hideTranscript
+  const showContextControls = popup && connected && timeline.length > 0 && !conversationLoading && !hideTranscript
 
   return (
     <div ref={sessionRef} data-agent-session data-agent-view={view} tabIndex={-1} className={`relative flex h-full min-h-0 w-full flex-col outline-none [container-type:size] ${popup ? '' : 'overflow-hidden'} ${view === 'chat' && !popup ? 'bg-surface-deep' : ''}`}>
       {harnessSlot && createPortal(harnessButtons, harnessSlot)}
-      {contextSlot && showContextPill && createPortal(
-        <div data-agent-context-pill className="inline-flex h-6 items-center gap-1.5 rounded-full border border-edge-bright bg-surface px-2.5 text-[11px] tabular-nums text-ink-secondary shadow-sm">
+      {contextSlot && showContextControls && createPortal(
+        <div data-agent-context-controls className="inline-flex items-center gap-1.5 text-[11px] tabular-nums text-ink-secondary">
           {!historyPreview && contextUsed != null && (
             <HoverTipLayer className="flex items-center">
               <span data-agent-context-count className="shrink-0 whitespace-nowrap"
