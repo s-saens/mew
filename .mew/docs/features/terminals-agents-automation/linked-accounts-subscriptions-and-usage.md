@@ -4,11 +4,11 @@ parent: "mew-agents"
 title: "View Connected Accounts, Subscriptions, and Usage"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-16"
+updated: "2026-12-25"
 status_hash: "1e4c050b97fab4559073b246c0c69f70ffdffecde6ba5a18e4cd996fd21bd2e0"
 files: ["src/components/AgentAccountCard.tsx", "src/components/AgentQuotaBattery.tsx", "src/components/AgentUsageBar.tsx", "src/utils/agent-usage.ts", "shared/agent-quota.ts", "server/agentAccount.ts", "server/agentUsage.ts"]
 commits: []
-description: "A feature contract covering the display of agent-connected accounts, plans, limits, session tokens, and API-equivalent costs. Describes context token counts in the session toolbar and the selectable runtime batteries in the agent panel bar and usage across open sessions, opt-in Antigravity CLI quota, content-hugging popups by period, differentiation between expired authentication and exhausted limits, and differences from subscription charges."
+description: "A feature contract covering the display of agent-connected accounts, plans, limits, session tokens, and API-equivalent costs. Describes context token counts in the session toolbar, selectable runtime glyph gauges in the agent panel bar (and pill batteries in inline composers), usage across open sessions, opt-in Antigravity CLI quota, content-hugging popups by period, differentiation between expired authentication and exhausted limits, and differences from subscription charges."
 상위파일:
   - "MOC.md"
   - "_terminals-agents-automation.md"
@@ -22,9 +22,9 @@ description: "A feature contract covering the display of agent-connected account
 
 - Display accounts, plans, limits, session tokens, and API-equivalent costs for supported runtimes, and open official subscription pages.
 
-- The agent panel bar shows an icon and battery for each of the three most recently connected subscriptions, or fewer if fewer are available. The browser remembers successful session connections per Mew account. Providers without a recorded connection follow in runtime list order. Installation alone does not establish a subscription.
+- The agent panel bar shows an icon and bold numeric glyph gauge for each of the three most recently connected subscriptions, or fewer if fewer are available. Each digit itself fills from bottom to top with the remaining percentage (`background-clip: text` with `text-box-trim`), omitting the battery pill border and background. The browser remembers successful session connections per Mew account. Providers without a recorded connection follow in runtime list order. Installation alone does not establish a subscription.
 - Open the summary to see connected runtimes, all reported periods, model limits, reset times, and available token totals and API-equivalent costs across distinct connected sessions in this panel. These figures exclude other sessions and do not represent a provider invoice. Antigravity quota checks require explicit opt-in.
-- Check up to three runtimes to replace the automatic selection. The browser saves this choice per Mew account. Choose **Most recent** to restore automatic selection. A usage icon keeps the popup accessible when no runtime is selected, including API-only connections.
+- Check up to three runtimes to replace the automatic selection. The browser saves this choice per Mew account. A usage icon keeps the popup accessible when no runtime is selected, including API-only connections.
 - Display each limit in the popup on one line in the order `기간 — 게이지 — 잔여율`.
 
 ### Boundaries and limitations
@@ -41,7 +41,7 @@ description: "A feature contract covering the display of agent-connected account
 
 - Display accounts, plans, limits, session tokens, and API-equivalent costs for supported runtimes, and open official subscription pages.
 
-- Normalize provider-published limits to a shared remaining percentage and select the shortest period. Display the battery with a number and background fill, distinguishing unavailable data from exhausted limits. Detailed refresh and display behavior follows the Account and Limit Display Specification.
+- Normalize provider-published limits to a shared remaining percentage and select the shortest period. Inline and non-docked composers keep the pill meter (`variant="pill"`) with a number and horizontal background fill; the agent panel top bar uses the borderless bold glyph gauge (`variant="glyph"`), filling the digits vertically from the bottom up with semantic status colors (green above 25%, warning up to 25%, danger up to 10%) over the track color. Both distinguish unavailable data (`—`) from exhausted limits (`0`). Detailed refresh and display behavior follows the Account and Limit Display Specification.
 - Use Claude's read-only SDK control queries; do not read the authentication store directly or send model prompts.
 - After a per-browser, per-account opt-in, run the unmodified official `agy usage --json` for Antigravity. Summarize only the limit group that lists the selected model, and report quota without claiming the ACP account ([ADR 0236](../../decisions/0236-antigravity-quota-through-agy-cli.md)).
 
@@ -66,5 +66,7 @@ description: "A feature contract covering the display of agent-connected account
 - 2026-10-04 all-limits popup: Passed automated verification for including additional buckets and per-model limits separately from summary selection, desktop/mobile screen boundaries, opening, and closing by pressing again, pressing outside, or pressing Esc.
 
 - 2026-12-16 content-hugging all-limits popup: `server/agent-quota-ui.test.ts` and `server/agent-model-controls-ui.test.ts` passed 3 browser tests in isolated Chromium (1100px dark and 390px light). Verified that Antigravity group names (`5시간 · Claude and GPT models`, `1주 · Gemini Models`) stay untruncated on one line with aligned gauges, popup width hugs shorter and longer content, and oversized labels clamp inside the viewport without hiding the gauge or percentage. Project build was skipped per default Build-off instruction; running Mew UI was not checked.
+
+- 2026-12-25 top-bar `+` removal and glyph gauge: Type checks (`tsconfig.app.json`, `tsconfig.node.json`), `oxlint` (0 errors, 10 pre-existing warnings), `npm run check:docs` (878 descriptions, 0 link errors), `server/agent-quota-ui.test.ts` (pill variant regression), `server/dock-maximize-ui.test.ts`, and `server/agent-history-preview-ui.test.ts` (saved-conversation test) passed. Visual Chromium inspection confirmed borderless bold numeric gauges (`100`, `96`, `57`, `36`, `20`, `8`, `0`, `—`) with bottom-up `background-clip: text` fills in both dark and light themes, plus `grid-1100.png` inside the agent panel bar. `server/agent-session-grid-ui.test.ts` passed all new top-bar and glyph-gauge assertions before timing out at line 354 (`대화창 닫기`), and four pre-existing popup/history tests (`agent-history-cross-runtime-ui`, `agent-history-preview-ui` history test, `agent-new-tab-ui`, `theme-workspace-ui`) timed out due to unrelated uncommitted `AgentPanel.tsx` / `NewAgentToolbar` changes. Project build and running Mew UI were skipped per default Build-off policy.
 
 <!-- mew:validation:end -->

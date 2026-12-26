@@ -11,10 +11,10 @@ import { copy, interval, quotaPeriod, readRuntimeStatus, storedOptIn, storeOptIn
 import { QuotaMeter, QuotaRows, useQuotaPopup } from './AgentQuotaBattery'
 
 const labels = {
-  ko: { title: '구독 잔여량 및 API 사용량', recent: '최근 연결 순', show: '상단바에 표시', sessions: '열린 세션 토큰', estimate: 'API 환산 비용', limit: '최대 3개', unknown: '사용량 정보 없음' },
-  en: { title: 'Subscription limits and API usage', recent: 'Most recent', show: 'Show in bar', sessions: 'Open session tokens', estimate: 'API cost estimate', limit: 'Up to 3', unknown: 'Usage unavailable' },
-  ja: { title: '契約の残量と API 使用量', recent: '接続順に戻す', show: '上部に表示', sessions: '開いているセッションのトークン', estimate: 'API 換算費用', limit: '最大3件', unknown: '使用量不明' },
-  'zh-CN': { title: '订阅余额和 API 用量', recent: '最近连接', show: '在顶栏显示', sessions: '已打开会话的令牌数', estimate: 'API 估算费用', limit: '最多3个', unknown: '暂无用量信息' },
+  ko: { title: '구독 잔여량 및 API 사용량', show: '상단바에 표시', sessions: '열린 세션 토큰', estimate: 'API 환산 비용', limit: '최대 3개', unknown: '사용량 정보 없음' },
+  en: { title: 'Subscription limits and API usage', show: 'Show in bar', sessions: 'Open session tokens', estimate: 'API cost estimate', limit: 'Up to 3', unknown: 'Usage unavailable' },
+  ja: { title: '契約の残量と API 使用量', show: '上部に表示', sessions: '開いているセッションのトークン', estimate: 'API 換算費用', limit: '最大3件', unknown: '使用量不明' },
+  'zh-CN': { title: '订阅余额和 API 用量', show: '在顶栏显示', sessions: '已打开会话的令牌数', estimate: 'API 估算费用', limit: '最多3个', unknown: '暂无用量信息' },
 }
 const supported = new Set(['codex', 'claude', 'kimi', 'antigravity', 'cursor'])
 const agents = RUNTIMES.filter(item => item.surface === 'acp').map(item => item.id)
@@ -143,23 +143,22 @@ export function AgentUsageBar({ account, enabled, tabs, infos }: { account: stri
   return <>
     <button type="button" data-agent-usage ref={buttonRef} aria-label={c.title} aria-haspopup="dialog" aria-expanded={open}
       aria-controls={open ? popupId : undefined} onClick={() => setOpen(value => !value)}
-      className="flex h-8 min-w-7 items-center gap-1.5 overflow-x-auto rounded px-1 hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-accent">
+      className="flex h-8 min-w-7 items-center gap-2 overflow-x-auto rounded px-1 hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-accent">
       {!selected.length && <StatsUpSquare width={16} height={16} />}
       {selected.map(({ id, Glyph, label, quota, api, totals }) => {
         const detail = quota ? q.remaining.replace('{period}', quotaPeriod(locale)(quota)).replace('{value}', String(Math.floor(quota.remainingPercent)))
           + (quota.resetsAt ? ' · ' + q.reset + ' ' + new Date(quota.resetsAt).toLocaleString(locale) : '') : q.unavailable
-        return <span key={id} data-usage-runtime={id} className="flex shrink-0 items-center gap-0.5">
+        return <span key={id} data-usage-runtime={id} className="flex shrink-0 items-center gap-1">
           <span className="flex size-4 items-center justify-center"><Glyph /></span>
           {api ? <span className="rounded-full border border-edge-bright px-1 text-[11px] tabular-nums" data-tip={label + ' · ' + c.sessions}>{totals ? Intl.NumberFormat(locale, { notation: 'compact' }).format(totals.tokens) : 'API'}</span>
-            : <QuotaMeter label={label + ' · ' + detail} quota={quota} />}
+            : <QuotaMeter label={label + ' · ' + detail} quota={quota} variant="glyph" />}
         </span>
       })}
     </button>
     {open && createPortal(<div ref={popupRef} id={popupId} role="dialog" tabIndex={-1} aria-label={c.title} style={position}
       className="fixed z-[1201] w-max min-w-[min(18rem,85vw)] overflow-y-auto overscroll-contain rounded-lg border border-edge-bright bg-surface px-3 text-xs text-ink shadow-xl outline-none">
-      <div className="flex items-center justify-between gap-3 py-2">
+      <div className="py-2">
         <strong>{c.title}</strong>
-        <button type="button" aria-pressed={selection === null} onClick={() => choose(null)} className="rounded px-1.5 py-1 text-ink-secondary hover:bg-surface-raised aria-pressed:bg-accent/15 aria-pressed:text-accent">{c.recent}</button>
       </div>
       <div className="pb-2 text-ink-secondary">{c.show} · {c.limit}</div>
       {rows.map(({ id, Glyph, label, windows, plan, api, totals, agy }) => {
