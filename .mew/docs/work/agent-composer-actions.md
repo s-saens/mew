@@ -2,8 +2,14 @@
 title: "Agent composer action row"
 created: "2026-11-02"
 updated: "2026-12-27"
-description: "Covers Codex Fast mode, compact reasoning labels, the content-hugging model selector, shared composer background, scrolling content mask, runtime and model selector spacing, the two-line minimum, automatic sizing, manual resizing of long drafts, and the Add button beside Send. Records moving the agent composer actions into the input surface, the rounder right-pointing Send button, aligned hover tooltips, transparent editor and control backgrounds, the correction from a reserved footer row to floating controls and the later return to a controls row below a bottom-faded editor, responsive and keyboard regression checks, and local build verification. Also records replacement of the schedule picker with inline relative-time fields, component checks, the fixed-width schedule button column, Schedule moving beside Send, the first-line scroll-margin cap, entrance animation, reduced motion, and browser checks for the form above the clock and mobile keyboard state on dismissal. Includes immediate clearing of idle conversations, context usage in the session toolbar and the quota battery beside the model selector. Distinguishes local checks from physical-device and server lifecycle verification."
+description: "Covers Codex Fast mode, compact reasoning labels, the content-hugging model selector, shared composer background, scrolling content mask, runtime and model selector spacing, the two-line minimum, automatic sizing, manual resizing of long drafts, and the Add button beside Send. Records moving the agent composer actions into the input surface, the rounder right-pointing Send button, aligned hover tooltips, transparent editor and control backgrounds, the correction from a reserved footer row to floating controls and the later return to a controls row below a bottom-faded editor, responsive and keyboard regression checks, and local build verification. Also records replacement of the schedule picker with inline relative-time fields, component checks, the fixed-width schedule button column, Schedule moving beside Send, the first-line scroll-margin cap, entrance animation, reduced motion, and browser checks for the form above the clock and mobile keyboard state on dismissal. Includes immediate clearing of idle conversations, context usage in the panel bar and standalone toolbar and the quota battery beside the model selector. Distinguishes local checks from physical-device and server lifecycle verification."
 ---
+
+## Popup context pill (2026-12-27)
+
+The open [session popup](../development/agent-session-grid.md) places its context count and clear button at the far left of the panel bar to keep the sticky answer header clear. The conversation uses its normal top padding. The footer caret still leaves room for the centered scroll button.
+
+Local Chromium checks at 1100px and 390px passed for placement, dismissal, reopening, clearing, and sticky controls. The full grid test timed out waiting for a session title tag on both the original and modified code. No build or deployment ran.
 
 ## Fast mode and reasoning labels (2026-12-27)
 

@@ -9,7 +9,7 @@ import { connectTestBrowser } from './test-browser.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
 
-test('a popup answer bar rests clear of the centered bottom button while the context pill overlays the sticky header', { timeout: 60_000 }, async () => {
+test('a popup answer bar rests clear of the centered bottom button while the context pill sits at the left of the usage bar', { timeout: 60_000 }, async () => {
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {AgentPanel} from '${root}/src/components/AgentPanel.tsx';
@@ -19,10 +19,12 @@ localStorage.setItem('mew:locale','ko');
 const text=(role,text)=>({type:'update',update:{sessionUpdate:role+'_message_chunk',content:{type:'text',text}}});
 window.WebSocket=class{static OPEN=1;readyState=1;
  constructor(){setTimeout(()=>{this.onopen?.();
-  window.addEventListener('empty-session',()=>this.emit({type:'reset'}));
+  window.addEventListener('context-update',()=>this.emit({type:'update',update:{sessionUpdate:'usage_update',used:15600,size:1000000}}));
   this.emit({type:'replay',restored:true,events:[text('user','Question'),{type:'turn_start'},text('agent','Long answer\\n\\n'+'Another paragraph.\\n\\n'.repeat(80)),{type:'turn_end',stopReason:'end_turn'}]});
   this.emit({type:'meta',meta:{sessionId:'one-session',startedAt:new Date().toISOString(),turns:1,busy:false,queued:[],usage:{used:258500,size:1000000},canLoad:true,canList:true}})},0)}
- emit(value){this.onmessage?.({data:JSON.stringify(value)})} send(){} close(){}};
+ emit(value){this.onmessage?.({data:JSON.stringify(value)})}
+ send(raw){if(JSON.parse(raw).type==='clear_session')this.emit({type:'reset'})}
+ close(){}};
 function Fixture(){const [layout,setLayout]=React.useState({version:1,groups:[{id:'agent',kind:'agent'}],tabs:{},active:{},tree:{id:'agent'}});
  return <div style={{height:'100%',position:'relative',display:'flex'}}><DockWorkspace value={layout} onChange={setLayout} foreground="agent" apiRef={null} onEditorDrop={()=>'main'}><AgentPanel agentOpen project="test" workspacePath="/workspace" tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onOpenGuidanceFile={()=>{}} onClose={()=>{}} /></DockWorkspace></div>}
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
@@ -63,23 +65,29 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.goto('http://mew-spacing.test/')
       await page.locator('[data-agent-session-open]').click()
       const chat = page.locator('[data-agent-session-host="chat"]')
-      await chat.locator('[data-agent-context-pill]').waitFor()
-      const pill = chat.locator('[data-agent-context-pill]')
+      const topBar = page.locator('[data-agent-tab-bar="agent"]')
+      const pill = topBar.locator('[data-agent-context-pill]')
+      await pill.waitFor()
+      assert.equal(await chat.locator('[data-agent-context-pill]').count(), 0)
       assert.equal(await pill.locator('[data-agent-context-count]').count(), 0)
       assert.equal(await pill.evaluate(element => {
         const box = element.getBoundingClientRect()
         const button = element.querySelector('button')!.getBoundingClientRect()
         return button.left + button.right - box.left - box.right
       }), 0)
+      await page.evaluate("window.dispatchEvent(new Event('context-update'))")
+      await pill.getByText('15.6K / 1M').waitFor()
+      const pillBox = (await pill.boundingBox())!
+      const topBox = (await topBar.boundingBox())!
+      assert.equal(pillBox.x - topBox.x, 4)
+      assert.ok(pillBox.x + pillBox.width <= (await topBar.locator('[data-agent-usage]').boundingBox())!.x)
+      assert.ok(await pill.evaluate(el => parseFloat(el.ownerDocument.defaultView!.getComputedStyle(el).borderTopLeftRadius) > 0))
       const footer = chat.locator('[data-agent-turn-footer]')
       if (!await footer.count()) await chat.locator('[data-agent-turn-header] button[aria-expanded="false"]').click()
       await footer.waitFor()
       const bar = await footer.evaluate(element => {
         const conversation = element.closest('[data-agent-conversation]')!, viewport = conversation.firstElementChild!
         const convBox = conversation.getBoundingClientRect()
-        const pillEl = conversation.querySelector('[data-agent-context-pill]')!
-        const pillBox = pillEl.getBoundingClientRect()
-        const pillRadius = element.ownerDocument.defaultView!.getComputedStyle(pillEl).borderTopLeftRadius
         viewport.scrollTop = viewport.scrollHeight / 2
         const header = conversation.querySelector('[data-agent-turn-header]')!.getBoundingClientRect()
         const bottomBtn = conversation.querySelector('[data-agent-scroll-to-bottom]')!.getBoundingClientRect()
@@ -87,10 +95,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         const [caret, ...actions] = [...element.querySelectorAll('svg')].map(icon => icon.getBoundingClientRect())
         return {
           gap: Math.round(viewport.getBoundingClientRect().bottom - box.bottom),
-          pillTop: Math.round(pillBox.top - convBox.top),
           headerTop: Math.round(header.top - convBox.top),
-          pillCentered: Math.abs(pillBox.left + pillBox.right - convBox.left - convBox.right) <= 2,
-          pillRounded: parseFloat(pillRadius) > 0,
           bottomCentered: Math.abs((bottomBtn.left + bottomBtn.right) / 2 - (convBox.left + convBox.right) / 2) <= 1,
           caretClear: caret.right <= bottomBtn.left,
           actionsClear: actions.length > 0 && actions.every(action => action.left >= bottomBtn.right),
@@ -99,10 +104,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       if (process.env.MEW_TEST_SCREENSHOTS) await page.screenshot({ path: `${process.env.MEW_TEST_SCREENSHOTS}/spacing-${width}.png` })
       assert.deepEqual(bar, {
         gap: 0,
-        pillTop: 4,
         headerTop: 0,
-        pillCentered: true,
-        pillRounded: true,
         bottomCentered: true,
         caretClear: true,
         actionsClear: true,
@@ -112,7 +114,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         return { left: line.left - card.left, top: line.top - card.top }
       })
       assert.deepEqual(inset, { left: 14, top: 10 }, `${width}px`)
-      await chat.evaluate(element => element.ownerDocument.defaultView!.dispatchEvent(new Event('empty-session')))
+      await chat.locator('[data-agent-session]').focus()
+      await page.keyboard.press('Escape')
+      await chat.waitFor({ state: 'detached' })
+      assert.equal(await pill.count(), 0)
+      await page.locator('[data-agent-session-open]').click()
+      await pill.getByRole('button', { name: '대화 비우기' }).click()
       await footer.waitFor({ state: 'detached' })
       assert.equal(await pill.count(), 0)
       await page.close()

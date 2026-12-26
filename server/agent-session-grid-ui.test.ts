@@ -195,6 +195,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         }
       }
       await barTools('grid')
+      const contextPill = bar.locator('[data-agent-context-pill]')
+      assert.equal(await contextPill.count(), 0)
       assert.equal(await card('two').locator('[data-agent-session-folder]').textContent(), 'workspace+19-2')
       const bounds = await card('two').evaluate(element => {
         const rect = (selector: string) => element.querySelector(selector)!.getBoundingClientRect(), own = element.getBoundingClientRect()
@@ -283,23 +285,17 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         return { gap: write.top - talk.bottom, left: write.left - talk.left, right: write.right - talk.right, bottom: element.getBoundingClientRect().bottom - write.bottom }
       })
       assert.deepEqual(layout, { gap: 8, left: 0, right: 0, bottom: 0 })
-      // The context pill lives inside the chat card, the chat card omits its outline while the composer keeps its border,
-      // and blur spans the full panel backdrop rather than separate card layers.
+      await contextPill.waitFor()
+      assert.equal(await chat.locator('[data-agent-context-pill]').count(), 0)
+      // The chat card omits its outline while the composer keeps its border.
       const cardChrome = await chat.evaluate(element => {
         const card = element.querySelector('[data-agent-chat-card]')!
         const inputCard = element.querySelector('[data-agent-input]')!
-        const pill = element.querySelector('[data-agent-context-pill]')
-        const composer = element.querySelector('[data-agent-composer]')!
         const backdrop = element.ownerDocument.querySelector('[data-agent-popup-backdrop]')!
         const view = element.ownerDocument.defaultView!
         const panelBox = element.parentElement!.getBoundingClientRect()
         const backdropBox = backdrop.getBoundingClientRect()
         return {
-          pillInCard: !!pill && card.contains(pill),
-          pillInConversation: !!pill && !!element.querySelector('[data-agent-conversation]')?.contains(pill),
-          pillFloating: !!pill && view.getComputedStyle(pill.parentElement!).position === 'absolute'
-            && view.getComputedStyle(pill.parentElement!).pointerEvents === 'none',
-          pillInComposer: !!pill && composer.contains(pill),
           chatBorder: view.getComputedStyle(card).borderTopWidth,
           chatRadius: view.getComputedStyle(card).borderTopLeftRadius,
           chatBackground: view.getComputedStyle(card).backgroundColor,
@@ -312,10 +308,6 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         }
       })
       assert.deepEqual(cardChrome, {
-        pillInCard: true,
-        pillInConversation: true,
-        pillFloating: true,
-        pillInComposer: false,
         chatBorder: '0px',
         chatRadius: '0px',
         chatBackground: 'rgba(0, 0, 0, 0)',
@@ -343,15 +335,16 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await bar.locator('button[title*="search"]').waitFor()
       assert.equal(await page.locator('[data-agent-session-grid]').evaluate(grid => !!grid.closest('[inert]')), true, 'the covered grid takes no input')
       await shoot('chat')
-      // Clicking a message or context pill keeps the popup open; clicking empty space in the chat body (including beside the floating pill) closes it.
+      // The pill stays interactive outside the popup. Empty space in the conversation dismisses it.
       await chat.getByText('Live answer of two').click()
       await chat.waitFor()
-      await chat.locator('[data-agent-context-pill]').click({ position: { x: 4, y: 12 } })
+      await contextPill.click({ position: { x: 4, y: 12 } })
       await chat.waitFor()
       const chatScroll = chat.locator('[data-agent-conversation] > div').first()
       const chatScrollBox = (await chatScroll.boundingBox())!
       await chatScroll.click({ position: { x: chatScrollBox.width / 2, y: chatScrollBox.height / 2 } })
       await chat.waitFor({ state: 'detached' })
+      assert.equal(await contextPill.count(), 0)
       await card('two').locator('[data-agent-session-open]').click()
       await chat.getByText('Live answer of two').waitFor()
       const reopenedBox = (await chat.locator('[data-agent-conversation] > div').first().boundingBox())!
@@ -471,6 +464,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await page.locator('[data-agent-session-grid]').evaluate(grid => !!grid.closest('[inert]')), false, 'the grid stays usable under the composer')
       await shoot('composer')
       await barTools('composer')
+      assert.equal(await contextPill.count(), 0)
       await page.waitForFunction(`!!document.activeElement?.closest('[data-agent-composer]')`)
       await page.keyboard.type('Sent from the grid')
       await composer.getByRole('button', { name: '전송', exact: true }).click()
