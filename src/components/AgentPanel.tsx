@@ -47,6 +47,7 @@ import { expandHistoryWork } from '../../shared/agent-history'
 import type { HistoryPreview } from '../../shared/agent-history'
 import { PanelTitle } from './panel-title'
 import { AGENT_IMAGE_MIME_TYPES, MAX_AGENT_IMAGE_BYTES, normalizeAttachmentMimeType, type AgentAttachmentInput } from '../../shared/agent-attachment'
+import { supportedSpeed } from '../../shared/agent-fast-mode'
 import { panelModelState, splitModelVariant, usesCompositeEffort, modelVariantId, MODEL_EFFORT_CONFIG_ID } from '../../shared/codex-models'
 import { WORKSPACE_PROJECT } from '../utils/active-project'
 import { uuid } from '../utils/uuid'
@@ -3395,7 +3396,7 @@ function AgentSessionView({
   }, [cwd, runtime, tabId, acknowledgeSelection])
   const adoptThinking = useCallback((next: ThinkingState | null) => {
     acknowledgeSelection('thinkingId', next?.currentValue)
-    acknowledgeSelection('fastMode', next?.fastMode, next?.fastMode ? undefined : [])
+    acknowledgeSelection('fastMode', next?.fastMode, next?.fastConfig?.values ?? [])
     setThinking(next)
     writeAgentControlCache(runtime, tabId, cwd, { thinking: next })
   }, [cwd, runtime, tabId, acknowledgeSelection])
@@ -4986,7 +4987,11 @@ function AgentSessionView({
     stickRef.current = true
   }, [initialPrompt, startupReady, connected, meta, auth, loadingSession, historyPreview, items, skills, messageSettings, send, beginPrompt, markPromptSent])
   const editingSettings = editingQueued?.settings
-  const composerFastMode = editingSettings?.fastMode ?? fastMode
+  const fastConfig = thinking?.fastConfig
+  const savedSpeed = editingSettings?.fastMode ?? fastMode
+  const composerFastMode = fastConfig && savedSpeed && supportedSpeed(fastConfig, savedSpeed)
+  const speedLabel = composerFastMode === 'ultrafast' ? 'Ultra' : composerFastMode === 'fast' ? 'Fast' : composerFastMode === 'on' ? 'On' : 'Off'
+  const fastLabel = `${uiText("패스트 모드")} · ${speedLabel}`
   const compositeEffort = usesCompositeEffort(runtime, thinking)
   const legacyAntigravityComposer = runtime === 'antigravity' && compositeEffort
   const composerModelId = editingSettings?.modelId
@@ -5753,19 +5758,21 @@ function AgentSessionView({
               if (editingQueued) setEditingQueued(current => current ? { ...current, settings: { ...current.settings, thinkingId: value, ...(runtime === 'antigravity' && !compositeEffort ? { thinkingConfigId: thinking?.configId } : {}), thinking: composerThinkingOptions.find(option => option.id === value)?.label ?? value, ...(compositeEffort ? { modelId: modelVariantId(runtime, models?.availableModels ?? [], composerModelId, value) } : {}) } } : current)
               else if (thinking) { selectThinking(value); send({ type: 'set_thinking', configId: thinking.configId, value }); rememberDefault({ thinkingId: value }) }
             }} title={uiText("사고")} disabled={!thinking || composerThinkingOptions.length < 2} />
-            {composerFastMode !== undefined && <button type="button" aria-label={uiText("패스트 모드")} data-tip={uiText("패스트 모드")}
-              aria-pressed={composerFastMode === 'on'}
+            {fastConfig && composerFastMode && <button type="button" aria-label={fastLabel} data-tip={fastLabel}
+              aria-pressed={composerFastMode !== 'off'}
               className="flex size-6 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-surface-raised aria-pressed:text-accent"
               onClick={() => {
-                const value = composerFastMode === 'on' ? 'off' : 'on'
+                const speeds = fastConfig.values
+                const value = speeds[(speeds.indexOf(composerFastMode) + 1) % speeds.length]
                 if (editingQueued) {
                   setEditingQueued(current => current ? { ...current, settings: { ...current.settings, fastMode: value } } : current)
                 } else {
                   selectFastMode(value)
-                  send({ type: 'set_thinking', configId: 'fast-mode', value })
+                  send({ type: 'set_thinking', configId: fastConfig.configId, value })
                 }
               }}>
-              <Flash width={16} height={16} aria-hidden="true" fill={composerFastMode === 'on' ? 'currentColor' : 'none'} />
+              <Flash width={16} height={16} aria-hidden="true" fill={composerFastMode === 'off' ? 'none' : 'currentColor'}
+                style={composerFastMode === 'ultrafast' ? { filter: 'drop-shadow(0 0 3px currentColor) drop-shadow(0 0 1px currentColor)' } : undefined} />
             </button>}
             <HeaderSelect value={composerModeId} options={modeOptions} onReturnToInput={focusComposerInput} onSubmit={submit} onPick={(modeId) => {
               if (editingQueued) setEditingQueued(current => current ? { ...current, settings: { ...current.settings, modeId, permission: modeOptions.find(option => option.id === modeId)?.label ?? modeId } } : current)

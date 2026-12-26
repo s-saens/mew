@@ -1,8 +1,9 @@
 import { useCallback, useMemo, useState } from 'react'
 import { splitModelVariant, usesCompositeEffort, modelVariantId, MODEL_EFFORT_CONFIG_ID } from '../../shared/codex-models'
+import type { FastMode } from '../../shared/agent-fast-mode'
 import type { ModelState, ModeState, ThinkingState } from '../utils/agentFold'
 
-type Pending = { fastMode?: 'on' | 'off'; modelId?: string; thinkingId?: string; modeId?: string }
+type Pending = { fastMode?: FastMode; modelId?: string; thinkingId?: string; modeId?: string }
 
 function resolveModel(runtime: string, composite: boolean, models: ModelState, modelId: string, effort?: string) {
   if (!composite || models.availableModels.some(model => model.modelId === modelId)) return modelId
@@ -20,7 +21,7 @@ export function useAgentControlSelection(runtime: string, confirmedModels: Model
     ? { ...confirmedModels, currentModelId: pending.modelId } : confirmedModels, [confirmedModels, pending.modelId])
   const modes = useMemo(() => confirmedModes && pending.modeId !== undefined
     ? { ...confirmedModes, currentModeId: pending.modeId } : confirmedModes, [confirmedModes, pending.modeId])
-  const thinking = useMemo(() => {
+  const thinking = useMemo<ThinkingState | null>(() => {
     if (runtime === 'antigravity' && models && composite) {
       const selected = splitModelVariant(runtime, models.currentModelId, models.availableModels)
       if (!selected.effort) return null
@@ -66,6 +67,6 @@ export function useAgentControlSelection(runtime: string, confirmedModels: Model
   }, [])
   const reset = useCallback(() => setPending(current => Object.values(current).some(value => value !== undefined) ? {} : current), [])
   const fastMode = confirmedThinking?.fastMode === undefined ? undefined : pending.fastMode ?? confirmedThinking.fastMode
-  const selectFastMode = (value: 'on' | 'off') => setPending(current => ({ ...current, fastMode: value }))
+  const selectFastMode = (value: FastMode) => setPending(current => ({ ...current, fastMode: value }))
   return { models, modes, thinking, fastMode, selectFastMode, selectModel, selectThinking, selectMode, acknowledge, reset }
 }

@@ -75,8 +75,9 @@ test('Claude config options supply and update model, effort and permission contr
   fs.writeFileSync(stub, `
 import {AgentSideConnection,ndJsonStream,PROTOCOL_VERSION} from ${JSON.stringify(sdkUrl)};
 import {Readable,Writable} from 'node:stream';
-let model='sonnet',mode='default',effort='low';
+let model='sonnet',mode='default',effort='low',fast='off';
 const config=()=>[
+ {id:'fast',category:'model_config',type:'select',name:'Fast mode',currentValue:fast,options:['on','off'].map(value=>({value,name:value}))},
  {id:'model',category:'model',type:'select',name:'Model',currentValue:model,options:[{group:'models',name:'Models',options:[{value:'sonnet',name:'Sonnet'},{value:'opus',name:'Opus'}]}]},
  {id:'mode',category:'mode',type:'select',name:'Mode',currentValue:mode,options:[{value:'default',name:'Default'},{value:'plan',name:'Plan'}]},
  {id:'effort',category:'thought_level',type:'select',name:'Effort',currentValue:effort,options:[{value:'low',name:'Low'},{value:'high',name:'High'}]}
@@ -85,9 +86,9 @@ new AgentSideConnection(conn=>({
  initialize:async()=>({protocolVersion:PROTOCOL_VERSION,agentCapabilities:{loadSession:true}}),
  newSession:async()=>({sessionId:'config-test',configOptions:config()}),
  loadSession:async()=>({configOptions:config()}),
- setSessionConfigOption:async({configId,value})=>{ if(configId==='model') model=value; else if(configId==='effort') effort=value; return {configOptions:config()} },
+ setSessionConfigOption:async({configId,value})=>{ if(configId==='model') model=value; else if(configId==='effort') effort=value; else if(configId==='fast') fast=value; return {configOptions:config()} },
  setSessionMode:async({modeId})=>{mode=modeId;return {}},
- prompt:async({sessionId,prompt})=>{if(prompt[0].text==='queued'){if(model!=='opus')throw Error('queued model not applied');return {stopReason:'end_turn'}}model='sonnet';mode='plan';effort='high';await conn.sessionUpdate({sessionId,update:{sessionUpdate:'config_option_update',configOptions:config()}});return {stopReason:'end_turn'}},cancel:async()=>{}
+ prompt:async({sessionId,prompt})=>{if(prompt[0].text==='queued'){if(model!=='opus'||fast!=='off')throw Error('queued settings not applied');return {stopReason:'end_turn'}}model='sonnet';mode='plan';effort='high';await conn.sessionUpdate({sessionId,update:{sessionUpdate:'config_option_update',configOptions:config()}});return {stopReason:'end_turn'}},cancel:async()=>{}
 }),ndJsonStream(Writable.toWeb(process.stdout),Readable.toWeb(process.stdin)));
 `)
   const session = await AgentSession.start('claude', { cmd: process.execPath, args: [stub] }, workspace)
@@ -100,6 +101,9 @@ new AgentSideConnection(conn=>({
   await session.setModel('opus')
   assert.equal(session.models?.currentModelId, 'opus')
   await session.setThinking('effort', 'high')
+  await session.setThinking('fast', 'on')
+  assert.equal(last().findLast(event => event.type === 'thinking')?.thinking?.fastMode, 'on')
+  await assert.rejects(session.setThinking('fast', 'ultrafast'))
   await session.setMode('plan')
   assert.equal(last().findLast(event => event.type === 'modes')?.modes.currentModeId, 'plan')
   await session.loadSession('config-test')
@@ -112,7 +116,7 @@ new AgentSideConnection(conn=>({
     await new Promise(resolve => setTimeout(resolve, 10))
   }
   while (session.busy) { assert.ok(Date.now() < deadline, 'first prompt completes'); await new Promise(resolve => setTimeout(resolve, 10)) }
-  session.prompt('queued', 'queued', [], [], { model: 'Opus', thinking: 'High', permission: 'Plan', modelId: 'opus' })
+  session.prompt('queued', 'queued', [], [], { model: 'Opus', thinking: 'High', permission: 'Plan', modelId: 'opus', fastMode: 'off' })
   while (session.busy) { assert.ok(Date.now() < deadline, 'queued prompt completes'); await new Promise(resolve => setTimeout(resolve, 10)) }
   assert.equal(last().findLast(event => event.type === 'turn_end')?.stopReason, 'end_turn')
   assert.equal(session.models?.currentModelId, 'sonnet', 'message settings preserve the draft model')
@@ -124,11 +128,12 @@ test('Codex model and effort controls stay synchronized across model changes, co
   fs.writeFileSync(stub, `
 import {AgentSideConnection,ndJsonStream,PROTOCOL_VERSION,RequestError} from ${JSON.stringify(sdkUrl)};
 import {Readable,Writable} from 'node:stream';
-const supported={astra:['low','medium','high'],other:['low','medium'],single:['high']};
-let model='astra', effort='high', fast='off';
+const supported={astra:['low','medium','high'],other:['low','medium'],single:['high'],legacy:['high']};
+let model='astra', effort='high', fast='off', legacy='off';
 const config=()=>[
  {id:'model',name:'Model',category:'model',type:'select',currentValue:model,options:Object.keys(supported).map(value=>({value,name:value}))},
- ...(model==='astra'?[{id:'fast-mode',name:'Fast mode',category:'model_config',type:'select',currentValue:fast,options:['off','on'].map(value=>({value,name:value}))}]:[]),
+ ...(model==='legacy'?[{id:'fast-mode',name:'Fast mode',category:'model_config',type:'select',currentValue:legacy,options:['off','on'].map(value=>({value,name:value}))}]:[]),
+ ...(model==='astra'?[{id:'fast-mode',name:'Fast mode',category:'model_config',type:'select',currentValue:fast,options:['ultrafast','fast','off'].map(value=>({value,name:value}))}]:[]),
  {id:'reasoning_effort',name:'Reasoning effort',category:'thought_level',type:'select',currentValue:effort,options:supported[model].map(value=>({value,name:value.toUpperCase()}))}
 ];
 new AgentSideConnection(conn=>({
@@ -140,7 +145,10 @@ new AgentSideConnection(conn=>({
    model=match[1];effort=match[2];return {};
  },
  setSessionConfigOption:async({configId,value})=>{
-   if(configId==='fast-mode'){fast=value;return {configOptions:config()}}
+   if(configId==='fast-mode'){
+     if(model==='legacy')legacy=value;else fast=value;
+     return {configOptions:config()};
+   }
    if(!supported[model].includes(value)) throw RequestError.invalidParams();
    effort=value;return {configOptions:config()};
  },
@@ -155,9 +163,18 @@ new AgentSideConnection(conn=>({
   t.after(async () => { await session.disposeAndWait(); fs.rmSync(dir, { recursive: true, force: true }) })
   const thinking = () => session.snapshot().findLast(event => event.type === 'thinking')?.thinking
   assert.equal(thinking()?.fastMode, 'off')
+  assert.deepEqual(thinking()?.fastConfig, { configId: 'fast-mode', values: ['off', 'fast', 'ultrafast'] })
+  await assert.rejects(session.setThinking('fast-mode', 'on'))
+  await session.setThinking('fast-mode', 'fast')
+  assert.equal(thinking()?.fastMode, 'fast')
+  await session.setThinking('fast-mode', 'ultrafast')
+  assert.equal(thinking()?.fastMode, 'ultrafast')
+  assert.equal(thinking()?.currentValue, 'high')
+  await session.setModel('legacy[high]')
+  assert.deepEqual(thinking()?.fastConfig?.values, ['off', 'on'])
   await session.setThinking('fast-mode', 'on')
   assert.equal(thinking()?.fastMode, 'on')
-  assert.equal(thinking()?.currentValue, 'high')
+  await assert.rejects(session.setThinking('fast-mode', 'fast'))
   await session.setModel('other')
   assert.equal(session.models?.currentModelId, 'other[medium]')
   assert.equal(thinking()?.fastMode, undefined)
@@ -171,7 +188,7 @@ new AgentSideConnection(conn=>({
   assert.equal(thinking()?.currentValue, 'low')
   await session.setModel('astra')
   assert.equal(session.models?.currentModelId, 'astra[low]')
-  assert.equal(thinking()?.fastMode, 'on')
+  assert.equal(thinking()?.fastMode, 'ultrafast')
   assert.deepEqual(thinking()?.options.map(option => option.id), ['low', 'medium', 'high'])
   await session.setModel('astra[high]')
   assert.equal(thinking()?.currentValue, 'high', 'saved composite defaults also update effort')

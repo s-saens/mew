@@ -12,6 +12,7 @@ import { AGENT_IMAGE_MIME_TYPES, type AgentAttachmentInput, type AgentAttachment
 import { buildAgentPromptContentBlocks } from './agent-prompt-media.ts'
 import { agentReplyPrompt, validAgentReply, type AgentReplyReference } from '../shared/agent-reply.ts'
 import { agentReplySource } from './agent-reply-context.ts'
+import { isFastMode, supportedSpeed, type FastConfig, type FastMode } from '../shared/agent-fast-mode.ts'
 import { splitCodexModelId, splitModelVariant, modelVariantId, MODEL_EFFORT_CONFIG_ID, claudeModelName } from '../shared/codex-models.ts'
 // ACP(Agent Client Protocol) 클라이언트 — 에이전트를 child process로 띄우고 **워크스페이스**에 묶는다.
 // 벤더 전환은 spawn 대상 교체다(런타임 등록표 RUNTIMES). 자체 어댑터 인터페이스는 두지 않는다 — ACP가 인터페이스다.
@@ -190,7 +191,7 @@ type AgentImage = { data: string; mimeType: string }
 /** 대화 전사에는 바이트 대신 프로젝트 안의 업로드 경로만 남긴다. */
 export type AgentImageRef = { path: string; mimeType: string }
 /** 사용자가 전송을 누른 순간의 실행 설정. 대화 전사에 남겨 각 질문의 조건을 재현한다. */
-export type AgentMessageSettings = { fastMode?: 'on' | 'off'; runtime?: string; uiLocale?: string; disableMewInstructions?: boolean; model: string; thinking: string; permission: string; modelId?: string; thinkingId?: string; thinkingConfigId?: string; modeId?: string }
+export type AgentMessageSettings = { fastMode?: FastMode; runtime?: string; uiLocale?: string; disableMewInstructions?: boolean; model: string; thinking: string; permission: string; modelId?: string; thinkingId?: string; thinkingConfigId?: string; modeId?: string }
 
 /** 큐 안의 세션 경계. 뒤의 프롬프트는 새 ACP 세션에 전달한다. */
 type QueuedClear = { kind: 'clear'; text: '/clear' }
@@ -283,7 +284,8 @@ export interface ModelInfo {
 }
 
 export type ThinkingState = {
-  fastMode?: 'on' | 'off'
+  fastMode?: FastMode
+  fastConfig?: FastConfig
   configId: string
   currentValue: string
   options: { id: string; name: string; description?: string | null }[]
@@ -318,6 +320,20 @@ function flattenSelectOptions(raw: unknown): { value: string; name: string; desc
     })
   }
   return result
+}
+
+function readFastMode(runtime: string, options: SessionConfigOption[]) {
+  const configId = runtime === 'codex' ? 'fast-mode' : runtime === 'claude' ? 'fast' : undefined
+  if (!configId) return
+  const option = options.find(item => item?.id === configId)
+  if (option?.type !== 'select' || !isFastMode(option.currentValue)) return
+  const available = flattenSelectOptions(option.options).map(item => item.value)
+  const order: FastMode[] = runtime === 'codex' && available.includes('fast')
+    ? ['off', 'fast', 'ultrafast'] : ['off', 'on']
+  const values = order.filter(value => available.includes(value))
+  if (values.length < 2 || values[0] !== 'off' || !values.includes(option.currentValue)) return
+  const fastConfig: FastConfig = { configId, values }
+  return { fastConfig, fastMode: option.currentValue }
 }
 
 function thinkingFrom(configOptions: SessionConfigOption[] | null | undefined): ThinkingState | null {
@@ -952,7 +968,9 @@ export class AgentSession {
             if (Array.isArray(update.configOptions)) {
               this.#useConfigOptions(update.configOptions as SessionConfigOption[])
             } else if (typeof update.configId === 'string' && typeof update.value === 'string') {
-              if (thinking?.configId === update.configId) {
+              if (thinking?.fastConfig?.configId === update.configId && isFastMode(update.value) && thinking.fastConfig.values.includes(update.value)) {
+                this.#useThinking({ ...thinking, fastMode: update.value })
+              } else if (thinking?.configId === update.configId) {
                 this.#useThinking({ ...thinking, currentValue: update.value } as ThinkingState)
               } else if (this.#modelConfigId === update.configId && this.#models) {
                 this.#useModels({ ...this.#models, currentModelId: update.value })
@@ -1519,12 +1537,15 @@ export class AgentSession {
   async #applyMessageSettings(settings: AgentMessageSettings) {
     const compositeEffort = this.runtime === 'antigravity' && settings.thinkingConfigId === MODEL_EFFORT_CONFIG_ID && settings.thinkingId
     const modelId = compositeEffort ? this.#effortModelId(settings.modelId ?? this.#models?.currentModelId ?? '', settings.thinkingId!) : settings.modelId
-    if (modelId) await this.#applyRemoteModel(modelId)
+    let options = modelId ? await this.#applyRemoteModel(modelId) : null
     if (!compositeEffort && settings.thinkingConfigId && settings.thinkingId) {
-      await this.#conn.setSessionConfigOption({ sessionId: this.#sessionId, configId: settings.thinkingConfigId, value: settings.thinkingId })
+      const result = await this.#conn.setSessionConfigOption({ sessionId: this.#sessionId, configId: settings.thinkingConfigId, value: settings.thinkingId })
+      options = result.configOptions ?? options
     }
-    if (this.runtime === 'codex' && settings.fastMode) {
-      await this.#conn.setSessionConfigOption({ sessionId: this.#sessionId, configId: 'fast-mode', value: settings.fastMode })
+    if (settings.fastMode) {
+      const config = options ? readFastMode(this.runtime, options)?.fastConfig : this.#thinking?.fastConfig
+      const value = config && supportedSpeed(config, settings.fastMode)
+      if (config && value) await this.#conn.setSessionConfigOption({ sessionId: this.#sessionId, configId: config.configId, value })
     }
     if (settings.modeId) await this.#applyRemoteMode(settings.modeId)
   }
@@ -2075,7 +2096,9 @@ export class AgentSession {
       return
     }
     const thinking = this.#thinking
-    const fast = this.runtime === 'codex' && configId === 'fast-mode' && thinking?.fastMode !== undefined && (value === 'on' || value === 'off')
+    const speed = thinking?.fastConfig
+    const fast = speed?.configId === configId && isFastMode(value) && speed.values.includes(value)
+    if ((configId === 'fast-mode' || configId === 'fast') && !fast) throw new Error(`지원하지 않는 속도 설정입니다: ${value}`)
     if (this.#capacitySettingsOverride && !fast && (thinking?.configId !== configId || !thinking.options.some(option => option.id === value))) throw new Error(`지원하지 않는 추론 설정입니다: ${value}`)
     await this.#draftSettingChange(async () => {
       const result = this.#capacitySettingsOverride ? { configOptions: [] }
@@ -2136,11 +2159,10 @@ export class AgentSession {
         }
       }
 
-      const thinking = thinkingFrom(configOptions) ?? fallback
-      if (this.runtime === 'codex' && thinking) {
-        const fast = configOptions.find(item => item?.id === 'fast-mode')?.currentValue
-        if (fast === 'on' || fast === 'off') thinking.fastMode = fast
-      }
+      const speed = readFastMode(this.runtime, configOptions)
+      const effort = thinkingFrom(configOptions)
+      const thinking = speed ? { ...(effort ?? { configId: '', currentValue: '', options: [] }), ...speed }
+        : effort ?? (configOptions.length ? null : fallback)
       // Effort changes also change Codex's composite model ID. Keep defaults and reconnects in sync.
       if (this.runtime === 'codex' && this.#models) {
         const model = modelOption?.currentValue ?? splitCodexModelId(this.#models.currentModelId).model

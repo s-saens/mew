@@ -8,8 +8,10 @@ import { connectTestBrowser } from './test-browser.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
 
-for (const runtime of ['codex', 'antigravity']) test(`${runtime} panel restores controls before a prompt, including failed history restoration, on desktop and mobile`, { timeout: 40_000 }, async () => {
-  const effortConfig = runtime === 'codex' ? 'reasoning_effort' : 'mew:model-effort'
+for (const runtime of ['codex', 'antigravity', 'claude']) test(`${runtime} panel restores controls before a prompt, including failed history restoration, on desktop and mobile`, { timeout: 40_000 }, async () => {
+  const effortConfig = runtime === 'codex' ? 'reasoning_effort' : runtime === 'claude' ? 'effort' : 'mew:model-effort'
+  const fastConfig = runtime === 'codex' ? { configId: 'fast-mode', values: ['off', 'fast', 'ultrafast'] }
+    : runtime === 'claude' ? { configId: 'fast', values: ['off', 'on'] } : undefined
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {AgentPanel} from '${root}/src/components/AgentPanel.tsx';
@@ -19,7 +21,7 @@ const models={currentModelId:'astra[high]',availableModels:[
  {modelId:'astra[low]',name:'Astra (low)'},{modelId:'astra[high]',name:'Astra (high)'},
  {modelId:'other[low]',name:'Other (low)'},{modelId:'other[medium]',name:'Other (medium)'}
 ]};
-const thinking={fastMode:'${runtime}'==='codex'?'off':undefined,configId:'${effortConfig}',currentValue:'high',options:[{id:'low',name:'Low'},{id:'high',name:'High'}]};
+const thinking={fastConfig:${JSON.stringify(fastConfig)},fastMode:${fastConfig ? "'off'" : 'undefined'},configId:'${effortConfig}',currentValue:'high',options:[{id:'low',name:'Low'},{id:'high',name:'High'}]};
 const modes={currentModeId:'default',availableModes:[{id:'default',name:'Default'},{id:'bypassPermissions',name:'Bypass'}]};
 const controls=[{type:'models',models},{type:'thinking',thinking},{type:'modes',modes}];
 const initial=new URLSearchParams(location.search).get('initial');
@@ -78,6 +80,18 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
         return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html class="${width === 1100 ? 'dark' : ''}" lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}html,body,#root{height:100%;margin:0}</style><div id="root"></div><script src="/app.js"></script></html>` })
       })
       await page.goto(`http://mew-models.test/?initial=${initial}`)
+      const fast = page.getByRole('button', { name: '패스트 모드' })
+      if (runtime === 'claude') {
+        await fast.waitFor()
+        for (const value of ['on', 'off']) {
+          await fast.click()
+          assert.equal(await fast.getAttribute('aria-pressed'), String(value === 'on'))
+          assert.deepEqual(await page.evaluate('window.messages.at(-1)'), { type: 'set_thinking', configId: 'fast', value })
+        }
+        assert.deepEqual(errors, [])
+        await page.close()
+        continue
+      }
       const model = page.getByTitle('모델', { exact: true })
       const effort = page.getByTitle('사고', { exact: true })
       await model.filter({ hasText: 'Astra' }).waitFor().catch(error => {
@@ -85,14 +99,17 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
       })
       assert.equal((await model.innerText()).trim(), 'Astra')
       assert.equal((await effort.innerText()).trim(), 'H')
-      const fast = page.getByRole('button', { name: '패스트 모드' })
       assert.equal(await fast.count(), runtime === 'codex' ? 1 : 0)
       if (runtime === 'codex' && initial === 'live') {
         assert.equal(await fast.locator('svg').getAttribute('fill'), 'none')
-        await fast.click()
-        assert.equal(await fast.getAttribute('aria-pressed'), 'true')
-        assert.equal(await fast.locator('svg').getAttribute('fill'), 'currentColor')
-        assert.deepEqual(await page.evaluate('window.messages.at(-1)'), { type: 'set_thinking', configId: 'fast-mode', value: 'on' })
+        for (const value of ['fast', 'ultrafast', 'off', 'fast', 'ultrafast']) {
+          await fast.click()
+          assert.equal(await fast.getAttribute('aria-pressed'), String(value !== 'off'))
+          assert.equal(await fast.locator('svg').getAttribute('fill'), value === 'off' ? 'none' : 'currentColor')
+          const filter = await fast.locator('svg').evaluate(svg => svg.ownerDocument.defaultView!.getComputedStyle(svg).filter)
+          assert.equal(filter.includes('drop-shadow'), value === 'ultrafast')
+          assert.deepEqual(await page.evaluate('window.messages.at(-1)'), { type: 'set_thinking', configId: 'fast-mode', value })
+        }
       }
       const permission = page.getByTitle('권한', { exact: true })
       await permission.filter({ hasText: '승인 필요' }).waitFor()
@@ -238,7 +255,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
       const sent = await page.evaluate<any>('window.messages.find(message => message.type === "prompt")')
       assert.equal(sent.settings.modelId, 'astra[high]')
       assert.equal(sent.settings.thinkingId, 'high')
-      if (runtime === 'codex') assert.equal(sent.settings.fastMode, 'on')
+      if (runtime === 'codex') assert.equal(sent.settings.fastMode, 'ultrafast')
       assert.equal(sent.settings.modeId, 'default')
       const queuedSettings = { model:'Other', thinking:'Medium', permission:'권한 무시',modelId:'other[medium]',thinkingId:'medium',thinkingConfigId:effortConfig,modeId:'bypassPermissions' }
       await page.evaluate(settings => {

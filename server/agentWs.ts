@@ -3,6 +3,7 @@ import { bindMewcat, type MewcatBinding } from './mewcat-assistant.ts'
 import { resolveAuth } from './reqAuth.ts'
 import type { MewcatClientMessage, MewcatActionRequest } from '../shared/mewcat-assistant.ts'
 import { validHistoryRequest, validHistoryDetailsRequest, type HistoryRequest, type HistoryPage, type HistoryPosition, type HistoryPreview, type HistoryDetailsRequest } from '../shared/agent-history.ts'
+import { isFastMode } from '../shared/agent-fast-mode.ts'
 import { agentDisplayMessage } from '../shared/agent-display.ts'
 import { validAgentConnectionProbeId, type AgentConnectionPing, type AgentConnectionPong, type AgentConnectionReady } from '../shared/agent-connection.ts'
 import { AGENT_IMAGE_MIME_TYPES, MAX_AGENT_IMAGE_BYTES, attachmentPrompt, isUploadedAttachmentPath, type AgentAttachmentInput } from '../shared/agent-attachment.ts'
@@ -115,7 +116,7 @@ function validSettings(value: unknown): AgentMessageSettings | undefined {
   if (model.length > 160 || thinking.length > 160 || permission.length > 160) return undefined
   const ids: Partial<AgentMessageSettings> = {}
   const fastMode = (value as AgentMessageSettings).fastMode
-  if (fastMode === 'on' || fastMode === 'off') ids.fastMode = fastMode
+  if (isFastMode(fastMode)) ids.fastMode = fastMode
   for (const key of ['modelId', 'thinkingId', 'thinkingConfigId', 'modeId'] as const) {
     const id = (value as AgentMessageSettings)[key]
     if (id !== undefined) {

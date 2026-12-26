@@ -121,7 +121,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
       // A server change after acknowledgement is authoritative again.
       await page.evaluate(`window.socket.emit({type:'modes',modes:{currentModeId:'bypassPermissions',availableModes:[{id:'default',name:'Default'},{id:'bypassPermissions',name:'Bypass'}]}})`)
       assert.equal((await permission.innerText()).trim(), '권한 무시')
-      await page.evaluate(`window.socket.emit({type:'thinking',thinking:{configId:'reasoning_effort',currentValue:'low',fastMode:'off',options:[{id:'low',name:'Low'},{id:'high',name:'High'}]}})`)
+      await page.evaluate(`window.socket.emit({type:'thinking',thinking:{configId:'reasoning_effort',currentValue:'low',fastMode:'off',fastConfig:{configId:'fast-mode',values:['off','on']},options:[{id:'low',name:'Low'},{id:'high',name:'High'}]}})`)
       const fast = page.getByRole('button', { name: '패스트 모드' })
       await fast.waitFor()
       for (const [index, control] of [model, effort, permission].entries()) {
