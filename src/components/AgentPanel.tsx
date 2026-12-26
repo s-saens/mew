@@ -5141,6 +5141,7 @@ function AgentSessionView({
 
   // In the docked panel the conversation and the composer are separate cards; an embedded panel keeps one surface.
   const popup = view === 'chat' && harnessSlot !== undefined
+  const showContextPill = popup && connected && timeline.length > 0 && !conversationLoading && !hideTranscript
 
   return (
     <div ref={sessionRef} data-agent-session data-agent-view={view} tabIndex={-1} className={`relative flex h-full min-h-0 w-full flex-col outline-none [container-type:size] ${popup ? '' : 'overflow-hidden'} ${view === 'chat' && !popup ? 'bg-surface-deep' : ''}`}>
@@ -5279,8 +5280,8 @@ function AgentSessionView({
           }
           if (event.detail > 0 && !event.target.closest('a, input, textarea, select, [contenteditable]:not([contenteditable="false"])')) event.currentTarget.focus({ preventScroll: true })
         }}
-        inert={conversationLoading || hideTranscript} style={{ visibility: conversationLoading || hideTranscript ? 'hidden' : undefined }} className={`group/conversation min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-(--agent-conversation-bottom) text-sm outline-none focus-visible:not-data-[pointer-focus]:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink ${popup && connected && !conversationLoading && !hideTranscript ? 'pt-8' : 'pt-3'} ${popup && connected && timeline.length > 0 ? '[--agent-conversation-bottom:40px]' : '[--agent-conversation-bottom:12px]'}`}
-        data-context-pill={popup && connected ? '' : undefined}>
+        inert={conversationLoading || hideTranscript} style={{ visibility: conversationLoading || hideTranscript ? 'hidden' : undefined }} className={`group/conversation min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-(--agent-conversation-bottom) text-sm outline-none focus-visible:not-data-[pointer-focus]:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink ${showContextPill ? 'pt-8' : 'pt-3'} ${popup && connected && timeline.length > 0 ? '[--agent-conversation-bottom:40px]' : '[--agent-conversation-bottom:12px]'}`}
+        data-context-pill={showContextPill ? '' : undefined}>
         {!conversationLoading && timeline.length === 0 && startupPrompts.length === 0 && (
           !historyPreview && !targetView && showAntigravityInstructionPrompt ? (
             <div className="flex min-h-full items-center justify-center text-center text-ink-muted">
@@ -5334,17 +5335,17 @@ function AgentSessionView({
             onRunCommand={allowTerminal ? runCodeCommand : undefined} codeRunDisabled={codeRunDisabled || (item.kind === 'turn' && !item.done && !targetView)} onReply={reply} onJumpToReply={jumpToMessage} /></div>
           })())}
       </div>
-      {popup && connected && !conversationLoading && !hideTranscript && (
+      {showContextPill && (
         <div className="pointer-events-none absolute inset-x-0 top-1 z-30 flex justify-center">
           <div data-agent-context-pill className="pointer-events-auto inline-flex h-6 items-center gap-1.5 rounded-full border border-edge-bright bg-surface px-2.5 text-[11px] tabular-nums text-ink-secondary shadow-sm">
-            <HoverTipLayer className="flex items-center">
-              {!historyPreview && contextUsed != null && (
+            {!historyPreview && contextUsed != null && (
+              <HoverTipLayer className="flex items-center">
                 <span data-agent-context-count className="shrink-0 whitespace-nowrap"
                   data-tip={`${uiText("컨텍스트")} ${nf.format(contextUsed)} / ${contextSize ? nf.format(contextSize) : '—'}`}>
                   {tf.format(contextUsed)} / {contextSize ? tf.format(contextSize) : '—'}
                 </span>
-              )}
-            </HoverTipLayer>
+              </HoverTipLayer>
+            )}
             <button
               type="button"
               onClick={() => send({ type: 'clear_session' })}

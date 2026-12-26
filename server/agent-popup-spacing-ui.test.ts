@@ -19,6 +19,7 @@ localStorage.setItem('mew:locale','ko');
 const text=(role,text)=>({type:'update',update:{sessionUpdate:role+'_message_chunk',content:{type:'text',text}}});
 window.WebSocket=class{static OPEN=1;readyState=1;
  constructor(){setTimeout(()=>{this.onopen?.();
+  window.addEventListener('empty-session',()=>this.emit({type:'reset'}));
   this.emit({type:'replay',restored:true,events:[text('user','Question'),{type:'turn_start'},text('agent','Long answer\\n\\n'+'Another paragraph.\\n\\n'.repeat(80)),{type:'turn_end',stopReason:'end_turn'}]});
   this.emit({type:'meta',meta:{sessionId:'one-session',startedAt:new Date().toISOString(),turns:1,busy:false,queued:[],usage:{used:258500,size:1000000},canLoad:true,canList:true}})},0)}
  emit(value){this.onmessage?.({data:JSON.stringify(value)})} send(){} close(){}};
@@ -63,6 +64,13 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.locator('[data-agent-session-open]').click()
       const chat = page.locator('[data-agent-session-host="chat"]')
       await chat.locator('[data-agent-context-pill]').waitFor()
+      const pill = chat.locator('[data-agent-context-pill]')
+      assert.equal(await pill.locator('[data-agent-context-count]').count(), 0)
+      assert.equal(await pill.evaluate(element => {
+        const box = element.getBoundingClientRect()
+        const button = element.querySelector('button')!.getBoundingClientRect()
+        return button.left + button.right - box.left - box.right
+      }), 0)
       const footer = chat.locator('[data-agent-turn-footer]')
       if (!await footer.count()) await chat.locator('[data-agent-turn-header] button[aria-expanded="false"]').click()
       await footer.waitFor()
@@ -104,6 +112,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         return { left: line.left - card.left, top: line.top - card.top }
       })
       assert.deepEqual(inset, { left: 14, top: 10 }, `${width}px`)
+      await chat.evaluate(element => element.ownerDocument.defaultView!.dispatchEvent(new Event('empty-session')))
+      await footer.waitFor({ state: 'detached' })
+      assert.equal(await pill.count(), 0)
       await page.close()
     }
   } finally { await browser.close() }
