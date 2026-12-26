@@ -60,6 +60,14 @@ export function killMemoryScope(unit: string | undefined, signal: NodeJS.Signals
   } catch { /* scope may already be collected, or the launcher has not joined it yet */ }
 }
 
+/** Kernel memory kills among agents so far; a rise tells one from any other SIGKILL. */
+export function agentOomKills(): number {
+  const slice = memorySlice()
+  if (!slice) return 0
+  try { return Number(/^oom_kill (\d+)$/m.exec(fs.readFileSync(path.join(slice.group, 'memory.events'), 'utf8'))?.[1] ?? 0) }
+  catch { return 0 }
+}
+
 export function parseHostMemory(text: string): MemoryBudget | null {
   const total = Number(/^MemTotal:\s+(\d+) kB$/m.exec(text)?.[1]) * 1024
   const available = Number(/^MemAvailable:\s+(\d+) kB$/m.exec(text)?.[1]) * 1024

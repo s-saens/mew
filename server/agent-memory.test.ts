@@ -160,6 +160,95 @@ test('user stop removes memory continuation even without waiting work', async t 
   assert.equal(events.filter(e => e.type === 'turn_start').length, 1)
 })
 
+// Reloads its conversation, ignores cancellation, and can outgrow a memory limit: the adapter a memory kill ends.
+async function killableFixture(t: test.TestContext) {
+  const dir = fs.mkdtempSync(path.join(root, 'kill-'))
+  const stub = path.join(dir, 'stub.mjs'), log = path.join(dir, 'log')
+  fs.writeFileSync(stub, `
+import fs from 'node:fs';
+import {Readable,Writable} from 'node:stream';
+import {AgentSideConnection,ndJsonStream,PROTOCOL_VERSION} from ${JSON.stringify(sdk)};
+const log=line=>fs.appendFileSync(${JSON.stringify(log)},line+'\\n');
+log('start '+process.pid);
+new AgentSideConnection(conn=>({
+ initialize:async()=>({protocolVersion:PROTOCOL_VERSION,agentCapabilities:{loadSession:true}}),
+ newSession:async()=>({sessionId:'killable-session'}),
+ loadSession:async({sessionId})=>{log('load '+sessionId);return {};},
+ cancel:async()=>{},
+ prompt:async({prompt})=>{
+  const text=prompt[0].text; log('prompt '+text);
+  if(text==='outgrow'){const keep=[];for(;;)keep.push(Buffer.alloc(16*1024*1024,1));}
+  if(text==='hold'||fs.existsSync(${JSON.stringify(`${log}.hold`)}))await new Promise(()=>{});
+  return {stopReason:'end_turn'};
+ }
+}),ndJsonStream(Writable.toWeb(process.stdout),Readable.toWeb(process.stdin)));
+`)
+  const budget: MemoryBudget = { source: 'fixture', total: 8 * GIB, available: 4 * GIB }
+  const session = await AgentSession.start('codex', { cmd: process.execPath, args: [stub] }, dir, 30_000, undefined, () => [budget])
+  const events: AgentEvent[] = []
+  session.attach(event => events.push(event))
+  t.after(() => session.disposeAndWait())
+  const lines = () => fs.readFileSync(log, 'utf8').trim().split('\n')
+  const starts = () => lines().filter(line => line.startsWith('start '))
+  return {
+    session, budget, events, lines, starts,
+    holdEverything: () => fs.writeFileSync(`${log}.hold`, ''),
+    prompts: () => lines().filter(line => line.startsWith('prompt ')).map(line => line.slice(7)),
+    kill: () => process.kill(Number(starts().at(-1)!.slice(6)), 'SIGKILL'),
+  }
+}
+
+test('a memory kill keeps the session and continues the work and queue after recovery', { timeout: 15_000 }, async t => {
+  const { session, budget, events, lines, prompts, kill } = await killableFixture(t)
+  session.prompt('hold')
+  session.prompt('queued')
+  await until(() => prompts().length === 1)
+  budget.available = 0.3 * GIB
+  session.checkMemory()
+  assert.equal(session.busy, true, 'the adapter ignores cancellation until the kernel kills it')
+  kill()
+  await until(() => !session.busy)
+  assert.equal(session.disposed, false)
+  assert.equal(session.hibernated, true)
+  assert.equal(events.findLast(event => event.type === 'turn_end')?.stopReason, 'cancelled')
+  session.checkMemory()
+  assert.equal(session.busy, false, 'nothing restarts before memory recovers')
+  budget.available = 4 * GIB
+  session.checkMemory()
+  await until(() => prompts().length === 3 && !session.busy)
+  assert.ok(lines().includes('load killable-session'))
+  assert.match(prompts()[1], /중단된 작업을 이어서/)
+  assert.equal(prompts()[2], 'queued')
+})
+
+test('work killed for memory again after its continuation is not started a third time', { timeout: 15_000 }, async t => {
+  const { session, budget, events, prompts, holdEverything, kill } = await killableFixture(t)
+  holdEverything()
+  session.prompt('hold')
+  for (const count of [1, 2]) {
+    await until(() => prompts().length === count)
+    budget.available = 0
+    session.checkMemory()
+    kill()
+    await until(() => !session.busy)
+    budget.available = 4 * GIB
+    session.checkMemory()
+  }
+  assert.equal(session.busy, false)
+  assert.equal(session.disposed, false)
+  assert.ok(events.some(event => event.type === 'error' && /자동으로 다시 시작하지 않습니다/.test(event.message)))
+  session.prompt('hold')
+  await until(() => prompts().length === 3)
+})
+
+test('a SIGKILL without a sign of memory shortage still ends the session', { timeout: 15_000 }, async t => {
+  const { session, prompts, kill } = await killableFixture(t)
+  session.prompt('hold')
+  await until(() => prompts().length === 1)
+  kill()
+  await until(() => session.disposed)
+})
+
 test('low memory refuses initial agent spawn', async () => {
   await assert.rejects(AgentSession.start('codex', { cmd: '/must-not-spawn', args: [] }, root, 30_000, undefined,
     () => [{ source: 'fixture', total: 8 * GIB, available: 0 }]), /메모리 부족/)
@@ -212,6 +301,21 @@ test('configured scope inherits limits, preserves literal arguments, and contain
   const result = spawnSync(limited.cmd, limited.args, { encoding: 'utf8', timeout: 5_000 })
   assert.equal(result.error, undefined)
   assert.ok(result.signal === 'SIGKILL' || result.status === 137, JSON.stringify(result))
+})
+
+test('a real kernel memory kill between checks continues the work', {
+  skip: process.env.MEW_TEST_MEMORY_SCOPE !== '1' || process.platform !== 'linux', timeout: 20_000,
+}, async t => {
+  const { session, events, starts, prompts } = await killableFixture(t)
+  const group = fs.readFileSync(`/proc/${starts()[0].slice(6)}/cgroup`, 'utf8')
+  const unit = /(mew-agent-[0-9a-f-]+\.scope)/.exec(group)![1]
+  execFileSync('systemctl', ['--user', 'set-property', '--runtime', unit, 'MemoryMax=256M', 'MemorySwapMax=0'])
+  session.prompt('outgrow')
+  await until(() => starts().length === 1 && !session.busy)
+  assert.ok(events.some(event => event.type === 'error' && /강제 종료했습니다/.test(event.message)))
+  session.checkMemory()
+  await until(() => prompts().length === 2 && !session.busy)
+  assert.match(prompts()[1], /중단된 작업을 이어서/)
 })
 
 test.after(() => fs.rmSync(root, { recursive: true, force: true }))

@@ -29,7 +29,7 @@ import { execFileSync, type ChildProcess } from 'node:child_process'
 import { spawnHostProcess, stopProcessGroup, processGroupAlive } from './platform/process.ts'
 import { Readable, Writable } from 'node:stream'
 import fs from 'node:fs'
-import { killMemoryScope, memoryPressure, memoryScopeCommand, readAgentMemory, type MemoryReader } from './agent-memory.ts'
+import { agentOomKills, killMemoryScope, memoryPressure, memoryScopeCommand, readAgentMemory, type MemoryReader } from './agent-memory.ts'
 import { promptGuidance } from './agent-prompt-guidance.ts'
 import { readAgentContext, captureAgentContext, refreshAgentContext, restoreAgentContext, saveAgentContext } from './agent-context.ts'
 import { contextBlock, stripMewContext } from './project-context-text.ts'
@@ -544,6 +544,10 @@ export class AgentSession {
   #activePromptSettings: AgentMessageSettings | undefined
   #memoryContinuation: QueuedPrompt | null = null
   #memoryPaused = false
+  /** The running turn already continues work after a memory kill; a second kill must not start it again. */
+  #memoryKillRetry = false
+  /** Ends a prompt request whose adapter is gone; the SDK leaves it pending. */
+  #abandonPrompt: (() => void) | null = null
   #memoryTimer: NodeJS.Timeout
   /** Live runtime background tasks by ACP session; earlier sessions on the same process still keep it alive. */
   #backgroundTasks = new Map<string, AgentBackgroundTask[]>()
@@ -607,6 +611,7 @@ export class AgentSession {
     // 어댑터만 죽이면 그 손자들이 고아로 남는다(#killTree가 그룹째 보낼 수 있어야 한다).
     const command = memoryScopeCommand(spec.cmd, spec.args)
     this.#memoryScope = command.unit
+    const oomKills = agentOomKills()
     this.#child = spawnHostProcess(command.cmd, command.args, {
       cwd: this.cwd,
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -649,7 +654,10 @@ export class AgentSession {
     })
     this.#child.on('exit', (code, signal) => {
       if (!this.#disposed && child === this.#child && !this.#hibernated) {
-        const hint = command.scoped && (signal === 'SIGKILL' || code === 137)
+        const killed = signal === 'SIGKILL' || code === 137
+        // SIGKILL alone does not prove a memory kill.
+        if (killed && (this.#memoryPaused || agentOomKills() > oomKills) && this.#surviveMemoryKill()) return
+        const hint = command.scoped && killed
           ? ' OS 메모리 한도에 의한 종료 가능성이 있습니다. mew-agents.slice의 memory.events와 사용자 journal을 확인하세요.' : ''
         const lost = this.#totalLiveBackgroundTasks()
         const tasks = lost > 0 ? ` 실행 중이던 백그라운드 작업 ${lost}개도 함께 중단됐습니다.` : ''
@@ -1280,6 +1288,7 @@ export class AgentSession {
       if (resume) this.#drainQueue()
       return
     }
+    this.#memoryKillRetry = false
     this.#run(item)
   }
 
@@ -1617,7 +1626,8 @@ export class AgentSession {
             { type: 'text' as const, text: capacityContinuationPrompt },
             ...(context ? [{ type: 'text' as const, text: context }] : []),
           ] : prompt
-          const response = await this.#conn.prompt({ sessionId: this.#sessionId, prompt: content })
+          const abandoned = new Promise<never>((_, reject) => { this.#abandonPrompt = () => reject(new Error('에이전트가 종료됐습니다')) })
+          const response = await Promise.race([this.#conn.prompt({ sessionId: this.#sessionId, prompt: content }), abandoned])
           if (abort.signal.aborted || response.stopReason === 'cancelled') return { stopReason: 'cancelled' }
           const quotaNotice = this.runtime === 'antigravity' ? antigravityQuotaNotice(attempt.reply) : terminalUsageLimitMessage(attempt.reply)
           if (quotaNotice) throw new Error(quotaNotice)
@@ -1630,6 +1640,7 @@ export class AgentSession {
           terminal = terminalCapacityMessage(attempt.reply, attempt.chunks)
           failure = error
         } finally {
+          this.#abandonPrompt = null
           this.#capacityAttempt = null
           for (const id of this.#pending.keys()) if (id.startsWith('mew-edit:')) this.answerPermission(id, null)
         }
@@ -1654,7 +1665,11 @@ export class AgentSession {
       }
     })
       .finally(() => guidance?.dispose())
-      .then((res) => { if (!this.#disposed) emitTurnEnd(res.stopReason) })
+      .then((res) => {
+        if (this.#disposed) return
+        if (res.stopReason !== 'cancelled') this.#memoryKillRetry = false
+        emitTurnEnd(res.stopReason)
+      })
       .catch((err: unknown) => {
         if (this.#disposed) return
         const accessIssue = accessIssueFromError(err)
@@ -1680,6 +1695,8 @@ export class AgentSession {
         emitTurnEnd('error')
       })
       .finally(async () => {
+        // Waking a hibernated adapter applies the current settings itself.
+        if (this.#hibernated) this.#promptSettingsActive = false
         if (this.#promptSettingsActive && !this.#disposed) {
           try {
             await Promise.allSettled([...this.#draftSettingsPending])
@@ -1738,7 +1755,10 @@ export class AgentSession {
       return
     }
     if (next === this.#memoryContinuation) this.#memoryContinuation = null
-    else this.#queue.shift()
+    else {
+      this.#queue.shift()
+      this.#memoryKillRetry = false
+    }
     if (next.kind === 'clear') {
       void this.#clearSession().then(() => this.#drainQueue())
       return
@@ -2213,6 +2233,34 @@ export class AgentSession {
     this.#broadcast(this.#metaEvent())
   }
 
+  /**
+   * Keep the conversation when the kernel kills the adapter for memory: sleep like a hibernated session,
+   * then let `checkMemory` continue the work. False leaves the exit to the normal failure path.
+   */
+  #surviveMemoryKill(): boolean {
+    if (!this.#sessionId || !this.canLoadSession || this.#rejectStartup || this.#restarting || this.#loadingEvents
+      || this.#authenticating || this.#authRequired || this.#pendingElicitations.size > 0 || this.#draftSettingsPending.size > 0) return false
+    const lost = this.#totalLiveBackgroundTasks()
+    this.#backgroundTasks.clear()
+    this.#runtimeBackgroundSessions.clear()
+    this.#toolBackgroundTracker.clear()
+    void this.#sleep()
+    if (!this.busy && !this.#memoryPaused && lost === 0) return true
+    const again = this.#memoryKillRetry
+    this.#pauseForMemory('운영체제가 메모리 부족으로 에이전트를 강제 종료했습니다')
+    if (lost > 0) this.#emit({ type: 'error', message: `실행 중이던 백그라운드 작업 ${lost}개도 함께 중단됐습니다.` })
+    if (again) {
+      this.#memoryContinuation = null
+      this.#emit({ type: 'error', message: '이어서 진행한 작업도 메모리 부족으로 강제 종료됐습니다. 같은 작업은 자동으로 다시 시작하지 않습니다.' })
+    }
+    this.#memoryKillRetry = this.#memoryContinuation !== null
+    this.#abandonPrompt?.()
+    this.#finishFollowUpTurn('cancelled')
+    this.#saveTranscript()
+    this.#broadcast(this.#metaEvent())
+    return true
+  }
+
   #admitMemory(): boolean {
     const pressure = this.#memoryProblem(this.#memoryPaused)
     if (pressure) {
@@ -2487,12 +2535,16 @@ export class AgentSession {
   /** Stop the adapter and its CLI; the supervisor keeps the conversation, queue, and controls. */
   async #hibernate() {
     if (this.#hibernated || this.#disposed || !this.#sessionId || !this.canLoadSession || !this.#quiet()) return
+    await this.#sleep()
+  }
+
+  #sleep(): Promise<void> {
     this.#hibernated = true
     // Wakes wait for this, so the stop never signals a newer adapter.
     this.#stopping = this.#stopTransport()
       .catch((error) => console.error(`[mew:agent:${this.runtime}] hibernation stop failed:`, error))
       .finally(() => { this.#stopping = null })
-    await this.#stopping
+    return this.#stopping
   }
 
   /** Restart a hibernated adapter before the next ACP request; `restore` also reloads the conversation. */

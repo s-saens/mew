@@ -1,7 +1,7 @@
 ---
 title: "Agent memory protection"
 created: 2026-09-21
-updated: "2026-10-31"
+updated: "2026-12-26"
 description: "Explains how to install an aggregate agent limit of 90% of dynamically available memory on Linux systemd and cgroup v2, pause and resume tasks, diagnose and recover from issues, and understand WSL support boundaries; includes required agent build verification and user-owned server lifecycle operations."
 상위파일: "MOC.md"
 ---
@@ -45,7 +45,7 @@ The supervisor checks every 2 seconds and immediately before starting a task or 
 - For an interrupted AI turn, a continuation message runs first in the same session with the original model, effort, and permissions. It instructs the agent to check the previous conversation and current file state and avoid repeating completed work. CLI commands are not rerun automatically; processing begins with the next queued task. The user's stop button removes automatic continuation and preserves the queue ([ADR 0192](../../.mew/docs/history/decisions/0192-mew-agent-memory-auto-resume.md)).
 - Does not forcibly clear caches or terminate other processes. Waits for OS reclamation or user memory cleanup to free headroom.
 
-SIGSTOP is not used because it does not release memory already in use. If ACP ignores cancellation or usage spikes between 2-second checks, the OS ceiling is the final line of defense. If the OS also terminates the adapter, the supervisor displays and saves the termination error and closes the session. In this case, the in-memory queue is not recovered, and work must restart from the saved completed conversation. A supervisor with queued tasks does not exit due to inactivity during a normal protective pause.
+SIGSTOP is not used because it does not release memory already in use. If ACP ignores cancellation or usage spikes between 2-second checks, the OS ceiling is the final line of defense. If the OS also terminates the adapter, the supervisor keeps the session and its queue. After memory recovers, it starts a new adapter, reloads the conversation, and continues the interrupted AI turn as described above ([ADR 0297](../../.mew/docs/decisions/0297-resume-after-memory-kill.md)). If the continued work is terminated for memory again, it is not restarted automatically. Background tasks of the terminated adapter are lost. Runtimes that cannot reload a conversation, and terminations during login or session loading, still close the session with a saved error. A supervisor with queued tasks does not exit due to inactivity during a normal protective pause.
 
 ## Checks and logs
 
@@ -71,8 +71,8 @@ These OS limits and `/proc` monitoring do not apply outside Linux.
 
 ```sh
 node --test --test-concurrency=2 server/agent-memory.test.ts server/agent-clear.test.ts server/agentAcp.test.ts server/agentHost.test.ts server/agent-commands.test.ts
-# slice 설치 환경에서만: 64MiB의 별도 scope 안에서 OOM을 발생시키는 제한된 통합 검사
+# slice 설치 환경에서만: 메모리를 제한한 별도 scope 안에서 OOM을 발생시키는 통합 검사
 MEW_TEST_MEMORY_SCOPE=1 node --test server/agent-memory.test.ts
 ```
 
-Do not exhaust actual host memory. Use synthetic memory values to verify AI and CLI cancellation, queue preservation, recovery thresholds, automatic continuation, user interruption, and pausing of automated scheduled tasks. OS checks verify scope membership, preservation of original arguments, and OOM termination within a 64 MiB limit.
+Do not exhaust actual host memory. Use synthetic memory values to verify AI and CLI cancellation, queue preservation, recovery thresholds, automatic continuation, user interruption, pausing of automated scheduled tasks, and continuation after a killed adapter. OS checks verify scope membership, preservation of original arguments, OOM termination within a 64 MiB limit, and continuation after an OOM termination within a 256 MiB limit.

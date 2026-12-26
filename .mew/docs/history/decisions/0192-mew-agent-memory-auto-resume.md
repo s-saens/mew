@@ -5,6 +5,8 @@ title: "0192 — Automatically resume agents after memory recovery"
 created: 2026-10-03
 updated: 2026-10-03
 status: adopted
+partiallySupersededBy:
+  - ../../decisions/0297-resume-after-memory-kill.md
 partiallySupersedes:
   - 0164-mew-agent-memory-protection.md
 decisionMakers:
@@ -23,4 +25,5 @@ The [operations document](../../../../docs/operations/agent-memory.md) owns the 
 ## Decision notes
 
 - Partially supersedes: [0164](0164-mew-agent-memory-protection.md) — Resume only on explicit submission; prohibit automatic AI continuation
+- Partially superseded by: [0297](../../decisions/0297-resume-after-memory-kill.md) — Recovery after the OS terminates the adapter
 - Roles: User (instructed automatic resumption after memory cleanup), Codex (implementation)
