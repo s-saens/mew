@@ -257,7 +257,7 @@ export type AgentEvent = {
   | { type: 'update'; update: SessionNotification['update']; settings?: AgentMessageSettings; reply?: AgentReplyReference; bubbleId?: string }
   | { type: 'user_images'; images: AgentImageRef[] }
   | { type: 'user_attachments'; attachments: AgentAttachmentRef[] }
-  | { type: 'permission'; id: string; toolCall: ToolCallUpdate; options: PermissionOption[] }
+  | { type: 'permission'; id: string; toolCall: ToolCallUpdate; reason?: string; options: PermissionOption[] }
   | { type: 'permission_done'; id: string }
   | { type: 'turn_start'; startedAt: number; bubbleId?: string }
   | { type: 'turn_end'; stopReason: string; durationMs: number; endedAt?: number; activeBackgroundToolIds?: string[] }
@@ -282,6 +282,12 @@ export type ThinkingState = {
   configId: string
   currentValue: string
   options: { id: string; name: string; description?: string | null }[]
+}
+
+/** Codex keeps its explanation of a command or file approval outside the tool call. */
+function codexApprovalReason(meta: unknown): string | undefined {
+  const reason = (meta as { codex?: { params?: { reason?: unknown } } } | null | undefined)?.codex?.params?.reason
+  return typeof reason === 'string' && reason.trim() ? reason.trim() : undefined
 }
 
 function flattenSelectOptions(raw: unknown): { value: string; name: string; description: string | null }[] {
@@ -982,7 +988,7 @@ export class AgentSession {
       },
       requestPermission: (params: RequestPermissionRequest) => {
         const allow = (this.#autoApprove || isSessionTitleTool(params.toolCall.title)) && (params.options.find(option => option.kind === 'allow_once') ?? params.options.find(option => option.kind === 'allow_always'))
-        return allow ? Promise.resolve({ outcome: { outcome: 'selected', optionId: allow.optionId } }) : this.#requestPermission(params.toolCall, params.options)
+        return allow ? Promise.resolve({ outcome: { outcome: 'selected', optionId: allow.optionId } }) : this.#requestPermission(params.toolCall, params.options, undefined, codexApprovalReason(params._meta))
       },
       // SDK 0.14가 아직 이름을 모르는 ACP v1 elicitation 요청은 확장 메서드 통로로 들어온다.
       // URL은 브라우저가 명시적으로 동의해 열 때까지 기다리고, 비밀값은 ACP로 되돌리지 않는다.
@@ -1870,10 +1876,10 @@ export class AgentSession {
     return this.#models
   }
 
-  #requestPermission(toolCall: ToolCallUpdate, options: PermissionOption[], id = String(this.#nextPermissionId++)) {
+  #requestPermission(toolCall: ToolCallUpdate, options: PermissionOption[], id = String(this.#nextPermissionId++), reason?: string) {
     return new Promise<RequestPermissionResponse>(resolve => {
       this.#pending.set(id, resolve)
-      this.#emit({ type: 'permission', id, toolCall, options })
+      this.#emit({ type: 'permission', id, toolCall, ...(reason ? { reason } : {}), options })
     })
   }
 

@@ -82,6 +82,7 @@ import { createPortal, flushSync } from 'react-dom'
 import { NavArrowUp, RefreshDouble, Send as SendIcon, Undo } from 'iconoir-react'
 import { AgentWorkProgress, AgentWorkDetails } from './agent-work-details.tsx'
 import { AgentCommandBubble, AgentCommandPopup } from './agent-command-bubble'
+import { AgentPermissionPrompt } from './agent-permission-prompt'
 import { AgentLoadingBubbles, AgentReplyPending } from './agent-loading-bubbles'
 import { useAgentCommands } from '../hooks/use-agent-commands'
 import { useAgentBubbleMotion } from '../hooks/use-agent-bubble-motion'
@@ -5420,7 +5421,7 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
               if (child.kind === 'permission')
                 return (
                   <div key={child.key} className="rounded border border-edge-bright bg-surface-deep px-2 py-1.5">
-                    <div className="select-text mb-1.5 break-words [overflow-wrap:anywhere] text-xs text-ink-secondary">{child.title}</div>
+                    <AgentPermissionPrompt prompt={child.prompt} answered={child.answered} />
                     {child.answered ? (
                       <div className="text-xs text-ink-muted">{uiText("응답함")}</div>
                     ) : (

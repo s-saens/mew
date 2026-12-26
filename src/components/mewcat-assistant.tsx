@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, Settings, Square } from 'iconoir-react'
 import { LoadingIndicator, SelectField } from '@mew/ui'
 import { useI18n } from '../i18n'
+import { AgentPermissionPrompt } from './agent-permission-prompt'
+import { describePermission } from '../utils/permission-prompt'
 import { type AgentRuntimeStatus } from '../api/client'
 import type { MewcatAssistantState } from '../hooks/use-mewcat-assistant'
 
@@ -57,8 +59,7 @@ export function MewcatAssistant({ state, runtime, onConnect, onRuntimeChange, em
       {state.connecting && <div role="status" aria-label={t('common.loading')} className="my-2 flex justify-center text-ink-secondary"><LoadingIndicator size={20} /></div>}
       {state.busy && <p role="status" className="my-2 text-xs text-ink-secondary">{state.action ? t(`mewcat.assistant.${state.action}`) : t('mewcat.assistant.thinking')}</p>}
       {state.permission && <div className="my-2 space-y-2" role="alert">
-        <p className="text-xs text-ink">{t('mewcat.assistant.permission')}</p>
-        <p className="break-words text-xs text-ink-secondary">{state.permission.toolCall.title}</p>
+        <AgentPermissionPrompt prompt={describePermission(state.permission.toolCall, state.permission.reason)} />
         <div className="flex gap-2">
           {allow && <button type="button" className="min-h-9 rounded border border-edge px-2 text-xs text-ink" onClick={() => state.answerPermission(allow.optionId)}>{t('mewcat.assistant.allow')}</button>}
           <button type="button" className="min-h-9 rounded border border-edge px-2 text-xs text-ink" onClick={() => state.answerPermission(deny?.optionId ?? null)}>{t('mewcat.assistant.deny')}</button>

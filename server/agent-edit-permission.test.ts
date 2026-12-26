@@ -29,7 +29,7 @@ new AgentSideConnection(conn => ({
       const title = prompt.some(block => block.text?.includes('ask-permission-title')) ? 'mcp__mew-edit__set_session_title' : 'run'
       const { outcome } = await conn.requestPermission({ sessionId, toolCall: { toolCallId: 'run', title }, options: [
         { optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Deny', kind: 'reject_once' },
-      ] })
+      ], _meta: { codex: { params: { reason: 'Needs network access' } } } })
       await conn.sessionUpdate({ sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'answer:' + (outcome.optionId ?? outcome.outcome) } } })
       return { stopReason: 'end_turn' }
     }
@@ -140,7 +140,7 @@ test('Mew full access answers approvals for a runtime without its own', { timeou
   const events = new EventEmitter()
   let approvals = 0
   session.attach(event => {
-    if (event.type === 'permission') { approvals++; events.emit('approval', event.id) }
+    if (event.type === 'permission') { approvals++; events.emit('approval', event.id, event.reason) }
     if (event.type === 'update' && event.update.sessionUpdate === 'agent_message_chunk' && event.update.content.type === 'text') events.emit('text', event.update.content.text)
   })
   const reply = () => once(events, 'text').then(([text]) => text as string)
@@ -158,7 +158,9 @@ test('Mew full access answers approvals for a runtime without its own', { timeou
   await session.setMode('default')
   answer = reply()
   session.prompt('ask-permission')
-  session.answerPermission((await once(events, 'approval'))[0], 'no')
+  const [approvalId, reason] = await once(events, 'approval')
+  assert.equal(reason, 'Needs network access', 'the approval keeps the explanation sent beside the tool call')
+  session.answerPermission(approvalId, 'no')
   assert.equal(await answer, 'answer:no')
   answer = reply()
   session.prompt('ask-permission-title')

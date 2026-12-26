@@ -24,7 +24,7 @@ test('deferred history work splits restored turns the same way, and plain replie
 })
 
 test('a turn that stops after work has no answer; permissions and errors stay outside details', () => {
-  const permission: InnerItem = { key: 'p', kind: 'permission', id: 'p', title: 'Allow?', options: [], answered: false }
+  const permission: InnerItem = { key: 'p', kind: 'permission', id: 'p', prompt: { action: 'other', title: 'Allow?' }, options: [], answered: false }
   const error: InnerItem = { key: 'e', kind: 'error', text: 'failed' }
   const { details, answers } = splitTurnChildren([agent('trying'), permission, tools('t'), error])
   assert.deepEqual(keys(details), ['trying', 't'])

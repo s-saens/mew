@@ -194,6 +194,27 @@ test('승인 응답은 해당 요청만 답한 상태로 바꾼다', () => {
   assert.equal(permission.kind === 'permission' && permission.answered, true)
 })
 
+test('승인 요청은 명령과 에이전트 설명을 나누고, 제목이 없으면 앞선 도구 행을 쓴다', () => {
+  const prompts = (events: Parameters<typeof foldEvents>[0]) => foldEvents([{ type: 'turn_start' }, ...events])
+    .flatMap(item => item.kind === 'turn' ? item.children : []).flatMap(child => child.kind === 'permission' ? [child.prompt] : [])
+  assert.deepEqual(prompts([
+    { type: 'permission', id: '1', options: [], toolCall: { title: 'rm -rf dist', kind: 'execute', rawInput: { command: 'rm -rf dist', description: '빌드 결과물 삭제' } } },
+    { type: 'permission', id: '2', options: [], reason: '패키지를 내려받아야 합니다', toolCall: { kind: 'execute', rawInput: { command: 'npm install' } } },
+    { type: 'update', update: { sessionUpdate: 'tool_call', toolCallId: 'edit', title: 'Edit notes.md', kind: 'edit' } },
+    { type: 'permission', id: '3', options: [], toolCall: { toolCallId: 'edit' } },
+    { type: 'permission', id: '4', options: [], toolCall: { title: 'Bash', kind: 'execute', rawInput: 'ls -la' } },
+    { type: 'permission', id: '5', options: [], toolCall: { title: 'ls', kind: 'execute' } },
+    { type: 'permission', id: '6', options: [], toolCall: {} },
+  ]), [
+    { action: 'command', title: 'rm -rf dist', description: '빌드 결과물 삭제' },
+    { action: 'command', title: 'npm install', description: '패키지를 내려받아야 합니다' },
+    { action: 'edit', title: 'Edit notes.md' },
+    { action: 'command', title: 'ls -la', description: 'Bash' },
+    { action: 'command', title: 'ls' },
+    { action: 'other', title: '' },
+  ])
+})
+
 test('잇따른 사용자 발화는 한 말풍선에 줄바꿈으로 갈려 들어간다', () => {
   // 메시지 경계가 없는 청크 스트림이라 묶이는 것 자체는 정상이다 — 붙어서 한 줄이 되면 안 될 뿐
   const items = foldEvents([user('첫 질문'), user('둘째 질문'), agent('답')])

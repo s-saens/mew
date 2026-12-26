@@ -6,6 +6,7 @@ import type { AgentConnectionReady, AgentConnectionPong } from '../../shared/age
 import { extractToolDisplay, isMcpStartupEvent, isSessionTitleEvent, normalizeToolTitle, type ToolDisplayMeta } from '../../shared/agent-display.ts'
 import { isHarnessNotice, restoreUserPrompt } from '../../shared/agent-user-message.ts'
 import { uiText, getUiLocale } from '@mew/ui/i18n-core'
+import { describePermission, type PermissionPrompt, type PermissionToolCall } from './permission-prompt.ts'
 // 에이전트 창이 받은 이벤트 흐름을 화면 항목으로 접는다. 그리는 쪽은 components/AgentPanel.tsx.
 // 서버는 상태를 보내지 않고 이벤트만 보낸다 — 재접속하면 지나간 이벤트를 그대로 되받으므로
 // 이 함수 하나가 대화 복원 로직 전부다.
@@ -110,7 +111,7 @@ export type AgentEvent =
   | { type: 'update'; update: SessionUpdate; settings?: AgentMessageSettings; bubbleId?: string; reply?: AgentReplyReference }
   | { type: 'user_images'; images: { path: string; mimeType: string }[] }
   | { type: 'user_attachments'; attachments: AgentAttachmentRef[] }
-  | { type: 'permission'; id: string; toolCall: { title?: string | null }; options: PermissionOption[] }
+  | { type: 'permission'; id: string; toolCall: PermissionToolCall; reason?: string; options: PermissionOption[] }
   | { type: 'permission_done'; id: string }
   // startedAt·endedAt·durationMs — 서버(agentAcp.ts)가 턴 시작·끝에 새겨 보낸다. 옛 서버 이벤트에는 없을 수 있다
   | { type: 'turn_start'; startedAt?: number; bubbleId?: string }
@@ -144,7 +145,7 @@ export type InnerItem =
   | { key: string; kind: 'deferred_work'; start: number; end: number }
   | { key: string; kind: 'agent' | 'thought'; text: string; imageSrc?: string; messageId?: string }
   | { key: string; kind: 'tool_group'; tools: ToolEntry[] }
-  | { key: string; kind: 'permission'; id: string; title: string; options: PermissionOption[]; answered: boolean }
+  | { key: string; kind: 'permission'; id: string; prompt: PermissionPrompt; options: PermissionOption[]; answered: boolean }
   | { key: string; kind: 'error'; text: string }
 
 export type Item =
@@ -349,6 +350,9 @@ export function appendEventFold(previous: EventFold, events: AgentEvent[]): Even
     }
     if (event.type === 'permission') {
       const turn = ensureTurn(i)
+      const loc = event.toolCall.toolCallId ? toolIndex.get(event.toolCall.toolCallId) : undefined
+      const group = loc && items[loc.turn]?.kind === 'turn' ? (items[loc.turn] as typeof turn).children[loc.child] : undefined
+      const known = loc && group?.kind === 'tool_group' ? group.tools[loc.entry] : undefined
       if (!permissionIndex.has(event.id)) {
         if (permissionIndex === previous.permissionIndex) permissionIndex = new Map(permissionIndex)
         permissionIndex.set(event.id, { turn: turnIdx, child: turn.children.length })
@@ -357,7 +361,7 @@ export function appendEventFold(previous: EventFold, events: AgentEvent[]): Even
         key: `p${event.id}`,
         kind: 'permission',
         id: event.id,
-        title: event.toolCall.title || uiText("도구 실행", undefined, locale),
+        prompt: describePermission(event.toolCall, event.reason, known),
         options: event.options,
         answered: false,
       })
