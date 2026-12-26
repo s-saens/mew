@@ -617,7 +617,10 @@ fn serialize_table(rows: &[MdNode]) -> String {
         let rendered: Vec<String> = cells
             .iter()
             .map(|cell| match cell {
-                MdNode::Element { children, .. } => serialize_markdown(children).replace('\n', " "),
+                // A bare pipe ends the cell on the next read, even inside code.
+                MdNode::Element { children, .. } => serialize_markdown(children)
+                    .replace('\n', " ")
+                    .replace('|', "\\|"),
                 _ => String::new(),
             })
             .collect();

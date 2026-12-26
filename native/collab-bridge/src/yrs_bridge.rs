@@ -754,6 +754,15 @@ mod tests {
     }
 
     #[test]
+    fn table_pipes_survive_repeated_saves() {
+        let doc = BridgeCore::new().unwrap();
+        let md = "| 1. curl | B |\n| --- | --- |\n| `sh \\| bash` | a \\| b |";
+        doc.reconcile_markdown(md, None).unwrap();
+        assert_eq!(doc.get_markdown().unwrap(), md);
+        assert!(!doc.reconcile_markdown(md, None).unwrap().changed);
+    }
+
+    #[test]
     fn append_fast_path_preserves_existing_nodes() {
         let doc = BridgeCore::new().unwrap();
         doc.reconcile_markdown("First paragraph", None).unwrap();

@@ -314,6 +314,29 @@ test('셀 안 문단 여러 개는 <br>로 이어 파이프 표를 유지한다 
   assert.doesNotMatch(out, /<table/)
 })
 
+test('표 셀의 파이프와 번호는 저장을 반복해도 원문 그대로 남는다', () => {
+  const source = [
+    '| 1. curl | `a \\| b` |',
+    '| --- | --- |',
+    '| 3. Termux | `curl -fsSL https://example.test/i.sh \\| bash` |',
+    '| - x | a \\| b |',
+    '| # y | [p\\|q](https://example.test/) **c \\| d** |',
+  ].join('\n')
+  const e = makeEditor(source)
+  try {
+    for (let pass = 0; pass < 3; pass++) {
+      assert.equal(md(e).trim(), source)
+      e.commands.setContent(md(e))
+    }
+    // The parser removes one backslash per pipe, so a literal backslash must survive as well.
+    const cell = findPos(e, name => name === 'tableCell')[1]
+    e.view.dispatch(e.state.tr.replaceWith(cell + 2, cell + e.state.doc.nodeAt(cell)!.nodeSize - 2,
+      e.schema.text('x\\|y', [e.schema.marks.code.create()])))
+    e.commands.setContent(md(e))
+    assert.equal(e.state.doc.nodeAt(cell)!.textContent, 'x\\|y')
+  } finally { e.destroy() }
+})
+
 test('colwidth(열 리사이즈)는 md 파이프 표에 아무 흔적을 남기지 않는다', () => {
   const e = makeEditor(TABLE)
   const tr = e.state.tr

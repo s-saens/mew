@@ -4,11 +4,11 @@ parent: "mew-editor"
 title: "Markdown Table Editing and Copying"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-11-06"
+updated: "2026-12-26"
 status_hash: "a4d3adb2072291555b6bd681a8a5b7e3b9de108e056a15951673f169dd30caf7"
 files: ["packages/editor/src/editor/TableTooltip.tsx", "packages/editor/src/editor/TableCopyMenu.tsx", "server/tableLayout.ts"]
 commits: []
-description: "Feature contract covering right-click row/column addition and deletion and conversion to a DB with text fields, integrated with the common body menu for Markdown tables; single-step document undo/redo with reference-based DB lifetime; column resizing; and copying as text, Markdown, CSV, and images. Also explains deletion of the last row or column, DB value preservation, project-owned table widths shared by Documents and Files, and legacy migration."
+description: "Feature contract covering right-click row/column addition and deletion and conversion to a DB with text fields, integrated with the common body menu for Markdown tables; single-step document undo/redo with reference-based DB lifetime; column resizing; pipe escaping in saved cells; and copying as text, Markdown, CSV, and images. Also explains deletion of the last row or column, DB value preservation, project-owned table widths shared by Documents and Files, and legacy migration."
 상위파일:
   - "MOC.md"
   - "_document-code-media-editing.md"
@@ -30,6 +30,7 @@ description: "Feature contract covering right-click row/column addition and dele
 
 ### Detailed contracts
 
+- Save every `|` inside a cell as `\|`, including pipes in inline code and link text. An unescaped pipe ends the cell on the next read, and the save after that discards the rest. Cell text never starts a block, so save a leading `1. ` or `- ` without an escape. The Tiptap serializer and the opt-in Rust bridge follow the same rule.
 - Right-clicking a table shows the existing table-specific items below Annotation, Comment, Copy, Cut, Paste, Delete, and Select All in the standard body menu. All items use an icon on the left and a name on the right. Selection, permissions, and clipboard behavior for standard items follow the [Editor Right-Click Contract](../../development/ui-editor-input.md#editor-body-context-menu).
 - Right-clicking a cell in an editable table shows `행 추가` and `열 추가` above the table format copy items. Add a row directly below or a column directly to the right of the right-clicked cell, regardless of the existing cursor position. These actions are also available for header cells and the last row or column.
 - `행 삭제` and `열 삭제` in the same menu delete the row or column containing the right-clicked cell. This also applies to headers; deleting the only remaining row or column removes the entire table. These actions are provided separately from `삭제` for selected text in the common body menu.
@@ -58,6 +59,7 @@ description: "Feature contract covering right-click row/column addition and dele
 - Use `server/editor-table-menu-ui.test.ts` to verify row and column insertion and deletion relative to the right-clicked cell at desktop and mobile screen widths, headers, the last row and column, entire table removal, cursor positions in other tables, keyboard activation, Esc cancellation, and read-only menus.
 - `server/editor-table-database-ui.test.ts` checks menus for both conversion directions in actual Hotview, regular/Yjs undo and redo, table preservation on failure, and read-only controls. `packages/editor/src/database/tableConversion.test.ts` checks pure conversion, input normalization, and change boundaries while requests are pending.
 - Use `packages/editor/src/editor/markdownBehavior.test.ts` to verify copying partial and full text in header and body cells, multiple paragraphs and hard line breaks, and existing copy boundaries for cross-cell selections, cell selections, whole-table selections, and regular body text.
+- `markdownBehavior.test.ts` also saves and reopens cells that contain pipes, leading numbers, and backslashes three times, and requires the original source each time.
 - Use `server/editor-line-numbers-ui.test.ts` to verify container, table, and line number alignment and horizontal scrolling on PC and mobile.
 - The following items are user verification criteria, not results of tests run during this documentation cleanup:
   - Check that row and column edits and widths persist after reopening and that copied output matches the table contents.

@@ -2,18 +2,33 @@ import type { Attributes } from '@tiptap/core'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import { DOMSerializer, type Node as PMNode } from '@tiptap/pm/model'
 
-// ── 표 마크다운 직렬화 (tiptap-markdown 기본을 두 가지만 고친 것) ──────────────
+// ── 표 마크다운 직렬화 (tiptap-markdown 기본을 세 가지만 고친 것) ──────────────
 // 1) 셀 안 문단 여러 개는 <br>로 이어 파이프 표를 유지한다 — 기본 구현은 문단 2개만 돼도
 //    표 전체를 HTML로 덤프해 md 파일이 더러워진다 (셀에서 Enter 한 번이면 재현).
 // 2) 그래도 HTML로 갈 수밖에 없는 구조(병합 셀·헤더 없는 표)는 colwidth를 벗기고 낸다 —
 //    열 너비는 .mew/table-layout.json이 담당하는 레이아웃이라 md에 남기지 않는다.
+// 3) 셀 안의 `|`는 코드 안이라도 `\|`로 쓴다 — 기본 구현은 그대로 내보내서 다음에 열 때 셀이
+//    거기서 잘리고 뒤가 사라진다. 셀은 블록 시작이 아니므로 `1. `·`- ` 이스케이프는 하지 않는다.
 // 클라이언트(Editor.tsx)와 서버(serverExtensions.ts)가 반드시 같이 써야 협업 병합에서
 // 문서가 재포맷되지 않는다.
 
 // Markdown pipe tables have no colgroup. Avoid a selector query and a copy
 // of row.children for every cell. Keep Tiptap's parser for HTML widths.
-function withWidthParser(cell: typeof TableCell) {
+function markdownCell(cell: typeof TableCell) {
   return cell.extend({
+    addStorage() {
+      return {
+        ...this.parent?.(),
+        markdown: {
+          serialize(state: SerializerState, node: PMNode) {
+            node.forEach((paragraph, _offset, index) => {
+              if (index) state.write('<br>')
+              if (paragraph.textContent.trim()) state.renderInline(paragraph, false)
+            })
+          },
+        },
+      }
+    },
     addAttributes() {
       const attributes: Attributes = this.parent?.() ?? {}
       const width = attributes.colwidth
@@ -33,13 +48,15 @@ function withWidthParser(cell: typeof TableCell) {
   })
 }
 
-export const markdownTableParts = [withWidthParser(TableCell), withWidthParser(TableHeader), TableRow]
+export const markdownTableParts = [markdownCell(TableCell), markdownCell(TableHeader), TableRow]
 
 type SerializerState = {
+  out: string
   write(text: string): void
   ensureNewLine(): void
   closeBlock(node: PMNode): void
-  renderInline(node: PMNode): void
+  render(node: PMNode, parent: PMNode, index: number): void
+  renderInline(node: PMNode, fromBlockStart?: boolean): void
   inTable: boolean
 }
 
@@ -97,10 +114,13 @@ export const MarkdownTable = Table.extend({
             state.write('| ')
             row.forEach((cell, _cellOffset, j) => {
               if (j) state.write(' | ')
-              cell.forEach((para, _paraOffset, k) => {
-                if (k) state.write('<br>')
-                if (para.textContent.trim()) state.renderInline(para)
-              })
+              // render() settles tiptap-markdown's pending mark delimiters, which hold offsets into
+              // state.out. Rendering the cell alone keeps them valid when the pipes are escaped.
+              const before = state.out
+              state.out = '|'
+              state.render(cell, row, j)
+              // markdown-it removes exactly one backslash per pipe before it parses the cell.
+              state.out = before + state.out.slice(1).replaceAll('|', '\\|')
             })
             state.write(' |')
             state.ensureNewLine()
