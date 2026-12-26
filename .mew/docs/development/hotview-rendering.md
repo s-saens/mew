@@ -2,7 +2,7 @@
 title: "Hotview Input and Block Rendering Contract"
 description: "Covers Hotview page sizing, Yrs XML bindings, paged source collaboration and navigation, Worker prefetch and exact-source render caching, image carousel grouping on paste, table widths and Hotview's per-block Markdown serialization and line number caches, Pretext height prediction, scroll tracking after plugin reattachment and offscreen block ranges, preservation guarantees for ordinary and IME composition input at file link boundaries, selection, collaboration, navigation, and font changes, and verification methods."
 created: 2026-10-19
-updated: 2026-12-23
+updated: 2026-12-26
 ---
 
 # Hotview Input and Block Rendering Contract
@@ -26,6 +26,7 @@ Hotview separates computation for changed blocks from the DOM displayed onscreen
 - Caches unchanged top-level ProseMirror nodes and block boundary state. Editing one paragraph reserializes only that block and neighbors whose boundaries changed. Each node has at most 8 boundary variants.
 - Retains the completed document string for only the most recent document. Repeated queries for the same document do not rebuild the entire output.
 - Preserves separation between adjacent lists, empty paragraphs and the final newline, and storage formats for code, tables, and HTML. Custom renderers that also modify preceding output fall back to the existing full serialization.
+- Images that share one source paragraph become adjacent blocks. The whitespace between them is not saved as a blank `<br/>` paragraph.
 - Clipboard `Fragment` retains the existing serialization path. When a selected line range is requested, completed preceding blocks are reused and only the prefix of the relevant block is rendered.
 - `onUpdate` save notifications continue to be delivered synchronously. Latency is not hidden by delaying saves or dropping some input. Reserialization is skipped when React returns the body just emitted. Lightweight transactions that align the browser cursor on either side of links are retained, and line number and body analysis reuse caches during these transactions.
 - Cancelable, non-composition `insertText` occurring inside the cursor widget at a [file link boundary](../../../packages/editor/src/editor/file-link.ts) is applied as a model transaction in `beforeinput`. This prevents input loss where characters remain only in widget DOM ignored by ProseMirror, and keeps the widget's zero-width characters out of the source. This handling does not apply during composition or to read-only input.

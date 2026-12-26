@@ -62,6 +62,14 @@ export const imageNode = Node.create({
         },
         parse: {
           // markdown-it이 HTML로 변환한 것을 parseHTML이 처리
+          updateDOM(element: any) {
+            // 이미지끼리만 있는 문단의 공백은 블록으로 나뉠 때 빈 문단이 되어 `<br/>`로 저장된다.
+            for (const image of element.querySelectorAll('p > img')) {
+              const siblings: any[] = Array.from(image.parentElement.childNodes)
+              const images = siblings.filter(node => node.tagName === 'IMG')
+              if (siblings.every(node => node.tagName === 'IMG' || !node.tagName && !node.textContent.trim())) image.parentElement.replaceChildren(...images)
+            }
+          },
         },
       },
     }

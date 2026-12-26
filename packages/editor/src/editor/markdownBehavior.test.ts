@@ -337,6 +337,23 @@ test('표 셀의 파이프와 번호는 저장을 반복해도 원문 그대로 
   } finally { e.destroy() }
 })
 
+test('한 문단에 나란히 둔 이미지 사이에 빈 문단을 저장하지 않는다', () => {
+  const image = (name: string) => `<img src="${name}.png" alt="${name}" width="280">`
+  for (const [source, saved] of [
+    [`<p>\n  ${image('a')}\n  ${image('b')}\n</p>`, `${image('a')}\n\n${image('b')}`],
+    ['![a](a.png) ![b](b.png)', '![a](a.png)\n\n![b](b.png)'],
+    ['before ![a](a.png) after', 'before\n\n![a](a.png)\n\nafter'],
+    ['![a](a.png)\n\n<br/>\n\n![b](b.png)', '![a](a.png)\n\n<br/>\n\n![b](b.png)'],
+  ]) {
+    const e = makeEditor(source)
+    try {
+      assert.equal(md(e).trim(), saved)
+      e.commands.setContent(md(e))
+      assert.equal(md(e).trim(), saved)
+    } finally { e.destroy() }
+  }
+})
+
 test('colwidth(열 리사이즈)는 md 파이프 표에 아무 흔적을 남기지 않는다', () => {
   const e = makeEditor(TABLE)
   const tr = e.state.tr
