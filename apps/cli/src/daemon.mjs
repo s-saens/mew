@@ -225,7 +225,9 @@ export async function startBackground(entry, options, { node = process.execPath,
   const output = await fs.open(logPath, 'a', 0o600)
   let child
   try {
-    child = spawnImpl(node, [entry, ...serviceArguments(options)], { detached: true, windowsHide: true, stdio: ['ignore', output.fd, output.fd, 'ipc'], env: process.env })
+    child = spawnImpl(node, [entry, ...serviceArguments(options)], { detached: true, windowsHide: true, stdio: ['ignore', output.fd, output.fd, 'ipc'],
+      // Mew clears processes that carry the owner mark of an ended agent. The service outlives the agent that starts it.
+      env: { ...process.env, MEW_AGENT_OWNER: undefined } })
     return await new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         child.kill('SIGTERM')

@@ -16,6 +16,7 @@ test('a background process survives command PTY exit with its own PID and log', 
   await fs.mkdir(path.join(cwd, 'server'))
   await fs.writeFile(path.join(cwd, 'server/start.mjs'), `
     import fs from 'node:fs'
+    if ('MEW_AGENT_OWNER' in process.env) process.exit(3)
     process.on('SIGHUP', () => { console.error('hangup'); process.exit(1) })
     console.log('ready', process.pid)
     fs.writeFileSync('ready', '')
@@ -34,7 +35,7 @@ test('a background process survives command PTY exit with its own PID and log', 
     "$1" "$2" >pid 2>>log || exit 1
     for i in $(seq 1 100); do [ -f ready ] && exit 0; sleep 0.03; done
     exit 2
-  `, 'command', process.execPath, helper], { cwd })
+  `, 'command', process.execPath, helper], { cwd, env: { ...process.env, MEW_AGENT_OWNER: '4194305' } as Record<string, string> })
   const status = await new Promise<number>(resolve => terminal.onExit(event => resolve(event.exitCode)))
   assert.equal(status, 0)
   const pid = (await fs.readFile(path.join(cwd, 'pid'), 'utf8')).trim()

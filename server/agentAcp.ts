@@ -107,6 +107,9 @@ import {
 
 /** 에이전트와 그 자손에 심는 주인 표식 — 값은 AgentSession을 소유한 프로세스 pid다(reapOrphanAgents가 읽는다) */
 const OWNER_ENV = 'MEW_AGENT_OWNER'
+// 에이전트 셸에서 띄운 서버·감독도 그 에이전트의 자식이 아니다. 물려받은 표식을 두면 여기서 띄운 감독과 터미널까지
+// 그 에이전트가 끝난 뒤 고아로 걷힌다.
+delete process.env[OWNER_ENV]
 
 /**
  * 새 세션은 그 런타임에서 **가장 많이 열린 모드**로 시작한다 — 에이전트 창은 터미널과 같은 게이트를
@@ -2733,8 +2736,8 @@ function pidAlive(pid: number): boolean {
   }
 }
 
-/** 그 프로세스에 박힌 주인 pid(= 띄운 mew 서버). 표식이 없거나 /proc이 없으면 null */
-function ownerOf(pid: number): number | null {
+/** 그 프로세스에 박힌 주인 pid(= AgentSession 소유 프로세스). 표식이 없으면 null, 환경을 못 읽으면(맥 등) undefined */
+function ownerOf(pid: number): number | null | undefined {
   try {
     const entry = fs
       .readFileSync(`/proc/${pid}/environ`, 'utf8')
@@ -2742,8 +2745,24 @@ function ownerOf(pid: number): number | null {
       .find((line) => line.startsWith(`${OWNER_ENV}=`))
     return entry ? Number(entry.slice(OWNER_ENV.length + 1)) || null : null
   } catch {
-    return null // /proc이 없거나(맥) 읽을 수 없다
+    return undefined
   }
+}
+
+type ProcessRow = { pid: number; ppid: number; args: string }
+
+function processTable(): ProcessRow[] {
+  let snapshot: string
+  try {
+    snapshot = execFileSync('ps', ['-eo', 'pid=,ppid=,args='], { encoding: 'utf8' })
+  } catch {
+    return [] // ps가 없는 환경 — 청소는 있으면 좋은 것이지 서버가 뜨는 조건은 아니다
+  }
+  return snapshot
+    .split('\n')
+    .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line))
+    .filter((m) => m !== null)
+    .map((m) => ({ pid: Number(m[1]), ppid: Number(m[2]), args: m[3] }))
 }
 
 /**
@@ -2753,42 +2772,34 @@ function ownerOf(pid: number): number | null {
  * 고아 판정은 **주인 표식**으로 한다(MEW_AGENT_OWNER = AgentSession 소유 프로세스 pid): 그 pid가
  * 죽어 있으면 지난 실행이 남긴 것이고, 살아 있으면 독립 감독이나 지금 mew가 소유하므로 건드리지 않는다.
  * PPID 1로 보지 않는 이유 — WSL은 부모를 잃은 프로세스를 PID 1이 아니라 중간의 `/init` 릴레이가
- * 거둬 가서 영영 안 잡힌다. /proc이 없는 환경을 위해 옛 PPID 1 규칙은 보조로 남긴다.
+ * 거둬 가서 영영 안 잡힌다. 반대로 감독과 서버는 멀쩡히 일하면서도 부모가 없을 수 있다. 그래서 PPID 1
+ * 규칙은 환경을 못 읽는 곳(맥)에서만, 명령줄이 어댑터 실행 명령 그대로 끝날 때만 쓴다. 이름 일부(`agent`,
+ * node 경로)로 고르면 살아 있는 감독과 서버까지 죽는다.
  *
  * 그룹(-pid)으로 보내지 않는다: 이 변경 전에 뜬 고아는 그룹 리더가 아니라서, 그 그룹에
  * 지금 이 서버가 들어 있을 수도 있다. 스냅샷에서 자손을 직접 훑어 하나씩 보낸다.
+ *
+ * 테스트는 자기가 만든 프로세스만 `rows`로 넘긴다 — 전체 목록을 넘기면 개발자가 쓰는 mew에 신호가 간다.
  */
-export function reapOrphanAgents() {
-  const targets = Object.values(RUNTIMES).flatMap((runtime) => runtime.spec ? [runtime.spec().cmd] : [])
-  let snapshot: string
-  try {
-    snapshot = execFileSync('ps', ['-eo', 'pid=,ppid=,args='], { encoding: 'utf8' })
-  } catch {
-    return // ps가 없는 환경 — 청소는 있으면 좋은 것이지 서버가 뜨는 조건은 아니다
-  }
-  const rows = snapshot
-    .split('\n')
-    .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line))
-    .filter((m) => m !== null)
-    .map((m) => ({ pid: Number(m[1]), ppid: Number(m[2]), args: m[3] }))
-
+export function reapOrphanAgents(rows: ProcessRow[] = processTable()): number[] {
+  const commands = Object.values(RUNTIMES).flatMap((runtime) => {
+    const spec = runtime.spec?.()
+    return spec ? [[spec.cmd, ...spec.args].join(' ')] : []
+  })
   const doomed = new Set<number>()
   const collect = (pid: number) => {
-    if (doomed.has(pid)) return
+    if (pid === process.pid || doomed.has(pid)) return
     doomed.add(pid)
     for (const row of rows) if (row.ppid === pid) collect(row.pid)
   }
   for (const row of rows) {
-    if (row.pid === process.pid) continue
     const owner = ownerOf(row.pid)
     // 표식이 있으면 그것만 본다 — 어댑터든 그 밑 CLI든 주인이 죽었으면 남은 것이다
-    if (owner !== null) {
-      if (!pidAlive(owner)) collect(row.pid)
-      continue
-    }
-    if (row.ppid === 1 && targets.some((target) => row.args.includes(target))) collect(row.pid)
+    const orphan = owner
+      ? !pidAlive(owner)
+      : owner === undefined && row.ppid === 1 && commands.some((command) => row.args.endsWith(command))
+    if (orphan) collect(row.pid)
   }
-  if (doomed.size === 0) return
   for (const pid of doomed) {
     try {
       process.kill(pid)
@@ -2796,5 +2807,6 @@ export function reapOrphanAgents() {
       /* 이미 죽었다 */
     }
   }
-  console.log(`[mew:agent] 부모 잃은 에이전트 프로세스 ${doomed.size}개를 정리했습니다`)
+  if (doomed.size) console.log(`[mew:agent] 부모 잃은 에이전트 프로세스 ${doomed.size}개를 정리했습니다`)
+  return [...doomed]
 }

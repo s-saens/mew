@@ -1320,7 +1320,7 @@ test('세션을 접으면 어댑터가 밑에 둔 프로세스까지 같이 죽�
 })
 
 test('뜰 때 부모 잃은 에이전트 프로세스를 걷어낸다', async (t) => {
-  // 이 테스트가 만든 것만 잡히도록 표식을 대상 명령으로 심는다
+  // 이 테스트가 만든 것만 넘긴다 — 전체 프로세스 목록을 넘기면 개발자가 쓰는 mew와 다른 에이전트에 신호가 간다
   const marker = `mew-reap-test-${process.pid}-${Math.random().toString(36).slice(2)}`
   const previous = process.env.MEW_AGENT_CMD
   process.env.MEW_AGENT_CMD = marker
@@ -1361,11 +1361,34 @@ test('뜰 때 부모 잃은 에이전트 프로세스를 걷어낸다', async (t
     env: { ...process.env, MEW_AGENT_OWNER: String(process.pid) },
   })
   t.after(() => attached.kill('SIGKILL'))
+  // 서버와 감독은 표식이 없고 부모도 없을 수 있다. Prime 어댑터의 실행 파일이 node라 명령 이름만으로는 갈라지지 않는다
+  const server = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' })
+  t.after(() => server.kill('SIGKILL'))
 
-  reapOrphanAgents()
+  assert.deepEqual(reapOrphanAgents([
+    { pid: orphan, ppid: 1, args: marker },
+    { pid: attached.pid!, ppid: process.pid, args: marker },
+    { pid: server.pid!, ppid: 1, args: `${process.execPath} --max-semi-space-size=4 server/start.mjs` },
+  ]), [orphan])
   await waitGone(orphan)
   assert.equal(alive(orphan), false, '지난 실행이 남긴 프로세스를 뜰 때 정리한다')
   assert.ok(alive(attached.pid!), '주인이 살아 있는 프로세스는 남긴다')
+  assert.ok(alive(server.pid!), '표식 없는 서버는 부모가 없어도 남긴다')
+})
+
+test('환경을 읽을 수 없으면 부모 없는 어댑터만 걷고 감독과 서버는 남긴다', () => {
+  // Linux의 pid 최댓값보다 커서 실제 프로세스가 신호를 받을 수 없다
+  const pid = 4_194_305
+  const { cmd, args } = RUNTIMES.prime.spec!()
+  assert.deepEqual(reapOrphanAgents([
+    { pid, ppid: 1, args: `${process.execPath} /mew/server/agentHost.ts --host claude tab /work` },
+    { pid: pid + 1, ppid: 1, args: `${process.execPath} --max-semi-space-size=4 server/start.mjs` },
+    { pid: pid + 2, ppid: 1, args: 'ssh-agent -s' },
+    { pid: pid + 3, ppid: 2, args: [cmd, ...args].join(' ') },
+    { pid: pid + 4, ppid: 1, args: [cmd, ...args].join(' ') },
+    { pid: pid + 5, ppid: pid + 4, args: 'prime-agent' },
+    { pid: process.pid, ppid: pid + 4, args: 'mew' },
+  ]), [pid + 4, pid + 5])
 })
 
 test('대기 중인 메시지를 고치면 고친 내용으로 돈다 — 원본이 어긋나면 무시한다', async (t) => {

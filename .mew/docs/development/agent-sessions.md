@@ -1,7 +1,7 @@
 ---
 title: "Agent session and communication contract"
-description: "Runtime readiness, removal and shared paths, Claude startup authentication, Antigravity quota holds, session and elapsed-time restoration, work detail layout and transitions, account tabs, agent-assisted setup, Git AI Commit and CLI commands in hc, memory, History worker profiling, optional Rust parsing and previews, MCP bindings and their stdio relay, and cross-runtime background progress with explicit and inferred follow-up turns."
-updated: "2026-12-24"
+description: "Runtime readiness, removal and shared paths, Claude startup authentication, orphan process cleanup, Antigravity quota holds, session and elapsed-time restoration, work detail layout and transitions, account tabs, agent-assisted setup, Git AI Commit and CLI commands in hc, memory, History worker profiling, optional Rust parsing and previews, MCP bindings and their stdio relay, and cross-runtime background progress with explicit and inferred follow-up turns."
+updated: "2026-12-26"
 상위파일:
   - "../_docs.md"
   - "MOC.md"
@@ -51,6 +51,16 @@ Closing the popup leaves the conversation in the project’s agent tabs. Reconne
 ## Host process script
 
 Each supervisor runs `server/agentHost.bundle.mjs` while that bundle is current, and `server/agentHost.ts` otherwise. `npm run build` or `node tools/bundle-server.mjs` creates the bundle. [ADR 0239](../decisions/0239-bundled-agent-host.md) owns the freshness rule and limits.
+
+## Orphan process cleanup
+
+When a Mew server starts, `reapOrphanAgents` in `server/agentAcp.ts` ends agent processes that an earlier run left behind. An adapter and everything below it carry `MEW_AGENT_OWNER`, the PID of the process that owns the session. The cleanup ends a marked process only when that owner is dead.
+
+Servers and supervisors outlive whatever started them, so they must not carry the mark. An agent can run `./mew restart`, and its shell would pass the mark on. `tools/detached-server.mjs` and the packaged CLI therefore start the server without it, and `agentAcp.ts` drops an inherited mark before the server or supervisor starts anything else.
+
+macOS does not expose process environments. There the cleanup ends a parentless process only when its command line ends with a complete adapter command. Do not match a command name alone: `agent` and the Node path also match live supervisors and servers.
+
+By default the function examines every process on the machine. Tests must pass it only the processes they created; otherwise they signal the developer's own sessions.
 
 ## Tab Ledger and Restoration
 

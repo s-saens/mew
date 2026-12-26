@@ -18,6 +18,8 @@ const recoveryFailureFile = path.join(stubDir, 'recovery-failure')
 const callsFile = path.join(stubDir, 'calls.jsonl')
 process.env.MEW_WORKSPACE = workspace
 process.env.MEW_DATA_DIR = dataDir
+// An agent's shell passes its owner mark to a server started from it.
+process.env.MEW_AGENT_OWNER = '4194305'
 
 const sdkUrl = import.meta.resolve('@agentclientprotocol/sdk')
 fs.writeFileSync(
@@ -387,6 +389,9 @@ test('mew 연결이 사라져도 독립 감독이 작업을 끝내고 재접속�
   assert.ok(metaFile)
   const hostPid = JSON.parse(fs.readFileSync(path.join(dataDir, 'agent', metaFile), 'utf8')).pid as number
   assert.notEqual(hostPid, process.pid, 'ACP 세션은 mew와 다른 감독 프로세스가 소유한다')
+  if (fs.existsSync('/proc/self/environ')) {
+    assert.doesNotMatch(fs.readFileSync(`/proc/${hostPid}/environ`, 'utf8'), /MEW_AGENT_OWNER=/, '감독은 서버를 띄운 에이전트의 표식을 물려받지 않는다')
+  }
   first.close() // 프론트 종료 + mew 중계 소켓 종료를 흉내 낸다
 
   await waitFor(() => fs.existsSync(finishedFile))

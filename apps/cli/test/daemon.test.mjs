@@ -43,11 +43,15 @@ test('background start waits for readiness, detaches the pinned CLI, and keeps l
   child.unref = () => signals.push('unref')
   child.kill = signal => signals.push(signal)
   const url = 'http://127.0.0.1:5000/#setup=' + 'b'.repeat(43)
+  process.env.MEW_AGENT_OWNER = '4194305'
+  t.after(() => { delete process.env.MEW_AGENT_OWNER })
   const result = await startBackground('/installed/cli/bin/mew.mjs', options, { spawnImpl(node, args, spawnOptions) {
     assert.equal(node, process.execPath)
     assert.deepEqual(args, ['/installed/cli/bin/mew.mjs', ...serviceArguments(options)])
     assert.equal(spawnOptions.detached, true)
     assert.equal(spawnOptions.stdio[3], 'ipc')
+    assert.equal(spawnOptions.env.MEW_AGENT_OWNER, undefined)
+    assert.equal(spawnOptions.env.PATH, process.env.PATH)
     queueMicrotask(() => child.emit('message', { type: 'mew-ready', url }))
     return child
   } })
