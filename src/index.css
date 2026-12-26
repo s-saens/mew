@@ -1271,3 +1271,22 @@ strong {
     animation: none;
   }
 }
+
+/* A focused panel's frame is an overlay, so images, tabs and other content never cover it. */
+@layer base {
+  :where([data-workspace-panel], .mew-panel-surface):focus-visible { position: relative; }
+}
+
+:is([data-workspace-panel], .mew-panel-surface):focus-visible {
+  outline: none;
+}
+
+:is([data-workspace-panel], .mew-panel-surface):focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  border: 1px solid var(--color-ink);
+  border-radius: inherit;
+  pointer-events: none;
+}

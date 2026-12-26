@@ -16,6 +16,8 @@ For a positioned Dock (`data-position`), reserve insets only in the workspace. M
 
 Body portals do not inherit workspace padding. `DialogFrame` and `SettingsModal` use `.mew-dialog-overlay` with the greater of each dialog gutter and device inset. Keep the backdrop viewport-sized and the dialog/internal scrolling inside the safe area. Settings and mobile project selection fill that area; project selection uses a transparent surface without a dark backdrop. Preserve focus, dismissal, layers, and desktop size limits.
 
+A focused panel root (`[data-workspace-panel]` or `.mew-panel-surface`) draws its frame as a click-through `::after` overlay above its content, so images, tab bars, and other positioned elements never cover it (`server/panel-focus-frame-ui.test.ts`).
+
 `server/workspace-safe-area-ui.test.ts` checks the viewport setting, exact header offsets and compact heights, all four Dock positions without duplicate insets, full-height and ordinary dialogs, the actual settings panel, click dismissal, and overflow across portrait, landscape, narrow landscape, a keyboard-sized viewport and desktop. The isolated Chromium fixture substitutes safe-area CSS environment values; it does not verify Safari's device-provided values or an installed iPhone session. See the [implementation record](../work/workspace-safe-area.md).
 
 ## Active tab auto-scrolling
