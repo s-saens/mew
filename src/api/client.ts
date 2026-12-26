@@ -14,6 +14,7 @@ export type { AgentRuntimeStatus } from '../../shared/agent-runtime-status'
 import type { MewProcess } from '../../shared/mew-process'
 import { pageParentCandidates, type DocumentPageMutation } from '../../shared/document-pages'
 import { orderRows } from '../../shared/database-row-order.ts'
+import type { AgentExecutionOptions } from '../../shared/agent-execution-options'
 import type { AgentReplyReference } from '../../shared/agent-reply'
 import type { SessionMeta } from '../utils/agentFold'
 import type { AgentTaskBindings } from '../../shared/agent-task-bindings'
@@ -132,6 +133,7 @@ export interface AgentCwdSuggestions {
 
 export interface AgentScheduledPrompt {
   disableMewInstructions?: boolean
+  execution?: AgentExecutionOptions
   reply?: AgentReplyReference
   id: string
   runtime: string
@@ -730,6 +732,7 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     sessionId: string
     text: string
     reply?: AgentReplyReference
+    execution?: AgentExecutionOptions
     disableMewInstructions?: boolean
     skills: string[]
     at: string

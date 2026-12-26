@@ -1,6 +1,6 @@
 ---
 title: "Agent session grid"
-description: "Dismissible session startup errors and agent panel grid and tab views, including popup tabs without close buttons, the outlined tab and grid icons and focus on the last session opened in the current project. Covers project groups, session cards with single-line previews and card footers showing working folders and line counts, worktree slots and Local Merge Train, usage and tools, live previews, queues, the popup context controls at the left of the panel bar, the floating composer, inline conversations, titles and when Tab view shows them, and number keys for composing messages."
+description: "Dismissible session startup errors and agent panel grid and tab views, including popup tabs that show only the open session's title and have no close buttons, the outlined tab and grid icons and focus on the last session opened in the current project. Covers project groups, session cards with single-line previews and card footers showing working folders and line counts, worktree slots and Local Merge Train, usage and tools, live previews, queues, the popup context controls at the left of the panel bar, the floating composer, inline conversations, titles and when Tab view shows them, and number keys for composing messages."
 created: "2026-12-24"
 updated: "2026-12-27"
 상위파일: "ui-contracts.md"
@@ -8,7 +8,7 @@ updated: "2026-12-27"
 
 The docked agent panel defaults to a card grid and provides an icon toggle right of the desktop panel handle to switch between **Grid view** and the revived **Tab view**. A session is one entry of the [account tab ledger](account-tabs.md#agent-and-terminal-tabs), so code, APIs, and older documents still call it an agent tab. [ADR 0291](../decisions/0291-agent-session-grid.md) records the session grid rationale. Terminal groups keep their tab bar.
 
-`AgentPanel.tsx` owns the panel, its popups, and the revived `AgentTabBar`. `agent-session-grid.tsx` draws the cards. The chat popup labels its tab list “Agent session tabs” in the current language and uses it only to switch sessions. Neither the tabs nor the end of the tab bar has a close button. To close a session, use its grid card. `agent-session-items.ts` holds each opened session's current conversation, so a streamed chunk updates subscribed cards without rendering the panel again.
+`AgentPanel.tsx` owns the panel, its popups, and the revived `AgentTabBar`. `agent-session-grid.tsx` draws the cards. The chat popup labels its tab list “Agent session tabs” in the current language and uses it only to switch sessions. Neither the tabs nor the end of the tab bar has a close button. To close a session, use its grid card. Only the open tab shows its title; the others show their runtime icon and number, with the title in a tooltip and the accessible name. When you switch tabs, the titles slide open and closed in 200 ms, or change at once with reduced motion, and the bar [keeps the open tab in view](ui-workspace-layout.md#active-tab-auto-scrolling). `agent-session-items.ts` holds each opened session's current conversation, so a streamed chunk updates subscribed cards without rendering the panel again.
 
 ## View toggle and tab view
 
@@ -72,11 +72,12 @@ Render `AgentPopupLayer` before its popup. It registers the popup in the shared 
 
 The message button adds a soft glow in the theme’s accent color around the card, keeps its normal border, and floats only the composer over the lower edge of the panel, without a border or backdrop. It slides up and fades in over 200 ms like a toast when opening, and slides down and fades out over 200 ms when closing. Reduced motion skips this. The grid stays usable. When the composer opens or the keyboard changes the available space, the grid adjusts its bottom padding and scrolls just enough to show the selected card above the composer. If the card cannot fit, its title stays in view. Pressing the button again, empty grid space outside the composer and cards, Esc in the composer, or Back closes it and clears the message button selection. Drafts are shared with the conversation popup because both show the same mounted composer. A session that needs sign-in opens its conversation popup instead.
 
-## New-session popup
+<a id="new-session-popup"></a>
+## New-session creation
 
-Closing a session startup error clears the notice without retrying or closing the picker.
+Closing a session startup error clears the notice without retrying or closing the fallback picker.
 
-The grid's `+` cell, the empty grid's button, and new-tab shortcuts open the [runtime picker](../features/terminals-agents-automation/agent-sets-and-tab-creation.md) in a popup. Its toolbar holds only the close button; the History, session info, Skills, MCP, and agent instructions controls are omitted here. The session appears in the grid after a runtime is selected and the working directory is validated.
+The grid's `+` cell, the empty grid's button, and new-tab shortcuts create and open a new session immediately with the default installed runtime (`preferredRuntime`), without showing the runtime picker popup. Only when no ACP runtime is installed does Mew show the [runtime picker](../features/terminals-agents-automation/agent-sets-and-tab-creation.md) popup so the user can install one.
 
 ## Isolated worktree slots
 
@@ -84,7 +85,7 @@ A slot is an implementation detail. Users start work, and the server puts the fi
 
 ### Starting separate work
 
-In a Git repository with at least one commit, the new-session picker shows a **Work separately** toggle (`data-worktree-isolation-toggle`). It defaults to on while another session is working on `main` and `main` has no uncommitted changes. A slot starts from the last commit, so when the toggle is on and `main` has uncommitted changes, the picker states how many are not included. Selecting a runtime acquires a detached-HEAD slot under `.worktrees/_pool/slot-<N>` through `POST /api/git/worktree-pool/acquire` and stores `worktreeSlot` on the session entry.
+In a Git repository with at least one commit, the composer's top-left toggle bar (`data-agent-composer-toggles`, placed above the input box and below the conversation area) shows the **Worktree isolation** icon toggle (`data-worktree-isolation-toggle`) alongside the **Build** and **Deploy** toggles. Turning it on while the session is idle acquires a detached-HEAD slot under `.worktrees/_pool/slot-<N>` through `POST /api/git/worktree-pool/acquire` (`mode: "isolated"`), stores `worktreeSlot` on the session entry, and continues the session in that slot. Turning it off releases a clean slot back to the pool and returns the session to the primary checkout; if the slot holds uncommitted changes or ahead commits, clicking the toggle opens the worktree slot dialog instead of discarding work.
 
 A prompt sent from an idle `main` session while another `main` session is running moves that session to a slot. The conversation continues through `continueFrom` ([ADR 0293](../decisions/0293-adaptive-warm-worktree-pool.md)).
 

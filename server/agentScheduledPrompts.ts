@@ -6,6 +6,7 @@ import crypto from 'node:crypto'
 import path from 'node:path'
 import { composeRuntimePrompt, RUNTIMES } from './agentRuntimes.ts'
 import { listSkills } from './skills.ts'
+import { isAgentExecutionOptions } from '../shared/agent-execution-options.ts'
 import { validAgentReply } from '../shared/agent-reply.ts'
 import { AgentScheduledPromptError, readScheduledPrompts as read, writeScheduledPrompts as write, type AgentScheduledPrompt } from './agent-scheduled-store.ts'
 
@@ -30,11 +31,14 @@ function validate(input: unknown): Omit<AgentScheduledPrompt, 'id' | 'createdAt'
   const text = typeof value.text === 'string' ? value.text.trim() : ''
   const when = new Date(typeof value.at === 'string' ? value.at : '')
   const skills = Array.isArray(value.skills) ? value.skills.filter((name): name is string => typeof name === 'string') : []
+  const execution = value.execution === undefined ? undefined : isAgentExecutionOptions(value.execution) ? { build: value.execution.build, deploy: value.execution.deploy } : null
   const reply = validAgentReply(value.reply)
+  if (execution === null) throw new AgentScheduledPromptError('예약 전송의 실행 설정이 올바르지 않습니다')
   if (RUNTIMES[runtime]?.surface !== 'acp' || !TAB_ID.test(tab) || !path.isAbsolute(cwd) || !SESSION_ID.test(sessionId)) throw new AgentScheduledPromptError('예약할 에이전트 세션이 올바르지 않습니다')
   if (!text || text.length > MAX_PROMPT) throw new AgentScheduledPromptError('예약할 메시지를 입력하세요')
   if (Number.isNaN(when.getTime()) || when.getTime() <= Date.now()) throw new AgentScheduledPromptError('미래의 날짜와 시간을 고르세요')
   return { runtime, tab, cwd, sessionId, text, skills: [...new Set(skills)],
+    ...(execution ? { execution } : {}),
     ...(runtime === 'antigravity' && value.disableMewInstructions === true ? { disableMewInstructions: true } : {}),
     ...(reply ? { reply: { ...reply, sessionId: reply.sessionId ?? sessionId } } : {}), at: when.toISOString() }
 }
@@ -76,7 +80,9 @@ async function dispatch(job: AgentScheduledPrompt) {
     const skipMewInstructions = job.runtime === 'antigravity' && job.disableMewInstructions === true
     const promptText = !skipMewInstructions && wanted.size ? composeRuntimePrompt(job.runtime, job.text, listSkills(job.cwd, job.runtime).filter((skill) => wanted.has(skill.name))) : job.text
     // prompt()는 실행 중인 세션에 자동으로 큐잉한다. 새 감독은 resume 힌트로 원 세션을 먼저 load한다.
-    const settings = skipMewInstructions ? { model: '', thinking: '', permission: '', disableMewInstructions: true } : undefined
+    const settings = skipMewInstructions || job.execution
+      ? { model: '', thinking: '', permission: '', ...(skipMewInstructions ? { disableMewInstructions: true } : {}), ...(job.execution ? { execution: job.execution } : {}) }
+      : undefined
     // scheduledId lets the host run the message in place of the queue slot it has held for it.
     client.send({ type: 'prompt', text: job.text, promptText, automatic: true, scheduledId: job.id, ...(settings ? { settings } : {}),
       ...(job.reply ? { reply: job.reply } : {}) })
@@ -175,7 +181,7 @@ export function updateAgentScheduledPrompt(input: unknown): AgentScheduledPrompt
   const jobs = read()
   const index = jobs.findIndex((job) => job.id === id && belongsToAccount(job) && job.runtime === scope.runtime && job.tab === scope.tab && job.cwd === scope.cwd)
   if (index < 0) throw new AgentScheduledPromptError('예약 메시지를 찾을 수 없습니다')
-  const { execution: _legacy, ...existing } = jobs[index] as AgentScheduledPrompt & { execution?: unknown }
+  const existing = jobs[index]
   const job = { ...existing, account: existing.account ?? agentSettingsAccount(), text, skills: [...new Set(skills)], at: at.toISOString() }
   jobs[index] = job
   write(jobs)

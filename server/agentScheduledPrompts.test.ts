@@ -73,18 +73,17 @@ test('closing a tab cancels its schedules across runtimes and keeps other tabs',
   assert.throws(() => countAgentTabScheduledPrompts('../bad'), /범위/)
 })
 
-test('editing or rescheduling retains the reply and strips legacy execution fields', () => {
-  const job = scheduleAgentPrompt({ ...input(), reply })
-  fs.writeFileSync(file, JSON.stringify([{ ...saved()[0], execution: { build: false, deploy: true } }]))
+test('editing or rescheduling retains the reply and execution options', () => {
+  const job = scheduleAgentPrompt({ ...input(), reply, execution: { build: false, deploy: true } })
   const edited = updateAgentScheduledPrompt({ ...input(), id: job.id, text: 'Edited scheduled request', at: new Date(Date.now() + 90_000).toISOString() })
-  assert.equal(Object.hasOwn(edited, 'execution'), false)
-  assert.equal(Object.hasOwn(saved()[0], 'execution'), false)
+  assert.deepEqual(edited.execution, { build: false, deploy: true })
+  assert.deepEqual(saved()[0].execution, { build: false, deploy: true })
   assert.equal(saved()[0].text, 'Edited scheduled request')
   assert.deepEqual(edited.reply, reply)
   assert.deepEqual(saved()[0].reply, reply)
 })
 
-test('restored schedules (including legacy entries with execution) deliver their reply and account through the actual timer dispatch', { timeout: 5_000 }, async () => {
+test('restored schedules deliver their reply, execution options, and account through the actual timer dispatch', { timeout: 5_000 }, async () => {
   runWithAgentAccount('schedule@example.test', () => scheduleAgentPrompt({ ...input(), reply }))
   scheduleAgentPrompt(input())
   fs.writeFileSync(file, JSON.stringify(saved().map((job, index) => ({
@@ -113,8 +112,12 @@ test('restored schedules (including legacy entries with execution) deliver their
     assert.equal(message.automatic, true)
     assert.equal(message.text, input().text)
     assert.equal(message.promptText, message.text)
-    assert.equal(Object.hasOwn(message, 'settings'), false, 'scheduled prompts do not carry legacy execution settings')
-    if (index === 0) assert.deepEqual(message.reply, reply)
+    if (index === 0) {
+      assert.deepEqual(message.reply, reply)
+      assert.deepEqual(message.settings?.execution, { build: true, deploy: false })
+    } else {
+      assert.equal(Object.hasOwn(message, 'settings'), false)
+    }
   }
 })
 

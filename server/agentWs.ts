@@ -3,6 +3,7 @@ import { bindMewcat, type MewcatBinding } from './mewcat-assistant.ts'
 import { resolveAuth } from './reqAuth.ts'
 import type { MewcatClientMessage, MewcatActionRequest } from '../shared/mewcat-assistant.ts'
 import { validHistoryRequest, validHistoryDetailsRequest, type HistoryRequest, type HistoryPage, type HistoryPosition, type HistoryPreview, type HistoryDetailsRequest } from '../shared/agent-history.ts'
+import { isAgentExecutionOptions } from '../shared/agent-execution-options.ts'
 import { isFastMode } from '../shared/agent-fast-mode.ts'
 import { agentDisplayMessage } from '../shared/agent-display.ts'
 import { validAgentConnectionProbeId, type AgentConnectionPing, type AgentConnectionPong, type AgentConnectionReady } from '../shared/agent-connection.ts'
@@ -111,9 +112,10 @@ function validAttachments(value: unknown): AgentAttachmentInput[] | undefined {
 
 function validSettings(value: unknown): AgentMessageSettings | undefined {
   if (!value || typeof value !== 'object') return undefined
-  const { model, thinking, permission, disableMewInstructions } = value as Partial<AgentMessageSettings>
+  const { model, thinking, permission, disableMewInstructions, execution } = value as Partial<AgentMessageSettings>
   if (typeof model !== 'string' || typeof thinking !== 'string' || typeof permission !== 'string') return undefined
   if (model.length > 160 || thinking.length > 160 || permission.length > 160) return undefined
+  if (execution !== undefined && !isAgentExecutionOptions(execution)) return undefined
   const ids: Partial<AgentMessageSettings> = {}
   const fastMode = (value as AgentMessageSettings).fastMode
   if (isFastMode(fastMode)) ids.fastMode = fastMode
@@ -127,6 +129,7 @@ function validSettings(value: unknown): AgentMessageSettings | undefined {
   const uiLocale = (value as AgentMessageSettings).uiLocale
   return {
     model, thinking, permission, ...ids,
+    ...(execution ? { execution: { build: execution.build, deploy: execution.deploy } } : {}),
     ...(disableMewInstructions === true ? { disableMewInstructions } : {}),
     ...(['ko', 'en', 'ja', 'zh-CN'].includes(uiLocale ?? '') ? { uiLocale } : {}),
   }

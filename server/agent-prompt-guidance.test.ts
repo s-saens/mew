@@ -155,6 +155,14 @@ test('only sessions that can store a title are asked for one', t => {
   assert.match(titled.text, /Once per reply.*set_session_title/)
 })
 
+test('per-message build and deploy toggles are injected inline into compact prompt guidance', t => {
+  const buildOnly = promptGuidance(project(), policy, false, { build: true, deploy: false })
+  const deployOnly = promptGuidance(project(), policy, false, { build: false, deploy: true })
+  t.after(() => { buildOnly.dispose(); deployOnly.dispose() })
+  assert.match(buildOnly.text, /Execution toggles.*Build on:.*Deploy off:/)
+  assert.match(deployOnly.text, /Execution toggles.*Build off:.*Deploy on:/)
+})
+
 test('an unavailable reference directory falls back to complete inline guidance', t => {
   const directory = path.join(DATA_DIR, 'prompt-guidance')
   if (fs.existsSync(directory)) fs.rmdirSync(directory)

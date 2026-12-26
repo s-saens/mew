@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
 import { guidanceOptions, type GuidanceKey } from '../shared/agent-guidance.ts'
+import { agentExecutionOptionsLine, type AgentExecutionOptions } from '../shared/agent-execution-options.ts'
 import { guidanceSections } from './agent-guidance.ts'
 import { DATA_DIR } from './dataDir.ts'
 import { contextBlock, fullProjectContext, type ProjectContextParts } from './project-context-text.ts'
@@ -48,7 +49,7 @@ function projectRules(parts: ProjectContextParts) {
 }
 
 /** One private file per active turn. Retries reuse it even if the settings change. */
-export function promptGuidance(parts: ProjectContextParts | null, policy: RuntimeSkillPolicy, sessionTitle = false) {
+export function promptGuidance(parts: ProjectContextParts | null, policy: RuntimeSkillPolicy, sessionTitle = false, execution?: AgentExecutionOptions) {
   const lines: string[] = [], index: string[] = [], inline: string[] = []
   function section(label: string, texts: string[]) {
     const body = texts.filter(Boolean).join('\n').trim()
@@ -80,7 +81,7 @@ export function promptGuidance(parts: ProjectContextParts | null, policy: Runtim
     fs.writeFileSync(file, body, { flag: 'wx', mode: 0o600 })
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') dispose()
-    return { text: contextBlock([parts && fullProjectContext(parts), skillLibraryPrompt('', policy), wait, sessionTitle && titleRule].filter(Boolean).join('\n\n')), dispose: () => {} }
+    return { text: contextBlock([parts && fullProjectContext(parts, execution), !parts && execution && agentExecutionOptionsLine(execution), skillLibraryPrompt('', policy), wait, sessionTitle && titleRule].filter(Boolean).join('\n\n')), dispose: () => {} }
   }
 
   const text = contextBlock([
@@ -88,6 +89,7 @@ export function promptGuidance(parts: ProjectContextParts | null, policy: Runtim
     `Read applicable lines from ${JSON.stringify(file)} unless retained at revision ${version}. Follow them. Report access failures.`,
     index.join(', '),
     parts && 'Preserve work. Push/build/deploy and launcher/server lifecycle each require explicit requests.',
+    execution && agentExecutionOptionsLine(execution),
     ...inline,
     `Auto-select only below. Read entry and skill file first.\n${policy.enabled.map(skill => skill.name).join(' ') || '(none)'}`,
     wait,

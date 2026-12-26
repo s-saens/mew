@@ -12,6 +12,7 @@ import { AGENT_IMAGE_MIME_TYPES, type AgentAttachmentInput, type AgentAttachment
 import { buildAgentPromptContentBlocks } from './agent-prompt-media.ts'
 import { agentReplyPrompt, validAgentReply, type AgentReplyReference } from '../shared/agent-reply.ts'
 import { agentReplySource } from './agent-reply-context.ts'
+import { agentExecutionOptionsLine, type AgentExecutionOptions } from '../shared/agent-execution-options.ts'
 import { isFastMode, supportedSpeed, type FastConfig, type FastMode } from '../shared/agent-fast-mode.ts'
 import { splitCodexModelId, splitModelVariant, modelVariantId, MODEL_EFFORT_CONFIG_ID, claudeModelName } from '../shared/codex-models.ts'
 // ACP(Agent Client Protocol) 클라이언트 — 에이전트를 child process로 띄우고 **워크스페이스**에 묶는다.
@@ -191,7 +192,7 @@ type AgentImage = { data: string; mimeType: string }
 /** 대화 전사에는 바이트 대신 프로젝트 안의 업로드 경로만 남긴다. */
 export type AgentImageRef = { path: string; mimeType: string }
 /** 사용자가 전송을 누른 순간의 실행 설정. 대화 전사에 남겨 각 질문의 조건을 재현한다. */
-export type AgentMessageSettings = { fastMode?: FastMode; runtime?: string; uiLocale?: string; disableMewInstructions?: boolean; model: string; thinking: string; permission: string; modelId?: string; thinkingId?: string; thinkingConfigId?: string; modeId?: string }
+export type AgentMessageSettings = { fastMode?: FastMode; runtime?: string; uiLocale?: string; execution?: AgentExecutionOptions; disableMewInstructions?: boolean; model: string; thinking: string; permission: string; modelId?: string; thinkingId?: string; thinkingConfigId?: string; modeId?: string }
 
 /** 큐 안의 세션 경계. 뒤의 프롬프트는 새 ACP 세션에 전달한다. */
 type QueuedClear = { kind: 'clear'; text: '/clear' }
@@ -1566,11 +1567,13 @@ export class AgentSession {
       context = runWithAgentAccount(this.#account, () => {
         if (omitMewInstructions) {
           promptText = selectedRuntimePrompt(promptText)?.text ?? promptText
-          return ''
+          return settings?.execution && (settings.execution.build || settings.execution.deploy)
+            ? contextBlock(agentExecutionOptionsLine(settings.execution))
+            : ''
         }
         const policy = currentSkillPolicy(this.cwd)
         promptText = refreshSelectedRuntimePrompt(this.runtime, promptText, policy.enabled)
-        guidance = promptGuidance(readAgentContext(this.#context, this.cwd, settings?.uiLocale, policy.enabled), policy, this.#mcpServers.some(server => server.name === 'mew-edit'))
+        guidance = promptGuidance(readAgentContext(this.#context, this.cwd, settings?.uiLocale, policy.enabled), policy, this.#mcpServers.some(server => server.name === 'mew-edit'), settings?.execution)
         return guidance.text
       })
       retrySettings = runWithAgentAccount(this.#account, () => readAgentCapacityRetrySettings())

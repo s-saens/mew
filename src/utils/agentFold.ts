@@ -1,3 +1,4 @@
+import type { AgentExecutionOptions } from '../../shared/agent-execution-options.ts'
 import type { FastConfig, FastMode } from '../../shared/agent-fast-mode.ts'
 import type { HistoryPage, HistoryPosition, HistoryPreview } from '../../shared/agent-history.ts'
 import type { AgentAttachmentRef } from '../../shared/agent-attachment.ts'
@@ -23,7 +24,7 @@ export type ModelState = { currentModelId: string; availableModels: ModelInfo[] 
 export type ModeInfo = { id: string; name: string; description?: string | null }
 export type ModeState = { currentModeId: string; availableModes: ModeInfo[] }
 export type ThinkingState = { fastMode?: FastMode; fastConfig?: FastConfig; configId: string; currentValue: string; options: ModeInfo[] }
-export type AgentMessageSettings = { fastMode?: FastMode; runtime?: string; disableMewInstructions?: boolean; model: string; thinking: string; permission: string; modelId?: string; thinkingId?: string; thinkingConfigId?: string; modeId?: string }
+export type AgentMessageSettings = { fastMode?: FastMode; runtime?: string; execution?: AgentExecutionOptions; disableMewInstructions?: boolean; model: string; thinking: string; permission: string; modelId?: string; thinkingId?: string; thinkingConfigId?: string; modeId?: string }
 
 export type Usage = {
   input: number

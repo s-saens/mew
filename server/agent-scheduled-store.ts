@@ -3,11 +3,12 @@
 import crypto from 'node:crypto'
 import path from 'node:path'
 import { DATA_DIR, readJsonFile, writeFileAtomic } from './dataDir.ts'
+import { isAgentExecutionOptions, type AgentExecutionOptions } from '../shared/agent-execution-options.ts'
 import type { AgentReplyReference } from '../shared/agent-reply.ts'
 
 const FILE = path.join(DATA_DIR, 'agent-scheduled-prompts.json')
 
-export type AgentScheduledPrompt = { account?: string | null; id: string; runtime: string; tab: string; cwd: string; sessionId: string; text: string; skills: string[]; disableMewInstructions?: boolean; reply?: AgentReplyReference; at: string; createdAt: string }
+export type AgentScheduledPrompt = { account?: string | null; id: string; runtime: string; tab: string; cwd: string; sessionId: string; text: string; skills: string[]; execution?: AgentExecutionOptions; disableMewInstructions?: boolean; reply?: AgentReplyReference; at: string; createdAt: string }
 export class AgentScheduledPromptError extends Error {}
 
 export function readScheduledPrompts(): AgentScheduledPrompt[] {
@@ -18,6 +19,7 @@ export function readScheduledPrompts(): AgentScheduledPrompt[] {
     const job = item as Partial<AgentScheduledPrompt>
     return typeof job?.id === 'string' && typeof job.runtime === 'string' && typeof job.tab === 'string' && typeof job.cwd === 'string'
       && typeof job.sessionId === 'string' && typeof job.text === 'string' && Array.isArray(job.skills) && typeof job.at === 'string' && typeof job.createdAt === 'string'
+      && (job.execution === undefined || isAgentExecutionOptions(job.execution))
   })
 }
 

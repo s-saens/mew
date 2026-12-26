@@ -5,6 +5,7 @@ import { DATA_DIR, writeFileAtomic } from './dataDir.ts'
 import { workspacePaths } from './paths.ts'
 import { defaultAgentSettings, projectDocsDir, readProjectAgentSettings, SETTINGS_PATH } from './project-agent-settings.ts'
 import { contextBlock, fullProjectContext, projectContextParts } from './project-context-text.ts'
+import type { AgentExecutionOptions } from '../shared/agent-execution-options.ts'
 import type { AgentContextBinding } from '../shared/project-agent-context.ts'
 import { listSkills, type SkillSummary } from './skills.ts'
 import { ensureAgentGuidance } from './agent-guidance.ts'
@@ -46,10 +47,10 @@ export function refreshAgentContext(binding: AgentContextBinding): AgentContextB
   return { projectRoot: binding.projectRoot, docsRoot: path.join(binding.projectRoot, projectDocsDir(binding.projectRoot, path.relative(binding.projectRoot, binding.docsRoot))) }
 }
 
-export function agentContextText(binding: AgentContextBinding, cwd: string, locale?: string, disableMewInstructions = false): string {
+export function agentContextText(binding: AgentContextBinding, cwd: string, locale?: string, disableMewInstructions = false, execution?: AgentExecutionOptions): string {
   if (disableMewInstructions) return ''
   const parts = readAgentContext(binding, cwd, locale)
-  return parts ? contextBlock(fullProjectContext(parts)) : ''
+  return parts ? contextBlock(fullProjectContext(parts, execution)) : ''
 }
 
 export function readAgentContext(binding: AgentContextBinding, cwd: string, locale?: string, skills?: SkillSummary[]) {

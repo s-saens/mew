@@ -5,24 +5,26 @@ import { readAgentGuidance } from './agent-guidance.ts'
 import { withDocumentationSkillGuidance } from './documentation-skills.ts'
 import { commitSkillGuidance } from './mew-skills.ts'
 import { listSkills, type SkillSummary } from './skills.ts'
+import { agentExecutionOptionsText, type AgentExecutionOptions } from '../shared/agent-execution-options.ts'
 import type { AgentContextBinding, ProjectAgentSettings } from '../shared/project-agent-context.ts'
 
 export const CONTEXT_START = '<mew-context version="1">'
 export const CONTEXT_END = '</mew-context>'
 
-export function describeAgentContext(binding: AgentContextBinding, settings: ProjectAgentSettings, cwd: string, locale?: string, disableMewInstructions = false): string {
+export function describeAgentContext(binding: AgentContextBinding, settings: ProjectAgentSettings, cwd: string, locale?: string, disableMewInstructions = false, execution?: AgentExecutionOptions): string {
   if (!settings.enabled || disableMewInstructions) return ''
   // A create-project preview has no folder from which to resolve project skills yet.
   const skills = fs.existsSync(cwd) ? listSkills(cwd) : []
-  return fullProjectContext(projectContextParts(binding, settings, cwd, skills, locale))
+  return fullProjectContext(projectContextParts(binding, settings, cwd, skills, locale), execution)
 }
 
 export type ProjectContextParts = ReturnType<typeof projectContextParts>
 
-export function fullProjectContext(parts: ProjectContextParts): string {
+export function fullProjectContext(parts: ProjectContextParts, execution?: AgentExecutionOptions): string {
   const recorder = `Change intent recorder: run ${parts.recorderCommand} with JSON on stdin: {"purpose":"brief reason for this task's changes","files":["repository-root-relative changed paths"],"verification":"checks actually performed (optional)"}. This writes disposable Git metadata only; it does not stage, commit or authorize a commit.`
   const project = parts.project ? `Additional project guidance:\nThese instructions apply only to this project and take precedence over conflicting Mew-wide preferences. Explicit user requests and applicable project instructions still apply.\n${parts.project}` : ''
-  return [parts.guidance + parts.documentation, parts.commit, recorder, parts.paths, project].filter(Boolean).join('\n\n')
+  const requestExecution = execution ? agentExecutionOptionsText(execution) : ''
+  return [parts.guidance + parts.documentation, requestExecution, parts.commit, recorder, parts.paths, project].filter(Boolean).join('\n\n')
 }
 
 export function projectContextParts(binding: AgentContextBinding, settings: ProjectAgentSettings, cwd: string, skills: SkillSummary[], locale?: string) {
