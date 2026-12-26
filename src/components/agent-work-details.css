@@ -36,6 +36,7 @@
 }
 
 .agent-work-disclosure {
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   grid-template-rows: 1fr;
   opacity: 1;

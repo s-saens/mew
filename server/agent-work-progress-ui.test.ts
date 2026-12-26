@@ -167,7 +167,7 @@ createRoot(document.getElementById('root')).render(
         title: '/usr/bin/zsh -lc "npm run test -- server/agent-display.test.ts"',
         kind: 'execute',
         status: 'in_progress',
-        rawInput: { command: '/usr/bin/zsh -lc "npm run test -- server/agent-display.test.ts"' },
+        rawInput: { toolSummary: 'Run display tests', command: '/usr/bin/zsh -lc "npm run test -- server/agent-display.test.ts"' },
       },
     },
   ].map(agentDisplayEvent)
@@ -258,7 +258,7 @@ createRoot(document.getElementById('root')).render(
       assert.ok(await liveFeed.getByText('Wire AgentWorkDetails component').isVisible())
       assert.ok(await liveFeed.getByText('+4', { exact: true }).isVisible())
       assert.ok(await liveFeed.getByText('-2', { exact: true }).isVisible())
-      assert.ok(await liveFeed.getByText('npm run test -- server/agent-display.test.ts').isVisible())
+      assert.ok(await liveFeed.getByText('Run display tests').isVisible())
       assert.equal(await liveFeed.getByText(/Running view_file|개 작업/).count(), 0)
       assert.equal(await details.locator('[data-agent-work-details-body]').count(), 0, 'full details body stays closed while compact live feed is visible')
       const toggleButton = details.getByRole('button', { name: '작업 상세', exact: true })
@@ -280,6 +280,15 @@ createRoot(document.getElementById('root')).render(
       const detailsBody = details.locator('[data-agent-work-details-body]')
       await detailsBody.waitFor()
       assert.equal(await liveFeed.count(), 0, 'compact live feed unmounts while full details body is open')
+      const command = detailsBody.getByText('npm run test -- server/agent-display.test.ts')
+      assert.ok(await command.evaluate(el => {
+        const original = el.textContent ?? ''
+        el.textContent = original.repeat(20)
+        const fits = el.scrollWidth > el.clientWidth &&
+          el.getBoundingClientRect().right <= el.closest('.agent-work-disclosure')!.getBoundingClientRect().right
+        el.textContent = original
+        return fits
+      }), 'long commands truncate inside expanded work details')
       assert.equal(await toggleButton.getAttribute('aria-expanded'), 'true')
       assert.ok(await detailsBody.getByText('Checking AgentPanel turn structure and work details container.').isVisible())
       assert.equal(await detailsBody.getByText('완료', { exact: true }).count(), 3)
