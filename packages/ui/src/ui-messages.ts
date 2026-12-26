@@ -1399,6 +1399,7 @@ export const uiMessages = {
   "예약 메시지 수정 실패": ["Could not edit scheduled message","预约消息修改失败","予約メッセージの編集に失敗しました"],
   "모델": ["Model","模型","モデル"],
   "사고": ["Thinking","思考","思考"],
+  "패스트 모드": ["Fast mode","高速モード","快速模式"],
   "권한": ["Permissions","权限","権限"],
   "로그인 확인 중": ["Checking sign-in","正在检查登录","ログインを確認中"],
   "에이전트 준비 중": ["Preparing agent","正在准备代理","エージェントを準備中"],

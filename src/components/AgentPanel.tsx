@@ -78,7 +78,7 @@ import {
   type ReactNode,
 } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { GitBranch, NavArrowUp, RefreshDouble, Send as SendIcon, Undo, Xmark } from 'iconoir-react'
+import { Flash, GitBranch, NavArrowUp, RefreshDouble, Send as SendIcon, Undo, Xmark } from 'iconoir-react'
 import type { WorktreePoolSummary, WorktreeSlotStatus } from '../../shared/worktree-pool'
 import { WorktreeSlotDialog } from './WorktreeSlotDialog'
 import { AgentWorkProgress, AgentWorkDetails } from './agent-work-details.tsx'
@@ -3363,7 +3363,7 @@ function AgentSessionView({
   const [confirmedModels, setModels] = useState<ModelState | null>(() => initialControls.models)
   const [confirmedModes, setModes] = useState<ModeState | null>(() => initialControls.modes)
   const [confirmedThinking, setThinking] = useState<ThinkingState | null>(() => initialControls.thinking)
-  const { models, modes, thinking, selectModel, selectMode, selectThinking, acknowledge: acknowledgeSelection, reset: resetSelection } = useAgentControlSelection(runtime, confirmedModels, confirmedModes, confirmedThinking)
+  const { models, modes, thinking, fastMode, selectFastMode, selectModel, selectMode, selectThinking, acknowledge: acknowledgeSelection, reset: resetSelection } = useAgentControlSelection(runtime, confirmedModels, confirmedModes, confirmedThinking)
   const [skills, setSkills] = useState<SkillSummary[]>([])
   const [meta, setMeta] = useState<SessionMeta | null>(null)
   const [cachedQueue, setCachedQueue] = useState<CachedQueue | null>(null)
@@ -3417,6 +3417,7 @@ function AgentSessionView({
   }, [cwd, runtime, tabId, acknowledgeSelection])
   const adoptThinking = useCallback((next: ThinkingState | null) => {
     acknowledgeSelection('thinkingId', next?.currentValue)
+    acknowledgeSelection('fastMode', next?.fastMode, next?.fastMode ? undefined : [])
     setThinking(next)
     writeAgentControlCache(runtime, tabId, cwd, { thinking: next })
   }, [cwd, runtime, tabId, acknowledgeSelection])
@@ -4964,11 +4965,12 @@ function AgentSessionView({
     modelId: models?.currentModelId,
     thinkingId: thinking?.currentValue,
     thinkingConfigId: thinking?.configId,
+    fastMode,
     modeId: modes?.currentModeId,
     model: currentModel ?? models?.currentModelId ?? '—',
     thinking: thinking?.options.find((option) => option.id === thinking.currentValue)?.name ?? thinking?.currentValue ?? '—',
     permission: modes ? (MODE_LABEL[modes.currentModeId] ?? modes.currentModeId) : '—',
-  }), [uiLocale, disableMewInstructions, currentModel, models?.currentModelId, modes, thinking])
+  }), [uiLocale, disableMewInstructions, currentModel, models?.currentModelId, modes, thinking, fastMode])
   useEffect(() => {
     if (movingToSlot || pendingChoice || !startupReady || !connected || !meta?.sessionId || auth || loadingSession || historyPreview || restoreFailureRef.current) return
     let first = true
@@ -5006,6 +5008,7 @@ function AgentSessionView({
     stickRef.current = true
   }, [initialPrompt, startupReady, connected, meta, auth, loadingSession, historyPreview, items, skills, messageSettings, send, beginPrompt, markPromptSent])
   const editingSettings = editingQueued?.settings
+  const composerFastMode = editingSettings?.fastMode ?? fastMode
   const compositeEffort = usesCompositeEffort(runtime, thinking)
   const legacyAntigravityComposer = runtime === 'antigravity' && compositeEffort
   const composerModelId = editingSettings?.modelId
@@ -5763,16 +5766,30 @@ function AgentSessionView({
               model={displayedModels.find(option => option.id === displayedModelId)?.label}
               enabled={visible && connected && !auth} />}
             {pendingChoice ? <>
-              <HeaderSelect title={uiText("사고")} disabled={pendingCatalog.efforts.length === 0}
+              <HeaderSelect abbreviate className="min-w-[22px] shrink-0" title={uiText("사고")} disabled={pendingCatalog.efforts.length === 0}
                 value={pendingCatalog.composite ? pendingCatalog.selected.effort ?? '' : pendingChoice.thinkingId ?? ''}
                 options={[...(!pendingCatalog.composite ? [{ id: '', label: uiText("기본") }] : []), ...pendingCatalog.efforts.map(option => ({ id: option.id, label: option.name }))]}
                 onPick={(value) => pickPending(pendingCatalog.withEffort(value))} onReturnToInput={focusComposerInput} onSubmit={submit} />
               <HeaderSelect title={uiText("권한")} disabled value="" options={[{ id: '', label: uiText("기본") }]} onPick={() => undefined} />
             </> : <>
-            <HeaderSelect value={composerThinkingId} options={composerThinkingOptions} onReturnToInput={focusComposerInput} onSubmit={submit} onPick={(value) => {
+            <HeaderSelect abbreviate className="min-w-[22px] shrink-0" value={composerThinkingId} options={composerThinkingOptions} onReturnToInput={focusComposerInput} onSubmit={submit} onPick={(value) => {
               if (editingQueued) setEditingQueued(current => current ? { ...current, settings: { ...current.settings, thinkingId: value, ...(runtime === 'antigravity' && !compositeEffort ? { thinkingConfigId: thinking?.configId } : {}), thinking: composerThinkingOptions.find(option => option.id === value)?.label ?? value, ...(compositeEffort ? { modelId: modelVariantId(runtime, models?.availableModels ?? [], composerModelId, value) } : {}) } } : current)
               else if (thinking) { selectThinking(value); send({ type: 'set_thinking', configId: thinking.configId, value }); rememberDefault({ thinkingId: value }) }
             }} title={uiText("사고")} disabled={!thinking || composerThinkingOptions.length < 2} />
+            {composerFastMode !== undefined && <button type="button" aria-label={uiText("패스트 모드")} data-tip={uiText("패스트 모드")}
+              aria-pressed={composerFastMode === 'on'}
+              className="flex size-6 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-surface-raised aria-pressed:text-accent"
+              onClick={() => {
+                const value = composerFastMode === 'on' ? 'off' : 'on'
+                if (editingQueued) {
+                  setEditingQueued(current => current ? { ...current, settings: { ...current.settings, fastMode: value } } : current)
+                } else {
+                  selectFastMode(value)
+                  send({ type: 'set_thinking', configId: 'fast-mode', value })
+                }
+              }}>
+              <Flash width={16} height={16} aria-hidden="true" fill={composerFastMode === 'on' ? 'currentColor' : 'none'} />
+            </button>}
             <HeaderSelect value={composerModeId} options={modeOptions} onReturnToInput={focusComposerInput} onSubmit={submit} onPick={(modeId) => {
               if (editingQueued) setEditingQueued(current => current ? { ...current, settings: { ...current.settings, modeId, permission: modeOptions.find(option => option.id === modeId)?.label ?? modeId } } : current)
               else { selectMode(modeId); send({ type: 'set_mode', modeId }); rememberDefault({ modeId }) }

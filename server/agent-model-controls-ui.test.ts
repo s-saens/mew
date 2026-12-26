@@ -19,7 +19,7 @@ const models={currentModelId:'astra[high]',availableModels:[
  {modelId:'astra[low]',name:'Astra (low)'},{modelId:'astra[high]',name:'Astra (high)'},
  {modelId:'other[low]',name:'Other (low)'},{modelId:'other[medium]',name:'Other (medium)'}
 ]};
-const thinking={configId:'${effortConfig}',currentValue:'high',options:[{id:'low',name:'Low'},{id:'high',name:'High'}]};
+const thinking={fastMode:'${runtime}'==='codex'?'off':undefined,configId:'${effortConfig}',currentValue:'high',options:[{id:'low',name:'Low'},{id:'high',name:'High'}]};
 const modes={currentModeId:'default',availableModes:[{id:'default',name:'Default'},{id:'bypassPermissions',name:'Bypass'}]};
 const controls=[{type:'models',models},{type:'thinking',thinking},{type:'modes',modes}];
 const initial=new URLSearchParams(location.search).get('initial');
@@ -84,7 +84,16 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
         throw new Error(`${runtime} ${width}px ${initial}: model list did not load before a prompt`, { cause: error })
       })
       assert.equal((await model.innerText()).trim(), 'Astra')
-      assert.equal((await effort.innerText()).trim(), 'High')
+      assert.equal((await effort.innerText()).trim(), 'H')
+      const fast = page.getByRole('button', { name: '패스트 모드' })
+      assert.equal(await fast.count(), runtime === 'codex' ? 1 : 0)
+      if (runtime === 'codex' && initial === 'live') {
+        assert.equal(await fast.locator('svg').getAttribute('fill'), 'none')
+        await fast.click()
+        assert.equal(await fast.getAttribute('aria-pressed'), 'true')
+        assert.equal(await fast.locator('svg').getAttribute('fill'), 'currentColor')
+        assert.deepEqual(await page.evaluate('window.messages.at(-1)'), { type: 'set_thinking', configId: 'fast-mode', value: 'on' })
+      }
       const permission = page.getByTitle('권한', { exact: true })
       await permission.filter({ hasText: '승인 필요' }).waitFor()
       assert.equal(await page.evaluate('window.messages.some(message => message.type === "prompt")'), false, `${initial}: controls load without sending a prompt`)
@@ -229,6 +238,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
       const sent = await page.evaluate<any>('window.messages.find(message => message.type === "prompt")')
       assert.equal(sent.settings.modelId, 'astra[high]')
       assert.equal(sent.settings.thinkingId, 'high')
+      if (runtime === 'codex') assert.equal(sent.settings.fastMode, 'on')
       assert.equal(sent.settings.modeId, 'default')
       const queuedSettings = { model:'Other', thinking:'Medium', permission:'권한 무시',modelId:'other[medium]',thinkingId:'medium',thinkingConfigId:effortConfig,modeId:'bypassPermissions' }
       await page.evaluate(settings => {
@@ -237,9 +247,13 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
       for (const action of ['cancel', 'save']) {
         await page.locator('[data-queue-row="0"]').getByRole('button', { name:'편집', exact:true }).click()
         await model.filter({ hasText:'Other' }).waitFor()
-        assert.equal((await effort.innerText()).trim(), 'medium')
+        assert.equal((await effort.innerText()).trim(), 'M')
         assert.equal((await permission.innerText()).trim(), '권한 무시')
         await page.evaluate('window.messages=[]')
+        if (runtime === 'codex') {
+          await fast.click()
+          assert.equal(await fast.getAttribute('aria-pressed'), 'false')
+        }
         await model.click()
         await page.getByRole('option', { name:'Astra', exact:true }).click()
         await effort.click()
@@ -249,13 +263,15 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
         assert.equal(await page.evaluate('window.messages.some(message => message.type.startsWith("set_"))'), false, 'queue edits keep live composer controls independent')
         await page.getByRole('button', { name:action === 'cancel' ? '취소' : '저장', exact:true }).click()
         await model.filter({ hasText:'Astra' }).waitFor()
-        assert.equal((await effort.innerText()).trim(), 'High', 'original effort is restored')
+        assert.equal((await effort.innerText()).trim(), 'H', 'original effort is restored')
+        if (runtime === 'codex') assert.equal(await fast.getAttribute('aria-pressed'), 'true')
         assert.equal((await permission.innerText()).trim(), '승인 필요')
         const edit = await page.evaluate<any>('window.messages.find(message => message.type === "edit_queued")')
         if (action === 'cancel') assert.equal(edit, undefined)
         else {
           assert.equal(edit.settings.modelId, 'astra[low]')
           assert.equal(edit.settings.thinkingId, 'low')
+          if (runtime === 'codex') assert.equal(edit.settings.fastMode, 'off')
           assert.equal(edit.settings.modeId, 'default')
         }
       }
@@ -271,7 +287,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
       await page.getByPlaceholder('검색', { exact: true }).press('Enter')
       assert.deepEqual(await page.evaluate('window.messages.at(-1)'), { type: 'set_model', modelId: 'other[medium]' })
       await page.evaluate(`window.socket.emit({type:'models',models:{currentModelId:'other[medium]',availableModels:[{modelId:'astra[low]',name:'Astra (low)'},{modelId:'astra[high]',name:'Astra (high)'},{modelId:'other[low]',name:'Other (low)'},{modelId:'other[medium]',name:'Other (medium)'}]}});window.socket.emit({type:'thinking',thinking:{configId:'${effortConfig}',currentValue:'medium',options:[{id:'low',name:'Low'},{id:'medium',name:'Medium'}]}})`)
-      await effort.filter({ hasText: 'Medium' }).waitFor()
+      await effort.filter({ hasText: 'M' }).waitFor()
       await effort.click()
       await page.getByRole('listbox', { name: '사고', exact: true }).waitFor()
       assert.deepEqual(await page.getByRole('option').allTextContents(), ['Low', 'Medium'])
@@ -279,7 +295,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
       assert.deepEqual(await page.evaluate('window.messages.at(-1)'), { type: 'set_thinking', configId: effortConfig, value: 'low' })
       await page.evaluate(`window.socket.emit({type:'models',models:{currentModelId:'astra[high]',availableModels:[{modelId:'astra[low]',name:'Astra (low)'},{modelId:'astra[high]',name:'Astra (high)'}]}});window.socket.emit({type:'thinking',thinking:{configId:'${effortConfig}',currentValue:'high',options:[{id:'low',name:'Low'},{id:'high',name:'High'}]}})`)
       await model.filter({ hasText: 'Astra' }).waitFor()
-      assert.equal((await effort.innerText()).trim(), 'High', 'removing an unconfirmed model also clears its pending effort')
+      assert.equal((await effort.innerText()).trim(), 'H', 'removing an unconfirmed model also clears its pending effort')
       assert.equal(await model.isDisabled(), true, 'one base model disables only the model control')
       assert.equal(await effort.isDisabled(), false)
       assert.deepEqual(errors, [])
@@ -357,7 +373,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
     const effort = page.getByTitle('사고', { exact: true })
     await model.filter({ hasText: 'Gemini Helium' }).waitFor()
     assert.equal(await effort.isDisabled(), false)
-    assert.equal((await effort.innerText()).trim(), 'High')
+    assert.equal((await effort.innerText()).trim(), 'H')
 
     await effort.click()
     await page.getByRole('listbox', { name: '사고', exact: true }).waitFor()
@@ -379,7 +395,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
     await page.locator('[data-queue-row="0"]').getByRole('button', { name: '편집', exact: true }).click()
     await model.filter({ hasText: 'Gemini Neon' }).waitFor()
     assert.equal(await effort.isDisabled(), false)
-    assert.equal((await effort.innerText()).trim(), 'Medium')
+    assert.equal((await effort.innerText()).trim(), 'M')
     await page.evaluate('window.messages=[]')
     await effort.click()
     await page.getByRole('option', { name: 'Extra', exact: true }).click()
@@ -390,7 +406,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
     assert.equal(edit.settings.thinkingConfigId, 'thought_level')
     assert.equal(edit.settings.thinking, 'Extra')
     assert.equal((await model.innerText()).trim(), 'Gemini Helium')
-    assert.equal((await effort.innerText()).trim(), 'Low')
+    assert.equal((await effort.innerText()).trim(), 'L')
     assert.deepEqual(errors, [])
     await page.close()
   } finally { await browser.close() }

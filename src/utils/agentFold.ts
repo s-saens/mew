@@ -21,8 +21,8 @@ export type ModelState = { currentModelId: string; availableModels: ModelInfo[] 
 /** 권한 모드 — 기본은 bypassPermissions다(ADR 0037). 서버가 세션을 잡을 때마다 걸어 준다 */
 export type ModeInfo = { id: string; name: string; description?: string | null }
 export type ModeState = { currentModeId: string; availableModes: ModeInfo[] }
-export type ThinkingState = { configId: string; currentValue: string; options: ModeInfo[] }
-export type AgentMessageSettings = { runtime?: string; disableMewInstructions?: boolean; model: string; thinking: string; permission: string; modelId?: string; thinkingId?: string; thinkingConfigId?: string; modeId?: string }
+export type ThinkingState = { fastMode?: 'on' | 'off'; configId: string; currentValue: string; options: ModeInfo[] }
+export type AgentMessageSettings = { fastMode?: 'on' | 'off'; runtime?: string; disableMewInstructions?: boolean; model: string; thinking: string; permission: string; modelId?: string; thinkingId?: string; thinkingConfigId?: string; modeId?: string }
 
 export type Usage = {
   input: number

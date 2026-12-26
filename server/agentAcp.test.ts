@@ -125,9 +125,10 @@ test('Codex model and effort controls stay synchronized across model changes, co
 import {AgentSideConnection,ndJsonStream,PROTOCOL_VERSION,RequestError} from ${JSON.stringify(sdkUrl)};
 import {Readable,Writable} from 'node:stream';
 const supported={astra:['low','medium','high'],other:['low','medium'],single:['high']};
-let model='astra', effort='high';
+let model='astra', effort='high', fast='off';
 const config=()=>[
  {id:'model',name:'Model',category:'model',type:'select',currentValue:model,options:Object.keys(supported).map(value=>({value,name:value}))},
+ ...(model==='astra'?[{id:'fast-mode',name:'Fast mode',category:'model_config',type:'select',currentValue:fast,options:['off','on'].map(value=>({value,name:value}))}]:[]),
  {id:'reasoning_effort',name:'Reasoning effort',category:'thought_level',type:'select',currentValue:effort,options:supported[model].map(value=>({value,name:value.toUpperCase()}))}
 ];
 new AgentSideConnection(conn=>({
@@ -138,7 +139,8 @@ new AgentSideConnection(conn=>({
    if(!match || !supported[match[1]]?.includes(match[2])) throw RequestError.invalidParams();
    model=match[1];effort=match[2];return {};
  },
- setSessionConfigOption:async({value})=>{
+ setSessionConfigOption:async({configId,value})=>{
+   if(configId==='fast-mode'){fast=value;return {configOptions:config()}}
    if(!supported[model].includes(value)) throw RequestError.invalidParams();
    effort=value;return {configOptions:config()};
  },
@@ -152,8 +154,13 @@ new AgentSideConnection(conn=>({
   const session = await AgentSession.start('codex', { cmd: process.execPath, args: [stub] }, workspace)
   t.after(async () => { await session.disposeAndWait(); fs.rmSync(dir, { recursive: true, force: true }) })
   const thinking = () => session.snapshot().findLast(event => event.type === 'thinking')?.thinking
+  assert.equal(thinking()?.fastMode, 'off')
+  await session.setThinking('fast-mode', 'on')
+  assert.equal(thinking()?.fastMode, 'on')
+  assert.equal(thinking()?.currentValue, 'high')
   await session.setModel('other')
   assert.equal(session.models?.currentModelId, 'other[medium]')
+  assert.equal(thinking()?.fastMode, undefined)
   assert.equal(thinking()?.currentValue, 'medium')
   assert.deepEqual(thinking()?.options.map(option => option.id), ['low', 'medium'])
   await session.setThinking('reasoning_effort', 'low')
@@ -164,6 +171,7 @@ new AgentSideConnection(conn=>({
   assert.equal(thinking()?.currentValue, 'low')
   await session.setModel('astra')
   assert.equal(session.models?.currentModelId, 'astra[low]')
+  assert.equal(thinking()?.fastMode, 'on')
   assert.deepEqual(thinking()?.options.map(option => option.id), ['low', 'medium', 'high'])
   await session.setModel('astra[high]')
   assert.equal(thinking()?.currentValue, 'high', 'saved composite defaults also update effort')

@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { splitModelVariant, usesCompositeEffort, modelVariantId, MODEL_EFFORT_CONFIG_ID } from '../../shared/codex-models'
 import type { ModelState, ModeState, ThinkingState } from '../utils/agentFold'
 
-type Pending = { modelId?: string; thinkingId?: string; modeId?: string }
+type Pending = { fastMode?: 'on' | 'off'; modelId?: string; thinkingId?: string; modeId?: string }
 
 function resolveModel(runtime: string, composite: boolean, models: ModelState, modelId: string, effort?: string) {
   if (!composite || models.availableModels.some(model => model.modelId === modelId)) return modelId
@@ -65,5 +65,7 @@ export function useAgentControlSelection(runtime: string, confirmedModels: Model
     })
   }, [])
   const reset = useCallback(() => setPending(current => Object.values(current).some(value => value !== undefined) ? {} : current), [])
-  return { models, modes, thinking, selectModel, selectThinking, selectMode, acknowledge, reset }
+  const fastMode = confirmedThinking?.fastMode === undefined ? undefined : pending.fastMode ?? confirmedThinking.fastMode
+  const selectFastMode = (value: 'on' | 'off') => setPending(current => ({ ...current, fastMode: value }))
+  return { models, modes, thinking, fastMode, selectFastMode, selectModel, selectThinking, selectMode, acknowledge, reset }
 }

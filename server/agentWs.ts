@@ -114,6 +114,8 @@ function validSettings(value: unknown): AgentMessageSettings | undefined {
   if (typeof model !== 'string' || typeof thinking !== 'string' || typeof permission !== 'string') return undefined
   if (model.length > 160 || thinking.length > 160 || permission.length > 160) return undefined
   const ids: Partial<AgentMessageSettings> = {}
+  const fastMode = (value as AgentMessageSettings).fastMode
+  if (fastMode === 'on' || fastMode === 'off') ids.fastMode = fastMode
   for (const key of ['modelId', 'thinkingId', 'thinkingConfigId', 'modeId'] as const) {
     const id = (value as AgentMessageSettings)[key]
     if (id !== undefined) {
