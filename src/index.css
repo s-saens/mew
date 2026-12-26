@@ -31,12 +31,14 @@
 .quota-glyph-gauge {
   position: relative;
   display: flex;
+  width: 14px;
+  height: 14px;
   color: #949494;
 }
-.quota-glyph-gauge > span,
+.quota-glyph-gauge span,
 .quota-glyph-gauge svg {
-  width: 20px;
-  height: 20px;
+  width: 100%;
+  height: 100%;
 }
 
 .agent-loading-bubbles {

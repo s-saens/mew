@@ -50,7 +50,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
-  const files = ['src/components/AgentPanel.tsx', 'src/components/AgentUsageBar.tsx', 'src/components/AgentQuotaBattery.tsx', 'src/components/agent-session-grid.tsx', 'src/components/agent-session-waiting.tsx', 'src/components/agent-message-tags.tsx', 'src/components/agent-bubble-state.ts', 'src/components/panel-title.tsx', 'src/components/MentionTextarea.tsx', 'src/components/DockWorkspace.tsx', 'packages/ui/src/HoverTipLayer.tsx', 'packages/ui/src/ConfirmDialog.tsx', 'packages/ui/src/dialog-frame.tsx']
+  const files = ['src/components/AgentPanel.tsx', 'src/components/AgentUsageBar.tsx', 'src/components/agentRuntimeIcons.tsx', 'src/components/AgentQuotaBattery.tsx', 'src/components/agent-session-grid.tsx', 'src/components/agent-session-waiting.tsx', 'src/components/agent-message-tags.tsx', 'src/components/agent-bubble-state.ts', 'src/components/panel-title.tsx', 'src/components/MentionTextarea.tsx', 'src/components/DockWorkspace.tsx', 'packages/ui/src/HoverTipLayer.tsx', 'packages/ui/src/ConfirmDialog.tsx', 'packages/ui/src/dialog-frame.tsx']
   const content = (await Promise.all(files.map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,+-]+/g))])
   const browser = await connectTestBrowser()
@@ -157,7 +157,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
           clip: view.getComputedStyle(fill).clipPath,
           track: view.getComputedStyle(item).color,
           accent: view.getComputedStyle(fill).color,
-          icons: item.querySelectorAll('svg').length,
+          icons: [...item.querySelectorAll('svg')].map(svg => {
+            const box = svg.getBoundingClientRect()
+            const gauge = item.getBoundingClientRect()
+            return [box.x - gauge.x, box.y - gauge.y, box.width, box.height]
+          }),
         }
       }))
       assert.doesNotMatch(await usage.innerText(), /\d/)
@@ -166,7 +170,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         ['36', 'inset(64% 0px 0px)'],
         ['8', 'inset(92% 0px 0px)'],
       ])
-      assert.ok(glyphMetrics.every(m => m.icons === 2 && m.track !== m.accent && m.accent === glyphMetrics[0].accent))
+      for (const metric of glyphMetrics) {
+        assert.deepEqual(metric.icons, [[0, 0, 14, 14], [0, 0, 14, 14]], 'both layers align at toolbar icon size')
+        assert.notEqual(metric.track, metric.accent)
+        assert.equal(metric.accent, glyphMetrics[0].accent)
+      }
       await page.evaluate("window.sockets.one.meta({usage:{input:100,output:20,cacheRead:12,cacheWrite:0,cost:0.32,context:20}})")
       assert.ok(await usage.evaluate(button => button.scrollWidth <= button.clientWidth), 'three glyph gauges fit in the bar')
       await usage.click()
