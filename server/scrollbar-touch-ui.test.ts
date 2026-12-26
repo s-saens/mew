@@ -41,7 +41,7 @@ body{margin:0;overflow:hidden;background:var(--color-surface);color:var(--color-
     const vertical = page.locator('#vertical')
     await vertical.waitFor()
     const reservedWidth = await vertical.evaluate(element => element.getBoundingClientRect().width - element.clientWidth)
-    assert.ok(reservedWidth === 0 || reservedWidth === 6, 'native overlay and reserved scrollbars keep their existing layout')
+    assert.ok(reservedWidth === 0 || reservedWidth === 14, 'native overlay and reserved scrollbars keep their configured width')
     const touch = await page.context().newCDPSession(page)
     const point = (x: number, y: number) => [{ x, y, id: 1 }]
     const drag = async (x: number, y: number, dx: number, dy: number) => {
@@ -59,7 +59,7 @@ body{margin:0;overflow:hidden;background:var(--color-surface);color:var(--color-
       assert.deepEqual(await vertical.evaluate(element => {
         const style = element.ownerDocument.defaultView!.getComputedStyle(element, '::-webkit-scrollbar')
         return { width: style.width, height: style.height, reservedWidth: element.getBoundingClientRect().width - element.clientWidth }
-      }), { width: '6px', height: '6px', reservedWidth }, 'touch support does not widen the native scrollbar or reduce content width')
+      }), { width: '14px', height: '14px', reservedWidth }, 'touch support does not widen the native scrollbar beyond its 14px hit area')
       await page.screenshot({ path: `/tmp/mew-scrollbar-touch-${width}-${dark ? 'dark' : 'light'}.png` })
     }
     await page.setViewportSize({ width: 390, height: 700 })
@@ -86,7 +86,7 @@ body{margin:0;overflow:hidden;background:var(--color-surface);color:var(--color-
       assert.equal(await page.evaluate('window.dragStarts'), 1, `offset ${offset}, start ${start}: the expanded vertical touch area grabs the thumb`)
       assert.equal(await vertical.evaluate(element => element.scrollTop), offset, 'grabbing above or below the thumb does not jump the scroll position')
       await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(thumbX, verticalBox.y + start + movement) })
-      assert.ok(Math.abs(await vertical.evaluate(element => element.scrollTop) - (offset + movement * 10)) <= 1, 'the expanded area preserves the original drag ratio and direction')
+      assert.ok(Math.abs(await vertical.evaluate(element => element.scrollTop) - (offset + movement * (1800 / 172))) <= 1, 'the expanded area preserves the original drag ratio and direction')
       await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
       assert.equal(await page.evaluate('window.pointerStarts'), 0, 'expanded thumb touches do not start content gestures')
     }
@@ -117,11 +117,30 @@ body{margin:0;overflow:hidden;background:var(--color-surface);color:var(--color-
     await page.touchscreen.tap(thumbX, verticalBox.y + 12)
     assert.equal(await page.locator('#edge-action').getAttribute('data-clicked'), 'true', 'small controls beside a scrollbar keep their touch target')
     await page.locator('#edge-action').evaluate(element => element.remove())
-    await page.mouse.move(thumbX, verticalBox.y + 12)
+    await page.mouse.move(verticalBox.x + verticalBox.width - 20, verticalBox.y + 12)
     await page.mouse.down()
-    await page.mouse.move(thumbX, verticalBox.y + 100, { steps: 4 })
+    await page.mouse.move(verticalBox.x + verticalBox.width - 20, verticalBox.y + 100, { steps: 4 })
     await page.mouse.up()
-    assert.equal(await vertical.evaluate(element => element.scrollTop), 0, 'mouse input does not use the enlarged touch area')
+    assert.equal(await vertical.evaluate(element => element.scrollTop), 0, 'mouse input outside the 14px scrollbar does not use the enlarged touch area')
+    // Clicking the empty scrollbar track with a mouse jumps there and suppresses the trailing click.
+    await page.evaluate('window.setCase("vertical");window.trackHostClicks=0;document.querySelector("#vertical").addEventListener("click",()=>{window.trackHostClicks++})')
+    await page.mouse.click(verticalBox.x + verticalBox.width - 7, verticalBox.y + 150)
+    const jumpedTop = await vertical.evaluate(element => element.scrollTop)
+    assert.ok(jumpedTop > 1200 && jumpedTop < 1600, `empty track click jumps near click point (got ${jumpedTop})`)
+    assert.equal(await page.evaluate('window.trackHostClicks'), 0, 'empty track click does not bubble as an empty-space dismissal click')
+    assert.equal(await page.evaluate('window.dragStarts'), 1, 'empty track click dispatches scrollbar drag start')
+    // Clicking and holding on the empty track continues dragging smoothly.
+    await page.evaluate('window.setCase("vertical")')
+    await page.mouse.move(verticalBox.x + verticalBox.width - 7, verticalBox.y + 100)
+    await page.mouse.down()
+    const midTop = await vertical.evaluate(element => element.scrollTop)
+    await page.mouse.move(verticalBox.x + verticalBox.width - 7, verticalBox.y + 150, { steps: 3 })
+    await page.mouse.up()
+    assert.ok(await vertical.evaluate(element => element.scrollTop) > midTop + 400, 'holding after a track click drags continuously')
+    // Clicking outside the scrollbar still reaches the container click handler.
+    await page.mouse.click(verticalBox.x + 60, verticalBox.y + 150)
+    assert.equal(await page.evaluate('window.trackHostClicks'), 1, 'ordinary content clicks still reach the container')
+    await page.evaluate('window.setCase("vertical")')
     await drag(verticalBox.x + 90, verticalBox.y + 150, 0, -100)
     assert.ok(await vertical.evaluate(element => element.scrollTop) > 40, 'ordinary content swipes retain native scrolling')
     assert.ok(Number(await page.evaluate('window.pointerStarts')) > 0)

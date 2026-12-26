@@ -2,13 +2,13 @@
 title: "UI foundations, themes, and copy"
 description: "Shared visual foundations for compact layouts, icons, nested tooltip ownership, caret-only text field focus, scrollbars, theme colors, UI copy, and translations with a canonical lightweight startup subset. Defines reusable presentation rules while feature documents retain their requirements."
 created: "2026-11-03"
-updated: "2026-12-17"
+updated: "2026-12-26"
 상위파일: "ui-contracts.md"
 ---
 
 ## Shared scrollbars
 
-`src/index.css` owns native scrollbars in editors, file explorers, terminals, and tables: 6px width/height, rounded thumbs, transparent tracks, and 70% thumb opacity. Manage colors through `--color-scrollbar-*` tokens, mixing the selected background (`--color-surface-deep`) and text (`--color-ink`) in both solid and gradient themes.
+`src/index.css` owns native scrollbars in editors, file explorers, terminals, and tables: 14px width/height hit tracks with transparent borders and `background-clip: content-box` so the rounded thumb appears 8px thick at rest (10px on hover) with a 28px minimum length, transparent tracks, and 70% thumb opacity. Manage colors through `--color-scrollbar-*` tokens, mixing the selected background (`--color-surface-deep`) and text (`--color-ink`) in both solid and gradient themes.
 
 | State | Thumb ends | Highlighted point |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ Touch dragging uses an invisible 24px-thick thumb target:
 - Horizontal length: the larger of the thumb length and 44px.
 - Center the target on the thumb; shift it inside either track end and cap its length at the track length. Grabbing outside the visible thumb must not jump the scroll position. Preserve appearance, content width, and drag ratio.
 
-`src/utils/scrollbar-touch.ts` handles single-finger dragging in vertical, horizontal, RTL, and nested regions. Exclude non-scrolling regions, `.no-scrollbar`, `overflow: hidden/clip`, and axes misaligned by rotation or skew. Leave mouse input, ordinary content swipes, and multitouch starts unchanged. Release on touch end/cancel and clean up the global handlers from `src/main.tsx` during HMR replacement. The [vertical touch-area work record](../work/scrollbar-touch-area.md) records verification and application status.
+`src/utils/scrollbar-touch.ts` handles single-finger dragging in vertical, horizontal, RTL, and nested regions. On desktop mice, pressing the empty 14px scrollbar track (reserved or overlay) jumps the thumb center to the click point, allows continuous dragging while held, and suppresses the trailing `click` so popups do not treat track clicks as empty-space dismissal. Overlay thumbs also drag cleanly within the 14px gutter, while reserved thumbs keep native browser dragging. `isPointInScrollbar` additionally guards the agent conversation popup against closing on thumb, track, or corner clicks. Exclude non-scrolling regions, `.no-scrollbar`, `overflow: hidden/clip`, small controls beside overlay scrollbars, and axes misaligned by rotation or skew. Leave ordinary content swipes, mouse input outside the 14px gutter, and multitouch starts unchanged. Release on end/cancel and clean up the global handlers from `src/main.tsx` during HMR replacement. The [vertical touch-area work record](../work/scrollbar-touch-area.md) records the prior touch-area verification.
 
 Validation on 2026-10-19: the 2 tests `server/scrollbar-touch-ui.test.ts`·`server/sidebar-touch-ui.test.ts` and TypeScript passed. Browser touch input confirmed vertical, horizontal, RTL, and nested operations, exclusion conditions, and preservation of the drag position after adding FileTree rows. Reviewed 390px mobile dark and 1100px PC light captures and checked that 6px scrollbars and content width were preserved.
 
