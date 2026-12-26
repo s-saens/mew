@@ -108,6 +108,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.deepEqual(position, { mode: 'grid', afterGrip: true })
       assert.equal(await toggle.getAttribute('aria-pressed'), 'false')
       assert.equal(await toggle.getAttribute('aria-label'), '탭 뷰로 전환')
+      const icon = toggle.locator('svg[aria-hidden="true"]')
+      const tabIcon = await icon.innerHTML()
+      assert.deepEqual(await icon.evaluate(svg => [svg.clientWidth, svg.clientHeight]), [16, 16])
 
       // Switch to tab view: active conversation stays mounted on the same socket.
       await page.waitForFunction('Object.keys(window.sockets).includes("one")')
@@ -117,6 +120,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await bar.locator('[data-tab-overview-button]').count(), 0)
       assert.equal(await toggle.getAttribute('data-agent-view-toggle'), 'tabs')
       assert.equal(await toggle.getAttribute('aria-pressed'), 'true')
+      assert.equal(await toggle.getAttribute('aria-label'), '그리드 뷰로 전환')
+      assert.notEqual(await icon.innerHTML(), tabIcon)
       assert.equal(await grid.count(), 0)
       assert.equal(await tabs.count(), 3)
       assert.equal(await tabs.nth(0).getAttribute('aria-selected'), 'true')

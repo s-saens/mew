@@ -79,7 +79,7 @@ import {
   type ReactNode,
 } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { NavArrowUp, RefreshDouble, Send as SendIcon, Undo, ViewGrid, WindowTabs } from 'iconoir-react'
+import { NavArrowUp, RefreshDouble, Send as SendIcon, Undo, ViewGrid } from 'iconoir-react'
 import { AgentWorkProgress, AgentWorkDetails } from './agent-work-details.tsx'
 import { AgentCommandBubble, AgentCommandPopup } from './agent-command-bubble'
 import { AgentPermissionPrompt } from './agent-permission-prompt'
@@ -2491,15 +2491,23 @@ function AgentPopupLayer({ onScreen, onClose, backdrop }: { onScreen: boolean; o
   return backdrop ? <div data-agent-popup-backdrop aria-hidden="true" onClick={onClose} className="absolute inset-0" /> : null
 }
 
+function TabViewGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" aria-hidden="true">
+      <path d="M1.5 6.5v-2a1 1 0 0 1 1-1h3v3zm9 0v-3h3a1 1 0 0 1 1 1v2Z" fill="currentColor" fillOpacity=".25" />
+      <path d="M1.5 6.5V12A1.5 1.5 0 0 0 3 13.5h10a1.5 1.5 0 0 0 1.5-1.5V6.5M5.5 3.5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1" />
+    </svg>
+  )
+}
+
 function AgentViewToggle({ mode, onToggle }: { mode: AgentPanelView; onToggle: () => void }) {
   useUiLocale()
   const label = mode === 'grid' ? uiText('탭 뷰로 전환') : uiText('그리드 뷰로 전환')
-  const Icon = mode === 'grid' ? WindowTabs : ViewGrid
   return <HoverTipLayer className="flex h-full shrink-0 items-center">
     <button type="button" data-agent-view-toggle={mode} aria-label={label} data-tip={label} aria-pressed={mode === 'tabs'}
       onClick={onToggle}
       className="flex h-full w-8 shrink-0 items-center justify-center text-ink-secondary hover:bg-surface-raised hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
-      <Icon width={16} height={16} aria-hidden="true" />
+      {mode === 'grid' ? <TabViewGlyph /> : <ViewGrid width={16} height={16} aria-hidden="true" />}
     </button>
   </HoverTipLayer>
 }
