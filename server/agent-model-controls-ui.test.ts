@@ -112,20 +112,35 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
         await context.waitFor()
         const toolbar = page.locator('[data-agent-toolbar]')
         const clear = toolbar.getByRole('button', { name: '대화 비우기', exact: true })
-        const info = toolbar.getByRole('button', { name: '세션 정보 · 계정 · 사용량', exact: true })
+        const info = toolbar.getByRole('button', { name: 'Skills 관리', exact: true })
         const send = actions.getByRole('button', { name: '전송', exact: true })
         const add = actions.getByRole('button', { name: '추가', exact: true })
         for (const [panelWidth, expected] of [
-          ['', { gap: 4, font: 12, send: 32, sendIcon: 17, addIcon: 18, quota: 40, toolbarBtn: 24, toolbarIcon: 14, toolbarFont: 11, toolbarGap: 4 }],
-          ['330px', { gap: 2, font: 11, send: 26, sendIcon: 14, addIcon: 15, quota: 30, toolbarBtn: 22, toolbarIcon: 12, toolbarFont: 10, toolbarGap: 2 }],
-          ['280px', { gap: 2, font: 11, send: 26, sendIcon: 14, addIcon: 15, quota: 30, toolbarBtn: 22, toolbarIcon: 12, toolbarFont: 10, toolbarGap: 2 }],
-          ['230px', { gap: 1, font: 10, send: 22, sendIcon: 12, addIcon: 13, quota: 24, toolbarBtn: 18, toolbarIcon: 11, toolbarFont: 9, toolbarGap: 1 }],
+          ['', { gap: 4, font: 12, send: 32, sendIcon: 17, addIcon: 18, quota: 40, modelMin: 32, toolbarBtn: 24, toolbarIcon: 14, toolbarFont: 11, toolbarGap: 4 }],
+          ['330px', { gap: 2, font: 11, send: 26, sendIcon: 14, addIcon: 15, quota: 30, modelMin: 28, toolbarBtn: 22, toolbarIcon: 12, toolbarFont: 10, toolbarGap: 2 }],
+          ['280px', { gap: 2, font: 11, send: 26, sendIcon: 14, addIcon: 15, quota: 30, modelMin: 28, toolbarBtn: 22, toolbarIcon: 12, toolbarFont: 10, toolbarGap: 2 }],
+          ['230px', { gap: 1, font: 10, send: 22, sendIcon: 12, addIcon: 13, quota: 24, modelMin: 24, toolbarBtn: 18, toolbarIcon: 11, toolbarFont: 9, toolbarGap: 1 }],
         ] as const) {
           await composer.evaluate((el, size) => { el.style.width = size }, panelWidth)
           await toolbar.evaluate((el, size) => { el.style.width = size }, panelWidth)
           const runtimeBox = (await actions.getByTitle(/^에이전트:/).boundingBox())!
           const modelBox = (await model.boundingBox())!
           assert.equal(modelBox.x - runtimeBox.x - runtimeBox.width, Math.min(2, expected.gap))
+          const modelMetrics = await model.evaluate(el => {
+            const view = el.ownerDocument.defaultView!
+            const style = view.getComputedStyle(el)
+            const span = el.querySelector('span')!
+            const range = el.ownerDocument.createRange()
+            range.selectNodeContents(span)
+            const textWidth = range.getBoundingClientRect().width
+            const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
+            return { width: el.getBoundingClientRect().width, contentWidth: textWidth + padding }
+          })
+          assert.ok(modelMetrics.width <= modelMetrics.contentWidth + 2, `model selector should not exceed its label (${modelMetrics.width} vs ${modelMetrics.contentWidth}) at ${panelWidth || width}`)
+          assert.ok(modelMetrics.width >= expected.modelMin - 0.5, `model selector should keep its minimum width (${modelMetrics.width} < ${expected.modelMin}) at ${panelWidth || width}`)
+          if (panelWidth === '' || panelWidth === '330px') {
+            assert.ok(Math.abs(modelMetrics.width - modelMetrics.contentWidth) < 2, `model selector should hug its label (${modelMetrics.width} vs ${modelMetrics.contentWidth}) at ${panelWidth || width}`)
+          }
           const quotaBox = (await battery.boundingBox())!
           const effortBox = (await effort.boundingBox())!
           const sendBox = (await send.boundingBox())!
@@ -160,6 +175,20 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
           await page.keyboard.press('Escape')
           await popup.waitFor({ state: 'hidden' })
         }
+        await page.evaluate(`window.socket.emit({type:'models',models:{currentModelId:'long[high]',availableModels:[{modelId:'long[high]',name:'Claude Sonnet 4.5 Extended Thinking (high)'},{modelId:'astra[low]',name:'Astra (low)'},{modelId:'astra[high]',name:'Astra (high)'},{modelId:'other[low]',name:'Other (low)'},{modelId:'other[medium]',name:'Other (medium)'}]}})`)
+        await model.filter({ hasText: 'Claude Sonnet 4.5 Extended Thinking' }).waitFor()
+        await composer.evaluate(el => { el.style.width = '330px' })
+        const longNarrow = await Promise.all([model, effort, permission].map(locator => locator.evaluate(el => {
+          const span = el.querySelector('span')!
+          return { width: el.getBoundingClientRect().width, truncated: span.scrollWidth > span.clientWidth + 1 }
+        })))
+        assert.equal(longNarrow[0].truncated, true, 'long model name truncates in a narrow composer')
+        assert.equal(longNarrow[1].truncated, false, 'effort stays untruncated while model shrinks')
+        assert.equal(longNarrow[2].truncated, false, 'permission stays untruncated while model shrinks')
+        await composer.evaluate(el => { el.style.width = '230px' })
+        assert.ok((await model.boundingBox())!.width >= 24, 'model selector keeps its minimum width at 230px')
+        await page.evaluate(`window.socket.emit({type:'models',models:{currentModelId:'astra[high]',availableModels:[{modelId:'astra[low]',name:'Astra (low)'},{modelId:'astra[high]',name:'Astra (high)'},{modelId:'other[low]',name:'Other (low)'},{modelId:'other[medium]',name:'Other (medium)'}]}})`)
+        await model.filter({ hasText: 'Astra' }).waitFor()
         await composer.evaluate(el => el.style.removeProperty('width'))
         await toolbar.evaluate(el => el.style.removeProperty('width'))
         await page.evaluate("window.socket.emit({type:'update',update:{sessionUpdate:'usage_update',used:0,size:128000}})")

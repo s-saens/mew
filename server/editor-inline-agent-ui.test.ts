@@ -92,6 +92,16 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await page.getByRole('option', { name: 'Codex' }).click()
     await fields.nth(1).click()
     await page.getByRole('option', { name: 'Demo' }).click()
+    const modelMetrics = await fields.nth(1).evaluate(el => {
+      const style = el.ownerDocument.defaultView!.getComputedStyle(el)
+      const range = el.ownerDocument.createRange()
+      range.selectNodeContents(el.querySelector('span')!)
+      return {
+        width: el.getBoundingClientRect().width,
+        contentWidth: range.getBoundingClientRect().width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight),
+      }
+    })
+    assert.ok(Math.abs(modelMetrics.width - modelMetrics.contentWidth) < 2, `inline model selector should hug its label (${modelMetrics.width} vs ${modelMetrics.contentWidth})`)
     await fields.nth(2).click()
     await page.getByRole('option', { name: 'high' }).click()
     await page.locator('[data-state="closed"]').waitFor({ state: 'detached' })

@@ -5749,7 +5749,7 @@ function AgentSessionView({
             <ComposerRuntimeButton runtime={pendingChoice?.runtime ?? runtime} connectedRuntime={runtime}
               disabled={!!editingQueued || composerCliMode}
               onSelect={chooseRuntime} onReturnToInput={focusComposerInput} onSubmit={submit} />
-            <HeaderSelect className="composer-model-select min-w-14 flex-1" value={displayedModelId} options={displayedModels} title={uiText("모델")} searchable
+            <HeaderSelect className="composer-model-select max-w-max flex-1" value={displayedModelId} options={displayedModels} title={uiText("모델")} searchable
               disabled={!pendingChoice && (!selectableModels || selectableModels.availableModels.length < 2)}
               onReturnToInput={focusComposerInput} onSubmit={submit}
               onPick={(modelId) => {

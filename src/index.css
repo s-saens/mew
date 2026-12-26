@@ -1042,6 +1042,10 @@ strong {
   container: agent-composer / inline-size;
 }
 
+[data-agent-composer-actions] .composer-model-select {
+  min-width: var(--composer-model-min, 2rem);
+}
+
 @container agent-composer (width > 340px) {
   [data-agent-composer-actions] .composer-runtime-select + .composer-model-select {
     margin-inline-start: -2px;
@@ -1055,7 +1059,7 @@ strong {
     --composer-editor-font: 13px;
     --composer-select-height: 22px;
     --composer-select-px: 3px;
-    --composer-model-min: 48px;
+    --composer-model-min: 28px;
     --composer-settings-basis: 112px;
     --composer-runtime-w: 22px;
     --composer-runtime-icon: 12px;
@@ -1112,10 +1116,6 @@ strong {
     width: var(--composer-runtime-icon);
     height: var(--composer-runtime-icon);
     font-size: var(--composer-runtime-icon);
-  }
-
-  [data-agent-composer-actions] .composer-model-select {
-    min-width: var(--composer-model-min);
   }
 
   [data-agent-composer-actions] [data-composer-quota-pill] {
@@ -1194,7 +1194,7 @@ strong {
     --composer-editor-font: 12px;
     --composer-select-height: 20px;
     --composer-select-px: 2px;
-    --composer-model-min: 36px;
+    --composer-model-min: 24px;
     --composer-settings-basis: 96px;
     --composer-runtime-w: 18px;
     --composer-runtime-icon: 10px;

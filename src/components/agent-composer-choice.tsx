@@ -126,7 +126,7 @@ export function AgentComposerChoiceBar({
         onSelect={next => onChange({ runtime: next, modelId: '' })}
       />
       <HeaderSelect
-        className="composer-model-select min-w-16 max-w-52 flex-1"
+        className="composer-model-select max-w-52"
         value={selected.model}
         options={modelOptions}
         title={uiText('모델')}
