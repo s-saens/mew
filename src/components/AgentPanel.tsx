@@ -2493,9 +2493,9 @@ function AgentPopupLayer({ onScreen, onClose, backdrop }: { onScreen: boolean; o
 
 function TabViewGlyph() {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" aria-hidden="true">
-      <path d="M1.5 6.5v-2a1 1 0 0 1 1-1h3v3zm9 0v-3h3a1 1 0 0 1 1 1v2Z" fill="currentColor" fillOpacity=".25" />
-      <path d="M1.5 6.5V12A1.5 1.5 0 0 0 3 13.5h10a1.5 1.5 0 0 0 1.5-1.5V6.5M5.5 3.5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1" />
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinejoin="round" aria-hidden="true">
+      <path d="M1.5 2.5h5.25l-.5 3h8.25v8h-13Z" />
+      <path d="M6.625 3.25H10l-.4 2.25M10 3.25h3.25l-.4 2.25" />
     </svg>
   )
 }

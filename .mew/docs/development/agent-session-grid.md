@@ -1,6 +1,6 @@
 ---
 title: "Agent session grid"
-description: "Agent panel grid and tab views, including the view toggle icons and focus on the last session opened in the current project. Covers session cards, usage and tools, live previews, queues, popups, the floating composer, inline conversations, titles, and shortcuts."
+description: "Agent panel grid and tab views, including the outlined tab and grid icons and focus on the last session opened in the current project. Covers session cards, usage and tools, live previews, queues, popups, the floating composer, inline conversations, titles, and shortcuts."
 created: "2026-12-24"
 updated: "2026-12-26"
 상위파일: "ui-contracts.md"
@@ -12,7 +12,7 @@ The docked agent panel defaults to a card grid and provides an icon toggle right
 
 ## View toggle and tab view
 
-The toggle button (`data-agent-view-toggle`) sits immediately to the right of the desktop panel handle (or at the start of the bar on phones). Its icon shows the destination view. Three tabs with a raised center tab indicate **Tab view**, and four squares indicate **Grid view**. The toggle stores the device-local preference in `mew:agent-panel-view` (`grid` or `tabs`). Switching views keeps mounted sessions connected in place, preserving live streams and composer drafts, and clears any open grid popup or floating composer.
+The toggle button (`data-agent-view-toggle`) sits immediately to the right of the desktop panel handle (or at the start of the bar on phones). Its icon shows the destination view. **Tab view** shows a wide left tab that joins the panel outline, with two smaller tabs behind it. **Grid view** shows four squares. The toggle stores the device-local preference in `mew:agent-panel-view` (`grid` or `tabs`). Switching views keeps mounted sessions connected in place, preserving live streams and composer drafts, and clears any open grid popup or floating composer.
 
 Switching to **Tab view** selects and focuses the last session you opened in the current project, even after you dismiss its popup, select a terminal, or change the active tab on another device. If that session is unavailable, the panel uses the account's active agent session or the first remaining agent tab.
 
