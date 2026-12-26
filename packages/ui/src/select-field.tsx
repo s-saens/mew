@@ -95,7 +95,7 @@ export function SelectField({ id: fieldId, label, value, options, disabled = fal
       const width = local ? portalContainer!.clientWidth : layout.bounds.width
       const height = local ? portalContainer!.clientHeight : layout.bounds.height
       const below = top + height - rect.bottom - 8, above = rect.top - top - 8
-      const down = below >= Math.min(280, menu.current?.scrollHeight ?? options.length * 44 + 8) || below >= above
+      const down = below >= Math.min(280, menu.current?.scrollHeight ?? options.length * 36 + 10) || below >= above
       const menuWidth = Math.max(0, Math.min(popupWidth ?? rect.width, width - 16))
       const position = { left: Math.max(left + 8, Math.min(rect.left, left + width - menuWidth - 8)),
         width: menuWidth, maxHeight: Math.max(0, Math.min(280, down ? below : above)),
@@ -243,16 +243,16 @@ export function SelectField({ id: fieldId, label, value, options, disabled = fal
     'aria-expanded': expanded, 'aria-controls': expanded ? id : undefined,
     'aria-activedescendant': expanded && active >= 0 ? `${id}-${active}` : undefined,
   }
-  const chevron = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true" className="shrink-0"><path d={expanded ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} /></svg>
+  const chevron = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`shrink-0 text-ink-muted transition-transform duration-150 motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`}><path d="m6 9 6 6 6-6" /></svg>
   return <>
     <div ref={field} className={className}>
-      {editable ? <div className={`flex rounded border border-edge-strong bg-surface text-ink ${compact ? 'min-h-8 text-xs pointer-coarse:min-h-11' : 'min-h-11 text-sm'}`}>
+      {editable ? <div className={`flex rounded-md border border-edge bg-surface text-ink hover:border-edge-strong ${compact ? 'min-h-8 text-xs pointer-coarse:min-h-11' : 'min-h-11 text-sm'}`}>
         <input ref={input} {...accessibility} value={value} placeholder={placeholder} disabled={disabled} autoComplete="off" spellCheck={false}
-          className="min-w-0 flex-1 rounded bg-transparent px-2.5 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
+          className="min-w-0 flex-1 rounded-md bg-transparent px-2.5 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
           onClick={() => { if (!expanded) show() }} onKeyDown={onKeyDown}
           onChange={event => { if (!multiple) { setActive(-1); openMenu(); onChange(event.target.value) } }} />
         <button type="button" tabIndex={-1} aria-label={label} aria-expanded={expanded} aria-controls={expanded ? id : undefined}
-          disabled={disabled} className={`flex shrink-0 items-center justify-center rounded hover:bg-surface-hover disabled:opacity-60 ${compact ? 'w-8 pointer-coarse:w-11' : 'w-11'}`}
+          disabled={disabled} className={`flex shrink-0 items-center justify-center rounded-md hover:bg-surface-hover disabled:opacity-60 ${compact ? 'w-8 pointer-coarse:w-11' : 'w-11'}`}
           onPointerDown={event => event.preventDefault()}
           onClick={() => {
             if (canAutoFocusInput()) input.current?.focus({ preventScroll: true })
@@ -262,7 +262,7 @@ export function SelectField({ id: fieldId, label, value, options, disabled = fal
       </div> : <button ref={trigger} type="button" {...accessibility}
         data-tip={triggerContent !== undefined ? label : undefined}
         disabled={disabled} onClick={() => expanded ? close() : show()} onKeyDown={onKeyDown}
-        className={triggerClassName ?? `flex w-full min-w-0 items-center justify-between gap-2 rounded border border-edge-strong bg-surface px-2.5 text-left text-ink hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60 ${compact ? 'min-h-8 text-xs pointer-coarse:min-h-11' : 'min-h-11 text-sm'}`}>
+        className={triggerClassName ?? `flex w-full min-w-0 items-center justify-between gap-1.5 rounded-md border bg-surface pr-2 pl-2.5 text-left text-ink hover:border-edge-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60 ${expanded ? 'border-edge-strong' : 'border-edge'} ${compact ? 'min-h-8 text-xs pointer-coarse:min-h-11' : 'min-h-11 text-sm'}`}>
         {triggerContent ?? <><span className="min-w-0 flex-1 truncate">{multiple ? options.filter(isSelected).map(option => option.label).join(', ') || label : options.find(isSelected)?.label ?? value}</span>{chevron}</>}
       </button>}
     </div>
@@ -270,15 +270,16 @@ export function SelectField({ id: fieldId, label, value, options, disabled = fal
       aria-label={expanded ? label : undefined} aria-multiselectable={expanded && multiple ? true : undefined}
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget) && event.relatedTarget !== trigger.current && event.relatedTarget !== input.current) close() }}
       data-state={expanded ? 'open' : 'closed'} data-placement={position.transformOrigin === 'bottom' ? 'top' : 'bottom'} style={position}
-      className={`mew-overlay-surface fixed z-[1201] overflow-y-auto overscroll-contain rounded border border-edge-bright bg-surface-raised py-1 text-sm shadow-xl ${expanded ? '' : 'pointer-events-none '} ${popupClassName ?? ''}`}>
+      className={`mew-overlay-surface fixed z-[1201] overflow-y-auto overscroll-contain rounded-lg border border-edge bg-surface-raised p-1 shadow-lg ${compact ? 'text-xs' : 'text-sm'} ${expanded ? '' : 'pointer-events-none '} ${popupClassName ?? ''}`}>
       {options.map((option, index) => <div key={option.value} id={expanded ? `${id}-${index}` : undefined} role={expanded ? 'option' : undefined}
         aria-label={expanded ? option.label : undefined} aria-selected={expanded ? isSelected(option) : undefined} aria-disabled={expanded && option.disabled ? true : undefined}
         data-active={active === index || undefined}
+        onPointerMove={event => { if (!editable && event.pointerType === 'mouse' && !option.disabled && active !== index) setActive(index) }}
         onPointerDown={event => event.preventDefault()} onClick={() => { setActive(index); pick(index) }}
-        className={`flex items-center gap-2 px-2.5 ${multiple && compact ? 'min-h-8 text-xs pointer-coarse:min-h-11' : 'min-h-11'} ${option.disabled ? 'cursor-default text-ink-muted' : 'cursor-pointer text-ink hover:bg-surface-hover'} ${active === index ? 'bg-surface-hover' : ''}`}>
+        className={`flex items-center gap-2 rounded-md px-2 py-1 pointer-coarse:min-h-9 ${compact ? 'min-h-7' : 'min-h-8'} ${option.disabled ? 'cursor-default text-ink-muted' : `cursor-pointer text-ink ${editable ? 'hover:bg-surface-hover' : ''}`} ${active === index ? 'bg-surface-hover' : ''}`}>
         {option.leading}
         <span className="min-w-0 flex-1 break-words">{option.label}</span>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true" className="shrink-0">{isSelected(option) && <path d="m5 12 4 4L19 6" />}</svg>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 text-accent">{isSelected(option) && <path d="m5 12 4 4L19 6" />}</svg>
       </div>)}
     </div>, portalContainer ?? document.body)}
   </>

@@ -13,6 +13,8 @@ import { relativeCommitTime } from '../utils/git-time'
 const ICON_BUTTON = 'flex size-7 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:opacity-40'
 const TEXT_BUTTON = 'h-7 shrink-0 rounded border border-edge-strong px-2.5 text-xs text-ink hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40'
 const PRIMARY_BUTTON = 'flex h-7 shrink-0 items-center gap-1 rounded bg-accent px-2.5 text-xs font-medium text-ink-on-accent hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40'
+// Match the 28px buttons beside it, including on touch, where the default field outgrows the 36px toolbar.
+const SELECT = 'flex h-7 w-full min-w-0 items-center justify-between gap-1 rounded-md border border-edge bg-surface pr-1.5 pl-2 text-left text-xs text-ink hover:border-edge-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60'
 const FIELD = 'w-full rounded-md border border-edge bg-surface px-2 text-ink outline-none placeholder:text-ink-muted'
 const MAX_MERGE_CHECKS = 5
 
@@ -156,7 +158,7 @@ export function GitPullRequests({ project, repositoryPath, info, view, visible, 
     {dialogs.dialog}
     <div className={view.kind === 'pull' || creating ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
       <HoverTipLayer className="flex h-9 shrink-0 items-center gap-1.5 border-b border-edge px-2 text-xs @min-[400px]:px-3">
-        <SelectField label={uiText('PR 상태')} compact className="w-24 shrink-0" value={filter} onChange={value => { setList(null); setFilter(value as PullRequestFilter) }}
+        <SelectField label={uiText('PR 상태')} compact className="w-20 shrink-0" triggerClassName={SELECT} popupWidth={112} value={filter} onChange={value => { setList(null); setFilter(value as PullRequestFilter) }}
           options={[{ value: 'open', label: uiText('열림') }, { value: 'closed', label: uiText('닫힘') }]} />
         <span className="min-w-0 flex-1 truncate text-ink-muted" title={list?.repository}>{list?.repository}</span>
         {refresh}
@@ -206,7 +208,7 @@ export function GitPullRequests({ project, repositoryPath, info, view, visible, 
           <div className="flex flex-wrap items-center justify-end gap-1.5">
             <button type="button" disabled={busy || disabled} onClick={() => void act(detail.state === 'closed' ? 'reopen' : 'close')} className={TEXT_BUTTON}>{detail.state === 'closed' ? uiText('다시 열기') : uiText('PR 닫기')}</button>
             {detail.state !== 'closed' && mergeMethod && <>
-              <SelectField label={uiText('병합 방식')} compact className="w-28 shrink-0" value={mergeMethod} disabled={busy || disabled} onChange={value => setMethod(value as PullRequestMergeMethod)} options={methods.map(value => ({ value, label: methodLabels[value] }))} />
+              <SelectField label={uiText('병합 방식')} compact className="w-24 shrink-0" triggerClassName={SELECT} popupWidth={128} value={mergeMethod} disabled={busy || disabled} onChange={value => setMethod(value as PullRequestMergeMethod)} options={methods.map(value => ({ value, label: methodLabels[value] }))} />
               <button type="button" disabled={busy || disabled || detail.state === 'draft' || detail.mergeable !== true} onClick={() => void act('merge')} className={PRIMARY_BUTTON}><GitMerge width={14} height={14} aria-hidden="true" />{uiText('병합')}</button>
             </>}
           </div>
@@ -282,7 +284,7 @@ function CreateForm({ info, defaultBranch, disabled, busy, loadBranches, onSubmi
   return <form aria-label={uiText('PR 만들기')} onSubmit={submit} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3 text-xs text-ink-secondary">
     <div className="flex min-w-0 items-center gap-2">
       <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-ink" title={head}>{head}</span><span aria-hidden="true">→</span>
-      <SelectField label={uiText('대상 브랜치')} compact className="min-w-0 flex-1" value={base} disabled={disabled} onChange={setBase}
+      <SelectField label={uiText('대상 브랜치')} compact className="min-w-0 flex-1" triggerClassName={SELECT} value={base} disabled={disabled} onChange={setBase}
         options={[...new Set([defaultBranch, ...branches])].map(value => ({ value, label: value }))} />
     </div>
     {same ? <p role="status">{uiText('대상 브랜치와 다른 브랜치로 전환한 뒤 만드세요.')}</p>
