@@ -49,18 +49,22 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,+-]+/g))])
   const browser = await connectTestBrowser()
   try {
-    for (const width of [1100, 390]) {
+    const openPage = async (width: number, tabIds: string[]) => {
       const page = await browser.newPage({ viewport: { width, height: 700 } })
       page.setDefaultTimeout(5000)
       await page.route('http://mew-spacing.test/**', route => {
         const { pathname } = new URL(route.request().url())
         if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
-        if (pathname === '/api/user-ui/agent-tabs') return route.fulfill({ json: { state: { activeId: 'one', tabs: [{ id: 'one', label: 'Codex', runtime: 'codex', cwd: '/workspace', sessionIds: { [JSON.stringify(['codex', '/workspace'])]: 'one-session' } }] }, claims: [] } })
+        if (pathname === '/api/user-ui/agent-tabs') return route.fulfill({ json: { state: { activeId: 'one', tabs: tabIds.map(id => ({ id, label: 'Codex', title: `Title of session ${id}`, runtime: 'codex', cwd: '/workspace', sessionIds: { [JSON.stringify(['codex', '/workspace'])]: `${id}-session` } })) }, claims: [] } })
         if (pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
         if (pathname === '/api/projects') return route.fulfill({ json: [] })
         if (pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, skills: [], jobs: [], commands: [], runtimes: [], items: [], job: { running: false, items: [] }, count: 0 } })
         return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html class="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}html,body,#root{height:100%;margin:0}</style><div id="root"></div><script src="/app.js"></script></html>` })
       })
+      return page
+    }
+    for (const width of [1100, 390]) {
+      const page = await openPage(width, ['one'])
       await page.emulateMedia({ reducedMotion: 'reduce' })
       await page.goto('http://mew-spacing.test/')
       await page.locator('[data-agent-session-open]').click()
@@ -144,6 +148,51 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await controls.getByRole('button', { name: '대화 비우기' }).click()
       await footer.waitFor({ state: 'detached' })
       assert.equal(await controls.count(), 0)
+      await page.close()
+    }
+
+    // Only the open tab shows its title, and switching tabs slides the titles.
+    for (const width of [1100, 390]) {
+      const ids = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight']
+      const page = await openPage(width, ids)
+      await page.goto('http://mew-spacing.test/')
+      await page.locator('[data-agent-session-card="one"] [data-agent-session-open]').click()
+      const strip = page.locator('[data-agent-popup-tabs]')
+      const title = (id: string) => strip.locator(`[data-agent-popup-tab="${id}"] [data-agent-popup-tab-title]`)
+      const titleWidth = (id: string) => title(id).evaluate(async el => {
+        await Promise.all(el.getAnimations().map((animation: { finished: Promise<unknown> }) => animation.finished))
+        return el.getBoundingClientRect().width
+      })
+      await title('one').waitFor()
+      assert.ok(await titleWidth('one') > 40)
+      for (const id of ids.slice(1)) assert.equal(await titleWidth(id), 0)
+      const widths = await strip.evaluate(async el => {
+        const win = el.ownerDocument.defaultView!
+        const opening = el.querySelector('[data-agent-popup-tab="eight"] [data-agent-popup-tab-title]')!
+        ;(opening.closest('[role="tab"]') as unknown as { click(): void }).click()
+        const seen: number[] = []
+        const until = win.performance.now() + 500
+        while (win.performance.now() < until) {
+          await new Promise(resolve => win.requestAnimationFrame(resolve))
+          seen.push(opening.getBoundingClientRect().width)
+        }
+        return seen
+      })
+      const full = widths.at(-1)!
+      assert.ok(full > 40)
+      assert.ok(widths.some(value => value > 1 && value < full - 1), 'the title slides open')
+      assert.equal(await titleWidth('one'), 0)
+      const eight = strip.getByRole('tab', { name: 'Title of session eight 8', exact: true })
+      assert.equal(await eight.getAttribute('aria-selected'), 'true')
+      // The strip eases its scroll after the title has opened.
+      await page.waitForFunction(`(() => {
+        const strip = document.querySelector('[data-agent-popup-tabs]').getBoundingClientRect()
+        const tab = document.querySelector('[data-agent-popup-tab="eight"]').getBoundingClientRect()
+        return tab.left >= strip.left - 1 && tab.right <= strip.right + 1
+      })()`)
+      if (process.env.MEW_TEST_SCREENSHOTS) await page.screenshot({ path: `${process.env.MEW_TEST_SCREENSHOTS}/tabs-${width}.png` })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      assert.equal(await title('one').evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).transitionProperty), 'none')
       await page.close()
     }
   } finally { await browser.close() }
