@@ -246,7 +246,7 @@ export function AgentSessionGrid({ tabs, workspacePath, queues, infos, store, sa
     const tab = tabs[Number(event.key) - 1]
     if (!tab) return
     event.preventDefault()
-    onOpen(tab.id)
+    onCompose(tab.id)
   }
   if (!tabs.length) return <div data-agent-session-grid className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-xs text-ink-muted">
     <p>{uiText("열린 세션이 없습니다")}</p>

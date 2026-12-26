@@ -1,6 +1,6 @@
 ---
 title: "Agent session grid"
-description: "Agent panel grid and tab views, including the outlined tab and grid icons and focus on the last session opened in the current project. Covers session cards, usage and tools, live previews, queues, popups and centered context controls, the floating composer, inline conversations, titles, and shortcuts."
+description: "Agent panel grid and tab views, including the outlined tab and grid icons and focus on the last session opened in the current project. Covers session cards, usage and tools, live previews, queues, popups and centered context controls, the floating composer, inline conversations, titles, and number keys for composing messages."
 created: "2026-12-24"
 updated: "2026-12-26"
 상위파일: "ui-contracts.md"
@@ -84,7 +84,7 @@ A name taken from the first question uses its first line with words, up to 24 ch
 
 ## Shortcuts and gestures
 
-- `Ctrl/Cmd+1`–`9` opens the session with that number. Plain `1`–`9` does the same while the grid has focus.
+- `Ctrl/Cmd+1`–`9` opens the session with that number. With grid focus, plain `1`–`9` activates the numbered card’s message button. Only the floating composer appears, and that card glows in the accent color.
 - Next and previous tab shortcuts and mobile body swipes move between conversations while one is open.
 - Close shortcuts act on what is showing: the new-session popup, the open session, or the focused card.
 - `Ctrl/Cmd+Shift+T` reopens the last closed session.
