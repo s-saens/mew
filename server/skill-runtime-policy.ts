@@ -56,6 +56,7 @@ const builtinUses = new Map([
   ['japanese-technical-docs', 'Japanese docs/translation'],
   ['korean-technical-docs', 'Korean docs/translation'],
   ['compact-docs', 'Lossless wiki/technical prose compression'],
+  ['helper-agents', 'Run another agent as a helper in Mew terminals, only on user request'],
   ['mew-project-setting', 'Project setup, build/deploy, outputs, publishing, docs, tests first by default'],
   ['commit', 'Approved logical commits and message editing, including /commit and AI commits'],
 ])

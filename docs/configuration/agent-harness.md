@@ -1,8 +1,8 @@
 ---
 title: "Skills and MCP Management"
 created: 2026-09-17
-updated: "2026-12-09"
-description: "Manage common/project skills and grouped MCP connections with separate usage and authentication. Covers the default project-setting and compact-docs skills, project overrides, service groups, safe Cloudflare consolidation, direct-browser OAuth, tool discovery, session sync, imports, and removable skill defaults."
+updated: "2026-12-26"
+description: "Manage common/project skills and grouped MCP connections with separate usage and authentication. Covers the default project-setting, compact-docs, and helper-agents skills, project overrides, service groups, safe Cloudflare consolidation, direct-browser OAuth, tool discovery, session sync, imports, and removable skill defaults."
 상위파일: "MOC.md"
 ---
 
@@ -40,7 +40,7 @@ The main list contains one effective row per skill name. Each row shows its scop
 - **Off** keeps the skill and removes it from Mew suggestions and automatic workflow selection. **Delete** removes a managed copy or a default registration after confirmation. External originals remain untouched. Removing a project override does not silently activate its common fallback.
 - **Default skills** lets you explicitly restore a removed default. Normal reads, updates, and session startup do not register removed defaults again.
 
-Mew provides four documentation workflows, a commit workflow, `mew-project-setting`, and `compact-docs`. The documentation workflows include their editing and translation helpers; those internal dependencies are not separate active rows. Packaged sources remain read-only, while their registration and enablement are controllable. A same-name project skill can customize a packaged workflow.
+Mew provides four documentation workflows, a commit workflow, `mew-project-setting`, `compact-docs`, and `helper-agents`. The documentation workflows include their editing and translation helpers; those internal dependencies are not separate active rows. Packaged sources remain read-only, while their registration and enablement are controllable. A same-name project skill can customize a packaged workflow.
 
 Changes enter the catalog supplied with the next agent request, including queued requests when they execute. Mew's Codex and Claude sessions suppress their native automatic skill catalog; other runtimes receive the same selection policy without verified native suppression. Existing conversation text is retained. This setting does not restrict file tools or change CLIs launched outside Mew.
 
@@ -78,6 +78,16 @@ Manage its enablement, removal, and restoration like other default skills. To cu
 ## Compact Docs Skill
 
 Use `/compact-docs` in the agent composer to compress prose-heavy wiki or technical documents into concise bullets, tables, and scoped links without losing context. The [default skill](../../resources/skills/compact-docs/SKILL.md) trims narrative padding while preserving scope, conditions, exceptions, brief rationale, protected verbatim elements (such as commands, paths, dates, and unmeasured markers), and valid frontmatter. Manage its enablement, removal, restoration, and project-level overrides like other default skills.
+
+## Helper Agents Skill
+
+Ask an agent to bring in another one, for example "have Codex review these changes", or use `/helper-agents` in the agent composer. The [default skill](../../resources/skills/helper-agents/SKILL.md) starts the other agent in a Mew terminal, gives it the task, waits, and reads the answer. It applies only when you ask for another agent.
+
+- **Watch or take over** — The agent tells you the helper's name. Run `hc attach <name>` in any Mew terminal tab, or `herdr-core attach <name>` if Mew was installed with its installer. Press `Ctrl+\` to leave the helper running.
+- **Answer its questions** — A helper stops when its CLI asks you to trust a folder or approve an action. Attach and answer it yourself; the agent does not answer for you.
+- **Login and limits** — A helper uses the login, quota, and permission mode of its own CLI, not those of the Mew conversation.
+
+Helpers do not appear as session cards. The agent removes the ones it started when it finishes, and `hc ls` in a Mew terminal tab lists any that remain. Claude Code and Codex report when they finish or need you; other CLIs may not. Manage the skill's enablement, removal, restoration, and project-level overrides like other default skills.
 
 ## Mew-Specific Commit Skill
 

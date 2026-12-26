@@ -188,6 +188,8 @@ export interface AgentRunRecord {
 
 ## Module 3: protocol-native orchestration (`mew-agents` MCP)
 
+Update 2026-12-26: agents can already start, message, and read helpers through `hc` with the packaged skill from [ADR 0295](../decisions/0295-helper-agents-through-hc.md). This module is still a design. It would add session cards, inherited approvals, and enforced limits.
+
 ### Transport and security binding
 
 Follow the exact pattern of `server/agent-edit-mcp.ts` and `server/mcp-line-relay-config.ts`:

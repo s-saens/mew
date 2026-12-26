@@ -1,0 +1,4 @@
+interface:
+  display_name: "Helper agents"
+  short_description: "Run another coding agent in Mew's terminals and read its result"
+  default_prompt: "$helper-agents: Ask another agent to review the current changes, then check its findings."
