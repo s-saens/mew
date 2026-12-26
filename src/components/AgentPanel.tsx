@@ -785,10 +785,10 @@ function SessionPicker({
       setPanelSize(previous => ({
         width: edge === 'bottom'
           ? previous?.width
-          : Math.round(Math.min(maxWidth, Math.max(240, startWidth + moveEvent.clientX - startX))),
+          : Math.round(Math.min(maxWidth, Math.max(240, startWidth + 2 * (moveEvent.clientX - startX)))),
         height: edge === 'right'
           ? previous?.height
-          : Math.round(Math.min(maxHeight, Math.max(160, startHeight + moveEvent.clientY - startY))),
+          : Math.round(Math.min(maxHeight, Math.max(160, startHeight + 2 * (moveEvent.clientY - startY)))),
       }))
     }
     const onEnd = (endEvent: PointerEvent) => {
@@ -817,7 +817,7 @@ function SessionPicker({
   }, [open, setOpen])
 
   return (
-    <div ref={ref} className="relative text-xs">
+    <div ref={ref} className="text-xs">
       <button
         type="button"
         onClick={() => {
@@ -846,7 +846,7 @@ function SessionPicker({
           role="region"
           aria-label={uiText("지난 세션")}
           style={{ width: panelSize?.width, height: panelSize?.height }}
-          className="absolute left-0 top-full z-40 mt-1 flex h-[50cqh] w-[80cqw] flex-col overflow-hidden rounded-lg border border-edge-bright bg-surface-raised py-1 shadow-xl"
+          className="absolute left-1/2 top-[50cqh] z-40 flex h-[min(42cqh,300px)] max-h-[calc(100cqh-4.5rem)] w-[min(92%,400px)] max-w-[calc(100%-1rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-edge-bright bg-surface-raised py-1 shadow-xl"
         >
           <AgentHistorySearchForm
             inputId={`${pickerId}-input`}
@@ -2798,7 +2798,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
         {onOpenGuidanceFile && <AgentGuidanceButton workspacePath={workspacePath} onOpenFile={onOpenGuidanceFile} />}
       </AgentSessionBar>
       {/* The popups dim the grid with a spread shadow, so their translucent surfaces keep the theme's own tint. */}
-      <DockInlineBody ref={agentBodyRef} group="agent" className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-deep">
+      <DockInlineBody ref={agentBodyRef} group="agent" className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-deep [container-type:size]">
         <AgentDockContent onClose={closeFocusedSession} onReopen={() => reopenTab('agent')} onAdd={addSession}>
           {!tabsSynced ? <AgentRestoringView /> : <>
             {!pickingAgent && runtimeErrorNotice}
@@ -2964,7 +2964,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
           )
         })}
       {pickerOpen && (
-        <div className="relative flex min-h-0 flex-1 flex-col">
+        <div className="relative flex min-h-0 flex-1 flex-col [container-type:size]">
           {allowAgent && agentOpen && newToolbar()}
           {runtimeErrorNotice}
           {openingRuntime || autoOpening || autoOpenPending ? <AgentRestoringView />
