@@ -5,8 +5,8 @@
       "command": "npm run dev"
     },
     {
-      "name": "Mew restart",
-      "command": "./mew restart",
+      "name": "Build and Restart Server",
+      "command": "npm run build && ./mew restart",
       "oneShot": true
     },
     {
