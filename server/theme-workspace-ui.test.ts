@@ -187,15 +187,14 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await card.locator('[data-agent-session-open]').click()
       await chat.getByText('Theme background question', { exact: true }).waitFor()
       const conversation = chat.locator('[data-agent-conversation] > div').first()
-      for (const locator of [chat.locator('[data-agent-chat-card]'), chat.locator('[data-agent-input]')]) {
-        assert.ok(Math.abs(await backgroundAlpha(locator) - .75) < .005, 'both cards of the chat popup keep a 75% background in every gradient theme')
-      }
+      assert.equal(await chat.locator('[data-agent-chat-card]').evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', 'the chat popup body stays transparent over the panel backdrop')
+      assert.ok(Math.abs(await backgroundAlpha(chat.locator('[data-agent-input]')) - .75) < .005, 'the composer card of the chat popup keeps a 75% background in every gradient theme')
       for (const locator of [chat.locator('[data-agent-question] button[aria-expanded]'), chat.locator('[data-agent-toolbar]'), chat.locator('[data-agent-composer] button.bg-accent')]) {
         assert.equal(await backgroundAlpha(locator), 1, 'surfaces inside the translucent popup stay opaque')
       }
       await snapshot('chat')
       await page.locator('[data-agent-popup-backdrop]').click({ position: { x: 2, y: 2 } })
-      await page.getByRole('button', { name: '새 세션', exact: true }).click()
+      await page.locator('[data-agent-session-add]').click()
       await page.getByRole('button', { name: '히스토리', exact: true }).click()
       const history = page.getByRole('region', { name: '지난 세션', exact: true })
       await history.getByRole('button', { name: /Saved theme session/ }).waitFor()
@@ -218,7 +217,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.evaluate("window.setFixtureTheme('dark')")
       assert.equal(await page.locator('html').evaluate(el => el.classList.contains('theme-gradient')), false)
       assert.equal(await page.locator('body').evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el, '::before').backgroundImage), 'none')
-      assert.notEqual(await chat.locator('[data-agent-chat-card]').evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', 'solid themes restore their opaque session surface')
+      assert.equal(await chat.locator('[data-agent-chat-card]').evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', 'the chat popup body stays transparent in solid themes too')
       assert.notEqual(await page.locator('[data-dock-workspace]').evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', 'solid themes restore the dock host edge surface')
       await page.locator('[data-agent-popup-backdrop]').click({ position: { x: 2, y: 2 } })
       for (const surface of surfaces) assert.equal(await backgroundAlpha(surface.locator), 1, `solid themes restore an opaque ${surface.name}`)

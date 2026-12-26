@@ -99,6 +99,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         caretClear: true,
         actionsClear: true,
       }, `${width}px`)
+      const inset = await chat.locator('[data-agent-input]').evaluate(element => {
+        const card = element.getBoundingClientRect(), line = element.querySelector('.cm-line')!.getBoundingClientRect()
+        return { left: line.left - card.left, top: line.top - card.top }
+      })
+      assert.deepEqual(inset, { left: 14, top: 10 }, `${width}px`)
       await page.close()
     }
   } finally { await browser.close() }

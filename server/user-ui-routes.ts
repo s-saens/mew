@@ -13,6 +13,7 @@ import {
   writeAccountTheme,
   readAgentSessionClaims,
   readAgentTabs,
+  readAllAgentTabs,
   readEditorTabs,
   readRootProjects,
   readWorkspaceUi,
@@ -130,6 +131,14 @@ export function createUserUiRouter(handleError: (res: express.Response, error: u
   router.put('/root-projects', requireAuthenticated, (req, res) => {
     try {
       res.json({ state: writeRootProjects(authOf(req).email!, { ...req.body, icons: {} }) })
+    } catch (err) {
+      handleError(res, err)
+    }
+  })
+
+  router.get('/agent-tabs/workspaces', requireAnyFeature('agent', 'terminal'), (req, res) => {
+    try {
+      res.json({ workspaces: readAllAgentTabs(authOf(req).email!) })
     } catch (err) {
       handleError(res, err)
     }

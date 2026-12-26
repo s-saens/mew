@@ -68,7 +68,7 @@ cd mew
 ## 주요 기능
 
 - **문서와 코드 편집** — 렌더링된 Markdown과 원본 소스를 오가며 체크리스트, 표, 링크, 문서 속성을 편집합니다. 분할 화면으로 코드와 노트를 함께 보며, 변경 내용은 로컬 파일에 자동 저장됩니다. ([문서 편집](docs/ko/guides/editor.md) · [프로젝트와 파일 검색](docs/ko/guides/projects.md))
-- **터미널, 에이전트, 스킬** — 독에서 프로젝트 터미널과 저장된 AI 대화를 엽니다. 파일 첨부, MCP 도구, 한국어·영어·일본어·중국어(간체) 문서 스킬과 공용 커밋 스킬(**Skills 관리 → Mew**)을 지원합니다. ([터미널과 에이전트](docs/ko/guides/terminal-agents.md) · [런타임 설정](docs/ko/configuration/agent-runtimes.md) · [스킬과 MCP](docs/ko/configuration/agent-harness.md))
+- **터미널, 에이전트, 워밍 워크트리 슬롯** — 세션 그리드에서 프로젝트 터미널과 저장된 AI 대화를 엽니다. 파일 첨부, MCP 도구, 한국어·영어·일본어·중국어(간체) 문서 스킬과 공용 커밋 스킬(**Skills 관리 → Mew**), 그리고 선택 또는 `main` 작업 중 자동 권장되는 분리 작업(에이전트가 마치면 `main`에 자동 병합)을 지원합니다. ([터미널과 에이전트](docs/ko/guides/terminal-agents.md) · [런타임 설정](docs/ko/configuration/agent-runtimes.md) · [스킬과 MCP](docs/ko/configuration/agent-harness.md) · [워크트리 풀 벤치마크](.mew/docs/work/adaptive-warm-worktree-pool.md))
 - **Git 검토** — 워크스페이스 안에서 변경 파일, diff, 커밋 이력을 확인합니다. 자동 저장과 Git 커밋이 분리되어 있어 기록할 시점을 직접 결정합니다. ([Git 워크플로](docs/ko/guides/projects.md#git-operations-panel))
 - **멀티프로젝트모드** — **레이아웃 → 멀티프로젝트모드**에서 최대 8개의 독립된 프로젝트 패널(개별 파일, 도구, 작업 디렉터리, 대화)을 한 화면에 배치합니다. ([멀티프로젝트 조작](docs/ko/guides/projects.md#desktop-workspace-modes))
 - **모바일 접속과 공유** — 서버당 소유자 1명 구조입니다. 로그인한 다른 기기에서 하단 독으로 작업을 이어 가고, 문서 댓글을 남기거나 읽기 전용 파일·폴더 링크를 공유할 수 있습니다. ([협업과 공유](docs/ko/guides/collaboration.md) · [모바일 조작](docs/ko/guides/editor.md#mobile-and-fullscreen))

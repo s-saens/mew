@@ -248,6 +248,11 @@ export function readAgentTabs(email: string, workspacePath: string): StoredAgent
   return userState(readAll(), email).agentTabs?.[workspacePath] ?? null
 }
 
+/** Return every project's saved agent tab ledger belonging to this account. */
+export function readAllAgentTabs(email: string): Record<string, StoredAgentTabs> {
+  return { ...(userState(readAll(), email).agentTabs ?? {}) }
+}
+
 /** 같은 계정의 다른 루트 화면에 숨은 탭도 동일 ACP thread의 소유자다. */
 export function readAgentSessionClaims(email: string): Array<{ workspacePath: string; tabId: string; sessionId: string }> {
   const claims: Array<{ workspacePath: string; tabId: string; sessionId: string }> = []

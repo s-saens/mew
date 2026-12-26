@@ -33,7 +33,7 @@
 
 :root:is(.theme-gradient, :not(.dark)) :is(
   [role='menu']:not(:where([data-inline-menu])), [role='listbox']:not(:where([data-inline-listbox])), [role='tooltip'], [data-floating-panel], .cm-tooltip,
-  .mew-overlay-surface, .mewcat-notifications,
+  .mew-overlay-surface:not([data-agent-chat-card], [data-agent-popup-input]), .mewcat-notifications,
   [role='dialog']:is(.bg-surface-deep, .bg-surface, .bg-surface-raised),
   [role='dialog']:not(.bg-surface-deep, .bg-surface, .bg-surface-raised, .bg-surface-hover) > :is(.bg-surface-deep, .bg-surface, .bg-surface-raised),
   :where(:root:not(.dark) .fixed.inset-0[class*='bg-black/']) > :is(.bg-surface-deep, .bg-surface, .bg-surface-raised),
@@ -44,6 +44,16 @@
   background-color: var(--mew-overlay-background);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
+}
+
+/* Conversation popup blurs once across the full panel backdrop; the chat body is transparent and the composer tints without separate blur layers. */
+:root:is(.theme-gradient, :not(.dark)) [data-agent-chat-card].mew-overlay-surface {
+  background-color: transparent;
+}
+:root:is(.theme-gradient, :not(.dark)) [data-agent-popup-input].mew-overlay-surface {
+  --mew-overlay-tint: color-mix(in srgb, var(--color-surface-deep) var(--mew-overlay-background-weight, 0%), var(--mew-overlay-fill, var(--color-surface-raised-solid, var(--color-surface-raised))));
+  --mew-overlay-background: color-mix(in srgb, var(--mew-overlay-tint) 75%, transparent);
+  background-color: var(--mew-overlay-background);
 }
 
 /* Bright themes retain their background hue instead of using a dark raised tint. */

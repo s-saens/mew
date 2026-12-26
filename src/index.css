@@ -289,11 +289,33 @@ body {
   }
 }
 
+@keyframes agent-turn-collapse-body {
+  from {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  to {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+.agent-turn-body-collapsing {
+  display: grid;
+  animation: agent-turn-collapse-body 220ms ease-out forwards;
+}
+
+.agent-turn-body-collapsing > div {
+  overflow: hidden;
+  min-height: 0;
+}
+
 [data-agent-turn-collapsed-highlight] {
   animation: agent-turn-collapse-highlight 1.4s ease-out forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .agent-turn-body-collapsing,
   [data-agent-turn-collapsed-highlight] {
     animation: none;
   }

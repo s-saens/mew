@@ -96,8 +96,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         if (url.pathname.endsWith('/account')) {
           const runtime = url.pathname.split('/')[3]
           const api = runtime === 'claude'
+          const quotaByRuntime: Record<string, number> = { kimi: 96, codex: 36, cursor: 8, antigravity: 20 }
           return route.fulfill({ json: { account: { runtime, authentication: api ? 'api_key' : 'connected', subscription: 'paid',
-            quota: api ? [] : [{ remainingPercent: 62, windowMinutes: 300, resetsAt: null }] } } })
+            quota: api ? [] : [{ remainingPercent: quotaByRuntime[runtime] ?? 62, windowMinutes: 300, resetsAt: null }] } } })
         }
         if (url.pathname === '/api/agent/history/search') return route.fulfill({ json: { sessions: [{ sessionId: 'past', runtime: 'codex', title: 'Past conversation' }, { sessionId: 'two-session', runtime: 'codex', title: 'Taken conversation' }] } })
         if (url.pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
@@ -117,7 +118,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       const composer = page.locator('[data-agent-session-host="composer"]')
       const input = page.locator('[data-agent-composer] [contenteditable="true"]:visible')
       const order = () => cards.evaluateAll(items => items.map(item => `${item.getAttribute('data-agent-session-card')}:${item.querySelector('[data-agent-session-number]')!.textContent}`))
-      const add = page.getByRole('button', { name: '새 세션', exact: true })
+      const addCell = page.locator('[data-agent-session-add]')
       const saved = (check: () => boolean, message: string) => assert.doesNotReject(async () => {
         for (let attempt = 0; !check(); attempt++) { if (attempt > 100) throw new Error(JSON.stringify(ledger)); await page.waitForTimeout(20) }
       }, message)
@@ -142,12 +143,33 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.match((await title('two').textContent())!, /^Saved question of two/, 'an unnamed session uses its first question')
       assert.equal(await title('three').textContent(), 'Pinned name', 'a name set by the user wins over the agent')
       assert.equal(await page.getByRole('tab').count(), 0, 'the agent panel has no tabs')
+      assert.equal(await page.locator('[data-agent-tab-bar="agent"]').getByRole('button', { name: '새 세션', exact: true }).count(), 0, 'the top bar omits the new session button')
       const usage = page.locator('[data-agent-tab-bar="agent"] [data-agent-usage]')
       await usage.getByRole('meter').nth(2).waitFor()
       const shown = () => usage.locator('[data-usage-runtime]').evaluateAll(items => items.map(item => item.getAttribute('data-usage-runtime')))
       assert.deepEqual(await shown(), ['kimi', 'codex', 'cursor'])
+      assert.equal(await usage.locator('[data-composer-quota-pill]').count(), 0, 'the top bar uses glyph gauges instead of battery pills')
+      const glyphMetrics = await usage.locator('[data-quota-glyph]').evaluateAll(items => items.map(item => {
+        const style = item.ownerDocument.defaultView!.getComputedStyle(item)
+        return {
+          text: item.textContent,
+          tone: item.getAttribute('data-quota-tone'),
+          pct: item.style.getPropertyValue('--quota-pct'),
+          weight: style.fontWeight,
+          border: style.borderTopWidth,
+          bg: style.backgroundColor,
+          clip: style.webkitBackgroundClip || style.backgroundClip,
+          image: style.backgroundImage,
+        }
+      }))
+      assert.deepEqual(glyphMetrics.map(({ text, tone, pct, weight, border, bg, clip }) => ({ text, tone, pct, weight, border, bg, clip })), [
+        { text: '96', tone: 'success', pct: '96%', weight: '700', border: '0px', bg: 'rgba(0, 0, 0, 0)', clip: 'text' },
+        { text: '36', tone: 'success', pct: '36%', weight: '700', border: '0px', bg: 'rgba(0, 0, 0, 0)', clip: 'text' },
+        { text: '8', tone: 'danger', pct: '8%', weight: '700', border: '0px', bg: 'rgba(0, 0, 0, 0)', clip: 'text' },
+      ])
+      assert.ok(glyphMetrics.every(metric => metric.image.includes('linear-gradient')), 'glyph gauges fill the text vertically with a gradient')
       await page.evaluate("window.sockets.one.meta({usage:{input:100,output:20,cacheRead:12,cacheWrite:0,cost:0.32,context:20}})")
-      assert.ok(await usage.evaluate(button => button.scrollWidth <= button.clientWidth), 'three batteries fit in the bar')
+      assert.ok(await usage.evaluate(button => button.scrollWidth <= button.clientWidth), 'three glyph gauges fit in the bar')
       await usage.click()
       const overview = page.getByRole('dialog', { name: '구독 잔여량 및 API 사용량' })
       await overview.getByText('132', { exact: true }).waitFor()
@@ -161,10 +183,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await toggle('claude').check()
       assert.deepEqual(await shown(), ['codex', 'claude'])
       assert.equal(await page.evaluate("localStorage.getItem('mew:agent-usage-selection:local')"), '["codex","claude"]')
-      await overview.getByRole('button', { name: '최근 연결 순' }).click()
+      assert.equal(await overview.getByRole('button', { name: '최근 연결 순' }).count(), 0)
       await page.keyboard.press('Escape')
       await overview.waitFor({ state: 'hidden' })
-      assert.deepEqual(await shown(), ['kimi', 'codex', 'cursor'])
+      assert.deepEqual(await shown(), ['codex', 'claude'])
       // Skills, MCP and instructions do not depend on a runtime, so they stay in the bar whatever is open below it.
       const bar = page.locator('[data-agent-tab-bar="agent"]')
       const barTools = async (state: string) => {
@@ -180,6 +202,26 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         return { order: user.bottom <= agent.top, right: own.right - user.right < 20, left: agent.left - own.left < 20, inside: compose.bottom <= own.bottom && agent.bottom <= own.bottom, clear: agent.right <= waiting.left && waiting.right <= compose.left }
       })
       assert.deepEqual(bounds, { order: true, right: true, left: true, inside: true, clear: true })
+      // Bubble tails sit flush outside the bubble body with zero overlap so translucent backgrounds do not double-composite.
+      const tailGeometry = await card('two').evaluate(element => {
+        const view = element.ownerDocument.defaultView!
+        const measure = (speaker: string) => {
+          const bubble = element.querySelector(`[data-agent-session-bubble="${speaker}"]`)!
+          const before = view.getComputedStyle(bubble, '::before')
+          const width = parseFloat(before.width)
+          const edge = speaker === 'user' ? parseFloat(before.left) : parseFloat(before.right)
+          return {
+            width,
+            height: parseFloat(before.height),
+            flushToOuterEdge: Math.abs(edge - bubble.getBoundingClientRect().width) < 0.5,
+          }
+        }
+        return { user: measure('user'), agent: measure('agent') }
+      })
+      assert.deepEqual(tailGeometry, {
+        user: { width: 6, height: 6, flushToOuterEdge: true },
+        agent: { width: 6, height: 6, flushToOuterEdge: true },
+      })
       await shoot('grid')
 
       // The clock lists queued and scheduled messages without opening the session.
@@ -215,10 +257,20 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.deepEqual(queueReads, ['two', 'three'], 'only sessions not connected here ask the server')
       assert.deepEqual(await page.evaluate('Object.keys(window.sockets)'), ['one'], 'looking at a queue connects no session')
 
-      // Pressing a card opens its conversation as a popup without the history button.
+      // Pressing a card opens its conversation as a popup originating from that card, without the history button.
+      const cardOrigin = (id: string) => page.locator('[data-dock-inline-body="agent"]').evaluate((panel, cardId) => {
+        const card = panel.querySelector(`[data-agent-session-card="${cardId}"]`)!
+        const p = panel.getBoundingClientRect(), c = card.getBoundingClientRect()
+        const x = ((c.left + c.width / 2 - p.left) / p.width) * 100
+        const y = ((c.top + c.height / 2 - p.top) / p.height) * 100
+        return `${x.toFixed(2)}% ${y.toFixed(2)}%`
+      }, id)
       await page.evaluate(`window.scaled=[];document.addEventListener('transitionrun',event=>{if(event.propertyName==='scale')window.scaled.push(event.target.dataset.agentSessionHost)})`)
+      const expectedOriginTwo = await cardOrigin('two')
       await card('two').locator('[data-agent-session-open]').click()
       await chat.getByText('Live answer of two').waitFor()
+      assert.equal(await page.getByRole('tablist', { name: '에이전트 세션 탭' }).count(), 1)
+      assert.equal(await chat.evaluate(element => element.style.transformOrigin), expectedOriginTwo, 'the popup scales from the opened session card')
       await page.waitForFunction(`window.scaled.includes('chat')`)
       await chat.evaluate(element => Promise.all(element.getAnimations().map((animation: { finished: Promise<unknown> }) => animation.finished)))
       assert.equal(await chat.evaluate(element => element.ownerDocument.defaultView!.getComputedStyle(element).scale), 'none', 'the popup settles at full size')
@@ -230,6 +282,49 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         return { gap: write.top - talk.bottom, left: write.left - talk.left, right: write.right - talk.right, bottom: element.getBoundingClientRect().bottom - write.bottom }
       })
       assert.deepEqual(layout, { gap: 8, left: 0, right: 0, bottom: 0 })
+      // The context pill lives inside the chat card, the chat card omits its outline while the composer keeps its border,
+      // and blur spans the full panel backdrop rather than separate card layers.
+      const cardChrome = await chat.evaluate(element => {
+        const card = element.querySelector('[data-agent-chat-card]')!
+        const inputCard = element.querySelector('[data-agent-input]')!
+        const pill = element.querySelector('[data-agent-context-pill]')
+        const composer = element.querySelector('[data-agent-composer]')!
+        const backdrop = element.ownerDocument.querySelector('[data-agent-popup-backdrop]')!
+        const view = element.ownerDocument.defaultView!
+        const panelBox = element.parentElement!.getBoundingClientRect()
+        const backdropBox = backdrop.getBoundingClientRect()
+        return {
+          pillInCard: !!pill && card.contains(pill),
+          pillInConversation: !!pill && !!element.querySelector('[data-agent-conversation]')?.contains(pill),
+          pillFloating: !!pill && view.getComputedStyle(pill.parentElement!).position === 'absolute'
+            && view.getComputedStyle(pill.parentElement!).pointerEvents === 'none',
+          pillInComposer: !!pill && composer.contains(pill),
+          chatBorder: view.getComputedStyle(card).borderTopWidth,
+          chatRadius: view.getComputedStyle(card).borderTopLeftRadius,
+          chatBackground: view.getComputedStyle(card).backgroundColor,
+          chatWrapperShadow: view.getComputedStyle(card.parentElement!, '::before').boxShadow,
+          chatBlur: view.getComputedStyle(card).backdropFilter,
+          composerBlur: view.getComputedStyle(inputCard).backdropFilter,
+          composerHasOutlineShadow: view.getComputedStyle(inputCard).boxShadow.includes('0px 0px 0px 1px'),
+          backdropBlur: view.getComputedStyle(backdrop).backdropFilter,
+          backdropCoversPanel: backdropBox.width === panelBox.width && backdropBox.height === panelBox.height,
+        }
+      })
+      assert.deepEqual(cardChrome, {
+        pillInCard: true,
+        pillInConversation: true,
+        pillFloating: true,
+        pillInComposer: false,
+        chatBorder: '0px',
+        chatRadius: '0px',
+        chatBackground: 'rgba(0, 0, 0, 0)',
+        chatWrapperShadow: 'none',
+        chatBlur: 'none',
+        composerBlur: 'none',
+        composerHasOutlineShadow: true,
+        backdropBlur: 'blur(6px)',
+        backdropCoversPanel: true,
+      })
       // The input's corner is concentric with the send button's, at every composer size.
       for (const composerWidth of ['', '320px', '240px']) {
         const corner = await chat.locator('[data-agent-composer]').evaluate((element, value) => {
@@ -247,6 +342,55 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await bar.locator('button[title*="search"]').waitFor()
       assert.equal(await page.locator('[data-agent-session-grid]').evaluate(grid => !!grid.closest('[inert]')), true, 'the covered grid takes no input')
       await shoot('chat')
+      // Clicking a message or context pill keeps the popup open; clicking empty space in the chat body (including beside the floating pill) closes it.
+      await chat.getByText('Live answer of two').click()
+      await chat.waitFor()
+      await chat.locator('[data-agent-context-pill]').click({ position: { x: 4, y: 12 } })
+      await chat.waitFor()
+      const chatScroll = chat.locator('[data-agent-conversation] > div').first()
+      const chatScrollBox = (await chatScroll.boundingBox())!
+      await chatScroll.click({ position: { x: chatScrollBox.width / 2, y: chatScrollBox.height / 2 } })
+      await chat.waitFor({ state: 'detached' })
+      await card('two').locator('[data-agent-session-open]').click()
+      await chat.getByText('Live answer of two').waitFor()
+      const reopenedBox = (await chat.locator('[data-agent-conversation] > div').first().boundingBox())!
+      await page.mouse.click(reopenedBox.x + 8, reopenedBox.y + reopenedBox.height - 16)
+      await chat.waitFor({ state: 'detached' })
+      // Closing the chat popup plays the reverse scale/opacity exit animation before hiding, and reduced motion skips it.
+      const closingChat = page.locator('[data-agent-session-host="closing"][data-closing="chat"]')
+      assert.equal(await closingChat.count(), 1)
+      assert.equal(await closingChat.evaluate(element => element.style.transformOrigin), expectedOriginTwo, 'closing shrinks back toward the session card')
+      assert.equal(await page.locator('[data-agent-popup-backdrop-exiting]').count(), 1)
+      await closingChat.waitFor({ state: 'detached' })
+      // Opening a different card originates from that card's position.
+      const expectedOriginOne = await cardOrigin('one')
+      assert.notEqual(expectedOriginOne, expectedOriginTwo, 'cards in different positions use different scale origins')
+      await card('one').locator('[data-agent-session-open]').click()
+      await chat.getByText('Live answer of one').waitFor()
+      assert.equal(await chat.evaluate(element => element.style.transformOrigin), expectedOriginOne, 'reopening from another card uses that card as the origin')
+      await page.locator('[data-agent-popup-backdrop]').click({ position: { x: 2, y: 2 } })
+      await chat.waitFor({ state: 'detached' })
+      await closingChat.waitFor({ state: 'detached' })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await card('two').locator('[data-agent-session-open]').click()
+      await chat.getByText('Live answer of two').waitFor()
+      await page.mouse.click(reopenedBox.x + 8, reopenedBox.y + reopenedBox.height - 16)
+      await chat.waitFor({ state: 'detached' })
+      assert.equal(await closingChat.count(), 0, 'reduced motion closes the chat popup immediately')
+      await page.emulateMedia({ reducedMotion: null })
+      // Opening and closing the floating composer plays a vertical toast slide transition.
+      await page.evaluate(`window.translated=[];document.addEventListener('transitionrun',event=>{if(event.propertyName==='translate')window.translated.push(event.target.dataset.agentSessionHost)})`)
+      await card('one').locator('[data-agent-session-compose]').click()
+      await composer.waitFor()
+      await page.waitForFunction(`window.translated.includes('composer')`)
+      await page.evaluate('window.translated.length=0')
+      await card('one').locator('[data-agent-session-compose]').click()
+      await composer.waitFor({ state: 'detached' })
+      const closingComposer = page.locator('[data-agent-session-host="closing"][data-closing="composer"]')
+      assert.equal(await closingComposer.count(), 1)
+      await closingComposer.waitFor({ state: 'detached' })
+      await card('two').locator('[data-agent-session-open]').click()
+      await chat.getByText('Live answer of two').waitFor()
       await page.getByRole('button', { name: '대화창 닫기' }).click()
       await chat.waitFor({ state: 'detached' })
       await page.waitForFunction(`document.activeElement?.closest('[data-agent-session-card]')?.dataset.agentSessionCard === 'two'`)
@@ -298,6 +442,18 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await composer.waitFor()
       assert.equal(await composer.locator('[data-composer-quota-pill]').count(), 0)
       assert.equal(await card('one').getAttribute('data-highlighted'), 'true')
+      await page.mouse.move(0, 0)
+      const composeStyle = await card('one').locator('[data-agent-session-compose]').evaluate(button => {
+        const view = button.ownerDocument.defaultView!
+        const path = button.querySelector('svg path')!
+        return {
+          bg: view.getComputedStyle(button).backgroundColor,
+          color: view.getComputedStyle(button).color,
+          fill: path.getAttribute('fill'),
+        }
+      })
+      assert.equal(composeStyle.bg, 'rgba(0, 0, 0, 0)', 'compose button keeps a transparent background when selected')
+      assert.equal(composeStyle.fill, 'currentColor', 'only the chat bubble icon is filled when selected')
       const cardStyle = (id: string) => card(id).evaluate(element => {
         const style = element.ownerDocument.defaultView!.getComputedStyle(element)
         return { border: style.borderColor, shadow: style.boxShadow }
@@ -330,6 +486,13 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.notEqual(await input.textContent(), 'Kept draft', 'each session keeps its own draft')
       await card('two').locator('[data-agent-session-compose]').click()
       await composer.waitFor({ state: 'detached' })
+      // Clicking empty space in the grid outside the composer and cards also dismisses composer mode.
+      await card('two').locator('[data-agent-session-compose]').click()
+      await composer.waitFor()
+      await page.locator('[data-agent-session-grid]').click({ position: { x: 4, y: 4 } })
+      await composer.waitFor({ state: 'detached' })
+      assert.equal(await page.locator('[data-highlighted]').count(), 0)
+      assert.equal(await card('two').locator('[data-agent-session-compose]').getAttribute('aria-pressed'), 'false')
       await card('one').locator('[data-agent-session-open]').click()
       await chat.getByText('Streaming reply').waitFor()
       assert.equal(await input.textContent(), 'Kept draft', 'the composer and the chat share one draft')
@@ -378,30 +541,44 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await retitle('Fresh agent title')
       await title('one').getByText('Fresh agent title').waitFor()
 
-      // The new session button reuses the runtime picker in a popup, with saved conversations.
+      // The trailing + cell opens the runtime picker in a popup without history or bar tools.
       const picker = page.locator('[data-agent-new-session]')
-      await add.click()
+      await addCell.click()
       await picker.locator('[data-runtime-id="codex"]').waitFor()
       await shoot('new')
       await barTools('new session')
+      assert.equal(await picker.getByRole('button', { name: '히스토리' }).count(), 0)
+      assert.equal(await picker.getByRole('button', { name: '세션 정보 · 계정 · 사용량' }).count(), 0)
       assert.equal(await cards.count(), 3, 'no session exists before a runtime is chosen')
       await picker.getByRole('button', { name: '닫기', exact: true }).click()
       await picker.waitFor({ state: 'detached' })
-      await add.click()
-      await picker.getByRole('button', { name: '히스토리' }).click()
-      assert.equal(await picker.getByRole('button', { name: /Taken conversation/ }).isDisabled(), true, 'an open session cannot open twice')
-      await picker.getByRole('button', { name: /Past conversation/ }).click()
-      await chat.waitFor()
-      assert.equal(await cards.count(), 4)
-      assert.equal(await cards.nth(3).locator('[data-agent-session-title]').textContent(), 'Past conversation')
-      await page.getByRole('button', { name: '대화창 닫기' }).click()
-      await add.click()
+      // The trailing + cell keeps aria-pressed in sync without dismissing composer mode behind the popup.
+      assert.equal(await addCell.getAttribute('aria-label'), '새 세션')
+      assert.equal(await addCell.getAttribute('aria-pressed'), 'false')
+      assert.equal(await page.locator('[data-agent-session-grid] ul > li:last-child [data-agent-session-add]').count(), 1)
+      await addCell.click()
+      await picker.locator('[data-runtime-id="codex"]').waitFor()
+      assert.equal(await addCell.getAttribute('aria-pressed'), 'true')
+      assert.equal(await cards.count(), 3, 'the + cell opens the picker without creating a session')
+      await picker.getByRole('button', { name: '닫기', exact: true }).click()
+      await picker.waitFor({ state: 'detached' })
+      assert.equal(await addCell.getAttribute('aria-pressed'), 'false')
+      await card('two').locator('[data-agent-session-compose]').click()
+      await composer.waitFor()
+      await addCell.click()
+      await picker.locator('[data-runtime-id="codex"]').waitFor()
+      await picker.getByRole('button', { name: '닫기', exact: true }).click()
+      await picker.waitFor({ state: 'detached' })
+      await card('two').locator('[data-agent-session-compose][aria-pressed="true"]').waitFor()
+      await card('two').locator('[data-agent-session-compose]').click()
+      await composer.waitFor({ state: 'detached' })
+      await addCell.click()
       await picker.locator('[data-runtime-id="codex"]').getByRole('button', { name: 'Codex', exact: true }).click()
       await chat.waitFor()
       const typing = `!!document.activeElement?.closest('[data-agent-composer]')`
       if (phone) assert.equal(await page.evaluate(typing), false, 'opening a conversation does not raise the touch keyboard')
       else await page.waitForFunction(typing)
-      assert.equal(await cards.nth(4).locator('[data-agent-session-number]').textContent(), '5')
+      assert.equal(await cards.nth(3).locator('[data-agent-session-number]').textContent(), '4')
       await page.getByRole('button', { name: '대화창 닫기' }).click()
 
       // Dragging a card changes its number.
@@ -418,6 +595,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         await page.mouse.move(center(from).x, center(from).y)
         await page.mouse.down()
         await page.mouse.move(center(to).x, center(to).y, { steps: 6 })
+        assert.equal(await page.locator('[data-agent-session-drag-preview] span.tabular-nums').textContent(), '2', 'the lifted card previews its new number')
         await page.mouse.up()
       }
       await page.waitForFunction(`document.querySelector('[data-agent-session-card]').dataset.agentSessionCard === 'two'`)
@@ -436,6 +614,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.getByText('열린 세션이 없습니다').waitFor()
       await page.waitForTimeout(100)
       assert.equal(await cards.count(), 0, 'an empty grid does not start a session by itself')
+      assert.equal(await addCell.count(), 0, 'an empty grid uses its centered new-session button instead of the + cell')
       await page.getByRole('button', { name: '에이전트 닫기' }).click()
       assert.equal(await page.evaluate('window.panelCloses'), 1)
       assert.deepEqual(errors, [])

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { HoverTipLayer, MenuReorderHandle, useDragReorder, useOverlayDismiss } from '@mew/ui'
+import { HoverTipLayer, useDragReorder, useOverlayDismiss } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 
@@ -45,7 +45,7 @@ export function TabOverview({ items, detail, onSelect, onReorder }: {
   const reorder = (from: number, to: number) => {
     if (from !== to && from >= 0 && to >= 0 && from < items.length && to < items.length) onReorder?.(from, to)
   }
-  const drag = useDragReorder({ onReorder: reorder, axis: 'y', handleOnly: true })
+  const drag = useDragReorder({ onReorder: reorder, axis: 'y' })
   useOverlayDismiss(open && close, { closeOnEscape: event => !!overlay.current?.contains(event.target as Node) })
   useLayoutEffect(() => {
     const element = overlay.current
@@ -90,25 +90,21 @@ export function TabOverview({ items, detail, onSelect, onReorder }: {
             const extra = detail?.(item.id)
             const hasDetail = extra !== null && extra !== undefined && extra !== false
             const hasInlineDetail = item.inlineDetail !== null && item.inlineDetail !== undefined && item.inlineDetail !== false
-            return <div key={item.id} ref={ref} data-tab-overview-item={item.id} aria-current={item.active || undefined}
-              className={`group relative isolate flex min-h-7 items-center gap-1.5 px-2 py-1 text-xs transition-colors ${
+            return <div key={item.id} ref={ref} {...(onReorder ? handleProps : {})} data-tab-overview-item={item.id} aria-current={item.active || undefined}
+              className={`group relative isolate flex min-h-8 items-center gap-2 px-2.5 py-1.5 text-xs transition-colors select-none ${
                 item.active ? 'bg-surface-raised/60 text-ink-bright' : 'text-ink hover:bg-surface-raised/40'
               } ${drag.dragIndex === index ? 'opacity-70 ring-1 ring-inset ring-accent' : ''}`}>
-              <button type="button" data-tab-overview-select aria-label={item.label} onClick={() => select(item.id)}
+              <button type="button" data-tab-overview-select aria-label={item.label} onClick={() => { if (!drag.consumeClick()) select(item.id) }}
                 className="absolute inset-0 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent" />
-              {onReorder && <span className="relative shrink-0 opacity-0 transition-opacity group-hover:opacity-75 group-focus-within:opacity-75">
-                <MenuReorderHandle {...handleProps} onMove={direction => reorder(index, index + direction)}
-                  onClick={() => { drag.consumeClick() }} aria-label={`${item.label} · ${uiText('드래그해서 순서 변경')}`} />
-              </span>}
-              <div className="pointer-events-none relative flex min-w-0 flex-1 flex-col gap-0.5 @lg:flex-row @lg:items-center @lg:gap-2">
-                <div className="flex min-w-0 shrink-0 items-center gap-1.5">
-                  <span aria-hidden="true" data-tab-overview-index className="inline-flex min-w-4 shrink-0 justify-end font-mono text-[11px] leading-none tabular-nums text-ink-muted">{index + 1}</span>
+              {item.icon && <span className={`pointer-events-none relative flex h-4 w-4 shrink-0 items-center justify-center ${item.active ? 'text-ink' : 'text-ink-secondary'}`}>{item.icon}</span>}
+              <div className="pointer-events-none relative flex min-w-0 flex-1 flex-col gap-1 @lg:flex-row @lg:items-center @lg:gap-2.5">
+                <div className="flex min-w-0 shrink-0 items-center gap-2">
                   <span className={`min-w-0 truncate leading-5 ${item.active ? 'font-medium text-ink-bright' : 'text-ink'}`}>{item.label}</span>
-                  {item.statusDot}
                 </div>
-                {hasInlineDetail && <div className="min-w-0 flex-1 pl-5 text-ink-muted @lg:pl-0">{item.inlineDetail}</div>}
-                {!hasInlineDetail && hasDetail && <div className="min-w-0 flex-1 pl-5 @lg:pl-0">{extra}</div>}
+                {hasInlineDetail && <div className="min-w-0 flex-1 text-ink-muted">{item.inlineDetail}</div>}
+                {!hasInlineDetail && hasDetail && <div className="min-w-0 flex-1">{extra}</div>}
               </div>
+              <span aria-hidden="true" data-tab-overview-index className="pointer-events-none relative inline-flex min-w-4 shrink-0 justify-end font-mono text-[11px] leading-none tabular-nums text-ink-muted">{index + 1}</span>
             </div>
           })}
         </div>

@@ -101,7 +101,7 @@ test('new-session history searches past sessions, protects claimed ones, and kee
       await page.goto('http://mew-history-preview.test/')
       const cards = page.locator('[data-agent-session-card]')
       await cards.getByText('Current question', { exact: true }).waitFor()
-      await page.getByRole('button', { name: '새 세션', exact: true }).click()
+      await page.locator('[data-agent-session-add]').click()
       const popup = page.locator('[data-agent-new-session]')
       const history = popup.getByRole('button', { name: '히스토리', exact: true })
       const list = popup.getByRole('region', { name: '지난 세션', exact: true })

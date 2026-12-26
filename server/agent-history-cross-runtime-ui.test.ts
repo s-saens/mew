@@ -70,7 +70,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
     await page.goto('http://mew-history-cross.test/')
     const cards = page.locator('[data-agent-session-card]')
     await cards.getByText('current question', { exact: true }).first().waitFor()
-    await page.getByRole('button', { name: '새 세션', exact: true }).click()
+    await page.locator('[data-agent-session-add]').click()
     const toolbar = page.locator('[data-agent-new-toolbar]')
     await toolbar.getByRole('button', { name: '히스토리' }).click()
     await toolbar.getByRole('button', { name: /Codex conversation/ }).waitFor()

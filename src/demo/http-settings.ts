@@ -123,6 +123,11 @@ export const handleDemoSettings: DemoHttpHandler = ({ store, request, url, body,
     store.setState(key, snapshot)
     return demoJson(snapshot)
   }
+  if (route === '/api/user-ui/agent-tabs/workspaces') {
+    requireMethod(request, 'GET')
+    const state = store.getState<unknown>(`/api/user-ui/agent-tabs:${store.workspacePath}`, defaultAgentTabs(store.workspacePath))
+    return demoJson({ workspaces: { [store.workspacePath]: state } })
+  }
   if (route === '/api/user-ui/workspace' || route === '/api/user-ui/agent-tabs') {
     requireMethod(request, 'GET', 'PUT')
     const workspace = method === 'GET' ? url.searchParams.get('workspace') ?? store.workspacePath : stringField(body, 'workspacePath', store.workspacePath)

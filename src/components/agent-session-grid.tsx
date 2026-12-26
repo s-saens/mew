@@ -1,16 +1,19 @@
 import { workspaceZoomRatio } from '../utils/workspace-zoom'
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { ChatBubbleEmpty, Xmark } from 'iconoir-react'
-import { HoverTipLayer } from '@mew/ui'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { ChatBubbleEmpty, ChatBubbleEmptySolid, GitBranch, NavArrowRight, Plus, Xmark } from 'iconoir-react'
+import { HoverTipLayer, reorderLayoutRect, useDragReorder, useReorderAnimation, type DragItemProps } from '@mew/ui'
+import { scopedBrowserStorage } from '@mew/ui/browser-storage-scope'
+import { writeBrowserStorage } from '@mew/ui/browser-storage'
 import { uiText } from '@mew/ui/i18n-core'
 import { useI18n } from '../i18n'
-import { useGridDrag } from '../hooks/useGridDrag'
 import type { Item } from '../utils/agentFold'
 import type { AgentTab } from '../utils/agentTabs'
 import type { AgentCardSnapshot } from '../../shared/agent-tabs'
+import type { WorktreeSlotStatus } from '../../shared/worktree-pool'
 import type { SessionItems, SessionStore } from '../utils/agent-session-items'
 import type { WaitingMessage } from '../utils/agent-waiting-messages'
 import { lastExchange, questionText } from '../utils/agent-tab-summary'
+import { hasAgentInputDraft, subscribeAgentInputDrafts, type AgentInputDraftScope } from '../utils/agentInputDrafts'
 import { isCutName, messageName, messageWords } from '../utils/agent-history-display'
 import { BUBBLE_LABEL, turnState, type BubbleState } from './agent-bubble-state'
 import { AgentMessageTags } from './agent-message-tags'
@@ -106,35 +109,499 @@ function sessionState(items: readonly Item[], info?: AgentTabInfo): BubbleState 
   return turn ? turnState(turn, false) : null
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
+export function slotNotice(slot: WorktreeSlotStatus): string {
+  if (slot.blocked?.reason === 'main_changes') return uiText('main에서 같은 부분을 수정 중입니다. 커밋하면 자동으로 합칩니다')
+  if (slot.blocked?.reason === 'conflict') return uiText('main과 충돌해 확인이 필요합니다')
+  return uiText('아직 main에 합치지 않은 작업')
+}
+
+/** Finished work lands on main by itself, so this appears only for work that could not, or that lost its session. */
+export function WorktreeSlotBadge({ slotId, slot, orphan = false, onClick }: {
+  slotId: string
+  slot?: WorktreeSlotStatus
+  orphan?: boolean
+  onClick?: () => void
+}) {
+  // A server started before automatic landing does not send `autoLand`. Its slots still need the button.
+  if (!slot || slot.autoLand && !orphan && (!slot.blocked || slot.blocked.reason === 'main_busy')) return null
+  const label = slotNotice(slot)
+  return (
+    <button
+      type="button"
+      data-worktree-slot-badge={slotId}
+      data-worktree-blocked={slot.blocked?.reason}
+      aria-label={label}
+      data-tip={label}
+      onClick={event => { event.stopPropagation(); onClick?.() }}
+      className="pointer-events-auto inline-flex h-5 shrink-0 items-center gap-1 rounded bg-amber-500/15 px-1.5 text-[10px] font-medium text-amber-500 hover:bg-amber-500/25 focus-visible:outline-2 focus-visible:outline-accent"
+    >
+      <GitBranch width={11} height={11} aria-hidden="true" />
+      <span>{uiText('합치기 대기')}</span>
+      {slot.changedFiles.length > 0 && <span className="tabular-nums">{slot.changedFiles.length}</span>}
+    </button>
+  )
+}
+
 /** Icon and name at the start of an open session's toolbar. */
-export function AgentSessionHeading({ info, ...source }: SessionSource & { info?: AgentTabInfo }) {
+export function AgentSessionHeading({ info, worktreeSlot, onOpenWorktreeSlot, ...source }: SessionSource & {
+  info?: AgentTabInfo
+  worktreeSlot?: WorktreeSlotStatus
+  onOpenWorktreeSlot?: () => void
+}) {
   const items = useSessionItems(source.tab.id, source.store, source.saved)
   return <div className="flex min-w-0 items-center gap-1.5 text-xs">
     <AgentSessionIcon tab={source.tab} info={info} state={sessionState(items, info)} />
     <AgentSessionTitle {...source} className="font-medium text-ink" />
+    {source.tab.worktreeSlot && <WorktreeSlotBadge slotId={source.tab.worktreeSlot} slot={worktreeSlot} onClick={onOpenWorktreeSlot} />}
   </div>
 }
 
 /** Speech bubble whose tail points at its speaker's top corner. */
 function Bubble({ speaker, children }: { speaker: 'user' | 'agent'; children: ReactNode }) {
-  return <p data-agent-session-bubble={speaker} className={`relative w-fit max-w-full rounded-lg px-2 py-1 leading-[18px] text-ink before:absolute before:top-0 before:size-2 before:bg-inherit ${speaker === 'user'
-    ? 'ml-auto rounded-tr-none bg-surface-hover before:-right-1.5 before:[clip-path:polygon(0_0,100%_0,0_100%)]'
-    : 'rounded-tl-none bg-surface-raised before:-left-1.5 before:[clip-path:polygon(0_0,100%_0,100%_100%)]'}`}>
+  return <p data-agent-session-bubble={speaker} className={`relative w-fit max-w-full rounded-lg px-2 py-1 leading-[18px] text-ink before:absolute before:top-0 before:size-1.5 before:bg-inherit ${speaker === 'user'
+    ? 'ml-auto rounded-tr-none bg-surface-hover before:left-full before:[clip-path:polygon(0_0,100%_0,0_100%)]'
+    : 'rounded-tl-none bg-surface-raised before:right-full before:[clip-path:polygon(0_0,100%_0,100%_100%)]'}`}>
     <span className={speaker === 'user' ? 'block truncate' : 'line-clamp-2 break-words [overflow-wrap:anywhere]'}>{children}</span>
   </p>
 }
 
-function SessionCard({ index, info, open, highlighted, dragging, dropTarget, style, cellRef, dragProps, onOpen, onCompose, onClose, workspacePath, queues, ...source }: SessionSource & {
+const COLLAPSED_PROJECTS_KEY = 'mew:agent-grid-collapsed-projects'
+
+function loadCollapsedProjects(): Set<string> {
+  try {
+    const raw: unknown = JSON.parse(scopedBrowserStorage().getItem(COLLAPSED_PROJECTS_KEY) ?? 'null')
+    return new Set(Array.isArray(raw) ? raw.filter((value): value is string => typeof value === 'string') : [])
+  } catch {
+    return new Set()
+  }
+}
+
+function saveCollapsedProjects(collapsed: Set<string>) {
+  try {
+    if (collapsed.size) writeBrowserStorage(COLLAPSED_PROJECTS_KEY, JSON.stringify([...collapsed]))
+    else scopedBrowserStorage().removeItem(COLLAPSED_PROJECTS_KEY)
+  } catch { /* Keep the state in memory when storage is unavailable. */ }
+}
+
+const PROJECT_ORDER_KEY = 'mew:agent-grid-project-order'
+
+function loadProjectOrder(): string[] {
+  try {
+    const raw: unknown = JSON.parse(scopedBrowserStorage().getItem(PROJECT_ORDER_KEY) ?? 'null')
+    return Array.isArray(raw) ? raw.filter((value): value is string => typeof value === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/** Saved order wins; an unsaved current project leads and other unsaved projects trail. */
+function orderSections(sections: AgentGridSection[], order: string[]): AgentGridSection[] {
+  const rank = (section: AgentGridSection) => {
+    const index = order.indexOf(section.workspacePath)
+    return index >= 0 ? index : section.main ? -1 : order.length
+  }
+  return [...sections].sort((a, b) => rank(a) - rank(b))
+}
+
+/** Keeps a collapsing body mounted until its height animation finishes. */
+function useCollapse(collapsed: boolean) {
+  const [kept, setKept] = useState(!collapsed)
+  if (!collapsed && !kept) setKept(true)
+  const ref = useRef<HTMLDivElement | null>(null)
+  const previous = useRef(collapsed)
+  useLayoutEffect(() => {
+    if (previous.current === collapsed) return
+    previous.current = collapsed
+    const element = ref.current
+    if (!element?.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (collapsed) setKept(false)
+      return
+    }
+    // Clip only while animating so card glows stay visible at rest.
+    const frames = [{ height: '0px', opacity: 0, overflow: 'hidden' }, { height: `${element.offsetHeight}px`, opacity: 1, overflow: 'hidden' }]
+    const animation = element.animate(collapsed ? frames.reverse() : frames, { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: collapsed ? 'forwards' : 'none' })
+    if (collapsed) animation.onfinish = () => setKept(false)
+    return () => animation.cancel()
+  }, [collapsed])
+  return { ref, mounted: !collapsed || kept }
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function projectSectionLabel(projectPath: string | null): string {
+  if (!projectPath) return 'Project'
+  return projectPath.replace(/[\\/]+$/, '').split(/[\\/]/).at(-1) || projectPath
+}
+
+export type AgentGridSection = {
+  workspacePath: string
+  label: string
+  main: boolean
+  tabs: AgentTab[]
+  infos: Record<string, AgentTabInfo>
+  worktreeSlots?: Record<string, WorktreeSlotStatus>
+  /** Slots holding work whose session was closed. */
+  orphanSlots?: WorktreeSlotStatus[]
+  onOpenSlot?: (slotId: string) => void
+  store: SessionItems
+  draftScope?: AgentInputDraftScope
+  queues: SessionStore<WaitingMessage[] | null>
+  savedItems: (tab: AgentTab) => Item[] | null
+  adding?: boolean
+  onOpen: (id: string) => void
+  onCompose: (id: string) => void
+  onClose: (id: string) => void
+  onRename: (id: string, title: string) => void
+  onReorder: (from: number, to: number) => void
+  onAdd: () => void
+  onOpenWorktreeSlot?: (tab: AgentTab) => void
+}
+
+const LONG_PRESS_MS = 350
+const TOUCH_SLOP_PX = 8
+const MOUSE_SLOP_PX = 4
+const CLICK_SUPPRESS_MS = 500
+const EDGE_PX = 44
+const EDGE_SCROLL_MIN_PX = 3
+const EDGE_SCROLL_MAX_PX = 18
+
+function blockGridTouchScroll(event: TouchEvent) {
+  event.preventDefault()
+}
+
+function findVerticalScroller(element: HTMLElement): HTMLElement | null {
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    if (node.scrollHeight <= node.clientHeight) continue
+    const overflow = getComputedStyle(node).overflowY
+    if (overflow === 'auto' || overflow === 'scroll') return node
+  }
+  return null
+}
+
+function edgeScrollSpeed(depth: number): number {
+  const ratio = Math.min(depth, EDGE_PX) / EDGE_PX
+  return EDGE_SCROLL_MIN_PX + (EDGE_SCROLL_MAX_PX - EDGE_SCROLL_MIN_PX) * ratio
+}
+
+/** Visual-only clone kept outside the grid scroller so dragging never clips or fights layout animations. */
+function createCardDragPreview(source: HTMLElement, startX: number, startY: number) {
+  const zoom = workspaceZoomRatio()
+  const box = source.getBoundingClientRect()
+  const preview = source.cloneNode(true) as HTMLElement
+  const number = preview.querySelector('[data-agent-session-number]')
+  for (const element of [preview, ...preview.querySelectorAll('*')]) {
+    for (const attribute of [
+      'id', 'title', 'data-tip', 'role', 'tabindex', 'aria-selected', 'aria-current',
+      'data-agent-session-card', 'data-agent-session-workspace', 'data-agent-session-open', 'data-agent-session-number',
+    ]) element.removeAttribute(attribute)
+  }
+  const style = getComputedStyle(source)
+  preview.setAttribute('aria-hidden', 'true')
+  preview.inert = true
+  preview.dataset.agentSessionDragPreview = ''
+  Object.assign(preview.style, {
+    position: 'fixed', left: '0', top: '0',
+    width: `${box.width / zoom}px`, height: `${box.height / zoom}px`,
+    minWidth: '0', maxWidth: 'none', margin: '0', boxSizing: 'border-box',
+    pointerEvents: 'none', zIndex: '1100', opacity: '0.96',
+    font: style.font, color: style.color, background: style.backgroundColor,
+    borderRadius: style.borderRadius || '8px',
+    boxShadow: '0 10px 28px rgb(0 0 0 / 28%)',
+    transition: 'none', animation: 'none', cursor: 'grabbing',
+    listStyle: 'none',
+  })
+  document.body.append(preview)
+  const move = (x: number, y: number) => {
+    preview.style.transform = `translate3d(${(box.left + x - startX) / zoom}px, ${(box.top + y - startY) / zoom}px, 0)`
+  }
+  move(startX, startY)
+  const setNumber = (value: string | null | undefined) => { if (number && value) number.textContent = value }
+  return { move, setNumber, remove: () => preview.remove() }
+}
+
+type GridDragState = {
+  pointerId: number
+  id: string
+  startX: number
+  startY: number
+  isTouch: boolean
+  el: HTMLElement
+  scroller: HTMLElement | null
+  order: string[]
+  phase: 'pending' | 'armed' | 'active'
+}
+
+/** Live-reordering drag hook for uniform session cards, mirroring tab-bar preview motion. */
+function useSessionGridDrag(tabs: AgentTab[], onMove: (from: number, to: number) => void) {
+  const [draggingId, setDraggingId] = useState<string | null>(null)
+  const [draftIds, setDraftIds] = useState<string[] | null>(null)
+  const cellsRef = useRef(new Map<string, HTMLElement>())
+  const captureReorder = useReorderAnimation(() => cellsRef.current.values())
+  const stateRef = useRef<GridDragState | null>(null)
+  const previewRef = useRef<ReturnType<typeof createCardDragPreview> | null>(null)
+  const longPressTimer = useRef<number | null>(null)
+  const autoScrollRaf = useRef<number | null>(null)
+  const pointerRef = useRef({ x: 0, y: 0 })
+  const clickSuppressedAt = useRef(0)
+  const tabsRef = useRef(tabs)
+  const onMoveRef = useRef(onMove)
+  useLayoutEffect(() => {
+    tabsRef.current = tabs
+    onMoveRef.current = onMove
+  })
+
+  function stopAutoScroll() {
+    if (autoScrollRaf.current !== null) {
+      cancelAnimationFrame(autoScrollRaf.current)
+      autoScrollRaf.current = null
+    }
+  }
+
+  function releaseCapture(state: GridDragState | null) {
+    if (state?.el.hasPointerCapture(state.pointerId)) state.el.releasePointerCapture(state.pointerId)
+  }
+
+  function cleanup(animateRevert = false) {
+    if (longPressTimer.current !== null) {
+      window.clearTimeout(longPressTimer.current)
+      longPressTimer.current = null
+    }
+    stopAutoScroll()
+    previewRef.current?.remove()
+    previewRef.current = null
+    document.removeEventListener('touchmove', blockGridTouchScroll)
+    const state = stateRef.current
+    stateRef.current = null
+    releaseCapture(state)
+    const changed = !!state && state.order.some((id, index) => tabsRef.current[index]?.id !== id)
+    if (animateRevert && changed) captureReorder()
+    setDraggingId(null)
+    setDraftIds(null)
+  }
+
+  const cleanupRef = useRef(cleanup)
+  useLayoutEffect(() => { cleanupRef.current = cleanup })
+
+  function capture(state: GridDragState) {
+    try { state.el.setPointerCapture(state.pointerId) } catch { /* Element may detach mid-drag. */ }
+  }
+
+  function showPreview(state: GridDragState) {
+    if (previewRef.current) return
+    const card = cellsRef.current.get(state.id)
+    if (card) previewRef.current = createCardDragPreview(card, state.startX, state.startY)
+  }
+
+  function targetIdAt(x: number, y: number, draggedId: string): string | null {
+    for (const [id, element] of cellsRef.current) {
+      if (id === draggedId) continue
+      const rect = reorderLayoutRect(element)
+      if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) return id
+    }
+    return null
+  }
+
+  function applyTarget(x: number, y: number) {
+    const state = stateRef.current
+    if (!state || state.phase !== 'active') return
+    const hitId = targetIdAt(x, y, state.id)
+    if (!hitId) return
+    const from = state.order.indexOf(state.id)
+    const to = state.order.indexOf(hitId)
+    if (from < 0 || to < 0 || from === to) return
+    const next = [...state.order]
+    next.splice(to, 0, next.splice(from, 1)[0])
+    // Before the commit, the hovered card still shows the number of the slot being taken.
+    previewRef.current?.setNumber(cellsRef.current.get(hitId)?.querySelector('[data-agent-session-number]')?.textContent)
+    captureReorder()
+    state.order = next
+    setDraftIds(next)
+  }
+
+  const applyTargetRef = useRef(applyTarget)
+  useLayoutEffect(() => { applyTargetRef.current = applyTarget })
+
+  function autoScrollStep() {
+    autoScrollRaf.current = null
+    const state = stateRef.current
+    if (!state || state.phase !== 'active' || !state.scroller) return
+    const box = state.scroller.getBoundingClientRect()
+    const { x, y } = pointerRef.current
+    let dy = 0
+    if (y < box.top + EDGE_PX) dy = -edgeScrollSpeed(box.top + EDGE_PX - y)
+    else if (y > box.bottom - EDGE_PX) dy = edgeScrollSpeed(y - (box.bottom - EDGE_PX))
+    if (dy !== 0) {
+      const before = state.scroller.scrollTop
+      state.scroller.scrollTo({ top: before + dy, behavior: 'instant' })
+      if (state.scroller.scrollTop !== before) applyTargetRef.current(x, y)
+    }
+    autoScrollRaf.current = requestAnimationFrame(autoScrollStep)
+  }
+
+  function activate(state: GridDragState) {
+    state.phase = 'active'
+    state.scroller = findVerticalScroller(state.el)
+    showPreview(state)
+    setDraggingId(state.id)
+    if (state.scroller && autoScrollRaf.current === null) {
+      autoScrollRaf.current = requestAnimationFrame(autoScrollStep)
+    }
+  }
+
+  useLayoutEffect(() => {
+    const state = stateRef.current
+    if (!state) return
+    if (!state.el.isConnected) { cleanupRef.current(true); return }
+    if (state.phase === 'active') capture(state)
+  })
+
+  const tabSignature = tabs.map(tab => tab.id).join('\0')
+  useEffect(() => {
+    const state = stateRef.current
+    if (!state) return
+    const liveIds = tabsRef.current.map(tab => tab.id)
+    if (liveIds.length !== state.order.length || !state.order.every(id => liveIds.includes(id))) {
+      cleanupRef.current(false)
+    }
+  }, [tabSignature])
+
+  useEffect(() => {
+    const cancel = () => {
+      if (!stateRef.current) return
+      if (stateRef.current.phase !== 'pending') clickSuppressedAt.current = Date.now()
+      cleanupRef.current(true)
+    }
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') cancel() }
+    window.addEventListener('keydown', key)
+    window.addEventListener('blur', cancel)
+    window.addEventListener('resize', cancel)
+    document.addEventListener('visibilitychange', cancel)
+    return () => {
+      window.removeEventListener('keydown', key)
+      window.removeEventListener('blur', cancel)
+      window.removeEventListener('resize', cancel)
+      document.removeEventListener('visibilitychange', cancel)
+      cleanupRef.current(false)
+    }
+  }, [])
+
+  function onPointerDown(id: string, event: ReactPointerEvent) {
+    if (tabsRef.current.length <= 1 || stateRef.current || event.button !== 0) return
+    const state: GridDragState = {
+      pointerId: event.pointerId,
+      id,
+      startX: event.clientX,
+      startY: event.clientY,
+      isTouch: event.pointerType === 'touch',
+      el: event.currentTarget as HTMLElement,
+      scroller: null,
+      order: tabsRef.current.map(tab => tab.id),
+      phase: 'pending',
+    }
+    pointerRef.current = { x: event.clientX, y: event.clientY }
+    stateRef.current = state
+    if (!state.isTouch) {
+      capture(state)
+    } else {
+      longPressTimer.current = window.setTimeout(() => {
+        longPressTimer.current = null
+        state.phase = 'armed'
+        capture(state)
+        document.addEventListener('touchmove', blockGridTouchScroll, { passive: false })
+        clickSuppressedAt.current = Date.now()
+        showPreview(state)
+        setDraggingId(state.id)
+      }, LONG_PRESS_MS)
+    }
+  }
+
+  function onPointerMove(event: ReactPointerEvent) {
+    const state = stateRef.current
+    if (!state || event.pointerId !== state.pointerId) return
+    pointerRef.current = { x: event.clientX, y: event.clientY }
+    const dist = Math.hypot(event.clientX - state.startX, event.clientY - state.startY)
+    if (state.phase === 'pending') {
+      if (state.isTouch) {
+        if (dist > TOUCH_SLOP_PX) cleanup(false)
+        return
+      }
+      if (dist <= MOUSE_SLOP_PX) return
+      activate(state)
+    } else if (state.phase === 'armed') {
+      if (dist <= TOUCH_SLOP_PX / 2) return
+      activate(state)
+    }
+    previewRef.current?.move(event.clientX, event.clientY)
+    applyTarget(event.clientX, event.clientY)
+  }
+
+  function onPointerUp(event: ReactPointerEvent) {
+    const state = stateRef.current
+    if (!state || event.pointerId !== state.pointerId) return
+    if (state.phase !== 'pending') clickSuppressedAt.current = Date.now()
+    if (state.phase === 'active') {
+      const from = tabsRef.current.findIndex(tab => tab.id === state.id)
+      const to = state.order.indexOf(state.id)
+      cleanup(false)
+      if (from >= 0 && to >= 0 && from !== to) onMoveRef.current(from, to)
+      return
+    }
+    cleanup(false)
+  }
+
+  function onPointerCancel(event: ReactPointerEvent) {
+    const state = stateRef.current
+    if (!state || event.pointerId !== state.pointerId) return
+    if (state.phase !== 'pending') clickSuppressedAt.current = Date.now()
+    cleanup(true)
+  }
+
+  const consumeClick = useCallback(() => {
+    if (clickSuppressedAt.current === 0) return false
+    const recent = Date.now() - clickSuppressedAt.current < CLICK_SUPPRESS_MS
+    clickSuppressedAt.current = 0
+    return recent
+  }, [])
+
+  const orderedTabs = useMemo(() => {
+    if (!draftIds || draftIds.length !== tabs.length) return tabs
+    const byId = new Map(tabs.map(tab => [tab.id, tab]))
+    const result: AgentTab[] = []
+    for (const id of draftIds) {
+      const tab = byId.get(id)
+      if (!tab) return tabs
+      result.push(tab)
+    }
+    return result
+  }, [draftIds, tabs])
+
+  const registerCell = (id: string) => (element: HTMLElement | null) => {
+    if (element) cellsRef.current.set(id, element)
+    else cellsRef.current.delete(id)
+  }
+
+  const getTileProps = (id: string) => ({
+    onPointerDown: (event: ReactPointerEvent) => onPointerDown(id, event),
+    onPointerMove,
+    onPointerUp,
+    onPointerCancel,
+  })
+
+  return { orderedTabs, draggingId, registerCell, getTileProps, consumeClick }
+}
+
+function SessionCard({ index, info, open, highlighted, dragging, cellRef, dragProps, onOpen, onCompose, onClose, workspacePath, queues, worktreeSlot, onOpenWorktreeSlot, draftScope, ...source }: SessionSource & {
+  draftScope?: AgentInputDraftScope
   workspacePath: string | null
   queues: SessionStore<WaitingMessage[] | null>
+  worktreeSlot?: WorktreeSlotStatus
+  onOpenWorktreeSlot?: () => void
   index: number
   info?: AgentTabInfo
   open: boolean
   /** The floating composer belongs to this session. */
   highlighted: boolean
   dragging: boolean
-  dropTarget: boolean
-  style?: CSSProperties
   cellRef: (element: HTMLElement | null) => void
   dragProps: React.HTMLAttributes<HTMLElement>
   onOpen: () => void
@@ -144,6 +611,7 @@ function SessionCard({ index, info, open, highlighted, dragging, dropTarget, sty
   const { t } = useI18n()
   const { tab } = source
   const items = useSessionItems(tab.id, source.store, source.saved)
+  const drafting = useSyncExternalStore(subscribeAgentInputDrafts, () => hasAgentInputDraft(tab.id, draftScope))
   const { question, answer } = info?.card ?? lastExchange(items)
   const state = sessionState(items, info)
   const title = sessionTitle(tab, items)
@@ -151,59 +619,209 @@ function SessionCard({ index, info, open, highlighted, dragging, dropTarget, sty
   const asked = info?.card ? question !== null : items.some(item => item.kind === 'user')
   const element = useRef<HTMLLIElement>(null)
   useEffect(() => { if (highlighted) element.current?.scrollIntoView({ block: 'nearest' }) }, [highlighted])
-  return <li ref={node => { element.current = node; cellRef(node) }} data-agent-session-card={tab.id} data-highlighted={highlighted || undefined} style={style}
+  return <li ref={node => { element.current = node; cellRef(node) }} data-agent-session-card={tab.id} data-agent-session-workspace={workspacePath ?? undefined} data-highlighted={highlighted || undefined} data-drag-placeholder={dragging || undefined}
     onContextMenu={event => event.preventDefault()}
-    className={`group relative isolate flex min-w-0 flex-col gap-1.5 overflow-hidden rounded-lg border bg-surface p-2 text-xs select-none [-webkit-touch-callout:none] ${
-      highlighted ? 'border-edge shadow-[0_0_8px_1px] shadow-accent/45' : dropTarget ? 'border-dashed border-accent' : 'border-edge hover:border-edge-bright'} ${dragging ? 'z-10 opacity-80 shadow-lg' : ''}`}>
+    className={`group relative isolate flex min-w-0 flex-col gap-1.5 overflow-hidden rounded-lg border p-2 text-xs select-none [-webkit-touch-callout:none] ${
+      dragging ? 'border-dashed border-accent bg-accent/5' : highlighted ? 'border-edge bg-surface shadow-[0_0_8px_1px] shadow-accent/45' : 'border-edge bg-surface hover:border-edge-bright'}`}>
     <button type="button" {...dragProps} data-agent-session-open data-numbered-tab aria-current={open || undefined} onClick={onOpen} aria-label={uiText("{p0} 대화 열기", { p0: title })}
       className="absolute inset-0 rounded-lg hover:bg-surface-raised/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent" />
-    <div className="pointer-events-none relative flex h-6 shrink-0 items-center gap-1.5">
+    <div className={`pointer-events-none relative flex h-6 shrink-0 items-center gap-1.5 ${dragging ? 'opacity-0' : ''}`}>
       <AgentSessionIcon tab={tab} info={info} state={state} />
       {!info?.busy && !info?.awaitingApproval && (info?.backgroundTasks ?? 0) > 0 && <span role="img" className="size-1.5 shrink-0 animate-pulse rounded-full bg-accent motion-reduce:animate-none"
         aria-label={uiText('백그라운드 작업 {p0}개 실행 중', { p0: info!.backgroundTasks })} title={uiText('백그라운드 작업 {p0}개 실행 중', { p0: info!.backgroundTasks })} />}
-      <span className="flex min-w-0 flex-1"><AgentSessionTitle {...source} className="pointer-events-auto font-medium text-ink" /></span>
+      <span className="flex min-w-0 flex-1"><AgentSessionTitle {...source} className={dragging ? 'pointer-events-none font-medium text-ink' : 'pointer-events-auto font-medium text-ink'} /></span>
+      {tab.worktreeSlot && <WorktreeSlotBadge slotId={tab.worktreeSlot} slot={worktreeSlot} onClick={onOpenWorktreeSlot} />}
       <span data-agent-session-number className="shrink-0 tabular-nums text-ink-muted">{index + 1}</span>
       <button type="button" onClick={onClose} aria-label={uiText("세션 닫기")} data-tip={uiText("세션 닫기")}
-        className="pointer-events-auto -mr-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
+        className={`${dragging ? 'pointer-events-none' : 'pointer-events-auto'} -mr-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent`}>
         <Xmark width={14} height={14} aria-hidden="true" />
       </button>
     </div>
-    <div className="pointer-events-none relative flex min-h-0 flex-1 flex-col gap-1.5 px-1.5">
+    <div className={`pointer-events-none relative flex min-h-0 flex-1 flex-col gap-1.5 px-1.5 ${dragging ? 'opacity-0' : ''}`}>
       {asked && <Bubble speaker="user">{question ? <AgentMessageTags text={question.slice(0, 5 * PREVIEW_CHARS)} clean={cleanText} /> : uiText("(파일)")}</Bubble>}
       {(reply || state) && <div className="pr-12"><Bubble speaker="agent">
         {state === 'awaitingApproval' ? BUBBLE_LABEL.awaitingApproval : reply || (state === 'running' ? '…' : BUBBLE_LABEL[state ?? 'done'])}
       </Bubble></div>}
       {!asked && !reply && !state && <p className="m-auto text-ink-muted">{t('agent.emptyConversation')}</p>}
     </div>
-    <div className="absolute bottom-1.5 right-1.5 flex">
+    <div className={`absolute bottom-1.5 right-1.5 flex ${dragging ? 'pointer-events-none opacity-0' : ''}`}>
     <AgentSessionWaiting tab={tab} workspacePath={workspacePath} store={queues} />
-    <button type="button" onClick={onCompose} aria-pressed={highlighted} aria-label={uiText("메시지 입력")} data-tip={uiText("메시지 입력")} data-agent-session-compose
-      className={`flex h-7 w-7 items-center justify-center rounded focus-visible:outline-2 focus-visible:outline-accent ${highlighted ? 'bg-accent text-ink-on-accent' : 'text-ink-secondary hover:bg-surface-hover hover:text-ink'}`}>
-      <ChatBubbleEmpty width={16} height={16} aria-hidden="true" />
+    <button type="button" onClick={onCompose} aria-pressed={highlighted} aria-label={uiText("메시지 입력")} data-tip={uiText("메시지 입력")} data-agent-session-compose data-draft={drafting || undefined} aria-description={drafting ? uiText("작성 중인 메시지 있음") : undefined}
+      className={`relative flex h-7 w-7 items-center justify-center rounded hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent ${highlighted ? 'text-accent' : 'text-ink-secondary hover:text-ink'}`}>
+      {highlighted ? <ChatBubbleEmptySolid width={16} height={16} aria-hidden="true" /> : <ChatBubbleEmpty width={16} height={16} aria-hidden="true" />}
+      {drafting && <svg width={16} height={16} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={`absolute ${highlighted ? 'text-surface' : ''}`}>
+        <circle cx="7.5" cy="12" r="1.5" /><circle cx="12" cy="12" r="1.5" /><circle cx="16.5" cy="12" r="1.5" />
+      </svg>}
     </button>
     </div>
   </li>
 }
 
-/** Every session of the project as one numbered card. Main view of the agent panel. */
-export function AgentSessionGrid({ tabs, workspacePath, queues, infos, store, savedItems, openId, composingId, onOpen, onCompose, onClose, onRename, onReorder, onAdd }: {
+function ProjectGridSection({ section, numberBase, showHeader, collapsed, onToggleCollapse, onMoveBy, headerProps, bodyRef, openTarget, composingTarget, onRegisterConsumeClick }: {
+  section: AgentGridSection
+  numberBase: number
+  showHeader: boolean
+  collapsed: boolean
+  onToggleCollapse: () => void
+  onMoveBy: (offset: number) => void
+  headerProps: DragItemProps
+  bodyRef: (element: HTMLElement | null) => void
+  openTarget: { workspacePath: string | null; id: string } | null
+  composingTarget: { workspacePath: string | null; id: string } | null
+  onRegisterConsumeClick: (workspacePath: string, consume: () => boolean) => void
+}) {
+  const { orderedTabs, draggingId, registerCell, getTileProps, consumeClick } = useSessionGridDrag(section.tabs, section.onReorder)
+  const body = useCollapse(showHeader && collapsed)
+  useEffect(() => {
+    onRegisterConsumeClick(section.workspacePath, consumeClick)
+  }, [section.workspacePath, consumeClick, onRegisterConsumeClick])
+  const addLabel = section.main ? uiText("새 세션") : uiText("{p0} 새 세션", { p0: section.label })
+  const hasAwaiting = section.tabs.some(tab => section.infos[tab.id]?.awaitingApproval)
+  const hasBusy = section.tabs.some(tab => section.infos[tab.id]?.busy)
+  const isTarget = (target: { workspacePath: string | null; id: string } | null, id: string) =>
+    !!target && target.id === id && (target.workspacePath === section.workspacePath || (section.main && target.workspacePath === null))
+  const list = <ul className="grid auto-rows-[7.75rem] grid-cols-[repeat(auto-fill,minmax(min(100%,10.5rem),1fr))] gap-2 max-md:@max-md:grid-cols-2 @2xl:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]">
+    {orderedTabs.map((tab, index) => <SessionCard key={tab.id} tab={tab} index={numberBase + index} info={section.infos[tab.id]} workspacePath={section.workspacePath} queues={section.queues}
+      worktreeSlot={tab.worktreeSlot ? section.worktreeSlots?.[tab.worktreeSlot] : undefined}
+      onOpenWorktreeSlot={tab.worktreeSlot && section.onOpenWorktreeSlot ? () => section.onOpenWorktreeSlot!(tab) : undefined}
+      store={section.store} saved={section.savedItems(tab)} draftScope={section.draftScope}
+      open={isTarget(openTarget, tab.id)} highlighted={isTarget(composingTarget, tab.id)}
+      dragging={draggingId === tab.id}
+      cellRef={registerCell(tab.id)} dragProps={getTileProps(tab.id)}
+      onOpen={() => { if (!consumeClick()) section.onOpen(tab.id) }} onCompose={() => section.onCompose(tab.id)} onClose={() => section.onClose(tab.id)} onRename={section.onRename} />)}
+    <li className="flex min-w-0">
+      <button type="button" data-agent-session-add data-agent-project-add={section.main ? undefined : section.workspacePath}
+        onClick={section.onAdd} aria-pressed={!!section.adding} aria-label={addLabel} data-tip={addLabel}
+        className={`flex h-full w-full items-center justify-center rounded-lg border border-dashed focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${section.adding
+          ? 'border-edge-bright bg-surface-raised text-ink'
+          : 'border-edge text-ink-secondary hover:border-edge-bright hover:bg-surface-raised/40 hover:text-ink'}`}>
+        <Plus width={24} height={24} aria-hidden="true" />
+      </button>
+    </li>
+  </ul>
+  const orphans = !!section.orphanSlots?.length && <div data-agent-project-orphans={section.workspacePath} className="shrink-0">
+    <HoverTipLayer className="flex flex-wrap justify-end gap-1">
+      {section.orphanSlots.map(slot => <WorktreeSlotBadge key={slot.slotId} orphan slotId={slot.slotId} slot={slot} onClick={() => section.onOpenSlot?.(slot.slotId)} />)}
+    </HoverTipLayer>
+  </div>
+  if (!showHeader) return orphans ? <div className="flex flex-col gap-1.5">{orphans}{list}</div> : list
+  return <section data-agent-project-section={section.workspacePath} data-main={section.main || undefined} data-collapsed={collapsed || undefined} aria-label={section.label} className="flex flex-col">
+    <div className="flex items-center gap-1.5">
+    <button type="button" data-agent-project-toggle={section.workspacePath} aria-expanded={!collapsed}
+      data-tip={collapsed ? uiText("펼치기") : uiText("접기")} onClick={onToggleCollapse}
+      {...headerProps} onContextMenu={event => event.preventDefault()}
+      onKeyDown={event => {
+        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+        event.preventDefault()
+        onMoveBy(event.key === 'ArrowUp' ? -1 : 1)
+      }}
+      className={`group relative flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 text-left text-[11px] font-medium select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-accent ${section.main ? 'text-ink' : 'text-ink-secondary hover:text-ink'}`}>
+      <NavArrowRight width={12} height={12} className={`shrink-0 text-ink-muted transition-transform duration-200 group-hover:text-ink motion-reduce:transition-none ${collapsed ? '' : 'rotate-90'}`} aria-hidden="true" />
+      <span className="min-w-0 truncate">{section.label}</span>
+      {collapsed && hasAwaiting && <span role="img" aria-label={BUBBLE_LABEL.awaitingApproval} className="size-1.5 shrink-0 rounded-full bg-orange-500" />}
+      {collapsed && !hasAwaiting && hasBusy && <span role="img" aria-label={BUBBLE_LABEL.running} className="size-1.5 shrink-0 animate-pulse rounded-full bg-accent motion-reduce:animate-none" />}
+      {section.tabs.length > 0 && <span className="shrink-0 tabular-nums text-ink-muted">{section.tabs.length}</span>}
+      <span className="h-px flex-1 bg-edge" aria-hidden="true" />
+    </button>
+    {orphans}
+    </div>
+    {body.mounted && <div ref={element => { body.ref.current = element; bodyRef(element) }} inert={collapsed}><div className="pt-1.5">{list}</div></div>}
+  </section>
+}
+
+/** Every session of the workspace grouped by project. Current project is first. */
+export function AgentSessionGrid({ sections: providedSections, draftScope, tabs, workspacePath, queues, infos, worktreeSlots, store, savedItems, openId, openWorkspacePath = workspacePath, composingId, composingWorkspacePath = workspacePath, adding = false, onOpen, onCompose, onDismissComposer, onClose, onRename, onReorder, onAdd, onOpenWorktreeSlot }: {
+  sections?: AgentGridSection[]
+  draftScope?: AgentInputDraftScope
   tabs: AgentTab[]
   workspacePath: string | null
   queues: SessionStore<WaitingMessage[] | null>
   infos: Record<string, AgentTabInfo>
+  worktreeSlots?: Record<string, WorktreeSlotStatus>
   store: SessionItems
   savedItems: (tab: AgentTab) => Item[] | null
   /** Session whose conversation or composer is showing. */
   openId: string | null
+  openWorkspacePath?: string | null
   composingId: string | null
+  composingWorkspacePath?: string | null
+  /** Whether the new-session picker is open. */
+  adding?: boolean
   onOpen: (id: string) => void
   onCompose: (id: string) => void
+  onDismissComposer?: () => void
   onClose: (id: string) => void
   onRename: (id: string, title: string) => void
   onReorder: (from: number, to: number) => void
   onAdd: () => void
+  onOpenWorktreeSlot?: (tab: AgentTab) => void
 }) {
-  const { drag, registerCell, getTileProps, consumeClick } = useGridDrag({ enabled: tabs.length > 1, onMove: onReorder })
+  const sections: AgentGridSection[] = providedSections ?? [{
+    workspacePath: workspacePath ?? '',
+    label: projectSectionLabel(workspacePath),
+    main: true,
+    tabs,
+    infos,
+    worktreeSlots,
+    store,
+    draftScope,
+    queues,
+    savedItems,
+    adding,
+    onOpen,
+    onCompose,
+    onClose,
+    onRename,
+    onReorder,
+    onAdd,
+    onOpenWorktreeSlot,
+  }]
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => loadCollapsedProjects())
+  const toggleCollapse = (path: string) => {
+    setCollapsed(previous => {
+      const next = new Set(previous)
+      if (next.has(path)) next.delete(path)
+      else next.add(path)
+      saveCollapsedProjects(next)
+      return next
+    })
+  }
+  const consumeClicksRef = useRef(new Map<string, () => boolean>())
+  const registerConsumeClick = useRef((path: string, consume: () => boolean) => {
+    consumeClicksRef.current.set(path, consume)
+  }).current
+  const consumeAnyClick = () => {
+    let consumed = false
+    for (const consume of consumeClicksRef.current.values()) {
+      if (consume()) consumed = true
+    }
+    return consumed
+  }
+  const showHeaders = sections.length > 1
+  const [projectOrder, setProjectOrder] = useState(loadProjectOrder)
+  const orderedSections = orderSections(sections, projectOrder)
+  const bodiesRef = useRef(new Map<string, HTMLElement>())
+  const captureBodies = useReorderAnimation(() => bodiesRef.current.values())
+  const moveProject = (from: number, to: number) => {
+    if (from === to || to < 0 || to >= orderedSections.length) return from
+    const paths = orderedSections.map(section => section.workspacePath)
+    paths.splice(to, 0, paths.splice(from, 1)[0])
+    // Projects that are not open right now keep their saved position after the visible ones.
+    const next = [...paths, ...projectOrder.filter(path => !paths.includes(path))]
+    captureBodies()
+    setProjectOrder(next)
+    try { writeBrowserStorage(PROJECT_ORDER_KEY, JSON.stringify(next)) } catch { /* Keep the order in memory when storage is unavailable. */ }
+    return to
+  }
+  const projectDrag = useDragReorder({ onReorder: moveProject, axis: 'y', immediateMouseDrag: true })
+  const visibleEntries: Array<{ tab: AgentTab; onCompose: (id: string) => void }> = []
+  const numberBases: number[] = []
+  for (const section of orderedSections) {
+    numberBases.push(visibleEntries.length)
+    if (!showHeaders || !collapsed.has(section.workspacePath)) {
+      for (const tab of section.tabs) visibleEntries.push({ tab, onCompose: section.onCompose })
+    }
+  }
   const gridRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const grid = gridRef.current
@@ -216,7 +834,8 @@ export function AgentSessionGrid({ tabs, workspacePath, queues, infos, store, sa
       const bounds = grid.getBoundingClientRect()
       if (!bounds.height) return
       const zoom = workspaceZoomRatio()
-      const bottom = composer.getBoundingClientRect().top
+      // Use layout size instead of getBoundingClientRect so the toast slide-in translate does not skew the resting padding.
+      const bottom = bounds.bottom - (composer.offsetHeight + (parseFloat(getComputedStyle(composer).marginBottom) || 0)) * zoom
       const gap = parseFloat(getComputedStyle(grid).paddingTop)
       grid.style.paddingBottom = `${Math.ceil(Math.max(0, bounds.bottom - bottom) / zoom) + gap}px`
       const rect = card.getBoundingClientRect()
@@ -237,31 +856,48 @@ export function AgentSessionGrid({ tabs, workspacePath, queues, infos, store, sa
       inset.disconnect()
       grid.style.removeProperty('padding-bottom')
     }
-  }, [composingId])
+  }, [composingId, composingWorkspacePath])
 
   const openByNumber = (event: ReactKeyboardEvent<HTMLElement>) => {
     // Keys pressed in a card's popup bubble here through React although it lives outside the grid.
     if (!event.currentTarget.contains(event.target as Node)) return
     if (event.defaultPrevented || event.repeat || event.nativeEvent.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || !/^[1-9]$/.test(event.key)) return
-    const tab = tabs[Number(event.key) - 1]
-    if (!tab) return
+    const entry = visibleEntries[Number(event.key) - 1]
+    if (!entry) return
     event.preventDefault()
-    onCompose(tab.id)
+    entry.onCompose(entry.tab.id)
   }
-  if (!tabs.length) return <div data-agent-session-grid className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-xs text-ink-muted">
+  const dismissComposer = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!composingId || !onDismissComposer || consumeAnyClick()) return
+    // Ignore clicks bubbled from portaled popups, session cards, project toggles, and add cells.
+    if (!event.currentTarget.contains(event.target as Node)) return
+    if ((event.target as Element).closest('[data-agent-session-card], [data-agent-session-add], [data-agent-project-toggle]')) return
+    onDismissComposer()
+  }
+  if (!showHeaders && !sections[0]?.tabs.length) return <div data-agent-session-grid className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-xs text-ink-muted">
     <p>{uiText("열린 세션이 없습니다")}</p>
-    <button type="button" onClick={onAdd} className="rounded bg-accent px-3 py-1.5 font-medium text-ink-on-accent hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">{uiText("새 세션")}</button>
+    <button type="button" onClick={sections[0]?.onAdd ?? onAdd} className="rounded bg-accent px-3 py-1.5 font-medium text-ink-on-accent hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">{uiText("새 세션")}</button>
   </div>
+  const openTarget = openId ? { workspacePath: openWorkspacePath, id: openId } : null
+  const composingTarget = composingId ? { workspacePath: composingWorkspacePath, id: composingId } : null
   return <HoverTipLayer className="flex min-h-0 flex-1 flex-col">
-    <div ref={gridRef} data-agent-session-grid tabIndex={-1} onKeyDown={openByNumber} className="@container min-h-0 flex-1 overflow-y-auto p-2 outline-none">
-      <ul className="grid auto-rows-[7.75rem] grid-cols-[repeat(auto-fill,minmax(min(100%,10.5rem),1fr))] gap-2 max-md:@max-md:grid-cols-2 @2xl:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]">
-        {tabs.map((tab, index) => <SessionCard key={tab.id} tab={tab} index={index} info={infos[tab.id]} workspacePath={workspacePath} queues={queues} store={store} saved={savedItems(tab)}
-          open={tab.id === openId} highlighted={tab.id === composingId}
-          dragging={drag?.slot === index} dropTarget={!!drag && drag.target === index && drag.slot !== index}
-          style={drag?.slot === index ? { transform: `translate(${drag.dx}px, ${drag.dy}px)` } : undefined}
-          cellRef={registerCell(index)} dragProps={getTileProps(index)}
-          onOpen={() => { if (!consumeClick()) onOpen(tab.id) }} onCompose={() => onCompose(tab.id)} onClose={() => onClose(tab.id)} onRename={onRename} />)}
-      </ul>
+    <div ref={gridRef} data-agent-session-grid tabIndex={-1} onKeyDown={openByNumber} onClick={dismissComposer} className="@container min-h-0 flex-1 overflow-y-auto p-2 outline-none">
+      <div className={showHeaders ? 'flex flex-col gap-2' : undefined}>
+        {orderedSections.map((section, sectionIndex) => <ProjectGridSection
+          key={section.workspacePath || sectionIndex}
+          section={section}
+          numberBase={numberBases[sectionIndex]}
+          showHeader={showHeaders}
+          collapsed={collapsed.has(section.workspacePath)}
+          onToggleCollapse={() => { if (!projectDrag.consumeClick()) toggleCollapse(section.workspacePath) }}
+          onMoveBy={offset => { moveProject(sectionIndex, sectionIndex + offset) }}
+          headerProps={projectDrag.getItemProps(sectionIndex)}
+          bodyRef={element => { if (element) bodiesRef.current.set(section.workspacePath, element); else bodiesRef.current.delete(section.workspacePath) }}
+          openTarget={openTarget}
+          composingTarget={composingTarget}
+          onRegisterConsumeClick={registerConsumeClick}
+        />)}
+      </div>
     </div>
   </HoverTipLayer>
 }

@@ -10,7 +10,7 @@ import { sessionIdOf, type AgentTab } from '../utils/agentTabs.ts'
 export function useAgentTabPreviews(account: string, workspacePath: string | null, tabs: AgentTab[], activeId: string | null, enabled: boolean,
   gridVisible: boolean, connected: ReadonlySet<string>) {
   const { fetch: mewFetch } = useWorkspaceApi()
-  const [, refresh] = useState(0)
+  const [previewVersion, refresh] = useState(0)
   const scope = useMemo(() => ({ account, workspacePath }), [account, workspacePath])
   const previews = useMemo(() => createAgentTabPreviews(async (target, signal) => {
     const query = new URLSearchParams({ workspace: scope.workspacePath ?? '', tab: target.id })
@@ -28,5 +28,5 @@ export function useAgentTabPreviews(account: string, workspacePath: string | nul
   }, [previews, enabled, workspacePath, signature, activeId])
   useEffect(() => () => previews.dispose(), [previews])
   const cards = useAgentTabCards(account, workspacePath, targets.filter(target => !connected.has(target.id)), enabled && gridVisible)
-  return { previews, cards }
+  return { previews, cards, previewVersion }
 }

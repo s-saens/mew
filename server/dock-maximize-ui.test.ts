@@ -270,7 +270,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await page.locator('.mobile-dock [data-dock-item="editor"]').click()
     assert.equal(await host.getAttribute('data-dock-maximized'), null, 'dock navigation restores other destinations')
     await grip('agent').dblclick()
-    await page.locator('[data-dock-panel="agent"]').getByRole('button', { name: '새 세션', exact: true }).click()
+    await page.locator('[data-agent-session-add]').click()
     const picker = page.locator('[data-dock-inline-body="agent"]')
     await picker.waitFor()
     assert.equal(Math.round((await box(picker)).width), 1440, 'the new session popup uses the expanded area')

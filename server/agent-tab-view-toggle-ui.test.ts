@@ -136,6 +136,30 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await tabHost.getByRole('button', { name: '대화창 닫기' }).count(), 0)
       assert.equal(await page.evaluate("localStorage.getItem('mew:agent-panel-view')"), 'tabs')
 
+      // Only the open tab shows its title. Other titles slide open under the mouse and close when it leaves.
+      const title = (index: number) => tabs.nth(index).locator('span[title="두 번 눌러 이름 고치기"]').locator('..')
+      const titleWidth = (index: number) => title(index).evaluate(async el => {
+        await Promise.all(el.getAnimations().map((animation: { finished: Promise<unknown> }) => animation.finished))
+        return el.getBoundingClientRect().width
+      })
+      assert.ok(await titleWidth(0) > 40, 'the open tab shows its title')
+      assert.equal(await titleWidth(2), 0, 'other tabs hide their titles')
+      if (phone) {
+        assert.equal(await tabs.nth(0).getByRole('button', { name: '탭 닫기' }).count(), 1)
+        assert.equal(await tabs.nth(2).getByRole('button', { name: '탭 닫기' }).count(), 0, 'a tap on a tab without its title cannot close it')
+      } else {
+        const slide = (index: number) => title(index).evaluate(el => new Promise<number>(resolve => {
+          el.addEventListener('transitionend', () => resolve(el.getBoundingClientRect().width), { once: true })
+          setTimeout(() => resolve(-1), 3000)
+        }))
+        const opened = slide(2)
+        await tabs.nth(2).hover()
+        assert.ok(await opened > 40, 'the title slides open under the mouse')
+        const closed = slide(2)
+        await page.mouse.move(width / 2, 500)
+        assert.equal(await closed, 0, 'the title slides closed when the mouse leaves')
+      }
+
       // Draft survives toggling back to grid and returning to tab view.
       const input = tabHost.locator('[data-agent-composer] [contenteditable="true"]')
       await input.click()
@@ -179,6 +203,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await tabs.nth(1).getByRole('textbox', { name: '탭 이름' }).fill('Renamed tab')
       await tabs.nth(1).getByRole('textbox', { name: '탭 이름' }).press('Enter')
       await tabs.nth(1).getByText('Renamed tab', { exact: true }).waitFor()
+      await tabs.nth(0).focus()
+      assert.ok(await titleWidth(0) > 40, 'keyboard focus opens the title')
 
       // Trailing + opens the inline runtime picker with history and toolbar controls.
       await bar.getByRole('button', { name: '새 탭', exact: true }).click()
@@ -205,7 +231,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
 
       // Closing every tab in tab view opens the inline runtime picker.
       for (let remaining = 3; remaining > 0; remaining--) {
-        await bar.getByRole('tab').first().getByRole('button', { name: '탭 닫기' }).click()
+        if (phone) await tabs.first().tap() // On touch, only the open tab has a close button.
+        await tabs.first().getByRole('button', { name: '탭 닫기' }).click()
       }
       await page.locator('[data-agent-new-session] [data-runtime-id="codex"]').waitFor()
       assert.equal(await bar.getByRole('tab').count(), 0)

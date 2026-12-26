@@ -50,4 +50,5 @@ export const handleDemoGit: DemoHttpHandler = async ({ store, request, url, body
   }
   if (route === '/api/git/pulls') { requireMethod(request, 'GET'); return demoJson({ repository: '', defaultBranch: 'main', mergeMethods: [], pulls: [], more: false }) }
   if (route === '/api/git/ai-commit') { requireMethod(request, 'GET'); return demoJson({ job: null }) }
+  if (route === '/api/git/worktree-pool') { requireMethod(request, 'GET'); return demoJson({ supported: false, reason: 'Demo workspace', primaryRoot: store.workspacePath, defaultBranch: 'main', headCommit: null, gitignoreProtected: true, primaryDirtyFiles: [], maxSlots: 4, slots: [], overlaps: [] }) }
 }

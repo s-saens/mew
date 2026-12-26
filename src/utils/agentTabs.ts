@@ -9,6 +9,8 @@ export type AgentTab = {
   label: string
   runtime?: string | null
   cwd?: string | null
+  /** 격리 워밍 워크트리 슬롯 ID (예: `slot-1`). */
+  worktreeSlot?: string
   renamed?: boolean
   /** 에이전트가 정한 제목. 서버의 `set_session_title` 도구가 적는다. */
   title?: string

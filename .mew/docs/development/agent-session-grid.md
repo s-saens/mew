@@ -1,6 +1,6 @@
 ---
 title: "Agent session grid"
-description: "Dismissible session startup errors and agent panel grid and tab views, including the outlined tab and grid icons and focus on the last session opened in the current project. Covers session cards, usage and tools, live previews, queues, popups and centered context controls, the floating composer, inline conversations, titles, and number keys for composing messages."
+description: "Dismissible session startup errors and agent panel grid and tab views, including accessible popup tabs, the outlined tab and grid icons and focus on the last session opened in the current project. Covers project groups, session cards, worktree slots and Local Merge Train, usage and tools, live previews, queues, popup context pill placement, the floating composer, inline conversations, titles and when Tab view shows them, and number keys for composing messages."
 created: "2026-12-24"
 updated: "2026-12-26"
 상위파일: "ui-contracts.md"
@@ -8,7 +8,7 @@ updated: "2026-12-26"
 
 The docked agent panel defaults to a card grid and provides an icon toggle right of the desktop panel handle to switch between **Grid view** and the revived **Tab view**. A session is one entry of the [account tab ledger](account-tabs.md#agent-and-terminal-tabs), so code, APIs, and older documents still call it an agent tab. [ADR 0291](../decisions/0291-agent-session-grid.md) records the session grid rationale. Terminal groups keep their tab bar.
 
-`AgentPanel.tsx` owns the panel, its popups, and the revived `AgentTabBar`. `agent-session-grid.tsx` draws the cards. `agent-session-items.ts` holds each opened session's current conversation, so a streamed chunk updates subscribed cards without rendering the panel again.
+`AgentPanel.tsx` owns the panel, its popups, and the revived `AgentTabBar`. `agent-session-grid.tsx` draws the cards. The chat popup labels its tab list “Agent session tabs” in the current language and uses X icons to close individual sessions or dismiss the popup. `agent-session-items.ts` holds each opened session's current conversation, so a streamed chunk updates subscribed cards without rendering the panel again.
 
 ## View toggle and tab view
 
@@ -18,9 +18,11 @@ Switching to **Tab view** selects and focuses the last session you opened in the
 
 The agent tab strip skips the [tab overview button](ui-workspace-layout.md#tab-overview). It shows draggable numbered tabs (runtime icon with working pulse, awaiting-approval and background-task dots, manual or agent-written title with inline F2/double-click rename, close button, and context menu), and a trailing `+` button. The active conversation fills the panel inline with its own toolbar (context count, **Clear conversation**, Skills, MCP, and agent instructions) and composer quota battery instead of a popup or backdrop. Opening `+` (or having no open tabs) shows the runtime picker inline with History and toolbar controls.
 
+Only the open tab shows its title. Another tab shows its title while the mouse points at it, its context menu is open, or it has keyboard focus. Titles slide open and closed in 200ms, or at once with reduced motion, and hidden titles stay in the tab's accessible name. Tabs that move under a resting mouse stay closed. While the mouse is on a scroll arrow or `+`, the last title stays open so the button does not move away. The strip [keeps the pointed tab in view](ui-workspace-layout.md#active-tab-auto-scrolling) and returns to the open tab when the mouse leaves. On touch, only the open tab has a close button, because taps on a tab without its title can land on that button.
+
 ## Top bar
 
-In **Grid view**, the bar holds the desktop panel handle, the view toggle, the new-session button (`+`), the [runtime usage summary](../features/terminals-agents-automation/linked-accounts-subscriptions-and-usage.md), the Skills, MCP, and agent instructions buttons, and the panel close button. Those three tools do not depend on a runtime, so they stay in the bar whichever popup is open and the popups do not repeat them. While a conversation is open, it supplies the Skills and MCP buttons with its own working directory and loaded servers, which keeps **Apply to current conversation** available. The bar shows no panel name or icon. The bar keeps the `data-agent-tab-bar="agent"` attribute that shortcuts and focus handling use.
+In **Grid view**, from left to right, the bar holds the desktop panel handle, the view toggle, the [runtime usage summary](../features/terminals-agents-automation/linked-accounts-subscriptions-and-usage.md), the Skills, MCP, and agent instructions buttons, and the panel close button. Those three tools do not depend on a runtime, so they stay in the bar whichever popup is open and the popups do not repeat them. While a conversation is open, it supplies the Skills and MCP buttons with its own working directory and loaded servers, which keeps **Apply to current conversation** available. The bar omits the new-session `+` button (it lives in the grid), panel name, and panel icon. Both views keep the `data-agent-tab-bar="agent"` attribute that shortcuts and focus handling use.
 
 ## Session cards
 
@@ -28,16 +30,26 @@ In **Grid view**, the bar holds the desktop panel handle, the view toggle, the n
 | --- | --- |
 | Runtime icon | Identifies the runtime. It pulses while working, turns orange when awaiting approval, and turns red after a failed turn. A separate dot appears while only background tasks run. |
 | Title | Pressing it opens an inline text field. Enter or leaving the field saves; Esc cancels. |
-| Number | The 1-based position in the grid, left of the close button. It is derived while rendering and never saved. |
+| Number | The 1-based position across expanded cards in the grid, left of the close button. It is derived while rendering and never saved. |
 | Close button | Follows the [close confirmation contract](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#confirmation-when-closing-a-working-tab). |
 | Last question | One line in a bubble on the right. Document and file references show as [tags](#reference-tags). |
 | Last answer | Up to two lines in a bubble on the left. A state label replaces missing text, and **Awaiting approval** always takes precedence. |
 | Clock button | Left of the message button. Opens the [waiting-messages popup](#waiting-messages-popup). |
-| Message button | Toggles the [composer mode](#composer-mode) for this session. |
+| Message button | Toggles the [composer mode](#composer-mode) for this session. Dots inside its bubble mark unsent text in this session's composer on this device. |
 
 Phones always show at least two cards per row. Wider panels add columns as space allows, and a narrow desktop panel can drop to one.
 
-Pressing the rest of the card opens its conversation. Dragging a card reorders the sessions through the same saved order as before. An empty grid offers a new-session button; the panel does not create a session by itself.
+Pressing the rest of the card opens its conversation. Dragging a card (immediately with a mouse, or after a long press on touch) lifts a zoom-aware inert clone outside the grid scroll container, leaves a dashed accent placeholder in the grid, auto-scrolls near the vertical edges, and animates neighboring cards into their previewed positions over 180 ms (`cubic-bezier(0.22, 1, 0.36, 1)`) using layout coordinates (`reorderLayoutRect`) to prevent flicker. The lifted clone and the other cards show the numbers of the previewed order. Release commits the reordered sessions within their own project once through the same saved order as before; `Esc`, blur, or cancellation animates cards back to their original order, and reduced motion skips the animations. A non-draggable dashed `+` cell follows each project's last card and opens the new-session popup for that project (`aria-pressed` and `aria-label`) without dismissing composer mode behind the popup. When only the current project is shown and it has no sessions, the grid omits that cell and offers a new-session button instead; the panel does not create a session by itself.
+
+### Project sections
+
+In **Grid view**, when the workspace has other open projects (from the project bar) or other projects with saved non-terminal sessions (`GET /api/user-ui/agent-tabs/workspaces`), the grid shows every project, with the current open project first until you reorder them. Each project is preceded by a full-width clickable divider showing a chevron, the project name, the session count when non-zero, and a horizontal rule. Pressing the divider collapses or expands that project's cards and `+` cell and stores the collapsed paths locally in `mew:agent-grid-collapsed-projects`. The cards slide and fade over 200 ms while the chevron rotates; reduced motion skips this.
+
+Drag a divider (immediately with a mouse, after a long press on touch) or press Up or Down while it has focus to move its project. The order applies to every project including the current one, is stored locally in `mew:agent-grid-project-order`, and drives card numbering. A project without a saved position goes first when it is the current one and last otherwise. A collapsed divider shows an orange dot when a session awaits approval or a pulsing accent dot when a session is running.
+
+Each non-active project syncs its own `/api/user-ui/agent-tabs` ledger, saved previews, live card snapshots, and waiting-messages popup without writing an empty ledger or starting idle supervisors on load. Opening a non-active project's `+` cell displays its project name in the new-session popup and creates the session in that project's ledger and working directory (without worktree slot isolation). **Tab view** continues to display only the current project's sessions.
+
+When only one project is present, the grid omits the divider header.
 
 As soon as the account confirms the session list, the visible grid requests [supervisor snapshots and saved previews](conversation-storage.md#saved-previews-for-unopened-tabs) in parallel. Cards show the latest question, answer, and activity without opening the conversation or starting a runtime. A running supervisor takes priority over saved text. Its status also counts toward running sessions and close confirmation. Once a conversation synchronizes, its own stream takes over.
 
@@ -49,7 +61,7 @@ A session connected in this view shows its live queue. For the others, `GET /api
 
 ## Conversation popup
 
-The popup covers the grid inside the panel and shows the full conversation view as two separate cards: the toolbar, messages, and queue above, and the composer below. The gap between them holds the composer's resize handle. The popup scales up from 90% and fades in over 200 ms, as does the new-session popup. Reduced motion skips this. Its toolbar shows the runtime icon and editable title in place of History, followed by session information, and a close button. The rounded context pill holds the context count and clear action at the top center of the conversation, over the sticky answer header. The scroll-to-bottom button sits at the bottom center. The close button, the backdrop, Esc while focus is inside, and mobile Back close it. Closing hides the conversation without disconnecting it, and focus returns to its card.
+The popup covers the grid inside the panel over a single full-panel dimmed and blurred backdrop (`bg-black/40`, `backdrop-blur-[6px]`), so the gap between the cards and the surrounding margins share the same continuous blur. It shows the full conversation view as two separate cards without per-card backdrop blur: the messages, floating context window pill (fully rounded and centered over the sticky answer header, with click-through margins and top padding for the first message), bottom-centered scroll-to-bottom button (with extra bottom scroll padding when messages exist), and queue above, and the composer below. The conversation area omits its border, corner radius, background fill, and blur so it sits directly on the panel backdrop, while the composer keeps its 1px outline and 75% opacity. The gap between them holds the composer's resize handle. The popup scales up from 90% and fades in over 200 ms, and reverses back to 90% and fades out (along with the backdrop) over 200 ms when closing, as does the new-session popup on open. For session conversations, the scale originates from the opened session card's center (clamped to the panel bounds, falling back to center when no card is rendered) and shrinks back to the card's current position on close. Reduced motion skips both. The close button, the backdrop, empty space inside the conversation area (including the empty-conversation state and the space beside the floating controls), Esc while focus is inside, and mobile Back close it. Closing hides the conversation without disconnecting it, and focus returns to its card.
 
 Which session is open is local to the device and starts closed after a reload. The ledger still shares the last active session, and only that session connects behind the grid on load.
 
@@ -57,13 +69,49 @@ Render `AgentPopupLayer` before its popup. It registers the popup in the shared 
 
 ## Composer mode
 
-The message button adds a soft glow in the theme’s accent color around the card, keeps its normal border, and floats only the composer over the lower edge of the panel, without a border or backdrop. The grid stays usable. When the composer opens or the keyboard changes the available space, the grid adjusts its bottom padding and scrolls just enough to show the selected card above the composer. If the card cannot fit, its title stays in view. Pressing the button again, Esc in the composer, or Back closes it. Drafts are shared with the conversation popup because both show the same mounted composer. A session that needs sign-in opens its conversation popup instead.
+The message button adds a soft glow in the theme’s accent color around the card, keeps its normal border, and floats only the composer over the lower edge of the panel, without a border or backdrop. It slides up and fades in over 200 ms like a toast when opening, and slides down and fades out over 200 ms when closing. Reduced motion skips this. The grid stays usable. When the composer opens or the keyboard changes the available space, the grid adjusts its bottom padding and scrolls just enough to show the selected card above the composer. If the card cannot fit, its title stays in view. Pressing the button again, empty grid space outside the composer and cards, Esc in the composer, or Back closes it and clears the message button selection. Drafts are shared with the conversation popup because both show the same mounted composer. A session that needs sign-in opens its conversation popup instead.
 
 ## New-session popup
 
 Closing a session startup error clears the notice without retrying or closing the picker.
 
-`+`, the empty grid's button, and new-tab shortcuts open the [runtime picker](../features/terminals-agents-automation/agent-sets-and-tab-creation.md) in a popup. Its toolbar holds History and the close button. History is available only here; choosing a past session opens it as a new card. The session appears in the grid after a runtime is selected and the working directory is validated.
+The grid's `+` cell, the empty grid's button, and new-tab shortcuts open the [runtime picker](../features/terminals-agents-automation/agent-sets-and-tab-creation.md) in a popup. Its toolbar holds only the close button; the History, session info, Skills, MCP, and agent instructions controls are omitted here. The session appears in the grid after a runtime is selected and the working directory is validated.
+
+## Isolated worktree slots
+
+A slot is an implementation detail. Users start work, and the server puts the finished result on the primary branch ([ADR 0296](../decisions/0296-automatic-worktree-landing.md)).
+
+### Starting separate work
+
+In a Git repository with at least one commit, the new-session picker shows a **Work separately** toggle (`data-worktree-isolation-toggle`). It defaults to on while another session is working on `main` and `main` has no uncommitted changes. A slot starts from the last commit, so when the toggle is on and `main` has uncommitted changes, the picker states how many are not included. Selecting a runtime acquires a detached-HEAD slot under `.worktrees/_pool/slot-<N>` through `POST /api/git/worktree-pool/acquire` and stores `worktreeSlot` on the session entry.
+
+A prompt sent from an idle `main` session while another `main` session is running moves that session to a slot. The conversation continues through `continueFrom` ([ADR 0293](../decisions/0293-adaptive-warm-worktree-pool.md)).
+
+### Automatic landing
+
+`server/worktree-auto-land.ts` decides when to land, and `server/worktree-slot-landing.ts` performs the Git work.
+
+- A completed turn with an empty queue lands. Running, cancelled, failed, and approval-pending turns do not. A 60-second sweep retries waiting work.
+- Slot commits keep their messages and authors. Uncommitted files become one commit named after the session title. Untracked temporary files stay in the slot.
+- Uncommitted edits on `main` remain uncommitted, including edits to the same file when they merge cleanly.
+- For a conflict with commits on `main`, the slot's agent receives a repair prompt, at most twice per landing.
+- Any other obstacle changes neither checkout and is recorded as `blocked` on the slot.
+- Closing a session lands work from its completed turn and recycles the slot. Interrupted work stays.
+- A reopened session takes its slot back unless another open session uses it.
+
+### Work that could not land
+
+`WorktreeSlotBadge` (`data-worktree-slot-badge`) renders nothing for a slot that lands by itself. It shows **Waiting to merge** on the card, conversation toolbar, and panel bar only while a landing is blocked. Slots that hold work but lost their session appear at the right end of their project's divider (`data-agent-project-orphans`), or above the cards when the grid has no dividers. An embedded panel without a grid shows them in the picker. Slots from a server without `autoLand` always show the badge.
+
+Closing a session in a slot first calls `POST /api/git/worktree-pool/land`, which lands finished work and returns what is left. If changes remain, a confirmation states why they could not land and how many files stay behind. After five seconds without an answer, the last known pool status decides.
+
+Active slots are watched by `server/worktree-pool-watcher.ts`, which sends `worktree-pool` signals over `/api/presence` (`mew:worktree-pool-changed`) to refresh the badge. Pressing it opens `WorktreeSlotDialog`, which shows overlaps, per-file selection, the diff, an optional verification command, and three actions:
+
+- **Apply to `main`:** lands the selected files by hand. After a conflict or failed verification, `main` is unchanged and **Ask agent to repair** sends the relevant hunk or error to the session.
+- **Save PR branch:** creates a local branch at the slot's `HEAD`. A blank name generates `work/<slotId>-<YYYYMMDD>-<hex4>`.
+- **Reset:** discards the slot's work after confirmation and returns the slot to the pool. Idle slots beyond two are removed after one hour.
+
+Slot sessions bind `mew-edit` in `titleOnly` mode, so `set_session_title` works but `replace_text` cannot edit the primary checkout. Measurements are in the [worktree pool work record](../work/adaptive-warm-worktree-pool.md).
 
 ## Titles
 
@@ -99,10 +147,14 @@ All sessions share one dock group. Saved layouts with several agent groups merge
 
 ## Verification
 
-- `server/agent-tab-view-toggle-ui.test.ts` covers toggling between grid view and tab view, live socket and draft preservation, the absence of the overview button, local session focus after a remote selection, F2 renaming, inline new-tab picker, closing to empty, and reload persistence at 1100px and 390px.
+- `server/worktree-slot-landing.test.ts` and `server/worktree-auto-land.test.ts` cover automatic landing. `server/worktree-pool-ui.test.ts` covers the picker, badge, and dialog at 1100px and 390px.
 - `server/agent-session-grid-ui.test.ts` covers cards, popups, dismissal, composer mode, drafts, titles, history, dragging, closing, and the empty grid at 1100px and 390px.
+- `server/agent-session-grid-projects-ui.test.ts` covers cross-project sections, collapsible project dividers, collapsed persistence and activity dots, divider reordering, per-project `+` session creation, opening/renaming/closing another project's card, keyboard numbering, and Tab view staying on the active project at 1100px and 390px.
+- `server/user-ui-routes.test.ts` covers account isolation, guest rejection, and capability checks for `GET /api/user-ui/agent-tabs/workspaces`.
+- `server/agent-tab-view-toggle-ui.test.ts` covers toggling between grid view and tab view, live socket and draft preservation, the absence of the overview button, titles that open under the mouse or keyboard focus, close buttons on touch, local session focus after a remote selection, F2 renaming, inline new-tab picker, closing to empty, and reload persistence at 1100px and 390px.
 - `server/agent-tab-preview-ui.test.ts` checks that unopened cards update while saved reads wait. `server/agent-tab-cards.test.ts` and `server/agentHost.test.ts` cover account isolation, older supervisors, and one-shot reads.
 - `server/agent-history-preview-ui.test.ts` covers history search, claims, and read-only restoration.
 - `server/theme-workspace-ui.test.ts` covers gradient themes.
-- `server/agent-edit-mcp.test.ts` and `server/agent-edit-permission.test.ts` cover the title tool.
+- `server/git-worktree-pool.test.ts` and `server/worktree-pool-ui.test.ts` cover lazy isolation, warm slot reuse, `.gitignore` gating, Touch-Zone overlap detection, the Local Merge Train, on-demand branch publishing, HTTP API routes, and desktop/mobile slot dialog controls.
+- `server/agent-edit-mcp.test.ts` and `server/agent-edit-permission.test.ts` cover the title tool and `titleOnly` managed slot bindings.
 - These checks use Chromium with simulated agents. No real provider session, build, server restart, or deployment was part of this change.

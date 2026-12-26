@@ -68,7 +68,7 @@ cd mew
 ## 核心功能
 
 - **文档与代码编辑** — 支持渲染视图与源码视图切换编辑 Markdown（清单、表格、链接、文档属性），可分屏对照代码与笔记，内容自动保存至本地文件。（[编辑器](docs/zh-CN/guides/editor.md) · [项目与搜索](docs/zh-CN/guides/projects.md)）
-- **终端、智能体与技能** — 从底栏打开项目终端与历史 AI 对话，支持文件附件、MCP 工具，以及内置的韩语、英语、日语、简体中文文档技能与共享提交技能（**管理技能 → Mew**）。（[终端与智能体](docs/zh-CN/guides/terminal-agents.md) · [运行时设置](docs/zh-CN/configuration/agent-runtimes.md) · [技能与 MCP](docs/zh-CN/configuration/agent-harness.md)）
+- **终端、智能体与预热 worktree 槽位** — 从会话网格打开项目终端与历史 AI 对话，支持文件附件、MCP 工具、内置的韩语、英语、日语、简体中文文档技能与共享提交技能（**管理技能 → Mew**），以及按需开启或在 `main` 忙碌时自动推荐的独立工作，智能体完成后自动合并到 `main`。（[终端与智能体](docs/zh-CN/guides/terminal-agents.md) · [运行时设置](docs/zh-CN/configuration/agent-runtimes.md) · [技能与 MCP](docs/zh-CN/configuration/agent-harness.md) · [worktree 池基准测试](.mew/docs/work/adaptive-warm-worktree-pool.md)）
 - **Git 审阅** — 在工作区内查看变更文件、差异与提交历史。自动保存与 Git 提交相互分离，提交时机完全由你掌控。（[Git 工作流](docs/zh-CN/guides/projects.md#git-operations-panel)）
 - **多项目模式** — 切换 **布局 → 多项目模式**，单屏最多并排运行 8 个独立项目面板（各自拥有独立的文件、工具、工作目录与对话）。（[多项目操作](docs/zh-CN/guides/projects.md#desktop-workspace-modes)）
 - **移动端访问与分享** — 每个服务器对应一名所有者；可通过移动端底栏在已登录设备上接续编辑、保留文档评论，或分享只读文件/文件夹链接。（[协作与分享](docs/zh-CN/guides/collaboration.md) · [移动端操作](docs/zh-CN/guides/editor.md#mobile-and-fullscreen)）

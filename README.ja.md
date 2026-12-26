@@ -68,7 +68,7 @@ cd mew
 ## 主な機能
 
 - **ドキュメントとコード編集** — Markdown のプレビュー表示とソース表示を切り替えながら、チェックリスト、表、リンク、ドキュメントプロパティを編集できます。分割画面でコードとノートを並べて扱え、内容はローカルファイルに自動保存されます。（[エディター](docs/ja/guides/editor.md) · [プロジェクトとファイル検索](docs/ja/guides/projects.md)）
-- **ターミナル・エージェント・スキル** — ドックからプロジェクト用ターミナルや保存済みの AI 会話を開けます。ファイル添付、MCP ツール、韓国語・英語・日本語・簡体字中国語向けドキュメントスキルと共通コミットスキル（**スキル管理 → Mew**）を備えています。（[ターミナルとエージェント](docs/ja/guides/terminal-agents.md) · [ランタイム設定](docs/ja/configuration/agent-runtimes.md) · [スキルと MCP](docs/ja/configuration/agent-harness.md)）
+- **ターミナル・エージェント・ウォーム worktree スロット** — セッショングリッドからプロジェクト用ターミナルや保存済みの AI 会話を開けます。ファイル添付、MCP ツール、韓国語・英語・日本語・簡体字中国語向けドキュメントスキルと共通コミットスキル（**スキル管理 → Mew**）に加え、任意選択または `main` 稼働中に自動推奨される分離作業（エージェントの完了後に `main` へ自動マージ）を備えています。（[ターミナルとエージェント](docs/ja/guides/terminal-agents.md) · [ランタイム設定](docs/ja/configuration/agent-runtimes.md) · [スキルと MCP](docs/ja/configuration/agent-harness.md) · [worktree プールベンチマーク](.mew/docs/work/adaptive-warm-worktree-pool.md)）
 - **Git レビュー** — ワークスペース内で変更ファイル、差分、コミット履歴を確認できます。自動保存と Git コミットが分かれているため、記録するタイミングを自分で選べます。（[Git ワークフロー](docs/ja/guides/projects.md#git-operations-panel)）
 - **マルチプロジェクトモード** — **レイアウト → マルチプロジェクトモード**に切り替えると、独立した最大 8 つのプロジェクトパネル（それぞれのファイル、ツール、作業ディレクトリ、会話）を 1 画面に配置できます。（[マルチプロジェクト操作](docs/ja/guides/projects.md#desktop-workspace-modes)）
 - **モバイル利用と共有** — サーバーごとにオーナー 1 名の構成です。ログイン済みの別デバイスから下部ドックで作業を続けられるほか、ドキュメントへのコメントや読み取り専用のファイル・フォルダーリンクの共有ができます。（[コラボレーションと共有](docs/ja/guides/collaboration.md) · [モバイル操作](docs/ja/guides/editor.md#mobile-and-fullscreen)）

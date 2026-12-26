@@ -39,6 +39,19 @@ function readAll(): DraftMap {
   }
 }
 
+const listeners = new Set<() => void>()
+
+export function subscribeAgentInputDrafts(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+
+/** Read-only, unlike readAgentInputDraft, so it is safe during render. */
+export function hasAgentInputDraft(tabId: string, scope?: AgentInputDraftScope): boolean {
+  const map = readAll()
+  return !!(map[agentInputOwnerKey(tabId, scope)] ?? (scope?.migrateLegacy ? map[tabId] : undefined))?.trim()
+}
+
 function writeAll(map: DraftMap): void {
   try {
     if (Object.keys(map).length === 0) scopedBrowserStorage().removeItem(DRAFTS_KEY)
@@ -46,6 +59,7 @@ function writeAll(map: DraftMap): void {
   } catch {
     // 저장 실패는 편의 기능 상실로만 끝낸다.
   }
+  for (const listener of listeners) listener()
 }
 
 function readHistories(): HistoryMap {

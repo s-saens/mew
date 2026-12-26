@@ -34,6 +34,18 @@ import { gitFetch as sharedGitFetch } from './git-auth-request'
 import { getUiLocale, uiText } from '@mew/ui/i18n-core'
 import type { ProjectTabGroup } from '../../shared/project-tab-groups'
 import type { PullRequestAction, PullRequestDetail, PullRequestDraft, PullRequestFilter, PullRequestList, PullRequestMergeMethod } from '../../shared/git-pull-requests'
+import type {
+  WorktreeAcquireRequest,
+  WorktreeAcquireResult,
+  WorktreeBriefRequest,
+  WorktreeBriefResult,
+  WorktreeIntegrateRequest,
+  WorktreeIntegrateResult,
+  WorktreePoolSummary,
+  WorktreePruneResult,
+  WorktreePublishBranchResult,
+  WorktreeSlotDiff,
+} from '../../shared/worktree-pool'
 import type { GitAiCommitJob } from '../../shared/git-ai-commit'
 import type { GitHubAuthStatus, GitHubLoginJob } from '../../shared/github-auth'
 import type { FileFavorite } from '../../shared/file-favorites'
@@ -651,6 +663,10 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     return mewFetch(`/api/user-ui/agent-tabs?workspace=${encodeURIComponent(workspacePath)}`, { signal }).then(json<{ state: AgentTabsState | null; claims: AgentSessionClaim[] }>)
   }
 
+  function fetchAgentTabWorkspaces(signal?: AbortSignal): Promise<{ workspaces: Record<string, AgentTabsState> }> {
+    return mewFetch('/api/user-ui/agent-tabs/workspaces', { signal }).then(json<{ workspaces: Record<string, AgentTabsState> }>)
+  }
+
   function fetchAgentTabQueue(workspacePath: string, tab: string): Promise<{ queue: Pick<SessionMeta, 'queued' | 'queuedKinds' | 'queuedScheduled'> | null }> {
     return mewFetch(`/api/user-ui/agent-tabs/queue?${new URLSearchParams({ workspace: workspacePath, tab })}`).then(json<{ queue: Pick<SessionMeta, 'queued' | 'queuedKinds' | 'queuedScheduled'> | null }>)
   }
@@ -1028,6 +1044,74 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     return gitFetch(`/api/git/pull?${projectQs(project)}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path, workspace, ...input }),
     }, project).then(json<{ ok: true }>)
+  }
+
+  function fetchWorktreePool(signal?: AbortSignal): Promise<WorktreePoolSummary> {
+    return mewFetch('/api/git/worktree-pool', { signal }).then(json<WorktreePoolSummary>)
+  }
+
+  function landWorktreeSlots(): Promise<WorktreePoolSummary> {
+    return mewFetch('/api/git/worktree-pool/land', { method: 'POST' }).then(json<WorktreePoolSummary>)
+  }
+
+  function warmWorktreePool(count = 1, ensureGitignore = true): Promise<{ slots: WorktreePoolSummary['slots']; created: number; durationMs: number }> {
+    return mewFetch('/api/git/worktree-pool/warm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ count, ensureGitignore }),
+    }).then(json<{ slots: WorktreePoolSummary['slots']; created: number; durationMs: number }>)
+  }
+
+  function acquireWorktreeSlot(request: WorktreeAcquireRequest): Promise<WorktreeAcquireResult> {
+    return mewFetch('/api/git/worktree-pool/acquire', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+    }).then(json<WorktreeAcquireResult>)
+  }
+
+  function fetchWorktreeSlotDiff(slotId: string, signal?: AbortSignal): Promise<WorktreeSlotDiff> {
+    return mewFetch(`/api/git/worktree-pool/diff?slotId=${encodeURIComponent(slotId)}`, { signal }).then(json<WorktreeSlotDiff>)
+  }
+
+  function integrateWorktreeSlot(request: WorktreeIntegrateRequest & { workspace?: string }): Promise<WorktreeIntegrateResult> {
+    return mewFetch('/api/git/worktree-pool/integrate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+    }).then(json<WorktreeIntegrateResult>)
+  }
+
+  function publishWorktreeSlotBranch(slotId: string, name = '', options: { workspace?: string; message?: string; files?: string[]; stageUncommitted?: boolean } = {}): Promise<WorktreePublishBranchResult> {
+    return mewFetch('/api/git/worktree-pool/branch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ slotId, name, ...options }),
+    }).then(json<WorktreePublishBranchResult>)
+  }
+
+  function releaseWorktreeSlot(slotId: string, options: { force?: boolean; remove?: boolean } = {}): Promise<{ released: boolean; removed: boolean; durationMs: number }> {
+    return mewFetch('/api/git/worktree-pool/release', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ slotId, ...options }),
+    }).then(json<{ released: boolean; removed: boolean; durationMs: number }>)
+  }
+
+  function pruneWorktreePool(options: { keepWarm?: number; maxIdleMs?: number } = {}): Promise<WorktreePruneResult> {
+    return mewFetch('/api/git/worktree-pool/prune', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(options),
+    }).then(json<WorktreePruneResult>)
+  }
+
+  function buildWorktreeBrief(request: WorktreeBriefRequest): Promise<WorktreeBriefResult> {
+    return mewFetch('/api/git/worktree-pool/brief', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+    }).then(json<WorktreeBriefResult>)
   }
 
   async function runGitRemoteAction(path: string, action: 'pull' | 'push', project: string, workspace: string, onProgress?: (progress: GitRemoteProgress) => void, force = false): Promise<{ ok: true }> {
@@ -2449,6 +2533,7 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     fetchRootProjectIcons,
     saveRootProjectIcon,
     fetchAgentTabs,
+    fetchAgentTabWorkspaces,
     saveAgentTabs,
     fetchWorkspaceUi,
     saveWorkspaceUi,
@@ -2513,6 +2598,16 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     fetchGitPull,
     createGitPull,
     runGitPullAction,
+    fetchWorktreePool,
+    landWorktreeSlots,
+    warmWorktreePool,
+    acquireWorktreeSlot,
+    fetchWorktreeSlotDiff,
+    integrateWorktreeSlot,
+    publishWorktreeSlotBranch,
+    releaseWorktreeSlot,
+    pruneWorktreePool,
+    buildWorktreeBrief,
     externalRawUrl,
     externalDownloadUrl,
     openExternalProject,
@@ -2670,6 +2765,7 @@ export const {
   fetchRootProjectIcons,
   saveRootProjectIcon,
   fetchAgentTabs,
+  fetchAgentTabWorkspaces,
   saveAgentTabs,
   fetchWorkspaceUi,
   saveWorkspaceUi,
@@ -2734,6 +2830,16 @@ export const {
   fetchGitPull,
   createGitPull,
   runGitPullAction,
+  fetchWorktreePool,
+  landWorktreeSlots,
+  warmWorktreePool,
+  acquireWorktreeSlot,
+  fetchWorktreeSlotDiff,
+  integrateWorktreeSlot,
+  publishWorktreeSlotBranch,
+  releaseWorktreeSlot,
+  pruneWorktreePool,
+  buildWorktreeBrief,
   externalRawUrl,
   externalDownloadUrl,
   openExternalProject,

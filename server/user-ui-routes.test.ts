@@ -102,6 +102,7 @@ test('account UI routes preserve request identity, per-route permissions and API
       assert.equal((await request(route)).status, 403, `guest GET ${route}`)
       assert.equal((await request(route, undefined, body)).status, 403, `guest PUT ${route}`)
     }
+    assert.equal((await request('/agent-tabs/workspaces')).status, 403, 'guest GET /agent-tabs/workspaces')
     assert.deepEqual(await json('/theme', cookies[0]), { state: null })
     assert.deepEqual(await json('/antigravity-instructions', cookies[0]), { state: null })
     assert.deepEqual(await json('/layout-presets', cookies[0]), { state: null })
@@ -115,6 +116,7 @@ test('account UI routes preserve request identity, per-route permissions and API
     setFeature(alice, 'terminal', false)
     try {
       assert.equal((await request('/agent-tabs' + workspaceQuery, cookies[0])).status, 403)
+      assert.equal((await request('/agent-tabs/workspaces', cookies[0])).status, 403)
       assert.equal((await request('/agent-tabs', cookies[0], tabsBody)).status, 403)
       assert.equal((await request('/antigravity-instructions', cookies[0])).status, 403)
       assert.equal((await request('/antigravity-instructions', cookies[0], antigravityBody)).status, 403)
@@ -127,6 +129,7 @@ test('account UI routes preserve request identity, per-route permissions and API
       }
       setFeature(alice, 'terminal', true)
       assert.equal((await request('/agent-tabs' + workspaceQuery, cookies[0])).status, 200)
+      assert.equal((await request('/agent-tabs/workspaces', cookies[0])).status, 200)
       assert.equal((await request('/agent-tabs', cookies[0], tabsBody)).status, 200)
       assert.equal((await request('/antigravity-instructions', cookies[0])).status, 403)
     } finally {
@@ -160,6 +163,17 @@ test('account UI routes preserve request identity, per-route permissions and API
         chrome: { sidebarOpen: true, agentOpen: true, terminalOpen: false, gitOpen: false },
       },
     }
+    const aliceTabs = { tabs: [{ id: 'tab-a', label: 'Claude', runtime: 'claude', cwd: root }], activeId: 'tab-a' }
+    const aliceOtherTabs = { tabs: [{ id: 'tab-b', label: 'Codex', runtime: 'codex', cwd: otherRoot }], activeId: 'tab-b' }
+    const bobTabs = { tabs: [{ id: 'tab-bob', label: 'Claude', runtime: 'claude', cwd: root }], activeId: 'tab-bob' }
+    writeAgentTabs(alice, root, aliceTabs)
+    writeAgentTabs(alice, otherRoot, aliceOtherTabs)
+    writeAgentTabs(bob, root, bobTabs)
+    assert.deepEqual(await json('/agent-tabs/workspaces', cookies[0]), {
+      workspaces: { [root]: aliceTabs, [otherRoot]: aliceOtherTabs },
+    })
+    assert.equal((await request('/agent-tabs/workspaces', cookies[1])).status, 403)
+
     assert.deepEqual(await json('/desktop-layout', cookies[0], { ...desktopLayoutBody, email: bob }), expectedDesktop)
     assert.deepEqual(await json('/desktop-layout?email=' + bob, cookies[0]), expectedDesktop)
     assert.deepEqual(await json('/desktop-layout', cookies[0], { state: { dock: null, chrome: { sidebarOpen: false } }, initialize: true }), expectedDesktop)

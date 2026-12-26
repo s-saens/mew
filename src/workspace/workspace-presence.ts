@@ -72,7 +72,7 @@ export class WorkspacePresence {
                   : 'mew:projects-deleted',
       ))
       if (message.type === 'permissions') for (const view of this.views.values()) view.tree()
-    } else if (message.type === 'editor-tabs' || message.type === 'agent-tabs') {
+    } else if (message.type === 'editor-tabs' || message.type === 'agent-tabs' || message.type === 'worktree-pool') {
       if (typeof message.workspacePath === 'string') window.dispatchEvent(new CustomEvent(`mew:${message.type}-changed`, { detail: { workspacePath: message.workspacePath } }))
     } else if (message.type === 'comments') {
       window.dispatchEvent(new CustomEvent('mew:signal', { detail: message }))
