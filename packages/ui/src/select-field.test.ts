@@ -37,7 +37,8 @@ win.matchMedia = ((query: string) => ({
 ;(win.HTMLElement.prototype as unknown as { animate: (keyframes: Keyframe[], options: KeyframeAnimationOptions) => RecordedAnimation }).animate = (keyframes, options) => {
   const entry: RecordedAnimation = {
     keyframes, options, cancelled: false, onfinish: null, oncancel: null,
-    cancel() { entry.cancelled = true; entry.oncancel?.() },
+    // Browsers queue the cancel event; it never runs inside cancel().
+    cancel() { entry.cancelled = true; queueMicrotask(() => entry.oncancel?.()) },
     finish() { entry.onfinish?.() },
   }
   animations.push(entry)
@@ -73,6 +74,9 @@ const [{ createElement: h, useState, act }, { createRoot }, { SelectField }] = a
   import('react-dom/client'),
   import('./select-field.tsx'),
 ])
+
+// A failed assert.equal on a DOM node prints the whole document and can use up all memory.
+const same = (actual: Element | null, expected: Element | null, message: string) => assert.ok(actual === expected, message)
 
 const options = [
   { value: 'a', label: 'Alpha' },
@@ -131,9 +135,9 @@ test('SelectField unfolds and folds vertically from the trigger edge on open and
     await act(async () => secondOption.click())
     assert.equal(view.value, 'b')
     assert.equal(view.trigger.getAttribute('aria-expanded'), 'false')
-    assert.equal(document.body.querySelector('[role="listbox"]'), null, 'closing popup drops the listbox role immediately')
+    same(document.body.querySelector('[role="listbox"]'), null, 'closing popup drops the listbox role immediately')
     const closingPopup = view.popup()
-    assert.equal(closingPopup, popup, 'the same DOM node stays mounted during the exit animation')
+    same(closingPopup, popup, 'the same DOM node stays mounted during the exit animation')
     assert.equal(closingPopup?.getAttribute('data-state'), 'closed')
     assert.equal(closingPopup?.getAttribute('aria-hidden'), 'true')
     assert.equal(animations.length, 2)
@@ -144,7 +148,7 @@ test('SelectField unfolds and folds vertically from the trigger edge on open and
     assert.equal(animations[1].options.duration, 120)
 
     await act(async () => animations[1].finish())
-    assert.equal(view.popup(), null, 'popup unmounts once the closing animation finishes')
+    same(view.popup(), null, 'popup unmounts once the closing animation finishes')
   } finally { await view.close() }
 })
 
@@ -163,7 +167,7 @@ test('SelectField anchors upward popups to the bottom edge and reverses smoothly
     popup.style.opacity = '0.4'
     popup.style.transform = 'scaleY(0.55)'
     await act(async () => view.trigger.click())
-    assert.equal(view.popup(), popup, 'reopening mid-close reuses the mounted popup node')
+    same(view.popup(), popup, 'reopening mid-close reuses the mounted popup node')
     assert.equal(popup.getAttribute('data-state'), 'open')
     assert.equal(popup.getAttribute('role'), 'listbox')
     assert.equal(animations.length, 3)
@@ -181,7 +185,7 @@ test('SelectField skips open and close animations when prefers-reduced-motion is
     assert.ok(view.popup())
     assert.equal(animations.length, 0)
     await act(async () => view.trigger.click())
-    assert.equal(view.popup(), null, 'reduced motion unmounts immediately on close')
+    same(view.popup(), null, 'reduced motion unmounts immediately on close')
     assert.equal(animations.length, 0)
   } finally { await view.close() }
 })
