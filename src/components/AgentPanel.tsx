@@ -18,7 +18,7 @@ import { useAgentInputDraft } from '../hooks/use-agent-input-draft'
 import { useRuntimeInstall } from '../hooks/use-runtime-install'
 import { RuntimeUpdateAction, useRuntimeUpdates } from './runtime-update-actions'
 import { AgentAttachmentIcon } from './agent-attachment-icon'
-import { historyDisplayText } from '../utils/agent-history-display'
+import { historyDisplayText, messageWords } from '../utils/agent-history-display'
 import { AgentDocumentReferences, AgentDocumentTag } from './agent-document-tag'
 import { attachmentKind, conversationAttachments, documentReferenceTokens, questionCopyText, replaceComposerAttachmentToken, uploadedAttachmentTokens, withoutAttachmentTokens } from '../utils/agent-attachments'
 import { AgentMediaPreviewDialog } from './agent-media-preview-dialog'
@@ -79,7 +79,7 @@ import {
   type ReactNode,
 } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { NavArrowUp, RefreshDouble, Send as SendIcon, Undo } from 'iconoir-react'
+import { NavArrowUp, RefreshDouble, Send as SendIcon, Undo, ViewGrid, WindowTabs } from 'iconoir-react'
 import { AgentWorkProgress, AgentWorkDetails } from './agent-work-details.tsx'
 import { AgentCommandBubble, AgentCommandPopup } from './agent-command-bubble'
 import { AgentPermissionPrompt } from './agent-permission-prompt'
@@ -156,6 +156,7 @@ import {
 } from '../utils/agentFold'
 
 import { AttachmentMediaEditor } from './AttachmentMediaEditor'
+import { AgentMessageTags } from './agent-message-tags'
 import { TabOverview } from './tab-overview'
 import type { AgentTabPreview } from '../utils/agent-tab-previews'
 import { createSessionStore } from '../utils/agent-session-items'
@@ -205,6 +206,12 @@ const newTab = (runtime: string, label: string, cwd: string, preset?: AgentTab['
 
 /** One session over the grid: its whole conversation, or only its composer. */
 type AgentSurface = { id: string; mode: 'chat' | 'composer' }
+
+type AgentPanelView = 'grid' | 'tabs'
+const AGENT_PANEL_VIEW_KEY = 'mew:agent-panel-view'
+function loadAgentPanelView(): AgentPanelView {
+  try { return scopedBrowserStorage().getItem(AGENT_PANEL_VIEW_KEY) === 'tabs' ? 'tabs' : 'grid' } catch { return 'grid' }
+}
 
 const isDesktop = () => window.matchMedia('(min-width: 768px)').matches
 
@@ -1528,6 +1535,8 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   const closedTabs = useRef<{ tab: AgentTab; group: string; index: number; mode?: AgentSurface['mode'] }[]>([])
   /** Opening a session asks its composer for focus; the count repeats the request for a mounted session. */
   const [inputFocus, setInputFocus] = useState<{ id: string; count: number }>({ id: '', count: 0 })
+  const [panelView, setPanelView] = useState<AgentPanelView>(() => loadAgentPanelView())
+  const isTabView = docked && panelView === 'tabs'
   // What covers the session grid. Local to this view: another device's selection never opens or closes it.
   const [requestedSurface, setSurface] = useState<AgentSurface | null>(null)
   const surface = requestedSurface && tabs.some(tab => tab.id === requestedSurface.id) ? requestedSurface : null
@@ -1577,6 +1586,13 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   // 브라우저를 껐다 켜도 보던 탭에서 이어 하도록 마지막으로 본 탭을 기억한다.
   // 그 탭이 목록에서 사라졌으면(다른 창에서 닫았거나 저장분이 깨졌으면) 첫 탭으로 돌아간다
   const [activeId, setActiveId] = useState(() => loadActiveTabId(tabs, workspacePath))
+  // The account's active ID also changes when a terminal or another device selects a tab.
+  const [lastAgentId, setLastAgentId] = useState<string | null>(null)
+  const selectLocalTab = (tab: AgentTab) => {
+    setActiveId(tab.id)
+    if (!isTerminalRuntime(tab.runtime)) setLastAgentId(tab.id)
+  }
+  useEffect(() => { setLastAgentId(null) }, [workspacePath, cacheAccount])
   // 한 번이라도 연 탭만 붙인다 — 탭 하나가 에이전트 프로세스 하나라, 복원된 탭까지 다 띄우면 우르르 뜬다
   const [opened, setOpened] = useState<Set<string>>(() => new Set(!docked && activeId ? [activeId] : []))
   const [liveInfos, setInfos] = useState<Record<string, TabInfo>>({})
@@ -1770,10 +1786,10 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     if (inlinePrompt) inlinePrompts.current.set(tab.id, inlinePrompt)
     if (initialDraft) writeAgentInputDraft(tab.id, initialDraft, inputScope)
     setTabs(previous => previous.some(existing => existing.id === tab.id) ? previous : [...previous, tab])
-    setActiveId(requestedTab.id)
+    selectLocalTab(requestedTab)
     setOpened(previous => new Set(previous).add(requestedTab.id))
     setPickerOpen(false)
-    showSession(requestedTab.id)
+    if (!isTabView) showSession(requestedTab.id)
     onRequestedTabHandled?.()
   // openDefaultTab reads the latest runtime state; the request itself drives this effect.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1798,10 +1814,11 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   const activate = (id: string, mode?: AgentSurface['mode']) => {
     pendingRequestedTab.current = null
     setPickerOpen(false)
-    setActiveId(id)
     const tab = tabs.find((tab) => tab.id === id)
-    if (tab && isTerminalRuntime(tab.runtime)) dock?.select(dock.groupFor('terminal', id), id)
-    else showSession(id, mode)
+    if (!tab) return
+    selectLocalTab(tab)
+    if (isTerminalRuntime(tab.runtime)) dock?.select(dock.groupFor('terminal', id), id)
+    else if (!isTabView) showSession(id, mode)
     setOpened((prev) => (prev.has(id) ? prev : new Set(prev).add(id)))
   }
 
@@ -1861,9 +1878,9 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
       setTabs(prev => resume
         ? withSessionId([...prev, tab], tab.id, runtime, cwd, resume.sessionId)
         : [...prev, tab])
-      setActiveId(tab.id)
+      selectLocalTab(tab)
       if (isTerminalRuntime(runtime)) latestDock.current?.assign(destination, tab.id)
-      else showSession(tab.id)
+      else if (!isTabView) showSession(tab.id)
       setOpened((prev) => new Set(prev).add(tab.id))
       setPickerOpen(false)
       if (!isTerminalRuntime(runtime)) {
@@ -1935,7 +1952,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     setOpened((prev) => {
       const set = new Set(prev)
       set.delete(id)
-      if (activeId === id && nextActiveId && (!dock || isTerminalRuntime(closing.runtime))) set.add(nextActiveId)
+      if (activeId === id && nextActiveId && (!dock || isTabView || isTerminalRuntime(closing.runtime))) set.add(nextActiveId)
       return set
     })
     setInfos((prev) => {
@@ -1996,11 +2013,16 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   const terminalGroups = dock ? [...new Set(['terminal', ...tabs.filter(tab => isTerminalRuntime(tab.runtime)).map(groupOf)])] : []
   const groupTabs = (group: string) => tabs.filter((tab) => groupOf(tab) === group)
   const surfaceId = surface?.id ?? null
+  const pickingAgent = (pickerOpen && pickerGroup === 'agent') || (isTabView && tabsSynced && agentTabs.length === 0)
+  const selectedAgent = agentTabs.find(tab => tab.id === lastAgentId)
+    ?? agentTabs.find(tab => tab.id === activeId)
+    ?? agentTabs[0]
+  const activeAgentTabId = isTabView && !pickingAgent ? selectedAgent?.id ?? null : null
   const groupActive = useCallback((group: string) => {
-    if (group === 'agent') return surfaceId
+    if (group === 'agent') return isTabView ? activeAgentTabId : surfaceId
     const list = tabs.filter(tab => isTerminalRuntime(tab.runtime) && dock?.groupFor('terminal', tab.id) === group)
     return list.find(tab => tab.id === dock?.state.active[group])?.id ?? list.find(tab => tab.id === activeId)?.id ?? list[0]?.id ?? null
-  }, [tabs, dock, activeId, surfaceId])
+  }, [tabs, dock, activeId, surfaceId, isTabView, activeAgentTabId])
   const focusedActiveId = dock ? groupActive(focusedGroup) : activeId
   const focusGroup = (group: string) => { setFocusedGroup(group); onPanelFocus?.(group.startsWith('terminal') ? 'terminal' : 'agent') }
   const reopenTab = (group = focusedGroup) => {
@@ -2019,13 +2041,13 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
       next.splice(Math.min(closed.index, next.length), 0, tab)
       return next
     })
-    setActiveId(tab.id)
-    if (!dock || terminal || closed.mode) setOpened(previous => new Set(previous).add(tab.id))
+    selectLocalTab(tab)
+    if (!dock || isTabView || terminal || closed.mode) setOpened(previous => new Set(previous).add(tab.id))
     setPickerOpen(false)
     if (terminal) dock?.assign(destination, tab.id)
-    else if (closed.mode) showSession(tab.id, closed.mode)
+    else if (!isTabView && closed.mode) showSession(tab.id, closed.mode)
     focusGroup(destination)
-    if (terminal || !closed.mode) closingFocusGroup.current = dock ? destination : ''
+    if (terminal || (!isTabView && !closed.mode)) closingFocusGroup.current = dock ? destination : ''
     return true
   }
   const noAgentTabs = tabsSynced && allowAgent && agentOpen && !tabs.some(tab => !isTerminalRuntime(tab.runtime))
@@ -2039,7 +2061,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   // openDefaultTab reads the current workspace; rerun only when the panel becomes empty.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoOpenPending])
-  const visibleTabIds = dock ? [agentOpen && surfaceId, ...terminalGroups.map(group => terminalOpen && groupActive(group))].filter(Boolean).join('\0') : ''
+  const visibleTabIds = dock ? [agentOpen && (isTabView ? activeAgentTabId : surfaceId), ...terminalGroups.map(group => terminalOpen && groupActive(group))].filter(Boolean).join('\0') : ''
   // The last used session connects behind the grid, so its state, replies and notices stay live after a reload.
   const lastSessionConnected = useRef(false)
   useEffect(() => {
@@ -2239,10 +2261,10 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               allowTerminal={allowTerminal}
               tabId={tab.id}
               active={isActive}
-              view={dock && surface?.id === tab.id ? surface.mode : 'chat'}
-              heading={dock ? <AgentSessionHeading tab={tab} info={infos[tab.id]} store={sessionItems} saved={savedItems(tab)} onRename={renameSession} /> : undefined}
-              onDismiss={dock ? closeSurface : undefined}
-              harnessSlot={dock ? (visible && surface?.mode === 'chat' ? harnessSlot : null) : undefined}
+              view={dock && !isTabView && surface?.id === tab.id ? surface.mode : 'chat'}
+              heading={dock && !isTabView ? <AgentSessionHeading tab={tab} info={infos[tab.id]} store={sessionItems} saved={savedItems(tab)} onRename={renameSession} /> : undefined}
+              onDismiss={dock && !isTabView ? closeSurface : undefined}
+              harnessSlot={dock && !isTabView ? (visible && surface?.mode === 'chat' ? harnessSlot : null) : undefined}
               onShowChat={() => showSession(tab.id)}
               focusRequest={isActive && tab.id === inputFocus.id ? inputFocus.count : 0}
               takeInlinePrompt={takeInlinePrompt}
@@ -2271,9 +2293,26 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               onToggleInfo={() => toggleInfo(tab.id)}
             />)
   }
-  const pickingAgent = pickerOpen && pickerGroup === 'agent'
-  const shown = pickingAgent ? null : surface
+  const shown = isTabView || pickingAgent ? null : surface
   const closePicker = () => setPickerOpen(false)
+  const focusTabOnSwitch = useRef(false)
+  useEffect(() => {
+    if (!isTabView || !focusTabOnSwitch.current || !tabsSynced) return
+    focusTabOnSwitch.current = false
+    latestDock.current?.host?.querySelector<HTMLElement>('[data-agent-tab-bar="agent"] [role="tab"][aria-selected="true"]')?.focus({ preventScroll: true })
+  }, [isTabView, tabsSynced])
+  const togglePanelView = () => {
+    const next: AgentPanelView = panelView === 'grid' ? 'tabs' : 'grid'
+    setPanelView(next)
+    try { writeBrowserStorage(AGENT_PANEL_VIEW_KEY, next) } catch { /* Keep the selection in this view. */ }
+    setSurface(null)
+    focusTabOnSwitch.current = next === 'tabs'
+    if (next === 'tabs' && selectedAgent) {
+      if (pickingAgent) closePicker()
+      selectLocalTab(selectedAgent)
+      setOpened(previous => previous.has(selectedAgent.id) ? previous : new Set(previous).add(selectedAgent.id))
+    }
+  }
   // Only what is on screen may take Esc and Back; a hidden panel leaves them to the foreground.
   const onScreen = gridVisible && allowAgent && tabsSynced
   const addSession = () => { focusGroup('agent'); showNewTabPicker('agent') }
@@ -2283,32 +2322,61 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     if (pickingAgent) closePicker()
     else if (id) closeTab(id)
   }
+  const viewToggle = <AgentViewToggle mode={panelView} onToggle={togglePanelView} />
   if (dock) return <>
     {closeConfirmation}
     {allowAgent && <DockPanel id="agent" tabs={agentTabs.map(tab => tab.id)} kind="agent" visible={agentOpen} onFocus={() => focusGroup('agent')}>
-      <AgentSessionBar adding={pickingAgent} onAdd={addSession} onCloseSession={closeFocusedSession} onReopen={() => reopenTab('agent')}
-        onClosePanel={() => { if (!dock.desktop || !dock.closeGroup('agent')) onClose() }}>
-        <AgentUsageBar key={cacheAccount} account={cacheAccount} enabled={onScreen} tabs={agentTabs} infos={infos} />
-        {/* An open conversation fills this slot itself, so the MCP manager can also show and apply its loaded servers. */}
-        <span ref={setHarnessSlot} className="flex items-center gap-1">
-          {shown?.mode !== 'chat' && workingPath && <AgentHarnessButtons cwd={workingPath} />}
-        </span>
-        {onOpenGuidanceFile && <AgentGuidanceButton workspacePath={workspacePath} onOpenFile={onOpenGuidanceFile} />}
-      </AgentSessionBar>
+      {isTabView ? (
+        <AgentTabBar
+          group="agent"
+          tabs={agentTabs}
+          activeId={activeAgentTabId}
+          pickerOpen={pickingAgent}
+          infos={infos}
+          viewToggle={viewToggle}
+          onActivate={id => activate(id)}
+          onAdd={addSession}
+          onRename={renameSession}
+          onReorder={reorderWithin(agentTabs)}
+          onCloseTab={closeTab}
+          onReopenTab={() => reopenTab('agent')}
+          onClosePanel={() => { if (!dock.desktop || !dock.closeGroup('agent')) onClose() }}
+        />
+      ) : (
+        <AgentSessionBar adding={pickingAgent} viewToggle={viewToggle} onAdd={addSession} onCloseSession={closeFocusedSession} onReopen={() => reopenTab('agent')}
+          onClosePanel={() => { if (!dock.desktop || !dock.closeGroup('agent')) onClose() }}>
+          <AgentUsageBar key={cacheAccount} account={cacheAccount} enabled={onScreen} tabs={agentTabs} infos={infos} />
+          {/* An open conversation fills this slot itself, so the MCP manager can also show and apply its loaded servers. */}
+          <span ref={setHarnessSlot} className="flex items-center gap-1">
+            {shown?.mode !== 'chat' && workingPath && <AgentHarnessButtons cwd={workingPath} />}
+          </span>
+          {onOpenGuidanceFile && <AgentGuidanceButton workspacePath={workspacePath} onOpenFile={onOpenGuidanceFile} />}
+        </AgentSessionBar>
+      )}
       {/* The popups dim the grid with a spread shadow, so their translucent surfaces keep the theme's own tint. */}
       <DockInlineBody group="agent" className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-deep">
-        <AgentDockContent onClose={closeFocusedSession} onReopen={() => reopenTab('agent')} onAdd={addSession}>
+        <AgentDockContent onClose={isTabView ? (activeAgentTabId ? () => closeTab(activeAgentTabId) : undefined) : closeFocusedSession} onReopen={() => reopenTab('agent')} onAdd={addSession}>
           {!tabsSynced ? <AgentRestoringView /> : <>
-            {openRuntimeError && !pickingAgent && <PanelNotice>{openRuntimeError}</PanelNotice>}
-            <div inert={pickingAgent || shown?.mode === 'chat'} className="flex min-h-0 flex-1 flex-col">
+            {openRuntimeError && (!pickingAgent || isTabView) && <PanelNotice>{openRuntimeError}</PanelNotice>}
+            {!isTabView && <div inert={pickingAgent || shown?.mode === 'chat'} className="flex min-h-0 flex-1 flex-col">
               <AgentSessionGrid tabs={agentTabs} workspacePath={workspacePath} queues={sessionQueues} infos={infos} store={sessionItems} savedItems={savedItems}
                 openId={shown?.id ?? null} composingId={shown?.mode === 'composer' ? shown.id : null}
                 onOpen={id => activate(id)} onClose={closeTab} onRename={renameSession} onReorder={reorderWithin(agentTabs)} onAdd={addSession}
                 onCompose={id => { if (surface?.id === id && surface.mode === 'composer') closeSurface(); else activate(id, 'composer') }} />
-            </div>
+            </div>}
             {shown && <AgentPopupLayer onScreen={onScreen} onClose={closeSurface} backdrop={shown.mode === 'chat'} />}
             {/* 안 보이는 세션도 붙어 있는 채로 둔다 — 돌고 있는 대화가 창을 닫았다고 멎으면 안 된다 */}
             {agentTabs.filter(tab => tab.runtime && tab.cwd && opened.has(tab.id)).map(tab => {
+              if (isTabView) {
+                const active = !pickingAgent && tab.id === activeAgentTabId
+                return <div key={`${tab.id}:${tab.cwd}`}
+                  data-agent-session-host={active ? 'tab' : 'hidden'}
+                  role="region"
+                  aria-label={sessionTitle(tab)}
+                  className={active ? 'min-h-0 flex-1' : 'hidden'}>
+                  {renderSession(tab, agentOpen && active && focusedGroup === 'agent', agentOpen && active)}
+                </div>
+              }
               const mode = shown?.id === tab.id ? shown.mode : null
               return <div key={`${tab.id}:${tab.cwd}`} data-agent-session-host={mode ?? 'hidden'} role="region" aria-label={sessionTitle(tab)}
                 className={mode === 'chat' ? `${POPUP_ENTER} absolute inset-1.5 md:inset-2`
@@ -2316,7 +2384,13 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
                 {renderSession(tab, agentOpen && !!mode && focusedGroup === 'agent', agentOpen && !!mode)}
               </div>
             })}
-            {pickingAgent && <>
+            {pickingAgent && (isTabView ? (
+              <div data-agent-new-session className="relative flex min-h-0 flex-1 flex-col">
+                {newToolbar()}
+                {openingRuntime || autoOpening ? <AgentRestoringView />
+                  : <RuntimePicker canViewSessions={allowTerminal} onSelect={(runtime) => addRuntimeTab(runtime)} />}
+              </div>
+            ) : <>
               <AgentPopupLayer onScreen={onScreen} onClose={closePicker} backdrop />
               <div data-agent-new-session role="region" aria-label={uiText("새 세션")} className={`${POPUP_ENTER} absolute inset-x-2 top-2 mx-auto flex max-h-[calc(100%-1rem)] max-w-xl flex-col rounded-lg border border-edge-bright bg-surface-deep shadow-[0_0_0_100vmax_rgb(0_0_0/40%)]`}>
                 {newToolbar(closePicker)}
@@ -2324,7 +2398,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
                 {openingRuntime || autoOpening ? <AgentRestoringView />
                   : <RuntimePicker canViewSessions={allowTerminal} onSelect={(runtime) => addRuntimeTab(runtime)} />}
               </div>
-            </>}
+            </>)}
           </>}
         </AgentDockContent>
       </DockInlineBody>
@@ -2417,8 +2491,204 @@ function AgentPopupLayer({ onScreen, onClose, backdrop }: { onScreen: boolean; o
   return backdrop ? <div data-agent-popup-backdrop aria-hidden="true" onClick={onClose} className="absolute inset-0" /> : null
 }
 
+function AgentViewToggle({ mode, onToggle }: { mode: AgentPanelView; onToggle: () => void }) {
+  useUiLocale()
+  const label = mode === 'grid' ? uiText('탭 뷰로 전환') : uiText('그리드 뷰로 전환')
+  const Icon = mode === 'grid' ? WindowTabs : ViewGrid
+  return <HoverTipLayer className="flex h-full shrink-0 items-center">
+    <button type="button" data-agent-view-toggle={mode} aria-label={label} data-tip={label} aria-pressed={mode === 'tabs'}
+      onClick={onToggle}
+      className="flex h-full w-8 shrink-0 items-center justify-center text-ink-secondary hover:bg-surface-raised hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
+      <Icon width={16} height={16} aria-hidden="true" />
+    </button>
+  </HoverTipLayer>
+}
+
+/** Revived agent tab bar paired with the grid/tab view toggle right after the handle. */
+function AgentTabBar({
+  tabs,
+  activeId,
+  pickerOpen,
+  infos,
+  viewToggle,
+  onActivate,
+  onAdd,
+  onRename,
+  onReorder,
+  onCloseTab,
+  onReopenTab,
+  onClosePanel,
+  group = 'agent',
+}: {
+  group?: string
+  viewToggle: ReactNode
+  tabs: AgentTab[]
+  activeId: string | null
+  pickerOpen: boolean
+  infos: Record<string, TabInfo>
+  onActivate: (id: string) => void
+  onAdd: () => void
+  onRename: (id: string, label: string) => void
+  onReorder: (from: number, to: number) => void
+  onCloseTab: (id: string) => void
+  onReopenTab: () => boolean
+  onClosePanel: () => void
+}) {
+  useUiLocale()
+  const [editing, setEditing] = useState<{ id: string; text: string; original: string } | null>(null)
+  const [tabMenu, setTabMenu] = useState<{ id: string; x: number; y: number; trigger: HTMLElement } | null>(null)
+  const scopeRef = useRef<HTMLDivElement>(null)
+  useFocusedShortcutScope(scopeRef, {
+    closeTab: () => { if (!activeId || pickerOpen) return false; onCloseTab(activeId); return true },
+    newTab: () => { onAdd(); return true },
+    reopenTab: onReopenTab,
+  })
+  const dock = useDock()
+  const drag = useDragReorder({ onReorder, onDragStart: () => setTabMenu(null), immediateMouseDrag: true, onDragMove: (index, x, y) => { if (tabs[index]) dock?.preview(group, tabs[index].id, x, y) }, onDrop: (index, x, y) => { if (tabs[index]) dock?.drop(group, tabs[index].id, x, y) } })
+  const tabName = (tab: AgentTab) => {
+    const own = RUNTIMES.some(item => item.label === tab.label) ? '' : tab.label
+    return (tab.renamed && own) || tab.title || own
+  }
+  const commitEdit = (save: boolean) => {
+    if (!editing) return
+    const current = editing
+    setEditing(null)
+    if (save && current.text.trim() !== current.original.trim()) onRename(current.id, current.text)
+  }
+  return (
+    <div data-dock-tab-bar data-agent-tab-bar={group} tabIndex={-1} ref={scopeRef} className="flex h-9 shrink-0 items-center border-b border-edge bg-surface-deep">
+      <DockGrip group={group} />
+      {viewToggle}
+      <TabScrollArea className="h-full min-w-0 flex-1" viewportClassName="flex h-full items-center">
+        {tabs.map((tab, i) => {
+          const isActive = !pickerOpen && tab.id === activeId
+          const runtime = runtimeOf(infos[tab.id]?.pendingRuntime ?? tab.runtime ?? DEFAULT_RUNTIME_ID)
+          const rawName = tabName(tab)
+          const name = messageWords(rawName)
+          const working = !infos[tab.id]?.awaitingApproval && infos[tab.id]?.busy
+          return (
+            <div
+              key={tab.id}
+              {...drag.getItemProps(i)}
+              role="tab" tabIndex={0} aria-selected={isActive} aria-keyshortcuts="Shift+Enter F2"
+              onKeyDown={(event) => {
+                if (event.target !== event.currentTarget) return
+                if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+                  event.preventDefault(); event.stopPropagation()
+                  const box = event.currentTarget.getBoundingClientRect()
+                  setTabMenu({ id: tab.id, x: box.left, y: box.bottom, trigger: event.currentTarget })
+                } else if (event.key === 'F2') { event.preventDefault(); setEditing({ id: tab.id, text: name, original: name }) }
+                else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onActivate(tab.id) }
+              }}
+              draggable={false}
+              onDragStart={(event) => { event.preventDefault(); event.stopPropagation() }}
+              onClick={() => {
+                if (drag.consumeClick()) return
+                onActivate(tab.id)
+              }}
+              onDoubleClick={(event) => {
+                if ((event.target as Element).closest('button,input')) return
+                setEditing({ id: tab.id, text: name, original: name })
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault(); e.stopPropagation()
+                if (drag.dragIndex !== null) return
+                setTabMenu({ id: tab.id, x: e.clientX, y: e.clientY, trigger: e.currentTarget })
+              }}
+              className={`group flex h-full shrink-0 cursor-pointer items-center gap-1.5 border-r border-edge px-2.5 text-xs select-none [-webkit-touch-callout:none] ${
+                isActive ? 'bg-surface-raised text-ink' : 'text-ink-secondary hover:bg-surface-raised'
+              } ${drag.dragIndex === i ? 'opacity-70 ring-1 ring-inset ring-accent' : ''}`}
+            >
+              {infos[tab.id]?.awaitingApproval && <span
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${BUBBLE_DOT.awaitingApproval}`}
+                title={BUBBLE_LABEL.awaitingApproval}
+                aria-label={BUBBLE_LABEL.awaitingApproval}
+              />}
+              {!infos[tab.id]?.awaitingApproval && !infos[tab.id]?.busy && (infos[tab.id]?.backgroundTasks ?? 0) > 0 && <span
+                className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-accent motion-reduce:animate-none"
+                title={uiText('백그라운드 작업 {p0}개 실행 중', { p0: infos[tab.id]!.backgroundTasks })}
+                aria-label={uiText('백그라운드 작업 {p0}개 실행 중', { p0: infos[tab.id]!.backgroundTasks })}
+              />}
+              <span className={`flex h-4 w-4 shrink-0 items-center justify-center ${working ? 'agent-tab-working text-accent' : 'text-ink-muted'}`} data-agent-tab-runtime={runtime.id} title={working ? BUBBLE_LABEL.running : runtime.label} aria-label={working ? BUBBLE_LABEL.running : runtime.label}>
+                <runtime.Glyph />
+              </span>
+              {editing?.id === tab.id ? (
+                <input
+                  autoFocus={canAutoFocusInput()}
+                  value={editing.text}
+                  onChange={(e) => setEditing({ ...editing, text: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
+                      e.preventDefault(); e.stopPropagation(); commitEdit(false)
+                      return
+                    }
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                      commitEdit(true)
+                    }
+                  }}
+                  onBlur={() => commitEdit(true)}
+                  className="w-[9rem] rounded bg-surface px-1 text-xs text-ink outline-none select-text"
+                  aria-label={uiText("탭 이름")}
+                />
+              ) : rawName && (
+                <span
+                  title={uiText("두 번 눌러 이름 고치기")}
+                  className="max-w-[9rem] truncate"
+                >
+                  <AgentMessageTags text={rawName} />
+                </span>
+              )}
+              <span data-tab-position aria-hidden="true" className="pointer-events-none shrink-0 text-xs tabular-nums text-ink-muted">{i + 1}</span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onCloseTab(tab.id)
+                }}
+                className="flex h-4 w-4 shrink-0 items-center justify-center rounded text-ink-muted hover:bg-surface-hover hover:text-ink"
+                aria-label={uiText("탭 닫기")}
+              >
+                ×
+              </button>
+            </div>
+          )
+        })}
+        {tabs.length > 0 && <button
+          type="button"
+          onClick={onAdd}
+          data-tab-scroll-active={pickerOpen}
+          aria-pressed={pickerOpen}
+          aria-current={pickerOpen ? 'page' : undefined}
+          className={`flex h-full w-9 shrink-0 items-center justify-center border-r border-edge ${
+            pickerOpen ? 'bg-surface-raised text-ink' : 'text-ink-secondary hover:bg-surface-raised hover:text-ink'
+          }`}
+          aria-label={uiText("새 탭")}
+          title={uiText("새 탭")}
+        >
+          <PlusGlyph />
+        </button>}
+      </TabScrollArea>
+      {tabMenu && tabs.some(tab => tab.id === tabMenu.id) && <TabActionMenu
+        x={tabMenu.x} y={tabMenu.y}
+        onClose={() => { setTabMenu(null); tabMenu.trigger.focus({ preventScroll: true }) }}
+        onRename={() => {
+          const tab = tabs.find(tab => tab.id === tabMenu.id)
+          if (tab) {
+            const name = messageWords(tabName(tab))
+            setEditing({ id: tab.id, text: name, original: name })
+          }
+        }}
+        onCloseTab={() => onCloseTab(tabMenu.id)}
+        onMaximize={dock?.desktop ? () => { onActivate(tabMenu.id); dock.toggleMaximize(group) } : undefined}
+        maximized={dock?.maximized === group}
+      />}
+      {(!dock || dock.desktop) && <PanelCloseButton onClick={onClosePanel} aria-label={uiText("에이전트 닫기")} />}
+    </div>
+  )
+}
+
 /** Top bar of the agent panel: new session, the runtime-independent tools passed as children, and close. */
-function AgentSessionBar({ adding, onAdd, onCloseSession, onReopen, onClosePanel, children }: { children: ReactNode; adding: boolean; onAdd: () => void; onCloseSession: () => void; onReopen: () => boolean; onClosePanel: () => void }) {
+function AgentSessionBar({ viewToggle, adding, onAdd, onCloseSession, onReopen, onClosePanel, children }: { viewToggle: ReactNode; children: ReactNode; adding: boolean; onAdd: () => void; onCloseSession: () => void; onReopen: () => boolean; onClosePanel: () => void }) {
   useUiLocale()
   const ref = useRef<HTMLDivElement>(null)
   useFocusedShortcutScope(ref, {
@@ -2427,11 +2697,12 @@ function AgentSessionBar({ adding, onAdd, onCloseSession, onReopen, onClosePanel
     reopenTab: onReopen,
   })
   return <div data-dock-tab-bar data-agent-tab-bar="agent" tabIndex={-1} ref={ref} className="flex h-9 shrink-0 items-center border-b border-edge bg-surface-deep">
+    <DockGrip group="agent" />
+    {viewToggle}
     <button type="button" onClick={onAdd} aria-pressed={adding} aria-label={uiText("새 세션")} title={uiText("새 세션")}
       className={`flex h-full w-9 shrink-0 items-center justify-center ${adding ? 'bg-surface-raised text-ink' : 'text-ink-secondary hover:bg-surface-raised hover:text-ink'}`}>
       <PlusGlyph />
     </button>
-    <DockGrip group="agent" />
     <span className="flex-1" />
     <div data-agent-bar-tools className="mr-1 flex min-w-0 items-center gap-1">{children}</div>
     <PanelCloseButton onClick={onClosePanel} aria-label={uiText("에이전트 닫기")} />

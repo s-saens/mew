@@ -1779,6 +1779,8 @@ export const uiMessages = {
   "Push하지 않은 커밋 {count}개는 PR에 포함되지 않습니다.": ["{count} unpushed commits will not be in the PR.", "{count} 个未推送的提交不会包含在 PR 中。", "プッシュしていないコミット {count} 件は PR に含まれません。"],
   "초안으로 만들기": ["Create as draft", "创建为草稿", "下書きとして作成"],
   "만드는 중…": ["Creating…", "正在创建…", "作成中…"],
+  "탭 뷰로 전환": ["Switch to tab view", "切换到标签页视图", "タブビューに切り替え"],
+  "그리드 뷰로 전환": ["Switch to grid view", "切换到网格视图", "グリッドビューに切り替え"],
 } as const
 
 export type UiMessage = keyof typeof uiMessages

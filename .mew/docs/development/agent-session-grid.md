@@ -1,18 +1,26 @@
 ---
 title: "Agent session grid"
-description: "Agent panel layout without tabs: numbered session cards with runtime icon, editable title, top-bar usage summary, Skills, MCP, and instruction tools, live supervisor state and recent exchanges before opening a popup, close, clock and message buttons, the queued and scheduled message popup, the conversation popup with separate conversation and composer cards, the selected card’s accent glow and visibility above the floating composer and mobile keyboard, new-session popup, agent-written session titles, dismissal order, and shortcuts."
+description: "Agent panel grid and tab views, including focus on the last session opened in the current project. Covers session cards, usage and tools, live previews, queues, popups, the floating composer, inline conversations, titles, and shortcuts."
 created: "2026-12-24"
-updated: "2026-12-24"
+updated: "2026-12-26"
 상위파일: "ui-contracts.md"
 ---
 
-The docked agent panel shows every session of the project as a card in a grid. It has no tab bar. A session is one entry of the [account tab ledger](account-tabs.md#agent-and-terminal-tabs), so code, APIs, and older documents still call it an agent tab. [ADR 0291](../decisions/0291-agent-session-grid.md) records the rationale. Terminal groups keep their tab bar.
+The docked agent panel defaults to a card grid and provides an icon toggle right of the desktop panel handle to switch between **Grid view** and the revived **Tab view**. A session is one entry of the [account tab ledger](account-tabs.md#agent-and-terminal-tabs), so code, APIs, and older documents still call it an agent tab. [ADR 0291](../decisions/0291-agent-session-grid.md) records the session grid rationale. Terminal groups keep their tab bar.
 
-`AgentPanel.tsx` owns the panel and its popups. `agent-session-grid.tsx` draws the cards. `agent-session-items.ts` holds each opened session's current conversation, so a streamed chunk updates subscribed cards without rendering the panel again.
+`AgentPanel.tsx` owns the panel, its popups, and the revived `AgentTabBar`. `agent-session-grid.tsx` draws the cards. `agent-session-items.ts` holds each opened session's current conversation, so a streamed chunk updates subscribed cards without rendering the panel again.
+
+## View toggle and tab view
+
+The toggle button (`data-agent-view-toggle`) sits immediately to the right of the desktop panel handle (or at the start of the bar on phones). It stores the device-local preference in `mew:agent-panel-view` (`grid` or `tabs`). Switching views keeps mounted sessions connected in place, preserving live streams and composer drafts, and clears any open grid popup or floating composer.
+
+Switching to **Tab view** selects and focuses the last session you opened in the current project, even after you dismiss its popup, select a terminal, or change the active tab on another device. If that session is unavailable, the panel uses the account's active agent session or the first remaining agent tab.
+
+The agent tab strip skips the [tab overview button](ui-workspace-layout.md#tab-overview). It shows draggable numbered tabs (runtime icon with working pulse, awaiting-approval and background-task dots, manual or agent-written title with inline F2/double-click rename, close button, and context menu), and a trailing `+` button. The active conversation fills the panel inline with its own toolbar (context count, **Clear conversation**, Skills, MCP, and agent instructions) and composer quota battery instead of a popup or backdrop. Opening `+` (or having no open tabs) shows the runtime picker inline with History and toolbar controls.
 
 ## Top bar
 
-From left to right, the bar holds the new-session button (`+`), the desktop panel handle, the [runtime usage summary](../features/terminals-agents-automation/linked-accounts-subscriptions-and-usage.md), the Skills, MCP, and agent instructions buttons, and the panel close button. Those three tools do not depend on a runtime, so they stay in the bar whichever popup is open and the popups do not repeat them. While a conversation is open, it supplies the Skills and MCP buttons with its own working directory and loaded servers, which keeps **Apply to current conversation** available. The bar shows no panel name or icon. The bar keeps the `data-agent-tab-bar="agent"` attribute that shortcuts and focus handling use.
+In **Grid view**, the bar holds the desktop panel handle, the view toggle, the new-session button (`+`), the [runtime usage summary](../features/terminals-agents-automation/linked-accounts-subscriptions-and-usage.md), the Skills, MCP, and agent instructions buttons, and the panel close button. Those three tools do not depend on a runtime, so they stay in the bar whichever popup is open and the popups do not repeat them. While a conversation is open, it supplies the Skills and MCP buttons with its own working directory and loaded servers, which keeps **Apply to current conversation** available. The bar shows no panel name or icon. The bar keeps the `data-agent-tab-bar="agent"` attribute that shortcuts and focus handling use.
 
 ## Session cards
 
@@ -89,6 +97,7 @@ All sessions share one dock group. Saved layouts with several agent groups merge
 
 ## Verification
 
+- `server/agent-tab-view-toggle-ui.test.ts` covers toggling between grid view and tab view, live socket and draft preservation, the absence of the overview button, local session focus after a remote selection, F2 renaming, inline new-tab picker, closing to empty, and reload persistence at 1100px and 390px.
 - `server/agent-session-grid-ui.test.ts` covers cards, popups, dismissal, composer mode, drafts, titles, history, dragging, closing, and the empty grid at 1100px and 390px.
 - `server/agent-tab-preview-ui.test.ts` checks that unopened cards update while saved reads wait. `server/agent-tab-cards.test.ts` and `server/agentHost.test.ts` cover account isolation, older supervisors, and one-shot reads.
 - `server/agent-history-preview-ui.test.ts` covers history search, claims, and read-only restoration.

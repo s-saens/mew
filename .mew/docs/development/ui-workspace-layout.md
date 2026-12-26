@@ -1,8 +1,8 @@
 ---
 title: "UI workspace panels, Dock, and gestures"
-description: "Workspace geometry, responsive multi-project panel presentation, safe areas, Dock layout, mobile project panel appearance, panel borders, debugger gutter markers, tab opening, closing and reordering animations, the panel-covering tab overview for editor, terminal, and memo tabs, and mobile tab swipes over agent messages. Covers the Git commit form in Current changes, desktop layout restoration and pending edits across project switches, retired tools in saved layouts, and project app tabs on the viewing device."
+description: "Workspace geometry, responsive multi-project panel presentation, safe areas, Dock layout, mobile project panel appearance, panel borders, debugger gutter markers, tab opening, closing and reordering animations, the tab overview for editor, terminal, and memo tabs and its omission from the agent tab bar, and mobile tab swipes over agent messages. Covers the Git commit form in Current changes, desktop layout restoration and pending edits across project switches, retired tools in saved layouts, and project app tabs on the viewing device."
 created: "2026-11-03"
-updated: "2026-12-24"
+updated: "2026-12-26"
 상위파일: "ui-contracts.md"
 ---
 
@@ -58,7 +58,7 @@ Pressing it covers the whole panel, tab bar included, until a tab is chosen or t
 | Header | The close toggle occupies the opening button's position, followed by the tab count. Esc inside the cover, mobile Back, and the toggle close it and return focus to the button. |
 | Rows | Each tab shows a reorder handle (when the bar supports reordering), its icon, name, and 1-based position badge, matching the agent runtime picker rows. The current tab is outlined and receives focus on open. Clicking a row or pressing `1`–`9` activates that tab and closes the cover. Handle drags and ArrowUp/ArrowDown on a handle reorder tabs through the bar's existing reorder callback. |
 
-The agent panel has no tab bar; its [session grid](agent-session-grid.md) replaced the overview's agent rows. The cover uses the shared light-theme overlay surface. Memo tabs have no reorder handle because memo order is fixed. Record the rationale in [ADR 0237](../decisions/0237-tab-overview.md) and verification in the [implementation record](../work/tab-overview.md).
+The agent panel uses its [view toggle](agent-session-grid.md#view-toggle-and-tab-view) to switch between the tab strip and session grid. Its tab bar omits the overview button. The cover uses the shared light-theme overlay surface. Memo tabs have no reorder handle because memo order is fixed. Record the rationale in [ADR 0237](../decisions/0237-tab-overview.md) and verification in the [implementation record](../work/tab-overview.md).
 
 ## Drag reordering motion
 
