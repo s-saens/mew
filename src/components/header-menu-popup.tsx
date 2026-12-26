@@ -1,6 +1,6 @@
 import { useState, type MouseEvent } from 'react'
 import { ActionMenu, ActionMenuItem, HoverTipLayer } from '@mew/ui'
-import { Check, Minus, Plus, NavArrowRight, WarningTriangle, Xmark } from 'iconoir-react'
+import { Check, Minus, Plus, NavArrowRight, Settings, WarningTriangle, Xmark } from 'iconoir-react'
 import { useI18n } from '../i18n'
 import { uiText } from '@mew/ui/i18n-core'
 import { dismissMewcatNotice, openMewcatNotice, type MewcatNotice } from '../utils/mewcat-notifications'
@@ -25,6 +25,7 @@ type HeaderMenuPopupProps = {
   account?: HeaderMenuAccount
   notices?: readonly MewcatNotice[]
   onViewNotifications?: () => void
+  onOpenNotificationSettings?: () => void
   onClose: () => void
 }
 
@@ -83,7 +84,7 @@ const renderItem = (item: HeaderMenuItem) => <ActionMenuItem key={item.id} data-
     <span className="mew-action-menu-label">{item.label}</span>
   </ActionMenuItem>
 
-function WorkspaceMenuSections({ items, account, notices, onViewNotifications }: Pick<HeaderMenuPopupProps, 'items' | 'account' | 'notices' | 'onViewNotifications'>) {
+function WorkspaceMenuSections({ items, account, notices, onViewNotifications, onOpenNotificationSettings }: Pick<HeaderMenuPopupProps, 'items' | 'account' | 'notices' | 'onViewNotifications' | 'onOpenNotificationSettings'>) {
   const { t } = useI18n()
   return <>
       <div className="mew-workspace-menu-section" data-workspace-zoom-section><WorkspaceZoom /></div>
@@ -95,7 +96,10 @@ function WorkspaceMenuSections({ items, account, notices, onViewNotifications }:
         </div>}
         {notices !== undefined && <div className="mew-workspace-menu-section" role="group" aria-label={t('menu.notifications')}>
           <div className="mew-workspace-menu-heading"><span>{t('menu.notifications')}{notices.length > 0 && ` · ${notices.length}`}</span>
-            <ActionMenuItem data-workspace-row="view-all" onClick={onViewNotifications}>{t('menu.viewAll')}</ActionMenuItem>
+            <HoverTipLayer className="mew-workspace-menu-heading-actions">
+              <ActionMenuItem data-workspace-row="view-all" onClick={onViewNotifications}>{t('menu.viewAll')}</ActionMenuItem>
+              {onOpenNotificationSettings && <ActionMenuItem data-workspace-row="notification-settings" aria-label={t('menu.notificationSettings')} data-tip={t('menu.notificationSettings')} onClick={onOpenNotificationSettings} icon={<Settings width={13} height={13} aria-hidden="true" />} />}
+            </HoverTipLayer>
           </div>
           {notices.length ? orderMenuNotices(notices).slice(0, 4).map(notice => <MenuNotice key={notice.id} notice={notice} />)
             : <p className="mew-workspace-menu-empty">{t('menu.noNotifications')}</p>}
@@ -110,11 +114,11 @@ function WorkspaceMenuSections({ items, account, notices, onViewNotifications }:
     </>
 }
 
-export function HeaderMenuPopup({ x, y, onClose, items, label, trigger, account, notices, onViewNotifications }: HeaderMenuPopupProps) {
+export function HeaderMenuPopup({ x, y, onClose, items, label, trigger, account, notices, onViewNotifications, onOpenNotificationSettings }: HeaderMenuPopupProps) {
   const grouped = !!account || notices !== undefined || items.some(item => item.group)
 
   return <ActionMenu variant="header" x={x} y={y} label={label} trigger={trigger} onClose={onClose}
     ref={element => { if (element && grouped) element.dataset.workspaceMenu = '' }}>
-    {grouped ? <WorkspaceMenuSections items={items} account={account} notices={notices} onViewNotifications={onViewNotifications} /> : items.map(renderItem)}
+    {grouped ? <WorkspaceMenuSections items={items} account={account} notices={notices} onViewNotifications={onViewNotifications} onOpenNotificationSettings={onOpenNotificationSettings} /> : items.map(renderItem)}
   </ActionMenu>
 }

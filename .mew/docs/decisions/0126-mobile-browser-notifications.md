@@ -1,9 +1,10 @@
 ---
 title: "Mobile browser notifications through an owning top-level service worker"
-description: "Uses a narrow notification-only service worker for mobile browser delivery and a trusted Mewlink top-level permission bridge. Preserves resource routing, private notification data, installation boundaries, and the absence of background server push."
+description: "Uses a narrow notification-only service worker for mobile browser delivery and a trusted Mewlink top-level permission bridge. Preserves resource routing, private notification data, installation boundaries, and the original in-session scope before ADR 0294 added server push."
 created: "2026-11-03"
 updated: "2026-11-03"
 status: "accepted"
+extendedBy: "0294-background-push-and-webhook-notifications.md"
 ---
 
 ## Context

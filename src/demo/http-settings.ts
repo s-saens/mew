@@ -5,6 +5,10 @@ import type { AgentRuntimeStatus, AgentTabsState, CommentThread, IgnoreListState
 import type { TmuxSession } from '../../packages/tmux-term/src/types.ts'
 import type { StoredTabs } from '../hooks/useTabs.ts'
 import type { CommandButtonResult, CommandButtonRun } from '../../shared/command-button-result.ts'
+import {
+  DEFAULT_NOTIFICATION_DELIVERY_SETTINGS,
+  type NotificationDeliverySettings,
+} from '../../shared/notifications.ts'
 import { parseThemeSettings, type ThemeSettings } from '../../shared/theme.ts'
 import {
   AntigravityInstructionsError,
@@ -318,4 +322,23 @@ export const handleDemoSettings: DemoHttpHandler = ({ store, request, url, body,
     store.setState(key, threads); return demoJson({ ok: true, thread: thread ?? null })
   }
   if (route === '/api/presence/history') { requireMethod(request, 'GET'); return demoJson({ records: [], people: [], recordedSince: null, generatedAt: Date.now() }) }
+  if (route === '/api/notifications/config') {
+    requireMethod(request, 'GET')
+    const settings = store.getState<NotificationDeliverySettings>('notification-settings', { ...DEFAULT_NOTIFICATION_DELIVERY_SETTINGS })
+    return demoJson({ vapidPublicKey: '', settings, subscriptions: [], webhooks: [], canManageWebhooks: false, hostDesktopSupported: false, hostDesktopPlatform: null })
+  }
+  if (route === '/api/notifications/settings') {
+    requireMethod(request, 'PUT')
+    const previous = store.getState<NotificationDeliverySettings>('notification-settings', { ...DEFAULT_NOTIFICATION_DELIVERY_SETTINGS })
+    const next = { ...previous, ...(body as Partial<NotificationDeliverySettings>) }
+    store.setState('notification-settings', next)
+    return demoJson({ settings: next })
+  }
+  if (route === '/api/notifications/inbox' || route.startsWith('/api/notifications/inbox/')) {
+    if (method === 'GET') return demoJson({ items: [] })
+    if (method === 'DELETE') return demoJson({ ok: true, removed: true, cleared: 0 })
+  }
+  if (route.startsWith('/api/notifications/')) {
+    throw new DemoError('Background push and webhooks are disabled in demo mode.', 501)
+  }
 }

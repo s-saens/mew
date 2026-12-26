@@ -23,6 +23,10 @@ const listeners = new Set<() => void>()
 const permissions = new Set(['granted', 'denied', 'default', 'unsupported', 'install-required'])
 const emit = () => listeners.forEach(listener => listener())
 
+export function isHostedBrowserNotifications(): boolean {
+  return !!hosted || window.parent !== window
+}
+
 export function getBrowserNotificationPermission(): BrowserNotificationPermission {
   const native = nativeNotificationPermission(emit)
   if (native !== undefined) return native

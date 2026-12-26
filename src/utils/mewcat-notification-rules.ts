@@ -1,15 +1,18 @@
-import type { AgentEvent } from './agentFold.ts'
 import type { MewUpdateStatus } from '../api/client.ts'
+import type { NoticeKind, NoticeLevel, NoticeTarget } from '../../shared/notifications.ts'
+import { createAgentNoticeTracker } from '../../shared/agent-notification-rules.ts'
 
-export type NoticeKind = 'complete' | 'stopped' | 'error' | 'permission' | 'cpu' | 'memory' | 'gpu' | 'temperature' | 'test' | 'updates'
-export type NoticeLevel = 'success' | 'warning' | 'danger'
+export type { NoticeKind, NoticeLevel, NoticeTarget }
+export { createAgentNoticeTracker }
+
 export interface NoticeInput {
   key: string
   kind: NoticeKind
   level: NoticeLevel
   source: string
+  serverId?: string
   updateVersions?: string[]
-  target?: { tabId: string; cwd: string; workspacePath?: string } | 'system' | 'updates'
+  target?: NoticeTarget
 }
 
 export function mewUpdateNoticeVersion(
@@ -20,40 +23,6 @@ export function mewUpdateNoticeVersion(
     return `mew:${status.installChannel}:${status.latestVersion}`
   }
   return status.remoteHash ? `mew:${status.remoteHash}` : null
-}
-
-/** Consume live events only. Replays restore the conversation, never announce old work. */
-export function createAgentNoticeTracker(source: string, target: { tabId: string; cwd: string; workspacePath?: string }) {
-  let failed = false
-  let completed = false
-  let turn = 0
-  const notice = (kind: NoticeKind, level: NoticeLevel, suffix = String(turn)): NoticeInput => ({
-    key: `${target.cwd}:${target.tabId}:${kind}:${suffix}`, kind, level, source, target,
-  })
-  return (event: AgentEvent, watching = false): NoticeInput | null => {
-    if (event.type === 'replay' || event.type === 'reset' || event.type === 'turn_start') {
-      failed = false
-      completed = false
-      turn += 1
-    }
-    if (event.type === 'permission') return notice('permission', 'warning', event.id)
-    if (event.type === 'error' || event.type === 'fatal' || (event.type === 'auth' && event.error) || (event.type === 'turn_end' && event.stopReason === 'error')) {
-      completed = false
-      if (failed) return null
-      failed = true
-      return notice('error', 'danger')
-    }
-    if (event.type === 'turn_end') {
-      completed = !failed && event.stopReason === 'end_turn'
-      if (!failed && event.stopReason !== 'end_turn' && event.stopReason !== 'cancelled') return notice('stopped', 'warning')
-    }
-    // The server publishes meta after draining the queue. Intermediate turns must not announce "all done".
-    if (event.type === 'meta' && completed && !event.meta.busy && event.meta.queued.length === 0 && !event.meta.activeTask) {
-      completed = false
-      return watching ? null : notice('complete', 'success')
-    }
-    return null
-  }
 }
 
 export interface ResourceSample {

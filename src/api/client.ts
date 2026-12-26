@@ -1,4 +1,15 @@
 import type { AgentRuntimeStatus, RuntimeRemovalPreview } from '../../shared/agent-runtime-status'
+import type {
+  HostDesktopTestResult,
+  NotificationConfigResponse,
+  NotificationDeliverySettings,
+  PushSubscriptionSummary,
+  PushTestResult,
+  ServerNotificationItem,
+  WebhookInput,
+  WebhookSummary,
+  WebhookTestResult,
+} from '../../shared/notifications'
 export type { AgentRuntimeStatus } from '../../shared/agent-runtime-status'
 import type { MewProcess } from '../../shared/mew-process'
 import { pageParentCandidates, type DocumentPageMutation } from '../../shared/document-pages'
@@ -1884,6 +1895,89 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     return mewFetch('/api/ignore').then(json<IgnoreListState>)
   }
 
+  function fetchNotificationConfig(): Promise<NotificationConfigResponse> {
+    return mewFetch('/api/notifications/config').then(json<NotificationConfigResponse>)
+  }
+
+  function saveNotificationSettings(patch: Partial<NotificationDeliverySettings>): Promise<{ settings: NotificationDeliverySettings }> {
+    return mewFetch('/api/notifications/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    }).then(json<{ settings: NotificationDeliverySettings }>)
+  }
+
+  function fetchNotificationInbox(): Promise<{ items: ServerNotificationItem[] }> {
+    return mewFetch('/api/notifications/inbox').then(json<{ items: ServerNotificationItem[] }>)
+  }
+
+  function dismissNotificationInboxItem(id: string): Promise<{ ok: true; removed: boolean }> {
+    return mewFetch(`/api/notifications/inbox/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(json<{ ok: true; removed: boolean }>)
+  }
+
+  function clearNotificationInbox(): Promise<{ ok: true; cleared: number }> {
+    return mewFetch('/api/notifications/inbox', { method: 'DELETE' }).then(json<{ ok: true; cleared: number }>)
+  }
+
+  function subscribeWebPush(
+    subscription: { endpoint: string; keys: { p256dh: string; auth: string } },
+    label?: string,
+  ): Promise<{ subscription: PushSubscriptionSummary }> {
+    return mewFetch('/api/notifications/push/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subscription, ...(label ? { label } : {}) }),
+    }).then(json<{ subscription: PushSubscriptionSummary }>)
+  }
+
+  function unsubscribeWebPush(input: { id?: string; endpoint?: string }): Promise<{ ok: true; removed: boolean }> {
+    return mewFetch('/api/notifications/push/unsubscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }).then(json<{ ok: true; removed: boolean }>)
+  }
+
+  function deleteWebPushSubscription(id: string): Promise<{ ok: true; removed: boolean }> {
+    return mewFetch(`/api/notifications/push/subscriptions/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(json<{ ok: true; removed: boolean }>)
+  }
+
+  function sendTestWebPush(id?: string): Promise<PushTestResult> {
+    return mewFetch('/api/notifications/push/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(id ? { id } : {}),
+    }).then(json<PushTestResult>)
+  }
+
+  function sendTestHostDesktopNotification(): Promise<HostDesktopTestResult> {
+    return mewFetch('/api/notifications/desktop/test', { method: 'POST' }).then(json<HostDesktopTestResult>)
+  }
+
+  function createNotificationWebhook(input: WebhookInput): Promise<{ webhook: WebhookSummary }> {
+    return mewFetch('/api/notifications/webhooks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }).then(json<{ webhook: WebhookSummary }>)
+  }
+
+  function updateNotificationWebhook(id: string, input: WebhookInput): Promise<{ webhook: WebhookSummary }> {
+    return mewFetch(`/api/notifications/webhooks/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }).then(json<{ webhook: WebhookSummary }>)
+  }
+
+  function deleteNotificationWebhook(id: string): Promise<{ ok: true; removed: boolean }> {
+    return mewFetch(`/api/notifications/webhooks/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(json<{ ok: true; removed: boolean }>)
+  }
+
+  function testNotificationWebhook(id: string): Promise<WebhookTestResult> {
+    return mewFetch(`/api/notifications/webhooks/${encodeURIComponent(id)}/test`, { method: 'POST' }).then(json<WebhookTestResult>)
+  }
+
   /** 목록 전체를 통째로 저장한다 — 저장 즉시 모든 세션의 트리가 다시 그려진다 */
   function saveIgnoreList(names: string[]): Promise<IgnoreListState> {
     return mewFetch('/api/ignore', {
@@ -2527,6 +2621,20 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     saveTermButtons,
     fetchIgnoreList,
     saveIgnoreList,
+    fetchNotificationConfig,
+    saveNotificationSettings,
+    fetchNotificationInbox,
+    dismissNotificationInboxItem,
+    clearNotificationInbox,
+    subscribeWebPush,
+    unsubscribeWebPush,
+    deleteWebPushSubscription,
+    sendTestWebPush,
+    sendTestHostDesktopNotification,
+    createNotificationWebhook,
+    updateNotificationWebhook,
+    deleteNotificationWebhook,
+    testNotificationWebhook,
     createTmuxSession,
     killTmuxSession,
     renameTmuxSession,
@@ -2718,6 +2826,20 @@ export const {
   saveTermButtons,
   fetchIgnoreList,
   saveIgnoreList,
+  fetchNotificationConfig,
+  saveNotificationSettings,
+  fetchNotificationInbox,
+  dismissNotificationInboxItem,
+  clearNotificationInbox,
+  subscribeWebPush,
+  unsubscribeWebPush,
+  deleteWebPushSubscription,
+  sendTestWebPush,
+  sendTestHostDesktopNotification,
+  createNotificationWebhook,
+  updateNotificationWebhook,
+  deleteNotificationWebhook,
+  testNotificationWebhook,
   createTmuxSession,
   killTmuxSession,
   renameTmuxSession,

@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { yrsBrowserPlugin } from './server/yrs-browser-plugin.ts'
 import { pdfAssetsPlugin } from './server/pdf-assets-plugin.ts'
+import { webhookGuidePlugin } from './server/webhook-guide-plugin.ts'
 import { startupCodeSplitting } from './server/startup-chunks.ts'
 import { uiCompressionPlugin } from './server/ui-compression-plugin.ts'
 
@@ -12,7 +13,7 @@ export default defineConfig({
   base: './',
   build: { rolldownOptions: { output: { codeSplitting: startupCodeSplitting } } },
   optimizeDeps: { exclude: ['ywasm'] },
-  plugins: [yrsBrowserPlugin(), react(), tailwindcss(), pdfAssetsPlugin(), uiCompressionPlugin(), {
+  plugins: [yrsBrowserPlugin(), react(), tailwindcss(), pdfAssetsPlugin(), webhookGuidePlugin(), uiCompressionPlugin(), {
     name: 'docs-api',
     async configureServer(server) {
       // A URL import keeps native server dependencies out of Vite's config bundle.

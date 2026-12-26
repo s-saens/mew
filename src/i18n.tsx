@@ -15,6 +15,7 @@ const messages = {
     'menu.notifications': '알림',
     'menu.tools': '도구',
     'menu.viewAll': '전체 보기',
+    'menu.notificationSettings': '알림 설정',
     'menu.noNotifications': '새 알림이 없습니다',
 
     'editor.unsupportedFile': '에디터에서 볼 수 없는 파일입니다. 파일 메뉴에서 다운로드할 수 있습니다.',
@@ -636,6 +637,7 @@ const messages = {
     'menu.notifications': 'Notifications',
     'menu.tools': 'Tools',
     'menu.viewAll': 'View all',
+    'menu.notificationSettings': 'Notification settings',
     'menu.noNotifications': 'No new notifications',
 
     'editor.unsupportedFile': 'This file cannot be previewed in the editor. Download it from the file menu.',
@@ -1257,6 +1259,7 @@ const messages = {
     'menu.notifications': '通知',
     'menu.tools': '工具',
     'menu.viewAll': '查看全部',
+    'menu.notificationSettings': '通知设置',
     'menu.noNotifications': '暂无新通知',
 
     'editor.unsupportedFile': '此文件无法在编辑器中预览。可从文件菜单下载。',
@@ -1878,6 +1881,7 @@ const messages = {
     'menu.notifications': '通知',
     'menu.tools': 'ツール',
     'menu.viewAll': 'すべて表示',
+    'menu.notificationSettings': '通知設定',
     'menu.noNotifications': '新しい通知はありません',
 
     'editor.unsupportedFile': 'このファイルはエディターでプレビューできません。ファイルメニューからダウンロードできます。',

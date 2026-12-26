@@ -41,7 +41,8 @@ export class WorkspacePresence {
     }
     this.send({ type: 'workspace-subscriptions', scopes: [...scopes.values()] })
     const active = [...this.views.values()].find(view => view.active)
-    if (active) this.send({ type: 'focus', ...active.focus, runningAgents: [...runningByRoot.values()].reduce((sum, count) => sum + count, 0), visible: !document.hidden, workspaceScope: active.scope ?? null })
+    const focused = !document.hidden && (typeof document.hasFocus === 'function' ? document.hasFocus() : true)
+    if (active) this.send({ type: 'focus', ...active.focus, runningAgents: [...runningByRoot.values()].reduce((sum, count) => sum + count, 0), visible: !document.hidden, focused, workspaceScope: active.scope ?? null })
   }
   private deliver(_key: object, view: PresenceView) {
     const source = view.scope ? this.roots[view.scope.workspacePath] ?? {} : this.participants
@@ -75,6 +76,12 @@ export class WorkspacePresence {
       if (typeof message.workspacePath === 'string') window.dispatchEvent(new CustomEvent(`mew:${message.type}-changed`, { detail: { workspacePath: message.workspacePath } }))
     } else if (message.type === 'comments') {
       window.dispatchEvent(new CustomEvent('mew:signal', { detail: message }))
+    } else if (message.type === 'notification' && message.notice && typeof message.notice === 'object') {
+      window.dispatchEvent(new CustomEvent('mew:server-notification', { detail: message.notice }))
+    } else if (message.type === 'notification-resolved' && typeof message.key === 'string') {
+      window.dispatchEvent(new CustomEvent('mew:server-notification-resolved', { detail: { key: message.key } }))
+    } else if (message.type === 'notifications-synced') {
+      window.dispatchEvent(new Event('mew:server-notifications-synced'))
     }
   }
   private connect = () => {
@@ -95,6 +102,8 @@ export class WorkspacePresence {
     this.closed = false; this.connect()
     this.heartbeat = setInterval(this.sendState, SESSION_ACTIVITY_INTERVAL_MS)
     document.addEventListener('visibilitychange', this.refresh)
+    window.addEventListener('focus', this.sendState)
+    window.addEventListener('blur', this.sendState)
     window.addEventListener('mew:remote-reconnected', this.refresh)
     window.addEventListener('online', this.refresh)
     return () => this.close()
@@ -103,6 +112,8 @@ export class WorkspacePresence {
     this.closed = true; clearTimeout(this.retry); clearInterval(this.heartbeat)
     const socket = this.socket; this.socket = null; socket?.close()
     document.removeEventListener('visibilitychange', this.refresh)
+    window.removeEventListener('focus', this.sendState)
+    window.removeEventListener('blur', this.sendState)
     window.removeEventListener('mew:remote-reconnected', this.refresh)
     window.removeEventListener('online', this.refresh)
   }

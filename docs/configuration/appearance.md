@@ -48,7 +48,9 @@ Noto Serif KR is loaded once from Google Fonts only when included in saved font 
 
 ## Notification settings
 
-Configure in-app notifications, desktop notifications, sounds, server resource monitoring, and test notifications in **Settings → Notifications**. These settings were moved from the Mewpet tab, and their values are preserved. If there are unread notifications, open the list using the bell icon to the left of the active sessions at the top to review them and go to the corresponding task screen. Even when Mewpet is off, header notifications, OS notifications, and sounds follow their respective settings.
+Configure in-app notifications, desktop notifications, sounds, server resource monitoring, and test notifications in **Settings → Notifications**. These settings were moved from the Mewpet tab, and their values are preserved. In the workspace menu, choose **View all** to review notifications and open the corresponding task. The gear beside **View all** opens notification settings. Even when Mewpet is off, header notifications, OS notifications, and sounds follow their respective settings.
+
+Owners can send alerts to external services while all tabs are closed. In **Webhooks**, choose **Add webhook** or open the [webhook setup guide](webhooks.md) for destination URLs, testing and troubleshooting.
 
 For mobile OS notifications, open mew over HTTPS, choose **Allow browser notifications**, and allow the browser prompt. On Android, use a supported browser such as Chrome. On iPhone/iPad, first add mew to the Home Screen and launch that installed app; an ordinary Safari tab cannot request these notifications. Installation and notification permission are separate steps. If notifications were previously blocked, change the site's permission in browser or OS settings.
 

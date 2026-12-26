@@ -21,7 +21,7 @@ export type HeaderMenuItem = {
   active?: boolean
 }
 
-export function HeaderMenu({ items, account, notifications = false }: { items: HeaderMenuItem[]; account?: HeaderMenuAccount; notifications?: boolean }) {
+export function HeaderMenu({ items, account, notifications = false, onOpenNotificationSettings }: { items: HeaderMenuItem[]; account?: HeaderMenuAccount; notifications?: boolean; onOpenNotificationSettings?: () => void }) {
   const { t } = useI18n()
   const notices = useMewcatNotices()
   const preferences = useNotificationPreferences()
@@ -59,8 +59,9 @@ export function HeaderMenu({ items, account, notifications = false }: { items: H
       </button></HoverTipLayer>
       {open && <HeaderMenuPopup x={position.x} y={position.y} label={t('common.menu')}
         trigger={trigger.current} items={items} account={account} notices={notifications && preferences.visual ? notices : undefined}
-        onViewNotifications={() => setHistoryOpen(true)} onClose={() => setOpen(false)} />}
-      {historyOpen && <NotificationHistoryDialog onClose={() => setHistoryOpen(false)} />}
+        onViewNotifications={() => setHistoryOpen(true)} onOpenNotificationSettings={onOpenNotificationSettings} onClose={() => setOpen(false)} />}
+      {historyOpen && <NotificationHistoryDialog onClose={() => setHistoryOpen(false)}
+        onOpenSettings={onOpenNotificationSettings ? () => { setHistoryOpen(false); onOpenNotificationSettings() } : undefined} />}
     </div>
   )
 }

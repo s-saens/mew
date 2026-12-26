@@ -54,7 +54,7 @@ import { uuid } from '../utils/uuid'
 import { uiText, getUiLocale } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 import { createAgentNoticeTracker } from '../utils/mewcat-notification-rules'
-import { publishMewcatNotice, resolveMewcatNotice } from '../utils/mewcat-notifications'
+import { clearActiveAgentView, publishMewcatNotice, resolveMewcatNotice, setActiveAgentView } from '../utils/mewcat-notifications'
 import { DockBody, DockGrip, DockInlineBody, DockPanel, useDock, useDockBodyVisible } from './DockWorkspace'
 import { writeBrowserStorage } from '@mew/ui/browser-storage'
 import { AgentAuthPanel, type AuthActionFeedback } from './agent-auth-panel'
@@ -2889,6 +2889,12 @@ function AgentSessionView({
   // 어느 프로젝트를 보고 있든 같은 창이다. 탭별 cwd는 워크스페이스 밖 경로도 될 수 있다(ADR 0077).
   const notificationFocusedRef = useRef(notificationFocused)
   notificationFocusedRef.current = notificationFocused
+  useEffect(() => {
+    if (!notificationFocused) return
+    const view = { tabId, cwd }
+    setActiveAgentView(view)
+    return () => clearActiveAgentView(view)
+  }, [notificationFocused, tabId, cwd])
   const cacheKey = historyCacheKey(cacheAccount, runtime, tabId, cwd)
   const historyRef = useRef<CachedHistory | null>(null)
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())

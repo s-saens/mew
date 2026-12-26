@@ -2,8 +2,11 @@ import { uiText } from '@mew/ui/i18n-core'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Toast } from '@mew/ui'
 import { useI18n } from '../i18n'
+import { useWorkspaceApi } from '../api/workspace-api-context'
 import { onBrowserNotificationPermissionChange, requestBrowserNotificationPermissionForApp } from '../utils/browser-notifications'
+import { getWebPushSupport, isWebPushOptedOut, subscribeCurrentBrowserPush } from '../utils/web-push-client'
 import { desktopNotificationPermission, playNotificationSound, publishMewcatNotice, setNotificationPreferences, unlockNotificationAudio, useMewcatNotices, useNotificationPreferences } from '../utils/mewcat-notifications'
+import { NotificationChannelsSettings } from './notification-channels-settings'
 
 export function MewcatNotifications({ hasCat, children }: { hasCat: boolean; children?: (visibleNoticeId?: number) => ReactNode }) {
   const notices = useMewcatNotices()
@@ -28,12 +31,14 @@ export function MewcatNotifications({ hasCat, children }: { hasCat: boolean; chi
   </>
 }
 
-export function MewcatNotificationSettings({ hasCat = false }: { hasCat?: boolean }) {
+export function MewcatNotificationSettings({ hasCat = false, portalContainer }: { hasCat?: boolean; portalContainer?: HTMLElement | null }) {
+  const { fetchNotificationConfig, subscribeWebPush } = useWorkspaceApi()
   const preferences = useNotificationPreferences()
   const { t } = useI18n()
   const [permission, setPermission] = useState(desktopNotificationPermission)
   const [error, setError] = useState('')
   const [testing, setTesting] = useState(false)
+  const [pushSyncVersion, setPushSyncVersion] = useState(0)
   const timer = useRef<number | undefined>(undefined)
   useEffect(() => {
     const refresh = () => setPermission(desktopNotificationPermission())
@@ -46,7 +51,17 @@ export function MewcatNotificationSettings({ hasCat = false }: { hasCat?: boolea
     try {
       const result = await requestBrowserNotificationPermissionForApp()
       setPermission(result)
-      if (result === 'granted') setNotificationPreferences({ desktop: true })
+      if (result === 'granted') {
+        setNotificationPreferences({ desktop: true })
+        // Automatically enroll background Web Push on supported desktop/mobile browsers so closing tabs still notifies.
+        if (getWebPushSupport() === 'supported' && !isWebPushOptedOut()) {
+          void fetchNotificationConfig()
+            .then(cfg => cfg.vapidPublicKey ? subscribeCurrentBrowserPush(cfg.vapidPublicKey) : null)
+            .then(sub => sub ? subscribeWebPush(sub) : null)
+            .then(saved => { if (saved) setPushSyncVersion(version => version + 1) })
+            .catch(() => {})
+        }
+      }
     } catch { setError(t('mewcat.permissionError')) }
   }
   return <section aria-label={uiText('알림')}>
@@ -87,5 +102,6 @@ export function MewcatNotificationSettings({ hasCat = false }: { hasCat?: boolea
       <p className="mt-2 text-xs leading-relaxed text-ink-secondary">{t('mewcat.testHint')}</p>
       {error && <p role="alert" className="mt-2 text-xs text-danger">{error}</p>}
     </div>
+    <NotificationChannelsSettings pushSyncVersion={pushSyncVersion} portalContainer={portalContainer} />
   </section>
 }

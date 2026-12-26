@@ -18,11 +18,13 @@ import { MewcatSizeSettings } from './mewcat-size-settings'
 import { MewcatNotificationSettings } from './mewcat-notifications'
 import { MewcatBreakSettings } from './mewcat-break'
 
-type Section = 'appearance' | 'notifications' | 'dock' | 'mewcat' | 'shortcuts' | 'ignore'
+export type SettingsSection = 'appearance' | 'notifications' | 'dock' | 'mewcat' | 'shortcuts' | 'ignore'
+type Section = SettingsSection
 
 interface SettingsModalProps {
   mewcatHostRef?: Ref<HTMLDivElement>
   mewcatRequest?: number
+  sectionRequest?: { section: SettingsSection; id: number }
   dockAvailable?: readonly MobileDockPanel[]
   /** owner·manager만 숨김 목록 탭을 본다 — 모두의 트리를 바꾸는 전역 설정이라 */
   canEditIgnore: boolean
@@ -45,12 +47,13 @@ const SECTION_LABEL: Record<Section, TranslationKey> = {
 }
 
 /** Workspace appearance, notifications, tools, shortcuts, and shared ignore rules. */
-export function SettingsModal({ mewcatHostRef, mewcatRequest, dockAvailable, canEditIgnore, themeSettings = { palette: DEFAULT_THEME_PALETTE, custom: [] }, fontPreferences, mewcatSkin, onFontPreferencesChange, onThemeSettingsChange = () => {}, onMewcatSkinChange, onClose }: SettingsModalProps) {
+export function SettingsModal({ mewcatHostRef, mewcatRequest, sectionRequest, dockAvailable, canEditIgnore, themeSettings = { palette: DEFAULT_THEME_PALETTE, custom: [] }, fontPreferences, mewcatSkin, onFontPreferencesChange, onThemeSettingsChange = () => {}, onMewcatSkinChange, onClose }: SettingsModalProps) {
   useUiLocale()
   const [portalContainer, setPortalContainer] = useState<HTMLDivElement | null>(null)
-  const [section, setSection] = useState<Section>(mewcatRequest ? 'mewcat' : 'appearance')
+  const initialSection: Section = sectionRequest?.id ? sectionRequest.section : mewcatRequest ? 'mewcat' : 'appearance'
+  const [section, setSection] = useState<Section>(initialSection)
   // Mobile begins with the category list; the selected panel is a second screen.
-  const [mobileSection, setMobileSection] = useState<Section | null>(mewcatRequest ? section : null)
+  const [mobileSection, setMobileSection] = useState<Section | null>(sectionRequest?.id || mewcatRequest ? initialSection : null)
   const { t } = useI18n()
   const sectionLabel = (id: Section) => t(SECTION_LABEL[id])
   const [previousMewcatRequest, setPreviousMewcatRequest] = useState(mewcatRequest)
@@ -59,6 +62,14 @@ export function SettingsModal({ mewcatHostRef, mewcatRequest, dockAvailable, can
     if (mewcatRequest) {
       setSection('mewcat')
       setMobileSection('mewcat')
+    }
+  }
+  const [previousSectionRequestId, setPreviousSectionRequestId] = useState(sectionRequest?.id ?? 0)
+  if (previousSectionRequestId !== (sectionRequest?.id ?? 0)) {
+    setPreviousSectionRequestId(sectionRequest?.id ?? 0)
+    if (sectionRequest?.id) {
+      setSection(sectionRequest.section)
+      setMobileSection(sectionRequest.section)
     }
   }
 
@@ -148,7 +159,7 @@ export function SettingsModal({ mewcatHostRef, mewcatRequest, dockAvailable, can
                 onThemeSettingsChange={onThemeSettingsChange}
               />
             )}
-            {section === 'notifications' && <MewcatNotificationSettings hasCat={mewcatSkin !== null} />}
+            {section === 'notifications' && <MewcatNotificationSettings hasCat={mewcatSkin !== null} portalContainer={portalContainer} />}
             {section === 'dock' && <DockSettingsPanel available={dockAvailable} portalContainer={portalContainer} />}
             {section === 'mewcat' && <><MewcatSkinSettings skin={mewcatSkin} onChange={onMewcatSkinChange} /><MewcatSizeSettings /><MewcatBreakSettings /></>}
             {section === 'shortcuts' && <ShortcutsPanel />}

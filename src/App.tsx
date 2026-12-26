@@ -395,6 +395,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
   const [accountSettingsOpen, setAccountSettingsOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [mewcatSettingsRequest, setMewcatSettingsRequest] = useState(0)
+  const [settingsSectionRequest, setSettingsSectionRequest] = useState<{ section: 'appearance' | 'notifications' | 'dock' | 'mewcat' | 'shortcuts' | 'ignore'; id: number }>({ section: 'appearance', id: 0 })
   const [remoteAccessOpen, setRemoteAccessOpen] = useState(false)
   const [agentSetupOpen, setAgentSetupOpen] = useState(false)
   const [dbListOpen, setDbListOpen] = useState(false)
@@ -2027,6 +2028,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
               </button>
             </HoverTipLayer>
             <HeaderMenu items={headerMenuItems} notifications={!isGuest}
+              onOpenNotificationSettings={!isGuest ? () => { setSettingsSectionRequest(previous => ({ section: 'notifications', id: previous.id + 1 })); setSettingsOpen(true) } : undefined}
               account={!isGuest && authEmail ? { email: authEmail, displayName: auth.displayName, avatarDataUrl: auth.avatarDataUrl, onSelect: () => setAccountSettingsOpen(true) } : undefined} />
           </div>
         </header>
@@ -2255,6 +2257,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
         <SettingsModal
           mewcatHostRef={setSettingsMewcatHost}
           mewcatRequest={mewcatSettingsRequest}
+          sectionRequest={settingsSectionRequest}
           dockAvailable={mobileDockPanels}
           canEditIgnore={caps.system}
           fontPreferences={fontPreferences}
@@ -2267,6 +2270,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
             setFontPreferences((fonts) => normalizeFontPreferences(fonts))
             setSettingsOpen(false)
             setMewcatSettingsRequest(0)
+            setSettingsSectionRequest(previous => ({ ...previous, id: 0 }))
           }}
         />
       )}
