@@ -24,7 +24,7 @@ const wss = new WebSocketServer({ noServer: true })
 // participants 전송은 auth별로 필터링되므로 게스트는 자신이 볼 수 있는 경로의 참가자만 받는다.
 const clientState = new Map<WebSocket, {
   path: string | null; color: string; auth: RequestAuth
-  session: ActiveMewSession; observedAt: number; alive: boolean; getAuth: () => RequestAuth
+  session: ActiveMewSession; focused: boolean; observedAt: number; alive: boolean; getAuth: () => RequestAuth
   scope: WorkspacePaths; explicitConnection: boolean
   subscriptions: WorkspacePaths[]
 }>()
@@ -124,6 +124,21 @@ export function broadcastAccount(email: string, msg: object) {
   }
 }
 
+/** Whether the account currently has at least one visible, focused browser session connected. */
+export function hasActiveAccountSession(email: string): boolean {
+  const normalized = email.trim().toLowerCase()
+  for (const [client, state] of clientState) {
+    if (client.readyState !== WebSocket.OPEN) continue
+    const auth = state.getAuth()
+    if (auth.role === 'owner' && !auth.mustChangePassword
+      && auth.email?.trim().toLowerCase() === normalized
+      && state.session.visible && state.focused) {
+      return true
+    }
+  }
+  return false
+}
+
 /**
  * 부분 tree invalidation은 부모 경로를 담는다. 로그인 역할에는 성능을 위해 범위를 보내되,
  * guest에게는 승인 밖 이름이 새지 않도록 기존의 내용 없는 전체 갱신 신호만 보낸다.
@@ -181,7 +196,7 @@ function registerClient(ws: WebSocket, req: IncomingMessage, getAuth: () => Requ
   const scope = { ...(workspaceContext.getStore() ?? pathsForWorkspace(workspacePaths.root, getAuth().email)) }
   clientState.set(ws, {
     scope, explicitConnection: !!scope.explicit, subscriptions: [],
-    path: null, color: FALLBACK_COLOR, auth: getAuth(), observedAt: Date.now(), alive: true, getAuth,
+    path: null, color: FALLBACK_COLOR, auth: getAuth(), focused: true, observedAt: Date.now(), alive: true, getAuth,
     session: {
       id: randomUUID(), email: null, displayName: null, connectedAt: Date.now(),
       ...clientDevice(req.headers['user-agent'] ?? ''),
@@ -192,7 +207,7 @@ function registerClient(ws: WebSocket, req: IncomingMessage, getAuth: () => Requ
   ws.on('pong', () => { const state = clientState.get(ws); if (state) { state.alive = true; state.observedAt = Date.now() } })
 
   ws.on('message', (raw) => {
-    let msg: { type?: string; path?: unknown; color?: unknown; project?: unknown; workspaceLabel?: unknown; visible?: unknown; runningAgents?: unknown; workspaceScope?: unknown; scopes?: unknown }
+    let msg: { type?: string; path?: unknown; color?: unknown; project?: unknown; workspaceLabel?: unknown; visible?: unknown; focused?: unknown; runningAgents?: unknown; workspaceScope?: unknown; scopes?: unknown }
     try {
       msg = JSON.parse(raw.toString())
     } catch {
@@ -229,12 +244,13 @@ function registerClient(ws: WebSocket, req: IncomingMessage, getAuth: () => Requ
       }
       const focused = msg.path ? splitProjectPath(msg.path) : null
       const running = validRunningAgentCount(msg.runningAgents)
-      clientState.set(ws, { ...prev, scope, observedAt: Date.now(), path: msg.path || null, color, session: {
+      const visible = msg.visible !== false
+      clientState.set(ws, { ...prev, scope, focused: visible && msg.focused !== false, observedAt: Date.now(), path: msg.path || null, color, session: {
         ...prev.session,
         project: focused?.project ?? (typeof msg.project === 'string' ? msg.project.slice(0, 200) : null),
         path: focused?.relPath ?? null,
         workspaceLabel: typeof msg.workspaceLabel === 'string' ? msg.workspaceLabel.slice(0, 200) : null,
-        visible: msg.visible !== false,
+        visible,
         agents: running === null ? null : { running, reportedAt: Date.now() },
       } })
       broadcastParticipants()

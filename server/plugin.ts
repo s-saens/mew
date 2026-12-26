@@ -18,6 +18,8 @@ import { attachDbWebSocket } from './db/socket.ts'
 import { attachAgentWebSocket } from './agentWs.ts'
 import { reapOrphanAgents } from './agentAcp.ts'
 import { startAgentScheduledPrompts } from './agentScheduledPrompts.ts'
+import { startNotificationIpc } from './notification-ipc.ts'
+import { notificationService } from './notifications.ts'
 import { watchDocsTree } from './watcher.ts'
 import { workspaceSearchPolicy } from './search-indexing.ts'
 
@@ -46,6 +48,19 @@ export function configureDocsServer(server: ViteDevServer): void {
 
     // 지난 실행이 SIGKILL로 끊겼다면 그때 남은 에이전트 자식이 아직 램을 물고 있다
     reapOrphanAgents()
+    const notificationIpc = startNotificationIpc(message => {
+      if (message.type === 'agent_notice') {
+        return notificationService.dispatchAgentNotice(message.account, {
+          key: message.key,
+          kind: message.kind,
+          level: message.level,
+          source: message.source,
+          target: message.target,
+        }).then(() => undefined)
+      }
+      notificationService.resolveInboxByKey(message.account, message.key)
+    })
+    server.httpServer.once('close', notificationIpc.close)
     startAgentScheduledPrompts()
     // AI가 터미널에서 직접 고친 파일을 열려 있는 협업 방에 'agent' 협업자로 실시간 주입한다
     attachCollabAgents()

@@ -33,6 +33,7 @@ import { createRemoteUiRouter } from './remote-ui.ts'
 import { createMewpetSkinsRouter } from './mewpet-skin-routes.ts'
 import { createTaskListRouter } from './task-list-routes.ts'
 import { createUserUiRouter } from './user-ui-routes.ts'
+import { createNotificationsRouter } from './notification-routes.ts'
 import { createProjectUploads, projectUploadPath } from './project-uploads.ts'
 import { GitError } from 'simple-git'
 import fs from 'node:fs'
@@ -571,6 +572,7 @@ export function createApiApp() {
   app.delete('/project-registry', requireRole('owner'), removeRegisteredProject(true))
 
   app.use('/user-ui', createUserUiRouter(handleError))
+  app.use('/notifications', createNotificationsRouter(handleError))
 
   // ── 프로젝트 폴더 생성·개명·삭제 (owner 전용) ──────────────────────────────
   // 삭제는 폴더를 통째로 지우는 되돌릴 수 없는 작업 — 클라이언트가 이름 타이핑 확인을 받고 호출한다.

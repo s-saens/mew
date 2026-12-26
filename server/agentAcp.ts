@@ -499,6 +499,7 @@ export class AgentSession {
   /** session/load가 성공하기 전까지 전사를 숨겨 두는 임시 버퍼 — 실패한 세션이 현재 대화를 오염시키지 않게 한다. */
   #loadingEvents: AgentEvent[] | null = null
   #listeners = new Set<(event: AgentEvent) => void>()
+  #observers = new Set<(event: AgentEvent) => void>()
   #pending = new Map<string, (response: RequestPermissionResponse) => void>()
   /** Mew full access is active: permission requests are answered here. The adapter runs in #autoApproveBase. */
   #autoApprove = false
@@ -1125,6 +1126,12 @@ export class AgentSession {
       this.#listeners.delete(listener)
       this.#armIdleTimer()
     }
+  }
+
+  /** Passive live-event observer that does not keep an idle session alive. */
+  observe(listener: (event: AgentEvent) => void): () => void {
+    this.#observers.add(listener)
+    return () => { this.#observers.delete(listener) }
   }
 
   /** ACP가 직접 처리하는 로그인(ChatGPT device code·API key 등). */
@@ -2261,12 +2268,13 @@ export class AgentSession {
       this.#persistTimer = setTimeout(() => this.#saveTranscript(), 250)
       this.#persistTimer.unref?.()
     }
-    this.#broadcast(event)
+    this.#broadcast(event, persist)
   }
 
   /** 버퍼에 남기지 않고 지금 붙어 있는 창에만 보낸다 — 상태 스냅샷은 쌓을 이유가 없다 */
-  #broadcast(event: AgentEvent) {
+  #broadcast(event: AgentEvent, live = true) {
     for (const listener of this.#listeners) listener(event)
+    if (live) for (const observer of this.#observers) observer(event)
   }
 
   #sessionBackgroundTasks(sessionId = this.#sessionId): AgentBackgroundTask[] {
@@ -2576,6 +2584,7 @@ export class AgentSession {
     this.#pendingElicitations.clear()
     this.#authUrls.clear()
     this.#listeners.clear()
+    this.#observers.clear()
     this.#killTree()
     for (const listener of this.#disposeListeners) listener()
     this.#disposeListeners.clear()

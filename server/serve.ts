@@ -27,6 +27,8 @@ import { attachDbWebSocket } from './db/socket.ts'
 import { attachAgentWebSocket, AGENT_WS_PATH } from './agentWs.ts'
 import { disposeAllSessions, reapOrphanAgents } from './agentAcp.ts'
 import { startAgentScheduledPrompts } from './agentScheduledPrompts.ts'
+import { startNotificationIpc } from './notification-ipc.ts'
+import { notificationService } from './notifications.ts'
 import { migrateScheduledTerminals } from './schedules.ts'
 import { purgeForbiddenAgentEnv } from './agentSettings.ts'
 import { watchDocsTree } from './watcher.ts'
@@ -57,7 +59,10 @@ process.on('uncaughtException', (err) => {
 
 // 이 프로세스가 직접 소유한 일회성 세션만 정리한다. 에이전트 탭은 별도 감독 프로세스가
 // 소유하므로 mew 종료·재시작과 함께 접지 않는다. 신호 처리 뒤에는 직접 나가야 한다.
+let closeNotificationIpc: (() => void) | null = null
 export function shutdownServer() {
+  closeNotificationIpc?.()
+  closeNotificationIpc = null
   disposeAllSessions()
   process.exit(0)
 }
@@ -140,6 +145,18 @@ if (purgeForbiddenAgentEnv()) console.warn('[mew] 저장된 공급자 OAuth toke
 
 // 지난 실행이 SIGKILL로 끊겼다면 그때 남은 에이전트 자식이 아직 램을 물고 있다
 reapOrphanAgents()
+closeNotificationIpc = startNotificationIpc(message => {
+  if (message.type === 'agent_notice') {
+    return notificationService.dispatchAgentNotice(message.account, {
+      key: message.key,
+      kind: message.kind,
+      level: message.level,
+      source: message.source,
+      target: message.target,
+    }).then(() => undefined)
+  }
+  notificationService.resolveInboxByKey(message.account, message.key)
+}).close
 startAgentScheduledPrompts()
 void migrateScheduledTerminals().catch(error => console.error('[mew:schedules] Terminal migration failed:', error)).then(async () => {
   if (process.platform === 'win32') await refreshWindowsScheduledTask(DATA_DIR).catch(() => console.error('[mew] Windows 예약 작업 경로를 갱신하지 못했습니다. 예약 설정을 다시 저장하세요.'))

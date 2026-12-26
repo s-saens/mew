@@ -1,4 +1,4 @@
-import { agentSettingsEnv } from './agent-account-settings.ts'
+import { agentSettingsAccount, agentSettingsEnv } from './agent-account-settings.ts'
 import type { McpServer } from '@agentclientprotocol/sdk'
 import { validHistoryRequest, type HistoryRequest, type HistoryPage, type HistoryPosition, type HistoryPreview, type HistoryDetailsRequest } from '../shared/agent-history.ts'
 import { agentDisplayMessage } from '../shared/agent-display.ts'
@@ -33,7 +33,10 @@ import {
   type AgentMessageSettings,
   type TerminalAuthSpec,
 } from './agentAcp.ts'
-import { isRuntimeLoginMethod, runtimeLoginSpec } from './agentRuntimes.ts'
+import { isRuntimeLoginMethod, RUNTIMES, runtimeLoginSpec } from './agentRuntimes.ts'
+import { workspacePaths } from './paths.ts'
+import { createAgentNoticeTracker } from '../shared/agent-notification-rules.ts'
+import { emitNotificationIpc } from './notification-ipc.ts'
 import { DATA_DIR } from './dataDir.ts'
 import { createTerminalManager } from '../packages/tmux-term/src/server/terminal-manager.ts'
 import { AgentCommandStore, type AgentCommandInput } from './agent-commands.ts'
@@ -194,6 +197,40 @@ async function runHost(runtime: string, tab: string, cwd: string, resumeSessionI
   const peers = new Set<Peer>()
   const early: Array<{ peer: Peer; message: HostInbound }> = []
   let session: AgentSession | null = null
+  let detachNoticeObserver: (() => void) | null = null
+  const noticeAccount = agentSettingsAccount()
+  const noticeWorkspacePath = process.env.MEW_AGENT_WORKSPACE_PATH && path.isAbsolute(process.env.MEW_AGENT_WORKSPACE_PATH)
+    ? process.env.MEW_AGENT_WORKSPACE_PATH
+    : captureAgentContext(cwd).projectRoot
+  const noticeSource = `${RUNTIMES[runtime]?.label ?? runtime} · ${path.basename(cwd) || cwd}`
+  const observeSessionNotices = (started: AgentSession) => {
+    detachNoticeObserver?.()
+    detachNoticeObserver = null
+    if (!noticeAccount) return
+    const target = { tabId: tab, cwd, workspacePath: noticeWorkspacePath, runtime }
+    const track = createAgentNoticeTracker(noticeSource, target)
+    detachNoticeObserver = started.observe(event => {
+      if (event.type === 'permission_done') {
+        void emitNotificationIpc({
+          type: 'agent_notice_resolve',
+          account: noticeAccount,
+          key: `${cwd}:${tab}:permission:${event.id}`,
+        })
+        return
+      }
+      const notice = track(event, false)
+      if (!notice) return
+      void emitNotificationIpc({
+        type: 'agent_notice',
+        account: noticeAccount,
+        key: notice.key,
+        kind: notice.kind,
+        level: notice.level,
+        source: notice.source,
+        target: notice.target,
+      })
+    })
+  }
   let sessionStarting = false
   let startupError: string | null = null
   let startupIdleTimer: NodeJS.Timeout | null = null
@@ -356,6 +393,8 @@ async function runHost(runtime: string, tab: string, cwd: string, resumeSessionI
     if (stopping) return
     stopping = true
     clearStartupIdle()
+    detachNoticeObserver?.()
+    detachNoticeObserver = null
     for (const peer of peers) {
       peer.detach?.()
       peer.socket.end()
@@ -415,6 +454,7 @@ async function runHost(runtime: string, tab: string, cwd: string, resumeSessionI
       }
       session = started
       started.bindSchedules(tab)
+      observeSessionNotices(started)
       preparing = null
       startupError = null
       started.onDispose(() => {
@@ -439,6 +479,8 @@ async function runHost(runtime: string, tab: string, cwd: string, resumeSessionI
     if (!session || sessionStarting || stopping) return
     const previous = session
     session = null
+    detachNoticeObserver?.()
+    detachNoticeObserver = null
     startupError = '로그인 뒤 에이전트 연결을 다시 확인합니다'
     for (const peer of peers) {
       peer.detach?.()
@@ -512,6 +554,7 @@ async function runHost(runtime: string, tab: string, cwd: string, resumeSessionI
         }
         session = started
         started.bindSchedules(tab)
+        observeSessionNotices(started)
         preparing = null
         startupError = null
         restoreFailure = null
@@ -815,7 +858,7 @@ function spawnHost(
     protectDirectory(HOST_DIR)
     const logFd = fs.openSync(files.log, 'a', 0o600)
     try {
-      const env: NodeJS.ProcessEnv = { ...agentSettingsEnv(agentGitEnv(process.env)), MEW_WORKSPACE: cwd, MEW_AGENT_CONTEXT: JSON.stringify(context ?? captureAgentContext(cwd)) }
+      const env: NodeJS.ProcessEnv = { ...agentSettingsEnv(agentGitEnv(process.env)), MEW_WORKSPACE: cwd, MEW_AGENT_WORKSPACE_PATH: workspacePaths.root, MEW_AGENT_CONTEXT: JSON.stringify(context ?? captureAgentContext(cwd)) }
       env.MEW_AGENT_MCP_SERVERS = JSON.stringify(mcpServers)
       // Same 4 MB semispace as the adapters; the preload keeps it from reaching the adapter (ADR 0251).
       env.NODE_OPTIONS = withNodeHeapLimit(env.NODE_OPTIONS)

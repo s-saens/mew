@@ -16,22 +16,34 @@ type WorkerEvent = {
 
 function fixture() {
   const listeners = new Map<string, (event: WorkerEvent) => void>()
-  const messages: unknown[] = [], focused: string[] = [], lookedUp: string[] = []
+  const messages: unknown[] = [], focused: string[] = [], lookedUp: string[] = [], openedUrls: string[] = [], shown: Array<{ title: string; options: unknown }> = [], badges: Array<number | 'clear'> = [], resubscribed: unknown[] = []
   const clients = new Map([
-    ['exact-client', { id: 'exact-client', type: 'window', url: origin + '/project/private', async focus() { focused.push('exact-client') }, postMessage(data: unknown) { messages.push(data) } }],
-    ['other-client', { id: 'other-client', type: 'window', url: origin + '/', async focus() { focused.push('other-client') }, postMessage(data: unknown) { messages.push(data) } }],
+    ['exact-client', { id: 'exact-client', type: 'window', url: origin + '/project/private', focused: false, visibilityState: 'visible', async focus() { focused.push('exact-client') }, postMessage(data: unknown) { messages.push(data) } }],
+    ['other-client', { id: 'other-client', type: 'window', url: origin + '/', focused: false, visibilityState: 'hidden', async focus() { focused.push('other-client') }, postMessage(data: unknown) { messages.push(data) } }],
   ])
   let skipped = false
   vm.runInNewContext(source, { URL, self: {
     location: { origin },
+    navigator: {
+      async setAppBadge(count: number) { badges.push(count) },
+      async clearAppBadge() { badges.push('clear') },
+    },
+    registration: {
+      async showNotification(title: string, options: unknown) { shown.push({ title, options }) },
+      pushManager: { async subscribe(opts: unknown) { resubscribed.push(opts) } },
+    },
     async skipWaiting() { skipped = true },
     addEventListener(type: string, callback: (event: WorkerEvent) => void) { listeners.set(type, callback) },
-    clients: { async get(id: string) { lookedUp.push(id); return clients.get(id) } },
+    clients: {
+      async get(id: string) { lookedUp.push(id); return clients.get(id) },
+      async matchAll() { return [...clients.values()] },
+      async openWindow(url: string) { openedUrls.push(url) },
+    },
   } })
   return {
-    messages, focused, lookedUp, clients, listeners,
+    messages, focused, lookedUp, openedUrls, shown, badges, resubscribed, clients, listeners,
     get skipped() { return skipped },
-    async dispatch(type: string, event: Omit<WorkerEvent, 'waitUntil'>) {
+    async dispatch(type: string, event: Omit<WorkerEvent, 'waitUntil'> & Record<string, unknown>) {
       const work: Promise<unknown>[] = []
       listeners.get(type)!({ ...event, waitUntil(value) { work.push(value) } })
       await Promise.all(work)
@@ -43,7 +55,7 @@ test('notification worker activates independently without fetch interception or 
   const f = fixture()
   await f.dispatch('install', {})
   assert.equal(f.skipped, true)
-  assert.deepEqual([...f.listeners.keys()], ['install', 'message', 'notificationclick'])
+  assert.deepEqual([...f.listeners.keys()], ['install', 'message', 'push', 'pushsubscriptionchange', 'notificationclick'])
 })
 
 test('worker handshake identifies only the exact same-origin window using its own port', async () => {
@@ -122,4 +134,64 @@ test('malformed click payloads are closed and ignored', async () => {
     assert.deepEqual(f.lookedUp, [])
     assert.deepEqual(f.messages, [])
   }
+})
+
+test('push events show sanitized notifications, reject external URLs, update app badge, and always show a fallback', async () => {
+  const f = fixture()
+  await f.dispatch('push', {
+    data: { json: () => ({ id: 'srv-1', title: 'mew · Codex', body: 'Done', tag: 'srv-1', badgeCount: 3, url: '/?notice=srv-1' }) },
+  })
+  assert.equal(f.shown.length, 1)
+  assert.equal(f.shown[0].title, 'mew · Codex')
+  assert.deepEqual(f.badges, [3])
+  assert.deepEqual(JSON.parse(JSON.stringify((f.shown[0].options as { data: unknown }).data)), { protocol: 'mew-push-v1', id: 'srv-1', url: '/?notice=srv-1' })
+
+  await f.dispatch('push', {
+    data: { json: () => ({ id: 'srv-2', title: 'mew', badgeCount: 0, url: 'https://evil.test/steal' }) },
+  })
+  assert.deepEqual(f.badges, [3, 'clear'])
+  assert.deepEqual(JSON.parse(JSON.stringify((f.shown[1].options as { data: unknown }).data)), { protocol: 'mew-push-v1', id: 'srv-2', url: '/' })
+
+  await f.dispatch('push', {
+    data: { json: () => { throw new Error('corrupt') } },
+  })
+  assert.equal(f.shown[2].title, 'mew')
+})
+
+test('pushsubscriptionchange re-subscribes with the previous applicationServerKey and notifies same-origin windows', async () => {
+  const f = fixture()
+  const key = new Uint8Array([1, 2, 3])
+  await f.dispatch('pushsubscriptionchange', {
+    oldSubscription: { options: { applicationServerKey: key } },
+  })
+  assert.equal(f.resubscribed.length, 1)
+  assert.deepEqual(JSON.parse(JSON.stringify(f.messages)), [
+    { type: 'mew-push-subscription-changed' },
+    { type: 'mew-push-subscription-changed' },
+  ])
+})
+
+test('push notification click focuses a same-origin window or opens a safe same-origin deep link when closed', async () => {
+  const f = fixture()
+  await f.dispatch('notificationclick', {
+    notification: {
+      tag: 'srv-1',
+      data: { protocol: 'mew-push-v1', id: 'srv-1', url: '/?notice=srv-1' },
+      close() {},
+    },
+  })
+  assert.deepEqual(f.focused, ['exact-client'])
+  assert.deepEqual(JSON.parse(JSON.stringify(f.messages)), [{ type: 'mew-push-click', id: 'srv-1' }])
+  assert.deepEqual(f.openedUrls, [])
+
+  const closedFixture = fixture()
+  closedFixture.clients.clear()
+  await closedFixture.dispatch('notificationclick', {
+    notification: {
+      tag: 'srv-2',
+      data: { protocol: 'mew-push-v1', id: 'srv-2', url: '/?notice=srv-2' },
+      close() {},
+    },
+  })
+  assert.deepEqual(closedFixture.openedUrls, ['https://mew.test/?notice=srv-2'])
 })

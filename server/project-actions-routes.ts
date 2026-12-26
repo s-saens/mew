@@ -1,7 +1,8 @@
 import express from 'express'
 import fs from 'node:fs'
 import path from 'node:path'
-import { requireFeature, requireRole } from './reqAuth.ts'
+import { authOf, requireFeature, requireRole } from './reqAuth.ts'
+import { notificationService } from './notifications.ts'
 import { UnsafePathError, UnknownProjectError } from './paths.ts'
 import { projectRequestRoot as requestRoot, projectRequestWorkspace as requestWorkspace } from './project-scope.ts'
 import { protectFileResponse } from './file-response.ts'
@@ -48,7 +49,22 @@ export function createProjectActionsRouter(options: { service?: ProjectActionsSe
     catch (error) { failure(res, error) }
   })
   router.post('/run', (req, res) => {
-    try { res.json({ run: service.run(requestRoot(req), req.body?.id) }) }
+    try {
+      const root = requestRoot(req)
+      const email = authOf(req).email
+      const run = service.run(root, req.body?.id)
+      if (email && service === projectActionsService) {
+        void service.wait(root, run.id).then(finished => {
+          void notificationService.dispatchAgentNotice(email, {
+            key: `project-action:${JSON.stringify(root)}:${finished.id}`,
+            kind: finished.status === 'succeeded' ? 'complete' : 'error',
+            level: finished.status === 'succeeded' ? 'success' : 'danger',
+            source: `${finished.name} · ${path.basename(root) || root}`,
+          })
+        }).catch(() => {})
+      }
+      res.json({ run })
+    }
     catch (error) { failure(res, error) }
   })
   router.get('/artifacts', (req, res) => {
