@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Brain,
   Check,
@@ -321,6 +321,20 @@ export const AgentWorkDetails = memo(function AgentWorkDetails({
   const showLiveFeed = isActivelyRunning && !detailsOpen && summary != null
     && (summary.totalTools > 0 || summary.thoughtCount > 0 || summary.planTotal > 0)
 
+  const disclosure = useRef<HTMLDivElement>(null)
+  const [keepDetails, setKeepDetails] = useState(detailsOpen)
+  if (detailsOpen && !keepDetails) setKeepDetails(true)
+  if (showLiveFeed && keepDetails) setKeepDetails(false)
+  useLayoutEffect(() => {
+    if (detailsOpen || !keepDetails) return
+    const transitions = disclosure.current?.getAnimations() ?? []
+    let cancelled = false
+    void Promise.allSettled(transitions.map(animation => animation.finished)).then(() => {
+      if (!cancelled) setKeepDetails(false)
+    })
+    return () => { cancelled = true }
+  }, [detailsOpen, keepDetails])
+
   const progressText = summary?.progress ? `${summary.progress.done}/${summary.progress.total}` : null
 
   return (
@@ -406,61 +420,65 @@ export const AgentWorkDetails = memo(function AgentWorkDetails({
         </div>
       )}
 
-      {detailsOpen && (
-        <div
-          data-agent-work-details-body
-          onClick={event => {
-            if (event.target instanceof Element && event.target.closest('button, a')) return
-            if (!hasTextSelection()) onToggle()
-          }}
-          className="space-y-2 border-t border-edge px-2.5 py-2"
-        >
-          {deferred && (workError ? (
-            <div data-agent-work-error className="flex items-center gap-2 text-xs text-ink-secondary">
-              <span>{t('history.contentLoadFailed')}</span>
-              <button
-                type="button"
-                onClick={onRetry}
-                className="agent-work-chip agent-work-chip-button shrink-0 text-ink focus-visible:outline-2 focus-visible:outline-ink"
-              >
-                {uiText('다시 시도')}
-              </button>
-            </div>
-          ) : (
-            <div data-agent-work-loading role="status" className="flex items-center gap-2 text-xs text-ink-muted">
-              <span aria-hidden="true" className="agent-work-spinner" />
-              <span>{uiText('불러오는 중…')}</span>
-            </div>
-          ))}
-          {!deferred && plan && plan.length > 0 && <PlanChecklist entries={plan} compact={false} />}
-          {details.map(detail => detail.kind === 'agent' ? (
+      <div ref={disclosure} className="agent-work-disclosure" inert={!detailsOpen}>
+        <div className="min-h-0 overflow-clip">
+          {(detailsOpen || keepDetails) && (
             <div
-              key={detail.key}
-              data-agent-work-note
-              className="select-text whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-xs text-ink"
+              data-agent-work-details-body
+              onClick={event => {
+                if (event.target instanceof Element && event.target.closest('button, a')) return
+                if (!hasTextSelection()) onToggle()
+              }}
+              className="space-y-2 border-t border-edge px-2.5 py-2"
             >
-              {detail.text}
+              {deferred && (workError ? (
+                <div data-agent-work-error className="flex items-center gap-2 text-xs text-ink-secondary">
+                  <span>{t('history.contentLoadFailed')}</span>
+                  <button
+                    type="button"
+                    onClick={onRetry}
+                    className="agent-work-chip agent-work-chip-button shrink-0 text-ink focus-visible:outline-2 focus-visible:outline-ink"
+                  >
+                    {uiText('다시 시도')}
+                  </button>
+                </div>
+              ) : (
+                <div data-agent-work-loading role="status" className="flex items-center gap-2 text-xs text-ink-muted">
+                  <span aria-hidden="true" className="agent-work-spinner" />
+                  <span>{uiText('불러오는 중…')}</span>
+                </div>
+              ))}
+              {!deferred && plan && plan.length > 0 && <PlanChecklist entries={plan} compact={false} />}
+              {details.map(detail => detail.kind === 'agent' ? (
+                <div
+                  key={detail.key}
+                  data-agent-work-note
+                  className="select-text whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-xs text-ink"
+                >
+                  {detail.text}
+                </div>
+              ) : deferred ? null : detail.kind === 'thought' ? (
+                <div
+                  key={detail.key}
+                  className="select-text border-l border-edge-bright pl-2 whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-xs text-ink-secondary"
+                >
+                  {detail.text}
+                </div>
+              ) : detail.kind === 'tool_group' ? (
+                <TimelineToolList
+                  key={detail.key}
+                  tools={detail.tools}
+                  hiddenCount={0}
+                  project={project}
+                  workspacePath={workspacePath}
+                  onOpenFile={onOpenFile}
+                  compact={false}
+                />
+              ) : null)}
             </div>
-          ) : deferred ? null : detail.kind === 'thought' ? (
-            <div
-              key={detail.key}
-              className="select-text border-l border-edge-bright pl-2 whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-xs text-ink-secondary"
-            >
-              {detail.text}
-            </div>
-          ) : detail.kind === 'tool_group' ? (
-            <TimelineToolList
-              key={detail.key}
-              tools={detail.tools}
-              hiddenCount={0}
-              project={project}
-              workspacePath={workspacePath}
-              onOpenFile={onOpenFile}
-              compact={false}
-            />
-          ) : null)}
+          )}
         </div>
-      )}
+      </div>
     </div>
   )
 })

@@ -30,3 +30,24 @@
     animation: none;
   }
 }
+
+[data-agent-conversation] > .group\/conversation {
+  scrollbar-gutter: stable;
+}
+
+.agent-work-disclosure {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.agent-work-disclosure[inert] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .agent-work-disclosure {
+    transition: grid-template-rows 180ms ease, opacity 150ms ease;
+  }
+}
