@@ -12,7 +12,7 @@ related:
 
 ## Context
 
-Orca, Herdr, and Paseo let one agent start another, hand it a task, and read the result. The [Orca and Herdr benchmark](../research/ade-benchmark-orca-herdr.md) records this as a gap in Mew. [ADR 0266](0266-agent-run-registry-and-orchestration.md) proposes a `mew-agents` MCP server for it, but that server depends on a run registry that does not exist yet.
+Orca, Herdr, and Paseo let one agent start another, hand it a task, and read the result. The [Orca and Herdr benchmark](../research/ade-benchmark-orca-herdr.md) and the [Paseo benchmark](../research/ade-benchmark-paseo.md) both record this as a gap in Mew. [ADR 0266](0266-agent-run-registry-and-orchestration.md) proposes a `mew-agents` MCP server for it, but that server depends on a run registry that does not exist yet.
 
 Mew already ships an engine that can do the work. Its terminal tabs run in herdr-core, whose `hc` command starts a program in a persistent terminal, sends it messages, waits for it, and reads its screen. Claude Code and Codex report their status to that terminal (OSC 7501). Two links were missing:
 

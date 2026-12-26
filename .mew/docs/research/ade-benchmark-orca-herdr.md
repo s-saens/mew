@@ -1,7 +1,7 @@
 ---
 title: "ADE competitive benchmark: Orca, Herdr, and Mew agent strategy"
 created: "2026-12-17"
-updated: "2026-12-17"
+updated: "2026-12-26"
 description: "Competitive analysis of Orca and Herdr against Mew as an Agentic Development Environment (ADE), covering user adoption drivers, orchestration and bot gaps, non-goals, Mew-native differentiators, and a phased roadmap."
 상위파일: "_research.md"
 ---
@@ -11,6 +11,8 @@ description: "Competitive analysis of Orca and Herdr against Mew as an Agentic D
 This investigation compares **Orca** and **Herdr** with **Mew** as an Agentic Development Environment (ADE) as of **2026-12-17**. It identifies why developers adopt Orca and Herdr for agent operations, which capabilities Mew should adopt, which patterns Mew should avoid, and where Mew can lead by building on its unified workspace architecture.
 
 > **Evidence boundary:** Mew capabilities are verified against current repository contracts in `.mew/docs/features/` and `.mew/docs/development/`. Orca (`stablyai/orca`, `itsorca.dev`) and Herdr (`herdr` / `herdr-core`, `herdr.dev`) capabilities and developer feedback are synthesized from public documentation, repository materials, and community discussions (Reddit, Hacker News, developer blogs) collected on 2026-12-17, not from live runtime benchmarks of those applications.
+>
+> **Update, 2026-12-26:** The [Paseo benchmark](ade-benchmark-paseo.md) adds the third competitor and [corrects five points](ade-benchmark-paseo.md#corrections-to-the-orca-and-herdr-benchmark) on this page. Sections 6.4 and 6.5 do not hold against Paseo. Agents can now start helpers ([ADR 0295](../decisions/0295-helper-agents-through-hc.md)).
 
 ## 1. Mew baseline: what Mew already solves
 
