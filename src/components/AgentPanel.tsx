@@ -78,7 +78,7 @@ import {
   type ReactNode,
 } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { Flash, GitBranch, NavArrowUp, RefreshDouble, Send as SendIcon, Undo, Xmark } from 'iconoir-react'
+import { Flash, GitBranch, NavArrowUp, RefreshDouble, Send as SendIcon, Undo } from 'iconoir-react'
 import type { WorktreePoolSummary, WorktreeSlotStatus } from '../../shared/worktree-pool'
 import { WorktreeSlotDialog } from './WorktreeSlotDialog'
 import { AgentWorkProgress, AgentWorkDetails } from './agent-work-details.tsx'
@@ -1622,7 +1622,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   }
   const returnFocus = useRef<{ id: string; workspacePath: string | null } | null>(null)
   const closeSurface = () => {
-    if (document.activeElement?.closest('[data-agent-session-host]') && requestedSurface) {
+    if (document.activeElement?.closest('[data-agent-session-host], [data-agent-popup-tabs]') && requestedSurface) {
       returnFocus.current = { id: requestedSurface.id, workspacePath: requestedSurface.workspacePath }
     }
     clearExitTimer()
@@ -2837,8 +2837,6 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
                   infos={popupInfos}
                   closing={chatBackdropClosing}
                   onActivate={id => activate(id, 'chat', targetWs)}
-                  onCloseTab={id => closeTab(id, targetWs)}
-                  onClosePopup={closeSurface}
                 />
               )
             })()}
@@ -2995,7 +2993,7 @@ function AgentPopupLayer({ onScreen, onClose, backdrop }: { onScreen: boolean; o
   useOverlayDismiss(onScreen && onClose, {
     escapePhase: 'bubble',
     closeOnEscape: event => !event.defaultPrevented && !event.isComposing
-      && event.target instanceof Element && !!event.target.closest('[data-agent-session-host], [data-agent-new-session]'),
+      && event.target instanceof Element && !!event.target.closest('[data-agent-session-host], [data-agent-popup-tabs], [data-agent-new-session]'),
   })
   return backdrop ? <div data-agent-popup-backdrop aria-hidden="true" onClick={onClose} className="absolute inset-0" /> : null
 }
@@ -3007,29 +3005,25 @@ function AgentPopupTabs({
   infos,
   closing,
   onActivate,
-  onCloseTab,
-  onClosePopup,
 }: {
   tabs: AgentTab[]
   activeId: string | null
   infos: Record<string, TabInfo>
   closing: boolean
   onActivate: (id: string) => void
-  onCloseTab: (id: string) => void
-  onClosePopup: () => void
 }) {
   useUiLocale()
   if (!tabs.length) return null
   return (
     <div
       data-agent-popup-tabs-bar
-      className={`absolute inset-x-1.5 top-1.5 z-10 flex items-center gap-1.5 md:inset-x-2 md:top-2 ${closing ? `pointer-events-none ${BACKDROP_EXIT}` : BACKDROP_ENTER}`}
+      className={`absolute inset-x-1.5 top-1.5 z-10 md:inset-x-2 md:top-2 ${closing ? `pointer-events-none ${BACKDROP_EXIT}` : BACKDROP_ENTER}`}
     >
       <div
         data-agent-popup-tabs
         role="tablist"
         aria-label={uiText('에이전트 세션 탭')}
-        className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {tabs.map((tab, index) => {
           const isActive = tab.id === activeId
@@ -3053,7 +3047,7 @@ function AgentPopupTabs({
                   onActivate(tab.id)
                 }
               }}
-              className={`group flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border pl-2 pr-1 text-xs backdrop-blur-md transition-colors ${isActive
+              className={`flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2 text-xs backdrop-blur-md transition-colors ${isActive
                 ? 'border-edge-bright bg-surface-raised/95 text-ink shadow-sm'
                 : 'border-edge/70 bg-surface-deep/80 text-ink-secondary hover:border-edge-bright/80 hover:bg-surface-raised/85 hover:text-ink'}`}
             >
@@ -3062,31 +3056,10 @@ function AgentPopupTabs({
               </span>
               <span className="shrink-0 tabular-nums text-[11px] font-medium text-ink-muted">{index + 1}</span>
               <span className="max-w-[8.5rem] truncate md:max-w-[11rem]">{title}</span>
-              <button
-                type="button"
-                data-agent-popup-tab-close={tab.id}
-                aria-label={uiText('{p0} 닫기', { p0: title })}
-                onClick={event => {
-                  event.stopPropagation()
-                  onCloseTab(tab.id)
-                }}
-                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-              >
-                <Xmark width={12} height={12} aria-hidden="true" />
-              </button>
             </div>
           )
         })}
       </div>
-      <button
-        type="button"
-        data-agent-popup-close
-        aria-label={uiText('대화창 닫기')}
-        onClick={onClosePopup}
-        className="mb-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-edge/70 bg-surface-deep/80 text-ink-secondary backdrop-blur-md transition-colors hover:border-edge-bright/80 hover:bg-surface-raised/90 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-      >
-        <Xmark width={14} height={14} aria-hidden="true" />
-      </button>
     </div>
   )
 }

@@ -106,9 +106,9 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
       const card = (id: string) => page.locator('[data-agent-session-card]').filter({ has: page.getByRole('button', { name: `${id} 대화 열기`, exact: true }) })
       const open = (id: string) => card(id).locator('[data-agent-session-open]')
       const chat = page.locator('[data-agent-session-host="chat"]')
-      const shown = (id: string) => chat.locator('[data-agent-session-title]').getByText(id, { exact: true })
+      const activeTab = page.locator('[data-agent-popup-tabs] [aria-selected="true"]')
+      const shown = (id: string) => activeTab.getByText(id, { exact: true })
       const add = page.locator('[data-agent-session-add]')
-      const close = page.getByRole('button', { name: '대화창 닫기', exact: true })
       const picker = page.locator('[data-agent-new-session]')
       const composer = page.locator('[data-agent-composer] [contenteditable="true"]:visible')
       const names = () => cards.locator('[data-agent-session-title]').allTextContents()
@@ -178,7 +178,7 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
       assert.deepEqual((await names()).sort(), ['first', 'second'])
       await composer.focus(); await page.keyboard.press('Control+Shift+t')
       assert.equal(await cards.count(), 2, 'empty history cannot create duplicates')
-      await close.click()
+      await activeTab.press('Escape')
 
       // Every new-session shortcut opens the picker first, from the grid and from a conversation.
       const chooseRuntime = async (count: number) => {
@@ -191,7 +191,7 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
         await chat.waitFor()
       }
       const closeNew = async () => {
-        if (await close.count()) await close.click()
+        if (await activeTab.count()) await activeTab.press('Escape')
         for (let count = await cards.count(); count > 2; count--) {
           await cards.last().getByRole('button', { name: '세션 닫기', exact: true }).click()
           await cardCount(count - 1)
@@ -202,11 +202,11 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
         await open('first').click()
         await shown('first').waitFor()
         if (inChat) await composer.focus()
-        else { await close.click(); await open('first').focus() }
+        else { await activeTab.press('Escape'); await open('first').focus() }
         await page.keyboard.press(combo)
         await chooseRuntime(count++)
         assert.equal(await page.evaluate('window.fileCreates'), 0)
-        await close.click()
+        await activeTab.press('Escape')
       }
       await closeNew()
       await open('first').focus()
@@ -290,12 +290,12 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
       assert.equal(await composer.evaluate(el => el === el.ownerDocument.activeElement), true, 'a new session focuses its composer')
       await page.keyboard.type('New conversation draft')
       assert.equal(await composer.textContent(), 'New conversation draft', 'typing works before the runtime connects')
-      await close.click()
+      await activeTab.press('Escape')
       if (width < 768) await add.tap()
       else await add.click()
       await chooseRuntime(3)
       assert.equal(await composer.evaluate(el => el === el.ownerDocument.activeElement), true, 'click or touch retains autofocus after keyboard use')
-      await close.click()
+      await activeTab.press('Escape')
       // Reopening puts a closed session back in its place, so the numbers after it move.
       const numbers = () => cards.locator('[data-agent-session-number]').allTextContents()
       const before = await names()

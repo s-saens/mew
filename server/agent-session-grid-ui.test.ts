@@ -385,7 +385,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await closingComposer.waitFor({ state: 'detached' })
       await card('two').locator('[data-agent-session-open]').click()
       await chat.getByText('Live answer of two').waitFor()
-      await page.getByRole('button', { name: '대화창 닫기' }).click()
+      await page.locator('[data-agent-popup-tabs] [aria-selected="true"]').press('Escape')
       await chat.waitFor({ state: 'detached' })
       await page.waitForFunction(`document.activeElement?.closest('[data-agent-session-card]')?.dataset.agentSessionCard === 'two'`)
       await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -394,7 +394,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await chat.waitFor()
       await page.waitForTimeout(100)
       assert.equal(await page.evaluate('window.scaled.length'), 0, 'reduced motion opens the popup at once')
-      await page.getByRole('button', { name: '대화창 닫기' }).click()
+      await page.locator('[data-agent-popup-tabs] [aria-selected="true"]').press('Escape')
       await chat.waitFor({ state: 'detached' })
       await page.emulateMedia({ reducedMotion: null })
       await page.waitForFunction(`document.activeElement?.closest('[data-agent-session-card]')?.dataset.agentSessionCard === 'two'`)
@@ -491,7 +491,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await card('one').locator('[data-agent-session-open]').click()
       await chat.getByText('Streaming reply').waitFor()
       assert.equal(await input.textContent(), 'Kept draft', 'the composer and the chat share one draft')
-      await page.getByRole('button', { name: '대화창 닫기' }).click()
+      await page.locator('[data-agent-popup-tabs] [aria-selected="true"]').press('Escape')
 
       // Names: the agent's tool updates the ledger, a manual name pins it, and an empty name gives it back.
       ledger = { ...ledger, tabs: ledger.tabs.map(tab => tab.id === 'one' ? { ...tab, title: 'Fresh agent title' } : tab) }
@@ -574,7 +574,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       if (phone) assert.equal(await page.evaluate(typing), false, 'opening a conversation does not raise the touch keyboard')
       else await page.waitForFunction(typing)
       assert.equal(await cards.nth(3).locator('[data-agent-session-number]').textContent(), '4')
-      await page.getByRole('button', { name: '대화창 닫기' }).click()
+      await page.locator('[data-agent-popup-tabs] [aria-selected="true"]').press('Escape')
 
       // Dragging a card changes its number.
       const from = (await card('one').boundingBox())!, to = (await card('two').boundingBox())!

@@ -68,6 +68,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       const topBar = page.locator('[data-agent-tab-bar="agent"]')
       const pill = topBar.locator('[data-agent-context-pill]')
       await pill.waitFor()
+      const tabBar = page.locator('[data-agent-popup-tabs-bar]')
+      assert.equal(await tabBar.getByRole('tab', { selected: true }).count(), 1)
+      assert.equal(await tabBar.getByRole('button').count(), 0)
       assert.equal(await chat.locator('[data-agent-context-pill]').count(), 0)
       assert.equal(await pill.locator('[data-agent-context-count]').count(), 0)
       assert.equal(await pill.evaluate(element => {
@@ -114,9 +117,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         return { left: line.left - card.left, top: line.top - card.top }
       })
       assert.deepEqual(inset, { left: 14, top: 10 }, `${width}px`)
-      await chat.locator('[data-agent-session]').focus()
-      await page.keyboard.press('Escape')
+      await tabBar.getByRole('tab', { selected: true }).press('Escape')
       await chat.waitFor({ state: 'detached' })
+      await page.locator('[data-agent-session-open]:focus').waitFor()
       assert.equal(await pill.count(), 0)
       await page.locator('[data-agent-session-open]').click()
       await pill.getByRole('button', { name: '대화 비우기' }).click()

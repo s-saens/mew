@@ -282,7 +282,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.deepEqual(await page.evaluate('Object.keys(window.sockets)'), [], 'no connection before the server tab ledger resolves')
       releaseTabs()
       const openSession = (id: string) => page.locator(`[data-agent-session-card="${id}"] [data-agent-session-open]`).click()
-      const closeSession = () => page.getByRole('button', { name: '대화창 닫기', exact: true }).click()
+      const closeSession = () => page.locator('[data-agent-popup-tabs] [aria-selected="true"]').press('Escape')
       await openSession('first')
       if (mode === 'antigravity') {
         await checkAntigravityInstructionChoice(page, width === 390, dark, async () => {

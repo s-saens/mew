@@ -69,8 +69,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
   await page.clock.install()
   await page.goto('http://mew-hidden-release.test/')
   const show = async (id: string) => {
-    const close = page.getByRole('button', { name: '대화창 닫기', exact: true })
-    if (await close.count()) await close.click()
+    const activeTab = page.locator('[data-agent-popup-tabs] [aria-selected="true"]')
+    if (await activeTab.count()) await activeTab.press('Escape')
     await page.locator(`[data-agent-session-card="${id}"] [data-agent-session-open]`).click()
   }
   const chat = page.locator('[data-agent-session-host="chat"]')

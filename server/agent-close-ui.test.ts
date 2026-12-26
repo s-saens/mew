@@ -139,7 +139,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await open(second).click()
       await page.waitForFunction('!!window.sockets?.second')
       await page.evaluate('window.sockets.second.open()')
-      await page.getByRole('button', { name: '대화창 닫기', exact: true }).click()
+      await page.locator('[data-agent-popup-tabs] [aria-selected="true"]').press('Escape')
       await first.getByRole('button', { name: '세션 닫기', exact: true }).click()
       await dialog.waitFor()
       assert.match(await dialog.innerText(), /first 세션이 작업 중/)
