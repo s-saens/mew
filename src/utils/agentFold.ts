@@ -318,13 +318,14 @@ export function appendEventFold(previous: EventFold, events: AgentEvent[]): Even
         // 일부 ACP 어댑터는 마지막 tool_call_update를 흘리지 않는다. 턴이 끝난 뒤에도
         // pending/in_progress를 그대로 두면 끝난 버블이 영구히 "작업 중"으로 보인다.
         // 다만 서버가 백그라운드에서 계속 실행 중이라고 표시한 도구는 그대로 둔다.
+        // 중단된 턴에서 끝나지 않은 도구는 완료가 아니라 중단이다.
         const keepRunning = event.activeBackgroundToolIds?.length ? new Set(event.activeBackgroundToolIds) : null
         for (const [childIndex, child] of t.children.entries()) {
           if (child.kind !== 'tool_group') continue
           for (const [entry, tool] of child.tools.entries()) {
             if ((tool.status === 'pending' || tool.status === 'in_progress') && !keepRunning?.has(tool.id)) {
               const group = editChild(turnIdx, childIndex)
-              if (group.kind === 'tool_group') group.tools[entry] = { ...tool, status: 'completed' }
+              if (group.kind === 'tool_group') group.tools[entry] = { ...tool, status: event.stopReason === 'cancelled' ? 'cancelled' : 'completed' }
             }
           }
         }

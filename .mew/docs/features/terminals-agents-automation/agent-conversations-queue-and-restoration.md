@@ -4,7 +4,7 @@ parent: "mew-agents"
 title: "Agent Conversations, Queues, and Restoration"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-25"
+updated: "2026-12-26"
 status_hash: "b325d279cf16e291b2bcddda7cc0d70268647e336403acba780cb1081da44668"
 files: ["src/components/AgentPanel.tsx", "src/utils/agentMarkdown.ts", "src/utils/agent-markdown-media.ts", "src/components/agent-background-tasks.tsx", "src/components/agent-auth-panel.tsx", "src/components/agent-startup-queue.tsx", "src/utils/agent-startup-queue.ts", "src/hooks/use-agent-clear-feedback.ts", "src/hooks/use-agent-event-state.ts", "src/hooks/use-agent-work-history.ts", "src/utils/agent-work-loader.ts", "src/hooks/use-agent-tab-previews.ts", "src/hooks/use-agent-tab-cards.ts", "src/components/agent-session-grid.tsx", "src/utils/agent-session-items.ts", "src/utils/agent-tab-previews.ts", "src/utils/agentFold.ts", "src/hooks/useGridDrag.ts", "server/agentHost.ts", "server/agentWs.ts", "server/agentTranscript.ts", "server/agent-history-preview.ts", "server/agent-tab-preview.ts", "server/agent-tab-cards.ts", "server/agent-card.ts", "server/user-ui-routes.ts", "server/agent-session-search-service.ts", "server/agent-transcript-search.ts", "server/agent-runtime-history-search.ts", "server/agent-background-tasks.ts", "server/claude-acp-background-tasks.mjs"]
 commits: []
@@ -402,7 +402,7 @@ Do not add the former `질문으로` button again without an explicit follow-up 
 
 Verification: `server/agent-history-ui.test.ts` covers answer controls and scrolling alongside keyboard question navigation and range restoration, on desktop and mobile in both themes.
 
-Task bubble dot colors indicate execution state: blue for in progress, green for completed, gray for stopped, and red for failed. Stopped tasks remain gray after refresh or conversation restoration. Even if ACP replays intermediate answers differently or omits them, preserve the stored stopped state for ranges with the same question content and order ([Restoration contract](../../development/agent-sessions.md#messages-reconnection-and-queues)). If neither a stored stopped state nor an ACP termination event exists and the current session is idle, treat the last task as completed.
+Task bubble dot colors indicate execution state: blue for in progress, green for completed, gray for stopped, and red for failed. Stopped tasks remain gray after refresh or conversation restoration. Even if ACP replays intermediate answers differently or omits them, preserve the stored stopped state for ranges with the same question content and order ([Restoration contract](../../development/agent-sessions.md#messages-reconnection-and-queues)). A task that Mew recorded as started but not ended was cut off, for example by a crash or reboot; restore it as stopped. Otherwise, if neither a stored stopped state nor an ACP termination event exists and the current session is idle, treat the last task as completed. Work details show `중단됨` for tools that had not finished when their task stopped.
 
 Completed tasks preserve the full transcript at termination. Thus, even after the supervisor process shuts down due to inactivity, the reloaded view retains the user question, full answer and work details, completion state, and elapsed time. Do not truncate the beginning of a turn because it contains many events.
 

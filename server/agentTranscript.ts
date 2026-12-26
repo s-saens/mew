@@ -211,13 +211,22 @@ function importLegacy(runtime: string, cwd: string, sessionId: string): void {
 export function readAgentTranscript(runtime: string, cwd: string, sessionId: string): AgentEvent[] | null {
   try {
     importLegacy(runtime, cwd, sessionId)
-    const key = transcriptKey(runtime, cwd, sessionId)
-    if (!prepare(db(), 'SELECT key FROM sessions WHERE key=?').get(key)) return null
-    return readAgentTranscriptRange(runtime, cwd, sessionId, 0, Number.MAX_SAFE_INTEGER)
+    const session = prepare(db(), 'SELECT updated_at FROM sessions WHERE key=?').get(transcriptKey(runtime, cwd, sessionId))
+    if (!session) return null
+    return endCutOffTurn(readAgentTranscriptRange(runtime, cwd, sessionId, 0, Number.MAX_SAFE_INTEGER), Number(session.updated_at))
   } catch (error) {
     console.error('[mew:agent] 전사 읽기 실패:', error)
     return null
   }
+}
+
+/** A finished turn saves its end at once, so a start without an end was cut off with its supervisor. */
+function endCutOffTurn(events: AgentEvent[], updatedAt: number): AgentEvent[] {
+  const last = events.findLast(event => event.type === 'turn_start' || event.type === 'turn_end')
+  if (last?.type !== 'turn_start') return events
+  // The session time moves only with chat messages, which a turn started by the runtime may not have yet.
+  const endedAt = Math.max(last.startedAt, updatedAt)
+  return [...events, { type: 'turn_end', stopReason: 'cancelled', durationMs: endedAt - last.startedAt, endedAt }]
 }
 
 /** Indexed half-open range, without parsing the rest of the conversation. */

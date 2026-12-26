@@ -29,6 +29,7 @@ function statusLabel(status: string): string {
   if (status === 'in_progress') return uiText('실행 중')
   if (status === 'completed') return uiText('완료')
   if (status === 'failed') return uiText('실패')
+  if (status === 'cancelled') return uiText('중단됨')
   return status
 }
 

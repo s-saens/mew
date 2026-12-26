@@ -82,8 +82,8 @@ class SlowAgent {
   }
   async authenticate() { this.authenticated = true; return {} }
   async cancel() {}
-  async prompt({ sessionId }) {
-    await new Promise((resolve) => setTimeout(resolve, 250))
+  async prompt({ sessionId, prompt }) {
+    await new Promise((resolve) => setTimeout(resolve, JSON.stringify(prompt).includes('이전 질문') ? 10_000 : 250))
     fs.writeFileSync(process.argv[2], 'done')
     await this.conn.sessionUpdate({ sessionId, update: {
       sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '독립 완료' },
@@ -363,6 +363,36 @@ test('CLI HTTP relay queues behind AI and independent host completes it after di
   assert.equal(saved.afterUserCount, 1)
   assert.notEqual(saved.queueHostPid, process.pid)
   assert.equal(gunzipSync(fs.readFileSync(path.join(store.directory(owner, record.id), 'output.gz'))).toString(), 'queued host output')
+})
+
+test('작업 중 종료된 감독의 대화는 완료가 아니라 중단으로 복원한다', { timeout: 10_000 }, async t => {
+  t.after(async () => {
+    shutdownAgentHostsForWorkspace(workspace)
+    await new Promise(resolve => setTimeout(resolve, 200))
+  })
+  let turnStarted = false
+  const first = await connectAgentHost('claude', 'cut-tab', workspace, {
+    onEvent: event => { if (event.type === 'turn_start') turnStarted = true },
+  })
+  t.after(() => first.close())
+  // The stub replays this question, without turn events, when the session loads again.
+  first.send({ type: 'prompt', text: '이전 질문', promptText: '이전 질문' })
+  await waitFor(() => turnStarted)
+  const directory = path.join(dataDir, 'agent')
+  const host = fs.readdirSync(directory).filter(name => name.endsWith('.json'))
+    .map(name => JSON.parse(fs.readFileSync(path.join(directory, name), 'utf8')) as { pid: number; tab: string })
+    .find(item => item.tab === 'cut-tab')!
+  process.kill(host.pid, 'SIGTERM')
+  await waitFor(() => !alive(host.pid) && !alive(Number(fs.readFileSync(writerLockFile, 'utf8'))))
+
+  let replayed: AgentEvent[] = []
+  const second = await connectAgentHost('claude', 'cut-tab', workspace, {
+    onReplay: events => { replayed = events },
+  }, 'host-session')
+  t.after(() => second.close())
+  await waitFor(() => replayed.some(event => event.type === 'turn_end'))
+  assert.match(JSON.stringify(replayed), /이전 답변 복원/)
+  assert.deepEqual(replayed.flatMap(event => event.type === 'turn_end' ? [event.stopReason] : []), ['cancelled'])
 })
 
 test('mew 연결이 사라져도 독립 감독이 작업을 끝내고 재접속에 대화를 복원한다', async (t) => {

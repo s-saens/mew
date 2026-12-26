@@ -156,6 +156,31 @@ test('답변이 달라지거나 생략되어도 같은 질문의 중단 상태�
   }
 })
 
+test('작업 도중 감독이 죽어 시작만 저장된 턴은 중단으로 복원하고, 다시 저장해도 그대로다', () => {
+  const startedAt = Date.now() - 5000
+  const cut: AgentEvent[] = [...savedTurn, message('user', '끊긴 질문'), { type: 'turn_start', startedAt }, message('agent', '하던 중')]
+  assert.equal(writeAgentTranscript('claude', '/work', 'cut-off', cut), true)
+  const saved = readAgentTranscript('claude', '/work', 'cut-off')!
+  const end = saved.at(-1)!
+  assert.deepEqual(saved.slice(0, -1), cut)
+  assert.ok(end.type === 'turn_end' && end.stopReason === 'cancelled')
+  assert.ok(end.durationMs >= 5000 && end.durationMs < 60_000, '걸린 시간은 마지막 저장까지다')
+  assert.equal(end.endedAt, startedAt + end.durationMs)
+  assert.deepEqual(readAgentTranscriptRange('claude', '/work', 'cut-off', 0, 100), cut, '살아 있는 감독이 읽는 원본 구간은 바꾸지 않는다')
+  // ACP는 turn_start·turn_end를 재생하지 않고, 저장된 것보다 긴 답변을 돌려줄 수도 있다
+  for (const reply of ['하던 중', '하던 중에 더 쓴 답변']) {
+    const loaded = [message('user', '원래 질문'), message('agent', '원래 답변'), message('user', '끊긴 질문'), message('agent', reply)]
+    const turns = foldEvents(reconcileAgentTranscript(saved, loaded) as Parameters<typeof foldEvents>[0]).filter(item => item.kind === 'turn')
+    assert.deepEqual(turns.map(turn => [turn.done, turn.stopReason]), [[true, 'end_turn'], [true, 'cancelled']])
+  }
+  assert.equal(writeAgentTranscript('claude', '/work', 'cut-off', saved), true)
+  assert.deepEqual(readAgentTranscript('claude', '/work', 'cut-off'), saved)
+  // 런타임이 스스로 시작한 턴에는 메시지가 없어 저장 시각이 시작보다 이르다
+  const later = Date.now() + 60_000
+  assert.equal(writeAgentTranscript('claude', '/work', 'follow-up', [...savedTurn, { type: 'turn_start', startedAt: later }]), true)
+  assert.deepEqual(readAgentTranscript('claude', '/work', 'follow-up')!.at(-1), { type: 'turn_end', stopReason: 'cancelled', durationMs: 0, endedAt: later })
+})
+
 test('앞선 답변이 바뀌어도 설정이 없는 다음 중단 턴의 종료 상태는 보존한다', () => {
   const cancelled: AgentEvent = { type: 'turn_end', stopReason: 'cancelled', durationMs: 500 }
   const saved = [...savedTurn, message('user', '다음 질문'), message('agent', '중간 응답'), cancelled]

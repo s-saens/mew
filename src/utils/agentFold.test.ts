@@ -269,18 +269,21 @@ test('턴은 서버가 새긴 걸린 시간과 완료 시각을 들고, 없으�
   assert.equal(legacyTurn.endedAt, null)
 })
 
-test('끝난 턴은 어댑터가 남긴 진행 중 도구도 완료로 닫는다', () => {
-  const items = foldEvents([
-    user('작업해'),
-    { type: 'turn_start' },
-    { type: 'update', update: { sessionUpdate: 'tool_call', toolCallId: 'tool-1', title: '파일 수정', status: 'in_progress' } },
-    { type: 'turn_end', stopReason: 'end_turn' },
-  ])
-  const turn = items[1]
-  assert.ok(turn.kind === 'turn')
-  const group = turn.children[0]
-  assert.ok(group.kind === 'tool_group')
-  assert.equal(group.tools[0]?.status, 'completed')
+test('끝난 턴은 어댑터가 남긴 진행 중 도구도 완료로 닫고, 중단된 턴에서는 중단으로 닫는다', () => {
+  for (const [stopReason, status] of [['end_turn', 'completed'], ['cancelled', 'cancelled']]) {
+    const items = foldEvents([
+      user('작업해'),
+      { type: 'turn_start' },
+      { type: 'update', update: { sessionUpdate: 'tool_call', toolCallId: 'tool-0', title: '파일 읽기', status: 'completed' } },
+      { type: 'update', update: { sessionUpdate: 'tool_call', toolCallId: 'tool-1', title: '파일 수정', status: 'in_progress' } },
+      { type: 'turn_end', stopReason },
+    ])
+    const turn = items[1]
+    assert.ok(turn.kind === 'turn')
+    const group = turn.children[0]
+    assert.ok(group.kind === 'tool_group')
+    assert.deepEqual(group.tools.map(tool => tool.status), ['completed', status])
+  }
 })
 
 test('turn_end는 activeBackgroundToolIds에 포함된 백그라운드 도구를 진행 중으로 유지한다', () => {
