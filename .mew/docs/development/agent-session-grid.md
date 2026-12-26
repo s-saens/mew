@@ -1,6 +1,6 @@
 ---
 title: "Agent session grid"
-description: "Agent panel grid and tab views, including the outlined tab and grid icons and focus on the last session opened in the current project. Covers session cards, usage and tools, live previews, queues, popups and centered context controls, the floating composer, inline conversations, titles, and number keys for composing messages."
+description: "Dismissible session startup errors and agent panel grid and tab views, including the outlined tab and grid icons and focus on the last session opened in the current project. Covers session cards, usage and tools, live previews, queues, popups and centered context controls, the floating composer, inline conversations, titles, and number keys for composing messages."
 created: "2026-12-24"
 updated: "2026-12-26"
 상위파일: "ui-contracts.md"
@@ -60,6 +60,8 @@ Render `AgentPopupLayer` before its popup. It registers the popup in the shared 
 The message button adds a soft glow in the theme’s accent color around the card, keeps its normal border, and floats only the composer over the lower edge of the panel, without a border or backdrop. The grid stays usable. When the composer opens or the keyboard changes the available space, the grid adjusts its bottom padding and scrolls just enough to show the selected card above the composer. If the card cannot fit, its title stays in view. Pressing the button again, Esc in the composer, or Back closes it. Drafts are shared with the conversation popup because both show the same mounted composer. A session that needs sign-in opens its conversation popup instead.
 
 ## New-session popup
+
+Closing a session startup error clears the notice without retrying or closing the picker.
 
 `+`, the empty grid's button, and new-tab shortcuts open the [runtime picker](../features/terminals-agents-automation/agent-sets-and-tab-creation.md) in a popup. Its toolbar holds History and the close button. History is available only here; choosing a past session opens it as a new card. The session appears in the grid after a runtime is selected and the working directory is validated.
 

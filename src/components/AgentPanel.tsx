@@ -2052,6 +2052,15 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   }
   const noAgentTabs = tabsSynced && allowAgent && agentOpen && !tabs.some(tab => !isTerminalRuntime(tab.runtime))
   // The dock shows an empty grid instead of starting a session nobody asked for.
+  const runtimeErrorNotice = openRuntimeError && <PanelNotice>
+    <HoverTipLayer className="flex items-start gap-1">
+      <span className="min-w-0">{openRuntimeError}</span>
+      <PanelCloseButton className="sticky top-0" aria-label={uiText("닫기")} onClick={() => {
+        if (!dock && noAgentTabs) setPickerOpen(true)
+        setOpenRuntimeError(null)
+      }} />
+    </HoverTipLayer>
+  </PanelNotice>
   const autoOpenPending = !dock && noAgentTabs && !pickerRequested && !openRuntimeError
   useEffect(() => {
     // A requested tab can already be opening before it appears in tabs.
@@ -2357,7 +2366,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
       <DockInlineBody group="agent" className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-deep">
         <AgentDockContent onClose={isTabView ? (activeAgentTabId ? () => closeTab(activeAgentTabId) : undefined) : closeFocusedSession} onReopen={() => reopenTab('agent')} onAdd={addSession}>
           {!tabsSynced ? <AgentRestoringView /> : <>
-            {openRuntimeError && (!pickingAgent || isTabView) && <PanelNotice>{openRuntimeError}</PanelNotice>}
+            {(!pickingAgent || isTabView) && runtimeErrorNotice}
             {!isTabView && <div inert={pickingAgent || shown?.mode === 'chat'} className="flex min-h-0 flex-1 flex-col">
               <AgentSessionGrid tabs={agentTabs} workspacePath={workspacePath} queues={sessionQueues} infos={infos} store={sessionItems} savedItems={savedItems}
                 openId={shown?.id ?? null} composingId={shown?.mode === 'composer' ? shown.id : null}
@@ -2394,7 +2403,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               <AgentPopupLayer onScreen={onScreen} onClose={closePicker} backdrop />
               <div data-agent-new-session role="region" aria-label={uiText("새 세션")} className={`${POPUP_ENTER} absolute inset-x-2 top-2 mx-auto flex max-h-[calc(100%-1rem)] max-w-xl flex-col rounded-lg border border-edge-bright bg-surface-deep shadow-[0_0_0_100vmax_rgb(0_0_0/40%)]`}>
                 {newToolbar(closePicker)}
-                {openRuntimeError && <PanelNotice>{openRuntimeError}</PanelNotice>}
+                {runtimeErrorNotice}
                 {openingRuntime || autoOpening ? <AgentRestoringView />
                   : <RuntimePicker canViewSessions={allowTerminal} onSelect={(runtime) => addRuntimeTab(runtime)} />}
               </div>
@@ -2415,7 +2424,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
         <AgentDockContent onReopen={() => reopenTab(group)} onAdd={() => { focusGroup(group); showNewTabPicker(group) }}>
         {!tabsSynced && <div className="px-4 py-3 text-xs text-ink-muted" aria-busy="true">{uiText("불러오는 중…")}</div>}
         {tabsSynced && picking && <TerminalLauncher onSelect={(runtime) => addRuntimeTab(runtime, undefined, group)} />}
-        {openRuntimeError && <PanelNotice>{openRuntimeError}</PanelNotice>}
+        {runtimeErrorNotice}
         </AgentDockContent>
         </DockInlineBody>}
       </DockPanel>
@@ -2457,7 +2466,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
       {pickerOpen && (
         <div className="relative flex min-h-0 flex-1 flex-col">
           {allowAgent && agentOpen && newToolbar()}
-          {openRuntimeError && <PanelNotice>{openRuntimeError}</PanelNotice>}
+          {runtimeErrorNotice}
           {openingRuntime || autoOpening || autoOpenPending ? <AgentRestoringView />
             : <RuntimePicker canViewSessions={allowTerminal} onSelect={addRuntimeTab} />}
         </div>
