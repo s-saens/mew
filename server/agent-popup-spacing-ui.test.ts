@@ -1,0 +1,105 @@
+import './test-isolated-data.ts'
+import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import test from 'node:test'
+import { compile } from '@tailwindcss/node'
+import { build } from 'rolldown'
+import { connectTestBrowser } from './test-browser.ts'
+
+const root = path.resolve(import.meta.dirname, '..')
+
+test('a popup answer bar rests clear of the centered bottom button while the context pill overlays the sticky header', { timeout: 60_000 }, async () => {
+  const source = `import React from '${root}/node_modules/react/index.js';
+import {createRoot} from '${root}/node_modules/react-dom/client.js';
+import {AgentPanel} from '${root}/src/components/AgentPanel.tsx';
+import {DockWorkspace} from '${root}/src/components/DockWorkspace.tsx';
+import {I18nProvider} from '${root}/src/i18n.tsx';
+localStorage.setItem('mew:locale','ko');
+const text=(role,text)=>({type:'update',update:{sessionUpdate:role+'_message_chunk',content:{type:'text',text}}});
+window.WebSocket=class{static OPEN=1;readyState=1;
+ constructor(){setTimeout(()=>{this.onopen?.();
+  this.emit({type:'replay',restored:true,events:[text('user','Question'),{type:'turn_start'},text('agent','Long answer\\n\\n'+'Another paragraph.\\n\\n'.repeat(80)),{type:'turn_end',stopReason:'end_turn'}]});
+  this.emit({type:'meta',meta:{sessionId:'one-session',startedAt:new Date().toISOString(),turns:1,busy:false,queued:[],usage:{used:258500,size:1000000},canLoad:true,canList:true}})},0)}
+ emit(value){this.onmessage?.({data:JSON.stringify(value)})} send(){} close(){}};
+function Fixture(){const [layout,setLayout]=React.useState({version:1,groups:[{id:'agent',kind:'agent'}],tabs:{},active:{},tree:{id:'agent'}});
+ return <div style={{height:'100%',position:'relative',display:'flex'}}><DockWorkspace value={layout} onChange={setLayout} foreground="agent" apiRef={null} onEditorDrop={()=>'main'}><AgentPanel agentOpen project="test" workspacePath="/workspace" tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onOpenGuidanceFile={()=>{}} onClose={()=>{}} /></DockWorkspace></div>}
+createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
+  const bundle = await build({ input: 'virtual:spacing.tsx', write: false, platform: 'browser', onwarn(warning, warn) { if (warning.code !== 'MODULE_LEVEL_DIRECTIVE') warn(warning) }, output: { format: 'iife', codeSplitting: false }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{
+    name: 'fixture',
+    async resolveId(id, importer) {
+      if (id === 'virtual:spacing.tsx') return id
+      if (id === '@mew/tmux-term') return 'virtual:terminal'
+      if (id.endsWith('.css')) return 'virtual:style'
+      if (id.endsWith('?raw')) { const resolved = await this.resolve(id.slice(0, -4), importer, { skipSelf: true }); if (resolved) return `${resolved.id}?raw` }
+    },
+    async load(id) {
+      if (id === 'virtual:spacing.tsx') return source
+      if (id === 'virtual:terminal') return 'export const isHiddenTmuxSession=()=>false;export function TmuxTerminal(){return null}'
+      if (id === 'virtual:style') return ''
+      if (id.endsWith('?raw')) return `export default ${JSON.stringify(await fs.readFile(id.slice(0, -4), 'utf8'))}`
+    },
+  }] })
+  const chunk = bundle.output.find(item => item.type === 'chunk')!
+  const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
+  const content = (await Promise.all(['AgentPanel', 'agent-session-grid', 'MentionTextarea', 'DockWorkspace'].map(name => fs.readFile(`${root}/src/components/${name}.tsx`, 'utf8')))).join('\n')
+  const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,+-]+/g))])
+  const browser = await connectTestBrowser()
+  try {
+    for (const width of [1100, 390]) {
+      const page = await browser.newPage({ viewport: { width, height: 700 } })
+      page.setDefaultTimeout(5000)
+      await page.route('http://mew-spacing.test/**', route => {
+        const { pathname } = new URL(route.request().url())
+        if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
+        if (pathname === '/api/user-ui/agent-tabs') return route.fulfill({ json: { state: { activeId: 'one', tabs: [{ id: 'one', label: 'Codex', runtime: 'codex', cwd: '/workspace', sessionIds: { [JSON.stringify(['codex', '/workspace'])]: 'one-session' } }] }, claims: [] } })
+        if (pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
+        if (pathname === '/api/projects') return route.fulfill({ json: [] })
+        if (pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, skills: [], jobs: [], commands: [], runtimes: [], items: [], job: { running: false, items: [] }, count: 0 } })
+        return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html class="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}html,body,#root{height:100%;margin:0}</style><div id="root"></div><script src="/app.js"></script></html>` })
+      })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.goto('http://mew-spacing.test/')
+      await page.locator('[data-agent-session-open]').click()
+      const chat = page.locator('[data-agent-session-host="chat"]')
+      await chat.locator('[data-agent-context-pill]').waitFor()
+      const footer = chat.locator('[data-agent-turn-footer]')
+      if (!await footer.count()) await chat.locator('[data-agent-turn-header] button[aria-expanded="false"]').click()
+      await footer.waitFor()
+      const bar = await footer.evaluate(element => {
+        const conversation = element.closest('[data-agent-conversation]')!, viewport = conversation.firstElementChild!
+        const convBox = conversation.getBoundingClientRect()
+        const pillEl = conversation.querySelector('[data-agent-context-pill]')!
+        const pillBox = pillEl.getBoundingClientRect()
+        const pillRadius = element.ownerDocument.defaultView!.getComputedStyle(pillEl).borderTopLeftRadius
+        viewport.scrollTop = viewport.scrollHeight / 2
+        const header = conversation.querySelector('[data-agent-turn-header]')!.getBoundingClientRect()
+        const bottomBtn = conversation.querySelector('[data-agent-scroll-to-bottom]')!.getBoundingClientRect()
+        const box = element.getBoundingClientRect()
+        const [caret, ...actions] = [...element.querySelectorAll('svg')].map(icon => icon.getBoundingClientRect())
+        return {
+          gap: Math.round(viewport.getBoundingClientRect().bottom - box.bottom),
+          pillTop: Math.round(pillBox.top - convBox.top),
+          headerTop: Math.round(header.top - convBox.top),
+          pillCentered: Math.abs(pillBox.left + pillBox.right - convBox.left - convBox.right) <= 2,
+          pillRounded: parseFloat(pillRadius) > 0,
+          bottomCentered: Math.abs((bottomBtn.left + bottomBtn.right) / 2 - (convBox.left + convBox.right) / 2) <= 1,
+          caretClear: caret.right <= bottomBtn.left,
+          actionsClear: actions.length > 0 && actions.every(action => action.left >= bottomBtn.right),
+        }
+      })
+      if (process.env.MEW_TEST_SCREENSHOTS) await page.screenshot({ path: `${process.env.MEW_TEST_SCREENSHOTS}/spacing-${width}.png` })
+      assert.deepEqual(bar, {
+        gap: 0,
+        pillTop: 4,
+        headerTop: 0,
+        pillCentered: true,
+        pillRounded: true,
+        bottomCentered: true,
+        caretClear: true,
+        actionsClear: true,
+      }, `${width}px`)
+      await page.close()
+    }
+  } finally { await browser.close() }
+})

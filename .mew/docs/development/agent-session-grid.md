@@ -1,6 +1,6 @@
 ---
 title: "Agent session grid"
-description: "Agent panel grid and tab views, including the outlined tab and grid icons and focus on the last session opened in the current project. Covers session cards, usage and tools, live previews, queues, popups, the floating composer, inline conversations, titles, and shortcuts."
+description: "Agent panel grid and tab views, including the outlined tab and grid icons and focus on the last session opened in the current project. Covers session cards, usage and tools, live previews, queues, popups and centered context controls, the floating composer, inline conversations, titles, and shortcuts."
 created: "2026-12-24"
 updated: "2026-12-26"
 상위파일: "ui-contracts.md"
@@ -49,7 +49,7 @@ A session connected in this view shows its live queue. For the others, `GET /api
 
 ## Conversation popup
 
-The popup covers the grid inside the panel and shows the full conversation view as two separate cards: the toolbar, messages, and queue above, and the composer below. The gap between them holds the composer's resize handle. The popup scales up from 90% and fades in over 200 ms, as does the new-session popup. Reduced motion skips this. Its toolbar shows the runtime icon and editable title in place of History, followed by the context count, clear, session information, and a close button. The close button, the backdrop, Esc while focus is inside, and mobile Back close it. Closing hides the conversation without disconnecting it, and focus returns to its card.
+The popup covers the grid inside the panel and shows the full conversation view as two separate cards: the toolbar, messages, and queue above, and the composer below. The gap between them holds the composer's resize handle. The popup scales up from 90% and fades in over 200 ms, as does the new-session popup. Reduced motion skips this. Its toolbar shows the runtime icon and editable title in place of History, followed by session information, and a close button. The rounded context pill holds the context count and clear action at the top center of the conversation, over the sticky answer header. The scroll-to-bottom button sits at the bottom center. The close button, the backdrop, Esc while focus is inside, and mobile Back close it. Closing hides the conversation without disconnecting it, and focus returns to its card.
 
 Which session is open is local to the device and starts closed after a reload. The ledger still shares the last active session, and only that session connects behind the grid on load.
 

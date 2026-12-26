@@ -4745,6 +4745,7 @@ function AgentSessionView({
         </div>}
         </div>
         <div data-agent-toolbar-right inert={!connected} className="flex shrink-0 items-center gap-1">
+          {!popup && <>
           <HoverTipLayer className="flex items-center">
             {!historyPreview && contextUsed != null && (
               <span data-agent-context-count className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-ink-secondary"
@@ -4763,6 +4764,7 @@ function AgentSessionView({
           >
             <ClearGlyph />
           </button>
+          </>}
           <button
             type="button"
             onClick={onToggleInfo}
@@ -4870,7 +4872,8 @@ function AgentSessionView({
         onClick={event => {
           if (event.detail > 0 && event.target instanceof Element && !event.target.closest('a, input, textarea, select, [contenteditable]:not([contenteditable="false"])')) event.currentTarget.focus({ preventScroll: true })
         }}
-        inert={conversationLoading || hideTranscript} style={{ visibility: conversationLoading || hideTranscript ? 'hidden' : undefined }} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3 text-sm outline-none focus-visible:not-data-[pointer-focus]:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">
+        inert={conversationLoading || hideTranscript} style={{ visibility: conversationLoading || hideTranscript ? 'hidden' : undefined }} className={`group/conversation min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-(--agent-conversation-bottom) text-sm outline-none focus-visible:not-data-[pointer-focus]:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink ${popup && connected && !conversationLoading && !hideTranscript ? 'pt-8' : 'pt-3'} ${popup && connected && timeline.length > 0 ? '[--agent-conversation-bottom:40px]' : '[--agent-conversation-bottom:12px]'}`}
+        data-context-pill={popup && connected ? '' : undefined}>
         {!conversationLoading && timeline.length === 0 && startupPrompts.length === 0 && (
           <div className="flex min-h-full items-center justify-center text-center text-ink-muted">
             {!historyPreview && !targetView && showAntigravityInstructionPrompt
@@ -4908,8 +4911,32 @@ function AgentSessionView({
             onRunCommand={allowTerminal ? runCodeCommand : undefined} codeRunDisabled={codeRunDisabled || (item.kind === 'turn' && !item.done && !targetView)} onReply={reply} onJumpToReply={jumpToMessage} /></div>
           })())}
       </div>
+      {popup && connected && !conversationLoading && !hideTranscript && (
+        <div className="pointer-events-none absolute inset-x-0 top-1 z-30 flex justify-center">
+          <div data-agent-context-pill className="pointer-events-auto inline-flex h-6 items-center gap-1.5 rounded-full border border-edge-bright bg-surface px-2.5 text-[11px] tabular-nums text-ink-secondary shadow-sm">
+            <HoverTipLayer className="flex items-center">
+              {!historyPreview && contextUsed != null && (
+                <span data-agent-context-count className="shrink-0 whitespace-nowrap"
+                  data-tip={`${uiText("컨텍스트")} ${nf.format(contextUsed)} / ${contextSize ? nf.format(contextSize) : '—'}`}>
+                  {tf.format(contextUsed)} / {contextSize ? tf.format(contextSize) : '—'}
+                </span>
+              )}
+            </HoverTipLayer>
+            <button
+              type="button"
+              onClick={() => send({ type: 'clear_session' })}
+              disabled={!connected || clearFeedback === 'clearing'}
+              className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-surface-hover hover:text-ink disabled:opacity-40"
+              aria-label={uiText("대화 비우기")}
+              title={uiText("대화 비우기 (/clear)")}
+            >
+              <ClearGlyph />
+            </button>
+          </div>
+        </div>
+      )}
       {!conversationLoading && !hideTranscript && timeline.length > 0 && (
-        <HoverTipLayer className="pointer-events-none absolute bottom-2 right-2 z-30">
+        <HoverTipLayer className={`pointer-events-none absolute bottom-2 z-30 ${popup ? 'inset-x-0 flex justify-center px-2' : 'right-2'}`}>
           <button
             type="button"
             data-agent-scroll-to-bottom
@@ -5666,7 +5693,7 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
         onAnimationEnd={() => setCollapseHighlight(false)}
         className="min-w-0 rounded-lg rounded-tl-none border border-edge bg-surface"
       >
-        {open && <div data-agent-turn-header className="sticky -top-3 z-20 flex h-8 items-center rounded-tr-lg border-b border-edge bg-surface">
+        {open && <div data-agent-turn-header className="sticky -top-3 group-data-context-pill/conversation:-top-8 z-20 flex h-8 items-center rounded-tr-lg border-b border-edge bg-surface">
           <button type="button" aria-expanded={true} aria-label={uiText("접기")} onClick={() => { if (!hasSelection()) toggle(item.key) }}
             className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-2.5 text-left text-ink-secondary focus-visible:outline-2 focus-visible:outline-ink">
             <span className={`size-1.25 shrink-0 rounded-full ${BUBBLE_DOT[state]}`} title={BUBBLE_LABEL[state]} aria-label={BUBBLE_LABEL[state]} />
@@ -5731,9 +5758,10 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
           </div>
         )}
         {open && (
-          <div data-agent-turn-footer className="sticky -bottom-3 z-10 flex h-8 items-center rounded-b-lg border-t border-edge bg-surface">
+          // Cancel the viewport padding so the bar rests on the bottom edge, and keep the caret clear of the scroll-to-bottom button.
+          <div data-agent-turn-footer className="sticky -bottom-(--agent-conversation-bottom,12px) z-10 flex h-8 items-center rounded-b-lg border-t border-edge bg-surface">
             <button type="button" aria-expanded={true} aria-label={uiText("접기")} onClick={() => { if (!hasSelection()) toggle(item.key) }}
-              className="flex h-full min-w-0 flex-1 items-center justify-center rounded-bl-lg text-ink-secondary focus-visible:outline-2 focus-visible:outline-ink">
+              className="flex h-full min-w-0 flex-1 items-center justify-center rounded-bl-lg text-ink-secondary group-data-context-pill/conversation:justify-start group-data-context-pill/conversation:pl-3 focus-visible:outline-2 focus-visible:outline-ink">
               <NavArrowUp width={16} height={16} aria-hidden="true" />
             </button>
             {actions}
