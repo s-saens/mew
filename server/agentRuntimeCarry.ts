@@ -17,8 +17,8 @@ export function carryTranscript(events: AgentEvent[], runtime: string): AgentEve
   })
 }
 
-/** Prompt context for the first question after a switch; empty once this session has asked something. */
-export function carriedContext(events: AgentEvent[]): string {
+/** Prompt context for the first question after a switch; empty once this session has asked something. `note` says what else changed. */
+export function carriedContext(events: AgentEvent[], note = ''): string {
   const isQuestion = (event: AgentEvent) => event.type === 'update' && event.update.sessionUpdate === 'user_message_chunk'
   if (!events.some(event => event.carried) || events.some(event => !event.carried && isQuestion(event))) return ''
   let transcript = '', speaker = ''
@@ -33,5 +33,5 @@ export function carriedContext(events: AgentEvent[]): string {
   if (!transcript) return ''
   // The closing tag would end the wrapper early and leak the transcript into replayed questions.
   const tail = transcript.trim().slice(-MAX_CONTEXT_CHARS).replaceAll('</mew-context>', '</mew context>')
-  return `This conversation started with a different agent runtime. Continue it. Earlier conversation, as reference:\n\n${tail}`
+  return `This conversation started in a different agent session. Continue it. ${note && `${note} `}Earlier conversation, as reference:\n\n${tail}`
 }

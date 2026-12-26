@@ -63,6 +63,8 @@ import { commitFile, fileHistory, showAtCommit, showHeadContent } from './git.ts
 import { cloneExternalRepository, commitDetail, commitFileDiff, commitWorkingTree, discardWorkingTree, GitWorkbenchError, initializeExternalRepository, initializeRepository, listRepositories, repositoryInfo, repositoryLog, repositoryBranches, runBranchAction, runCommitAction, runRemoteAction, workingTreeDetail, workingTreeFileDiff } from './gitWorkbench.ts'
 import { gitPullRequests } from './git-pull-requests.ts'
 import { createGitHubAuthRouter } from './github-auth-routes.ts'
+import { createWorktreePoolRouter } from './worktree-pool-routes.ts'
+import { WorktreePoolError } from './git-worktree-pool.ts'
 import { evaluateRules, isArchived } from './rules.ts'
 import { registerPdfRoutes } from './pdf.ts'
 import { copyFile, copyPathInto, createDocument, createFolder, deletePath, moveFileInto, ConflictError } from './documents.ts'
@@ -1228,6 +1230,8 @@ export function createApiApp() {
       res.json(info)
     } catch (err) { handleError(res, err) }
   })
+
+  app.use('/git/worktree-pool', createWorktreePoolRouter(handleError))
 
   // docs로 쓸 폴더 바꾸기 — 워크스페이스 **안**의 폴더만 받는다(workspace.ts가 경계를 검사한다)
   app.use('/docs/agent-context', createProjectSetupRouter())
@@ -2902,6 +2906,10 @@ function handleError(res: express.Response, err: unknown) {
   }
   if (err instanceof DocsRepoError || err instanceof BrowseError) {
     res.status(400).json({ error: err.message })
+    return
+  }
+  if (err instanceof WorktreePoolError) {
+    res.status(err.status).json({ error: err.message })
     return
   }
   if (err instanceof GitWorkbenchError) {

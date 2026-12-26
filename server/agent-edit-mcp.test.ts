@@ -64,3 +64,40 @@ test('the agent stdio edit tool uses its bound workspace, rechecks access, and s
   assert.match((await edit('new', 'forbidden')).result.content[0].text, /authenticated/)
   assert.equal(fs.readFileSync(file, 'utf8'), 'new')
 })
+
+test('titleOnly worktree slot bindings allow set_session_title and block primary file edits', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-mcp-wt-'))
+  process.env.MEW_DATA_DIR = path.join(dir, 'state')
+  const root = path.join(dir, 'workspace')
+  fs.mkdirSync(root)
+  const file = path.join(root, 'test.txt')
+  fs.writeFileSync(file, 'primary')
+  const { pathsForWorkspace, workspaceContext } = await import('./paths.ts')
+  const { bindAgentEdit } = await import('./agent-edit-mcp.ts')
+  const { readAgentTabs, writeAgentTabs } = await import('./userUiState.ts')
+  const auth: RequestAuth = { role: 'owner', email: 'slot@test.local', mustChangePassword: false }
+  const binding = await workspaceContext.run(pathsForWorkspace(root, auth.email), () =>
+    bindAgentEdit('slot@test.local', 'codex', 'slot-tab', async () => auth, { titleOnly: true }))
+  t.after(() => { binding.close(); fs.rmSync(dir, { recursive: true, force: true }) })
+  if (!('command' in binding.config)) assert.fail('expected stdio')
+  async function call(method: string, params = {}) {
+    const child = spawn(binding.config.command, binding.config.args, { stdio: ['pipe', 'pipe', 'inherit'] })
+    const done = new Promise<void>((resolve, reject) => {
+      child.on('error', reject)
+      child.on('close', code => code === 0 ? resolve() : reject(new Error('stdio exit ' + code)))
+    })
+    child.stdin.end(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) + '\n')
+    let output = ''
+    for await (const chunk of child.stdout) output += chunk
+    await done
+    return JSON.parse(output)
+  }
+  const tools = (await call('tools/list')).result.tools.map((tool: { name: string }) => tool.name)
+  assert.deepEqual(tools, ['set_session_title'])
+  writeAgentTabs('slot@test.local', root, { activeId: 'slot-tab', tabs: [{ id: 'slot-tab', label: 'Codex', worktreeSlot: 'slot-1' }] })
+  assert.equal((await call('tools/call', { name: 'set_session_title', arguments: { title: 'Slot work' } })).result.content[0].text, 'Saved')
+  assert.equal(readAgentTabs('slot@test.local', root)?.tabs[0].title, 'Slot work')
+  const blocked = await call('tools/call', { name: 'replace_text', arguments: { path: 'test.txt', expected: 'primary', replacement: 'mutated' } })
+  assert.equal(blocked.result.isError, true)
+  assert.equal(fs.readFileSync(file, 'utf8'), 'primary')
+})

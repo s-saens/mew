@@ -114,6 +114,16 @@ export function broadcast(msg: object, options: { global?: boolean } = {}) {
   }
 }
 
+/** Push live worktree-pool changes to authenticated owners subscribed to `primaryRoot`. */
+export function broadcastWorktreePool(primaryRoot: string) {
+  const payload = JSON.stringify({ type: 'worktree-pool', workspacePath: primaryRoot })
+  for (const client of wss.clients) {
+    const state = clientState.get(client)
+    if (!state || !currentOwner(client, state) || !subscribedScope(state, primaryRoot)) continue
+    if (client.readyState === WebSocket.OPEN) client.send(payload)
+  }
+}
+
 /** Workspace navigation belongs only to the authenticated account. */
 export function broadcastAccount(email: string, msg: object) {
   const payload = JSON.stringify(msg)

@@ -68,6 +68,7 @@ import { UsageReader, type Usage } from './agentUsage.ts'
 import { isNodeAdapter, withNodeHeapLimit } from './adapter-heap.ts'
 import { persistedTranscriptCount, readAgentTranscript, reconcileAgentTranscript, assignAgentBubbleIds, writeAgentTranscript } from './agentTranscript.ts'
 import { carriedContext, carryTranscript } from './agentRuntimeCarry.ts'
+import { isManagedWorktreeSlotPath, slotRuntimeEnvForCwd } from './git-worktree-pool.ts'
 import { listSessionsFromDisk, stripLocalCommandMeta } from './agentSessionList.ts'
 import { readAgentDefault, type AgentRuntimeDefault } from './agentDefaults.ts'
 import {
@@ -592,6 +593,8 @@ export class AgentSession {
       this.#rejectStartup = reject
     })
     const env = runWithAgentAccount(this.#account, () => skillRuntimeEnvironment(this.runtime, this.#gitEnv, currentSkillPolicy(this.cwd, this.runtime === 'codex')))
+    // Added last: runtimes put their own Node folder first in PATH, and a slot's install guard must come before it.
+    Object.assign(env, slotRuntimeEnvForCwd(this.cwd, env.PATH))
     // 주인 표식은 자손까지 그대로 상속된다 — 서버가 SIGKILL로 죽어도 다음 실행이 이걸 보고 걷어낸다
     env[OWNER_ENV] = String(process.pid)
     // CLAUDECODE가 켜져 있으면 Claude Code가 "중첩 세션"으로 보고 실행을 거부한다. mew 서버를 Claude Code
@@ -1105,10 +1108,12 @@ export class AgentSession {
     this.#history = new HistoryIndex<AgentEvent>(randomUUID())
   }
 
-  /** Adopt the conversation this tab had under another runtime as this session's past. */
+  /** Adopt the conversation this tab had under another runtime, or in main before it moved to a worktree slot, as this session's past. */
   continueFrom(runtime: string, sessionId: string): boolean {
     if (this.#events.some(event => event.type === 'update' && event.update.sessionUpdate === 'user_message_chunk')) return false
-    const carried = carryTranscript(readAgentTranscript(runtime, this.cwd, sessionId) ?? [], runtime)
+    const slot = isManagedWorktreeSlotPath(this.cwd)
+    const carried = carryTranscript(readAgentTranscript(runtime, this.cwd, sessionId)
+      ?? (slot && readAgentTranscript(runtime, slot.primaryRoot, sessionId)) ?? [], runtime)
     if (!carried.length) return false
     this.#events = [...carried, ...this.#events]
     this.#compacted = 0
@@ -1556,7 +1561,8 @@ export class AgentSession {
     this.#promptAbort = abort
     this.#turns += 1
     const turnStartedAt = Date.now()
-    const earlier = carriedContext(this.#events)
+    const slot = isManagedWorktreeSlotPath(this.cwd)
+    const earlier = carriedContext(this.#events, slot ? `It may refer to files under ${slot.primaryRoot}. You now work in ${this.cwd}, a separate worktree of the same repository without the uncommitted changes in the first folder. Edit files only in the worktree.` : '')
     if (earlier) context = [context, contextBlock(earlier)].filter(Boolean).join('\n\n')
     if (reply) {
       const range = !omitMewInstructions && reply.sessionId === this.#sessionId ? this.#history.bubbleRange(reply.targetId) : null

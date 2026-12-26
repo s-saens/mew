@@ -214,6 +214,7 @@ export function normalizeAgentTabs(input: unknown): StoredAgentTabs {
       label,
       ...(tab.runtime === null || optionalText(tab.runtime, 100) ? { runtime: tab.runtime === null ? null : tab.runtime as string } : {}),
       ...(tab.cwd === null || validPath(tab.cwd) ? { cwd: tab.cwd as string | null } : {}),
+      ...(typeof tab.worktreeSlot === 'string' && /^slot-[1-9]\d{0,3}$/.test(tab.worktreeSlot) ? { worktreeSlot: tab.worktreeSlot } : {}),
       ...(tab.renamed === true ? { renamed: true } : {}),
       ...(optionalText(tab.title, 200) ? { title: tab.title as string } : {}),
       ...(Object.keys(sessionIds).length > 0 ? { sessionIds } : {}),

@@ -2,7 +2,7 @@
 title: "Decisions"
 description: "Defines ADR numbering, frontmatter fields, links between decisions, and how to preserve superseded decisions and migrated records."
 created: "2026-10-14"
-updated: "2026-12-16"
+updated: "2026-12-23"
 ---
 
 # Mew decision records

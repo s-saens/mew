@@ -28,7 +28,7 @@ const titleTool = {
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 }
 
-type Session = { account: string; tab: string }
+type Session = { account: string; tab: string; titleOnly?: boolean }
 type Check = (rel?: string) => Promise<RequestAuth | null>
 
 const instructions = [
@@ -84,9 +84,10 @@ async function request(line: string, check: Check, session: Session) {
     const auth = requireAgentAccess(await check())
     if (req.method === 'initialize') return { ...response, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'mew-edit', version: '1' }, instructions } }
     if (req.method === 'ping') return { ...response, result: {} }
-    if (req.method === 'tools/list') return { ...response, result: { tools: canEdit(auth) ? [textTool, readDatabaseTool, updateCellsTool, titleTool] : [titleTool] } }
+    if (req.method === 'tools/list') return { ...response, result: { tools: !session.titleOnly && canEdit(auth) ? [textTool, readDatabaseTool, updateCellsTool, titleTool] : [titleTool] } }
     if (req.method !== 'tools/call') throw new Error('Unknown method')
     const args = req.params?.arguments ?? {}
+    if (session.titleOnly && req.params?.name !== titleTool.name) throw new Error('File tools are restricted to the primary workspace root; edit files directly inside this worktree')
     const text = req.params?.name === titleTool.name ? setTitle(args, session) : await callTool(req.params?.name, args, check)
     return { ...response, result: { content: [{ type: 'text', text }] } }
   } catch (error) {
@@ -143,12 +144,13 @@ function createBinding(id: string, session: Session) {
 }
 
 /** Reconnected tabs recover the endpoint already passed to their persistent agent host. */
-export async function bindAgentEdit(account: string, runtime: string, tab: string, check: Check) {
-  const id = createHash('sha256').update(JSON.stringify([workspacePaths.root, account, runtime, tab])).digest('hex').slice(0, 24)
+export async function bindAgentEdit(account: string, runtime: string, tab: string, check: Check, options: { titleOnly?: boolean } = {}) {
+  const titleOnly = options.titleOnly === true
+  const id = createHash('sha256').update(JSON.stringify([workspacePaths.root, account, runtime, tab, titleOnly])).digest('hex').slice(0, 24)
   let binding = bindings.get(id)
   if (!binding) {
     if (bindings.size >= 200) throw new Error('Agent edit connection limit')
-    binding = createBinding(id, { account, tab })
+    binding = createBinding(id, { account, tab, titleOnly })
     bindings.set(id, binding)
   }
   const run = AsyncLocalStorage.snapshot()

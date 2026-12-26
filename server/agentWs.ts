@@ -29,6 +29,7 @@ import { workspacePaths } from './paths.ts'
 import { listSkills } from './skills.ts'
 import { resolveAgentCwd } from './agentCwd.ts'
 import { bindAgentEdit } from './agent-edit-mcp.ts'
+import { isManagedWorktreeSlotPath } from './git-worktree-pool.ts'
 import type { McpServer } from '@agentclientprotocol/sdk'
 
 export const AGENT_WS_PATH = '/api/agent/ws'
@@ -376,7 +377,8 @@ async function handleConnection(
   let started: AgentHostClient
   try {
     const projectServers: McpServer[] = []
-    if (!assistant && account && cwd === workspacePaths.root) {
+    const inManagedSlot = Boolean(!assistant && account && cwd !== workspacePaths.root && isManagedWorktreeSlotPath(cwd, workspacePaths.root))
+    if (!assistant && account && (cwd === workspacePaths.root || inManagedSlot)) {
       const currentAuth = () => {
         if (ws.readyState !== ws.OPEN || accessChecks.get(ws)?.() !== true) return null
         const current = editAuth?.()
@@ -391,7 +393,7 @@ async function handleConnection(
         const auth = currentAuth()
         if (!auth) throw new Error('Agent connection closed during edit approval')
         return auth
-      })
+      }, { titleOnly: inManagedSlot })
       if (ws.readyState !== ws.OPEN) { binding.close(); return }
       ws.once('close', binding.close)
       projectServers.push(binding.config)

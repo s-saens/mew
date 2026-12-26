@@ -3,6 +3,8 @@ export type AgentTabState = {
   label: string
   runtime?: string | null
   cwd?: string | null
+  /** Managed warm worktree slot ID (e.g. `slot-1`) when this session runs in an isolated slot. */
+  worktreeSlot?: string
   renamed?: boolean
   /** Title the agent chose for its conversation; a manual name (`renamed`) wins over it. */
   title?: string
