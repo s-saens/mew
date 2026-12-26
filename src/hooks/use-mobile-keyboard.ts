@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type RefObject } from 'react'
 import { getVirtualKeyboard, unzoomedViewportHeight, viewportZoomRatio, virtualKeyboardViewportBottom } from '@mew/ui/virtual-keyboard'
 
 /** Remember the unobscured height for browsers that resize both viewports. */
-export function useMobileKeyboard() {
+export function useMobileKeyboard(workspaceRef?: RefObject<HTMLElement | null>) {
   const [hidden, setHidden] = useState(false)
   useEffect(() => {
     const virtualKeyboard = getVirtualKeyboard()
@@ -13,6 +13,15 @@ export function useMobileKeyboard() {
     let fullscreen = Boolean(document.fullscreenElement)
     const baselines = new Map([[fullscreen, baseline]])
     let restoredBaseline = false
+    const syncWorkspace = (open: boolean) => {
+      const el = workspaceRef?.current
+      if (!el) return
+      if (open) {
+        if (el.getAttribute('data-mobile-keyboard') !== 'true') el.setAttribute('data-mobile-keyboard', 'true')
+      } else if (el.hasAttribute('data-mobile-keyboard')) {
+        el.removeAttribute('data-mobile-keyboard')
+      }
+    }
     const update = () => {
       const viewport = window.visualViewport
       // Focus zoom and pinch zoom shorten CSS pixels without covering more of the screen.
@@ -48,8 +57,13 @@ export function useMobileKeyboard() {
       const keyboard = Number.isFinite(virtualKeyboardViewportBottom()) || (editingSession && coverage > 150)
       if (!keyboard && !editing) { baseline = height; editingSession = false; restoredBaseline = false }
       baselines.set(fullscreen, baseline)
+      // Update the workspace attribute synchronously so CSS collapses dock space and hides
+      // the fixed dock in the same frame as a viewport resize, ahead of React committing App.
+      syncWorkspace(keyboard)
       setHidden(keyboard)
     }
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
+    observer?.observe(document.documentElement)
     update()
     window.visualViewport?.addEventListener('resize', update)
     window.visualViewport?.addEventListener('scroll', update)
@@ -59,6 +73,7 @@ export function useMobileKeyboard() {
     document.addEventListener('focusin', update)
     document.addEventListener('focusout', update)
     return () => {
+      observer?.disconnect()
       window.visualViewport?.removeEventListener('resize', update)
       window.visualViewport?.removeEventListener('scroll', update)
       virtualKeyboard?.removeEventListener('geometrychange', update)
@@ -67,6 +82,6 @@ export function useMobileKeyboard() {
       document.removeEventListener('focusin', update)
       document.removeEventListener('focusout', update)
     }
-  }, [])
+  }, [workspaceRef])
   return hidden
 }

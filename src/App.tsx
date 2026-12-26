@@ -1306,7 +1306,8 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
     if (sidebarOpen) activeTabbedSurfaceRef.current = 'sidebar'
   }, [sidebarOpen, api])
 
-  const mobileKeyboardOpen = useMobileKeyboard()
+  const workspaceRef = useRef<HTMLDivElement>(null)
+  const mobileKeyboardOpen = useMobileKeyboard(workspaceRef)
   const mobileDockPanels: MobileDockPanel[] = ['sidebar', 'editor']
   if (caps.agent) mobileDockPanels.push('agent')
   if (caps.terminal) mobileDockPanels.push('terminal')
@@ -2037,7 +2038,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
 
   return (
     <IconPackProvider value={themeSettings.iconPack}>
-    <div className="mew-workspace flex flex-col overflow-hidden bg-surface text-ink" data-mobile-keyboard={mobileKeyboardOpen || undefined} style={{ height: host ? '100%' : 'var(--app-height, 100dvh)' }}>
+    <div ref={workspaceRef} className="mew-workspace flex flex-col overflow-hidden bg-surface text-ink" data-mobile-keyboard={mobileKeyboardOpen || undefined} style={{ height: host ? '100%' : 'var(--app-height, 100dvh)' }}>
       {/* 프로젝트 선택기와 도구 버튼은 전체 너비 헤더에, 문서 탭은 각 편집 칸에 둔다. */}
       {host?.headerHost ? host.active && createPortal(workspaceHeader, host.headerHost) : !host && workspaceHeader}
 
@@ -2090,7 +2091,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
                 onReplaced={refreshTree}
                 refreshSignal={treeRefreshSignal}
                 registerSearchCancel={registerSidebarSearchCancel}
-                onClose={() => closeWorkspacePanel('sidebar')}
+                onClose={desktopMode ? () => closeWorkspacePanel('sidebar') : undefined}
                 actions={!isGuest && <div className="flex shrink-0 items-center gap-1 border-b border-edge p-1" data-explorer-toggle>
                   <ScopeToggle<'docs' | 'files'> label={uiText('탐색 범위')} value={docsExpanded ? 'docs' : 'files'} onChange={selectExplorerScope}
                     options={[

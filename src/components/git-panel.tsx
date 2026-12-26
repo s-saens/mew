@@ -49,7 +49,7 @@ export function GitPanel({ visible, initialState, workspacePath, onChange, onNot
             <div ref={setActionsHost} className="flex min-w-0 items-center" />
             <GitHubAccount key={tab.project} project={tab.project} />
           </div>
-          <PanelCloseButton onClick={onClose} aria-label={uiText("Git 닫기")} />
+          {(!dock || dock.desktop) && <PanelCloseButton onClick={onClose} aria-label={uiText("Git 닫기")} />}
         </div>
       </GitShortcutScope>
     </DockPanel>

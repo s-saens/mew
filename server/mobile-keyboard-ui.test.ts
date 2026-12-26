@@ -5,9 +5,9 @@ import { connectTestBrowser } from './test-browser.ts'
 
 test('dock returns after fullscreen keyboard use without blurring the input', { timeout: 15_000 }, async () => {
   const hook = new URL('../src/hooks/use-mobile-keyboard.ts', import.meta.url).pathname
-  const source = `import React from 'react';import {createRoot} from 'react-dom/client';
+  const source = `import React, { useRef } from 'react';import {createRoot} from 'react-dom/client';
   import {useMobileKeyboard} from ${JSON.stringify(hook)};
-  function Fixture(){const hidden=useMobileKeyboard();return <><textarea aria-label="Message"/><nav aria-label="Dock" hidden={hidden}>Dock</nav></>}
+  function Fixture(){const workspace=useRef(null);const hidden=useMobileKeyboard(workspace);return <div ref={workspace} className="mew-workspace" data-mobile-keyboard={hidden||undefined}><textarea aria-label="Message"/><nav className="mobile-dock" aria-label="Dock" hidden={hidden}>Dock</nav></div>}
   createRoot(document.getElementById('root')).render(<Fixture/>);`
   const bundle = await build({ input: 'virtual:keyboard.tsx', write: false, platform: 'browser', output: { format: 'iife' },
     transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } },
@@ -18,7 +18,7 @@ test('dock returns after fullscreen keyboard use without blurring the input', { 
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 760 } })
     page.setDefaultTimeout(3000)
-    await page.route('http://mew-keyboard-state.test/**', route => route.fulfill({ contentType: 'text/html', body: `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script>${chunk.code}</script>` }))
+    await page.route('http://mew-keyboard-state.test/**', route => route.fulfill({ contentType: 'text/html', body: `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>.mew-workspace[data-mobile-keyboard] .mobile-dock{display:none}</style><div id="root"></div><script>${chunk.code}</script>` }))
     await page.goto('http://mew-keyboard-state.test/')
     const input = page.getByRole('textbox')
     const dock = page.getByRole('navigation', { name: 'Dock' })
@@ -69,5 +69,25 @@ test('dock returns after fullscreen keyboard use without blurring the input', { 
     await dock.waitFor({ state: 'hidden' })
     await update(false, 760, 760 / 1.5, 'scroll', 1.5)
     await dock.waitFor({ state: 'visible' })
+    // Verify data-mobile-keyboard and CSS dock hiding apply synchronously during resize,
+    // before React commits the updated hidden attribute.
+    const syncState = await input.evaluate(el => {
+      const doc = el.ownerDocument, win = doc.defaultView!
+      Object.defineProperty(win, 'innerHeight', { configurable: true, value: 440 })
+      Object.defineProperties(win.visualViewport!, {
+        height: { configurable: true, value: 440 },
+        width: { configurable: true, value: win.innerWidth },
+        scale: { configurable: true, value: 1 },
+      })
+      win.visualViewport!.dispatchEvent(new win.Event('resize'))
+      const workspace = doc.querySelector('.mew-workspace')!
+      const nav = doc.querySelector('.mobile-dock')!
+      return {
+        attr: workspace.getAttribute('data-mobile-keyboard'),
+        display: win.getComputedStyle(nav).display,
+      }
+    })
+    assert.deepEqual(syncState, { attr: 'true', display: 'none' })
+    await dock.waitFor({ state: 'hidden' })
   } finally { await browser.close() }
 })
