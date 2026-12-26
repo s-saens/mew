@@ -283,14 +283,14 @@ export function AgentEmptyHistory({
           </div>
         )}
         {!loading && sessions.length > 0 && (
-          <div role="region" aria-label={uiText('지난 세션')} className="divide-y divide-edge/70 overflow-hidden rounded-lg border border-edge bg-surface/85">
+          <div role="region" aria-label={uiText('지난 세션')} className="overflow-hidden">
             <AgentHistoryRows
               sessions={sessions}
               takenIds={takenIds}
               loadingClaims={loadingClaims}
               queryChanged={queryChanged}
               onPick={onPick}
-              itemClassName="px-2.5 py-2 hover:bg-surface-hover"
+              itemClassName="px-2.5 py-2 enabled:cursor-pointer"
             />
           </div>
         )}

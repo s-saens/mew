@@ -109,7 +109,13 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
 
       const chat = page.locator('[data-agent-session-host="chat"]')
       const list = chat.locator('[data-agent-empty-history]')
-      await list.getByRole('button', { name: /Codex past task/ }).waitFor()
+      await list.getByRole('button', { name: /Codex past task/ }).hover()
+      const surfaces = await list.locator('[role="region"], [role="region"] button').evaluateAll(nodes => nodes.map(node => {
+        const style = node.ownerDocument.defaultView!.getComputedStyle(node)
+        return [style.backgroundColor, style.borderWidth]
+      }))
+      assert.equal(surfaces.length, 5)
+      for (const surface of surfaces) assert.deepEqual(surface, ['rgba(0, 0, 0, 0)', '0px'])
       assert.equal(await chat.getByText('채팅을 시작하세요', { exact: true }).count(), 0)
       assert.equal(await list.getByRole('button', { name: /Already open locally/ }).isDisabled(), true)
       assert.equal(await list.getByRole('button', { name: /Already open remotely/ }).isDisabled(), true)
@@ -143,8 +149,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       assert.equal(savedTabs.findLast(tab => tab.id === 'empty')?.sessionIds?.[JSON.stringify(['claude', '/workspace'])], 'claude-old')
 
       // When a workspace has no saved sessions, an empty session falls back to "채팅을 시작하세요".
+      await page.goto('about:blank')
       historyMode = 'empty'
-      state = { tabs: [{ id: 'empty', label: 'Codex', renamed: false, runtime: 'codex', cwd: '/workspace' }], activeId: 'empty' }
+      state = { tabs: [{ id: 'fresh', label: 'Codex', renamed: false, runtime: 'codex', cwd: '/workspace' }], activeId: 'fresh' }
       await page.goto('http://mew-empty-history.test/')
       await cards.first().locator('[data-agent-session-open]').click()
       await page.locator('[data-agent-session-host="chat"]').getByText('채팅을 시작하세요', { exact: true }).waitFor()
