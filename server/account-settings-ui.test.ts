@@ -39,6 +39,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   assert.ok(chunk)
   const content = (await Promise.all([
     'src/components/AccountSettingsModal.tsx', 'src/components/account-profile-form.tsx',
+    'src/components/mewlink-access-settings.tsx', 'src/components/mewlink-account-connection.tsx',
+    'src/components/two-factor-settings.tsx', 'src/components/signed-in-devices.tsx',
     'packages/ui/src/dialog-frame.tsx', 'packages/ui/src/action-menu.tsx',
   ].map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
@@ -60,6 +62,18 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         if (pathname === '/api/auth/profile') {
           const profile = route.request().postDataJSON()
           return route.fulfill({ json: { ok: true, profile } })
+        }
+        if (pathname === '/api/auth/mfa') {
+          return route.fulfill({ json: { enabled: false, hasRecoveryCodes: false, recoveryCodeCount: 0 } })
+        }
+        if (pathname === '/api/auth/sessions') {
+          return route.fulfill({ json: { sessions: [
+            { id: 'sess-current', deviceLabel: 'Chrome · Linux', browser: 'Chrome', os: 'Linux', authenticationMethod: 'password', trustedDevice: false, current: true, createdAt: Date.now() - 3600_000, lastActiveAt: Date.now() },
+            { id: 'sess-other', deviceLabel: 'Safari · iPhone', browser: 'Safari', os: 'iPhone', authenticationMethod: 'password', trustedDevice: true, current: false, createdAt: Date.now() - 86400_000, lastActiveAt: Date.now() - 7200_000 },
+          ] } })
+        }
+        if (pathname === '/api/auth/sessions/revoke-others') {
+          return route.fulfill({ json: { ok: true, revoked: 1 } })
         }
         if (pathname === '/api/auth/change-password') {
           passwordRequests.push(route.request().postDataJSON())
@@ -117,7 +131,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await current.inputValue(), '')
       assert.equal(await next.inputValue(), '')
       assert.equal(await confirm.inputValue(), '')
-      if (screenshots) await page.screenshot({ path: path.join(screenshots, `account-${width}-${theme}.png`) })
+      assert.equal(await modal.locator('[data-mfa-warning-badge]').isVisible(), true)
+      assert.equal(await modal.getByText('Two-factor authentication is not set up.', { exact: true }).isVisible(), true)
+      if (screenshots) {
+        await modal.locator('.overflow-y-auto').evaluate(el => { el.scrollTop = 0 })
+        await page.screenshot({ path: path.join(screenshots, `account-${width}-${theme}.png`) })
+      }
       await page.keyboard.press('Escape')
       await modal.waitFor({ state: 'hidden' })
       assert.equal(await trigger.evaluate(el => el.ownerDocument.activeElement === el), true)

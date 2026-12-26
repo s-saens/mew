@@ -209,12 +209,13 @@ export interface EditorAppProps {
   refreshing: boolean
   onLoggedOut: () => void
   onProfileChanged: (profile: { displayName: string; avatarDataUrl: string | null }) => void
+  onMfaChanged?: (enabled: boolean) => void
   host?: ProjectWorkspaceHost
   onWorkspaceReady?: (info: WorkspaceInfo) => void
   takeInitialWorkspace?: () => WorkspaceInfo | undefined
 }
 
-function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWorkspaceReady, takeInitialWorkspace }: EditorAppProps) {
+function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChanged, host, onWorkspaceReady, takeInitialWorkspace }: EditorAppProps) {
   // The authenticated outer host has already resolved this exact initial scope.
   // Consume its response once; broadcasts and later activations always read again.
   const initialWorkspaceRef = useRef(takeInitialWorkspace ?? host?.takeInitialWorkspace)
@@ -2029,7 +2030,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
             </HoverTipLayer>
             <HeaderMenu items={headerMenuItems} notifications={!isGuest}
               onOpenNotificationSettings={!isGuest ? () => { setSettingsSectionRequest(previous => ({ section: 'notifications', id: previous.id + 1 })); setSettingsOpen(true) } : undefined}
-              account={!isGuest && authEmail ? { email: authEmail, displayName: auth.displayName, avatarDataUrl: auth.avatarDataUrl, onSelect: () => setAccountSettingsOpen(true) } : undefined} />
+              account={!isGuest && authEmail ? { email: authEmail, displayName: auth.displayName, avatarDataUrl: auth.avatarDataUrl, mfaMissing: auth.hasPassword !== false && auth.mfaEnabled === false, onSelect: () => setAccountSettingsOpen(true) } : undefined} />
           </div>
         </header>
       </div></>)
@@ -2251,7 +2252,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, host, onWo
       {accountSettingsOpen && authEmail && !isGuest && <AccountSettingsModal
         email={authEmail} displayName={auth.displayName} avatarDataUrl={auth.avatarDataUrl}
         hasPassword={auth.hasPassword} authenticationMethod={auth.authenticationMethod}
-        onClose={() => setAccountSettingsOpen(false)} onLoggedOut={onLoggedOut} onProfileChanged={onProfileChanged} />}
+        onClose={() => setAccountSettingsOpen(false)} onLoggedOut={onLoggedOut} onProfileChanged={onProfileChanged} onMfaChanged={onMfaChanged} />}
 
       {settingsOpen && (
         <SettingsModal

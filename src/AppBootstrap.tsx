@@ -135,6 +135,7 @@ export default function AppBootstrap({ initialAuth }: { initialAuth?: AuthStatus
         else applyAuth(GUEST_AUTH)
       }}
       onProfileChanged={(profile) => setAuth((current) => current ? { ...current, ...profile } : current)}
+      onMfaChanged={(enabled) => setAuth((current) => current ? { ...current, mfaEnabled: enabled } : current)}
     />
     {agentWelcomeOpen && auth.authenticated && auth.role === 'owner' && <FirstRunAgentSetup onClose={() => { setAgentWelcomeOpen(false); setRemoteWelcomeOpen(true) }} />}
     {remoteWelcomeOpen && auth.authenticated && auth.role === 'owner' && <FirstRunRemoteAccess onClose={() => setRemoteWelcomeOpen(false)} />}

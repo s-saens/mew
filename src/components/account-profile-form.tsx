@@ -18,8 +18,9 @@ export function AccountProfileForm({ email, displayName, avatarDataUrl, hasPassw
 }) {
   const { updateProfile } = useWorkspaceApi()
   useUiLocale()
-  const { t } = useI18n()
-  const [name, setName] = useState(displayName ?? email.split('@')[0] ?? email)
+  useI18n()
+  const fallbackName = email.split('@')[0] ?? email
+  const [name, setName] = useState(displayName ?? fallbackName)
   const [avatar, setAvatar] = useState(avatarDataUrl)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
@@ -93,7 +94,11 @@ export function AccountProfileForm({ email, displayName, avatarDataUrl, hasPassw
     }
   }
 
-  return <form onSubmit={saveProfile} className="mb-3 flex flex-col gap-2">
+  const headingText = hasPassword
+    ? (displayName?.trim() || fallbackName)
+    : (displayName?.trim() || uiText('Mewlink 계정'))
+
+  return <form onSubmit={saveProfile} className="flex flex-col gap-2 rounded-xl border border-edge bg-surface-raised p-2.5">
     <div className="flex items-center gap-3">
       <button type="button" aria-label={uiText('프로필 사진 변경')} data-tip={uiText('프로필 사진 변경')}
         aria-haspopup="menu" aria-expanded={!!menu} disabled={disabled}
@@ -107,12 +112,12 @@ export function AccountProfileForm({ email, displayName, avatarDataUrl, hasPassw
           const rect = event.currentTarget.getBoundingClientRect()
           setMenu({ x: rect.left, y: rect.bottom + 4, trigger: event.currentTarget })
         }}
-        className="group relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-edge-strong bg-surface-raised text-xl font-semibold text-ink-secondary outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40">
+        className="group relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-accent/25 bg-accent/15 text-lg font-semibold text-accent outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40">
         {avatar
           ? <img src={avatar} alt={uiText('프로필 사진 미리보기')} className="h-full w-full object-cover" />
           : <span aria-hidden="true">{(name.trim()[0] ?? email[0] ?? '?').toUpperCase()}</span>}
-        <span aria-hidden="true" className={`absolute inset-0 flex items-center justify-center bg-black/60 text-white group-hover:opacity-100 group-focus-visible:opacity-100 ${menu ? 'opacity-100' : 'opacity-0'}`}>
-          <EditPencil width={22} height={22} />
+        <span aria-hidden="true" className={`absolute inset-0 flex items-center justify-center bg-black/55 text-white transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 ${menu ? 'opacity-100' : 'opacity-0'}`}>
+          <EditPencil width={18} height={18} />
         </span>
       </button>
       <input ref={photoInput} type="file" accept={PHOTO_TYPES.join(',')} hidden disabled={disabled}
@@ -122,20 +127,20 @@ export function AccountProfileForm({ email, displayName, avatarDataUrl, hasPassw
           if (file) void loadPhoto(() => file)
         }} />
       <div className="min-w-0 flex-1">
-        <div className="text-sm font-semibold text-ink-bright">{t('settings.myAccount')}</div>
-        <div className="truncate text-sm text-ink-secondary">{hasPassword ? email : displayName ?? uiText('Mewlink 계정')}</div>
-        <div className="mt-1.5 flex items-center gap-2">
+        <div className="truncate text-sm font-semibold text-ink-bright">{headingText}</div>
+        <div className="truncate text-xs text-ink-secondary">{hasPassword ? email : uiText('Mewlink 계정')}</div>
+        <div className="mt-1.5 flex items-stretch gap-1.5">
           <input aria-label={uiText('표시 이름')} placeholder={uiText('표시 이름')} value={name} disabled={saving}
             onChange={event => { setName(event.target.value); setSaved(false) }} maxLength={50} required
-            className="min-w-0 w-full rounded border border-edge-strong bg-surface px-2 py-1.5 text-sm text-ink outline-none placeholder:text-ink-faint disabled:opacity-40" />
-          <button type="submit" disabled={disabled || !name.trim()} className="shrink-0 rounded bg-accent px-3 py-1.5 text-sm font-medium text-ink-on-accent hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40">
+            className="min-w-0 w-full rounded-lg border border-edge-strong bg-surface px-2.5 py-1.5 text-sm text-ink outline-none placeholder:text-ink-faint disabled:opacity-40" />
+          <button type="submit" disabled={disabled || !name.trim()} className="shrink-0 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-ink-on-accent outline-none transition-colors hover:bg-accent-strong focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:opacity-40">
             {saving ? uiText('저장 중…') : uiText('저장')}
           </button>
         </div>
       </div>
     </div>
-    {error && <div role="alert" className="select-text text-sm text-danger">{error}</div>}
-    {saved && <div role="status" className="text-sm text-success">{uiText('프로필을 저장했습니다')}</div>}
+    {error && <div role="alert" className="select-text text-xs text-danger-ink">{error}</div>}
+    {saved && <div role="status" className="text-xs text-success-ink">{uiText('프로필을 저장했습니다')}</div>}
     {menu && <ActionMenu x={menu.x} y={menu.y} label={uiText('프로필 사진 변경')} trigger={menu.trigger} onClose={() => setMenu(null)}>
       <ActionMenuItem icon={<User />} onClick={() => { photoRequest.current++; setAvatar(null); setError(null); setSaved(false) }}>{uiText('기본')}</ActionMenuItem>
       <ActionMenuItem icon={<MediaImage />} onClick={() => photoInput.current?.click()}>{uiText('사진 선택')}</ActionMenuItem>

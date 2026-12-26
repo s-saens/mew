@@ -17,7 +17,7 @@ window.addEventListener('mew:open-notification',e=>window.actions.push(e.detail.
 for(let i=0;i<6;i++)publishMewcatNotice({key:'notice-'+i,kind:'error',level:i===1?'danger':'success',source:'Agent '+i,target:{tabId:'agent-'+i,cwd:'/example'}});
 function Fixture(){const {setLocale}=useI18n();window.setLocale=setLocale;const items=[
 ...['원격 데스크톱','원격 브라우저','서버 파일 탐색기','예약 작업'].map((label,i)=>({id:'tool'+i,group:'tools',label,icon:null,hint:i===2?'Alt+E':i===3?'Alt+S':undefined,onSelect:()=>window.actions.push(label)})),
-...['업데이트','Mewlink','설정'].map((label,i)=>({id:'mew'+i,group:'mew',label,icon:null,hint:i===0?'Ctrl+U':undefined,onSelect:()=>window.actions.push(label)}))];return <><header className="flex h-10 justify-end px-2"><HeaderMenu notifications account={{email:'alex@example.test',displayName:'Alex Kim',avatarDataUrl:'data:image/png;base64,broken',onSelect:()=>window.actions.push('profile')}} items={items}/></header><main tabIndex={-1}>Workspace</main><div className="mobile-dock fixed inset-x-0 bottom-0 h-12 md:hidden">Dock</div></>}
+...['업데이트','Mewlink','설정'].map((label,i)=>({id:'mew'+i,group:'mew',label,icon:null,hint:i===0?'Ctrl+U':undefined,onSelect:()=>window.actions.push(label)}))];return <><header className="flex h-10 justify-end px-2"><HeaderMenu notifications account={{email:'alex@example.test',displayName:'Alex Kim',avatarDataUrl:'data:image/png;base64,broken',mfaMissing:true,onSelect:()=>window.actions.push('profile')}} items={items}/></header><main tabIndex={-1}>Workspace</main><div className="mobile-dock fixed inset-x-0 bottom-0 h-12 md:hidden">Dock</div></>}
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
   const bundle = await build({ input: 'virtual:workspace-menu.tsx', write: false, platform: 'browser', output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{ name: 'fixture', resolveId(id) { if (id === 'virtual:workspace-menu.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' }, load(id) { if (id === 'virtual:workspace-menu.tsx') return source; if (id === 'virtual:style') return '' } }] })
   const files = ['src/components/HeaderMenu.tsx', 'src/components/header-menu-popup.tsx', 'src/components/header-notifications.tsx', 'packages/ui/src/dialog-frame.tsx']
@@ -63,6 +63,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.equal(await menu.locator('[data-menu-notice]').first().innerText(), '에이전트에서 오류가 발생했어요\nAgent 1', 'urgent notices stay first')
     assert.equal(await menu.locator('img').count(), 0, 'broken profile images recover to initials')
     assert.equal(await menu.locator('.mew-workspace-menu-avatar').innerText(), 'AL')
+    const mfaBadge = menu.locator('[data-account-mfa-warning]')
+    assert.equal(await mfaBadge.isVisible(), true, 'missing 2FA shows warning badge on account row')
+    if (width >= 768) {
+      await mfaBadge.hover()
+      await page.getByRole('tooltip').filter({ hasText: '2단계 인증을 등록해 계정을 보호하세요' }).waitFor()
+    }
     for (const row of await menu.locator('[data-header-menu-item]').all()) assert.equal((await row.boundingBox())!.height, width < 768 ? 36 : 32)
     for (const row of await menu.locator('[data-menu-notice]').all()) assert.ok((await row.boundingBox())!.height <= 40)
     const bounds = (await menu.boundingBox())!
@@ -131,6 +137,16 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await menu.getByRole('menuitem', { name: 'Zoom out', exact: true }).click()
       await menu.getByRole('menuitem', { name: 'Reset zoom', exact: true }).click()
       assert.equal(await menu.getByRole('menuitem', { name: 'Reset zoom', exact: true }).innerText(), '100%')
+    }
+    if (width === 1100 && dark) {
+      await page.evaluate("window.setLocale('ko')")
+      await trigger.click()
+      await menu.waitFor()
+      await menu.locator('[data-account-mfa-warning]').hover()
+      await page.getByRole('tooltip').filter({ hasText: '2단계 인증을 등록해 계정을 보호하세요' }).waitFor()
+      await page.screenshot({ path: '/tmp/mew-workspace-menu-mfa-warning-dark.png' })
+      await page.keyboard.press('Escape')
+      await menu.waitFor({ state: 'detached' })
     }
     assert.deepEqual(errors, [])
     await page.close()

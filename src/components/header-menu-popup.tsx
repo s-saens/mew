@@ -13,6 +13,7 @@ export type HeaderMenuAccount = {
   email: string
   displayName: string | null
   avatarDataUrl: string | null
+  mfaMissing?: boolean
   onSelect: () => void
 }
 
@@ -33,15 +34,21 @@ function AccountCard({ account }: { account: HeaderMenuAccount }) {
   const { t } = useI18n()
   const [failedAvatar, setFailedAvatar] = useState<string | null>(null)
   const name = account.displayName || account.email.split('@')[0]
-  return <ActionMenuItem data-workspace-row="profile" aria-label={`${t('settings.account')}: ${name}`} onClick={account.onSelect}>
+  const label = account.mfaMissing ? `${t('settings.account')}: ${name} (${t('auth.mfaNotRegisteredNotice')})` : `${t('settings.account')}: ${name}`
+  return <HoverTipLayer className="contents"><ActionMenuItem data-workspace-row="profile" aria-label={label} onClick={account.onSelect}>
     <span className="mew-workspace-menu-avatar" aria-hidden="true">
       {account.avatarDataUrl && failedAvatar !== account.avatarDataUrl
         ? <img src={account.avatarDataUrl} alt="" onError={() => setFailedAvatar(account.avatarDataUrl)} />
         : name.trim().slice(0, 2).toUpperCase()}
     </span>
     <span className="mew-workspace-menu-profile-copy"><span className="mew-workspace-menu-profile-name">{name}</span><span className="mew-workspace-menu-profile-email">{account.email}</span></span>
-    <NavArrowRight width={14} height={14} className="text-ink-muted" aria-hidden="true" />
-  </ActionMenuItem>
+    {account.mfaMissing && (
+      <span data-account-mfa-warning data-tip={t('auth.mfaWarningTooltip')} className="mew-workspace-menu-mfa-warning">
+        <WarningTriangle width={13} height={13} aria-hidden="true" />
+      </span>
+    )}
+    <NavArrowRight width={14} height={14} className="shrink-0 text-ink-muted" aria-hidden="true" />
+  </ActionMenuItem></HoverTipLayer>
 }
 
 function MenuNotice({ notice }: { notice: MewcatNotice }) {

@@ -71,7 +71,7 @@ createRoot(document.getElementById('fixture')).render(<I18nProvider><AccountProf
     for (const width of [1100, 390, 320]) {
       await page.setViewportSize({ width, height: 800 })
       const avatarBox = await avatar.boundingBox(), nameBox = await name.boundingBox(), saveBox = await save.boundingBox()
-      const headingBox = await page.getByText('내 계정', { exact: true }).boundingBox(), emailBox = await page.getByText(email, { exact: true }).boundingBox()
+      const headingBox = await page.getByText('Sanghun', { exact: true }).boundingBox(), emailBox = await page.getByText(email, { exact: true }).boundingBox()
       assert.ok(avatarBox && nameBox && saveBox && headingBox && emailBox)
       assert.ok(headingBox.x >= avatarBox.x + avatarBox.width && emailBox.x >= avatarBox.x + avatarBox.width, JSON.stringify({ width, avatarBox, headingBox, emailBox }))
       assert.ok(nameBox.x >= avatarBox.x + avatarBox.width && nameBox.y >= emailBox.y + emailBox.height - 1, JSON.stringify({ width, avatarBox, emailBox, nameBox }))
