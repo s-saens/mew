@@ -80,7 +80,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         if (url.pathname === '/api/user-ui/agent-tabs/history') {
           const tab = url.searchParams.get('tab')!
           const text = (role: string, value: string) => ({ type: 'update', update: { sessionUpdate: `${role}_message_chunk`, content: { type: 'text', text: value } } })
-          return route.fulfill({ json: { preview: { sessionId: `${tab}-session`, start: 0, events: [text('user', `Saved question of ${tab}, long enough to need a second line inside a narrow card and then some more`), { type: 'turn_start' }, text('agent', `Saved **answer** of ${tab}. ${'It keeps going for several lines so the card has to clamp it. '.repeat(4)}`), { type: 'turn_end', stopReason: 'end_turn' }] } } })
+          return route.fulfill({ json: { preview: { sessionId: `${tab}-session`, start: 0, events: [text('user', `Saved question of ${tab}, long enough to need a second line inside a narrow card and then some more`), { type: 'turn_start' }, { type: 'update', update: { sessionUpdate: 'tool_call', toolCallId: 'edit', title: 'Edit', status: 'completed', display: { diff: { added: 19, removed: 2 } } } }, text('agent', `Saved **answer** of ${tab}. ${'It keeps going for several lines so the card has to clamp it. '.repeat(4)}`), { type: 'turn_end', stopReason: 'end_turn' }] } } })
         }
         if (url.pathname === '/api/user-ui/agent-tabs/queue') {
           const tab = url.searchParams.get('tab')!
@@ -133,7 +133,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       // Bubbles stay short, and even the narrowest phone shows two cards per row.
       const bubbleHeight = async (speaker: string) => (await card('two').locator(`[data-agent-session-bubble="${speaker}"]`).boundingBox())!.height
       assert.ok(await bubbleHeight('user') < 30, 'the question takes one line')
-      assert.ok(await bubbleHeight('agent') < 50, 'the answer takes at most two lines')
+      assert.ok(await bubbleHeight('agent') < 30, 'the answer takes one line')
       if (phone) for (const size of [320, width]) {
         await page.setViewportSize({ width: size, height: 844 })
         const [first, second] = [(await card('one').boundingBox())!, (await card('two').boundingBox())!]
@@ -196,10 +196,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         }
       }
       await barTools('grid')
+      assert.equal(await card('two').locator('[data-agent-session-folder]').textContent(), 'workspace+19-2')
       const bounds = await card('two').evaluate(element => {
         const rect = (selector: string) => element.querySelector(selector)!.getBoundingClientRect(), own = element.getBoundingClientRect()
         const user = rect('[data-agent-session-bubble="user"]'), agent = rect('[data-agent-session-bubble="agent"]'), compose = rect('[data-agent-session-compose]'), waiting = rect('[data-agent-session-waiting]')
-        return { order: user.bottom <= agent.top, right: own.right - user.right < 20, left: agent.left - own.left < 20, inside: compose.bottom <= own.bottom && agent.bottom <= own.bottom, clear: agent.right <= waiting.left && waiting.right <= compose.left }
+        const number = rect('[data-agent-session-number]'), folder = rect('[data-agent-session-folder]')
+        return { order: user.bottom <= agent.top, right: own.right - user.right < 20, left: agent.left - own.left < 20, inside: compose.bottom <= own.bottom && agent.bottom <= own.bottom, clear: agent.bottom <= number.top && agent.bottom <= waiting.top && number.right <= folder.left && folder.right <= waiting.left && waiting.right <= compose.left }
       })
       assert.deepEqual(bounds, { order: true, right: true, left: true, inside: true, clear: true })
       // Bubble tails sit flush outside the bubble body with zero overlap so translucent backgrounds do not double-composite.

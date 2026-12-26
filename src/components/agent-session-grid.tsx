@@ -12,6 +12,7 @@ import type { AgentCardSnapshot } from '../../shared/agent-tabs'
 import type { WorktreeSlotStatus } from '../../shared/worktree-pool'
 import type { SessionItems, SessionStore } from '../utils/agent-session-items'
 import type { WaitingMessage } from '../utils/agent-waiting-messages'
+import { summarizeWorkDetails } from '../utils/agent-tool-format'
 import { lastExchange, questionText } from '../utils/agent-tab-summary'
 import { hasAgentInputDraft, subscribeAgentInputDrafts, type AgentInputDraftScope } from '../utils/agentInputDrafts'
 import { isCutName, messageName, messageWords } from '../utils/agent-history-display'
@@ -162,7 +163,7 @@ function Bubble({ speaker, children }: { speaker: 'user' | 'agent'; children: Re
   return <p data-agent-session-bubble={speaker} className={`relative w-fit max-w-full rounded-lg px-2 py-1 leading-[18px] text-ink before:absolute before:top-0 before:size-1.5 before:bg-inherit ${speaker === 'user'
     ? 'ml-auto rounded-tr-none bg-surface-hover before:left-full before:[clip-path:polygon(0_0,100%_0,0_100%)]'
     : 'rounded-tl-none bg-surface-raised before:right-full before:[clip-path:polygon(0_0,100%_0,100%_100%)]'}`}>
-    <span className={speaker === 'user' ? 'block truncate' : 'line-clamp-2 break-words [overflow-wrap:anywhere]'}>{children}</span>
+    <span className="block truncate">{children}</span>
   </p>
 }
 
@@ -615,6 +616,9 @@ function SessionCard({ index, info, open, highlighted, dragging, cellRef, dragPr
   const { question, answer } = info?.card ?? lastExchange(items)
   const state = sessionState(items, info)
   const title = sessionTitle(tab, items)
+  const folder = (tab.cwd || workspacePath)?.split(/[\\/]/).filter(Boolean).pop()
+  const last = items.at(-1)
+  const diff = last?.kind === 'turn' ? summarizeWorkDetails(last.children).diff : null
   const reply = plainText(answer)
   const asked = info?.card ? question !== null : items.some(item => item.kind === 'user')
   const element = useRef<HTMLLIElement>(null)
@@ -631,7 +635,6 @@ function SessionCard({ index, info, open, highlighted, dragging, cellRef, dragPr
         aria-label={uiText('백그라운드 작업 {p0}개 실행 중', { p0: info!.backgroundTasks })} title={uiText('백그라운드 작업 {p0}개 실행 중', { p0: info!.backgroundTasks })} />}
       <span className="flex min-w-0 flex-1"><AgentSessionTitle {...source} className={dragging ? 'pointer-events-none font-medium text-ink' : 'pointer-events-auto font-medium text-ink'} /></span>
       {tab.worktreeSlot && <WorktreeSlotBadge slotId={tab.worktreeSlot} slot={worktreeSlot} onClick={onOpenWorktreeSlot} />}
-      <span data-agent-session-number className="shrink-0 tabular-nums text-ink-muted">{index + 1}</span>
       <button type="button" onClick={onClose} aria-label={uiText("세션 닫기")} data-tip={uiText("세션 닫기")}
         className={`${dragging ? 'pointer-events-none' : 'pointer-events-auto'} -mr-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent`}>
         <Xmark width={14} height={14} aria-hidden="true" />
@@ -639,20 +642,31 @@ function SessionCard({ index, info, open, highlighted, dragging, cellRef, dragPr
     </div>
     <div className={`pointer-events-none relative flex min-h-0 flex-1 flex-col gap-1.5 px-1.5 ${dragging ? 'opacity-0' : ''}`}>
       {asked && <Bubble speaker="user">{question ? <AgentMessageTags text={question.slice(0, 5 * PREVIEW_CHARS)} clean={cleanText} /> : uiText("(파일)")}</Bubble>}
-      {(reply || state) && <div className="pr-12"><Bubble speaker="agent">
+      {(reply || state) && <Bubble speaker="agent">
         {state === 'awaitingApproval' ? BUBBLE_LABEL.awaitingApproval : reply || (state === 'running' ? '…' : BUBBLE_LABEL[state ?? 'done'])}
-      </Bubble></div>}
+      </Bubble>}
       {!asked && !reply && !state && <p className="m-auto text-ink-muted">{t('agent.emptyConversation')}</p>}
     </div>
-    <div className={`absolute bottom-1.5 right-1.5 flex ${dragging ? 'pointer-events-none opacity-0' : ''}`}>
-    <AgentSessionWaiting tab={tab} workspacePath={workspacePath} store={queues} />
-    <button type="button" onClick={onCompose} aria-pressed={highlighted} aria-label={uiText("메시지 입력")} data-tip={uiText("메시지 입력")} data-agent-session-compose data-draft={drafting || undefined} aria-description={drafting ? uiText("작성 중인 메시지 있음") : undefined}
-      className={`relative flex h-7 w-7 items-center justify-center rounded hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent ${highlighted ? 'text-accent' : 'text-ink-secondary hover:text-ink'}`}>
-      {highlighted ? <ChatBubbleEmptySolid width={16} height={16} aria-hidden="true" /> : <ChatBubbleEmpty width={16} height={16} aria-hidden="true" />}
-      {drafting && <svg width={16} height={16} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={`absolute ${highlighted ? 'text-surface' : ''}`}>
-        <circle cx="7.5" cy="12" r="1.5" /><circle cx="12" cy="12" r="1.5" /><circle cx="16.5" cy="12" r="1.5" />
-      </svg>}
-    </button>
+    <div className={`pointer-events-none relative flex shrink-0 items-center gap-2 pl-1 ${dragging ? 'opacity-0' : ''}`}>
+      <span data-agent-session-number className="shrink-0 tabular-nums text-ink-muted">{index + 1}</span>
+      <div className="min-w-0 flex-1">
+        {folder && <span data-agent-session-folder className="flex w-fit max-w-full items-center gap-1 overflow-hidden rounded bg-surface-raised px-1.5 py-0.5 text-[10px] text-ink-secondary">
+          <GitBranch width={12} height={12} className="shrink-0" aria-hidden="true" />
+          <span className="truncate">{folder}</span>
+          {diff && diff.added > 0 && <span className="text-success">+{diff.added}</span>}
+          {diff && diff.removed > 0 && <span className="text-danger">-{diff.removed}</span>}
+        </span>}
+      </div>
+      <div className={`${dragging ? 'pointer-events-none' : 'pointer-events-auto'} flex shrink-0`}>
+        <AgentSessionWaiting tab={tab} workspacePath={workspacePath} store={queues} />
+        <button type="button" onClick={onCompose} aria-pressed={highlighted} aria-label={uiText("메시지 입력")} data-tip={uiText("메시지 입력")} data-agent-session-compose data-draft={drafting || undefined} aria-description={drafting ? uiText("작성 중인 메시지 있음") : undefined}
+          className={`relative flex h-7 w-7 items-center justify-center rounded hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent ${highlighted ? 'text-accent' : 'text-ink-secondary hover:text-ink'}`}>
+          {highlighted ? <ChatBubbleEmptySolid width={16} height={16} aria-hidden="true" /> : <ChatBubbleEmpty width={16} height={16} aria-hidden="true" />}
+          {drafting && <svg width={16} height={16} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={`absolute ${highlighted ? 'text-surface' : ''}`}>
+            <circle cx="7.5" cy="12" r="1.5" /><circle cx="12" cy="12" r="1.5" /><circle cx="16.5" cy="12" r="1.5" />
+          </svg>}
+        </button>
+      </div>
     </div>
   </li>
 }
@@ -680,7 +694,7 @@ function ProjectGridSection({ section, numberBase, showHeader, collapsed, onTogg
   const hasBusy = section.tabs.some(tab => section.infos[tab.id]?.busy)
   const isTarget = (target: { workspacePath: string | null; id: string } | null, id: string) =>
     !!target && target.id === id && (target.workspacePath === section.workspacePath || (section.main && target.workspacePath === null))
-  const list = <ul className="grid auto-rows-[7.75rem] grid-cols-[repeat(auto-fill,minmax(min(100%,10.5rem),1fr))] gap-2 max-md:@max-md:grid-cols-2 @2xl:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]">
+  const list = <ul className="grid auto-rows-[9.25rem] grid-cols-[repeat(auto-fill,minmax(min(100%,10.5rem),1fr))] gap-2 max-md:@max-md:grid-cols-2 @2xl:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]">
     {orderedTabs.map((tab, index) => <SessionCard key={tab.id} tab={tab} index={numberBase + index} info={section.infos[tab.id]} workspacePath={section.workspacePath} queues={section.queues}
       worktreeSlot={tab.worktreeSlot ? section.worktreeSlots?.[tab.worktreeSlot] : undefined}
       onOpenWorktreeSlot={tab.worktreeSlot && section.onOpenWorktreeSlot ? () => section.onOpenWorktreeSlot!(tab) : undefined}

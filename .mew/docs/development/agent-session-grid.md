@@ -1,6 +1,6 @@
 ---
 title: "Agent session grid"
-description: "Dismissible session startup errors and agent panel grid and tab views, including accessible popup tabs, the outlined tab and grid icons and focus on the last session opened in the current project. Covers project groups, session cards, worktree slots and Local Merge Train, usage and tools, live previews, queues, popup context pill placement, the floating composer, inline conversations, titles and when Tab view shows them, and number keys for composing messages."
+description: "Dismissible session startup errors and agent panel grid and tab views, including accessible popup tabs, the outlined tab and grid icons and focus on the last session opened in the current project. Covers project groups, session cards with single-line previews and card footers showing working folders and line counts, worktree slots and Local Merge Train, usage and tools, live previews, queues, popup context pill placement, the floating composer, inline conversations, titles and when Tab view shows them, and number keys for composing messages."
 created: "2026-12-24"
 updated: "2026-12-26"
 상위파일: "ui-contracts.md"
@@ -30,10 +30,11 @@ In **Grid view**, from left to right, the bar holds the desktop panel handle, th
 | --- | --- |
 | Runtime icon | Identifies the runtime. It pulses while working, turns orange when awaiting approval, and turns red after a failed turn. A separate dot appears while only background tasks run. |
 | Title | Pressing it opens an inline text field. Enter or leaving the field saves; Esc cancels. |
-| Number | The 1-based position across expanded cards in the grid, left of the close button. It is derived while rendering and never saved. |
+| Number | The 1-based position across expanded cards in the grid, at the bottom left. It is derived while rendering and never saved. |
 | Close button | Follows the [close confirmation contract](../features/terminals-agents-automation/agent-conversations-queue-and-restoration.md#confirmation-when-closing-a-working-tab). |
 | Last question | One line in a bubble on the right. Document and file references show as [tags](#reference-tags). |
-| Last answer | Up to two lines in a bubble on the left. A state label replaces missing text, and **Awaiting approval** always takes precedence. |
+| Last answer | One line in a bubble on the left. A state label replaces missing text, and **Awaiting approval** always takes precedence. |
+| Working folder | Beside the number, the folder badge shows the session directory name and any added or removed line counts reported by tools in the latest turn. |
 | Clock button | Left of the message button. Opens the [waiting-messages popup](#waiting-messages-popup). |
 | Message button | Toggles the [composer mode](#composer-mode) for this session. Dots inside its bubble mark unsent text in this session's composer on this device. |
 
