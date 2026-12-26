@@ -9,6 +9,7 @@ mod normalize;
 mod parser;
 mod sqlite_store;
 
+use std::collections::HashSet;
 use std::io::{self, BufRead, Write};
 use std::path::Path;
 use std::time::Instant;
@@ -40,6 +41,8 @@ struct SearchPayload {
     sessions: Vec<SessionSearchResult>,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    superseded: Option<Vec<String>>,
 }
 
 #[derive(Serialize, Default)]
@@ -62,14 +65,19 @@ fn handle_request(req: SearchRequest) -> SearchResponse {
     let started = Instant::now();
     let data_dir = Path::new(&req.data_dir);
     let mut all_results: Vec<SessionSearchResult> = Vec::new();
+    let mut superseded: Vec<String> = Vec::new();
     let mut had_error = false;
     let mut sample = SearchSample::default();
 
     // 1. Mew transcripts SQLite search.
-    match search_agent_transcripts(data_dir, &req.cwd, &req.query) {
-        Ok(rows) => all_results.extend(rows),
+    match search_agent_transcripts(data_dir, &req.runtime, &req.cwd, &req.query, !req.local_only) {
+        Ok((rows, sup)) => {
+            all_results.extend(rows);
+            superseded = sup;
+        }
         Err(_) => had_error = true,
     }
+    let superseded_set: HashSet<&str> = superseded.iter().map(|s| s.as_str()).collect();
 
     // 2. Runtime original JSONL history search (only for non-empty non-localOnly queries).
     if !req.query.trim().is_empty() && !req.local_only {
@@ -87,6 +95,9 @@ fn handle_request(req: SearchRequest) -> SearchResponse {
                         sample.changed += counts.changed;
                         sample.removed += counts.removed;
                         for mut r in rows {
+                            if superseded_set.contains(r.session_id.as_str()) {
+                                continue;
+                            }
                             r.runtime = Some(req.runtime.clone());
                             all_results.push(r);
                         }
@@ -108,6 +119,11 @@ fn handle_request(req: SearchRequest) -> SearchResponse {
                 Some(PARTIAL_ERROR.to_string())
             } else {
                 None
+            },
+            superseded: if superseded.is_empty() {
+                None
+            } else {
+                Some(superseded)
             },
         },
         sample,

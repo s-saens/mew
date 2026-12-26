@@ -980,6 +980,35 @@ new AgentSideConnection(conn=>({
   assert.deepEqual(readAgentTranscript('codex', workspace, 'external-resume'), replay)
 })
 
+test('continueFrom links same-cwd runtime switches so History lists only the latest runtime session', async (t) => {
+  const switchWorkspace = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-acp-continue-history-'))
+  const stubPath = path.join(switchWorkspace, 'continue-stub.mjs')
+  const { writeAgentTranscript, searchAgentTranscripts, supersededAgentSessionIds } = await import('./agentTranscript.ts')
+  const msg = (role: 'user' | 'agent', text: string): AgentEvent => ({ type: 'update', update: { sessionUpdate: role === 'user' ? 'user_message_chunk' : 'agent_message_chunk', content: { type: 'text', text } } })
+  assert.equal(writeAgentTranscript('codex', switchWorkspace, 'before-switch', [msg('user', '한 대화 런타임 전환'), msg('agent', '코덱스 응답')]), true)
+  fs.writeFileSync(stubPath, `
+import {AgentSideConnection,ndJsonStream,PROTOCOL_VERSION} from ${JSON.stringify(sdkUrl)};
+import {Readable,Writable} from 'node:stream';
+new AgentSideConnection(()=>({
+ initialize:async()=>({protocolVersion:PROTOCOL_VERSION}),
+ newSession:async()=>({sessionId:'after-switch'}),
+ cancel:async()=>{},authenticate:async()=>({})
+}),ndJsonStream(Writable.toWeb(process.stdout),Readable.toWeb(process.stdin)));
+`)
+  const session = await AgentSession.start('claude', { cmd: process.execPath, args: [stubPath] }, switchWorkspace)
+  t.after(() => { session.dispose(); fs.rmSync(switchWorkspace, { recursive: true, force: true }) })
+  assert.equal(session.continueFrom('codex', 'before-switch'), true)
+  assert.deepEqual(
+    searchAgentTranscripts(switchWorkspace, '').map(item => [item.sessionId, item.runtime]),
+    [['after-switch', 'claude']],
+  )
+  assert.deepEqual(
+    searchAgentTranscripts(switchWorkspace, '코덱스 응답').map(item => [item.sessionId, item.runtime]),
+    [['after-switch', 'claude']],
+  )
+  assert.deepEqual([...supersededAgentSessionIds('codex', switchWorkspace)], ['before-switch'])
+})
+
 test('인증 필요 상태를 유지하고 URL 로그인 뒤 같은 연결에서 세션을 시작한다', async (t) => {
   fs.mkdirSync(workspace, { recursive: true })
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-acp-auth-'))

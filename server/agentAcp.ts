@@ -67,7 +67,7 @@ import {
 import { workspacePaths } from './paths.ts'
 import { UsageReader, type Usage } from './agentUsage.ts'
 import { isNodeAdapter, withNodeHeapLimit } from './adapter-heap.ts'
-import { persistedTranscriptCount, readAgentTranscript, reconcileAgentTranscript, assignAgentBubbleIds, writeAgentTranscript } from './agentTranscript.ts'
+import { persistedTranscriptCount, readAgentTranscript, reconcileAgentTranscript, assignAgentBubbleIds, transcriptKey, writeAgentTranscript } from './agentTranscript.ts'
 import { carriedContext, carryTranscript } from './agentRuntimeCarry.ts'
 import { isManagedWorktreeSlotPath, slotRuntimeEnvForCwd } from './git-worktree-pool.ts'
 import { listSessionsFromDisk, stripLocalCommandMeta } from './agentSessionList.ts'
@@ -511,6 +511,8 @@ export class AgentSession {
   #clearFailed = false
   #rejectStartup: ((err: Error) => void) | null = null
   #sessionId = ''
+  /** Same-cwd source transcript key waiting to be linked once this continued session is saved. */
+  #continuedFrom: string | null = null
   #accessIssue: AccessIssue | null = null
   #capacityPaused = false
   #capacityRetry: SessionMeta['capacityRetry'] = null
@@ -1113,7 +1115,8 @@ export class AgentSession {
     if (this.#persistTimer) clearTimeout(this.#persistTimer)
     this.#persistTimer = null
     if (this.#disposed) return
-    if (!this.#sessionId || !writeAgentTranscript(this.runtime, this.cwd, this.#sessionId, this.#events)) return
+    if (!this.#sessionId || !writeAgentTranscript(this.runtime, this.cwd, this.#sessionId, this.#events, false, this.#continuedFrom)) return
+    this.#continuedFrom = null
     // Raw tool input and output (about 95% of a long transcript) stay only in the database. Every
     // in-memory reader projects events with agentDisplayEvent anyway, and appends never rewrite them.
     const persisted = persistedTranscriptCount(this.#events)
@@ -1122,6 +1125,7 @@ export class AgentSession {
 
   #resetHistory() {
     this.#saveTranscript()
+    this.#continuedFrom = null
     this.#compacted = 0
     this.#events = []
     this.#history = new HistoryIndex<AgentEvent>(randomUUID())
@@ -1131,9 +1135,12 @@ export class AgentSession {
   continueFrom(runtime: string, sessionId: string): boolean {
     if (this.#events.some(event => event.type === 'update' && event.update.sessionUpdate === 'user_message_chunk')) return false
     const slot = isManagedWorktreeSlotPath(this.cwd)
-    const carried = carryTranscript(readAgentTranscript(runtime, this.cwd, sessionId)
+    const sameCwd = readAgentTranscript(runtime, this.cwd, sessionId)
+    const carried = carryTranscript(sameCwd
       ?? (slot && readAgentTranscript(runtime, slot.primaryRoot, sessionId)) ?? [], runtime)
     if (!carried.length) return false
+    // Only mark the previous session superseded when the continuation stays in the same project cwd.
+    this.#continuedFrom = sameCwd ? transcriptKey(runtime, this.cwd, sessionId) : null
     this.#events = [...carried, ...this.#events]
     this.#compacted = 0
     this.#history = new HistoryIndex<AgentEvent>(randomUUID())

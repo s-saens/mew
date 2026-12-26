@@ -40,11 +40,99 @@ function db(): DatabaseSync {
       CREATE TABLE IF NOT EXISTS events (
         session_key TEXT NOT NULL, seq INTEGER NOT NULL, payload TEXT NOT NULL,
         PRIMARY KEY (session_key, seq)
-      ) WITHOUT ROWID; PRAGMA user_version=1;`)
+      ) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS session_continuations (
+        source_key TEXT NOT NULL, target_key TEXT NOT NULL,
+        PRIMARY KEY (source_key, target_key)
+      );
+      CREATE INDEX IF NOT EXISTS session_continuations_source ON session_continuations(source_key);
+      CREATE INDEX IF NOT EXISTS session_continuations_target ON session_continuations(target_key);
+      CREATE TABLE IF NOT EXISTS session_continuation_migrations (name TEXT PRIMARY KEY);
+      PRAGMA user_version=1;`)
     initializeAgentSessionSearch(opened)
+    backfillLegacyContinuations(opened)
     database = opened
     return opened
   } catch (error) { opened.close(); throw error }
+}
+
+const LEGACY_CONTINUATION_MIGRATION = 'legacy-carried-v1'
+
+function sessionRootIdentity(store: DatabaseSync, key: string): { rootId: string; carried: boolean } | null {
+  const rows = store.prepare('SELECT seq, payload FROM events WHERE session_key=? AND seq<32 ORDER BY seq').all(key) as Array<{ seq: number; payload: string }>
+  let firstUserText: string | null = null
+  let firstTurnStart: { startedAt: number; carried: boolean } | null = null
+  for (const row of rows) {
+    let event: Record<string, unknown>
+    try { event = JSON.parse(row.payload) as Record<string, unknown> } catch { continue }
+    if (!event || typeof event !== 'object') continue
+    const carried = event.carried === true
+    if (typeof event.bubbleId === 'string' && event.bubbleId) {
+      return { rootId: `bubble:${event.bubbleId}`, carried }
+    }
+    if (firstUserText === null && event.type === 'update' && event.update && typeof event.update === 'object') {
+      const update = event.update as { sessionUpdate?: unknown; content?: { type?: unknown; text?: unknown } }
+      if (update.sessionUpdate === 'user_message_chunk' && update.content?.type === 'text' && typeof update.content.text === 'string') {
+        firstUserText = update.content.text.slice(0, 128)
+      }
+    }
+    if (firstTurnStart === null && event.type === 'turn_start' && typeof event.startedAt === 'number' && Number.isFinite(event.startedAt)) {
+      firstTurnStart = { startedAt: event.startedAt, carried }
+    }
+  }
+  if (firstTurnStart && firstUserText !== null) {
+    return { rootId: `start:${firstTurnStart.startedAt}:${firstUserText}`, carried: firstTurnStart.carried }
+  }
+  return null
+}
+
+/** One-time backfill for pre-migration runtime switches that already carried events without a link row. */
+function backfillLegacyContinuations(store: DatabaseSync): void {
+  if (store.prepare('SELECT 1 FROM session_continuation_migrations WHERE name=?').get(LEGACY_CONTINUATION_MIGRATION)) return
+  store.exec('BEGIN IMMEDIATE')
+  try {
+    if (store.prepare('SELECT 1 FROM session_continuation_migrations WHERE name=?').get(LEGACY_CONTINUATION_MIGRATION)) {
+      store.exec('COMMIT')
+      return
+    }
+    const carriedCwds = new Set(
+      (store.prepare(`SELECT DISTINCT s.cwd FROM sessions s
+        JOIN events e ON e.session_key=s.key AND e.seq=0
+        WHERE json_valid(e.payload) AND json_extract(e.payload,'$.carried')=1`).all() as Array<{ cwd: string }>)
+        .map(row => row.cwd.toLocaleLowerCase()),
+    )
+    if (carriedCwds.size > 0) {
+      const sessions = store.prepare('SELECT key, cwd, count, updated_at FROM sessions').all() as Array<{
+        key: string; cwd: string; count: number; updated_at: number
+      }>
+      const groups = new Map<string, Array<{ key: string; count: number; updatedAt: number; carried: boolean }>>()
+      for (const session of sessions) {
+        const normalizedCwd = session.cwd.toLocaleLowerCase()
+        if (!carriedCwds.has(normalizedCwd)) continue
+        const identity = sessionRootIdentity(store, session.key)
+        if (!identity) continue
+        const groupKey = `${normalizedCwd}\0${identity.rootId}`
+        let group = groups.get(groupKey)
+        if (!group) { group = []; groups.set(groupKey, group) }
+        group.push({ key: session.key, count: session.count, updatedAt: session.updated_at, carried: identity.carried })
+      }
+      const insert = store.prepare('INSERT OR IGNORE INTO session_continuations(source_key,target_key) VALUES(?,?)')
+      for (const group of groups.values()) {
+        if (group.length < 2 || !group.some(item => item.carried)) continue
+        group.sort((left, right) =>
+          left.updatedAt - right.updatedAt
+          || Number(left.carried) - Number(right.carried)
+          || left.count - right.count
+          || left.key.localeCompare(right.key))
+        for (let i = 0; i < group.length - 1; i++) {
+          const successor = group.slice(i + 1).find(item => item.carried)
+          if (successor && successor.key !== group[i].key) insert.run(group[i].key, successor.key)
+        }
+      }
+    }
+    store.prepare('INSERT OR IGNORE INTO session_continuation_migrations(name) VALUES(?)').run(LEGACY_CONTINUATION_MIGRATION)
+    store.exec('COMMIT')
+  } catch (error) { store.exec('ROLLBACK'); throw error }
 }
 
 export function closeTranscriptDatabase(): void { statements.clear(); database?.close(); database = null }
@@ -59,7 +147,14 @@ function prepare(store: DatabaseSync, sql: string): StatementSync {
 /** How many leading events of this buffer the database holds; appends never rewrite them. */
 export const persistedTranscriptCount = (events: AgentEvent[]): number => written.get(events)?.count ?? 0
 
-export function writeAgentTranscript(runtime: string, cwd: string, sessionId: string, events: AgentEvent[], onlyIfMissing = false): boolean {
+export function writeAgentTranscript(
+  runtime: string,
+  cwd: string,
+  sessionId: string,
+  events: AgentEvent[],
+  onlyIfMissing = false,
+  continuedFromKey?: string | null,
+): boolean {
   if (!sessionId) return false
   try {
     const store = db(), key = transcriptKey(runtime, cwd, sessionId)
@@ -76,7 +171,13 @@ export function writeAgentTranscript(runtime: string, cwd: string, sessionId: st
         && current?.revision === previous.revision && current?.count === previous.count) {
         count = previous.count
         revision = previous.revision
-        if (count === events.length) { store.exec('COMMIT'); return true }
+        if (count === events.length) {
+          if (continuedFromKey && continuedFromKey !== key) {
+            prepare(store, 'INSERT OR IGNORE INTO session_continuations(source_key,target_key) VALUES(?,?)').run(continuedFromKey, key)
+          }
+          store.exec('COMMIT')
+          return true
+        }
       } else {
         prepare(store, 'DELETE FROM events WHERE session_key=?').run(key)
       }
@@ -88,6 +189,9 @@ export function writeAgentTranscript(runtime: string, cwd: string, sessionId: st
       prepare(store, `INSERT INTO sessions VALUES(?,?,?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET
         revision=excluded.revision, count=excluded.count, updated_at=excluded.updated_at`)
         .run(key, runtime, cwd, sessionId, revision, events.length, updatedAt)
+      if (continuedFromKey && continuedFromKey !== key) {
+        prepare(store, 'INSERT OR IGNORE INTO session_continuations(source_key,target_key) VALUES(?,?)').run(continuedFromKey, key)
+      }
       const indexed = readAgentSessionSearchState(store, key)
       const searchStart = indexed?.revision === revision && indexed.count <= events.length ? indexed.count : 0
       updateAgentSessionSearch(store, { key, runtime, cwd, sessionId, revision, count: events.length, updatedAt },
@@ -170,6 +274,27 @@ function backfillTranscriptSearch(store: DatabaseSync, runtime: string, cwd: str
   }
 }
 
+/** Session IDs for a runtime/cwd whose conversation was continued into a later session in the same project. */
+export function supersededAgentSessionIds(runtime: string, cwd: string): Set<string> {
+  const store = db()
+  const normalizedCwd = cwd.toLocaleLowerCase()
+  const rows = prepare(store, `SELECT s.session_id, s.cwd
+    FROM sessions s
+    WHERE s.runtime=?
+      AND EXISTS (
+        SELECT 1 FROM session_continuations c
+        JOIN sessions t ON t.key=c.target_key
+        LEFT JOIN history_search_sessions th ON th.key=t.key
+        WHERE c.source_key=s.key
+          AND (th.key IS NULL OR th.title IS NOT NULL)
+      )`).all(runtime) as Array<{ session_id: string; cwd: string }>
+  const ids = new Set<string>()
+  for (const row of rows) {
+    if (row.cwd.toLocaleLowerCase() === normalizedCwd) ids.add(row.session_id)
+  }
+  return ids
+}
+
 /** Mew transcripts from every runtime in the project; each result names the runtime that owns it. */
 export function searchAgentTranscripts(cwd: string, query: string): SessionSearchResult[] {
   const store = db()
@@ -177,7 +302,14 @@ export function searchAgentTranscripts(cwd: string, query: string): SessionSearc
     const rows = prepare(store, `SELECT s.runtime,s.session_id,s.cwd,s.updated_at,h.title
       FROM sessions s LEFT JOIN history_search_sessions h ON h.key=s.key
       -- Indexed sessions without a user message were never sent to the runtime and cannot be loaded.
-      WHERE h.key IS NULL OR h.title IS NOT NULL
+      WHERE (h.key IS NULL OR h.title IS NOT NULL)
+        AND NOT EXISTS (
+          SELECT 1 FROM session_continuations c
+          JOIN sessions t ON t.key=c.target_key
+          LEFT JOIN history_search_sessions th ON th.key=t.key
+          WHERE c.source_key=s.key
+            AND (th.key IS NULL OR th.title IS NOT NULL)
+        )
       ORDER BY s.updated_at DESC`).iterate()
     const recent: SessionSearchResult[] = []
     for (const row of rows) {
@@ -192,7 +324,7 @@ export function searchAgentTranscripts(cwd: string, query: string): SessionSearc
   const runtimes = prepare(store, 'SELECT DISTINCT runtime FROM sessions').all().map(row => String(row.runtime))
   return mergeSessionSearchResults(runtimes.flatMap(runtime => {
     backfillTranscriptSearch(store, runtime, cwd)
-    return queryAgentSessionSearch(store, runtime, cwd, query).map(result => ({ ...result, runtime }))
+    return queryAgentSessionSearch(store, runtime, cwd, query, true).map(result => ({ ...result, runtime }))
   }), query)
 }
 

@@ -2097,7 +2097,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     updateRevisions(previous => ({ ...previous, [id]: (previous[id] ?? 0) + 1 }))
   }
 
-  /** 같은 탭에서 런타임을 바꾼다. 런타임별 대화 포인터는 탭에 남아 되돌아오면 이어 열린다. */
+  /** 같은 탭에서 런타임을 바꾼다. 이전 런타임의 세션 포인터는 지우고 새 런타임 세션이 대화를 이어받는다. */
   const switchTabRuntime = (id: string, runtime: string, targetWs: string | null = workspacePath) => {
     const isMain = isMainWs(targetWs)
     const owner = isMain ? null : (targetWs ? otherSnapshotsRef.current[targetWs] : undefined)
@@ -2113,10 +2113,17 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     const updateInfos = owner ? owner.setInfos : setInfos
     const updateTabs = owner ? owner.setTabs : setTabs
     updateInfos(({ [id]: _previous, ...keep }) => keep)
-    updateTabs(previous => (tab.cwd ? withSessionId(previous, id, runtime, tab.cwd, null) : previous).map(candidate => candidate.id !== id ? candidate : {
-      ...candidate, runtime, preset: undefined, ...(continueFrom ? { continueFrom } : {}),
-      label: candidate.renamed ? candidate.label : runtimeOf(runtime).label,
-    }))
+    updateTabs(previous => {
+      let next = previous
+      if (tab.cwd) {
+        if (tab.runtime) next = withSessionId(next, id, tab.runtime, tab.cwd, null)
+        next = withSessionId(next, id, runtime, tab.cwd, null)
+      }
+      return next.map(candidate => candidate.id !== id ? candidate : {
+        ...candidate, runtime, preset: undefined, ...(continueFrom ? { continueFrom } : {}),
+        label: candidate.renamed ? candidate.label : runtimeOf(runtime).label,
+      })
+    })
     setInputFocus(previous => ({ workspacePath: targetWs, id, count: previous.count + 1 }))
   }
 

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -16,6 +16,14 @@ use crate::parser::{discover_sources, parse_source_file, SessionSearchText};
 const SEGMENT_CHARS: usize = 16 * 1024;
 const OVERLAP_CHARS: usize = 1024;
 const RESULT_LIMIT: usize = 50;
+const LEGACY_CONTINUATION_MIGRATION: &str = "legacy-carried-v1";
+const SUPERSEDED_SQL: &str = "NOT EXISTS (
+  SELECT 1 FROM session_continuations c
+  JOIN sessions t ON t.key=c.target_key
+  LEFT JOIN history_search_sessions th ON th.key=t.key
+  WHERE c.source_key=history_search_sessions.key
+    AND (th.key IS NULL OR th.title IS NOT NULL)
+)";
 
 #[derive(Default)]
 pub struct SyncCounts {
@@ -329,17 +337,22 @@ pub fn query_agent_session_search(
     runtime: &str,
     cwd: &str,
     input: &str,
+    exclude_superseded: bool,
 ) -> Result<Vec<SessionSearchResult>, String> {
     let query = slice_utf16(input.trim(), MAX_HISTORY_QUERY_LENGTH);
     let normalized_cwd = cwd.to_lowercase();
+    let active_filter = if exclude_superseded {
+        format!(" AND {SUPERSEDED_SQL}")
+    } else {
+        String::new()
+    };
 
     if query.is_empty() {
-        let mut stmt = conn
-            .prepare(
-                "SELECT key,session_id,title,updated_at FROM history_search_sessions
-                 WHERE runtime=?1 AND cwd=?2 ORDER BY updated_at DESC LIMIT ?3",
-            )
-            .map_err(|e| e.to_string())?;
+        let sql = format!(
+            "SELECT key,session_id,title,updated_at FROM history_search_sessions
+             WHERE runtime=?1 AND cwd=?2{active_filter} ORDER BY updated_at DESC LIMIT ?3"
+        );
+        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map(params![runtime, normalized_cwd, RESULT_LIMIT as i64], |r| {
                 Ok((
@@ -372,13 +385,12 @@ pub fn query_agent_session_search(
 
     let mut found: Vec<SessionSearchResult> = Vec::new();
     {
-        let mut stmt = conn
-            .prepare(
-                "SELECT key,session_id,title,updated_at FROM history_search_sessions
-                 WHERE runtime=?1 AND cwd=?2 AND instr(normalized_id,?3)>0
-                 ORDER BY CASE WHEN normalized_id=?4 THEN 0 ELSE 1 END,updated_at DESC LIMIT ?5",
-            )
-            .map_err(|e| e.to_string())?;
+        let sql = format!(
+            "SELECT key,session_id,title,updated_at FROM history_search_sessions
+             WHERE runtime=?1 AND cwd=?2{active_filter} AND instr(normalized_id,?3)>0
+             ORDER BY CASE WHEN normalized_id=?4 THEN 0 ELSE 1 END,updated_at DESC LIMIT ?5"
+        );
+        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map(
                 params![
@@ -447,7 +459,7 @@ pub fn query_agent_session_search(
         values.push(rusqlite::types::Value::Integer(RESULT_LIMIT as i64));
         let sql = format!(
             "SELECT key,session_id,title,updated_at FROM history_search_sessions
-             WHERE runtime=? AND cwd=? AND {} ORDER BY updated_at DESC LIMIT ?",
+             WHERE runtime=? AND cwd=?{active_filter} AND {} ORDER BY updated_at DESC LIMIT ?",
             conditions.join(" AND ")
         );
         let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
@@ -593,27 +605,239 @@ fn backfill_transcript_search(conn: &Connection, runtime: &str, cwd: &str) -> Re
     Ok(())
 }
 
+fn initialize_continuations(conn: &Connection) -> Result<(), String> {
+    conn.execute_batch(
+        "
+        CREATE TABLE IF NOT EXISTS session_continuations (
+          source_key TEXT NOT NULL, target_key TEXT NOT NULL,
+          PRIMARY KEY (source_key, target_key)
+        );
+        CREATE INDEX IF NOT EXISTS session_continuations_source ON session_continuations(source_key);
+        CREATE INDEX IF NOT EXISTS session_continuations_target ON session_continuations(target_key);
+        CREATE TABLE IF NOT EXISTS session_continuation_migrations (name TEXT PRIMARY KEY);
+        ",
+    )
+    .map_err(|e| e.to_string())?;
+
+    let done: Option<i64> = conn
+        .query_row(
+            "SELECT 1 FROM session_continuation_migrations WHERE name=?1",
+            params![LEGACY_CONTINUATION_MIGRATION],
+            |r| r.get(0),
+        )
+        .ok();
+    if done.is_some() {
+        return Ok(());
+    }
+
+    conn.execute_batch("BEGIN IMMEDIATE")
+        .map_err(|e| e.to_string())?;
+    let res: Result<(), String> = (|| {
+        let already: Option<i64> = conn
+            .query_row(
+                "SELECT 1 FROM session_continuation_migrations WHERE name=?1",
+                params![LEGACY_CONTINUATION_MIGRATION],
+                |r| r.get(0),
+            )
+            .ok();
+        if already.is_some() {
+            return Ok(());
+        }
+        let carried_cwds: HashSet<String> = conn
+            .prepare(
+                "SELECT DISTINCT s.cwd FROM sessions s
+                 JOIN events e ON e.session_key=s.key AND e.seq=0
+                 WHERE json_valid(e.payload) AND json_extract(e.payload,'$.carried')=1",
+            )
+            .map_err(|e| e.to_string())?
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(|e| e.to_string())?
+            .flatten()
+            .map(|c| c.to_lowercase())
+            .collect();
+
+        if !carried_cwds.is_empty() {
+            let mut stmt = conn
+                .prepare("SELECT key, cwd, count, updated_at FROM sessions")
+                .map_err(|e| e.to_string())?;
+            let sessions: Vec<(String, String, i64, i64)> = stmt
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+                .map_err(|e| e.to_string())?
+                .flatten()
+                .collect();
+
+            let mut ev_stmt = conn
+                .prepare("SELECT payload FROM events WHERE session_key=?1 AND seq<32 ORDER BY seq")
+                .map_err(|e| e.to_string())?;
+            let mut groups: HashMap<String, Vec<(String, i64, i64, bool)>> = HashMap::new();
+
+            for (key, scwd, count, updated_at) in sessions {
+                let cwd_lower = scwd.to_lowercase();
+                if !carried_cwds.contains(&cwd_lower) {
+                    continue;
+                }
+                let payloads: Vec<String> = ev_stmt
+                    .query_map(params![&key], |r| r.get(0))
+                    .map_err(|e| e.to_string())?
+                    .flatten()
+                    .collect();
+                let mut identity: Option<(String, bool)> = None;
+                let mut first_user: Option<String> = None;
+                let mut first_start: Option<(f64, bool)> = None;
+                for payload in payloads {
+                    let Ok(val) = serde_json::from_str::<serde_json::Value>(&payload) else {
+                        continue;
+                    };
+                    let carried = val.get("carried").and_then(|v| v.as_bool()) == Some(true);
+                    if let Some(bid) = val.get("bubbleId").and_then(|v| v.as_str()) {
+                        if !bid.is_empty() {
+                            identity = Some((format!("bubble:{bid}"), carried));
+                            break;
+                        }
+                    }
+                    if first_user.is_none()
+                        && val.get("type").and_then(|v| v.as_str()) == Some("update")
+                    {
+                        if let Some(upd) = val.get("update") {
+                            if upd.get("sessionUpdate").and_then(|v| v.as_str())
+                                == Some("user_message_chunk")
+                            {
+                                if let Some(content) = upd.get("content") {
+                                    if content.get("type").and_then(|v| v.as_str()) == Some("text") {
+                                        if let Some(text) =
+                                            content.get("text").and_then(|v| v.as_str())
+                                        {
+                                            first_user = Some(slice_utf16(text, 128).to_string());
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if first_start.is_none()
+                        && val.get("type").and_then(|v| v.as_str()) == Some("turn_start")
+                    {
+                        if let Some(started) = val.get("startedAt").and_then(|v| v.as_f64()) {
+                            if started.is_finite() {
+                                first_start = Some((started, carried));
+                            }
+                        }
+                    }
+                }
+                let resolved = identity.or_else(|| {
+                    first_start.and_then(|(started, carried)| {
+                        first_user.map(|u| (format!("start:{started}:{u}"), carried))
+                    })
+                });
+                if let Some((root_id, carried)) = resolved {
+                    groups
+                        .entry(format!("{cwd_lower}\0{root_id}"))
+                        .or_default()
+                        .push((key, count, updated_at, carried));
+                }
+            }
+
+            let mut insert = conn
+                .prepare(
+                    "INSERT OR IGNORE INTO session_continuations(source_key,target_key) VALUES(?1,?2)",
+                )
+                .map_err(|e| e.to_string())?;
+            for mut group in groups.into_values() {
+                if group.len() < 2 || !group.iter().any(|item| item.3) {
+                    continue;
+                }
+                group.sort_by(|a, b| {
+                    a.2.cmp(&b.2)
+                        .then_with(|| a.3.cmp(&b.3))
+                        .then_with(|| a.1.cmp(&b.1))
+                        .then_with(|| a.0.cmp(&b.0))
+                });
+                for i in 0..group.len() - 1 {
+                    if let Some(successor) = group[i + 1..].iter().find(|item| item.3) {
+                        if successor.0 != group[i].0 {
+                            insert
+                                .execute(params![&group[i].0, &successor.0])
+                                .map_err(|e| e.to_string())?;
+                        }
+                    }
+                }
+            }
+        }
+        conn.execute(
+            "INSERT OR IGNORE INTO session_continuation_migrations(name) VALUES(?1)",
+            params![LEGACY_CONTINUATION_MIGRATION],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    })();
+    match res {
+        Ok(()) => conn.execute_batch("COMMIT").map_err(|e| e.to_string()),
+        Err(e) => {
+            let _ = conn.execute_batch("ROLLBACK");
+            Err(e)
+        }
+    }
+}
+
 pub fn search_agent_transcripts(
     data_dir: &Path,
+    runtime: &str,
     cwd: &str,
     query: &str,
-) -> Result<Vec<SessionSearchResult>, String> {
+    collect_superseded: bool,
+) -> Result<(Vec<SessionSearchResult>, Vec<String>), String> {
     let file = data_dir.join("agent-transcripts").join("transcripts.sqlite");
     if !file.exists() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     }
     let conn = Connection::open(&file).map_err(|e| e.to_string())?;
     conn.execute_batch("PRAGMA busy_timeout=1000; PRAGMA journal_mode=WAL;")
         .map_err(|e| e.to_string())?;
     initialize_agent_session_search(&conn)?;
+    initialize_continuations(&conn)?;
 
     let cwd_lower = cwd.to_lowercase();
+    let mut superseded: Vec<String> = Vec::new();
+    if collect_superseded {
+        let mut sup_stmt = conn
+            .prepare(
+                "SELECT s.session_id, s.cwd
+                 FROM sessions s
+                 WHERE s.runtime=?1
+                   AND EXISTS (
+                     SELECT 1 FROM session_continuations c
+                     JOIN sessions t ON t.key=c.target_key
+                     LEFT JOIN history_search_sessions th ON th.key=t.key
+                     WHERE c.source_key=s.key
+                       AND (th.key IS NULL OR th.title IS NOT NULL)
+                   )",
+            )
+            .map_err(|e| e.to_string())?;
+        let sup_rows = sup_stmt
+            .query_map(params![runtime], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })
+            .map_err(|e| e.to_string())?;
+        for row in sup_rows.flatten() {
+            if row.1.to_lowercase() == cwd_lower {
+                superseded.push(row.0);
+            }
+        }
+    }
+
     if query.trim().is_empty() {
         let mut stmt = conn
             .prepare(
                 "SELECT s.runtime,s.session_id,s.cwd,s.updated_at,h.title
                  FROM sessions s LEFT JOIN history_search_sessions h ON h.key=s.key
-                 WHERE h.key IS NULL OR h.title IS NOT NULL
+                 WHERE (h.key IS NULL OR h.title IS NOT NULL)
+                   AND NOT EXISTS (
+                     SELECT 1 FROM session_continuations c
+                     JOIN sessions t ON t.key=c.target_key
+                     LEFT JOIN history_search_sessions th ON th.key=t.key
+                     WHERE c.source_key=s.key
+                       AND (th.key IS NULL OR th.title IS NOT NULL)
+                   )
                  ORDER BY s.updated_at DESC",
             )
             .map_err(|e| e.to_string())?;
@@ -646,7 +870,7 @@ pub fn search_agent_transcripts(
                 break;
             }
         }
-        return Ok(recent);
+        return Ok((recent, superseded));
     }
 
     let runtimes: Vec<String> = conn
@@ -660,12 +884,12 @@ pub fn search_agent_transcripts(
     let mut all = Vec::new();
     for rt in runtimes {
         backfill_transcript_search(&conn, &rt, cwd)?;
-        for mut r in query_agent_session_search(&conn, &rt, cwd, query)? {
+        for mut r in query_agent_session_search(&conn, &rt, cwd, query, true)? {
             r.runtime = Some(rt.clone());
             all.push(r);
         }
     }
-    Ok(merge_session_search_results(all, query, RESULT_LIMIT))
+    Ok((merge_session_search_results(all, query, RESULT_LIMIT), superseded))
 }
 
 pub fn search_runtime_history(
@@ -823,6 +1047,6 @@ pub fn search_runtime_history(
 
     let ro = Connection::open_with_flags(&db_file, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|e| e.to_string())?;
-    let results = query_agent_session_search(&ro, runtime, cwd, query)?;
+    let results = query_agent_session_search(&ro, runtime, cwd, query, false)?;
     Ok((results, counts))
 }

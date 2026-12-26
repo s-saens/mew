@@ -1,7 +1,7 @@
 import { parentPort } from 'node:worker_threads'
 import { workload, type HistorySample } from './workload-profile.ts'
 import { runWithAgentAccount } from './agent-account-settings.ts'
-import { searchAgentTranscripts } from './agentTranscript.ts'
+import { searchAgentTranscripts, supersededAgentSessionIds } from './agentTranscript.ts'
 import { searchRuntimeHistory } from './agent-runtime-history-search.ts'
 import { mergeSessionSearchResults } from '../shared/agent-session-search.ts'
 
@@ -13,15 +13,25 @@ port.on('message', (request: { id: number; runtime: string; cwd: string; query: 
   pending = pending.then(async () => {
     const started = workload ? performance.now() : 0
     const before = workload && { ...workload.history }
+    let superseded = new Set<string>()
     const sources = await runWithAgentAccount(request.account, () => Promise.allSettled([
-      Promise.resolve().then(() => searchAgentTranscripts(request.cwd, request.query)),
+      Promise.resolve().then(() => {
+        const rows = searchAgentTranscripts(request.cwd, request.query)
+        if (!request.localOnly) superseded = supersededAgentSessionIds(request.runtime, request.cwd)
+        return rows
+      }),
       request.query && !request.localOnly
         ? searchRuntimeHistory(request.runtime, request.cwd, request.query).then(sessions => sessions.map(session => ({ ...session, runtime: request.runtime })))
         : Promise.resolve([]),
     ]))
+    const rawSessions = sources[1]?.status === 'fulfilled'
+      ? sources[1].value.filter(session => !superseded.has(session.sessionId))
+      : []
+    const transcriptSessions = sources[0]?.status === 'fulfilled' ? sources[0].value : []
     const result = {
-      sessions: mergeSessionSearchResults(sources.flatMap(source => source.status === 'fulfilled' ? source.value : []), request.query),
+      sessions: mergeSessionSearchResults([...transcriptSessions, ...rawSessions], request.query),
       ...(sources.some(source => source.status === 'rejected') ? { error: '일부 대화를 검색하지 못했습니다' } : {}),
+      ...(superseded.size ? { superseded: [...superseded] } : {}),
     }
     let sample: HistorySample | undefined
     if (workload && before && request.sent !== undefined) {

@@ -18,7 +18,8 @@ process.env.CLAUDE_CONFIG_DIR = path.join(temporary, 'claude')
 process.env.MEW_AGENT_CONFIG_DIR = process.env.CLAUDE_CONFIG_DIR
 delete process.env.MEW_AGENT_ACCOUNT
 const { searchSessionHistory, searchLocalSessionHistory, closeSessionSearchWorker, sessionSearchWorkerRunning } = await import('./agent-session-search-service.ts')
-const { writeAgentTranscript, closeTranscriptDatabase } = await import('./agentTranscript.ts')
+const { writeAgentTranscript, closeTranscriptDatabase, transcriptKey } = await import('./agentTranscript.ts')
+const { carryTranscript } = await import('./agentRuntimeCarry.ts')
 const { runWithAgentAccount } = await import('./agent-account-settings.ts')
 const { writeAgentSetting } = await import('./agentSettings.ts')
 
@@ -277,6 +278,35 @@ test('an idle worker stops after a minute and the next search starts a new one',
   assert.equal(sessionSearchWorkerRunning(), false)
   t.mock.timers.reset()
   assert.deepEqual(ids((await searchSessionHistory('codex', cwd, 'idleworkerneedle', emptyList)).sessions), ['idle-session'])
+})
+
+test('superseded sessions are excluded from Mew transcripts, external runtime files, and provider lists', async () => {
+  const cwd = project('superseded-merge')
+  const original = [message('user', '런타임전환합병 질문'), message('assistant', 'supersededneedle 초기 응답')]
+  assert.equal(writeAgentTranscript('codex', cwd, 'superseded-codex', original), true)
+  assert.equal(
+    writeAgentTranscript(
+      'claude',
+      cwd,
+      'latest-claude',
+      [...carryTranscript(original, 'codex'), message('user', '클로드 후속 질문')],
+      false,
+      transcriptKey('codex', cwd, 'superseded-codex'),
+    ),
+    true,
+  )
+  await raw(codex, cwd, 'superseded-codex', 'supersededneedle 외부 원본')
+  const recent = await searchSessionHistory('codex', cwd, '', async () => [
+    { sessionId: 'superseded-codex', cwd, title: '런타임전환합병 질문', updatedAt: '2026-12-27T00:00:00Z' },
+    { sessionId: 'other-provider', cwd, title: '다른 어댑터 대화', updatedAt: '2026-12-26T00:00:00Z' },
+  ])
+  assert.deepEqual(ids(recent.sessions).sort(), ['latest-claude', 'other-provider'])
+  assert.equal('superseded' in recent, false)
+
+  const searched = await searchSessionHistory('codex', cwd, 'supersededneedle', async () => [
+    { sessionId: 'superseded-codex', cwd, title: 'supersededneedle 어댑터', updatedAt: '2026-12-27T00:00:00Z' },
+  ])
+  assert.deepEqual(searched.sessions.map(session => [session.sessionId, session.runtime]), [['latest-claude', 'claude']])
 })
 
 test.after(async () => {

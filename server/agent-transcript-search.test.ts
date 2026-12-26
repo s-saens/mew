@@ -8,11 +8,12 @@ import type { AgentEvent } from './agentAcp.ts'
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mew-transcript-search-'))
 process.env.MEW_DATA_DIR = dataDir
-const { searchAgentTranscripts, writeAgentTranscript, closeTranscriptDatabase, transcriptKey } = await import('./agentTranscript.ts')
+const { searchAgentTranscripts, supersededAgentSessionIds, readAgentTranscript, writeAgentTranscript, closeTranscriptDatabase, transcriptKey } = await import('./agentTranscript.ts')
+const { carryTranscript } = await import('./agentRuntimeCarry.ts')
 after(() => { closeTranscriptDatabase(); fs.rmSync(dataDir, { recursive: true, force: true }) })
-const message = (role: 'user' | 'assistant', text: string): AgentEvent => ({ type: 'update', update: {
+const message = (role: 'user' | 'assistant', text: string, bubbleId?: string): AgentEvent => ({ type: 'update', update: {
   sessionUpdate: role === 'user' ? 'user_message_chunk' : 'agent_message_chunk', content: { type: 'text', text },
-} })
+}, ...(bubbleId ? { bubbleId } : {}) })
 const ids = (cwd: string, query: string) => searchAgentTranscripts(cwd, query).map(item => item.sessionId)
 const openStore = () => new DatabaseSync(path.join(dataDir, 'agent-transcripts', 'transcripts.sqlite'))
 
@@ -226,4 +227,87 @@ test('recent history keeps updated_at on reopen or non-chat updates and bumps on
   reopened.push(message('user', '새 질문'))
   assert.equal(writeAgentTranscript('codex', cwd, 'older', reopened), true)
   assert.deepEqual(ids(cwd, ''), ['older', 'newer'])
+})
+
+test('runtime-switch continuations show only the latest runtime session in recent history and search', () => {
+  const cwd = '/search/continuations'
+  const firstEvents: AgentEvent[] = [
+    message('user', '런타임 전환 테스트 첫 질문', 'bubble-first-1'),
+    message('assistant', '코덱스 초기 답변'),
+  ]
+  assert.equal(writeAgentTranscript('codex', cwd, 's1-codex', firstEvents), true)
+
+  const secondEvents: AgentEvent[] = [
+    ...carryTranscript(firstEvents, 'codex'),
+    message('user', '두 번째 질문', 'bubble-second-1'),
+    message('assistant', '오픈코드 중간 답변'),
+  ]
+  assert.equal(writeAgentTranscript('opencode', cwd, 's2-opencode', secondEvents, false, transcriptKey('codex', cwd, 's1-codex')), true)
+
+  const thirdEvents: AgentEvent[] = [
+    ...carryTranscript(secondEvents, 'opencode'),
+    message('user', '마지막 질문', 'bubble-third-1'),
+    message('assistant', '안티그래비티 최신 답변'),
+  ]
+  assert.equal(writeAgentTranscript('antigravity', cwd, 's3-antigravity', thirdEvents, false, transcriptKey('opencode', cwd, 's2-opencode')), true)
+
+  // Unrelated conversation stays visible alongside the latest continued session.
+  assert.equal(writeAgentTranscript('claude', cwd, 'unrelated', [message('user', '별개 대화')]), true)
+
+  const recent = searchAgentTranscripts(cwd, '')
+  assert.deepEqual(recent.map(item => [item.sessionId, item.runtime]).sort(), [
+    ['s3-antigravity', 'antigravity'],
+    ['unrelated', 'claude'],
+  ])
+  assert.deepEqual(searchAgentTranscripts(cwd, '코덱스 초기 답변').map(item => [item.sessionId, item.runtime]), [['s3-antigravity', 'antigravity']])
+  assert.deepEqual(searchAgentTranscripts(cwd, '안티그래비티 최신 답변').map(item => [item.sessionId, item.runtime]), [['s3-antigravity', 'antigravity']])
+  assert.deepEqual([...supersededAgentSessionIds('codex', cwd)], ['s1-codex'])
+  assert.deepEqual([...supersededAgentSessionIds('opencode', cwd)], ['s2-opencode'])
+  assert.deepEqual([...supersededAgentSessionIds('antigravity', cwd)], [])
+  // Original transcripts remain readable directly.
+  assert.equal(readAgentTranscript('codex', cwd, 's1-codex')?.length, 2)
+
+  // Switching back to an earlier runtime still shows only the newest session.
+  const fourthEvents: AgentEvent[] = [
+    ...carryTranscript(thirdEvents, 'antigravity'),
+    message('user', '다시 코덱스', 'bubble-fourth-1'),
+  ]
+  assert.equal(writeAgentTranscript('codex', cwd, 's4-codex', fourthEvents, false, transcriptKey('antigravity', cwd, 's3-antigravity')), true)
+  assert.deepEqual(searchAgentTranscripts(cwd, '런타임 전환').map(item => [item.sessionId, item.runtime]), [['s4-codex', 'codex']])
+  assert.deepEqual([...supersededAgentSessionIds('codex', cwd)], ['s1-codex'])
+  assert.deepEqual([...supersededAgentSessionIds('antigravity', cwd)], ['s3-antigravity'])
+})
+
+test('legacy pre-migration carried transcripts collapse to the latest runtime without hiding reopened originals', () => {
+  const cwd = '/search/legacy-carried'
+  const origA: AgentEvent[] = [message('user', '예전 런타임 전환 대화', 'legacy-chain-uuid'), message('assistant', '첫 답변')]
+  const carriedB = carryTranscript(origA, 'codex')
+  const carriedC = [...carryTranscript(carriedB, 'opencode'), message('user', '이어서', 'legacy-chain-next')]
+  const reopenedOrig: AgentEvent[] = [message('user', '다시 연 원본 대화', 'reopened-orig-uuid'), message('assistant', '답변')]
+  const carriedOld = carryTranscript(reopenedOrig, 'codex')
+
+  writeAgentTranscript('codex', cwd, 'legacy-a', origA)
+  writeAgentTranscript('opencode', cwd, 'legacy-b', carriedB)
+  writeAgentTranscript('claude', cwd, 'legacy-c', carriedC)
+  writeAgentTranscript('codex', cwd, 'reopened-a', reopenedOrig)
+  writeAgentTranscript('claude', cwd, 'reopened-b', carriedOld)
+
+  closeTranscriptDatabase()
+  const store = openStore()
+  try {
+    store.prepare('UPDATE sessions SET updated_at=? WHERE session_id=?').run(1_000, 'legacy-a')
+    store.prepare('UPDATE sessions SET updated_at=? WHERE session_id=?').run(2_000, 'legacy-b')
+    store.prepare('UPDATE sessions SET updated_at=? WHERE session_id=?').run(3_000, 'legacy-c')
+    store.prepare('UPDATE sessions SET updated_at=? WHERE session_id=?').run(5_000, 'reopened-a')
+    store.prepare('UPDATE sessions SET updated_at=? WHERE session_id=?').run(4_000, 'reopened-b')
+    store.prepare('DELETE FROM session_continuation_migrations WHERE name=?').run('legacy-carried-v1')
+  } finally { store.close() }
+
+  const recent = searchAgentTranscripts(cwd, '')
+  assert.deepEqual(recent.map(item => [item.sessionId, item.runtime]).sort(), [
+    ['legacy-c', 'claude'],
+    ['reopened-a', 'codex'],
+    ['reopened-b', 'claude'],
+  ])
+  assert.deepEqual(searchAgentTranscripts(cwd, '예전 런타임 전환').map(item => [item.sessionId, item.runtime]), [['legacy-c', 'claude']])
 })

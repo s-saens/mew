@@ -12,6 +12,7 @@ import { resolvedSpec } from './agentRuntimes.ts'
 import { DATA_DIR } from './dataDir.ts'
 
 type SearchResult = { sessions: SessionSearchResult[]; error?: string }
+type IndexSearchResult = SearchResult & { superseded?: string[] }
 
 const NATIVE_HISTORY_BIN = fileURLToPath(
   new URL(
@@ -29,7 +30,7 @@ export function historySearchBackend(): 'rust' | 'worker' {
 interface RustHelperInstance {
   proc: ChildProcess
   ready: Promise<void>
-  pending: Map<number, { resolve: (result: SearchResult) => void; reject: (error: Error) => void }>
+  pending: Map<number, { resolve: (result: IndexSearchResult) => void; reject: (error: Error) => void }>
   closed: boolean
 }
 
@@ -39,7 +40,7 @@ let sequence = 0
 let idleTimer: NodeJS.Timeout | undefined
 /** The worker holds its own module graph (about 66 MB on Node 24); searches come in bursts. */
 const IDLE_MS = 60_000
-const pending = new Map<number, { resolve: (result: SearchResult) => void; reject: (error: Error) => void }>()
+const pending = new Map<number, { resolve: (result: IndexSearchResult) => void; reject: (error: Error) => void }>()
 
 function resolveRuntimeHome(runtime: string): string | undefined {
   if (runtime !== 'codex' && runtime !== 'claude') return undefined
@@ -81,7 +82,7 @@ function ensureRustHelper(): Promise<RustHelperInstance> {
   let isReady = false
 
   rl.on('line', (line) => {
-    let msg: { type?: string; version?: string; id?: number; result?: SearchResult; sample?: { workMs?: number; added?: number; changed?: number; removed?: number } }
+    let msg: { type?: string; version?: string; id?: number; result?: IndexSearchResult; sample?: { workMs?: number; added?: number; changed?: number; removed?: number } }
     try {
       msg = JSON.parse(line)
     } catch {
@@ -129,7 +130,7 @@ function searchWorker(): Worker {
   if (worker) return worker
   const current = new Worker(new URL('./agent-session-search-worker.ts', import.meta.url))
   worker = current
-  current.on('message', (message: { id: number; result: SearchResult; sample?: HistorySample }) => {
+  current.on('message', (message: { id: number; result: IndexSearchResult; sample?: HistorySample }) => {
     const request = pending.get(message.id)
     if (!request) return
     const sample = message.sample
@@ -173,7 +174,7 @@ function idle(current: Worker): void {
 
 export const sessionSearchWorkerRunning = (): boolean => worker !== null || rustHelper !== null
 
-async function searchIndexRust(runtime: string, cwd: string, query: string, localOnly = false): Promise<SearchResult> {
+async function searchIndexRust(runtime: string, cwd: string, query: string, localOnly = false): Promise<IndexSearchResult> {
   const inst = await ensureRustHelper()
   const id = ++sequence
   const runtimeHome = resolveRuntimeHome(runtime)
@@ -189,7 +190,7 @@ async function searchIndexRust(runtime: string, cwd: string, query: string, loca
   })
 }
 
-function searchIndex(runtime: string, cwd: string, query: string, localOnly = false): Promise<SearchResult> {
+function searchIndex(runtime: string, cwd: string, query: string, localOnly = false): Promise<IndexSearchResult> {
   if (historySearchBackend() === 'rust') {
     return searchIndexRust(runtime, cwd, query, localOnly)
   }
@@ -232,24 +233,36 @@ export async function searchSessionHistory(
   listSessions: () => Promise<SessionSearchResult[]>,
   onPartial?: (result: SearchResult) => void,
 ): Promise<SearchResult> {
-  const sources: PromiseSettledResult<SearchResult>[] = []
+  const sources: [PromiseSettledResult<IndexSearchResult> | undefined, PromiseSettledResult<SearchResult> | undefined] = [undefined, undefined]
   let completed = 0
-  const merged = (): SearchResult => ({
-    sessions: mergeSessionSearchResults(sources.flatMap(source => source.status === 'fulfilled' ? source.value.sessions : []), query),
-    ...(sources.some(source => source.status === 'rejected' || !!source.value.error) ? { error: '일부 대화를 검색하지 못했습니다' } : {}),
-  })
+  const merged = (): SearchResult => {
+    const index = sources[0]?.status === 'fulfilled' ? sources[0].value : null
+    const provider = sources[1]?.status === 'fulfilled' ? sources[1].value : null
+    const superseded = index?.superseded?.length ? new Set(index.superseded) : null
+    const providerSessions = provider
+      ? (superseded ? provider.sessions.filter(session => !superseded.has(session.sessionId)) : provider.sessions)
+      : []
+    const settled = sources.filter((source): source is PromiseSettledResult<SearchResult> => source !== undefined)
+    return {
+      sessions: mergeSessionSearchResults([...(index?.sessions ?? []), ...providerSessions], query),
+      ...(settled.some(source => source.status === 'rejected' || !!source.value.error) ? { error: '일부 대화를 검색하지 못했습니다' } : {}),
+    }
+  }
   await Promise.all([
-    searchIndex(runtime, cwd, query),
-    Promise.resolve().then(listSessions).then(sessions => ({ sessions: sessions.map(session => ({ ...session, runtime })) } as SearchResult)),
-  ].map(async (source, index) => {
-    try { sources[index] = { status: 'fulfilled', value: await source } }
-    catch (reason) { sources[index] = { status: 'rejected', reason } }
-    if (++completed === 1) onPartial?.(merged())
-  }))
+    searchIndex(runtime, cwd, query).then(
+      value => { sources[0] = { status: 'fulfilled', value } },
+      reason => { sources[0] = { status: 'rejected', reason } },
+    ).finally(() => { if (++completed === 1) onPartial?.(merged()) }),
+    Promise.resolve().then(listSessions).then(
+      sessions => { sources[1] = { status: 'fulfilled', value: { sessions: sessions.map(session => ({ ...session, runtime })) } } },
+      reason => { sources[1] = { status: 'rejected', reason } },
+    ).finally(() => { if (++completed === 1) onPartial?.(merged()) }),
+  ])
   return merged()
 }
 
 /** Warm the saved metadata list without provider listing or original-history indexing. */
-export function searchLocalSessionHistory(runtime: string, cwd: string, query = ''): Promise<SearchResult> {
-  return searchIndex(runtime, cwd, query, true)
+export async function searchLocalSessionHistory(runtime: string, cwd: string, query = ''): Promise<SearchResult> {
+  const { sessions, error } = await searchIndex(runtime, cwd, query, true)
+  return error ? { sessions, error } : { sessions }
 }

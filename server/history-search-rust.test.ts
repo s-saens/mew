@@ -26,7 +26,8 @@ const {
   closeSessionSearchWorker,
   sessionSearchWorkerRunning,
 } = await import('./agent-session-search-service.ts')
-const { writeAgentTranscript, closeTranscriptDatabase } = await import('./agentTranscript.ts')
+const { writeAgentTranscript, closeTranscriptDatabase, transcriptKey } = await import('./agentTranscript.ts')
+const { carryTranscript } = await import('./agentRuntimeCarry.ts')
 
 const message = (role: 'user' | 'assistant', text: string): AgentEvent => ({
   type: 'update',
@@ -82,6 +83,26 @@ test('Rust history-search searches Codex/Claude JSONL + Mew transcripts with zer
   // Verify local-only skips raw files.
   const localOnly = await searchLocalSessionHistory('codex', cwd, 'rustneedle')
   assert.deepEqual(localOnly.sessions.map((s) => s.sessionId), ['mew-tx'])
+
+  // Verify superseded sessions stay hidden across Mew transcripts, raw JSONL, and provider lists.
+  const carried = [...carryTranscript([message('user', '전환 대상 질문'), message('assistant', 'rustsupersededneedle')], 'codex'), message('user', '이어서')]
+  assert.equal(writeAgentTranscript('codex', cwd, 'rust-old-codex', [message('user', '전환 대상 질문'), message('assistant', 'rustsupersededneedle')]), true)
+  assert.equal(writeAgentTranscript('claude', cwd, 'rust-new-claude', carried, false, transcriptKey('codex', cwd, 'rust-old-codex')), true)
+  await fsp.writeFile(
+    path.join(codexDir, 'rust-old-codex.jsonl'),
+    [
+      { type: 'session_meta', payload: { id: 'rust-old-codex', cwd } },
+      { type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: '전환 대상 질문' }] } },
+      { type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'rustsupersededneedle raw' }] } },
+    ].map((e) => `${JSON.stringify(e)}\n`).join(''),
+  )
+  const supSearch = await searchSessionHistory('codex', cwd, 'rustsupersededneedle', async () => [
+    { sessionId: 'rust-old-codex', cwd, title: 'rustsupersededneedle provider' },
+  ])
+  assert.deepEqual(supSearch.sessions.map((s) => [s.sessionId, s.runtime]), [['rust-new-claude', 'claude']])
+  const supRecent = await searchLocalSessionHistory('codex', cwd, '')
+  assert.equal(supRecent.sessions.some((s) => s.sessionId === 'rust-old-codex'), false)
+  assert.equal(supRecent.sessions.some((s) => s.sessionId === 'rust-new-claude' && s.runtime === 'claude'), true)
 
   // Verify zero Node Worker threads were invoked.
   assert.equal(workerCalls, 0)

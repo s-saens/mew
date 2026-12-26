@@ -160,17 +160,26 @@ function result(row: SessionRow, cwd: string, score = 0, snippet?: string): Sess
 
 function quoted(term: string): string { return `"${term.replaceAll('"', '""')}"` }
 
+const SUPERSEDED_SQL = `NOT EXISTS (
+  SELECT 1 FROM session_continuations c
+  JOIN sessions t ON t.key=c.target_key
+  LEFT JOIN history_search_sessions th ON th.key=t.key
+  WHERE c.source_key=history_search_sessions.key
+    AND (th.key IS NULL OR th.title IS NOT NULL)
+)`
+
 /** FTS selects scoped candidates; short terms use the same normalized substring contract. */
-export function queryAgentSessionSearch(store: DatabaseSync, runtime: string, cwd: string, input: string): SessionSearchResult[] {
+export function queryAgentSessionSearch(store: DatabaseSync, runtime: string, cwd: string, input: string, excludeSuperseded = false): SessionSearchResult[] {
   const query = input.trim().slice(0, MAX_HISTORY_QUERY_LENGTH)
   const normalizedCwd = cwd.toLocaleLowerCase()
+  const activeFilter = excludeSuperseded ? ` AND ${SUPERSEDED_SQL}` : ''
   const rows = (sql: string, values: (string | number)[]) => store.prepare(sql).all(...values) as SessionRow[]
   if (!query) return rows(`SELECT key,session_id,title,updated_at FROM history_search_sessions
-    WHERE runtime=? AND cwd=? ORDER BY updated_at DESC LIMIT ?`, [runtime, normalizedCwd, RESULT_LIMIT]).map(row => result(row, cwd))
+    WHERE runtime=? AND cwd=?${activeFilter} ORDER BY updated_at DESC LIMIT ?`, [runtime, normalizedCwd, RESULT_LIMIT]).map(row => result(row, cwd))
   const normalized = normalizeHistorySearch(query)
   if (!normalized) return []
   const found = rows(`SELECT key,session_id,title,updated_at FROM history_search_sessions
-    WHERE runtime=? AND cwd=? AND instr(normalized_id,?)>0
+    WHERE runtime=? AND cwd=?${activeFilter} AND instr(normalized_id,?)>0
     ORDER BY CASE WHEN normalized_id=? THEN 0 ELSE 1 END,updated_at DESC LIMIT ?`,
   [runtime, normalizedCwd, normalized, normalized, RESULT_LIMIT])
     .map(row => result(row, cwd, historySessionIdScore(row.session_id, query)))
@@ -189,7 +198,7 @@ export function queryAgentSessionSearch(store: DatabaseSync, runtime: string, cw
     })
     values.push(RESULT_LIMIT)
     const matches = rows(`SELECT key,session_id,title,updated_at FROM history_search_sessions
-      WHERE runtime=? AND cwd=? AND ${conditions.join(' AND ')} ORDER BY updated_at DESC LIMIT ?`, values)
+      WHERE runtime=? AND cwd=?${activeFilter} AND ${conditions.join(' AND ')} ORDER BY updated_at DESC LIMIT ?`, values)
     for (const row of matches) {
       const body = findSnippet.get(row.key, group[0])?.body
       found.push(result(row, cwd, 100 - index, typeof body === 'string' ? historySearchSnippet(body, query) : undefined))
