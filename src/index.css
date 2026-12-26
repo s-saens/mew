@@ -29,34 +29,14 @@
 }
 
 .quota-glyph-gauge {
-  display: inline-block;
-  font-size: 14px;
-  line-height: 1;
-  text-box-trim: trim-both;
-  text-box-edge: cap alphabetic;
-  --quota-track: var(--color-ink-bright);
-  --quota-fill: var(--color-success-ink);
+  position: relative;
+  display: flex;
+  color: #949494;
 }
-.quota-glyph-gauge[data-quota-tone="warning"] { --quota-fill: var(--color-warning); }
-.quota-glyph-gauge[data-quota-tone="danger"] { --quota-fill: var(--color-danger); }
-:root:not(.dark) .quota-glyph-gauge {
-  --quota-track: var(--color-ink-muted);
-  --quota-fill: var(--color-success);
-}
-:root:not(.dark) .quota-glyph-gauge[data-quota-tone="warning"] { --quota-fill: var(--color-warning-ink); }
-:root:not(.dark) .quota-glyph-gauge[data-quota-tone="danger"] { --quota-fill: var(--color-danger); }
-.quota-glyph-gauge[data-quota-tone] {
-  background-image: linear-gradient(
-    to top,
-    var(--quota-fill) 0%,
-    var(--quota-fill) var(--quota-pct, 0%),
-    var(--quota-track) var(--quota-pct, 0%),
-    var(--quota-track) 100%
-  );
-  background-clip: text;
-  -webkit-background-clip: text;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
+.quota-glyph-gauge > span,
+.quota-glyph-gauge svg {
+  width: 20px;
+  height: 20px;
 }
 
 .agent-loading-bubbles {

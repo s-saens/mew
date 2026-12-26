@@ -150,24 +150,23 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.deepEqual(await shown(), ['kimi', 'codex', 'cursor'])
       assert.equal(await usage.locator('[data-composer-quota-pill]').count(), 0, 'the top bar uses glyph gauges instead of battery pills')
       const glyphMetrics = await usage.locator('[data-quota-glyph]').evaluateAll(items => items.map(item => {
-        const style = item.ownerDocument.defaultView!.getComputedStyle(item)
+        const view = item.ownerDocument.defaultView!
+        const fill = item.lastElementChild!
         return {
-          text: item.textContent,
-          tone: item.getAttribute('data-quota-tone'),
-          pct: item.style.getPropertyValue('--quota-pct'),
-          weight: style.fontWeight,
-          border: style.borderTopWidth,
-          bg: style.backgroundColor,
-          clip: style.webkitBackgroundClip || style.backgroundClip,
-          image: style.backgroundImage,
+          value: item.getAttribute('aria-valuenow'),
+          clip: view.getComputedStyle(fill).clipPath,
+          track: view.getComputedStyle(item).color,
+          accent: view.getComputedStyle(fill).color,
+          icons: item.querySelectorAll('svg').length,
         }
       }))
-      assert.deepEqual(glyphMetrics.map(({ text, tone, pct, weight, border, bg, clip }) => ({ text, tone, pct, weight, border, bg, clip })), [
-        { text: '96', tone: 'success', pct: '96%', weight: '700', border: '0px', bg: 'rgba(0, 0, 0, 0)', clip: 'text' },
-        { text: '36', tone: 'success', pct: '36%', weight: '700', border: '0px', bg: 'rgba(0, 0, 0, 0)', clip: 'text' },
-        { text: '8', tone: 'danger', pct: '8%', weight: '700', border: '0px', bg: 'rgba(0, 0, 0, 0)', clip: 'text' },
+      assert.doesNotMatch(await usage.innerText(), /\d/)
+      assert.deepEqual(glyphMetrics.map(m => [m.value, m.clip]), [
+        ['96', 'inset(4% 0px 0px)'],
+        ['36', 'inset(64% 0px 0px)'],
+        ['8', 'inset(92% 0px 0px)'],
       ])
-      assert.ok(glyphMetrics.every(metric => metric.image.includes('linear-gradient')), 'glyph gauges fill the text vertically with a gradient')
+      assert.ok(glyphMetrics.every(m => m.icons === 2 && m.track !== m.accent && m.accent === glyphMetrics[0].accent))
       await page.evaluate("window.sockets.one.meta({usage:{input:100,output:20,cacheRead:12,cacheWrite:0,cost:0.32,context:20}})")
       assert.ok(await usage.evaluate(button => button.scrollWidth <= button.clientWidth), 'three glyph gauges fit in the bar')
       await usage.click()

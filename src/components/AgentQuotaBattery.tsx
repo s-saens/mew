@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react'
+import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useOverlayDismiss } from '@mew/ui'
 import { copy, interval, quotaPeriod, readRuntimeStatus, storedOptIn, storeOptIn } from '../utils/agent-usage'
@@ -92,16 +92,15 @@ export function QuotaRows({ windows, now }: { windows: QuotaWindow[]; now: numbe
       </div> : <div className="text-ink-secondary">{c.unavailable}</div>
 }
 
-export function QuotaMeter({ quota, label, variant = 'pill' }: { quota: QuotaWindow | null; label: string; variant?: 'pill' | 'glyph' }) {
+export function QuotaMeter({ quota, label, glyph }: { quota: QuotaWindow | null; label: string; glyph?: ReactNode }) {
   const value = quota ? Math.floor(quota.remainingPercent) : null
   const percent = quota ? Math.max(0, Math.min(100, quota.remainingPercent)) : 0
-  if (variant === 'glyph') {
-    const tone = value === null ? undefined : value <= 10 ? 'danger' : value <= 25 ? 'warning' : 'success'
-    const style = quota ? ({ '--quota-pct': `${percent}%` } as CSSProperties) : undefined
-    return <span data-quota-glyph data-quota-tone={tone} role={quota ? 'meter' : 'img'} aria-label={label}
+  if (glyph) {
+    return <span data-quota-glyph role={quota ? 'meter' : 'img'} aria-label={label}
       aria-valuemin={quota ? 0 : undefined} aria-valuemax={quota ? 100 : undefined} aria-valuenow={value ?? undefined} aria-valuetext={quota ? label : undefined} data-tip={label}
-      className={`quota-glyph-gauge shrink-0 font-bold tabular-nums ${quota ? '' : 'text-ink-muted'}`} style={style}>
-      {value ?? '—'}
+      className="quota-glyph-gauge">
+      {glyph}
+      {quota && <span aria-hidden="true" className="absolute inset-0 flex text-accent" style={{ clipPath: `inset(${100 - percent}% 0 0)` }}>{glyph}</span>}
     </span>
   }
   return <span data-composer-quota-pill role={quota ? 'meter' : 'img'} aria-label={label} aria-valuemin={quota ? 0 : undefined} aria-valuemax={quota ? 100 : undefined} aria-valuenow={value ?? undefined} aria-valuetext={quota ? label : undefined} data-tip={label}

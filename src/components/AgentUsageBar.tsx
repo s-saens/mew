@@ -149,9 +149,9 @@ export function AgentUsageBar({ account, enabled, tabs, infos }: { account: stri
         const detail = quota ? q.remaining.replace('{period}', quotaPeriod(locale)(quota)).replace('{value}', String(Math.floor(quota.remainingPercent)))
           + (quota.resetsAt ? ' · ' + q.reset + ' ' + new Date(quota.resetsAt).toLocaleString(locale) : '') : q.unavailable
         return <span key={id} data-usage-runtime={id} className="flex shrink-0 items-center gap-1">
-          <span className="flex size-4 items-center justify-center"><Glyph /></span>
-          {api ? <span className="rounded-full border border-edge-bright px-1 text-[11px] tabular-nums" data-tip={label + ' · ' + c.sessions}>{totals ? Intl.NumberFormat(locale, { notation: 'compact' }).format(totals.tokens) : 'API'}</span>
-            : <QuotaMeter label={label + ' · ' + detail} quota={quota} variant="glyph" />}
+          {api ? <><span className="flex size-4 items-center justify-center"><Glyph /></span>
+            <span className="rounded-full border border-edge-bright px-1 text-[11px] tabular-nums" data-tip={label + ' · ' + c.sessions}>{totals ? Intl.NumberFormat(locale, { notation: 'compact' }).format(totals.tokens) : 'API'}</span></>
+            : <QuotaMeter label={label + ' · ' + detail} quota={quota} glyph={<Glyph />} />}
         </span>
       })}
     </button>
