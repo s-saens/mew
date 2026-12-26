@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Search, Xmark } from 'iconoir-react'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 import { useWorkspaceApi } from '../api/workspace-api-context'
@@ -100,6 +101,8 @@ export function AgentHistorySearchForm({
   className?: string
 }) {
   const { t } = useI18n()
+  const inputRef = useRef<HTMLInputElement>(null)
+  const iconButton = 'flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-accent/10 hover:text-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent'
   return (
     <form
       className={className}
@@ -109,8 +112,11 @@ export function AgentHistorySearchForm({
       }}
     >
       {!compact && <label htmlFor={inputId} className="mb-1 block text-ink-secondary">{t('agent.history.search')}</label>}
-      <div className="flex gap-1.5">
+      <div className={compact
+        ? 'flex h-9 items-center rounded-full bg-ink/5 px-0.5'
+        : 'flex gap-1.5'}>
         <input
+          ref={inputRef}
           id={inputId}
           aria-label={compact ? t('agent.history.search') : undefined}
           value={value}
@@ -126,19 +132,30 @@ export function AgentHistorySearchForm({
           autoCapitalize="none"
           spellCheck={false}
           enterKeyHint="search"
-          className={`${compact ? 'h-8' : 'h-9'} min-w-0 flex-1 rounded border border-edge-bright bg-surface px-2 text-ink placeholder:text-ink-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent`}
+          className={compact
+            ? 'peer h-full min-w-0 flex-1 bg-transparent pr-2 text-ink placeholder:text-ink-secondary'
+            : 'h-9 min-w-0 flex-1 rounded border border-edge-bright bg-surface px-2 text-ink placeholder:text-ink-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent'}
         />
         <button
           type="submit"
           aria-label={t('agent.history.searchAction')}
-          title={t('agent.history.searchAction')}
-          className={`${compact ? 'h-8 w-8' : 'h-9 w-9'} flex shrink-0 items-center justify-center rounded bg-surface-hover text-ink hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40`}
+          data-tip={t('agent.history.searchAction')}
+          className={compact
+            ? `${iconButton} order-first peer-not-placeholder-shown:text-accent`
+            : 'flex size-9 shrink-0 items-center justify-center rounded bg-surface-hover text-ink hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent'}
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="7" />
-            <path d="m20 20-3.5-3.5" />
-          </svg>
+          <Search width={16} height={16} strokeWidth={1.8} aria-hidden="true" />
         </button>
+        {compact && value && (
+          <button type="button" className={iconButton} aria-label={uiText('검색 지우기')} data-tip={uiText('검색 지우기')}
+            onClick={event => {
+              event.stopPropagation()
+              onChange('')
+              inputRef.current?.focus()
+            }}>
+            <Xmark width={16} height={16} aria-hidden="true" />
+          </button>
+        )}
       </div>
     </form>
   )

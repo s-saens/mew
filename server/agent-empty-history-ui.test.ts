@@ -122,11 +122,22 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
 
       // Search filters results and clicking search input does not dismiss the popup.
       const searchInput = list.getByRole('textbox', { name: '대화 검색' })
+      const search = list.getByRole('button', { name: '검색', exact: true })
+      const clear = list.getByRole('button', { name: '검색 지우기' })
+      assert.equal(await clear.count(), 0)
       await searchInput.click()
       assert.equal(await chat.isVisible(), true)
       await searchInput.fill('no-match-xyz')
-      await searchInput.press('Enter')
+      const [left, field, right] = await Promise.all([search, searchInput, clear].map(control => control.boundingBox()))
+      assert.ok(left && field && right && left.x + left.width <= field.x && field.x + field.width <= right.x)
+      assert.ok(left.height >= 32 && right.height >= 32)
+      await search.click()
       await list.getByText('일치하는 대화가 없습니다.', { exact: true }).waitFor()
+      await clear.click()
+      assert.equal(await searchInput.inputValue(), '')
+      assert.equal(await searchInput.evaluate(input => input.ownerDocument.activeElement === input), true)
+      assert.equal(await clear.count(), 0)
+      await list.getByRole('button', { name: /Codex past task/ }).waitFor()
 
       // Search error renders as an alert distinct from no results.
       historyMode = 'error'
