@@ -5,7 +5,7 @@ import { useI18n } from '../i18n'
 import type { PaneNode } from '../utils/paneTree'
 import { createContext, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
-import { useOverlayDismiss } from '@mew/ui'
+import { useOverlayDismiss, REORDER_DURATION } from '@mew/ui'
 import { dockIds, dockRects, insertDock, normalizeDock, pruneDock, closeDockGroup, defaultDockTree, addDockGroup, type DockKind, type DockNode, type DockRect, type DockSide, type DockState } from '../utils/dock-layout'
 import { useWorkspaceDesktop } from '../workspace/workspace-view-context'
 
@@ -34,6 +34,15 @@ export const useDock = () => useContext(DockContext)
 // eslint-disable-next-line react-refresh/only-export-components
 export const useDockBodyVisible = () => useContext(DockBodyVisibleContext)
 const rectStyle = (r?: DockRect): CSSProperties => r ? { position: 'absolute', left: r.x, top: r.y, width: r.width, height: r.height } : { display: 'none' }
+const sameTarget = (a: Target | null, b: Target | null) => a === b || (!!a && !!b && a.group === b.group && a.side === b.side)
+let blankDragImage: HTMLImageElement | null = null
+function getBlankDragImage(): HTMLImageElement {
+  if (!blankDragImage) {
+    blankDragImage = new Image()
+    blankDragImage.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+  }
+  return blankDragImage
+}
 
 export function DockWorkspace({ children, value, onChange, onEditorDrop, foreground, apiRef, initialLayout }: {
   initialLayout?: PaneNode; children: ReactNode; value: unknown; onChange: (state: DockState) => void; foreground: string | null; apiRef: Ref<DockHandle>
@@ -47,8 +56,24 @@ export function DockWorkspace({ children, value, onChange, onEditorDrop, foregro
   const [registered, setRegistered] = useState<Record<string, Registration>>({})
   const state = useMemo(() => normalizeDock(value), [value])
   const [mobileGroups, setMobileGroups] = useState<Record<string, string>>({})
-  const [target, setTarget] = useState<Target | null>(null)
+  const [target, setTargetState] = useState<Target | null>(null)
+  const [dragSource, setDragSource] = useState<Source | null>(null)
+  const [settling, setSettling] = useState(false)
   const source = useRef<Source | null>(null)
+  const settleTimer = useRef<number | null>(null)
+  const setTarget = useCallback((next: Target | null) => setTargetState(previous => sameTarget(previous, next) ? previous : next), [])
+  const startSettle = useCallback(() => {
+    if (settleTimer.current !== null) window.clearTimeout(settleTimer.current)
+    setSettling(true)
+    settleTimer.current = window.setTimeout(() => {
+      settleTimer.current = null
+      setSettling(false)
+    }, REORDER_DURATION)
+  }, [])
+  useEffect(() => {
+    if (desktop) getBlankDragImage()
+    return () => { if (settleTimer.current !== null) window.clearTimeout(settleTimer.current) }
+  }, [desktop])
   const register = useCallback((id: string, registration: Registration | null) => setRegistered((previous) => {
     if (registration && previous[id]?.kind === registration.kind && previous[id]?.visible === registration.visible && JSON.stringify(previous[id]?.tabs) === JSON.stringify(registration.tabs)) return previous
     const next = { ...previous }; if (registration) next[id] = registration; else delete next[id]; return next
@@ -103,13 +128,19 @@ export function DockWorkspace({ children, value, onChange, onEditorDrop, foregro
     return () => observer.disconnect()
   }, [host])
   useEffect(() => {
-    const cancel = () => { source.current = null; setTarget(null) }
+    const cancel = () => {
+      const hadPreview = !!source.current
+      source.current = null
+      setDragSource(null)
+      setTargetState(null)
+      if (hadPreview) startSettle()
+    }
     const key = (event: KeyboardEvent) => { if (event.key === 'Escape') cancel() }
     const cancelPointer = () => { if (source.current?.tab) cancel() }
     window.addEventListener('pointercancel', cancelPointer)
     window.addEventListener('keydown', key)
     return () => { window.removeEventListener('pointercancel', cancelPointer); window.removeEventListener('keydown', key) }
-  }, [])
+  }, [startSettle])
   const at = (drag: Source, x: number, y: number): Target | null => {
     if (!desktop || !host) return null
     const kind = groups.find((group) => group.id === drag.group)?.kind
@@ -133,10 +164,16 @@ export function DockWorkspace({ children, value, onChange, onEditorDrop, foregro
     if (id === drag.group && (!drag.tab || side === 'center')) return null
     return { group: id, side }
   }
-  const preview = (group: string, tab: string, x: number, y: number) => { setMaximizedGroup(null); source.current = { group, tab }; setTarget(at(source.current, x, y)) }
+  const preview = (group: string, tab: string, x: number, y: number) => {
+    setMaximizedGroup(null)
+    const nextSource = { group, tab }
+    source.current = nextSource
+    setDragSource(previous => previous && previous.group === group && previous.tab === tab ? previous : nextSource)
+    setTarget(at(nextSource, x, y))
+  }
   const performDrop = (drag: Source, target: Target | null) => {
-    setTarget(null); source.current = null
-    if (!target) return
+    setTargetState(null); source.current = null; setDragSource(null)
+    if (!target) { startSettle(); return }
     const kind = groups.find((g) => g.id === drag.group)?.kind
     if (!kind) return
     let destination = target.group
@@ -162,25 +199,39 @@ export function DockWorkspace({ children, value, onChange, onEditorDrop, foregro
     onDragStart: (event) => {
       if ((event.target as HTMLElement).closest('input,textarea,button')) { event.preventDefault(); return }
       setMaximizedGroup(null)
-      source.current = { group, tab }; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('application/x-mew-panel', group); event.stopPropagation()
+      const nextSource = { group, tab }
+      source.current = nextSource
+      setDragSource(nextSource)
+      event.dataTransfer.effectAllowed = 'move'
+      event.dataTransfer.setData('application/x-mew-panel', group)
+      if (!tab && typeof event.dataTransfer.setDragImage === 'function') event.dataTransfer.setDragImage(getBlankDragImage(), 0, 0)
+      event.stopPropagation()
     },
-    onDragEnd: () => { source.current = null; setTarget(null) },
+    onDragEnd: () => {
+      const hadPreview = !!source.current
+      source.current = null
+      setDragSource(null)
+      setTargetState(null)
+      if (hadPreview) startSettle()
+    },
   })
-  let previewRect: DockRect | undefined
-  if (target && source.current) {
-    if (target.side === 'center') previewRect = rects[target.group]
-    else {
-      const previewId = source.current.tab ? '__preview__' : source.current.group
-      const kind = groups.find((g) => g.id === source.current?.group)?.kind ?? 'editor'
-      const previewTree = insertDock(visibleTree, previewId, target.group, target.side, [...groups, { id: previewId, kind }])
-      previewRect = dockRects(previewTree, { x: 0, y: 0, ...size })[previewId]
-    }
-  }
+  const showSplitPreview = !!(target && dragSource && target.side !== 'center')
+  const previewId = dragSource?.tab ? '__preview__' : dragSource?.group
+  const displayTree = useMemo(() => {
+    if (!showSplitPreview || !target || !previewId || !dragSource) return visibleTree
+    const kind = groups.find((g) => g.id === dragSource.group)?.kind ?? 'editor'
+    return insertDock(visibleTree, previewId, target.group, target.side as DockSide, [...groups, { id: previewId, kind }])
+  }, [showSplitPreview, target, previewId, dragSource, visibleTree, groups])
+  const displayRects = useMemo(() => showSplitPreview ? dockRects(displayTree, { x: 0, y: 0, ...size }) : rects, [showSplitPreview, displayTree, size, rects])
+  const previewRect = target && dragSource
+    ? (target.side === 'center' ? rects[target.group] : previewId ? displayRects[previewId] : undefined)
+    : undefined
+  const isPanelMovePreview = showSplitPreview && !dragSource?.tab
   const context: DockContextValue = {
     maximized, expandedRect,
     toggleMaximize: (group) => { if (desktop && rects[group]) setMaximizedGroup(previous => previous === group ? null : group) },
     followMaximize: (group) => { if (desktop && maximized && rects[group]) setMaximizedGroup(group) },
-    host, state: { ...state, groups, tree }, desktop, rects, foreground, mobileGroups, focusGroup: (kind, id) => setMobileGroups((previous) => previous[kind] === id ? previous : { ...previous, [kind]: id }), register, preview, drop, dragProps,
+    host, state: { ...state, groups, tree }, desktop, rects: displayRects, foreground, mobileGroups, focusGroup: (kind, id) => setMobileGroups((previous) => previous[kind] === id ? previous : { ...previous, [kind]: id }), register, preview, drop, dragProps,
     groupFor: (kind, tab) => { if (!desktop) return kind; const id = state.tabs[`${kind}:${tab}`]; return groups.some((g) => g.id === id && g.kind === kind) ? id : kind },
     closeGroup: (id) => {
       const kind = groups.find((group) => group.id === id)?.kind
@@ -193,11 +244,11 @@ export function DockWorkspace({ children, value, onChange, onEditorDrop, foregro
     assign: (group, tab) => { const kind = groups.find((g) => g.id === group)?.kind; if (kind) change({ tabs: { ...state.tabs, [`${kind}:${tab}`]: group }, active: { ...state.active, [group]: tab } }) },
   }
   return <DockContext.Provider value={context}>
-    <div ref={setHost} data-dock-workspace data-dock-maximized={maximized ?? undefined} className={`relative min-h-0 min-w-0 flex-1 bg-edge ${maximized ? 'overflow-visible' : 'overflow-hidden'}`}
+    <div ref={setHost} data-dock-workspace data-dock-maximized={maximized ?? undefined} data-dock-animating={(dragSource || settling) ? 'true' : undefined} className={`relative min-h-0 min-w-0 flex-1 bg-edge ${maximized ? 'overflow-visible' : 'overflow-hidden'}`}
       onDragOver={(event) => { if (!source.current) return; event.preventDefault(); setTarget(at(source.current, event.clientX, event.clientY)) }}
       onDrop={(event) => { if (!source.current) return; event.preventDefault(); event.stopPropagation(); performDrop(source.current, at(source.current, event.clientX, event.clientY)) }}>
       {children}
-      {desktop && !maximized && <DockSeparators tree={visibleTree} rect={{ x: 0, y: 0, ...size }} onResize={(ids, ratio) => {
+      {desktop && !maximized && <DockSeparators tree={displayTree} rect={{ x: 0, y: 0, ...size }} onResize={(ids, ratio) => {
         const visible = new Set(Object.keys(rects))
         const update = (node: DockNode): DockNode => {
           if ('id' in node) return node
@@ -207,7 +258,7 @@ export function DockWorkspace({ children, value, onChange, onEditorDrop, foregro
         }
         if (tree) change({ tree: update(tree) })
       }} />}
-      {desktop && previewRect && <div data-dock-preview className="pointer-events-none absolute z-50 rounded border-2 border-accent bg-accent/20" style={rectStyle(previewRect)} />}
+      {desktop && previewRect && <div data-dock-preview className={`pointer-events-none absolute z-50 rounded border-2 border-accent ${isPanelMovePreview ? 'bg-accent/10' : 'bg-accent/20'}`} style={rectStyle(previewRect)} />}
     </div>
   </DockContext.Provider>
 }

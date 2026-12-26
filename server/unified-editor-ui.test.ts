@@ -102,6 +102,20 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
     await transfer.dispose()
     await page.waitForFunction('window.dock?.tree?.axis === "col"')
     const movedDock = await page.evaluate('JSON.stringify(window.dock.tree)')
+    await panel.evaluate(async element => {
+      await Promise.allSettled(element.getAnimations().map((animation: { finished: Promise<unknown> }) => animation.finished))
+      const doc = element.ownerDocument
+      await new Promise<void>(resolve => {
+        const check = () => {
+          const panelTop = element.getBoundingClientRect().top
+          const termTop = doc.querySelector('[data-dock-panel="terminal:fixture"]')!.getBoundingClientRect().top
+          const anims = [...element.getAnimations(), ...doc.querySelector('[data-dock-panel="terminal:fixture"]')!.getAnimations()]
+          if (panelTop > termTop && !anims.length) resolve()
+          else doc.defaultView!.requestAnimationFrame(check)
+        }
+        check()
+      })
+    })
     const movedBounds = (await panel.boundingBox())!
     assert.ok(movedBounds.y > (await terminal.boundingBox())!.y)
 

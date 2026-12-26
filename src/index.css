@@ -721,6 +721,18 @@ strong {
 }
 [data-tab-drag-placeholder] > * { opacity: 0; }
 
+@media (prefers-reduced-motion: no-preference) {
+  [data-dock-animating] > [data-dock-panel]:not([data-floating-panel]),
+  [data-dock-animating] > [data-dock-body],
+  [data-dock-animating] > [data-dock-preview],
+  [data-dock-animating] > [role="separator"] {
+    transition: left 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      top 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      width 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      height 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
 .mobile-dock:not([hidden]) {
   position: fixed;
   z-index: var(--layer-dock);
