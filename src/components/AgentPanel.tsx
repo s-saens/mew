@@ -5710,7 +5710,7 @@ function AgentSessionView({
             onSubmit={submit}
             rows={2}
             placeholder={t('common.textInput')}
-            className={`block min-h-0 w-full flex-1 resize-none rounded bg-transparent pt-2.5 pr-3 pl-3.5 text-sm text-ink outline-none placeholder:text-ink-muted ${composerCliMode ? 'font-mono' : ''}`}
+            className={`block min-h-0 w-full flex-1 resize-none rounded bg-transparent pt-1 pr-0.5 pl-3.5 text-sm text-ink outline-none placeholder:text-ink-muted ${composerCliMode ? 'font-mono' : ''}`}
             style={{ height: '100%' }}
             submitHint={editingQueued ? uiText("대기 메시지 수정칸") : composerCliMode ? uiText("Ctrl+Enter로 명령 실행") : uiText("Ctrl+Enter로 전송")}
             submitShortcut="mod-enter"

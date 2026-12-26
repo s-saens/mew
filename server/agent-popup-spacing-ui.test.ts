@@ -117,6 +117,22 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         return { left: line.left - card.left, top: line.top - card.top }
       })
       assert.deepEqual(inset, { left: 14, top: 10 }, `${width}px`)
+      const draft = chat.locator('.cm-content')
+      await draft.fill('긴 입력 내용\n'.repeat(80))
+      await draft.press('Control+Home')
+      const scroll = await chat.locator('.cm-scroller').evaluate(el => {
+        const input = el.closest('[data-agent-input]')!.getBoundingClientRect()
+        const box = el.getBoundingClientRect()
+        const content = el.querySelector('.cm-content')!
+        const style = el.ownerDocument.defaultView!.getComputedStyle(content)
+        return {
+          scrollable: el.scrollHeight > el.clientHeight,
+          top: box.top - input.top, right: input.right - box.right,
+          textTop: box.top - input.top + parseFloat(style.paddingTop),
+          textRight: input.right - box.right + parseFloat(style.paddingRight),
+        }
+      })
+      assert.deepEqual(scroll, { scrollable: true, top: 4, right: 2, textTop: 10, textRight: 12 }, `${width}px`)
       await tabBar.getByRole('tab', { selected: true }).press('Escape')
       await chat.waitFor({ state: 'detached' })
       await page.locator('[data-agent-session-open]:focus').waitFor()
