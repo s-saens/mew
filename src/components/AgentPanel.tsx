@@ -3941,6 +3941,7 @@ function AgentSessionView({
             return
           }
           if (result === 'duplicate') return
+          swapRef.current = false
           event = event.event
           queueEvent(event)
         }
@@ -3981,13 +3982,15 @@ function AgentSessionView({
             const sameSession = cacheSessionIdRef.current === event.meta.sessionId
             replacePromptFeedback()
             setEvents((cached) => mergeAgentReplay(cached, replayed.events, sameSession, replayed.restored))
-          } else if (cacheSessionIdRef.current && cacheSessionIdRef.current !== event.meta.sessionId) {
+          } else if (event.meta.sessionId && cacheSessionIdRef.current && cacheSessionIdRef.current !== event.meta.sessionId) {
             // 인증 뒤 새 세션이 생긴 경우처럼 replay 없이 sessionId만 바뀌어도 옛 전사를 남기지 않는다.
             setEvents([])
           }
-          if (cacheSessionIdRef.current && cacheSessionIdRef.current !== event.meta.sessionId) setReplyTarget(null)
-          cacheSessionIdRef.current = event.meta.sessionId
-          resumeSessionIdRef.current = event.meta.sessionId
+          if (event.meta.sessionId && cacheSessionIdRef.current && cacheSessionIdRef.current !== event.meta.sessionId) setReplyTarget(null)
+          if (event.meta.sessionId) {
+            cacheSessionIdRef.current = event.meta.sessionId
+            resumeSessionIdRef.current = event.meta.sessionId
+          }
           return setMeta(event.meta)
         }
         if (event.type === 'auth') {
@@ -4516,7 +4519,7 @@ function AgentSessionView({
   const composerAttaching = (editingQueued ? attachingQueued : attaching) || /\[\[mew-upload:/.test(composerDraft)
   const composerCliMode = !editingQueued && cliMode
   const canQueueStartup = !meta?.sessionId && !auth && !loadingSession && !historyPreview && !restoreFailureRef.current
-    && (!resumeSessionIdRef.current || newConversationPending || startupPrompts.length > 0)
+    && (!resumeSessionIdRef.current || newConversationPending || startupPrompts.length > 0 || (connected && !!historyRef.current))
   const openDrawing = () => {
     if (composerCliMode || composerAttaching) return
     setDrawingContext({ projectRoot: fileWorkspace, target: editingQueued ? 'queue' : 'composer', queueVersion: queuedEditVersionRef.current })
@@ -4710,8 +4713,9 @@ function AgentSessionView({
       attachments: draftAttachments.map(({ image: _image, ...file }) => queuedAttachmentInput(file)),
       skills: selectedSkillNames(text, skills), settings: messageSettings }
     if (moving || canQueueStartup || startupQueue.snapshot().length > 0) {
+      const first = startupQueue.snapshot().length === 0
       const id = startupQueue.enqueue(prompt)
-      if (!busy) beginPrompt(prompt, items.at(-1)?.key ?? null, queueMeta, id)
+      if (first && !busy) beginPrompt(prompt, items.at(-1)?.key ?? null, queueMeta, id)
       setStartupPrompts(startupQueue.snapshot())
     } else {
       if (!send(prompt)) return
@@ -4967,6 +4971,7 @@ function AgentSessionView({
   }), [uiLocale, disableMewInstructions, currentModel, models?.currentModelId, modes, thinking])
   useEffect(() => {
     if (movingToSlot || pendingChoice || !startupReady || !connected || !meta?.sessionId || auth || loadingSession || historyPreview || restoreFailureRef.current) return
+    let first = true
     startupQueue.flush(prompt => {
       const socket = wsRef.current
       if (socket?.readyState !== WebSocket.OPEN) return false
@@ -4977,8 +4982,11 @@ function AgentSessionView({
         thinkingConfigId: prompt.settings.thinkingConfigId, modeId: prompt.settings.modeId }
       const knownSkills = [...new Set([...prompt.skills, ...selectedSkillNames(prompt.text, skills)])]
       socket.send(JSON.stringify({ ...prompt, settings, skills: knownSkills }))
-      if (!meta.busy) beginPrompt({ ...prompt, settings }, items.at(-1)?.key ?? null, meta)
-      markPromptSent(prompt.text)
+      if (first) {
+        first = false
+        if (!meta.busy) beginPrompt({ ...prompt, settings }, items.at(-1)?.key ?? null, meta)
+        markPromptSent(prompt.text)
+      }
       return true
     })
     setStartupPrompts(startupQueue.snapshot())

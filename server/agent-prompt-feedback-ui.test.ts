@@ -195,16 +195,29 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
       await waiting.waitFor()
       assert.equal(await page.evaluate('window.messages.filter(message=>message.type==="prompt").length'), 0, 'startup feedback precedes the socket opening')
       await page.locator('[data-agent-startup-queue]').waitFor()
+      // Even if a reset clears local feedback while the first startup prompt is still queued,
+      // a subsequent startup prompt must never jump ahead of it into the conversation area.
+      await emit(page, "window.socket.emit({type:'reset'})")
+      await input.fill('Second startup question')
+      await input.press('Control+Enter')
+      await page.locator('[data-agent-startup-queue]').getByText('Second startup question', { exact: true }).waitFor()
+      assert.equal(await questions.filter({ hasText: 'Second startup question' }).count(), 0, 'a queued second startup prompt never renders as the active conversation bubble')
       await emit(page, 'window.openFixture()')
       await page.locator('[data-agent-startup-queue]').waitFor({ state: 'hidden' })
       await waiting.waitFor()
-      assert.equal(await questions.filter({ hasText: 'Startup question' }).count(), 1, 'initialization preserves the local bubble until its echo')
-      assert.equal(await page.evaluate('window.messages.filter(message=>message.type==="prompt").length'), 1, 'startup flush sends the prompt once')
-      await emit(page, "window.socket.emit(window.user('Startup question'));window.socket.emit({type:'turn_start'});window.socket.emit(window.meta(true))")
+      assert.equal(await questions.filter({ hasText: 'Startup question' }).count(), 1, 'initialization preserves the first startup prompt bubble until its echo')
+      assert.equal(await questions.filter({ hasText: 'Second startup question' }).count(), 0, 'flushing keeps later startup prompts out of the active bubble')
+      assert.deepEqual(await page.evaluate('window.messages.filter(message=>message.type==="prompt").map(message=>message.text)'), ['Startup question', 'Second startup question'], 'startup flush sends queued prompts in order')
+      await emit(page, "window.socket.emit(window.user('Startup question'));window.socket.emit({type:'turn_start'});window.socket.emit(window.meta(true, ['Second startup question']))")
       await waiting.waitFor()
       assert.equal(await questions.filter({ hasText: 'Startup question' }).count(), 1)
       await emit(page, "window.socket.emit({type:'turn_end',stopReason:'end_turn'});window.socket.emit(window.meta())")
       await waiting.waitFor({ state: 'hidden' })
+
+      // An uninitialized meta snapshot with an empty sessionId must not wipe loaded history.
+      await emit(page, "window.socket.emit({type:'meta',meta:{sessionId:'',startedAt:new Date().toISOString(),turns:0,busy:false,queued:[],queuedKinds:[],usage:null,canLoad:false,canList:false}})")
+      assert.equal(await questions.filter({ hasText: 'Startup question' }).count(), 1, 'empty sessionId meta keeps existing conversation items')
+      await emit(page, "window.socket.emit(window.meta())")
 
       // A history page can land between a sequenced turn_start and its animation frame.
       await emit(page, `
