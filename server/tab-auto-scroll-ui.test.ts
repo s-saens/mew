@@ -182,6 +182,52 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/><
       await until(() => other.evaluate(el => el.scrollLeft > 100))
       assert.equal(await visible('#other > :nth-child(8)'), true)
       assert.equal(await page.evaluate('window.scrollY'), 100)
+
+      // A tab that widens while it is revealed moves steadily to its place and keeps its scroll margin clear.
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+      const edges = await other.evaluate(async el => {
+        const win = el.ownerDocument.defaultView!, tab = el.children[2]
+        const frame = () => new Promise<void>(resolve => win.requestAnimationFrame(() => win.setTimeout(resolve)))
+        el.style.width = '340px'
+        el.dataset.tabScrollFollow = ''
+        tab.style.cssText = 'scroll-margin-right:28px;transition:width 200ms'
+        await frame()
+        el.scrollTo({ left: 0, behavior: 'instant' })
+        tab.dataset.tabScrollActive = 'true'
+        tab.style.width = '260px'
+        const edges: number[] = []
+        for (const start = win.performance.now(); win.performance.now() - start < 600;) {
+          edges.push(el.getBoundingClientRect().right - el.clientLeft - tab.getBoundingClientRect().right)
+          await frame()
+        }
+        return edges
+      })
+      assert.ok(Math.abs(edges.at(-1)! - 28) <= 1, `the scroll margin stays clear: ${edges.at(-1)}`)
+      assert.ok(edges.every((edge, i) => i === 0 || edge >= edges[i - 1] - 1), `the far edge never moves back out: ${edges.map(Math.round)}`)
+      assert.ok(new Set(edges.map(Math.round)).size > 4, 'the strip moves gradually')
+
+      // Workspace zoom does not change which tabs are in view.
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      const zoomed = await other.evaluate(async el => {
+        const win = el.ownerDocument.defaultView!, tab = el.children[1]
+        const settle = () => new Promise<void>(resolve => win.setTimeout(resolve, 100))
+        el.removeAttribute('data-tab-scroll-follow')
+        el.ownerDocument.documentElement.style.zoom = '1.5'
+        delete el.children[2].dataset.tabScrollActive
+        el.scrollTo({ left: 0, behavior: 'instant' })
+        tab.dataset.tabScrollActive = 'true'
+        await settle()
+        const inView = el.scrollLeft
+        delete tab.dataset.tabScrollActive
+        el.children[6].dataset.tabScrollActive = 'true'
+        await settle()
+        const gap = (el.getBoundingClientRect().right - el.children[6].getBoundingClientRect().right) / 1.5 - el.clientLeft
+        el.ownerDocument.documentElement.style.zoom = ''
+        return { inView, gap }
+      })
+      assert.equal(zoomed.inView, 0, 'a visible tab stays put')
+      assert.ok(Math.abs(zoomed.gap) <= 1, `a far tab is revealed up to the edge: ${zoomed.gap}`)
+      await other.evaluate(el => { delete el.children[6].dataset.tabScrollActive })
       if (width === 960) {
         const first = await page.locator('[data-editor-tab-id="1"]').boundingBox()
         const bounds = (await strip.boundingBox())!

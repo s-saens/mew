@@ -15,8 +15,11 @@ export function useTabAutoScroll() {
     let frame: number | null = null
     let focusedTab: HTMLElement | null = null
     let previousTab: HTMLElement | null = null
+    // Distance still to cover in a strip marked data-tab-scroll-follow, and the frame that measured it.
+    let rest = 0
+    let time = 0
 
-    const reveal = () => {
+    const reveal = (now: number) => {
       frame = null
       if (!container.clientWidth || container.querySelector('[data-tab-drag-placeholder]')) return
       const tab = focusedTab?.isConnected && container.contains(focusedTab)
@@ -25,19 +28,32 @@ export function useTabAutoScroll() {
       if (!tab) return
       const viewport = container.getBoundingClientRect()
       const box = reorderLayoutRect(tab)
-      const left = viewport.left + container.clientLeft
-      const right = left + container.clientWidth
+      const margin = win.getComputedStyle(tab)
+      // Workspace zoom scales rectangles but not scroll offsets.
+      const zoom = container.currentCSSZoom || 1
+      const start = (box.left - viewport.left) / zoom - container.clientLeft
+      const end = start + box.width / zoom
+      const left = parseFloat(margin.scrollMarginLeft)
+      const right = container.clientWidth - parseFloat(margin.scrollMarginRight)
+      const fits = end - start <= right - left
       // A tab wider than the strip is already revealed when it covers the viewport.
-      const delta = box.left < left && (box.width <= container.clientWidth || box.right < right)
-        ? Math.max(box.left - left, box.right - right)
-        : box.right > right && (box.width <= container.clientWidth || box.left > left)
-          ? Math.min(box.right - right, box.left - left)
+      const delta = start < left && (fits || end < right)
+        ? Math.max(start - left, end - right)
+        : end > right && (fits || start > left)
+          ? Math.min(end - right, start - left)
           : 0
-      if (Math.abs(delta) > 1) {
-        container.scrollTo({
-          left: container.scrollLeft + delta,
-          behavior: win.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-        })
+      const reduced = win.matchMedia('(prefers-reduced-motion: reduce)').matches
+      if (container.hasAttribute('data-tab-scroll-follow')) {
+        // Titles that open and close here move the destination on every frame, which would restart a native smooth scroll.
+        // Follow those steps at once and ease out only the distance that was there before them.
+        const eased = tab === previousTab && now - time < 100 ? rest * Math.exp((time - now) / 60) : Infinity
+        rest = reduced ? 0 : Math.min(Math.abs(delta), eased)
+        if (rest < 1) rest = 0
+        time = now
+        container.scrollTo({ left: container.scrollLeft + delta - Math.sign(delta) * rest, behavior: 'instant' })
+        if (rest) schedule()
+      } else if (Math.abs(delta) > 1) {
+        container.scrollTo({ left: container.scrollLeft + delta, behavior: reduced ? 'instant' : 'smooth' })
       } else if (previousTab && previousTab !== tab) {
         // A quick switch to an already visible tab must cancel the old destination.
         container.scrollTo({ left: container.scrollLeft, behavior: 'instant' })

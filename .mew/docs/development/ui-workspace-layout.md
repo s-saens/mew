@@ -1,6 +1,6 @@
 ---
 title: "UI workspace panels, Dock, and gestures"
-description: "Workspace geometry, responsive multi-project panel presentation, safe areas, Dock layout, mobile project panel appearance, panel borders, debugger gutter markers, tab opening, closing and reordering animations, the tab overview for editor, terminal, and memo tabs and its omission from the agent tab bar, and mobile tab swipes over agent messages. Covers the Git commit form in Current changes, desktop layout restoration and pending edits across project switches, retired tools in saved layouts, and project app tabs on the viewing device."
+description: "Workspace geometry, responsive multi-project panel presentation, safe areas, Dock layout, mobile project panel appearance, panel borders, debugger gutter markers, active tab auto-scrolling, tab opening, closing and reordering animations, the tab overview for editor, terminal, and memo tabs and its omission from the agent tab bar, and mobile tab swipes over agent messages. Covers the Git commit form in Current changes, desktop layout restoration and pending edits across project switches, retired tools in saved layouts, and project app tabs on the viewing device."
 created: "2026-11-03"
 updated: "2026-12-26"
 상위파일: "ui-contracts.md"
@@ -27,6 +27,8 @@ A focused panel root (`[data-workspace-panel]` or `.mew-panel-surface`) draws it
 All horizontal tab bars use `TabScrollArea` from `@mew/ui`, and `useTabAutoScroll` inside the component handles bringing active/focused tabs into view. Apply the same rules to editor, terminal, existing project, sheet, DB view, task view, account management, and active session window tabs. When the active tab changes through opening a new tab, Ctrl+number, or similar actions, or DOM focus moves into a tab, smoothly scroll only the minimum horizontal distance needed to bring that tab into view. Do not scroll tabs that are already visible.
 
 Regular tabs indicate selection with `role="tab"` and `aria-selected`. For items that indicate an active state without an actual tab, such as `+` in the agent selector, mark the auto-scroll target with `data-tab-scroll-active`. Scrolling changes only the tab bar's horizontal position, without changing its vertical position, outer scrolling, or input focus. With `prefers-reduced-motion: reduce`, move immediately without animation.
+
+When a scroll arrow would cover a tab's controls, give the tab a CSS `scroll-margin`; the reveal keeps that distance clear. Add `data-tab-scroll-follow` to a strip whose tabs change width while they are revealed, such as [agent tab titles](agent-session-grid.md#view-toggle-and-tab-view). The strip then follows each width change at once and eases out the remaining distance, because a native smooth scroll restarts on every change. Workspace zoom does not affect which tabs count as visible. `server/tab-auto-scroll-ui.test.ts` covers all three.
 
 Recheck active tab visibility after tab restoration, addition, renaming, and panel size/layout changes. Suppress this auto-scrolling during dragging to avoid conflicts with existing edge auto-scrolling.
 
