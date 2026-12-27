@@ -209,14 +209,17 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         const outgoingSlide = outgoing?.getAttribute('data-slide') ?? null
         const outgoingTranslate = outgoing ? win.getComputedStyle(outgoing).translate : null
         const incomingTranslate = incoming ? win.getComputedStyle(incoming).translate : null
-        const seen: number[] = []
+        const seen: number[] = [], toolbarButtons = new Set<number>()
+        const bar = el.ownerDocument.querySelector('[data-agent-tab-bar="agent"]')!
         const until = win.performance.now() + 500
         while (win.performance.now() < until) {
           await new Promise(resolve => win.requestAnimationFrame(resolve))
           seen.push(opening.getBoundingClientRect().width)
+          toolbarButtons.add(bar.querySelectorAll('[aria-label="Skills 관리"], [aria-label="MCP 관리"]').length)
         }
         return {
           seen,
+          toolbarButtons: [...toolbarButtons],
           incomingSlide,
           incomingOrigin,
           outgoingSlide,
@@ -227,6 +230,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(forward.incomingSlide, 'next', 'switching to a later tab slides in from the right')
       assert.equal(forward.outgoingSlide, 'next', 'the previous tab slides out to the left')
       assert.equal(forward.incomingOrigin.includes('transform-origin'), false, 'tab switching does not reuse the card scale origin')
+      assert.deepEqual(forward.toolbarButtons, [2], 'the outgoing session does not repeat the Skills and MCP buttons')
       const widths = forward.seen
       const full = widths.at(-1)!
       assert.ok(full > 40)

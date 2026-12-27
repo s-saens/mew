@@ -2736,7 +2736,8 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
                 onOpenWorktreeSlot={isMain && tab.worktreeSlot ? () => openWorktreeSlot(tab) : undefined}
                 store={sessionStore} saved={sessionSavedItems(tab)} onRename={(id, title) => renameSession(id, title, targetWs)} /> : undefined}
               onDismiss={dock ? closeSurface : undefined}
-              harnessSlot={dock ? (visible && surface?.mode === 'chat' ? harnessSlot : null) : undefined}
+              // Only closing sessions pass viewOverride; they leave the bar's Skills and MCP buttons to the incoming one.
+              harnessSlot={dock ? (visible && !viewOverride && surface?.mode === 'chat' ? harnessSlot : null) : undefined}
               onShowChat={() => showSession(tab.id, 'chat', targetWs)}
               focusRequest={isActive && tab.id === inputFocus.id && inputFocus.workspacePath === targetWs ? inputFocus.count : 0}
               takeInlinePrompt={(id) => takeInlinePrompt(id, targetWs)}
