@@ -1,8 +1,8 @@
 ---
 title: "Remove the square border from installable app icons"
-description: "Records the transition from borderless Midnight install icons to a shared rounded favicon, loading logo, web app icons, and Windows installer icon. Covers mark sizing, local verification, and deployment status."
+description: "Records the transition from borderless Midnight install icons to a shared rounded favicon, loading logo, web app icons, and Windows installer icon. Covers the return of framed direct-host launch icons, mark sizing, local verification, and deployment status."
 created: "2026-10-28"
-updated: "2026-12-02"
+updated: "2026-12-27"
 ---
 
 ## Purpose and results
@@ -46,3 +46,7 @@ Verification covered the built assets. Windows desktop installation and a signed
 Scaled the mark and its stroke to 90% around the center of the tile to give the symbol more room. The [icon contract](../development/ui-recovery-feedback.md#installable-web-app-and-startup-guidance) specifies its dimensions.
 
 A pixel regression detected the larger mark before the change and passed for the resized favicon and all five PNGs. The seven Windows ICO frames also matched the expected bounds within one pixel. The host and Mewlink builds, loading indicator and Windows icon tests, and lint passed locally. Both builds included the updated artwork. Wiki metadata passed, and the link checker reported 37 existing missing targets elsewhere. Deployment was disabled.
+
+## 2026-12-27 direct host launch screen
+
+The [direct host manifest](../development/ui-recovery-feedback.md#installable-web-app-and-startup-guidance) now requests a black background and framed white icons to remove the colored tile at launch. The browser may still show the app name. All 12 manifest and Chromium pixel checks passed locally, including the maskable frame bounds. No build, deployment, Mewlink change or Android device verification took place.

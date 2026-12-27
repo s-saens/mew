@@ -6,12 +6,13 @@ import { domBrowserExecutable } from './browser-dom-executable.ts'
 
 const root = new URL('../', import.meta.url)
 
-test('favicon and install icons keep the pale mark on a rounded Midnight tile or an opaque maskable tile', { skip: !domBrowserExecutable(), timeout: 15_000 }, async t => {
+test('workspace icons retain Midnight artwork and launch icons show a white frame on black', { skip: !domBrowserExecutable(), timeout: 15_000 }, async t => {
   const browser = await chromium.launch({ executablePath: domBrowserExecutable(), chromiumSandbox: true })
   t.after(() => browser.close())
   const page = await browser.newPage()
   await page.setContent('<canvas></canvas>')
-  const files = ['favicon.svg', 'app-icon-180.png', 'app-icon-192.png', 'app-icon-512.png', 'app-icon-maskable-192.png', 'app-icon-maskable-512.png']
+  const files = ['favicon.svg', 'app-icon-180.png', 'app-icon-192.png', 'app-icon-512.png', 'app-icon-maskable-192.png', 'app-icon-maskable-512.png',
+    'launch-any-192.png', 'launch-any-512.png', 'launch-maskable-192.png', 'launch-maskable-512.png']
   for (const file of files) {
     await t.test(file, async () => {
       const bytes = await readFile(new URL(`public/${file}`, root))
@@ -44,6 +45,8 @@ test('favicon and install icons keep the pale mark on a rounded Midnight tile or
           if (Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) > size * 0.4) outerInk++
         }
         return {
+          launchMark: pixel(0.5, 0.4), background: pixel(0.5, 0.5),
+          frame: [pixel(0.14, 0.5), pixel(0.24, 0.5)],
           transparent, outerInk, size, markBounds,
           corners: [pixel(0, 0), pixel(1, 0), pixel(0, 1), pixel(1, 1)].map(rgba => rgba[3]),
           topEdge: pixel(0.15, 0)[3],
@@ -51,6 +54,15 @@ test('favicon and install icons keep the pale mark on a rounded Midnight tile or
         }
       }, `data:${mime};base64,${bytes.toString('base64')}`)
       const maskable = file.includes('maskable')
+      if (file.startsWith('launch-')) {
+        assert.equal(pixels.transparent, 0)
+        assert.deepEqual(pixels.background, [0, 0, 0, 255])
+        assert.deepEqual(pixels.teal, [0, 0, 0, 255])
+        assert.deepEqual(pixels.launchMark, [255, 255, 255, 255])
+        assert.deepEqual(pixels.frame[maskable ? 1 : 0], [255, 255, 255, 255])
+        if (maskable) assert.equal(pixels.outerInk, 0)
+        return
+      }
       assert.deepEqual(pixels.corners, Array(4).fill(maskable ? 255 : 0))
       if (maskable) assert.equal(pixels.transparent, 0)
       assert.equal(pixels.topEdge, 255, 'rounding stays within the outer 15% of the tile')
@@ -82,8 +94,9 @@ test('install metadata references an installable app and real maskable mobile ic
   assert.equal(manifest.prefer_related_applications, false)
   assert.equal(manifest.name, 'mew')
   assert.equal(manifest.short_name, 'mew')
+  assert.equal(manifest.background_color, '#000000')
   const expectedIcons = ['any', 'maskable'].flatMap(purpose => [192, 512].map(size => ({
-    src: `/app-icon-${purpose === 'maskable' ? 'maskable-' : ''}${size}.png`,
+    src: `/launch-${purpose}-${size}.png`,
     sizes: `${size}x${size}`, type: 'image/png', purpose,
   })))
   assert.deepEqual(manifest.icons, expectedIcons)

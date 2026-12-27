@@ -44,6 +44,23 @@ try {
   for (const size of [192, 512]) {
     await writeFile(new URL(`app-icon-maskable-${size}.png`, assets), await render(size))
   }
+
+  // Keep all four corners inside the circular safe zone for adaptive icons.
+  for (const [purpose, side] of [['any', 48], ['maskable', 35]]) {
+    await page.locator('svg').evaluate((svg, side) => {
+      const mark = svg.querySelector('path')
+      mark.removeAttribute('transform')
+      mark.removeAttribute('stroke')
+      svg.innerHTML = `<rect width="64" height="64" fill="black"/>
+        <g transform="translate(32 32) scale(${side / 64}) translate(-32 -32)" stroke="white" stroke-width="4">
+          <rect x="2" y="2" width="60" height="60"/>
+          ${mark.outerHTML}
+        </g>`
+    }, side)
+    for (const size of [192, 512]) {
+      await writeFile(new URL(`launch-${purpose}-${size}.png`, assets), await render(size))
+    }
+  }
 } finally {
   await browser.close()
 }
