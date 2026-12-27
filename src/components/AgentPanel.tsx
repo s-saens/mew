@@ -211,8 +211,8 @@ const newTab = (runtime: string, label: string, cwd: string, preset?: AgentTab['
   ...(preset ? { preset } : {}),
 })
 
-/** One session over the grid: its whole conversation, or only its composer. */
-type AgentSurface = { id: string; workspacePath: string | null; mode: 'chat' | 'composer'; origin?: string }
+/** One session over the grid: its whole conversation, or only its composer. `slide` marks a horizontal tab switch inside an open popup. */
+type AgentSurface = { id: string; workspacePath: string | null; mode: 'chat' | 'composer'; origin?: string; slide?: -1 | 1 }
 
 const NO_TREE: TreeNode[] = []
 const sessionKey = (workspacePath: string | null | undefined, id: string) => `${workspacePath ?? ''}\0${id}`
@@ -1591,8 +1591,30 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     mode === 'chat' ? sessionCardOrigin(agentBodyRef.current, id, targetWs) : undefined
   const showSession = (id: string, mode: AgentSurface['mode'] = 'chat', targetWs: string | null = workspacePath) => {
     clearExitTimer()
-    setExitingSurface(null)
-    setSurface({ id, workspacePath: targetWs, mode, origin: popupOrigin(id, mode, targetWs) })
+    const sameProject = (surface?.workspacePath ?? workspacePath) === (targetWs ?? workspacePath)
+    const list = isMainWs(targetWs) ? tabs : (otherSnapshotsRef.current[targetWs ?? '']?.tabs ?? [])
+    const agentList = list.filter(tab => !isTerminalRuntime(tab.runtime))
+    const fromIndex = surface?.mode === 'chat' && mode === 'chat' && sameProject && surface.id !== id
+      ? agentList.findIndex(tab => tab.id === surface.id)
+      : -1
+    const toIndex = fromIndex >= 0 ? agentList.findIndex(tab => tab.id === id) : -1
+    if (fromIndex >= 0 && toIndex >= 0 && fromIndex !== toIndex) {
+      const slide: -1 | 1 = toIndex > fromIndex ? 1 : -1
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+      if (!reduced && surface) {
+        setExitingSurface({ ...surface, origin: undefined, slide })
+        exitTimer.current = window.setTimeout(() => {
+          exitTimer.current = null
+          setExitingSurface(null)
+        }, POPUP_EXIT_MS + 40)
+      } else {
+        setExitingSurface(null)
+      }
+      setSurface({ id, workspacePath: targetWs, mode, origin: undefined, slide })
+    } else {
+      setExitingSurface(null)
+      setSurface({ id, workspacePath: targetWs, mode, origin: popupOrigin(id, mode, targetWs) })
+    }
     setInputFocus(previous => ({ workspacePath: targetWs, id, count: previous.count + 1 }))
   }
   const returnFocus = useRef<{ id: string; workspacePath: string | null } | null>(null)
@@ -1603,7 +1625,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     clearExitTimer()
     if (surface && !(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false)) {
       const origin = popupOrigin(surface.id, surface.mode, surface.workspacePath) ?? surface.origin
-      setExitingSurface({ ...surface, origin })
+      setExitingSurface({ ...surface, origin, slide: undefined })
       exitTimer.current = window.setTimeout(() => {
         exitTimer.current = null
         setExitingSurface(null)
@@ -2749,7 +2771,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
             />)
   }
   const shown = pickingAgent ? null : surface
-  const exiting = !pickingAgent && !shown && exitingSurface && (
+  const exiting = !pickingAgent && exitingSurface && (!shown || (!!exitingSurface.slide && shown.mode === 'chat' && (exitingSurface.id !== shown.id || exitingSurface.workspacePath !== shown.workspacePath))) && (
     isMainWs(exitingSurface.workspacePath)
       ? tabs.some(tab => tab.id === exitingSurface.id)
       : !!otherSnapshots[exitingSurface.workspacePath ?? '']?.tabs.some(tab => tab.id === exitingSurface.id)
@@ -2908,15 +2930,13 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
             {agentTabs.filter(tab => tab.runtime && tab.cwd && opened.has(tab.id)).map(tab => {
               const mode = shown?.id === tab.id && isMainWs(shown.workspacePath) ? shown.mode : null
               const closing = !mode && exiting?.id === tab.id && isMainWs(exiting.workspacePath) ? exiting.mode : null
-              const className = mode === 'chat' ? `${POPUP_ENTER} absolute inset-x-1.5 bottom-1.5 top-11 md:inset-x-2 md:bottom-2 md:top-12`
-                : closing === 'chat' ? `${POPUP_EXIT} pointer-events-none absolute inset-x-1.5 bottom-1.5 top-11 md:inset-x-2 md:bottom-2 md:top-12`
-                  : mode === 'composer' ? `${TOAST_ENTER} pointer-events-none absolute inset-0`
-                    : closing === 'composer' ? `${TOAST_EXIT} pointer-events-none absolute inset-0`
-                      : 'hidden'
+              const slide = mode === 'chat' ? shown?.slide : closing === 'chat' ? exiting?.slide : undefined
+              const className = sessionHostClass(mode, closing, slide)
               const origin = mode === 'chat' ? shown?.origin : closing === 'chat' ? exiting?.origin : undefined
               return <div key={tab.id}
                 data-agent-session-host={mode ?? (closing ? 'closing' : 'hidden')}
                 data-closing={closing ?? undefined}
+                data-slide={slide === 1 ? 'next' : slide === -1 ? 'prev' : undefined}
                 aria-hidden={closing ? true : undefined}
                 inert={!!closing}
                 role="region"
@@ -2937,16 +2957,14 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               return snap.agentTabs.filter(tab => tab.runtime && tab.cwd && snap.opened.has(tab.id)).map(tab => {
                 const mode = shown?.id === tab.id && shown.workspacePath === otherPath ? shown.mode : null
                 const closing = !mode && exiting?.id === tab.id && exiting.workspacePath === otherPath ? exiting.mode : null
-                const className = mode === 'chat' ? `${POPUP_ENTER} absolute inset-x-1.5 bottom-1.5 top-11 md:inset-x-2 md:bottom-2 md:top-12`
-                  : closing === 'chat' ? `${POPUP_EXIT} pointer-events-none absolute inset-x-1.5 bottom-1.5 top-11 md:inset-x-2 md:bottom-2 md:top-12`
-                    : mode === 'composer' ? `${TOAST_ENTER} pointer-events-none absolute inset-0`
-                      : closing === 'composer' ? `${TOAST_EXIT} pointer-events-none absolute inset-0`
-                        : 'hidden'
+                const slide = mode === 'chat' ? shown?.slide : closing === 'chat' ? exiting?.slide : undefined
+                const className = sessionHostClass(mode, closing, slide)
                 const origin = mode === 'chat' ? shown?.origin : closing === 'chat' ? exiting?.origin : undefined
                 return <div key={`${otherPath}\0${tab.id}`}
                   data-agent-session-host={mode ?? (closing ? 'closing' : 'hidden')}
                   data-agent-session-workspace={otherPath}
                   data-closing={closing ?? undefined}
+                  data-slide={slide === 1 ? 'next' : slide === -1 ? 'prev' : undefined}
                   aria-hidden={closing ? true : undefined}
                   inert={!!closing}
                   role="region"
@@ -3043,11 +3061,31 @@ const POPUP_EXIT_MS = 200
 /** Popups in the agent panel scale up and down as they appear and disappear. */
 const POPUP_ENTER = 'transition-[scale,opacity] duration-200 ease-out starting:scale-90 starting:opacity-0 motion-reduce:transition-none'
 const POPUP_EXIT = 'transition-[scale,opacity] duration-200 ease-in scale-90 opacity-0 motion-reduce:transition-none'
+const TAB_SLIDE_EASE = 'ease-[cubic-bezier(0.22,1,0.36,1)]'
+const TAB_SLIDE_ENTER_FROM_RIGHT = `transition-[translate,opacity] duration-200 ${TAB_SLIDE_EASE} translate-x-0 opacity-100 starting:translate-x-10 starting:opacity-0 motion-reduce:transition-none`
+const TAB_SLIDE_ENTER_FROM_LEFT = `transition-[translate,opacity] duration-200 ${TAB_SLIDE_EASE} translate-x-0 opacity-100 starting:-translate-x-10 starting:opacity-0 motion-reduce:transition-none`
+const TAB_SLIDE_EXIT_TO_LEFT = `transition-[translate,opacity] duration-200 ${TAB_SLIDE_EASE} -translate-x-10 opacity-0 motion-reduce:transition-none`
+const TAB_SLIDE_EXIT_TO_RIGHT = `transition-[translate,opacity] duration-200 ${TAB_SLIDE_EASE} translate-x-10 opacity-0 motion-reduce:transition-none`
 const BACKDROP_ENTER = 'transition-opacity duration-200 ease-out starting:opacity-0 motion-reduce:transition-none'
 const BACKDROP_EXIT = 'transition-opacity duration-200 ease-in opacity-0 motion-reduce:transition-none'
 /** The floating composer slides in and out like a toast from the bottom edge. */
 const TOAST_ENTER = 'transition-[translate,opacity] duration-200 ease-out starting:translate-y-4 starting:opacity-0 motion-reduce:transition-none'
 const TOAST_EXIT = 'transition-[translate,opacity] duration-200 ease-in translate-y-4 opacity-0 motion-reduce:transition-none'
+
+function sessionHostClass(mode: AgentSurface['mode'] | null, closing: AgentSurface['mode'] | null, slide?: -1 | 1) {
+  const popupBox = 'absolute inset-x-1.5 bottom-1.5 top-11 md:inset-x-2 md:bottom-2 md:top-12'
+  if (mode === 'chat') {
+    const enter = slide === 1 ? TAB_SLIDE_ENTER_FROM_RIGHT : slide === -1 ? TAB_SLIDE_ENTER_FROM_LEFT : POPUP_ENTER
+    return `${enter} z-[1] ${popupBox}`
+  }
+  if (closing === 'chat') {
+    const exit = slide === 1 ? TAB_SLIDE_EXIT_TO_LEFT : slide === -1 ? TAB_SLIDE_EXIT_TO_RIGHT : POPUP_EXIT
+    return `${exit} pointer-events-none ${popupBox}`
+  }
+  if (mode === 'composer') return `${TOAST_ENTER} pointer-events-none absolute inset-0`
+  if (closing === 'composer') return `${TOAST_EXIT} pointer-events-none absolute inset-0`
+  return 'hidden'
+}
 
 /**
  * Backdrop and Esc/Back handling of a popup in the agent panel. Render it before the popup: when a hidden panel
@@ -3060,6 +3098,96 @@ function AgentPopupLayer({ onScreen, onClose, backdrop }: { onScreen: boolean; o
       && event.target instanceof Element && !!event.target.closest('[data-agent-session-host], [data-agent-popup-tabs], [data-agent-new-session]'),
   })
   return backdrop ? <div data-agent-popup-backdrop aria-hidden="true" onClick={onClose} className="absolute inset-0" /> : null
+}
+
+function AgentPopupTab({
+  tab,
+  index,
+  isActive,
+  info,
+  onActivate,
+  onCloseTab,
+}: {
+  tab: AgentTab
+  index: number
+  isActive: boolean
+  info?: TabInfo
+  onActivate: (id: string) => void
+  onCloseTab: (id: string) => void
+}) {
+  useUiLocale()
+  const runtime = runtimeOf(info?.pendingRuntime ?? tab.runtime ?? DEFAULT_RUNTIME_ID)
+  const own = RUNTIMES.some(item => item.label === tab.label) ? '' : tab.label
+  const title = messageWords((tab.renamed && own) || tab.title || own || runtime.label)
+  const working = !info?.awaitingApproval && info?.busy
+  const iconColor = info?.awaitingApproval ? 'text-orange-500' : working ? 'agent-tab-working text-accent' : 'text-ink-secondary'
+  const textRef = useRef<HTMLSpanElement>(null)
+  const [titleWidth, setTitleWidth] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const node = textRef.current
+    if (!node) return
+    const measure = () => {
+      const width = Math.ceil(node.getBoundingClientRect().width)
+      setTitleWidth(prev => (prev === width ? prev : width))
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [title])
+  const widthStyle = isActive
+    ? (titleWidth === null ? undefined : `${titleWidth}px`)
+    : '0px'
+  return (
+    <div
+      data-agent-popup-tab={tab.id}
+      role="tab"
+      aria-selected={isActive}
+      aria-label={`${title} ${index + 1}`}
+      title={isActive ? undefined : title}
+      tabIndex={isActive ? 0 : -1}
+      onClick={() => onActivate(tab.id)}
+      onKeyDown={event => {
+        if (event.target !== event.currentTarget) return
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onActivate(tab.id)
+        }
+      }}
+      className={`flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border text-xs transition-[background-color,border-color,color,padding] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${isActive
+        ? 'border-edge-bright bg-surface-raised/95 pl-2 pr-1 text-ink shadow-sm'
+        : 'border-edge/70 bg-surface-deep/90 px-2 text-ink-secondary hover:border-edge-bright/80 hover:bg-surface-raised/95 hover:text-ink'}`}
+    >
+      <span className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center ${iconColor}`}>
+        <runtime.Glyph />
+      </span>
+      <span className="shrink-0 tabular-nums text-[11px] font-medium text-ink-muted">{index + 1}</span>
+      {/* 열린 탭만 제목을 펼친다. CSS grid와 개별 blur를 피해 측정한 픽셀 너비로 부드럽게 전환한다. */}
+      <span
+        data-agent-popup-tab-title
+        style={{ width: widthStyle }}
+        className={`-ml-1.5 overflow-hidden whitespace-nowrap will-change-[width,opacity] transition-[width,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${isActive ? 'opacity-100' : 'opacity-0'}`}
+      >
+        <span ref={textRef} className="inline-block max-w-[8.5rem] truncate pl-1.5 align-bottom md:max-w-[11rem]">{title}</span>
+      </span>
+      {isActive && (
+        <button
+          type="button"
+          data-agent-popup-tab-close={tab.id}
+          aria-label={uiText('{p0} 닫기', { p0: title })}
+          data-tip={uiText('세션 닫기')}
+          onClick={event => {
+            event.stopPropagation()
+            onCloseTab(tab.id)
+          }}
+          className="-ml-0.5 flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full text-ink-muted transition-[width,opacity,margin,background-color,color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] starting:-ml-1.5 starting:w-0 starting:opacity-0 hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none"
+        >
+          <XGlyph small />
+        </button>
+      )}
+    </div>
+  )
 }
 
 /** Pill-shaped session tab bar floating above the open session popup in the grid view. */
@@ -3094,66 +3222,17 @@ function AgentPopupTabs({
         aria-label={uiText('에이전트 세션 탭')}
         className="flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        {tabs.map((tab, index) => {
-          const isActive = tab.id === activeId
-          const info = infos[tab.id]
-          const runtime = runtimeOf(info?.pendingRuntime ?? tab.runtime ?? DEFAULT_RUNTIME_ID)
-          const own = RUNTIMES.some(item => item.label === tab.label) ? '' : tab.label
-          const title = messageWords((tab.renamed && own) || tab.title || own || runtime.label)
-          const working = !info?.awaitingApproval && info?.busy
-          const iconColor = info?.awaitingApproval ? 'text-orange-500' : working ? 'agent-tab-working text-accent' : 'text-ink-secondary'
-          return (
-            <div
-              key={tab.id}
-              data-agent-popup-tab={tab.id}
-              role="tab"
-              aria-selected={isActive}
-              aria-label={`${title} ${index + 1}`}
-              title={isActive ? undefined : title}
-              tabIndex={isActive ? 0 : -1}
-              onClick={() => onActivate(tab.id)}
-              onKeyDown={event => {
-                if (event.target !== event.currentTarget) return
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault()
-                  onActivate(tab.id)
-                }
-              }}
-              className={`flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border text-xs backdrop-blur-md transition-colors ${isActive
-                ? 'border-edge-bright bg-surface-raised/95 pl-2 pr-1 text-ink shadow-sm'
-                : 'border-edge/70 bg-surface-deep/80 px-2 text-ink-secondary hover:border-edge-bright/80 hover:bg-surface-raised/85 hover:text-ink'}`}
-            >
-              <span className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center ${iconColor}`}>
-                <runtime.Glyph />
-              </span>
-              <span className="shrink-0 tabular-nums text-[11px] font-medium text-ink-muted">{index + 1}</span>
-              {/* 열린 탭만 제목을 펼친다. 바깥 간격은 제목과 함께 접히도록 안쪽 여백으로 준다. */}
-              <span
-                data-agent-popup-tab-title
-                className={`-ml-1.5 grid transition-[grid-template-columns,opacity] duration-200 ease-out motion-reduce:transition-none ${isActive ? 'grid-cols-[1fr]' : 'grid-cols-[0fr] opacity-0'}`}
-              >
-                <span className="min-w-0 overflow-hidden">
-                  <span className="block w-max max-w-[8.5rem] truncate pl-1.5 md:max-w-[11rem]">{title}</span>
-                </span>
-              </span>
-              {isActive && (
-                <button
-                  type="button"
-                  data-agent-popup-tab-close={tab.id}
-                  aria-label={uiText('{p0} 닫기', { p0: title })}
-                  data-tip={uiText('세션 닫기')}
-                  onClick={event => {
-                    event.stopPropagation()
-                    onCloseTab(tab.id)
-                  }}
-                  className="-ml-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-                >
-                  <XGlyph small />
-                </button>
-              )}
-            </div>
-          )
-        })}
+        {tabs.map((tab, index) => (
+          <AgentPopupTab
+            key={tab.id}
+            tab={tab}
+            index={index}
+            isActive={tab.id === activeId}
+            info={infos[tab.id]}
+            onActivate={onActivate}
+            onCloseTab={onCloseTab}
+          />
+        ))}
       </div>
     </div>
   )

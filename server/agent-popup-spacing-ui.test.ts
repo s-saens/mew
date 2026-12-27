@@ -18,10 +18,10 @@ import {I18nProvider} from '${root}/src/i18n.tsx';
 localStorage.setItem('mew:locale','ko');
 const text=(role,text)=>({type:'update',update:{sessionUpdate:role+'_message_chunk',content:{type:'text',text}}});
 window.WebSocket=class{static OPEN=1;readyState=1;
- constructor(){setTimeout(()=>{this.onopen?.();
+ constructor(url){const id=new URL(url,location.href).searchParams.get('resume')||'one-session';setTimeout(()=>{this.onopen?.();
   window.addEventListener('context-update',()=>this.emit({type:'update',update:{sessionUpdate:'usage_update',used:15600,size:1000000}}));
   this.emit({type:'replay',restored:true,events:[text('user','Question'),{type:'turn_start'},text('agent','Long answer\\n\\n'+'Another paragraph.\\n\\n'.repeat(80)),{type:'turn_end',stopReason:'end_turn'}]});
-  this.emit({type:'meta',meta:{sessionId:'one-session',startedAt:new Date().toISOString(),turns:1,busy:false,queued:[],usage:{used:258500,size:1000000},canLoad:true,canList:true}})},0)}
+  this.emit({type:'meta',meta:{sessionId:id,startedAt:new Date().toISOString(),turns:1,busy:false,queued:[],usage:{used:258500,size:1000000},canLoad:true,canList:true}})},0)}
  emit(value){this.onmessage?.({data:JSON.stringify(value)})}
  send(raw){if(JSON.parse(raw).type==='clear_session')this.emit({type:'reset'})}
  close(){}};
@@ -52,10 +52,17 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     const openPage = async (width: number, tabIds: string[]) => {
       const page = await browser.newPage({ viewport: { width, height: 700 } })
       page.setDefaultTimeout(5000)
+      let state = { activeId: 'one', tabs: tabIds.map(id => ({ id, label: 'Codex', title: `Title of session ${id}`, runtime: 'codex', cwd: '/workspace', sessionIds: { [JSON.stringify(['codex', '/workspace'])]: `${id}-session` } })) }
       await page.route('http://mew-spacing.test/**', route => {
         const { pathname } = new URL(route.request().url())
         if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
-        if (pathname === '/api/user-ui/agent-tabs') return route.fulfill({ json: { state: { activeId: 'one', tabs: tabIds.map(id => ({ id, label: 'Codex', title: `Title of session ${id}`, runtime: 'codex', cwd: '/workspace', sessionIds: { [JSON.stringify(['codex', '/workspace'])]: `${id}-session` } })) }, claims: [] } })
+        if (pathname === '/api/user-ui/agent-tabs') {
+          if (route.request().method() === 'PUT') {
+            const body = route.request().postDataJSON()
+            state = { activeId: body.activeId, tabs: body.tabs }
+          }
+          return route.fulfill({ json: { state, claims: [] } })
+        }
         if (pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
         if (pathname === '/api/projects') return route.fulfill({ json: [] })
         if (pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, skills: [], jobs: [], commands: [], runtimes: [], items: [], job: { running: false, items: [] }, count: 0 } })
@@ -165,6 +172,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       const page = await openPage(width, ids)
       await page.goto('http://mew-spacing.test/')
       await page.locator('[data-agent-session-card="one"] [data-agent-session-open]').click()
+      const initialHost = page.locator('[data-agent-session-host="chat"]')
+      await initialHost.waitFor()
+      assert.equal(await initialHost.getAttribute('data-slide'), null, 'opening from the grid scales from the card instead of sliding')
+      assert.ok(await initialHost.evaluate(el => el.style.transformOrigin.length > 0))
       const strip = page.locator('[data-agent-popup-tabs]')
       const title = (id: string) => strip.locator(`[data-agent-popup-tab="${id}"] [data-agent-popup-tab-title]`)
       const titleWidth = (id: string) => title(id).evaluate(async el => {
@@ -174,18 +185,38 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await title('one').waitFor()
       assert.ok(await titleWidth('one') > 40)
       for (const id of ids.slice(1)) assert.equal(await titleWidth(id), 0)
-      const widths = await strip.evaluate(async el => {
+      assert.equal(await strip.locator('[data-agent-popup-tab="one"]').evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backdropFilter), 'none')
+      const forward = await strip.evaluate(async el => {
         const win = el.ownerDocument.defaultView!
         const opening = el.querySelector('[data-agent-popup-tab="eight"] [data-agent-popup-tab-title]')!
         ;(opening.closest('[role="tab"]') as unknown as { click(): void }).click()
+        await new Promise(resolve => win.requestAnimationFrame(resolve))
+        const incoming = el.ownerDocument.querySelector('[data-agent-session-host="chat"]')
+        const outgoing = el.ownerDocument.querySelector('[data-agent-session-host="closing"][data-closing="chat"]')
+        const incomingSlide = incoming?.getAttribute('data-slide') ?? null
+        const incomingOrigin = incoming?.getAttribute('style') ?? ''
+        const outgoingSlide = outgoing?.getAttribute('data-slide') ?? null
+        const outgoingTranslate = outgoing ? win.getComputedStyle(outgoing).translate : null
+        const incomingTranslate = incoming ? win.getComputedStyle(incoming).translate : null
         const seen: number[] = []
         const until = win.performance.now() + 500
         while (win.performance.now() < until) {
           await new Promise(resolve => win.requestAnimationFrame(resolve))
           seen.push(opening.getBoundingClientRect().width)
         }
-        return seen
+        return {
+          seen,
+          incomingSlide,
+          incomingOrigin,
+          outgoingSlide,
+          outgoingTranslate,
+          incomingTranslate,
+        }
       })
+      assert.equal(forward.incomingSlide, 'next', 'switching to a later tab slides in from the right')
+      assert.equal(forward.outgoingSlide, 'next', 'the previous tab slides out to the left')
+      assert.equal(forward.incomingOrigin.includes('transform-origin'), false, 'tab switching does not reuse the card scale origin')
+      const widths = forward.seen
       const full = widths.at(-1)!
       assert.ok(full > 40)
       assert.ok(widths.some(value => value > 1 && value < full - 1), 'the title slides open')
@@ -200,6 +231,21 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         const tab = document.querySelector('[data-agent-popup-tab="eight"]').getBoundingClientRect()
         return tab.left >= strip.left - 1 && tab.right <= strip.right + 1
       })()`)
+      // Switching back to an earlier tab reverses the slide direction.
+      const backward = await strip.evaluate(async el => {
+        const win = el.ownerDocument.defaultView!
+        const opening = el.querySelector('[data-agent-popup-tab="one"] [data-agent-popup-tab-title]')!
+        ;(opening.closest('[role="tab"]') as unknown as { click(): void }).click()
+        await new Promise(resolve => win.requestAnimationFrame(resolve))
+        const incoming = el.ownerDocument.querySelector('[data-agent-session-host="chat"]')
+        const outgoing = el.ownerDocument.querySelector('[data-agent-session-host="closing"][data-closing="chat"]')
+        return {
+          incomingSlide: incoming?.getAttribute('data-slide') ?? null,
+          outgoingSlide: outgoing?.getAttribute('data-slide') ?? null,
+        }
+      })
+      assert.equal(backward.incomingSlide, 'prev', 'switching to an earlier tab slides in from the left')
+      assert.equal(backward.outgoingSlide, 'prev', 'the later tab slides out to the right')
       if (process.env.MEW_TEST_SCREENSHOTS) await page.screenshot({ path: `${process.env.MEW_TEST_SCREENSHOTS}/tabs-${width}.png` })
       await page.emulateMedia({ reducedMotion: 'reduce' })
       assert.equal(await title('one').evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).transitionProperty), 'none')

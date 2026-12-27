@@ -27,7 +27,8 @@ export function useTabAutoScroll() {
         : container.querySelector<HTMLElement>('[data-tab-scroll-active="true"]') ?? container.querySelector<HTMLElement>(SELECTED_TAB)
       if (!tab) return
       const viewport = container.getBoundingClientRect()
-      const box = reorderLayoutRect(tab)
+      const follow = container.hasAttribute('data-tab-scroll-follow')
+      const box = follow ? tab.getBoundingClientRect() : reorderLayoutRect(tab)
       const margin = win.getComputedStyle(tab)
       // Workspace zoom scales rectangles but not scroll offsets.
       const zoom = container.currentCSSZoom || 1
@@ -43,14 +44,17 @@ export function useTabAutoScroll() {
           ? Math.min(end - right, start - left)
           : 0
       const reduced = win.matchMedia('(prefers-reduced-motion: reduce)').matches
-      if (container.hasAttribute('data-tab-scroll-follow')) {
+      if (follow) {
         // Titles that open and close here move the destination on every frame, which would restart a native smooth scroll.
         // Follow those steps at once and ease out only the distance that was there before them.
         const eased = tab === previousTab && now - time < 100 ? rest * Math.exp((time - now) / 60) : Infinity
         rest = reduced ? 0 : Math.min(Math.abs(delta), eased)
         if (rest < 1) rest = 0
         time = now
-        container.scrollTo({ left: container.scrollLeft + delta - Math.sign(delta) * rest, behavior: 'instant' })
+        const nextLeft = container.scrollLeft + delta - Math.sign(delta) * rest
+        if (Math.abs(nextLeft - container.scrollLeft) >= 0.5) {
+          container.scrollTo({ left: nextLeft, behavior: 'instant' })
+        }
         if (rest) schedule()
       } else if (Math.abs(delta) > 1) {
         container.scrollTo({ left: container.scrollLeft + delta, behavior: reduced ? 'instant' : 'smooth' })
