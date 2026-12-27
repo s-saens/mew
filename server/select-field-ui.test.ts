@@ -21,7 +21,7 @@ function Field({label,initial='a',...props}){
 }
 function Header({label,searchable=false,initial='a',disabled=false,options:items=options.filter(o=>!o.disabled)}){
  const [value,setValue]=useState(initial),[changes,setChanges]=useState(0);
- return <><HeaderSelect title={label} value={value} options={items.map(o=>({id:o.value,label:o.label}))} onPick={next=>{setValue(next);setChanges(n=>n+1)}} searchable={searchable} disabled={disabled}/><output data-label={label}>{JSON.stringify({value,changes})}</output></>
+ return <><HeaderSelect condensed={label==='Effort'} title={label} value={value} options={items.map(o=>({id:o.value,label:o.label}))} onPick={next=>{setValue(next);setChanges(n=>n+1)}} searchable={searchable} disabled={disabled}/><output data-label={label}>{JSON.stringify({value,changes})}</output></>
 }
 function Property(){
  const [value,setValue]=useState('Alpha');
@@ -52,6 +52,12 @@ createRoot(document.getElementById('root')).render(<><Property/><Trigger/><Heade
     await page.goto('http://mew-select.test/')
     const field = (label: string) => page.getByRole('combobox', { name: label, exact: true })
     const state = async (label: string) => JSON.parse((await page.locator(`output[data-label="${label}"]`).textContent())!)
+    const effort = field('Effort')
+    assert.equal(await effort.textContent(), 'Alpha')
+    assert.equal(await effort.getAttribute('data-tip'), 'Alpha')
+    const effortWidth = await effort.locator('span').evaluate(el => el.getBoundingClientRect().width)
+    const regularWidth = await field('Permission').locator('span').evaluate(el => el.getBoundingClientRect().width)
+    assert.ok(effortWidth > 0 && effortWidth < regularWidth)
     const single = field('Single')
     await single.focus()
     await single.press('ArrowUp')

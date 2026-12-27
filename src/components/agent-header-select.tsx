@@ -18,7 +18,7 @@ export function HeaderSelect({
   title,
   ariaLabel,
   trigger,
-  abbreviate,
+  condensed,
   searchable,
   disabled,
   className,
@@ -33,7 +33,7 @@ export function HeaderSelect({
   ariaLabel?: string
   /** 버튼에 이름 대신 그릴 것(런타임 아이콘) */
   trigger?: ReactNode
-  abbreviate?: boolean
+  condensed?: boolean
   /** 목록이 길 때(모델) — 열리면 검색 입력이 먼저 뜬다 */
   searchable?: boolean
   disabled?: boolean
@@ -120,7 +120,6 @@ export function HeaderSelect({
   const current = options.find((o) => o.id === value)
   const q = query.trim().toLowerCase()
   const label = current?.label ?? value
-  const shortLabel = value === 'minimal' ? 'Min' : value === 'xhigh' ? 'X' : label.charAt(0).toUpperCase()
   const shown = q ? options.filter((o) => o.label.toLowerCase().includes(q) || o.id.toLowerCase().includes(q)) : options
   const activeIndex = Math.max(0, shown.findIndex(option => option.id === active))
   const pick = (id: string) => { if (id !== value) onPick(id); close() }
@@ -174,15 +173,18 @@ export function HeaderSelect({
         aria-controls={open ? listId : undefined}
         aria-activedescendant={open && shown[activeIndex] ? `${listId}-${activeIndex}` : undefined}
         title={title}
-        aria-description={abbreviate ? label : undefined}
-        data-tip={abbreviate ? label : title}
+        aria-description={condensed ? label : undefined}
+        data-tip={condensed ? label : title}
         aria-haspopup="listbox"
         aria-expanded={open}
         className={`flex h-6 w-full min-w-0 items-center gap-1 rounded px-1.5 text-left text-xs hover:bg-surface-raised hover:text-ink ${
           open ? 'bg-surface-raised text-ink' : 'bg-transparent text-ink-secondary disabled:cursor-default disabled:opacity-70'
         }`}
       >
-        {trigger ?? <span className="min-w-0 flex-1 truncate">{abbreviate && value ? shortLabel : label}</span>}
+        {trigger ?? (condensed
+          // Reduce intrinsic width, then restore the glyph height without enlarging the button.
+          ? <span className="inline-block whitespace-nowrap" style={{ fontSize: '85%', letterSpacing: '-0.04em', transform: 'scaleY(1.176)' }}>{label}</span>
+          : <span className="min-w-0 flex-1 truncate">{label}</span>)}
       </button>
       {open && createPortal(
         <div

@@ -5941,13 +5941,13 @@ function AgentSessionView({
               model={displayedModels.find(option => option.id === displayedModelId)?.label}
               enabled={visible && connected && !auth} />}
             {pendingChoice ? <>
-              <HeaderSelect abbreviate className="min-w-[22px] shrink-0" title={uiText("사고")} disabled={pendingCatalog.efforts.length === 0}
+              <HeaderSelect condensed className="min-w-[22px] shrink-0" title={uiText("사고")} disabled={pendingCatalog.efforts.length === 0}
                 value={pendingCatalog.composite ? pendingCatalog.selected.effort ?? '' : pendingChoice.thinkingId ?? ''}
                 options={[...(!pendingCatalog.composite ? [{ id: '', label: uiText("기본") }] : []), ...pendingCatalog.efforts.map(option => ({ id: option.id, label: option.name }))]}
                 onPick={(value) => pickPending(pendingCatalog.withEffort(value))} onReturnToInput={focusComposerInput} onSubmit={submit} />
               <HeaderSelect title={uiText("권한")} disabled value="" options={[{ id: '', label: uiText("기본") }]} onPick={() => undefined} />
             </> : <>
-            <HeaderSelect abbreviate className="min-w-[22px] shrink-0" value={composerThinkingId} options={composerThinkingOptions} onReturnToInput={focusComposerInput} onSubmit={submit} onPick={(value) => {
+            <HeaderSelect condensed className="min-w-[22px] shrink-0" value={composerThinkingId} options={composerThinkingOptions} onReturnToInput={focusComposerInput} onSubmit={submit} onPick={(value) => {
               if (editingQueued) setEditingQueued(current => current ? { ...current, settings: { ...current.settings, thinkingId: value, ...(runtime === 'antigravity' && !compositeEffort ? { thinkingConfigId: thinking?.configId } : {}), thinking: composerThinkingOptions.find(option => option.id === value)?.label ?? value, ...(compositeEffort ? { modelId: modelVariantId(runtime, models?.availableModels ?? [], composerModelId, value) } : {}) } } : current)
               else if (thinking) { selectThinking(value); send({ type: 'set_thinking', configId: thinking.configId, value }); rememberDefault({ thinkingId: value }) }
             }} title={uiText("사고")} disabled={!thinking || composerThinkingOptions.length < 2} />
