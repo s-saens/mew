@@ -178,6 +178,14 @@ export function formatTurnTimestamp(ms: number): string {
   return `${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
 }
 
+/** End time to the minute: "HH:mm" today, "MM.DD HH:mm" on other days, with the year when it differs. */
+export function formatTurnEnd(ms: number, now: number): string {
+  const full = formatTurnTimestamp(ms)
+  const today = formatTurnTimestamp(now)
+  const start = full.slice(0, 10) === today.slice(0, 10) ? 11 : full.slice(0, 4) === today.slice(0, 4) ? 5 : 0
+  return full.slice(start, 16)
+}
+
 /**
  * ACP의 session/load 전사는 과거의 turn_end를 다시 보내지 않는다. 마지막 응답은 열린 turn처럼
  * 접히지만, 현재 세션 meta가 유휴면 이미 끝난 작업이다. meta가 아직 없을 때는 파란 진행 상태를 유지한다.

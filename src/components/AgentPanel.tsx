@@ -147,6 +147,7 @@ import {
 import {
   foldEvents,
   formatDuration,
+  formatTurnEnd,
   formatTurnTimestamp,
   isTurnComplete,
   type AgentAuthState,
@@ -6348,8 +6349,15 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
     const detailsKey = `${item.key}:details`
     const detailsOpen = expanded.has(detailsKey)
     const canStop = busy === true && !item.done
-    const actions = (canStop || hasAnswer) && (
+    // Collapsed answers show when the turn ended and how long it took; the expanded header already has both.
+    const completion = !open && item.done ? [
+      item.endedAt != null ? formatTurnEnd(item.endedAt, now) : null,
+      item.durationMs != null ? formatDuration(item.durationMs) : null,
+    ].filter(Boolean).join(' · ') : ''
+    const actions = (canStop || hasAnswer || completion) && (
       <div data-agent-turn-actions className="flex shrink-0 items-center justify-end">
+        {completion && <span data-agent-turn-completion title={item.endedAt != null ? formatTurnTimestamp(item.endedAt) : undefined}
+          className="mr-1 min-w-0 truncate text-[11px] leading-4 tabular-nums text-ink-muted">{completion}</span>}
         {canStop && <button type="button" onClick={() => send({ type: 'cancel' })}
           className={`flex items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ink ${actionSize}`}
           aria-label={uiText("중단")} title={uiText("중단")} data-tip={uiText("중단")}>

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { appendEventFold, createEventFold, foldEvents, formatDuration, formatTurnTimestamp, isTurnComplete, type AgentEvent } from './agentFold.ts'
+import { appendEventFold, createEventFold, foldEvents, formatDuration, formatTurnEnd, formatTurnTimestamp, isTurnComplete, type AgentEvent } from './agentFold.ts'
 import { agentBubbleId, agentReplyReference } from './agent-replies.ts'
 import { composeRuntimePrompt } from '../../server/agentRuntimes.ts'
 
@@ -322,6 +322,13 @@ test('formatDuration은 0인 윗 단위를 떼고 초 단위로 끝낸다', () =
 test('formatTurnTimestamp는 로컬 시각을 YYYY.MM.DD HH:mm:ss로 포맷한다', () => {
   assert.equal(formatTurnTimestamp(new Date(2026, 0, 5, 9, 4, 7).getTime()), '2026.01.05 09:04:07')
   assert.equal(formatTurnTimestamp(new Date(2026, 11, 9, 23, 19, 38).getTime()), '2026.12.09 23:19:38')
+})
+
+test('formatTurnEnd adds the date only for other days and the year only for other years', () => {
+  const end = new Date(2026, 3, 18, 14, 30, 5).getTime()
+  assert.equal(formatTurnEnd(end, new Date(2026, 3, 18, 23, 59).getTime()), '14:30')
+  assert.equal(formatTurnEnd(end, new Date(2026, 3, 19, 0, 1).getTime()), '04.18 14:30')
+  assert.equal(formatTurnEnd(end, new Date(2027, 3, 18, 14, 30).getTime()), '2026.04.18 14:30')
 })
 
 test('프레임 경계가 청크·사진·도구·승인 사이에 있어도 같은 대화를 복원한다', () => {

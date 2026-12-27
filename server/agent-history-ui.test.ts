@@ -205,6 +205,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
         const actions = turn.locator('..').locator(':scope > [data-agent-turn-actions]')
         await actions.waitFor()
         assert.equal(await turn.locator('[data-agent-turn-actions]').count(), 0)
+        // Measure after the collapse animation: the bubble and the row below it move until then.
+        await turn.evaluate(async el => {
+          for (const animation of el.getAnimations({ subtree: true })) {
+            if (animation.effect?.getComputedTiming().endTime !== Infinity) await animation.finished.catch(() => {})
+          }
+        })
         const bubble = (await turn.boundingBox())!
         const buttons = await assertActionButtons(actions.locator('button'), buttonCount, compactTargetSize)
         assert.ok(buttons[0].top >= bubble.y + bubble.height - 1, 'collapsed actions sit below the bubble')
@@ -391,6 +397,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
         for (const animation of el.getAnimations({ subtree: true })) await animation.finished
       })
       assert.equal(await answer42.locator('[data-agent-timestamp]').count(), 0, 'collapsed answers hide timestamp')
+      const completion = answer42.locator('..').locator(':scope > [data-agent-turn-actions] [data-agent-turn-completion]')
+      assert.match(await completion.textContent() ?? '', /^(2026\.)?04\.18 14:30 · 2분 5초$/, 'the row below shows the end time and duration')
+      assert.equal(await completion.getAttribute('title'), '2026.04.18 14:30:05')
+      assert.equal(await completion.evaluate(el => el.getBoundingClientRect().right <= el.parentElement!.querySelector('button')!.getBoundingClientRect().left), true)
+      if (process.env.MEW_TEST_SCREENSHOTS) await page.screenshot({ path: `${process.env.MEW_TEST_SCREENSHOTS}/completion-${page.viewportSize()!.width}.png` })
       await answer42Header.locator('button[aria-expanded]').click()
       await waitForExpansion()
       const middle = await questionTop(42) + 500
