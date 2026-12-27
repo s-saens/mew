@@ -97,6 +97,7 @@
   /* 기본 테마색의 파생값 — utils/theme-color.ts와 테스트로 일치 확인 */
   --color-accent: #9082da;
   --color-accent-strong: #a297e0;
+  --color-accent-glow: #978adc;
   --color-link: #9082da;
 
   /* 상태 */
@@ -159,6 +160,7 @@
 
   --color-accent: #5642c7;
   --color-accent-strong: #3f2f9d;
+  --color-accent-glow: #b5ace6;
   --color-link: #5642c7;
 
   --color-warning: #f59e0b;
@@ -252,8 +254,13 @@ body {
 }
 
 @keyframes agent-tab-working {
-  0%, 100% { filter: drop-shadow(0 0 2px currentColor); }
-  50% { filter: drop-shadow(0 0 6px currentColor) drop-shadow(0 0 3px currentColor); }
+  0%, 100% { filter: drop-shadow(0 0 2px var(--color-accent-glow)); }
+  50% { filter: drop-shadow(0 0 6px var(--color-accent-glow)) drop-shadow(0 0 3px var(--color-accent-glow)); }
+}
+
+@keyframes agent-tab-working-light {
+  0%, 100% { filter: drop-shadow(0 0 1.5px color-mix(in srgb, var(--color-accent-glow) 70%, transparent)); }
+  50% { filter: drop-shadow(0 0 3.5px var(--color-accent-glow)); }
 }
 
 @keyframes agent-tab-rotate {
@@ -306,6 +313,9 @@ body {
 @media (prefers-reduced-motion: no-preference) {
   .agent-tab-working {
     animation: agent-tab-working 1s ease-in-out infinite, agent-tab-rotate 2s linear infinite;
+  }
+  :root:not(.dark) .agent-tab-working {
+    animation-name: agent-tab-working-light, agent-tab-rotate;
   }
 }
 

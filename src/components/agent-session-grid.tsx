@@ -629,7 +629,7 @@ function SessionCard({ index, info, open, highlighted, dragging, cellRef, dragPr
   return <li ref={node => { element.current = node; cellRef(node) }} data-agent-session-card={tab.id} data-agent-session-workspace={workspacePath ?? undefined} data-highlighted={highlighted || undefined} data-drag-placeholder={dragging || undefined}
     onContextMenu={event => event.preventDefault()}
     className={`group relative isolate flex min-w-0 flex-col gap-1.5 overflow-hidden rounded-lg border p-2 text-xs select-none [-webkit-touch-callout:none] ${
-      dragging ? 'border-dashed border-accent bg-accent/5' : highlighted ? 'border-edge bg-surface shadow-[0_0_8px_1px] shadow-accent/45' : 'border-edge bg-surface hover:border-edge-bright'}`}>
+      dragging ? 'border-dashed border-accent bg-accent/5' : highlighted ? 'border-accent/40 bg-surface shadow-[0_0_6px_0px] shadow-accent-glow/60 dark:border-edge dark:shadow-[0_0_8px_1px] dark:shadow-accent-glow/45' : 'border-edge bg-surface hover:border-edge-bright'}`}>
     <button type="button" {...dragProps} data-agent-session-open data-numbered-tab aria-current={open || undefined} onClick={onOpen} aria-label={uiText("{p0} 대화 열기", { p0: title })}
       className="absolute inset-0 rounded-lg hover:bg-surface-raised/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent" />
     <div className={`pointer-events-none relative flex h-6 shrink-0 items-center gap-1.5 ${dragging ? 'opacity-0' : ''}`}>

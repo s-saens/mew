@@ -59,7 +59,7 @@ test('CSS before React starts matches the derived default in both themes', () =>
   const light = css.indexOf(':root:not(.dark) {')
   for (const [mode, source] of [['dark', css.slice(0, light)], ['light', css.slice(light)]] as const) {
     const colors = deriveThemeColors(DEFAULT_THEME_COLOR, mode)
-    for (const [token, color] of [['accent', colors.accent], ['accent-strong', colors.accentStrong], ['link', colors.link], ['ink-on-accent', colors.inkOnAccent]]) assert.ok(source.includes(`--color-${token}: ${color};`))
+    for (const [token, color] of [['accent', colors.accent], ['accent-strong', colors.accentStrong], ['accent-glow', colors.accentGlow], ['link', colors.link], ['ink-on-accent', colors.inkOnAccent]]) assert.ok(source.includes(`--color-${token}: ${color};`))
   }
 })
 
@@ -76,7 +76,7 @@ test('derived highlights retain source hue and HSL saturation instead of mixing 
     const source = hsl(color)
     for (const mode of ['dark', 'light'] as const) {
       const colors = deriveThemeColors(color, mode)
-      for (const value of [colors.accent, colors.accentStrong, colors.link]) {
+      for (const value of [colors.accent, colors.accentStrong, colors.accentGlow, colors.link]) {
         const derived = hsl(value)
         assert.ok(Math.abs(derived.saturation - source.saturation) < .015, `${color} ${mode} ${value} saturation`)
         if (source.saturation > 0) {
@@ -161,6 +161,7 @@ test('all preset palettes use the selected three colors and readable links and s
     }
     for (const token of ['accent', 'accent-strong'] as const) assert.ok(colorContrast(colors['ink-on-accent'], colors[token]) >= 4.5, `${id} button ${token}`)
     assert.notEqual(colors.accent, colors['accent-strong'], `${id} hover changes the primary button`)
+    assert.ok(luminance(colors['accent-glow']) >= (themePaletteMode(palette) === 'dark' ? .295 : .445), `${id} glow stays luminous`)
     assert.equal(themePaletteMode(palette), ['dark', 'midnight', 'forest'].includes(id) ? 'dark' : 'light')
   }
 })

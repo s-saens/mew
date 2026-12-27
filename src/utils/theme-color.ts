@@ -60,9 +60,11 @@ function atLuminance(hex: string, target: number): string {
 export function deriveThemeColors(value: string, theme: ThemeMode) {
   const color = normalizeThemeColor(value), dark = theme === 'dark'
   const accent = atLuminance(color, dark ? .27 : .10)
+  const glowTarget = dark ? .30 : .45
   return {
     accent,
     accentStrong: atLuminance(color, dark ? .35 : .055),
+    accentGlow: hexLuminance(accent) >= glowTarget ? accent : atLuminance(accent, glowTarget),
     link: accent,
     inkOnAccent: dark ? '#171717' : '#ffffff',
   }
@@ -72,6 +74,7 @@ export function applyThemeColor(value: string, theme: ThemeMode, root: Pick<CSSS
   const colors = deriveThemeColors(value, theme)
   root.setProperty('--color-accent', colors.accent)
   root.setProperty('--color-accent-strong', colors.accentStrong)
+  root.setProperty('--color-accent-glow', colors.accentGlow)
   root.setProperty('--color-link', colors.link)
   root.setProperty('--color-ink-on-accent', colors.inkOnAccent)
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('mew:accent-color-changed'))
@@ -171,6 +174,8 @@ export function deriveThemePalette(value: ThemePalette) {
   const strongTarget = hexLuminance(primary) + (dark ? .08 : -.045)
   const strongLimit = inkOnAccent === '#ffffff' ? 1.05 / 4.5 - .05 : (hexLuminance(inkOnAccent) + .05) * 4.5 - .05
   const strong = atLuminance(primary, inkOnAccent === '#ffffff' ? Math.max(.001, Math.min(strongTarget, strongLimit - .002)) : Math.min(.999, Math.max(strongTarget, strongLimit + .002)))
+  const glowTarget = dark ? .30 : .45
+  const accentGlow = hexLuminance(primary) >= glowTarget ? primary : atLuminance(primary, glowTarget)
   return {
     workspace,
     'surface-deep': background,
@@ -191,6 +196,7 @@ export function deriveThemePalette(value: ThemePalette) {
     'ink-faint': mix(text, background, dark ? .671 : .576),
     accent: primary,
     'accent-strong': strong,
+    'accent-glow': accentGlow,
     link: readableLink(primary, [...backgroundSamples(palette), surface, raised, ...(palette.gradient ? [hover] : [])]),
     'ink-on-accent': inkOnAccent,
   }
