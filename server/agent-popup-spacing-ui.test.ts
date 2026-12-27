@@ -99,7 +99,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.ok(controlsBox.x >= toggle.x + toggle.width)
       assert.equal(inputBox.y - controlsBox.y - controlsBox.height, 4)
       assert.ok(Math.abs(inputBox.x + inputBox.width - controlsBox.x - controlsBox.width) <= 2)
-      assert.equal(await controls.locator('button').innerText(), 'Clear')
+      const clear = controls.getByRole('button', { name: '대화 비우기', exact: true })
+      assert.equal(await clear.innerText(), '')
+      assert.equal(await clear.locator('svg').count(), 1)
       assert.deepEqual(await controls.evaluate(el => {
         const style = el.ownerDocument.defaultView!.getComputedStyle(el)
         return [style.backgroundColor, style.borderWidth, style.borderRadius, style.boxShadow, style.padding]

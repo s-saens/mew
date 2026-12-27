@@ -5869,11 +5869,11 @@ function AgentSessionView({
                   type="button"
                   onClick={() => send({ type: 'clear_session' })}
                   disabled={!connected || clearFeedback === 'clearing'}
-                  className="flex h-6 shrink-0 items-center rounded-md px-1.5 transition-colors hover:bg-surface-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40"
+                  className="flex h-6 w-7 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-surface-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40"
                   aria-label={uiText("대화 비우기")}
                   title={uiText("대화 비우기 (/clear)")}
                 >
-                  Clear
+                  <ClearGlyph />
                 </button>
               </div>
             )}
