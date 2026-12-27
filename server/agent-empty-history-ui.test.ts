@@ -110,6 +110,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       const chat = page.locator('[data-agent-session-host="chat"]')
       const list = chat.locator('[data-agent-empty-history]')
       await list.getByRole('button', { name: /Codex past task/ }).hover()
+      assert.equal(await list.getByText('히스토리', { exact: true }).count(), 0)
       const surfaces = await list.locator('[role="region"], [role="region"] button').evaluateAll(nodes => nodes.map(node => {
         const style = node.ownerDocument.defaultView!.getComputedStyle(node)
         return [style.backgroundColor, style.borderWidth]

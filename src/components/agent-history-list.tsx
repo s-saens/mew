@@ -276,9 +276,6 @@ export function AgentEmptyHistory({
       className={`flex min-h-full w-full flex-col ${popup ? 'pb-8' : ''}`}
     >
       <div data-agent-empty-history className="mx-auto flex w-full max-w-xl flex-col gap-2 text-xs">
-        <div className="flex items-center justify-between gap-2 px-0.5 text-ink-secondary">
-          <span className="font-medium">{uiText('히스토리')}</span>
-        </div>
         <AgentHistorySearchForm
           inputId={inputId}
           value={searchInput}
