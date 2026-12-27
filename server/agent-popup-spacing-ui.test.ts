@@ -70,12 +70,13 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.locator('[data-agent-session-open]').click()
       const chat = page.locator('[data-agent-session-host="chat"]')
       const topBar = page.locator('[data-agent-tab-bar="agent"]')
-      const controls = topBar.locator('[data-agent-context-controls]')
+      const controls = chat.locator('[data-agent-context-controls]')
       await controls.waitFor()
       const tabBar = page.locator('[data-agent-popup-tabs-bar]')
       assert.equal(await tabBar.getByRole('tab', { selected: true }).count(), 1)
-      assert.equal(await tabBar.getByRole('button').count(), 0)
-      assert.equal(await chat.locator('[data-agent-context-controls]').count(), 0)
+      assert.equal(await tabBar.getByRole('button').count(), 1)
+      assert.equal(await tabBar.locator('[data-agent-popup-tab-close="one"]').count(), 1)
+      assert.equal(await topBar.locator('[data-agent-context-controls]').count(), 0)
       assert.equal(await controls.locator('[data-agent-context-count]').count(), 0)
       assert.equal(await controls.evaluate(element => {
         const box = element.getBoundingClientRect()
@@ -148,6 +149,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await controls.getByRole('button', { name: '대화 비우기' }).click()
       await footer.waitFor({ state: 'detached' })
       assert.equal(await controls.count(), 0)
+      // Clicking the close button on the active popup tab ends the session and removes its card.
+      await tabBar.locator('[data-agent-popup-tab-close="one"]').click()
+      await page.locator('[data-agent-session-card="one"]').waitFor({ state: 'detached' })
       await page.close()
     }
 
@@ -184,6 +188,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await titleWidth('one'), 0)
       const eight = strip.getByRole('tab', { name: 'Title of session eight 8', exact: true })
       assert.equal(await eight.getAttribute('aria-selected'), 'true')
+      assert.equal(await strip.getByRole('button').count(), 1)
+      assert.equal(await strip.locator('[data-agent-popup-tab-close="eight"]').count(), 1)
       // The strip eases its scroll after the title has opened.
       await page.waitForFunction(`(() => {
         const strip = document.querySelector('[data-agent-popup-tabs]').getBoundingClientRect()

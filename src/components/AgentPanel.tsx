@@ -2902,6 +2902,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
                   infos={popupInfos}
                   closing={chatBackdropClosing}
                   onActivate={id => activate(id, 'chat', targetWs)}
+                  onCloseTab={id => closeTab(id, targetWs)}
                 />
               )
             })()}
@@ -3070,12 +3071,14 @@ function AgentPopupTabs({
   infos,
   closing,
   onActivate,
+  onCloseTab,
 }: {
   tabs: AgentTab[]
   activeId: string | null
   infos: Record<string, TabInfo>
   closing: boolean
   onActivate: (id: string) => void
+  onCloseTab: (id: string) => void
 }) {
   useUiLocale()
   const autoScroll = useTabAutoScroll()
@@ -3112,14 +3115,15 @@ function AgentPopupTabs({
               tabIndex={isActive ? 0 : -1}
               onClick={() => onActivate(tab.id)}
               onKeyDown={event => {
+                if (event.target !== event.currentTarget) return
                 if (event.key === 'Enter' || event.key === ' ') {
                   event.preventDefault()
                   onActivate(tab.id)
                 }
               }}
-              className={`flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2 text-xs backdrop-blur-md transition-colors ${isActive
-                ? 'border-edge-bright bg-surface-raised/95 text-ink shadow-sm'
-                : 'border-edge/70 bg-surface-deep/80 text-ink-secondary hover:border-edge-bright/80 hover:bg-surface-raised/85 hover:text-ink'}`}
+              className={`flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border text-xs backdrop-blur-md transition-colors ${isActive
+                ? 'border-edge-bright bg-surface-raised/95 pl-2 pr-1 text-ink shadow-sm'
+                : 'border-edge/70 bg-surface-deep/80 px-2 text-ink-secondary hover:border-edge-bright/80 hover:bg-surface-raised/85 hover:text-ink'}`}
             >
               <span className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center ${iconColor}`}>
                 <runtime.Glyph />
@@ -3134,6 +3138,21 @@ function AgentPopupTabs({
                   <span className="block w-max max-w-[8.5rem] truncate pl-1.5 md:max-w-[11rem]">{title}</span>
                 </span>
               </span>
+              {isActive && (
+                <button
+                  type="button"
+                  data-agent-popup-tab-close={tab.id}
+                  aria-label={uiText('{p0} 닫기', { p0: title })}
+                  data-tip={uiText('세션 닫기')}
+                  onClick={event => {
+                    event.stopPropagation()
+                    onCloseTab(tab.id)
+                  }}
+                  className="-ml-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <XGlyph small />
+                </button>
+              )}
             </div>
           )
         })}
