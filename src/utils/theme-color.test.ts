@@ -322,4 +322,15 @@ test('solid accent button classes use ink-on-accent instead of body or hardcoded
   }
 })
 
+test('working glow keyframes keep one color format to avoid cross-space interpolation glitches', () => {
+  const css = fs.readFileSync(new URL('../index.css', import.meta.url), 'utf8')
+  for (const name of ['agent-tab-working', 'agent-tab-working-light']) {
+    const block = css.match(new RegExp(`@keyframes\\s+${name}\\s*\\{([^}]+(?:\\{[^}]*\\}[^}]*)*)\\}`))
+    assert.ok(block, `${name} keyframes exist`)
+    const hasMix = block[1].includes('color-mix(')
+    const hasBareVar = /drop-shadow\([^)]*var\(--color-accent-glow\)/.test(block[1].replace(/color-mix\([^)]*\)/g, ''))
+    assert.equal(hasMix && hasBareVar, false, `${name} must not mix color-mix() and bare var(--color-accent-glow)`)
+  }
+})
+
 

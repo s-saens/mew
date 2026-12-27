@@ -259,7 +259,7 @@ body {
 }
 
 @keyframes agent-tab-working-light {
-  0%, 100% { filter: drop-shadow(0 0 1.5px color-mix(in srgb, var(--color-accent-glow) 70%, transparent)); }
+  0%, 100% { filter: drop-shadow(0 0 1.5px var(--color-accent-glow)); }
   50% { filter: drop-shadow(0 0 3.5px var(--color-accent-glow)); }
 }
 
