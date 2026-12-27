@@ -64,6 +64,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
           return route.fulfill({ json: { state, claims: [] } })
         }
         if (pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
+        if (pathname === '/api/agent-runtimes') return route.fulfill({ json: { runtimes: [{ id: 'codex', installed: true }] } })
         if (pathname === '/api/projects') return route.fulfill({ json: [] })
         if (pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, skills: [], jobs: [], commands: [], runtimes: [], items: [], job: { running: false, items: [] }, count: 0 } })
         return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html class="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}html,body,#root{height:100%;margin:0}</style><div id="root"></div><script src="/app.js"></script></html>` })
@@ -81,7 +82,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await controls.waitFor()
       const tabBar = page.locator('[data-agent-popup-tabs-bar]')
       assert.equal(await tabBar.getByRole('tab', { selected: true }).count(), 1)
-      assert.equal(await tabBar.getByRole('button').count(), 1)
+      assert.equal(await tabBar.locator('[data-agent-popup-tab-close]').count(), 1)
       assert.equal(await tabBar.locator('[data-agent-popup-tab-close="one"]').count(), 1)
       assert.equal(await topBar.locator('[data-agent-context-controls]').count(), 0)
       assert.equal(await controls.locator('[data-agent-context-count]').count(), 0)
@@ -240,7 +241,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await titleWidth('one'), 0)
       const eight = strip.getByRole('tab', { name: 'Title of session eight 8', exact: true })
       assert.equal(await eight.getAttribute('aria-selected'), 'true')
-      assert.equal(await strip.getByRole('button').count(), 1)
+      assert.equal(await strip.locator('[data-agent-popup-tab-close]').count(), 1)
       assert.equal(await strip.locator('[data-agent-popup-tab-close="eight"]').count(), 1)
       // The strip eases its scroll after the title has opened.
       await page.waitForFunction(`(() => {
@@ -264,6 +265,24 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(backward.incomingSlide, 'prev', 'switching to an earlier tab slides in from the left')
       assert.equal(backward.outgoingSlide, 'prev', 'the later tab slides out to the right')
       if (process.env.MEW_TEST_SCREENSHOTS) await page.screenshot({ path: `${process.env.MEW_TEST_SCREENSHOTS}/tabs-${width}.png` })
+      // The strip ends with a + button that opens a new session as the last tab.
+      const add = strip.getByRole('button', { name: '새 세션', exact: true })
+      assert.equal(await add.evaluate(el => el === el.parentElement!.lastElementChild), true)
+      const added = await add.evaluate(async el => {
+        const doc = el.ownerDocument
+        ;(el as unknown as { click(): void }).click()
+        await new Promise(resolve => doc.defaultView!.setTimeout(resolve, 60))
+        return doc.querySelector('[data-agent-session-host="chat"]')?.getAttribute('data-slide') ?? null
+      })
+      assert.equal(added, 'next', 'the new session slides in from the right')
+      assert.equal(await strip.getByRole('tab').count(), ids.length + 1)
+      assert.equal(await strip.getByRole('tab').last().getAttribute('aria-selected'), 'true')
+      await page.waitForFunction(`(() => {
+        const strip = document.querySelector('[data-agent-popup-tabs]').getBoundingClientRect()
+        const add = document.querySelector('[data-agent-popup-tab-add]').getBoundingClientRect()
+        return add.left >= strip.left && add.right <= strip.right + 1
+      })()`)
+      if (process.env.MEW_TEST_SCREENSHOTS) await page.screenshot({ path: `${process.env.MEW_TEST_SCREENSHOTS}/tab-add-${width}.png` })
       await page.emulateMedia({ reducedMotion: 'reduce' })
       assert.equal(await title('one').evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).transitionProperty), 'none')
       await page.close()

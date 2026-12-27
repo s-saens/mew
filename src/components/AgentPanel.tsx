@@ -1598,8 +1598,10 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     const fromIndex = surface?.mode === 'chat' && mode === 'chat' && sameProject && surface.id !== id
       ? agentList.findIndex(tab => tab.id === surface.id)
       : -1
-    const toIndex = fromIndex >= 0 ? agentList.findIndex(tab => tab.id === id) : -1
-    if (fromIndex >= 0 && toIndex >= 0 && fromIndex !== toIndex) {
+    const listedIndex = agentList.findIndex(tab => tab.id === id)
+    // A session created just now is not listed yet; it is appended as the last tab.
+    const toIndex = listedIndex >= 0 ? listedIndex : agentList.length
+    if (fromIndex >= 0 && fromIndex !== toIndex) {
       const slide: -1 | 1 = toIndex > fromIndex ? 1 : -1
       const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
       if (!reduced && surface) {
@@ -2947,6 +2949,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
                   closing={chatBackdropClosing}
                   onActivate={id => activate(id, 'chat', targetWs)}
                   onCloseTab={id => closeTab(id, targetWs)}
+                  onAdd={() => addSession(targetWs)}
                 />
               )
             })()}
@@ -3179,7 +3182,7 @@ function AgentPopupTab({
           onActivate(tab.id)
         }
       }}
-      className={`flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border text-xs transition-[background-color,border-color,color,padding] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${isActive
+      className={`flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border last-of-type:scroll-mr-8.5 text-xs transition-[background-color,border-color,color,padding] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${isActive
         ? 'border-edge-bright bg-surface-raised/95 pl-2 pr-1 text-ink shadow-sm'
         : 'border-edge/70 bg-surface-deep/90 px-2 text-ink-secondary hover:border-edge-bright/80 hover:bg-surface-raised/95 hover:text-ink'}`}
     >
@@ -3222,6 +3225,7 @@ function AgentPopupTabs({
   closing,
   onActivate,
   onCloseTab,
+  onAdd,
 }: {
   tabs: AgentTab[]
   activeId: string | null
@@ -3229,6 +3233,7 @@ function AgentPopupTabs({
   closing: boolean
   onActivate: (id: string) => void
   onCloseTab: (id: string) => void
+  onAdd: () => void
 }) {
   useUiLocale()
   const autoScroll = useTabAutoScroll()
@@ -3257,6 +3262,16 @@ function AgentPopupTabs({
             onCloseTab={onCloseTab}
           />
         ))}
+        <button
+          type="button"
+          data-agent-popup-tab-add
+          aria-label={uiText('새 세션')}
+          data-tip={uiText('새 세션')}
+          onClick={onAdd}
+          className="flex size-7 shrink-0 items-center justify-center rounded-full border border-edge/70 bg-surface-deep/90 text-ink-secondary transition-colors hover:border-edge-bright/80 hover:bg-surface-raised/95 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none"
+        >
+          <PlusGlyph />
+        </button>
       </div>
     </div>
   )
