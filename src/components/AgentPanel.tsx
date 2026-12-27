@@ -47,7 +47,7 @@ import { expandHistoryWork } from '../../shared/agent-history'
 import type { HistoryPreview } from '../../shared/agent-history'
 import { PanelTitle } from './panel-title'
 import { AGENT_IMAGE_MIME_TYPES, MAX_AGENT_IMAGE_BYTES, normalizeAttachmentMimeType, type AgentAttachmentInput } from '../../shared/agent-attachment'
-import { supportedSpeed } from '../../shared/agent-fast-mode'
+import { supportedSpeed, type FastMode } from '../../shared/agent-fast-mode'
 import { panelModelState, splitModelVariant, usesCompositeEffort, modelVariantId, MODEL_EFFORT_CONFIG_ID } from '../../shared/codex-models'
 import { WORKSPACE_PROJECT } from '../utils/active-project'
 import { uuid } from '../utils/uuid'
@@ -4257,7 +4257,8 @@ function AgentSessionView({
           thinking: known('thinking') && (!previous || previous.thinking !== next.thinking),
           permission: known('permission') && (!previous || previous.permission !== next.permission),
         }
-        if (Object.values(change).some(Boolean)) changes.set(item.key, change)
+        const speedChanged = next.fastMode != null && next.fastMode !== previous?.fastMode
+        if (speedChanged || Object.values(change).some(Boolean)) changes.set(item.key, change)
         previous = {
           ...next,
           model: known('model') ? next.model : previous?.model ?? next.model,
@@ -5090,8 +5091,7 @@ function AgentSessionView({
   const fastConfig = thinking?.fastConfig
   const savedSpeed = editingSettings?.fastMode ?? fastMode
   const composerFastMode = fastConfig && savedSpeed && supportedSpeed(fastConfig, savedSpeed)
-  const speedLabel = composerFastMode === 'ultrafast' ? 'Ultra' : composerFastMode === 'fast' ? 'Fast' : composerFastMode === 'on' ? 'On' : 'Off'
-  const fastLabel = `${uiText("패스트 모드")} · ${speedLabel}`
+  const fastLabel = fastModeLabel(composerFastMode ?? 'off')
   const compositeEffort = usesCompositeEffort(runtime, thinking)
   const legacyAntigravityComposer = runtime === 'antigravity' && compositeEffort
   const composerModelId = editingSettings?.modelId
@@ -5885,8 +5885,7 @@ function AgentSessionView({
                   send({ type: 'set_thinking', configId: fastConfig.configId, value })
                 }
               }}>
-              <Flash width={16} height={16} aria-hidden="true" fill={composerFastMode === 'off' ? 'none' : 'currentColor'}
-                style={composerFastMode === 'ultrafast' ? { filter: 'drop-shadow(0 0 3px currentColor) drop-shadow(0 0 1px currentColor)' } : undefined} />
+              <FastModeIcon mode={composerFastMode} />
             </button>}
             <HeaderSelect value={composerModeId} options={modeOptions} onReturnToInput={focusComposerInput} onSubmit={submit} onPick={(modeId) => {
               if (editingQueued) setEditingQueued(current => current ? { ...current, settings: { ...current.settings, modeId, permission: modeOptions.find(option => option.id === modeId)?.label ?? modeId } } : current)
@@ -6051,6 +6050,17 @@ const AgentMarkdownText = memo(function AgentMarkdownText({ text, workspacePath,
   />
 })
 
+function fastModeLabel(mode: FastMode) {
+  const speed = { off: 'Off', on: 'On', fast: 'Fast', ultrafast: 'Ultra' }[mode]
+  return `${uiText("패스트 모드")} · ${speed}`
+}
+
+function FastModeIcon({ mode }: { mode: FastMode }) {
+  return <Flash width={16} height={16} aria-hidden="true" fill={mode === 'off' ? 'none' : 'currentColor'}
+    className={mode === 'off' ? 'text-ink-secondary' : 'text-accent'}
+    style={mode === 'ultrafast' ? { filter: 'drop-shadow(0 0 3px currentColor) drop-shadow(0 0 1px currentColor)' } : undefined} />
+}
+
 const AgentConversationItem = memo(function AgentConversationItem({ item, expanded, showSettings, runtime, project, workspacePath, busy, now, loadingActive,
   toggle, send, onOpenFile, onOpenError, readOnly, onRunCommand, codeRunDisabled, workError, onLoadWork, onReply, onJumpToReply }: {
   item: Item
@@ -6116,6 +6126,8 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
     </button>
   </HoverTipLayer>
   if (item.kind === 'user') {
+    const speed = item.settings?.fastMode
+    const { Glyph: RuntimeGlyph, label: runtimeLabel } = runtimeOf(item.settings?.runtime ?? runtime)
     const rawFiles = conversationAttachments(item.text, item.attachments, item.images, project)
     const files = rawFiles.map(file => ({
       project: file.project, relPath: file.path, mimeType: file.mimeType,
@@ -6131,8 +6143,11 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
           <div className="flex items-center gap-2 py-0.5 text-[11px] text-ink-secondary" aria-label={uiText("실행 설정: {p0} · {p1} · {p2}", { p0: item.settings.model, p1: item.settings.thinking, p2: item.settings.permission })}>
             <span className="h-px flex-1 bg-edge" />
             <span className="flex shrink-0 items-center gap-1" data-agent-settings-runtime={item.settings.runtime ?? runtime}>
-              {showSettings.runtime && (({ Glyph, label }) => <><Glyph /> {label}</>)(runtimeOf(item.settings.runtime ?? runtime))}
-              {(showSettings.runtime ? ' · ' : '') + [showSettings.model && item.settings.model, showSettings.thinking && item.settings.thinking, showSettings.permission && item.settings.permission].filter(Boolean).join(' · ')}
+              {showSettings.runtime && <RuntimeGlyph />}
+              {[showSettings.runtime && runtimeLabel, showSettings.model && item.settings.model, showSettings.thinking && item.settings.thinking, showSettings.permission && item.settings.permission].filter(Boolean).join(' · ')}
+              {speed && <span role="img" aria-label={fastModeLabel(speed)} data-tip={fastModeLabel(speed)} data-agent-fast-mode={speed}>
+                <FastModeIcon mode={speed} />
+              </span>}
             </span>
             <span className="h-px flex-1 bg-edge" />
           </div>

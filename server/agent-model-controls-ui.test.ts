@@ -61,7 +61,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
   const browser = await connectTestBrowser()
   try {
-    for (const width of [1100, 390]) for (const initial of ['live', 'paged', 'replay', 'failed-restore', 'defaults']) {
+    const scenarios = ['live', 'paged', 'replay', 'failed-restore', 'defaults']
+    if (runtime === 'codex') scenarios.unshift('speed')
+    for (const width of [1100, 390]) for (const initial of scenarios) {
       const page = await browser.newPage({ viewport: { width, height: 844 } })
       page.setDefaultTimeout(4000)
       const errors: string[] = []
@@ -110,6 +112,23 @@ createRoot(document.getElementById('root')).render(<I18nProvider><AgentPanel pro
           assert.equal(filter.includes('drop-shadow'), value === 'ultrafast')
           assert.deepEqual(await page.evaluate('window.messages.at(-1)'), { type: 'set_thinking', configId: 'fast-mode', value })
         }
+      }
+      if (initial === 'speed') {
+        await page.evaluate(`
+          ['off','fast','ultrafast','ultrafast'].flatMap((fastMode,i)=>[
+            {type:'update',settings:{runtime:'codex',model:'Astra',thinking:'High',permission:'Auto',fastMode},
+             update:{sessionUpdate:'user_message_chunk',messageId:'speed-'+i,content:{type:'text',text:'Speed '+i}}},
+            {type:'turn_end',stopReason:'end_turn',durationMs:10}
+          ]).forEach(event=>window.socket.emit(event))`)
+        const icons = page.locator('[data-agent-settings-runtime] [data-agent-fast-mode] svg')
+        await icons.nth(2).waitFor()
+        assert.deepEqual(await icons.evaluateAll(nodes => nodes.map(svg => [
+          svg.getAttribute('fill'), svg.classList.contains('text-accent'),
+          svg.ownerDocument.defaultView!.getComputedStyle(svg).filter.includes('drop-shadow'),
+        ])), [['none', false, false], ['currentColor', true, false], ['currentColor', true, true]])
+        assert.deepEqual(errors, [])
+        await page.close()
+        continue
       }
       const permission = page.getByTitle('권한', { exact: true })
       await permission.filter({ hasText: '승인 필요' }).waitFor()
