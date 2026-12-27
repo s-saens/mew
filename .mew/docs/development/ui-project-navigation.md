@@ -1,8 +1,8 @@
 ---
 title: "UI project navigation and file browsing"
-description: "Shared Projects dropdown on desktop (with the Add project plus button as the last item), mobile safe-area full-screen panel and full-width project row highlights, desktop title alignment, project name and path truncation, square project choices and the Git toggle for new projects, and owner-only external registration removal and managed permanent deletion, separate from shortcut removal. Defines document tab shortcuts, navigation behavior, recovery, catalog import, root/worktree switching, validation, and favorites."
+description: "Shared Projects dropdown on desktop (with the Add project plus button as the last item), mobile safe-area full-screen panel and full-width project row highlights, desktop title alignment, project name and path truncation, square project choices and the Git toggle for new projects, and owner-only external registration removal and managed permanent deletion, separate from shortcut removal. Covers seam-free sticky folder rows at fractional scales. Defines document tab shortcuts, navigation behavior, recovery, catalog import, root/worktree switching, validation, and favorites."
 created: "2026-11-03"
-updated: "2026-12-21"
+updated: "2026-12-28"
 상위파일: "ui-contracts.md"
 ---
 
@@ -10,11 +10,11 @@ updated: "2026-12-21"
 
 `TreeHeader` in `FileTree.tsx` keeps expanded-folder and parent-Documents rows sticky within their child lists. Rows are 1.75rem high, stack by ancestry, leave at the list end, and stop sticking when collapsed. Restored at the user's renewed request after temporary removal on 2026-10-06.
 
-The list's existing 2px top spacing is subtracted from the sticky position through `--tree-sticky-inset`. Sticky rows connect without gaps from the top of the scroll area so content underneath does not show through. Files, documents, and MOCs reserve `scroll-margin-top` equal to the ancestor row heights so the tab position indicator is not obscured. Compact trees inherit the outer scroll area's adjustment.
+The list has no top padding, so sticky rows start at the top of the scroll area. `use-tree-pinned-surface.ts` marks pinned rows, and each extends its surface 2px upward beneath the row above. This overlap covers seams from fractional display scaling or workspace zoom. The list also paints the bands of all open-folder rows on its own background because rows cannot paint into the scrollbar gutter. Gradient themes therefore show one continuous surface across the full width. Files, documents, and MOCs reserve `scroll-margin-top` equal to the ancestor row heights so the tab position indicator is not obscured.
 
 Each folder and document node uses `isolate` to create a stacking context. Its sticky row covers its child list with an opaque surface, while outer ancestor guide lines appear continuously in front of descendant nodes. Guide lines retain their existing 2px left position and 14px hierarchy spacing and do not intercept pointer input. Existing selection, hover, focus, opening, collapsing, menus, and dragging are preserved.
 
-`server/sidebar-sticky-ui.test.ts` validates coordinates and gap-free alignment of three levels of sticky rows in PC/mobile file and document trees, hierarchy-line pixels in captures of both themes, release at each child list's end, collapsing, file clicks, and tab position indicators.
+`server/sidebar-sticky-ui.test.ts` validates coordinates and gap-free alignment of three levels of sticky rows in PC/mobile file and document trees, hierarchy-line pixels in captures of both themes, release at each child list's end, collapsing, file clicks, and tab position indicators. It also checks pixels for seams and an uncovered gutter at display scales of 1, 1.25, 1.5, and 1.75 combined with workspace zoom from 80% to 125%.
 
 ## File explorer touch menus and moving items
 

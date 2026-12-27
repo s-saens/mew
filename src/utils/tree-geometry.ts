@@ -3,11 +3,14 @@ export function treeRowOffset(index: number) {
   return `${index * 1.75}rem`
 }
 
-/** DOMRects include workspace zoom, while scrollTop uses unzoomed CSS pixels. */
-export function scrollTreeBy(list: HTMLElement, delta: number) {
+/** DOMRects include workspace zoom, while scrollTop and styles use unzoomed CSS pixels. */
+export function treeZoom(list: HTMLElement) {
   const doc = list.ownerDocument
-  const zoom = list.currentCSSZoom || parseFloat(doc.defaultView!.getComputedStyle(doc.documentElement).zoom) || 1
-  list.scrollTop += delta / zoom
+  return list.currentCSSZoom || parseFloat(doc.defaultView!.getComputedStyle(doc.documentElement).zoom) || 1
+}
+
+export function scrollTreeBy(list: HTMLElement, delta: number) {
+  list.scrollTop += delta / treeZoom(list)
 }
 
 /** Divide the full spacer once so fractional row heights never accumulate rounding errors. */

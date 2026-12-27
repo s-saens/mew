@@ -173,6 +173,60 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await virtual.waitFor({ state: 'detached' })
       assert.ok(Math.abs((await deepest.boundingBox())!.y - (await list.boundingBox())!.y - 56) < 1)
     }
+    // Fractional display scales and workspace zoom must not open seams, and the scrollbar gutter must match the rows.
+    await Promise.all([1, 1.25, 1.5, 1.75].map(async deviceScaleFactor => {
+      const scaled = await browser.newContext({ viewport: { width: 700, height: 700 }, deviceScaleFactor })
+      const page = await scaled.newPage()
+      await page.route('http://mew-sticky.test/**', route => {
+        const { pathname } = new URL(route.request().url())
+        return route.fulfill(pathname.startsWith('/api/') ? { json: {} } : pathname === '/app.js'
+          ? { contentType: 'text/javascript', body: chunk.code }
+          : { contentType: 'text/html', body: `<!doctype html><html><meta charset="utf-8"><style>${css}
+            /* Red content and a green backdrop expose any uncovered pixel. */
+            :root { --color-surface-deep: rgb(0, 0, 0) !important }
+            #root > div { position: relative; top: .3px }
+            [data-tree-key] { background: rgb(0, 255, 0) !important }
+            [data-tree-key] > div { padding-right: 14px }
+            [data-tree-key] > div > div { background: rgb(255, 0, 0) }</style><div id="root"></div><script src="/app.js"></script></html>` })
+      })
+      await page.goto('http://mew-sticky.test/')
+      const target = page.locator('[data-path="parent/child/child/note-20.md"]')
+      await target.waitFor()
+      const list = page.locator('[data-tree-key] > div[tabindex]')
+      await list.dispatchEvent('wheel', { deltaY: 1 })
+      for (const zoom of [0.8, 0.9, 1, 1.1, 1.25]) {
+        await page.locator('html').evaluate((el, zoom) => { el.style.zoom = String(zoom) }, zoom)
+        for (const offset of [100, 113.3]) {
+          await target.evaluate((el, { offset, zoom }) => {
+            const list = el.closest('[data-tree-key]')!.querySelector(':scope > div[tabindex]')!
+            list.scrollTop += (el.getBoundingClientRect().top - list.getBoundingClientRect().top) / zoom - offset
+          }, { offset, zoom })
+          await page.waitForTimeout(50)
+          const data = (await page.screenshot()).toString('base64')
+          const exposed = await list.evaluate(async (el, { data, scale }) => {
+            const doc = el.ownerDocument
+            const image = doc.createElement('img')
+            image.src = 'data:image/png;base64,' + data
+            await image.decode()
+            const canvas = doc.createElement('canvas')
+            canvas.width = image.width; canvas.height = image.height
+            const context = canvas.getContext('2d')!
+            context.drawImage(image, 0, 0)
+            const rect = el.getBoundingClientRect()
+            const zoom = el.currentCSSZoom
+            // The outermost device row can blend with whatever lies outside the list.
+            const top = Math.ceil(rect.top * scale) + 1
+            const height = Math.floor((rect.top + 84 * zoom) * scale) - 2 - top
+            return [rect.right - 60 * zoom, rect.right - 7 * zoom].map(x => {
+              const pixels = context.getImageData(Math.round(x * scale), top, 1, height).data
+              return pixels.reduce((max: number, value: number, index: number) => index % 4 === 3 ? max : Math.max(max, value), 0)
+            })
+          }, { data, scale: deviceScaleFactor })
+          assert.deepEqual(exposed, [0, 0], JSON.stringify({ deviceScaleFactor, zoom, offset }))
+        }
+      }
+      await scaled.close()
+    }))
     assert.deepEqual(errors,[]);
   } finally {await browser.close()}
 })

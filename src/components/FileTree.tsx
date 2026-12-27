@@ -8,6 +8,7 @@ import { uiText } from '@mew/ui/i18n-core'
 import { canAutoFocusInput } from '@mew/ui'
 import { useUiLocale } from '@mew/ui/i18n'
 import { useTreeFolderMotion } from '../hooks/use-tree-folder-motion'
+import { useTreePinnedSurface } from '../hooks/use-tree-pinned-surface'
 import { useTreeMoveAnimation } from '../hooks/use-tree-move-animation'
 import { useTreeTouchGesture } from '../hooks/use-tree-touch-gesture'
 import type { SidebarCreateRequest } from '../hooks/use-sidebar-create'
@@ -338,7 +339,7 @@ function TreeChildren({ depth, documentPages = false, children }: { depth: numbe
 }
 
 function TreeHeader({ depth, open, children }: { depth: number; open: boolean; children: React.ReactNode }) {
-  return <div data-tree-sticky-depth={open ? depth : undefined} className={open ? 'sticky z-20 bg-surface-deep' : undefined} style={open ? { top: `calc(${treeRowOffset(depth)} - var(--tree-sticky-inset, 0px))` } : undefined}>
+  return <div data-tree-sticky-depth={open ? depth : undefined} className={open ? 'sticky z-20 bg-surface-deep' : undefined} style={open ? { top: treeRowOffset(depth) } : undefined}>
     {children}
   </div>
 }
@@ -1799,6 +1800,7 @@ export function FileTree({
     visit(rootNodes)
     return result
   }, [rootMoc, rootNodes, displayedOpenDirs, directoryChildren, documentPages, documentsFolder])
+  useTreePinnedSurface(listRef, visibleNodes, !compact)
   // Bridge save acknowledgement to the next authoritative directory listing.
   // A refreshed node has its own saved title and drops this temporary label.
   const confirmedRowTitles = useMemo(() => new WeakMap<TreeNode, string>(), [])
@@ -1955,8 +1957,9 @@ export function FileTree({
           setDropDir(null)
           if (items && items.every(item => !isSelfOrDescendant(item.path, item.type, rootPath))) void moveItems(items, rootPath)
         }}
-        className={`${compact ? 'py-1' : 'min-h-0 flex-1 overflow-y-auto pt-0.5 pb-[300px] [--tree-sticky-inset:2px]'} outline-none ${dropDir === '' ? 'ring-1 ring-inset ring-accent' : ''}`}
+        className={`${compact ? 'py-1' : 'min-h-0 flex-1 overflow-y-auto pb-[300px]'} outline-none ${dropDir === '' ? 'ring-1 ring-inset ring-accent' : ''}`}
       >
+        <div>
         {roots}
         {commands}
             {!search && onOpenGraph && rootPath === '' && <button type="button" data-docs-graph-entry onClick={onOpenGraph}
@@ -1992,6 +1995,7 @@ export function FileTree({
               />
             )}
             <NodeList nodes={rootNodes} depth={0} ctx={ctx} />
+        </div>
       </div>
       {search && <ExplorerSearchPreview listRef={listRef} search={search} />}
       {popover && !readOnly && (

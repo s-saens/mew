@@ -1016,6 +1016,11 @@ strong {
   .dock-setting-switch, .dock-setting-switch::after { transition: none; }
 }
 
+/* Fractional scaling can open a hairline above a pinned folder. The row above it covers this overlap. */
+[data-tree-sticky-depth][data-tree-pinned] {
+  box-shadow: 0 -2px var(--color-surface-deep);
+}
+
 [data-tree-key] [data-tab-target] {
   cursor: default;
 }
