@@ -5838,23 +5838,6 @@ function AgentSessionView({
           if (!event.repeat) toggleCliMode()
         }}
       >
-        {/* 채팅과 입력창 사이의 선 전체가 손잡이다. 투명한 hit area를 넓혀 선을 정확히 누르지 않아도 잡힌다. */}
-        <div
-          role="separator"
-          aria-label={uiText("입력창 높이 조절")}
-          aria-orientation="horizontal"
-          aria-valuemin={minInputHeight}
-          aria-valuemax={maxInputHeight}
-          aria-valuenow={Math.round(visibleInputHeight)}
-          tabIndex={0}
-          onPointerDown={startInputResize}
-          onDoubleClick={() => setInputHeight(0)}
-          onKeyDown={resizeInputWithKeyboard}
-          className={`group absolute inset-x-0 z-20 h-3 cursor-row-resize touch-none outline-none ${popup ? '-top-0.5' : '-top-1.5'}`}
-          title={uiText("끌어서 입력창 높이 조절")}
-        >
-          <span className="pointer-events-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-transparent group-hover:bg-accent group-focus-visible:bg-accent" />
-        </div>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1">
           <AgentComposerToggles
             containerRef={composerTogglesRef}
@@ -5895,6 +5878,23 @@ function AgentSessionView({
           </AgentComposerToggles>
           {/* Concentric with the send button: its radius plus the 4px (mx-1 mb-1) gap to this edge. */}
           <div data-agent-input data-agent-popup-input={popup ? '' : undefined} data-cli-mode={composerCliMode} className={`relative flex min-h-0 flex-1 flex-col rounded-[calc(var(--composer-send-radius,var(--radius-xl))+var(--spacing))] ${popup ? 'mew-overlay-surface bg-surface shadow-[0_0_0_1px_var(--color-edge-bright)]' : view === 'chat' ? 'bg-surface' : 'mew-overlay-surface bg-surface-raised shadow-xl'} ${composerCliMode ? 'ring-1 ring-inset ring-accent/40' : ''}`}>
+          {/* 입력 박스 윗변이 손잡이다. 둥근 모서리는 빼고, 투명한 hit area를 위아래로 넓혀 쉽게 잡힌다. */}
+          <div
+            role="separator"
+            aria-label={uiText("입력창 높이 조절")}
+            aria-orientation="horizontal"
+            aria-valuemin={minInputHeight}
+            aria-valuemax={maxInputHeight}
+            aria-valuenow={Math.round(visibleInputHeight)}
+            tabIndex={0}
+            onPointerDown={startInputResize}
+            onDoubleClick={() => setInputHeight(0)}
+            onKeyDown={resizeInputWithKeyboard}
+            className="group absolute inset-x-[calc(var(--composer-send-radius,var(--radius-xl))+var(--spacing))] -top-1 z-20 h-2.5 cursor-row-resize touch-none outline-none"
+            title={uiText("끌어서 입력창 높이 조절")}
+          >
+            <span className="pointer-events-none absolute inset-x-0 top-[3px] h-0.5 rounded-full bg-transparent group-hover:bg-accent group-focus-visible:bg-accent" />
+          </div>
           <AgentReplyPreview ref={composerReplyRef} target={showReplyPreview ? replyTarget : null}
             onJump={(...target) => { if (view === 'composer') onShowChat(); jumpToMessage(...target) }}
             onDismiss={() => {

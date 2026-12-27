@@ -150,6 +150,22 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         return { left: line.left - card.left, top: line.top - card.top }
       })
       assert.deepEqual(inset, { left: 14, top: 10 }, `${width}px`)
+      const handle = chat.getByRole('separator', { name: '입력창 높이 조절' })
+      await handle.hover()
+      const line = await handle.evaluate(el => {
+        const mark = el.firstElementChild!.getBoundingClientRect(), box = el.closest('[data-agent-input]')!.getBoundingClientRect()
+        return { edge: mark.top + mark.height / 2 - box.top, left: mark.left - box.left, right: box.right - mark.right }
+      })
+      assert.deepEqual(line, { edge: 0, left: 16, right: 16 }, 'the resize line covers the top edge of the input between its corners')
+      if (process.env.MEW_TEST_SCREENSHOTS) await page.screenshot({ path: `${process.env.MEW_TEST_SCREENSHOTS}/resize-${width}.png` })
+      const composerHeight = async () => (await chat.locator('[data-agent-composer]').boundingBox())!.height
+      const before = await composerHeight(), grip = (await handle.boundingBox())!
+      await page.mouse.down()
+      await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 - 40)
+      await page.mouse.up()
+      assert.ok(Math.abs(await composerHeight() - before - 40) <= 1, 'dragging the top edge resizes the composer')
+      await handle.dblclick()
+      assert.equal(await composerHeight(), before, 'double-clicking the edge restores the automatic height')
       const draft = chat.locator('.cm-content')
       await draft.fill('긴 입력 내용\n'.repeat(80))
       await draft.press('Control+Home')
