@@ -2929,7 +2929,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
                 data-agent-popup-backdrop-exiting={chatBackdropClosing ? '' : undefined}
                 aria-hidden="true"
                 onClick={chatBackdropClosing ? undefined : closeSurface}
-                className={`absolute inset-0 bg-black/40 backdrop-blur-[6px] ${chatBackdropClosing ? `pointer-events-none ${BACKDROP_EXIT}` : BACKDROP_ENTER}`}
+                className={`absolute inset-0 bg-(--agent-popup-scrim) backdrop-blur-[6px] ${chatBackdropClosing ? `pointer-events-none ${BACKDROP_EXIT}` : BACKDROP_ENTER}`}
               />
             )}
             {showChatBackdrop && (() => {
@@ -3005,7 +3005,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
             })}
             {pickingAgent && <>
               <AgentPopupLayer onScreen={onScreen} onClose={closePicker} backdrop />
-              <div data-agent-new-session data-agent-new-workspace={activePickerWs ?? undefined} role="region" aria-label={pickerIsMain ? uiText("새 세션") : uiText("{p0} 새 세션", { p0: projectSectionLabel(activePickerWs) })} className={`${POPUP_ENTER} absolute inset-x-2 top-2 mx-auto flex max-h-[calc(100%-1rem)] max-w-xl flex-col rounded-lg border border-edge-bright bg-surface-deep shadow-[0_0_0_100vmax_rgb(0_0_0/40%)]`}>
+              <div data-agent-new-session data-agent-new-workspace={activePickerWs ?? undefined} role="region" aria-label={pickerIsMain ? uiText("새 세션") : uiText("{p0} 새 세션", { p0: projectSectionLabel(activePickerWs) })} className={`${POPUP_ENTER} absolute inset-x-2 top-2 mx-auto flex max-h-[calc(100%-1rem)] max-w-xl flex-col rounded-lg border border-edge-bright bg-surface-deep shadow-[0_0_0_100vmax_var(--agent-popup-scrim)]`}>
                 {newToolbar(closePicker)}
                 {runtimeErrorNotice}
                 {openingRuntime || autoOpening ? <AgentRestoringView />
@@ -5540,7 +5540,7 @@ function AgentSessionView({
             inert={!showLatestMessageButton}
             aria-hidden={!showLatestMessageButton}
             tabIndex={showLatestMessageButton ? 0 : -1}
-            className={`mew-overlay-surface flex size-8 items-center justify-center rounded-full border border-edge-bright bg-surface-raised text-white shadow-lg transition-opacity duration-150 ease-out motion-reduce:transition-none hover:border-ink-secondary focus-visible:outline-2 focus-visible:outline-accent ${showLatestMessageButton ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'}`}
+            className={`mew-overlay-surface flex size-8 items-center justify-center rounded-full border border-edge-bright bg-surface-raised text-ink-bright shadow-lg transition-opacity duration-150 ease-out motion-reduce:transition-none hover:border-ink-secondary focus-visible:outline-2 focus-visible:outline-accent ${showLatestMessageButton ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'}`}
             aria-label={latestMessageLabel}
             data-tip={latestMessageLabel}
           >

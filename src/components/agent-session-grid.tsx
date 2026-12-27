@@ -135,7 +135,7 @@ export function WorktreeSlotBadge({ slotId, slot, orphan = false, onClick }: {
       aria-label={label}
       data-tip={label}
       onClick={event => { event.stopPropagation(); onClick?.() }}
-      className="pointer-events-auto inline-flex h-5 shrink-0 items-center gap-1 rounded bg-amber-500/15 px-1.5 text-[10px] font-medium text-amber-500 hover:bg-amber-500/25 focus-visible:outline-2 focus-visible:outline-accent"
+      className="pointer-events-auto inline-flex h-5 shrink-0 items-center gap-1 rounded bg-amber-500/15 px-1.5 text-[10px] font-medium text-amber-700 dark:text-amber-500 hover:bg-amber-500/25 focus-visible:outline-2 focus-visible:outline-accent"
     >
       <GitBranch width={11} height={11} aria-hidden="true" />
       <span>{uiText('합치기 대기')}</span>

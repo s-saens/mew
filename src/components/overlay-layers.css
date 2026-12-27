@@ -7,7 +7,11 @@
   --layer-viewer: 1750;
   --layer-settings: 1800;
   --layer-tooltip: 1900;
+  --agent-popup-scrim: rgb(0 0 0 / 40%);
 }
+
+/* Light themes fade the agent grid toward the conversation background instead of dimming it. */
+:root:not(.dark) { --agent-popup-scrim: color-mix(in srgb, var(--color-surface-deep) 80%, transparent); }
 
 /* Keep nested controls solid while the overlay's outer surface lets light through. */
 :root.theme-gradient :is(

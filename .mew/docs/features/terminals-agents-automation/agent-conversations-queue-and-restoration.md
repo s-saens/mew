@@ -95,7 +95,7 @@ Local feedback is temporary display state, separate from the authoritative trans
 
 The conversation viewport has a circular bottom-right button that jumps to the latest message. Show it when the remaining scroll distance exceeds 30px; hide it at 30px or less, including conversations without overflow. Its visibility updates directly on scrolling and when conversation content or viewport dimensions change, independently of automatic following of incoming messages.
 
-Use the shared [popup background and blur](../../development/ui-overlays.md#dropdowns-and-selection-components) with a white downward arrow and a translated accessible name and hover tooltip. Keep the button outside the scrolling content and above expanded answer controls. Fade opacity in both directions over 150ms without removing the button during the transition. Hidden buttons receive no pointer or keyboard input and are absent from the accessibility tree. Disable the transition under reduced motion. See the [implementation and verification record](../../work/agent-scroll-to-bottom.md).
+Use the shared [popup background and blur](../../development/ui-overlays.md#dropdowns-and-selection-components) with a downward arrow in the theme's bright text color and a translated accessible name and hover tooltip. Keep the button outside the scrolling content and above expanded answer controls. Fade opacity in both directions over 150ms without removing the button during the transition. Hidden buttons receive no pointer or keyboard input and are absent from the accessibility tree. Disable the transition under reduced motion. See the [implementation and verification record](../../work/agent-scroll-to-bottom.md).
 
 ### Clear conversation shortcut
 

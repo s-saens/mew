@@ -145,12 +145,13 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
         const view = el.ownerDocument.defaultView!
         const style = view.getComputedStyle(el)
         const popup = view.getComputedStyle(el.ownerDocument.querySelector('[data-popup-reference]')!)
-        return { background: style.backgroundColor, popupBackground: popup.backgroundColor, blur: style.backdropFilter, popupBlur: popup.backdropFilter, arrow: view.getComputedStyle(el.querySelector('svg')!).stroke }
+        return { background: style.backgroundColor, popupBackground: popup.backgroundColor, blur: style.backdropFilter, popupBlur: popup.backdropFilter, arrow: view.getComputedStyle(el.querySelector('svg')!).stroke, ink: view.getComputedStyle(el.ownerDocument.documentElement).getPropertyValue('--color-ink-bright').trim() }
       })
       assert.equal(surface.background, surface.popupBackground, `${theme}: matches popup background`)
       assert.equal(surface.blur, surface.popupBlur, `${theme}: matches popup blur`)
       assert.equal(surface.blur, theme === 'dark' ? 'none' : 'blur(6px)')
-      assert.equal(surface.arrow, 'rgb(255, 255, 255)', `${theme}: arrow stays white`)
+      const [r, g, b] = surface.ink.match(/[0-9a-f]{2}/gi)!.map((value: string) => parseInt(value, 16))
+      assert.equal(surface.arrow, `rgb(${r}, ${g}, ${b})`, `${theme}: arrow follows the theme text color`)
     }
     await page.evaluate("window.setTheme('midnight')")
     await conversation.screenshot({ path: `/tmp/mew-agent-scroll-${width}.png` })
