@@ -14,7 +14,7 @@ import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {AgentPanel} from '${root}/src/components/AgentPanel.tsx';
 import {DockWorkspace} from '${root}/src/components/DockWorkspace.tsx';
 import {I18nProvider} from '${root}/src/i18n.tsx';
-localStorage.setItem('mew:locale','ko');window.messages=[];window.sockets={};
+localStorage.setItem('mew:locale','ko');window.messages=[];window.sockets={};window.openedProjects=[];
 class Socket {
  static OPEN=1;readyState=0;
  constructor(url){this.url=url;const q=new URL(url).searchParams;this.tab=q.get('tab');this.cwd=q.get('cwd');window.sockets[this.cwd+'::'+this.tab]=this;setTimeout(()=>this.open(),0)}
@@ -28,7 +28,7 @@ class Socket {
 window.WebSocket=Socket;
 function Fixture(){
  const [layout,setLayout]=React.useState({version:1,groups:[{id:'agent',kind:'agent'}],tabs:{},active:{},tree:{id:'agent'}});
- return <div style={{height:'100%',position:'relative',display:'flex'}}><DockWorkspace value={layout} onChange={setLayout} foreground="agent" apiRef={null} onEditorDrop={()=>'main'}><AgentPanel agentOpen project="alpha" workspacePath="/ws/alpha" otherProjectPaths={['/ws/beta','/ws/empty']} tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onOpenGuidanceFile={()=>{}} onClose={()=>{}} /></DockWorkspace></div>;
+ return <div style={{height:'100%',position:'relative',display:'flex'}}><DockWorkspace value={layout} onChange={setLayout} foreground="agent" apiRef={null} onEditorDrop={()=>'main'}><AgentPanel agentOpen project="alpha" workspacePath="/ws/alpha" otherProjectPaths={['/ws/beta','/ws/empty']} tree={[]} focusedFilePath={null} onOpenFile={()=>{}} onOpenGuidanceFile={()=>{}} onOpenProject={p=>window.openedProjects.push(p)} onClose={()=>{}} /></DockWorkspace></div>;
 }
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
   const bundle = await build({
@@ -125,6 +125,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
           const reqPath = url.searchParams.get('path') || '/ws/alpha'
           return route.fulfill({ json: { cwd: reqPath } })
         }
+        if (url.pathname === '/api/cmd-buttons') {
+          const isBeta = decodeURIComponent(url.search).includes('/ws/beta')
+          return route.fulfill({ json: { buttons: isBeta ? [{ name: 'Beta Check', command: 'echo beta', oneShot: false, running: false }] : [] } })
+        }
         if (url.pathname === '/api/updates/status') return route.fulfill({ json: { items: [], job: { running: false, items: [] } } })
         if (url.pathname === '/api/projects') return route.fulfill({ json: [] })
         if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, skills: [], jobs: [], commands: [], runtimes: [], count: 0, workspaces: {} } })
@@ -162,6 +166,26 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.locator('[data-worktree-slot-dialog="slot-1"]').waitFor({ state: 'detached' })
       assert.equal(await page.locator('[data-agent-project-toggle="/ws/beta"]').getAttribute('aria-expanded'), 'true')
 
+      // Open-project and command buttons sit immediately to the right of the project title without toggling collapse.
+      const betaToggleBox = (await page.locator('[data-agent-project-toggle="/ws/beta"]').boundingBox())!
+      const betaOpenBtn = page.locator('[data-agent-project-open="/ws/beta"]')
+      const betaCmdBtn = page.locator('[data-agent-project-commands="/ws/beta"] button[data-header-menu-trigger]')
+      const betaOpenBox = (await betaOpenBtn.boundingBox())!
+      const betaCmdBox = (await betaCmdBtn.boundingBox())!
+      const badgeBox0 = (await orphan.boundingBox())!
+      assert.ok(betaOpenBox.x >= betaToggleBox.x + betaToggleBox.width - 1, 'open button sits right of the project title')
+      assert.ok(betaCmdBox.x >= betaOpenBox.x + betaOpenBox.width - 1, 'command button sits right of the open button')
+      assert.ok(betaCmdBox.x + betaCmdBox.width < badgeBox0.x, 'both buttons sit left of the trailing orphan badge')
+      await betaOpenBtn.click()
+      assert.deepEqual(await page.evaluate('window.openedProjects'), ['/ws/beta'])
+      assert.equal(await page.locator('[data-agent-project-toggle="/ws/beta"]').getAttribute('aria-expanded'), 'true')
+      await betaCmdBtn.click()
+      const cmdMenu = page.locator('[data-command-menu]')
+      await cmdMenu.getByText('Beta Check', { exact: true }).waitFor()
+      await page.keyboard.press('Escape')
+      await cmdMenu.waitFor({ state: 'detached' })
+      assert.equal(await page.locator('[data-agent-project-toggle="/ws/beta"]').getAttribute('aria-expanded'), 'true')
+
       // Collapsing /ws/gamma hides its card, persists in localStorage, and displays its running dot.
       const gammaToggle = page.locator('[data-agent-project-toggle="/ws/gamma"]')
       await gammaToggle.click()
@@ -193,13 +217,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.deepEqual(await cardOrder(), ['b1:1', 'a1:2', 'g1:3'])
       assert.deepEqual(JSON.parse((await page.evaluate("localStorage.getItem('mew:agent-grid-project-order')")) as string), ['/ws/beta', '/ws/alpha', '/ws/empty', '/ws/gamma'])
 
-      // Clicking /ws/empty's + cell opens the picker showing "empty" and creates the session in /ws/empty.
+      // Clicking /ws/empty's + cell opens a new session directly in /ws/empty.
       await page.locator('[data-agent-project-add="/ws/empty"]').click()
-      const picker = page.locator('[data-agent-new-session]')
-      await picker.waitFor()
-      assert.equal(await picker.getAttribute('data-agent-new-workspace'), '/ws/empty')
-      assert.equal(await picker.locator('[data-agent-new-project]').textContent(), 'empty')
-      await picker.getByRole('button', { name: 'Codex', exact: true }).click()
       const chat = page.locator('[data-agent-session-host="chat"][data-agent-session-workspace="/ws/empty"]')
       await chat.waitFor()
       await page.waitForFunction("Object.keys(window.sockets).some(key => key.startsWith('/ws/empty::'))")
@@ -210,7 +229,6 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       // The lifted card previews the number of the slot it will take.
       if (!phone) {
         await page.locator('[data-agent-project-add="/ws/empty"]').click()
-        await picker.getByRole('button', { name: 'Codex', exact: true }).click()
         await page.locator('[data-agent-session-host="chat"][data-agent-session-workspace="/ws/empty"]:visible').waitFor()
         await page.keyboard.press('Escape')
         await chat.first().waitFor({ state: 'hidden' })

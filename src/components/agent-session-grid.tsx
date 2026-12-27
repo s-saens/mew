@@ -1,6 +1,6 @@
 import { workspaceZoomRatio } from '../utils/workspace-zoom'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { ChatBubbleEmpty, ChatBubbleEmptySolid, GitBranch, NavArrowRight, Plus, Xmark } from 'iconoir-react'
+import { ArrowUpRight, ChatBubbleEmpty, ChatBubbleEmptySolid, GitBranch, NavArrowRight, Plus, Xmark } from 'iconoir-react'
 import { HoverTipLayer, reorderLayoutRect, useDragReorder, useReorderAnimation, type DragItemProps } from '@mew/ui'
 import { scopedBrowserStorage } from '@mew/ui/browser-storage-scope'
 import { writeBrowserStorage } from '@mew/ui/browser-storage'
@@ -256,6 +256,8 @@ export type AgentGridSection = {
   onReorder: (from: number, to: number) => void
   onAdd: () => void
   onOpenWorktreeSlot?: (tab: AgentTab) => void
+  onOpenProject?: () => void
+  commandMenu?: ReactNode
 }
 
 const LONG_PRESS_MS = 350
@@ -684,6 +686,7 @@ function ProjectGridSection({ section, numberBase, showHeader, collapsed, onTogg
   composingTarget: { workspacePath: string | null; id: string } | null
   onRegisterConsumeClick: (workspacePath: string, consume: () => boolean) => void
 }) {
+  const { t } = useI18n()
   const { orderedTabs, draggingId, registerCell, getTileProps, consumeClick } = useSessionGridDrag(section.tabs, section.onReorder)
   const body = useCollapse(showHeader && collapsed)
   useEffect(() => {
@@ -720,24 +723,40 @@ function ProjectGridSection({ section, numberBase, showHeader, collapsed, onTogg
   </div>
   if (!showHeader) return orphans ? <div className="flex flex-col gap-1.5">{orphans}{list}</div> : list
   return <section data-agent-project-section={section.workspacePath} data-main={section.main || undefined} data-collapsed={collapsed || undefined} aria-label={section.label} className="flex flex-col">
-    <div className="flex items-center gap-1.5">
-    <button type="button" data-agent-project-toggle={section.workspacePath} aria-expanded={!collapsed}
-      data-tip={collapsed ? uiText("펼치기") : uiText("접기")} onClick={onToggleCollapse}
-      {...headerProps} onContextMenu={event => event.preventDefault()}
-      onKeyDown={event => {
-        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
-        event.preventDefault()
-        onMoveBy(event.key === 'ArrowUp' ? -1 : 1)
-      }}
-      className={`group relative flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 text-left text-[11px] font-medium select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-accent ${section.main ? 'text-ink' : 'text-ink-secondary hover:text-ink'}`}>
-      <NavArrowRight width={12} height={12} className={`shrink-0 text-ink-muted transition-transform duration-200 group-hover:text-ink motion-reduce:transition-none ${collapsed ? '' : 'rotate-90'}`} aria-hidden="true" />
-      <span className="min-w-0 truncate">{section.label}</span>
-      {collapsed && hasAwaiting && <span role="img" aria-label={BUBBLE_LABEL.awaitingApproval} className="size-1.5 shrink-0 rounded-full bg-orange-500" />}
-      {collapsed && !hasAwaiting && hasBusy && <span role="img" aria-label={BUBBLE_LABEL.running} className="size-1.5 shrink-0 animate-pulse rounded-full bg-accent motion-reduce:animate-none" />}
-      {section.tabs.length > 0 && <span className="shrink-0 tabular-nums text-ink-muted">{section.tabs.length}</span>}
-      <span className="h-px flex-1 bg-edge" aria-hidden="true" />
-    </button>
-    {orphans}
+    <div className="flex items-center gap-1">
+      <button type="button" data-agent-project-toggle={section.workspacePath} aria-expanded={!collapsed}
+        data-tip={collapsed ? uiText("펼치기") : uiText("접기")} onClick={onToggleCollapse}
+        {...headerProps} onContextMenu={event => event.preventDefault()}
+        onKeyDown={event => {
+          if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+          event.preventDefault()
+          onMoveBy(event.key === 'ArrowUp' ? -1 : 1)
+        }}
+        className={`group relative flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 text-left text-[11px] font-medium select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-accent ${section.main ? 'text-ink' : 'text-ink-secondary hover:text-ink'}`}>
+        <NavArrowRight width={12} height={12} className={`shrink-0 text-ink-muted transition-transform duration-200 group-hover:text-ink motion-reduce:transition-none ${collapsed ? '' : 'rotate-90'}`} aria-hidden="true" />
+        <span className="min-w-0 truncate">{section.label}</span>
+        {collapsed && hasAwaiting && <span role="img" aria-label={BUBBLE_LABEL.awaitingApproval} className="size-1.5 shrink-0 rounded-full bg-orange-500" />}
+        {collapsed && !hasAwaiting && hasBusy && <span role="img" aria-label={BUBBLE_LABEL.running} className="size-1.5 shrink-0 animate-pulse rounded-full bg-accent motion-reduce:animate-none" />}
+        {section.tabs.length > 0 && <span className="shrink-0 tabular-nums text-ink-muted">{section.tabs.length}</span>}
+      </button>
+      {section.onOpenProject && (
+        <button
+          type="button"
+          data-agent-project-open={section.workspacePath}
+          aria-label={uiText("{p0} 열기", { p0: section.label })}
+          data-tip={t('project.openTab')}
+          onClick={event => {
+            event.stopPropagation()
+            section.onOpenProject?.()
+          }}
+          className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-surface-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <ArrowUpRight width={13} height={13} aria-hidden="true" />
+        </button>
+      )}
+      {section.commandMenu}
+      <span className="h-px min-w-2 flex-1 bg-edge" aria-hidden="true" />
+      {orphans}
     </div>
     {body.mounted && <div ref={element => { body.ref.current = element; bodyRef(element) }} inert={collapsed}><div className="pt-1.5">{list}</div></div>}
   </section>
@@ -769,6 +788,8 @@ export function AgentSessionGrid({ sections: providedSections, draftScope, tabs,
   onReorder: (from: number, to: number) => void
   onAdd: () => void
   onOpenWorktreeSlot?: (tab: AgentTab) => void
+  onOpenProject?: () => void
+  commandMenu?: ReactNode
 }) {
   const sections: AgentGridSection[] = providedSections ?? [{
     workspacePath: workspacePath ?? '',
@@ -885,7 +906,7 @@ export function AgentSessionGrid({ sections: providedSections, draftScope, tabs,
     if (!composingId || !onDismissComposer || consumeAnyClick()) return
     // Ignore clicks bubbled from portaled popups, session cards, project toggles, and add cells.
     if (!event.currentTarget.contains(event.target as Node)) return
-    if ((event.target as Element).closest('[data-agent-session-card], [data-agent-session-add], [data-agent-project-toggle]')) return
+    if ((event.target as Element).closest('[data-agent-session-card], [data-agent-session-add], [data-agent-project-toggle], [data-agent-project-open], [data-agent-project-commands]')) return
     onDismissComposer()
   }
   if (!showHeaders && !sections[0]?.tabs.length) return <div data-agent-session-grid className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-xs text-ink-muted">

@@ -2185,7 +2185,8 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
           focusedFilePath={activeTab && !isExternalTabPath(activeTab.path) && !gitDiffTarget(activeTab.path) ? activeFile.path : null}
           getSelectedText={getSelectedText} renderCommandButtons={renderTermButtons} onOpenFile={openMentionedFile}
           onOpenGuidanceFile={caps.serverFiles ? (path) => { showMobileEditor(); openExternalFile(path) } : undefined}
-          allowAgent={caps.agent} allowTerminal={caps.terminal} agentOpen={caps.agent && agentOpen} terminalOpen={caps.terminal && terminalOpen} foregroundKind={mobileForegroundPanel}
+          onOpenProject={canOpenProjects ? (path) => { void openRootProject(path) } : undefined}
+          allowAgent={caps.agent} allowTerminal={caps.terminal} allowCommands={canUseTerminal && !isGuest} agentOpen={caps.agent && agentOpen} terminalOpen={caps.terminal && terminalOpen} foregroundKind={mobileForegroundPanel}
           onPanelFocus={(kind) => { activeTabbedSurfaceRef.current = kind; lastPanelRef.current = kind; bringWorkspacePanelToFront(kind) }}
           onClose={() => closeWorkspacePanel('agent')} onCloseTerminal={() => closeWorkspacePanel('terminal')}
           nextTabSignal={agentNextTabSignal} previousTabSignal={agentPreviousTabSignal}

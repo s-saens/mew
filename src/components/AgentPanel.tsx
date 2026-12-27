@@ -169,6 +169,7 @@ import { formatTime } from '../utils/agent-time'
 import { waitingMessages, type WaitingMessage } from '../utils/agent-waiting-messages'
 import { messageWords } from '../utils/agent-history-display'
 import { AgentSessionGrid, AgentSessionHeading, WorktreeSlotBadge, slotNotice, labelOf, projectSectionLabel, sessionTitle, type AgentGridSection, type AgentTabInfo as TabInfo } from './agent-session-grid'
+import { CommandButtonMenu } from './CommandButtonMenu'
 import { OtherProjectAgentSync, type OtherProjectSnapshot } from './other-project-agent-sync'
 import { BUBBLE_DOT, BUBBLE_LABEL, turnState } from './agent-bubble-state'
 import type { AgentChoice } from '../../shared/agent-choice'
@@ -1457,7 +1458,7 @@ function RuntimePicker({ canViewSessions, orphanSlots = [], onOpenSlot, onSelect
   )
 }
 
-export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = false, onPickerRuntimeChosen, onRuntimeReady, cacheAccount = 'local', notificationFocused = false, trackRestore, onRunningAgentsChange, requestedNoticeTab, onNoticeHandled, preparedTabs, requestedTab, onRequestedTabHandled, allowAgent = true, allowTerminal = true, project, workspacePath, workingPath = workspacePath, otherProjectPaths, tree, focusedFilePath, getSelectedText, renderCommandButtons, onOpenFile, onOpenGuidanceFile, onClose, nextTabSignal = 0, previousTabSignal = 0, closeTabSignal = 0, agentOpen = true, terminalOpen = false, onCloseTerminal, onPanelFocus, foregroundKind }: { embedded?: boolean; startupPrompt?: { tabId: string; text: string; displayText?: string }; requestedPicker?: boolean; onPickerRuntimeChosen?: (runtime: string) => void; onRuntimeReady?: (runtime: string) => void; cacheAccount?: string; notificationFocused?: boolean; trackRestore?: <T>(request: Promise<T>) => Promise<T>; onRunningAgentsChange?: (count: number) => void; requestedNoticeTab?: string; onNoticeHandled?: () => void; preparedTabs?: ReturnType<typeof fetchAgentTabs>; requestedTab?: RequestedAgentTab | null; onRequestedTabHandled?: () => void; allowAgent?: boolean; allowTerminal?: boolean; foregroundKind?: string | null; agentOpen?: boolean; terminalOpen?: boolean; onCloseTerminal?: () => void; onPanelFocus?: (kind: 'agent' | 'terminal') => void; project: string; workspacePath: string | null; workingPath?: string | null; otherProjectPaths?: string[]; tree: TreeNode[]; focusedFilePath: string | null; getSelectedText?: () => string | null; renderCommandButtons?: (run: (command: string) => void) => ReactNode; onOpenFile: OpenWorkspaceFile; onOpenGuidanceFile?: (path: string) => void; onClose: () => void; nextTabSignal?: number; previousTabSignal?: number; closeTabSignal?: number }) {
+export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = false, onPickerRuntimeChosen, onRuntimeReady, cacheAccount = 'local', notificationFocused = false, trackRestore, onRunningAgentsChange, requestedNoticeTab, onNoticeHandled, preparedTabs, requestedTab, onRequestedTabHandled, allowAgent = true, allowTerminal = true, allowCommands = allowTerminal, project, workspacePath, workingPath = workspacePath, otherProjectPaths, tree, focusedFilePath, getSelectedText, renderCommandButtons, onOpenFile, onOpenGuidanceFile, onOpenProject, onClose, nextTabSignal = 0, previousTabSignal = 0, closeTabSignal = 0, agentOpen = true, terminalOpen = false, onCloseTerminal, onPanelFocus, foregroundKind }: { embedded?: boolean; startupPrompt?: { tabId: string; text: string; displayText?: string }; requestedPicker?: boolean; onPickerRuntimeChosen?: (runtime: string) => void; onRuntimeReady?: (runtime: string) => void; cacheAccount?: string; notificationFocused?: boolean; trackRestore?: <T>(request: Promise<T>) => Promise<T>; onRunningAgentsChange?: (count: number) => void; requestedNoticeTab?: string; onNoticeHandled?: () => void; preparedTabs?: ReturnType<typeof fetchAgentTabs>; requestedTab?: RequestedAgentTab | null; onRequestedTabHandled?: () => void; allowAgent?: boolean; allowTerminal?: boolean; allowCommands?: boolean; foregroundKind?: string | null; agentOpen?: boolean; terminalOpen?: boolean; onCloseTerminal?: () => void; onPanelFocus?: (kind: 'agent' | 'terminal') => void; project: string; workspacePath: string | null; workingPath?: string | null; otherProjectPaths?: string[]; tree: TreeNode[]; focusedFilePath: string | null; getSelectedText?: () => string | null; renderCommandButtons?: (run: (command: string) => void) => ReactNode; onOpenFile: OpenWorkspaceFile; onOpenGuidanceFile?: (path: string) => void; onOpenProject?: (workspacePath: string) => void; onClose: () => void; nextTabSignal?: number; previousTabSignal?: number; closeTabSignal?: number }) {
   const api = useWorkspaceApi()
   const { resolveAgentCwd, fetchAgentTabs, fetchAgentTabWorkspaces, saveAgentTabs, stopAgentTerminal, stopAgentTabCommands, countAgentTabScheduledPrompts, cancelAgentTabScheduledPrompts, fetchWorktreePool, acquireWorktreeSlot } = api
   const [worktreePool, setWorktreePool] = useState<WorktreePoolSummary | null>(null)
@@ -2802,10 +2803,27 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
       return changed ? [...map.values()] : previous
     })
   }, [])
+  const projectCommandButton = (sectionPath: string | null, sectionLabel: string, sectionApi?: typeof api) => (
+    allowCommands && sectionPath && sectionApi ? (
+      <span data-agent-project-commands={sectionPath} className="inline-flex shrink-0 items-center">
+        <WorkspaceApiProvider client={sectionApi}>
+          <CommandButtonMenu
+            project={WORKSPACE_PROJECT}
+            shortcutEnabled={false}
+            workspacePath={sectionPath}
+            title={uiText("{p0} 명령어 버튼", { p0: sectionLabel })}
+            className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-surface-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+          />
+        </WorkspaceApiProvider>
+      </span>
+    ) : undefined
+  )
+  const mainLabel = projectSectionLabel(workspacePath)
+  const mainCommandPath = workingPath ?? workspacePath
   const gridSections: AgentGridSection[] = [
     {
       workspacePath: workspacePath ?? '',
-      label: projectSectionLabel(workspacePath),
+      label: mainLabel,
       main: true,
       tabs: agentTabs,
       infos,
@@ -2823,14 +2841,17 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
       onReorder: reorderWithin(agentTabs, workspacePath),
       onAdd: () => addSession(workspacePath),
       onOpenWorktreeSlot: openWorktreeSlot,
+      onOpenProject: onOpenProject && workspacePath ? () => onOpenProject(workspacePath) : undefined,
+      commandMenu: projectCommandButton(mainCommandPath, mainLabel, api),
       onCompose: id => { if (surface?.id === id && surface.workspacePath === workspacePath && surface.mode === 'composer') closeSurface(); else activate(id, 'composer', workspacePath) },
     },
     ...otherProjects.map((otherPath): AgentGridSection => {
       const snap = otherSnapshots[otherPath]
       const list = snap?.agentTabs ?? []
+      const label = projectSectionLabel(otherPath)
       return {
         workspacePath: otherPath,
-        label: projectSectionLabel(otherPath),
+        label,
         main: false,
         tabs: list,
         infos: snap?.infos ?? {},
@@ -2848,6 +2869,8 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
         onRename: (id, title) => renameSession(id, title, otherPath),
         onReorder: reorderWithin(list, otherPath),
         onAdd: () => addSession(otherPath),
+        onOpenProject: onOpenProject ? () => onOpenProject(otherPath) : undefined,
+        commandMenu: projectCommandButton(otherPath, label, snap?.api),
         onCompose: id => { if (surface?.id === id && surface.workspacePath === otherPath && surface.mode === 'composer') closeSurface(); else activate(id, 'composer', otherPath) },
       }
     }),
