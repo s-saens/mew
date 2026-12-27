@@ -6,7 +6,7 @@ import { useWorkspaceApi } from '../api/workspace-api-context'
 import { useI18n } from '../i18n'
 import { MAX_HISTORY_QUERY_LENGTH } from '../../shared/agent-session-search'
 import type { SessionInfo } from '../utils/agentFold'
-import { historyDisplayText } from '../utils/agent-history-display'
+import { historyDisplayText, historyDisplayTitle } from '../utils/agent-history-display'
 import { formatTime } from '../utils/agent-time'
 import { AgentLoadingBubbles } from './agent-loading-bubbles'
 import { runtimeOf } from './agentRuntimes'
@@ -201,7 +201,7 @@ export function AgentHistoryRows({
                 const owner = runtimeOf(session.runtime)
                 return <span className="shrink-0 text-ink-secondary" title={owner.label} aria-label={owner.label}><owner.Glyph /></span>
               })()}
-              <span className="min-w-0 flex-1 truncate text-ink">{historyDisplayText(session.title || session.sessionId.slice(0, 8), attachmentLabels)}</span>
+              <span className="min-w-0 flex-1 truncate text-ink">{historyDisplayTitle(session.title || session.sessionId.slice(0, 8), attachmentLabels)}</span>
             </span>
             {session.snippet && <span className="line-clamp-2 w-full break-words text-ink-secondary">{historyDisplayText(session.snippet, attachmentLabels)}</span>}
             <span className="text-ink-muted">

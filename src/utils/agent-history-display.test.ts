@@ -1,8 +1,21 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { historyDisplayText, isCutName, messageName, messageWords } from './agent-history-display.ts'
+import { historyDisplayText, historyDisplayTitle, isCutName, messageName, messageWords } from './agent-history-display.ts'
 
 const labels = { image: '(사진)', video: '(비디오)', audio: '(음성)', file: '(파일)', document: '(문서)' }
+
+test('History names Git AI Commit jobs without renaming ordinary commands or snippets', () => {
+  const request = '/commit\nThe user authorized creating actual Git commits for ONLY the selected files below in the current repository.'
+  const header = '<mew-selected-skills version="1" names="%5B%22commit%22%5D" length="4"> hint'
+  const wrapper = header + ' </mew-selected-skills> User request: '
+  for (const title of [request, request.replace('\n', ' '), header, wrapper + request]) {
+    assert.equal(historyDisplayTitle(title, labels), 'AI Commit')
+  }
+  for (const title of ['/commit', '/commit my changes', wrapper + 'review', header.replace('commit', 'other')]) {
+    assert.equal(historyDisplayTitle(title, labels), title)
+  }
+  assert.equal(historyDisplayText(request, labels), request)
+})
 
 test('history display replaces uploaded attachments and document references while preserving surrounding text', () => {
   const input = '앞 [[.workspace:.mew/temp/assets/사진 copy.PNG]] [[docs:.mew/assets/clip.MP4]] [[docs:.mew/files/sound.mp3]] [[docs:.mew/files/report.pdf]] 뒤 [[docs:guide.md]]'

@@ -25,6 +25,16 @@ export function messageParts(text: string): (string | MessageTag)[] {
   return parts.filter(part => part !== '')
 }
 
+// History can truncate the skill instructions before the generated /commit request.
+export function historyDisplayTitle(title: string, labels: AttachmentLabels): string {
+  const commitWrapper = /^<mew-selected-skills version="1" names="%5B%22commit%22%5D" length="\d+">/u
+  const request = commitWrapper.test(title) ? title.split(/<\/mew-selected-skills>\s+User request:\s*/u, 2)[1] : title
+  if (request === undefined || /^\/commit\s+The user authorized creating actual Git commits for ONLY the selected files below/u.test(request)) {
+    return 'AI Commit'
+  }
+  return historyDisplayText(title, labels)
+}
+
 export function historyDisplayText(text: string, labels: AttachmentLabels): string {
   return messageParts(text).map(part => typeof part === 'string' ? part : labels[part.kind]).join('')
 }
