@@ -131,14 +131,29 @@ export function useDragReorder({
     if (state?.el.hasPointerCapture(state.pointerId)) state.el.releasePointerCapture(state.pointerId)
   }
 
+  const onDropRef = useRef(onDrop)
+  onDropRef.current = onDrop
+
   useEffect(() => {
     const cancel = () => { if (stateRef.current) { clickSuppressedAt.current = Date.now(); cleanup() } }
     const key = (event: KeyboardEvent) => { if (event.key === 'Escape') cancel() }
+    // Clear pending drags even when a fast pointer move leaves the element before capture starts.
+    const pointerEnd = (event: PointerEvent) => {
+      const state = stateRef.current
+      if (!state || event.pointerId !== state.pointerId) return
+      if (state.phase === 'active' || state.phase === 'pan') clickSuppressedAt.current = Date.now()
+      if (event.type === 'pointerup' && state.phase === 'active') onDropRef.current?.(state.index, event.clientX, event.clientY)
+      cleanup()
+    }
+    window.addEventListener('pointerup', pointerEnd)
+    window.addEventListener('pointercancel', pointerEnd)
     window.addEventListener('keydown', key)
     window.addEventListener('blur', cancel)
     window.addEventListener('resize', cancel)
     document.addEventListener('visibilitychange', cancel)
     return () => {
+      window.removeEventListener('pointerup', pointerEnd)
+      window.removeEventListener('pointercancel', pointerEnd)
       window.removeEventListener('keydown', key)
       window.removeEventListener('blur', cancel)
       window.removeEventListener('resize', cancel)

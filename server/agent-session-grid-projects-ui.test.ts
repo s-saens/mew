@@ -199,7 +199,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await gammaToggle.getAttribute('aria-expanded'), 'true')
       await page.locator('[data-agent-session-card="g1"]').waitFor()
 
-      // Dragging a divider moves its project, persists the order, renumbers cards, and does not toggle it.
+      // Dragging or pressing Up cannot move another project above the pinned current project (/ws/alpha).
       const order = () => sections.evaluateAll(items => items.map(item => item.getAttribute('data-agent-project-section')))
       const betaToggle = page.locator('[data-agent-project-toggle="/ws/beta"]')
       if (!phone) {
@@ -212,10 +212,32 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       } else {
         await betaToggle.press('ArrowUp')
       }
-      assert.deepEqual(await order(), ['/ws/beta', '/ws/alpha', '/ws/empty', '/ws/gamma'])
+      assert.deepEqual(await order(), ['/ws/alpha', '/ws/beta', '/ws/empty', '/ws/gamma'])
       assert.equal(await betaToggle.getAttribute('aria-expanded'), 'true')
-      assert.deepEqual(await cardOrder(), ['b1:1', 'a1:2', 'g1:3'])
-      assert.deepEqual(JSON.parse((await page.evaluate("localStorage.getItem('mew:agent-grid-project-order')")) as string), ['/ws/beta', '/ws/alpha', '/ws/empty', '/ws/gamma'])
+
+      // Dragging another divider reorders non-active projects below the current one, persists the order, and renumbers cards.
+      if (!phone) {
+        const from = (await gammaToggle.boundingBox())!
+        const to = (await betaToggle.boundingBox())!
+        await page.mouse.move(from.x + 40, from.y + from.height / 2)
+        await page.mouse.down()
+        await page.mouse.move(to.x + 40, to.y + 2, { steps: 8 })
+        await page.mouse.up()
+      } else {
+        await gammaToggle.press('ArrowUp')
+        await gammaToggle.press('ArrowUp')
+      }
+      assert.deepEqual(await order(), ['/ws/alpha', '/ws/gamma', '/ws/beta', '/ws/empty'])
+      assert.equal(await gammaToggle.getAttribute('aria-expanded'), 'true')
+      assert.deepEqual(await cardOrder(), ['a1:1', 'g1:2', 'b1:3'])
+      assert.deepEqual(JSON.parse((await page.evaluate("localStorage.getItem('mew:agent-grid-project-order')")) as string), ['/ws/gamma', '/ws/beta', '/ws/empty'])
+
+      // A saved order that puts another project first still keeps the current open project at the top on reload.
+      await page.evaluate("localStorage.setItem('mew:agent-grid-project-order', JSON.stringify(['/ws/beta', '/ws/empty', '/ws/alpha', '/ws/gamma']))")
+      await page.reload()
+      await sections.nth(3).waitFor()
+      await cards.nth(2).waitFor()
+      assert.deepEqual(await order(), ['/ws/alpha', '/ws/beta', '/ws/empty', '/ws/gamma'])
 
       // Clicking /ws/empty's + cell opens a new session directly in /ws/empty.
       await page.locator('[data-agent-project-add="/ws/empty"]').click()

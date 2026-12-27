@@ -196,11 +196,12 @@ function loadProjectOrder(): string[] {
   }
 }
 
-/** Saved order wins; an unsaved current project leads and other unsaved projects trail. */
+/** The current open project always leads; other projects follow the saved order and unsaved ones trail. */
 function orderSections(sections: AgentGridSection[], order: string[]): AgentGridSection[] {
   const rank = (section: AgentGridSection) => {
+    if (section.main) return -1
     const index = order.indexOf(section.workspacePath)
-    return index >= 0 ? index : section.main ? -1 : order.length
+    return index >= 0 ? index : order.length
   }
   return [...sections].sort((a, b) => rank(a) - rank(b))
 }
@@ -680,7 +681,7 @@ function ProjectGridSection({ section, numberBase, showHeader, collapsed, onTogg
   collapsed: boolean
   onToggleCollapse: () => void
   onMoveBy: (offset: number) => void
-  headerProps: DragItemProps
+  headerProps?: DragItemProps
   bodyRef: (element: HTMLElement | null) => void
   openTarget: { workspacePath: string | null; id: string } | null
   composingTarget: { workspacePath: string | null; id: string } | null
@@ -837,18 +838,27 @@ export function AgentSessionGrid({ sections: providedSections, draftScope, tabs,
   const orderedSections = orderSections(sections, projectOrder)
   const bodiesRef = useRef(new Map<string, HTMLElement>())
   const captureBodies = useReorderAnimation(() => bodiesRef.current.values())
+  const canReorderProject = (from: number, to: number) =>
+    from !== to &&
+    to >= 0 &&
+    to < orderedSections.length &&
+    !orderedSections[from]?.main &&
+    !orderedSections[to]?.main
   const moveProject = (from: number, to: number) => {
-    if (from === to || to < 0 || to >= orderedSections.length) return from
-    const paths = orderedSections.map(section => section.workspacePath)
-    paths.splice(to, 0, paths.splice(from, 1)[0])
-    // Projects that are not open right now keep their saved position after the visible ones.
+    if (!canReorderProject(from, to)) return from
+    const paths = orderedSections.filter(section => !section.main).map(section => section.workspacePath)
+    const fromOther = paths.indexOf(orderedSections[from].workspacePath)
+    const toOther = paths.indexOf(orderedSections[to].workspacePath)
+    if (fromOther < 0 || toOther < 0) return from
+    paths.splice(toOther, 0, paths.splice(fromOther, 1)[0])
+    // Keep hidden projects and the pinned current project in their saved positions for later switches.
     const next = [...paths, ...projectOrder.filter(path => !paths.includes(path))]
     captureBodies()
     setProjectOrder(next)
     try { writeBrowserStorage(PROJECT_ORDER_KEY, JSON.stringify(next)) } catch { /* Keep the order in memory when storage is unavailable. */ }
     return to
   }
-  const projectDrag = useDragReorder({ onReorder: moveProject, axis: 'y', immediateMouseDrag: true })
+  const projectDrag = useDragReorder({ onReorder: moveProject, canReorder: canReorderProject, axis: 'y', immediateMouseDrag: true })
   const visibleEntries: Array<{ tab: AgentTab; onCompose: (id: string) => void }> = []
   const numberBases: number[] = []
   for (const section of orderedSections) {
@@ -926,7 +936,7 @@ export function AgentSessionGrid({ sections: providedSections, draftScope, tabs,
           collapsed={collapsed.has(section.workspacePath)}
           onToggleCollapse={() => { if (!projectDrag.consumeClick()) toggleCollapse(section.workspacePath) }}
           onMoveBy={offset => { moveProject(sectionIndex, sectionIndex + offset) }}
-          headerProps={projectDrag.getItemProps(sectionIndex)}
+          headerProps={section.main ? undefined : projectDrag.getItemProps(sectionIndex)}
           bodyRef={element => { if (element) bodiesRef.current.set(section.workspacePath, element); else bodiesRef.current.delete(section.workspacePath) }}
           openTarget={openTarget}
           composingTarget={composingTarget}
