@@ -423,7 +423,7 @@ Completed tasks preserve the full transcript at termination. Thus, even after th
 
 - Foreground, network `online`, `pageshow`, and verified Mewlink transport recovery cancel a pending retry delay and retry once immediately. `online` alone does not bypass Mewlink transport readiness. Duplicate recovery events cannot create a second connecting socket or overlapping status read, replay prompts or `/clear`, or revive a fatal connection or permanent read failure. Focus restoration across the retained inert app follows the remote contract.
 
-- Keep the expanded answer's top and bottom bars sticky within its bubble and compensate for the conversation viewport's padding, including the extra space reserved for the bottom-centered scroll-to-bottom button in popups, so the bottom bar rests on the viewport edge. In popups, the collapse caret sits at the left of that bar to stay clear of the centered scroll button. Show the [context count and clear button](linked-accounts-subscriptions-and-usage.md) directly on the panel bar. Show only the clear button until the count arrives. Hide both when the popup closes or the conversation is empty. Offset the sticky header by the full top padding so it stays flush with the viewport. Preserve collapse state and copy, stop, reply, and input behavior ([Bubble display contract](#task-bubble-status)).
+- Keep the expanded answer's top and bottom bars sticky within its bubble and compensate for the conversation viewport's padding, including the extra space reserved for the bottom-centered scroll-to-bottom button in popups, so the bottom bar rests on the viewport edge. Both bars have no divider: their background is opaque at the bubble's outer edge and fades to transparent toward the answer text. In popups, the collapse caret sits at the left of that bar to stay clear of the centered scroll button. Show the [context count and clear button](linked-accounts-subscriptions-and-usage.md) directly on the panel bar. Show only the clear button until the count arrives. Hide both when the popup closes or the conversation is empty. Offset the sticky header by the full top padding so it stays flush with the viewport. Preserve collapse state and copy, stop, reply, and input behavior ([Bubble display contract](#task-bubble-status)).
 
 - Retain click, Enter, Space, and accessibility state behavior for collapsed groups. Give collapsed answer summaries the full content width, truncate them to two lines with an ellipsis, and hide task duration ([Bubble display contract](#task-bubble-status)).
 
@@ -471,6 +471,8 @@ Completed tasks preserve the full transcript at termination. Thus, even after th
 
 <!-- mew:validation:start -->
 ## Verification
+
+- 2026-12-27: Answer bars fade toward the text. `server/agent-popup-spacing-ui.test.ts` checks both gradient directions at 1100px and 390px. No build or server restart ran.
 
 - 2026-12-27: Background tasks and both queues became translucent cards. `server/agent-scheduled-queue-ui.test.ts` checks translucent fills and the collapse control at 1100px and 390px in light and dark themes. Popup captures also covered a gradient theme. App type checks and targeted lint reported no errors. No build or server restart ran.
 

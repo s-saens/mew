@@ -6366,7 +6366,7 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
         onAnimationEnd={() => setCollapseHighlight(false)}
         className="min-w-0 rounded-lg rounded-tl-none border border-edge bg-surface"
       >
-        {open && <div data-agent-turn-header className="sticky -top-3 z-20 flex h-8 items-center rounded-tr-lg border-b border-edge bg-surface">
+        {open && <div data-agent-turn-header className="agent-turn-bar sticky -top-3 z-20 flex h-8 items-center rounded-tr-lg">
           <button type="button" aria-expanded={true} aria-label={uiText("접기")} onClick={() => { if (!hasSelection()) toggle(item.key) }}
             className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-2.5 text-left text-ink-secondary focus-visible:outline-2 focus-visible:outline-ink">
             <span className={`size-1.25 shrink-0 rounded-full ${BUBBLE_DOT[state]}`} title={BUBBLE_LABEL[state]} aria-label={BUBBLE_LABEL[state]} />
@@ -6443,7 +6443,7 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
         )}
         {open && (
           // Cancel the viewport padding so the bar rests on the bottom edge, and keep the caret clear of the scroll-to-bottom button.
-          <div data-agent-turn-footer className="sticky -bottom-(--agent-conversation-bottom,12px) z-10 flex h-8 items-center rounded-b-lg border-t border-edge bg-surface">
+          <div data-agent-turn-footer className="agent-turn-bar sticky -bottom-(--agent-conversation-bottom,12px) z-10 flex h-8 items-center rounded-b-lg">
             <button type="button" aria-expanded={true} aria-label={uiText("접기")} onClick={() => { if (!hasSelection()) toggle(item.key) }}
               className="flex h-full min-w-0 flex-1 items-center justify-center rounded-bl-lg text-ink-secondary group-data-popup/conversation:justify-start group-data-popup/conversation:pl-3 focus-visible:outline-2 focus-visible:outline-ink">
               <NavArrowUp width={16} height={16} aria-hidden="true" />

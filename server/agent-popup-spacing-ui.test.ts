@@ -115,6 +115,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       const footer = chat.locator('[data-agent-turn-footer]')
       if (!await footer.count()) await chat.locator('[data-agent-turn-header] button[aria-expanded="false"]').click()
       await footer.waitFor()
+      const fill = (selector: string) => chat.locator(selector).evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backgroundImage)
+      assert.match(await fill('[data-agent-turn-header]'), /^linear-gradient\((?!to top).*rgba\(0, 0, 0, 0\)\)$/, 'the top bar fades out downward')
+      assert.match(await fill('[data-agent-turn-footer]'), /^linear-gradient\(to top.*rgba\(0, 0, 0, 0\)\)$/, 'the bottom bar fades out upward')
       const bar = await footer.evaluate(element => {
         const conversation = element.closest('[data-agent-conversation]')!, viewport = conversation.firstElementChild!
         const convBox = conversation.getBoundingClientRect()

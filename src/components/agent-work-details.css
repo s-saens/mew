@@ -31,6 +31,13 @@
   }
 }
 
+/* Sticky answer bars: opaque at the bubble's outer edge, clear toward the text scrolling behind them. */
+.agent-turn-bar {
+  background: linear-gradient(var(--agent-turn-bar-direction, to bottom), var(--color-surface-solid, var(--color-surface)) 40%, transparent);
+}
+
+.agent-turn-bar[data-agent-turn-footer] { --agent-turn-bar-direction: to top; }
+
 /* Background tasks and pending messages: translucent cards aligned with the composer.
    The popup backdrop already blurs, so these only tint. */
 .agent-tray {
