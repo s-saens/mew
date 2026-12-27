@@ -19,7 +19,7 @@ window.sent=[];
 class Socket {
  static OPEN=1;readyState=0;
  constructor(){setTimeout(()=>{this.readyState=1;this.onopen?.();this.emit({type:'replay',restored:true,events:[]});this.emit({type:'meta',meta:{sessionId:'conversation',startedAt:new Date().toISOString(),turns:0,busy:false,
-  queued:['이어서 진행','다음 작업'],queuedKinds:['scheduled','prompt'],queuedScheduled:[{id:'job',at:${JSON.stringify(at)}},null],usage:null,canLoad:true,canList:true}})},20)}
+  queued:['이어서 진행','다음 작업'],queuedKinds:['scheduled','prompt'],queuedScheduled:[{id:'job',at:${JSON.stringify(at)}},null],backgroundTasks:[{id:'b1',kind:'local_bash',description:'npm test',startedAt:Date.now()}],usage:null,canLoad:true,canList:true}})},20)}
  emit(event){this.onmessage?.({data:JSON.stringify(event)})}send(data){window.sent.push(JSON.parse(data))}close(){this.readyState=3;this.onclose?.()}
 }
 window.WebSocket=Socket;
@@ -67,7 +67,22 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       await slot.getByRole('button', { name: '예약 시간 수정', exact: true }).waitFor()
       assert.equal(await queue.locator('[data-queue-slot="1"]').getByRole('button', { name: '예약 시간 수정', exact: true }).count(), 0)
       assert.equal(await page.getByLabel('예약된 메시지', { exact: true }).count(), 0, 'a slotted schedule is not listed twice')
+      const tasks = page.locator('[data-agent-background-tasks]')
+      for (const card of [tasks, queue]) {
+        const alpha = await card.evaluate(el => {
+          const canvas = el.ownerDocument.createElement('canvas').getContext('2d')!
+          canvas.fillStyle = el.ownerDocument.defaultView!.getComputedStyle(el).backgroundColor
+          canvas.fillRect(0, 0, 1, 1)
+          return canvas.getImageData(0, 0, 1, 1).data[3]!
+        })
+        assert.ok(alpha > 0 && alpha < 255, 'background tasks and the queue are translucent cards')
+      }
       await page.screenshot({ path: `/tmp/mew-scheduled-queue-${width}-${dark ? 'dark' : 'light'}.png` })
+
+      await tasks.getByRole('button', { name: '접기', exact: true }).click()
+      await tasks.getByText('npm test', { exact: true }).waitFor({ state: 'hidden' })
+      await tasks.getByRole('button', { name: '펼치기', exact: true }).click()
+      await tasks.getByText('npm test', { exact: true }).waitFor()
 
       await slot.getByRole('button', { name: '드래그해서 순서 변경', exact: true }).press('ArrowDown')
       assert.deepEqual(await page.evaluate('window.sent.at(-1)'), { type: 'move_queued', from: 0, to: 1 })

@@ -227,7 +227,7 @@ The same checks also verify repeated `Alt+W` starting with focus in the conversa
 
 ### Background tasks
 
-A collapsible panel above the queue shows live shell commands, subagents, and monitors. Each row shows the description and elapsed time, plus the latest activity, tool name, and tool count when available. Idle tabs with live tasks show a dot. The panel disappears when the last task ends. History previews and disconnected tabs hide it.
+A collapsible card above the queue shows live shell commands, subagents, and monitors. It uses the same [translucent style](#pending-card-style) as the queue. Each row shows the description and elapsed time, plus the latest activity, tool name, and tool count when available. Idle tabs with live tasks show a dot. The panel disappears when the last task ends. History previews and disconnected tabs hide it.
 
 Claude reports its task list directly. For other adapters, Mew infers concurrent work from tool calls and keeps open Antigravity commands visible across turns. When the runtime sends a follow-up answer, Mew opens a new bubble and holds queued messages until the answer ends. A completion update alone closes the task. Automatic replies depend on the runtime streaming between prompts.
 
@@ -364,7 +364,9 @@ The `모델 · 노력 · 권한` divider shown directly above a user message in 
 
 Reordering the pending queue can start only from the dedicated drag handle at the far left of each item. With both mouse and touch, drag immediately without a long press, and apply `touch-action: none` only to the handle. The handle's up/down arrow keys also move the item to an adjacent position. Disable the handle when there is only one item or while editing the queue. Remove reordering by long-pressing the content. During dragging, the grabbed row floats with the pointer, and a dashed placeholder marks the insertion position. Other rows in between move up or down according to their actual heights and spacing to preview the resulting order. Determine targets using the original slots so preview movement does not cause positions to oscillate. Send the reorder once on release; pointer cancellation, Esc, or loss of window focus restores the preview. Under reduced motion, omit movement animations for surrounding rows and the placeholder.
 
-Display the pending and scheduled queue container on a layer above the conversation area and prevent its height from being compressed. Cap the container at approximately 3.5 collapsed items by default (24px rows, 4px gaps, 109px including top/bottom padding and borders), and scroll vertically inside the queue when it exceeds this height. Do not propagate scrolling to the conversation area at scroll boundaries. Separate the conversation's internal layers so bubbles and the new-message indicator do not cover the queue's top border or contents.
+<a id="pending-card-style"></a>Background tasks, the startup queue, and the work queue each use a separate translucent card (`.agent-tray` in `agent-work-details.css`): a 55% surface fill, a thin border, and the same corner radius as the composer. The cards align with the composer edges and sit 4px apart. They add no blur of their own because the popup backdrop already blurs. Controls inside use translucent hover fills; only a dragged row is opaque.
+
+Display the pending and scheduled queue container on a layer above the conversation area and prevent its height from being compressed. Cap the container at approximately 3.5 collapsed items by default (24px rows, 4px gaps, 109px including top/bottom padding and borders), and scroll vertically inside the queue when it exceeds this height. Do not propagate scrolling to the conversation area at scroll boundaries. Separate the conversation's internal layers so bubbles and the new-message indicator do not cover the queue's border or contents.
 
 Clicking pending queue content toggles collapse/expansion. Expanded content preserves line breaks and shows the full text without an item-level height limit or internal scrolling. Read long content using the queue list's vertical scrolling. When expanded, show the runtime icon (its name as the tooltip), model, effort, and permissions from queue registration below the content, followed by attachment filename tags arranged left to right and wrapping to the next line when space runs out. Clicking the content does not acquire an edit lock or change the input draft. Edit content and attachments in the existing bottom message input only when the pencil icon (Edit) immediately left of the delete X on the right is pressed. Do not show an edit button for `/clear` or CLI commands. Distinguish the queue row being edited with its background, and block queue reordering, deletion, and editing other items. Retain the bottom input's mentions, skills, attachments, image pasting, and height adjustment.
 
@@ -469,6 +471,8 @@ Completed tasks preserve the full transcript at termination. Thus, even after th
 
 <!-- mew:validation:start -->
 ## Verification
+
+- 2026-12-27: Background tasks and both queues became translucent cards. `server/agent-scheduled-queue-ui.test.ts` checks translucent fills and the collapse control at 1100px and 390px in light and dark themes. Popup captures also covered a gradient theme. App type checks and targeted lint reported no errors. No build or server restart ran.
 
 - 2026-12-24: All four Chromium scenarios in `server/agent-history-ui.test.ts` passed, including intermediate heights for plain and attachment questions, answer expansion, reduced motion, and keyboard navigation after expansion. TypeScript passed. Targeted lint reported existing AgentPanel warnings. No build or deployment ran.
 

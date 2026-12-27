@@ -31,6 +31,23 @@
   }
 }
 
+/* Background tasks and pending messages: translucent cards aligned with the composer.
+   The popup backdrop already blurs, so these only tint. */
+.agent-tray {
+  position: relative;
+  z-index: 10;
+  flex-shrink: 0;
+  margin: 4px 8px 0;
+  border: 1px solid color-mix(in srgb, var(--color-edge-bright) 60%, transparent);
+  border-radius: calc(var(--radius-xl) + var(--spacing));
+  background: color-mix(in srgb, var(--color-surface) 55%, transparent);
+  color: var(--color-ink-secondary);
+  font-size: 12px;
+}
+
+.agent-tray:last-child { margin-bottom: 6px; }
+[data-agent-chat-card] .agent-tray { margin: 4px 0 0; }
+
 [data-agent-conversation] > .group\/conversation {
   scrollbar-gutter: stable;
 }

@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { NavArrowDown } from 'iconoir-react'
+import { HoverTipLayer } from '@mew/ui'
 import { useI18n } from '../i18n'
 import type { AgentBackgroundTask } from '../../shared/agent-background-task'
 import { formatDuration } from '../utils/agentFold'
@@ -63,78 +65,53 @@ export function AgentBackgroundTasks({ tasks, now, busy = false }: { tasks: read
   const [collapsed, setCollapsed] = useState(false)
   if (tasks.length === 0) return null
   const statusHint = busy ? text.running : text.resume
+  const toggleLabel = collapsed ? text.expand : text.collapse
   return (
     <div
       data-agent-background-tasks
       role="status"
       aria-label={text.label}
-      className="relative shrink-0 border-t border-edge bg-surface/95 text-xs text-ink-secondary"
+      className="agent-tray"
     >
-      <div aria-hidden="true" className="h-0.5 w-full overflow-hidden bg-accent/15">
-        <div className="h-full w-full animate-pulse bg-accent/70 motion-reduce:animate-none" />
-      </div>
-      <div className="flex items-center justify-between gap-2 px-3 pt-1.5 pb-1">
-        <div className="flex min-w-0 items-center gap-1.5 truncate text-[11px] leading-4 text-ink-muted">
-          <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-accent motion-reduce:animate-none" />
-          <span className="font-medium text-ink-secondary">{text.label}</span>
-          <span className="tabular-nums">{tasks.length}</span>
-          <span>·</span>
-          <span className="truncate">{statusHint}</span>
-        </div>
-        <button
-          type="button"
-          onClick={() => setCollapsed((prev) => !prev)}
-          aria-expanded={!collapsed}
-          className="shrink-0 rounded px-1.5 py-0.5 text-[11px] leading-4 text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink"
-        >
-          {collapsed ? text.expand : text.collapse}
-        </button>
+      <div className="flex items-center gap-1.5 py-1 pr-1.5 pl-3 text-[11px] leading-4 text-ink-muted">
+        <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-accent motion-reduce:animate-none" />
+        <span className="shrink-0 font-medium text-ink-secondary">{text.label}</span>
+        <span className="tabular-nums">{tasks.length}</span>
+        <span className="min-w-0 flex-1 truncate">· {statusHint}</span>
+        <HoverTipLayer className="shrink-0">
+          <button
+            type="button"
+            onClick={() => setCollapsed((prev) => !prev)}
+            aria-expanded={!collapsed}
+            aria-label={toggleLabel}
+            data-tip={toggleLabel}
+            className="flex size-6 items-center justify-center rounded-lg transition-colors hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:size-8"
+          >
+            <NavArrowDown width={14} height={14} aria-hidden="true" className={`transition-transform duration-200 motion-reduce:transition-none ${collapsed ? 'rotate-180' : ''}`} />
+          </button>
+        </HoverTipLayer>
       </div>
       {!collapsed && (
         <div className="max-h-40 space-y-1 overflow-y-auto overscroll-contain px-3 pb-2">
-          {tasks.map((task) => {
-            const title = taskTitle(task, text)
-            const hasProgress = Boolean(task.lastTool || task.progress)
-            return (
-              <div
-                key={task.id}
-                data-agent-background-task={task.id}
-                className="rounded-md border border-edge/60 bg-surface-raised/60 px-2 py-1"
-              >
-                <div className="flex items-center gap-2 leading-5">
-                  <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-accent motion-reduce:animate-none" />
-                  <span className="min-w-0 flex-1 truncate text-ink" title={task.description || undefined}>
-                    {title}
-                  </span>
-                  {typeof task.toolUses === 'number' && task.toolUses > 0 && (
-                    <span className="shrink-0 rounded bg-surface-muted px-1.5 py-px text-[10px] leading-4 tabular-nums text-ink-muted">
-                      {text.tools(task.toolUses)}
-                    </span>
-                  )}
-                  <span className="shrink-0 tabular-nums text-ink-muted">
-                    {formatDuration(Math.max(0, now - task.startedAt))}
-                  </span>
-                </div>
-                {hasProgress && (
-                  <div
-                    data-agent-background-task-progress
-                    className="mt-0.5 flex min-w-0 items-center gap-1.5 pl-3.5 text-[11px] leading-4 text-ink-muted"
-                  >
-                    {task.lastTool && (
-                      <span className="shrink-0 rounded bg-surface-muted px-1 py-px font-mono text-[10px] text-ink-secondary">
-                        {task.lastTool}
-                      </span>
-                    )}
-                    {task.progress && (
-                      <span className="min-w-0 flex-1 truncate" title={task.progress}>
-                        {task.progress}
-                      </span>
-                    )}
-                  </div>
-                )}
+          {tasks.map((task) => (
+            <div key={task.id} data-agent-background-task={task.id}>
+              <div className="flex items-center gap-2 leading-5">
+                <span className="min-w-0 flex-1 truncate text-ink" title={task.description || undefined}>
+                  {taskTitle(task, text)}
+                </span>
+                <span className="shrink-0 text-[11px] tabular-nums text-ink-muted">
+                  {typeof task.toolUses === 'number' && task.toolUses > 0 && <><span>{text.tools(task.toolUses)}</span> · </>}
+                  <span>{formatDuration(Math.max(0, now - task.startedAt))}</span>
+                </span>
               </div>
-            )
-          })}
+              {(task.lastTool || task.progress) && (
+                <div data-agent-background-task-progress className="flex min-w-0 items-center gap-1.5 text-[11px] leading-4 text-ink-muted">
+                  {task.lastTool && <span className="shrink-0 font-mono text-[10px] text-ink-secondary">{task.lastTool}</span>}
+                  {task.progress && <span className="min-w-0 flex-1 truncate" title={task.progress}>{task.progress}</span>}
+                </div>
+              )}
+            </div>
+          ))}
         </div>
       )}
     </div>

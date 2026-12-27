@@ -5595,7 +5595,7 @@ function AgentSessionView({
       <AgentBackgroundTasks tasks={backgroundTasks} now={now} busy={Boolean(meta?.busy)} />
       <AgentStartupQueueView entries={startupPrompts} runtime={runtime} onCancel={cancelStartupPrompt} />
       {(queued.length > 0 || visibleScheduled.length > 0) && (
-        <div data-agent-queue className="relative z-10 max-h-[109px] shrink-0 space-y-1 overflow-y-auto overscroll-contain border-t border-edge bg-surface px-3 py-1.5 text-xs">
+        <div data-agent-queue className="agent-tray max-h-[109px] space-y-1 overflow-y-auto overscroll-contain px-2 py-1.5">
           {queued.map((text, index) => {
             const kind = queueMeta?.queuedKinds?.[index] ?? (text === '/clear' ? 'clear' : 'prompt')
             const isClearBoundary = kind === 'clear'
@@ -5619,15 +5619,15 @@ function AgentSessionView({
                 {lifted && <div
                   data-queue-drop-placeholder
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 z-30 rounded border border-dashed border-accent transition-transform duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+                  className="pointer-events-none absolute inset-0 z-30 rounded-lg border border-dashed border-accent transition-transform duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
                   style={{ transform: `translateY(${queueDrag.getReorderOffset(index)}px)` }}
                 />}
                 <div
                   data-queue-row={index}
                   data-queue-dragging={lifted ? '' : undefined}
                   style={{ transform: lifted ? `translate(${drag.dx}px, ${drag.dy}px)` : `translateY(${queueDrag.getReorderOffset(index)}px)` }}
-                  className={`flex items-center gap-2 select-none ${editing ? 'rounded bg-surface-raised' : ''} ${lifted
-                    ? 'relative z-20 rounded bg-surface-raised shadow-md pointer-events-none'
+                  className={`flex items-center gap-2 select-none ${editing ? 'rounded-lg bg-accent/10' : ''} ${lifted
+                    ? 'relative z-20 rounded-lg bg-surface-raised shadow-md pointer-events-none'
                     : drag ? 'relative z-10 transition-transform duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none' : ''}`}
                 >
                   <button
@@ -5641,7 +5641,7 @@ function AgentSessionView({
                       event.preventDefault()
                       if (target >= 0 && target < queued.length) send({ type: 'move_queued', from: index, to: target })
                     }}
-                    className="flex h-6 w-5 shrink-0 touch-none items-center justify-center rounded text-ink-muted hover:bg-surface-raised hover:text-ink enabled:cursor-grab active:cursor-grabbing disabled:opacity-40"
+                    className="flex h-6 w-5 shrink-0 touch-none items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-ink/10 hover:text-ink enabled:cursor-grab active:cursor-grabbing disabled:opacity-40"
                     aria-label={uiText("드래그해서 순서 변경")}
                     title={uiText("드래그해서 순서 변경")}
                   >
@@ -5664,7 +5664,7 @@ function AgentSessionView({
                     {expanded && kind === 'prompt' && <AgentQueueSettings settings={queuedSettings} runtime={runtime} />}
                     {queuedFiles.length > 0 && <span data-queue-attachments className={expanded ? 'flex flex-wrap gap-1' : 'flex max-w-1/2 shrink-0 gap-1 overflow-hidden'}>
                       {queuedFiles.map(file => <span key={`${file.project}:${file.path}`} title={file.path.split('/').pop()}
-                        className="inline-flex max-w-full shrink-0 items-center gap-1 rounded-md bg-surface-raised p-1 text-ink-secondary">
+                        className="inline-flex max-w-full shrink-0 items-center gap-1 rounded-md bg-ink/10 p-1 text-ink-secondary">
                         <AgentAttachmentIcon mimeType={file.mimeType} path={file.path} />
                       </span>)}
                     </span>}
@@ -5685,7 +5685,7 @@ function AgentSessionView({
                       else if (scheduledJob) setEditingScheduled({ id: scheduledJob.id, text: scheduledJob.text, original: scheduledJob.text })
                     }}
                     disabled={!connected || !meta || editingQueued !== null || (!!scheduledSlot && (!scheduledJob || editingScheduled !== null))}
-                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-muted hover:bg-surface-raised hover:text-ink disabled:opacity-40"
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-ink/10 hover:text-ink disabled:opacity-40"
                     aria-label={uiText("편집")}
                     title={uiText("편집")}
                   >
@@ -5697,7 +5697,7 @@ function AgentSessionView({
                     type="button"
                     onPointerDown={keepFocusOnPress}
                     onClick={() => cancelQueuedEdit(editing)}
-                    className="h-6 shrink-0 rounded px-2 text-ink-secondary hover:bg-surface-hover hover:text-ink"
+                    className="h-6 shrink-0 rounded-lg px-2 text-ink-secondary transition-colors hover:bg-ink/10 hover:text-ink"
                   >
                     {uiText("취소")}
                   </button> : <button
@@ -5708,7 +5708,7 @@ function AgentSessionView({
                       if (scheduledSlot) removeScheduled(scheduledSlot.id)
                     }}
                     disabled={!connected || !meta || editingQueued !== null}
-                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-muted hover:bg-surface-raised hover:text-ink disabled:opacity-40"
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-ink/10 hover:text-ink disabled:opacity-40"
                     aria-label={uiText("대기 메시지 취소")}
                   >
                     <XGlyph small />
@@ -5719,7 +5719,7 @@ function AgentSessionView({
             )
           })}
           {visibleScheduled.length > 0 && (
-            <div className={queued.length > 0 ? 'border-t border-edge pt-1.5' : ''} aria-label={uiText("예약된 메시지")}>
+            <div className={queued.length > 0 ? 'border-t border-edge/60 pt-1.5' : ''} aria-label={uiText("예약된 메시지")}>
               {visibleScheduled.map((job) => {
                 const editing = editingScheduled?.id === job.id ? editingScheduled : null
                 return <div key={job.id} className="min-w-0">
@@ -5772,7 +5772,7 @@ function AgentSessionView({
                   {!editing && <button
                     type="button"
                     onClick={() => { void cancelScheduled(job.id) }}
-                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-muted hover:bg-surface-raised hover:text-ink"
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-ink/10 hover:text-ink"
                     aria-label={uiText("예약 메시지 취소")}
                     title={uiText("예약 메시지 취소")}
                   >
