@@ -134,7 +134,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div className=
     await tab.click()
     await page.locator('[data-git-pull]').waitFor()
     await tab.press('ArrowRight')
-    assert.equal(await page.getByRole('tab', { name: '커밋 기록', exact: true }).getAttribute('aria-selected'), 'true')
+    assert.equal(await page.getByRole('tab', { name: '커밋기록', exact: true }).getAttribute('aria-selected'), 'true')
     await page.keyboard.press('End')
     assert.equal(await tab.getAttribute('aria-selected'), 'true')
     await page.setViewportSize({ width: 1100, height: 720 })

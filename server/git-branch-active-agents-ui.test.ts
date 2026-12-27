@@ -208,7 +208,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture /></I1
     assert.equal(await titleInput.inputValue(), 'KEEP DRAFT')
 
     // Detached checkout from commit history context menu also shows the warning and retries.
-    await page.getByRole('tab', { name: /커밋 기록/ }).click()
+    await page.getByRole('tab', { name: /커밋기록/ }).click()
     await page.getByText('Initial commit', { exact: true }).click({ button: 'right' })
     await page.getByRole('menuitem', { name: '이 커밋 checkout', exact: true }).click()
     const checkoutConfirm = page.getByRole('dialog', { name: '이 커밋을 detached HEAD로 checkout할까요?' })

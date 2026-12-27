@@ -4,11 +4,11 @@ parent: "mew-git"
 title: "Current project Git operations panel"
 status: "implemented"
 created: "2026-09-18"
-updated: "2026-12-27"
+updated: "2026-12-28"
 status_hash: "ad2d450aae96362a9d082f3989ccd04643632b17559700c16044ef32ca54d690"
 files: ["src/components/GitWorkbench.tsx", "src/components/git-workbench-tabs.tsx", "src/components/git-pull-requests.tsx", "server/git-pull-requests.ts", "shared/git-pull-requests.ts", "src/components/git-commit-composer.tsx", "src/utils/git-graph.ts", "src/utils/git-graph-branches.ts", "src/components/git-diff-editor.tsx", "src/components/git-changes-menu.tsx", "src/utils/git-diff-tabs.ts", "src/components/git-branch-picker.tsx", "src/components/git-panel.tsx", "src/components/github-account.tsx", "server/github-auth.ts", "server/github-auth-routes.ts", "src/components/git-ai-commit-dialog.tsx", "server/gitWorkbench.ts", "server/agentHost.ts", "server/git-ai-commit.ts", "server/git-commit-analysis.ts", "server/git-commit-packets.ts", "server/git-diff-codec.ts", "server/git-change-intent.ts", "server/git-change-intent-cli.ts", "server/git-ai-commit-runner.ts", "server/git-ai-commit-routes.ts"]
 commits: []
-description: "The current project's Commit history, Current changes, and PR tabs, GitHub pull request management, search layout, commit controls, compact file rows in commit details, diff, and explorer navigation, branch and worktree operations with active-agent stop confirmation, and Pull/Push. Covers the selection-dependent Discard button, selected-file commits, and direct /commit AI auto-commit with composer-style runtime/model selectors and live progress."
+description: "The current project's Commit history, Changes, and PR tabs, GitHub pull request management, search layout, commit controls, compact file rows in commit details, diff, and explorer navigation, branch and worktree operations with active-agent stop confirmation, and Pull/Push. Covers the selection-dependent Discard button, selected-file commits, and direct /commit AI auto-commit with composer-style runtime/model selectors and live progress."
 상위파일:
   - "MOC.md"
   - "_git-history.md"
@@ -28,16 +28,16 @@ description: "The current project's Commit history, Current changes, and PR tabs
 
 - Right-click a changed file and choose **Show in explorer** to reveal the clicked file in the project file tree.
 - Provides a commit graph, changed files, diffs, and commits of the checked files' working-tree contents.
-- The Git panel opens on **Current changes** by default, so uncommitted work is visible first. Switch to **Commit history** to browse commits. The same default applies when switching repositories and when returning from a detail view. Switching tabs preserves each list’s search and scroll position, the checked files, and the draft.
-- Hovering over graph lines or dots shows the associated actual branch names in the shared tooltip; clicking or pressing Enter/Space switches branches. If multiple branches overlap, a menu opens to select by name. Selecting the current branch performs no additional Git operations; tags, deleted branches, and lines without an associated ref have no switch action. Click a commit title to see its details. Changed files use 6 px of vertical padding and 8 px of horizontal padding around the status and path, with the same text size as **Current changes**.
+- The Git panel opens on **Changes** by default, so uncommitted work is visible first. Switch to **Commit history** to browse commits. The same default applies when switching repositories and when returning from a detail view. Switching tabs preserves each list’s search and scroll position, the checked files, and the draft.
+- Hovering over graph lines or dots shows the associated actual branch names in the shared tooltip; clicking or pressing Enter/Space switches branches. If multiple branches overlap, a menu opens to select by name. Selecting the current branch performs no additional Git operations; tags, deleted branches, and lines without an associated ref have no switch action. Click a commit title to see its details. Changed files use 6 px of vertical padding and 8 px of horizontal padding around the status and path, with the same text size as **Changes**.
 - The log retains its current HEAD scope and passes the full ref, name, type, and hash of local and remote branches pointing to the same hash for each commit through `branches`. `repositoryBranches` also includes ref hashes. The graph associates names along first-parent paths and uses the corresponding parent paths for merge lines, preventing column reuse or search from incorrectly associating another branch. Switching uses the existing branch API; for a branch in another worktree, it switches only the working root of the same project. On failure, the error, current branch, and uncommitted changes are preserved.
 
-**Commit history** and **Current changes** split the width left by the compact **PR** tab equally. In Commit history, the search field fills the space left by any repository status indicators.
+The **Commit history**, **Changes**, and **PR** tabs have equal widths. In Commit history, the search field fills the space left by any repository status indicators.
 
 #### Search and selection
 
 - Changes search instantly filters paths case-insensitively. Plain input matches substrings; `*` matches 0 or more characters, including separators, and `?` one character. Wildcards match a whole relative path or filename. Search renamed files by both current and previous paths. Examples: `*.tsx`, `src/*`, `file-?.ts`.
-- The Current changes toolbar includes select-all, a selected/total file count, and search. With no checked files, search fills the space after the count. The search field uses a theme-colored focus border. Narrow panels leave room for typing by hiding the search icon and result count. X or Esc clears the search, and a separate empty state indicates that no paths match.
+- The Changes toolbar includes select-all, a selected/total file count, and search. With no checked files, search fills the space after the count. The search field uses a theme-colored focus border. Narrow panels leave room for typing by hiding the search icon and result count. X or Esc clears the search, and a separate empty state indicates that no paths match.
 - Search preserves existing selections and the commit draft. Select/deselect all and drag selection apply only to visible search results, preserving selections of hidden files. The header's selection count, commit, AI commit, and discard changes actions use the existing full selection, including hidden selections. Search persists through round trips to diffs, automatic refreshes, and closing/reopening the panel, and resets when switching projects or repositories.
 - Commit History has the same header search field and controls: count, X/Esc clear, and empty-results state. Search only loaded commits' titles, authors, full hashes, and branch/tag refs, case-insensitively. Plain input matches substrings; `*` means 0 or more characters and `?` one Unicode character, matching a whole field. Examples: `*검색*`, `abc*`, `패널 작업 ?`.
 - Retain original graph positions/colors/dots but hide connecting lines during search, avoiding relationships across omitted commits. Preserve the query through details/diffs, refresh, and reopening; reset on project/repository changes. Keep it independent of Changes search, selections, and drafts; never search the server's full history.
@@ -54,12 +54,12 @@ description: "The current project's Commit history, Current changes, and PR tabs
 
 - Double-clicking a changed file, clicking its right chevron, or pressing Enter on its file button opens the diff in a **read-only tab in the editor panel**. The Git panel's list, search, selection, draft, and scroll position are preserved. Reopening the same repository, file, and diff source activates the same tab in the current editor pane, distinct from regular file tabs and diffs from other commits. File diffs in past commit details also appear in editor tabs.
 - The diff header displays the filename in small text, and its document icon opens the current file in a separate editor tab. The open button is disabled for deleted files.
-- Opening a diff on mobile brings the editor to the front. Browser Back dismisses any open popup first, then restores the Current changes tab or commit detail that opened the diff. The Back button in commit details returns to the default list (Current changes), including after switching away from Git and reopening it.
+- Opening a diff on mobile brings the editor to the front. Browser Back dismisses any open popup first, then restores the Changes tab or commit detail that opened the diff. The Back button in commit details returns to the default list (Changes), including after switching away from Git and reopening it.
 - On the initial load, only uncommitted changed files whose current contents match the save record for the current IP are selected by default.
 - Show Discard Selected Changes as a red trash icon to the right of search when at least one file is checked. Disable it during Git operations. The confirmation lists target files and warns that new files will be deleted and the action cannot be undone. After confirmation, restore selected staged and unstaged changes to HEAD and delete selected new files. Preserve unselected changes and the commit draft.
 #### Commit and branch actions
 
-- Show the commit title and optional description at the bottom of Current changes. Send or Enter in the title field submits a manual commit of the checked files. The robot button immediately to the right of Send opens AI Auto Commit, even when the manual title is empty.
+- Show the commit title and optional description at the bottom of Changes. Send or Enter in the title field submits a manual commit of the checked files. The robot button immediately to the right of Send opens AI Auto Commit, even when the manual title is empty.
 - When a touch or mouse drag starts in the file checkbox area, select every item crossed if the starting item is unselected, or deselect them all if it is already selected. Crossing the same item again preserves its state; a single tap, click, or keyboard action toggles selection.
 - While dragging checkboxes, hovering near the top or bottom edge of the changes list scrolls automatically and continues selecting or deselecting newly revealed items. Releasing or canceling stops scrolling.
 - While the panel is visible, automatically refresh commit history, branch information, the uncommitted changes list, and open working-tree diffs when external edits or Git operations change them.
@@ -111,7 +111,7 @@ description: "The current project's Commit history, Current changes, and PR tabs
 
 - `src/utils/git-graph.ts` maintains active columns by parent hash. New branches start in empty columns without shifting other branches' columns or colors. Draw lines above the current commit only when an actual preceding connection exists, and draw each passing line only once across the entire row. At merges, connect to the existing parent column and reuse vacated columns. During search, display only dots as before.
 
-- App registers the current Git screen for each root project with `useWorkspacePanelDismissals`. Each tab and commit detail has a distinct screen key so mobile browser Back can restore the view that opened a diff. The detail Back button supplies the default list (Current changes) as its parent screen.
+- App registers the current Git screen for each root project with `useWorkspacePanelDismissals`. Each tab and commit detail has a distinct screen key so mobile browser Back can restore the view that opened a diff. The detail Back button supplies the default list (Changes) as its parent screen.
 
 - Apply colors by status letter in the shared changed-file list in `GitWorkbench.tsx`. Existing theme-specific semantic color tokens preserve type distinctions regardless of light or dark theme or the user's accent color.
 
@@ -140,7 +140,7 @@ Clamp to mobile viewport bounds and ellipsize long names. Share hamburger backgr
 - The author field in commit history occupies only the width of the name, with a maximum width and ellipsis applied only to long names. The row's right padding is 8px.
 - Changed-file status marks (M, A, D, etc.) use the character width plus 4px padding on each side, without a fixed width. Reduce the gap between the checkbox and mark to 10px in the main list and 14px in the detail list, approximately 2/3 of the previous spacing.
 
-- Use one compact toolbar in Current changes. The Discard icon button has a translated accessible name and uses the shared tooltip. Commit subjects use 13px text and metadata uses 12px text.
+- Use one compact toolbar in Changes. The Discard icon button has a translated accessible name and uses the shared tooltip. Commit subjects use 13px text and metadata uses 12px text.
 - In a 36px top bar matching other panel tab bars, display the branch selector on the left and operation, account, and close buttons on the right, with the shared drag handle on desktop. Do not display a fixed Git icon or title.
 - Keep the top bar visible in detail, diff, loading, and no-repository states, with the body starting below it.
 - Provide the GitHub login button and connected account information to the left of the close button in the panel header, and do not provide child repository selection.
@@ -161,7 +161,7 @@ Clamp to mobile viewport bounds and ellipsize long names. Share hamburger backgr
 
 The form uses the `surface-deep` background, `surface` fields, and two 32px icon buttons beside the title. Send and AI Auto Commit each have a translated accessible name and use the shared tooltip.
 
-- The Current changes toolbar shows selected files out of the total between the Select All checkbox and search field.
+- The Changes toolbar shows selected files out of the total between the Select All checkbox and search field.
 - Display commit time using only the largest applicable unit among minutes, hours, and days.
 - Removed the duplicate project root text and empty top bar.
 - The diff header filename is 10px (reduced by 4px from 14px), and a 28×28px document icon button on the same line opens the file in the current project. Use the existing file-opening flow to bring the editor to the front on mobile while preserving Git panel state. Disable the open button for deleted files.
@@ -175,7 +175,7 @@ The form uses the `surface-deep` background, `surface` fields, and two 32px icon
 - Pause queries when Git is closed, another mobile panel is selected, another desktop panel is maximized, or the browser is hidden. Requery on visibility/window return. Never duplicate slow requests or accept stale replies after closing, navigation, or manual refresh. Automatic failures retain content, show an error, and retry on the next query.
 ### AI commit execution
 
-- `GitAiCommitDialog` uses `AgentComposerChoiceBar` (sharing `ComposerRuntimeButton` and `HeaderSelect` with `AgentPanel`) in its footer alongside the primary **커밋 실행** button. Before running, it lists the selected files. As soon as an AI commit starts, the dialog closes automatically; `GitWorkbench` disables both the **Commit history** and **Current changes** tabs and panels (via `disabled` / `inert`) and displays an **AI가 커밋하는 중** overlay with a **진행 보기** button to reopen the dialog while running. Inside the dialog, structured ACP progress (`events`) renders through `foldEvents`, `splitTurnChildren`, `AgentWorkDetails`, and `renderMarkdown`, followed by the actual commits created between the starting `HEAD` and the ending `HEAD`.
+- `GitAiCommitDialog` uses `AgentComposerChoiceBar` (sharing `ComposerRuntimeButton` and `HeaderSelect` with `AgentPanel`) in its footer alongside the primary **커밋 실행** button. Before running, it lists the selected files. As soon as an AI commit starts, the dialog closes automatically; `GitWorkbench` disables both the **Commit history** and **Changes** tabs and panels (via `disabled` / `inert`) and displays an **AI가 커밋하는 중** overlay with a **진행 보기** button to reopen the dialog while running. Inside the dialog, structured ACP progress (`events`) renders through `foldEvents`, `splitTurnChildren`, `AgentWorkDetails`, and `renderMarkdown`, followed by the actual commits created between the starting `HEAD` and the ending `HEAD`.
 - AI commit validates the selected paths via `git status` without generating diffs, touching the index, or running lossless diff compression. It sends `/commit` directly with the enabled `commit` skill attached through `composeRuntimePrompt`, the owning account's snapshotted commit language, and explicit scope authorization for only the selected files.
 - There is no separate `mew-commit-plan` JSON review/approval step; `POST /api/git/ai-commit/:id/approve` returns `400` with guidance to start a new AI commit. Legacy jobs in `review` state or with only raw `output` remain readable as status/log entries.
 - Support model ID formats from older Codex sets in the current connector, and record the stage and detailed error in status and progress logs on failure.

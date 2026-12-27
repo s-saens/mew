@@ -184,10 +184,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       const dir = process.env.MEW_GIT_PANEL_SCREENSHOTS
       if (dir) { await fs.mkdir(dir, { recursive: true }); await page.screenshot({ path: path.join(dir, `${name}.png`) }) }
     }
-    const historyTab = page.getByRole('tab', { name: '커밋 기록', exact: true })
-    const changesTab = page.getByRole('tab', { name: '현재 변경사항', exact: true })
-    const historyRegion = page.getByRole('region', { name: '커밋 기록', exact: true })
-    const changesRegion = page.getByRole('region', { name: '현재 변경사항', exact: true })
+    const historyTab = page.getByRole('tab', { name: '커밋기록', exact: true })
+    const changesTab = page.getByRole('tab', { name: '변경사항', exact: true })
+    const historyRegion = page.getByRole('region', { name: '커밋기록', exact: true })
+    const changesRegion = page.getByRole('region', { name: '변경사항', exact: true })
     const composer = page.getByRole('form', { name: '커밋 작성' })
     const title = composer.getByLabel('커밋 제목', { exact: true })
     const description = composer.getByLabel('커밋 설명', { exact: true })
@@ -240,7 +240,6 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     const history = page.locator('[data-git-scroll="history"]')
     const graphRows = history.locator('[data-git-commit]')
     assert.equal(await graphRows.first().locator('span').first().evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).fontSize), '13px')
-    assert.equal(await page.getByText('변경사항', { exact: true }).count(), 0)
     const firstGraph = graphRows.nth(0).locator('..').locator('svg').first()
     const branchGraph = graphRows.nth(1).locator('..').locator('svg').first()
     assert.equal(await firstGraph.locator('path').count(), 1, 'a branch tip has no phantom incoming line')
@@ -253,12 +252,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     const historySearch = historyHeader.getByRole('searchbox', { name: '커밋 기록 검색', exact: true })
     const viewTabs = historyTab.locator('..')
     const assertFillsRow = async (control: Locator, row: Locator, name: string) => {
-      const controlBox = await bounds(control)
-      const rowBox = await bounds(row)
-      const [leftPadding, rightPadding] = await row.evaluate(el => {
-        const style = el.ownerDocument.defaultView!.getComputedStyle(el)
-        return [parseFloat(style.paddingLeft), parseFloat(style.paddingRight)]
-      })
+      await bounds(control)
+      // Measure both boxes in one frame; the panel can still be resizing after a viewport change.
+      const { controlBox, rowBox, leftPadding, rightPadding } = await control.evaluate((el, rowEl) => {
+        const style = el.ownerDocument.defaultView!.getComputedStyle(rowEl!)
+        return { controlBox: el.getBoundingClientRect().toJSON() as { x: number; width: number }, rowBox: rowEl!.getBoundingClientRect().toJSON() as { x: number; width: number }, leftPadding: parseFloat(style.paddingLeft), rightPadding: parseFloat(style.paddingRight) }
+      }, await row.elementHandle())
       assert.ok(Math.abs(controlBox.x - rowBox.x - leftPadding) < 1, `${name} starts at the left padding`)
       assert.ok(Math.abs(rowBox.x + rowBox.width - controlBox.x - controlBox.width - rightPadding) < 1, `${name} fills the row to the right padding`)
     }
@@ -290,7 +289,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 })
       await assertFillsRow(viewTabs, viewTabs.locator('..'), 'Git tabs')
-      assert.ok(Math.abs((await bounds(historyTab)).width - (await bounds(changesTab)).width) < 1, 'both tabs share the available width equally')
+      const tabWidths = await viewTabs.getByRole('tab').evaluateAll(tabs => tabs.map(tab => tab.getBoundingClientRect().width))
+      assert.equal(tabWidths.length, 3)
+      assert.ok(Math.max(...tabWidths) - Math.min(...tabWidths) < 1, 'all three tabs have equal widths')
       await assertFillsRow(historySearch.locator('..'), historyHeader, 'commit search')
       await historySearch.fill('*작업*')
       const searchBox = await bounds(historySearch)
@@ -952,7 +953,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await pick('Git 닫기')
     await panel().waitFor({ state: 'hidden' })
     await pick('Git 열기')
-    assert.equal(await page.getByRole('region', { name: '현재 변경사항', exact: true }).count(), 0)
+    assert.equal(await page.getByRole('region', { name: '변경사항', exact: true }).count(), 0)
     assert.ok(reads.every(raw => ['/api/git/repository', '/api/git-connections/github'].includes(new URL(raw, 'http://fixture').pathname)), 'non-Git project never falls back to child or parent repositories')
     repositoryExists = true
     await pick('새로고침')

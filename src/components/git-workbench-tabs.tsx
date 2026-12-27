@@ -17,14 +17,14 @@ export function GitWorkbenchTabs({ active, onChange, changesCount, loading, disa
   useUiLocale()
   const id = useId()
   const tabs = [
-    { key: 'graph', label: uiText('커밋 기록'), Icon: GitCommit, content: history },
-    { key: 'changes', label: uiText('현재 변경사항'), Icon: PageEdit, content: changes },
+    { key: 'graph', label: uiText('커밋기록'), Icon: GitCommit, content: history },
+    { key: 'changes', label: uiText('변경사항'), Icon: PageEdit, content: changes },
     { key: 'pulls', label: 'PR', Icon: GitPullRequest, content: pulls },
   ] as const
 
   return <>
     <div className={`flex shrink-0 items-center border-b border-edge px-2 py-1.5 @min-[400px]:px-3 ${disabled ? 'pointer-events-none select-none opacity-45' : ''}`}>
-      <div role="tablist" aria-label="Git" aria-disabled={disabled || undefined} className="grid w-full grid-cols-[1fr_1fr_auto] gap-0.5 rounded-lg border border-edge bg-surface-deep/60 p-0.5">
+      <div role="tablist" aria-label="Git" aria-disabled={disabled || undefined} className="grid w-full grid-cols-3 gap-0.5 rounded-lg border border-edge bg-surface-deep/60 p-0.5">
         {tabs.map(({ key, label, Icon }, index) => (
           <button key={key} type="button" role="tab" disabled={disabled}
             id={`${id}-${key}-tab`} aria-controls={`${id}-${key}`} aria-selected={active === key} tabIndex={!disabled && active === key ? 0 : -1}

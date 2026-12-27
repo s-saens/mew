@@ -126,7 +126,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       })
 
       const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
-      const changesTab = page.getByRole('tab', { name: '현재 변경사항', exact: true })
+      const changesTab = page.getByRole('tab', { name: '변경사항', exact: true })
       const composer = page.getByRole('form', { name: '커밋 작성' })
       const title = composer.getByLabel('커밋 제목', { exact: true })
       const description = composer.getByLabel('커밋 설명', { exact: true })
@@ -161,7 +161,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       await overlay.waitFor()
       await overlay.getByText('AI가 커밋하는 중', { exact: true }).waitFor()
       assert.equal(await changesTab.isDisabled(), true)
-      assert.equal(await page.getByRole('tab', { name: '커밋 기록', exact: true }).isDisabled(), true)
+      assert.equal(await page.getByRole('tab', { name: '커밋기록', exact: true }).isDisabled(), true)
       if (process.env.MEW_GIT_AI_SCREENSHOTS) {
         await fs.mkdir(process.env.MEW_GIT_AI_SCREENSHOTS, { recursive: true })
         await page.screenshot({ path: path.join(process.env.MEW_GIT_AI_SCREENSHOTS, `overlay-${width}.png`) })
