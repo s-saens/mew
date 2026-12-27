@@ -75,6 +75,20 @@ import type { TreeNode } from '@mew/editor'
 
 const PROJECT_KEY = 'mew:project'
 
+export type GitActiveAgentsChallenge = {
+  count: number
+  runtimes: string[]
+}
+
+export class GitActiveAgentsError extends Error {
+  readonly code = 'git-active-agents'
+  readonly agents: GitActiveAgentsChallenge
+  constructor(message: string, agents: GitActiveAgentsChallenge) {
+    super(message)
+    this.agents = agents
+  }
+}
+
 export class UpdateProcessConfirmationError extends Error {
   readonly challenge: UpdateProcessConfirmation
   constructor(challenge: UpdateProcessConfirmation) {
@@ -1008,23 +1022,35 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     }).then(json<{ ok: true }>)
   }
 
-  function runGitCommitAction(path: string, action: GitCommitAction, hash: string, name?: string, project = currentProject): Promise<GitRepositoryInfo> {
+  async function throwIfActiveAgents(response: Response): Promise<Response> {
+    if (response.status === 409) {
+      const body = await response.clone().json().catch(() => null)
+      if (body?.code === 'git-active-agents' && typeof body.error === 'string' && body.agents
+        && Number.isSafeInteger(body.agents.count) && body.agents.count > 0
+        && Array.isArray(body.agents.runtimes) && body.agents.runtimes.every((item: unknown) => typeof item === 'string')) {
+        throw new GitActiveAgentsError(body.error, body.agents)
+      }
+    }
+    return response
+  }
+
+  function runGitCommitAction(path: string, action: GitCommitAction, hash: string, name?: string, project = currentProject, stopAgents = false): Promise<GitRepositoryInfo> {
     return gitFetch(`/api/git/action?${projectQs(project)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path, action, hash, name }),
-    }, project).then(json<GitRepositoryInfo>)
+      body: JSON.stringify({ path, action, hash, name, ...(stopAgents ? { stopAgents: true } : {}) }),
+    }, project).then(throwIfActiveAgents).then(json<GitRepositoryInfo>)
   }
 
   function fetchGitBranches(path: string, project: string): Promise<{ branches: GitBranchRef[] }> {
     return mewFetch(`/api/git/branches?path=${encodeURIComponent(path)}&${projectQs(project)}`).then(json<{ branches: GitBranchRef[] }>)
   }
 
-  function runGitBranchAction(path: string, action: 'switch' | 'create' | 'delete', ref: string, name: string | undefined, project: string, workspace: string): Promise<GitRepositoryInfo & { worktreePath?: string }> {
+  function runGitBranchAction(path: string, action: 'switch' | 'create' | 'delete', ref: string, name: string | undefined, project: string, workspace: string, stopAgents = false): Promise<GitRepositoryInfo & { worktreePath?: string }> {
     return gitFetch(`/api/git/branches?${projectQs(project)}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path, action, ref, name, workspace }),
-    }, project).then(json<GitRepositoryInfo & { worktreePath?: string }>)
+      body: JSON.stringify({ path, action, ref, name, workspace, ...(stopAgents ? { stopAgents: true } : {}) }),
+    }, project).then(throwIfActiveAgents).then(json<GitRepositoryInfo & { worktreePath?: string }>)
   }
 
   /** `login` opens the shared GitHub login first; opening the tab alone never prompts. */

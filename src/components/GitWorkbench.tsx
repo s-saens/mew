@@ -21,7 +21,7 @@ import { GitChangesMenu } from './git-changes-menu'
 import { GitBranchPicker } from './git-branch-picker'
 import { GitAiCommitDialog } from './git-ai-commit-dialog'
 import { gitAiCommitActive, type GitAiCommitJob } from '../../shared/git-ai-commit'
-import { type GitBranchRef, type GitChangedFile, type GitCommitAction, type GitCommitDetail, type GitLogEntry, type GitRepositoryInfo, type GitWorkingTreeDetail } from '../api/client'
+import { GitActiveAgentsError, type GitActiveAgentsChallenge, type GitBranchRef, type GitChangedFile, type GitCommitAction, type GitCommitDetail, type GitLogEntry, type GitRepositoryInfo, type GitWorkingTreeDetail } from '../api/client'
 
 const LANE_GAP = 10
 const ROW_HEIGHT = 28
@@ -519,6 +519,16 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
     }
   }
 
+  const confirmStopAgents = (agents: GitActiveAgentsChallenge) => {
+    const runtimes = agents.runtimes.length ? ` (${agents.runtimes.join(', ')})` : ''
+    return dialogs.confirm({
+      message: uiText('에이전트 작업 중 — 종료하고 전환할까요?'),
+      detail: uiText('현재 브랜치에서 워크트리 없이 작업 중인 에이전트 {count}개{runtimes}가 있습니다. 전환하면 해당 에이전트 실행이 종료됩니다.', { count: agents.count, runtimes }),
+      confirmLabel: uiText('종료하고 전환'),
+      danger: true,
+    })
+  }
+
   const act = async (action: GitCommitAction, selected: GitLogEntry) => {
     if (busy) return
     setMenu(null)
@@ -536,11 +546,26 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
     if (remotePending.current) return
     setActionRunning(true)
     try {
-      await runGitCommitAction(repositoryPath, action, selected.hash, name, project)
-      onNotice(uiText("Git 작업을 완료했습니다"))
-      await refresh()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      let stopAgents = false
+      while (true) {
+        try {
+          await runGitCommitAction(repositoryPath, action, selected.hash, name, project, stopAgents)
+          onNotice(uiText("Git 작업을 완료했습니다"))
+          await refresh()
+          break
+        } catch (err) {
+          if (action === 'checkout' && !stopAgents && err instanceof GitActiveAgentsError) {
+            setActionRunning(false)
+            if (!(await confirmStopAgents(err.agents))) break
+            if (remotePending.current) break
+            stopAgents = true
+            setActionRunning(true)
+            continue
+          }
+          setError(err instanceof Error ? err.message : String(err))
+          break
+        }
+      }
     } finally {
       setActionRunning(false)
     }
@@ -548,16 +573,17 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
 
   const heading = view.kind === 'commit' ? detail?.subject ?? uiText("커밋 상세") : view.kind === 'diff' ? view.file.path : ''
 
-  const changeBranch = async (action: 'switch' | 'create' | 'delete', ref: string, name?: string) => {
+  const changeBranch = async (action: 'switch' | 'create' | 'delete', ref: string, name?: string, stopAgents = false): Promise<void> => {
     if (busy || remotePending.current || loading || aiOpen || !info?.workspace) throw new Error(uiText('Git 작업이 이미 실행 중입니다'))
     remotePending.current = true
     refreshVersion.current++
     setActionRunning(true)
     setError(null)
     let release: (() => void) | undefined
+    let retryAgents: GitActiveAgentsChallenge | null = null
     try {
       if (action !== 'delete') release = await onPrepareBranchChange?.()
-      const result = await runGitBranchAction(repositoryPath, action, ref, name, project, info.workspace)
+      const result = await runGitBranchAction(repositoryPath, action, ref, name, project, info.workspace, stopAgents)
       if (result.worktreePath) {
         if (!onOpenWorktree) throw new Error(uiText('프로젝트를 열 수 없습니다'))
         await onOpenWorktree(result.worktreePath)
@@ -565,10 +591,19 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
       }
       if (!isListView) setView(DEFAULT_GIT_WORKBENCH_VIEW)
       await refresh()
+    } catch (err) {
+      if (!stopAgents && err instanceof GitActiveAgentsError) {
+        retryAgents = err.agents
+      } else {
+        throw err
+      }
     } finally {
       release?.()
       remotePending.current = false
       setActionRunning(false)
+    }
+    if (retryAgents && await confirmStopAgents(retryAgents)) {
+      return changeBranch(action, ref, name, true)
     }
   }
 

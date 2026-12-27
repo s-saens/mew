@@ -49,7 +49,7 @@ export function GitBranchPicker({ info, project, path, disabled, busy, onAction 
     const outside = (event: PointerEvent) => {
       const target = event.target as Node
       // SelectField owns a nested portal; let its own dismissal stack handle it.
-      if ((target instanceof Element && target.closest('[role="listbox"]')) || trigger.current?.contains(target) || popup.current?.contains(target)) return
+      if ((target instanceof Element && target.closest('[role="listbox"], .mew-dialog-overlay')) || trigger.current?.contains(target) || popup.current?.contains(target)) return
       close(false)
     }
     place()

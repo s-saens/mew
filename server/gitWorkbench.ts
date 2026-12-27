@@ -13,8 +13,38 @@ import { resolveExistingPath } from './fsBrowse.ts'
 import { resolveProjectPath, workspacePaths } from './paths.ts'
 import { invalidateGit } from './git.ts'
 import { commitFiles } from './git-commit-files.ts'
+import { listWorkingAgentHosts, stopAgentHosts, type ActiveAgentHost } from './agentHost.ts'
+import { RUNTIMES } from './agentRuntimes.ts'
 
 export class GitWorkbenchError extends Error {}
+
+export interface GitActiveAgentsChallenge {
+  count: number
+  runtimes: string[]
+}
+
+export class GitActiveAgentsError extends GitWorkbenchError {
+  readonly status = 409
+  readonly code = 'git-active-agents'
+  readonly agents: GitActiveAgentsChallenge
+  constructor(agents: GitActiveAgentsChallenge) {
+    super('현재 브랜치에서 작업 중인 에이전트가 있습니다. 에이전트를 종료하고 전환할까요?')
+    this.agents = agents
+  }
+}
+
+function summarizeActiveAgents(hosts: readonly ActiveAgentHost[]): GitActiveAgentsChallenge {
+  const runtimes = [...new Set(hosts.map(host => RUNTIMES[host.runtime]?.label ?? host.runtime))]
+  return { count: hosts.length, runtimes }
+}
+
+async function ensureNoWorkingAgents(abs: string, stopAgents: boolean): Promise<void> {
+  const active = await listWorkingAgentHosts(abs)
+  if (!active.length) return
+  if (!stopAgents) throw new GitActiveAgentsError(summarizeActiveAgents(active))
+  const remaining = await stopAgentHosts(active)
+  if (remaining.length) throw new GitWorkbenchError('작업 중인 에이전트를 종료하지 못했습니다. 에이전트 상태를 확인한 뒤 다시 시도하세요')
+}
 
 export interface GitRepositoryInfo {
   workspace: string
@@ -94,7 +124,14 @@ export async function repositoryBranches(project: string, relPath: string): Prom
 }
 
 /** Local operations only: never fetch, force checkout, stash or discard changes. */
-export async function runBranchAction(project: string, relPath: string, action: unknown, refInput: unknown, nameInput?: unknown): Promise<GitRepositoryInfo & { worktreePath?: string }> {
+export async function runBranchAction(
+  project: string,
+  relPath: string,
+  action: unknown,
+  refInput: unknown,
+  nameInput?: unknown,
+  options?: { stopAgents?: boolean },
+): Promise<GitRepositoryInfo & { worktreePath?: string }> {
   if (action !== 'switch' && action !== 'create' && action !== 'delete') throw new GitWorkbenchError('지원하지 않는 Git 작업입니다')
   const { abs, git } = repository(project, relPath)
   applyLinkedIdentity(git)
@@ -104,6 +141,7 @@ export async function runBranchAction(project: string, relPath: string, action: 
   try {
     const refs = await repositoryBranches(project, relPath)
     const selected = refs.find(item => item.ref === refInput)
+    const stopAgents = options?.stopAgents === true
     if (action === 'delete') {
       if (!selected || selected.kind !== 'local' || /^(main|master)$/.test(selected.name)) throw new GitWorkbenchError('main·master와 원격 브랜치는 삭제할 수 없습니다')
       const entries = (await git.raw(['worktree', 'list', '--porcelain', '-z'])).split('\0')
@@ -122,10 +160,12 @@ export async function runBranchAction(project: string, relPath: string, action: 
             return { ...await repositoryInfo(project, relPath), worktreePath }
           }
         }
+        await ensureNoWorkingAgents(abs, stopAgents)
         await git.raw(['switch', '--no-guess', '--', selected.name])
       }
       else {
         const name = selected.name.slice(selected.name.indexOf('/') + 1)
+        await ensureNoWorkingAgents(abs, stopAgents)
         await git.raw(['switch', '--track', '-c', name, selected.ref])
       }
     } else {
@@ -135,9 +175,11 @@ export async function runBranchAction(project: string, relPath: string, action: 
         throw new GitWorkbenchError('기준 브랜치·태그 또는 커밋 해시를 선택하세요')
       }
       if (refInput === 'HEAD' && !(await git.raw(['rev-parse', '--verify', 'HEAD']).catch(() => '')).trim()) {
+        await ensureNoWorkingAgents(abs, stopAgents)
         await git.raw(['switch', '-c', name])
       } else {
         const hash = (await git.raw(['rev-parse', '--verify', `${refInput}^{commit}`])).trim()
+        await ensureNoWorkingAgents(abs, stopAgents)
         await git.raw(['switch', '--no-track', '-c', name, hash])
       }
     }
@@ -493,7 +535,14 @@ export async function runRemoteAction(project: string, relPath: string, action: 
   }
 }
 
-export async function runCommitAction(project: string, relPath: string, action: unknown, hashInput: unknown, nameInput?: unknown): Promise<GitRepositoryInfo> {
+export async function runCommitAction(
+  project: string,
+  relPath: string,
+  action: unknown,
+  hashInput: unknown,
+  nameInput?: unknown,
+  options?: { stopAgents?: boolean },
+): Promise<GitRepositoryInfo> {
   const { abs, git } = repository(project, relPath)
   if (gitRequestContext.getStore() && (action === 'cherry-pick' || action === 'revert')) { await requireGitConnection(abs); git.env(currentGitEnv()) }
   else applyLinkedIdentity(git)
@@ -501,7 +550,10 @@ export async function runCommitAction(project: string, relPath: string, action: 
   switch (action as GitCommitAction) {
     case 'branch': await git.raw(['branch', assertRefName(nameInput, 'branch'), hash]); break
     case 'tag': await git.raw(['tag', assertRefName(nameInput, 'tag'), hash]); break
-    case 'checkout': await git.raw(['checkout', '--detach', hash]); break
+    case 'checkout':
+      await ensureNoWorkingAgents(abs, options?.stopAgents === true)
+      await git.raw(['checkout', '--detach', hash])
+      break
     case 'cherry-pick': await git.raw(['cherry-pick', hash]); break
     case 'revert': await git.raw(['revert', '--no-edit', hash]); break
     default: throw new GitWorkbenchError('지원하지 않는 Git 작업입니다')

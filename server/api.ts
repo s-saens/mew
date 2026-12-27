@@ -60,7 +60,7 @@ import { searchFileNames } from './fileNameSearch.ts'
 import { readStableTextFile, textFileVersion } from './text-file.ts'
 import { ensureSearchIndex, exactSearchCandidates, type SearchIndexState } from './searchCatalog.ts'
 import { commitFile, fileHistory, showAtCommit, showHeadContent } from './git.ts'
-import { cloneExternalRepository, commitDetail, commitFileDiff, commitWorkingTree, discardWorkingTree, GitWorkbenchError, initializeExternalRepository, initializeRepository, listRepositories, repositoryInfo, repositoryLog, repositoryBranches, runBranchAction, runCommitAction, runRemoteAction, workingTreeDetail, workingTreeFileDiff } from './gitWorkbench.ts'
+import { cloneExternalRepository, commitDetail, commitFileDiff, commitWorkingTree, discardWorkingTree, GitActiveAgentsError, GitWorkbenchError, initializeExternalRepository, initializeRepository, listRepositories, repositoryInfo, repositoryLog, repositoryBranches, runBranchAction, runCommitAction, runRemoteAction, workingTreeDetail, workingTreeFileDiff } from './gitWorkbench.ts'
 import { gitPullRequests } from './git-pull-requests.ts'
 import { createGitHubAuthRouter } from './github-auth-routes.ts'
 import { createWorktreePoolRouter } from './worktree-pool-routes.ts'
@@ -1200,7 +1200,7 @@ export function createApiApp() {
       res.status(409).json({ error: '프로젝트가 변경되었습니다. Git 패널을 다시 여세요.' })
       return
     }
-    try { res.json(await runBranchAction(projectOf(req), String(req.body?.path ?? ''), req.body?.action, req.body?.ref, req.body?.name)) } catch (err) { handleError(res, err) }
+    try { res.json(await runBranchAction(projectOf(req), String(req.body?.path ?? ''), req.body?.action, req.body?.ref, req.body?.name, { stopAgents: req.body?.stopAgents === true })) } catch (err) { handleError(res, err) }
   })
 
   app.use(['/git/pulls', '/git/pull'], requireFeature('git'), (req, res, next) => {
@@ -1226,7 +1226,7 @@ export function createApiApp() {
 
   app.post('/git/action', requireFeature('git'), async (req, res) => {
     try {
-      const info = await runCommitAction(projectOf(req), String(req.body?.path ?? ''), req.body?.action, req.body?.hash, req.body?.name)
+      const info = await runCommitAction(projectOf(req), String(req.body?.path ?? ''), req.body?.action, req.body?.hash, req.body?.name, { stopAgents: req.body?.stopAgents === true })
       res.json(info)
     } catch (err) { handleError(res, err) }
   })
@@ -2910,6 +2910,10 @@ function handleError(res: express.Response, err: unknown) {
   }
   if (err instanceof WorktreePoolError) {
     res.status(err.status).json({ error: err.message })
+    return
+  }
+  if (err instanceof GitActiveAgentsError) {
+    res.status(err.status).json({ error: err.message, code: err.code, agents: err.agents })
     return
   }
   if (err instanceof GitWorkbenchError) {

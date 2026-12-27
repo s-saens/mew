@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -10,12 +12,15 @@ const paths = await import('./paths.ts')
 const original = paths.WORKSPACE_ROOT
 paths.setWorkspaceRoot(root)
 
+const { DATA_DIR } = await import('./dataDir.ts')
+const { belongsToCheckout } = await import('./agentHost.ts')
 const {
   cloneExternalRepository,
   commitDetail,
   commitFileDiff,
   commitWorkingTree,
   discardWorkingTree,
+  GitActiveAgentsError,
   initializeRepository,
   listRepositories,
   repositoryInfo,
@@ -363,4 +368,148 @@ test('working tree defaults select only files whose current contents came from t
   const details = await workingTreeDetail(paths.WORKSPACE_PROJECT, 'ip-defaults', 'client-a')
   assert.deepEqual(details.files.filter(file => file.currentIp).map(file => file.path), ['mine.txt'])
   assert.equal(details.files.length, 3)
+})
+
+function spawnMockAgentHost(cwd: string, tab: string, options: { busy: boolean; awaitingApproval?: boolean; backgroundTasks?: number }) {
+  const hostDir = path.join(DATA_DIR, 'agent')
+  fs.mkdirSync(hostDir, { recursive: true, mode: 0o700 })
+  const runtime = 'claude'
+  const digest = crypto.createHash('sha256').update(`${cwd}\0${runtime}\0${tab}`).digest('hex').slice(0, 24)
+  const base = path.join(hostDir, `${runtime}-${digest}`)
+  const socketPath = `${base}.sock`
+  const metaPath = `${base}.json`
+  const card = {
+    sessionId: `session-${tab}`,
+    busy: options.busy,
+    awaitingApproval: options.awaitingApproval ?? false,
+    backgroundTasks: options.backgroundTasks ?? 0,
+    question: null,
+    answer: '',
+    outcome: options.busy ? null : 'done',
+  }
+  const script = `
+    import fs from 'node:fs'
+    import net from 'node:net'
+    const [socketPath, metaPath, runtime, tab, cwd, cardJson] = process.argv.slice(1)
+    try { fs.unlinkSync(socketPath) } catch {}
+    const server = net.createServer(socket => {
+      socket.setEncoding('utf8')
+      socket.write(JSON.stringify({ type: 'hello', runtime, tab, cwd, history: true, workDetails: true }) + '\\n')
+      let buf = ''
+      socket.on('data', chunk => {
+        buf += chunk
+        let idx
+        while ((idx = buf.indexOf('\\n')) !== -1) {
+          const msg = JSON.parse(buf.slice(0, idx)); buf = buf.slice(idx + 1)
+          if (msg.type === 'subscribe' && msg.card) {
+            socket.write(JSON.stringify({ type: 'card', card: JSON.parse(cardJson) }) + '\\n')
+          } else if (msg.type === 'command' && msg.command?.type === 'close_session') {
+            server.close()
+            try { fs.unlinkSync(socketPath) } catch {}
+            try { fs.unlinkSync(metaPath) } catch {}
+            socket.end(() => process.exit(0))
+          }
+        }
+      })
+    })
+    server.listen(socketPath, () => {
+      fs.writeFileSync(metaPath, JSON.stringify({ pid: process.pid, runtime, tab, cwd, socket: socketPath, startedAt: new Date().toISOString() }), { mode: 0o600 })
+      console.log('READY')
+    })
+  `
+  const child = spawn(process.execPath, ['--input-type=module', '-e', script, socketPath, metaPath, runtime, tab, cwd, JSON.stringify(card)], { stdio: ['ignore', 'pipe', 'inherit'] })
+  const ready = new Promise<void>((resolve, reject) => {
+    child.stdout.once('data', () => resolve())
+    child.once('error', reject)
+    child.once('exit', code => reject(new Error(`mock agent host exited early (${code})`)))
+  })
+  const cleanup = () => {
+    if (child.exitCode === null) child.kill('SIGKILL')
+    fs.rmSync(socketPath, { force: true })
+    fs.rmSync(metaPath, { force: true })
+  }
+  return { child, ready, cleanup }
+}
+
+test('belongsToCheckout matches repo subfolders while excluding linked worktrees and sibling repos', () => {
+  const repo = fs.mkdtempSync(path.join(root, 'checkout-match-'))
+  const sub = path.join(repo, 'src', 'components')
+  const worktree = path.join(repo, '.worktrees', 'slot-1')
+  const nested = path.join(repo, 'nested-repo')
+  const sibling = fs.mkdtempSync(path.join(root, 'checkout-sibling-'))
+  fs.mkdirSync(path.join(repo, '.git'))
+  fs.mkdirSync(sub, { recursive: true })
+  fs.mkdirSync(worktree, { recursive: true })
+  fs.writeFileSync(path.join(worktree, '.git'), 'gitdir: ../.git/worktrees/slot-1\n')
+  fs.mkdirSync(path.join(nested, '.git'), { recursive: true })
+  assert.equal(belongsToCheckout(repo, repo), true)
+  assert.equal(belongsToCheckout(sub, repo), true)
+  assert.equal(belongsToCheckout(worktree, repo), false)
+  assert.equal(belongsToCheckout(nested, repo), false)
+  assert.equal(belongsToCheckout(sibling, repo), false)
+})
+
+test('branch switch and detached checkout warn and stop working agents only after confirmation', async t => {
+  const cwd = fs.mkdtempSync(path.join(root, 'agent-switch-')), rel = path.relative(root, cwd)
+  const linked = path.join(cwd, '.worktrees', 'feat-linked')
+  const git = simpleGit(cwd)
+  await git.init(['--initial-branch=main'])
+  await git.addConfig('user.name', 'Agent Switch Test')
+  await git.addConfig('user.email', 'agent-switch@example.test')
+  fs.writeFileSync(path.join(cwd, 'note.txt'), 'base\n')
+  await git.add('note.txt')
+  const baseCommit = (await git.commit('base')).commit
+  await git.raw(['branch', 'feat'])
+  await git.raw(['worktree', 'add', '-b', 'feat-linked', linked])
+
+  // Idle agent in primary checkout does not block switching.
+  const idle = spawnMockAgentHost(cwd, 'idle-tab-1', { busy: false })
+  t.after(idle.cleanup)
+  await idle.ready
+
+  // Busy agent in a linked worktree does not block switching the primary checkout.
+  const worktreeAgent = spawnMockAgentHost(linked, 'wt-tab-1', { busy: true })
+  t.after(worktreeAgent.cleanup)
+  await worktreeAgent.ready
+
+  await runBranchAction(paths.WORKSPACE_PROJECT, rel, 'switch', 'refs/heads/feat')
+  assert.equal((await git.status()).current, 'feat')
+  assert.equal(idle.child.exitCode, null, 'idle agent stays alive')
+  assert.equal(worktreeAgent.child.exitCode, null, 'linked worktree agent stays alive')
+
+  // Busy agent in primary checkout blocks switching until confirmed.
+  const busy = spawnMockAgentHost(cwd, 'busy-tab-1', { busy: true })
+  t.after(busy.cleanup)
+  await busy.ready
+
+  // Switching to a branch owned by another worktree redirects without stopping the primary agent.
+  const redirect = await runBranchAction(paths.WORKSPACE_PROJECT, rel, 'switch', 'refs/heads/feat-linked')
+  assert.equal(redirect.worktreePath, linked)
+  assert.equal(busy.child.exitCode, null, 'worktree redirect does not stop primary agent')
+  assert.equal((await git.status()).current, 'feat')
+
+  await assert.rejects(
+    runBranchAction(paths.WORKSPACE_PROJECT, rel, 'switch', 'refs/heads/main'),
+    err => err instanceof GitActiveAgentsError && err.code === 'git-active-agents' && err.agents.count === 1 && err.agents.runtimes.includes('Claude Agent'),
+  )
+  assert.equal((await git.status()).current, 'feat')
+  assert.equal(busy.child.exitCode, null, 'rejected switch keeps agent alive')
+
+  // Confirming stops the working agent and switches branches.
+  await runBranchAction(paths.WORKSPACE_PROJECT, rel, 'switch', 'refs/heads/main', undefined, { stopAgents: true })
+  assert.equal((await git.status()).current, 'main')
+  assert.notEqual(busy.child.exitCode, null, 'confirmed switch stopped the working agent')
+
+  // Detached checkout also warns when an agent is working.
+  const busy2 = spawnMockAgentHost(cwd, 'busy-tab-2', { busy: false, awaitingApproval: true })
+  t.after(busy2.cleanup)
+  await busy2.ready
+  await assert.rejects(
+    runCommitAction(paths.WORKSPACE_PROJECT, rel, 'checkout', baseCommit),
+    err => err instanceof GitActiveAgentsError && err.agents.count === 1,
+  )
+  assert.equal((await git.status()).current, 'main')
+  await runCommitAction(paths.WORKSPACE_PROJECT, rel, 'checkout', baseCommit, undefined, { stopAgents: true })
+  assert.equal((await git.status()).detached, true)
+  assert.notEqual(busy2.child.exitCode, null, 'confirmed detached checkout stopped the waiting agent')
 })

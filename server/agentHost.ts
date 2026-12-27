@@ -955,6 +955,160 @@ export async function queueCommandInHost(owner: string, input: AgentCommandInput
   } finally { client.close() }
 }
 
+export type ActiveAgentHost = {
+  pid: number
+  runtime: string
+  tab: string
+  cwd: string
+  busy: boolean
+  awaitingApproval: boolean
+  backgroundTasks: number
+}
+
+const PROBE_TIMEOUT_MS = 1_000
+const STOP_TIMEOUT_MS = 3_000
+
+/** True when `candidateCwd` resolves to `targetRoot` itself or a subfolder not inside another repo/worktree. */
+export function belongsToCheckout(candidateCwd: string, targetRoot: string): boolean {
+  let targetReal: string
+  let candidateReal: string
+  try {
+    targetReal = fs.realpathSync(targetRoot)
+    candidateReal = fs.realpathSync(candidateCwd)
+  } catch {
+    return false
+  }
+  if (candidateReal === targetReal) return true
+  const relative = path.relative(targetReal, candidateReal)
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) return false
+  let current = candidateReal
+  while (current !== targetReal) {
+    if (fs.existsSync(path.join(current, '.git'))) return false
+    const parent = path.dirname(current)
+    if (parent === current) return false
+    current = parent
+  }
+  return true
+}
+
+function processAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 1) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
+async function probeAgentHostState(meta: HostMeta): Promise<ActiveAgentHost | null> {
+  if (!isAcpRuntime(meta.runtime) || !TAB_ID.test(meta.tab) || !path.isAbsolute(meta.cwd)) return null
+  if (!processAlive(meta.pid)) return null
+  let client: AgentHostClient | undefined
+  let done = false
+  let timer: NodeJS.Timeout | undefined
+  try {
+    return await new Promise<ActiveAgentHost | null>(resolve => {
+      const finish = (value: ActiveAgentHost | null) => {
+        if (done) return
+        done = true
+        clearTimeout(timer)
+        resolve(value)
+      }
+      timer = setTimeout(() => finish(null), PROBE_TIMEOUT_MS)
+      timer.unref?.()
+      openSocket(pathsFor(meta.runtime, meta.tab, meta.cwd).socket, meta.runtime, meta.tab, meta.cwd, {
+        onCard: card => {
+          if (!card || (!card.busy && !card.awaitingApproval && card.backgroundTasks === 0)) {
+            finish(null)
+            return
+          }
+          finish({
+            pid: meta.pid,
+            runtime: meta.runtime,
+            tab: meta.tab,
+            cwd: meta.cwd,
+            busy: card.busy,
+            awaitingApproval: card.awaitingApproval,
+            backgroundTasks: card.backgroundTasks,
+          })
+        },
+        onEvent: event => {
+          if (event.type !== 'meta') return
+          const backgroundTasks = event.meta.backgroundTasks?.length ?? 0
+          if (!event.meta.busy && backgroundTasks === 0) {
+            finish(null)
+            return
+          }
+          finish({
+            pid: meta.pid,
+            runtime: meta.runtime,
+            tab: meta.tab,
+            cwd: meta.cwd,
+            busy: event.meta.busy,
+            awaitingApproval: false,
+            backgroundTasks,
+          })
+        },
+        onFatal: () => finish(null),
+        onClose: () => finish(null),
+      }).then(value => {
+        if (done) value.close()
+        else client = value
+      }, () => finish(null))
+    })
+  } finally {
+    done = true
+    clearTimeout(timer)
+    client?.close()
+  }
+}
+
+/** Find live agent hosts currently working directly in `targetRoot` (excluding linked worktrees). */
+export async function listWorkingAgentHosts(targetRoot: string): Promise<ActiveAgentHost[]> {
+  let names: string[]
+  try { names = await fs.promises.readdir(HOST_DIR) } catch { return [] }
+  const candidates: HostMeta[] = []
+  await Promise.all(names.filter(name => name.endsWith('.json')).map(async name => {
+    let meta: HostMeta
+    try { meta = JSON.parse(await fs.promises.readFile(path.join(HOST_DIR, name), 'utf8')) } catch { return }
+    if (!meta || !Number.isInteger(meta.pid) || meta.pid <= 1 || typeof meta.runtime !== 'string' || typeof meta.tab !== 'string' || typeof meta.cwd !== 'string') return
+    if (!belongsToCheckout(meta.cwd, targetRoot)) return
+    candidates.push(meta)
+  }))
+  const results = await Promise.all(candidates.map(meta => probeAgentHostState(meta)))
+  return results.filter((item): item is ActiveAgentHost => item !== null)
+}
+
+async function waitForHostExit(pid: number, deadline: number): Promise<boolean> {
+  while (processAlive(pid)) {
+    if (Date.now() >= deadline) return false
+    await new Promise(resolve => setTimeout(resolve, 25))
+  }
+  return true
+}
+
+/** Stop the given agent hosts cleanly and wait until they exit. Returns hosts still alive after timeout. */
+export async function stopAgentHosts(hosts: readonly ActiveAgentHost[], timeoutMs = STOP_TIMEOUT_MS): Promise<ActiveAgentHost[]> {
+  const remaining: ActiveAgentHost[] = []
+  await Promise.all(hosts.map(async host => {
+    const start = Date.now()
+    const softDeadline = start + Math.max(100, Math.floor(timeoutMs / 2))
+    const hardDeadline = start + Math.max(200, timeoutMs)
+    await closeExistingAgentHost(host.runtime, host.tab, host.cwd).catch(() => false)
+    if (await waitForHostExit(host.pid, softDeadline)) return
+    if (process.platform !== 'win32') {
+      const args = await processCommandLine(host.pid)
+      if (hostScripts().some(script => args.includes(script)) && /(?:\s|")--host(?:\s|")/.test(args)) {
+        try { process.kill(host.pid, 'SIGTERM') } catch { /* already gone */ }
+      }
+    }
+    if (await waitForHostExit(host.pid, hardDeadline)) return
+    remaining.push(host)
+  }))
+  return remaining
+}
+
 /** 워크스페이스 교체는 cwd가 고정된 기존 감독을 명시적으로 접는다. mew 종료에는 호출하지 않는다. */
 export function shutdownAgentHostsForWorkspace(cwd: string) {
   shutdownAgentHostsForWorkspaceSoon(cwd)
