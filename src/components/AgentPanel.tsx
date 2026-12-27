@@ -6380,7 +6380,7 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
         data-agent-turn
         data-agent-turn-collapsed-highlight={collapseHighlight && !open ? '' : undefined}
         onAnimationEnd={() => setCollapseHighlight(false)}
-        className="min-w-0 rounded-lg rounded-tl-none border border-edge bg-surface"
+        className="min-w-0 rounded-lg rounded-tl-none border border-edge bg-surface/75"
       >
         {open && <div data-agent-turn-header className="agent-turn-bar sticky -top-3 z-20 flex h-8 items-center rounded-tr-lg">
           <button type="button" aria-expanded={true} aria-label={uiText("접기")} onClick={() => { if (!hasSelection()) toggle(item.key) }}

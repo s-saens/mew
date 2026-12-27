@@ -119,8 +119,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       if (!await footer.count()) await chat.locator('[data-agent-turn-header] button[aria-expanded="false"]').click()
       await footer.waitFor()
       const fill = (selector: string) => chat.locator(selector).evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backgroundImage)
-      assert.match(await fill('[data-agent-turn-header]'), /^linear-gradient\((?!to top).*rgba\(0, 0, 0, 0\)\)$/, 'the top bar fades out downward')
-      assert.match(await fill('[data-agent-turn-footer]'), /^linear-gradient\(to top.*rgba\(0, 0, 0, 0\)\)$/, 'the bottom bar fades out upward')
+      assert.match(await fill('[data-agent-turn-header]'), /^linear-gradient\((?!to top).* 75%, rgba\(0, 0, 0, 0\)\)$/, 'the top bar fades out downward')
+      assert.match(await fill('[data-agent-turn-footer]'), /^linear-gradient\(to top.* 75%, rgba\(0, 0, 0, 0\)\)$/, 'the bottom bar fades out upward')
+      assert.match(await chat.locator('[data-agent-turn]').evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backgroundColor), / \/ 0\.75\)$/, 'the answer bubble is translucent')
       const bar = await footer.evaluate(element => {
         const conversation = element.closest('[data-agent-conversation]')!, viewport = conversation.firstElementChild!
         const convBox = conversation.getBoundingClientRect()

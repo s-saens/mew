@@ -31,9 +31,10 @@
   }
 }
 
-/* Sticky answer bars: opaque at the bubble's outer edge, clear toward the text scrolling behind them. */
+/* Sticky answer bars: opaque behind their labels, clear toward the text scrolling behind them.
+   The fill approximates the 75% bubble over the panel background, so the bars blend in. */
 .agent-turn-bar {
-  background: linear-gradient(var(--agent-turn-bar-direction, to bottom), var(--color-surface-solid, var(--color-surface)) 40%, transparent);
+  background: linear-gradient(var(--agent-turn-bar-direction, to bottom), color-mix(in srgb, var(--color-surface-solid, var(--color-surface)) 75%, var(--color-surface-deep)) 75%, transparent);
 }
 
 .agent-turn-bar[data-agent-turn-footer] { --agent-turn-bar-direction: to top; }
