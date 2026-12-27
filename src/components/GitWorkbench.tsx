@@ -12,7 +12,7 @@ import { graphBranchTargets, type GraphBranchTargets } from '../utils/git-graph-
 
 import { filterGitChanges } from '../utils/git-change-filter'
 import { filterGitHistory } from '../utils/git-history-filter'
-import { DEFAULT_GIT_WORKBENCH_VIEW, type GitWorkbenchNavigation, type GitWorkbenchTab, type GitWorkbenchView } from '../utils/git-workbench-navigation'
+import { adjacentGitWorkbenchTab, DEFAULT_GIT_WORKBENCH_VIEW, type GitWorkbenchNavigation, type GitWorkbenchTab, type GitWorkbenchView } from '../utils/git-workbench-navigation'
 import type { GitDiffTarget } from '../utils/git-diff-tabs'
 import { GitCommitComposer } from './git-commit-composer'
 import { GitPullRequests } from './git-pull-requests'
@@ -216,7 +216,7 @@ function BackIcon() {
   return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
 }
 
-export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpenDiff, onRevealFile, onOpenWorktree, onPrepareBranchChange, workspacePath, branchHost, actionsHost, visible = true, navigation }: {
+export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpenDiff, onRevealFile, onOpenWorktree, onPrepareBranchChange, workspacePath, branchHost, actionsHost, visible = true, navigation, nextTabSignal = 0, previousTabSignal = 0 }: {
   project: string
   repositoryPath: string
   onNotice: (message: string) => void
@@ -230,6 +230,8 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
   actionsHost?: HTMLElement | null
   visible?: boolean
   navigation?: GitWorkbenchNavigation
+  nextTabSignal?: number
+  previousTabSignal?: number
 }) {
   const { fetchGitRepository, fetchGitLog, fetchGitWorkingTree, fetchGitCommit, commitGitWorkingTree, discardGitWorkingTree, runGitCommitAction, runGitBranchAction, runGitRemoteAction, fetchGitAiCommit, subscribeLive } = useWorkspaceApi()
   useUiLocale()
@@ -442,6 +444,15 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
     setMenu(null)
     setView({ kind: tab })
   }
+
+  const tabSignals = useRef({ next: nextTabSignal, previous: previousTabSignal })
+  useEffect(() => {
+    const offset = nextTabSignal - tabSignals.current.next - (previousTabSignal - tabSignals.current.previous)
+    tabSignals.current = { next: nextTabSignal, previous: previousTabSignal }
+    if (!visible || !info?.repository || aiCommitActive) return
+    const tab = adjacentGitWorkbenchTab(view, offset)
+    if (tab) switchTab(tab)
+  })
 
   const goBack = () => {
     setError(null)

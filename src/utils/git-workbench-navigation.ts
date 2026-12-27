@@ -9,7 +9,16 @@ export type GitWorkbenchView =
   | { kind: 'pull-create' }
   | { kind: 'diff'; source: { kind: 'working' } | { kind: 'commit'; hash: string }; file: GitChangedFile }
 
-export type GitWorkbenchTab = 'graph' | 'changes' | 'pulls'
+/** Tabs in displayed order. */
+export const GIT_WORKBENCH_TABS = ['graph', 'changes', 'pulls'] as const
+export type GitWorkbenchTab = typeof GIT_WORKBENCH_TABS[number]
+
+/** The tab reached by next/previous navigation, wrapping at both ends; detail views and forms stay open. */
+export function adjacentGitWorkbenchTab(view: GitWorkbenchView, offset: number): GitWorkbenchTab | null {
+  const index = GIT_WORKBENCH_TABS.findIndex(tab => tab === view.kind)
+  const count = GIT_WORKBENCH_TABS.length
+  return index < 0 || offset % count === 0 ? null : GIT_WORKBENCH_TABS[((index + offset) % count + count) % count]
+}
 
 /** The list shown when the Git panel opens, switches repositories, or returns from a detail view. */
 export const DEFAULT_GIT_WORKBENCH_VIEW: GitWorkbenchView = { kind: 'changes' }

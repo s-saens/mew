@@ -211,6 +211,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.equal(await changesTab.getAttribute('aria-selected'), 'false')
     assert.equal(await changesRegion.isVisible(), false)
     assert.equal(await composer.isVisible(), false, 'opening Commit history leaves the full view for past commits')
+    await page.route('**/api/git/pulls?*', route => route.fulfill({ json: { repository: 'owner/repo', defaultBranch: 'main', mergeMethods: ['merge'], more: false, pulls: [] } }))
+    const selectedTab = (name: string) => page.locator('[role="tab"][aria-selected="true"]').filter({ hasText: name }).waitFor()
+    for (const [signal, name] of [['setNext', '변경사항'], ['setNext', 'PR'], ['setNext', '커밋기록'], ['setPrevious', 'PR'], ['setPrevious', '변경사항'], ['setPrevious', '커밋기록']]) {
+      await page.evaluate(`window.fixture.${signal}(v=>v+1)`)
+      await selectedTab(name)
+    }
     assert.equal(await page.getByRole('heading', { name: '저장소 선택' }).count(), 0)
     assert.equal(await page.getByRole('button', { name: '새 Git 탭' }).count(), 0)
     assert.equal(await page.getByRole('button', { name: '저장소 목록' }).count(), 0)
