@@ -2656,7 +2656,6 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     /></WorkspaceApiProvider>
   ) : null
 
-  const [contextSlot, setContextSlot] = useState<HTMLDivElement | null>(null)
   const [harnessSlot, setHarnessSlot] = useState<HTMLElement | null>(null)
   const activePickerWs = pickerWorkspace && !isMainWs(pickerWorkspace) && otherProjects.includes(pickerWorkspace) ? pickerWorkspace : workspacePath
   const pickerIsMain = isMainWs(activePickerWs)
@@ -2714,7 +2713,6 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
                 onOpenWorktreeSlot={isMain && tab.worktreeSlot ? () => openWorktreeSlot(tab) : undefined}
                 store={sessionStore} saved={sessionSavedItems(tab)} onRename={(id, title) => renameSession(id, title, targetWs)} /> : undefined}
               onDismiss={dock ? closeSurface : undefined}
-              contextSlot={visible && !viewOverride && surface?.mode === 'chat' ? contextSlot : null}
               harnessSlot={dock ? (visible && surface?.mode === 'chat' ? harnessSlot : null) : undefined}
               onShowChat={() => showSession(tab.id, 'chat', targetWs)}
               focusRequest={isActive && tab.id === inputFocus.id && inputFocus.workspacePath === targetWs ? inputFocus.count : 0}
@@ -2849,7 +2847,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
       />
     ))}
     {allowAgent && <DockPanel id="agent" tabs={agentTabs.map(tab => tab.id)} kind="agent" visible={agentOpen} onFocus={() => focusGroup('agent')}>
-      <AgentSessionBar contextRef={setContextSlot} onAdd={addSession} onCloseSession={closeFocusedSession} onReopen={() => reopenTab('agent')}
+      <AgentSessionBar onAdd={addSession} onCloseSession={closeFocusedSession} onReopen={() => reopenTab('agent')}
         onClosePanel={() => { if (!dock.desktop || !dock.closeGroup('agent')) onClose() }}>
         <AgentUsageBar key={cacheAccount} account={cacheAccount} enabled={onScreen} tabs={agentTabs} infos={infos} />
         {(() => {
@@ -3162,7 +3160,7 @@ function AgentPopupTabs({
 }
 
 /** Top bar of the agent panel: desktop drag grip, the runtime-independent tools passed as children, and close. */
-function AgentSessionBar({ contextRef, onAdd, onCloseSession, onReopen, onClosePanel, children }: { contextRef: (node: HTMLDivElement | null) => void; children: ReactNode; onAdd: () => void; onCloseSession: () => void; onReopen: () => boolean; onClosePanel: () => void }) {
+function AgentSessionBar({ onAdd, onCloseSession, onReopen, onClosePanel, children }: { children: ReactNode; onAdd: () => void; onCloseSession: () => void; onReopen: () => boolean; onClosePanel: () => void }) {
   useUiLocale()
   const dock = useDock()
   const ref = useRef<HTMLDivElement>(null)
@@ -3172,7 +3170,6 @@ function AgentSessionBar({ contextRef, onAdd, onCloseSession, onReopen, onCloseP
     reopenTab: onReopen,
   })
   return <div data-dock-tab-bar data-agent-tab-bar="agent" tabIndex={-1} ref={ref} className="flex h-9 shrink-0 items-center border-b border-edge bg-surface-deep">
-    <div ref={contextRef} className="ml-1 flex shrink-0 items-center empty:hidden" />
     <DockGrip group="agent" />
     <span className="flex-1" />
     <div data-agent-bar-tools className="mr-1 flex min-w-0 items-center gap-1">{children}</div>
@@ -3261,7 +3258,6 @@ function AgentSessionView({
   view,
   heading,
   onDismiss,
-  contextSlot,
   harnessSlot,
   onShowChat,
   focusRequest,
@@ -3308,7 +3304,6 @@ function AgentSessionView({
   /** Session name shown at the start of the toolbar. */
   heading?: ReactNode
   onDismiss?: () => void
-  contextSlot?: HTMLElement | null
   /** Where Skills and MCP go while this conversation is open. Undefined keeps them in the toolbar; null hides them. */
   harnessSlot?: HTMLElement | null
   onShowChat: () => void
@@ -5245,29 +5240,6 @@ function AgentSessionView({
   return (
     <div ref={sessionRef} data-agent-session data-agent-view={view} tabIndex={-1} className={`relative flex h-full min-h-0 w-full flex-col outline-none [container-type:size] ${popup ? '' : 'overflow-hidden'} ${view === 'chat' && !popup ? 'bg-surface-deep' : ''}`}>
       {harnessSlot && createPortal(harnessButtons, harnessSlot)}
-      {contextSlot && showContextControls && createPortal(
-        <div data-agent-context-controls className="inline-flex items-center gap-1.5 text-[11px] tabular-nums text-ink-secondary">
-          {!historyPreview && contextUsed != null && (
-            <HoverTipLayer className="flex items-center">
-              <span data-agent-context-count className="shrink-0 whitespace-nowrap"
-                data-tip={`${uiText("컨텍스트")} ${nf.format(contextUsed)} / ${contextSize ? nf.format(contextSize) : '—'}`}>
-                {tf.format(contextUsed)} / {contextSize ? tf.format(contextSize) : '—'}
-              </span>
-            </HoverTipLayer>
-          )}
-          <button
-            type="button"
-            onClick={() => send({ type: 'clear_session' })}
-            disabled={!connected || clearFeedback === 'clearing'}
-            className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-surface-hover hover:text-ink disabled:opacity-40"
-            aria-label={uiText("대화 비우기")}
-            title={uiText("대화 비우기 (/clear)")}
-          >
-            <ClearGlyph />
-          </button>
-        </div>,
-        contextSlot,
-      )}
       {/* The hidden conversation keeps its layout, so the composer measures the same room in both views. */}
       <div className={`relative flex min-h-0 flex-1 flex-col ${view === 'chat' ? '' : 'invisible'}`}>
       <div data-agent-chat-card={popup ? '' : undefined} className={`flex min-h-0 flex-1 flex-col ${popup ? 'mew-overlay-surface overflow-hidden rounded-none bg-transparent' : ''}`}>
@@ -5779,7 +5751,30 @@ function AgentSessionView({
             }}
             disabled={composerCliMode}
             floating={view === 'composer'}
-          />
+          >
+            {showContextControls && (
+              <div data-agent-context-controls className="ml-auto inline-flex items-center gap-1 text-xs tabular-nums text-ink-muted">
+                {!historyPreview && contextUsed != null && (
+                  <HoverTipLayer className="flex items-center">
+                    <span data-agent-context-count className="shrink-0 whitespace-nowrap"
+                      data-tip={`${uiText("컨텍스트")} ${nf.format(contextUsed)} / ${contextSize ? nf.format(contextSize) : '—'}`}>
+                      {tf.format(contextUsed)} / {contextSize ? tf.format(contextSize) : '—'}
+                    </span>
+                  </HoverTipLayer>
+                )}
+                <button
+                  type="button"
+                  onClick={() => send({ type: 'clear_session' })}
+                  disabled={!connected || clearFeedback === 'clearing'}
+                  className="flex h-6 shrink-0 items-center rounded-md px-1.5 transition-colors hover:bg-surface-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40"
+                  aria-label={uiText("대화 비우기")}
+                  title={uiText("대화 비우기 (/clear)")}
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+          </AgentComposerToggles>
           {/* Concentric with the send button: its radius plus the 4px (mx-1 mb-1) gap to this edge. */}
           <div data-agent-input data-agent-popup-input={popup ? '' : undefined} data-cli-mode={composerCliMode} className={`relative flex min-h-0 flex-1 flex-col rounded-[calc(var(--composer-send-radius,var(--radius-xl))+var(--spacing))] ${popup ? 'mew-overlay-surface bg-surface shadow-[0_0_0_1px_var(--color-edge-bright)]' : view === 'chat' ? 'bg-surface' : 'mew-overlay-surface bg-surface-raised shadow-xl'} ${composerCliMode ? 'ring-1 ring-inset ring-accent/40' : ''}`}>
           <AgentReplyPreview ref={composerReplyRef} target={showReplyPreview ? replyTarget : null}

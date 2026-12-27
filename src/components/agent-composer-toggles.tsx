@@ -1,4 +1,4 @@
-import type { PointerEvent as ReactPointerEvent, Ref } from 'react'
+import type { PointerEvent as ReactPointerEvent, ReactNode, Ref } from 'react'
 import { GitBranch, Hammer, Rocket } from 'iconoir-react'
 import { HoverTipLayer, keepFocusOnPress, useToast } from '@mew/ui'
 import { useI18n } from '../i18n'
@@ -51,6 +51,7 @@ export type ComposerWorktreeToggle = {
 }
 
 export function AgentComposerToggles({
+  children,
   containerRef,
   worktree,
   execution,
@@ -58,6 +59,7 @@ export function AgentComposerToggles({
   disabled = false,
   floating = false,
 }: {
+  children?: ReactNode
   containerRef?: Ref<HTMLDivElement>
   worktree: ComposerWorktreeToggle
   execution: AgentExecutionOptions
@@ -149,6 +151,7 @@ export function AgentComposerToggles({
           )
         })}
       </HoverTipLayer>
+      {children}
     </div>
     {toast}
   </>

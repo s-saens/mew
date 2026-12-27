@@ -203,7 +203,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         }
       }
       await barTools('grid')
-      const contextControls = bar.locator('[data-agent-context-controls]')
+      const contextControls = page.locator('[data-agent-session-host="chat"] [data-agent-context-controls]')
       assert.equal(await contextControls.count(), 0)
       assert.equal(await card('two').locator('[data-agent-session-folder]').textContent(), 'workspace+19-2')
       const bounds = await card('two').evaluate(element => {
@@ -290,11 +290,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       // The conversation and the composer are separate cards of the same width.
       const layout = await chat.evaluate(element => {
         const [talk, write] = ['[data-agent-chat-card]', '[data-agent-input]'].map(selector => element.querySelector(selector)!.getBoundingClientRect())
-        return { gap: write.top - talk.bottom, left: write.left - talk.left, right: write.right - talk.right, bottom: element.getBoundingClientRect().bottom - write.bottom }
+        const toggles = element.querySelector('[data-agent-composer-toggles]')!.getBoundingClientRect()
+        return { gap: toggles.top - talk.bottom, left: write.left - talk.left, right: write.right - talk.right, bottom: element.getBoundingClientRect().bottom - write.bottom }
       })
       assert.deepEqual(layout, { gap: 8, left: 0, right: 0, bottom: 0 })
       await contextControls.waitFor()
-      assert.equal(await chat.locator('[data-agent-context-controls]').count(), 0)
+      assert.equal(await bar.locator('[data-agent-context-controls]').count(), 0)
       // The chat card omits its outline while the composer keeps its border.
       const cardChrome = await chat.evaluate(element => {
         const card = element.querySelector('[data-agent-chat-card]')!

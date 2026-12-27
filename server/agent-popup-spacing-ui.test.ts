@@ -9,7 +9,7 @@ import { connectTestBrowser } from './test-browser.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
 
-test('a popup answer bar rests clear of the centered bottom button while the context controls sit at the left of the usage bar', { timeout: 60_000 }, async () => {
+test('a popup answer bar rests clear of the centered bottom button while the context controls align above the right edge of the input', { timeout: 60_000 }, async () => {
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {AgentPanel} from '${root}/src/components/AgentPanel.tsx';
@@ -86,9 +86,13 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.evaluate("window.dispatchEvent(new Event('context-update'))")
       await controls.getByText('15.6K / 1M').waitFor()
       const controlsBox = (await controls.boundingBox())!
-      const topBox = (await topBar.boundingBox())!
-      assert.equal(controlsBox.x - topBox.x, 4)
-      assert.ok(controlsBox.x + controlsBox.width <= (await topBar.locator('[data-agent-usage]').boundingBox())!.x)
+      const inputBox = (await chat.locator('[data-agent-input]').boundingBox())!
+      const toggle = (await chat.locator('[data-worktree-isolation-toggle]').boundingBox())!
+      assert.equal(controlsBox.y, toggle.y)
+      assert.ok(controlsBox.x >= toggle.x + toggle.width)
+      assert.equal(inputBox.y - controlsBox.y - controlsBox.height, 4)
+      assert.ok(Math.abs(inputBox.x + inputBox.width - controlsBox.x - controlsBox.width) <= 2)
+      assert.equal(await controls.locator('button').innerText(), 'Clear')
       assert.deepEqual(await controls.evaluate(el => {
         const style = el.ownerDocument.defaultView!.getComputedStyle(el)
         return [style.backgroundColor, style.borderWidth, style.borderRadius, style.boxShadow, style.padding]
