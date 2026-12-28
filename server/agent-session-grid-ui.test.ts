@@ -50,9 +50,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
-  const files = ['src/components/AgentPanel.tsx', 'src/components/AgentUsageBar.tsx', 'src/components/agentRuntimeIcons.tsx', 'src/components/AgentQuotaBattery.tsx', 'src/components/agent-session-grid.tsx', 'src/components/agent-session-waiting.tsx', 'src/components/agent-message-tags.tsx', 'src/components/agent-bubble-state.ts', 'src/components/panel-title.tsx', 'src/components/MentionTextarea.tsx', 'src/components/DockWorkspace.tsx', 'packages/ui/src/HoverTipLayer.tsx', 'packages/ui/src/ConfirmDialog.tsx', 'packages/ui/src/dialog-frame.tsx']
+  const files = ['src/components/AgentPanel.tsx', 'src/components/AgentUsageBar.tsx', 'src/components/runtime-account-section.tsx', 'src/components/runtime-update-actions.tsx', 'src/components/RuntimeInstallProgress.tsx', 'src/components/RuntimeSettingsModal.tsx', 'src/components/AgentAccountCard.tsx', 'src/components/agentRuntimeIcons.tsx', 'src/components/AgentQuotaBattery.tsx', 'src/components/agent-session-grid.tsx', 'src/components/agent-session-waiting.tsx', 'src/components/agent-message-tags.tsx', 'src/components/agent-bubble-state.ts', 'src/components/panel-title.tsx', 'src/components/MentionTextarea.tsx', 'src/components/DockWorkspace.tsx', 'packages/ui/src/HoverTipLayer.tsx', 'packages/ui/src/ConfirmDialog.tsx', 'packages/ui/src/dialog-frame.tsx']
   const content = (await Promise.all(files.map(file => fs.readFile(`${root}/${file}`, 'utf8')))).join('\n')
-  const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,+-]+/g))])
+  const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!&*:/.[\]()%,+-]+/g))])
   const browser = await connectTestBrowser()
   try {
     for (const width of [1100, 390]) {
@@ -64,6 +64,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       page.on('console', message => { if (message.type() === 'error') errors.push(message.text().slice(0, 600)) })
       const sessionIds = (id: string, runtime: string) => ({ [JSON.stringify([runtime, '/workspace'])]: `${id}-session` })
       const queueReads: string[] = []
+      let codexSignedOut = false
       type Tab = { id: string; label: string; runtime: string; cwd: string; title?: string; renamed?: boolean; sessionIds?: Record<string, string> }
       let ledger: { tabs: Tab[]; activeId: string | null } = { activeId: 'one', tabs: [
         { id: 'one', label: 'Claude', runtime: 'claude', cwd: '/workspace', title: 'Agent-written title', sessionIds: sessionIds('one', 'claude') },
@@ -92,8 +93,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
           const job = (id: string, text: string) => ({ id, text, runtime: 'codex', tab: 'two', cwd: '/workspace', at: '2030-01-02T03:04:00Z', createdAt: '2029-01-01T00:00:00Z' })
           return route.fulfill({ json: { jobs: url.searchParams.get('tab') === 'two' ? [job('slot', 'Slot text'), job('later', 'Later message')] : [] } })
         }
-        if (url.pathname === '/api/agent-runtimes') return route.fulfill({ json: { runtimes: ['codex', 'claude', 'kimi', 'cursor', 'antigravity'].map(id => ({ id, installed: true })) } })
+        if (url.pathname === '/api/agent-runtimes') return route.fulfill({ json: { runtimes: [...['codex', 'claude', 'kimi', 'cursor', 'antigravity'].map(id => ({ id, installed: true, logoutable: true })), { id: 'opencode', installed: false, installable: true }] } })
+        if (url.pathname === '/api/agent-runtimes/codex/logout') { codexSignedOut = true; return route.fulfill({ json: { output: '' } }) }
         if (url.pathname.endsWith('/account')) {
+          if (codexSignedOut && url.pathname.includes('/codex/')) return route.fulfill({ json: { account: { runtime: 'codex', authentication: 'signed_out', subscription: 'unknown', quota: [] } } })
           const runtime = url.pathname.split('/')[3]
           const api = runtime === 'claude'
           const quotaByRuntime: Record<string, number> = { kimi: 96, codex: 36, cursor: 8, antigravity: 20 }
@@ -102,7 +105,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         }
         if (url.pathname === '/api/agent/history/search') return route.fulfill({ json: { sessions: [{ sessionId: 'past', runtime: 'codex', title: 'Past conversation' }, { sessionId: 'two-session', runtime: 'codex', title: 'Taken conversation' }] } })
         if (url.pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
-        if (url.pathname === '/api/updates/status') return route.fulfill({ json: { items: [], job: { running: false, items: [] } } })
+        if (url.pathname === '/api/updates/status') return route.fulfill({ json: { checkedAt: 1, items: [{ id: 'agent:kimi', label: 'Kimi Code', category: 'agent', current: '1.0.0', latest: '1.1.0', available: true, canUpdate: true, error: null }], job: { running: false, items: [] } } })
         if (url.pathname === '/api/projects') return route.fulfill({ json: [] })
         if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { settings: null, skills: [], jobs: [], commands: [], runtimes: [], count: 0 } })
         return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html class="${phone ? 'dark' : ''}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}html,body,#root{height:100%;margin:0}</style></head><body><div id="root"></div><script src="/app.js"></script></body></html>` })
@@ -178,20 +181,57 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.evaluate("window.sockets.one.meta({usage:{input:100,output:20,cacheRead:12,cacheWrite:0,cost:0.32,context:20}})")
       assert.ok(await usage.evaluate(button => button.scrollWidth <= button.clientWidth), 'three glyph gauges fit in the bar')
       await usage.click()
-      const overview = page.getByRole('dialog', { name: '구독 잔여량 및 API 사용량' })
+      const overview = page.getByRole('dialog', { name: '에이전트 런타임 및 구독 한도' })
+      const runtimeRow = (id: string) => overview.locator(`[data-usage-detail="${id}"]`)
+      const expand = (id: string) => runtimeRow(id).locator('button[aria-expanded]').click()
+      assert.equal(await overview.locator('section').count(), 9, 'every agent runtime is listed')
+      assert.deepEqual(await overview.locator('section').evaluateAll(items => items.slice(0, 3).map(item => item.getAttribute('data-usage-detail'))), ['codex', 'claude', 'kimi'])
+      await runtimeRow('codex').getByText('36%', { exact: true }).waitFor()
+      await runtimeRow('opencode').getByText('설치되지 않음', { exact: true }).waitFor()
+      await runtimeRow('opencode').getByRole('button', { name: '설치', exact: true }).waitFor()
+      assert.equal(await overview.getByRole('checkbox').count(), 0, 'details stay folded at first')
+      await shoot('runtimes-folded')
+      await expand('claude')
       await overview.getByText('132', { exact: true }).waitFor()
       await overview.getByText('$0.3200', { exact: true }).waitFor()
-      assert.equal(await overview.locator('section').count(), 5)
-      const toggle = (id: string) => overview.locator(`[data-usage-detail="${id}"]`).getByRole('checkbox')
-      assert.equal(await toggle('claude').isDisabled(), true)
-      await toggle('kimi').uncheck()
-      await toggle('cursor').uncheck()
+      const toggle = async (id: string) => { await expand(id); return runtimeRow(id).getByRole('checkbox') }
+      assert.equal(await runtimeRow('claude').getByRole('checkbox').isDisabled(), true)
+      await runtimeRow('kimi').getByRole('button', { name: '업데이트', exact: true }).waitFor()
+      await (await toggle('kimi')).uncheck()
+      await runtimeRow('kimi').getByText('1.0.0 → 1.1.0', { exact: true }).waitFor()
+      assert.equal(await overview.getByRole('checkbox').count(), 1, 'one runtime is open at a time')
+      await (await toggle('cursor')).uncheck()
       assert.deepEqual(await shown(), ['codex'])
-      await toggle('claude').check()
+      await (await toggle('claude')).check()
       assert.deepEqual(await shown(), ['codex', 'claude'])
       assert.equal(await page.evaluate("localStorage.getItem('mew:agent-usage-selection:local')"), '["codex","claude"]')
-      assert.equal(await overview.getByRole('button', { name: '최근 연결 순' }).count(), 0)
+      // Settings and confirmations open above the popup, and closing them returns to it.
+      await expand('codex')
+      await runtimeRow('codex').getByText('5시간', { exact: true }).waitFor()
+      const codexLogout = runtimeRow('codex').getByRole('button', { name: '로그아웃', exact: true })
+      await codexLogout.waitFor()
+      const popupBox = (await overview.boundingBox())!
+      assert.ok(popupBox.x >= 0 && popupBox.x + popupBox.width <= width && popupBox.y >= 0 && popupBox.y + popupBox.height <= 844)
+      assert.ok(await overview.evaluate(element => element.scrollWidth <= element.clientWidth), 'the popup does not scroll sideways')
+      assert.equal(await codexLogout.evaluate(element => element.ownerDocument.defaultView!.getComputedStyle(element).fontSize), '12px', 'account controls use the popup text size')
+      await shoot('runtimes-expanded')
+      await runtimeRow('codex').getByRole('button', { name: 'Codex 설정' }).click()
+      const runtimeSettings = page.getByRole('dialog', { name: 'Codex 설정', exact: true })
+      await runtimeSettings.getByRole('button', { name: '닫기', exact: true }).click()
+      await runtimeSettings.waitFor({ state: 'hidden' })
+      await codexLogout.click()
+      await page.getByRole('dialog', { name: /로그아웃할까요/ }).getByRole('button', { name: '로그아웃', exact: true }).click()
+      await runtimeRow('codex').getByRole('button', { name: '로그인', exact: true }).waitFor()
+      await runtimeRow('codex').getByText('로그인 필요', { exact: true }).first().waitFor()
+      assert.deepEqual(await shown(), ['claude'], 'the bar follows the new sign-in state at once')
+      codexSignedOut = false
+      await runtimeRow('codex').getByRole('button', { name: '다시 확인', exact: true }).click()
+      await runtimeRow('codex').getByText('36%', { exact: true }).first().waitFor()
       await page.keyboard.press('Escape')
+      await overview.waitFor({ state: 'hidden' })
+      await usage.click()
+      await overview.waitFor()
+      await page.evaluate("window.dispatchEvent(new CustomEvent('mew:open-agent-runtime', { detail: 'unknown' }))")
       await overview.waitFor({ state: 'hidden' })
       assert.deepEqual(await shown(), ['codex', 'claude'])
       // Skills, MCP and instructions do not depend on a runtime, so they stay in the bar whatever is open below it.

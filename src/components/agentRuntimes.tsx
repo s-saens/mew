@@ -1,4 +1,4 @@
-import { ACP_RUNTIMES } from '../utils/agent-runtime-options'
+import { ACP_RUNTIMES, runtimeIdsInOrder } from '../utils/agent-runtime-options'
 import { uiText } from '@mew/ui/i18n-core'
 /**
  * 창에서 고를 수 있는 에이전트 런타임 — 서버의 RUNTIMES(server/agentRuntimes.ts)와 id가 같아야 한다.
@@ -47,3 +47,7 @@ export const runtimeOf = (id: string) => RUNTIMES.find((runtime) => runtime.id =
 
 export const isTerminalRuntime = (id: string | null | undefined): boolean =>
   id === 'shell' || id === 'tmux' || id === 'zellij' || id === 'screen' || id === 'hc'
+
+/** Agent runtimes in the order of the new-session list. */
+export const orderAgentRuntimes = (order: string[]) =>
+  runtimeIdsInOrder(order).flatMap(id => RUNTIMES.filter(runtime => runtime.id === id && runtime.surface === 'acp'))

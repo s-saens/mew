@@ -1,6 +1,6 @@
 import { RuntimeSettingsSkeleton } from './runtime-settings-content'
 import { useWorkspaceApi } from '../api/workspace-api-context'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { HoverTipLayer } from '@mew/ui/hover-tip-layer'
 import { uiText } from '@mew/ui/i18n-core'
 import { LogIn, LogOut, OpenNewWindow, RefreshDouble, User } from 'iconoir-react'
@@ -23,12 +23,14 @@ type SettingsAccountActions = {
   disabled: boolean
 }
 
-export function AgentAccountCard({ runtime, issue = null, queued = false, embedded = false, settingsActions }: {
+export function AgentAccountCard({ runtime, issue = null, queued = false, embedded = false, settingsActions, onAccount }: {
   runtime: string
   issue?: AccessIssue | null
   queued?: boolean
   embedded?: boolean
   settingsActions?: SettingsAccountActions
+  /** Receives every fresh read, so a surrounding view need not query the provider again. */
+  onAccount?: (account: RuntimeAccount) => void
 }) {
   const { fetchAgentRuntimeAccount } = useWorkspaceApi()
   const { locale } = useI18n()
@@ -38,10 +40,12 @@ export function AgentAccountCard({ runtime, issue = null, queued = false, embedd
   const [error, setError] = useState(false)
   const [revision, setRevision] = useState(0)
   const refresh = useCallback(() => setRevision((value) => value + 1), [])
+  const accountReceiver = useRef(onAccount)
+  accountReceiver.current = onAccount
   useEffect(() => {
     let alive = true
     setLoading(true); setError(false); setAccount(null)
-    void fetchAgentRuntimeAccount(runtime).then((result) => { if (alive) setAccount(result.account) })
+    void fetchAgentRuntimeAccount(runtime).then((result) => { if (alive) { setAccount(result.account); accountReceiver.current?.(result.account) } })
       .catch(() => { if (alive) setError(true) }).finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
   }, [runtime, revision, issue, fetchAgentRuntimeAccount])

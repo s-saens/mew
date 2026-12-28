@@ -1,22 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Brain } from 'iconoir-react'
-import { scopedBrowserStorage } from '@mew/ui/browser-storage-scope'
 import { useUiLocale } from '@mew/ui/i18n'
 import { uiText } from '@mew/ui/i18n-core'
 import type { AgentRuntimeStatus } from '../api/client'
 import type { AgentChoice } from '../../shared/agent-choice'
 import { cachedAgentRuntimes, refreshAgentRuntimes, subscribeAgentRuntimes } from '../utils/agentPickerCache'
-import { isTerminalRuntime, RUNTIMES, runtimeOf } from './agentRuntimes'
+import { loadRuntimeOrder } from '../utils/agent-runtime-options'
+import { orderAgentRuntimes, runtimeOf } from './agentRuntimes'
 import { HeaderSelect } from './agent-header-select'
 import type { useAgentChoiceCatalog } from '../hooks/use-agent-choice-catalog'
-
-function runtimeOrder(): string[] {
-  try {
-    const saved: unknown = JSON.parse(scopedBrowserStorage().getItem('mew:agent-runtime-order') ?? 'null')
-    if (Array.isArray(saved)) return saved.filter((id): id is string => typeof id === 'string')
-  } catch { /* 순서를 못 읽어도 기본 순서를 쓴다 */ }
-  return []
-}
 
 /** 입력칸의 런타임 아이콘 — 모델·노력도·권한처럼 위로 펼치는 드롭다운. 설치된 런타임만 고른다. */
 export function ComposerRuntimeButton({
@@ -46,8 +38,7 @@ export function ComposerRuntimeButton({
   }, [])
 
   const known = Array.isArray(statuses)
-  const ordered = [...new Set([...runtimeOrder(), 'codex', 'claude', 'kimi', ...RUNTIMES.map(item => item.id)])]
-    .flatMap(id => RUNTIMES.filter(item => item.id === id && !isTerminalRuntime(id)))
+  const ordered = orderAgentRuntimes(loadRuntimeOrder())
   const options = ordered
     .filter(item => (
       item.id === runtime

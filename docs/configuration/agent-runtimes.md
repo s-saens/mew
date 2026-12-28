@@ -12,6 +12,8 @@ updated: "2026-12-12"
 
 After creating the first administrator, **Agent setup** opens before remote-access setup. Owners can reopen it through **Menu → Agent setup**. The popup lists ACP runtimes and their installation status, offers installation where supported, opens runtime settings, and assigns a runtime, model, and effort default for the Mew assistant, AI Commit, scheduled tasks, and Create with AI. These defaults are shared across the installation; individual tasks can choose differently. Choose manual selection to leave a task unassigned. Installing a runtime and signing in to its provider are separate steps.
 
+To manage runtimes without starting a session, select the runtime icons at the left of the agent panel's top bar. The popup lists every agent runtime with its remaining quota or status and any available install or update action. Expand a runtime to see all reported limits and reset times, account and sign-in controls, installed versions, and its settings gear. You can also choose whether to show it in the top bar. Signing in opens a new session for that runtime.
+
 Select the gear beside a runtime to open its settings. On a phone, the settings panel opens at the bottom of the screen. On wider screens, it opens in the center. The status under the runtime name shows whether it is installed. Open **Overview** to check the provider account or sign in.
 
 | Settings tab | What you can do |

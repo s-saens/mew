@@ -117,8 +117,8 @@ import {
   mergeAgentReplay,
   pruneAgentLocalCaches,
 } from '../utils/agentEventCache'
-import { preferredRuntime, RUNTIME_KEY } from '../utils/agent-runtime-options'
-import { DEFAULT_RUNTIME_ID, RUNTIMES, isTerminalRuntime, runtimeOf } from './agentRuntimes'
+import { loadRuntimeOrder, preferredRuntime, RUNTIME_KEY, RUNTIME_ORDER_KEY } from '../utils/agent-runtime-options'
+import { DEFAULT_RUNTIME_ID, RUNTIMES, isTerminalRuntime, orderAgentRuntimes, runtimeOf } from './agentRuntimes'
 import { TerminalLauncher } from './TerminalLauncher'
 import { type fetchAgentTabs, type WorkspaceClient, type AgentRuntimeStatus, type AgentAuthTerminalStatus, type AgentSessionClaim, type AgentCwdSuggestions, type AgentScheduledPrompt, type RegisteredProject, type SkillSummary } from '../api/client'
 import type { MentionInputHandle } from './agent-composer-input'
@@ -1368,20 +1368,14 @@ function RuntimePicker({ canViewSessions, orphanSlots = [], onOpenSlot, onSelect
 
   const updates = useRuntimeUpdates(true)
   const pickerRef = useRef<HTMLDivElement>(null)
-  const [runtimeOrder, setRuntimeOrder] = useState<string[]>(() => {
-    try {
-      const saved: unknown = JSON.parse(scopedBrowserStorage().getItem('mew:agent-runtime-order') ?? 'null')
-      return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : []
-    } catch { return [] }
-  })
-  const runtimes = [...new Set([...runtimeOrder, 'codex', 'claude', 'kimi', ...RUNTIMES.map(runtime => runtime.id)])]
-    .flatMap(id => RUNTIMES.filter(runtime => runtime.id === id && !isTerminalRuntime(id)))
+  const [runtimeOrder, setRuntimeOrder] = useState(loadRuntimeOrder)
+  const runtimes = orderAgentRuntimes(runtimeOrder)
   const reorder = (from: number, to: number) => {
     if (from < 0 || to < 0 || from >= runtimes.length || to >= runtimes.length || from === to) return
     const next = runtimes.map(runtime => runtime.id)
     next.splice(to, 0, next.splice(from, 1)[0])
     setRuntimeOrder(next)
-    try { writeBrowserStorage('mew:agent-runtime-order', JSON.stringify(next)) } catch { /* 저장 실패 시에도 정렬은 유지한다. */ }
+    try { writeBrowserStorage(RUNTIME_ORDER_KEY, JSON.stringify(next)) } catch { /* 저장 실패 시에도 정렬은 유지한다. */ }
   }
   const drag = useDragReorder({ onReorder: reorder, axis: 'y', handleOnly: true })
   useEffect(() => {
@@ -2945,7 +2939,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     ))}
     {allowAgent && <DockPanel id="agent" tabs={agentTabs.map(tab => tab.id)} kind="agent" visible={agentOpen} onFocus={() => focusGroup('agent')}>
       <AgentSessionBar
-        leading={<AgentUsageBar key={cacheAccount} account={cacheAccount} enabled={onScreen} tabs={agentTabs} infos={infos} />}
+        leading={<AgentUsageBar key={cacheAccount} account={cacheAccount} enabled={onScreen} tabs={agentTabs} infos={infos} canViewSessions={allowTerminal} />}
         onAdd={addSession} onCloseSession={closeFocusedSession} onReopen={() => reopenTab('agent')}
         onClosePanel={() => { if (!dock.desktop || !dock.closeGroup('agent')) onClose() }}>
         {(() => {

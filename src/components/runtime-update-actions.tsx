@@ -15,6 +15,11 @@ import { SessionTerminalPopup } from './SessionTerminalPopup'
 const updateStateLabels = { queued: '대기 중', running: '업데이트 중…', succeeded: '완료', failed: '실패' } as const
 const actionClass = 'grid h-7 shrink-0 place-items-center rounded px-2.5 text-xs text-accent hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 aria-disabled:opacity-40'
 
+/** Update entries of one runtime: Codex and Claude have a host CLI beside the bundled connector. */
+export const runtimeUpdateIds = (runtimeId: string) => runtimeId === 'codex' || runtimeId === 'claude'
+  ? [`cli:${runtimeId}`, `agent:${runtimeId}`]
+  : [`agent:${runtimeId}`]
+
 /** Update discovery runs independently of runtime presence and never delays the picker. */
 export function useRuntimeUpdates(active: boolean) {
   const { fetchUpdatesStatus } = useWorkspaceApi()
@@ -53,9 +58,7 @@ export function RuntimeUpdateAction({ runtimeId, runtimeLabel, installed, canVie
   installation?: { status?: AgentRuntimeStatus | null } & ReturnType<typeof useRuntimeInstall>
 }) {
   const [openedSession, setOpenedSession] = useState<string | null>(null)
-  const candidateIds = runtimeId === 'codex' || runtimeId === 'claude'
-    ? [`cli:${runtimeId}`, `agent:${runtimeId}`]
-    : [`agent:${runtimeId}`]
+  const candidateIds = runtimeUpdateIds(runtimeId)
   const id = candidateIds.find(cid => updates.startingIds.includes(cid))
     ?? candidateIds.find(cid => {
       const entry = updates.status?.job.items.find(row => row.id === cid)

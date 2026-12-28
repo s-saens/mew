@@ -3,13 +3,15 @@ import type { QuotaWindow } from '../../shared/agent-quota'
 import type { RuntimeAccount } from '../../shared/agent-access'
 
 export const interval = 5 * 60_000
-type Status = Pick<RuntimeAccount, 'authentication' | 'plan' | 'quota' | 'subscription'> | null
+export type RuntimeStatus = Pick<RuntimeAccount, 'authentication' | 'plan' | 'quota' | 'subscription'>
+type Status = RuntimeStatus | null
 const reads = new Map<string, { at: number; value: Status; pending?: Promise<Status> }>()
 export function readRuntimeStatus(runtime: string, account: string): Promise<Status> {
   const key = `${account}:${runtime}`
   const previous = reads.get(key)
   if (previous?.pending) return previous.pending
-  if (previous && Date.now() - previous.at < interval) return Promise.resolve(previous.value)
+  // A signed-out result is read again, because the user may have just signed in elsewhere.
+  if (previous && previous.value?.authentication !== 'signed_out' && Date.now() - previous.at < interval) return Promise.resolve(previous.value)
   const entry = { at: Date.now(), value: null as Status, pending: undefined as Promise<Status> | undefined }
   entry.pending = fetchAgentRuntimeAccount(runtime).then(({ account: { authentication, plan, quota, subscription } }) => ({ authentication, plan, quota, subscription })).catch(() => null)
     .then(value => {
@@ -19,6 +21,11 @@ export function readRuntimeStatus(runtime: string, account: string): Promise<Sta
     })
   reads.set(key, entry)
   return entry.pending
+}
+
+/** Shares a result that another view already read from the provider. */
+export function storeRuntimeStatus(runtime: string, account: string, value: RuntimeStatus) {
+  reads.set(`${account}:${runtime}`, { at: Date.now(), value })
 }
 
 // Antigravity quota runs the separate `agy` CLI headlessly, so each browser opts in per account.

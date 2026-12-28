@@ -1,17 +1,16 @@
 import { useEffect, useId, useState, type KeyboardEvent } from 'react'
-import { Check, Cpu, ProfileCircle, Restart, Settings, Terminal, Trash, Xmark } from 'iconoir-react'
+import { Check, Cpu, Restart, Settings, Terminal, Trash, Xmark } from 'iconoir-react'
 import { ConfirmDialog, DialogFrame, HoverTipLayer } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 import { useWorkspaceApi } from '../api/workspace-api-context'
 import type { AgentRuntimeStatus, RuntimeSettingInput, RuntimeSettingView } from '../api/client'
 import type { RuntimeRemovalPreview } from '../../shared/agent-runtime-status'
-import { SUBSCRIPTION_URLS } from '../../shared/agent-access'
 import { useRuntimeInstall } from '../hooks/use-runtime-install'
 import { cachedAgentRuntimes, subscribeAgentRuntimes, updateAgentRuntimesCache } from '../utils/agentPickerCache'
-import { AgentAccountCard } from './AgentAccountCard'
 import { RUNTIMES } from './agentRuntimes'
 import { RuntimeInstallAction } from './RuntimeInstallProgress'
+import { RuntimeAccountSection } from './runtime-account-section'
 import { RuntimeSettingsContent, RuntimeSettingsSkeleton } from './runtime-settings-content'
 import { RuntimeLaunchSettings } from './RuntimeLaunchSettings'
 
@@ -20,7 +19,7 @@ const actionButton = 'inline-flex min-h-9 shrink-0 items-center justify-center r
 const button = actionButton + ' border-edge-strong text-ink hover:bg-surface-hover'
 const views = ['overview', 'advanced', 'management'] as const
 type View = typeof views[number]
-type Action = 'reset' | 'uninstall' | 'logout'
+type Action = 'reset' | 'uninstall'
 
 function ComponentStatus({ label, value, ready }: { label: string; value: string; ready?: boolean }) {
   return <div className="flex items-baseline justify-between gap-3 py-1.5 text-sm">
@@ -60,7 +59,6 @@ function RuntimeSettingsModal({ runtimeId, label, onClose }: { runtimeId: string
   const [busy, setBusy] = useState<'uninstall' | 'other' | null>(null)
   const [removalPreview, setRemovalPreview] = useState<RuntimeRemovalPreview | null>(null)
   const [confirm, setConfirm] = useState<Action | null>(null)
-  const [accountRevision, setAccountRevision] = useState(0)
   const installation = useRuntimeInstall()
   const installing = installation.installing === runtimeId || runtime?.installing
   const actionsDisabled = !!busy || !!installing
@@ -122,10 +120,6 @@ function RuntimeSettingsModal({ runtimeId, label, onClose }: { runtimeId: string
           void refreshRuntime().catch(() => {})
           break
         }
-        case 'logout':
-          await api.logoutAgentRuntime(runtimeId)
-          setAccountRevision(value => value + 1)
-          break
       }
     }, action === 'uninstall' ? action : 'other')
   }
@@ -134,10 +128,6 @@ function RuntimeSettingsModal({ runtimeId, label, onClose }: { runtimeId: string
       setRemovalPreview(await api.previewAgentRuntimeRemoval(runtimeId))
       setConfirm('uninstall')
     })
-  }
-  function login() {
-    onClose()
-    window.dispatchEvent(new CustomEvent('mew:open-agent-runtime', { detail: runtimeId }))
   }
   function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const targets: Record<string, number> = { Home: 0, End: views.length - 1, ArrowRight: (index + 1) % views.length, ArrowLeft: (index + views.length - 1) % views.length }
@@ -164,14 +154,12 @@ function RuntimeSettingsModal({ runtimeId, label, onClose }: { runtimeId: string
   const removalDescription = runtime?.removal === 'disconnected' ? uiText('실행 파일을 보존하고 Mew에서 연결을 해제했습니다.')
     : runtime?.removal === 'uninstalled' ? uiText('확인된 설치 파일을 삭제했습니다.')
     : uiText('이 Mew의 모든 계정에 적용됩니다. 삭제할 때 설치 파일의 처리 방법을 확인할 수 있습니다.')
-  const hasAccountInfo = Object.hasOwn(SUBSCRIPTION_URLS, runtimeId)
   const confirmCopy = {
     reset: { label: uiText('초기화'), message: uiText('{p0} 실행 설정을 초기화할까요?', { p0: label }), detail: uiText('저장한 실행 파일, 추가 인자와 환경 변수를 지웁니다. 모델 기본값과 공급자 로그인은 유지됩니다.') },
     uninstall: { label: uiText('삭제'), message: uiText('Mew에서 {p0} 런타임을 제거할까요?', { p0: label }),
       detail: removalPreview?.removesFiles
         ? uiText('호스트에서 확인된 설치 파일을 삭제합니다. 다른 앱에서도 이 설치본을 사용할 수 없게 됩니다. 계정, 대화 기록, 실행 설정은 보존합니다.')
         : uiText('Mew에서 연결만 해제합니다. 기존 실행 파일, 계정, 대화 기록, 실행 설정은 보존합니다.') },
-    logout: { label: uiText('로그아웃'), message: uiText('{p0}에서 로그아웃할까요?', { p0: label }), detail: undefined },
   }
 
   const showInstallation = connector || !runtime?.installed || installing || !!runtime.installation || installation.installFailure?.id === runtimeId
@@ -213,14 +201,7 @@ function RuntimeSettingsModal({ runtimeId, label, onClose }: { runtimeId: string
                 : <ComponentStatus label={runtimeId === 'codex' ? 'Codex CLI' : 'Claude CLI'} value={cliStatus === undefined ? uiText('확인 불가') : installedLabel(cliStatus)} ready={cliStatus} />}
             </dl>}
           </section>}
-          {runtime.installed && (hasAccountInfo
-            ? <AgentAccountCard key={accountRevision} runtime={runtimeId} settingsActions={{ onLogin: login, onLogout: runtime.logoutable ? () => setConfirm('logout') : undefined, disabled: actionsDisabled }} />
-            : <section className="flex flex-wrap items-center gap-2 py-4">
-              <ProfileCircle aria-hidden width={17} height={17} className="shrink-0 text-ink-secondary" />
-              <h3 className="mr-auto text-sm font-semibold text-ink">{uiText('계정')}</h3>
-              <button type="button" disabled={actionsDisabled} className={button} onClick={login}>{uiText('로그인')}</button>
-              {runtime.logoutable && <button type="button" disabled={actionsDisabled} className={button} onClick={() => setConfirm('logout')}>{uiText('로그아웃')}</button>}
-            </section>)}
+          {runtime.installed && <RuntimeAccountSection runtimeId={runtimeId} label={label} logoutable={runtime.logoutable} disabled={actionsDisabled} perform={perform} onLogin={onClose} />}
         </>}
       </div>
       <div role="tabpanel" id={id + 'advanced-panel'} aria-labelledby={id + 'advanced'} hidden={view !== 'advanced'} className={view === 'advanced' ? 'flex min-h-0 flex-col' : undefined}>
