@@ -1,6 +1,6 @@
 ---
 title: "UI style standard"
-description: "Concrete visual values for every Mew screen: spacing, control and icon sizes, type, corners, surfaces, translucent blurred popups, borders, shadows, accent and status colors, primary button gradients, interaction states, motion, and recipes for bars, search fields, lists, cards, and forms. Read before creating or restyling UI."
+description: "Concrete visual values for every Mew screen: spacing, control and icon sizes, type, corners, surfaces, translucent blurred popups, borders, shadows, accent and status colors, primary button gradients, curved charts, interaction states, motion, and recipes for bars, search fields, lists, cards, and forms. Read before creating or restyling UI."
 created: "2026-12-28"
 updated: "2026-12-28"
 상위파일: "ui-contracts.md"
@@ -177,6 +177,18 @@ background: linear-gradient(to bottom, var(--color-accent), color-mix(in srgb, v
 - Keep the mix at 8%. All eight presets keep button text at 4.5:1 or higher; at 10%, Paper falls below it.
 - Leave toggles, selected options, tags, progress bars, status dots, and danger buttons flat.
 - Define the gradient once in shared CSS and reuse it. Existing buttons still use flat `bg-accent` until that style is added.
+
+## Charts and graphs
+
+Draw lines as smooth curves instead of straight segments with sharp corners.
+
+- **Line and area charts:** use monotone cubic interpolation, such as `curveMonotoneX` in D3 or `type="monotone"` in Recharts. The curve passes through every data point and adds no peaks or dips between them. Do not use a loose spline that overshoots, and do not smooth or average the data to soften the line.
+- **Area fill:** follow the same curve as its line.
+- **Connectors between nodes:** use Bézier curves, or round each bend with an 8px radius when the route must stay horizontal and vertical. Use a smaller radius when a segment is too short.
+- **Line ends and joins:** use `stroke-linecap="round"` and `stroke-linejoin="round"`.
+- **Bars:** round the value end by 4px, or by half the bar width when it is narrower than 8px. Keep the end on the axis square.
+
+Keep straight or stepped lines when the shape carries meaning: values that hold until the next change, thresholds, axes, and grid lines. Break the line where data is missing instead of curving across the gap.
 
 ## Interaction states
 
