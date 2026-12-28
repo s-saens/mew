@@ -100,8 +100,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><WorkspaceApiPr
         return { alpha: context.getImageData(0, 0, 1, 1).data[3] / 255, blur: style.backdropFilter, filter: style.filter, opacity: style.opacity,
           inBounds: rect.left >= 0 && rect.right <= win.innerWidth && rect.top >= 0 && rect.bottom <= win.innerHeight }
       })
-      assert.ok(Math.abs(surface.alpha - .75) < .005)
-      assert.equal(surface.blur, 'blur(6px)')
+      assert.ok(Math.abs(surface.alpha - .7) < .005)
+      assert.equal(surface.blur, 'blur(16px)')
       assert.equal(surface.filter, 'none'); assert.equal(surface.opacity, '1'); assert.equal(surface.inBounds, true)
       if (process.env.MEW_DATABASE_LINK_SCREENSHOTS) {
         await fs.mkdir(process.env.MEW_DATABASE_LINK_SCREENSHOTS, { recursive: true })

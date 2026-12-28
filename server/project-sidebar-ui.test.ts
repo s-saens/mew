@@ -181,7 +181,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(list.surface, projects.surface, `${theme}: rows inherit panel theme colors`)
       await row('/beta').locator('.mew-project-command').click()
       await commands.getByRole('button', { name: '검사 실행', exact: true }).waitFor()
-      assert.equal((await surface(commands)).blur, ['light', 'paper', 'midnight', 'rose', 'ocean'].includes(theme) ? 'blur(6px)' : 'none', `${theme}: actual command popups retain their overlay treatment`)
+      assert.equal((await surface(commands)).blur, 'blur(16px)', `${theme}: actual command popups retain their overlay treatment`)
       await page.keyboard.press('Escape')
       if (['dark', 'light', 'midnight'].includes(theme)) await page.screenshot({ path: `/tmp/mew-project-sidebar-desktop-${theme}.png` })
     }

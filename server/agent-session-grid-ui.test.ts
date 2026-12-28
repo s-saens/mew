@@ -381,7 +381,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         chatBlur: 'none',
         composerBlur: 'none',
         composerHasOutlineShadow: true,
-        backdropBlur: 'blur(6px)',
+        backdropBlur: 'blur(16px)',
         backdropCoversPanel: true,
       })
       // The input's corner is concentric with the send button's, at every composer size.

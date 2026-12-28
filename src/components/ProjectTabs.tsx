@@ -13,7 +13,7 @@ import { useUiLocale } from '@mew/ui/i18n'
 //   바뀐 순서는 팝업 격자의 자리(slot)로 그대로 저장된다. 꾹 누르기 전에 끌면 탭 줄이 좌우로 굴러갈 뿐이다
 // - 탭 오른쪽: 그 프로젝트의 명령어 버튼(▶). 모바일은 좁으니 활성 탭에서만 보인다.
 import { useRef } from 'react'
-import { TabScrollArea, useDragReorder, type DragItemProps } from '@mew/ui'
+import { selectedTab, TabScrollArea, unselectedTab, useDragReorder, type DragItemProps } from '@mew/ui'
 import type { ProjectInfo } from '../api/client'
 import { hasIcon } from '../utils/projectIcons'
 import { CommandButtonMenu } from './CommandButtonMenu'
@@ -155,7 +155,7 @@ function ProjectTab({
       role="tab"
       aria-selected={active}
       className={`flex h-full shrink-0 select-none items-center border-r border-edge text-xs [-webkit-touch-callout:none] ${
-        active ? 'bg-surface-raised text-ink' : 'bg-surface text-ink-secondary hover:bg-surface-raised'
+        active ? selectedTab : `bg-surface ${unselectedTab}`
       } ${canUseTerminal ? 'pr-1.5' : ''} ${dragging ? 'opacity-70 ring-1 ring-inset ring-accent' : ''}`}
     >
       <button

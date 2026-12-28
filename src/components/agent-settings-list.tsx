@@ -1,12 +1,13 @@
 import type { ComponentType, ReactNode, Ref, SVGProps } from 'react'
 import { NavArrowRight, Search, Xmark } from 'iconoir-react'
+import { selectedPillTab, unselectedPillTab } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
 
 /** Popup, tab, search and row parts shared by agent guidance, skills and MCP. They follow the agent conversation popup. */
 type Icon = ComponentType<SVGProps<SVGSVGElement>>
 
 /** One blurred scrim holds the content directly. Mark empty areas with `data-popup-backdrop` so pressing them closes the popup. */
-export const popupBackdrop = 'mew-dialog-overlay fixed inset-0 z-[1100] flex flex-col items-center bg-(--agent-popup-scrim) backdrop-blur-[6px]'
+export const popupBackdrop = 'mew-dialog-overlay mew-popup-backdrop fixed inset-0 z-[1100] flex flex-col items-center'
 export const pressedBackdrop = (target: EventTarget) => target instanceof Element && target.matches('[data-popup-backdrop]')
 export const popupBox = 'rounded-lg border border-edge bg-surface/75'
 export const roundButton = 'flex size-7 shrink-0 items-center justify-center rounded-full border border-edge/70 bg-surface-deep/90 text-ink-secondary hover:border-edge-bright/80 hover:bg-surface-raised/95 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:opacity-40 pointer-coarse:size-8'
@@ -21,7 +22,7 @@ export function SettingsTabs<T extends string>({ label, value, options, disabled
 }) {
   return <div role="group" aria-label={label} className={`flex min-w-0 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] ${className}`}>
     {options.map(({ icon: TabIcon, ...option }) => <button key={option.value} type="button" aria-label={option.label} aria-pressed={value === option.value} disabled={disabled || option.disabled} onClick={() => onChange(option.value)}
-      className={`flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:opacity-40 pointer-coarse:h-8 ${value === option.value ? 'border-edge-bright bg-surface-raised/95 text-ink shadow-sm' : 'border-edge/70 bg-surface-deep/90 text-ink-secondary hover:border-edge-bright/80 hover:bg-surface-raised/95 hover:text-ink'}`}>
+      className={`flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:opacity-40 pointer-coarse:h-8 ${value === option.value ? selectedPillTab : unselectedPillTab}`}>
       {TabIcon && <TabIcon width={14} height={14} className="shrink-0" aria-hidden />}
       {option.label}
       {option.count !== undefined && <span className="text-[11px] text-ink-muted tabular-nums">{option.count}</span>}

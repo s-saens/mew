@@ -209,6 +209,7 @@ export function applyThemePalette(palette: ThemePalette, root: Pick<HTMLElement,
   root.classList.toggle('theme-gradient', !!normalized.gradient)
   for (const [token, color] of Object.entries(colors)) root.style.setProperty(`--color-${token}`, color)
   root.style.setProperty('--theme-background-image', themeBackgroundImage(normalized))
+  root.style.setProperty('--theme-popup-image', themeBackgroundImage(normalized, '66'))
   root.style.setProperty('--theme-background-animation', normalized.gradient?.animated ? 'theme-background-drift 18s ease-in-out infinite alternate' : 'none')
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('mew:accent-color-changed'))
   return colors

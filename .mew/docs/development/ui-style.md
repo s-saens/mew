@@ -126,6 +126,7 @@ The selected tab is the brighter one in every theme; unselected tabs recede.
 - In light themes, hovering an unselected tab lightens it to `bg-ink/5` with `text-ink`. Do not darken it.
 - Keep a transparent 1px border on borderless tabs so that selecting one does not change its size.
 - Use the same light and dark order for neutral segmented controls. Docked tab bars follow it without the pill shape or shadow.
+- `packages/ui/src/tab-styles.ts` owns these classes for docked and pill tabs. Reuse them instead of repeating the colors.
 
 ## Popups
 
@@ -158,7 +159,7 @@ Elements inside a popup are slightly translucent too:
 - Keep code blocks, media, and documents on an opaque surface when content behind them would hurt reading. Use `ink` or `ink-soft` for text that must be read, and leave `ink-muted` for optional metadata: a vivid button behind the blur can lower the contrast of `ink-secondary` and `ink-muted` below 4.5:1. Raise the tint's opacity if essential text still falls below that.
 - Center the content of a backdrop popup at a readable width, up to 576px (`max-w-xl`) for lists and pickers, with an 8–12px side inset. Pressing the empty backdrop closes it.
 
-Shared components do not all match yet. `--agent-popup-scrim` is still black at 40% in dark themes and flat `surface-deep` at 80% in light themes, and popups use a 6px blur. Solid dark themes and controls inside popups remain opaque under the [current overlay implementation](ui-foundations.md#theme-colors-and-derived-accents). Change that shared CSS when migrating them; do not override it in one popup.
+Shared CSS implements this. Use `mew-popup-backdrop` for backdrop popups and `mew-overlay-surface` for anchored popups; do not set a popup background, blur, or gradient in one component. Composition differs slightly for anchored popups: they draw the gradient at 40% on the popup itself, because a separate layer would scroll with long lists, so their opacity rises to about 80% where the gradient is strongest. The main input inside a popup and other nested controls follow the [current overlay implementation](ui-foundations.md#theme-colors-and-derived-accents).
 
 ## Lists and search
 

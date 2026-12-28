@@ -176,10 +176,10 @@ function RuntimeSettingsModal({ runtimeId, label, onClose }: { runtimeId: string
         </div>
         <button type="button" onClick={onClose} disabled={!!busy} aria-label={uiText('닫기')} data-tip={uiText('닫기')} className={iconButton}><Xmark aria-hidden width={19} height={19} /></button>
       </header>
-      <div role="tablist" aria-label={title} className="mx-4 mb-1 grid shrink-0 grid-cols-[1fr_auto_1fr] gap-1 rounded-xl bg-surface-deep/75 p-1 sm:mx-5 sm:grid-cols-3">
+      <div role="tablist" aria-label={title} className="mx-4 mb-1 grid shrink-0 grid-cols-[1fr_auto_1fr] gap-1 rounded-xl bg-surface-deep/75 p-1 not-dark:bg-ink/8 sm:mx-5 sm:grid-cols-3">
         {views.map((tab, index) => <button key={tab} type="button" role="tab" id={id + tab} aria-controls={id + tab + '-panel'} aria-selected={view === tab} tabIndex={view === tab ? 0 : -1}
           onClick={() => setView(tab)} onKeyDown={event => navigate(event, index)}
-          className={`min-h-9 rounded-lg px-2 text-sm font-medium leading-tight ${view === tab ? 'bg-surface-raised text-ink-bright shadow-sm ring-1 ring-inset ring-edge-strong' : 'text-ink-secondary hover:bg-surface-raised/60 hover:text-ink'}`}>
+          className={`min-h-9 rounded-lg px-2 text-sm font-medium leading-tight ${view === tab ? 'bg-surface-raised text-ink-bright shadow-sm ring-1 ring-inset ring-edge-strong not-dark:bg-surface-deep/90' : 'text-ink-secondary hover:bg-surface-raised/60 hover:text-ink'}`}>
           {tabs[tab]}
         </button>)}
       </div>

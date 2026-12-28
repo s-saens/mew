@@ -92,14 +92,13 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
         assert.deepEqual(style, { gap: '9px', padding: '3px 6px', fontSize: '14px', minWidth: '190px', radius: '6px', surfacePadding: '3px', rowRadius: '3px', height: width === 390 ? 32 : 26, icon: '16px' }, `${id} uses the compact shared stylesheet and preserves touch targets`)
         const colors = await menu.evaluate(el => {
           const view = el.ownerDocument.defaultView!, probe = el.ownerDocument.createElement('span')
-          const translucent = el.ownerDocument.documentElement.matches('.theme-gradient, :not(.dark)')
-          probe.style.backgroundColor = translucent ? 'color-mix(in srgb, var(--color-surface-solid) 75%, transparent)' : 'var(--color-surface-solid)'
+          probe.style.backgroundColor = 'color-mix(in srgb, var(--color-surface-deep) 70%, transparent)'
           el.append(probe)
           const expected = view.getComputedStyle(probe).backgroundColor
           probe.remove()
           return { actual: view.getComputedStyle(el).backgroundColor, expected }
         })
-        assert.equal(colors.actual, colors.expected, `${id} follows the workspace surface instead of the raised popup tint`)
+        assert.equal(colors.actual, colors.expected, `${id} tints the theme background`)
         const rect = await menu.boundingBox(); assert.ok(rect)
         assert.ok(rect.x >= 4 && rect.x + rect.width <= width - 4)
         assert.ok(rect.y + rect.height <= (width < 768 ? 746 : 796))
@@ -142,7 +141,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
       })
       await headerTrigger.click(); await menu.waitFor()
       const reference = await metrics('[data-header-menu]')
-      assert.equal(reference.backdrop, gradient || !dark ? 'blur(6px)' : 'none')
+      assert.equal(reference.backdrop, 'blur(16px)')
       await page.keyboard.press('Escape')
       await page.locator('[data-project-switcher]').click(); await menu.waitFor()
       if (width >= 768) {

@@ -67,7 +67,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
         await page.route('http://mew-light-overlay.test/**', route => route.fulfill(new URL(route.request().url()).pathname === '/app.js'
           ? { contentType: 'text/javascript', body: chunk.code }
           : { contentType: 'text/html', body: `<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}
-            .mew-workspace{background-image:repeating-linear-gradient(90deg,transparent 0 8px,color-mix(in srgb,var(--color-accent) 30%,transparent) 8px 16px)}
+            .mew-workspace{background-image:repeating-linear-gradient(90deg,transparent 0 8px,color-mix(in srgb,var(--color-accent) 30%,transparent) 8px 16px)!important}
             </style><div id="root"></div><script src="/app.js"></script></html>` }))
         await page.goto(`http://mew-light-overlay.test/?theme=${theme}&modal=${modal}`)
         await page.locator('#open').click()
@@ -82,8 +82,8 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
           return { alpha: context.getImageData(0, 0, 1, 1).data[3] / 255, backdrop: style.backdropFilter, filter: style.filter,
             opacity: style.opacity, wrapper: view.getComputedStyle(el.parentElement!).backgroundColor, shadow: style.boxShadow }
         })
-        assert.ok(Math.abs(styles.alpha - .75) < .005, `${label}: translucent panel`)
-        assert.equal(styles.backdrop, 'blur(6px)', `${label}: blurred backdrop`)
+        assert.ok(Math.abs(styles.alpha - .7) < .005, `${label}: translucent panel`)
+        assert.equal(styles.backdrop, 'blur(16px)', `${label}: blurred backdrop`)
         assert.equal(styles.filter, 'none', `${label}: sharp foreground`)
         assert.equal(styles.opacity, '1')
         assert.equal(styles.wrapper, 'rgba(0, 0, 0, 0)', `${label}: no black paint under the panel`)
@@ -109,7 +109,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
         await dropdown.click()
         const list = page.getByRole('listbox', { name: 'Theme options', exact: true })
         await list.waitFor()
-        assert.equal(await list.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backdropFilter), 'blur(6px)')
+        assert.equal(await list.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backdropFilter), 'blur(16px)')
         await page.keyboard.press('Escape')
         assert.equal(await list.count(), 0)
         assert.equal(await panel.count(), 1, `${label}: closing the dropdown keeps its modal open`)

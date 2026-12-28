@@ -1,5 +1,5 @@
 import { PanelTitle } from './panel-title'
-import { TabScrollArea, useDragReorder } from '@mew/ui'
+import { selectedTab, TabScrollArea, unselectedTab, useDragReorder } from '@mew/ui'
 import { PresenceDots } from './PresenceDots'
 import { externalFileName, isExternalTabPath } from '../utils/externalFiles'
 import { TabOverview } from './tab-overview'
@@ -67,7 +67,7 @@ export function TabBar({
               role="tab" tabIndex={0} aria-selected={active} aria-keyshortcuts="Shift+Enter"
               onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onActivate(tab.path, tab.id) } }}
               className={`group flex h-full shrink-0 cursor-pointer items-center gap-1.5 border-r border-edge px-3 text-xs select-none [-webkit-touch-callout:none] ${
-                active ? 'bg-surface-raised text-ink' : 'bg-surface text-ink-secondary hover:bg-surface-raised'
+                active ? selectedTab : `bg-surface ${unselectedTab}`
               } ${drag.dragIndex === i ? 'opacity-70 ring-1 ring-inset ring-accent' : ''}`}
               onClick={() => {
                 if (drag.consumeClick()) return

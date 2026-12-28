@@ -98,7 +98,7 @@ import { useAgentEventState } from '../hooks/use-agent-event-state'
 import { useAgentTabPreviews } from '../hooks/use-agent-tab-previews'
 import { useScheduledPrompts } from '../hooks/use-scheduled-prompts'
 import { commandTimeline } from '../utils/agent-command-timeline'
-import { copyText, keepFocusOnPress, TabScrollArea, useDragReorder, useOverlayDismiss, useTabAutoScroll } from '@mew/ui'
+import { copyText, keepFocusOnPress, selectedPillTab, selectedTab, TabScrollArea, unselectedPillTab, unselectedTab, useDragReorder, useOverlayDismiss, useTabAutoScroll } from '@mew/ui'
 import { useFocusedShortcutScope } from '@mew/shortcuts'
 import { DeferredAgentTerminal as TmuxTerminal } from './deferred-agent-terminal'
 import { useI18n } from '../i18n'
@@ -1007,7 +1007,7 @@ function TerminalTabBar({
                 setTabMenu({ id: tab.id, x: e.clientX, y: e.clientY, trigger: e.currentTarget })
               }}
               className={`group flex h-full shrink-0 cursor-pointer items-center gap-1.5 border-r border-edge px-2.5 text-xs select-none [-webkit-touch-callout:none] ${
-                isActive ? 'bg-surface-raised text-ink' : 'text-ink-secondary hover:bg-surface-raised'
+                isActive ? selectedTab : unselectedTab
               } ${drag.dragIndex === i ? 'opacity-70 ring-1 ring-inset ring-accent' : ''}`}
             >
               {editing?.id === tab.id ? (
@@ -2977,7 +2977,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
                 data-agent-popup-backdrop-exiting={chatBackdropClosing ? '' : undefined}
                 aria-hidden="true"
                 onClick={chatBackdropClosing ? undefined : closeSurface}
-                className={`absolute inset-0 bg-(--agent-popup-scrim) backdrop-blur-[6px] ${chatBackdropClosing ? `pointer-events-none ${BACKDROP_EXIT}` : BACKDROP_ENTER}`}
+                className={`mew-popup-backdrop absolute inset-0 ${chatBackdropClosing ? `pointer-events-none ${BACKDROP_EXIT}` : BACKDROP_ENTER}`}
               />
             )}
             {showChatBackdrop && (() => {
@@ -3054,8 +3054,8 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
               })
             })}
             {pickingAgent && <>
-              <AgentPopupLayer onScreen={onScreen} onClose={closePicker} backdrop />
-              <div data-agent-new-session data-agent-new-workspace={activePickerWs ?? undefined} role="region" aria-label={pickerIsMain ? uiText("새 세션") : uiText("{p0} 새 세션", { p0: projectSectionLabel(activePickerWs) })} className={`${POPUP_ENTER} absolute inset-x-2 top-2 mx-auto flex max-h-[calc(100%-1rem)] max-w-xl flex-col rounded-lg border border-edge-bright bg-surface-deep shadow-[0_0_0_100vmax_var(--agent-popup-scrim)]`}>
+              <AgentPopupLayer onScreen={onScreen} onClose={closePicker} backdrop skipEnter={returningToPanel} />
+              <div data-agent-new-session data-agent-new-workspace={activePickerWs ?? undefined} role="region" aria-label={pickerIsMain ? uiText("새 세션") : uiText("{p0} 새 세션", { p0: projectSectionLabel(activePickerWs) })} className={`${POPUP_ENTER} absolute inset-x-2 top-2 mx-auto flex max-h-[calc(100%-1rem)] max-w-xl flex-col rounded-lg border border-edge-bright bg-surface-deep shadow-xl`}>
                 {newToolbar(closePicker)}
                 {runtimeErrorNotice}
                 {openingRuntime || autoOpening ? <AgentRestoringView />
@@ -3164,13 +3164,13 @@ function sessionHostClass(mode: AgentSurface['mode'] | null, closing: AgentSurfa
  * Backdrop and Esc/Back handling of a popup in the agent panel. Render it before the popup: when a hidden panel
  * returns, it then registers first and dialogs inside the popup stay above it.
  */
-function AgentPopupLayer({ onScreen, onClose, backdrop }: { onScreen: boolean; onClose: () => void; backdrop: boolean }) {
+function AgentPopupLayer({ onScreen, onClose, backdrop, skipEnter = false }: { onScreen: boolean; onClose: () => void; backdrop: boolean; skipEnter?: boolean }) {
   useOverlayDismiss(onScreen && onClose, {
     escapePhase: 'bubble',
     closeOnEscape: event => !event.defaultPrevented && !event.isComposing
       && event.target instanceof Element && !!event.target.closest('[data-agent-session-host], [data-agent-popup-tabs], [data-agent-new-session]'),
   })
-  return backdrop ? <div data-agent-popup-backdrop aria-hidden="true" onClick={onClose} className="absolute inset-0" /> : null
+  return backdrop ? <div data-agent-popup-backdrop aria-hidden="true" onClick={onClose} className={`mew-popup-backdrop absolute inset-0 ${skipEnter ? '' : BACKDROP_ENTER}`} /> : null
 }
 
 function AgentPopupTab({
@@ -3240,8 +3240,8 @@ function AgentPopupTab({
         }
       }}
       className={`flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border last-of-type:scroll-mr-8.5 text-xs transition-[background-color,border-color,color,padding] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${isActive
-        ? 'border-edge-bright bg-surface-raised/95 pl-2 pr-1 text-ink shadow-sm'
-        : 'border-edge/70 bg-surface-deep/90 px-2 text-ink-secondary hover:border-edge-bright/80 hover:bg-surface-raised/95 hover:text-ink'}`}
+        ? `pl-2 pr-1 ${selectedPillTab}`
+        : `px-2 ${unselectedPillTab}`}`}
     >
       <span className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center ${iconColor}`}>
         <runtime.Glyph />

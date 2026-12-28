@@ -149,7 +149,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       })
       assert.equal(surface.background, surface.popupBackground, `${theme}: matches popup background`)
       assert.equal(surface.blur, surface.popupBlur, `${theme}: matches popup blur`)
-      assert.equal(surface.blur, theme === 'dark' ? 'none' : 'blur(6px)')
+      assert.equal(surface.blur, 'blur(16px)')
       const [r, g, b] = surface.ink.match(/[0-9a-f]{2}/gi)!.map((value: string) => parseInt(value, 16))
       assert.equal(surface.arrow, `rgb(${r}, ${g}, ${b})`, `${theme}: arrow follows the theme text color`)
     }

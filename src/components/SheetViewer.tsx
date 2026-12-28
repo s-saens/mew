@@ -1,6 +1,6 @@
 import { useWorkspaceApi } from '../api/workspace-api-context'
 import { useEffect, useState } from 'react'
-import { TabScrollArea } from '@mew/ui'
+import { selectedTab, TabScrollArea } from '@mew/ui'
 
 import { parseCsv } from '../utils/csv'
 import { parseXlsx, type SheetData } from '../utils/xlsx'
@@ -69,7 +69,7 @@ export function SheetViewer({ path, rawSrc, downloadSrc }: { path: string; rawSr
             role="tab"
             aria-selected={i === active}
             onClick={() => setActive(i)}
-            className={`shrink-0 rounded px-2 py-1 ${i === active ? 'bg-surface-raised text-ink' : 'text-ink-muted hover:text-ink'}`}
+            className={`shrink-0 rounded px-2 py-1 ${i === active ? selectedTab : 'text-ink-muted hover:text-ink not-dark:bg-ink/8 not-dark:hover:bg-ink/5'}`}
           >
             {s.name}
           </button>

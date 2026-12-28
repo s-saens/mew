@@ -198,11 +198,11 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.getByRole('button', { name: '히스토리', exact: true }).click()
       const history = page.getByRole('region', { name: '지난 세션', exact: true })
       await history.getByRole('button', { name: /Saved theme session/ }).waitFor()
-      assert.ok(Math.abs(await backgroundAlpha(history) - .75) < .005, 'the actual history popup keeps a 75% background in every gradient theme')
+      assert.ok(Math.abs(await backgroundAlpha(history) - .7) < .005, 'the actual history popup keeps a 70% background in every gradient theme')
       assert.deepEqual(await history.evaluate(el => {
         const style = el.ownerDocument.defaultView!.getComputedStyle(el)
         return { backdrop: style.backdropFilter, filter: style.filter, opacity: style.opacity }
-      }), { backdrop: 'blur(6px)', filter: 'none', opacity: '1' }, 'only the backdrop is blurred; popup text remains sharp')
+      }), { backdrop: 'blur(16px)', filter: 'none', opacity: '1' }, 'only the backdrop is blurred; popup text remains sharp')
       await snapshot('history-menu')
       await history.getByRole('button', { name: /Saved theme session/ }).click()
       await chat.getByText('Saved theme question', { exact: true }).waitFor()

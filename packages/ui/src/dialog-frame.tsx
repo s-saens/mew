@@ -49,7 +49,7 @@ export function DialogFrame({ children, labelledBy, describedBy, onClose, classN
   }, [])
 
   return createPortal(
-    <div className={`mew-dialog-overlay fixed inset-0 z-[1200] flex flex-col items-center justify-center ${size === 'popup' ? 'bg-(--agent-popup-scrim) backdrop-blur-[6px]' : 'bg-black/50'} ${overlayClassName}`} data-size={size} onPointerDown={(event) => {
+    <div className={`mew-dialog-overlay fixed inset-0 z-[1200] flex flex-col items-center justify-center ${size === 'popup' ? 'mew-popup-backdrop' : 'bg-black/50'} ${overlayClassName}`} data-size={size} onPointerDown={(event) => {
       event.stopPropagation()
       if (event.target === event.currentTarget && !busy) onClose()
     }} onMouseDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>

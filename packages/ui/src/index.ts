@@ -17,6 +17,7 @@ export { setPathDragData, hasPathDrag, hasDirPathDrag, pathFromDrag } from './pa
 export { useDragReorder, type DragItemProps } from './useDragReorder'
 export { useTabAutoScroll } from './use-tab-auto-scroll'
 export { TabScrollArea } from './tab-scroll-area'
+export { selectedTab, unselectedTab, selectedPillTab, unselectedPillTab } from './tab-styles'
 export { useOverlayDismiss, type OverlayDismissOptions } from './useOverlayDismiss'
 export {
   isTextareaCaretOnVisualBoundary,

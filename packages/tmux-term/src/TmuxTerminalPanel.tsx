@@ -2,7 +2,7 @@ import { scopedBrowserStorage } from '@mew/ui/browser-storage-scope'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ActionMenu, ActionMenuItem, ConfirmDialog, keepFocusOnPress, TabScrollArea, useDragReorder, type DragItemProps } from '@mew/ui'
+import { ActionMenu, ActionMenuItem, ConfirmDialog, keepFocusOnPress, selectedTab, TabScrollArea, unselectedTab, useDragReorder, type DragItemProps } from '@mew/ui'
 import { useFocusedShortcutScope } from '@mew/shortcuts'
 import { EditPencil } from 'iconoir-react'
 import type { TmuxPanelApi, TmuxSession } from './types'
@@ -168,7 +168,7 @@ function TabButton({
       }}
       onContextMenu={handleContextMenu}
       className={`flex h-full shrink-0 cursor-pointer items-center gap-1.5 border-r border-edge px-2.5 text-xs select-none [-webkit-touch-callout:none] focus:outline-none focus:ring-1 focus:ring-inset focus:ring-accent ${
-        isActive ? 'bg-surface-raised text-ink' : 'text-ink-secondary hover:bg-surface-raised'
+        isActive ? selectedTab : unselectedTab
       } ${isDragging ? 'opacity-70 ring-1 ring-inset ring-accent' : ''}`}
     >
       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${session.attached ? 'bg-accent-strong' : 'bg-ink-muted'}`} />

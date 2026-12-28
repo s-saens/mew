@@ -321,44 +321,30 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.equal(gradientWorkspace[6], 'rgba(0, 0, 0, 0)', 'floating panel bodies reveal the translucent outer surface')
     assert.ok((await backgroundAlpha(neutralComponents)).every(alpha => alpha > .2 && alpha < .95), 'gradient themes tint neutral cards, buttons, inputs and hover surfaces translucently')
     assert.deepEqual(await backgroundAlpha(protectedComponents), Array(6).fill(1), 'nested controls, sticky content and loading boundaries retain solid neutral tokens')
-    assert.ok((await backgroundAlpha(glassComponents)).every(alpha => Math.abs(alpha - .75) < .005), 'overlapping surfaces use a 75% background')
+    assert.ok((await backgroundAlpha(glassComponents)).every(alpha => Math.abs(alpha - .7) < .005), 'overlapping surfaces use a 70% background')
     const overlayBlur = () => page.locator(glassComponents).evaluateAll(elements => elements.map(el => ({
       blur: el.ownerDocument.defaultView!.getComputedStyle(el).backdropFilter,
       inactive: el.matches('[data-floating-panel]:not(:focus-within)'),
     })))
-    assert.ok((await overlayBlur()).every(({ blur, inactive }) => blur === (inactive ? 'none' : 'blur(6px)')), 'inactive floating panels release backdrop blur')
+    assert.ok((await overlayBlur()).every(({ blur, inactive }) => blur === (inactive ? 'none' : 'blur(16px)')), 'inactive floating panels release backdrop blur')
     assert.deepEqual(await page.getByRole('dialog', { name: '설정', exact: true }).evaluate(el => {
       const view = el.ownerDocument.defaultView!
       return [view.getComputedStyle(el).backdropFilter, view.getComputedStyle(el.firstElementChild!).backgroundColor]
-    }), ['blur(6px)', 'rgba(0, 0, 0, 0)'], 'settings content sits on one blurred backdrop without its own surface')
-    assert.deepEqual(await page.getByRole('dialog', { name: '설정', exact: true }).evaluate(el => {
-      const canvas = el.ownerDocument.createElement('canvas')
-      canvas.width = canvas.height = 1
-      const context = canvas.getContext('2d')!
-      context.fillStyle = el.ownerDocument.defaultView!.getComputedStyle(el).backgroundColor
-      context.fillRect(0, 0, 1, 1)
-      return [...context.getImageData(0, 0, 1, 1).data]
-    }), [0, 0, 0, 102], 'settings use the shared popup scrim')
+    }), ['blur(16px)', 'rgba(0, 0, 0, 0)'], 'settings content sits on one blurred backdrop without its own surface')
     const checkOverlayAppearance = async (label: string) => {
-      const { dark, gradient } = await page.locator('html').evaluate(el => ({ dark: el.classList.contains('dark'), gradient: el.classList.contains('theme-gradient') }))
-      const translucent = !dark || gradient
-      assert.ok((await backgroundAlpha(glassComponents)).every(alpha => Math.abs(alpha - (translucent ? .75 : 1)) < .005), `${label}: overlays keep the theme's background opacity`)
-      assert.ok((await overlayBlur()).every(({ blur, inactive }) => blur === (translucent && !inactive ? 'blur(6px)' : 'none')), `${label}: active overlays blur only the translucent background`)
+      assert.ok((await backgroundAlpha(glassComponents)).every(alpha => Math.abs(alpha - .7) < .005), `${label}: overlays keep the theme's background opacity`)
+      assert.ok((await overlayBlur()).every(({ blur, inactive }) => blur === (inactive ? 'none' : 'blur(16px)')), `${label}: active overlays blur only the translucent background`)
       const settings = await page.getByRole('dialog', { name: '설정', exact: true }).evaluate(el => {
         const view = el.ownerDocument.defaultView!
-        const canvas = el.ownerDocument.createElement('canvas')
-        canvas.width = canvas.height = 1
-        const context = canvas.getContext('2d')!
-        context.fillStyle = view.getComputedStyle(el).backgroundColor
-        context.fillRect(0, 0, 1, 1)
-        return { scrim: context.getImageData(0, 0, 1, 1).data[3], blur: view.getComputedStyle(el).backdropFilter, content: view.getComputedStyle(el.firstElementChild!).backgroundColor }
+        const tint = view.getComputedStyle(el, '::before')
+        return { opacity: tint.opacity, gradient: tint.backgroundImage === view.getComputedStyle(el.ownerDocument.body, '::before').backgroundImage, attachment: tint.backgroundAttachment.split(',')[0], blur: view.getComputedStyle(el).backdropFilter, content: view.getComputedStyle(el.firstElementChild!).backgroundColor }
       })
-      assert.deepEqual(settings, { scrim: dark ? 102 : 204, blur: 'blur(6px)', content: 'rgba(0, 0, 0, 0)' }, `${label}: settings content sits on the shared popup scrim`)
+      assert.deepEqual(settings, { opacity: '0.55', gradient: true, attachment: 'fixed', blur: 'blur(16px)', content: 'rgba(0, 0, 0, 0)' }, `${label}: settings content sits on the shared theme background tint`)
     }
     await language.click()
     const glassList = page.getByRole('listbox', { name: '언어', exact: true })
-    assert.ok((await backgroundAlpha('[role=listbox]:not([aria-hidden=true])')).every(alpha => Math.abs(alpha - .75) < .005), 'the actual language dropdown has a 75% background')
-    assert.equal(await glassList.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backdropFilter), 'blur(6px)')
+    assert.ok((await backgroundAlpha('[role=listbox]:not([aria-hidden=true])')).every(alpha => Math.abs(alpha - .7) < .005), 'the actual language dropdown has a 70% background')
+    assert.equal(await glassList.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backdropFilter), 'blur(16px)')
     await language.press('Escape')
     assert.equal(await glassList.count(), 0, 'the blurred dropdown retains keyboard dismissal')
     assert.deepEqual(await backgroundAlpha('#sample-button'), [1], 'the primary action retains its solid semantic color')
@@ -405,8 +391,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await page.getByRole('button', { name: '다크', exact: true }).click()
     assert.deepEqual(await workspaceBackgrounds(), solidWorkspace, 'removing the gradient restores solid workspace surfaces')
     assert.deepEqual(await backgroundAlpha(neutralComponents), Array(4).fill(1), 'removing the gradient restores opaque neutral component surfaces')
-    assert.deepEqual(await backgroundAlpha(glassComponents), Array(9).fill(1), 'solid themes restore opaque overlays')
-    assert.ok((await page.locator(glassComponents).evaluateAll(elements => elements.map(el => el.ownerDocument.defaultView!.getComputedStyle(el).backdropFilter))).every(filter => filter === 'none'), 'solid themes restore unfiltered overlays')
+    assert.deepEqual(await backgroundAlpha(glassComponents), Array(9).fill(Math.round(.7 * 255) / 255), 'solid themes keep translucent overlays')
+    assert.ok((await page.locator(glassComponents).evaluateAll(elements => elements.map(el => el.ownerDocument.defaultView!.getComputedStyle(el).backgroundImage))).every(image => !image.includes('radial')), 'solid themes tint popups without a gradient')
     assert.equal((await globalBackground()).gradient, false)
     assert.equal((await globalBackground()).image, 'none')
     assert.equal((await globalBackground()).animation, 'none')
@@ -475,8 +461,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
           const list = page.getByRole('listbox')
           const bounds = await list.boundingBox()
           assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width && bounds.y >= 0 && bounds.y + bounds.height <= 850)
-          assert.ok((await backgroundAlpha('[role=listbox]:not([aria-hidden=true])')).every(alpha => Math.abs(alpha - (mode === 'light' ? .75 : 1)) < .005), `${width}/${mode}: the actual dropdown follows the shared opacity`)
-          assert.equal(await list.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backdropFilter), mode === 'light' ? 'blur(6px)' : 'none', `${width}/${mode}: the actual dropdown follows the shared blur`)
+          assert.ok((await backgroundAlpha('[role=listbox]:not([aria-hidden=true])')).every(alpha => Math.abs(alpha - .7) < .005), `${width}/${mode}: the actual dropdown follows the shared opacity`)
+          assert.equal(await list.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backdropFilter), 'blur(16px)', `${width}/${mode}: the actual dropdown follows the shared blur`)
           if (dropdown === font && width === 390 && mode === 'dark') {
             const option = page.getByRole('option', { name: 'Georgia', exact: true })
             await option.scrollIntoViewIfNeeded()

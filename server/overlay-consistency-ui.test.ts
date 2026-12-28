@@ -66,8 +66,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
         ? { contentType: 'text/javascript', body: chunk.code }
         : { contentType: 'text/html', body: `<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><div id="root"></div><script src="/app.js"></script></html>` }))
       await page.goto(`http://mew-overlay-consistency.test/?theme=${theme}`)
-      const translucent = theme !== 'dark'
-      const expected = { alpha: translucent ? Math.round(.75 * 255) / 255 : 1, backdrop: translucent ? 'blur(6px)' : 'none', filter: 'none', opacity: '1' }
+      const expected = { alpha: Math.round(.7 * 255) / 255, backdrop: 'blur(16px)', filter: 'none', opacity: '1' }
       const select = async (mode: string) => { await page.locator(`[data-open="${mode}"]`).click() }
       const capture = (name: string) => page.screenshot({ path: path.join(screenshots, `${theme}-${width}-${name}.png`) })
       const check = async (locator: Locator, name: string, count = 1) => {

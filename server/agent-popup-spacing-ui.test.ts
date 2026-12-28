@@ -130,10 +130,15 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await clear.innerText(), '')
       assert.equal(await clear.locator('svg').count(), 1)
       const backdrop = page.locator('[data-agent-popup-backdrop]')
-      const scrim = () => backdrop.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backgroundColor)
-      assert.equal(await scrim(), 'rgba(0, 0, 0, 0.4)')
+      const tint = () => backdrop.evaluate(el => {
+        const view = el.ownerDocument.defaultView!, style = view.getComputedStyle(el, '::before'), probe = el.ownerDocument.createElement('i')
+        probe.style.color = 'var(--color-surface-deep)'; el.append(probe)
+        const base = view.getComputedStyle(probe).color; probe.remove()
+        return { theme: style.backgroundColor === base, opacity: style.opacity, blur: view.getComputedStyle(el).backdropFilter }
+      })
+      assert.deepEqual(await tint(), { theme: true, opacity: '0.55', blur: 'blur(16px)' }, 'the backdrop tints the theme background')
       await page.evaluate("document.documentElement.classList.remove('dark')")
-      assert.equal(await scrim(), 'color(srgb 1 1 1 / 0.8)', 'light mode fades the grid instead of dimming it')
+      assert.deepEqual(await tint(), { theme: true, opacity: '0.55', blur: 'blur(16px)' }, 'light mode uses the same rule')
       assert.equal(await chat.locator('[data-agent-scroll-to-bottom] svg').evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).stroke), 'rgb(23, 23, 23)', 'the bottom arrow is readable on a light surface')
       if (process.env.MEW_TEST_SCREENSHOTS) await page.screenshot({ path: `${process.env.MEW_TEST_SCREENSHOTS}/spacing-light-${width}.png` })
       await page.evaluate("document.documentElement.classList.add('dark')")

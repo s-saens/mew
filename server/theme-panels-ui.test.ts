@@ -153,12 +153,12 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
           if (kind !== 'git') {
             const popup = page.getByRole('menu', { name: '태스크', exact: true })
             await popup.waitFor()
-            check(Math.abs(await alpha(popup) - .75) < .005, `${label}: menus keep their 75% background in every gradient theme`)
+            check(Math.abs(await alpha(popup) - .7) < .005, `${label}: menus keep their 70% background in every gradient theme`)
             const style = await popup.evaluate(el => {
               const computed = el.ownerDocument.defaultView!.getComputedStyle(el)
               return { backdrop: computed.backdropFilter, filter: computed.filter, opacity: computed.opacity }
             })
-            assert.deepEqual(style, { backdrop: 'blur(6px)', filter: 'none', opacity: '1' }, `${label}: popup foreground stays sharp and opaque above its blurred background`)
+            assert.deepEqual(style, { backdrop: 'blur(16px)', filter: 'none', opacity: '1' }, `${label}: popup foreground stays sharp and opaque above its blurred background`)
             await snapshot('menu')
             await page.keyboard.press('Escape')
           } else assert.equal(await alpha(page.getByRole('button', { name: '커밋', exact: true })), 1, 'primary semantic actions remain solid')

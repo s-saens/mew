@@ -3,7 +3,7 @@ import { PanelCloseButton } from './panel-close-button'
 import { useEffect, useRef, useState } from 'react'
 import { Notes, PageStar } from 'iconoir-react'
 import { Editor, type EditorHandle } from '@mew/editor'
-import { ConfirmDialog, HoverTipLayer, LoadingIndicator, TabScrollArea } from '@mew/ui'
+import { ConfirmDialog, HoverTipLayer, LoadingIndicator, selectedTab, TabScrollArea, unselectedTab } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 import { editorApi } from '../api/client'
@@ -63,7 +63,7 @@ export function SharedMemo({ session, open }: { session: SharedMemoSession; open
               siblings?.[visibleTabs.indexOf(next)]?.focus({ preventScroll: true })
             }
           }}
-          className={`group flex h-full shrink-0 cursor-pointer items-center gap-1.5 border-r border-edge px-2.5 text-xs select-none ${selected === tab.id ? 'bg-surface-raised text-ink' : 'text-ink-secondary hover:bg-surface-raised'}`}>
+          className={`group flex h-full shrink-0 cursor-pointer items-center gap-1.5 border-r border-edge px-2.5 text-xs select-none ${selected === tab.id ? selectedTab : unselectedTab}`}>
           <Notes width={14} height={14} aria-hidden="true" /><span className="max-w-[9rem] truncate">{tab.name}</span>
           {selected === tab.id && <PresenceDots colors={colors} />}
           {selected === tab.id && activated && !collab?.connected && <span role="status" aria-label={uiText('불러오는 중…')} className="inline-flex text-ink-muted"><LoadingIndicator size={12} /></span>}

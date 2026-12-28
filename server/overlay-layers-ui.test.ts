@@ -74,8 +74,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
           const context = canvas.getContext('2d')!; context.fillStyle = style.backgroundColor; context.fillRect(0, 0, 1, 1)
           return { alpha: context.getImageData(0, 0, 1, 1).data[3], blur: style.backdropFilter, layer: Number(view.getComputedStyle(el.parentElement!).zIndex), notice: Number(view.getComputedStyle(el.ownerDocument.querySelector('.mewcat-notifications')!).zIndex) }
         })
-        assert.equal(style.blur, 'blur(6px)')
-        assert.ok(Math.abs(style.alpha - 191) <= 1, JSON.stringify(style))
+        assert.equal(style.blur, 'blur(16px)')
+        assert.ok(Math.abs(style.alpha - 179) <= 1, JSON.stringify(style))
         assert.ok(style.layer > style.notice)
         await page.screenshot({ path: `/tmp/mew-layers-${width}-${light ? 'light' : 'dark'}-command.png` })
         await page.keyboard.press('Escape'); await dialog.waitFor({ state: 'detached' })

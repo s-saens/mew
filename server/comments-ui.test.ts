@@ -72,15 +72,15 @@ async function withinViewport(dialog: Locator, viewport: { width: number; height
     JSON.stringify({ viewport, bounds }))
 }
 
-async function assertOverlayTheme(dialog: Locator, theme: string) {
+async function assertOverlayTheme(dialog: Locator) {
   const style = await dialog.evaluate(el => {
     const computed = el.ownerDocument.defaultView!.getComputedStyle(el)
     return { background: computed.backgroundColor, backdrop: computed.backdropFilter }
   })
   const alpha = /\/\s*([\d.]+)\s*\)$/.exec(style.background)
     ?? /^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)$/.exec(style.background)
-  assert.equal(alpha ? Number(alpha[1]) : 1, theme === 'light' ? .75 : 1, `comment overlay fill: ${style.background}`)
-  assert.equal(style.backdrop, theme === 'light' ? 'blur(6px)' : 'none')
+  assert.equal(alpha ? Number(alpha[1]) : 1, .7, `comment overlay fill: ${style.background}`)
+  assert.equal(style.backdrop, 'blur(16px)')
 }
 
 test('comments open with Ctrl+Shift+C, preserve failed drafts, and support post, reply, edit, and delete across themes and mobile', {
@@ -231,7 +231,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
       }
       await input.fill(firstText)
       await withinViewport(composer, viewport)
-      if (!baselineSource) await assertOverlayTheme(composer, theme)
+      if (!baselineSource) await assertOverlayTheme(composer)
       if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, `composer-${viewport.width}-${theme}.png`) })
       if (!baselineSource) {
         assert.equal(await composer.getAttribute('role'), 'dialog')
@@ -252,7 +252,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
       if (!baselineSource) {
         const list = page.getByRole('dialog', { name: '댓글 목록', exact: true })
         await withinViewport(list, viewport)
-        await assertOverlayTheme(list, theme)
+        await assertOverlayTheme(list)
         await listButton.click()
         await list.waitFor({ state: 'hidden' })
         await listButton.click()
@@ -271,7 +271,7 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><I18nProvid
       await reply.waitFor()
       const thread = baselineSource ? containingPopover(reply) : page.getByRole('dialog', { name: '댓글', exact: true })
       await withinViewport(thread, viewport)
-      if (!baselineSource) await assertOverlayTheme(thread, theme)
+      if (!baselineSource) await assertOverlayTheme(thread)
       await reply.fill(replyText)
       if (!baselineSource) assert.equal(await reply.evaluate(el => el.scrollHeight <= el.clientHeight + 1), true, 'a short wrapped reply remains visible without clipping its first line')
       if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, `thread-${viewport.width}-${theme}.png`) })

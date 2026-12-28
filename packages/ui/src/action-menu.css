@@ -14,8 +14,6 @@
   box-shadow: none;
 }
 :root .mew-action-menu.mew-overlay-surface[data-menu-variant="default"] {
-  --mew-overlay-fill: var(--color-surface-solid, var(--color-surface));
-  --mew-overlay-background-weight: 0%;
   padding: 3px;
   border-radius: 6px;
   background-color: var(--mew-overlay-background, var(--color-surface-solid, var(--color-surface)));

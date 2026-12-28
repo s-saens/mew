@@ -106,7 +106,6 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.evaluate(() => (globalThis as unknown as Fixture).setLocale('ko'))
       for (const theme of ['midnight', 'rose', 'ocean', 'dark', 'light']) {
         await page.evaluate(theme => (globalThis as unknown as Fixture).setFixtureTheme(theme), theme)
-        const translucent = theme !== 'dark'
         const surfaces = await popup.evaluate(el => {
           const view = el.ownerDocument.defaultView!
           const alpha = (color: string) => {
@@ -126,9 +125,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
             controls: [...el.querySelectorAll('.mewcat-assistant-conversation p, form')].map(control => alpha(view.getComputedStyle(control).backgroundColor)),
           }
         })
-        assert.ok(Math.abs(surfaces.alpha - (translucent ? .75 : 1)) < .005, `${theme}: the Mewpet popup matches the hamburger menu opacity`)
+        assert.ok(Math.abs(surfaces.alpha - .7) < .005, `${theme}: the Mewpet popup matches the hamburger menu opacity`)
         assert.equal(surfaces.tailAlpha, surfaces.alpha, `${theme}: the speech bubble tail matches its surface`)
-        assert.equal(surfaces.backdrop, translucent ? 'blur(6px)' : 'none')
+        assert.equal(surfaces.backdrop, 'blur(16px)')
         assert.equal(surfaces.opacity, '1', 'text and icons retain full opacity')
         assert.deepEqual(surfaces.controls, [1, 1, 1], 'chat bubbles and input retain solid backgrounds')
         const box = await popup.boundingBox()

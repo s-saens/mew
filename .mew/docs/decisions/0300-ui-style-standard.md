@@ -4,7 +4,7 @@ description: "Replaces the approximate density guidance with a UI style standard
 created: "2026-12-28"
 updated: "2026-12-28"
 status: accepted
-applicationStatus: "Documentation only; existing screens unchanged"
+applicationStatus: "Popup backgrounds and tabs applied to the app; other existing screens unchanged"
 ---
 
 # One UI style standard with concrete values
@@ -33,6 +33,6 @@ Naming the agent screen as a reference would leave each reader to infer the rule
 
 ## Consequences
 
-The popup rule differs from the current shared overlay CSS, which keeps solid dark themes and nested controls opaque. That CSS and its tests need a separate implementation change.
+The shared overlay CSS applies the popup backgrounds in every theme, so popups in solid dark themes are no longer opaque. Controls nested in popups stay opaque. Shared tab classes apply the selected-tab rule to docked, pill, and segmented tabs.
 
 Existing screens, including parts of the agent screen, still contain values outside the standard until someone changes them. No automated check enforces it. A deliberate change to the agent screen's visual style must update the standard in the same task.

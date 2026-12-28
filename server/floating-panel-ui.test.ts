@@ -35,13 +35,13 @@ function Fixture(){ const [state,setState]=useState(null),[settings,setSettings]
     await memo.evaluate(el => el.ownerDocument.documentElement.classList.add('theme-gradient'))
     const appearance = () => memo.evaluate(el => ({ opacity: el.ownerDocument.defaultView!.getComputedStyle(el).opacity, blur: el.ownerDocument.defaultView!.getComputedStyle(el).backdropFilter }))
     assert.equal((await appearance()).opacity, '1', 'focused popup retains full opacity')
-    assert.equal((await appearance()).blur, 'blur(6px)', 'focused popup retains theme blur')
+    assert.equal((await appearance()).blur, 'blur(16px)', 'focused popup retains theme blur')
     await page.getByRole('button', { name: 'Settings', exact: true }).focus()
     assert.deepEqual(await appearance(), { opacity: '0.5', blur: 'none' }, 'outside focus dims the popup and removes blur')
     await memo.getByRole('tab').click()
     assert.equal((await appearance()).opacity, '1', 'clicking the title restores the active appearance')
     await memo.locator('textarea').focus()
-    assert.equal((await appearance()).blur, 'blur(6px)', 'keyboard focus inside restores theme blur')
+    assert.equal((await appearance()).blur, 'blur(16px)', 'keyboard focus inside restores theme blur')
     await memo.evaluate(el => el.ownerDocument.documentElement.classList.remove('theme-gradient'))
     const before = (await memo.boundingBox())!
     assert.equal(await memo.getByRole('button', { name: '위치 이동', exact: true }).count(), 0)
@@ -84,7 +84,7 @@ function Fixture(){ const [state,setState]=useState(null),[settings,setSettings]
       assert.deepEqual(await tasks.evaluate(el => ({ opacity: el.ownerDocument.defaultView!.getComputedStyle(el).opacity, blur: el.ownerDocument.defaultView!.getComputedStyle(el).backdropFilter, gripBlur: el.ownerDocument.defaultView!.getComputedStyle(el.querySelector('[aria-label="크기 조절"]')!).backdropFilter })), { opacity: '0.5', blur: 'none', gripBlur: 'none' }, `${theme}: inactive task popup follows the memo appearance`)
       await tasks.getByRole('tab').click()
       assert.equal(await tasks.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).opacity), '1')
-      if (theme.includes('theme-gradient') || !theme.includes('dark')) assert.equal(await tasks.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backdropFilter), 'blur(6px)')
+      assert.equal(await tasks.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backdropFilter), 'blur(16px)')
     }
     await tasks.evaluate(el => { el.ownerDocument.documentElement.className = 'dark' })
     const taskBefore = (await tasks.boundingBox())!

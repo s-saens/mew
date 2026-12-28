@@ -7,11 +7,27 @@
   --layer-viewer: 1750;
   --layer-settings: 1800;
   --layer-tooltip: 1900;
-  --agent-popup-scrim: rgb(0 0 0 / 40%);
 }
 
-/* Light themes fade the agent grid toward the conversation background instead of dimming it. */
-:root:not(.dark) { --agent-popup-scrim: color-mix(in srgb, var(--color-surface-deep) 80%, transparent); }
+/* A full-area popup: the theme background at 55% over one strong blur. The tint repeats the
+   fixed `body::before` box so its gradient continues across the popup's edge. */
+.mew-popup-backdrop {
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+.mew-popup-backdrop::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background-color: var(--color-surface-deep);
+  background-image: var(--theme-background-image, none);
+  background-position: -8vw -8vh;
+  background-size: 116vw 116vh;
+  background-attachment: fixed;
+  opacity: .55;
+}
 
 /* Keep nested controls solid while the overlay's outer surface lets light through. */
 :root.theme-gradient :is(
@@ -26,16 +42,9 @@
   --color-surface-hover: var(--color-surface-hover-solid);
 }
 
-:root:is(.theme-gradient, :not(.dark)) :is([role='dialog'], [role='menu']:not(:where([data-inline-menu])), [role='listbox']:not(:where([data-inline-listbox])), [role='tooltip'], [data-floating-panel], .cm-tooltip, .mew-overlay-surface) {
-  --mew-overlay-fill: var(--color-surface-raised-solid, var(--color-surface-raised));
-}
-:root:is(.theme-gradient, :not(.dark)) .bg-surface-deep { --mew-overlay-fill: var(--color-surface-deep); }
-:root:is(.theme-gradient, :not(.dark)) .bg-surface { --mew-overlay-fill: var(--color-surface-solid, var(--color-surface)); }
-:root:is(.theme-gradient, :not(.dark)) .bg-surface-raised { --mew-overlay-fill: var(--color-surface-raised-solid, var(--color-surface-raised)); }
-:root:is(.theme-gradient, :not(.dark)) .bg-surface-hover { --mew-overlay-fill: var(--color-surface-hover-solid, var(--color-surface-hover)); }
-:root:is(.theme-gradient, :not(.dark)) .mewcat-notifications { --mew-overlay-fill: var(--color-surface-solid, var(--color-surface)); }
-
-:root:is(.theme-gradient, :not(.dark)) :is(
+/* Anchored popups tint the same background at 70%. Dark themes lift them slightly off the screen.
+   The doubled `:root` keeps this rule above component styles. */
+:root:root :is(
   [role='menu']:not(:where([data-inline-menu])), [role='listbox']:not(:where([data-inline-listbox])), [role='tooltip'], [data-floating-panel], .cm-tooltip,
   .mew-overlay-surface:not([data-agent-chat-card], [data-agent-popup-input]), .mewcat-notifications,
   [role='dialog']:is(.bg-surface-deep, .bg-surface, .bg-surface-raised),
@@ -43,25 +52,32 @@
   :where(:root:not(.dark) .fixed.inset-0[class*='bg-black/']) > :is(.bg-surface-deep, .bg-surface, .bg-surface-raised),
   :where(.absolute, .fixed):is(.bg-surface-deep, .bg-surface, .bg-surface-raised, .bg-surface-hover):not([data-sidebar])
 ) {
-  --mew-overlay-tint: color-mix(in srgb, var(--color-surface-deep) var(--mew-overlay-background-weight, 0%), var(--mew-overlay-fill, var(--color-surface-raised-solid, var(--color-surface-raised))));
-  --mew-overlay-background: color-mix(in srgb, var(--mew-overlay-tint) 75%, transparent);
+  --mew-overlay-background: color-mix(in srgb, var(--color-surface-deep) 70%, transparent);
   background-color: var(--mew-overlay-background);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  background-image: linear-gradient(var(--mew-overlay-lift), var(--mew-overlay-lift)), var(--theme-popup-image, none);
+  background-position: 0 0, -8vw -8vh, -8vw -8vh;
+  background-size: auto, 116vw 116vh, 116vw 116vh;
+  background-attachment: scroll, fixed, fixed;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
 }
 
 /* Conversation popup blurs once across the full panel backdrop; the chat body is transparent and the composer tints without separate blur layers. */
-:root:is(.theme-gradient, :not(.dark)) [data-agent-chat-card].mew-overlay-surface {
+:root:root [data-agent-chat-card].mew-overlay-surface {
   background-color: transparent;
 }
-:root:is(.theme-gradient, :not(.dark)) [data-agent-popup-input].mew-overlay-surface {
-  --mew-overlay-tint: color-mix(in srgb, var(--color-surface-deep) var(--mew-overlay-background-weight, 0%), var(--mew-overlay-fill, var(--color-surface-raised-solid, var(--color-surface-raised))));
-  --mew-overlay-background: color-mix(in srgb, var(--mew-overlay-tint) 75%, transparent);
+:root:root [data-agent-popup-input].mew-overlay-surface {
+  --mew-overlay-background: color-mix(in srgb, color-mix(in srgb, var(--color-surface-deep) var(--mew-overlay-background-weight), var(--color-surface-solid, var(--color-surface))) 75%, transparent);
   background-color: var(--mew-overlay-background);
 }
 
+:root {
+  --mew-overlay-lift: color-mix(in srgb, var(--color-ink) 8%, transparent);
+  --mew-overlay-background-weight: 0%;
+}
 /* Bright themes retain their background hue instead of using a dark raised tint. */
 :root:not(.dark) {
+  --mew-overlay-lift: transparent;
   --mew-overlay-background-weight: 70%;
 }
 

@@ -99,7 +99,7 @@ export function SettingsModal({ mewcatHostRef, mewcatRequest, sectionRequest, do
   ]
 
   return createPortal(
-    <div ref={setPortalContainer} role="dialog" aria-modal="true" aria-label={t('settings.title')} style={{ zIndex: 'var(--layer-settings)' }} className="mew-dialog-overlay fixed inset-0 flex flex-col items-center justify-center bg-(--agent-popup-scrim) backdrop-blur-[6px]" data-size="settings" onClick={onClose}>
+    <div ref={setPortalContainer} role="dialog" aria-modal="true" aria-label={t('settings.title')} style={{ zIndex: 'var(--layer-settings)' }} className="mew-dialog-overlay mew-popup-backdrop fixed inset-0 flex flex-col items-center justify-center" data-size="settings" onClick={onClose}>
       <div
         className="flex h-full w-full max-w-[740px] overflow-hidden text-ink md:py-6"
         onClick={(e) => e.stopPropagation()}

@@ -110,7 +110,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       await field('응답 언어').waitFor()
       const guidanceBounds = (await dialog.boundingBox())!
       assert.ok(guidanceBounds.width === Math.min(576, width - 24) && guidanceBounds.height >= 780, JSON.stringify(guidanceBounds))
-      assert.deepEqual(await dialog.evaluate(el => { const view = el.ownerDocument.defaultView!, box = view.getComputedStyle(el); return [box.backgroundColor, box.borderTopWidth, view.getComputedStyle(el.parentElement!).backdropFilter] }), ['rgba(0, 0, 0, 0)', '0px', 'blur(6px)'], 'content sits on one blurred backdrop without its own box')
+      assert.deepEqual(await dialog.evaluate(el => { const view = el.ownerDocument.defaultView!, box = view.getComputedStyle(el); return [box.backgroundColor, box.borderTopWidth, view.getComputedStyle(el.parentElement!).backdropFilter] }), ['rgba(0, 0, 0, 0)', '0px', 'blur(16px)'], 'content sits on one blurred backdrop without its own box')
       const closeBounds = (await dialog.getByRole('button', { name: '닫기', exact: true }).boundingBox())!
       assert.equal(closeBounds.width, width >= 768 ? 28 : 32)
       assert.equal(closeBounds.height, width >= 768 ? 28 : 32)
