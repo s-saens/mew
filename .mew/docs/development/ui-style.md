@@ -107,7 +107,7 @@ In light themes, an element at rest is as bright as its background or brighter. 
 | --- | --- | --- |
 | Tag or attachment chip | `bg-surface-deep/75` with an `edge-strong` border | `bg-surface-raised`, no border |
 | Dropdown, form field | `bg-surface-deep/75` with an `edge-strong` border | `bg-surface` with an `edge-strong` border |
-| Graph node, card on a canvas or gradient | `bg-surface-deep/75` with an `edge-strong` border | `bg-surface/75` with an `edge-strong` border |
+| Graph node, card on a canvas or gradient | `bg-surface-deep/50` with an `edge-strong` border | `bg-surface/75` with an `edge-strong` border |
 
 - These rules take precedence over the general surface table in light themes, including inside popups.
 - Keep the border: on a plain white background it is the only visible edge.
