@@ -68,7 +68,7 @@ type SessionSource = {
   onRename: (id: string, title: string) => void
 }
 
-/** Session name that turns into a text field when pressed. An empty name returns naming to the agent. */
+/** Session name that turns into a text field on double-click. An empty name returns naming to the agent. */
 function AgentSessionTitle({ tab, store, saved, onRename, className = '' }: SessionSource & { className?: string }) {
   const items = useSessionItems(tab.id, store, saved)
   const title = sessionTitle(tab, items)
@@ -78,7 +78,7 @@ function AgentSessionTitle({ tab, store, saved, onRename, className = '' }: Sess
     setDraft(null)
     if (save && draft.trim() !== title) onRename(tab.id, draft)
   }
-  if (draft === null) return <button type="button" data-agent-session-title data-tip={uiText("눌러서 제목 수정")} onClick={() => setDraft(title)}
+  if (draft === null) return <button type="button" data-agent-session-title data-tip={uiText("더블클릭해서 제목 수정")} onDoubleClick={() => setDraft(title)}
     className={`min-w-0 truncate rounded text-left hover:underline focus-visible:outline-2 focus-visible:outline-accent ${className}`}><AgentMessageTags text={taggedTitle(tab, items)} /></button>
   return <input autoFocus data-agent-session-title-input value={draft} maxLength={MAX_TITLE} aria-label={uiText("세션 제목")}
     onFocus={event => event.currentTarget.select()}

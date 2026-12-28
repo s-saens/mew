@@ -2970,6 +2970,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
                   closing={chatBackdropClosing}
                   onActivate={id => activate(id, 'chat', targetWs)}
                   onCloseTab={id => closeTab(id, targetWs, true)}
+                  onRename={(id, title) => renameSession(id, title, targetWs)}
                   onAdd={() => addSession(targetWs)}
                 />
               )
@@ -3155,6 +3156,7 @@ function AgentPopupTab({
   info,
   onActivate,
   onCloseTab,
+  onRename,
 }: {
   tab: AgentTab
   index: number
@@ -3162,6 +3164,7 @@ function AgentPopupTab({
   info?: TabInfo
   onActivate: (id: string) => void
   onCloseTab: (id: string) => void
+  onRename: (id: string, title: string) => void
 }) {
   useUiLocale()
   const runtime = runtimeOf(info?.pendingRuntime ?? tab.runtime ?? DEFAULT_RUNTIME_ID)
@@ -3171,6 +3174,14 @@ function AgentPopupTab({
   const iconColor = info?.awaitingApproval ? 'text-orange-500' : working ? 'agent-tab-working text-accent' : 'text-ink-secondary'
   const textRef = useRef<HTMLSpanElement>(null)
   const [titleWidth, setTitleWidth] = useState<number | null>(null)
+  const [editingTitle, setEditingTitle] = useState<string | null>(null)
+  if (!isActive && editingTitle !== null) setEditingTitle(null)
+  const finishRename = (save: boolean) => {
+    if (editingTitle === null) return
+    const next = editingTitle
+    setEditingTitle(null)
+    if (save && next.trim() !== title) onRename(tab.id, next)
+  }
   useLayoutEffect(() => {
     const node = textRef.current
     if (!node) return
@@ -3183,9 +3194,9 @@ function AgentPopupTab({
     const observer = new ResizeObserver(measure)
     observer.observe(node)
     return () => observer.disconnect()
-  }, [title])
+  }, [title, editingTitle])
   const widthStyle = isActive
-    ? (titleWidth === null ? undefined : `${titleWidth}px`)
+    ? (editingTitle !== null || titleWidth === null ? undefined : `${titleWidth}px`)
     : '0px'
   return (
     <div
@@ -3212,13 +3223,37 @@ function AgentPopupTab({
       </span>
       <span className="shrink-0 tabular-nums text-[11px] font-medium text-ink-muted">{index + 1}</span>
       {/* 열린 탭만 제목을 펼친다. CSS grid와 개별 blur를 피해 측정한 픽셀 너비로 부드럽게 전환한다. */}
-      <span
-        data-agent-popup-tab-title
-        style={{ width: widthStyle }}
-        className={`-ml-1.5 overflow-hidden whitespace-nowrap will-change-[width,opacity] transition-[width,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${isActive ? 'opacity-100' : 'opacity-0'}`}
-      >
-        <span ref={textRef} className="inline-block max-w-[8.5rem] truncate pl-1.5 align-bottom md:max-w-[11rem]">{title}</span>
-      </span>
+      {isActive && editingTitle !== null ? (
+        <input
+          autoFocus
+          data-agent-popup-tab-title-input
+          value={editingTitle}
+          maxLength={200}
+          aria-label={uiText('세션 제목')}
+          onFocus={event => event.currentTarget.select()}
+          onClick={event => event.stopPropagation()}
+          onDoubleClick={event => event.stopPropagation()}
+          onChange={event => setEditingTitle(event.target.value)}
+          onBlur={() => finishRename(true)}
+          onKeyDown={event => {
+            event.stopPropagation()
+            if (event.nativeEvent.isComposing) return
+            if (event.key === 'Enter') { event.preventDefault(); finishRename(true) }
+            if (event.key === 'Escape') { event.preventDefault(); finishRename(false) }
+          }}
+          className="w-[8.5rem] rounded bg-surface-deep px-1 text-xs text-ink outline-none select-text md:w-[11rem]"
+        />
+      ) : (
+        <span
+          data-agent-popup-tab-title
+          data-tip={isActive ? uiText('더블클릭해서 제목 수정') : undefined}
+          onDoubleClick={isActive ? event => { event.stopPropagation(); setEditingTitle(title) } : undefined}
+          style={{ width: widthStyle }}
+          className={`-ml-1.5 overflow-hidden whitespace-nowrap will-change-[width,opacity] transition-[width,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${isActive ? 'opacity-100' : 'opacity-0'}`}
+        >
+          <span ref={textRef} className="inline-block max-w-[8.5rem] truncate pl-1.5 align-bottom md:max-w-[11rem]">{title}</span>
+        </span>
+      )}
       {isActive && (
         <button
           type="button"
@@ -3246,6 +3281,7 @@ function AgentPopupTabs({
   closing,
   onActivate,
   onCloseTab,
+  onRename,
   onAdd,
 }: {
   tabs: AgentTab[]
@@ -3254,6 +3290,7 @@ function AgentPopupTabs({
   closing: boolean
   onActivate: (id: string) => void
   onCloseTab: (id: string) => void
+  onRename: (id: string, title: string) => void
   onAdd: () => void
 }) {
   useUiLocale()
@@ -3281,6 +3318,7 @@ function AgentPopupTabs({
             info={infos[tab.id]}
             onActivate={onActivate}
             onCloseTab={onCloseTab}
+            onRename={onRename}
           />
         ))}
         <button
@@ -3694,10 +3732,11 @@ function AgentSessionView({
     if (!composer || !editor || !actions) return
     const measure = () => {
       const style = getComputedStyle(composer)
-      const zoom = workspaceZoomRatio()
-      const actionInset = Math.ceil(actions.getBoundingClientRect().height / zoom) + 4
-      const togglesHeight = toggles ? Math.ceil(toggles.getBoundingClientRect().height / zoom) + 4 : 0
-      const contentHeight = togglesHeight + (reply?.getBoundingClientRect().height ?? 0) / zoom
+      // Layout heights, not getBoundingClientRect: the popup scales in, and no resize fires when that transform ends.
+      const layoutHeight = (element: HTMLElement) => element.getBoundingClientRect().height / workspaceZoomRatio()
+      const actionInset = Math.ceil(layoutHeight(actions)) + 4
+      const togglesHeight = toggles ? Math.ceil(layoutHeight(toggles)) + 4 : 0
+      const contentHeight = togglesHeight + (reply ? layoutHeight(reply) : 0)
         + (parseFloat(getComputedStyle(editor).minHeight) || 0)
         + actionInset
       const height = Math.ceil(contentHeight + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
@@ -4427,6 +4466,8 @@ function AgentSessionView({
     questionScrollRef.current = null
     messageJumpTopRef.current = null
     const el = scrollRef.current
+    // The empty-session history list shares this scroller but must start at the top.
+    if (el?.querySelector('[data-agent-empty-history]')) return
     if (el) el.scrollTop = el.scrollHeight
     stickRef.current = true
     setShowScrollToBottom(false)
