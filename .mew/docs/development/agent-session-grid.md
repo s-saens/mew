@@ -142,7 +142,7 @@ A name taken from the first question uses its first line with words, up to 24 ch
 
 - `Ctrl/Cmd+1`–`9` opens the session with that number. With grid focus, plain `1`–`9` activates the numbered card’s message button. Only the floating composer appears, and that card glows in the accent color.
 - Next and previous tab shortcuts and mobile body swipes move between conversations while one is open.
-- Close shortcuts act on what is showing: the new-session popup, the open session, or the focused card.
+- Close shortcuts act on what is showing: the new-session popup, the open session, or the focused card. Closing an open chat popup via shortcut matches the popup tab's `×` button: it keeps the popup open on the right neighbor (or the left neighbor if it was last) and closes the popup only when the last session in that project ends.
 - `Ctrl/Cmd+Shift+T` reopens the last closed session.
 
 ## Dock

@@ -67,6 +67,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       const stopped: string[] = []
       const scheduled: Record<string, number> = {}
       const cancelled: string[] = []
+      let initialTabs = ['first', 'second', 'third'].map(id => ({ id, label: id, renamed: true, runtime: 'codex', cwd: '/workspace' }))
       let ledger: unknown = null
       page.on('pageerror', error => errors.push(error.message))
       await page.route('http://mew-close.test/**', async route => {
@@ -74,7 +75,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: chunk.code })
         if (pathname === '/api/user-ui/agent-tabs') {
           if (route.request().method() === 'PUT') { const { tabs, activeId } = route.request().postDataJSON(); ledger = { tabs, activeId } }
-          return route.fulfill({ json: { state: ledger ?? { tabs: ['first', 'second'].map(id => ({ id, label: id, renamed: true, runtime: 'codex', cwd: '/workspace' })), activeId: 'first' }, claims: [] } })
+          return route.fulfill({ json: { state: ledger ?? { tabs: initialTabs, activeId: 'first' }, claims: [] } })
         }
         if (pathname === '/api/updates/status') return route.fulfill({ json: { items: [], job: { running: false, items: [] } } })
         if (pathname === '/api/agent-cwd') return route.fulfill({ json: { cwd: '/workspace' } })
@@ -94,19 +95,32 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.evaluate('window.sockets.first.open()')
       const first = page.locator('[data-agent-session-card="first"]')
       const second = page.locator('[data-agent-session-card="second"]')
+      const third = page.locator('[data-agent-session-card="third"]')
       const open = (card: typeof first) => card.locator('[data-agent-session-open]')
+      const popupTabs = page.locator('[data-agent-popup-tabs]')
+      const chat = page.locator('[data-agent-session-host="chat"]')
       const barFocused = () => page.locator('[data-agent-tab-bar="agent"]').evaluate(bar => bar === bar.ownerDocument.activeElement)
       await open(first).dblclick()
       await page.locator('[data-agent-composer] [contenteditable="true"]').focus()
       await page.keyboard.press('Alt+w')
       await first.waitFor({ state: 'detached' })
-      assert.equal(await barFocused(), true)
+      assert.equal(await chat.count(), 1, 'closing an open popup tab via shortcut keeps the popup open on the right neighbor')
+      assert.equal(await popupTabs.locator('[data-agent-popup-tab="second"]').getAttribute('aria-selected'), 'true')
+      assert.equal(await chat.getAttribute('data-slide'), 'next')
+      await popupTabs.locator('[data-agent-popup-tab="third"]').click()
+      await page.waitForFunction('!!window.sockets?.third')
+      await page.evaluate('window.sockets.third.open()')
       await page.keyboard.press('Alt+w')
-      assert.equal(await second.count(), 1, 'closing needs an open or focused session')
-      await open(second).focus()
+      await third.waitFor({ state: 'detached' })
+      assert.equal(await chat.count(), 1, 'closing the last popup tab via shortcut keeps the popup open on the left neighbor')
+      assert.equal(await popupTabs.locator('[data-agent-popup-tab="second"]').getAttribute('aria-selected'), 'true')
+      assert.equal(await chat.getAttribute('data-slide'), 'prev')
       await page.keyboard.press('Alt+w')
       await second.waitFor({ state: 'detached' })
+      await chat.waitFor({ state: 'detached' })
+      assert.equal(await barFocused(), true)
       await page.getByText('열린 세션이 없습니다', { exact: true }).waitFor()
+      await page.keyboard.press('Alt+w')
       assert.equal(await page.evaluate('window.editorCloses'), 0)
       stopped.length = 0
       cancelled.length = 0
@@ -115,6 +129,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         assert.ok(Date.now() < deadline, 'the closed tabs were never saved')
         await page.waitForTimeout(50)
       }
+      initialTabs = ['first', 'second'].map(id => ({ id, label: id, renamed: true, runtime: 'codex', cwd: '/workspace' }))
       ledger = null
       await page.reload()
       await page.waitForFunction('!!window.sockets?.first')

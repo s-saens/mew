@@ -2448,7 +2448,11 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
   useEffect(() => {
     if (seenCloseTabSignal.current === closeTabSignal) return
     seenCloseTabSignal.current = closeTabSignal
-    if (focusedActiveId) closeTab(focusedActiveId)
+    if (focusedActiveId) closeTab(
+      focusedActiveId,
+      surface?.mode === 'chat' && focusedActiveId === surface.id ? surface.workspacePath : workspacePath,
+      surface?.mode === 'chat' && focusedActiveId === surface.id,
+    )
     // 이 signal이 바뀌는 순간의 활성 탭 하나만 닫는다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [closeTabSignal])
@@ -2836,7 +2840,7 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     const id = surfaceId ?? focusedCard?.dataset.agentSessionCard
     const targetWs = surface ? surface.workspacePath : (focusedCard?.dataset.agentSessionWorkspace ?? workspacePath)
     if (pickingAgent) closePicker()
-    else if (id) closeTab(id, targetWs)
+    else if (id) closeTab(id, targetWs, surface?.mode === 'chat')
   }
   const mergeClaims = useCallback((claims: AgentSessionClaim[]) => {
     setSessionClaims(previous => {
