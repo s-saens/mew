@@ -174,6 +174,7 @@ Store new attachments in `.mew/temp/assets/`. Continue recognizing historical `.
 - The container wrapping the attachment tag's extension and remove button has equal padding on all sides.
 - Sent user messages display attachment tags at their original positions within the bubble body. Metadata attachments without body references are appended once each to the end of the body inside the bubble, and messages containing only attachments also display a bubble.
 - Long input and automatic wrapping scroll within the input field, and the editor does not grow beyond the area defined by mobile dock and keyboard adjustments.
+- Touch scrolling moves long input away from the bottom at any speed and workspace zoom level, wherever the caret is. This requires `@codemirror/view` 6.44.4 or later: earlier releases mis-scale the bottom scroll anchor when the zoom is not 100%, and Android's per-scroll measurement then returns every small step to the end. `server/agent-composer-clipboard-ui.test.ts` covers this.
 - The agent input's `@` list combines current project candidates with folders and files inside Documents.
 - Also query collapsed subfolders in Documents, and distinguish project files with the same name through path hints and scope-specific tokens.
 - Documents query timing, cancellation, and permission filtering follow the [input specification](agent-input-mentions-skills-and-attachments.md).
