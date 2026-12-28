@@ -111,8 +111,21 @@ In light themes, an element at rest is as bright as its background or brighter. 
 
 - These rules take precedence over the general surface table in light themes, including inside popups.
 - Keep the border: on a plain white background it is the only visible edge.
-- Use a darker fill only to show state or quantity: hover, a selected neutral control, the unfilled part of a progress bar, or the `bg-ink/5` search field.
+- Use a darker fill only to show state or quantity: hover, a selected list row, an unselected tab, the unfilled part of a progress bar, or the `bg-ink/5` search field.
 - Do not use the opaque `surface-solid` tokens for these elements. Mark a selected node with an `accent` border, not a different fill.
+
+### Tabs
+
+The selected tab is the brighter one in every theme; unselected tabs recede.
+
+| Theme | Selected | Unselected |
+| --- | --- | --- |
+| Light | `bg-surface-deep/90 text-ink` with an `edge-bright` border and `shadow-sm` | `bg-ink/8 text-ink-secondary`, no visible border |
+| Dark | `bg-surface-raised/95 text-ink` with an `edge-bright` border and `shadow-sm` | `bg-surface-deep/90 text-ink-secondary` with an `edge` border |
+
+- In light themes, hovering an unselected tab lightens it to `bg-ink/5` with `text-ink`. Do not darken it.
+- Keep a transparent 1px border on borderless tabs so that selecting one does not change its size.
+- Use the same light and dark order for neutral segmented controls. Docked tab bars follow it without the pill shape or shadow.
 
 ## Popups
 
@@ -131,7 +144,7 @@ Elements inside a popup are slightly translucent too:
 | --- | --- |
 | Main input or floating control | 75% tint |
 | Card, response, or grouped content | `bg-surface/75` with an `edge` border |
-| Pill tab | `bg-surface-deep/90`; selected `bg-surface-raised/95` |
+| Pill tab | See [Tabs](#tabs) |
 | Search field | `bg-ink/5` |
 | List | No fill; see [Lists and search](#lists-and-search) |
 | Hovered row or icon button | `bg-ink/10`; rows use an 8px radius |
@@ -211,7 +224,7 @@ Keep straight or stepped lines when the shape carries meaning: values that hold 
 | --- | --- |
 | Rest | Icon and secondary buttons have no fill; `text-ink-secondary`, or `text-ink-muted` for minor actions |
 | Hover | A surface at least one step above the container, with `text-ink`; use `bg-ink/10` on translucent backgrounds |
-| Selected | `bg-surface-raised text-ink`; use `text-accent` for toggles |
+| Selected | `bg-surface-raised text-ink` for rows; use `text-accent` for toggles and the [tab colors](#tabs) for tabs and segmented controls |
 | Focus | `focus-visible:outline-2 outline-accent`; inset by 2px on full-width rows and clipped containers |
 | Disabled | `opacity-40` |
 | Dragging | Dashed accent placeholder and a lifted item with `shadow-md` |
