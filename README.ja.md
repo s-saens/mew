@@ -74,6 +74,10 @@ cd mew
 - **モバイル利用と共有** — サーバーごとにオーナー 1 名の構成です。ログイン済みの別デバイスから下部ドックで作業を続けられるほか、ドキュメントへのコメントや読み取り専用のファイル・フォルダーリンクの共有ができます。（[コラボレーションと共有](docs/ja/guides/collaboration.md) · [モバイル操作](docs/ja/guides/editor.md#mobile-and-fullscreen)）
 - **標準搭載の拡張機能** — [PDF 注釈](docs/ja/guides/editor.md#reading-and-annotating-pdfs)、[プロジェクトアプリタブ](docs/ja/guides/browser.md)、[Postgres テーブル](docs/ja/guides/database.md)（ビルド済みインストーラーはローカル Postgres を自動準備、ソースインストール時は独自接続を設定可能）、[コマンドボタンとスケジュール実行](docs/ja/guides/commands.md)。
 
+![3 つのプロジェクトの 11 セッションのうち、Orbit API のインデックス移行が承認を待っている画面](docs/assets/screenshots/orchestration.png)
+
+**マルチエージェントのオーケストレーション** — 複数のエージェントに作業を分担させ、確認が必要なセッションをプロジェクトごとに把握できます。
+
 ![マルチプロジェクトモードで 4 列 2 行に配置された 8 つのプロジェクトと、それぞれの英語エージェント会話](docs/assets/screenshots/multi-project.png)
 
 *マルチプロジェクトモード: Atlas Web、Orbit API、Studio UI、Beacon Docs、Pulse Analytics、Horizon Mobile、Nimbus Infra、Meadow Notes がそれぞれ独立したエージェント会話を表示しています。*

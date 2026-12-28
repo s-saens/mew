@@ -74,6 +74,10 @@ cd mew
 - **모바일 접속과 공유** — 서버당 소유자 1명 구조입니다. 로그인한 다른 기기에서 하단 독으로 작업을 이어 가고, 문서 댓글을 남기거나 읽기 전용 파일·폴더 링크를 공유할 수 있습니다. ([협업과 공유](docs/ko/guides/collaboration.md) · [모바일 조작](docs/ko/guides/editor.md#mobile-and-fullscreen))
 - **기본 내장 부가 기능** — [PDF 주석](docs/ko/guides/editor.md#reading-and-annotating-pdfs), [프로젝트 앱 탭](docs/ko/guides/browser.md), [Postgres 테이블](docs/ko/guides/database.md)(사전 빌드 설치 스크립트는 로컬 Postgres를 자동 준비하며 소스 설치에서는 직접 연결 설정 가능), [명령 버튼과 예약 실행](docs/ko/guides/commands.md).
 
+![세 프로젝트의 에이전트 세션 11개 중 Orbit API의 인덱스 마이그레이션이 승인을 기다리는 모습](docs/assets/screenshots/orchestration.png)
+
+**멀티 에이전트 오케스트레이션** — 여러 에이전트에게 일을 나눠 맡기고, 어떤 작업에 내 확인이 필요한지 프로젝트별로 한눈에 살펴보세요.
+
 ![멀티프로젝트모드에서 4열 2행으로 배치된 8개 프로젝트와 각 프로젝트의 영어 에이전트 대화 화면](docs/assets/screenshots/multi-project.png)
 
 *멀티프로젝트모드: Atlas Web, Orbit API, Studio UI, Beacon Docs, Pulse Analytics, Horizon Mobile, Nimbus Infra, Meadow Notes가 각자의 에이전트 대화를 표시합니다.*

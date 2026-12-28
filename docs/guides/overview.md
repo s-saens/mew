@@ -28,6 +28,12 @@ Use **Layout → Multi-project mode** when several projects need attention. This
 
 Each project panel has its own Dock and tools. Add panels with **Add project panel**, move them with the six-dot handle, and resize their boundaries. Return to single-project mode when you want more room for one task. [Desktop workspace modes](projects.md#desktop-workspace-modes) · [Agent conversations](terminal-agents.md).
 
+## Multi-agent orchestration
+
+![Eleven agent sessions across three projects, with the Orbit API index migration awaiting approval](../assets/screenshots/orchestration.png)
+
+Open **Agents** and use **+** under a project to start a session for each task. Here, one agent tests the mobile layout while another checks documentation links. Open **Index migration** to review the pending request before the staging database changes.
+
 ## Keep documents beside code
 
 ![Atlas Web's project document and TypeScript source open side by side in Mew, with the file explorer and Aurora theme](../assets/screenshots/split.png)
@@ -86,6 +92,7 @@ Captured on **2026-12-28** with Playwright Chromium in isolated browser contexts
 | --- | --- | --- |
 | Default desktop, split editor, Git | 1728 × 1080 | 1.5 |
 | Eight-project board | 2560 × 1440 | 1.5 |
+| Multi-agent orchestration | 1440 × 680 | 2 |
 | Mobile document and agent | 430 × 932 | 2 |
 
 Mobile captures use browser emulation, not a physical phone. These images document example layouts; they do not establish provider execution, remote connectivity, or physical-device compatibility. Layouts can vary with screen size, settings, and version.

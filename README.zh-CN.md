@@ -74,6 +74,10 @@ cd mew
 - **移动端访问与分享** — 每个服务器对应一名所有者；可通过移动端底栏在已登录设备上接续编辑、保留文档评论，或分享只读文件/文件夹链接。（[协作与分享](docs/zh-CN/guides/collaboration.md) · [移动端操作](docs/zh-CN/guides/editor.md#mobile-and-fullscreen)）
 - **内置扩展能力** — [PDF 批注](docs/zh-CN/guides/editor.md#reading-and-annotating-pdfs)、[项目应用标签页](docs/zh-CN/guides/browser.md)、[Postgres 数据表](docs/zh-CN/guides/database.md)（预构建安装器自动准备本地 Postgres；源码安装可自定义连接），以及[命令按钮与定时任务](docs/zh-CN/guides/commands.md)。
 
+![三个项目共 11 个智能体会话，Orbit API 的索引迁移正在等待批准](docs/assets/screenshots/orchestration.png)
+
+**多智能体编排** — 把任务分给多个智能体，按项目查看哪些会话需要你处理。
+
 ![多项目模式下按四列两行排布的八个项目，各自展示独立的英文智能体对话](docs/assets/screenshots/multi-project.png)
 
 *多项目模式：Atlas Web、Orbit API、Studio UI、Beacon Docs、Pulse Analytics、Horizon Mobile、Nimbus Infra 与 Meadow Notes 各自独立运行智能体对话。*

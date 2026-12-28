@@ -72,6 +72,10 @@ Installs dependencies, prompts for configuration, builds, starts Mew, and prints
 - **Phone access & sharing** — Single owner per server; continue from another signed-in device via the mobile bottom dock, keep document comments, or share read-only file/folder links. ([Collaboration & sharing](docs/guides/collaboration.md) · [Mobile controls](docs/guides/editor.md#mobile-and-fullscreen))
 - **Built-in extras** — [PDF annotation](docs/guides/editor.md#reading-and-annotating-pdfs), [project app tabs](docs/guides/browser.md), [Postgres tables](docs/guides/database.md) (local Postgres prepared by the prebuilt installer; configurable on source installs), and [command buttons & schedules](docs/guides/commands.md).
 
+![Eleven agent sessions across three projects, with the Orbit API index migration awaiting approval](docs/assets/screenshots/orchestration.png)
+
+**Multi-agent orchestration** — Divide work among agents and see which sessions need your attention across projects.
+
 ![Eight projects arranged in four columns and two rows, each showing its own English agent conversation in Mew's multi-project mode](docs/assets/screenshots/multi-project.png)
 
 *Multi-project mode: Atlas Web, Orbit API, Studio UI, Beacon Docs, Pulse Analytics, Horizon Mobile, Nimbus Infra, and Meadow Notes, each with a separate agent conversation.*
