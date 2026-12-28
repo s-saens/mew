@@ -1425,14 +1425,14 @@ export function FileTree({
     }
   }
 
-  function openPopover(path: string, type: 'file' | 'dir', x: number, y: number, selectFirst = false) {
+  function openPopover(path: string, type: 'file' | 'dir', x: number, y: number, _selectFirst = false) {
     if (readOnly) return
-    if (selectFirst && !selection.paths.has(path)) selectNode(path, type)
-    else if (path === rootPath || !selection.paths.has(path)) {
+    if (path === rootPath) {
       clearSelection()
       setPopover({ path: rootPath, type: 'dir', x, y })
       return
     }
+    if (!selection.paths.has(path)) selectNode(path, type)
     focusNode(path, type)
     setPopover({ path, type, x, y })
   }

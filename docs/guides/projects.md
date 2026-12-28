@@ -178,7 +178,7 @@ Ctrl/Cmd+Enter opens the focused file or document in a separate tab. Collapsing 
 
 Project operations; renaming, deleting, and opening projects in the server file explorer; Git initialization in the file explorer; Git commit operations; and bulk replacement in search use the app's own input and confirmation components. Dialogs follow the app theme instead of using browser `prompt` and `confirm`, keep Tab focus within the dialog, and restore focus to the invoking control when closed. Destructive operations such as deletion initially focus the Cancel button.
 
-Right-click a selected item to open its menu and retain the whole selection. Right-clicking an unselected row clears the selection and opens the same root menu as right-clicking empty space. On mobile, press and hold to select the target and open its item menu. Only actions available for the selection and role are shown. Copy, Cut, and Delete operate on the whole selection; selecting a folder and its children processes the folder once. Actions for a single item, such as Rename, are hidden when multiple items are selected.
+Right-click a selected item to open its menu and retain the whole selection. Right-clicking an unselected row selects that row and opens its item menu. On mobile, press and hold to select the target and open its item menu. Only actions available for the selection and role are shown. Copy, Cut, and Delete operate on the whole selection; selecting a folder and its children processes the folder once. Actions for a single item, such as Rename, are hidden when multiple items are selected.
 
 To locate a Wiki item on disk, select it, right-click, and choose **Show in file browser**. The explorer switches to **Files** and selects the corresponding file or folder.
 
