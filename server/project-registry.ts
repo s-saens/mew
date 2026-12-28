@@ -26,6 +26,15 @@ function assertManagedName(name: unknown): asserts name is string {
   if (typeof name !== 'string' || !name.trim() || name !== name.trim() || name.length > 120 || name === '.' || name === '..' || /^[.]/.test(name) || /[\\/\p{Cc}<>:"|?*]/u.test(name) || /[. ]$/.test(name) || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name)) throw new ProjectRegistryError('프로젝트 이름이 올바르지 않습니다')
 }
 
+function normalizeDisplayName(name: unknown): string | null {
+  if (name === undefined || name === null) return null
+  if (typeof name !== 'string') throw new ProjectRegistryError('프로젝트 이름이 올바르지 않습니다')
+  const trimmed = name.trim()
+  if (!trimmed) return ''
+  if (trimmed.length > 120 || /\p{Cc}/u.test(trimmed)) throw new ProjectRegistryError('프로젝트 이름이 올바르지 않습니다')
+  return trimmed
+}
+
 /** Shared installation catalog and account shortcuts live in one atomic YAML ledger. */
 export class ProjectRegistry {
   readonly file: string
@@ -252,8 +261,9 @@ export class ProjectRegistry {
     return this.read().projects.some(project => project.path === path.resolve(directory))
   }
 
-  link(account: string, directory: unknown): RegistryProject {
+  link(account: string, directory: unknown, displayName?: unknown): RegistryProject {
     if (!validPath(directory)) throw new ProjectRegistryError('프로젝트 경로가 올바르지 않습니다')
+    const customName = normalizeDisplayName(displayName)
     let canonical: string
     try {
       canonical = fs.realpathSync(directory)
@@ -263,11 +273,23 @@ export class ProjectRegistry {
     const state = this.read()
     state.excludedPaths = state.excludedPaths?.filter(excluded => !withinPath(excluded, canonical))
     const project = this.include(state, canonical)
+    if (customName) project.name = customName
     const key = accountKey(account), mine = state.myProjects[key] ?? { paths: [], icons: {} }
     if (!mine.paths.includes(project.path)) mine.paths.push(project.path)
     state.myProjects[key] = mine
     this.write(state)
     return { ...project, inManagedRoot: this.isInManagedRoot(project.path), mine: true, icon: readProjectIcon(canonical) }
+  }
+
+  rename(account: string, directory: unknown, displayName: unknown): RegistryProject {
+    if (!validPath(directory)) throw new ProjectRegistryError('프로젝트 경로가 올바르지 않습니다')
+    const nextName = normalizeDisplayName(displayName)
+    const state = this.read(), normalized = path.resolve(directory)
+    const project = state.projects.find(item => item.path === normalized)
+    if (!project) throw new ProjectRegistryError('등록되지 않은 프로젝트입니다', 404)
+    project.name = nextName || (path.basename(project.path) || project.path)
+    this.write(state)
+    return this.rows(state, account).find(row => row.path === project.path)!
   }
 
   setMine(account: string, directory: unknown, added: unknown): StoredRootProjects {

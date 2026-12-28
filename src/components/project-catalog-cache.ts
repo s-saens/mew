@@ -1,9 +1,10 @@
-import type { ComponentType } from 'react'
+import { useMemo, useSyncExternalStore, type ComponentType } from 'react'
 import { browserCachePersistenceEnabled, scopedBrowserStorage } from '@mew/ui/browser-storage-scope'
 import type { RegisteredProject } from '../api/client'
 
 export type FetchProjectRegistry = (signal?: AbortSignal, snapshot?: boolean) => Promise<{ projects: RegisteredProject[] }>
-type Entry = { projects: RegisteredProject[] | null; version: number; snapshot?: Promise<RegisteredProject[]> }
+type Listener = (projects: RegisteredProject[]) => void
+type Entry = { projects: RegisteredProject[] | null; version: number; snapshot?: Promise<RegisteredProject[]>; listeners: Set<Listener> }
 
 // Keyed by the client's fetch function, so scoped clients never share rows.
 const entries = new WeakMap<FetchProjectRegistry, Entry>()
@@ -40,8 +41,43 @@ function storeCatalog(projects: RegisteredProject[]): void {
 
 function entryOf(fetch: FetchProjectRegistry): Entry {
   let entry = entries.get(fetch)
-  if (!entry) entries.set(fetch, entry = { projects: readStoredCatalog(), version: 0 })
+  if (!entry) entries.set(fetch, entry = { projects: readStoredCatalog(), version: 0, listeners: new Set() })
   return entry
+}
+
+function notifyCatalog(entry: Entry): void {
+  if (!entry.projects) return
+  for (const listener of entry.listeners) listener(entry.projects)
+}
+
+/** Subscribe to cached project catalog updates (snapshots, full discovery, renames, links). */
+export function subscribeProjectCatalog(fetch: FetchProjectRegistry, listener: Listener): () => void {
+  const entry = entryOf(fetch)
+  entry.listeners.add(listener)
+  return () => { entry.listeners.delete(listener) }
+}
+
+/** Merge a single newly registered or renamed project into the cached catalog immediately. */
+export function updateCachedProject(fetch: FetchProjectRegistry, project: RegisteredProject): RegisteredProject[] {
+  const entry = entryOf(fetch)
+  const existing = entry.projects ?? []
+  const index = existing.findIndex(row => row.path === project.path)
+  const next = index >= 0 ? existing.map((row, i) => (i === index ? { ...row, ...project } : row)) : [...existing, project]
+  entry.projects = next
+  entry.version = nextProjectCatalogVersion()
+  storeCatalog(next)
+  notifyCatalog(entry)
+  return next
+}
+
+/** React hook returning a path -> display name map backed by the shared project catalog cache. */
+export function useProjectCatalogNames(fetch: FetchProjectRegistry): Map<string, string> {
+  const projects = useSyncExternalStore(
+    listener => subscribeProjectCatalog(fetch, listener),
+    () => cachedProjectCatalog(fetch),
+    () => null,
+  )
+  return useMemo(() => new Map(projects?.map(project => [project.path, project.name]) ?? []), [projects])
 }
 
 /** Rows from the last catalog response (this page or a previous one), shown at once while the selector revalidates. */
@@ -62,6 +98,7 @@ export function rememberProjectCatalog(fetch: FetchProjectRegistry, version: num
   entry.projects = icons ? projects.map(project => project.icon || !icons.get(project.path) ? project : { ...project, icon: icons.get(project.path)! }) : projects
   entry.version = version
   storeCatalog(entry.projects)
+  notifyCatalog(entry)
   return entry.projects
 }
 

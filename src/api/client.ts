@@ -1195,9 +1195,15 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     return mewFetch(snapshot ? '/api/project-registry?snapshot=1' : '/api/project-registry', { signal }).then(json<{ projects: RegisteredProject[] }>)
   }
 
-  function registerProject(input: { name: string; git: boolean } | { path: string }): Promise<{ project: RegisteredProject }> {
+  function registerProject(input: { name: string; git: boolean } | { path: string; name?: string }): Promise<{ project: RegisteredProject }> {
     return mewFetch('/api/project-registry', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+    }).then(json<{ project: RegisteredProject }>)
+  }
+
+  function renameRegisteredProject(path: string, name: string): Promise<{ project: RegisteredProject }> {
+    return mewFetch('/api/project-registry/name', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path, name }),
     }).then(json<{ project: RegisteredProject }>)
   }
 
@@ -2637,11 +2643,22 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
     releaseWorktreeSlot,
     pruneWorktreePool,
     buildWorktreeBrief,
+    fetchAgentTeams,
+    createAgentTeam,
+    updateAgentTeam,
+    deleteAgentTeam,
+    fetchAgentTeamRuns,
+    fetchAgentTeamRun,
+    startAgentTeamRun,
+    resumeAgentTeamRun,
+    cancelAgentTeamRun,
+    deleteAgentTeamRun,
     externalRawUrl,
     externalDownloadUrl,
     openExternalProject,
     fetchProjectRegistry,
     registerProject,
+    renameRegisteredProject,
     fetchConnectedGitRepositories,
     cloneManagedProject,
     addMyProject,
@@ -2869,11 +2886,22 @@ export const {
   releaseWorktreeSlot,
   pruneWorktreePool,
   buildWorktreeBrief,
+  fetchAgentTeams,
+  createAgentTeam,
+  updateAgentTeam,
+  deleteAgentTeam,
+  fetchAgentTeamRuns,
+  fetchAgentTeamRun,
+  startAgentTeamRun,
+  resumeAgentTeamRun,
+  cancelAgentTeamRun,
+  deleteAgentTeamRun,
   externalRawUrl,
   externalDownloadUrl,
   openExternalProject,
   fetchProjectRegistry,
   registerProject,
+  renameRegisteredProject,
   fetchConnectedGitRepositories,
   cloneManagedProject,
   addMyProject,

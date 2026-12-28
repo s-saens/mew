@@ -7,7 +7,7 @@ import { useI18n } from '../i18n'
 import { projectHierarchy } from '../utils/project-hierarchy'
 import { ProjectIcon } from './ProjectIcon'
 import { projectAddCopy } from './project-add-copy'
-import { cachedProjectCatalog, loadProjectCatalogSnapshot, nextProjectCatalogVersion, rememberProjectCatalog } from './project-catalog-cache'
+import { cachedProjectCatalog, loadProjectCatalogSnapshot, nextProjectCatalogVersion, rememberProjectCatalog, subscribeProjectCatalog } from './project-catalog-cache'
 
 export function ProjectCatalogPanel({ paths, onOpen, onProjectsChanged, beforeMutation, onBusyChange, selection = false, onFavoritesChange, activePath, contextPath, onContextMenu, renderActions, deletedProject }: {
   paths: string[]
@@ -41,6 +41,7 @@ export function ProjectCatalogPanel({ paths, onOpen, onProjectsChanged, beforeMu
   const firstLoad = useRef(true)
   const pathsKey = paths.join('\0')
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  useEffect(() => subscribeProjectCatalog(fetchProjectRegistry, setProjects), [fetchProjectRegistry])
   useEffect(() => {
     if (!deletedProject) return
     const root = deletedProject.path.replace(/\\/g, '/').replace(/\/+$/, '')

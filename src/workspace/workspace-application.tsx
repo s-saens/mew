@@ -9,6 +9,7 @@ import { ProjectBoard } from '../components/project-board'
 import { ProjectDraftSelector } from '../components/project-draft-selector'
 import { DeferredProjectCatalogPanel as ProjectCatalogPanel } from '../components/deferred-project-catalog'
 import { ProjectIcon } from '../components/ProjectIcon'
+import { useProjectCatalogNames } from '../components/project-catalog-cache'
 import { CommandButtonMenu } from '../components/CommandButtonMenu'
 import { PanelCloseButton } from '../components/panel-close-button'
 import { AppErrorBoundary } from '../components/app-error-boundary'
@@ -94,6 +95,7 @@ function ProjectHeaderCommands({ panel, active }: { panel: ProjectBoardPanel; ac
 export function WorkspaceApplication({ account, guest, renderWorkspace }: Props) {
   const { t } = useI18n()
   const selectorTitle = useId()
+  const catalogNames = useProjectCatalogNames(workspaceClient.fetchProjectRegistry)
   const services = useWorkspaceAccount()
   const desktop = useWorkspaceDesktop()
   const [mode, setMode] = useState(() => readMode(account ?? 'guest'))
@@ -405,7 +407,7 @@ export function WorkspaceApplication({ account, guest, renderWorkspace }: Props)
       <button type="button" className="px-2 py-1 text-xs" onClick={() => changeMode('single')}>{uiText('싱글프로젝트모드')}</button>
     </div>}
     <ProjectBoard value={draft?.board ?? board} retainedPanels={retained} singlePanelId={singleId} onChange={updateBoard} presentation={multi ? 'board' : 'single'}
-      renderPanel={renderPanel} isDraft={panel => panel.id === draft?.panel.id} getPanelLabel={panel => panel.id === draft?.panel.id ? uiText('프로젝트 선택') : label(panel.projectPath)} onPanelElement={registerElement}
+      renderPanel={renderPanel} isDraft={panel => panel.id === draft?.panel.id} getPanelLabel={panel => panel.id === draft?.panel.id ? uiText('프로젝트 선택') : catalogNames.get(panel.projectPath) || label(panel.projectPath)} onPanelElement={registerElement}
       renderProjectIcon={panel => <ProjectIcon icon={services.projects.icons[panel.projectPath] ?? 'i:folder'} size={14} />}
       renderHeaderActions={services.capabilities?.terminal ? panel => panel.id === draft?.panel.id ? null : <ProjectHeaderCommands panel={panel} active={multi && panel.id === activeId} /> : undefined}
       onSelectProject={id => setSelection(value => ({ ...value, [id]: (value[id] ?? 0) + 1 }))}

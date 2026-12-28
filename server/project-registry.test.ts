@@ -500,3 +500,22 @@ test('managed projects cannot be unregistered without explicitly deleting their 
   assert.deepEqual(store.delete(created.path).removedPaths, [created.path, linked])
   assert.equal(fs.existsSync(created.path), false)
 })
+
+test('linking accepts a custom display name and rename updates or resets it', () => {
+  const store = fixture(), account = 'rename-owner@example.test'
+  const external = path.join(temporary, `display-name-${sequence}`)
+  fs.mkdirSync(external, { recursive: true })
+  const linked = store.link(account, external, '  My Custom App  ')
+  assert.equal(linked.name, 'My Custom App')
+  assert.equal(store.snapshot(account).find(project => project.path === linked.path)?.name, 'My Custom App')
+
+  const renamed = store.rename(account, linked.path, 'Renamed App')
+  assert.equal(renamed.name, 'Renamed App')
+  assert.equal(store.snapshot(account).find(project => project.path === linked.path)?.name, 'Renamed App')
+
+  const reset = store.rename(account, linked.path, '   ')
+  assert.equal(reset.name, path.basename(linked.path))
+
+  assert.throws(() => store.rename(account, linked.path, 'bad\nname'), error => error instanceof ProjectRegistryError && error.status === 400)
+  assert.throws(() => store.rename(account, path.join(temporary, 'unregistered'), 'Name'), error => error instanceof ProjectRegistryError && error.status === 404)
+})

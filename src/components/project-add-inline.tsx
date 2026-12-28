@@ -7,6 +7,7 @@ import { GIT_CONNECTION_CHANGED } from '../api/git-auth-request'
 import { useI18n } from '../i18n'
 import { GitHubAccount } from './github-account'
 import { LinkProjectDialog } from './LinkProjectDialog'
+import { updateCachedProject } from './project-catalog-cache'
 import { projectAddCopy } from './project-add-copy'
 
 type Mode = 'clone' | 'create'
@@ -34,7 +35,7 @@ export interface ProjectAddInlineProps {
 }
 
 export function ProjectAddInline({ basePath, onOpen, onProjectsChanged, canManageFolders = true, beforeMutation, openRequested = false, onOpenRequestHandled, onboarding = false }: ProjectAddInlineProps) {
-  const { fetchConnectedGitRepositories, registerProject, cloneManagedProject } = useWorkspaceApi()
+  const { fetchConnectedGitRepositories, fetchProjectRegistry, registerProject, cloneManagedProject } = useWorkspaceApi()
   const { t, locale } = useI18n()
   const copy = projectAddCopy(locale)
   const id = useId()
@@ -242,13 +243,15 @@ export function ProjectAddInline({ basePath, onOpen, onProjectsChanged, canManag
       </div>
       </HoverTipLayer>
     </DialogFrame>}
-    {linkOpen && <LinkProjectDialog basePath={basePath} canManageFolders={canManageFolders} onClose={() => { restoreFocus.current = 'browse'; setLinkOpen(false) }} onOpen={async path => {
+    {linkOpen && <LinkProjectDialog basePath={basePath} canManageFolders={canManageFolders} onClose={() => { restoreFocus.current = 'browse'; setLinkOpen(false) }} onOpen={async (path, displayName) => {
       await run(async () => {
-        let project = linked.current.get(path)
+        const key = `${path}\0${displayName ?? ''}`
+        let project = linked.current.get(key)
         if (!project) {
           await beforeMutation?.()
-          project = (await registerProject({ path })).project
-          linked.current.set(path, project)
+          project = (await registerProject({ path, ...(displayName ? { name: displayName } : {}) })).project
+          linked.current.set(key, project)
+          updateCachedProject(fetchProjectRegistry, project)
         }
         await finish(project)
       })

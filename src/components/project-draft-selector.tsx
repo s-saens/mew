@@ -5,6 +5,7 @@ import { ActionMenuItem } from '@mew/ui'
 import { projectTabIndex } from '@mew/shortcuts'
 import { useI18n } from '../i18n'
 import { projectHierarchy } from '../utils/project-hierarchy'
+import { useProjectCatalogNames } from './project-catalog-cache'
 import { deferredComponent } from './deferred-component'
 import { DeferredProjectCatalogPanel as ProjectCatalogPanel } from './deferred-project-catalog'
 import { PanelCloseButton } from './panel-close-button'
@@ -30,6 +31,8 @@ export function ProjectDraftSelector({ paths, icons, basePath, canManageFolders,
 }) {
   const { t, locale } = useI18n()
   const { fetchProjectRegistry } = useWorkspaceApi()
+  const catalogNames = useProjectCatalogNames(fetchProjectRegistry)
+  const displayNameOf = (path: string) => catalogNames.get(path) || labelOf(path)
   const copy = projectPanelCopy(locale)
   const titleId = useId()
   const anchor = useRef<HTMLDivElement>(null)
@@ -51,9 +54,12 @@ export function ProjectDraftSelector({ paths, icons, basePath, canManageFolders,
   const rows = useMemo(() => projectHierarchy(paths), [paths])
   const labelCounts = useMemo(() => {
     const counts = new Map<string, number>()
-    for (const path of paths) counts.set(labelOf(path), (counts.get(labelOf(path)) ?? 0) + 1)
+    for (const path of paths) {
+      const name = catalogNames.get(path) || labelOf(path)
+      counts.set(name, (counts.get(name) ?? 0) + 1)
+    }
     return counts
-  }, [paths])
+  }, [paths, catalogNames])
   const busy = opening || catalogBusy
 
   useLayoutEffect(() => { setHost(anchor.current?.closest<HTMLElement>('[data-project-panel]') ?? null) }, [])
@@ -110,8 +116,8 @@ export function ProjectDraftSelector({ paths, icons, basePath, canManageFolders,
               icon={<span className="flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true"><ProjectIcon icon={icons[path] ?? 'i:folder'} size={16} /></span>}
               hint={index < 9 && <kbd className="whitespace-nowrap font-sans text-[11px]">Alt+{index + 1}</kbd>}
               onClick={() => { void open(path) }}>
-              <span className="flex min-w-0 flex-1 items-baseline gap-2 text-left"><span className="min-w-0 truncate">{labelOf(path)}</span>
-                {(!managedPaths.has(path) || (labelCounts.get(labelOf(path)) ?? 0) > 1) && <span className="min-w-0 truncate text-[10px] text-ink-muted">{path}</span>}
+              <span className="flex min-w-0 flex-1 items-baseline gap-2 text-left"><span className="min-w-0 truncate">{displayNameOf(path)}</span>
+                {(!managedPaths.has(path) || (labelCounts.get(displayNameOf(path)) ?? 0) > 1) && <span className="min-w-0 truncate text-[10px] text-ink-muted">{path}</span>}
               </span>
             </ActionMenuItem>
           </div>) : <ProjectCatalogPanel paths={paths} beforeMutation={beforeMutation} onProjectsChanged={onProjectsChanged} onBusyChange={setCatalogBusy} onOpen={open} />}

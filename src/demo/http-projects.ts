@@ -80,13 +80,30 @@ export const handleDemoProjects: DemoHttpHandler = ({ store, request, url, body,
       store.tree('.workspace', target)
     }
     let project = projects.find(project => project.path === target)
+    const customName = !managed && typeof body.name === 'string' ? body.name.trim() : ''
+    if (customName && (customName.length > 120 || /\p{Cc}/u.test(customName))) throw new DemoError('프로젝트 이름을 확인해 주세요.')
     if (!project) {
-      project = { path: target, name: basename(target), managed, inManagedRoot: inManagedRoot(store, target), mine: true, icon: null }
+      project = { path: target, name: customName || basename(target), managed, inManagedRoot: inManagedRoot(store, target), mine: true, icon: null }
       projects.push(project)
+    } else if (customName) {
+      project.name = customName
     }
     store.setState('project-registry', projects)
     const state = pin(store, target, true)
     return demoJson({ project: { ...project, mine: true }, state })
+  }
+  if (route === '/api/project-registry/name') {
+    requireMethod(request, 'PUT')
+    const target = stringField(body, 'path')
+    if (body.name !== undefined && body.name !== null && typeof body.name !== 'string') throw new DemoError('프로젝트 이름을 확인해 주세요.')
+    const trimmed = typeof body.name === 'string' ? body.name.trim() : ''
+    if (trimmed.length > 120 || /\p{Cc}/u.test(trimmed)) throw new DemoError('프로젝트 이름을 확인해 주세요.')
+    const projects = registry(store)
+    const project = projects.find(item => item.path === target)
+    if (!project) throw new DemoError('등록되지 않은 프로젝트입니다.', 404)
+    project.name = trimmed || basename(target)
+    store.setState('project-registry', projects)
+    return demoJson({ project })
   }
   if (route === '/api/project-registry/mine') {
     requireMethod(request, 'PUT')

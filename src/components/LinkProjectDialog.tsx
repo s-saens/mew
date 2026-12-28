@@ -14,7 +14,7 @@ type Action = 'folder' | 'clone' | 'init'
 export function LinkProjectDialog({ basePath, onOpen, onClose, canManageFolders = true }: {
   basePath: string
   canManageFolders?: boolean
-  onOpen: (path: string) => Promise<void> | void
+  onOpen: (path: string, name?: string) => Promise<void> | void
   onClose: () => void
 }) {
   const { browseExternalEntries, browseDirs, createExternalFolder, cloneExternalGit, initializeExternalGit, createExternalDirectory } = useWorkspaceApi()
@@ -27,6 +27,7 @@ export function LinkProjectDialog({ basePath, onOpen, onClose, canManageFolders 
   const [busy, setBusy] = useState(false)
   const [action, setAction] = useState<Action | null>(null)
   const [name, setName] = useState('')
+  const [displayName, setDisplayName] = useState('')
   const [url, setUrl] = useState('')
   const [notice, setNotice] = useState('')
   const [missing, setMissing] = useState<MissingDirectory | null>(null)
@@ -123,10 +124,13 @@ export function LinkProjectDialog({ basePath, onOpen, onClose, canManageFolders 
   const currentIsGit = result?.entries.some((entry) => entry.name === '.git') ?? false
   const actionTitle = action === 'folder' ? t('sidebar.newFolder') : action === 'clone' ? t('project.clone') : t('project.init')
   const targetPath = resolveFileBrowserDraft(draft, path)
+  const targetFolderLabel = targetPath ? targetPath.replace(/[\\/]+$/, '').split(/[\\/]/).at(-1) || targetPath : ''
+  const trimmedDisplayName = displayName.trim()
+  const invalidDisplayName = !!trimmedDisplayName && (trimmedDisplayName.length > 120 || /\p{Cc}/u.test(trimmedDisplayName))
   const openFolder = () => void run(async () => {
-    if (!targetPath) return
+    if (!targetPath || invalidDisplayName) return
     const selected = targetPath === path ? result : await browse(targetPath)
-    if (selected) await onOpen(selected.path)
+    if (selected) await onOpen(selected.path, trimmedDisplayName || undefined)
   })
 
   return <DialogFrame labelledBy={id} busy={busy} onClose={action ? back : onClose} className="flex h-[min(600px,90dvh)] max-w-2xl flex-col">
@@ -167,7 +171,23 @@ export function LinkProjectDialog({ basePath, onOpen, onClose, canManageFolders 
       </div>
       </>}
       notice={notice && <p role="status" className="mx-3 mt-2 flex items-center gap-2 text-xs text-success-ink sm:mx-4"><Check width={16} height={16} />{notice}</p>}
-      footerActions={<button type="button" disabled={busy || !result || !targetPath} onClick={openFolder} className={`${button} min-h-9 bg-accent px-3 !text-ink-on-accent hover:bg-accent-strong`}>{busy ? t('project.working') : t('project.linkHere')}<NavArrowRight width={16} height={16} /></button>}
+      footerActions={<div className="flex flex-wrap items-center gap-2">
+        <input
+          type="text"
+          value={displayName}
+          disabled={busy || !result || !targetPath}
+          onChange={(event) => setDisplayName(event.target.value)}
+          onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); openFolder() } }}
+          aria-label={t('project.displayName')}
+          placeholder={t('project.displayNamePlaceholder', { name: targetFolderLabel || 'project' })}
+          maxLength={120}
+          autoComplete="off"
+          spellCheck={false}
+          aria-invalid={invalidDisplayName || undefined}
+          className="h-9 w-44 min-w-0 rounded-lg border border-edge-strong bg-surface px-2.5 text-xs text-ink placeholder:text-ink-secondary focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
+        />
+        <button type="button" disabled={busy || !result || !targetPath || invalidDisplayName} onClick={openFolder} className={`${button} min-h-9 bg-accent px-3 !text-ink-on-accent hover:bg-accent-strong`}>{busy ? t('project.working') : t('project.linkHere')}<NavArrowRight width={16} height={16} /></button>
+      </div>}
     />}
     {missing && <ConfirmDialog message={t('project.createMissingPath', { parent: missing.existingPath, name: missing.missingName })}
       detail={t('project.createPathDetail', { path: missing.path })} confirmLabel={t('project.createPath')} cancelLabel={t('common.cancel')}

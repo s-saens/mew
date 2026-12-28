@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { RegisteredProject } from '../api/client'
-import { cachedProjectCatalog, loadProjectCatalogProgressive, loadProjectCatalogSnapshot, nextProjectCatalogVersion, rememberProjectCatalog, type FetchProjectRegistry } from './project-catalog-cache.ts'
+import { cachedProjectCatalog, loadProjectCatalogProgressive, loadProjectCatalogSnapshot, nextProjectCatalogVersion, rememberProjectCatalog, subscribeProjectCatalog, updateCachedProject, type FetchProjectRegistry } from './project-catalog-cache.ts'
 
 const project = (path: string, icon: string | null = null) => ({ path, name: path.slice(1), managed: false, mine: false, icon, inManagedRoot: false }) as RegisteredProject
 
@@ -60,4 +60,17 @@ test('progressive loading delivers snapshot and cached rows immediately while fu
   await Promise.resolve()
   assert.equal(fullAborted, true, 'aborting cancels in-flight full discovery and suppresses late updates')
   assert.deepEqual(reopen, [['/a', '/b']])
+})
+
+test('updateCachedProject merges renamed display names and notifies subscribers', () => {
+  const fetch: FetchProjectRegistry = async () => ({ projects: [] })
+  rememberProjectCatalog(fetch, nextProjectCatalogVersion(), [project('/a'), project('/b')], true)
+  const observed: string[][] = []
+  const unsubscribe = subscribeProjectCatalog(fetch, rows => observed.push(rows.map(row => `${row.path}:${row.name}`)))
+  updateCachedProject(fetch, { ...project('/a'), name: 'Alpha Custom' })
+  assert.deepEqual(observed, [['/a:Alpha Custom', '/b:b']])
+  assert.equal(cachedProjectCatalog(fetch)?.find(row => row.path === '/a')?.name, 'Alpha Custom')
+  unsubscribe()
+  updateCachedProject(fetch, { ...project('/b'), name: 'Beta Custom' })
+  assert.equal(observed.length, 1)
 })

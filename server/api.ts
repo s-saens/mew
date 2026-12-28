@@ -141,6 +141,7 @@ import { AgentTerminalError, installTerminalBackend, isShellTerminal, startAgent
 import { currentWorkspaceScope } from './workspace-scope.ts'
 import { AgentCommandStore } from './agent-commands.ts'
 import { createAgentCommandRouter } from './agent-command-routes.ts'
+import { createAgentTeamsRouter } from './agent-team-routes.ts'
 import {
   AgentSettingError,
   deleteAgentSetting,
@@ -545,7 +546,7 @@ export function createApiApp() {
       const email = authOf(req).email!
       if (typeof req.body?.path === 'string' && !req.body.path.trim()) throw new ProjectRegistryError('프로젝트 경로가 필요합니다')
       const project = req.body?.mode === 'clone' ? await projectGit.clone(email, req.body?.url) : typeof req.body?.path === 'string'
-        ? projectRegistry.link(email, resolveBrowsePath(req.body.path))
+        ? projectRegistry.link(email, resolveBrowsePath(req.body.path), req.body?.name)
         : await projectRegistry.create(email, req.body?.name, req.body?.git ?? true)
       broadcast({ type: 'projects' })
       res.json({ project, state: projectRegistry.readMine(email) })
@@ -558,6 +559,15 @@ export function createApiApp() {
       const state = projectRegistry.setMine(email, req.body?.path, req.body?.added)
       broadcastAccount(email, { type: 'projects' })
       res.json({ ok: true, state })
+    } catch (err) { handleError(res, err) }
+  })
+
+  app.put('/project-registry/name', requireAuthenticated, (req, res) => {
+    try {
+      const email = authOf(req).email!
+      const project = projectRegistry.rename(email, req.body?.path, req.body?.name)
+      broadcast({ type: 'projects' })
+      res.json({ project })
     } catch (err) { handleError(res, err) }
   })
 
@@ -2377,6 +2387,7 @@ export function createApiApp() {
 
   app.use('/tmux', requireFeature('terminal'), createTmuxRouter(tmuxManager))
   app.use('/agent/commands', createAgentCommandRouter(new AgentCommandStore(tmuxManager)))
+  app.use('/agent-teams', requireFeature('agent'), createAgentTeamsRouter(handleError))
   app.use('/agent/harness', createAgentHarnessRouter())
   app.use('/agent/skill-library', createSkillLibraryRouter())
   app.use('/agent/mcp', createSharedMcpRouter())

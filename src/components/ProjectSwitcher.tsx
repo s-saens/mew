@@ -8,7 +8,7 @@ import { ProjectIcon } from './ProjectIcon'
 import { CommandButtonMenu } from './CommandButtonMenu'
 import { PanelCloseButton } from './panel-close-button'
 import { DeferredProjectCatalogPanel as ProjectCatalogPanel } from './deferred-project-catalog'
-import { cachedProjectCatalog, loadProjectCatalogSnapshot, prepareProjectCatalog } from './project-catalog-cache'
+import { cachedProjectCatalog, loadProjectCatalogSnapshot, prepareProjectCatalog, useProjectCatalogNames } from './project-catalog-cache'
 import { projectPanelCopy } from './project-panel-copy'
 import { projectDeleteCopy } from './project-delete-copy'
 import { ProjectDeleteDialog } from './project-delete-dialog'
@@ -25,7 +25,7 @@ function labelOf(projectPath: string): string {
   return parts.at(-1) || projectPath
 }
 
-export function ProjectSwitcher({ paths, activePath, pendingPath, fallbackLabel, canOpen, canChangeIcon, canDelete = false, icons, onActivate, onIconChange, onOpen, onPreview, onRemove, onDelete, onReorder,
+export function ProjectSwitcher({ paths, activePath, pendingPath, fallbackLabel, canOpen, canChangeIcon, canDelete = false, icons, onActivate, onIconChange, onNameChange, onOpen, onPreview, onRemove, onDelete, onReorder,
   sidebarHost, sidebarEnabled: sidebarRequested = false, sidebarOpen = false, onSidebarOpenChange, sidebarWidth = 240, onSidebarResize, onSidebarWidthChange, canUseCommands = false, activeWorkingPath, projectAdd, openRequested = false, selectionSignal, onOpenCatalogProject, beforeProjectMutation }: {
   paths: string[]
   activePath: string | null
@@ -37,6 +37,7 @@ export function ProjectSwitcher({ paths, activePath, pendingPath, fallbackLabel,
   icons: Record<string, string>
   onActivate: (path: string) => void
   onIconChange: (path: string, icon: string) => void
+  onNameChange?: (path: string, name: string) => Promise<void> | void
   onOpen: () => void
   onPreview?: (path: string) => void
   onRemove?: (path: string) => void
@@ -75,12 +76,17 @@ export function ProjectSwitcher({ paths, activePath, pendingPath, fallbackLabel,
   const lastSelectionSignal = useRef(0)
   const [contextMenu, setContextMenu] = useState<{ path: string; x: number; y: number; trigger: HTMLElement | null; container: HTMLElement | null } | null>(null)
   const [editingPath, setEditingPath] = useState<string | null>(null)
+  const [nameDraft, setNameDraft] = useState('')
+  const [savingName, setSavingName] = useState(false)
   const [deletingPath, setDeletingPath] = useState<string | null>(null)
   const [deletedProject, setDeletedProject] = useState<{ path: string } | null>(null)
   const iconTitleId = useId()
+  const nameInputId = useId()
+  const catalogNames = useProjectCatalogNames(fetchProjectRegistry)
+  const displayNameOf = (path: string) => catalogNames.get(path) || labelOf(path)
   const hold = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null)
   const suppressClickUntil = useRef(0)
-  const label = activePath ? labelOf(activePath) : fallbackLabel
+  const label = activePath ? displayNameOf(activePath) : fallbackLabel
   const selectionPath = pendingPath ?? activePath
   const showingSidebar = sidebarEnabled && sidebarOpen && canOpen
   const panelId = useId()
@@ -116,11 +122,28 @@ export function ProjectSwitcher({ paths, activePath, pendingPath, fallbackLabel,
     if (hold.current) clearTimeout(hold.current.timer)
     hold.current = null
   }
-  function editIcon(path: string) {
+  function editProject(path: string) {
     cancelHold()
     setMenu(null)
     trigger.current?.focus({ preventScroll: true })
+    setNameDraft(displayNameOf(path))
+    setSavingName(false)
     setEditingPath(path)
+  }
+  async function saveEditingName(closeAfter = true) {
+    if (!editingPath || !onNameChange || savingName) return
+    const trimmed = nameDraft.trim()
+    const effective = trimmed || labelOf(editingPath)
+    if (effective === displayNameOf(editingPath)) {
+      if (closeAfter) setEditingPath(null)
+      return
+    }
+    setSavingName(true)
+    try {
+      await onNameChange(editingPath, trimmed)
+      if (closeAfter) setEditingPath(null)
+    } catch { /* Caller reports error; keep dialog open for retry. */ }
+    finally { setSavingName(false) }
   }
   function openContextMenu(path: string, x: number, y: number, origin: HTMLElement | null = trigger.current) {
     cancelHold()
@@ -251,7 +274,7 @@ export function ProjectSwitcher({ paths, activePath, pendingPath, fallbackLabel,
   function catalog() {
     return <ProjectCatalogPanel selection contextPath={contextMenu?.path} paths={paths} activePath={activePath} deletedProject={deletedProject} onFavoritesChange={onReorder}
       onContextMenu={(path, event) => { if (canChangeIcon) { event.preventDefault(); openContextMenu(path, event.clientX, event.clientY, event.currentTarget) } }}
-      renderActions={path => showingSidebar && canUseCommands ? <CommandButtonMenu project={WORKSPACE_PROJECT} workspacePath={path === activePath ? activeWorkingPath ?? path : path} shortcutEnabled={active && path === activePath} title={`${labelOf(path)} · ${t('project.commands')}`} className="mew-project-command" /> : null} beforeMutation={beforeProjectMutation} onBusyChange={setCatalogBusy}
+      renderActions={path => showingSidebar && canUseCommands ? <CommandButtonMenu project={WORKSPACE_PROJECT} workspacePath={path === activePath ? activeWorkingPath ?? path : path} shortcutEnabled={active && path === activePath} title={`${displayNameOf(path)} · ${t('project.commands')}`} className="mew-project-command" /> : null} beforeMutation={beforeProjectMutation} onBusyChange={setCatalogBusy}
       onOpen={async path => {
         try {
           const result = await (onOpenCatalogProject ? onOpenCatalogProject(path) : onActivate(path))
@@ -421,9 +444,9 @@ export function ProjectSwitcher({ paths, activePath, pendingPath, fallbackLabel,
         <div className="mew-project-menu-add">{projectAdd ?? <ActionMenuItem icon={<Plus />} onClick={onOpen}>{t('project.add')}</ActionMenuItem>}</div>
       </div>
     </ActionMenu>)}
-    {contextMenu && canChangeIcon && <ActionMenu key="project-actions" x={contextMenu.x} y={contextMenu.y} label={labelOf(contextMenu.path)} ref={contextMenuElement} trigger={contextMenu.trigger}
+    {contextMenu && canChangeIcon && <ActionMenu key="project-actions" x={contextMenu.x} y={contextMenu.y} label={displayNameOf(contextMenu.path)} ref={contextMenuElement} trigger={contextMenu.trigger}
       portalContainer={contextMenu.container} onClose={() => setContextMenu(null)}>
-      <ActionMenuItem icon={<EditPencil />} onClick={() => editIcon(contextMenu.path)}>{t('project.edit')}</ActionMenuItem>
+      <ActionMenuItem icon={<EditPencil />} onClick={() => editProject(contextMenu.path)}>{t('project.edit')}</ActionMenuItem>
       {canOpen && onRemove && paths.includes(contextMenu.path) && <ActionMenuItem icon={<Xmark />} onClick={() => onRemove(contextMenu.path)}>{deleteCopy.removeFromMine}</ActionMenuItem>}
       {canDelete && onDelete && <ActionMenuItem icon={<Trash />} danger onClick={() => setDeletingPath(contextMenu.path)}>{deleteCopy.remove}</ActionMenuItem>}
     </ActionMenu>}
@@ -433,12 +456,43 @@ export function ProjectSwitcher({ paths, activePath, pendingPath, fallbackLabel,
       await onDelete(path, notifyDeleted, deleteFiles)
       notifyDeleted()
     }} onClose={() => setDeletingPath(null)} />}
-    {editingPath && canChangeIcon && <DialogFrame labelledBy={iconTitleId} onClose={() => setEditingPath(null)}>
+    {editingPath && canChangeIcon && <DialogFrame labelledBy={iconTitleId} busy={savingName} onClose={() => setEditingPath(null)}>
       <div className="p-3">
-        <div className="mb-2 flex items-center justify-between gap-2"><h2 id={iconTitleId} className="text-sm font-semibold text-ink">{t('project.icon')}</h2>
-          <button type="button" onClick={() => setEditingPath(null)} className="flex h-6 w-6 items-center justify-center text-ink-secondary hover:text-ink" aria-label={t('common.close')} data-tip={t('common.close')}><Xmark width={14} height={14} aria-hidden="true" /></button></div>
+        <div className="mb-2 flex items-center justify-between gap-2"><h2 id={iconTitleId} className="text-sm font-semibold text-ink">{t('project.editTitle')}</h2>
+          <button type="button" disabled={savingName} onClick={() => setEditingPath(null)} className="flex h-6 w-6 items-center justify-center text-ink-secondary hover:text-ink disabled:opacity-40" aria-label={t('common.close')} data-tip={t('common.close')}><Xmark width={14} height={14} aria-hidden="true" /></button></div>
+        {onNameChange && <form className="mb-3" onSubmit={event => { event.preventDefault(); void saveEditingName(true) }}>
+          <label htmlFor={nameInputId} className="mb-1 block text-xs font-medium text-ink-secondary">{t('project.displayName')}</label>
+          <div className="flex items-center gap-1.5">
+            <input
+              id={nameInputId}
+              type="text"
+              value={nameDraft}
+              disabled={savingName}
+              maxLength={120}
+              placeholder={labelOf(editingPath)}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={event => setNameDraft(event.target.value)}
+              className="h-8 min-w-0 flex-1 rounded border border-edge-strong bg-surface-deep px-2 text-xs text-ink placeholder:text-ink-secondary focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
+            />
+            <button
+              type="submit"
+              disabled={savingName || (nameDraft.trim() || labelOf(editingPath)) === displayNameOf(editingPath)}
+              className="inline-flex h-8 shrink-0 items-center justify-center rounded bg-accent px-2.5 text-xs font-medium text-ink-on-accent hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40"
+            >
+              {t('common.save')}
+            </button>
+          </div>
+        </form>}
+        {onNameChange && <p className="mb-1.5 text-xs font-medium text-ink-secondary">{t('project.icon')}</p>}
         <Suspense fallback={<div role="status" aria-label={t('common.loading')} className="h-52" />}>
-          <IconPicker value={icons[editingPath] ?? ''} onChange={icon => { onIconChange(editingPath, icon); setEditingPath(null) }} />
+          <IconPicker value={icons[editingPath] ?? ''} onChange={icon => {
+            const target = editingPath
+            const pendingName = onNameChange && (nameDraft.trim() || labelOf(target)) !== displayNameOf(target)
+            onIconChange(target, icon)
+            if (pendingName) void saveEditingName(true)
+            else setEditingPath(null)
+          }} />
         </Suspense>
       </div>
     </DialogFrame>}

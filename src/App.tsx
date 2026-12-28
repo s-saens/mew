@@ -41,8 +41,10 @@ import { prepareEditorView } from './components/deferred-editor-views'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { workspaceClient, type AuthStatus, type MewUpdateStatus, type TreeNode, type WorkspaceUiState, type WorkspaceInfo } from './api/client'
 import { ProjectSwitcher } from './components/ProjectSwitcher'
+import { updateCachedProject } from './components/project-catalog-cache'
 import { DeferredProjectCatalogPanel } from './components/deferred-project-catalog'
 import { ProjectLoadingOverlay } from './components/project-loading-overlay'
+import { GitBranchSwitchOverlay } from './components/git-branch-switch-overlay'
 import { projectDeleteCopy } from './components/project-delete-copy'
 import { useSharedMemo } from './hooks/use-shared-memo'
 import { HeaderMenu, type HeaderMenuItem } from './components/HeaderMenu'
@@ -772,6 +774,16 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
       setWorkspaceEpoch(workspaceEpochRef.current)
     } catch (err) { showToast(err instanceof Error ? err.message : String(err)) }
   }, [showToast, saveRootProjectIcon, setRootProjectIcons])
+
+  const changeRootProjectName = useCallback(async (projectPath: string, name: string) => {
+    try {
+      const { project } = await api.renameRegisteredProject(projectPath, name)
+      updateCachedProject(api.fetchProjectRegistry, project)
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err))
+      throw err
+    }
+  }, [showToast, api])
 
   const applyWorkspace = useCallback((info: WorkspaceInfo) => {
     if (info.hasProject === false) {
@@ -2014,6 +2026,7 @@ function EditorApp({ auth, refreshing, onLoggedOut, onProfileChanged, onMfaChang
             beforeProjectMutation={() => rootProjectSaveQueue.current}
             onPreview={previewRootProject}
             onIconChange={changeRootProjectIcon}
+            onNameChange={changeRootProjectName}
             onReorder={setOpenProjectPaths}
             onRemove={path => setOpenProjectPaths(previous => previous.filter(candidate => candidate !== path))}
             onDelete={async (path, notifyDeleted, deleteFiles) => {

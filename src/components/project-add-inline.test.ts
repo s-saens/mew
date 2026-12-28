@@ -189,6 +189,21 @@ test('external folder import retains the registered project when opening fails a
   } finally { await view.close() }
 })
 
+test('external folder import sends an optional display name when linking', async () => {
+  const view = mount()
+  try {
+    await view.fixture.mount({ onboarding: true })
+    await view.open()
+    await view.choose('browse')
+    await view.fixture.input('[role="dialog"] footer input[aria-label="표시 이름"]', '내 외부 프로젝트')
+    await view.fixture.click('[role="dialog"] footer button')
+    const registers = view.fixture.calls.filter(call => call[0] === 'register')
+    assert.equal(registers.length, 1)
+    assert.deepEqual({ ...(registers[0][1] as Record<string, unknown>) }, { path: '/external', name: '내 외부 프로젝트' })
+    assert.equal(view.step(), 'closed')
+  } finally { await view.close() }
+})
+
 test('clone keeps provider repositories, retry and private status and can open a selected repository', async () => {
   const view = mount()
   try {

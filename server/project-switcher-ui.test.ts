@@ -20,7 +20,7 @@ function Fixture(){
 const [paths,setPaths]=useState(['/alpha','/beta','/gamma','/delta']);
 const [active,setActive]=useState('/alpha');const [enabled,setEnabled]=useState(true);const [dialog,setDialog]=useState(false);const [icons,setIcons]=useState({});
 window.setPaths=setPaths;window.active=active;window.setEnabled=setEnabled;window.setDialog=setDialog;
-return <main className="h-screen bg-surface text-ink"><header className="flex h-9 border-b border-edge"><ProjectSwitcher paths={paths} activePath={active} fallbackLabel="work" canOpen={enabled} canChangeIcon={enabled} icons={icons} onActivate={p=>{window.activations.push(p);setActive(p)}} onIconChange={(p,icon)=>setIcons(s=>({...s,[p]:icon}))} onReorder={setPaths} onRemove={p=>{window.removals.push(p);setPaths(s=>s.filter(x=>x!==p))}} onOpen={()=>window.opens++} onPreview={p=>window.previews.push(p)}/></header><textarea id="project-input"/><div role="dialog" hidden={!dialog}><input id="project-modal"/><div id="remote-keys" tabIndex={0}/></div><button id="outside" style={{position:"fixed",right:8,bottom:8}} onClick={()=>window.outsideClicks=(window.outsideClicks??0)+1}>Outside</button></main>}
+return <main className="h-screen bg-surface text-ink"><header className="flex h-9 border-b border-edge"><ProjectSwitcher paths={paths} activePath={active} fallbackLabel="work" canOpen={enabled} canChangeIcon={enabled} icons={icons} onActivate={p=>{window.activations.push(p);setActive(p)}} onIconChange={(p,icon)=>setIcons(s=>({...s,[p]:icon}))} onNameChange={(p,name)=>{window.renames=(window.renames??[]);window.renames.push([p,name])}} onReorder={setPaths} onRemove={p=>{window.removals.push(p);setPaths(s=>s.filter(x=>x!==p))}} onOpen={()=>window.opens++} onPreview={p=>window.previews.push(p)}/></header><textarea id="project-input"/><div role="dialog" hidden={!dialog}><input id="project-modal"/><div id="remote-keys" tabIndex={0}/></div><button id="outside" style={{position:"fixed",right:8,bottom:8}} onClick={()=>window.outsideClicks=(window.outsideClicks??0)+1}>Outside</button></main>}
 createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`
   const bundle = await build({ input: 'virtual:switcher.tsx', write: false, platform: 'browser', output: { format: 'iife' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{ name: 'fixture', resolveId(id) { if (id === 'virtual:switcher.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' }, async load(id) { if (id === 'virtual:switcher.tsx') return source; if (id === 'virtual:style') return ''; if (id.endsWith('?raw')) return 'export default ' + JSON.stringify(await fs.readFile(id.slice(0, -4), 'utf8')) } }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
@@ -164,11 +164,16 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await page.setViewportSize({ width: 1100, height: 600 })
     await trigger.click({ button: 'right' })
     await page.getByRole('menuitem', { name: '편집', exact: true }).click()
-    await page.getByRole('dialog', { name: '프로젝트 아이콘' }).waitFor()
-    await page.keyboard.press('Escape')
+    const editDialog = page.getByRole('dialog', { name: '프로젝트 편집' })
+    await editDialog.waitFor()
+    const nameInput = editDialog.getByRole('textbox', { name: '표시 이름' })
+    await nameInput.fill('알파 프로젝트')
+    await editDialog.getByRole('button', { name: '저장', exact: true }).click()
+    await editDialog.waitFor({ state: 'detached' })
+    assert.deepEqual(await page.evaluate('window.renames'), [['/alpha', '알파 프로젝트']])
     await trigger.focus(); await page.keyboard.press('Shift+F10')
     await page.getByRole('menuitem', { name: '편집', exact: true }).click()
-    await page.getByRole('dialog', { name: '프로젝트 아이콘' }).waitFor()
+    await editDialog.waitFor()
     await page.keyboard.press('Escape')
     await trigger.click(); await option('/beta').click({ button: 'right' })
     assert.equal(await menu.isVisible(), true, 'opening project actions preserves the project dropdown')
@@ -182,7 +187,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     assert.equal(await menu.isVisible(), true, 'Back dismisses only project actions')
     await option('/beta').click({ button: 'right' })
     await page.getByRole('menuitem', { name: '편집', exact: true }).click()
-    await page.getByRole('dialog', { name: '프로젝트 아이콘' }).waitFor()
+    await editDialog.waitFor()
     assert.equal(await menu.count(), 0)
     await page.keyboard.press('Escape')
 
@@ -254,8 +259,8 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     await page.waitForTimeout(650)
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await page.getByRole('menuitem', { name: '편집', exact: true }).click()
-    await page.getByRole('dialog', { name: '프로젝트 아이콘' }).waitFor()
-    await page.getByRole('dialog', { name: '프로젝트 아이콘' }).getByRole('button', { name: '닫기', exact: true }).tap()
+    await page.getByRole('dialog', { name: '프로젝트 편집' }).waitFor()
+    await page.getByRole('dialog', { name: '프로젝트 편집' }).getByRole('button', { name: '닫기', exact: true }).tap()
     assert.equal(await menu.count(), 0, 'long press does not also open project selection')
     await page.waitForTimeout(1000)
 
