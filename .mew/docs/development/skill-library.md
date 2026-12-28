@@ -2,7 +2,7 @@
 title: "Managed skill library"
 description: "Defines common and project skill resolution, enablement, imports, defaults, management APIs, composer search and compact ACP catalog delivery with separate handling for packaged and edited skills. Distinguishes native adapter controls from guidance and filesystem access."
 created: "2026-11-05"
-updated: "2026-12-26"
+updated: "2026-12-28"
 ---
 
 ## Ownership and resolution
@@ -21,7 +21,7 @@ Native source discovery follows supported runtime environment overrides and the 
 
 ## Management and preservation
 
-`src/components/skill-library-manager.tsx` shows a searchable active inventory, scope, enablement, selected content, and source details. Adding and importing target common or project scope. External candidates are a separate import view. Defaults can be removed and restored. Unsaved edits survive failed saves and require a discard decision before navigation.
+`src/components/skill-library-manager.tsx` shows a searchable active inventory, scope, enablement, selected content, and source details in the [shared settings card grid](ui-overlays.md#agent-settings-cards). Adding and importing target common or project scope. External candidates are a separate import view. Defaults can be removed and restored. Unsaved edits survive failed saves and require a discard decision before navigation.
 
 The store validates names and content and checks revisions before changing a registered source. Import carries its supporting files and executable modes, rejects unsafe links and special files, and preserves the external source. Existing destination files are never silently overwritten. File paths supplied by clients are not trusted as source identities.
 

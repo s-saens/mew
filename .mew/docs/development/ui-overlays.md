@@ -1,8 +1,8 @@
 ---
 title: "UI overlays, selection controls, and menus"
-description: "Shared popup positioning, selection, layering, workspace zoom, hamburger menu entrance, notification settings shortcut and dismissal, toasts, agent errors, and action menus. Defines mobile Back history, panel parent screens, Git tab restoration, History guards in normal and fullscreen views, owner settings, deferred dialogs, and input and focus boundaries."
+description: "Shared popup positioning, selection, layering, workspace zoom, hamburger menu entrance, notification settings shortcut and dismissal, toasts, agent errors, and action menus. Defines mobile Back history, panel parent screens, Git tab restoration, History guards in normal and fullscreen views, owner settings, agent settings cards, deferred dialogs, and input and focus boundaries."
 created: "2026-11-03"
-updated: "2026-12-26"
+updated: "2026-12-28"
 상위파일: "ui-contracts.md"
 ---
 
@@ -105,6 +105,19 @@ On desktop (at least 768px), the settings window has a fixed height of 70% of th
 The settings window is rendered through a portal to `document.body` on the settings layer (`--layer-settings: 1800`). It does not fall behind docking hosts, popup focus ordering,. On mobile (below 768px), Mewpet and speech bubbles are rendered through a portal to a dedicated host inside settings so they remain visible and interactive above settings. Touch and scroll outside the Mewpet image pass through to settings, and clicking or dragging Mewpet does not close settings. Closing settings or switching to desktop width returns Mewpet to the workspace host. On desktop, settings appears above regular Mewpet.
 
 The language and font `SelectField` in settings use the settings backdrop as `portalContainer` to display their lists above settings without clipping them to the internal scroll area. Esc and Back close the topmost popup first, such as an open selection list or Mewpet speech bubble. On the mobile settings detail screen (below 768px), `useOverlayDismiss.closeOnBack` clears `mobileSection` and returns `false` to return to the list and re-add the History guard. Pressing Back again from the list closes the settings window. Direct entry to Mewpet or the debugger and changes in screen width are also handled based on the current layout. The on-screen Back button also returns to the list, while Esc, the Close button, and desktop Back close the settings window. Detail regressions are verified in `server/settings-navigation-ui.test.ts`. Closing settings preserves the content and display mode of the notes and tasks underneath.
+
+Each settings category has an icon, and panels separate groups with a divider under the [style standard](ui-style.md). The mobile category list uses full-width rows with a trailing arrow.
+
+### Agent settings cards
+
+Agent guidance, Skills, MCP, and external connections share `src/components/agent-settings-cards.tsx`, which follows the [agent session grid](agent-session-grid.md) card style. It provides segmented tabs, group headings with a trailing rule, the card grid, cards, chips, and switches.
+
+- The grid has two columns below 768px and fills the available width with columns of at least 13rem above it.
+- Pressing anywhere on a Skills or MCP card opens its details; footer switches and quick actions stay separate controls. MCP icon color shows saved readiness, and cards that are off are dimmed.
+- Without a selection the list uses the full dialog. Opening details keeps a one-column list beside them on desktop and replaces the list on mobile. The back button closes details on both.
+- Skills and MCP dialogs fill the screen on mobile, like the settings window.
+
+`server/agent-guidance-ui.test.ts`, `server/skill-library-ui.test.ts`, `server/mcp-manager-ui.test.ts`, and `server/agent-harness-ui.test.ts` check the cards at desktop and mobile widths.
 
 ### Opening deferred dialogs
 

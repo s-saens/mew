@@ -1,11 +1,15 @@
-import type { ReactNode } from 'react'
+import type { ComponentType, ReactNode, SVGProps } from 'react'
 
-export function GuidanceRow({ label, inputId, hint, children }: { label: string; inputId?: string; hint?: ReactNode; children: ReactNode }) {
-  return <div data-guidance-row className="grid grid-cols-[minmax(6rem,2fr)_minmax(0,3fr)] items-center gap-x-3 gap-y-1 py-0.5 text-xs sm:grid-cols-[10rem_minmax(0,1fr)]">
-    {inputId
-      ? <label data-guidance-label htmlFor={inputId} className="min-w-0 leading-5 text-ink-secondary">{label}</label>
-      : <span data-guidance-label className="min-w-0 leading-5 text-ink-secondary">{label}</span>}
-    <div data-guidance-control className="min-w-0">{children}</div>
-    {hint && <div className="col-start-2 min-w-0 pb-1 text-xs leading-4 text-ink-secondary">{hint}</div>}
-  </div>
+/** Card heading for one guidance setting: its icon turns accent once the setting overrides the default. */
+export function GuidanceCardTitle({ icon: Icon, label, active }: { icon: ComponentType<SVGProps<SVGSVGElement>>; label: string; active: boolean }) {
+  return <span className="flex h-5 w-full min-w-0 items-center gap-1.5">
+    <Icon width={16} height={16} className={`shrink-0 ${active ? 'text-accent' : 'text-ink-secondary'}`} aria-hidden />
+    <span data-guidance-label className="min-w-0 truncate font-medium text-ink">{label}</span>
+  </span>
+}
+
+export const guidanceCard = 'flex w-full min-w-0 flex-col gap-1.5 rounded-lg border border-edge bg-surface p-2 text-left text-xs hover:border-edge-bright'
+
+export function GuidanceHint({ children }: { children: ReactNode }) {
+  return <p className="mt-1.5 px-1 text-[11px] leading-4 text-ink-secondary">{children}</p>
 }

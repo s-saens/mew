@@ -41,8 +41,8 @@ export function MewcatBreakSettings() {
     setRestMinutes(String(preferences.restMinutes % 60))
   }, [preferences])
   const inputClass = 'min-h-10 w-20 rounded border border-edge bg-surface px-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-accent'
-  return <section className="mt-6 border-t border-edge pt-4" aria-label={copy.title}>
-    <h3 className="text-sm font-medium text-ink">{copy.title}</h3>
+  return <section aria-label={copy.title}>
+    <h3 className="text-xs font-semibold text-ink">{copy.title}</h3>
     <p className="mt-2 text-xs leading-relaxed text-ink-secondary">{copy.hint}</p>
     <form onChange={() => setMessage(null)} onSubmit={event => {
       event.preventDefault()

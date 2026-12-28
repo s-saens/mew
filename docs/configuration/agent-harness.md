@@ -32,7 +32,7 @@ At the top of the agent panel, the book icon opens **Manage Skills**, and the pl
 
 ### Skills
 
-The main list contains one effective row per skill name. Each row shows its scope and an on/off control. Select a skill to read its description and instructions. Expand **Sources** to inspect the current path, duplicate external sources, and included files.
+The main list contains one card per skill name. Each card shows its description, scope, and an on/off control. Select a skill to read its description and instructions. Expand **Sources** to inspect the current path, duplicate external sources, and included files.
 
 - **Common** makes a skill available across projects and runtimes in this Mew installation. **This project** stores a project-specific skill or overrides a common skill's on/off setting. Use **Use common setting** to clear that override.
 - **Add** creates a skill in common or project scope. Edit and save managed skills without choosing a Codex- or Claude-specific folder.
@@ -46,7 +46,7 @@ Changes enter the catalog supplied with the next agent request, including queued
 
 ### MCP
 
-The main list groups registered connections by service. Expand a group to see its servers, individual usage, and saved connection states. The group count shows how many members are in use; it is not a live health count. Search by connection or group name.
+The main list groups registered connections by service. Each server card shows its individual usage and saved connection state. Select a group heading to collapse or expand its cards. The group count shows how many members are in use; it is not a live health count. Search by connection or group name.
 
 - Choose **Common** to change the installation default, or **This project** to override usage for the current project. **Use common setting** clears a project override.
 - Turn a group off to stop selecting its members while retaining their individual choices. Turning it back on restores those choices. Authentication remains saved.

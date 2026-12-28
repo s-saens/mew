@@ -2,9 +2,9 @@ import { SelectField } from '@mew/ui'
 import type { McpCloudflarePreview, McpManagedServer, McpUsageScope } from '../../shared/mcp-management'
 import type { McpManagerCopy } from './mcp-manager-copy'
 
-const input = 'min-h-9 min-w-0 rounded border border-edge-strong bg-surface px-2 text-xs text-ink placeholder:text-ink-secondary focus:outline-2 focus:outline-accent'
-const button = 'inline-flex min-h-9 items-center justify-center gap-1.5 rounded px-2 text-xs text-ink-secondary hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40'
-const chip = 'inline-flex min-h-7 items-center rounded border border-edge-strong bg-surface-raised px-2 text-[11px] text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40'
+const input = 'min-h-8 min-w-0 rounded border border-edge-strong bg-surface px-2.5 text-xs text-ink placeholder:text-ink-secondary pointer-coarse:min-h-9'
+const button = 'inline-flex min-h-7 items-center justify-center gap-1.5 rounded px-2 text-xs text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 pointer-coarse:min-h-9'
+const chip = 'inline-flex min-h-7 items-center rounded-lg border border-edge bg-surface-raised px-2 text-[11px] text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40'
 
 export type McpConnectionMode = 'url' | 'stdio' | 'json'
 
@@ -102,7 +102,7 @@ export function McpConnectionFields({
     { value: 'json', label: copy.typeJson },
   ]
   return <div className="space-y-3 p-3">
-    <SelectField label={copy.connectionType} value={mode} disabled={busy} onChange={value => onMode(value as McpConnectionMode)} options={modeOptions} />
+    <SelectField compact label={copy.connectionType} value={mode} disabled={busy} onChange={value => onMode(value as McpConnectionMode)} options={modeOptions} />
     {mode === 'url' && <div className="space-y-1">
       <span className="block text-xs text-ink-secondary">{copy.presets}</span>
       <div className="flex flex-wrap gap-1">
@@ -111,12 +111,12 @@ export function McpConnectionFields({
     </div>}
     <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.connectionName}</span><input aria-label={copy.connectionName} className={`${input} w-full`} value={name} disabled={busy} onChange={event => onName(event.target.value)} autoComplete="off" placeholder="my-server" /></label>
     {mode === 'json'
-      ? <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.config}</span><textarea aria-label={copy.config} spellCheck={false} className="min-h-56 w-full resize-y rounded border border-edge-strong bg-surface-deep p-2 font-mono text-xs leading-relaxed text-ink focus:outline-2 focus:outline-accent" value={json} disabled={busy} onChange={event => onJson(event.target.value)} /></label>
+      ? <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.config}</span><textarea aria-label={copy.config} spellCheck={false} className="min-h-56 w-full resize-y rounded-lg border border-edge bg-surface-deep p-2 font-mono text-xs leading-relaxed text-ink focus:outline-2 focus:outline-accent" value={json} disabled={busy} onChange={event => onJson(event.target.value)} /></label>
       : mode === 'stdio' ? <>
         <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.command}</span><input aria-label={copy.command} className={`${input} w-full font-mono`} value={command} disabled={busy} onChange={event => onCommand(event.target.value)} autoComplete="off" placeholder="npx" /></label>
-        <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.args}</span><textarea aria-label={copy.args} spellCheck={false} className="min-h-20 w-full resize-y rounded border border-edge-strong bg-surface-deep p-2 font-mono text-xs leading-relaxed text-ink focus:outline-2 focus:outline-accent" value={argsText} disabled={busy} onChange={event => onArgsText(event.target.value)} placeholder={'-y\n@modelcontextprotocol/server-filesystem\n/path/to/dir'} /></label>
+        <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.args}</span><textarea aria-label={copy.args} spellCheck={false} className="min-h-20 w-full resize-y rounded-lg border border-edge bg-surface-deep p-2 font-mono text-xs leading-relaxed text-ink focus:outline-2 focus:outline-accent" value={argsText} disabled={busy} onChange={event => onArgsText(event.target.value)} placeholder={'-y\n@modelcontextprotocol/server-filesystem\n/path/to/dir'} /></label>
         <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.cwd}</span><input aria-label={copy.cwd} className={`${input} w-full font-mono`} value={cwdText} disabled={busy} onChange={event => onCwdText(event.target.value)} autoComplete="off" placeholder="/path/to/workspace" /></label>
-        <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.env}</span><textarea aria-label={copy.env} spellCheck={false} className="min-h-16 w-full resize-y rounded border border-edge-strong bg-surface-deep p-2 font-mono text-xs leading-relaxed text-ink focus:outline-2 focus:outline-accent" value={envText} disabled={busy} onChange={event => onEnvText(event.target.value)} placeholder={'API_TOKEN=${MY_API_TOKEN}'} /></label>
+        <label className="block space-y-1 text-xs text-ink-secondary"><span>{copy.env}</span><textarea aria-label={copy.env} spellCheck={false} className="min-h-16 w-full resize-y rounded-lg border border-edge bg-surface-deep p-2 font-mono text-xs leading-relaxed text-ink focus:outline-2 focus:outline-accent" value={envText} disabled={busy} onChange={event => onEnvText(event.target.value)} placeholder={'API_TOKEN=${MY_API_TOKEN}'} /></label>
         <p className="text-[11px] text-ink-secondary">{copy.envHint}</p>
       </>
       : <>

@@ -18,7 +18,7 @@ createRoot(document.getElementById('root')).render(<div className="flex"><button
     name: 'harness-fixture', resolveId(id) { if (id === 'virtual:harness.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' }, load(id) { if (id === 'virtual:harness.tsx') return source; if (id === 'virtual:style') return '' },
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
-  const content = (await Promise.all(['src/components/agent-harness-modal.tsx', 'packages/ui/src/select-field.tsx'].map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
+  const content = (await Promise.all(['src/components/agent-settings-cards.tsx', 'src/components/agent-harness-modal.tsx', 'packages/ui/src/select-field.tsx'].map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
   const browser = await connectTestBrowser()
@@ -97,8 +97,9 @@ createRoot(document.getElementById('root')).render(<div className="flex"><button
       assert.equal(await page.getByRole('dialog').count(), 1)
       assert.ok(await field('스코프').evaluate(el => el === el.ownerDocument.activeElement))
       const deployRow = page.getByRole('button', { name: 'deploy Codex', exact: true })
-      assert.equal(await deployRow.innerText(), 'deploy\nCodex')
-      assert.ok((await deployRow.boundingBox())!.height <= 32)
+      const deployCard = page.getByRole('listitem').filter({ has: deployRow })
+      assert.equal(await deployCard.innerText(), 'deploy\nCodex')
+      assert.ok((await deployCard.boundingBox())!.height <= 76, 'external connection cards stay compact')
       assert.doesNotMatch(await page.getByLabel('확장 목록').innerText(), /프로젝트 배포 전 확인할 사항/)
       await page.getByRole('button', { name: '전역 접기', exact: true }).click()
       const expandGlobal = page.getByRole('button', { name: '전역 펼치기', exact: true })
@@ -223,7 +224,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
     },
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
-  const files = ['src/components/agent-harness-modal.tsx', 'src/components/shared-mcp-connection.tsx', 'packages/ui/src/select-field.tsx']
+  const files = ['src/components/agent-settings-cards.tsx', 'src/components/agent-harness-modal.tsx', 'src/components/shared-mcp-connection.tsx', 'packages/ui/src/select-field.tsx']
   const content = (await Promise.all(files.map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
@@ -282,8 +283,8 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
       await page.getByRole('button', { name: 'Mew에 가져오기', exact: true }).click()
       await page.getByRole('status').filter({ hasText: 'Mew 공통으로 가져왔습니다' }).waitFor()
       assert.deepEqual(mutations.at(-1), { cwd: '/project', kind: 'mcp', action: 'import', id: 'native', revision: 'revision', target: 'mew-mcp' })
-      assert.equal(await page.getByRole('button', { name: 'cloudflare Claude', exact: true }).count(), 1, 'import leaves the native entry intact')
       await page.getByRole('button', { name: 'cloudflare Mew 공통', exact: true }).waitFor()
+      assert.equal(await page.getByRole('button', { name: 'cloudflare Claude', exact: true }).count(), 1, 'import leaves the native entry intact')
       await page.getByRole('button', { name: '추가', exact: true }).click()
       assert.equal(await page.getByRole('combobox', { name: '대상 위치', exact: true }).innerText(), 'Mew 공통')
       await page.getByRole('textbox', { name: '이름', exact: true }).fill('shared-cloud')

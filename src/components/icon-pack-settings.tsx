@@ -11,7 +11,7 @@ export function IconPackSettings({ value, onChange }: { value?: IconPackId; onCh
   const current = ICON_PACKS.find(pack => pack.id === selected)!
   const linkClass = 'rounded text-ink-secondary underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent'
   return <fieldset className="mt-3 min-w-0 border-t border-edge pt-3">
-    <legend className="float-left mb-1 w-full text-sm font-medium">{t('settings.fileIcons')}</legend>
+    <legend className="float-left mb-1 w-full text-xs font-semibold">{t('settings.fileIcons')}</legend>
     <div className="clear-both" role="radiogroup" aria-label={t('settings.fileIcons')}>
       {ICON_PACKS.map(pack => <label key={pack.id} className="flex min-h-8 cursor-pointer items-center gap-2 rounded px-2 py-1 hover:bg-surface-raised focus-within:outline-2 focus-within:outline-accent pointer-coarse:min-h-11">
         <input type="radio" name={id} value={pack.id} checked={selected === pack.id} onChange={() => onChange(pack.id)}

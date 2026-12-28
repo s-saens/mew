@@ -76,7 +76,7 @@ export function ThemeSettingsPanel({ value, onChange }: { value: ThemeSettings; 
 
   return <div>
     <div className="mb-2 flex items-center justify-between gap-2">
-      <div className="text-sm font-medium">{t('settings.theme')}</div>
+      <div className="text-xs font-semibold">{t('settings.theme')}</div>
     </div>
     <div role="group" aria-label={t('settings.theme')} className="grid grid-cols-3 gap-2 min-[360px]:grid-cols-4">
       {THEME_PRESETS.map(preset => <ThemeButton key={preset.id} palette={preset.palette} label={t(`settings.themePreset.${preset.id}`)}

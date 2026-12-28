@@ -4,17 +4,18 @@ import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, BookStack, PlugTypeA, Trash, Xmark, RefreshDouble, Plus, NavArrowRight } from 'iconoir-react'
+import { ArrowLeft, BookStack, PlugTypeA, Trash, Xmark, RefreshDouble, Plus } from 'iconoir-react'
 import { SelectField, useOverlayDismiss } from '@mew/ui'
 
+import { SettingsCard, SettingsCardGrid, SettingsChip, SettingsGroup, SettingsTabs } from './agent-settings-cards'
 import { SharedMcpConnection } from './shared-mcp-connection'
 import { SkillLibraryManager } from './skill-library-manager'
 import { McpManager } from './mcp-manager'
 import { mcpManagerCopy } from './mcp-manager-copy'
 import type { HarnessDetail, HarnessInventory, HarnessItem, HarnessKind, HarnessLocation, HarnessMutation } from '../../shared/agent-harness'
 
-const button = 'inline-flex min-h-9 items-center justify-center gap-1.5 rounded px-3 text-xs text-ink-secondary hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40'
-const input = 'min-h-9 min-w-0 rounded border border-edge-strong bg-surface px-2 text-xs text-ink focus:outline-2 focus:outline-accent'
+const button = 'inline-flex min-h-7 items-center justify-center gap-1.5 rounded px-2 text-xs text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 pointer-coarse:min-h-9'
+const input = 'min-h-8 min-w-0 rounded border border-edge-strong bg-surface px-2.5 text-xs text-ink placeholder:text-ink-secondary pointer-coarse:min-h-9'
 function mcpDraft(agent?: string) {
   return JSON.stringify(agent === 'opencode' ? { type: 'local', command: [''] } : agent === 'prime' || agent === 'mew' ? { type: 'http', url: '' } : { command: '', args: [] }, null, 2)
 }
@@ -233,8 +234,8 @@ export function NativeHarnessModal({
     else if (!showingDetail && hadDetail.current) if (canAutoFocusInput()) searchRef.current?.focus()
     hadDetail.current = showingDetail
   }, [showingDetail, selected?.id, creating])
-  return createPortal(<div data-cmd-overlay className="fixed inset-0 z-[1100] flex items-center justify-center bg-black/40 p-2 sm:p-5" onMouseDown={event => { if (event.target === event.currentTarget) close() }}>
-    <div ref={dialog} role="dialog" aria-modal="true" aria-label={uiText("에이전트 확장 관리")} className="flex h-[90dvh] w-full max-w-6xl flex-col overflow-hidden rounded-lg border border-edge-bright bg-surface text-ink shadow-xl" onKeyDown={event => {
+  return createPortal(<div data-cmd-overlay data-size="settings" className="mew-dialog-overlay fixed inset-0 z-[1100] flex items-center justify-center bg-black/50" onMouseDown={event => { if (event.target === event.currentTarget) close() }}>
+    <div ref={dialog} role="dialog" aria-modal="true" aria-label={uiText("에이전트 확장 관리")} className="flex h-[80vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-edge-bright bg-surface-deep text-ink shadow-2xl max-md:h-full max-md:rounded-none" onKeyDown={event => {
       if (event.key !== 'Tab') return
       const focusRoot = confirmation ? dialog.current?.querySelector('[role="alertdialog"]') : dialog.current
       const nodes = Array.from(focusRoot?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]') ?? []).filter(node => node.getClientRects().length && !node.closest('[inert]'))
@@ -242,13 +243,11 @@ export function NativeHarnessModal({
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus() }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
     }}>
-      <header inert={confirmation ? true : undefined} className="flex shrink-0 items-center gap-3 border-b border-edge px-3 py-2 sm:px-5">
+      <header inert={confirmation ? true : undefined} className="flex shrink-0 items-center gap-3 border-b border-edge px-3 py-1">
         {onBackToManaged && <button type="button" className={`${button} px-2`} aria-label={uiText("목록으로")} data-tip={uiText("목록으로")} onClick={() => guarded(onBackToManaged)}><ArrowLeft width={16} height={16} aria-hidden /></button>}
         <h2 className={`${onBackToManaged ? 'sr-only sm:not-sr-only' : ''} text-sm font-semibold`}>{uiText("에이전트 확장")}</h2>
-        <div className="flex gap-1" role="group" aria-label={uiText("확장 종류")}>
-          {(['skills', 'mcp'] as const).map(value => <button key={value} type="button" aria-pressed={kind === value} onClick={() => { if (value === 'skills') guarded(onSwitchSkills) }} className={`${button} ${kind === value ? 'bg-surface-hover text-ink font-semibold' : ''}`}>{value === 'skills' ? 'Skills' : 'MCP'}</button>)}
-        </div>
-        <button type="button" className={`${button} ml-auto px-2`} aria-label={uiText("닫기")} onClick={close} disabled={busy}><Xmark width={18} height={18} aria-hidden /></button>
+        <SettingsTabs label={uiText("확장 종류")} className="shrink-0" value={kind as HarnessKind} onChange={value => { if (value === 'skills') guarded(onSwitchSkills) }} options={[{ value: 'skills', label: 'Skills', icon: BookStack }, { value: 'mcp', label: 'MCP', icon: PlugTypeA }]} />
+        <button type="button" className={`${button} ml-auto px-2`} aria-label={uiText("닫기")} onClick={close} disabled={busy}><Xmark width={14} height={14} aria-hidden /></button>
       </header>
       {confirmation && <div role="alertdialog" aria-label={uiText("변경 확인")} aria-describedby="harness-confirm" className="flex flex-wrap items-center gap-2 border-b border-edge bg-surface-raised px-4 py-3">
         <p id="harness-confirm" className="min-w-0 flex-1 text-sm">{confirmation.text}</p>
@@ -260,29 +259,29 @@ export function NativeHarnessModal({
       {notice && <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-edge px-4 py-2 text-xs text-ink-secondary">
         <p role="status" className="min-w-0 flex-1">{notice}</p>
         {lastImported && kind === 'mcp' && <div className="flex flex-wrap items-center gap-1">
-          {onOpenManagedServer && <button type="button" className={`${button} bg-accent text-ink-on-accent hover:bg-accent/90`} disabled={busy} onClick={() => guarded(() => onOpenManagedServer(lastImported.name))}><PlugTypeA width={14} height={14} aria-hidden />{copy.openInMew}</button>}
+          {onOpenManagedServer && <button type="button" className={`${button} bg-accent text-ink-on-accent hover:bg-accent-strong`} disabled={busy} onClick={() => guarded(() => onOpenManagedServer(lastImported.name))}><PlugTypeA width={14} height={14} aria-hidden />{copy.openInMew}</button>}
           {lastImported.originalWritable && <button type="button" className={`${button} text-danger-strong`} disabled={busy} onClick={removeImportedOriginal}><Trash width={14} height={14} aria-hidden />{copy.deleteDuplicate}</button>}
         </div>}
       </div>}
       <div className="flex min-h-0 flex-1" inert={confirmation ? true : undefined}>
-        <aside className={`${showingDetail ? 'hidden md:flex' : 'flex'} min-h-0 w-full flex-col border-r border-edge md:w-80 md:shrink-0`}>
+        <aside className={`min-h-0 min-w-0 flex-col ${showingDetail ? 'hidden border-r border-edge md:flex md:w-80 md:shrink-0' : 'flex flex-1'}`}>
           <div className="space-y-2 border-b border-edge p-3">
             <div className="flex gap-1">
               <input ref={searchRef} className={`${input} w-full`} aria-label={uiText("확장 검색")} placeholder={uiText("MCP 이름 검색")} value={search} onChange={event => setSearch(event.target.value)} />
               <button type="button" className={`${button} px-2`} aria-label={uiText("새로고침")} disabled={loading || busy} onClick={() => guarded(() => { reset(); setReload(value => value + 1) })}><RefreshDouble width={16} height={16} aria-hidden /></button>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <SelectField label={uiText("스코프")} value={scope} disabled={loading || busy || !!confirmation}
+              <SelectField compact label={uiText("스코프")} value={scope} disabled={loading || busy || !!confirmation}
                 onChange={value => guarded(() => { reset(); setScope(value) })}
                 options={[{ value: 'all', label: uiText("모든 스코프") }, ...(inventory?.scopes.map(scope => ({ value: scope.id, label: scope.id === 'mew' ? uiText('Mew 공통') : scope.global ? uiText("전역") : scope.path === cwd ? uiText("현재 · {p0}", { p0: scope.label }) : scope.label })) ?? [])]} />
-              <SelectField label={uiText("에이전트")} value={agent} disabled={loading || busy || !!confirmation}
+              <SelectField compact label={uiText("에이전트")} value={agent} disabled={loading || busy || !!confirmation}
                 onChange={value => guarded(() => { reset(); setAgent(value) })}
                 options={[{ value: 'all', label: uiText("모든 에이전트") }, ...(inventory?.agents.filter(agent => agent.id !== 'shared').map(agent => ({ value: agent.id, label: agent.id === 'mew' ? uiText('Mew 공통') : agent.label })) ?? [])]} />
             </div>
           </div>
           <div className="flex items-center justify-between px-3 py-1 text-xs text-ink-secondary"><span>{loading ? uiText("불러오는 중…") : uiText("{p0}개", { p0: filtered.length })}</span><button type="button" className={button} disabled={busy || loading || !availableLocations.some(writableLocation)} onClick={() => guarded(create)}><Plus width={14} height={14} aria-hidden />{uiText("추가")}</button></div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-3" aria-label={uiText("확장 목록")} aria-busy={loading}>
-            {!loading && !filtered.length && <div className="px-4 py-8 text-sm text-ink-secondary">{search ? uiText("검색 결과가 없습니다.") : !availableLocations.length ? uiText("이 에이전트의 설정 위치는 아직 지원하지 않습니다.") : uiText("이 범위에 등록된 항목이 없습니다.")}</div>}
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-2 pt-0" aria-label={uiText("확장 목록")} aria-busy={loading}>
+            {!loading && !filtered.length && <div className="m-auto py-8 text-center text-xs text-ink-secondary">{search ? uiText("검색 결과가 없습니다.") : !availableLocations.length ? uiText("이 에이전트의 설정 위치는 아직 지원하지 않습니다.") : uiText("이 범위에 등록된 항목이 없습니다.")}</div>}
             {inventory?.scopes.map((scope, scopeIndex) => {
               const items = filtered.filter(item => locationOf(item)?.scope === scope.id)
               if (!items.length) return null
@@ -290,36 +289,26 @@ export function NativeHarnessModal({
               const expanded = !collapsedScopes.has(scopeKey)
               const title = scope.id === 'mew' ? uiText('Mew 공통') : scope.global ? uiText("전역") : scope.path === cwd ? uiText("현재 프로젝트 · {p0}", { p0: scope.label }) : scope.label
               const listId = `${scopeListId}-${scopeIndex}`
-              return <section key={scope.id} aria-label={scope.id === 'mew' ? uiText('Mew 공통') : scope.global ? uiText("전역") : scope.label}>
-                <h3><button type="button" aria-expanded={expanded} aria-controls={listId} aria-label={`${title} ${expanded ? uiText("접기") : uiText("펼치기")}`} onClick={() => setCollapsedScopes(previous => {
-                  const next = new Set(previous)
-                  if (next.has(scopeKey)) next.delete(scopeKey)
-                  else next.add(scopeKey)
-                  return next
-                })} className="flex min-h-8 w-full items-center gap-1.5 bg-surface-raised px-3 py-1.5 text-left text-xs font-semibold text-ink-secondary hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
-                  <NavArrowRight width={12} height={12} aria-hidden className={`shrink-0 ${expanded ? 'rotate-90' : ''}`} />
-                  <span className="min-w-0 flex-1 break-words">{title}</span>
-                  <span className="shrink-0 tabular-nums">{items.length}</span>
-                </button></h3>
-                <div id={listId} hidden={!expanded}>
-                  {items.map(item => {
-                    const location = locationOf(item)
-                    const agentLabel = location?.agent === 'mew' ? uiText('Mew 공통') : location?.agent === 'shared' ? 'Global' : inventory.agents.find(agent => agent.id === location?.agent)?.label ?? location?.label
-                    return <button type="button" key={item.id} aria-pressed={selected?.id === item.id} title={`${item.name} · ${location?.label ?? ''} · ${item.path}${!item.writable ? uiText(" · 읽기 전용") : ''}`} onClick={() => guarded(() => { reset(); setSelected(item) })} className={`flex h-8 w-full items-center gap-2 px-3 text-left text-sm hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent ${selected?.id === item.id ? 'bg-surface-hover' : ''}`}>
-                      <span className="min-w-0 flex-1 truncate">{item.name}</span>
-                      <span className="shrink-0 text-xs text-ink-secondary">{agentLabel}</span>
-                    </button>
-                  })}
-                </div>
-              </section>
+              return <SettingsGroup key={scope.id} role="region" label={title} meta={items.length} toggle={{ expanded, label: `${title} ${expanded ? uiText("접기") : uiText("펼치기")}`, controls: listId, onToggle: () => setCollapsedScopes(previous => {
+                const next = new Set(previous)
+                if (next.has(scopeKey)) next.delete(scopeKey)
+                else next.add(scopeKey)
+                return next
+              }) }}>
+                <SettingsCardGrid>{items.map(item => {
+                  const location = locationOf(item)
+                  const agentLabel = location?.agent === 'mew' ? uiText('Mew 공통') : location?.agent === 'shared' ? 'Global' : inventory.agents.find(agent => agent.id === location?.agent)?.label ?? location?.label ?? ''
+                  return <SettingsCard key={item.id} icon={PlugTypeA} iconClassName="text-ink-secondary" title={item.name} label={`${item.name} ${agentLabel}`} selected={selected?.id === item.id} onOpen={() => guarded(() => { reset(); setSelected(item) })}
+                    footer={<><SettingsChip>{agentLabel}</SettingsChip>{!item.writable && <span className="shrink-0 text-[10px] text-ink-secondary">{uiText("읽기 전용")}</span>}</>} />
+                })}</SettingsCardGrid>
+              </SettingsGroup>
             })}
           </div>
           {!!inventory?.warnings.length && <details className="max-h-36 shrink-0 overflow-auto border-t border-edge p-3 text-xs text-ink-secondary"><summary className="cursor-pointer">{uiText("확인이 필요한 위치")}{inventory.warnings.length}{uiText("개")}</summary>{inventory.warnings.map(warning => <p key={warning} className="mt-2 break-all select-text">{warning}</p>)}</details>}
         </aside>
-        <main className={`${showingDetail ? 'flex' : 'hidden md:flex'} min-h-0 min-w-0 flex-1 flex-col overflow-y-auto`}>
-          {!showingDetail ? <div className="m-auto max-w-sm space-y-2 p-6 text-center"><h3 className="text-base font-medium">{uiText("MCP 연결을 한곳에서")}</h3><p className="text-sm leading-relaxed text-ink-secondary">{uiText("목록에서 항목을 선택하면 내용과 적용 범위를 확인하고 관리할 수 있습니다.")}</p><p className="text-xs text-ink-secondary">{uiText('Mew 공통 연결은 이 설치의 모든 계정이 함께 사용합니다.')}</p></div> : <>
+        {showingDetail && <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
             <div className="shrink-0 space-y-2 border-b border-edge p-4">
-              <button type="button" className={`${button} -ml-3 md:hidden`} disabled={busy} onClick={() => guarded(reset)}>{uiText("목록으로")}</button>
+              <button type="button" className={`${button} -ml-3${onBackToManaged ? ' md:hidden' : ''}`} disabled={busy} onClick={() => guarded(reset)}><ArrowLeft width={14} height={14} aria-hidden />{uiText("목록으로")}</button>
               <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0"><h3 ref={headingRef} tabIndex={-1} className="break-words text-base font-semibold outline-none">{creating ? uiText("MCP 추가") : selected?.name}</h3>{selectedLocation && <p className="mt-1 text-xs text-ink-secondary">{scopeLabel(selectedLocation.scope)}{!sharedSelection && ` · ${selectedLocation.label}`}</p>}</div>
                 {!creating && detail && !readonlySharedSelection && <div className="flex flex-wrap gap-1">
                   <button type="button" className={button} disabled={!detail.item.writable || busy || editing} onClick={() => { setEditing(true); setMoving(false) }}>{uiText("수정")}</button>
@@ -336,7 +325,7 @@ export function NativeHarnessModal({
               {(selectedLocation?.agent === 'openclaw' || destinations.find(location => location.id === target)?.agent === 'openclaw') && <p className="text-xs text-ink-secondary">{uiText("저장하면 OpenClaw 설정의 주석을 제거하고 JSON 형식으로 정리합니다.")}</p>}
               {selectedLocation?.agent === 'codex' && (editing || moving) && <p className="text-xs text-ink-secondary">{uiText("저장하면 MCP 구역의 주석과 서식을 정리합니다. 다른 설정값은 유지합니다.")}</p>}
               {(creating || moving) && <div className="space-y-2 pt-2">
-                <label className="block space-y-1 text-xs text-ink-secondary"><span>{moving ? uiText("이동할 위치") : uiText("저장할 위치")}</span><SelectField label={uiText("대상 위치")} value={target} disabled={busy || !!confirmation} onChange={value => {
+                <label className="block space-y-1 text-xs text-ink-secondary"><span>{moving ? uiText("이동할 위치") : uiText("저장할 위치")}</span><SelectField compact label={uiText("대상 위치")} value={target} disabled={busy || !!confirmation} onChange={value => {
                   if (creating && content === mcpDraft(destinations.find(location => location.id === target)?.agent)) setContent(mcpDraft(destinations.find(location => location.id === value)?.agent))
                   setTarget(value)
                 }} options={[{ value: '', label: uiText("위치 선택") }, ...targetOptions(destinations)]} /></label>
@@ -352,10 +341,9 @@ export function NativeHarnessModal({
               {sharedSelection && !editing && selected && <SharedMcpConnection key={selected.id} name={selected.name} canManage={canManageSharedMcp} />}
               {simpleMcp ? <div className="min-h-0 flex-1 overflow-auto bg-surface-deep p-4"><label className="block space-y-1 text-xs text-ink-secondary"><span>{uiText('서버 URL')}</span><input type="url" aria-label={uiText('서버 URL')} autoComplete="off" placeholder="https://mcp.example.com/mcp" className={`${input} w-full`} value={serverUrl} disabled={busy} onChange={event => setContent(JSON.stringify({ type: 'http', url: event.target.value }, null, 2))} /></label><button type="button" className={`${button} mt-2 -ml-2`} disabled={busy} onClick={() => setAdvancedMcp(true)}>{uiText('JSON으로 직접 설정')}</button></div> : (editing || creating) ? <textarea aria-label={uiText("MCP 설정 JSON")} spellCheck={false} value={content} onChange={event => setContent(event.target.value)} disabled={busy} className="min-h-32 min-w-0 flex-1 resize-none bg-surface-deep p-4 font-mono text-xs leading-relaxed text-ink outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent" /> : <pre tabIndex={0} aria-label={uiText("확장 내용")} className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words bg-surface-deep p-4 font-mono text-xs leading-relaxed text-ink focus-visible:outline-2 focus-visible:outline-accent">{detail?.content}</pre>}
               {!!detail?.files.length && !editing && <details className="max-h-32 shrink-0 overflow-auto border-t border-edge px-4 py-2 text-xs text-ink-secondary"><summary className="cursor-pointer">{uiText("포함된 파일")}{detail.files.length}{uiText("개")}</summary>{detail.files.map(file => <p key={file} className="mt-1 select-text break-all font-mono">{file}</p>)}</details>}
-              {(editing || creating) && <footer className="flex shrink-0 items-center gap-2 border-t border-edge p-3"><span className="min-w-0 flex-1 text-xs text-ink-secondary">{simpleMcp ? uiText('저장 후 연결하여 인증을 완료하세요.') : uiText("선택한 서버의 설정을 JSON으로 편집합니다.")}</span><button type="button" className={button} disabled={busy} onClick={() => guarded(() => { if (creating) reset(); else { setEditing(false); setContent(detail?.content ?? '') } })}>{uiText("취소")}</button><button type="button" className={`${button} bg-accent text-ink-on-accent hover:bg-accent/90`} disabled={busy || creating && (!target || !name.trim() || simpleMcp && !serverUrl.trim()) || !creating && !dirty} onClick={() => void mutate(creating ? 'create' : 'save')}>{busy ? uiText("저장 중…") : uiText("저장")}</button></footer>}
+              {(editing || creating) && <footer className="flex shrink-0 items-center gap-2 border-t border-edge p-3"><span className="min-w-0 flex-1 text-xs text-ink-secondary">{simpleMcp ? uiText('저장 후 연결하여 인증을 완료하세요.') : uiText("선택한 서버의 설정을 JSON으로 편집합니다.")}</span><button type="button" className={button} disabled={busy} onClick={() => guarded(() => { if (creating) reset(); else { setEditing(false); setContent(detail?.content ?? '') } })}>{uiText("취소")}</button><button type="button" className={`${button} bg-accent text-ink-on-accent hover:bg-accent-strong`} disabled={busy || creating && (!target || !name.trim() || simpleMcp && !serverUrl.trim()) || !creating && !dirty} onClick={() => void mutate(creating ? 'create' : 'save')}>{busy ? uiText("저장 중…") : uiText("저장")}</button></footer>}
             </>}
-          </>}
-        </main>
+        </main>}
       </div>
     </div>
   </div>, document.body)

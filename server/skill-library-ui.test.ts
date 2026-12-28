@@ -17,7 +17,7 @@ createRoot(document.getElementById('root')).render(<AgentHarnessButtons cwd="/pr
     name: 'skill-library-fixture', resolveId(id) { if (id === 'virtual:skill-library.tsx') return id; if (id.endsWith('.css')) return 'virtual:style' }, load(id) { if (id === 'virtual:skill-library.tsx') return source; if (id === 'virtual:style') return '' },
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
-  const content = (await Promise.all(['src/components/skill-library-manager.tsx', 'src/components/mcp-manager.tsx', 'src/components/agent-harness-modal.tsx', 'packages/ui/src/select-field.tsx'].map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
+  const content = (await Promise.all(['src/components/agent-settings-cards.tsx', 'src/components/skill-library-manager.tsx', 'src/components/mcp-manager.tsx', 'src/components/agent-harness-modal.tsx', 'packages/ui/src/select-field.tsx'].map(file => fs.readFile(path.join(root, file), 'utf8')))).join('\n')
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
   const browser = await connectTestBrowser()
@@ -78,7 +78,7 @@ createRoot(document.getElementById('root')).render(<AgentHarnessButtons cwd="/pr
         assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width && bounds.y >= 0 && bounds.y + bounds.height <= 844)
         await menu.getByRole('option', { name: option, exact: true }).click()
       }
-      const back = async () => { if (width < 768) await page.getByRole('button', { name: '목록으로', exact: true }).click() }
+      const back = async () => { await page.getByRole('button', { name: '목록으로', exact: true }).click() }
       await page.goto('http://mew-skills.test/')
       const opener = page.getByRole('button', { name: 'Skills 관리', exact: true })
       await opener.click()
@@ -87,6 +87,10 @@ createRoot(document.getElementById('root')).render(<AgentHarnessButtons cwd="/pr
       assert.equal(await page.locator('select, datalist').count(), 0)
       assert.equal(await page.getByRole('combobox').count(), 0, 'ordinary skill list needs no runtime or directory filter')
       if (width >= 768) assert.equal(await page.getByLabel('스킬 검색').evaluate(el => el === el.ownerDocument.activeElement), true)
+      const cards = page.getByLabel('내 스킬', { exact: true }).getByRole('listitem')
+      const [first, second] = [(await cards.nth(0).boundingBox())!, (await cards.nth(1).boundingBox())!]
+      assert.ok(Math.abs(first.y - second.y) < 1 && second.x > first.x, `skills form a card grid at ${width}px`)
+      assert.match(await page.getByRole('button', { name: 'writing', exact: true }).innerText(), /writing 지침/, 'each card explains its skill')
       const placeholderContrast = await page.getByLabel('스킬 검색').evaluate(el => {
         const view = el.ownerDocument.defaultView!
         const luminance = (color: string) => {
@@ -155,7 +159,7 @@ createRoot(document.getElementById('root')).render(<AgentHarnessButtons cwd="/pr
       await page.getByRole('button', { name: '삭제', exact: true }).click()
       await page.getByRole('alertdialog').getByRole('button', { name: '삭제', exact: true }).click()
       await page.getByRole('status').filter({ hasText: '제거했습니다' }).waitFor()
-      assert.equal(await page.getByRole('button', { name: 'commit', exact: true }).count(), 0)
+      await page.getByRole('button', { name: 'commit', exact: true }).waitFor({ state: 'detached' })
       await page.getByRole('button', { name: '기본 제공 스킬', exact: true }).click()
       await page.getByRole('button', { name: 'commit 복원', exact: true }).click()
       await page.getByText('설치됨', { exact: true }).waitFor()

@@ -6,8 +6,8 @@ import type { SharedMcpConnectionStatus } from '../../shared/shared-mcp'
 import { changeSharedMcpConnection, fetchSharedMcpAuthorizeUrl, fetchSharedMcpStatus, submitSharedMcpCallback } from '../api/shared-mcp'
 import { mcpManagerCopy } from './mcp-manager-copy'
 
-const button = 'inline-flex min-h-9 items-center justify-center gap-1.5 rounded px-2 text-xs text-ink-secondary hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40'
-const input = 'min-h-9 min-w-0 rounded border border-edge-strong bg-surface px-2 text-xs text-ink placeholder:text-ink-secondary focus:outline-2 focus:outline-accent'
+const button = 'inline-flex min-h-7 items-center justify-center gap-1.5 rounded px-2 text-xs text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 pointer-coarse:min-h-9'
+const input = 'min-h-8 min-w-0 rounded border border-edge-strong bg-surface px-2.5 text-xs text-ink placeholder:text-ink-secondary pointer-coarse:min-h-9'
 const pending = (value: SharedMcpConnectionStatus | null) => value?.status === 'connecting' || value?.status === 'needs_auth' && typeof value.ownsJob === 'boolean'
 const ownsPendingJob = (value: SharedMcpConnectionStatus | null) => pending(value) && value?.ownsJob === true
 
@@ -156,7 +156,7 @@ export function SharedMcpConnection({
     {showBrowserFlow && <div className="mt-2 space-y-2 rounded border border-edge bg-surface-raised p-2.5">
       <div className="flex flex-wrap items-center gap-2">
         <p className="min-w-0 flex-1 text-xs text-ink-secondary">{copy.browserModeHint}</p>
-        {approvalUrl && <a className={`${button} bg-accent text-ink-on-accent hover:bg-accent/90`} href={approvalUrl} target="_blank" rel="noopener noreferrer"><OpenNewWindow width={14} height={14} aria-hidden />{copy.openAuthPage}</a>}
+        {approvalUrl && <a className={`${button} bg-accent text-ink-on-accent hover:bg-accent-strong`} href={approvalUrl} target="_blank" rel="noopener noreferrer"><OpenNewWindow width={14} height={14} aria-hidden />{copy.openAuthPage}</a>}
       </div>
       <div className="space-y-1">
         <label className="block text-[11px] text-ink-secondary" htmlFor={`mcp-callback-${name}`}>{copy.callbackLabel}</label>

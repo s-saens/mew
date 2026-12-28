@@ -5,6 +5,7 @@ import type { MobileDockPanel } from '../utils/mobile-dock'
 import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 import { useEffect, useId, useState, type Ref } from 'react'
+import { ArrowLeft, Bell, Emoji, EyeClosed, KeyCommand, LayoutLeft, NavArrowRight, Palette, Xmark } from 'iconoir-react'
 import { SelectField, useOverlayDismiss } from '@mew/ui'
 
 import { DEFAULT_SHORTCUTS, formatKeyCombo, resetAllBindings, resetBinding, setBinding, useShortcutBindings } from '@mew/shortcuts'
@@ -45,6 +46,11 @@ const SECTION_LABEL: Record<Section, TranslationKey> = {
   shortcuts: 'settings.shortcuts',
   ignore: 'settings.ignoreList',
 }
+
+const SECTION_ICON: Record<Section, typeof Palette> = { appearance: Palette, notifications: Bell, dock: LayoutLeft, mewcat: Emoji, shortcuts: KeyCommand, ignore: EyeClosed }
+const group = 'border-t border-edge pt-3 first:border-t-0 first:pt-0'
+const iconButton = 'flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-surface-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:size-8'
+const smallButton = 'rounded border border-edge-strong px-2 text-xs text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40'
 
 /** Workspace appearance, notifications, tools, shortcuts, and shared ignore rules. */
 export function SettingsModal({ mewcatHostRef, mewcatRequest, sectionRequest, dockAvailable, canEditIgnore, themeSettings = { palette: DEFAULT_THEME_PALETTE, custom: [] }, fontPreferences, mewcatSkin, onFontPreferencesChange, onThemeSettingsChange = () => {}, onMewcatSkinChange, onClose }: SettingsModalProps) {
@@ -98,58 +104,61 @@ export function SettingsModal({ mewcatHostRef, mewcatRequest, sectionRequest, do
         className="flex h-[70vh] w-full max-w-[740px] overflow-hidden rounded-lg border border-edge bg-surface-deep max-md:h-full max-md:rounded-none"
         onClick={(e) => e.stopPropagation()}
       >
-        <nav className={`${mobileSection ? 'hidden md:flex' : 'flex'} w-28 shrink-0 flex-col gap-1 border-r border-edge p-3 sm:w-40 max-md:w-full max-md:border-r-0 max-md:p-4`}>
-          <div className="mb-2 flex items-center justify-between gap-2 px-2 text-sm font-semibold text-ink-bright">
+        <nav className={`${mobileSection ? 'hidden md:flex' : 'flex'} w-28 shrink-0 flex-col gap-1 border-r border-edge p-2 sm:w-40 max-md:w-full max-md:gap-1.5 max-md:border-r-0`}>
+          <div className="mb-1 flex min-h-8 items-center justify-between gap-2 px-2 text-sm font-semibold text-ink-bright">
             {t('settings.title')}
             <button
               type="button"
               onClick={onClose}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-surface-raised hover:text-ink md:hidden"
+              className={`${iconButton} md:hidden`}
               aria-label={t('settings.close')}
             >
-              ×
+              <Xmark width={14} height={14} aria-hidden />
             </button>
           </div>
-          {sections.map((id) => (
-            <button
+          {sections.map((id) => {
+            const Icon = SECTION_ICON[id]
+            return <button
               key={id}
               type="button"
               onClick={() => {
                 setSection(id)
                 setMobileSection(id)
               }}
-              className={`rounded px-2 py-1.5 text-left text-sm max-md:px-3 max-md:py-3 max-md:text-base ${
+              className={`flex min-h-8 items-center gap-2 rounded px-2 text-left text-xs focus-visible:outline-2 focus-visible:outline-accent max-md:min-h-12 max-md:text-sm max-md:rounded-md max-md:border max-md:border-edge max-md:bg-surface max-md:px-3 max-md:text-ink ${
                 section === id ? 'bg-surface-raised font-medium text-ink' : 'text-ink-secondary hover:bg-surface-raised hover:text-ink'
               }`}
             >
-              {sectionLabel(id)}
+              <Icon width={16} height={16} className="shrink-0" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{sectionLabel(id)}</span>
+              <NavArrowRight width={12} height={12} className="shrink-0 text-ink-muted md:hidden" aria-hidden />
             </button>
-          ))}
+          })}
         </nav>
 
         <div className={`${mobileSection ? 'flex' : 'hidden md:flex'} min-h-0 min-w-0 flex-1 flex-col`}>
-          <div className="flex items-center justify-between gap-2 border-b border-edge px-4 py-3">
+          <div className="flex items-center justify-between gap-2 min-h-9 border-b border-edge pr-2 pl-3 max-md:pl-2">
             <div className="flex min-w-0 items-center gap-2">
               <button
                 type="button"
                 onClick={() => setMobileSection(null)}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-lg text-ink-secondary hover:bg-surface-raised hover:text-ink md:hidden"
+                className={`${iconButton} md:hidden`}
                 aria-label={t('settings.back')}
               >
-                ←
+                <ArrowLeft width={14} height={14} aria-hidden />
               </button>
               <div className="truncate text-sm font-semibold text-ink-bright">{sectionLabel(section)}</div>
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-surface-raised hover:text-ink"
+              className={iconButton}
               aria-label={t('settings.close')}
             >
-              ×
+              <Xmark width={14} height={14} aria-hidden />
             </button>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          <div className="min-h-0 flex-1 overflow-y-auto p-3">
             {section === 'appearance' && (
               <AppearancePanel
                 portalContainer={portalContainer}
@@ -159,9 +168,9 @@ export function SettingsModal({ mewcatHostRef, mewcatRequest, sectionRequest, do
                 onThemeSettingsChange={onThemeSettingsChange}
               />
             )}
-            {section === 'notifications' && <MewcatNotificationSettings hasCat={mewcatSkin !== null} portalContainer={portalContainer} />}
+            {section === 'notifications' && <div className={group}><MewcatNotificationSettings hasCat={mewcatSkin !== null} portalContainer={portalContainer} /></div>}
             {section === 'dock' && <DockSettingsPanel available={dockAvailable} portalContainer={portalContainer} />}
-            {section === 'mewcat' && <><MewcatSkinSettings skin={mewcatSkin} onChange={onMewcatSkinChange} /><MewcatSizeSettings /><MewcatBreakSettings /></>}
+            {section === 'mewcat' && <div className="flex flex-col gap-3"><div className={group}><MewcatSkinSettings skin={mewcatSkin} onChange={onMewcatSkinChange} /></div><div className={group}><MewcatSizeSettings /></div><div className={group}><MewcatBreakSettings /></div></div>}
             {section === 'shortcuts' && <ShortcutsPanel />}
             {section === 'ignore' && <IgnorePanel />}
           </div>
@@ -193,19 +202,17 @@ function AppearancePanel({
   const fontId = useId()
   return (
     <div className="flex flex-col gap-3">
-      <ThemeSettingsPanel value={themeSettings} onChange={onThemeSettingsChange} />
-      <div className="mt-2 border-t border-edge pt-3">
-        <div className="text-sm font-medium">
-          {t('settings.language')}
-        </div>
-        <div className="mt-2 max-w-xs">
+      <div className={group}><ThemeSettingsPanel value={themeSettings} onChange={onThemeSettingsChange} /></div>
+      <div className={`${group} flex items-center gap-3`}>
+        <div className="min-w-0 flex-1 text-xs font-semibold">{t('settings.language')}</div>
+        <div className="w-44 shrink-0">
           <SelectField portalContainer={portalContainer} label={t('settings.language')} value={locale}
             options={LOCALES.map((value) => ({ value, label: LOCALE_NAMES[value] }))}
             onChange={(value) => setLocale(value as Locale)} />
         </div>
       </div>
-      <div className="mt-2 border-t border-edge pt-3">
-        <div className="text-sm font-medium">{t('settings.fonts')}</div>
+      <div className={group}>
+        <div className="text-xs font-semibold">{t('settings.fonts')}</div>
         <div className="mt-2 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2">
           {(['ui', 'markdown', 'mono'] as const).map((kind) => (
             <div key={kind} className="contents">
@@ -219,7 +226,7 @@ function AppearancePanel({
                 type="button"
                 onClick={() => onFontsChange({ ...fonts, [kind]: DEFAULT_FONT_PREFERENCES[kind] })}
                 disabled={fonts[kind] === DEFAULT_FONT_PREFERENCES[kind]}
-                className="self-stretch rounded border border-edge-strong px-2 text-xs text-ink-secondary hover:bg-surface-hover disabled:opacity-40"
+                className={`${smallButton} self-stretch`}
               >
                 {t('common.reset')}
               </button>
@@ -293,10 +300,10 @@ function IgnorePanel() {
   const isDefault = names.length === defaults.length && names.every((n, i) => n === defaults[i])
 
   return (
-    <div className="flex flex-col gap-3">
-      <ul className="flex flex-col gap-1">
+    <div className="flex flex-col gap-2">
+      <ul className="divide-y divide-edge">
         {names.map((name) => (
-          <li key={name} className="flex items-center justify-between gap-2 rounded px-2 py-1.5 hover:bg-surface-raised">
+          <li key={name} className="flex items-center justify-between gap-2 py-1.5">
             <span className="min-w-0 flex-1 truncate font-mono text-sm text-ink">{name}</span>
             {isLocked(name) ? (
               <span
@@ -317,13 +324,13 @@ function IgnorePanel() {
         ))}
       </ul>
 
-      <form onSubmit={add} className="flex items-center gap-2 border-t border-edge pt-3">
+      <form onSubmit={add} className="flex items-center gap-2">
         <input
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={uiText("숨길 폴더·파일 이름 (예: coverage)")}
           spellCheck={false}
-          className="min-w-0 flex-1 rounded border border-edge-strong bg-surface px-3 py-1.5 font-mono text-sm text-ink outline-none placeholder:font-sans placeholder:text-ink-faint"
+          className="min-w-0 flex-1 rounded border border-edge-strong bg-surface px-2.5 py-1.5 font-mono text-sm text-ink outline-none placeholder:font-sans placeholder:text-ink-faint"
         />
         <button
           type="submit"
@@ -335,12 +342,12 @@ function IgnorePanel() {
 
       {error && <div className="select-text text-sm text-danger">{error}</div>}
 
-      <div className="flex justify-end border-t border-edge pt-3">
+      <div className="flex justify-end">
         <button
           type="button"
           disabled={busy || isDefault}
           onClick={() => void commit(defaults)}
-          className="rounded border border-edge-strong px-2.5 py-1 text-xs text-ink-secondary hover:bg-surface-hover disabled:opacity-40"
+          className={`${smallButton} min-h-7`}
         >
           {uiText("기본값으로")}</button>
       </div>
@@ -385,11 +392,11 @@ function ShortcutsPanel() {
     <div>
       {error && <div className="select-text mb-3 text-sm text-danger">{error}</div>}
       {categories.map((category) => (
-        <div key={category} className="mb-4 last:mb-0">
-          <div className="mb-1.5 text-xs font-semibold text-ink-muted">{localizeShortcut(locale, category, category)}</div>
-          <ul className="flex flex-col gap-1">
+        <div key={category} className="mb-3 last:mb-0">
+          <div className="mb-1 text-xs font-semibold text-ink">{localizeShortcut(locale, category, category)}</div>
+          <ul className="divide-y divide-edge">
             {DEFAULT_SHORTCUTS.filter((s) => s.category === category).map((s) => (
-              <li key={s.id} className="flex items-center justify-between gap-2 rounded px-2 py-1.5 hover:bg-surface-raised">
+              <li key={s.id} className="flex items-center justify-between gap-2 py-1.5">
                 <span className="text-sm text-ink">{localizeShortcut(locale, s.id, s.label)}</span>
                 <div className="flex items-center gap-1.5">
                   {recordingId === s.id ? (
@@ -403,7 +410,7 @@ function ShortcutsPanel() {
                       {t('settings.pressKey')}
                     </div>
                   ) : (
-                    <kbd className="rounded border border-edge-strong bg-surface px-1.5 py-0.5 font-mono text-xs text-ink-secondary">
+                    <kbd className="rounded border border-edge bg-surface-raised px-1.5 py-0.5 font-mono text-xs text-ink-secondary">
                       {bindings[s.id]}
                     </kbd>
                   )}
@@ -433,11 +440,11 @@ function ShortcutsPanel() {
         </div>
       ))}
 
-      <div className="mt-4 flex justify-end border-t border-edge pt-3">
+      <div className="mt-3 flex justify-end">
         <button
           type="button"
           onClick={resetAllBindings}
-          className="rounded border border-edge-strong px-2.5 py-1 text-xs text-ink-secondary hover:bg-surface-hover"
+          className={`${smallButton} min-h-7`}
         >
           {t('settings.resetAll')}
         </button>

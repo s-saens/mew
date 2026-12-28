@@ -16,16 +16,16 @@ export function DockSettingsPanel({ available = defaultAvailable, portalContaine
   const visible = visibleDockPanels(order, available, hidden)
   const customized = hidden.length > 0 || order.some((id, index) => id !== MOBILE_DOCK_ORDER[index]) || positions.desktop !== 'left' || positions.mobile !== 'bottom'
   const positionOptions = DOCK_POSITIONS.map(value => ({ value, label: t(`dock.position.${value}`) }))
-  return <div data-dock-settings><HoverTipLayer className="flex flex-col gap-4" portalTarget={portalContainer}>
+  return <div data-dock-settings><HoverTipLayer className="flex flex-col gap-3" portalTarget={portalContainer}>
     <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
       {(['desktop', 'mobile'] as const).map(device => <div key={device} className="contents">
         <label htmlFor={`dock-position-${device}`} className="text-sm text-ink">{t(`dock.${device}Position`)}</label>
         <SelectField id={`dock-position-${device}`} label={t(`dock.${device}Position`)} value={positions[device]} options={positionOptions} portalContainer={portalContainer} onChange={value => setDockPosition(device, value as DockPosition)} />
       </div>)}
     </div>
-    <div>
+    <div className="border-t border-edge pt-3">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 className="text-xs font-medium text-ink-secondary">{t('dock.preview')}</h3>
+        <h3 className="text-xs font-semibold text-ink">{t('dock.preview')}</h3>
         <button type="button" className={actionClass} disabled={!customized} aria-label={t('common.reset')} data-tip={t('common.reset')} onClick={resetDockPreferences}><Undo width={18} height={18} aria-hidden="true" /></button>
       </div>
       <div className="flex min-h-16 items-center justify-center rounded-lg bg-surface-raised px-2 py-3">
@@ -34,8 +34,8 @@ export function DockSettingsPanel({ available = defaultAvailable, portalContaine
         </div> : <p className="text-sm text-ink-secondary" role="status">{t('dock.empty')}</p>}
       </div>
     </div>
-    <div>
-      <h3 className="mb-2 text-xs font-medium text-ink-secondary">{t('dock.items')}</h3>
+    <div className="border-t border-edge pt-3">
+      <h3 className="mb-2 text-xs font-semibold text-ink">{t('dock.items')}</h3>
       <div className="divide-y divide-edge">
         {items.map((id, index) => {
           const Icon = dockIcons[id], label = labelFor(id), enabled = !hidden.includes(id)

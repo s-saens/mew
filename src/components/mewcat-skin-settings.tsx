@@ -147,7 +147,7 @@ export function MewcatSkinSettings({ skin, onChange }: { skin: MewcatSkinSelecti
     onChange={value => { setError(''); setDraft(current => current ? { ...current, actions: { ...current.actions, [action]: value } } : current) }} />
   return <div className="mewcat-skin-settings">
     <div className="flex items-center justify-between gap-2">
-      <div className="text-sm font-medium text-ink">{t('settings.mewcat')}</div>
+      <div className="text-xs font-semibold text-ink">{t('settings.mewcat')}</div>
       <div className="flex items-center gap-1">
         <button type="button" className={iconButton} disabled={busy || custom.loading} title={t('common.refresh')} aria-label={t('common.refresh')} onClick={() => void loadSpriteSkins(true)}><Refresh /></button>
         {custom.canManage && <button type="button" className="inline-flex min-h-9 items-center gap-1 rounded px-2 text-sm text-ink hover:bg-surface-hover disabled:opacity-40" disabled={busy || !!draft} onClick={() => openDraft()}><Plus className="h-4 w-4" />{uiText('스킨 추가')}</button>}

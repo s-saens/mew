@@ -1,13 +1,14 @@
 import { useWorkspaceApi } from '../api/workspace-api-context.tsx'
 import { mewFetch } from '../utils/remote-transport.ts'
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
-import { Settings, Xmark, PageEdit, RefreshDouble, Globe, Folder } from 'iconoir-react'
+import { AlignLeft, Book, Bug, CheckCircle, ClipboardCheck, CodeBrackets, Community, EditPencil, Folder, GitCommit, Globe, Journal, Label, Language, Link, MultiplePages, NavArrowDown, PageEdit, RefreshDouble, Settings, TestTube, Translate, Xmark } from 'iconoir-react'
 import { ConfirmDialog, DialogFrame, HoverTipLayer, SelectField } from '@mew/ui'
 import { useI18n } from '../i18n'
 import { documentationGuidanceKeys, guidanceOptions, type GuidanceKey, type GuidanceSnapshot } from '../../shared/agent-guidance'
 import { defaultAgentCapacityRetrySettings, type AgentCapacityRetrySettings } from '../../shared/agent-capacity-retry'
 import { AgentCapacityRetryFields, type CapacityRetryDraft } from './agent-capacity-retry-fields'
-import { GuidanceRow } from './agent-guidance-row'
+import { GuidanceCardTitle, guidanceCard, GuidanceHint } from './agent-guidance-card'
+import { SettingsCardGrid, SettingsGroup, SettingsTabs } from './agent-settings-cards'
 import { DefaultGuidanceTip } from './agent-default-guidance-tip'
 import { guidanceScopeCopy } from './agent-guidance-scope-copy'
 import { documentationGuidanceCopy } from './agent-documentation-guidance-copy'
@@ -26,6 +27,14 @@ const generalCopy = { ko: '일반', en: 'General', ja: '一般', 'zh-CN': '常�
 const codeQualityCopy = { ko: '코드 품질', en: 'Code quality', ja: 'コード品質', 'zh-CN': '代码质量' }
 const capacityRetryDraft = (value: AgentCapacityRetrySettings): CapacityRetryDraft => ({ delaySeconds: String(value.delaySeconds), maxRetries: String(value.maxRetries) })
 const documentationKeys = new Set<GuidanceKey>(documentationGuidanceKeys)
+const gitKeys: GuidanceKey[] = ['commit', 'commitLanguage']
+const generalKeys = (Object.keys(guidanceOptions) as GuidanceKey[]).filter(key => !gitKeys.includes(key) && !documentationKeys.has(key))
+const settingIcons: Record<GuidanceKey, typeof Settings> = {
+  language: Language, detail: AlignLeft, subagents: Community, debugger: Bug, testing: TestTube, codeQuality: CodeBrackets,
+  commit: GitCommit, commitLanguage: Translate,
+  documentation: Book, decisionRecords: ClipboardCheck, workRecords: Journal, documentWriting: EditPencil,
+  documentStructure: MultiplePages, documentDescriptions: Label, documentLinks: Link, documentChecks: CheckCircle,
+}
 
 
 async function request(init?: RequestInit): Promise<GuidanceSnapshot> {
@@ -153,56 +162,65 @@ export function AgentGuidanceSettings({ onClose, onOpenFile, workspacePath }: { 
   }, [busy, error, globalDirty, globalDraft, projectDirty, projectDraft, projectEnabled, data, projectData])
   const labels: Record<string, string> = { ...text, ko: '한국어', en: 'English', ja: '日本語', zh: '简体中文' }
   const settingLabels: Record<GuidanceKey, string> = { ...text, ...docText, codeQuality: codeQualityCopy[locale] }
-  const guidanceField = (key: GuidanceKey) => data && <GuidanceRow key={key} label={settingLabels[key]} hint={key === 'commit' && data.settings.commit === 'custom' ? text.customHint : undefined}>
-    <SelectField compact portalContainer={panel} popupWidth={key === 'commitLanguage' ? 280 : undefined} label={settingLabels[key]} value={data.settings[key]} disabled={busy || !!error} onChange={value => void update(key, value)}
-      options={[
-        ...(data.settings[key] === 'custom' ? [{ value: 'custom', label: text.custom, disabled: true }] : []),
-        ...Object.keys(guidanceOptions[key]).map(value => ({ value, label: value === 'required' && (documentationKeys.has(key) || key === 'codeQuality') ? docText.required : labels[value],
-          leading: value === 'required' && (documentationKeys.has(key) || key === 'codeQuality') ? <DefaultGuidanceTip locale={locale} guidanceKey={key as typeof documentationGuidanceKeys[number] | 'codeQuality'} label={settingLabels[key]} portalContainer={panel} /> : undefined })),
-      ]} />
-  </GuidanceRow>
-  return <DialogFrame labelledBy={titleId} onClose={close} busy={saving} size="settings" className="agent-guidance-dialog flex flex-col text-ink">
-    <div ref={setPanel} data-cmd-overlay className="flex min-h-0 flex-1 flex-col">
+  const guidanceField = (key: GuidanceKey) => {
+    if (!data) return null
+    const value = data.settings[key], hasDefault = documentationKeys.has(key) || key === 'codeQuality'
+    const active = value !== 'inherit' && value !== 'project'
+    const options = [
+      ...(value === 'custom' ? [{ value: 'custom', label: text.custom, disabled: true }] : []),
+      ...Object.keys(guidanceOptions[key]).map(option => ({ value: option, label: option === 'required' && hasDefault ? docText.required : labels[option],
+        leading: option === 'required' && hasDefault ? <DefaultGuidanceTip locale={locale} guidanceKey={key as typeof documentationGuidanceKeys[number] | 'codeQuality'} label={settingLabels[key]} portalContainer={panel} /> : undefined })),
+    ]
+    return <li key={key} className="flex min-w-0">
+      <SelectField compact portalContainer={panel} popupWidth={260} label={settingLabels[key]} value={value} disabled={busy || !!error} onChange={next => void update(key, next)} options={options}
+        className="flex w-full min-w-0" triggerClassName={`${guidanceCard} focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60`}
+        triggerContent={<>
+          <GuidanceCardTitle icon={settingIcons[key]} label={settingLabels[key]} active={active} />
+          <span className="flex min-h-7 w-full min-w-0 items-center gap-1 rounded bg-surface-deep px-2">
+            <span data-guidance-value className={`min-w-0 flex-1 truncate ${active ? 'text-ink' : 'text-ink-secondary'}`}>{options.find(option => option.value === value)?.label ?? value}</span>
+            <NavArrowDown width={12} height={12} className="shrink-0 text-ink-secondary" aria-hidden />
+          </span>
+        </>} />
+    </li>
+  }
+  const guidanceGroup = (label: string, keys: readonly GuidanceKey[]) => data && <SettingsGroup label={label}>
+    <SettingsCardGrid>{keys.map(guidanceField)}</SettingsCardGrid>
+    {keys.some(key => data.settings[key] === 'custom') && <GuidanceHint>{text.customHint}</GuidanceHint>}
+  </SettingsGroup>
+  return <DialogFrame labelledBy={titleId} onClose={close} busy={saving} size="settings" className="flex flex-col text-ink">
+    <div ref={setPanel} data-cmd-overlay className="flex min-h-0 flex-1 flex-col bg-surface-deep">
       <HoverTipLayer className="contents" portalTarget={panel}>
         <header className="agent-guidance-header">
-          <h2 id={titleId} className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-xs font-semibold"><Settings width={14} height={14} aria-hidden />{text.title}</h2>
+          <h2 id={titleId} className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-sm font-semibold"><Settings width={14} height={14} aria-hidden />{text.title}</h2>
           <button ref={closeButton} type="button" className="agent-guidance-close" aria-label={text.close} data-tip={text.close} aria-disabled={saving} onClick={close}><Xmark width={14} height={14} aria-hidden /></button>
         </header>
-        <div className="agent-guidance-body">
-          <nav className="agent-guidance-nav" aria-label={scopeText.scope}>
-            <button type="button" aria-pressed={scope === 'global'} disabled={busy} onClick={() => selectScope('global')}><Globe width={14} height={14} aria-hidden />{scopeText.global}</button>
-            <button type="button" aria-pressed={scope === 'project'} disabled={busy || !workspacePath} onClick={() => selectScope('project')}><Folder width={14} height={14} aria-hidden />{scopeText.project}</button>
-          </nav>
-          <div className="agent-guidance-content" aria-busy={busy}>
-          <p className="mb-2 text-xs leading-5 text-ink-secondary">{scope === 'global' ? scopeText.globalHint : scopeText.projectHint}</p>
-          <div hidden={scope !== 'global'}>
-          {data && <section role="group" aria-label={generalCopy[locale]}>
-            <h3 className="mb-1 text-xs font-semibold">{generalCopy[locale]}</h3>
-            {(Object.keys(guidanceOptions) as GuidanceKey[]).filter(key => key !== 'commit' && key !== 'commitLanguage' && !documentationKeys.has(key)).map(guidanceField)}
+        <div className="shrink-0 border-b border-edge p-2">
+          <SettingsTabs label={scopeText.scope} value={scope} disabled={busy} onChange={selectScope}
+            options={[{ value: 'global', label: scopeText.global, icon: Globe }, { value: 'project', label: scopeText.project, icon: Folder, disabled: !workspacePath }]} />
+          <p className="mt-1.5 px-1 text-[11px] leading-4 text-ink-secondary">{scope === 'global' ? scopeText.globalHint : scopeText.projectHint}</p>
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-2" aria-busy={busy}>
+          {error && <p role="alert" className="rounded-lg border border-edge bg-surface p-2 text-xs text-danger-ink select-text">{error}</p>}
+          {data && <div hidden={scope !== 'global'}><div className="flex flex-col gap-3">
+            {guidanceGroup(generalCopy[locale], generalKeys)}
+            {guidanceGroup('Git', gitKeys)}
+            {guidanceGroup(docText.title, documentationGuidanceKeys)}
             <AgentCapacityRetryFields key={reloadVersion} draft={retryDraft} dirty={retryDirty} disabled={busy || !!error} onChange={value => { setRetryDraft(value); setNotice('') }} onSave={value => void update('capacityRetry', value)} />
-          </section>}
-          {data && Object.entries(data.settings).some(([key, value]) => key !== 'commit' && key !== 'commitLanguage' && !documentationKeys.has(key as GuidanceKey) && value === 'custom') && <p className="mt-1 text-xs leading-4 text-ink-secondary">{text.customHint}</p>}
-          {data && <section role="group" aria-label="Git" className="mt-2 border-t border-edge pt-2">
-            <h3 className="mb-1 text-xs font-semibold">Git</h3>
-            {guidanceField('commit')}{guidanceField('commitLanguage')}
-          </section>}
-          {data && <details className="agent-guidance-extra"><summary>{docText.title}</summary>
-            <section role="group" aria-label={docText.title}>{documentationGuidanceKeys.map(guidanceField)}</section>
-            {documentationGuidanceKeys.some(key => data.settings[key] === 'custom') && <p className="mt-1 text-xs leading-4 text-ink-secondary">{text.customHint}</p>}
-          </details>}
-          {data && <details className="agent-guidance-extra"><summary>{scopeText.instructions}</summary>
-            <textarea aria-label={`${scopeText.global} ${scopeText.instructions}`} className="agent-guidance-text" rows={5} maxLength={8000} disabled={busy} value={globalDraft} onChange={event => { setGlobalDraft(event.target.value); setError(''); setNotice('') }} />
-          </details>}
-          </div>
-          {scope === 'project' && projectData && <section aria-label={scopeText.project}>
-            <p className="mb-2 truncate text-xs text-ink-secondary" title={projectData.projectRoot}>{projectData.projectRoot.split('/').filter(Boolean).at(-1)}</p>
-            <label className="mb-2 flex min-h-8 items-center gap-2 text-xs text-ink"><input type="checkbox" className="accent-accent" checked={projectEnabled} disabled={busy} onChange={event => { setProjectEnabled(event.target.checked); setError(''); setNotice('') }} />{scopeText.enabled}</label>
-            {!projectEnabled && <p className="mb-2 text-xs leading-5 text-ink-secondary">{scopeText.disabled}</p>}
-            <label className="mb-1 block text-xs font-medium" htmlFor={`${titleId}-project-instructions`}>{scopeText.instructions}</label>
+            <SettingsGroup label={scopeText.instructions}>
+              <textarea aria-label={`${scopeText.global} ${scopeText.instructions}`} className="agent-guidance-text" rows={5} maxLength={8000} disabled={busy} value={globalDraft} onChange={event => { setGlobalDraft(event.target.value); setError(''); setNotice('') }} />
+            </SettingsGroup>
+          </div></div>}
+          {scope === 'project' && projectData && <SettingsGroup icon={Folder} label={projectData.projectRoot.split('/').filter(Boolean).at(-1) ?? projectData.projectRoot}>
+            <label className={`${guidanceCard} cursor-pointer`}>
+              <span className="flex min-h-7 items-center gap-2">
+                <span className="min-w-0 flex-1 font-medium text-ink">{scopeText.enabled}</span>
+                <input type="checkbox" role="switch" className="dock-setting-switch shrink-0" checked={projectEnabled} disabled={busy} onChange={event => { setProjectEnabled(event.target.checked); setError(''); setNotice('') }} />
+              </span>
+              {!projectEnabled && <span className="leading-4 text-ink-secondary">{scopeText.disabled}</span>}
+            </label>
+            <label className="mt-3 mb-1.5 block px-1 text-xs font-semibold" htmlFor={`${titleId}-project-instructions`}>{scopeText.instructions}</label>
             <textarea id={`${titleId}-project-instructions`} aria-label={`${scopeText.project} ${scopeText.instructions}`} className="agent-guidance-text" rows={9} maxLength={8000} disabled={busy} value={projectDraft} onChange={event => { setProjectDraft(event.target.value); setError(''); setNotice('') }} />
-          </section>}
-          {error && <p role="alert" className="mt-2 select-text text-sm text-danger">{error}</p>}
-          </div>
+          </SettingsGroup>}
         </div>
         <footer className="flex shrink-0 items-center gap-2 border-t border-edge px-3 py-1.5">
           {scope === 'global' && <button type="button" className={button} disabled={busy || !data} onClick={() => { if (data) guard(() => { onClose(); onOpenFile(data.path) }) }}><PageEdit width={14} height={14} aria-hidden />{text.file}</button>}
