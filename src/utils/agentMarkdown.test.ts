@@ -6,6 +6,7 @@ import { commandFromAgentCode, isAgentWorkspaceHref, renderMarkdown } from './ag
 test('agent images and file previews each have a localized enlarge button', () => {
   const html = renderMarkdown('![cat](cat.png) [dog](dog.gif) ![clip](clip.mp4)', 'en')
   assert.equal(html.match(/data-agent-enlarge/g)?.length, 2)
+  assert.equal(html.split('[&>img]:rounded-md').length - 1, 2)
   assert.equal(html.match(/aria-label="Enlarge image"/g)?.length, 2)
   assert.match(html, /href="dog\.gif"[^>]*>dog<\/a><span/)
 })

@@ -158,7 +158,7 @@ Reflect new thoughts, plans, tool calls, and status updates during execution in 
 
 ### Media in Markdown answers
 
-Select **Enlarge image** in the upper-right corner of an answer image to open the editor’s image preview dialog. This works for direct images, Markdown images, and image previews beside file links.
+Answer images have the same rounded corners as images in the editor. Select **Enlarge image** in the upper-right corner of an answer image to open the editor’s image preview dialog. This works for direct images, Markdown images, and image previews beside file links.
 
 While an answer image or attachment preview loads, a skeleton with a centered spinner occupies its place. The indicator disappears on success or failure. Reduced motion keeps the ring still.
 

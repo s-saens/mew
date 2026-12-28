@@ -6553,7 +6553,7 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
                 return (
                   child.imageSrc
                     ? <span key={child.key} className="relative block w-fit max-w-full">
-                        <img key={child.imageSrc} aria-busy="true" onLoad={finishImageLoad} onError={finishImageLoad} src={child.imageSrc} alt={uiText('사진')} className="max-h-96 max-w-full rounded object-contain" />
+                        <img key={child.imageSrc} aria-busy="true" onLoad={finishImageLoad} onError={finishImageLoad} src={child.imageSrc} alt={uiText('사진')} className="max-h-96 max-w-full rounded-md object-contain" />
                         <span className="mew-image-skeleton" aria-hidden="true"></span>
                         <button type="button" data-agent-enlarge className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full bg-black/65 text-white hover:bg-black/85" aria-label={uiText('사진 확대')} data-tip={uiText('사진 확대')}>
                           <Maximize width={18} height={18} aria-hidden="true" />

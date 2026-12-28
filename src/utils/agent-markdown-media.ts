@@ -39,7 +39,7 @@ export function installAgentMedia(md: MarkdownIt) {
   const escape = md.utils.escapeHtml
   function imagePreview(html: string, locale: Parameters<typeof uiText>[2]) {
     const label = escape(uiText('사진 확대', undefined, locale))
-    return `<span class="relative my-2 block w-fit max-w-full [&>img]:my-0!">${html}<span class="mew-image-skeleton" aria-hidden="true"></span><button type="button" data-agent-enlarge class="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full bg-black/65 text-white hover:bg-black/85" aria-label="${label}" data-tip="${label}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button></span>`
+    return `<span class="relative my-2 block w-fit max-w-full [&>img]:my-0! [&>img]:rounded-md">${html}<span class="mew-image-skeleton" aria-hidden="true"></span><button type="button" data-agent-enlarge class="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full bg-black/65 text-white hover:bg-black/85" aria-label="${label}" data-tip="${label}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button></span>`
   }
   function player(kind: 'audio' | 'video', src: string, label: string) {
     const inline = kind === 'video' ? ' playsinline' : ''
