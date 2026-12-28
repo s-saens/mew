@@ -528,10 +528,7 @@ for (const mode of ['create-project', 'onboarding', 'empty-projects', 'missing-a
             const projects = (await page.locator('[data-project-sidebar]').boundingBox())!
             assert.equal(projects.x, 0, `${position} dock keeps project selection at the leftmost edge`)
             assert.ok(projects.x + projects.width <= rail.x + 1, `${position} dock stays to the right of project selection`)
-            const sidebar = (await page.locator('[data-sidebar]').boundingBox())!
-            const toggle = (await page.locator('[data-sidebar-toggle]').boundingBox())!
-            assert.equal(toggle.x, sidebar.x + sidebar.width - 1, `${position} dock keeps the explorer toggle at the sidebar boundary`)
-            assert.ok(toggle.y >= content.y && toggle.y + toggle.height <= content.y + content.height)
+            assert.equal(await page.locator('[data-sidebar-toggle]').count(), 0, `${position} dock omits the floating explorer edge handle`)
             if (position === 'left') await page.screenshot({ path: '/tmp/mew-project-sidebar-before-dock.png' })
           }
         }
@@ -779,8 +776,7 @@ for (const mode of ['create-project', 'onboarding', 'empty-projects', 'missing-a
         const files = await page.locator('[data-sidebar]').boundingBox()
         const rail = await page.locator('[data-sidebar-dock]').boundingBox()
         assert.ok(projects && files && rail && Math.abs(projects.x + projects.width - rail.x) < 1 && Math.abs(rail.x + rail.width - files.x) < 1, 'project panel precedes the dock and file explorer')
-        const toggle = await page.locator('[data-sidebar-toggle]').boundingBox()
-        assert.ok(toggle && Math.abs(toggle.x - (files.x + files.width - 1)) < 1, 'file explorer toggle follows both panels')
+        assert.equal(await page.locator('[data-sidebar-toggle]').count(), 0, 'floating explorer edge handle stays removed')
       }
     }
     const countUi = (root: string) => requests.filter(r => r.path === '/api/user-ui/workspace' && r.method === 'GET' && r.root === root).length
@@ -1191,13 +1187,11 @@ for (const mode of ['create-project', 'onboarding', 'empty-projects', 'missing-a
     assert.equal(projectPanelBounds.x, 0)
     assert.ok(Math.abs(dockBounds.x - (projectPanelBounds.x + projectPanelBounds.width)) <= 1, 'the dock follows the leftmost project panel')
     assert.equal(railSidebarBounds.x, dockBounds.x + dockBounds.width)
-    const railToggleBounds = (await page.locator('[data-sidebar-toggle]').boundingBox())!
-    assert.equal(railToggleBounds.x, railSidebarBounds.x + railSidebarBounds.width - 1)
-    await page.locator('[data-sidebar-toggle]').click()
+    assert.equal(await page.locator('[data-sidebar-toggle]').count(), 0, 'floating explorer edge handle is absent')
+    await page.locator('[data-sidebar]').getByRole('button', { name: '파일 탐색기 닫기', exact: true }).click()
     await page.locator('[data-sidebar]').waitFor({ state: 'hidden' })
     assert.equal(await layoutDock.isVisible(), true, 'sidebar collapse keeps the dock available')
-    assert.equal((await page.locator('[data-sidebar-toggle]').boundingBox())!.x, railSidebarBounds.x)
-    await page.locator('[data-sidebar-toggle]').click()
+    await layoutDock.getByRole('button', { name: '파일 탐색기', exact: true }).click()
     await page.locator('[data-sidebar]').waitFor({ state: 'visible' })
     await page.screenshot({ path: '/tmp/mew-sidebar-dock-app.png' })
     const treeCount = requests.filter(r => r.path === '/api/tree').length
@@ -1282,7 +1276,7 @@ for (const mode of ['create-project', 'onboarding', 'empty-projects', 'missing-a
       assert.equal(await loading.evaluate(el => el.contains(el.ownerDocument.activeElement)), false)
       const sidebarButton = page.getByRole('navigation', { name: '작업 독' }).getByRole('button', { name: '파일 탐색기', exact: true })
       if (width !== 390 && await page.locator('[data-sidebar]').isVisible()) {
-        await page.locator('[data-sidebar-toggle]').click()
+        await page.locator('[data-sidebar]').getByRole('button', { name: '파일 탐색기 닫기', exact: true }).click()
         await page.locator('[data-sidebar]').waitFor({ state: 'hidden' })
       }
       if (width === 390) await sidebarButton.tap()

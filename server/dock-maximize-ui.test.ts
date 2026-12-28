@@ -34,7 +34,6 @@ function Fixture(){
  <header data-project-tabs className="flex h-10 shrink-0 items-center border-b border-edge"><button>Project</button><div className="ml-auto"> <MobileDock active={foreground} available={['editor','agent','terminal','git']} hidden={false} onSelect={panel=>{ref.current.restore();setForeground(panel)}} onNavigate={()=>{}}/></div></header>
  <div className="mew-workspace-content relative flex min-h-0 flex-1 overflow-hidden">
  <div className="desktop-dock-rail" data-sidebar-dock><button data-side-dock-button>Dock</button></div>
- <button data-sidebar-toggle className="absolute left-0 top-1/2 z-50 hidden md:block">Toggle files</button>
  <aside className="hidden w-40 shrink-0 md:block" data-sidebar><input data-sidebar-input defaultValue="KEEP SEARCH"/></aside>
  <aside data-workspace-panel="chat" className="hidden w-10 md:block"><button>Chat</button></aside>
  <DockWorkspace apiRef={ref} value={state} onChange={value=>{window.layoutWrites++;setState(value)}} foreground={foreground} onEditorDrop={()=>'main'}>
@@ -212,7 +211,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       for (const locator of [page.getByRole('button', { name: 'Project', exact: true })]) {
         assert.equal(await locator.evaluate(el => { const r = el.getBoundingClientRect(); return el.contains(el.ownerDocument.elementFromPoint(r.x + 12, r.y + 12)) }), true, 'project header remains clickable')
       }
-      for (const selector of ['[data-sidebar-dock]', '[data-sidebar-toggle]', '[data-sidebar]', '[data-workspace-panel="chat"]', '[data-dock-panel="memo"]']) {
+      for (const selector of ['[data-sidebar-dock]', '[data-sidebar]', '[data-workspace-panel="chat"]', '[data-dock-panel="memo"]']) {
         assert.equal(await page.locator(selector).isVisible(), false, `${selector} is temporarily hidden`)
       }
       for (const selector of ['[data-side-dock-button]', '[data-sidebar-input]', '[data-session="memo"]']) {
@@ -225,7 +224,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       }
       await grip(group).dblclick()
       assert.equal(await host.getAttribute('data-dock-maximized'), null)
-      for (const selector of ['[data-sidebar-dock]', '[data-sidebar-toggle]', '[data-sidebar]', '[data-workspace-panel="chat"]', '[data-dock-panel="memo"]']) {
+      for (const selector of ['[data-sidebar-dock]', '[data-sidebar]', '[data-workspace-panel="chat"]', '[data-dock-panel="memo"]']) {
         assert.equal(await page.locator(selector).isVisible(), true, `${selector} returns after restoration`)
       }
       assert.equal(await page.locator('[data-sidebar-input]').inputValue(), 'KEEP SEARCH')
