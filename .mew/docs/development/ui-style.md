@@ -1,6 +1,6 @@
 ---
 title: "UI style standard"
-description: "Concrete visual values for every Mew screen: spacing, control and icon sizes, type, corners, surfaces, borders, shadows, accent and status colors, interaction states, motion, and recipes for bars, rows, cards, popups, and forms. Read before creating or restyling UI."
+description: "Concrete visual values for every Mew screen: spacing, control and icon sizes, type, corners, surfaces, translucent blurred popups, borders, shadows, accent and status colors, interaction states, motion, and recipes for bars, search fields, lists, cards, and forms. Read before creating or restyling UI."
 created: "2026-12-28"
 updated: "2026-12-28"
 상위파일: "ui-contracts.md"
@@ -81,7 +81,7 @@ Text color carries rank: `ink` for content, `ink-secondary` for controls and sup
 | Tags, attachment chips, and bordered list rows | 6px | `rounded-md` |
 | Cards, message bubbles, and anchored popups | 8px | `rounded-lg` |
 | Primary icon action; container drawn around it | 12px; inner radius plus the gap | `rounded-xl` |
-| Pill tabs, floating round buttons, and status dots | Full | `rounded-full` |
+| Pill tabs, search fields, floating round buttons, and status dots | Full | `rounded-full` |
 
 A rounded container's radius equals its inner control's radius plus the space between them. A message bubble has one square corner on its speaker's side. Docked panels, bars, and full-width rows have square corners.
 
@@ -91,13 +91,58 @@ A rounded container's radius equals its inner control's radius plus the space be
 | --- | --- |
 | Panel body, tab bar, and wells inside a card | `surface-deep` |
 | Toolbars, cards, and fields | `surface` |
-| User message, tag, selected control, and popup | `surface-raised` |
+| User message, tag, and selected control | `surface-raised` |
 | Hover on a raised surface | `surface-hover` |
 
-- Separate regions with a 1px `border-edge` line. Use `border-edge-strong` around form fields and secondary buttons, and `border-edge-bright` around popups and on hovered cards.
-- Give a box either a border or a contrasting surface. Use both only for cards, fields, and popups.
+- Separate regions with a 1px `border-edge` line. Use `border-edge-strong` around form fields and secondary buttons, and `border-edge-bright` around anchored popups and on hovered cards.
+- Give a box either a border or a contrasting surface. Use both only for cards, form fields, and anchored popups.
 - Docked and inline elements have no shadow. Use `shadow-xl` for anchored popups, `shadow-lg` for small floating buttons, `shadow-md` for brief notices and lifted drag items, and `shadow-sm` for the active floating tab.
-- Use tokens instead of literal colors. Popups also follow the [overlay surface rules](ui-foundations.md#theme-colors-and-derived-accents).
+- Use tokens instead of literal colors. Popups follow the rules below.
+
+## Popups
+
+Popups are translucent over a blurred view of the screen behind them. Dark themes use a dark tint and light themes use a tint of the theme background, whether the theme is solid or a gradient.
+
+| Type | Use | Surface |
+| --- | --- | --- |
+| Backdrop popup | Conversations, pickers, search, settings, and other content that takes over a panel or screen | One layer over the whole area: `bg-(--agent-popup-scrim) backdrop-blur-[6px]`. Content sits directly on it, without an outer box, border, corner radius, or shadow |
+| Anchored popup | Menus, selection lists, tooltips, and small detail popups | 75% tint with a 6px blur through `mew-overlay-surface`, an `edge-bright` border, an 8px radius, and `shadow-xl` |
+
+`--agent-popup-scrim` is black at 40% in dark themes and `surface-deep` at 80% in light themes.
+
+Elements inside a popup are slightly translucent too:
+
+| Element | Surface |
+| --- | --- |
+| Main input or floating control | 75% tint |
+| Card, response, or grouped content | `bg-surface/75` with an `edge` border |
+| Pill tab | `bg-surface-deep/90`; selected `bg-surface-raised/95` |
+| Search field | `bg-ink/5` |
+| List | No fill; see [Lists and search](#lists-and-search) |
+| Hovered row or icon button | `bg-ink/10` |
+
+- Blur once, on the outer layer. Inner elements use a translucent fill without their own `backdrop-filter`.
+- Keep text, icons, and the filled primary button opaque. Never set `opacity` on a container to make it translucent.
+- Keep code blocks, media, and documents on an opaque surface when content behind them would hurt reading. Raise a tint's opacity if text contrast falls below 4.5:1.
+- Center the content of a backdrop popup at a readable width, up to 576px (`max-w-xl`) for lists and pickers, with an 8–12px side inset. Pressing the empty backdrop closes it.
+
+Shared components do not all match yet: solid dark themes and controls inside popups remain opaque under the [current overlay implementation](ui-foundations.md#theme-colors-and-derived-accents). Change that shared CSS when migrating them; do not override it in one popup.
+
+## Lists and search
+
+Lists of sessions, files, results, and other items share one pattern: a pill search field above plain rows, on the panel or popup background.
+
+| Part | Style |
+| --- | --- |
+| Column | Up to 576px wide and centered when it is the main content; 8px between the search field and the list; `text-xs` |
+| Search field | 36px high, `rounded-full bg-ink/5 px-0.5`, no border; transparent input with an `ink-secondary` placeholder |
+| Search buttons | 32px round buttons with 16px icons; search on the left, clear on the right only when there is text. The search icon turns `accent` when there is text; hover uses `bg-accent/10 text-accent` |
+| Row | Full width, 10px side and 8px vertical inset, 2px between lines, no card, fill, or border |
+| Row content | Optional icon and one-line title in `ink`; optional preview of up to two lines in `ink-secondary`; time or metadata in `ink-muted` |
+| No results | Centered `ink-muted` text with a 12px vertical inset |
+| Error | 4px radius, `border-danger/40 bg-surface/90 text-danger`, above the list |
+
+Use a one-line row with a 6px vertical inset in menus and dense sidebars. Use a bordered `rounded-md` row only when the row holds its own controls or can be reordered. The rectangular bordered field remains the style for forms.
 
 ## Accent and status colors
 
@@ -138,11 +183,10 @@ Text fields follow the [caret-only focus rule](ui-foundations.md#text-field-focu
 | --- | --- |
 | Toolbar | 32px high, `surface`, bottom `edge` border, 12px side inset; title or status on the left, 24px icon buttons with 4px gaps on the right |
 | Panel or settings header | 36px high, bottom `edge` border; title, flexible space, then a 24px close button |
-| List row | 8px gap, 10px side and 6px vertical inset; one line with optional muted metadata; the whole row is the target |
 | Card | 8px radius, `surface`, `edge` border, 8px inset, 6px internal gap; title row, content, then metadata |
 | Card grid | 8px inset and gaps; columns fill the available width |
 | Message | `surface-raised` for the user and bordered translucent `surface` for the response; 12px side and 8px vertical inset; 12px between turns |
-| Anchored popup | 8px radius, `edge-bright` border, `shadow-xl`; 4px vertical inset for rows or 12px for content |
+| Anchored popup content | 4px vertical inset for rows or 12px for other content |
 | Settings group | 12px semibold heading, 8px internal spacing, top `edge` border between groups; no card around each group |
 | Main input | One rounded container holding the text and its controls; settings on the left, primary action at the lower right |
 | Empty state | Centered 12–14px `ink-muted` text and at most one action; no illustration |
@@ -161,4 +205,5 @@ Check the changed screen at a narrow panel width, at 390px mobile width, and in 
 1. Every spacing, size, radius, and text value appears on this page or belongs to a shared component.
 2. One primary action stands out; everything else is neutral.
 3. Removing any border, fill, or gap would lose a distinction the user needs.
-4. Hover, focus, disabled, empty, and error states follow the tables above.
+4. Popups show the blurred screen behind them, blur only once, and keep text readable over busy content.
+5. Hover, focus, disabled, empty, and error states follow the tables above.
