@@ -5957,9 +5957,9 @@ function AgentSessionView({
             floating={view === 'composer'}
           >
             {showContextControls && (
-              <div data-agent-context-controls className="ml-auto inline-flex items-center gap-1 text-xs tabular-nums text-ink-muted">
+              <div data-agent-context-controls className="contents text-xs tabular-nums text-ink-muted">
                 {!historyPreview && contextUsed != null && (
-                  <HoverTipLayer className="flex items-center">
+                  <HoverTipLayer className="col-start-2 flex items-center">
                     <span data-agent-context-count className="shrink-0 whitespace-nowrap"
                       data-tip={`${uiText("컨텍스트")} ${nf.format(contextUsed)} / ${contextSize ? nf.format(contextSize) : '—'}`}>
                       {tf.format(contextUsed)} / {contextSize ? tf.format(contextSize) : '—'}
@@ -5970,11 +5970,11 @@ function AgentSessionView({
                   type="button"
                   onClick={() => send({ type: 'clear_session' })}
                   disabled={!connected || clearFeedback === 'clearing'}
-                  className="flex h-6 w-7 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-surface-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40"
+                  className="col-start-3 flex h-6 w-7 shrink-0 justify-self-end items-center justify-center rounded-md transition-colors hover:bg-surface-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40"
                   aria-label={uiText("대화 비우기")}
                   title={uiText("대화 비우기 (/clear)")}
                 >
-                  <ClearGlyph />
+                  <XGlyph />
                 </button>
               </div>
             )}

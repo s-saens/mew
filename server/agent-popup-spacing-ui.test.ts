@@ -9,7 +9,7 @@ import { connectTestBrowser } from './test-browser.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
 
-test('a popup answer bar rests clear of the centered bottom button while the context controls align above the right edge of the input', { timeout: 60_000 }, async () => {
+test('a popup answer bar rests clear of the centered bottom button while the context count is centered above the input with an X at its right edge', { timeout: 60_000 }, async () => {
   const source = `import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {AgentPanel} from '${root}/src/components/AgentPanel.tsx';
@@ -45,7 +45,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
-  const content = (await Promise.all(['AgentPanel', 'agent-session-grid', 'MentionTextarea', 'DockWorkspace'].map(name => fs.readFile(`${root}/src/components/${name}.tsx`, 'utf8')))).join('\n')
+  const content = (await Promise.all(['AgentPanel', 'agent-composer-toggles', 'agent-session-grid', 'MentionTextarea', 'DockWorkspace'].map(name => fs.readFile(`${root}/src/components/${name}.tsx`, 'utf8')))).join('\n')
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,+-]+/g))])
   const browser = await connectTestBrowser()
   try {
@@ -86,27 +86,21 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await tabBar.locator('[data-agent-popup-tab-close="one"]').count(), 1)
       assert.equal(await topBar.locator('[data-agent-context-controls]').count(), 0)
       assert.equal(await controls.locator('[data-agent-context-count]').count(), 0)
-      assert.equal(await controls.evaluate(element => {
-        const box = element.getBoundingClientRect()
-        const button = element.querySelector('button')!.getBoundingClientRect()
-        return button.left + button.right - box.left - box.right
-      }), 0)
+      const clear = controls.getByRole('button', { name: '대화 비우기', exact: true })
+      const clearBefore = (await clear.boundingBox())!
       await page.evaluate("window.dispatchEvent(new Event('context-update'))")
       await controls.getByText('15.6K / 1M').waitFor()
-      const controlsBox = (await controls.boundingBox())!
+      const countBox = (await controls.locator('[data-agent-context-count]').boundingBox())!
+      const clearBox = (await clear.boundingBox())!
       const inputBox = (await chat.locator('[data-agent-input]').boundingBox())!
       const toggle = (await chat.locator('[data-worktree-isolation-toggle]').boundingBox())!
-      assert.equal(controlsBox.y, toggle.y)
-      assert.ok(controlsBox.x >= toggle.x + toggle.width)
-      assert.equal(inputBox.y - controlsBox.y - controlsBox.height, 4)
-      assert.ok(Math.abs(inputBox.x + inputBox.width - controlsBox.x - controlsBox.width) <= 2)
-      const clear = controls.getByRole('button', { name: '대화 비우기', exact: true })
+      assert.deepEqual(clearBox, clearBefore, 'the X stays in place when the count arrives')
+      assert.equal(clearBox.y, toggle.y)
+      assert.equal(inputBox.y - clearBox.y - clearBox.height, 4)
+      assert.ok(Math.abs(inputBox.x + inputBox.width - clearBox.x - clearBox.width) <= 2, 'the X sits at the right edge')
+      assert.ok(Math.abs(countBox.x + countBox.width / 2 - inputBox.x - inputBox.width / 2) <= 1, 'the context count is centered over the input')
       assert.equal(await clear.innerText(), '')
       assert.equal(await clear.locator('svg').count(), 1)
-      assert.deepEqual(await controls.evaluate(el => {
-        const style = el.ownerDocument.defaultView!.getComputedStyle(el)
-        return [style.backgroundColor, style.borderWidth, style.borderRadius, style.boxShadow, style.padding]
-      }), ['rgba(0, 0, 0, 0)', '0px', '0px', 'none', '0px'])
       const backdrop = page.locator('[data-agent-popup-backdrop]')
       const scrim = () => backdrop.evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backgroundColor)
       assert.equal(await scrim(), 'rgba(0, 0, 0, 0.4)')

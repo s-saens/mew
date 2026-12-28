@@ -100,9 +100,9 @@ export function AgentComposerToggles({
     <div
       ref={containerRef}
       data-agent-composer-toggles
-      className="pointer-events-auto flex items-center justify-start px-0.5"
+      className="pointer-events-auto grid grid-cols-[1fr_auto_1fr] items-center px-0.5"
     >
-      <HoverTipLayer className={`flex items-center gap-1 ${floating ? 'mew-overlay-surface rounded-lg bg-surface/90 p-0.5 shadow-sm' : ''}`}>
+      <HoverTipLayer className={`flex items-center gap-1 justify-self-start ${floating ? 'mew-overlay-surface rounded-lg bg-surface/90 p-0.5 shadow-sm' : ''}`}>
         <div data-tip={worktreeTip} className="flex items-center">
           <button
             type="button"
