@@ -125,6 +125,7 @@ import { type fetchAgentTabs, type WorkspaceClient, type AgentRuntimeStatus, typ
 import type { MentionInputHandle } from './agent-composer-input'
 import { MentionTextarea, type MentionOption, type TriggerOptionSet } from './MentionTextarea'
 import { agentInputMentionOptions, agentInputProjectMentionOptions } from '../utils/agentInputMentions'
+import { cachedProjectCatalog, loadProjectCatalogProgressive } from './project-catalog-cache'
 import { SessionTerminalPopup } from './SessionTerminalPopup'
 import { RuntimeSettingsButton } from './RuntimeSettingsModal'
 import { AgentAccountCard } from './AgentAccountCard'
@@ -5385,7 +5386,12 @@ function AgentSessionView({
 
   const [mentionTrigger, setMentionTrigger] = useState<string | null>(null)
   const [documentsMentionTree, setDocumentsMentionTree] = useState<TreeNode[]>([])
-  const [registeredProjects, setRegisteredProjects] = useState<RegisteredProject[]>([])
+  const [registeredProjects, setRegisteredProjects] = useState<RegisteredProject[]>(
+    () => cachedProjectCatalog(fetchProjectRegistry) ?? [],
+  )
+  useEffect(() => {
+    setRegisteredProjects(cachedProjectCatalog(fetchProjectRegistry) ?? [])
+  }, [fetchProjectRegistry])
   useEffect(() => {
     setDocumentsMentionTree([])
     if (mentionTrigger !== '@' || cliMode || !active) return
@@ -5409,9 +5415,7 @@ function AgentSessionView({
   useEffect(() => {
     if (mentionTrigger !== '#' || cliMode || !active) return
     const controller = new AbortController()
-    void fetchProjectRegistry(controller.signal).then(({ projects }) => {
-      if (!controller.signal.aborted) setRegisteredProjects(projects)
-    }).catch(() => { /* Keep existing candidates and subprojects; reopening # retries. */ })
+    loadProjectCatalogProgressive(fetchProjectRegistry, setRegisteredProjects, controller.signal)
     return () => controller.abort()
   }, [mentionTrigger, cliMode, active, notificationWorkspace, fetchProjectRegistry])
 

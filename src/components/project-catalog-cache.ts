@@ -77,6 +77,27 @@ export function loadProjectCatalogSnapshot(fetch: FetchProjectRegistry, fresh = 
   return request
 }
 
+/** Deliver cached/snapshot rows immediately, then refresh with full discovery in the background. */
+export function loadProjectCatalogProgressive(
+  fetch: FetchProjectRegistry,
+  onProjects: (projects: RegisteredProject[]) => void,
+  signal: AbortSignal,
+  freshSnapshot?: boolean,
+): void {
+  const cached = cachedProjectCatalog(fetch)
+  if (cached) onProjects(cached)
+  let complete = false
+  void loadProjectCatalogSnapshot(fetch, freshSnapshot ?? cached !== null).then(rows => {
+    if (!signal.aborted && !complete) onProjects(rows)
+  }).catch(() => {})
+  const version = nextProjectCatalogVersion()
+  void fetch(signal).then(result => {
+    complete = true
+    const rows = rememberProjectCatalog(fetch, version, result.projects, true)
+    if (!signal.aborted) onProjects(rows)
+  }).catch(() => {})
+}
+
 type Panel = typeof import('./project-catalog-panel')['ProjectCatalogPanel']
 let panelModule: Promise<{ default: Panel }> | undefined
 let loadedPanel: Panel | undefined

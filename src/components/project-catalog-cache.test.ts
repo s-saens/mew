@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { RegisteredProject } from '../api/client'
-import { cachedProjectCatalog, loadProjectCatalogSnapshot, nextProjectCatalogVersion, rememberProjectCatalog, type FetchProjectRegistry } from './project-catalog-cache.ts'
+import { cachedProjectCatalog, loadProjectCatalogProgressive, loadProjectCatalogSnapshot, nextProjectCatalogVersion, rememberProjectCatalog, type FetchProjectRegistry } from './project-catalog-cache.ts'
 
 const project = (path: string, icon: string | null = null) => ({ path, name: path.slice(1), managed: false, mine: false, icon, inManagedRoot: false }) as RegisteredProject
 
@@ -29,4 +29,35 @@ test('open-intent prefetch and the first selector load share one snapshot reques
   await pending
   assert.deepEqual(requests, [true, true, true, true])
   assert.deepEqual(cachedProjectCatalog(fetch)?.map(row => row.path), ['/a'])
+})
+
+test('progressive loading delivers snapshot and cached rows immediately while full discovery runs in the background', async () => {
+  let releaseFull: (() => void) | undefined
+  let fullAborted = false
+  const fetch: FetchProjectRegistry = (signal, snapshot = false) => {
+    if (snapshot) return Promise.resolve({ projects: [project('/a')] })
+    return new Promise((resolve, reject) => {
+      signal?.addEventListener('abort', () => { fullAborted = true; reject(new DOMException('Aborted', 'AbortError')) }, { once: true })
+      releaseFull = () => resolve({ projects: [project('/a'), project('/b')] })
+    })
+  }
+  const seen: string[][] = []
+  const first = new AbortController()
+  loadProjectCatalogProgressive(fetch, rows => seen.push(rows.map(row => row.path)), first.signal)
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.deepEqual(seen, [['/a']], 'snapshot rows appear before full discovery finishes')
+  releaseFull!()
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.deepEqual(seen, [['/a'], ['/a', '/b']], 'full discovery updates the open menu and cache')
+
+  const reopen: string[][] = []
+  const second = new AbortController()
+  loadProjectCatalogProgressive(fetch, rows => reopen.push(rows.map(row => row.path)), second.signal)
+  assert.deepEqual(reopen, [['/a', '/b']], 'subsequent opens receive cached rows synchronously')
+  second.abort()
+  await Promise.resolve()
+  assert.equal(fullAborted, true, 'aborting cancels in-flight full discovery and suppresses late updates')
+  assert.deepEqual(reopen, [['/a', '/b']])
 })
