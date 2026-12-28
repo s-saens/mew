@@ -19,7 +19,7 @@ window.sent=[];
 class Socket {
  static OPEN=1;readyState=0;
  constructor(){setTimeout(()=>{this.readyState=1;this.onopen?.();this.emit({type:'replay',restored:true,events:[]});this.emit({type:'meta',meta:{sessionId:'conversation',startedAt:new Date().toISOString(),turns:0,busy:false,
-  queued:['이어서 진행','다음 작업'],queuedKinds:['scheduled','prompt'],queuedScheduled:[{id:'job',at:${JSON.stringify(at)}},null],backgroundTasks:[{id:'b1',kind:'local_bash',description:'npm test',startedAt:Date.now()}],usage:null,canLoad:true,canList:true}})},20)}
+  queued:['이어서 진행 [[.workspace:.mew/temp/assets/photo.png]]','[[.workspace:docs/ko/overview.md]] 에서 다음 작업'],queuedKinds:['scheduled','prompt'],queuedScheduled:[{id:'job',at:${JSON.stringify(at)}},null],backgroundTasks:[{id:'b1',kind:'local_bash',description:'npm test',startedAt:Date.now()}],usage:null,canLoad:true,canList:true}})},20)}
  emit(event){this.onmessage?.({data:JSON.stringify(event)})}send(data){window.sent.push(JSON.parse(data))}close(){this.readyState=3;this.onclose?.()}
 }
 window.WebSocket=Socket;
@@ -41,7 +41,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
   }] })
   const chunk = bundle.output.find(item => item.type === 'chunk')!
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
-  const content = await fs.readFile(`${root}/src/components/AgentPanel.tsx`, 'utf8')
+  const content = (await Promise.all(['AgentPanel', 'agent-message-tags'].map(name => fs.readFile(`${root}/src/components/${name}.tsx`, 'utf8')))).join('\n')
   const css = compiler.build([...new Set((source + content).match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
   const browser = await connectTestBrowser()
   try {
@@ -67,6 +67,10 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       await slot.getByRole('button', { name: '예약 시간 수정', exact: true }).waitFor()
       assert.equal(await queue.locator('[data-queue-slot="1"]').getByRole('button', { name: '예약 시간 수정', exact: true }).count(), 0)
       assert.equal(await page.getByLabel('예약된 메시지', { exact: true }).count(), 0, 'a slotted schedule is not listed twice')
+      const next = queue.locator('[data-queue-slot="1"]')
+      assert.equal(await next.locator('[data-agent-message-tag="document"]').textContent(), 'overview.md')
+      assert.equal(await slot.locator('[data-agent-message-tag="image"]').getAttribute('aria-label'), 'photo.png')
+      assert.doesNotMatch((await queue.textContent())!, /\[\[/, 'queue rows show references as tags, not raw text')
       const tasks = page.locator('[data-agent-background-tasks]')
       for (const card of [tasks, queue]) {
         const alpha = await card.evaluate(el => {

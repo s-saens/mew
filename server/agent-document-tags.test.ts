@@ -15,7 +15,7 @@ import {createRoot} from 'react-dom/client';
 import {EditorView} from '@codemirror/view';
 import {cursorCharLeft, cursorCharRight, deleteCharBackward, deleteCharForward, undo, redo} from '@codemirror/commands';
 import {MentionTextarea} from '${root}/src/components/MentionTextarea.tsx';
-import {AgentDocumentReferences} from '${root}/src/components/agent-document-tag.tsx';
+import {AgentMessageTags} from '${root}/src/components/agent-message-tags.tsx';
 window.IS_REACT_ACT_ENVIRONMENT = true;
 const host = document.getElementById('root'), root = createRoot(host);
 let handle, setText, setCli;
@@ -27,7 +27,7 @@ function Fixture() {
   return <><MentionTextarea imageCapable value={value} onChange={setValue} inputRef={input}
     options={[{id: 'guide', label: 'Guide', insert: ${JSON.stringify(documentToken)}}]}
     submitHint="Document input" onOpenFile={cli ? undefined : (...args) => window.opened.push(args)} />
-    <button data-scheduled><AgentDocumentReferences text={value}/></button></>;
+    <button data-scheduled><AgentMessageTags text={value}/></button></>;
 }
 window.fixture = {
   mount: () => act(async () => root.render(<Fixture/>)),
@@ -81,9 +81,9 @@ window.fixture = {
     const editor = win.document.querySelector('.cm-content')!
     const preview = win.document.querySelector('[data-scheduled]')!
     assert.equal(editor.querySelectorAll('[data-document-token]').length, 3)
-    assert.equal(preview.querySelectorAll('[data-agent-document]').length, 3)
+    assert.equal(preview.querySelectorAll('[data-agent-message-tag="document"]').length, 3)
     assert.equal(editor.textContent, 'before  between  after ', 'raw reference paths are hidden')
-    assert.equal(preview.textContent, 'before  between  after ')
+    assert.equal(preview.textContent, 'before 문서 #1%.md between main.ts after 문서 #1%.md')
     assert.equal(preview.querySelectorAll('button, a').length, 0, 'schedule preview tags do not nest interactive controls')
     assert.equal(fixture.text(), original)
     assert.equal(fixture.copy(), original, 'clipboard text retains scope, special characters and repeated references')
@@ -128,7 +128,7 @@ window.fixture = {
     const titled = `before ${titledDocumentToken} after ${documentToken}`
     await fixture.reset(titled)
     assert.equal(editor.textContent, 'before Document title after ', 'titled references show their title while legacy references remain icon-only')
-    assert.equal(preview.textContent, 'before Document title after ')
+    assert.equal(preview.textContent, 'before Document title after 문서 #1%.md')
     assert.equal(preview.querySelectorAll('button, a').length, 0, 'titled passive tags do not nest interactive controls')
     const titleTag = editor.querySelector('[data-agent-document]')!
     assert.equal(titleTag.getAttribute('data-tip'), 'Document title', 'the full title remains available as a shared tooltip')

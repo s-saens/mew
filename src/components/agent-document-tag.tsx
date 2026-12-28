@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Page, Xmark } from 'iconoir-react'
 import { ActionMenu, ActionMenuItem } from '@mew/ui'
 import { uiText } from '@mew/ui/i18n-core'
-import { documentReferenceTokens } from '../utils/agent-attachments'
 
 export type OpenAgentDocument = (project: string, path: string, line: number | null) => void
 
@@ -40,15 +39,4 @@ export function AgentDocumentTag({ project, path, title, copyToken, onOpenFile, 
       <ActionMenuItem onClick={() => onOpenFile(project, path, null)}>{name}</ActionMenuItem>
     </ActionMenu>}
   </span>
-}
-
-/** Passive tags can sit inside queue and schedule preview buttons. */
-export function AgentDocumentReferences({ text }: { text: string }) {
-  let from = 0
-  const content = documentReferenceTokens(text).flatMap(reference => {
-    const prefix = text.slice(from, reference.from)
-    from = reference.to
-    return [prefix, <AgentDocumentTag key={reference.from} project={reference.project} path={reference.path} title={reference.title} />]
-  })
-  return <>{content}{text.slice(from)}</>
 }

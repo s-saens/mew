@@ -19,7 +19,8 @@ import { useRuntimeInstall } from '../hooks/use-runtime-install'
 import { RuntimeUpdateAction, useRuntimeUpdates } from './runtime-update-actions'
 import { AgentAttachmentIcon } from './agent-attachment-icon'
 import { AgentEmptyHistory, AgentHistoryRows, AgentHistorySearchForm, useAgentHistorySearch, useHistoryQueryInput } from './agent-history-list'
-import { AgentDocumentReferences, AgentDocumentTag } from './agent-document-tag'
+import { AgentDocumentTag } from './agent-document-tag'
+import { AgentMessageTags } from './agent-message-tags'
 import { attachmentKind, conversationAttachments, documentReferenceTokens, questionCopyText, replaceComposerAttachmentToken, uploadedAttachmentTokens, withoutAttachmentTokens } from '../utils/agent-attachments'
 import { AgentMediaPreviewDialog } from './agent-media-preview-dialog'
 import { AgentMediaPrepDialog } from './AgentMediaPrepDialog'
@@ -5752,7 +5753,7 @@ function AgentSessionView({
                     title={isClearBoundary ? uiText("새 대화 시작 지점") : isCliCommand ? uiText("대기 중인 CLI 명령") : scheduledSlot && !expanded ? uiText("예약된 메시지") : expanded ? uiText("접기") : uiText("펼치기")}
                     className={`flex min-w-0 flex-1 gap-1 text-left text-ink-secondary disabled:cursor-default ${expanded ? 'flex-col items-stretch' : 'items-center'} ${isCliCommand ? 'font-mono' : ''}`}
                   >
-                    <span className={expanded ? 'min-w-0 whitespace-pre-wrap break-words text-left leading-4 select-text' : 'min-w-0 truncate'}>{isCliCommand ? `$ ${text}` : withoutAttachmentTokens(text).trim()}</span>
+                    <span className={expanded ? 'min-w-0 whitespace-pre-wrap break-words text-left leading-4 select-text' : 'min-w-0 truncate'}>{isCliCommand ? `$ ${text}` : <AgentMessageTags text={(queuedFiles.length ? withoutAttachmentTokens(text) : text).trim()} />}</span>
                     {expanded && kind === 'prompt' && <AgentQueueSettings settings={queuedSettings} runtime={runtime} />}
                     {queuedFiles.length > 0 && <span data-queue-attachments className={expanded ? 'flex flex-wrap gap-1' : 'flex max-w-1/2 shrink-0 gap-1 overflow-hidden'}>
                       {queuedFiles.map(file => <span key={`${file.project}:${file.path}`} title={file.path.split('/').pop()}
@@ -5852,7 +5853,7 @@ function AgentSessionView({
                       disabled={editingScheduled !== null}
                       title={uiText("눌러서 수정")}
                       className="min-w-0 flex-1 truncate text-left text-ink-secondary disabled:cursor-default"
-                    ><AgentDocumentReferences text={job.text} /></button>
+                    ><AgentMessageTags text={job.text} /></button>
                     <button
                       type="button"
                       onClick={() => { setRescheduling(job); setScheduleOpen(true) }}

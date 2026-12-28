@@ -4,7 +4,9 @@ import { uiText } from '@mew/ui/i18n-core'
 import { useUiLocale } from '@mew/ui/i18n'
 import { AgentAttachmentIcon } from './agent-attachment-icon'
 import { AgentQueueSettings } from './agent-queue-settings'
+import { AgentMessageTags } from './agent-message-tags'
 import { withoutAttachmentTokens } from '../utils/agent-attachments'
+import { messageWords } from '../utils/agent-history-display'
 import type { AgentAttachmentInput } from '../../shared/agent-attachment'
 import type { AgentMessageSettings } from '../utils/agentFold'
 import type { AgentStartupQueueEntry } from '../utils/agent-startup-queue'
@@ -31,9 +33,9 @@ export function AgentStartupQueueView({ entries, runtime, onCancel }: {
           </svg>
         </span>
         <button type="button" aria-expanded={open} onClick={() => setExpanded(open ? null : id)}
-          aria-label={text || uiText('첨부 파일 {p0}개', { p0: payload.attachments.length })} title={open ? uiText('접기') : uiText('펼치기')}
+          aria-label={messageWords(text) || uiText('첨부 파일 {p0}개', { p0: payload.attachments.length })} title={open ? uiText('접기') : uiText('펼치기')}
           className={`flex min-w-0 flex-1 gap-1 text-left text-ink-secondary focus-visible:outline-2 focus-visible:outline-ink ${open ? 'flex-col items-stretch' : 'items-center'}`}>
-          <span className={open ? 'min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-4 select-text' : 'min-w-0 truncate'}>{text}</span>
+          <span className={open ? 'min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-4 select-text' : 'min-w-0 truncate'}><AgentMessageTags text={text} /></span>
           {open && <AgentQueueSettings settings={payload.settings} runtime={runtime} />}
           {payload.attachments.length > 0 && <span data-startup-attachments className={open ? 'flex flex-wrap gap-1' : 'flex max-w-1/2 shrink-0 gap-1 overflow-hidden'}>
             {payload.attachments.map(file => <span key={`${file.project}:${file.path}`} title={file.path.split('/').pop()}
