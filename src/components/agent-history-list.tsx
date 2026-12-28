@@ -434,7 +434,7 @@ export function AgentEmptyHistory({
       data-agent-empty-state=""
       className={`flex min-h-full w-full flex-col ${popup ? 'pb-8' : ''}`}
     >
-      <div data-agent-empty-history className="mx-auto flex w-full max-w-xl flex-col gap-2 text-xs">
+      <div data-agent-empty-history className="flex w-full flex-col gap-2 text-xs">
         <AgentHistorySearchForm
           inputId={inputId}
           value={searchInput}
