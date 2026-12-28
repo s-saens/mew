@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, CheckCircle, Page, WarningCircle } from 'iconoir-react'
+import { ArrowUp, CheckCircle, NavArrowRight, Page, WarningCircle } from 'iconoir-react'
 import { DialogFrame, HoverTipLayer } from '@mew/ui'
 import { useUiLocale } from '@mew/ui/i18n'
 import { getUiLocale, uiText } from '@mew/ui/i18n-core'
@@ -43,6 +43,111 @@ function statusMeta(job: GitAiCommitJob, active: boolean, stopping: boolean): { 
   return { text: uiText('자동 커밋 실패'), dot: 'bg-danger' }
 }
 
+function GitAiCommitHistoryItem({ job, expanded, onToggle, locale, workspace, resourceUrl }: {
+  job: GitAiCommitJob
+  expanded: boolean
+  onToggle: () => void
+  locale: string
+  workspace: string | null
+  resourceUrl: (path: string) => string
+}) {
+  const status = statusMeta(job, false, false)
+  const commits = job.result?.commits ?? []
+  const skipped = job.result?.skipped ?? []
+  const summary = commits[0]?.title || `${job.agentName} · ${status.text}`
+  const elapsedMs = job.finishedAt ? Math.max(0, job.finishedAt - job.startedAt) : null
+
+  const answerHtml = useMemo(() => {
+    if (!expanded || !job.events?.length) return null
+    const items = foldEvents(job.events as AgentEvent[], locale)
+    const turn = items.find(item => item.kind === 'turn')
+    if (!turn || turn.kind !== 'turn') return null
+    const { answers } = splitTurnChildren(turn.children)
+    const text = answers.map(child => child.text).join('\n\n').trim()
+    if (!text) return null
+    return { __html: renderMarkdown(text, locale, 'hidden', { workspacePath: workspace, resourceUrl }) }
+  }, [expanded, job.events, locale, workspace, resourceUrl])
+
+  return (
+    <li>
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={onToggle}
+        className="flex w-full cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left hover:bg-surface-hover"
+      >
+        <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${status.dot}`} />
+        <span className="min-w-0 flex-1 truncate text-xs text-ink">{summary}</span>
+        {commits.length > 1 && (
+          <span className="shrink-0 rounded bg-surface-raised px-1 py-0.5 text-[10px] tabular-nums text-ink-muted">
+            +{commits.length - 1}
+          </span>
+        )}
+        <span className="shrink-0 text-[10.5px] tabular-nums text-ink-muted">
+          {new Date(job.startedAt).toLocaleString(getUiLocale())}
+        </span>
+        <NavArrowRight
+          width={13}
+          height={13}
+          aria-hidden="true"
+          className={`shrink-0 text-ink-muted transition-transform ${expanded ? 'rotate-90' : ''}`}
+        />
+      </button>
+      {expanded && (
+        <div className="space-y-2 border-t border-edge/60 bg-surface-deep/40 px-2.5 py-2 text-xs">
+          <div className="flex items-center justify-between gap-2 text-[11px] text-ink-secondary">
+            <span className="min-w-0 truncate">{job.agentName} · {status.text}</span>
+            {elapsedMs != null && (
+              <span className="shrink-0 tabular-nums text-ink-muted">{formatElapsed(elapsedMs)}</span>
+            )}
+          </div>
+          {!!commits.length && (
+            <div className="divide-y divide-edge rounded-md border border-edge bg-surface">
+              {commits.map(commit => (
+                <div key={commit.hash} className="space-y-1 px-2 py-1.5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="select-text min-w-0 flex-1 break-words text-xs font-medium text-ink">{commit.title}</p>
+                    <span className="select-text shrink-0 rounded bg-surface-raised px-1.5 py-0.5 font-mono text-[10.5px] text-ink-muted">
+                      {commit.hash.slice(0, 7)}
+                    </span>
+                  </div>
+                  {commit.description && (
+                    <p className="select-text whitespace-pre-wrap break-words text-[11px] text-ink-secondary">{commit.description}</p>
+                  )}
+                  <details className="text-[11px] text-ink-muted">
+                    <summary className="cursor-pointer hover:text-ink-secondary">{commit.files.length}{uiText('개 파일')}</summary>
+                    <div className="mt-1 space-y-0.5 pl-2 font-mono">
+                      {commit.files.map(file => <p key={file} className="select-text break-all text-ink-secondary">{file}</p>)}
+                    </div>
+                  </details>
+                </div>
+              ))}
+            </div>
+          )}
+          {!!skipped.length && (
+            <div className="space-y-0.5 text-[11px] text-ink-secondary">
+              {skipped.map(item => (
+                <p key={item.file} className="select-text break-words">{uiText('남김 ·')} {item.file}: {item.reason}</p>
+              ))}
+            </div>
+          )}
+          {job.error && (
+            <p className="whitespace-pre-wrap break-words rounded border border-danger/30 bg-danger/5 px-2 py-1.5 text-[11px] text-danger">
+              {job.error}
+            </p>
+          )}
+          {answerHtml && (
+            <div
+              className="select-text mew-agent-markdown prose prose-sm max-w-none break-words [overflow-wrap:anywhere] text-xs leading-relaxed text-ink dark:prose-invert prose-p:my-1 prose-ul:my-1 prose-li:my-0.5 prose-pre:whitespace-pre-wrap prose-pre:break-words prose-pre:bg-surface-deep prose-code:text-ink-secondary"
+              dangerouslySetInnerHTML={answerHtml}
+            />
+          )}
+        </div>
+      )}
+    </li>
+  )
+}
+
 export function GitAiCommitDialog({ project, files, onStarted, onJobChange, onFinished, onClose }: {
   project: string
   files: string[]
@@ -55,6 +160,9 @@ export function GitAiCommitDialog({ project, files, onStarted, onJobChange, onFi
   const locale = useUiLocale()
   const [workspace, setWorkspace] = useState<string | null>(null)
   const [job, setJob] = useState<GitAiCommitJob | null>(null)
+  const [history, setHistory] = useState<GitAiCommitJob[]>([])
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null)
   const [selected, setSelected] = useState<AgentChoice | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -120,6 +228,7 @@ export function GitAiCommitDialog({ project, files, onStarted, onJobChange, onFi
       if (disposed) return
       setWorkspace(info.path)
       setJob(result.job)
+      if (Array.isArray(result.history)) setHistory(result.history)
     }).catch(err => {
       if (!disposed) setError(err instanceof Error ? err.message : String(err))
     }).finally(() => {
@@ -135,7 +244,11 @@ export function GitAiCommitDialog({ project, files, onStarted, onJobChange, onFi
     const poll = async () => {
       try {
         const result = await fetchGitAiCommit(project, workspace)
-        if (!disposed) { setJob(result.job); setError(null) }
+        if (!disposed) {
+          setJob(result.job)
+          if (Array.isArray(result.history)) setHistory(result.history)
+          setError(null)
+        }
       } catch (err) {
         if (!disposed) setError(err instanceof Error ? err.message : String(err))
       }
@@ -217,6 +330,10 @@ export function GitAiCommitDialog({ project, files, onStarted, onJobChange, onFi
     return { __html: renderMarkdown(answerText, locale, 'hidden', { workspacePath: workspace, resourceUrl }) }
   }, [answerText, locale, workspace, resourceUrl])
 
+  const previousJobs = useMemo(
+    () => history.filter(item => item.id !== job?.id),
+    [history, job?.id],
+  )
   const fileCount = active ? (job?.files?.length ?? files.length) : files.length
   const status = job ? statusMeta(job, active, stopping) : null
   const jobRuntime = job?.runtime ? runtimeOf(job.runtime) : null
@@ -394,6 +511,43 @@ export function GitAiCommitDialog({ project, files, onStarted, onJobChange, onFi
                   {uiText('선택한 파일에 /commit 스킬을 바로 실행해 작업 단위로 커밋합니다.')}
                 </p>
               </div>
+            )}
+
+            {previousJobs.length > 0 && (
+              <section aria-label={uiText('이전 작업 히스토리')} className="overflow-hidden rounded-lg border border-edge bg-surface">
+                <button
+                  type="button"
+                  aria-expanded={historyOpen}
+                  onClick={() => setHistoryOpen(open => !open)}
+                  className="flex w-full cursor-pointer items-center gap-1.5 px-2.5 py-2 text-left text-xs font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink"
+                >
+                  <NavArrowRight
+                    width={14}
+                    height={14}
+                    aria-hidden="true"
+                    className={`shrink-0 transition-transform ${historyOpen ? 'rotate-90' : ''}`}
+                  />
+                  <span className="min-w-0 flex-1 truncate">{uiText('이전 작업 히스토리')}</span>
+                  <span className="shrink-0 rounded-full bg-surface-raised px-1.5 py-0.5 text-[10.5px] tabular-nums text-ink-muted">
+                    {previousJobs.length}
+                  </span>
+                </button>
+                {historyOpen && (
+                  <ul className="divide-y divide-edge border-t border-edge">
+                    {previousJobs.map(item => (
+                      <GitAiCommitHistoryItem
+                        key={item.id}
+                        job={item}
+                        expanded={expandedHistoryId === item.id}
+                        onToggle={() => setExpandedHistoryId(id => id === item.id ? null : item.id)}
+                        locale={locale}
+                        workspace={workspace}
+                        resourceUrl={resourceUrl}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </section>
             )}
           </>
         )}

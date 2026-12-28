@@ -352,6 +352,18 @@ test('idempotency, lost tmux recovery, approve rejection, and HTTP permissions',
     const forbidden = await fetch(base)
     assert.equal(forbidden.status, 403)
     setFeature('guest@example.test', 'git', null)
+
+    role = 'owner'
+    const baseTime = Date.now() + 10_000
+    const firstId = crypto.randomUUID()
+    const secondId = crypto.randomUUID()
+    const first = await store.start(owner, cwd, firstId, preset, ['file.txt'])
+    fs.writeFileSync(path.join(store.directory(owner, cwd, firstId), 'state.json'), JSON.stringify({ ...first, state: 'completed', startedAt: baseTime, finishedAt: baseTime + 1000 }))
+    const second = await store.start(owner, cwd, secondId, preset, ['new.txt'])
+    fs.writeFileSync(path.join(store.directory(owner, cwd, secondId), 'state.json'), JSON.stringify({ ...second, state: 'completed', startedAt: baseTime + 2000, finishedAt: baseTime + 3000 }))
+    const listed = await fetch(base).then(res => res.json() as Promise<{ job: GitAiCommitJob | null; history: GitAiCommitJob[] }>)
+    assert.equal(listed.job?.id, secondId)
+    assert.deepEqual(listed.history.slice(0, 2).map(item => item.id), [secondId, firstId])
   } finally {
     server.close()
   }

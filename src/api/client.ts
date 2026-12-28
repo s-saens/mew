@@ -961,8 +961,8 @@ function createApiClient(scope?: Readonly<WorkspaceScope>) {
   function gitAiCommitUrl(project: string, workspace: string, suffix = ''): string {
     return `/api/git/ai-commit${suffix}?${projectQs(project)}&workspace=${encodeURIComponent(workspace)}`
   }
-  function fetchGitAiCommit(project: string, workspace: string): Promise<{ job: GitAiCommitJob | null }> {
-    return mewFetch(gitAiCommitUrl(project, workspace)).then(json<{ job: GitAiCommitJob | null }>)
+  function fetchGitAiCommit(project: string, workspace: string): Promise<{ job: GitAiCommitJob | null; history?: GitAiCommitJob[] }> {
+    return mewFetch(gitAiCommitUrl(project, workspace)).then(json<{ job: GitAiCommitJob | null; history?: GitAiCommitJob[] }>)
   }
   function startGitAiCommit(project: string, workspace: string, id: string, choice: AgentChoice, files: string[]): Promise<{ job: GitAiCommitJob }> {
     return gitFetch(gitAiCommitUrl(project, workspace), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, choice, files, uiLocale: getUiLocale() }) }, project).then(json<{ job: GitAiCommitJob }>)

@@ -16,7 +16,11 @@ export function createGitAiCommitRouter(store: GitAiCommitStore) {
     return { owner: authOf(req).email!, cwd: fs.realpathSync(projectRoot(req.query.project)) }
   }
   router.get('/', async (req, res, next) => {
-    try { const { owner, cwd } = scope(req); res.json({ job: await store.latest(owner, cwd) }) } catch (error) { next(error) }
+    try {
+      const { owner, cwd } = scope(req)
+      const job = await store.latest(owner, cwd)
+      res.json({ job, history: store.list(owner, cwd) })
+    } catch (error) { next(error) }
   })
   router.post('/', async (req, res, next) => {
     try {

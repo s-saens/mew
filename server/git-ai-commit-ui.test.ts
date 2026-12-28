@@ -58,6 +58,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       const errors: string[] = []
       page.on('pageerror', error => errors.push(error.message))
       let job: GitAiCommitJob | null = null
+      const history: GitAiCommitJob[] = []
       let starts = 0
       let commits = 0
       let failNextCodexModels = false
@@ -111,8 +112,9 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
               startedAt: Date.now(),
               truncated: false,
             }
+            history.unshift(job)
           }
-          return route.fulfill({ json: { job } })
+          return route.fulfill({ json: { job, history: history.map(item => item.id === job?.id ? job : item) } })
         }
         if (p === '/api/git/commit' && request.method() === 'POST') {
           const { title, description, files } = request.postDataJSON()
@@ -203,6 +205,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
           skipped: [],
         },
       }
+      history[0] = job
       await dialog.getByText('Claude Agent · 자동 커밋 완료', { exact: true }).waitFor()
       await dialog.getByRole('paragraph').filter({ hasText: /^feat: 두 번째 작업$/ }).waitFor()
       await dialog.getByText('def1234', { exact: true }).waitFor()
@@ -257,6 +260,24 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       await dialog.getByText('Codex · alpha[high] · 커밋 실행 중…', { exact: true }).waitFor()
       await click('작업 중단')
       await dialog.getByText('Codex · alpha[high] · 작업 중단됨', { exact: true }).waitFor()
+
+      // Collapsible previous work history list
+      const historyToggle = dialog.getByRole('button', { name: /이전 작업 히스토리/ })
+      await historyToggle.waitFor()
+      assert.equal(await historyToggle.getAttribute('aria-expanded'), 'false')
+      await historyToggle.click()
+      assert.equal(await historyToggle.getAttribute('aria-expanded'), 'true')
+      const prevRow = dialog.getByRole('button', { name: /feat: 두 번째 작업/ })
+      await prevRow.waitFor()
+      assert.equal(await prevRow.getAttribute('aria-expanded'), 'false')
+      await prevRow.click()
+      assert.equal(await prevRow.getAttribute('aria-expanded'), 'true')
+      await dialog.getByText('def1234', { exact: true }).waitFor()
+      await prevRow.click()
+      assert.equal(await prevRow.getAttribute('aria-expanded'), 'false')
+      await historyToggle.click()
+      assert.equal(await historyToggle.getAttribute('aria-expanded'), 'false')
+
       await page.keyboard.press('Escape')
       await dialog.waitFor({ state: 'hidden' })
       await overlay.waitFor({ state: 'hidden' })

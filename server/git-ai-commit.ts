@@ -199,6 +199,20 @@ export class GitAiCommitStore {
     }
     return job
   }
+  list(owner: string, cwd: string, limit = 20): GitAiCommitJob[] {
+    const dir = this.scope(owner, cwd)
+    if (!fs.existsSync(dir)) return []
+    const jobs: GitAiCommitJob[] = []
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !ID.test(entry.name)) continue
+      try {
+        jobs.push(this.read(owner, cwd, entry.name))
+      } catch {
+        // Ignore incomplete or unreadable job directories
+      }
+    }
+    return jobs.sort((a, b) => b.startedAt - a.startedAt).slice(0, limit)
+  }
   start(owner: string, cwd: string, id: string, choice: AgentChoice, files?: string[], locale?: string): Promise<GitAiCommitJob> {
     const key = this.scope(owner, cwd)
     this.directory(owner, cwd, id)
