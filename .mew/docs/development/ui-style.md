@@ -129,14 +129,18 @@ The selected tab is the brighter one in every theme; unselected tabs recede.
 
 ## Popups
 
-Popups are translucent over a blurred view of the screen behind them. Dark themes use a dark tint and light themes use a tint of the theme background, whether the theme is solid or a gradient.
+Popups are translucent over a strongly blurred view of the screen behind them. Their tint is the theme's own background, so a popup reads as part of the screen instead of a separate white or black sheet.
 
 | Type | Use | Surface |
 | --- | --- | --- |
-| Backdrop popup | Conversations, pickers, search, settings, and other content that takes over a panel or screen | One layer over the whole area: `bg-(--agent-popup-scrim) backdrop-blur-[6px]`. Content sits directly on it, without an outer box, border, corner radius, or shadow |
-| Anchored popup | Menus, selection lists, tooltips, and small detail popups | 75% tint with a 6px blur through `mew-overlay-surface`, an `edge-bright` border, an 8px radius, and `shadow-xl` |
+| Backdrop popup | Conversations, pickers, search, settings, and other content that takes over a panel or screen | Theme background tint at 55% over a 16px blur, covering the whole area. Content sits directly on it, without an outer box, border, corner radius, or shadow. When it covers only part of the screen, add a 1px `edge` line on the exposed side |
+| Anchored popup | Menus, selection lists, tooltips, and small detail popups | Theme background tint at 70% over a 16px blur, an `edge-bright` border, an 8px radius, and `shadow-xl`. In dark themes, add an 8% `ink` layer over the tint so the popup stands out |
 
-The scrim is black at 55% in dark themes and `surface-deep` at 80% in light themes. `--agent-popup-scrim` still uses 40% in dark themes; change that variable so the agent popup and every other backdrop popup move together.
+Build the tint in this way:
+
+- Use `surface-deep` as the base color with `--theme-background-image` over it. Solid themes have no image, so the base color alone is the tint. Never use plain white or black.
+- Align the gradient to the viewport with the same size and position as the page background, so its colors continue across the popup's edge. Do not restart the gradient inside each popup.
+- Put the blur on the popup itself and the tint on a separate layer below the content, such as `::before`. Apply the 55% or 70% opacity to that layer only.
 
 Elements inside a popup are slightly translucent too:
 
@@ -151,10 +155,10 @@ Elements inside a popup are slightly translucent too:
 
 - Blur once, on the outer layer. Inner elements use a translucent fill without their own `backdrop-filter`.
 - Keep text, icons, and the filled primary button opaque. Never set `opacity` on a container to make it translucent.
-- Keep code blocks, media, and documents on an opaque surface when content behind them would hurt reading. Raise a tint's opacity if text contrast falls below 4.5:1.
+- Keep code blocks, media, and documents on an opaque surface when content behind them would hurt reading. Use `ink` or `ink-soft` for text that must be read, and leave `ink-muted` for optional metadata: a vivid button behind the blur can lower the contrast of `ink-secondary` and `ink-muted` below 4.5:1. Raise the tint's opacity if essential text still falls below that.
 - Center the content of a backdrop popup at a readable width, up to 576px (`max-w-xl`) for lists and pickers, with an 8–12px side inset. Pressing the empty backdrop closes it.
 
-Shared components do not all match yet: solid dark themes and controls inside popups remain opaque under the [current overlay implementation](ui-foundations.md#theme-colors-and-derived-accents). Change that shared CSS when migrating them; do not override it in one popup.
+Shared components do not all match yet. `--agent-popup-scrim` is still black at 40% in dark themes and flat `surface-deep` at 80% in light themes, and popups use a 6px blur. Solid dark themes and controls inside popups remain opaque under the [current overlay implementation](ui-foundations.md#theme-colors-and-derived-accents). Change that shared CSS when migrating them; do not override it in one popup.
 
 ## Lists and search
 
@@ -266,5 +270,5 @@ Check the changed screen at a narrow panel width, at 390px mobile width, and in 
 1. Every spacing, size, radius, and text value appears on this page or belongs to a shared component.
 2. One primary action stands out; everything else is neutral.
 3. Removing any border, fill, or gap would lose a distinction the user needs.
-4. Popups show the blurred screen behind them, blur only once, and keep text readable over busy content.
+4. Popups continue the theme background's colors, show the blurred screen behind them, blur only once, and keep text readable over busy content.
 5. Hover, focus, disabled, empty, and error states follow the tables above.
