@@ -71,6 +71,20 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       })
       return page
     }
+    // Workspace zoom must not shrink the title box below its text, which would clip the ellipsis.
+    for (const zoom of [0.8, 1, 1.25]) {
+      const page = await openPage(390, ['one'])
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.goto('http://mew-spacing.test/')
+      await page.addStyleTag({ content: `#root{zoom:${zoom}}` })
+      await page.locator('[data-agent-session-card="one"] [data-agent-session-open]').dblclick()
+      const title = page.locator('[data-agent-popup-tab="one"] [data-agent-popup-tab-title]')
+      await title.waitFor()
+      const gap = await title.evaluate(el => el.getBoundingClientRect().width - el.firstElementChild!.getBoundingClientRect().width)
+      assert.ok(gap > -0.1 && gap < 2, `the title box fits its text at zoom ${zoom} (gap ${gap})`)
+      await page.close()
+    }
+
     for (const width of [1100, 390]) {
       const page = await openPage(width, ['one'])
       await page.emulateMedia({ reducedMotion: 'reduce' })

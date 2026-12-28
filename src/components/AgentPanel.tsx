@@ -3210,7 +3210,8 @@ function AgentPopupTab({
     const node = textRef.current
     if (!node) return
     const measure = () => {
-      const width = Math.ceil(node.getBoundingClientRect().width)
+      // Workspace zoom scales rectangles; the width style needs unzoomed pixels.
+      const width = Math.ceil(node.getBoundingClientRect().width / (node.currentCSSZoom || 1))
       setTitleWidth(prev => (prev === width ? prev : width))
     }
     measure()
