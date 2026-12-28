@@ -53,7 +53,7 @@ cd mew
 - **Windows 原生（无需 WSL）：** x64 PowerShell 安装器内置 Node.js，将 `mew` 与 `mew-ide` 加入用户 `Path`，支持后台守护进程与登录自启（`mew status`、`mew stop`、`mew disable-autostart`、`mew remove` 或 `mew-ide ...`），以及界面一键更新（[PowerShell 指南](docs/zh-CN/guides/getting-started.md#install-with-powershell-windows-x64-preview)）。
 - **Windows EXE 安装向导（待发布）：** 单文件 x64 向导已在源码中实现，首个签名 EXE 与纯净 Windows 验收尚未完成（[发布状态](.mew/docs/operations/cli-release.md#windows-installation-wizard)）。
 
-![Midnight 主题下的 Mew 界面：Atlas Web 项目浏览器、发布计划、AI 智能体对话与水豚 Mewpet](docs/assets/screenshots/desktop.png)
+![Aurora 主题下的 Mew 界面：Atlas Web 项目浏览器、发布计划、AI 智能体对话](docs/assets/screenshots/desktop.png)
 
 ## 为什么选择 Mew？
 

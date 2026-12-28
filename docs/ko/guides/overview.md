@@ -16,7 +16,7 @@ Mew는 파일, 문서, 코드, AI 에이전트, Git을 하나의 브라우저 �
 
 ## 단일 프로젝트로 시작하기
 
-![Midnight 테마의 데스크톱 워크스페이스: Atlas Web 프로젝트 파일 목록, 렌더링된 출시 계획 문서, AI 에이전트 대화](../../assets/screenshots/desktop.png)
+![Aurora 테마의 데스크톱 워크스페이스: Atlas Web 프로젝트 파일 목록, 렌더링된 출시 계획 문서, AI 에이전트 대화](../../assets/screenshots/desktop.png)
 
 기본 데스크톱 레이아웃은 프로젝트 탐색기, 편집기, 도구를 한눈에 닿는 자리에 배치합니다. 왼쪽에서 파일을 선택하고 가운데에서 작업하며, 독에서 에이전트나 다른 도구를 열어 씁니다. 위 화면에서는 Atlas Web의 프로젝트 노트와 에이전트 대화가 나란히 열려 있습니다.
 
@@ -36,7 +36,7 @@ Markdown 문서는 **Hotview**로 열리며, 제목·체크리스트·표·코�
 
 ## 문서와 코드를 나란히 두고 작업하기
 
-![파일 탐색기와 Midnight 테마가 적용된 Mew에서 Atlas Web의 프로젝트 문서와 TypeScript 소스 코드를 나란히 연 분할 화면](../../assets/screenshots/split.png)
+![파일 탐색기와 Aurora 테마가 적용된 Mew에서 Atlas Web의 프로젝트 문서와 TypeScript 소스 코드를 나란히 연 분할 화면](../../assets/screenshots/split.png)
 
 문서 탭을 편집기 창 가장자리로 끌면 화면이 분할됩니다. 요구 사항, 체크리스트, 설명 문서를 해당 코드 바로 옆에 띄워 두고 작업에 맞게 창 너비를 조절하세요. 문서와 소스 파일은 같은 프로젝트 폴더를 공유합니다. [편집기 창, 문서 탭, 분할 보기](editor.md#editor-panes-document-tabs--split-view).
 
@@ -72,7 +72,7 @@ Markdown 문서는 **Hotview**로 열리며, 제목·체크리스트·표·코�
 
 런타임을 설치하고 인증한 뒤 **에이전트**에서 런타임을 선택해 대화를 시작할 수 있습니다. 기본 포함된 문서 스킬과 커밋 스킬은 **Skills 관리 → Mew**에서 확인하세요. [런타임 설정](../configuration/agent-runtimes.md) · [스킬과 MCP](../configuration/agent-harness.md) · [에이전트 지침](project-setup.md).
 
-위 화면들은 기본 테마인 **Midnight**에 **Mewpet**을 끈 상태로 촬영했습니다. 글꼴, 테마, Dock 설정을 바꾸거나 Mewpet을 켜려면 **설정**을 여세요. [화면 설정](../configuration/appearance.md) · [Mewpet](../../../.mew/docs/features/appearance-accounts-operations/mewpet-assistant-conversations-and-controls.md).
+위 화면들은 기본 테마인 **Aurora**에 **Mewpet**을 끈 상태로 촬영했습니다. 글꼴, 테마, Dock 설정을 바꾸거나 Mewpet을 켜려면 **설정**을 여세요. [화면 설정](../configuration/appearance.md) · [Mewpet](../../../.mew/docs/features/appearance-accounts-operations/mewpet-assistant-conversations-and-controls.md).
 
 <a id="explore-other-workflows"></a>
 

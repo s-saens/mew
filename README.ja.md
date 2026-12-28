@@ -53,7 +53,7 @@ cd mew
 - **Windows ネイティブ（WSL なし）:** x64 PowerShell インストーラーは Node.js を同梱し、ユーザー `Path` に `mew` と `mew-ide` を追加します。バックグラウンドデーモンとログイン自動起動（`mew status`、`mew stop`、`mew disable-autostart`、`mew remove`、または `mew-ide ...`）、GUI からのワンクリック更新に対応しています（[PowerShell ガイド](docs/ja/guides/getting-started.md#install-with-powershell-windows-x64-preview)）。
 - **Windows EXE ウィザード（未公開）:** 単一ファイルの x64 ウィザードはソースに実装済みですが、初回の署名済み EXE 公開とクリーンな Windows 環境での受け入れ確認が保留中です（[リリース状況](.mew/docs/operations/cli-release.md#windows-installation-wizard)）。
 
-![Midnight テーマの Mew 画面: Atlas Web プロジェクトエクスプローラー、ローンチ計画、AI エージェント会話、カピバラの Mewpet](docs/assets/screenshots/desktop.png)
+![Aurora テーマの Mew 画面: Atlas Web プロジェクトエクスプローラー、ローンチ計画、AI エージェント会話](docs/assets/screenshots/desktop.png)
 
 ## なぜ Mew なのか
 

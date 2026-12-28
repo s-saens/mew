@@ -14,7 +14,7 @@ Mew brings your files, documents, code, AI agents, and Git into a browser worksp
 
 ## Start with one project
 
-![Atlas Web in Mew's Midnight desktop workspace, with project files, a rendered project document, and an agent conversation](../assets/screenshots/desktop.png)
+![Atlas Web in Mew's Aurora desktop workspace, with project files, a rendered project document, and an agent conversation](../assets/screenshots/desktop.png)
 
 The default desktop layout keeps project navigation, the editor, and tools within reach. Select a file on the left, work in the center, and open an agent or another tool from the Dock. Here, Atlas Web's project notes and agent conversation share the screen.
 
@@ -30,7 +30,7 @@ Each project panel has its own Dock and tools. Add panels with **Add project pan
 
 ## Keep documents beside code
 
-![Atlas Web's project document and TypeScript source open side by side in Mew, with the file explorer and Midnight theme](../assets/screenshots/split.png)
+![Atlas Web's project document and TypeScript source open side by side in Mew, with the file explorer and Aurora theme](../assets/screenshots/split.png)
 
 Drag a document tab to an editor pane's edge to split the view. Keep a requirement, checklist, or explanation beside the code it describes, then resize the panes to suit the task. Documents and source files use the same project folder. [Editor panes and split view](editor.md#editor-panes-document-tabs--split-view).
 
@@ -60,7 +60,7 @@ Switch to **Agents** to review a conversation and send a follow-up from your pho
 
 Choose a runtime in **Agents** to start a conversation after installing and authenticating it. Open **Skills management → Mew** to inspect the included documentation and commit skills. [Runtime setup](../configuration/agent-runtimes.md) · [Skills and MCP](../configuration/agent-harness.md) · [Agent instructions](project-setup.md).
 
-These screens use **Midnight**, the default theme, with **Mewpet** turned off. Open **Settings** to change fonts, the theme, and Dock controls or to enable Mewpet. [Appearance](../configuration/appearance.md) · [Mewpet](../../.mew/docs/features/appearance-accounts-operations/mewpet-assistant-conversations-and-controls.md).
+These screens use **Aurora**, the default theme, with **Mewpet** turned off. Open **Settings** to change fonts, the theme, and Dock controls or to enable Mewpet. [Appearance](../configuration/appearance.md) · [Mewpet](../../.mew/docs/features/appearance-accounts-operations/mewpet-assistant-conversations-and-controls.md).
 
 ## Explore other workflows
 

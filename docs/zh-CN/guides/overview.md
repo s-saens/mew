@@ -16,7 +16,7 @@ Mew 将你的文件、文档、代码、AI 智能体与 Git 汇聚在同一个�
 
 ## 从单个项目开始
 
-![Midnight 主题下的 Mew 桌面工作区：展示 Atlas Web 的项目文件、渲染后的项目文档与智能体对话](../../assets/screenshots/desktop.png)
+![Aurora 主题下的 Mew 桌面工作区：展示 Atlas Web 的项目文件、渲染后的项目文档与智能体对话](../../assets/screenshots/desktop.png)
 
 默认桌面布局将项目导航、编辑器与常用工具保持在触手可及的位置。在左侧选择文件，在中央区域编辑，并从 Dock 打开智能体或其他工具。图中展示的是 Atlas Web 的项目笔记与智能体对话同屏协作的画面。
 
@@ -36,7 +36,7 @@ Markdown 默认在 **Hotview** 中打开，你可以直接编辑实时渲染的�
 
 ## 将文档与代码并排对照
 
-![Midnight 主题下的 Mew：左侧为文件浏览器，右侧将 Atlas Web 的项目文档与 TypeScript 源码分屏并排打开](../../assets/screenshots/split.png)
+![Aurora 主题下的 Mew：左侧为文件浏览器，右侧将 Atlas Web 的项目文档与 TypeScript 源码分屏并排打开](../../assets/screenshots/split.png)
 
 将文档标签页拖到编辑区边缘即可分屏，把需求说明、检查清单或设计笔记放在对应代码旁边，并按需调整窗格比例。文档与源码位于同一个项目文件夹中。[编辑区窗格与分屏视图](editor.md#editor-panes-document-tabs--split-view)。
 
@@ -72,7 +72,7 @@ Markdown 默认在 **Hotview** 中打开，你可以直接编辑实时渲染的�
 
 安装并认证智能体运行时后，即可在 **智能体** 面板中选择运行时并发起对话。打开 **管理技能 → Mew** 可查看内置的文档技能与提交技能。[运行时设置](../configuration/agent-runtimes.md) · [技能与 MCP](../configuration/agent-harness.md) · [智能体指令](project-setup.md)。
 
-上述截图采用默认主题 **Midnight**，且关闭了 **Mewpet**。打开 **设置** 即可调整字体、主题与 Dock 控件，或启用 Mewpet。[外观设置](../configuration/appearance.md) · [Mewpet](../../../.mew/docs/features/appearance-accounts-operations/mewpet-assistant-conversations-and-controls.md)。
+上述截图采用默认主题 **Aurora**，且关闭了 **Mewpet**。打开 **设置** 即可调整字体、主题与 Dock 控件，或启用 Mewpet。[外观设置](../configuration/appearance.md) · [Mewpet](../../../.mew/docs/features/appearance-accounts-operations/mewpet-assistant-conversations-and-controls.md)。
 
 <a id="explore-other-workflows"></a>
 

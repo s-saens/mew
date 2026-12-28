@@ -51,7 +51,7 @@ Installs dependencies, prompts for configuration, builds, starts Mew, and prints
 - **Windows native (no WSL):** The x64 PowerShell installer bundles Node.js, adds `mew` and `mew-ide` to User `Path`, runs as a background daemon with login autostart (`mew status`, `mew stop`, `mew disable-autostart`, `mew remove`, or `mew-ide ...`), and supports GUI one-click updates ([PowerShell guide](docs/guides/getting-started-en.md#install-with-powershell-windows-x64-preview)).
 - **Windows EXE wizard (pending):** A single-file x64 wizard exists in source; its first signed EXE and clean-Windows acceptance are pending ([Release status](.mew/docs/operations/cli-release.md#windows-installation-wizard)).
 
-![Mew in Midnight: the Atlas Web project explorer, launch plan, and an AI agent conversation](docs/assets/screenshots/desktop.png)
+![Mew in Aurora: the Atlas Web project explorer, launch plan, and an AI agent conversation](docs/assets/screenshots/desktop.png)
 
 ## Why Mew?
 

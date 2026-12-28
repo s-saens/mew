@@ -16,7 +16,7 @@ Mew はファイル、ドキュメント、コード、AI エージェント、G
 
 ## 1 つのプロジェクトから始める
 
-![Midnight テーマの Mew デスクトップワークスペースに表示された Atlas Web。プロジェクトファイル、レンダリングされたプロジェクトドキュメント、エージェント会話が並んでいる](../../assets/screenshots/desktop.png)
+![Aurora テーマの Mew デスクトップワークスペースに表示された Atlas Web。プロジェクトファイル、レンダリングされたプロジェクトドキュメント、エージェント会話が並んでいる](../../assets/screenshots/desktop.png)
 
 既定のデスクトップレイアウトでは、プロジェクトの移動、エディター、各種ツールにすぐ手が届きます。左側でファイルを選び、中央で編集し、Dock からエージェントや他のツールを開けます。上の画面では、Atlas Web のプロジェクトノートとエージェント会話が並んで表示されています。
 
@@ -36,7 +36,7 @@ Markdown は **Hotview** で開き、見出し、チェックリスト、表、�
 
 ## ドキュメントとコードを並べて見る
 
-![Midnight テーマの Mew で、Atlas Web のプロジェクトドキュメントと TypeScript ソースを並べて開き、ファイルエクスプローラーを表示した画面](../../assets/screenshots/split.png)
+![Aurora テーマの Mew で、Atlas Web のプロジェクトドキュメントと TypeScript ソースを並べて開き、ファイルエクスプローラーを表示した画面](../../assets/screenshots/split.png)
 
 ドキュメントタブをエディターペインの端へドラッグすると、画面を分割できます。要件やチェックリスト、仕様メモを対象のコードの横に並べ、作業に合わせてペイン幅を調整できます。ドキュメントとソースファイルは同じプロジェクトフォルダーに置かれます。[エディターペインと分割表示](editor.md#editor-panes-document-tabs--split-view)。
 
@@ -72,7 +72,7 @@ Dock から **Git** を開くと、変更ファイルとコミット履歴を確
 
 ランタイムをインストールして認証すると、**エージェント** からランタイムを選んで会話を始められます。同梱のドキュメントスキルやコミットスキルは **スキル管理 → Mew** で確認できます。[ランタイム設定](../configuration/agent-runtimes.md) · [スキルと MCP](../configuration/agent-harness.md) · [エージェントの指針](project-setup.md)。
 
-これらの画面では既定のテーマである **Midnight** を使い、**Mewpet** はオフにしています。フォント、テーマ、Dock の表示を変更したり、Mewpet を有効にしたりするには **設定** を開いてください。[外観](../configuration/appearance.md) · [Mewpet](../../../.mew/docs/features/appearance-accounts-operations/mewpet-assistant-conversations-and-controls.md)。
+これらの画面では既定のテーマである **Aurora** を使い、**Mewpet** はオフにしています。フォント、テーマ、Dock の表示を変更したり、Mewpet を有効にしたりするには **設定** を開いてください。[外観](../configuration/appearance.md) · [Mewpet](../../../.mew/docs/features/appearance-accounts-operations/mewpet-assistant-conversations-and-controls.md)。
 
 <a id="explore-other-workflows"></a>
 

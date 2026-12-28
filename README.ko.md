@@ -53,7 +53,7 @@ cd mew
 - **Windows 네이티브(WSL 없음):** x64 PowerShell 설치 스크립트는 Node.js를 함께 설치하고 사용자 `Path`에 `mew`와 `mew-ide`를 추가합니다. 백그라운드 데몬과 로그인 자동 시작(`mew status`, `mew stop`, `mew disable-autostart`, `mew remove` 또는 `mew-ide ...`) 및 GUI 원클릭 업데이트를 지원합니다([PowerShell 설치 안내](docs/ko/guides/getting-started.md#install-with-powershell-windows-x64-preview)).
 - **Windows EXE 설치 마법사(대기 중):** 단일 파일 x64 마법사는 소스에 구현되어 있으나 최초 서명 EXE 배포와 클린 Windows 검증이 남아 있습니다([릴리스 현황](.mew/docs/operations/cli-release.md#windows-installation-wizard)).
 
-![Midnight 테마의 Mew 화면: Atlas Web 프로젝트 탐색기, 출시 계획 문서, AI 에이전트 대화, 카피바라 Mewpet](docs/assets/screenshots/desktop.png)
+![Aurora 테마의 Mew 화면: Atlas Web 프로젝트 탐색기, 출시 계획 문서, AI 에이전트 대화](docs/assets/screenshots/desktop.png)
 
 ## 왜 Mew인가요?
 
