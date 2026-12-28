@@ -52,6 +52,7 @@ function GitAiCommitHistoryItem({ job, expanded, onToggle, locale, workspace, re
   resourceUrl: (path: string) => string
 }) {
   const status = statusMeta(job, false, false)
+  const runtime = job.runtime ? runtimeOf(job.runtime) : null
   const commits = job.result?.commits ?? []
   const skipped = job.result?.skipped ?? []
   const summary = commits[0]?.title || `${job.agentName} · ${status.text}`
@@ -74,40 +75,46 @@ function GitAiCommitHistoryItem({ job, expanded, onToggle, locale, workspace, re
         type="button"
         aria-expanded={expanded}
         onClick={onToggle}
-        className="flex w-full cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left hover:bg-surface-hover"
+        className="flex w-full cursor-pointer flex-col items-start gap-0.5 rounded-md px-2 py-1.5 text-left hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
       >
-        <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${status.dot}`} />
-        <span className="min-w-0 flex-1 truncate text-xs text-ink">{summary}</span>
-        {commits.length > 1 && (
-          <span className="shrink-0 rounded bg-surface-raised px-1 py-0.5 text-[10px] tabular-nums text-ink-muted">
-            +{commits.length - 1}
-          </span>
-        )}
-        <span className="shrink-0 text-[10.5px] tabular-nums text-ink-muted">
-          {new Date(job.startedAt).toLocaleString(getUiLocale())}
+        <span className="flex w-full min-w-0 items-center gap-1.5">
+          <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${status.dot}`} />
+          {runtime && (
+            <span aria-hidden="true" className="flex shrink-0 items-center text-ink-secondary">
+              <runtime.Glyph />
+            </span>
+          )}
+          <span className="min-w-0 flex-1 truncate text-xs text-ink">{summary}</span>
+          {commits.length > 1 && (
+            <span className="shrink-0 text-[10.5px] tabular-nums text-ink-muted">
+              +{commits.length - 1}
+            </span>
+          )}
+          <NavArrowRight
+            width={13}
+            height={13}
+            aria-hidden="true"
+            className={`shrink-0 text-ink-muted transition-transform ${expanded ? 'rotate-90' : ''}`}
+          />
         </span>
-        <NavArrowRight
-          width={13}
-          height={13}
-          aria-hidden="true"
-          className={`shrink-0 text-ink-muted transition-transform ${expanded ? 'rotate-90' : ''}`}
-        />
+        <span className="flex w-full min-w-0 items-center gap-1.5 pl-3 text-[11px] text-ink-muted">
+          <span className="truncate">{job.agentName} · {status.text}</span>
+          <span aria-hidden="true">·</span>
+          <span className="shrink-0 tabular-nums">{new Date(job.startedAt).toLocaleString(getUiLocale())}</span>
+        </span>
       </button>
       {expanded && (
-        <div className="space-y-2 border-t border-edge/60 bg-surface-deep/40 px-2.5 py-2 text-xs">
-          <div className="flex items-center justify-between gap-2 text-[11px] text-ink-secondary">
-            <span className="min-w-0 truncate">{job.agentName} · {status.text}</span>
-            {elapsedMs != null && (
-              <span className="shrink-0 tabular-nums text-ink-muted">{formatElapsed(elapsedMs)}</span>
-            )}
-          </div>
+        <div className="space-y-2 py-1.5 pl-5 pr-2 text-xs">
+          {elapsedMs != null && (
+            <p className="text-[11px] tabular-nums text-ink-muted">{formatElapsed(elapsedMs)}</p>
+          )}
           {!!commits.length && (
-            <div className="divide-y divide-edge rounded-md border border-edge bg-surface">
+            <div className="space-y-2">
               {commits.map(commit => (
-                <div key={commit.hash} className="space-y-1 px-2 py-1.5">
+                <div key={commit.hash} className="space-y-0.5">
                   <div className="flex items-baseline justify-between gap-2">
                     <p className="select-text min-w-0 flex-1 break-words text-xs font-medium text-ink">{commit.title}</p>
-                    <span className="select-text shrink-0 rounded bg-surface-raised px-1.5 py-0.5 font-mono text-[10.5px] text-ink-muted">
+                    <span className="select-text shrink-0 font-mono text-[10.5px] text-ink-muted">
                       {commit.hash.slice(0, 7)}
                     </span>
                   </div>
@@ -132,7 +139,7 @@ function GitAiCommitHistoryItem({ job, expanded, onToggle, locale, workspace, re
             </div>
           )}
           {job.error && (
-            <p className="whitespace-pre-wrap break-words rounded border border-danger/30 bg-danger/5 px-2 py-1.5 text-[11px] text-danger">
+            <p className="whitespace-pre-wrap break-words text-[11px] text-danger">
               {job.error}
             </p>
           )}
@@ -490,11 +497,11 @@ export function GitAiCommitDialog({ project, files, onStarted, onJobChange, onFi
             ) : (
               <div className="space-y-2">
                 {files.length > 0 ? (
-                  <ul aria-label={uiText('선택한 파일')} className="max-h-56 divide-y divide-edge/60 overflow-y-auto rounded-lg border border-edge bg-surface-deep/40">
+                  <ul aria-label={uiText('선택한 파일')} className="max-h-56 space-y-0.5 overflow-y-auto">
                     {files.map(file => {
                       const { name, dir } = splitPath(file)
                       return (
-                        <li key={file} className="flex items-center gap-2 px-2.5 py-1.5 text-xs">
+                        <li key={file} className="flex items-center gap-2 rounded-md px-2 py-1 text-xs">
                           <Page width={13} height={13} className="shrink-0 text-ink-muted" aria-hidden="true" />
                           <span className="truncate font-medium text-ink">{name}</span>
                           {dir && <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-ink-muted">{dir}</span>}
@@ -514,12 +521,12 @@ export function GitAiCommitDialog({ project, files, onStarted, onJobChange, onFi
             )}
 
             {previousJobs.length > 0 && (
-              <section aria-label={uiText('이전 작업 히스토리')} className="overflow-hidden rounded-lg border border-edge bg-surface">
+              <section aria-label={uiText('이전 작업 히스토리')} className="space-y-1">
                 <button
                   type="button"
                   aria-expanded={historyOpen}
                   onClick={() => setHistoryOpen(open => !open)}
-                  className="flex w-full cursor-pointer items-center gap-1.5 px-2.5 py-2 text-left text-xs font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink"
+                  className="flex w-full cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-xs font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
                 >
                   <NavArrowRight
                     width={14}
@@ -528,12 +535,12 @@ export function GitAiCommitDialog({ project, files, onStarted, onJobChange, onFi
                     className={`shrink-0 transition-transform ${historyOpen ? 'rotate-90' : ''}`}
                   />
                   <span className="min-w-0 flex-1 truncate">{uiText('이전 작업 히스토리')}</span>
-                  <span className="shrink-0 rounded-full bg-surface-raised px-1.5 py-0.5 text-[10.5px] tabular-nums text-ink-muted">
+                  <span className="shrink-0 text-[11px] tabular-nums text-ink-muted">
                     {previousJobs.length}
                   </span>
                 </button>
                 {historyOpen && (
-                  <ul className="divide-y divide-edge border-t border-edge">
+                  <ul className="space-y-0.5">
                     {previousJobs.map(item => (
                       <GitAiCommitHistoryItem
                         key={item.id}
