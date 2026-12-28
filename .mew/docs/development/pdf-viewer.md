@@ -1,8 +1,8 @@
 ---
 title: "PDF Rendering, Ink Annotation, and Saving Contract"
 created: 2026-09-15
-updated: "2026-10-31"
-description: "Defines the contracts for PDF.js Range rendering and virtualization, color inversion, fullscreen, compact floating tools, conditional saving to the original file, draft lifetime, file limits, and verification; includes required agent build verification and user-owned server lifecycle operations."
+updated: "2026-12-29"
+description: "Defines the contracts for PDF.js Range rendering and virtualization, mobile touch pinch-to-zoom, color inversion, fullscreen, compact floating tools following the UI style standard, conditional saving to the original file, draft lifetime, file limits, and verification; includes required agent build verification and user-owned server lifecycle operations."
 상위파일: "MOC.md"
 ---
 
@@ -24,7 +24,9 @@ description: "Defines the contracts for PDF.js Range rendering and virtualizatio
 
 Zoom and pen width are selected from the shared `SelectField`'s custom lists. The current zoom level set with zoom buttons also remains in the option list. Lists are portaled to body in a regular editor pane and to the PDF root in fullscreen, avoiding clipping by the floating bar's transform and overflow or the fullscreen boundary. Fullscreen exit is also registered in the shared overlay stack, so Esc or Back closes the dropdown first and exits fullscreen on the next input. Navigating the list alone does not change zoom or width.
 
-Navigation, saving, ink, color, and fullscreen controls are collected in one translucent floating bar centered near the bottom over the document. Its background uses theme tokens at 84% opacity, local backdrop blur, and 12px corners. Buttons provide a default 24px target and at least 28px for touch pointers, with 14px icons and 11px text. Internal padding is reduced to 4px, cutting its footprint to roughly half the previous size. In narrow panes, redundant zoom buttons and save text are reduced, and the ink row scrolls horizontally. Space equal to the tool height is reserved at the end of the body so the last content remains readable without being covered. Status and save errors also appear inside the bar.
+Navigation, saving, ink, color, and fullscreen controls are collected in one translucent floating bar centered near the bottom over the document without a CSS `transform`, using the shared `mew-overlay-surface` (70% theme tint, 16px blur, viewport-aligned gradient), a 1px `edge-bright` border, `8px` corners, and `4px` inner padding under the [UI style standard](ui-style.md). Icon buttons provide a 24px target on desktop and 32px for coarse pointers with 16px icons, `4px` corners, and shared `HoverTipLayer` tooltips (`data-tip`, portaled to the PDF root in fullscreen). The primary Save button uses the shared `.mew-accent-button` vertical gradient (`12%` mix, or `8%` on Paper and low-contrast custom themes). In narrow panes, redundant zoom buttons and save text are reduced, and the ink row scrolls horizontally. Space equal to the tool height is reserved at the end of the body so the last content remains readable without being covered. Status and save errors also appear inside the bar.
+
+Two-finger touch pinch-to-zoom on `.pdf-scroll` scales `.pdf-pages` live via GPU transform around the gesture midpoint while keeping native workspace page zoom suppressed, then commits the rounded 25–400% zoom and exact scroll anchor in `useLayoutEffect` before paint so PDF.js rerenders crisply without jumping. Starting a pinch cancels any brand-new touch stroke started just before the second finger landed, consumes the remaining finger until all touches lift, and restores the preview on `touchcancel`. Single-finger panning and desktop `Ctrl/Cmd+wheel` browser zoom remain unchanged.
 
 `use-pdf-fullscreen.ts` requests `requestFullscreen` only on the **div inside the PDF**. It does not target the entire document or app root for fullscreen. If unsupported or denied, it switches the persistently mounted `pdf-stage` dialog to the top layer with `showModal`. This escapes ancestor pane transforms and overflow and the app's high z-index, and blocks input to external UI. This fallback does not guarantee hiding the browser address bar.
 

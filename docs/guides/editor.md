@@ -107,7 +107,7 @@ Click a file in the file tree to open it in the viewer for its format.
 
 ## Reading and Annotating PDFs
 
-Click a PDF to open the mew viewer. Use the rounded, translucent floating bar at the bottom center to select a page number, **Fit Width**, or zoom level. Use **Text Selection · Scroll** to read the document or copy text. On small screens, swipe the annotation toolbar left or right to see the remaining tools.
+Click a PDF to open the mew viewer. Use the rounded, translucent floating bar at the bottom center to select a page number, **Fit Width**, or zoom level. On touchscreens, pinch with two fingers on the document to zoom between 25% and 400% around the pinch center. Use **Text Selection · Scroll** to read the document or copy text. On small screens, swipe the annotation toolbar left or right to see the remaining tools.
 
 Click **Invert Colors**, the semicircle icon at the far left of the toolbar, to turn white backgrounds black and black text white. Images and annotations are also inverted; click again to restore the original colors. This is also available for read-only PDFs. It changes only the display, so saved and downloaded PDFs retain their original colors. The setting persists during fullscreen, zooming, and page navigation; reopening the viewer starts with the default colors.
 

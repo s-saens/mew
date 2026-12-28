@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { DEFAULT_THEME_COLOR, THEME_COLOR_KEY, applyThemeColor, deriveThemeColors, loadThemeColor, normalizeThemeColor, saveThemeColor, DEFAULT_THEME_PALETTE, THEME_PRESETS, THEME_SETTINGS_KEY, applyThemePalette, colorContrast, deriveThemePalette, loadThemeSettings, normalizeThemeSettings, sameThemePalette, saveThemeSettings, themeBackgroundImage, themePaletteContrast, themePaletteMode, type ThemePalette } from './theme-color.ts'
+import { DEFAULT_THEME_COLOR, THEME_COLOR_KEY, accentGradientMix, applyThemeColor, deriveThemeColors, loadThemeColor, normalizeThemeColor, saveThemeColor, DEFAULT_THEME_PALETTE, THEME_PRESETS, THEME_SETTINGS_KEY, applyThemePalette, colorContrast, deriveThemePalette, loadThemeSettings, normalizeThemeSettings, sameThemePalette, saveThemeSettings, themeBackgroundImage, themePaletteContrast, themePaletteMode, type ThemePalette } from './theme-color.ts'
 
 function luminance(hex: string) {
   const rgb = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)
@@ -234,6 +234,12 @@ test('applying a palette replaces every surface and text token and derives the m
   assert.equal(properties.get('--theme-background-image'), 'none', 'switching to solid removes the previous mesh')
   assert.equal(properties.get('--theme-background-animation'), 'none')
   assert.ok(sameThemePalette(loadThemeSettings({ getItem: () => null }).palette, DEFAULT_THEME_PALETTE))
+})
+
+test('primary button gradient uses 12% for seven presets and 8% for Paper to keep 4.5:1 contrast', () => {
+  for (const preset of THEME_PRESETS) {
+    assert.equal(accentGradientMix(preset.palette), preset.id === 'paper' ? '8%' : '12%', preset.id)
+  }
 })
 
 test('custom gradients normalize, distinguish every setting and round-trip without changing their solid fallback', () => {

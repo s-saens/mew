@@ -1,13 +1,13 @@
 import { useWorkspaceApi } from '../api/workspace-api-context'
-import { canAutoFocusInput } from '@mew/ui'
+import { canAutoFocusInput, HoverTipLayer, SelectField } from '@mew/ui'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useId } from 'react'
 import { NavArrowLeft, NavArrowRight, Minus, Plus, Download, FloppyDisk, EditPencil, Erase, Undo, Redo, Text } from 'iconoir-react'
-import { SelectField } from '@mew/ui'
 import type { PDFDocumentProxy, PDFDocumentLoadingTask } from 'pdfjs-dist'
 import { useI18n, type TranslationKey } from '../i18n'
 import { loadPdf, exportPdf } from '../utils/pdf-runtime'
 import { pdfDraft } from '../utils/pdf-drafts'
 import { MAX_VIEW_PIXELS, PAGE_GAP, pageAt, pageLayout, PdfRenderQueue, type InkStroke, type PageSize } from '../utils/pdf-geometry'
+import { capturePdfPinchAnchor, clampPdfZoom, MIN_PDF_ZOOM, pinchCommitScroll, pinchPreviewTransform, roundPdfZoom, type PdfPinchAnchor } from '../utils/pdf-pinch-zoom'
 import { PdfPage, type PdfTool } from './pdf-page'
 import { DownloadLink } from './DownloadLink'
 import { usePdfFullscreen } from '../hooks/use-pdf-fullscreen'
@@ -46,15 +46,19 @@ export default function PdfViewer({ src, download, name, identity, onEdit }: { s
   const [view, setView] = useState({ width: 800, height: 600, top: 0 })
   const [pageInput, setPageInput] = useState('1')
   const scrollRef = useRef<HTMLDivElement>(null)
+  const pagesRef = useRef<HTMLDivElement>(null)
   const viewerRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDialogElement>(null)
   const { fullscreen, toggle: toggleFullscreen } = usePdfFullscreen(viewerRef, stageRef)
   const frame = useRef(0)
   const saveController = useRef<AbortController | null>(null)
   const savedScroll = useRef(0)
+  const pendingPinch = useRef<PdfPinchAnchor | null>(null)
   const queue = useMemo(() => new PdfRenderQueue(), [])
   const scale = zoom === 'fit' ? Math.max(0.1, Math.min(2, (view.width - 32) / fallback.width)) : zoom
   const offsets = useMemo(() => pageLayout(pdf?.numPages ?? 1, known, fallback, scale), [pdf, known, fallback, scale])
+  const pinchStateRef = useRef({ scale, zoom, offsets, known, fallback })
+  pinchStateRef.current = { scale, zoom, offsets, known, fallback }
   const previousLayout = useRef<{ pdf: PDFDocumentProxy | null; offsets: Float64Array; scale: number } | null>(null)
   const current = pageAt(offsets, view.top + Math.min(100, view.height / 3)) + 1
   const first = Math.max(0, pageAt(offsets, view.top) - 1)
@@ -114,12 +118,195 @@ export default function PdfViewer({ src, download, name, identity, onEdit }: { s
   }, [pdf])
   useEffect(() => { setPageInput(String(current)) }, [current])
 
+  useEffect(() => {
+    const scroller = scrollRef.current
+    if (!scroller || !pdf) return
+    let active = false
+    let gesture: {
+      startDist: number
+      startMidX: number
+      startMidY: number
+      lastMidX: number
+      lastMidY: number
+      originX: number
+      originY: number
+      pagesWidth: number
+      startScale: number
+      targetScale: number
+      offsets: Float64Array
+    } | null = null
+
+    const pair = (event: TouchEvent) => {
+      if (event.touches.length !== 2) return null
+      const [a, b] = Array.from(event.touches)
+      if (!scroller.contains(a.target as Node) || !scroller.contains(b.target as Node)) return null
+      const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+      return dist > 0 ? { dist, x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 } : null
+    }
+    const consume = (event: TouchEvent) => {
+      if (event.cancelable) event.preventDefault()
+      event.stopPropagation()
+    }
+    const clearPreview = () => {
+      const pagesEl = pagesRef.current
+      if (!pagesEl) return
+      pagesEl.style.transform = ''
+      pagesEl.style.transformOrigin = ''
+      pagesEl.style.willChange = ''
+    }
+    const commit = () => {
+      const current = gesture
+      gesture = null
+      if (!current) return
+      const pagesEl = pagesRef.current
+      if (!pagesEl) return
+      const state = pinchStateRef.current
+      const committed = roundPdfZoom(clampPdfZoom(current.targetScale, Math.min(MIN_PDF_ZOOM, current.startScale)))
+      const anchor = capturePdfPinchAnchor({
+        originX: current.originX,
+        originY: current.originY,
+        pagesWidth: current.pagesWidth,
+        offsets: current.offsets,
+        pageHeight: pageNumber => (state.known.get(pageNumber) ?? state.fallback).height,
+        scale: current.startScale,
+        midX: current.lastMidX,
+        midY: current.lastMidY,
+      })
+      const unchangedScale = Math.abs(current.targetScale - current.startScale) < 0.005 || (typeof state.zoom === 'number' && state.zoom === committed)
+      if (unchangedScale) {
+        clearPreview()
+        const sRect = scroller.getBoundingClientRect()
+        const pRect = pagesEl.getBoundingClientRect()
+        const next = pinchCommitScroll({
+          anchor,
+          nextScale: current.startScale,
+          offsets: state.offsets,
+          pagesLeftInContent: pRect.left - sRect.left + scroller.scrollLeft,
+          pagesTopInContent: pRect.top - sRect.top + scroller.scrollTop,
+          newPagesWidth: pRect.width,
+          scrollerLeft: sRect.left,
+          scrollerTop: sRect.top,
+        })
+        scroller.scrollLeft = next.scrollLeft
+        scroller.scrollTop = next.scrollTop
+        savedScroll.current = scroller.scrollTop
+        setView(v => ({ ...v, top: scroller.scrollTop }))
+        return
+      }
+      pendingPinch.current = anchor
+      setZoom(committed)
+    }
+
+    const start = (event: TouchEvent) => {
+      if (active) {
+        commit()
+        consume(event)
+        return
+      }
+      const p = pair(event)
+      const pagesEl = pagesRef.current
+      if (!p || !pagesEl) return
+      const pRect = pagesEl.getBoundingClientRect()
+      const state = pinchStateRef.current
+      gesture = {
+        startDist: p.dist,
+        startMidX: p.x,
+        startMidY: p.y,
+        lastMidX: p.x,
+        lastMidY: p.y,
+        originX: p.x - pRect.left,
+        originY: p.y - pRect.top,
+        pagesWidth: pRect.width,
+        startScale: state.scale,
+        targetScale: state.scale,
+        offsets: state.offsets,
+      }
+      active = true
+      scroller.dataset.pdfPinching = 'true'
+      pagesEl.style.transformOrigin = '0 0'
+      pagesEl.style.willChange = 'transform'
+      scroller.dispatchEvent(new Event('mew:pdf-pinch-start'))
+      consume(event)
+    }
+    const move = (event: TouchEvent) => {
+      if (!active) return
+      consume(event)
+      const current = gesture
+      const pagesEl = pagesRef.current
+      const p = pair(event)
+      if (!current || !pagesEl || !p) return
+      const minScale = Math.min(MIN_PDF_ZOOM, current.startScale)
+      current.targetScale = clampPdfZoom(current.startScale * (p.dist / current.startDist), minScale)
+      current.lastMidX = p.x
+      current.lastMidY = p.y
+      const preview = pinchPreviewTransform(current.originX, current.originY, p.x - current.startMidX, p.y - current.startMidY, current.targetScale / current.startScale)
+      pagesEl.style.transform = `translate3d(${preview.tx}px, ${preview.ty}px, 0) scale(${preview.scale})`
+    }
+    const end = (event: TouchEvent) => {
+      if (!active) return
+      consume(event)
+      commit()
+      if (event.touches.length === 0) {
+        active = false
+        delete scroller.dataset.pdfPinching
+      }
+    }
+    const cancel = (event: TouchEvent) => {
+      if (active) consume(event)
+      gesture = null
+      active = false
+      delete scroller.dataset.pdfPinching
+      clearPreview()
+    }
+
+    const options = { passive: false, capture: true }
+    scroller.addEventListener('touchstart', start, options)
+    scroller.addEventListener('touchmove', move, options)
+    scroller.addEventListener('touchend', end, options)
+    scroller.addEventListener('touchcancel', cancel, options)
+    return () => {
+      delete scroller.dataset.pdfPinching
+      clearPreview()
+      scroller.removeEventListener('touchstart', start, true)
+      scroller.removeEventListener('touchmove', move, true)
+      scroller.removeEventListener('touchend', end, true)
+      scroller.removeEventListener('touchcancel', cancel, true)
+    }
+  }, [pdf])
+
   // Keep the same page under the reader when an estimated preceding page acquires its real size,
   // or when fit-width changes with a split-pane resize. Do this before paint, without animation.
   useLayoutEffect(() => {
     const previous = previousLayout.current, element = scrollRef.current
     previousLayout.current = { pdf, offsets, scale }
     if (!element || !previous || previous.pdf !== pdf) return
+    const pinch = pendingPinch.current
+    if (pinch) {
+      pendingPinch.current = null
+      const pagesEl = pagesRef.current
+      if (pagesEl) {
+        pagesEl.style.transform = ''
+        pagesEl.style.transformOrigin = ''
+        pagesEl.style.willChange = ''
+        const sRect = element.getBoundingClientRect()
+        const pRect = pagesEl.getBoundingClientRect()
+        const next = pinchCommitScroll({
+          anchor: pinch,
+          nextScale: scale,
+          offsets,
+          pagesLeftInContent: pRect.left - sRect.left + element.scrollLeft,
+          pagesTopInContent: pRect.top - sRect.top + element.scrollTop,
+          newPagesWidth: pRect.width,
+          scrollerLeft: sRect.left,
+          scrollerTop: sRect.top,
+        })
+        element.scrollLeft = next.scrollLeft
+        element.scrollTop = next.scrollTop
+        savedScroll.current = element.scrollTop
+        setView(view => ({ ...view, top: element.scrollTop }))
+        return
+      }
+    }
     const anchor = pageAt(previous.offsets, element.scrollTop)
     const within = element.scrollTop - previous.offsets[anchor]
     const nextWithin = previous.scale === scale ? within : within * (offsets[anchor + 1] - offsets[anchor]) / (previous.offsets[anchor + 1] - previous.offsets[anchor])
@@ -146,7 +333,7 @@ export default function PdfViewer({ src, download, name, identity, onEdit }: { s
     setPageInput(String(target))
   }
   function zoomTo(next: number | 'fit') {
-    const nextScale = next === 'fit' ? Math.max(0.1, Math.min(2, (view.width - 32) / fallback.width)) : Math.max(0.25, Math.min(4, next))
+    const nextScale = next === 'fit' ? Math.max(0.1, Math.min(2, (view.width - 32) / fallback.width)) : roundPdfZoom(clampPdfZoom(next))
     setZoom(next === 'fit' ? next : nextScale)
   }
 
@@ -175,7 +362,7 @@ export default function PdfViewer({ src, download, name, identity, onEdit }: { s
   }
 
   function button(label: TranslationKey, icon: React.ReactNode, onClick: () => void, disabled = false, pressed?: boolean) {
-    return <button type="button" title={t(label)} aria-label={t(label)} disabled={disabled} aria-pressed={pressed} onClick={onClick}>{icon}</button>
+    return <button type="button" data-tip={t(label)} aria-label={t(label)} disabled={disabled} aria-pressed={pressed} onClick={onClick}>{icon}</button>
   }
   const ready = !!pdf && !busy
   return <dialog open ref={stageRef} className="pdf-stage" role={fullscreen ? 'dialog' : 'region'} aria-label={name} aria-modal={fullscreen || undefined}>
@@ -188,52 +375,54 @@ export default function PdfViewer({ src, download, name, identity, onEdit }: { s
     if (key === 'z' && ready) { if (event.shiftKey) draft.redo(); else draft.undo() }
     if (key === 'y' && ready) draft.redo()
   }}>
-    <div className="pdf-floating-bar" role="group" aria-label={t('pdf.tools')}>
+    <HoverTipLayer className="contents" portalTarget={fullscreen ? viewerRef.current : undefined}>
+    <div className="pdf-floating-bar mew-overlay-surface" role="group" aria-label={t('pdf.tools')}>
     <div className="pdf-toolbar" role="group" aria-label={t('pdf.navigation')}>
       <div className="pdf-controls">
-        {button('pdf.previous', <NavArrowLeft />, () => jump(current - 1), !ready || current === 1)}
+        {button('pdf.previous', <NavArrowLeft aria-hidden="true" />, () => jump(current - 1), !ready || current === 1)}
         <form onSubmit={event => { event.preventDefault(); jump(Number(pageInput)) }}><input aria-label={t('pdf.page')} inputMode="numeric" value={pageInput} disabled={!ready} onChange={event => setPageInput(event.target.value)} onBlur={() => jump(Number(pageInput))} /><span>/ {pdf?.numPages ?? '—'}</span></form>
-        {button('pdf.next', <NavArrowRight />, () => jump(current + 1), !ready || current === pdf?.numPages)}
+        {button('pdf.next', <NavArrowRight aria-hidden="true" />, () => jump(current + 1), !ready || current === pdf?.numPages)}
       </div>
       <div className="pdf-controls pdf-zoom">
-        {button('pdf.zoomOut', <Minus />, () => zoomTo(scale / 1.2), !ready || scale <= 0.25)}
-        <SelectField compact className="pdf-zoom-field" label={t('pdf.zoom')} value={String(zoom)} disabled={!ready}
+        {button('pdf.zoomOut', <Minus aria-hidden="true" />, () => zoomTo(scale / 1.2), !ready || scale <= 0.25)}
+        <SelectField compact className="pdf-zoom-field" triggerClassName="pdf-select-trigger" label={t('pdf.zoom')} value={String(zoom)} disabled={!ready}
           portalContainer={fullscreen ? viewerRef.current : undefined} onChange={value => zoomTo(value === 'fit' ? 'fit' : Number(value))}
           options={[{ value: 'fit', label: t('pdf.fit') }, ...[...new Set([0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, ...(typeof zoom === 'number' ? [zoom] : [])])].sort((a, b) => a - b).map(value => ({ value: String(value), label: `${Math.round(value * 100)}%` }))]} />
-        {button('pdf.zoomIn', <Plus />, () => zoomTo(scale * 1.2), !ready || scale >= 4)}
+        {button('pdf.zoomIn', <Plus aria-hidden="true" />, () => zoomTo(scale * 1.2), !ready || scale >= 4)}
       </div>
       <div className="pdf-controls pdf-file-actions">
-        {ink.strokes.length > 0 ? button('pdf.downloadCopy', <Download />, () => void save(true), !ready) : <DownloadLink href={download} name={name} className="pdf-download" overlayContainer={viewerRef.current}><Download /><span className="pdf-sr-only">{t('media.download')}</span></DownloadLink>}
-        {editable && <button type="button" className="pdf-save" onClick={() => void save(false)} disabled={!ready || !ink.strokes.length}><FloppyDisk /><span>{t(busy ? 'pdf.saving' : 'pdf.save')}</span></button>}
-        {button(fullscreen ? 'pdf.exitFullscreen' : 'pdf.fullscreen', <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">{fullscreen ? <path d="M8 3v5H3m18 0h-5V3M3 16h5v5m8 0v-5h5" /> : <path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5" />}</svg>, () => void toggleFullscreen(), false, fullscreen)}
+        {ink.strokes.length > 0 ? button('pdf.downloadCopy', <Download aria-hidden="true" />, () => void save(true), !ready) : <span className="pdf-tip-anchor" data-tip={t('media.download')}><DownloadLink href={download} name={name} className="pdf-download" overlayContainer={viewerRef.current}><Download aria-hidden="true" /><span className="pdf-sr-only">{t('media.download')}</span></DownloadLink></span>}
+        {editable && <button type="button" className="pdf-save mew-accent-button" data-tip={t(busy ? 'pdf.saving' : 'pdf.save')} onClick={() => void save(false)} disabled={!ready || !ink.strokes.length}><FloppyDisk aria-hidden="true" /><span>{t(busy ? 'pdf.saving' : 'pdf.save')}</span></button>}
+        {button(fullscreen ? 'pdf.exitFullscreen' : 'pdf.fullscreen', <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">{fullscreen ? <path d="M8 3v5H3m18 0h-5V3M3 16h5v5m8 0v-5h5" /> : <path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5" />}</svg>, () => void toggleFullscreen(), false, fullscreen)}
       </div>
     </div>
     <div className="pdf-tools" role="group" aria-label={t('pdf.tools')}>
-      {button('pdf.invertColors', <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor" /></svg>, () => setInverted(value => !value), !pdf, inverted)}
+      {button('pdf.invertColors', <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor" /></svg>, () => setInverted(value => !value), !pdf, inverted)}
       <span className="pdf-divider" />
-      {button('pdf.select', <Text />, () => setTool('select'), !ready, tool === 'select')}
+      {button('pdf.select', <Text aria-hidden="true" />, () => setTool('select'), !ready, tool === 'select')}
       {editable && <>
-        {button('pdf.pen', <EditPencil />, () => setTool('pen'), !ready, tool === 'pen')}
-        {button('pdf.highlight', <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"><path d="m14 3 7 7-9 9-7-7zM5 12l-2 6 3 3 6-2M3 21h7M12 5l7 7" /></svg>, () => setTool('highlight'), !ready, tool === 'highlight')}
-        {button('pdf.erase', <Erase />, () => setTool('erase'), !ready, tool === 'erase')}
+        {button('pdf.pen', <EditPencil aria-hidden="true" />, () => setTool('pen'), !ready, tool === 'pen')}
+        {button('pdf.highlight', <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"><path d="m14 3 7 7-9 9-7-7zM5 12l-2 6 3 3 6-2M3 21h7M12 5l7 7" /></svg>, () => setTool('highlight'), !ready, tool === 'highlight')}
+        {button('pdf.erase', <Erase aria-hidden="true" />, () => setTool('erase'), !ready, tool === 'erase')}
         <span className="pdf-divider" />
-        <div className="pdf-colors" role="group" aria-label={t('pdf.color')}>{COLORS.map((value, index) => <button type="button" key={value} aria-label={t(['pdf.black', 'pdf.red', 'pdf.blue', 'pdf.green'][index] as TranslationKey)} title={t(['pdf.black', 'pdf.red', 'pdf.blue', 'pdf.green'][index] as TranslationKey)} aria-pressed={color === value} disabled={!ready} style={{ '--pdf-swatch': value } as React.CSSProperties} onClick={() => { setColor(value); setTool('pen') }}><span /></button>)}</div>
-        <SelectField compact className="pdf-width-field" label={t('pdf.width')} value={String(width)} onChange={value => setWidth(Number(value))} disabled={!ready}
+        <div className="pdf-colors" role="group" aria-label={t('pdf.color')}>{COLORS.map((value, index) => <button type="button" key={value} aria-label={t(['pdf.black', 'pdf.red', 'pdf.blue', 'pdf.green'][index] as TranslationKey)} data-tip={t(['pdf.black', 'pdf.red', 'pdf.blue', 'pdf.green'][index] as TranslationKey)} aria-pressed={color === value} disabled={!ready} style={{ '--pdf-swatch': value } as React.CSSProperties} onClick={() => { setColor(value); setTool('pen') }}><span /></button>)}</div>
+        <SelectField compact className="pdf-width-field" triggerClassName="pdf-select-trigger" label={t('pdf.width')} value={String(width)} onChange={value => setWidth(Number(value))} disabled={!ready}
           portalContainer={fullscreen ? viewerRef.current : undefined}
           options={[{ value: '1', label: t('pdf.thin') }, { value: '2', label: t('pdf.medium') }, { value: '4', label: t('pdf.thick') }]} />
         <span className="pdf-divider" />
-        {button('pdf.undo', <Undo />, draft.undo, !ready || !ink.undo.length)}
-        {button('pdf.redo', <Redo />, draft.redo, !ready || !ink.redo.length)}
+        {button('pdf.undo', <Undo aria-hidden="true" />, draft.undo, !ready || !ink.undo.length)}
+        {button('pdf.redo', <Redo aria-hidden="true" />, draft.redo, !ready || !ink.redo.length)}
       </>}
     </div>
     <div className={busy || ink.strokes.length || saved ? 'pdf-state' : 'pdf-sr-only'} role="status">{t(busy ? 'pdf.saving' : ink.strokes.length ? 'pdf.unsaved' : saved ? 'pdf.saved' : editable ? 'pdf.ready' : 'pdf.readOnly')}</div>
     {(saveError || ink.storageFailed) && <div className="pdf-notice" role="alert">{t(saveError ?? 'pdf.draftFailed')}</div>}
     </div>
-    {error ? <div className="pdf-empty" role="alert"><strong>{t(error)}</strong><span>{name}</span>{error === 'pdf.staleDraft' ? <button onClick={() => { draft.clear(); setRetry(n => n + 1) }}>{t('pdf.discardDraft')}</button> : <button onClick={() => setRetry(n => n + 1)}>{t('pdf.retry')}</button>}<DownloadLink href={download} name={name}>{t('media.download')}</DownloadLink></div>
-      : passwordNeeded ? <form className="pdf-empty" onSubmit={event => { event.preventDefault(); passwordCallback.current?.(password); setPassword(''); setPasswordNeeded(false) }}><label htmlFor={passwordId}>{t('pdf.password')}</label><input id={passwordId} type="password" autoComplete="off" value={password} onChange={event => setPassword(event.target.value)} autoFocus={canAutoFocusInput()} /><button type="submit">{t('pdf.open')}</button></form>
+    </HoverTipLayer>
+    {error ? <div className="pdf-empty" role="alert"><strong>{t(error)}</strong><span>{name}</span><div className="pdf-empty-actions">{error === 'pdf.staleDraft' ? <button type="button" className="mew-accent-button" onClick={() => { draft.clear(); setRetry(n => n + 1) }}>{t('pdf.discardDraft')}</button> : <button type="button" className="mew-accent-button" onClick={() => setRetry(n => n + 1)}>{t('pdf.retry')}</button>}<DownloadLink href={download} name={name}>{t('media.download')}</DownloadLink></div></div>
+      : passwordNeeded ? <form className="pdf-empty" onSubmit={event => { event.preventDefault(); passwordCallback.current?.(password); setPassword(''); setPasswordNeeded(false) }}><label htmlFor={passwordId}>{t('pdf.password')}</label><div className="pdf-password-row"><input id={passwordId} type="password" autoComplete="off" value={password} onChange={event => setPassword(event.target.value)} autoFocus={canAutoFocusInput()} /><button type="submit" className="mew-accent-button">{t('pdf.open')}</button></div></form>
       : !pdf ? <div className="pdf-empty" role="status"><span>{t('pdf.loading')}</span>{progress !== null && <progress max={100} value={progress} aria-label={t('pdf.loading')} />}</div>
       : <div ref={scrollRef} className="pdf-scroll" tabIndex={0} aria-label={t('pdf.document')}>
-        <div className={`pdf-pages${inverted ? ' pdf-inverted' : ''}`} style={{ height: offsets[offsets.length - 1] + PAGE_GAP, minWidth: Math.max(view.width - 32, ...Array.from({ length: last - first + 1 }, (_, i) => (known.get(first + i + 1) ?? fallback).width * scale)) }}>
+        <div ref={pagesRef} className={`pdf-pages${inverted ? ' pdf-inverted' : ''}`} style={{ height: offsets[offsets.length - 1] + PAGE_GAP, minWidth: Math.max(view.width - 32, ...Array.from({ length: last - first + 1 }, (_, i) => (known.get(first + i + 1) ?? fallback).width * scale)) }}>
           {Array.from({ length: last - first + 1 }, (_, index) => {
             const number = first + index + 1
             return <PdfPage key={number} pdf={pdf} number={number} size={known.get(number) ?? fallback} top={offsets[number - 1]} scale={scale} budget={budget} queue={queue} onSize={onSize} strokes={byPage.get(number) ?? EMPTY_INK} tool={busy || !editable ? 'select' : tool} color={color} width={width} onInk={onInk} onErase={onErase} />

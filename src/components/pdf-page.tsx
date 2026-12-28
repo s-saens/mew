@@ -34,7 +34,7 @@ export const PdfPage = memo(function PdfPage({ pdf, number, scale, size, top, bu
   const textRef = useRef<HTMLDivElement>(null)
   const inkRef = useRef<HTMLCanvasElement>(null)
   const liveRef = useRef<HTMLCanvasElement>(null)
-  const live = useRef<{ pointer: number; stroke: InkStroke; rect: DOMRect; erased: Set<string> } | null>(null)
+  const live = useRef<{ pointer: number; pointerType: string; startedAt: number; stroke: InkStroke; rect: DOMRect; erased: Set<string> } | null>(null)
   const frame = useRef(0)
   const [viewport, setViewport] = useState<PageViewport | null>(null)
   const [error, setError] = useState(false)
@@ -96,6 +96,30 @@ export const PdfPage = memo(function PdfPage({ pdf, number, scale, size, top, bu
     for (const stroke of strokes) drawStroke(context, stroke, viewport, ratio)
   }, [strokes, viewport, ratio])
 
+  useEffect(() => {
+    const scroller = liveRef.current?.closest('.pdf-scroll')
+    if (!scroller) return
+    const onPinchStart = () => {
+      const active = live.current
+      if (!active || active.pointerType !== 'touch') return
+      if (Date.now() - active.startedAt > 300 && active.stroke.points.length > 4) return
+      live.current = null
+      cancelAnimationFrame(frame.current); frame.current = 0
+      const liveCanvas = liveRef.current
+      if (liveCanvas) {
+        liveCanvas.getContext('2d')?.clearRect(0, 0, liveCanvas.width, liveCanvas.height)
+        if (liveCanvas.hasPointerCapture(active.pointer)) liveCanvas.releasePointerCapture(active.pointer)
+      }
+      if (active.erased.size && viewport && inkRef.current) {
+        const context = inkRef.current.getContext('2d')!
+        context.clearRect(0, 0, inkRef.current.width, inkRef.current.height)
+        for (const stroke of strokes) drawStroke(context, stroke, viewport, ratio)
+      }
+    }
+    scroller.addEventListener('mew:pdf-pinch-start', onPinchStart)
+    return () => scroller.removeEventListener('mew:pdf-pinch-start', onPinchStart)
+  }, [strokes, viewport, ratio])
+
   function point(clientX: number, clientY: number, rect: DOMRect): InkPoint {
     const x = Math.max(0, Math.min(viewport!.width, (clientX - rect.left) * viewport!.width / rect.width))
     const y = Math.max(0, Math.min(viewport!.height, (clientY - rect.top) * viewport!.height / rect.height))
@@ -154,11 +178,11 @@ export const PdfPage = memo(function PdfPage({ pdf, number, scale, size, top, bu
     <canvas className="pdf-ink" ref={inkRef} aria-hidden="true" />
     <canvas className={`pdf-live pdf-tool-${tool}`} ref={liveRef} aria-hidden="true" style={{ pointerEvents: tool === 'select' || !viewport ? 'none' : 'auto' }}
       onPointerDown={event => {
-        if (!viewport || live.current || event.button !== 0 || event.pointerType === 'touch' && !event.isPrimary) return
+        if (!viewport || live.current || event.button !== 0 || event.pointerType === 'touch' && (!event.isPrimary || event.currentTarget.closest('.pdf-scroll')?.getAttribute('data-pdf-pinching') === 'true')) return
         event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId)
         const rect = event.currentTarget.getBoundingClientRect()
         const factor = Math.hypot(viewport.transform[0], viewport.transform[1]) / scale
-        live.current = { pointer: event.pointerId, rect, erased: new Set(), stroke: { id: crypto.randomUUID(), page: number, points: [point(event.clientX, event.clientY, rect)], color: tool === 'highlight' ? '#f2c94c' : color, width: (tool === 'highlight' ? width * 7 : width) / factor, opacity: tool === 'highlight' ? 0.32 : 1 } }
+        live.current = { pointer: event.pointerId, pointerType: event.pointerType, startedAt: Date.now(), rect, erased: new Set(), stroke: { id: crypto.randomUUID(), page: number, points: [point(event.clientX, event.clientY, rect)], color: tool === 'highlight' ? '#f2c94c' : color, width: (tool === 'highlight' ? width * 7 : width) / factor, opacity: tool === 'highlight' ? 0.32 : 1 } }
         collect(event); paintLive()
       }} onPointerMove={collect} onPointerUp={event => finish(event)} onPointerCancel={event => finish(event, true)} onLostPointerCapture={event => finish(event, true)} />
     {error && <div className="pdf-page-error" role="alert"><span>{t('pdf.pageFailed')}</span><button onClick={() => setAttempt(n => n + 1)}>{t('pdf.retry')}</button></div>}

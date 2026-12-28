@@ -27,14 +27,20 @@ test('PDF viewer renders under production CSP, virtualizes pages, retains ink an
   const fixture = `import React,{useState} from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {I18nProvider} from '${root}/src/i18n.tsx';
+import {startWorkspacePinchZoom} from '${root}/src/utils/workspace-pinch-zoom.ts';
 import PdfViewer from '${root}/src/components/pdf-viewer.tsx';
+startWorkspacePinchZoom();
 function Fixture(){const [open,setOpen]=useState(true);return <I18nProvider><div style={{height:'100%',display:'flex',flexDirection:'column'}}><button id="toggle" onClick={()=>setOpen(!open)}>Toggle PDF</button><div style={{flex:1,minHeight:0}}>{open&&<PdfViewer src="/api/raw?path=fixture.pdf" download="/api/pdf?path=fixture.pdf" name="fixture.pdf" identity="test-user"/>}</div></div></I18nProvider>}
 createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/></React.StrictMode>);`
   const bundle = await build({ input: { app: 'virtual:pdf-fixture.tsx', 'pdf-save-worker': `${root}/src/utils/pdf-save-worker.ts` }, write: false, platform: 'browser', output: { format: 'esm', entryFileNames: '[name].js', chunkFileNames: '[name]-[hash].js' }, transform: { jsx: 'react-jsx', define: { 'process.env.NODE_ENV': JSON.stringify('test') } }, plugins: [{ name: 'pdf-fixture', resolveId(id) { if (id === 'virtual:pdf-fixture.tsx') return id; if (id.endsWith('.css')) return 'virtual:css' }, load(id) { if (id === 'virtual:pdf-fixture.tsx') return fixture; if (id === 'virtual:css') return '' } }] })
   const chunks = new Map(bundle.output.filter(item => item.type === 'chunk').map(item => [item.fileName, item.code]))
   const compiler = await compile(await fs.readFile(`${root}/src/index.css`, 'utf8') + '\n' + await fs.readFile(`${root}/src/components/pdf-viewer.css`, 'utf8'), { base: `${root}/src`, onDependency() {} })
-  const selectSource = await fs.readFile(`${root}/packages/ui/src/select-field.tsx`, 'utf8')
-  const css = compiler.build([...new Set(selectSource.match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
+  const cssSources = await Promise.all([
+    fs.readFile(`${root}/packages/ui/src/select-field.tsx`, 'utf8'),
+    fs.readFile(`${root}/packages/ui/src/HoverTipLayer.tsx`, 'utf8'),
+    fs.readFile(`${root}/src/components/pdf-viewer.tsx`, 'utf8'),
+  ])
+  const css = compiler.build([...new Set(cssSources.join('\n').match(/[A-Za-z0-9_@!:/.[\]()%,-]+/g))])
   const app = express()
   app.use(securityHeaders)
   const pdfRoutes = express()
@@ -71,6 +77,17 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/><
   t.diagnostic(`First page visible: ${Date.now() - started} ms; fixture: 500 pages`)
   await page.locator('.pdf-text-layer').filter({ hasText: 'Selectable document text' }).first().waitFor()
   assert.equal(await page.locator('select, datalist').count(), 0)
+  const barStyle = await page.locator('.pdf-floating-bar').evaluate(el => {
+    const s = el.ownerDocument.defaultView!.getComputedStyle(el)
+    return { radius: s.borderRadius, blur: s.backdropFilter, transform: s.transform, borderTopWidth: s.borderTopWidth, hasOverlayClass: el.classList.contains('mew-overlay-surface') }
+  })
+  assert.equal(barStyle.hasOverlayClass, true, 'floating bar uses shared overlay surface')
+  assert.equal(barStyle.radius, '8px', 'floating bar follows anchored popup radius')
+  assert.equal(barStyle.transform, 'none', 'floating bar centers without transform so fixed gradients align')
+  assert.match(barStyle.blur, /blur\(16px\)/, 'floating bar uses 16px shared blur')
+  assert.equal(await page.locator('.pdf-floating-bar button[title]').count(), 0, 'toolbar buttons use shared HoverTipLayer instead of native title')
+  await page.getByRole('button', { name: 'Pen', exact: true }).hover()
+  await page.getByRole('tooltip').filter({ hasText: 'Pen' }).waitFor()
   assert.ok(await page.locator('.pdf-page').count() < 6, 'only viewport and adjacent pages are mounted')
   await page.getByRole('textbox', { name: 'Page', exact: true }).fill('250')
   await page.getByRole('textbox', { name: 'Page', exact: true }).press('Enter')
@@ -176,6 +193,55 @@ createRoot(document.getElementById('root')).render(<React.StrictMode><Fixture/><
   await page.request.post(`${origin}/test/readonly`)
   await page.reload(); await page.locator('.pdf-page[data-page="1"] .pdf-paper canvas').waitFor()
   assert.equal(await page.getByRole('button', { name: 'Save PDF', exact: true }).count(), 0)
+
+  // Mobile pinch-to-zoom with workspace pinch suppression active
+  const mobilePage = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  mobilePage.setDefaultTimeout(8000)
+  mobilePage.on('pageerror', error => errors.push(error.message))
+  await mobilePage.addInitScript("localStorage.setItem('mew:locale','en')")
+  await mobilePage.goto(origin)
+  await mobilePage.locator('.pdf-page[data-page="1"] .pdf-paper canvas').waitFor()
+  const scroller = mobilePage.locator('.pdf-scroll')
+  const mobileZoom = mobilePage.getByRole('combobox', { name: 'Zoom', exact: true })
+  assert.equal(await mobileZoom.innerText(), 'Fit width')
+  const beforeViewportScale = await scroller.evaluate(el => el.ownerDocument.defaultView!.visualViewport!.scale)
+  const cdp = await mobilePage.context().newCDPSession(mobilePage)
+  const pinchPoints = (distance: number) => [{ x: 195, y: 360 - distance / 2, id: 1 }, { x: 195, y: 360 + distance / 2, id: 2 }]
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pinchPoints(100) })
+  for (const distance of [120, 145, 175, 200]) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pinchPoints(distance) })
+    await mobilePage.waitForTimeout(20)
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await mobilePage.waitForFunction(() => {
+    const label = document.querySelector<HTMLElement>('.pdf-zoom-field [role="combobox"]')?.innerText ?? ''
+    const match = label.match(/^(\d+)%$/)
+    return !!match && Number(match[1]) > 100
+  })
+  assert.equal(await scroller.evaluate(el => el.ownerDocument.defaultView!.visualViewport!.scale), beforeViewportScale, 'pinch zooms the PDF without zooming the workspace viewport')
+  assert.equal(await scroller.getAttribute('data-pdf-pinching'), null, 'pinch state clears on release')
+  const emitTouch = (type: string, distance: number, count = 2) => scroller.evaluate((el, input) => {
+    const win = el.ownerDocument.defaultView as any
+    const touches = Array.from({ length: input.count }, (_, i) => new win.Touch({ identifier: i + 1, target: el, clientX: 195, clientY: 360 + (i ? 1 : -1) * input.distance / 2 }))
+    const event = new win.TouchEvent(input.type, { bubbles: true, cancelable: true, touches, targetTouches: touches, changedTouches: touches })
+    el.dispatchEvent(event)
+    return event.defaultPrevented
+  }, { type, distance, count })
+  await emitTouch('touchstart', 100); await emitTouch('touchmove', 10000); await emitTouch('touchend', 0, 0)
+  assert.equal(await mobileZoom.innerText(), '400%', 'pinch clamps at upper bound')
+  await emitTouch('touchstart', 1000); await emitTouch('touchmove', 1); await emitTouch('touchend', 0, 0)
+  assert.equal(await mobileZoom.innerText(), '25%', 'pinch clamps at lower bound')
+  await emitTouch('touchstart', 100)
+  assert.equal(await emitTouch('touchend', 100, 1), true, 'lifting one finger consumes trailing touch')
+  assert.equal(await emitTouch('touchmove', 120, 1), true, 'remaining finger is consumed until lifted')
+  await emitTouch('touchend', 0, 0)
+  assert.equal(await emitTouch('touchstart', 100, 1), false, 'single-finger touch remains native after pinch')
+  await emitTouch('touchend', 0, 0)
+  await emitTouch('touchstart', 100); await emitTouch('touchcancel', 0, 0)
+  assert.equal(await scroller.getAttribute('data-pdf-pinching'), null)
+  await cdp.detach()
+  await mobilePage.close()
+
   assert.deepEqual(errors, [], 'no JavaScript or CSP errors')
   t.diagnostic(`Mounted pages: ${await page.locator('.pdf-page').count()}; canvas pixels: ${canvasPixels}`)
 })

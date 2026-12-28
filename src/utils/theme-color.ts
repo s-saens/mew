@@ -202,12 +202,19 @@ export function deriveThemePalette(value: ThemePalette) {
   }
 }
 
+export function accentGradientMix(palette: ThemePalette, colors: Pick<ReturnType<typeof deriveThemePalette>, 'accent' | 'ink-on-accent'> = deriveThemePalette(palette)): '12%' | '8%' {
+  const dark = themePaletteMode(palette) === 'dark'
+  // Centered 12px text in a 24-36px button reaches 25% from the mixed end (75% of the mix).
+  return colorContrast(mix(colors.accent, dark ? '#000000' : '#ffffff', 0.12 * 0.75), colors['ink-on-accent']) >= 4.5 ? '12%' : '8%'
+}
+
 export function applyThemePalette(palette: ThemePalette, root: Pick<HTMLElement, 'classList' | 'style'> = document.documentElement) {
   const normalized = normalizePalette(palette) ?? DEFAULT_THEME_PALETTE
   const colors = deriveThemePalette(normalized)
   root.classList.toggle('dark', themePaletteMode(normalized) === 'dark')
   root.classList.toggle('theme-gradient', !!normalized.gradient)
   for (const [token, color] of Object.entries(colors)) root.style.setProperty(`--color-${token}`, color)
+  root.style.setProperty('--mew-accent-gradient-mix', accentGradientMix(normalized, colors))
   root.style.setProperty('--theme-background-image', themeBackgroundImage(normalized))
   root.style.setProperty('--theme-popup-image', themeBackgroundImage(normalized, '66'))
   root.style.setProperty('--theme-background-animation', normalized.gradient?.animated ? 'theme-background-drift 18s ease-in-out infinite alternate' : 'none')
