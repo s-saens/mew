@@ -81,7 +81,7 @@ import {
   type CSSProperties,
 } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { Flash, NavArrowUp, RefreshDouble, Send as SendIcon, Undo } from 'iconoir-react'
+import { Flash, Maximize, NavArrowUp, RefreshDouble, Send as SendIcon, Undo } from 'iconoir-react'
 import { DEFAULT_AGENT_EXECUTION_OPTIONS, type AgentExecutionOptions } from '../../shared/agent-execution-options'
 import type { WorktreePoolSummary, WorktreeSlotStatus } from '../../shared/worktree-pool'
 import { AgentComposerToggles, type ComposerWorktreeToggle } from './agent-composer-toggles'
@@ -6322,6 +6322,15 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
   const [preview, setPreview] = useState<AgentAttachment | null>(null)
   const open = expanded.has(item.key)
   const { question, answer, prepareToggle } = useAgentBubbleMotion(open)
+  const [answerImage, setAnswerImage] = useState<{ src: string; name: string } | null>(null)
+  function enlargeImage(event: MouseEvent<HTMLElement>) {
+    if (!(event.target instanceof Element)) return
+    const image = event.target.closest('[data-agent-enlarge]')?.parentElement?.querySelector('img')
+    if (!image) return
+    event.preventDefault()
+    event.stopPropagation()
+    setAnswerImage({ src: image.currentSrc || image.src, name: image.alt || uiText('사진') })
+  }
   function toggleBubble() {
     if (hasSelection()) return
     prepareToggle()
@@ -6533,7 +6542,8 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
             } : undefined}
           >
             <div>
-              <div ref={answer} className="space-y-2 px-3 py-2 empty:hidden">
+              {answerImage && <AgentMediaPreviewDialog kind="image" {...answerImage} onClose={() => setAnswerImage(null)} />}
+              <div ref={answer} onClickCapture={enlargeImage} className="space-y-2 px-3 py-2 empty:hidden">
             {details.length === 0 && item.plan && item.plan.length > 0 && workDetailsNode}
             {item.children.map((child) => {
               if (details.includes(child)) return child === details[0] ? workDetailsNode : null
@@ -6542,9 +6552,12 @@ const AgentConversationItem = memo(function AgentConversationItem({ item, expand
                 // (prose = @tailwindcss/typography, 다크는 index.css의 .dark 변형을 그대로 탄다)
                 return (
                   child.imageSrc
-                    ? <span key={child.key} className="contents">
+                    ? <span key={child.key} className="relative block w-fit max-w-full">
                         <img key={child.imageSrc} aria-busy="true" onLoad={finishImageLoad} onError={finishImageLoad} src={child.imageSrc} alt={uiText('사진')} className="max-h-96 max-w-full rounded object-contain" />
                         <span className="mew-image-skeleton" aria-hidden="true"></span>
+                        <button type="button" data-agent-enlarge className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full bg-black/65 text-white hover:bg-black/85" aria-label={uiText('사진 확대')} data-tip={uiText('사진 확대')}>
+                          <Maximize width={18} height={18} aria-hidden="true" />
+                        </button>
                       </span>
                     : <AgentMarkdownText key={child.key} workspacePath={workspacePath} text={child.text} onOpenFile={onOpenFile} onRunCommand={onRunCommand} codeRunDisabled={codeRunDisabled} />
                 )

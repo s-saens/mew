@@ -1,3 +1,4 @@
+import { uiText } from '@mew/ui/i18n-core'
 import type MarkdownIt from 'markdown-it'
 import { editorImageUrl } from './editor-image-url.ts'
 import { mediaKind } from './media.ts'
@@ -36,6 +37,10 @@ function mediaSource(src: string, env: MediaEnvironment) {
 
 export function installAgentMedia(md: MarkdownIt) {
   const escape = md.utils.escapeHtml
+  function imagePreview(html: string, locale: Parameters<typeof uiText>[2]) {
+    const label = escape(uiText('사진 확대', undefined, locale))
+    return `<span class="relative my-2 block w-fit max-w-full [&>img]:my-0!">${html}<span class="mew-image-skeleton" aria-hidden="true"></span><button type="button" data-agent-enlarge class="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full bg-black/65 text-white hover:bg-black/85" aria-label="${label}" data-tip="${label}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button></span>`
+  }
   function player(kind: 'audio' | 'video', src: string, label: string) {
     const inline = kind === 'video' ? ' playsinline' : ''
     return `<${kind} controls preload="metadata"${inline} src="${escape(src)}" aria-label="${escape(label)}"></${kind}>`
@@ -50,7 +55,7 @@ export function installAgentMedia(md: MarkdownIt) {
     if (kind === 'audio' || kind === 'video') return player(kind, url, token.content || mediaPath(src))
     token.attrSet('src', url)
     token.attrSet('aria-busy', 'true')
-    return image(tokens, index, options, env, renderer) + '<span class="mew-image-skeleton" aria-hidden="true"></span>'
+    return imagePreview(image(tokens, index, options, env, renderer), env.locale)
   }
 
   // Keep the original file link and keep native controls outside its click target.
@@ -70,6 +75,6 @@ export function installAgentMedia(md: MarkdownIt) {
     const label = path.split('/').pop() || path
     const url = mediaSource(src, env)
     if (kind === 'video' || kind === 'audio') return close + player(kind, url, label)
-    return close + `<img aria-busy="true" loading="lazy" src="${escape(url)}" alt="${escape(label)}"><span class="mew-image-skeleton" aria-hidden="true"></span>`
+    return close + imagePreview(`<img aria-busy="true" loading="lazy" src="${escape(url)}" alt="${escape(label)}">`, env.locale)
   }
 }

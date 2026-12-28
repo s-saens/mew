@@ -3,6 +3,13 @@ import test from 'node:test'
 import MarkdownIt from 'markdown-it'
 import { commandFromAgentCode, isAgentWorkspaceHref, renderMarkdown } from './agentMarkdown.ts'
 
+test('agent images and file previews each have a localized enlarge button', () => {
+  const html = renderMarkdown('![cat](cat.png) [dog](dog.gif) ![clip](clip.mp4)', 'en')
+  assert.equal(html.match(/data-agent-enlarge/g)?.length, 2)
+  assert.equal(html.match(/aria-label="Enlarge image"/g)?.length, 2)
+  assert.match(html, /href="dog\.gif"[^>]*>dog<\/a><span/)
+})
+
 test('agent media resolves per workspace without changing normal links or leaking cached URLs', () => {
   const source = '![cat](.mew/temp/assets/yuzu.gif) [voice](<my file.mp3>) ![movie](./clip.WEBM#t=3) [doc](notes.md)'
   for (const workspacePath of ['/one', '/two']) {
