@@ -1,0 +1,29 @@
+---
+title: "One UI style standard with concrete values"
+description: "Replaces the approximate density guidance with a UI style standard whose values come from the agent screen, applied to new and changed UI without a bulk restyle."
+created: "2026-12-28"
+updated: "2026-12-28"
+status: accepted
+applicationStatus: "Documentation only; existing screens unchanged"
+---
+
+# One UI style standard with concrete values
+
+## Context
+
+The shared guidance covered density in broad ranges (8–12px padding and 4–8px gaps) and left corners, type sizes, control sizes, shadows, and motion undefined. Screens could follow it and still look unrelated: Git used six text sizes from 9px to 14px, and component styles used 3, 5, 7, 9, 10, and 14px corners beside the common 4, 6, and 8px. The user prefers the agent screen and wants other design work to match it.
+
+## Decision
+
+- Make [UI style standard](../development/ui-style.md) the owner of spacing, sizes, type, corners, surfaces, accent use, states, and motion. It replaces the density section in UI foundations.
+- Take the values from the agent screen as of 2026-12-28: its panel, tabs, conversation, composer, session grid, and settings. State them as rules that stand without opening that code. Where the screen varied, keep the dominant value and leave exceptions out.
+- Keep color derivation, tooltips, scrollbars, copy, and shared overlay components with their current owners.
+- Apply the standard to new UI and to the parts being changed. Do not restyle existing screens in bulk.
+
+## Alternatives and rationale
+
+Naming the agent screen as a reference would leave each reader to infer the rules from a large component, and the standard would shift whenever that screen changed. Turning every value into a new CSS token would touch many components without a visual gain; the existing color tokens and Tailwind scale already express the values.
+
+## Consequences
+
+Existing screens, including parts of the agent screen, still contain values outside the standard until someone changes them. No automated check enforces it. A deliberate change to the agent screen's visual style must update the standard in the same task.

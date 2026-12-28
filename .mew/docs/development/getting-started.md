@@ -51,12 +51,13 @@ If a terminal edit unexpectedly reverts, an open Mew editor may have saved stale
 
 | Rule | Implementation |
 | --- | --- |
+| Shared visual style | Read the [UI style standard](ui-style.md) before creating or restyling UI; use its spacing, sizes, type, corners, colors, states, and motion |
 | Compact working UI | Remove outer/decorative spacing before shrinking text or usable touch targets; avoid stacked padding and unnecessary minimum heights |
 | Familiar actions use icon buttons | Use the established icon set, translated accessible name, shared tooltip, and small padding/gaps; retain text when it clarifies the action or consequence |
 | Purposeful UI copy | Use the field/button label when sufficient; show extra text for a decision or recovery, rather than repeating controls or implementation details |
 | App-owned choices | Native `<select>` and `<datalist>` popups are prohibited, even when restyled; reuse an existing custom control or create a shared one. Prefer `SelectField` from `@mew/ui` for single selection |
 
-Follow the [density and button contract](ui-foundations.md#design-guidelines-spacing-and-information-density), [UI copy contract](ui-foundations.md#ui-copy), and [selection contract](ui-overlays.md#dropdowns-and-selection-components). Selection must preserve theme, keyboard/touch behavior, focus, Esc/Back dismissal, and viewport bounds.
+Follow the [style and density contract](ui-style.md), [icon button contract](ui-foundations.md#prefer-icon-buttons), [UI copy contract](ui-foundations.md#ui-copy), and [selection contract](ui-overlays.md#dropdowns-and-selection-components). Selection must preserve theme, keyboard/touch behavior, focus, Esc/Back dismissal, and viewport bounds.
 
 ### Postgres database verification
 

@@ -1,7 +1,7 @@
 ---
 title: "Shared UI contract topics"
-description: "Entry point for focused UI implementation contracts covering foundations, overlays, owner account settings, editors, workspace layout, project navigation, and recovery. Retains the former section anchors for existing links."
-updated: "2026-11-29"
+description: "Entry point for focused UI implementation contracts covering the style standard, foundations, overlays, owner account settings, editors, workspace layout, project navigation, and recovery. Retains the former section anchors for existing links."
+updated: "2026-12-28"
 상위파일:
   - "../_docs.md"
   - "MOC.md"
@@ -13,7 +13,8 @@ Shared UI contracts are maintained in the references below. Feature documents ow
 
 | Reference | Scope |
 | --- | --- |
-| [UI foundations, themes, and copy](ui-foundations.md) | Density, icons, themes, scrollbars, copy, and translations |
+| [UI style standard](ui-style.md) | Spacing, sizes, type, corners, surfaces, accent use, states, motion, and layout recipes |
+| [UI foundations, themes, and copy](ui-foundations.md) | Icons, themes, scrollbars, copy, and translations |
 | [UI overlays, selection controls, and menus](ui-overlays.md) | Selection controls, popups, dialogs, layers, dismissal, and menus |
 | [UI editor input, navigation, and shortcuts](ui-editor-input.md) | Mobile input, editor loading and navigation, selection, and shortcuts |
 | [UI workspace panels, Dock, and gestures](ui-workspace-layout.md) | Safe areas, panels, Dock, tab motion, and mobile gestures |
@@ -68,7 +69,7 @@ See the [current contract](ui-workspace-layout.md#git-diff-editor-tabs).
 
 ## Design guidelines: spacing and information density
 
-See the [current contract](ui-foundations.md#design-guidelines-spacing-and-information-density).
+See the [UI style standard](ui-style.md).
 
 ## Prefer icon buttons
 

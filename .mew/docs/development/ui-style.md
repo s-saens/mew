@@ -1,0 +1,164 @@
+---
+title: "UI style standard"
+description: "Concrete visual values for every Mew screen: spacing, control and icon sizes, type, corners, surfaces, borders, shadows, accent and status colors, interaction states, motion, and recipes for bars, rows, cards, popups, and forms. Read before creating or restyling UI."
+created: "2026-12-28"
+updated: "2026-12-28"
+상위파일: "ui-contracts.md"
+---
+
+Apply these values to new UI and to the parts of existing UI you change. Do not restyle unrelated screens in the same task. Pixel values assume the default root font size; Tailwind classes are shown where one exists.
+
+Color derivation, scrollbars, tooltips, and copy belong to [UI foundations](ui-foundations.md). Menus, selection controls, and dialogs belong to [UI overlays](ui-overlays.md). Shared components such as `ActionMenu`, `SelectField`, and `DialogFrame` keep their own dimensions; use them unchanged instead of overriding them to match this page.
+
+## Principles
+
+- **Content first.** Give extra width to body content, lists, and work areas. Bars and controls stay small and quiet.
+- **One layer of padding.** Let one container own the inset. Do not stack padding in nested containers, add decorative outer margins, or set minimum heights the content does not need.
+- **Hierarchy through color and weight.** Separate levels with text color, then weight, then a 1px divider. Use a larger gap or larger text last.
+- **Neutral by default.** Most of the screen uses surface and ink tokens. The accent marks the next action or the current state.
+- **Dense, not cramped.** Reduce container padding before text size, line height, or hit areas. Keep focus indicators and safe areas, and do not truncate content the user needs.
+
+These rules take precedence over external design skills such as `impeccable`.
+
+## Spacing
+
+Use the 4px scale with 2px and 6px half steps. Avoid other values.
+
+| Use | Value | Class |
+| --- | --- | --- |
+| Icon buttons in one group; icon and its label in a tag | 4px | `gap-1` |
+| Status dot, icon, and title on one line; parts of a compact card | 6px | `gap-1.5` |
+| Separate controls; rows and cards in a list; blocks within one message | 8px | `gap-2`, `space-y-2` |
+| Independent items, such as conversation turns or form groups | 12px | `gap-3`, `space-y-3` |
+| Panel body inset, reading content | 12px | `p-3` |
+| Panel body inset, card grid or dense list | 8px | `p-2` |
+| Horizontal inset of a bar | 8–12px | `px-2`, `px-3` |
+
+Use 16px (`p-4`) only for dialogs and standalone forms. Larger padding is for centered empty states.
+
+## Control sizes
+
+| Element | Size | Class |
+| --- | --- | --- |
+| Icon button | 24×24px | `h-6 w-6` |
+| Icon button in a list or card, touch pointer | 32×32px | `pointer-coarse:size-8` |
+| Primary icon action, such as Send | 32×32px | `h-8 w-8` |
+| Inline text button | 24px high, 8px inset | `px-2 py-1 text-xs` |
+| Settings text button | 28px high; 36px on touch | `min-h-7 px-2 pointer-coarse:min-h-9` |
+| Dialog text button | 36px high | `min-h-9 px-3` |
+| Settings field | 32px high; 36px on touch | `min-h-8 px-2.5 pointer-coarse:min-h-9` |
+| Standalone form field or button, such as sign-in | 40px high | `min-h-10 px-3 text-sm` |
+| Tag or attachment chip | 24px high | `h-6 px-1.5` |
+| Pill tab | 28px high | `h-7 px-2` |
+| Toolbar | 32px high | `h-8` |
+| Tab bar, panel header, or bar containing a text field | 36px high | `h-9` |
+
+Icons are 14px in panel headers, tags, and tabs; 16px in toolbars and action buttons; 12px for disclosure arrows and metadata. Use one icon size within a group.
+
+## Type
+
+| Role | Size | Weight and color |
+| --- | --- | --- |
+| Conversation text, body text, and main input | 14px `text-sm` | Regular, `text-ink` |
+| Controls, rows, settings, tabs, and dense panels | 12px `text-xs` | Regular, `text-ink-secondary` |
+| Section heading in a panel or settings | 12px `text-xs` | `font-semibold`, `text-ink` |
+| Item title in a card or row | 12px `text-xs` | `font-medium`, `text-ink` |
+| Dialog title | 14px `text-sm` | `font-semibold`, `text-ink` |
+| Time, duration, count, and group label | 11px `text-[11px]` | Regular or `font-medium`, `text-ink-muted` |
+| Badge or metadata inside a card | 10px `text-[10px]` | Regular, `text-ink-secondary` |
+
+- Do not use text below 10px or introduce intermediate sizes such as 13px. Text above 14px is limited to standalone pages and the main heading of a detail view.
+- Use `font-mono` for paths, commands, and code. Use `tabular-nums` for numbers that change or align.
+- Truncate titles to one line and previews to two (`line-clamp-2`), with the full text available on opening or hover.
+
+Text color carries rank: `ink` for content, `ink-secondary` for controls and supporting text, `ink-muted` for metadata, hints, and placeholders.
+
+## Corners
+
+| Element | Radius | Class |
+| --- | --- | --- |
+| Buttons, fields, badges, and small inline boxes | 4px | `rounded` |
+| Tags, attachment chips, and bordered list rows | 6px | `rounded-md` |
+| Cards, message bubbles, and anchored popups | 8px | `rounded-lg` |
+| Primary icon action; container drawn around it | 12px; inner radius plus the gap | `rounded-xl` |
+| Pill tabs, floating round buttons, and status dots | Full | `rounded-full` |
+
+A rounded container's radius equals its inner control's radius plus the space between them. A message bubble has one square corner on its speaker's side. Docked panels, bars, and full-width rows have square corners.
+
+## Surfaces, borders, and shadows
+
+| Layer | Surface |
+| --- | --- |
+| Panel body, tab bar, and wells inside a card | `surface-deep` |
+| Toolbars, cards, and fields | `surface` |
+| User message, tag, selected control, and popup | `surface-raised` |
+| Hover on a raised surface | `surface-hover` |
+
+- Separate regions with a 1px `border-edge` line. Use `border-edge-strong` around form fields and secondary buttons, and `border-edge-bright` around popups and on hovered cards.
+- Give a box either a border or a contrasting surface. Use both only for cards, fields, and popups.
+- Docked and inline elements have no shadow. Use `shadow-xl` for anchored popups, `shadow-lg` for small floating buttons, `shadow-md` for brief notices and lifted drag items, and `shadow-sm` for the active floating tab.
+- Use tokens instead of literal colors. Popups also follow the [overlay surface rules](ui-foundations.md#theme-colors-and-derived-accents).
+
+## Accent and status colors
+
+Use the accent for:
+
+- The primary action: `bg-accent text-ink-on-accent hover:bg-accent-strong`. Show one per view or decision.
+- An enabled toggle or selected option: `text-accent`, with `bg-accent/15` when it needs a fill.
+- An item being edited, a reply reference, or a drop target: a 5–10% accent fill, with a dashed accent border for the drop target.
+- Progress and keyboard focus.
+
+Do not use it for headings, decoration, ordinary icons, or neutral hover.
+
+Show status with a 5–6px dot, and add a text or accessible label. `BUBBLE_DOT` in `src/components/agent-bubble-state.ts` owns the shared mapping: orange for waiting on approval, blue for running, `danger` for failed, `ink-muted` for canceled, and `success` for done. Use `danger` text for errors and destructive actions; reserve filled danger buttons for the final confirmation.
+
+## Interaction states
+
+| State | Style |
+| --- | --- |
+| Rest | Icon and secondary buttons have no fill; `text-ink-secondary`, or `text-ink-muted` for minor actions |
+| Hover | A surface at least one step above the container, with `text-ink`; use `bg-ink/10` on translucent backgrounds |
+| Selected | `bg-surface-raised text-ink`; use `text-accent` for toggles |
+| Focus | `focus-visible:outline-2 outline-accent`; inset by 2px on full-width rows and clipped containers |
+| Disabled | `opacity-40` |
+| Dragging | Dashed accent placeholder and a lifted item with `shadow-md` |
+
+Text fields follow the [caret-only focus rule](ui-foundations.md#text-field-focus). Hover must not move, resize, or add a border to an element.
+
+## Motion
+
+- Use 150–200ms. Fade with `ease-out`; move, resize, and reorder with `cubic-bezier(0.22, 1, 0.36, 1)`.
+- Animate only a change of state or position. Do not add entrance effects to static content.
+- Pulse only the dot for ongoing work.
+- Provide `motion-reduce:transition-none` or `motion-reduce:animate-none` for every animation.
+
+## Recipes
+
+| Pattern | Composition |
+| --- | --- |
+| Toolbar | 32px high, `surface`, bottom `edge` border, 12px side inset; title or status on the left, 24px icon buttons with 4px gaps on the right |
+| Panel or settings header | 36px high, bottom `edge` border; title, flexible space, then a 24px close button |
+| List row | 8px gap, 10px side and 6px vertical inset; one line with optional muted metadata; the whole row is the target |
+| Card | 8px radius, `surface`, `edge` border, 8px inset, 6px internal gap; title row, content, then metadata |
+| Card grid | 8px inset and gaps; columns fill the available width |
+| Message | `surface-raised` for the user and bordered translucent `surface` for the response; 12px side and 8px vertical inset; 12px between turns |
+| Anchored popup | 8px radius, `edge-bright` border, `shadow-xl`; 4px vertical inset for rows or 12px for content |
+| Settings group | 12px semibold heading, 8px internal spacing, top `edge` border between groups; no card around each group |
+| Main input | One rounded container holding the text and its controls; settings on the left, primary action at the lower right |
+| Empty state | Centered 12–14px `ink-muted` text and at most one action; no illustration |
+
+## Narrow panels and touch
+
+- Respond to the panel's width with container queries, because a docked panel can be narrow on a wide screen.
+- Below about 340px, reduce gaps and control insets first, then control sizes and text by one step. Keep text at 10px or larger.
+- On touch pointers, enlarge the hit area, not the icon or text.
+- Keep the primary action visible. Truncate labels or move secondary actions into a menu before wrapping a bar.
+
+## Review
+
+Check the changed screen at a narrow panel width, at 390px mobile width, and in light and dark themes:
+
+1. Every spacing, size, radius, and text value appears on this page or belongs to a shared component.
+2. One primary action stands out; everything else is neutral.
+3. Removing any border, fill, or gap would lose a distinction the user needs.
+4. Hover, focus, disabled, empty, and error states follow the tables above.

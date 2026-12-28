@@ -1,6 +1,6 @@
 ---
 title: "UI foundations, themes, and copy"
-description: "Shared visual foundations for compact layouts, icons, nested tooltip ownership, caret-only text field focus, scrollbars, theme colors and the Aurora default, UI copy, and translations with a canonical lightweight startup subset. Defines reusable presentation rules while feature documents retain their requirements."
+description: "Shared visual foundations for icons, nested tooltip ownership, caret-only text field focus, scrollbars, theme colors and the Aurora default, UI copy, and translations with a canonical lightweight startup subset. Defines reusable presentation rules while feature documents retain their requirements."
 created: "2026-11-03"
 updated: "2026-12-28"
 상위파일: "ui-contracts.md"
@@ -33,14 +33,7 @@ The Mewpet notification bubble also colors its outline shadow with `--color-surf
 
 ## Design guidelines: spacing and information density
 
-**Use orderly layouts and consistent spacing to clarify relationships and create openness.** Mew's work UI prioritizes the information and workspace visible on one screen, alongside readability and ease of operation.
-
-- Panels, settings, popups, and toolbars default to compact spacing. In keeping with the existing compact UI, generally start with 8–12px internal padding and 4–8px spacing within groups, increasing only as needed for meaningful separation, readability, and touch operation. Use concise padding and spacing suited to the content. Do not inflate the interface with decorative outer margins, accumulated padding in nested containers, or unnecessary minimum heights.
-- Group related items closely, and add only the spacing needed to distinguish groups. Also express hierarchy through alignment, font size and weight, and color; do not rely on large gaps for every distinction.
-- Allocate extra space on wide screens to body content, lists, and work areas. On mobile and in narrow panels, prevent excessive spacing from pushing primary actions offscreen or causing unnecessary scrolling.
-- Even when increasing density, preserve readable text and line spacing, click/touch areas, focus indicators, and device safe areas. Reduce container padding and redundant space first; do not truncate content or make interactive targets excessively small.
-
-Even when using design skills such as `impeccable`, prioritize this project's task-focused density standards. During review, check how well key content and controls remain visible at the same screen size and whether spacing actually helps distinguish sections and improve usability.
+The [UI style standard](ui-style.md) owns spacing, density, control sizes, type, corners, surfaces, interaction states, and motion.
 
 ## Text field focus
 
