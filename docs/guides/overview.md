@@ -1,6 +1,6 @@
 ---
 title: "Mew screenshot tour"
-description: "Tours the current Mew interface with English example screens: the default desktop workspace, eight projects with separate agents, split documents and code, Git review, and mobile documents and conversations. Includes capture settings and fixture boundaries."
+description: "Tours the current Mew interface with English example screens: the default desktop workspace, eight projects with separate agents, split documents and code, Git review, and mobile documents and conversations."
 created: "2026-10-14"
 updated: "2026-12-28"
 상위파일: "MOC.md"
@@ -83,16 +83,3 @@ These screens use **Aurora**, the default theme, with **Mewpet** turned off. Ope
 1. [Install Mew for your operating system](getting-started-en.md) and create the administrator account on a fresh installation.
 2. [Open your first project and document](first-steps.md).
 3. Find everyday controls in the [user guides](MOC.md) and implementation details in [project knowledge](../../.mew/docs/AGENT.md).
-
-## Capture details
-
-Captured on **2026-12-28** with Playwright Chromium in isolated browser contexts. The Mew demo ran offline with in-memory example projects, files, Git history, agent responses, and session data. All visible example content is in English. The conversations illustrate the interface; no live model requests or operating-system commands were run for them. No private accounts, files, conversations, or secrets are included.
-
-| Screens | Browser viewport | Device scale factor |
-| --- | --- | --- |
-| Default desktop, split editor, Git | 1728 × 1080 | 1.5 |
-| Eight-project board | 2560 × 1440 | 1.5 |
-| Multi-agent orchestration | 1440 × 680 | 2 |
-| Mobile document and agent | 430 × 932 | 2 |
-
-Mobile captures use browser emulation, not a physical phone. These images document example layouts; they do not establish provider execution, remote connectivity, or physical-device compatibility. Layouts can vary with screen size, settings, and version.

@@ -87,7 +87,7 @@ cd mew
   <img src="docs/assets/screenshots/mobile-agent.png" alt="手机端 Mew 界面，展示围绕 Atlas Web 发布清单的智能体对话" width="280">
 </p>
 
-*移动端视口截图：通过底栏在发布计划与智能体对话之间切换。（[截图详情](docs/zh-CN/guides/overview.md#capture-details)）*
+*移动端视口截图：通过底栏在发布计划与智能体对话之间切换。*
 
 <a id="open-it-from-another-device"></a>
 

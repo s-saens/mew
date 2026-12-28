@@ -85,7 +85,7 @@ Installs dependencies, prompts for configuration, builds, starts Mew, and prints
   <img src="docs/assets/screenshots/mobile-agent.png" alt="Mew on a phone showing an English agent conversation about the Atlas Web launch checklist" width="280">
 </p>
 
-*Mobile viewport captures: switch between the launch plan and agent conversation from the bottom dock. ([Capture details](docs/guides/overview.md#capture-details))*
+*Mobile viewport captures: switch between the launch plan and agent conversation from the bottom dock.*
 
 ## Open it from another device
 

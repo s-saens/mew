@@ -87,7 +87,7 @@ cd mew
   <img src="docs/assets/screenshots/mobile-agent.png" alt="Atlas Web ローンチチェックリストについてのエージェント会話を表示したモバイル版 Mew" width="280">
 </p>
 
-*モバイルビューポートでの画面キャプチャ: 下部ドックから計画ドキュメントとエージェント会話を切り替えられます。（[キャプチャ詳細](docs/ja/guides/overview.md#capture-details)）*
+*モバイルビューポートでの画面キャプチャ: 下部ドックから計画ドキュメントとエージェント会話を切り替えられます。*
 
 <a id="open-it-from-another-device"></a>
 

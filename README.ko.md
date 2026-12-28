@@ -87,7 +87,7 @@ cd mew
   <img src="docs/assets/screenshots/mobile-agent.png" alt="Atlas Web 출시 체크리스트를 다루는 모바일 에이전트 대화 화면" width="280">
 </p>
 
-*모바일 뷰포트 캡처: 하단 독에서 문서와 에이전트 대화를 바로 전환합니다. ([캡처 세부 정보](docs/ko/guides/overview.md#capture-details))*
+*모바일 뷰포트 캡처: 하단 독에서 문서와 에이전트 대화를 바로 전환합니다.*
 
 <a id="open-it-from-another-device"></a>
 
