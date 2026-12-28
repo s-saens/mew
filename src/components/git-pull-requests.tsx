@@ -10,12 +10,12 @@ import type { GitRepositoryInfo } from '../api/client'
 import type { GitWorkbenchView } from '../utils/git-workbench-navigation'
 import { relativeCommitTime } from '../utils/git-time'
 
-const ICON_BUTTON = 'flex size-7 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:opacity-40'
-const TEXT_BUTTON = 'h-7 shrink-0 rounded border border-edge-strong px-2.5 text-xs text-ink hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40'
+const ICON_BUTTON = 'flex size-7 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:opacity-40'
+const TEXT_BUTTON = 'h-7 shrink-0 rounded border border-edge px-2.5 text-xs text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40'
 const PRIMARY_BUTTON = 'flex h-7 shrink-0 items-center gap-1 rounded bg-accent px-2.5 text-xs font-medium text-ink-on-accent hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40'
 // Match the 28px buttons beside it, including on touch, where the default field outgrows the 36px toolbar.
-const SELECT = 'flex h-7 w-full min-w-0 items-center justify-between gap-1 rounded-md border border-edge bg-surface pr-1.5 pl-2 text-left text-xs text-ink hover:border-edge-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60'
-const FIELD = 'w-full rounded-md border border-edge bg-surface px-2 text-ink outline-none placeholder:text-ink-muted'
+const SELECT = 'flex h-7 w-full min-w-0 items-center justify-between gap-1 rounded-md border border-transparent bg-ink/5 pr-1.5 pl-2 text-left text-xs text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60'
+const FIELD = 'w-full rounded-md border border-edge/60 bg-ink/5 px-2 text-ink outline-none placeholder:text-ink-muted'
 const MAX_MERGE_CHECKS = 5
 
 const message = (cause: unknown) => cause instanceof Error ? cause.message : String(cause)
@@ -157,7 +157,7 @@ export function GitPullRequests({ project, repositoryPath, info, view, visible, 
   return <>
     {dialogs.dialog}
     <div className={view.kind === 'pull' || creating ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
-      <HoverTipLayer className="flex h-9 shrink-0 items-center gap-1.5 border-b border-edge px-2 text-xs @min-[400px]:px-3">
+      <HoverTipLayer className="flex h-9 shrink-0 items-center gap-1.5 px-2 text-xs @min-[400px]:px-3">
         <SelectField label={uiText('PR 상태')} compact className="w-20 shrink-0" triggerClassName={SELECT} popupWidth={112} value={filter} onChange={value => { setList(null); setFilter(value as PullRequestFilter) }}
           options={[{ value: 'open', label: uiText('열림') }, { value: 'closed', label: uiText('닫힘') }]} />
         <span className="min-w-0 flex-1 truncate text-ink-muted" title={list?.repository}>{list?.repository}</span>
@@ -196,14 +196,14 @@ export function GitPullRequests({ project, repositoryPath, info, view, visible, 
             {detail.body && <div className="select-text whitespace-pre-wrap break-words pt-1">{detail.body}</div>}
           </div>
           <div className="flex items-center gap-2 px-3 py-1.5 text-[11px] text-ink-muted"><span>{uiText('변경 파일 {count}개', { count: detail.changedFiles })}</span><Changes additions={detail.additions} deletions={detail.deletions} /></div>
-          <ul className="divide-y divide-edge border-t border-edge">
+          <ul>
             {detail.files.map(file => <li key={file.path} className="flex items-center gap-2 px-3 py-1.5 text-xs text-ink-secondary">
               <span className="min-w-0 flex-1 truncate" title={`${file.path} (${file.status})`}>{file.path}</span><Changes additions={file.additions} deletions={file.deletions} />
             </li>)}
           </ul>
           {detail.changedFiles > detail.files.length && <p className="px-3 py-2 text-center text-[11px] text-ink-muted">{uiText('나머지 파일은 GitHub에서 확인하세요.')}</p>}
         </div>
-        {detail.state !== 'merged' && <div className="shrink-0 space-y-1.5 border-t border-edge bg-surface-deep p-2 @min-[400px]:px-3">
+        {detail.state !== 'merged' && <div className="shrink-0 space-y-1.5 p-2 @min-[400px]:px-3">
           {detail.state !== 'closed' && mergeNote(detail) && <p role="status" className="text-xs text-ink-secondary">{mergeNote(detail)}</p>}
           <div className="flex flex-wrap items-center justify-end gap-1.5">
             <button type="button" disabled={busy || disabled} onClick={() => void act(detail.state === 'closed' ? 'reopen' : 'close')} className={TEXT_BUTTON}>{detail.state === 'closed' ? uiText('다시 열기') : uiText('PR 닫기')}</button>
@@ -245,7 +245,7 @@ function Changes({ additions, deletions }: { additions: number; deletions: numbe
 function PullRow({ pull, onOpen }: { pull: PullRequest; onOpen: () => void }) {
   useUiLocale()
   return <button type="button" onClick={onOpen} data-git-pull title={`#${pull.number} ${pull.title}`}
-    className="flex w-full min-w-0 items-start gap-2 border-b border-edge px-3 py-1.5 text-left hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
+    className="flex w-full min-w-0 items-start gap-2 px-3 py-1.5 text-left hover:bg-ink/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
     <span className="mt-0.5"><StateIcon state={pull.state} /></span>
     <span className="min-w-0 flex-1">
       <span className="block truncate text-[13px] text-ink">{pull.title}</span>

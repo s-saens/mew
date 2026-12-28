@@ -81,6 +81,11 @@ function statusColor(mark: string): string {
   }
 }
 
+/** The floating commit card covers the end of the list, so rows are visible only down to its top edge. */
+function visibleListBottom(scroll: HTMLElement) {
+  return scroll.parentElement?.querySelector('[data-git-commit-input]')?.getBoundingClientRect().top ?? scroll.getBoundingClientRect().bottom
+}
+
 function ChangedFiles({ files, onOpen, compact = false, selected, onToggle, disabled, highlighted, onHighlight, onMenu }: {
   files: GitChangedFile[]; onOpen: (file: GitChangedFile) => void; compact?: boolean
   selected?: Set<string>; onToggle?: (path: string) => void; disabled?: boolean
@@ -115,7 +120,7 @@ function ChangedFiles({ files, onOpen, compact = false, selected, onToggle, disa
     selectAtPointer.current = (list, y) => {
       const scroll = list.closest<HTMLElement>('[data-git-scroll="changes"]')
       const viewport = scroll?.getBoundingClientRect()
-      const visibleY = viewport ? Math.max(viewport.top, Math.min(viewport.bottom - 1, y)) : y
+      const visibleY = scroll && viewport ? Math.max(viewport.top, Math.min(visibleListBottom(scroll) - 1, y)) : y
       const rows = list.querySelectorAll<HTMLElement>('[data-git-selection-row]')
       let index = 0
       rows.forEach((row, i) => {
@@ -133,12 +138,12 @@ function ChangedFiles({ files, onOpen, compact = false, selected, onToggle, disa
       scrollFrame.current = null
       const drag = selectionDrag.current
       if (!drag?.dragging) return
-      const bounds = scroll.getBoundingClientRect()
-      const edge = Math.min(40, bounds.height / 3)
+      const { top } = scroll.getBoundingClientRect(), bottom = visibleListBottom(scroll)
+      const edge = Math.min(40, (bottom - top) / 3)
       if (edge <= 0) return
-      const strength = drag.y < bounds.top + edge
-        ? -Math.min(1, (bounds.top + edge - drag.y) / edge)
-        : drag.y > bounds.bottom - edge ? Math.min(1, (drag.y - bounds.bottom + edge) / edge) : 0
+      const strength = drag.y < top + edge
+        ? -Math.min(1, (top + edge - drag.y) / edge)
+        : drag.y > bottom - edge ? Math.min(1, (drag.y - bottom + edge) / edge) : 0
       if (!strength) return
       const elapsed = previousTime === null ? 16 : Math.min(32, time - previousTime)
       previousTime = time
@@ -168,7 +173,7 @@ function ChangedFiles({ files, onOpen, compact = false, selected, onToggle, disa
   }
   if (files.length === 0) return <div className="p-6 text-center text-xs text-ink-muted">{uiText("변경된 파일이 없습니다.")}</div>
   return (
-    <div className="divide-y divide-edge" onPointerMove={moveSelection} onPointerUp={event => { moveSelection(event); finishSelection(event) }} onPointerCancel={finishSelection} onLostPointerCapture={finishSelection}
+    <div onPointerMove={moveSelection} onPointerUp={event => { moveSelection(event); finishSelection(event) }} onPointerCancel={finishSelection} onLostPointerCapture={finishSelection}
       onClickCapture={event => { if (suppressClick.current && event.detail > 0) { event.preventDefault(); event.stopPropagation(); suppressClick.current = false } }}>
       {files.map((file, index) => (
         <div key={file.path} data-git-selection-row data-git-highlighted={highlighted?.has(file.path) || undefined}
@@ -188,20 +193,20 @@ function ChangedFiles({ files, onOpen, compact = false, selected, onToggle, disa
               selectionDrag.current = { pointerId: event.pointerId, startY: event.clientY, startX: event.clientX, startIndex: index, checked: !selected.has(file.path), dragging: false, y: event.clientY, visited: new Set() }
               event.currentTarget.setPointerCapture(event.pointerId)
             }}>
-            <input type="checkbox" checked={selected.has(file.path)} disabled={disabled} onChange={() => onToggle(file.path)} aria-label={uiText("{p0} 커밋에 포함", { p0: file.path })} className="h-4 w-4 accent-accent focus-visible:outline-2 focus-visible:outline-accent" />
+            <input type="checkbox" checked={selected.has(file.path)} disabled={disabled} onChange={() => onToggle(file.path)} aria-label={uiText("{p0} 커밋에 포함", { p0: file.path })} className="h-4 w-4 accent-accent not-checked:opacity-60 focus-visible:outline-2 focus-visible:outline-accent" />
           </label>}
           <button type="button" data-git-file-button aria-pressed={highlighted ? highlighted.has(file.path) : undefined}
             onClick={event => { if (onHighlight) onHighlight(file.path, event); else onOpen(file) }}
             onDoubleClick={() => { if (onHighlight) onOpen(file) }}
-            onKeyDown={event => { if (onHighlight && event.key === 'Enter') { event.preventDefault(); onOpen(file) } }} className={`flex min-w-0 flex-1 items-center text-left text-xs text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent select-none ${compact ? 'gap-2 pr-3 py-1.5' : 'gap-2 pr-2 py-1.5'} ${selected && onToggle ? compact ? 'pl-1.5' : 'pl-2.5' : compact ? 'pl-3' : 'pl-2'}`}>
-            <span className="shrink-0 rounded bg-surface-deep px-1 py-0.5 text-center font-mono text-[9px]" title={file.status}>
+            onKeyDown={event => { if (onHighlight && event.key === 'Enter') { event.preventDefault(); onOpen(file) } }} className={`flex min-w-0 flex-1 items-center text-left text-xs text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent select-none ${compact ? 'gap-2 pr-3 py-1.5' : 'gap-2 pr-2 py-1.5'} ${selected && onToggle ? compact ? 'pl-1.5' : 'pl-2.5' : compact ? 'pl-3' : 'pl-2'}`}>
+            <span className="shrink-0 rounded bg-ink/5 px-1 py-0.5 text-center font-mono text-[9px]" title={file.status}>
               {statusLabel(file.status).split('').map((mark, index) => <span key={index} className={statusColor(mark)}>{mark}</span>)}
             </span>
             <span className="min-w-0 flex-1 truncate" title={file.previousPath ? `${file.previousPath} → ${file.path}` : file.path}>{file.previousPath ? `${file.previousPath} → ${file.path}` : file.path}</span>
           </button>
           <HoverTipLayer className="flex shrink-0 self-stretch items-center pr-1">
             <button type="button" onClick={() => onOpen(file)} aria-label={uiText("{p0} diff 열기", { p0: file.path })} data-tip={uiText("diff 열기")}
-              className="flex size-7 items-center justify-center rounded text-ink-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
+              className="flex size-7 items-center justify-center rounded text-ink-muted hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
               <NavArrowRight width={14} height={14} aria-hidden="true" />
             </button>
           </HoverTipLayer>
@@ -679,7 +684,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
   }
 
   return (
-    <div className="mew-panel-surface @container flex h-full min-h-0 min-w-0 flex-1 flex-col bg-surface">
+    <div className="mew-panel-surface @container flex h-full min-h-0 min-w-0 flex-1 flex-col bg-surface-deep">
       {dialogs.dialog}
       {branchHost && createPortal(
         <GitBranchPicker key={`${workspacePath ?? ''}:${project}:${repositoryPath}`} info={info} project={project} path={repositoryPath}
@@ -711,7 +716,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
         onJobChange={applyAiJob}
         onClose={() => { setAiOpen(false); void refresh() }}
         onFinished={() => { void refresh() }} />}
-      {(!isListView || onBack) && <div className="flex h-11 shrink-0 items-center gap-2 border-b border-edge bg-surface-deep px-3">
+      {(!isListView || onBack) && <div className="flex h-11 shrink-0 items-center gap-2 border-b border-edge px-3">
         <button type="button" onClick={isListView ? onBack : goBack} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-surface-hover hover:text-ink" aria-label={isListView ? uiText("저장소 목록") : uiText("뒤로 가기")} title={isListView ? uiText("저장소 목록") : uiText("뒤로 가기")}><BackIcon /></button>
         <span className={`min-w-0 flex-1 truncate font-semibold text-ink ${view.kind === 'diff' ? 'text-[10px]' : 'text-sm'}`} title={heading}>{heading}</span>
       </div>}
@@ -730,8 +735,8 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
           <GitWorkbenchTabs key={`${project}:${repositoryPath}`} active={isPullView ? 'pulls' : view.kind === 'changes' ? 'changes' : 'graph'}
             onChange={switchTab} changesCount={workingTree.files.length} loading={loading} disabled={aiCommitActive}
             history={<>
-              <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-edge px-2 text-[11px] @min-[400px]:px-3">
-                <HoverTipLayer className="flex h-7 min-w-0 flex-1 items-center gap-1 rounded border border-edge bg-surface-deep px-1.5 text-ink-muted">
+              <div className="flex h-9 shrink-0 items-center gap-1.5 px-2 text-[11px] @min-[400px]:px-3">
+                <HoverTipLayer className="flex h-7 min-w-0 flex-1 items-center gap-1 rounded-full bg-ink/5 px-2.5 text-ink-secondary">
                   <Search width={12} height={12} aria-hidden="true" className="hidden shrink-0 @min-[400px]:block" />
                   <input ref={historySearchRef} type="text" role="searchbox" value={historyQuery} onChange={event => setHistoryQuery(event.target.value)}
                     onKeyDown={event => {
@@ -742,10 +747,10 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
                       }
                     }}
                     aria-label={uiText("커밋 기록 검색")} placeholder={uiText("검색")} title={uiText("커밋 제목·작성자·해시·브랜치/태그 검색 (*, ?)")} autoComplete="off" spellCheck={false}
-                    className="h-full w-full min-w-0 flex-1 bg-transparent text-[11px] text-ink outline-none placeholder:text-ink-muted" />
+                    className="h-full w-full min-w-0 flex-1 bg-transparent text-[11px] text-ink outline-none placeholder:text-ink-secondary" />
                   {historyQuery.trim() && <span role="status" aria-label={uiText("{count}개 표시", { count: filteredCommits.length })} className="hidden shrink-0 text-[10px] tabular-nums @min-[480px]:inline">{filteredCommits.length}</span>}
                   {historyQuery && <button type="button" onClick={() => { setHistoryQuery(''); historySearchRef.current?.focus() }} aria-label={uiText("검색 지우기")} data-tip={uiText("검색 지우기")}
-                    className="flex size-6 shrink-0 items-center justify-center rounded hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
+                    className="flex size-6 shrink-0 items-center justify-center rounded-full hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
                     <Xmark width={12} height={12} aria-hidden="true" />
                   </button>}
                 </HoverTipLayer>
@@ -760,7 +765,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
                   ) : filteredCommits.length === 0 ? (
                     <div role="status" className="p-5 text-center text-xs text-ink-muted">{uiText("검색 결과가 없습니다")}</div>
                   ) : filteredCommits.map((entry) => (
-                    <div key={entry.hash} className="flex w-full items-center gap-2 pr-2 text-left text-[13px] hover:bg-surface-hover" style={{ height: ROW_HEIGHT, minWidth: graphWidth + 220 }}>
+                    <div key={entry.hash} className="flex w-full items-center gap-2 pr-2 text-left text-[13px] hover:bg-ink/10" style={{ height: ROW_HEIGHT, minWidth: graphWidth + 220 }}>
                       <GraphCell row={graph.rows[commitIndices.get(entry.hash)!]} targets={graphTargets[commitIndices.get(entry.hash)!]} width={graphWidth} isolated={!!historyQuery.trim()} disabled={busy || loading || aiOpen || !info.workspace} onSelect={selectGraphBranch} />
                       <button data-git-commit type="button"
                         onClick={() => setView({ kind: 'commit', hash: entry.hash })}
@@ -769,7 +774,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
                         className="flex h-full min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-accent"
                       >
                         <span className="min-w-16 flex-1 truncate text-ink">{entry.subject}</span>
-                        {entry.refs.length > 0 && <span className="hidden max-w-24 shrink-0 truncate rounded bg-surface-deep px-1 text-[11px] text-accent @min-[480px]:inline">{entry.refs[0].replace(/^HEAD -> /, '')}{entry.refs.length > 1 ? ` +${entry.refs.length - 1}` : ''}</span>}
+                        {entry.refs.length > 0 && <span className="hidden max-w-24 shrink-0 truncate rounded bg-ink/5 px-1 text-[11px] text-accent @min-[480px]:inline">{entry.refs[0].replace(/^HEAD -> /, '')}{entry.refs.length > 1 ? ` +${entry.refs.length - 1}` : ''}</span>}
                         <time dateTime={entry.date} className="shrink-0 whitespace-nowrap text-[12px] tabular-nums text-ink-secondary">{relativeCommitTime(entry.date, now)}</time>
                         <span className="shrink-0 font-mono text-[12px] text-ink-secondary">{entry.hash.slice(0, 7)}</span>
                         <span className="max-w-12 shrink-0 truncate text-[12px] text-ink-secondary @min-[480px]:max-w-20">{entry.author}</span>
@@ -780,7 +785,7 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
               </div>
             </>}
             changes={<>
-              <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-edge px-2 text-xs @min-[400px]:px-3">
+              <div className="flex h-9 shrink-0 items-center gap-1.5 px-2 text-xs @min-[400px]:px-3">
                 <input type="checkbox" aria-label={uiText("변경 파일 전체 선택")} checked={filteredFiles.length > 0 && filteredSelectedCount === filteredFiles.length} ref={node => { if (node) node.indeterminate = filteredSelectedCount > 0 && filteredSelectedCount < filteredFiles.length }} disabled={busy || filteredFiles.length === 0} onChange={event => {
                   const checked = event.target.checked
                   setSelectedFiles(current => {
@@ -788,9 +793,9 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
                     for (const file of filteredFiles) { if (checked) next.add(file.path); else next.delete(file.path) }
                     return next
                   })
-                }} className="h-4 w-4 shrink-0 accent-accent focus-visible:outline-2 focus-visible:outline-accent" />
+                }} className="h-4 w-4 shrink-0 accent-accent not-checked:not-indeterminate:opacity-60 focus-visible:outline-2 focus-visible:outline-accent" />
                 <span className="shrink-0 whitespace-nowrap text-[10px] tabular-nums text-ink-muted"><span role="status" aria-label={uiText("{count}개 선택", { count: selectedFiles.size })}>{selectedFiles.size}</span> / {workingTree.files.length}</span>
-                <HoverTipLayer className="flex h-7 min-w-0 flex-1 items-center gap-0.5 rounded border border-edge bg-surface-deep px-1 text-ink-muted @min-[400px]:gap-1 @min-[400px]:px-1.5">
+                <HoverTipLayer className="flex h-7 min-w-0 flex-1 items-center gap-1 rounded-full bg-ink/5 px-2.5 text-ink-secondary">
                   <Search width={12} height={12} aria-hidden="true" className="hidden shrink-0 @min-[400px]:block" />
                   <input ref={changeSearchRef} type="text" role="searchbox" value={changeQuery} onChange={event => setChangeQuery(event.target.value)}
                     onKeyDown={event => {
@@ -801,10 +806,10 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
                       }
                     }}
                     aria-label={uiText("변경 파일 검색")} placeholder={uiText("검색")} title={uiText("파일 경로 검색 (*, ?)")} autoComplete="off" spellCheck={false}
-                    className="h-full w-full min-w-0 flex-1 bg-transparent text-[11px] text-ink outline-none placeholder:text-ink-muted" />
+                    className="h-full w-full min-w-0 flex-1 bg-transparent text-[11px] text-ink outline-none placeholder:text-ink-secondary" />
                   {changeQuery.trim() && <span role="status" aria-label={uiText("{count}개 표시", { count: filteredFiles.length })} className="hidden shrink-0 text-[10px] tabular-nums @min-[480px]:inline">{filteredFiles.length}</span>}
                   {changeQuery && <button type="button" onClick={() => { setChangeQuery(''); changeSearchRef.current?.focus() }} aria-label={uiText("검색 지우기")} data-tip={uiText("검색 지우기")}
-                    className="flex size-5 shrink-0 items-center justify-center rounded hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent @min-[400px]:size-6">
+                    className="flex size-5 shrink-0 items-center justify-center rounded-full hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent @min-[400px]:size-6">
                     <Xmark width={12} height={12} aria-hidden="true" />
                   </button>}
                 </HoverTipLayer>
@@ -815,8 +820,9 @@ export function GitWorkbench({ project, repositoryPath, onNotice, onBack, onOpen
                   </button>
                 </HoverTipLayer>}
               </div>
-              <div className="flex min-h-0 flex-1 flex-col">
-                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-git-scroll="changes">
+              {/* The composer floats: rows scroll behind it, and the end of the list still clears it. */}
+              <div className="relative flex min-h-0 flex-1 flex-col">
+                <div className="min-h-0 flex-1 scroll-pb-(--git-composer-height) overflow-y-auto overscroll-contain pb-(--git-composer-height)" data-git-scroll="changes">
                   {changeQuery.trim() && filteredFiles.length === 0
                     ? <div role="status" className="px-3 py-5 text-center text-xs text-ink-muted">{uiText("검색 결과가 없습니다.")}</div>
                     : <ChangedFiles compact files={filteredFiles} highlighted={highlightedFiles} onHighlight={highlightFile} onMenu={showChangesMenu} selected={selectedFiles} disabled={busy} onToggle={path => setSelectedFiles(current => { const next = new Set(current); if (next.has(path)) next.delete(path); else next.add(path); return next })} onOpen={file => openDiff(file, { kind: 'working' })} />}

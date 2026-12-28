@@ -59,7 +59,7 @@ The **Commit history**, **Changes**, and **PR** tabs have equal widths and match
 - Show Discard Selected Changes as a red trash icon to the right of search when at least one file is checked. Disable it during Git operations. The confirmation lists target files and warns that new files will be deleted and the action cannot be undone. After confirmation, restore selected staged and unstaged changes to HEAD and delete selected new files. Preserve unselected changes and the commit draft.
 #### Commit and branch actions
 
-- Show the commit title and optional description at the bottom of Changes. Send or Enter in the title field submits a manual commit of the checked files. The robot button immediately to the right of Send opens AI Auto Commit, even when the manual title is empty.
+- Show the commit title and optional description at the bottom of Changes inside a unified rounded agent-composer-style card. Send, Enter in the title field, or Ctrl/Cmd+Enter in the description submits a manual commit of the checked files. The robot button immediately to the left of Send opens AI Auto Commit, even when the manual title is empty.
 - When a touch or mouse drag starts in the file checkbox area, select every item crossed if the starting item is unselected, or deselect them all if it is already selected. Crossing the same item again preserves its state; a single tap, click, or keyboard action toggles selection.
 - While dragging checkboxes, hovering near the top or bottom edge of the changes list scrolls automatically and continues selecting or deselecting newly revealed items. Releasing or canceling stops scrolling.
 - While the panel is visible, automatically refresh commit history, branch information, the uncommitted changes list, and open working-tree diffs when external edits or Git operations change them.
@@ -150,17 +150,20 @@ Clamp to mobile viewport bounds and ellipsize long names. Share hamburger backgr
 - Show actual stages such as `Push 중…`, `압축 42%`, and `전송 68%` on one line in the active remote button. At 100% transfer, show `확인 중…` until Git exits successfully; then show a check and `완료` for 3 seconds before restoring the icon.
 - Add no global toast/log panel. Preserve branch-control space in narrow panels, ellipsizing account/branch names to avoid progress overlap. Never mark failures/disconnects complete, rerun automatically, or apply stale events after project switching/unmount.
 - `git-workbench-tabs.tsx` renders the three tabs below the panel header. Left/Right wrap around; Home/End select the first and last tab. Keep inactive views mounted so search, scroll, and the composer size survive tab switches. Each list scrolls independently within its tab.
-- `git-commit-composer.tsx` keeps the manual form anchored below the scrolling list of changed files. Start at a compact height and let the user resize the form by dragging its top border with a mouse or touch. When the border has focus, Up/Down adjust the height and Home/End select its minimum or maximum.
+- `git-commit-composer.tsx` floats the manual form over the end of the changed-file list in a rounded translucent card matching the agent composer (concentric with the 32px `rounded-xl` Send button). Start at a compact height and let the user resize the form by dragging the card's top edge with a mouse or touch (double-clicking resets to the default height). When the handle has focus, Up/Down adjust the height and Home/End select its minimum or maximum.
 
 | Manual-commit action/state | Behavior |
 | --- | --- |
-| Send or Enter in title | Submit when the title is nonempty and at least one changed file is checked |
+| Send, Enter in title, or Ctrl/Cmd+Enter in description | Submit when the title is nonempty and at least one changed file is checked |
 | In progress | Disable submission and editing |
 | Success | Clear the draft and keep the form visible |
 | Failure or canceled login | Keep the draft available for retry |
 
-The form uses the `surface-deep` background, `surface` fields, and two 32px icon buttons beside the title. Send and AI Auto Commit each have a translated accessible name and use the shared tooltip.
+The outer form has no background or border and lets pointer input through, so rows stay visible and scroll behind the card. The card uses `mew-overlay-surface` with `bg-surface-raised`. The form publishes its height as `--git-composer-height`; the list uses it for bottom and scroll padding so that the last row clears the card, and drag selection treats the card's top edge as the end of the list.
 
+Inside the card, borderless title and description fields sit without a divider above a bottom-right action row containing the 32px AI Auto Commit icon button and the accent Send button. Both buttons have translated accessible names and use the shared tooltip.
+
+- Git panel controls stay translucent so that the theme background shows through: search fields are borderless `rounded-full bg-ink/5`, rows have no dividers and use `bg-ink/10` on hover, badges use `bg-ink/5`, and empty checkboxes are dimmed.
 - The Changes toolbar shows selected files out of the total between the Select All checkbox and search field.
 - Display commit time using only the largest applicable unit among minutes, hours, and days.
 - Removed the duplicate project root text and empty top bar.
