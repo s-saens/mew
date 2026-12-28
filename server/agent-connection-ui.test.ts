@@ -281,7 +281,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       assert.equal(await page.getByText('Cached text must not flash', { exact: true }).count(), 0)
       assert.deepEqual(await page.evaluate('Object.keys(window.sockets)'), [], 'no connection before the server tab ledger resolves')
       releaseTabs()
-      const openSession = (id: string) => page.locator(`[data-agent-session-card="${id}"] [data-agent-session-open]`).click()
+      const openSession = (id: string) => page.locator(`[data-agent-session-card="${id}"] [data-agent-session-open]`).dblclick()
       const closeSession = () => page.locator('[data-agent-popup-tabs] [aria-selected="true"]').press('Escape')
       await openSession('first')
       if (mode === 'antigravity') {

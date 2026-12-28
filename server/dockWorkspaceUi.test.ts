@@ -54,7 +54,7 @@ try{
  await page.addInitScript("localStorage.setItem('mew:locale','ko')")
  await page.goto('http://localhost:48973/')
  // The grid is the agent panel's main view; the draft lives in a conversation opened above it.
- await page.locator('[data-agent-session-card="a1"] [data-agent-session-open]').click()
+ await page.locator('[data-agent-session-card="a1"] [data-agent-session-open]').dblclick()
  await page.locator('[data-session="a1"]:visible').waitFor();await page.locator('[data-session="t1"]').waitFor()
  const bounds=async (id: string)=>{const panel=page.locator(`[data-dock-panel="${id}"]`);await panel.waitFor();const bounds=await panel.boundingBox();assert.ok(bounds);return bounds}
  const editorBounds = await bounds('editor:main'), terminalBounds = await bounds('terminal'), agentBounds = await bounds('agent')

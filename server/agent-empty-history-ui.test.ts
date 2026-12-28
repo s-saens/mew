@@ -105,7 +105,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       await page.goto('http://mew-empty-history.test/')
       const cards = page.locator('[data-agent-session-card]')
       await cards.nth(1).waitFor()
-      await cards.nth(0).locator('[data-agent-session-open]').click()
+      await cards.nth(0).locator('[data-agent-session-open]').dblclick()
 
       const chat = page.locator('[data-agent-session-host="chat"]')
       const list = chat.locator('[data-agent-empty-history]')
@@ -165,7 +165,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       historyMode = 'empty'
       state = { tabs: [{ id: 'fresh', label: 'Codex', renamed: false, runtime: 'codex', cwd: '/workspace' }], activeId: 'fresh' }
       await page.goto('http://mew-empty-history.test/')
-      await cards.first().locator('[data-agent-session-open]').click()
+      await cards.first().locator('[data-agent-session-open]').dblclick()
       await page.locator('[data-agent-session-host="chat"]').getByText('채팅을 시작하세요', { exact: true }).waitFor()
 
       assert.deepEqual(errors, [])
@@ -195,7 +195,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
       return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html class="dark" lang="ko"><meta charset="utf-8"><style>${css}html,body,#root{height:100%;margin:0}</style><div id="root"></div><script src="/app.js"></script></html>` })
     })
     await samePage.goto('http://mew-empty-same.test/')
-    await samePage.locator('[data-agent-session-card="empty"] [data-agent-session-open]').click()
+    await samePage.locator('[data-agent-session-card="empty"] [data-agent-session-open]').dblclick()
     const sameChat = samePage.locator('[data-agent-session-host="chat"]')
     await sameChat.locator('[data-agent-empty-history]').getByRole('button', { name: /Codex past task/ }).click()
     await sameChat.getByText('codex-old question', { exact: true }).waitFor()

@@ -1621,6 +1621,19 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
     }
     setInputFocus(previous => ({ workspacePath: targetWs, id, count: previous.count + 1 }))
   }
+  // A double-click on a card opens the composer first. Its host is already on screen then, so the popup's
+  // entry transition does not run by itself.
+  const shownSurface = useRef(surface)
+  useLayoutEffect(() => {
+    const previous = shownSurface.current
+    shownSurface.current = surface
+    if (previous?.mode !== 'composer' || surface?.mode !== 'chat' || previous.id !== surface.id || previous.workspacePath !== surface.workspacePath) return
+    const host = agentBodyRef.current?.querySelector<HTMLElement>('[data-agent-session-host="chat"]')
+    // The first tap raised the touch keyboard for the composer; a conversation opens without it.
+    if (!canAutoFocusInput() && host?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    host?.animate?.([{ scale: '0.9', opacity: 0 }, { scale: '1', opacity: 1 }], { duration: POPUP_EXIT_MS, easing: 'ease-out' })
+  }, [surface])
   const returnFocus = useRef<{ id: string; workspacePath: string | null } | null>(null)
   const closeSurface = () => {
     if (document.activeElement?.closest('[data-agent-session-host], [data-agent-popup-tabs]') && requestedSurface) {

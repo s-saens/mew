@@ -378,7 +378,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     ]
     await Promise.all(scenarios.map(async ({ name, from, acquire, acquired, cwd, tabCwd }) => {
       const { page, errors, acquireBodies, saved } = await open({ tabs: [tab('main-tab'), tab(from, tabCwd)], acquire })
-      await page.locator(`[data-agent-session-card="${from}"] [data-agent-session-open]`).click()
+      await page.locator(`[data-agent-session-card="${from}"] [data-agent-session-open]`).dblclick()
       const editor = page.locator('[data-agent-composer] [contenteditable="true"]:visible')
       await editor.waitFor()
       await page.waitForFunction(`window.sockets[${JSON.stringify(from)}]?.readyState === 1`)

@@ -205,7 +205,7 @@ test('a saved conversation is readable but inert while its session restores', { 
       await page.goto('http://mew-history-preview.test/?restoring')
       const card = page.locator('[data-agent-session-card]')
       await card.getByText('Saved question', { exact: true }).waitFor()
-      await card.locator('[data-agent-session-open]').click()
+      await card.locator('[data-agent-session-open]').dblclick()
       const chat = page.locator('[data-agent-session-host="chat"]')
       const preview = chat.locator('[data-agent-history-preview]')
       await chat.getByText('Saved question', { exact: true }).waitFor()

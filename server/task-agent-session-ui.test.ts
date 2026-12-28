@@ -166,7 +166,7 @@ test('task requests open the default runtime and prepare an editable draft witho
     assert.deepEqual(await sentPrompts(), [], 'restoring a saved task tab never submits the task again')
     assert.equal(await page.evaluate('window.readDraft()'), '', 'submitted task drafts do not reappear on restoration')
     if (width === 1100) {
-      await page.locator('[data-agent-session-card="task-tab"] [data-agent-session-open]').click()
+      await page.locator('[data-agent-session-card="task-tab"] [data-agent-session-open]').dblclick()
       await input.fill('Keep this conversation draft')
       await page.evaluate("window.requestTask({id:'second-task'})")
       await page.waitForFunction('window.sockets.length===2')

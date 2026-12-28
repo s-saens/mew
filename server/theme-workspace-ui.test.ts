@@ -184,7 +184,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
           assert.ok(contrast(componentText[index], colors[index * 3 + pointIndex]) >= 4.5, `${theme}/${width} ${surfaces[index].name} text remains readable against the rendered translucent background`)
         }
       }
-      await card.locator('[data-agent-session-open]').click()
+      await card.locator('[data-agent-session-open]').dblclick()
       await chat.getByText('Theme background question', { exact: true }).waitFor()
       const conversation = chat.locator('[data-agent-conversation] > div').first()
       assert.equal(await chat.locator('[data-agent-chat-card]').evaluate(el => el.ownerDocument.defaultView!.getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', 'the chat popup body stays transparent over the panel backdrop')

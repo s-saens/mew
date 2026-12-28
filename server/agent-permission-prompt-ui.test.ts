@@ -64,7 +64,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       })
       await page.emulateMedia({ reducedMotion: 'reduce' })
       await page.goto('http://mew-permission.test/')
-      await page.locator('[data-agent-session-open]').click()
+      await page.locator('[data-agent-session-open]').dblclick()
       const chat = page.locator('[data-agent-session-host="chat"]')
       const allow = chat.getByRole('button', { name: 'Allow Once', exact: true })
       await allow.waitFor()

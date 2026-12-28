@@ -177,7 +177,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await toggle.click()
       const savedSelection = page.waitForResponse(response => response.url().endsWith('/api/user-ui/agent-tabs')
         && response.request().method() === 'PUT' && response.request().postDataJSON().activeId === 'two')
-      await grid.locator('[data-agent-session-card="two"] [data-agent-session-open]').click()
+      await grid.locator('[data-agent-session-card="two"] [data-agent-session-open]').dblclick()
       const chat = page.locator('[data-agent-session-host="chat"]')
       await chat.getByText('Live answer of two').waitFor()
       await chat.locator('[data-agent-composer] [contenteditable="true"]').press('Escape')

@@ -86,7 +86,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       await page.goto('http://mew-switch.test/')
       await page.waitForFunction('!!window.sockets?.first')
       await page.evaluate('window.sockets.first.open()')
-      await page.locator('[data-agent-session-card="first"] [data-agent-session-open]').click()
+      await page.locator('[data-agent-session-card="first"] [data-agent-session-open]').dblclick()
       const question = page.locator('[data-agent-question]')
       await question.getByText('Saved conversation').waitFor()
       const draft = page.locator('[data-agent-composer] [contenteditable="true"]:visible')

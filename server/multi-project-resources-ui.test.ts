@@ -84,7 +84,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`
     return route.fulfill({ contentType: 'text/html', body: '<!doctype html><meta charset="utf-8"><style>main{display:flex;gap:12px}section{width:48%;height:850px}button{min-height:24px}img{width:8px}</style><div id="root"></div><script src="/app.js"></script>' })
   })
   await page.goto('http://mew-resources.test/')
-  for (const id of ['a', 'b']) await page.locator(`#${id} [data-agent-session-open]`).click()
+  for (const id of ['a', 'b']) await page.locator(`#${id} [data-agent-session-open]`).dblclick()
   await page.locator('#a [data-agent-turn-header] button').first().click()
   await page.locator('#b [data-agent-turn-header] button').first().click()
   await page.locator('#a').getByRole('link', { name: 'Open same document' }).waitFor().catch(async error => { throw new Error(error.message + '\n' + JSON.stringify({ errors, state: await page.evaluate('({text:document.body.innerText,sockets:window.sockets?.map(socket=>socket.url)})') })) })

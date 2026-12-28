@@ -126,7 +126,7 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
         await shown(selected).waitFor()
       }
       // An open conversation moves to its neighbors by swipe, number, and next/previous shortcuts.
-      await open('first').click()
+      await open('first').dblclick()
       await move(1, 'second')
       await move(1, 'first')
       await move(-1, 'second')
@@ -199,7 +199,7 @@ window.showTerminal=()=>{rootView.unmount();rootView=createRoot(document.getElem
       }
       let count = 2
       for (const inChat of [true, false]) for (const combo of ['Alt+n', 'Control+n', 'Control+t', 'Meta+t', 'Meta+n']) {
-        await open('first').click()
+        await open('first').dblclick()
         await shown('first').waitFor()
         if (inChat) await composer.focus()
         else { await activeTab.press('Escape'); await open('first').focus() }

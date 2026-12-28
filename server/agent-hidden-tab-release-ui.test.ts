@@ -71,7 +71,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
   const show = async (id: string) => {
     const activeTab = page.locator('[data-agent-popup-tabs] [aria-selected="true"]')
     if (await activeTab.count()) await activeTab.press('Escape')
-    await page.locator(`[data-agent-session-card="${id}"] [data-agent-session-open]`).click()
+    await page.locator(`[data-agent-session-card="${id}"] [data-agent-session-open]`).dblclick()
   }
   const chat = page.locator('[data-agent-session-host="chat"]')
   const open = async (id: string, busy: boolean) => {

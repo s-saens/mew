@@ -103,7 +103,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><div style={{he
     const cards = page.locator('[data-agent-session-grid]'), chat = page.locator('[data-agent-session-host="chat"]')
     const show = async (id: string) => {
       if (await chat.count()) await page.locator('[data-agent-popup-backdrop]').click({ position: { x: 1, y: 1 } })
-      await page.locator(`[data-agent-session-card="${id}"] [data-agent-session-open]`).click()
+      await page.locator(`[data-agent-session-card="${id}"] [data-agent-session-open]`).dblclick()
     }
     await page.goto('http://mew-tab-preview.test/')
     await page.waitForFunction('!!window.sockets.first')

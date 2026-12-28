@@ -97,7 +97,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
     const grip = (group: string) => page.locator(`[data-dock-panel="${group}"] [data-dock-grip]`)
     const box = async (locator: Locator) => { const result = await locator.boundingBox(); assert.ok(result); return result }
     // Agent sessions have no tabs: their panel is one inline body with a conversation open above its grid.
-    await page.locator('[data-agent-session-card="a1"] [data-agent-session-open]').click()
+    await page.locator('[data-agent-session-card="a1"] [data-agent-session-open]').dblclick()
     await page.locator('[data-session="a1"]:visible').waitFor()
     await page.evaluate("window.dispatchEvent(new CustomEvent('mew:popup-layout', { detail: { key: 'mew:popup:memo', rect: { x: 800, y: 650, width: 240, height: 160 } } }))")
     await page.locator('[data-session="t1"]').fill('KEEP TERMINAL')
