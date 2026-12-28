@@ -2,7 +2,7 @@
 title: "Mew screenshot tour"
 description: "Tours the current Mew interface with English example screens: the default desktop workspace, eight projects with separate agents, split documents and code, Git review, and mobile documents and conversations. Includes capture settings and fixture boundaries."
 created: "2026-10-14"
-updated: "2026-12-20"
+updated: "2026-12-28"
 상위파일: "MOC.md"
 ---
 
@@ -80,7 +80,7 @@ These screens use **Midnight**, the default theme, with **Mewpet** turned off. O
 
 ## Capture details
 
-Captured on **2026-12-20** with Playwright Chromium in isolated browser contexts. The Mew demo ran offline with in-memory example projects, files, Git history, agent responses, and session data. All visible example content is in English. The conversations illustrate the interface; no live model requests or operating-system commands were run for them. No private accounts, files, conversations, or secrets are included.
+Captured on **2026-12-28** with Playwright Chromium in isolated browser contexts. The Mew demo ran offline with in-memory example projects, files, Git history, agent responses, and session data. All visible example content is in English. The conversations illustrate the interface; no live model requests or operating-system commands were run for them. No private accounts, files, conversations, or secrets are included.
 
 | Screens | Browser viewport | Device scale factor |
 | --- | --- | --- |
