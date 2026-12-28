@@ -1040,6 +1040,28 @@ strong {
   padding-right: 10px;
 }
 
+/* The context count fills from the baseline to the digit tops. Trimming the text box makes that height exact. */
+[data-agent-context-count] {
+  --context-pad: 6px;
+  --context-strong: #000;
+  --context-level: calc(var(--context-pad) + (100% - 2 * var(--context-pad)) * var(--context-fill));
+  display: inline-block;
+  flex-shrink: 0;
+  padding-block: var(--context-pad);
+  font-size: 10px;
+  line-height: 1;
+  text-box: trim-both cap alphabetic;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: transparent;
+  background: linear-gradient(to top, var(--context-strong) var(--context-level), var(--color-ink-muted) var(--context-level));
+  background-clip: text;
+}
+
+.dark [data-agent-context-count] {
+  --context-strong: #fff;
+}
+
 /* Shrink composer controls, icons, text, and spacing when the agent panel is very narrow. */
 [data-agent-composer] {
   container: agent-composer / inline-size;

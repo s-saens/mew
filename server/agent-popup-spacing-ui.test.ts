@@ -90,6 +90,14 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
       const clearBefore = (await clear.boundingBox())!
       await page.evaluate("window.dispatchEvent(new Event('context-update'))")
       await controls.getByText('15.6K / 1M').waitFor()
+      const gauge = () => controls.locator('[data-agent-context-count]').evaluate(el => {
+        const style = el.ownerDocument.defaultView!.getComputedStyle(el)
+        return [style.getPropertyValue('--context-fill'), style.fontSize, style.backgroundClip, style.backgroundImage.match(/rgb\([^)]*\)/)?.[0]]
+      })
+      assert.deepEqual(await gauge(), ['0.0156', '10px', 'text', 'rgb(255, 255, 255)'], 'the count fills white in dark mode')
+      await page.evaluate("document.documentElement.classList.remove('dark')")
+      assert.deepEqual(await gauge(), ['0.0156', '10px', 'text', 'rgb(0, 0, 0)'], 'the count fills black in light mode')
+      await page.evaluate("document.documentElement.classList.add('dark')")
       const countBox = (await controls.locator('[data-agent-context-count]').boundingBox())!
       const clearBox = (await clear.boundingBox())!
       const inputBox = (await chat.locator('[data-agent-input]').boundingBox())!

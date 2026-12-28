@@ -78,6 +78,7 @@ import {
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type CSSProperties,
 } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { Flash, NavArrowUp, RefreshDouble, Send as SendIcon, Undo } from 'iconoir-react'
@@ -5475,10 +5476,7 @@ function AgentSessionView({
         <div data-agent-toolbar-right inert={!connected} className="flex shrink-0 items-center gap-1">
           <HoverTipLayer className="flex items-center">
             {!historyPreview && contextUsed != null && (
-              <span data-agent-context-count className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-ink-secondary"
-                data-tip={`${uiText("컨텍스트")} ${nf.format(contextUsed)} / ${contextSize ? nf.format(contextSize) : '—'}`}>
-                {tf.format(contextUsed)} / {contextSize ? tf.format(contextSize) : '—'}
-              </span>
+              <ContextCount used={contextUsed} size={contextSize} />
             )}
           </HoverTipLayer>
           <button
@@ -5960,10 +5958,7 @@ function AgentSessionView({
               <div data-agent-context-controls className="contents text-xs tabular-nums text-ink-muted">
                 {!historyPreview && contextUsed != null && (
                   <HoverTipLayer className="col-start-2 flex items-center">
-                    <span data-agent-context-count className="shrink-0 whitespace-nowrap"
-                      data-tip={`${uiText("컨텍스트")} ${nf.format(contextUsed)} / ${contextSize ? nf.format(contextSize) : '—'}`}>
-                      {tf.format(contextUsed)} / {contextSize ? tf.format(contextSize) : '—'}
-                    </span>
+                    <ContextCount used={contextUsed} size={contextSize} />
                   </HoverTipLayer>
                 )}
                 <button
@@ -6682,6 +6677,17 @@ function HistoryGlyph() {
       <path d="M3 3v5h5" />
       <path d="M12 7v5l3 2" />
     </svg>
+  )
+}
+
+/** The text doubles as a gauge: its strong color rises from the baseline with the share of context used. */
+function ContextCount({ used, size }: { used: number; size?: number | null }) {
+  const fill = size ? Math.min(1, Math.max(0, used / size)) : 0
+  return (
+    <span data-agent-context-count style={{ '--context-fill': fill } as CSSProperties}
+      data-tip={`${uiText("컨텍스트")} ${nf.format(used)} / ${size ? nf.format(size) : '—'}`}>
+      {tf.format(used)} / {size ? tf.format(size) : '—'}
+    </span>
   )
 }
 
