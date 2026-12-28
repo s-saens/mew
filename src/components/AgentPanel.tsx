@@ -2915,9 +2915,10 @@ export function AgentPanel({ embedded = false, startupPrompt, requestedPicker = 
       />
     ))}
     {allowAgent && <DockPanel id="agent" tabs={agentTabs.map(tab => tab.id)} kind="agent" visible={agentOpen} onFocus={() => focusGroup('agent')}>
-      <AgentSessionBar onAdd={addSession} onCloseSession={closeFocusedSession} onReopen={() => reopenTab('agent')}
+      <AgentSessionBar
+        leading={<AgentUsageBar key={cacheAccount} account={cacheAccount} enabled={onScreen} tabs={agentTabs} infos={infos} />}
+        onAdd={addSession} onCloseSession={closeFocusedSession} onReopen={() => reopenTab('agent')}
         onClosePanel={() => { if (!dock.desktop || !dock.closeGroup('agent')) onClose() }}>
-        <AgentUsageBar key={cacheAccount} account={cacheAccount} enabled={onScreen} tabs={agentTabs} infos={infos} />
         {(() => {
           const activePopupTab = shown?.mode === 'chat' && isMainWs(shown.workspacePath) ? agentTabs.find(tab => tab.id === shown.id && tab.worktreeSlot) : undefined
           return activePopupTab?.worktreeSlot ? (
@@ -3297,8 +3298,8 @@ function AgentPopupTabs({
   )
 }
 
-/** Top bar of the agent panel: desktop drag grip, the runtime-independent tools passed as children, and close. */
-function AgentSessionBar({ onAdd, onCloseSession, onReopen, onClosePanel, children }: { children: ReactNode; onAdd: () => void; onCloseSession: () => void; onReopen: () => boolean; onClosePanel: () => void }) {
+/** Top bar of the agent panel: desktop drag grip, optional leading status, runtime-independent tools, and close. */
+function AgentSessionBar({ leading, onAdd, onCloseSession, onReopen, onClosePanel, children }: { leading?: ReactNode; children: ReactNode; onAdd: () => void; onCloseSession: () => void; onReopen: () => boolean; onClosePanel: () => void }) {
   useUiLocale()
   const dock = useDock()
   const ref = useRef<HTMLDivElement>(null)
@@ -3309,6 +3310,7 @@ function AgentSessionBar({ onAdd, onCloseSession, onReopen, onClosePanel, childr
   })
   return <div data-dock-tab-bar data-agent-tab-bar="agent" tabIndex={-1} ref={ref} className="flex h-9 shrink-0 items-center border-b border-edge bg-surface-deep">
     <DockGrip group="agent" />
+    {leading && <div data-agent-bar-leading className="ml-1 flex min-w-0 items-center gap-1">{leading}</div>}
     <span className="flex-1" />
     <div data-agent-bar-tools className="mr-1 flex min-w-0 items-center gap-1">{children}</div>
     {(!dock || dock.desktop) && <PanelCloseButton onClick={onClosePanel} aria-label={uiText("에이전트 닫기")} />}

@@ -203,6 +203,23 @@ createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18
         }
       }
       await barTools('grid')
+      const usagePlacement = await bar.evaluate(element => {
+        const barRect = element.getBoundingClientRect()
+        const usageRect = element.querySelector('[data-agent-usage]')!.getBoundingClientRect()
+        const skillsRect = element.querySelector('button[aria-label^="Skills 관리"]')!.getBoundingClientRect()
+        const grip = element.querySelector('[data-dock-grip]')?.getBoundingClientRect() ?? null
+        return {
+          leftOffset: usageRect.left - barRect.left,
+          afterGrip: !grip || usageRect.left >= grip.right,
+          leftOfTools: usageRect.right < skillsRect.left,
+          nearLeftEdge: usageRect.left - barRect.left < barRect.width / 2,
+          gapToTools: skillsRect.left - usageRect.right,
+        }
+      })
+      assert.equal(usagePlacement.afterGrip, true, 'usage summary sits to the right of the desktop grip')
+      assert.equal(usagePlacement.leftOfTools, true, 'usage summary sits to the left of bar tools')
+      assert.equal(usagePlacement.nearLeftEdge, true, 'usage summary stays anchored on the left side of the bar')
+      assert.ok(usagePlacement.leftOffset <= 40, `usage summary stays close to the left edge (${usagePlacement.leftOffset}px)`)
       const contextControls = page.locator('[data-agent-session-host="chat"] [data-agent-context-controls]')
       assert.equal(await contextControls.count(), 0)
       assert.equal(await card('two').locator('[data-agent-session-folder]').textContent(), 'workspace+19-2')
